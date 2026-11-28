@@ -8,6 +8,20 @@ import '../window/desktop_command_bar_scope.dart' show DesktopCommandBarScope;
 import 'app_top_bar.dart' show EmbeddedHeaderScope;
 import 'scroll_edge_fade.dart';
 
+/// Marks the left navigation index pane of a [MasterDetailWorkspace] so
+/// [SettingsGroup] and [SettingsTile] render as flat, compact sidebar lists
+/// instead of bordered mobile cards.
+class MasterDetailIndexScope extends InheritedWidget {
+  const MasterDetailIndexScope({super.key, required super.child});
+
+  static bool isActiveOf(BuildContext context) =>
+      context.dependOnInheritedWidgetOfExactType<MasterDetailIndexScope>() !=
+      null;
+
+  @override
+  bool updateShouldNotify(MasterDetailIndexScope oldWidget) => false;
+}
+
 /// Shared wide-screen master-detail workspace skeleton (`280dp` left index on
 /// `surfaceContainerLow`, a `1dp neutralHairline` split, and flush `52dp` top
 /// headers across both panes with an [EmbeddedHeaderScope] detail area).
@@ -84,7 +98,7 @@ class MasterDetailWorkspace extends StatelessWidget {
         children: [
           SizedBox(
             width: effectiveMasterWidth,
-            child: ColoredBox(
+            child: Material(
               color: colors.surfaceContainerLow,
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -129,22 +143,24 @@ class MasterDetailWorkspace extends StatelessWidget {
                     ),
                   ),
                   Expanded(
-                    child: Column(
-                      // Lay out masterTop visually above masterBody while
-                      // keeping masterBody ahead of masterTop in widget order
-                      // so scroll queries target the index list first.
-                      verticalDirection: VerticalDirection.up,
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: [
-                        Expanded(
-                          child: ScrollEdgeFade(
-                            axis: Axis.vertical,
-                            fadeExtent: FuncSpacing.lg,
-                            child: masterBody,
+                    child: MasterDetailIndexScope(
+                      child: Column(
+                        // Lay out masterTop visually above masterBody while
+                        // keeping masterBody ahead of masterTop in widget order
+                        // so scroll queries target the index list first.
+                        verticalDirection: VerticalDirection.up,
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          Expanded(
+                            child: ScrollEdgeFade(
+                              axis: Axis.vertical,
+                              fadeExtent: FuncSpacing.lg,
+                              child: masterBody,
+                            ),
                           ),
-                        ),
-                        ?masterTop,
-                      ],
+                          ?masterTop,
+                        ],
+                      ),
                     ),
                   ),
                 ],

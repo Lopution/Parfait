@@ -24,7 +24,11 @@ reviewed: 2026-11-28
   (`EdgeInsetsDirectional.only(start: FuncSpacing.lg)`), never a `Divider` and
   never a hand-built group container (`BottomBarSettingsPage`'s reorderable list
   still draws one `SettingsCard` per draggable item `SettingsGroup.rowGap`
-  apart). A note on one row is that row's subtitle; a note on the whole group,
+  apart). Inside a wide `MasterDetailWorkspace` left index pane
+  (`MasterDetailIndexScope`), `SettingsGroup` flattens into cardless sidebar
+  sections (no `SettingsCard` border/fill or inset row dividers) and
+  `SettingsTile` renders compact rounded (`FuncShape.control`) navigation rows
+  with neutral/elevated selected backgrounds and `primary` active text/icon. A note on one row is that row's subtitle; a note on the whole group,
   or on content without a subtitle (a slider, a form), is the group `footer`.
   So is an empty group's line saying it is empty: never a card of its own.
   Notes on how to use a setting are not written (PAGE-20). On one page either

@@ -422,44 +422,35 @@ class _DesktopCommandBarState extends ConsumerState<DesktopCommandBar> {
                             mainAxisSize: MainAxisSize.min,
                             children: [
                               if (showBrandPill) ...[
-                                DecoratedBox(
-                                  decoration: BoxDecoration(
-                                    color: tokens.brandTintWeak,
-                                    borderRadius: FuncShape.pill,
-                                    border: Border.all(
-                                      color: tokens.neutralHairline,
-                                    ),
+                                Padding(
+                                  padding: EdgeInsets.symmetric(
+                                    horizontal: showBrandWordmark
+                                        ? FuncSpacing.xs
+                                        : FuncSpacing.xxs,
+                                    vertical: FuncSpacing.xs,
                                   ),
-                                  child: Padding(
-                                    padding: EdgeInsets.symmetric(
-                                      horizontal: showBrandWordmark
-                                          ? FuncSpacing.sm + FuncSpacing.xxs
-                                          : FuncSpacing.sm,
-                                      vertical: FuncSpacing.xs,
-                                    ),
-                                    child: Row(
-                                      mainAxisSize: MainAxisSize.min,
-                                      children: [
-                                        Image.asset(
-                                          'assets/branding/parfait_icon.png',
-                                          width: 15,
-                                          height: 15,
-                                          excludeFromSemantics: true,
+                                  child: Row(
+                                    mainAxisSize: MainAxisSize.min,
+                                    children: [
+                                      Image.asset(
+                                        'assets/branding/parfait_icon.png',
+                                        width: 16,
+                                        height: 16,
+                                        excludeFromSemantics: true,
+                                      ),
+                                      if (showBrandWordmark) ...[
+                                        const SizedBox(width: FuncSpacing.sm),
+                                        Text(
+                                          'Parfait',
+                                          style: theme.textTheme.labelLarge
+                                              ?.copyWith(
+                                                color: colors.onSurface,
+                                                fontWeight: FontWeight.w700,
+                                                letterSpacing: -0.2,
+                                              ),
                                         ),
-                                        if (showBrandWordmark) ...[
-                                          const SizedBox(width: FuncSpacing.xs),
-                                          Text(
-                                            'Parfait',
-                                            style: theme.textTheme.labelMedium
-                                                ?.copyWith(
-                                                  color: colors.primary,
-                                                  fontWeight: FontWeight.w700,
-                                                  letterSpacing: -0.2,
-                                                ),
-                                          ),
-                                        ],
                                       ],
-                                    ),
+                                    ],
                                   ),
                                 ),
                                 const SizedBox(width: FuncSpacing.sm),
