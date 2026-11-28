@@ -216,7 +216,7 @@ class IllustDetailTwoPaneShell extends StatelessWidget {
       ),
       secondary: DecoratedBox(
         decoration: BoxDecoration(
-          color: tokens.surface,
+          color: Theme.of(context).colorScheme.surface,
           border: isTabletop
               ? Border(top: BorderSide(color: tokens.neutralHairline))
               : BorderDirectional(

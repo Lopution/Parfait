@@ -18,6 +18,7 @@ import '../../core/network/api_date.dart';
 import '../../core/network/api_error.dart';
 import '../../core/ranking/ranking_catalog.dart';
 import '../../l10n/context.dart';
+import 'ranking_podium.dart';
 import 'ranking_tabs.dart';
 import '../../app/widgets/feed/load_more_listener.dart';
 import '../../app/icons/app_icons.dart';
@@ -165,6 +166,14 @@ class _RankingModeBody extends ConsumerWidget {
                               IllustCard.warmTexts(context, entities[index]),
                           items: entities,
                           itemDeps: _listId,
+                          leadingSliverItemCount: 3,
+                          leadingSliverBuilder:
+                              (context, crossAxisExtent, padding, buildItem) =>
+                                  RankingPodiumSliver(
+                                    crossAxisExtent: crossAxisExtent,
+                                    padding: padding,
+                                    buildItem: buildItem,
+                                  ),
                           itemBuilder: (context, index) => IllustCard(
                             entity: entities[index],
                             heroScope: 'ranking:$_listId',

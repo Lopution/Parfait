@@ -197,13 +197,15 @@ class DetailAuthorCard extends ConsumerWidget {
     final author = entity.user;
     // The author is an object of its own on the page: its card rests on a
     // faint lift (THEME-20).
-    final colors = Theme.of(context).colorScheme;
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
     final tokens = FuncSemanticTokens.of(context);
+    final dark = theme.brightness == Brightness.dark;
     return LayoutBuilder(
       builder: (context, constraints) => DecoratedBox(
         decoration: BoxDecoration(
           borderRadius: FuncShape.card,
-          color: tokens.surface,
+          color: dark ? colors.surfaceContainer : colors.surfaceContainerLowest,
           border: Border.all(color: tokens.neutralHairline),
         ),
         child: MiddleClickRegion(

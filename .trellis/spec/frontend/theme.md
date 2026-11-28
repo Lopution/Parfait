@@ -73,7 +73,7 @@ reviewed: 2026-11-28
 ## Type and spacing
 
 ### THEME-12 Spacing and radii use tokens
-- **Rule:** Outside `lib/app/theme/**`, `EdgeInsets`, `Radius.circular`, and `SizedBox` gaps use `FuncSpacing` and `FuncShape` (`badge` 6, `control` 10, `card` 12, `panel` 16, `dialog` 18, `sheet` top-22, `pill` 999); exceptions require a justified file allowlist entry.
+- **Rule:** Outside `lib/app/theme/**`, `EdgeInsets`, `Radius.circular`, and `SizedBox` gaps use `FuncSpacing` and `FuncShape` (`badge` 6, `control` 10, `card` 12, `panel` 16, `dialog` 18, `sheet` top-22, `pill` 999); exceptions require a justified file allowlist entry. The CJK-friendly text ramp orders `headlineSmall` (22 w700) above `titleLarge` (20 w600) and separates `bodyLarge` (15 w500), `bodyMedium` (14 w400), `titleSmall` (14 w600), and `labelLarge` (13.5 w500), while `chipTheme` aligns `AppChoiceChip` / `FilterChip` / `ChoiceChip` to `FuncShape.control` with `neutralHairline` resting borders and `brandTintStroke` selected borders.
 - **Why:** Stopped per-page spacing and radius drift.
 - **Check:** `test/architecture/ui_conventions_test.dart` "spacing and radius literals use FuncSpacing/FuncShape"
 - **Code:** `lib/app/theme/func_semantic_tokens.dart`, `lib/app/theme/func_tokens.dart`

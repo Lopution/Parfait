@@ -50,13 +50,13 @@ class ReplicaButton extends StatelessWidget {
             child: Text(
               label,
               textAlign: TextAlign.center,
-              style: Theme.of(context).textTheme.headlineSmall?.copyWith(
+              style: Theme.of(context).textTheme.titleMedium?.copyWith(
                 color: !enabled
                     ? scheme.onSurface.withValues(alpha: 0.38)
                     : outlined
                     ? scheme.onSurface
                     : tokens.onBrand,
-                fontWeight: FontWeight.bold,
+                fontWeight: FontWeight.w700,
               ),
             ),
           ),

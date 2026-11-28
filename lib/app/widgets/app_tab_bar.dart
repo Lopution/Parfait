@@ -46,9 +46,11 @@ class AppTabBar extends StatefulWidget implements PreferredSizeWidget {
   /// when null); longer labels still expand every slot equally (`NAV-14`).
   final double? maxEqualSlotWidth;
 
-  static const _labelPadding = EdgeInsets.symmetric(horizontal: FuncSpacing.md);
+  static const _labelPadding = EdgeInsets.symmetric(
+    horizontal: FuncSpacing.md + FuncSpacing.xxs,
+  );
   static const _compactScrollableLabelPadding = EdgeInsets.symmetric(
-    horizontal: FuncSpacing.sm,
+    horizontal: FuncSpacing.md,
   );
   static const double _compactScrollableBreakpoint = 420;
 
@@ -152,6 +154,9 @@ class _AppTabBarState extends State<AppTabBar> {
           controller: widget.controller,
           scrollController: fits ? null : _scrollController,
           isScrollable: !fits,
+          padding: fits
+              ? EdgeInsets.zero
+              : const EdgeInsetsDirectional.only(start: FuncSpacing.xs),
           tabAlignment: fits ? TabAlignment.fill : TabAlignment.start,
           indicatorSize: TabBarIndicatorSize.label,
           indicatorPadding: const EdgeInsets.only(bottom: FuncSpacing.xs),

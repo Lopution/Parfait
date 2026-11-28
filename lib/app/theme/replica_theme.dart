@@ -224,48 +224,58 @@ ThemeData replicaTheme(
   final textTheme = baseTextTheme
       .copyWith(
         headlineSmall: baseTextTheme.headlineSmall?.copyWith(
-          fontSize: 18,
-          fontWeight: FontWeight.w500,
+          fontSize: 22,
+          fontWeight: FontWeight.w700,
+          letterSpacing: -0.25,
+          height: 1.28,
           color: text,
         ),
         titleLarge: baseTextTheme.titleLarge?.copyWith(
           fontSize: 20,
           fontWeight: FontWeight.w600,
+          height: 1.30,
           color: text,
         ),
         titleMedium: baseTextTheme.titleMedium?.copyWith(
           fontSize: 16,
           fontWeight: FontWeight.w600,
+          height: 1.35,
           color: text,
         ),
         titleSmall: baseTextTheme.titleSmall?.copyWith(
           fontSize: 14,
-          fontWeight: FontWeight.w500,
+          fontWeight: FontWeight.w600,
+          height: 1.35,
           color: text,
         ),
         bodyLarge: baseTextTheme.bodyLarge?.copyWith(
-          fontSize: 14,
+          fontSize: 15,
           fontWeight: FontWeight.w500,
+          height: 1.45,
           color: text,
         ),
         bodyMedium: baseTextTheme.bodyMedium?.copyWith(
           fontSize: 14,
           fontWeight: FontWeight.w400,
+          height: 1.48,
           color: text,
         ),
         bodySmall: baseTextTheme.bodySmall?.copyWith(
           fontSize: 12,
           fontWeight: FontWeight.w400,
+          height: 1.42,
           color: text,
         ),
         labelLarge: baseTextTheme.labelLarge?.copyWith(
-          fontSize: 14,
+          fontSize: 13.5,
           fontWeight: FontWeight.w500,
+          height: 1.30,
           color: text,
         ),
         labelSmall: baseTextTheme.labelSmall?.copyWith(
           fontSize: 11,
           fontWeight: FontWeight.w500,
+          height: 1.25,
           color: text,
         ),
       )
@@ -381,8 +391,10 @@ ThemeData replicaTheme(
     ),
     // One text field look (ST6): outlined, the control radius, label
     // floating into the outline.
-    inputDecorationTheme: const InputDecorationThemeData(
-      border: OutlineInputBorder(borderRadius: FuncShape.control),
+    inputDecorationTheme: InputDecorationThemeData(
+      border: const OutlineInputBorder(borderRadius: FuncShape.control),
+      hintStyle: textTheme.bodyMedium?.copyWith(color: textSecondary),
+      labelStyle: textTheme.bodyMedium?.copyWith(color: textSecondary),
     ),
     cardTheme: CardThemeData(
       color: colorScheme.surfaceContainer,
@@ -394,8 +406,14 @@ ThemeData replicaTheme(
       backgroundColor: colorScheme.surfaceContainer,
       selectedColor: colorScheme.primaryContainer,
       checkmarkColor: colorScheme.onPrimaryContainer,
-      side: BorderSide(color: colorScheme.outline),
-      shape: const RoundedRectangleBorder(borderRadius: FuncShape.badge),
+      side: WidgetStateBorderSide.resolveWith(
+        (states) => BorderSide(
+          color: states.contains(WidgetState.selected)
+              ? semanticTokens.brandTintStroke
+              : semanticTokens.neutralHairline,
+        ),
+      ),
+      shape: const RoundedRectangleBorder(borderRadius: FuncShape.control),
     ),
     dialogTheme: DialogThemeData(
       backgroundColor: colorScheme.surfaceContainerHigh,
@@ -500,8 +518,10 @@ ThemeData replicaTheme(
       contentTextStyle: bodyText.copyWith(color: onInverseSurface),
     ),
     chipTheme: theme.chipTheme.copyWith(
-      labelStyle: bodyText,
-      secondaryLabelStyle: bodyText,
+      labelStyle: resolvedTextTheme.labelLarge!,
+      secondaryLabelStyle: resolvedTextTheme.labelLarge!.copyWith(
+        color: colorScheme.onPrimaryContainer,
+      ),
     ),
     dialogTheme: theme.dialogTheme.copyWith(
       titleTextStyle: resolvedTextTheme.titleLarge!.copyWith(
@@ -519,7 +539,7 @@ ThemeData replicaTheme(
     ),
     tabBarTheme: theme.tabBarTheme.copyWith(
       labelStyle: tabLabelStyle,
-      unselectedLabelStyle: tabLabelStyle,
+      unselectedLabelStyle: tabLabelStyle.copyWith(fontWeight: FontWeight.w400),
     ),
   );
 }

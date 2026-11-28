@@ -508,6 +508,38 @@ void main() {
         expect(bareForui.typography.body.fontFamily, isNotEmpty);
       },
     );
+    test(
+      'CJK type scale orders headlineSmall above titleLarge and chipTheme uses control shape with neutralHairline',
+      () {
+        for (final brightness in Brightness.values) {
+          final theme = replicaTheme(brightness);
+          final text = theme.textTheme;
+          final tokens = theme.extension<FuncSemanticTokens>()!;
+          expect(
+            text.headlineSmall!.fontSize!,
+            greaterThan(text.titleLarge!.fontSize!),
+          );
+          expect(
+            text.bodyLarge!.fontSize!,
+            greaterThan(text.bodyMedium!.fontSize!),
+          );
+          expect(
+            text.bodyMedium!.fontSize!,
+            greaterThan(text.labelLarge!.fontSize!),
+          );
+          expect(
+            theme.chipTheme.shape,
+            const RoundedRectangleBorder(borderRadius: FuncShape.control),
+          );
+          final side = theme.chipTheme.side! as WidgetStateBorderSide;
+          expect(side.resolve(const {})?.color, tokens.neutralHairline);
+          expect(
+            side.resolve(const {WidgetState.selected})?.color,
+            tokens.brandTintStroke,
+          );
+        }
+      },
+    );
   });
 
   group('AmbientWash', () {

@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../../../app/motion/hero_transition.dart';
 import '../../../../app/motion/motion_tokens.dart';
 import '../../../../app/motion/swipe_paging.dart';
+import '../../../../app/pixiv_image.dart';
 import '../../../../app/theme/func_semantic_tokens.dart';
 import '../../../../app/theme/func_tokens.dart';
 import '../../../../app/widgets/artwork_controls.dart';
@@ -230,6 +231,98 @@ class _DetailImagePagerState extends State<DetailImagePager>
     final ltr = Directionality.of(context) == TextDirection.ltr;
     final localizations = MaterialLocalizations.of(context);
     final showButtons = count >= 2 && !widget.downloadMode;
+    final showFilmstrip =
+        showButtons && MediaQuery.sizeOf(context).height >= 420;
+    final stage = Stack(
+      fit: StackFit.expand,
+      children: [
+        ValueListenableBuilder<double>(
+          valueListenable: _overscroll,
+          builder: (context, overscroll, child) => FractionalTranslation(
+            translation: Offset(ltr ? -overscroll : overscroll, 0),
+            child: child,
+          ),
+          child: PageView.builder(
+            controller: _controller,
+            // The drag is the paging gesture above, which can hand a
+            // swipe at either end to the enclosing work pager.
+            physics: const NeverScrollableScrollPhysics(),
+            itemCount: count,
+            onPageChanged: _setPage,
+            itemBuilder: (context, index) {
+              final child = entity.isUgoira
+                  ? UgoiraViewer(
+                      illustId: entity.id,
+                      previewUrl: entity.imageUrls.large,
+                      detailUrl: widget.detailUrlFor(0),
+                      heroImageUrl: widget.heroImageUrl,
+                      heroTier: widget.heroImageUrl == null
+                          ? null
+                          : entity.imageTierOf(widget.heroImageUrl!),
+                      width: entity.width,
+                      height: entity.height,
+                      // Ugoira has no pages: it never participates in
+                      // the selection mode and keeps its export action
+                      // always visible instead.
+                      heroTag: widget.heroTag,
+                      flightShuttleBuilder: illustHeroFlightShuttleBuilder,
+                      heroDecodeWidth: widget.heroImageDecodeWidth,
+                      heroPopUrl: widget.heroImageUrl,
+                      heroPopDecodeWidth: widget.heroImageDecodeWidth,
+                      tier: entity.imageTierOf(
+                        widget.detailUrlFor(0) ?? entity.imageUrls.large,
+                      ),
+                    )
+                  : DetailPageImage(
+                      key: ValueKey<Object?>('illust-page-${entity.id}-$index'),
+                      entity: entity,
+                      index: index,
+                      heroTag: index == 0
+                          ? widget.heroTag
+                          : '${widget.heroTag}-$index',
+                      heroScope: widget.heroScope,
+                      heroImageUrl: index == 0 ? widget.heroImageUrl : null,
+                      heroImageDecodeWidth: index == 0
+                          ? widget.heroImageDecodeWidth
+                          : null,
+                      detailUrl: widget.detailUrlFor(index),
+                      downloadMode: widget.downloadMode,
+                      selected: widget.selectedPages.contains(index),
+                      onToggleSelect: () => widget.onToggleSelect(index),
+                      onLongPress: widget.onLongPress,
+                    );
+              // Contain inside the fixed-height pane via loose Center
+              // constraints so panoramas keep their scrollable 280dp
+              // viewport (DETAIL-03) and mixed-aspect multi-page works
+              // size to each page's decoded dimensions (DETAIL-01).
+              return Center(child: child);
+            },
+          ),
+        ),
+        // The overlay hides itself for single-page works and ugoira
+        // (count collapses to 1 above) and waits out the entry flight.
+        // Selection mode hides it: the page's badge takes the same
+        // top-end corner.
+        if (!widget.downloadMode)
+          Positioned.fill(
+            child: DetailPageCounter(page: _page, count: count),
+          ),
+        if (showButtons && _page > 0)
+          _pagerArrowButton(
+            context,
+            isNext: false,
+            tooltip: localizations.previousPageTooltip,
+            onPressed: () => turnPage(context, _controller, _page - 1),
+          ),
+        if (showButtons && _page < count - 1)
+          _pagerArrowButton(
+            context,
+            isNext: true,
+            tooltip: localizations.nextPageTooltip,
+            onPressed: () => turnPage(context, _controller, _page + 1),
+          ),
+      ],
+    );
     return MouseRegion(
       onEnter: showButtons
           ? (_) {
@@ -245,101 +338,22 @@ class _DetailImagePagerState extends State<DetailImagePager>
         onPointerSignal: count >= 2 ? _handlePointerSignal : null,
         child: swipeGestures(
           yieldsTo: _yieldsTo,
-          child: Stack(
-            fit: StackFit.expand,
-            children: [
-              ValueListenableBuilder<double>(
-                valueListenable: _overscroll,
-                builder: (context, overscroll, child) => FractionalTranslation(
-                  translation: Offset(ltr ? -overscroll : overscroll, 0),
-                  child: child,
-                ),
-                child: PageView.builder(
-                  controller: _controller,
-                  // The drag is the paging gesture above, which can hand a
-                  // swipe at either end to the enclosing work pager.
-                  physics: const NeverScrollableScrollPhysics(),
-                  itemCount: count,
-                  onPageChanged: _setPage,
-                  itemBuilder: (context, index) {
-                    final child = entity.isUgoira
-                        ? UgoiraViewer(
-                            illustId: entity.id,
-                            previewUrl: entity.imageUrls.large,
-                            detailUrl: widget.detailUrlFor(0),
-                            heroImageUrl: widget.heroImageUrl,
-                            heroTier: widget.heroImageUrl == null
-                                ? null
-                                : entity.imageTierOf(widget.heroImageUrl!),
-                            width: entity.width,
-                            height: entity.height,
-                            // Ugoira has no pages: it never participates in
-                            // the selection mode and keeps its export action
-                            // always visible instead.
-                            heroTag: widget.heroTag,
-                            flightShuttleBuilder:
-                                illustHeroFlightShuttleBuilder,
-                            heroDecodeWidth: widget.heroImageDecodeWidth,
-                            heroPopUrl: widget.heroImageUrl,
-                            heroPopDecodeWidth: widget.heroImageDecodeWidth,
-                            tier: entity.imageTierOf(
-                              widget.detailUrlFor(0) ?? entity.imageUrls.large,
-                            ),
-                          )
-                        : DetailPageImage(
-                            key: ValueKey<Object?>(
-                              'illust-page-${entity.id}-$index',
-                            ),
-                            entity: entity,
-                            index: index,
-                            heroTag: index == 0
-                                ? widget.heroTag
-                                : '${widget.heroTag}-$index',
-                            heroScope: widget.heroScope,
-                            heroImageUrl: index == 0
-                                ? widget.heroImageUrl
-                                : null,
-                            heroImageDecodeWidth: index == 0
-                                ? widget.heroImageDecodeWidth
-                                : null,
-                            detailUrl: widget.detailUrlFor(index),
-                            downloadMode: widget.downloadMode,
-                            selected: widget.selectedPages.contains(index),
-                            onToggleSelect: () => widget.onToggleSelect(index),
-                            onLongPress: widget.onLongPress,
-                          );
-                    // Contain inside the fixed-height pane via loose Center
-                    // constraints so panoramas keep their scrollable 280dp
-                    // viewport (DETAIL-03) and mixed-aspect multi-page works
-                    // size to each page's decoded dimensions (DETAIL-01).
-                    return Center(child: child);
-                  },
-                ),
-              ),
-              // The overlay hides itself for single-page works and ugoira
-              // (count collapses to 1 above) and waits out the entry flight.
-              // Selection mode hides it: the page's badge takes the same
-              // top-end corner.
-              if (!widget.downloadMode)
-                Positioned.fill(
-                  child: DetailPageCounter(page: _page, count: count),
-                ),
-              if (showButtons && _page > 0)
-                _pagerArrowButton(
-                  context,
-                  isNext: false,
-                  tooltip: localizations.previousPageTooltip,
-                  onPressed: () => turnPage(context, _controller, _page - 1),
-                ),
-              if (showButtons && _page < count - 1)
-                _pagerArrowButton(
-                  context,
-                  isNext: true,
-                  tooltip: localizations.nextPageTooltip,
-                  onPressed: () => turnPage(context, _controller, _page + 1),
-                ),
-            ],
-          ),
+          child: showFilmstrip
+              ? Column(
+                  children: [
+                    Expanded(child: stage),
+                    const SizedBox(height: FuncSpacing.sm),
+                    HeroChrome(
+                      child: _DetailFilmstrip(
+                        entity: entity,
+                        count: count,
+                        currentPage: _page,
+                        onSelectPage: (i) => turnPage(context, _controller, i),
+                      ),
+                    ),
+                  ],
+                )
+              : stage,
         ),
       ),
     );
@@ -371,6 +385,131 @@ class _DetailImagePagerState extends State<DetailImagePager>
               tooltip: tooltip,
               onPressed: onPressed,
               icon: Icon(icon, size: 28),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Quiet horizontal thumbnail strip below the two-pane detail stage for
+/// multi-page works so desktop/tablet readers can jump directly to any page.
+class _DetailFilmstrip extends StatelessWidget {
+  const _DetailFilmstrip({
+    required this.entity,
+    required this.count,
+    required this.currentPage,
+    required this.onSelectPage,
+  });
+
+  static const double _thumbExtent = 36;
+
+  final IllustEntity entity;
+  final int count;
+  final int currentPage;
+  final ValueChanged<int> onSelectPage;
+
+  String _thumbUrl(int index) {
+    if (index < entity.metaPages.length) {
+      final urls = entity.metaPages[index];
+      return urls.squareMedium.isNotEmpty ? urls.squareMedium : urls.medium;
+    }
+    return entity.imageUrls.squareMedium;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    final tokens = FuncSemanticTokens.of(context);
+    final dark = theme.brightness == Brightness.dark;
+    final stripBg = dark
+        ? colors.surfaceContainerLow.withValues(alpha: 0.88)
+        : colors.surfaceContainerLowest.withValues(alpha: 0.92);
+    return Center(
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(maxHeight: _thumbExtent + 12),
+        child: DecoratedBox(
+          key: const Key('detail-stage-filmstrip'),
+          decoration: BoxDecoration(
+            color: stripBg,
+            borderRadius: FuncShape.card,
+            border: Border.all(color: tokens.neutralHairline),
+          ),
+          child: SingleChildScrollView(
+            scrollDirection: Axis.horizontal,
+            padding: const EdgeInsets.all(FuncSpacing.xs),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                for (var i = 0; i < count; i++) ...[
+                  if (i > 0) const SizedBox(width: FuncSpacing.xs),
+                  _FilmstripThumb(
+                    url: _thumbUrl(i),
+                    active: i == currentPage,
+                    pageNumber: i + 1,
+                    onTap: () => onSelectPage(i),
+                  ),
+                ],
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _FilmstripThumb extends StatelessWidget {
+  const _FilmstripThumb({
+    required this.url,
+    required this.active,
+    required this.pageNumber,
+    required this.onTap,
+  });
+
+  final String url;
+  final bool active;
+  final int pageNumber;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
+    final tokens = FuncSemanticTokens.of(context);
+    return Semantics(
+      button: true,
+      selected: active,
+      label: '$pageNumber',
+      child: MouseRegion(
+        cursor: SystemMouseCursors.click,
+        child: GestureDetector(
+          onTap: onTap,
+          child: AnimatedOpacity(
+            opacity: active ? 1.0 : 0.65,
+            duration: MotionTokens.resolve(context, MotionTokens.stateFade),
+            child: DecoratedBox(
+              decoration: BoxDecoration(
+                borderRadius: FuncShape.badge,
+                border: Border.all(
+                  color: active ? colors.primary : tokens.neutralHairline,
+                  width: active ? 2 : 1,
+                ),
+              ),
+              child: Padding(
+                padding: const EdgeInsets.all(FuncSpacing.xxs),
+                child: ClipRRect(
+                  borderRadius: FuncShape.coverCompact,
+                  child: SizedBox.square(
+                    dimension: _DetailFilmstrip._thumbExtent,
+                    child: PixivImage.avatar(
+                      url,
+                      size: _DetailFilmstrip._thumbExtent,
+                    ),
+                  ),
+                ),
+              ),
             ),
           ),
         ),

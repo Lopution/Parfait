@@ -159,9 +159,7 @@ class FuncSemanticTokens extends ThemeExtension<FuncSemanticTokens> {
         color: text,
         fontFeatures: const [FontFeature.tabularFigures()],
       ),
-      // No ramp role sits above titleLarge (headlineSmall is 18 here): a
-      // work's name plate takes its own step over every section title, as
-      // the large app bar title does.
+      // A work's name plate takes its own editorial step above headlineSmall.
       workTitle: textTheme.titleLarge!.copyWith(
         fontSize: 23,
         fontWeight: FontWeight.w700,
@@ -169,11 +167,13 @@ class FuncSemanticTokens extends ThemeExtension<FuncSemanticTokens> {
         height: 1.24,
         color: text,
       ),
-      // A ranking position leads its title block: the top three heavy and
-      // in full contrast, the rest a step down and secondary.
-      rankPodium: textTheme.titleLarge!.copyWith(
+      // A ranking position leads its title block: the top three bold and
+      // editorial (#01-#03), the rest a step down and secondary.
+      rankPodium: textTheme.headlineSmall!.copyWith(
+        fontSize: 22,
         fontWeight: FontWeight.w800,
-        height: 1.1,
+        letterSpacing: -0.4,
+        height: 1.05,
         color: text,
         fontFeatures: const [FontFeature.tabularFigures()],
       ),

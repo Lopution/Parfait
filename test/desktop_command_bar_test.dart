@@ -953,7 +953,7 @@ void main() {
   testWidgets(
     'desktop ShellRail adapts selection per OS, feed grid keeps top breathing room, and SwipePaging ignores mouse drag',
     (tester) async {
-      expect(IllustFeedGrid.defaultPadding.top, FuncSpacing.sm);
+      expect(IllustFeedGrid.defaultPadding.top, FuncSpacing.md);
 
       // Desktop SwipePagingRecognizer rejects mouse drags while keeping touch.
       debugDefaultTargetPlatformOverride = TargetPlatform.windows;

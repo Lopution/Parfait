@@ -602,5 +602,49 @@ void main() {
       await tester.pumpAndSettle();
       expect(fixture.requests.length, greaterThan(before + 1));
     });
+
+    testWidgets(
+      'mounts editorial podium for top 3 ranking works across compact and wide viewports',
+      (tester) async {
+        final fixture = _RankingFixture();
+        final (container, _) = await _makeWorld(fixture: fixture);
+        // Load page 1 (items 1-2) and page 2 (items 3-4) so >= 3 works exist.
+        await container.read(
+          rankingFeedControllerProvider((
+            mode: RankingMode.day,
+            date: null,
+          )).future,
+        );
+        await container
+            .read(
+              rankingFeedControllerProvider((
+                mode: RankingMode.day,
+                date: null,
+              )).notifier,
+            )
+            .loadMore();
+
+        await _pumpRanking(tester, container);
+        expect(
+          find.byKey(const Key('ranking-editorial-podium')),
+          findsOneWidget,
+        );
+        expect(find.text('#01'), findsOneWidget);
+        expect(find.text('#02'), findsOneWidget);
+        expect(find.text('#03'), findsOneWidget);
+        expect(find.text('4'), findsOneWidget);
+
+        // Wide viewport keeps the same podium key in asymmetric hero+stack form.
+        setViewSize(tester, const Size(1280, 800));
+        await tester.pumpAndSettle();
+        expect(
+          find.byKey(const Key('ranking-editorial-podium')),
+          findsOneWidget,
+        );
+        expect(find.text('#01'), findsOneWidget);
+        expect(find.text('#02'), findsOneWidget);
+        expect(find.text('#03'), findsOneWidget);
+      },
+    );
   });
 }
