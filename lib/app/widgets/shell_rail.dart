@@ -96,7 +96,7 @@ class ShellRail extends StatelessWidget {
     final navTheme = NavigationBarTheme.of(context);
     final textDirection = Directionality.of(context);
     final rtl = textDirection == TextDirection.rtl;
-    final hairline = BorderSide(color: tokens.brandHairline);
+    final hairline = BorderSide(color: tokens.neutralHairline);
     return DecoratedBox(
       decoration: BoxDecoration(
         color: navTheme.backgroundColor ?? colors.surfaceContainerLow,
@@ -346,7 +346,7 @@ class ShellRail extends StatelessWidget {
               top: FuncSpacing.xs,
               bottom: FuncSpacing.lg + FuncSpacing.xs,
             ),
-            color: tokens.brandHairline,
+            color: tokens.neutralHairline,
           ),
           if (onBookmarks != null)
             item(
@@ -384,7 +384,7 @@ class ShellRail extends StatelessWidget {
                 width: _ruleWidth,
                 height: 1,
                 margin: const EdgeInsets.symmetric(vertical: FuncSpacing.sm),
-                color: tokens.brandHairline,
+                color: tokens.neutralHairline,
               ),
               if (onToggleTheme != null)
                 IconButton(
@@ -557,7 +557,7 @@ class ShellRail extends StatelessWidget {
             height: FuncSpacing.xl,
             indent: FuncSpacing.lg,
             endIndent: FuncSpacing.lg,
-            color: FuncSemanticTokens.of(context).brandHairline,
+            color: FuncSemanticTokens.of(context).neutralHairline,
           ),
           if (onBookmarks != null)
             row(
@@ -602,7 +602,7 @@ class ShellRail extends StatelessWidget {
                 height: FuncSpacing.xl,
                 indent: FuncSpacing.sm,
                 endIndent: FuncSpacing.sm,
-                color: FuncSemanticTokens.of(context).brandHairline,
+                color: FuncSemanticTokens.of(context).neutralHairline,
               ),
               if (onToggleTheme != null)
                 row(
@@ -798,12 +798,9 @@ class _RailEntry extends StatelessWidget {
               ? colors.surfaceContainerHigh
               : tokens.surface)
         : tokens.brandTint;
+    final border = accentBar ? tokens.neutralHairline : tokens.brandTintStroke;
     final effectiveShape = shape.copyWith(
-      side: selected
-          ? BorderSide(
-              color: accentBar ? tokens.brandHairline : tokens.brandTintStroke,
-            )
-          : BorderSide.none,
+      side: selected ? BorderSide(color: border) : BorderSide.none,
     );
     return Semantics(
       button: true,

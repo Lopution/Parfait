@@ -1134,7 +1134,7 @@ class ReplicaProfileTabsDelegate extends SliverPersistentHeaderDelegate {
                   ? null
                   : Border(
                       bottom: BorderSide(
-                        color: tokens?.brandHairline ?? theme.dividerColor,
+                        color: tokens?.neutralHairline ?? theme.dividerColor,
                       ),
                     ),
             ),

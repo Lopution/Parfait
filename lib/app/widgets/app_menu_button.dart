@@ -201,7 +201,7 @@ class _AppMenuButtonState<T> extends State<AppMenuButton<T>> {
     final scheme = theme.colorScheme;
     final dark = theme.brightness == Brightness.dark;
     final hairline =
-        theme.extension<FuncSemanticTokens>()?.brandHairline ??
+        theme.extension<FuncSemanticTokens>()?.neutralHairline ??
         scheme.outlineVariant;
     final surface = dark
         ? scheme.surfaceContainerHigh

@@ -204,7 +204,7 @@ class DetailAuthorCard extends ConsumerWidget {
         decoration: BoxDecoration(
           borderRadius: FuncShape.card,
           color: tokens.surface,
-          border: Border.all(color: tokens.brandHairline),
+          border: Border.all(color: tokens.neutralHairline),
         ),
         child: MiddleClickRegion(
           onMiddleClick: () =>

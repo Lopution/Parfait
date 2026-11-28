@@ -29,7 +29,7 @@ class AppSpinner extends StatelessWidget {
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
     final hairline =
-        theme.extension<FuncSemanticTokens>()?.brandHairline ??
+        theme.extension<FuncSemanticTokens>()?.neutralHairline ??
         theme.progressIndicatorTheme.circularTrackColor ??
         colors.outlineVariant;
     return SizedBox.square(

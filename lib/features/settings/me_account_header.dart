@@ -121,7 +121,7 @@ class MeAccountHeader extends StatelessWidget {
         if (value != null && detail != null)
           DecoratedBox(
             decoration: BoxDecoration(
-              border: Border(top: BorderSide(color: tokens.brandHairline)),
+              border: Border(top: BorderSide(color: tokens.neutralHairline)),
             ),
             child: Row(
               children: [

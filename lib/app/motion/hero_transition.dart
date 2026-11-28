@@ -70,8 +70,9 @@ class IllustHeroFlightChild extends StatelessWidget {
   Widget build(BuildContext context) => child;
 }
 
-/// Feed-card end of the artwork Hero: the rounded clip, no outline. The
-/// shared shuttle recognises it on the card side.
+/// Feed-card end of the artwork Hero: rounded clip plus a faint 1dp inner
+/// neutral hairline on light themes so white-ground illustrations hold their
+/// edge (THEME-20). The shared shuttle recognises it on the card side.
 class IllustHeroCardFrame extends StatelessWidget {
   const IllustHeroCardFrame({
     super.key,
@@ -94,8 +95,19 @@ class IllustHeroCardFrame extends StatelessWidget {
   final bool topSquare;
 
   @override
-  Widget build(BuildContext context) =>
-      ClipRRect(borderRadius: FuncShape.card, child: child);
+  Widget build(BuildContext context) {
+    final clipped = ClipRRect(borderRadius: FuncShape.card, child: child);
+    final hairline = FuncSemanticTokens.of(context).artworkHairline;
+    if (hairline.a == 0) return clipped;
+    return DecoratedBox(
+      position: DecorationPosition.foreground,
+      decoration: BoxDecoration(
+        borderRadius: FuncShape.card,
+        border: Border.all(color: hairline),
+      ),
+      child: clipped,
+    );
+  }
 }
 
 /// Chrome drawn over a Hero image: a card's badges, the detail page's top

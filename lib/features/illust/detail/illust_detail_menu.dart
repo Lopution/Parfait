@@ -384,7 +384,7 @@ class DetailInspectorActionRow extends ConsumerWidget {
           decoration: BoxDecoration(
             color: colors.surfaceContainerLow,
             borderRadius: FuncShape.pill,
-            border: Border.all(color: tokens.brandHairline),
+            border: Border.all(color: tokens.neutralHairline),
           ),
           child: DetailDownloadButton(
             entity: entity,

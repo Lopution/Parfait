@@ -352,6 +352,7 @@ class _DetailImagePagerState extends State<DetailImagePager>
     required VoidCallback onPressed,
   }) {
     final icon = isNext ? UiIcons.chevronRight : UiIcons.chevronLeft;
+    final isDark = Theme.of(context).brightness == Brightness.dark;
     return PositionedDirectional(
       start: isNext ? null : FuncSpacing.sm,
       end: isNext ? FuncSpacing.sm : null,
@@ -363,8 +364,8 @@ class _DetailImagePagerState extends State<DetailImagePager>
           duration: MotionTokens.resolve(context, MotionTokens.stateFade),
           curve: MotionTokens.stateFadeCurve,
           child: ArtworkControls(
-            glyph: FuncTokens.white,
-            halo: const Color(0xCC0C0914),
+            glyph: isDark ? FuncTokens.white : null,
+            halo: isDark ? const Color(0xCC000000) : null,
             child: IconButton(
               key: Key(isNext ? 'detail-pager-next' : 'detail-pager-prev'),
               tooltip: tooltip,

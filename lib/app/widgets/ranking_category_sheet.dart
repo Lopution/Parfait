@@ -224,7 +224,7 @@ class _RankingCategorySheetState<M extends RankingCategory>
               ),
             ),
             if (_editing) ...[
-              Divider(height: 1, thickness: 1, color: tokens.brandHairline),
+              Divider(height: 1, thickness: 1, color: tokens.neutralHairline),
               ColoredBox(
                 color: footerColor,
                 child: SafeArea(

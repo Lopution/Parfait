@@ -9,7 +9,7 @@ import 'app_top_bar.dart' show EmbeddedHeaderScope;
 import 'scroll_edge_fade.dart';
 
 /// Shared wide-screen master-detail workspace skeleton (`280dp` left index on
-/// `surfaceContainerLow`, a `1dp brandHairline` split, and flush `52dp` top
+/// `surfaceContainerLow`, a `1dp neutralHairline` split, and flush `52dp` top
 /// headers across both panes with an [EmbeddedHeaderScope] detail area).
 class MasterDetailWorkspace extends StatelessWidget {
   const MasterDetailWorkspace({
@@ -96,7 +96,7 @@ class MasterDetailWorkspace extends StatelessWidget {
                       height: headerHeight,
                       decoration: BoxDecoration(
                         border: Border(
-                          bottom: BorderSide(color: tokens.brandHairline),
+                          bottom: BorderSide(color: tokens.neutralHairline),
                         ),
                       ),
                       padding: EdgeInsetsDirectional.fromSTEB(
@@ -159,18 +159,21 @@ class MasterDetailWorkspace extends StatelessWidget {
                 children: [
                   SizedBox(
                     width: 1,
-                    child: ColoredBox(color: tokens.brandHairline),
+                    child: ColoredBox(color: tokens.neutralHairline),
                   ),
                   const Spacer(),
                   SizedBox(
                     width: 1,
-                    child: ColoredBox(color: tokens.brandHairline),
+                    child: ColoredBox(color: tokens.neutralHairline),
                   ),
                 ],
               ),
             )
           else
-            SizedBox(width: 1, child: ColoredBox(color: tokens.brandHairline)),
+            SizedBox(
+              width: 1,
+              child: ColoredBox(color: tokens.neutralHairline),
+            ),
           Expanded(child: EmbeddedHeaderScope(child: detail)),
         ],
       ),

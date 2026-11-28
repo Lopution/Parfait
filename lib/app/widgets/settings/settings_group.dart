@@ -174,7 +174,7 @@ class _Row extends StatelessWidget {
               child: SizedBox(
                 height: height,
                 child: ColoredBox(
-                  color: FuncSemanticTokens.of(context).brandHairline,
+                  color: FuncSemanticTokens.of(context).neutralHairline,
                 ),
               ),
             );
@@ -196,7 +196,7 @@ class SettingsCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final mark = SettingHighlight.maybeOf(context);
-    final hairline = FuncSemanticTokens.of(context).brandHairline;
+    final hairline = FuncSemanticTokens.of(context).neutralHairline;
     return Material(
       color: Theme.of(context).colorScheme.surfaceContainer,
       shape: RoundedRectangleBorder(

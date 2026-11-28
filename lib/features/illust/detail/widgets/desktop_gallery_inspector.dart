@@ -48,7 +48,7 @@ class DesktopGalleryInspector extends StatelessWidget {
       decoration: BoxDecoration(
         color: tokens.surface,
         border: BorderDirectional(
-          start: BorderSide(color: tokens.brandHairline),
+          start: BorderSide(color: tokens.neutralHairline),
         ),
       ),
       child: LayoutBuilder(

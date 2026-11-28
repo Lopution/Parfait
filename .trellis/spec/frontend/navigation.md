@@ -116,7 +116,7 @@ reviewed: 2026-11-28
 - **Code:** `lib/app/widgets/filter_menu_button.dart`, `lib/app/widgets/feed/desktop_gallery_controls.dart`
 
 ### NAV-18 Page top bars are AppTopBar
-- **Rule:** All page headers use `AppTopBar` (leading-aligned titles, `ScrollEdgeShadow` on scroll). Under `DesktopCommandBarScope` or `EmbeddedHeaderScope`, non-immersed bars lay out at exact 52dp (`kDesktopPageHeaderHeight`, no extra wrapper inflating height to 56dp) with a 1dp `brandHairline` bottom edge and omit redundant implicit `BackButton`s (keeping explicit `up` paths).
+- **Rule:** All page headers use `AppTopBar` (leading-aligned titles, `ScrollEdgeShadow` on scroll). Under `DesktopCommandBarScope` or `EmbeddedHeaderScope`, non-immersed bars lay out at exact 52dp (`kDesktopPageHeaderHeight`, no extra wrapper inflating height to 56dp) with a 1dp `neutralHairline` bottom edge and omit redundant implicit `BackButton`s (keeping explicit `up` paths).
 - **Why:** Unifies bar shadows, removes the 4dp gap below flat headers, and avoids duplicate desktop back arrows beside `DesktopCommandBar`.
 - **Check:** `test/architecture/ui_conventions_test.dart` "page top bars are AppTopBar"
 - **Code:** `lib/app/widgets/app_top_bar.dart`, `lib/app/widgets/replica_scaffold.dart`, `lib/app/widgets/master_detail_workspace.dart`

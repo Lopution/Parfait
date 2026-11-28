@@ -342,7 +342,7 @@ class SearchInputEngineState extends ConsumerState<SearchInputEngine>
             shape: RoundedRectangleBorder(
               borderRadius: FuncShape.control,
               side: BorderSide(
-                color: FuncSemanticTokens.of(context).brandHairline,
+                color: FuncSemanticTokens.of(context).neutralHairline,
               ),
             ),
           )
