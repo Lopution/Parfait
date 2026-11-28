@@ -107,8 +107,11 @@ int illustColumnsForContext(
 class IllustFeedGrid extends ConsumerStatefulWidget {
   /// Feed defaults shared with [IllustGridSkeleton]: the skeleton reads
   /// these so a loading feed already occupies the same slots.
-  static const defaultPadding = EdgeInsets.symmetric(
-    horizontal: FuncSpacing.lg - FuncSpacing.xxs,
+  static const defaultPadding = EdgeInsets.fromLTRB(
+    FuncSpacing.lg - FuncSpacing.xxs,
+    FuncSpacing.sm,
+    FuncSpacing.lg - FuncSpacing.xxs,
+    0,
   );
   static const defaultMainAxisSpacing = 12.0;
   static const defaultCrossAxisSpacing = 12.0;

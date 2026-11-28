@@ -295,18 +295,23 @@ class MeCompactAccountHeader extends StatelessWidget {
     final l10n = context.l10n;
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
+    final tokens = FuncSemanticTokens.of(context);
+    final dark = theme.brightness == Brightness.dark;
     final value = account;
     final url = _resolvedAvatarUrl(value, value == null ? null : detail);
     return Padding(
       padding: const EdgeInsets.fromLTRB(
-        FuncSpacing.md,
+        FuncSpacing.sm + FuncSpacing.xxs,
         FuncSpacing.sm,
-        FuncSpacing.md,
+        FuncSpacing.sm + FuncSpacing.xxs,
         FuncSpacing.xs,
       ),
       child: Material(
-        color: colors.surfaceContainer,
-        shape: const RoundedRectangleBorder(borderRadius: FuncShape.card),
+        color: dark ? colors.surfaceContainer : colors.surfaceContainerLowest,
+        shape: RoundedRectangleBorder(
+          borderRadius: FuncShape.card,
+          side: BorderSide(color: tokens.neutralHairline),
+        ),
         clipBehavior: Clip.antiAlias,
         child: Semantics(
           onTapHint: value == null ? null : l10n.meOpenProfile,

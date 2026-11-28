@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../motion/motion_tokens.dart';
 import '../../motion/removal.dart';
 import '../../theme/func_semantic_tokens.dart';
+import '../master_detail_workspace.dart';
 import 'settings_anchor.dart';
 
 /// Inset settings group: optional header, one grouped card of rows, and an
@@ -52,42 +53,61 @@ class SettingsGroup extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final colorScheme = theme.colorScheme;
+    final inMasterIndex = MasterDetailIndexScope.isActiveOf(context);
     final title = this.title;
     final footer = this.footer;
     final setting = this.setting;
     final group = Padding(
-      padding: const EdgeInsets.fromLTRB(
-        FuncSpacing.lg,
-        0,
-        FuncSpacing.lg,
-        FuncSpacing.xl,
-      ),
+      padding: inMasterIndex
+          ? const EdgeInsets.fromLTRB(
+              FuncSpacing.sm + FuncSpacing.xxs,
+              0,
+              FuncSpacing.sm + FuncSpacing.xxs,
+              FuncSpacing.lg,
+            )
+          : const EdgeInsets.fromLTRB(
+              FuncSpacing.lg,
+              0,
+              FuncSpacing.lg,
+              FuncSpacing.xl,
+            ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           if (title != null)
             Padding(
-              padding: const EdgeInsets.fromLTRB(
-                FuncSpacing.lg,
-                0,
-                FuncSpacing.lg,
-                FuncSpacing.sm,
-              ),
+              padding: inMasterIndex
+                  ? const EdgeInsets.fromLTRB(
+                      FuncSpacing.md,
+                      FuncSpacing.xs,
+                      FuncSpacing.md,
+                      FuncSpacing.xs,
+                    )
+                  : const EdgeInsets.fromLTRB(
+                      FuncSpacing.lg,
+                      0,
+                      FuncSpacing.lg,
+                      FuncSpacing.sm,
+                    ),
               child: DefaultTextStyle.merge(
-                style: theme.textTheme.titleSmall?.copyWith(
-                  color: colorScheme.onSurfaceVariant,
-                  fontWeight: FontWeight.w600,
-                ),
+                style:
+                    (inMasterIndex
+                            ? theme.textTheme.labelMedium
+                            : theme.textTheme.titleSmall)
+                        ?.copyWith(
+                          color: colorScheme.onSurfaceVariant,
+                          fontWeight: FontWeight.w600,
+                        ),
                 child: Semantics(header: true, child: title),
               ),
             ),
-          if (children.isNotEmpty) _rows(context),
+          if (children.isNotEmpty) _rows(context, inMasterIndex: inMasterIndex),
           if (footer != null)
             Padding(
-              padding: const EdgeInsets.fromLTRB(
-                FuncSpacing.lg,
+              padding: EdgeInsets.fromLTRB(
+                inMasterIndex ? FuncSpacing.md : FuncSpacing.lg,
                 FuncSpacing.sm,
-                FuncSpacing.lg,
+                inMasterIndex ? FuncSpacing.md : FuncSpacing.lg,
                 0,
               ),
               child: DefaultTextStyle.merge(
@@ -104,16 +124,39 @@ class SettingsGroup extends StatelessWidget {
     return SettingAnchor(entry: setting, paintsMark: false, child: group);
   }
 
-  Widget _rows(BuildContext context) {
+  Widget _rows(BuildContext context, {required bool inMasterIndex}) {
     final leaving = RemovalScope.maybeOf(context)?.leaving;
-    if (leaving == null) return _layoutRows(context, const {});
+    if (leaving == null) {
+      return _layoutRows(context, const {}, inMasterIndex: inMasterIndex);
+    }
     return ValueListenableBuilder(
       valueListenable: leaving,
-      builder: (context, ids, _) => _layoutRows(context, ids),
+      builder: (context, ids, _) =>
+          _layoutRows(context, ids, inMasterIndex: inMasterIndex),
     );
   }
 
-  Widget _layoutRows(BuildContext context, Set<Object> leaving) {
+  Widget _layoutRows(
+    BuildContext context,
+    Set<Object> leaving, {
+    required bool inMasterIndex,
+  }) {
+    if (inMasterIndex) {
+      final rows = <Widget>[];
+      var position = 0;
+      for (final child in children) {
+        final isLeaving = child is Removable && leaving.contains(child.id);
+        if (!isLeaving && position > 0) {
+          rows.add(const SizedBox(height: FuncSpacing.xxs));
+        }
+        rows.add(child);
+        if (!isLeaving) position++;
+      }
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: rows,
+      );
+    }
     final motion = MotionTokens.springCurve(context, MotionSpring.spatialFast);
     final rows = <Widget>[];
     var position = 0;

@@ -60,6 +60,8 @@ Future<void> showDisplayActions(
           ).overlay!.context.findRenderObject()!
           as RenderBox;
   final local = overlay.globalToLocal(position);
+  final theme = Theme.of(context);
+  final colorScheme = theme.colorScheme;
   return showAppContextMenu<void>(
     context: context,
     position: RelativeRect.fromRect(
@@ -75,6 +77,8 @@ Future<void> showDisplayActions(
     items: [
       for (final action in actions)
         PopupMenuItem<void>(
+          height: 36,
+          padding: const EdgeInsets.symmetric(horizontal: FuncSpacing.md),
           enabled: action.enabled,
           onTap: action.onSelected,
           // QUAL-05: the rows live exactly as long as the menu route, entry
@@ -86,13 +90,18 @@ Future<void> showDisplayActions(
             child: Row(
               mainAxisSize: MainAxisSize.min,
               children: [
-                Icon(action.icon, size: 20),
+                Icon(
+                  action.icon,
+                  size: 18,
+                  color: colorScheme.onSurfaceVariant,
+                ),
                 const SizedBox(width: FuncSpacing.md),
                 Flexible(
                   child: Text(
                     action.label,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
+                    style: theme.textTheme.labelLarge,
                   ),
                 ),
               ],

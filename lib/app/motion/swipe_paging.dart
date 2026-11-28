@@ -5,6 +5,7 @@ import 'package:flutter/physics.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/platform/app_root_pipeline_owner.dart';
+import '../scroll_behavior.dart' show platformDragDevices;
 import 'motion_tokens.dart';
 
 /// The steepest swipe, in degrees off the horizontal, that a sideways pager
@@ -34,7 +35,9 @@ class SwipePagingRecognizer extends HorizontalDragGestureRecognizer {
 
   @override
   bool isPointerAllowed(PointerEvent event) =>
-      (allowsPointer?.call() ?? true) && super.isPointerAllowed(event);
+      platformDragDevices().contains(event.kind) &&
+      (allowsPointer?.call() ?? true) &&
+      super.isPointerAllowed(event);
 
   @override
   void addAllowedPointer(PointerDownEvent event) {

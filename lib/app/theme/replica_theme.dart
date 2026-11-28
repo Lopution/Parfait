@@ -431,6 +431,13 @@ ThemeData replicaTheme(
       ),
     ),
     popupMenuTheme: PopupMenuThemeData(
+      color: dark
+          ? colorScheme.surfaceContainerHigh
+          : colorScheme.surfaceContainerLowest,
+      surfaceTintColor: FuncTokens.transparent,
+      elevation: _layerElevation,
+      shadowColor: colorScheme.shadow.withValues(alpha: dark ? 0.45 : 0.16),
+      menuPadding: const EdgeInsets.symmetric(vertical: FuncSpacing.xs),
       shape: RoundedRectangleBorder(
         borderRadius: FuncShape.card,
         side: BorderSide(color: semanticTokens.neutralHairline),
