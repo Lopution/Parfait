@@ -43,6 +43,7 @@ import '../../../app/theme/replica_theme.dart';
 import '../../../l10n/lookup.dart';
 import '../../../app/widgets/artwork_controls.dart';
 import '../../../app/widgets/entity_row.dart' show EntityBadge;
+import '../../../app/widgets/tag_chips.dart' show TagChip, TagChips;
 import '../../../app/widgets/feed/feed_states.dart' show FeedLoading;
 import '../../../app/widgets/errors/error_details.dart';
 import '../../../app/window/desktop_command_bar_scope.dart';

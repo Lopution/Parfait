@@ -35,16 +35,29 @@ const ScrollCacheExtent kFeedCacheExtent = ScrollCacheExtent.viewport(0.5);
 /// a per-card [LayoutBuilder] (one less element and layout callback per
 /// card mounted during a fling).
 class FeedItemExtent extends InheritedWidget {
-  const FeedItemExtent({super.key, required this.width, required super.child});
+  const FeedItemExtent({
+    super.key,
+    required this.width,
+    this.heightRatio,
+    required super.child,
+  });
 
   /// The card's main-axis-unconstrained width in logical pixels.
   final double width;
 
+  /// Optional height/width ratio override for featured podium slots so
+  /// asymmetric spreads align while keeping full card interactions and Heroes.
+  final double? heightRatio;
+
   static double? maybeOf(BuildContext context) =>
       context.dependOnInheritedWidgetOfExactType<FeedItemExtent>()?.width;
 
+  static double? maybeHeightRatioOf(BuildContext context) =>
+      context.dependOnInheritedWidgetOfExactType<FeedItemExtent>()?.heightRatio;
+
   @override
-  bool updateShouldNotify(FeedItemExtent oldWidget) => width != oldWidget.width;
+  bool updateShouldNotify(FeedItemExtent oldWidget) =>
+      width != oldWidget.width || heightRatio != oldWidget.heightRatio;
 }
 
 /// The narrowest card and the fewest columns at each density: a phone
@@ -109,7 +122,7 @@ class IllustFeedGrid extends ConsumerStatefulWidget {
   /// these so a loading feed already occupies the same slots.
   static const defaultPadding = EdgeInsets.fromLTRB(
     FuncSpacing.lg - FuncSpacing.xxs,
-    FuncSpacing.sm,
+    FuncSpacing.md,
     FuncSpacing.lg - FuncSpacing.xxs,
     0,
   );
@@ -128,6 +141,8 @@ class IllustFeedGrid extends ConsumerStatefulWidget {
     this.warmTexts,
     this.items,
     this.itemDeps,
+    this.leadingSliverItemCount = 0,
+    this.leadingSliverBuilder,
   }) : assert(items == null || items.length == itemCount);
 
   final int itemCount;
@@ -135,6 +150,21 @@ class IllustFeedGrid extends ConsumerStatefulWidget {
   final EdgeInsetsGeometry padding;
   final double mainAxisSpacing;
   final double crossAxisSpacing;
+
+  /// Number of leading items handed to [leadingSliverBuilder] (for example,
+  /// the `#01-#03` ranking podium) while still sharing this grid's pager,
+  /// selection scope, item cache, and text warmup.
+  final int leadingSliverItemCount;
+
+  /// Optional leading sliver rendered ahead of the masonry body on non-book
+  /// viewports when [itemCount] >= [leadingSliverItemCount].
+  final Widget Function(
+    BuildContext context,
+    double crossAxisExtent,
+    EdgeInsets resolvedPadding,
+    Widget Function(int index, double width, {double? heightRatio}) buildItem,
+  )?
+  leadingSliverBuilder;
 
   /// Stable entity ids aligned with [itemBuilder]'s index order.
   final List<int>? itemIds;
@@ -220,6 +250,32 @@ class _IllustFeedGridState extends ConsumerState<IllustFeedGrid> {
     final leftOrigin = direction == TextDirection.ltr ? rail : 0.0;
     final windowSpec = WindowLayoutSpec.of(context);
 
+    Widget buildItem(
+      BuildContext context,
+      int index,
+      double width, {
+      double? heightRatio,
+    }) {
+      if (widget.warmTexts != null) _warmup.built(context, index);
+      final ids = widget.itemIds;
+      final rawItem = widget.items != null && index < widget.items!.length
+          ? widget.items![index]
+          : null;
+      final entityId = ids != null && index < ids.length
+          ? ids[index]
+          : (rawItem is IllustEntity ? rawItem.id : null);
+      final id = entityId ?? index;
+      Widget card = _cards.build(context, index, widget.itemBuilder);
+      if (selection != null && entityId != null) {
+        card = FeedSelectableCardDecorator(entityId: entityId, child: card);
+      }
+      return FeedItemExtent(
+        width: width,
+        heightRatio: heightRatio,
+        child: TickerPartition(key: ValueKey(id), child: card),
+      );
+    }
+
     Widget buildMasonry({
       required int columns,
       required double columnWidth,
@@ -242,30 +298,8 @@ class _IllustFeedGridState extends ConsumerState<IllustFeedGrid> {
           mainAxisSpacing: widget.mainAxisSpacing,
           crossAxisSpacing: widget.crossAxisSpacing,
           delegate: SliverChildBuilderDelegate(
-            (context, localIndex) {
-              final index = sourceIndex(localIndex);
-              if (widget.warmTexts != null) _warmup.built(context, index);
-              final ids = widget.itemIds;
-              final rawItem =
-                  widget.items != null && index < widget.items!.length
-                  ? widget.items![index]
-                  : null;
-              final entityId = ids != null && index < ids.length
-                  ? ids[index]
-                  : (rawItem is IllustEntity ? rawItem.id : null);
-              final id = entityId ?? index;
-              Widget card = _cards.build(context, index, widget.itemBuilder);
-              if (selection != null && entityId != null) {
-                card = FeedSelectableCardDecorator(
-                  entityId: entityId,
-                  child: card,
-                );
-              }
-              return FeedItemExtent(
-                width: columnWidth,
-                child: TickerPartition(key: ValueKey(id), child: card),
-              );
-            },
+            (context, localIndex) =>
+                buildItem(context, sourceIndex(localIndex), columnWidth),
             childCount: count,
             addAutomaticKeepAlives: false,
           ),
@@ -361,14 +395,43 @@ class _IllustFeedGridState extends ConsumerState<IllustFeedGrid> {
                   horizontal -
                   (columns - 1) * widget.crossAxisSpacing) /
               columns;
-          grid = buildMasonry(
-            columns: columns,
-            columnWidth: columnWidth,
-            resolvedPadding: pad,
-            count: widget.itemCount,
-            sourceIndex: (i) => i,
-            gridKey: columns,
-          );
+          final leadingBuilder = widget.leadingSliverBuilder;
+          final leadingCount = widget.leadingSliverItemCount;
+          if (leadingBuilder != null &&
+              leadingCount > 0 &&
+              widget.itemCount >= leadingCount) {
+            final leadingSliver = leadingBuilder(
+              context,
+              crossAxisExtent,
+              pad,
+              (index, width, {heightRatio}) =>
+                  buildItem(context, index, width, heightRatio: heightRatio),
+            );
+            final restCount = widget.itemCount - leadingCount;
+            grid = SliverMainAxisGroup(
+              slivers: [
+                leadingSliver,
+                if (restCount > 0)
+                  buildMasonry(
+                    columns: columns,
+                    columnWidth: columnWidth,
+                    resolvedPadding: pad.copyWith(top: widget.mainAxisSpacing),
+                    count: restCount,
+                    sourceIndex: (i) => leadingCount + i,
+                    gridKey: ('after-leading', columns),
+                  ),
+              ],
+            );
+          } else {
+            grid = buildMasonry(
+              columns: columns,
+              columnWidth: columnWidth,
+              resolvedPadding: pad,
+              count: widget.itemCount,
+              sourceIndex: (i) => i,
+              gridKey: columns,
+            );
+          }
         }
         // Cards inside a grid with stable ids get the feed's work list as
         // their detail-pager source — tapping one opens the swipeable

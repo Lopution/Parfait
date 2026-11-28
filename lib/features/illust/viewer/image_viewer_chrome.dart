@@ -221,6 +221,7 @@ class _ViewerInfoPanel extends StatelessWidget {
         builder: (context) {
           final colorScheme = Theme.of(context).colorScheme;
           final textTheme = Theme.of(context).textTheme;
+          final tokens = FuncSemanticTokens.of(context);
           final showCaptionDivider =
               DesktopChromeMetrics.maybeOf(context)?.showCustomButtons ?? false;
           return SizedBox(
@@ -231,7 +232,7 @@ class _ViewerInfoPanel extends StatelessWidget {
               child: DecoratedBox(
                 decoration: BoxDecoration(
                   border: Border(
-                    left: BorderSide(color: colorScheme.outlineVariant),
+                    left: BorderSide(color: tokens.neutralHairline),
                   ),
                 ),
                 child: SafeArea(
@@ -240,12 +241,7 @@ class _ViewerInfoPanel extends StatelessWidget {
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
                       if (showCaptionDivider)
-                        Divider(
-                          height: 1,
-                          color: colorScheme.outlineVariant.withValues(
-                            alpha: 0.5,
-                          ),
-                        ),
+                        Divider(height: 1, color: tokens.neutralHairline),
                       Padding(
                         padding: const EdgeInsetsDirectional.fromSTEB(
                           FuncSpacing.md,
@@ -271,7 +267,7 @@ class _ViewerInfoPanel extends StatelessWidget {
                           ],
                         ),
                       ),
-                      const Divider(height: 1),
+                      Divider(height: 1, color: tokens.neutralHairline),
                       Expanded(
                         child: SelectionArea(
                           child: ListView(
@@ -318,14 +314,13 @@ class _ViewerInfoPanel extends StatelessWidget {
                               ),
                               if (entity.tags.isNotEmpty) ...[
                                 const SizedBox(height: FuncSpacing.md),
-                                Wrap(
-                                  spacing: FuncSpacing.xs,
-                                  runSpacing: FuncSpacing.xs,
+                                TagChips(
                                   children: [
                                     for (final tag in entity.tags)
-                                      ActionChip(
-                                        label: Text('#${tag.name}'),
-                                        onPressed: () => onOpenTag(tag.name),
+                                      TagChip(
+                                        label: tag.name,
+                                        translated: tag.translatedName,
+                                        onTap: () => onOpenTag(tag.name),
                                       ),
                                   ],
                                 ),
@@ -338,7 +333,7 @@ class _ViewerInfoPanel extends StatelessWidget {
                           ),
                         ),
                       ),
-                      const Divider(height: 1),
+                      Divider(height: 1, color: tokens.neutralHairline),
                       ViewerInfoPanelActions(
                         entity: entity,
                         onSaveAll: onSaveAll,

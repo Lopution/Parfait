@@ -93,7 +93,7 @@ class SearchKeywordPills extends SingleChildRenderObjectWidget {
     return _RenderKeywordPills(
       ranges: _ranges,
       fill: tokens.surface,
-      outline: tokens.divider,
+      outline: tokens.neutralHairline,
     );
   }
 
@@ -103,7 +103,7 @@ class SearchKeywordPills extends SingleChildRenderObjectWidget {
     (renderObject as _RenderKeywordPills)
       ..ranges = _ranges
       ..fill = tokens.surface
-      ..outline = tokens.divider;
+      ..outline = tokens.neutralHairline;
   }
 }
 

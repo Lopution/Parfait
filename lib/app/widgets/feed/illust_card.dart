@@ -267,7 +267,9 @@ class _IllustCardBody extends ConsumerWidget {
     }
 
     final inspector = DesktopInspectorScope.watchOf(context);
-    final previewHeight = cardWidth * preview.heightRatio;
+    final heightRatioOverride = FeedItemExtent.maybeHeightRatioOf(context);
+    final previewHeight =
+        cardWidth * (heightRatioOverride ?? preview.heightRatio);
     final image = _buildImage(
       preview,
       heroTag,
@@ -275,6 +277,7 @@ class _IllustCardBody extends ConsumerWidget {
       cardDecodeWidth,
       muted: muted,
       hasHero: hasHero,
+      cropped: heightRatioOverride != null,
     );
     void reveal() {
       ref.read(revealedMuteIdsProvider.notifier).reveal(entity.id);
@@ -482,26 +485,25 @@ class _IllustCardBody extends ConsumerWidget {
     int decodeWidth, {
     required bool muted,
     required bool hasHero,
+    bool cropped = false,
   }) {
     final tier = preview.tier;
     final framed = IllustHeroCardFrame(
-      cropAspect: switch (preview.crop) {
-        IllustCardCrop.top ||
-        IllustCardCrop.topSquare => entity.pageAspectRatioAt(0),
-        IllustCardCrop.none || IllustCardCrop.square => null,
-      },
-      topSquare: preview.crop == IllustCardCrop.topSquare,
+      cropAspect:
+          cropped ||
+              preview.crop == IllustCardCrop.top ||
+              preview.crop == IllustCardCrop.topSquare
+          ? entity.pageAspectRatioAt(0)
+          : null,
+      topSquare: !cropped && preview.crop == IllustCardCrop.topSquare,
       child: PixivImage.feed(
         preview.url,
         layoutWidth: width,
         decodeWidth: decodeWidth,
-        fit: switch (preview.crop) {
-          IllustCardCrop.none => BoxFit.fitWidth,
-          IllustCardCrop.top ||
-          IllustCardCrop.topSquare ||
-          IllustCardCrop.square => BoxFit.cover,
-        },
-        alignment: preview.crop == IllustCardCrop.top
+        fit: cropped || preview.crop != IllustCardCrop.none
+            ? BoxFit.cover
+            : BoxFit.fitWidth,
+        alignment: cropped || preview.crop == IllustCardCrop.top
             ? Alignment.topCenter
             : Alignment.center,
         transitionKey: heroTag,
