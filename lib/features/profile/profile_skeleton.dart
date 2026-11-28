@@ -57,7 +57,7 @@ class ProfileSkeleton extends StatelessWidget {
     final colorScheme = theme.colorScheme;
     final textTheme = theme.textTheme;
     final tokens = theme.extension<FuncSemanticTokens>();
-    final hairline = tokens?.brandHairline ?? colorScheme.outlineVariant;
+    final hairline = tokens?.neutralHairline ?? colorScheme.outlineVariant;
     final useDesktopChrome = DesktopCommandBarScope.isActiveOf(context);
     final loadingLabel = context.l10n.profileLoading;
 

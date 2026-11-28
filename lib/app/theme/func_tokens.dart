@@ -5,69 +5,77 @@ abstract final class FuncTokens {
   /// fills (filled buttons, the follow button) under white text in both themes.
   static const Color primary = Color(0xFFE077A6);
 
-  /// Light text accent (#B44673, 358 deg) and dark hair-pink text accent
-  /// (#EBA6C6, 350 deg) from task/11-09-accent-mika-pink.
-  static const Color lightAccent = Color(0xFFB44673);
+  /// Light text accent (#A83B68, >= 4.6:1 across all six light neutral tiers)
+  /// and dark hair-pink text accent (#EBA6C6, >= 6.7:1 across all dark tiers).
+  static const Color lightAccent = Color(0xFFA83B68);
   static const Color darkAccent = Color(0xFFEBA6C6);
 
-  /// Selection (`primaryContainer` / `onPrimaryContainer`): Mika's hair
-  /// midtone (#F5D6E4) under deep rose (#6D3047) on light; deep rose (#5C3443)
-  /// under hair highlight (#FEE8F3) on dark.
-  static const Color lightPrimaryContainer = Color(0xFFF5D6E4);
-  static const Color lightOnPrimaryContainer = Color(0xFF6D3047);
-  static const Color darkPrimaryContainer = Color(0xFF5C3443);
-  static const Color darkOnPrimaryContainer = Color(0xFFFEE8F3);
+  /// Selection (`primaryContainer` / `onPrimaryContainer`): light sakura tint
+  /// (#FBEAF1) under deep rose (#782447) on light; deep rose (#3D2230) under
+  /// pale sakura (#FDE8F2) on dark.
+  static const Color lightPrimaryContainer = Color(0xFFFBEAF1);
+  static const Color lightOnPrimaryContainer = Color(0xFF782447);
+  static const Color darkPrimaryContainer = Color(0xFF3D2230);
+  static const Color darkOnPrimaryContainer = Color(0xFFFDE8F2);
 
   /// The accent on the inverse surface (a SnackBar's action).
   static const Color lightInversePrimary = darkAccent;
-  static const Color darkInversePrimary = lightOnPrimaryContainer;
+  static const Color darkInversePrimary = lightAccent;
 
   static const Color white = Color(0xFFFFFFFF);
 
-  /// Neutrals and surface ladders carrying Mika's hair hue (346 deg light,
-  /// 350 deg dark) with subtle chroma so pages read warm-sakura yet restrained.
-  static const Color darkBackground = Color(0xFF1C1619);
-  static const Color darkText = Color(0xFFD8D4D4);
-  static const Color darkSubdued = Color(0xFF655F60);
-  static const Color darkTextSecondary = Color(0xFFADA7A8);
+  /// Pure neutral canvas, ink, and outline ladder (OKLCH C = 0) so artwork
+  /// carries zero chromatic cast from the surrounding frame.
+  static const Color darkBackground = Color(0xFF121212);
+  static const Color darkText = Color(0xFFEDEDED);
+  static const Color darkSubdued = Color(0xFF5A5A5E);
+  static const Color darkTextSecondary = Color(0xFF9E9E9E);
 
-  static const Color lightBackground = Color(0xFFFFF9FE);
-  static const Color lightText = Color(0xFF3B3737);
-  static const Color lightSubdued = Color(0x403B3737);
-  static const Color lightTextSecondary = Color(0xFF696364);
+  static const Color lightBackground = Color(0xFFFAFAFA);
+  static const Color lightText = Color(0xFF1C1C1E);
+  static const Color lightSubdued = Color(0x331C1C1E);
+  static const Color lightTextSecondary = Color(0xFF5C5C60);
 
   static const Color transparent = Color(0x00000000);
   static const Color imageOverlay = Color(0x3DFFFFFF);
 
-  /// Faint 1dp inner frame for light-theme artwork thumbnails so white-ground
-  /// illustrations hold their edge on [#FFF9FE].
-  static const Color cocoaHairline = Color(0x143A2A2E);
+  /// Structural neutral hairlines for chrome borders, cards, overlays, and
+  /// progress tracks.
+  static const Color lightNeutralHairline = Color(0x14000000);
+  static const Color darkNeutralHairline = Color(0x1AFFFFFF);
 
-  /// Original Mika container ladders above [lightBackground]/[darkBackground].
-  static const Color lightContainerLow = Color(0xFFFFF6FB);
-  static const Color lightContainer = Color(0xFFFCEFF6);
-  static const Color lightContainerHigh = Color(0xFFF7E9F0);
-  static const Color lightContainerHighest = Color(0xFFF2E2EA);
-  static const Color darkContainerLow = Color(0xFF261E21);
-  static const Color darkContainer = Color(0xFF2C2327);
-  static const Color darkContainerHigh = Color(0xFF392E33);
-  static const Color darkContainerHighest = Color(0xFF44373C);
+  /// Faint 1dp inner frame for light-theme artwork thumbnails and covers so
+  /// white-ground illustrations hold a crisp edge on neutral paper.
+  static const Color lightArtworkHairline = Color(0x14000000);
+  static const Color darkArtworkHairline = transparent;
+
+  /// Pure neutral six-tier surface container ladders (strictly monotonic).
+  static const Color lightContainerLowest = Color(0xFFFFFFFF);
+  static const Color lightContainerLow = Color(0xFFF4F4F4);
+  static const Color lightContainer = Color(0xFFEEEEEE);
+  static const Color lightContainerHigh = Color(0xFFE8E8E8);
+  static const Color lightContainerHighest = Color(0xFFE1E1E1);
+  static const Color darkContainerLowest = Color(0xFF0B0B0B);
+  static const Color darkContainerLow = Color(0xFF181818);
+  static const Color darkContainer = Color(0xFF1F1F1F);
+  static const Color darkContainerHigh = Color(0xFF272727);
+  static const Color darkContainerHighest = Color(0xFF303030);
 
   /// Inverted surface for transient chrome (SnackBar).
-  static const Color lightInverseSurface = Color(0xFF342F30);
-  static const Color darkInverseSurface = Color(0xFFE8E3E4);
+  static const Color lightInverseSurface = Color(0xFF222222);
+  static const Color darkInverseSurface = Color(0xFFEDEDED);
 
-  static const Color lightOnInverseSurface = Color(0xFFF7F2F2);
-  static const Color darkOnInverseSurface = lightInverseSurface;
+  static const Color lightOnInverseSurface = Color(0xFFF5F5F5);
+  static const Color darkOnInverseSurface = Color(0xFF1C1C1E);
 
-  /// Soft warm hairline dividers.
-  static const Color darkDivider = Color(0x1FD8D4D4);
-  static const Color lightDivider = Color(0x1F3B3737);
+  /// Neutral hairline dividers.
+  static const Color darkDivider = darkNeutralHairline;
+  static const Color lightDivider = lightNeutralHairline;
 
-  /// Soft bar and layer shadows (warm cocoa #3A2A2E on light).
+  /// Soft neutral bar and layer shadows.
   static const List<BoxShadow> lightBarShadow = [
-    BoxShadow(color: Color(0x1F000000), offset: Offset(0, -1), blurRadius: 2),
-    BoxShadow(color: Color(0x0D000000), offset: Offset(0, -1), blurRadius: 5),
+    BoxShadow(color: Color(0x1A000000), offset: Offset(0, -1), blurRadius: 2),
+    BoxShadow(color: Color(0x0A000000), offset: Offset(0, -1), blurRadius: 5),
   ];
   static const List<BoxShadow> darkBarShadow = [
     BoxShadow(color: Color(0x47000000), offset: Offset(0, -1), blurRadius: 2),
@@ -75,8 +83,8 @@ abstract final class FuncTokens {
   ];
 
   static const List<BoxShadow> lightLayerLift = [
-    BoxShadow(color: Color(0x1A3A2A2E), offset: Offset(0, 1), blurRadius: 3),
-    BoxShadow(color: Color(0x2E3A2A2E), offset: Offset(0, 6), blurRadius: 20),
+    BoxShadow(color: Color(0x14000000), offset: Offset(0, 1), blurRadius: 3),
+    BoxShadow(color: Color(0x1F000000), offset: Offset(0, 6), blurRadius: 20),
   ];
   static const List<BoxShadow> darkLayerLift = [
     BoxShadow(color: Color(0x66000000), offset: Offset(0, 1), blurRadius: 3),
@@ -84,15 +92,15 @@ abstract final class FuncTokens {
   ];
 
   static const List<BoxShadow> lightCardLift = [
-    BoxShadow(color: Color(0x143A2A2E), offset: Offset(0, 1), blurRadius: 2),
-    BoxShadow(color: Color(0x123A2A2E), offset: Offset(0, 3), blurRadius: 10),
+    BoxShadow(color: Color(0x0F000000), offset: Offset(0, 1), blurRadius: 2),
+    BoxShadow(color: Color(0x0D000000), offset: Offset(0, 3), blurRadius: 10),
   ];
   static const List<BoxShadow> darkCardLift = [
     BoxShadow(color: Color(0x4D000000), offset: Offset(0, 1), blurRadius: 3),
   ];
 
   /// `colorScheme.shadow`.
-  static const Color lightShadow = Color(0xFF3A2A2E);
+  static const Color lightShadow = Color(0xFF000000);
   static const Color darkShadow = Color(0xFF000000);
 
   /// Scrim/overlay tone for dimming content under floating surfaces.

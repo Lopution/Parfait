@@ -832,7 +832,7 @@ class _FilterSummaryBar extends StatelessWidget {
     return DecoratedBox(
       decoration: BoxDecoration(
         color: scheme.surfaceContainerLow,
-        border: Border(bottom: BorderSide(color: tokens.brandHairline)),
+        border: Border(bottom: BorderSide(color: tokens.neutralHairline)),
       ),
       child: ConstrainedBox(
         constraints: const BoxConstraints(

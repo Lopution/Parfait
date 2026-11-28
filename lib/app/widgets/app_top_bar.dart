@@ -375,7 +375,7 @@ class _AppTopBarState extends State<AppTopBar> {
         iconTheme: liftedIcons,
         actionsIconTheme: liftedIcons,
         shape: tokens != null && flatWorkspace
-            ? Border(bottom: BorderSide(color: tokens.brandHairline))
+            ? Border(bottom: BorderSide(color: tokens.neutralHairline))
             : null,
         // Decouple status-bar icon contrast (estimated from the actual top
         // header fill so dynamic colors stay legible) from the bottom system
@@ -454,7 +454,7 @@ class ScrollEdgeShadow extends StatelessWidget {
                     right: 0,
                     bottom: -1,
                     height: 1,
-                    child: ColoredBox(color: tokens.brandHairline),
+                    child: ColoredBox(color: tokens.neutralHairline),
                   ),
                 ],
               ),

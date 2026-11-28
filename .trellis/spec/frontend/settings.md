@@ -19,8 +19,8 @@ reviewed: 2026-11-28
 ### SET-01 Rows sit in a unified SettingsGroup card, never Divider
 - **Rule:** Settings rows go inside `SettingsGroup`, which wraps non-empty
   children inside one unified `SettingsCard` (`surfaceContainer` with
-  `FuncShape.card` corners and a `1dp` `brandHairline` border) and separates
-  adjacent active rows with an animated `1dp` inset `brandHairline`
+  `FuncShape.card` corners and a `1dp` `neutralHairline` border) and separates
+  adjacent active rows with an animated `1dp` inset `neutralHairline`
   (`EdgeInsetsDirectional.only(start: FuncSpacing.lg)`), never a `Divider` and
   never a hand-built group container (`BottomBarSettingsPage`'s reorderable list
   still draws one `SettingsCard` per draggable item `SettingsGroup.rowGap`
@@ -115,10 +115,10 @@ reviewed: 2026-11-28
   `>= 840x480` and `viewport.width >= viewport.height * 0.75`), `/settings/all`
   and leaf settings routes wrapped in `SettingsAdaptiveHost` stay inside
   `MasterDetailWorkspace`: a 280dp `surfaceContainerLow` index pane (`52dp` top
-  header with `1dp` `brandHairline`, `showChevron: false` rows, and vertical
+  header with `1dp` `neutralHairline`, `showChevron: false` rows, and vertical
   `ScrollEdgeFade(axis: Axis.vertical, fadeExtent: FuncSpacing.lg)` over
   `masterBody`) and a `1dp`
-  `brandHairline`-separated nested detail `Navigator` (`SettingsDetailScope`,
+  `neutralHairline`-separated nested detail `Navigator` (`SettingsDetailScope`,
   `EmbeddedHeaderScope` flat aligned `52dp` headers,
   `MotionTokens.stateFadeCurve` with leaving `IgnorePointer`, and
   `settingsNarrowBody` left-aligned up to 780dp wrapped in vertical
@@ -149,7 +149,7 @@ reviewed: 2026-11-28
   an `AmbientWash` backdrop tinted from the user's cover/work image at
   `decodeWidth: 96`, containing `PersonCard` at 52dp avatar, name with neutral
   "Premium" pill, user ID, and trailing manage icon button — or one sign-in
-  button when signed out — plus a `brandHairline`-separated 3-column
+  button when signed out — plus a `neutralHairline`-separated 3-column
   interactive `收藏 / 关注 / 好P友` stat row once `userDetail` loads). Next
   comes the last eight history records as a row of square covers (or an
   empty-history `暂无浏览历史` entry card without a `"see all"` button when

@@ -99,7 +99,7 @@ class _DetailActionBarState extends State<DetailActionBar> {
   Widget _toolbar(FuncSemanticTokens tokens) {
     return Material(
       color: tokens.surface,
-      shape: StadiumBorder(side: BorderSide(color: tokens.brandHairline)),
+      shape: StadiumBorder(side: BorderSide(color: tokens.neutralHairline)),
       child: Padding(
         padding: const EdgeInsets.all(FuncSpacing.xs),
         child: Row(

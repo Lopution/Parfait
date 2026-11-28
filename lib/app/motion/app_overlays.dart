@@ -249,7 +249,7 @@ double _desktopCommandBarTopClearance(
 BorderSide _overlayBorder(BuildContext context) {
   final theme = Theme.of(context);
   final hairline =
-      theme.extension<FuncSemanticTokens>()?.brandHairline ??
+      theme.extension<FuncSemanticTokens>()?.neutralHairline ??
       theme.colorScheme.outlineVariant;
   return BorderSide(color: hairline);
 }

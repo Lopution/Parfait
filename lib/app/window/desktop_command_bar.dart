@@ -391,7 +391,7 @@ class _DesktopCommandBarState extends ConsumerState<DesktopCommandBar> {
       color: colors.surfaceContainerLow,
       child: DecoratedBox(
         decoration: BoxDecoration(
-          border: Border(bottom: BorderSide(color: tokens.brandHairline)),
+          border: Border(bottom: BorderSide(color: tokens.neutralHairline)),
         ),
         child: SizedBox(
           height: barHeight,
@@ -427,7 +427,7 @@ class _DesktopCommandBarState extends ConsumerState<DesktopCommandBar> {
                                     color: tokens.brandTintWeak,
                                     borderRadius: FuncShape.pill,
                                     border: Border.all(
-                                      color: tokens.brandHairline,
+                                      color: tokens.neutralHairline,
                                     ),
                                   ),
                                   child: Padding(

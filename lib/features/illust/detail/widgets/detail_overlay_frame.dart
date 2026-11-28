@@ -230,7 +230,7 @@ class _DetailOverlayFrameState extends State<DetailOverlayFrame> {
                 key: const ValueKey('detail-overlay-card'),
                 decoration: BoxDecoration(
                   borderRadius: FuncShape.dialog,
-                  border: Border.all(color: tokens.brandHairline),
+                  border: Border.all(color: tokens.neutralHairline),
                   boxShadow: tokens.layerLift,
                 ),
                 child: ClipRRect(

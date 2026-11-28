@@ -80,7 +80,7 @@ class DesktopCommandSearchPill extends StatelessWidget {
       color: colors.surfaceContainer,
       shape: RoundedRectangleBorder(
         borderRadius: FuncShape.pill,
-        side: BorderSide(color: tokens.brandHairline),
+        side: BorderSide(color: tokens.neutralHairline),
       ),
       clipBehavior: Clip.antiAlias,
       child: SizedBox(

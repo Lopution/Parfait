@@ -100,16 +100,18 @@ List<String>? platformFontFamilyFallback(
 /// behind the platform font (THEME-02).
 ///
 /// [systemColors] is the platform dynamic color scheme (wallpaper / system
-/// accent); when provided, both accent roles and the full M3 surface/container
-/// and neutral ladder follow it so wallpaper tinting applies across canvases,
-/// bars, cards, and controls. Without it, neutrals stay on Mika's FuncTokens
-/// ladder.
+/// accent); when provided, it overrides only the accent roles (`primary*`,
+/// `brand`, `onBrand`, `inversePrimary`, `surfaceTint`), with WCAG 4.5:1
+/// lightness correction on text accents so bright wallpaper hues remain
+/// legible. The pure neutral surface/container ladder, ink, hairlines, status
+/// colors, and bookmarked heart always stay on Parfait's neutral gallery
+/// tokens (THEME-05).
 ///
 /// The default accent is split: `colorScheme.primary` paints text, icons
 /// and indicators (a deeper rose on the light page, where the brand pink
 /// is too light to read; a lighter pink on the dark), and
 /// [FuncSemanticTokens.brand] fills, the brand pink under white in both
-/// themes. A system palette paints both.
+/// themes. A system palette paints both (with text accent contrast-guarded).
 ThemeData replicaTheme(
   Brightness brightness, {
   ColorScheme? systemColors,
@@ -123,47 +125,50 @@ ThemeData replicaTheme(
       fontFamilyFallback ??
       platformFontFamilyFallback(resolvedPlatform, locale: locale);
   final dark = brightness == Brightness.dark;
-  final background =
-      systemColors?.surface ??
-      (dark ? FuncTokens.darkBackground : FuncTokens.lightBackground);
-  final containerLowest = systemColors?.surfaceContainerLowest ?? background;
-  final containerLow =
-      systemColors?.surfaceContainerLow ??
-      (dark ? FuncTokens.darkContainerLow : FuncTokens.lightContainerLow);
-  final container =
-      systemColors?.surfaceContainer ??
-      (dark ? FuncTokens.darkContainer : FuncTokens.lightContainer);
-  final containerHigh =
-      systemColors?.surfaceContainerHigh ??
-      (dark ? FuncTokens.darkContainerHigh : FuncTokens.lightContainerHigh);
-  final containerHighest =
-      systemColors?.surfaceContainerHighest ??
-      (dark
-          ? FuncTokens.darkContainerHighest
-          : FuncTokens.lightContainerHighest);
-  final inverseSurface =
-      systemColors?.inverseSurface ??
-      (dark ? FuncTokens.darkInverseSurface : FuncTokens.lightInverseSurface);
-  final onInverseSurface =
-      systemColors?.onInverseSurface ??
-      (dark
-          ? FuncTokens.darkOnInverseSurface
-          : FuncTokens.lightOnInverseSurface);
-  final text =
-      systemColors?.onSurface ??
-      (dark ? FuncTokens.darkText : FuncTokens.lightText);
-  final subdued =
-      systemColors?.outlineVariant ??
-      (dark ? FuncTokens.darkSubdued : FuncTokens.lightSubdued);
-  final textSecondary =
-      systemColors?.onSurfaceVariant ??
-      (dark ? FuncTokens.darkTextSecondary : FuncTokens.lightTextSecondary);
+  final background = dark
+      ? FuncTokens.darkBackground
+      : FuncTokens.lightBackground;
+  final containerLowest = dark
+      ? FuncTokens.darkContainerLowest
+      : FuncTokens.lightContainerLowest;
+  final containerLow = dark
+      ? FuncTokens.darkContainerLow
+      : FuncTokens.lightContainerLow;
+  final container = dark ? FuncTokens.darkContainer : FuncTokens.lightContainer;
+  final containerHigh = dark
+      ? FuncTokens.darkContainerHigh
+      : FuncTokens.lightContainerHigh;
+  final containerHighest = dark
+      ? FuncTokens.darkContainerHighest
+      : FuncTokens.lightContainerHighest;
+  final inverseSurface = dark
+      ? FuncTokens.darkInverseSurface
+      : FuncTokens.lightInverseSurface;
+  final onInverseSurface = dark
+      ? FuncTokens.darkOnInverseSurface
+      : FuncTokens.lightOnInverseSurface;
+  final text = dark ? FuncTokens.darkText : FuncTokens.lightText;
+  final subdued = dark ? FuncTokens.darkSubdued : FuncTokens.lightSubdued;
+  final textSecondary = dark
+      ? FuncTokens.darkTextSecondary
+      : FuncTokens.lightTextSecondary;
 
-  final accent =
-      systemColors?.primary ??
-      (dark ? FuncTokens.darkAccent : FuncTokens.lightAccent);
+  final accent = systemColors != null
+      ? _ensureReadableAccent(
+          systemColors.primary,
+          containerHighest,
+          goLighter: dark,
+        )
+      : (dark ? FuncTokens.darkAccent : FuncTokens.lightAccent);
   final brand = systemColors?.primary ?? FuncTokens.primary;
   final onBrand = systemColors?.onPrimary ?? FuncTokens.white;
+  final inversePrimary = systemColors != null
+      ? _ensureReadableAccent(
+          systemColors.inversePrimary,
+          inverseSurface,
+          goLighter: !dark,
+        )
+      : (dark ? FuncTokens.darkInversePrimary : FuncTokens.lightInversePrimary);
 
   final baseTextTheme = baseTheme.textTheme.apply(
     bodyColor: text,
@@ -186,11 +191,9 @@ ThemeData replicaTheme(
         (dark
             ? FuncTokens.darkOnPrimaryContainer
             : FuncTokens.lightOnPrimaryContainer),
-    inversePrimary:
-        systemColors?.inversePrimary ??
-        (dark ? FuncTokens.darkInversePrimary : FuncTokens.lightInversePrimary),
+    inversePrimary: inversePrimary,
     surfaceTint: systemColors?.surfaceTint ?? seeded.surfaceTint,
-    secondary: systemColors?.secondary ?? textSecondary,
+    secondary: textSecondary,
     surface: background,
     surfaceContainerLowest: containerLowest,
     surfaceContainerLow: containerLow,
@@ -198,16 +201,16 @@ ThemeData replicaTheme(
     surfaceContainerHigh: containerHigh,
     surfaceContainerHighest: containerHighest,
     onPrimary: onBrand,
-    secondaryContainer: systemColors?.secondaryContainer ?? containerHighest,
-    onSecondary: systemColors?.onSecondary ?? background,
-    onSecondaryContainer: systemColors?.onSecondaryContainer ?? text,
+    secondaryContainer: containerHighest,
+    onSecondary: background,
+    onSecondaryContainer: text,
     onSurface: text,
     onSurfaceVariant: textSecondary,
     inverseSurface: inverseSurface,
     onInverseSurface: onInverseSurface,
     // Borders/dividers keep the faint subdued alpha; only text uses the
     // readable secondary color.
-    outline: systemColors?.outline ?? subdued,
+    outline: subdued,
     outlineVariant: subdued,
     error: dark ? FuncTokens.darkError : FuncTokens.lightError,
     onError: dark ? FuncTokens.darkOnError : FuncTokens.white,
@@ -279,7 +282,6 @@ ThemeData replicaTheme(
     surfaceRaised: containerHigh,
     contentPrimary: text,
     contentSecondary: textSecondary,
-    divider: systemColors != null ? text.withValues(alpha: 0.12) : null,
   );
 
   final theme = ThemeData(
@@ -403,7 +405,7 @@ ThemeData replicaTheme(
       shadowColor: colorScheme.shadow,
       shape: RoundedRectangleBorder(
         borderRadius: FuncShape.dialog,
-        side: BorderSide(color: semanticTokens.brandHairline),
+        side: BorderSide(color: semanticTokens.neutralHairline),
       ),
     ),
     bottomSheetTheme: BottomSheetThemeData(
@@ -417,27 +419,27 @@ ThemeData replicaTheme(
       dragHandleColor: colorScheme.onSurfaceVariant,
       shape: RoundedRectangleBorder(
         borderRadius: FuncShape.sheet,
-        side: BorderSide(color: semanticTokens.brandHairline),
+        side: BorderSide(color: semanticTokens.neutralHairline),
       ),
     ),
     menuTheme: MenuThemeData(
       style: MenuStyle(
         elevation: const WidgetStatePropertyAll(_layerElevation),
         side: WidgetStatePropertyAll(
-          BorderSide(color: semanticTokens.brandHairline),
+          BorderSide(color: semanticTokens.neutralHairline),
         ),
       ),
     ),
     popupMenuTheme: PopupMenuThemeData(
       shape: RoundedRectangleBorder(
         borderRadius: FuncShape.card,
-        side: BorderSide(color: semanticTokens.brandHairline),
+        side: BorderSide(color: semanticTokens.neutralHairline),
       ),
     ),
     progressIndicatorTheme: ProgressIndicatorThemeData(
       color: colorScheme.primary,
-      linearTrackColor: semanticTokens.brandHairline,
-      circularTrackColor: semanticTokens.brandHairline,
+      linearTrackColor: semanticTokens.neutralHairline,
+      circularTrackColor: semanticTokens.neutralHairline,
       strokeCap: StrokeCap.round,
     ),
     textButtonTheme: TextButtonThemeData(
@@ -525,6 +527,38 @@ ThemeData darkReplicaThemeOf(BuildContext context) {
     fontFamilyFallback: current.textTheme.bodyMedium?.fontFamilyFallback,
     platform: current.platform,
   );
+}
+
+double _wcagContrastRatio(Color a, Color b) {
+  final l1 = a.computeLuminance();
+  final l2 = b.computeLuminance();
+  final hi = l1 > l2 ? l1 : l2;
+  final lo = l1 > l2 ? l2 : l1;
+  return (hi + 0.05) / (lo + 0.05);
+}
+
+/// Adjusts [foreground] HSL lightness toward darker (light theme) or lighter
+/// (dark theme) until WCAG contrast against [background] reaches [minRatio],
+/// preserving colors that already pass untouched.
+Color _ensureReadableAccent(
+  Color foreground,
+  Color background, {
+  required bool goLighter,
+  double minRatio = 4.5,
+}) {
+  if (_wcagContrastRatio(foreground, background) >= minRatio) {
+    return foreground;
+  }
+  final hsl = HSLColor.fromColor(foreground);
+  var lightness = hsl.lightness;
+  var adjusted = foreground;
+  for (var i = 0; i < 45; i++) {
+    lightness = (lightness + (goLighter ? 0.02 : -0.02)).clamp(0.0, 1.0);
+    adjusted = hsl.withLightness(lightness).toColor();
+    if (_wcagContrastRatio(adjusted, background) >= minRatio) return adjusted;
+    if (lightness <= 0.0 || lightness >= 1.0) break;
+  }
+  return adjusted;
 }
 
 @immutable

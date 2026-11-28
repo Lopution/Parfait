@@ -40,10 +40,10 @@ reviewed: 2026-11-28
 - **Check:** `test/architecture/l10n_and_errors_test.dart` "the accent comes from the theme, not the brand constant"
 - **Code:** `lib/app/theme/func_tokens.dart`
 
-### THEME-05 System colors drive accents and the full surface ladder
-- **Rule:** When supplied, `systemColors` drives both accent roles (`primary*`, `brand`, `onBrand`) and the full M3 surface/container/neutral ladder (`surface*`, `secondary*`, `onSurface*`, `outline*`, `inverse*`, plus `FuncSemanticTokens` canvas/surface/content/divider). Without a system palette, defaults stay on Mika's warm-sakura `FuncTokens`; status colors and the bookmarked heart stay fixed.
-- **Why:** User decision: tinting only accent slots left ~90% of clean-canvas viewports unchanged under dynamic color.
-- **Check:** `test/replica_theme_test.dart` "a system palette drives accent, surface ladder, and semantic tokens"
+### THEME-05 System colors drive accent roles only; surfaces stay pure neutral
+- **Rule:** When supplied, `systemColors` drives only accent roles (`primary*`, `brand`, `onBrand`, `inversePrimary`, `surfaceTint`), with runtime WCAG 4.5:1 lightness correction on text accents (`primary`, `inversePrimary`) against the neutral surface ladder. The pure neutral surface/container ladder (`OKLCH C = 0`), ink, `neutralHairline`, `artworkHairline`, status colors, and bookmarked heart stay on Parfait's neutral tokens.
+- **Why:** User decision: tinted canvases bias artwork color perception via simultaneous contrast and dilute brand accents; keeping 90% of the canvas pure neutral preserves color fidelity across Mika default and dynamic palettes.
+- **Check:** `test/replica_theme_test.dart` "a system palette drives accent roles while keeping neutral surfaces"
 - **Code:** `lib/app/theme/system_colors.dart`, `lib/app/theme/replica_theme.dart`, `lib/app/theme/func_semantic_tokens.dart`
 
 ### THEME-21 No system palette is a fallback, not an error
@@ -52,21 +52,21 @@ reviewed: 2026-11-28
 - **Check:** `test/replica_theme_test.dart` "a platform without a dynamic colour plugin has no system colours"
 - **Code:** `lib/app/theme/system_colors.dart`
 
-### THEME-06 Text keeps 4.5:1 on every surface tier
-- **Rule:** The six container tiers stay monotonic and distinguishable; `onSurface`/`onSurfaceVariant` keep >= 4.5:1 on every tier in both themes (selected meta text uses `onPrimaryContainer` at 0.8 alpha). Selection and SnackBar text/actions keep >= 4.5:1; light `primary` keeps >= 4.5:1 through `surfaceContainer` (~4.4:1 on high, ~4.1:1 on highest—accepted user decision) and dark keeps >= 4.5:1 everywhere.
-- **Why:** Caption gray fell to ~3.9:1 on selected dark rows.
-- **Check:** `test/replica_theme_test.dart` "text stays >= 4.5:1 on every surface tier in both themes" "the accent reads at 4.5:1 up to the sheet tier, on dark on all" "selection and the snackbar action read at 4.5:1 in both themes"
-- **Code:** `lib/app/theme/func_tokens.dart`, `lib/app/widgets/entity_row.dart`
+### THEME-06 Text and accents keep 4.5:1 on every neutral surface tier
+- **Rule:** The six pure-neutral container tiers (`FuncTokens.lightContainerLowest..Highest` and `darkContainerLowest..Highest`) stay strictly monotonic and distinguishable; `onSurface`, `onSurfaceVariant`, and `primary` keep >= 4.5:1 on every tier in both themes (selected meta text uses `onPrimaryContainer` at 0.8 alpha). Selection and SnackBar text/actions keep >= 4.5:1, and enabled OFF `FSwitch` thumbs use opaque `onSurfaceVariant` (`>= 4.5:1` on `surfaceContainerHighest`).
+- **Why:** Neutralizing the ladder and tightening light `primary` to `#A83B68` eliminated the old 4.14:1 highest-tier shortfall and low-contrast OFF switch thumbs.
+- **Check:** `test/replica_theme_test.dart` "text stays >= 4.5:1 on every surface tier in both themes" "the accent reads at 4.5:1 on every surface tier in both themes" "selection and the snackbar action read at 4.5:1 in both themes"
+- **Code:** `lib/app/theme/func_tokens.dart`, `lib/app/theme/forui_theme_bridge.dart`, `lib/app/widgets/entity_row.dart`
 
 ### THEME-07 Pink is for actions, selection and indicators
-- **Rule:** `primary` marks actions, selection, and indicators only (`secondary*` are neutrals; group titles use `onSurfaceVariant`; Settings/Me entries use monochrome `AppIcons` with no color discs, SET-08; tag chips stay neutral except focus rings; disabled controls use M3 disabled alpha even when on). Bookmarked hearts stay `FuncTokens.bookmarked` (#FF4060); count badges use brand fill; irreversible confirms use `DangerFilledButton` (`error`/`onError`).
+- **Rule:** `primary` marks actions, selection, and indicators only (`secondary*` are neutrals; group titles use `onSurfaceVariant`; Settings/Me entries use monochrome `AppIcons` with no color discs, SET-08; tag chips stay neutral except focus rings; structural borders/dividers/tracks use `neutralHairline`; disabled controls use M3 disabled alpha even when on). Bookmarked hearts stay `FuncTokens.bookmarked` (#FF4060); count badges use brand fill; irreversible confirms use `DangerFilledButton` (`error`/`onError`).
 - **Why:** User decision: decorative accent and rainbow icons diluted action, selection, and danger semantics.
 - **Check:** `test/replica_theme_test.dart` "a disabled switch that is on takes no accent" "text on the error fill reads at 4.5:1 in both themes"
 - **Code:** `lib/app/theme/replica_theme.dart`, `lib/app/widgets/settings/settings_tile.dart`, `lib/app/widgets/tag_chips.dart`, `lib/app/widgets/danger_filled_button.dart`, `lib/app/widgets/settings/settings_choice_tile.dart`
 
 ### THEME-18 The accent is two colors: text and fill, plus canvas top bars
-- **Rule:** Default palette splits `colorScheme.primary` (#B44673 light / #EBA6C6 dark) for text/icons/outlines from `FuncSemanticTokens.brand` (#E077A6 under white `onBrand`) for fills (`FilledButton`, follow, solid `ReplicaButton`), with tonal selection containers. `AppTopBar` uses `FuncSemanticTokens.canvas` across all five platforms, revealing `topBarShadow` + 1dp `brandHairline` in `ScrollEdgeShadow` on scroll (while `FuncBottomNav` draws a continuous 1dp top `brandHairline`). `TextButtonThemeData` and `AppTopBar` leading/actions `IconButtonTheme` keep disabled alpha at 0.48 (>= 0.45); `ProgressIndicatorThemeData` uses `primary` / `brandHairline` / `StrokeCap.round`.
-- **Why:** Brand pink measured 2.9:1 as light-mode text; unified canvas headers align all five platforms cleanly.
+- **Rule:** Default palette splits `colorScheme.primary` (#A83B68 light / #EBA6C6 dark) for text/icons/outlines from `FuncSemanticTokens.brand` (#E077A6 under white `onBrand`) for fills (`FilledButton`, follow, solid `ReplicaButton`), with tonal selection containers. `AppTopBar` uses `FuncSemanticTokens.canvas` across all five platforms, revealing `topBarShadow` + 1dp `neutralHairline` in `ScrollEdgeShadow` on scroll (while `FuncBottomNav` draws a continuous 1dp top `neutralHairline`). `TextButtonThemeData` and `AppTopBar` leading/actions `IconButtonTheme` keep disabled alpha at 0.48 (>= 0.45); `ProgressIndicatorThemeData` uses `primary` / `neutralHairline` / `StrokeCap.round`.
+- **Why:** Brand pink measured 2.9:1 as light-mode text; unified neutral canvas headers and hairlines align all five platforms cleanly.
 - **Check:** `test/replica_theme_test.dart` "fills are the brand pink under white; selection stays tonal" "header tokens use clean canvas and keep >= 4.5:1 contrast"; `test/shared_widgets_test.dart` "AppTopBar keeps disabled IconButton and TextButton foreground alpha >= 0.45"
 - **Code:** `lib/app/theme/replica_theme.dart`, `lib/app/theme/func_tokens.dart`, `lib/app/theme/func_semantic_tokens.dart`, `lib/app/widgets/app_top_bar.dart`, `lib/app/widgets/func_bottom_nav.dart`
 
@@ -100,8 +100,8 @@ reviewed: 2026-11-28
 - **Check:** `test/replica_theme_test.dart` "ambient light keeps the page lightness and a share of the colour"
 - **Code:** `lib/app/widgets/ambient_wash.dart`, `lib/features/illust/detail/widgets/page_image.dart`, `lib/features/illust/detail/illust_detail_page.dart`, `lib/features/profile/profile_header_delegate.dart`, `lib/app/widgets/scrollable_form_shell.dart`
 
-### THEME-20 A shadow marks a layer, or content under a bar
-- **Rule:** Shadows come only from `FuncSemanticTokens` (`barShadow`/`topBarShadow` over scrolling content, `layerLift` on floating capsules, `cardLift` on standalone author cards) or elevation 6 (`colorScheme.shadow`, cocoa ink on light) + 1dp `brandHairline` on menus, dialogs (`AppAlertDialog`), linear bars (`AppProgressBar`), sheets, popovers, and prompts. Feed artwork cards take no shadow or inner border (pure `ClipRRect(FuncShape.card)`, keeping desktop hover/focus rings in `IllustCard`).
-- **Why:** User decision: shadows communicate elevation hierarchy rather than decorating cards, while 1dp `brandHairline` separates overlays across light and dark backdrops.
-- **Check:** `test/replica_theme_test.dart` "overlays and progress indicators share brandHairline across themes"
-- **Code:** `lib/app/theme/func_tokens.dart`, `lib/app/theme/func_semantic_tokens.dart`, `lib/app/theme/replica_theme.dart`, `lib/app/theme/forui_theme_bridge.dart`, `lib/app/widgets/app_dialog.dart`, `lib/app/widgets/app_progress_bar.dart`, `lib/app/motion/app_overlays.dart`, `lib/app/widgets/app_spinner.dart`, `lib/features/illust/detail/widgets/detail_action_bar.dart`
+### THEME-20 A shadow marks a layer, or content under a bar; hairlines stay neutral
+- **Rule:** Shadows come only from `FuncSemanticTokens` (`barShadow`/`topBarShadow` over scrolling content, `layerLift` on floating capsules, `cardLift` on standalone author cards) or elevation 6 (`colorScheme.shadow`, neutral black) + 1dp `neutralHairline` on menus, dialogs (`AppAlertDialog`), linear bars (`AppProgressBar`), sheets, popovers, and prompts. Artwork thumbnails (`IllustHeroCardFrame`) and novel covers (`NovelEntry`) take no shadow, adding a faint 1dp `artworkHairline` inner border in light mode (`0x14000000`) and none in dark mode (keeping desktop hover/focus rings in `IllustCard`).
+- **Why:** User decision: neutral structural borders avoid pink-washing chrome, while a faint light-mode inner hairline keeps white-ground illustrations crisp on `#FAFAFA`/`#FFFFFF` canvases.
+- **Check:** `test/replica_theme_test.dart` "overlays and progress indicators share neutralHairline across themes"
+- **Code:** `lib/app/theme/func_tokens.dart`, `lib/app/theme/func_semantic_tokens.dart`, `lib/app/theme/replica_theme.dart`, `lib/app/theme/forui_theme_bridge.dart`, `lib/app/motion/hero_transition.dart`, `lib/app/widgets/novel_entry.dart`, `lib/app/widgets/app_dialog.dart`, `lib/app/widgets/app_progress_bar.dart`, `lib/app/motion/app_overlays.dart`, `lib/app/widgets/app_spinner.dart`, `lib/features/illust/detail/widgets/detail_action_bar.dart`

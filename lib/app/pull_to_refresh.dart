@@ -314,7 +314,7 @@ class _PullToRefreshState extends State<PullToRefresh> {
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
     final hairline =
-        theme.extension<FuncSemanticTokens>()?.brandHairline ??
+        theme.extension<FuncSemanticTokens>()?.neutralHairline ??
         theme.progressIndicatorTheme.circularTrackColor ??
         colors.outlineVariant;
     final indicatorExit = MotionTokens.resolve(

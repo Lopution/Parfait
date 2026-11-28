@@ -124,7 +124,7 @@ class FuncBottomNav extends StatelessWidget {
       child: DecoratedBox(
         decoration: BoxDecoration(
           color: navTheme.backgroundColor ?? colors.surface,
-          border: Border(top: BorderSide(color: tokens.brandHairline)),
+          border: Border(top: BorderSide(color: tokens.neutralHairline)),
           boxShadow: tokens.barShadow,
         ),
         child: Material(
