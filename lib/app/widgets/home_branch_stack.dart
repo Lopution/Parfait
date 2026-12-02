@@ -425,7 +425,11 @@ class _HomeBranchStackState extends ConsumerState<HomeBranchStack>
   /// still leaving no longer counts for `canPop`, but the root stays
   /// covered, its bar copy on it, until the page has gone.
   bool _swipeAllowed() {
-    if (_rail || _touchExploration || _outgoing != null || _barPlace < 0) {
+    if (_rail ||
+        _touchExploration ||
+        _outgoing != null ||
+        _barPlace < 0 ||
+        Theme.of(context).platform == TargetPlatform.iOS) {
       return false;
     }
     final navigator =

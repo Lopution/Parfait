@@ -82,7 +82,7 @@ reviewed: 2026-11-28
 ## Bottom bar
 
 ### NAV-10 Pushed pages cover the bar
-- **Rule:** While a branch root is covered by a pushed route or an exiting transition (`ExitAwareRouteObserver` tracking popup exits in `didPopNext`), the real bar goes `Offstage` and the root draws an inert copy in place so both overlap seamlessly at push start and pop completion.
+- **Rule:** While a branch root is covered by a pushed route or an exiting transition (`ExitAwareRouteObserver` tracking popup exits in `didPopNext`), the real bar goes `Offstage` and the root draws an inert copy in place so both overlap seamlessly at push start and pop completion. On phones, `FuncBottomNav` floats as a platform-native pill island (`FuncBottomNavSurface`: translucent `BackdropFilter` glass falling back to opaque neutral under reduced motion on iOS without an M3 icon pill, vs. an opaque elevated neutral capsule with an animated `primaryContainer` M3E active icon pill on Android), and `HomeBranchStack` disables root horizontal branch swiping on iOS.
 - **Why:** Prevented the bottom bar from floating over pushed pages or closing sheets.
 - **Check:** `test/navigation_router_test.dart` "a pushed branch route covers the bar and hands it back"
 - **Code:** `lib/app/widgets/func_bottom_nav.dart`, `lib/app/navigation/home_shell_metrics.dart`, `lib/core/navigation/route_observer.dart`

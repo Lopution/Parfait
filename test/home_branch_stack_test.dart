@@ -605,4 +605,53 @@ void main() {
     },
     variant: TargetPlatformVariant.only(TargetPlatform.windows),
   );
+
+  testWidgets(
+    'iOS floating bottom nav uses translucent glass without M3E pill and disables root branch swipe; Android shows M3E pill',
+    (tester) async {
+      await _pumpHome(tester, location: '/settings');
+      expect(
+        find.descendant(
+          of: find.byType(FuncBottomNav),
+          matching: find.byType(BackdropFilter),
+        ),
+        findsNothing,
+      );
+      expect(
+        find.byWidgetPredicate(
+          (w) =>
+              w.key is ValueKey<String> &&
+              (w.key! as ValueKey<String>).value.startsWith('m3e-nav-pill-'),
+        ),
+        findsOneWidget,
+      );
+    },
+    variant: TargetPlatformVariant.only(TargetPlatform.android),
+  );
+
+  testWidgets(
+    'iOS bottom nav uses BackdropFilter glass without M3E pill and blocks root branch swipe',
+    (tester) async {
+      final router = await _pumpHome(tester, location: '/settings');
+      expect(
+        find.descendant(
+          of: find.byType(FuncBottomNav),
+          matching: find.byType(BackdropFilter),
+        ),
+        findsOneWidget,
+      );
+      expect(
+        find.byWidgetPredicate(
+          (w) =>
+              w.key is ValueKey<String> &&
+              (w.key! as ValueKey<String>).value.startsWith('m3e-nav-pill-'),
+        ),
+        findsNothing,
+      );
+      await tester.drag(find.byType(MeDashboardPage), const Offset(240, 0));
+      await tester.pumpAndSettle();
+      expect(router.state.uri.path, '/settings');
+    },
+    variant: TargetPlatformVariant.only(TargetPlatform.iOS),
+  );
 }

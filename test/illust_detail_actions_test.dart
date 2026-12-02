@@ -104,6 +104,26 @@ void main() {
         toolbarRect(tester).bottom,
         closeTo(844 - 24 - DetailActionBar.margin, 0.5),
       );
+      // Single unified neutral capsule without nested circular button discs.
+      expect(
+        find.descendant(
+          of: find.byType(DetailActionBar),
+          matching: find.byWidgetPredicate(
+            (w) =>
+                w is DecoratedBox &&
+                w.decoration is ShapeDecoration &&
+                (w.decoration as ShapeDecoration).shape is CircleBorder,
+          ),
+        ),
+        findsNothing,
+      );
+      expect(
+        find.descendant(
+          of: find.byType(DetailActionBar),
+          matching: find.byType(VerticalDivider),
+        ),
+        findsOneWidget,
+      );
     });
   });
 
