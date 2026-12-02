@@ -6,6 +6,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:material_ui/material_ui.dart';
 import 'package:parfait/app/pixiv_image.dart';
+import 'package:parfait/app/widgets/app_spinner.dart';
 import 'package:parfait/core/image/image_worker_providers.dart';
 
 import 'helpers/image_network.dart';
@@ -58,7 +59,7 @@ void main() {
   testWidgets('a slow load shows its percentage, then the ring goes', (
     tester,
   ) async {
-    final ring = find.byType(CircularProgressIndicator);
+    final ring = find.byType(AppSpinner);
     final semantics = tester.ensureSemantics();
     final progress = ValueNotifier(const ImageLoadProgress.idle());
     addTearDown(progress.dispose);
@@ -68,7 +69,7 @@ void main() {
     expect(ring, findsNothing);
     await tester.pump(const Duration(milliseconds: 20));
     expect(ring, findsOneWidget);
-    expect(tester.widget<CircularProgressIndicator>(ring).value, isNull);
+    expect(tester.widget<AppSpinner>(ring).value, isNull);
 
     progress.value = const ImageLoadProgress.loading(0.5);
     // Past the fade-in: a transparent ring is left out of semantics.

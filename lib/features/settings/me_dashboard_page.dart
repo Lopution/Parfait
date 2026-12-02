@@ -202,9 +202,11 @@ class _MeDashboardPageState extends ConsumerState<MeDashboardPage> {
                 // churn every time the IME animates — a relayout storm across
                 // all five live branches.
                 resizeToAvoidBottomInset: false,
+                backgroundColor: settingsPageSurface(context),
                 appBar: desktopOwned
                     ? null
                     : AppTopBar(
+                        backgroundColor: settingsPageSurface(context),
                         contentWidth: ContentWidths.settings,
                         title: Text(context.l10n.homeMe),
                         actions: [

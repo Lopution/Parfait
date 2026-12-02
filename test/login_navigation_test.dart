@@ -14,6 +14,7 @@ import 'package:parfait/core/network/compat/network_policy.dart';
 import 'package:parfait/core/network/compat/network_providers.dart';
 import 'package:parfait/core/platform/platform_caps.dart';
 import 'package:parfait/core/profile/web_profile_session.dart';
+import 'package:parfait/app/widgets/app_spinner.dart';
 import 'package:parfait/app/widgets/replica_button.dart';
 import 'package:parfait/app/widgets/replica_switch_tile.dart';
 import 'package:parfait/app/widgets/web_navigation_guard.dart';
@@ -561,7 +562,7 @@ void main() {
       );
       await tester.tap(find.text('完成登录'));
       await tester.pump();
-      expect(find.byType(CircularProgressIndicator), findsOneWidget);
+      expect(find.byType(AppSpinner), findsOneWidget);
       oauth.result.complete(_exchanged);
       await tester.pumpAndSettle();
     },

@@ -157,6 +157,9 @@ abstract final class MotionTokens {
   /// while a refresh is in flight.
   static const refreshSpin = Duration(milliseconds: 900);
 
+  /// Continuous morph-and-rotate cycle of the indeterminate [AppSpinner].
+  static const morphLoaderPeriod = Duration(milliseconds: 2800);
+
   /// The particle burst around a heart that was just added.
   static const bookmarkBurst = Duration(milliseconds: 450);
 
@@ -264,7 +267,13 @@ enum MotionSpring {
   effectsFast(1.0, 3800),
 
   /// Underdamped (~9% overshoot, ~390 ms): the bookmark heart pop.
-  expressiveSpatialFast(0.6, 800);
+  expressiveSpatialFast(0.6, 800),
+
+  /// Elastic dock press & overdrag bounce (whole-dock swell and settle).
+  dockPress(0.6, 360),
+
+  /// Soft underdamped jelly wobble coupled to sliding-lens velocity & braking.
+  dockJelly(0.42, 140);
 
   const MotionSpring(this.dampingRatio, this.stiffness);
 

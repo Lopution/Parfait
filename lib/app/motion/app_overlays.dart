@@ -16,7 +16,11 @@ import '../widgets/prompt_host.dart';
 import '../window/desktop_command_bar_scope.dart'
     show DesktopCommandBarScope, desktopCommandBarHeightFor;
 import '../window/desktop_title_bar.dart' show DesktopChromeMetrics;
+import 'app_bottom_sheet.dart';
 import 'motion_tokens.dart';
+import 'overlay_transitions.dart';
+
+export 'app_bottom_sheet.dart' show AppBottomSheet;
 
 /// Whether secondary overlays should use bounded container presentations
 /// (centered dialog or side sheet) rather than full-width bottom sheets.
@@ -50,104 +54,6 @@ Widget _clampingScroll(BuildContext context, Widget child) =>
       ).copyWith(physics: const ClampingScrollPhysics()),
       child: child,
     );
-
-Widget _transparentSheetDecoration(BuildContext _, Widget child) =>
-    Material(type: MaterialType.transparency, child: child);
-
-/// Shared modal bottom sheet surface powered by `smooth_sheets`' [Sheet].
-class AppBottomSheet extends StatelessWidget {
-  const AppBottomSheet({
-    super.key,
-    required this.builder,
-    this.backgroundColor,
-    this.isScrollControlled = false,
-    this.showDragHandle = false,
-  });
-
-  final WidgetBuilder builder;
-  final Color? backgroundColor;
-  final bool isScrollControlled;
-  final bool showDragHandle;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final sheetTheme = theme.bottomSheetTheme;
-    final resolvedBg =
-        backgroundColor ??
-        sheetTheme.modalBackgroundColor ??
-        sheetTheme.backgroundColor ??
-        theme.colorScheme.surfaceContainer;
-    final decoration = resolvedBg.a == 0
-        ? const SheetDecorationBuilder(
-            size: SheetSize.fit,
-            builder: _transparentSheetDecoration,
-          )
-        : MaterialSheetDecoration(
-            size: SheetSize.fit,
-            color: resolvedBg,
-            shadowColor: sheetTheme.shadowColor ?? theme.colorScheme.shadow,
-            elevation: sheetTheme.modalElevation ?? 6,
-            shape:
-                sheetTheme.shape ??
-                RoundedRectangleBorder(
-                  borderRadius: FuncShape.sheet,
-                  side: _overlayBorder(context),
-                ),
-            clipBehavior: Clip.antiAlias,
-          );
-
-    Widget content = _clampingScroll(context, builder(context));
-    if (showDragHandle) {
-      final handleColor =
-          sheetTheme.dragHandleColor ??
-          theme.colorScheme.onSurfaceVariant.withValues(alpha: 0.4);
-      content = Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Padding(
-            padding: const EdgeInsets.only(
-              top: FuncSpacing.md,
-              bottom: FuncSpacing.xs,
-            ),
-            child: Center(
-              child: DecoratedBox(
-                decoration: BoxDecoration(
-                  color: handleColor,
-                  borderRadius: FuncShape.pill,
-                ),
-                child: const SizedBox(width: 32, height: 4),
-              ),
-            ),
-          ),
-          Flexible(child: content),
-        ],
-      );
-    }
-    if (!isScrollControlled) {
-      content = ConstrainedBox(
-        constraints: BoxConstraints(
-          maxHeight: MediaQuery.sizeOf(context).height * 9 / 16,
-        ),
-        child: content,
-      );
-    }
-
-    return Sheet(
-      initialOffset: const SheetOffset(1),
-      snapGrid: const SheetSnapGrid.single(snap: SheetOffset(1)),
-      scrollConfiguration: const SheetScrollConfiguration(
-        scrollSyncMode: SheetScrollHandlingBehavior.always,
-      ),
-      physics: MotionTokens.enabled(context)
-          ? const BouncingSheetPhysics(bounceExtent: 48, resistance: 6)
-          : const ClampingSheetPhysics(),
-      decoration: decoration,
-      child: content,
-    );
-  }
-}
 
 /// App-wide modal bottom sheet entry: one presentation spring and one
 /// reduced-motion gate for every sheet. Under reduced motion the sheet
@@ -249,7 +155,7 @@ double _desktopCommandBarTopClearance(
 BorderSide _overlayBorder(BuildContext context) {
   final theme = Theme.of(context);
   final hairline =
-      theme.extension<FuncSemanticTokens>()?.brandHairline ??
+      theme.extension<FuncSemanticTokens>()?.neutralHairline ??
       theme.colorScheme.outlineVariant;
   return BorderSide(color: hairline);
 }
@@ -782,6 +688,16 @@ class _AppDialogRoute<T> extends DialogRoute<T> {
       child: _ReleaseDismissBarrier(route: this),
     ),
   );
+
+  @override
+  Widget buildTransitions(
+    BuildContext context,
+    Animation<double> animation,
+    Animation<double> secondaryAnimation,
+    Widget child,
+  ) => transitionDuration == Duration.zero
+      ? child
+      : buildDialogSpringTransition(context, animation, child);
 }
 
 class _AppBottomSheetRoute<T> extends PopupRoute<T>
@@ -842,10 +758,24 @@ class _AppBottomSheetRoute<T> extends PopupRoute<T>
 
   @override
   Widget buildViewport(BuildContext context, Widget child) {
-    final topInset = useSafeArea ? MediaQuery.viewPaddingOf(context).top : 0.0;
+    final viewPadding = MediaQuery.viewPaddingOf(context);
+    final topInset = useSafeArea ? viewPadding.top : 0.0;
+    final floating = backgroundColor == null || backgroundColor!.a != 0;
+    final keyboardInset = MediaQuery.viewInsetsOf(context).bottom;
+    final bottomInset = floating
+        ? (keyboardInset > 0
+              ? FuncSpacing.sm
+              : math.max(viewPadding.bottom, FuncSpacing.sm))
+        : 0.0;
+    final sideInset = floating ? FuncSpacing.sm : 0.0;
     return capturedThemes.wrap(
       SheetViewport(
-        padding: EdgeInsets.only(top: topInset),
+        padding: EdgeInsets.fromLTRB(
+          sideInset,
+          topInset,
+          sideInset,
+          bottomInset,
+        ),
         child: child,
       ),
     );
@@ -1066,15 +996,11 @@ class _AppAdaptivePopoverRoute<T> extends PopupRoute<T> {
     final content = builder(context);
     final scaled = transitionDuration == Duration.zero
         ? content
-        : ScaleTransition(
-            alignment: _scaleAlignment(liveAnchor, viewport, direction),
-            scale: animation.drive(
-              Tween<double>(
-                begin: 0.94,
-                end: 1.0,
-              ).chain(CurveTween(curve: Curves.easeOutCubic)),
-            ),
-            child: content,
+        : buildPopoverSpringScale(
+            context,
+            animation,
+            _scaleAlignment(liveAnchor, viewport, direction),
+            content,
           );
     return themes.wrap(
       CustomSingleChildLayout(

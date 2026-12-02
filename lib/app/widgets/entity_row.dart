@@ -424,7 +424,16 @@ class EntityRankLabel extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final tokens = FuncSemanticTokens.of(context);
-    return Text('$rank', style: rank <= 3 ? tokens.rankPodium : tokens.rank);
+    final colors = Theme.of(context).colorScheme;
+    if (rank <= 3) {
+      return Text(
+        '#0$rank',
+        style: rank == 1
+            ? tokens.rankPodium.copyWith(color: colors.primary)
+            : tokens.rankPodium,
+      );
+    }
+    return Text('$rank', style: tokens.rank);
   }
 }
 

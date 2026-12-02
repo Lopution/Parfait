@@ -330,6 +330,10 @@ class _AppTopBarState extends State<AppTopBar> {
         ? 0.0
         : (bottom?.preferredSize.height ?? 0.0);
     final topPadding = MediaQuery.paddingOf(context).top;
+    final compactIosBar =
+        !flatWorkspace &&
+        widget.immersion == null &&
+        theme.platform == TargetPlatform.iOS;
     final toolbar = ValueListenableBuilder(
       valueListenable: _scrolledUnder,
       builder: (context, scrolledUnder, bar) => ScrollEdgeShadow(
@@ -340,7 +344,11 @@ class _AppTopBarState extends State<AppTopBar> {
         leading: leading,
         automaticallyImplyLeading: automaticallyImplyLeading,
         leadingWidth: startInset > 0 ? startInset + kToolbarHeight : null,
-        toolbarHeight: flatWorkspace ? kDesktopPageHeaderHeight : null,
+        toolbarHeight: flatWorkspace
+            ? kDesktopPageHeaderHeight
+            : compactIosBar
+            ? 48.0
+            : null,
         title: toolbarTitle == null || !immersed
             ? toolbarTitle
             : Opacity(opacity: drawn, child: toolbarTitle),
@@ -375,7 +383,7 @@ class _AppTopBarState extends State<AppTopBar> {
         iconTheme: liftedIcons,
         actionsIconTheme: liftedIcons,
         shape: tokens != null && flatWorkspace
-            ? Border(bottom: BorderSide(color: tokens.brandHairline))
+            ? Border(bottom: BorderSide(color: tokens.neutralHairline))
             : null,
         // Decouple status-bar icon contrast (estimated from the actual top
         // header fill so dynamic colors stay legible) from the bottom system
@@ -454,7 +462,7 @@ class ScrollEdgeShadow extends StatelessWidget {
                     right: 0,
                     bottom: -1,
                     height: 1,
-                    child: ColoredBox(color: tokens.brandHairline),
+                    child: ColoredBox(color: tokens.neutralHairline),
                   ),
                 ],
               ),

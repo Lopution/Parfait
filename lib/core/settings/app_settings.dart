@@ -12,6 +12,7 @@ import '../download/download_destination.dart';
 import '../download/naming_rule.dart';
 import '../reverse_image/reverse_image_engine.dart';
 import '../search/search_models.dart';
+import 'app_settings_codec.dart';
 import 'arrangement.dart';
 import 'image_mirror.dart';
 import 'network_endpoint_validation.dart';
@@ -26,6 +27,8 @@ class AppSettings {
     required this.languageTag,
     required this.themeCode,
     this.followSystemColors = false,
+    this.pureBlackDarkMode = false,
+    this.floatingBottomBar = true,
     this.imageSource = defaultImageSource,
     this.customImageSource,
     this.enableDoh = true,
@@ -121,6 +124,13 @@ class AppSettings {
   /// Android 12+/desktop system accent as the theme seed; false keeps the
   /// app pink (R4).
   final bool followSystemColors;
+
+  /// Pure black (`#000000`) dark-mode canvas for OLED displays.
+  final bool pureBlackDarkMode;
+
+  /// Whether the mobile bottom navigation floats as a pill island (`true`)
+  /// or docks flush to the bottom edge (`false`).
+  final bool floatingBottomBar;
   final String imageSource;
 
   /// Last used custom mirror prefix (`https://host[/path]`), remembered so
@@ -299,11 +309,23 @@ class AppSettings {
         json['followSystemColors'],
         base.followSystemColors,
       ),
+      pureBlackDarkMode: _bool(
+        json['pureBlackDarkMode'],
+        base.pureBlackDarkMode,
+      ),
+      floatingBottomBar: _bool(
+        json['floatingBottomBar'],
+        base.floatingBottomBar,
+      ),
       imageSource: source is String && ImageMirror.isValidSource(source)
           ? source
           : base.imageSource,
       customImageSource:
-          _nullableString(json, 'customImageSource', base.customImageSource) ??
+          readSettingsNullableString(
+            json,
+            'customImageSource',
+            base.customImageSource,
+          ) ??
           (source is String && ImageSourceMode.fromHost(source) == null
               ? ImageMirror.normalizeCustomSource(source)
               : null),
@@ -356,7 +378,7 @@ class AppSettings {
           ? AnimationSpeed.fromCode(json['pageTransitionSpeedCode'])
           : base.animationSpeed,
       pressFeedback: _bool(json['pressFeedback'], base.pressFeedback),
-      hapticStrength: _readHapticStrength(json, base.hapticStrength),
+      hapticStrength: readSettingsHapticStrength(json, base.hapticStrength),
       translateIndex: provider?.code ?? base.translateIndex,
       indexTranslateModel:
           IndexTranslateModel.fromCode(json['indexTranslateModel']) ??
@@ -366,9 +388,12 @@ class AppSettings {
         base.indexTranslateThinking,
       ),
       maxDownloadCount: _maxDownloads(maxDownloads, base.maxDownloadCount),
-      downloadDestination: _readDestination(json, base.downloadDestination),
+      downloadDestination: readSettingsDownloadDestination(
+        json,
+        base.downloadDestination,
+      ),
       downloadCaption: _bool(json['downloadCaption'], base.downloadCaption),
-      namingRule: _readNamingRule(json, legacyNaming, base.namingRule),
+      namingRule: readSettingsNamingRule(json, legacyNaming, base.namingRule),
       reverseImageEngine:
           ReverseImageEngine.tryFromName(json['reverseImageEngine']) ??
           base.reverseImageEngine,
@@ -386,33 +411,37 @@ class AppSettings {
           : json.containsKey('searchFilters')
           ? NovelSearchFilters.fromJson(json['searchFilters'])
           : base.searchNovelFilters,
-      illustRankingArrangement: _arrangement(
+      illustRankingArrangement: readSettingsArrangement(
         json,
         'illustRankingArrangement',
         base.illustRankingArrangement,
       ),
-      novelRankingArrangement: _arrangement(
+      novelRankingArrangement: readSettingsArrangement(
         json,
         'novelRankingArrangement',
         base.novelRankingArrangement,
       ),
-      illustRankingLastMode: _nullableString(
+      illustRankingLastMode: readSettingsNullableString(
         json,
         'illustRankingLastMode',
         base.illustRankingLastMode,
       ),
-      novelRankingLastMode: _nullableString(
+      novelRankingLastMode: readSettingsNullableString(
         json,
         'novelRankingLastMode',
         base.novelRankingLastMode,
       ),
-      homeArrangement: _arrangement(
+      homeArrangement: readSettingsArrangement(
         json,
         'homeArrangement',
         base.homeArrangement,
       ),
-      homeStartPage: _nullableString(json, 'homeStartPage', base.homeStartPage),
-      lastHomeDestination: _nullableString(
+      homeStartPage: readSettingsNullableString(
+        json,
+        'homeStartPage',
+        base.homeStartPage,
+      ),
+      lastHomeDestination: readSettingsNullableString(
         json,
         'lastHomeDestination',
         base.lastHomeDestination,
@@ -425,10 +454,18 @@ class AppSettings {
         {'railExpanded': final bool? expanded} => expanded,
         _ => base.railExpanded,
       },
-      windowWidth: _nullableDouble(json, 'windowWidth', base.windowWidth),
-      windowHeight: _nullableDouble(json, 'windowHeight', base.windowHeight),
-      windowX: _nullableDouble(json, 'windowX', base.windowX),
-      windowY: _nullableDouble(json, 'windowY', base.windowY),
+      windowWidth: readSettingsNullableDouble(
+        json,
+        'windowWidth',
+        base.windowWidth,
+      ),
+      windowHeight: readSettingsNullableDouble(
+        json,
+        'windowHeight',
+        base.windowHeight,
+      ),
+      windowX: readSettingsNullableDouble(json, 'windowX', base.windowX),
+      windowY: readSettingsNullableDouble(json, 'windowY', base.windowY),
       windowMaximized: _bool(json['windowMaximized'], base.windowMaximized),
       closeToTray: _bool(json['closeToTray'], base.closeToTray),
       loginProxyNoticeAcknowledged: _bool(
@@ -465,6 +502,8 @@ class AppSettings {
       'languageTag': languageTag,
       'themeCode': themeCode,
       'followSystemColors': followSystemColors,
+      'pureBlackDarkMode': pureBlackDarkMode,
+      'floatingBottomBar': floatingBottomBar,
       'imageSource': imageSource,
       'customImageSource': customImageSource,
       'enableDoh': enableDoh,
@@ -501,11 +540,15 @@ class AppSettings {
       'reverseImageEngine': reverseImageEngine.name,
       'searchIllustFilters': searchIllustFilters.toJson(),
       'searchNovelFilters': searchNovelFilters.toJson(),
-      'illustRankingArrangement': _encodeArrangement(illustRankingArrangement),
-      'novelRankingArrangement': _encodeArrangement(novelRankingArrangement),
+      'illustRankingArrangement': encodeSettingsArrangement(
+        illustRankingArrangement,
+      ),
+      'novelRankingArrangement': encodeSettingsArrangement(
+        novelRankingArrangement,
+      ),
       'illustRankingLastMode': illustRankingLastMode,
       'novelRankingLastMode': novelRankingLastMode,
-      'homeArrangement': _encodeArrangement(homeArrangement),
+      'homeArrangement': encodeSettingsArrangement(homeArrangement),
       'homeStartPage': homeStartPage,
       'lastHomeDestination': lastHomeDestination,
       'interfaceForm': interfaceForm.name,
@@ -520,61 +563,6 @@ class AppSettings {
       'defaultBookmarkRestrict': defaultBookmarkRestrict.name,
       'bookmarkAttachWorkTags': bookmarkAttachWorkTags,
     };
-  }
-
-  /// Payloads from before the strength setting carry the old on/off
-  /// switch: off stays off, on becomes [HapticStrength.standard].
-  static HapticStrength _readHapticStrength(
-    Map<String, dynamic> json,
-    HapticStrength fallback,
-  ) {
-    final strength = HapticStrength.tryFromName(json['hapticStrength']);
-    if (strength != null) return strength;
-    return switch (json['enableHaptics']) {
-      false => HapticStrength.off,
-      true => HapticStrength.standard,
-      _ => fallback,
-    };
-  }
-
-  static DownloadDestination _readDestination(
-    Map<String, dynamic> json,
-    DownloadDestination fallback,
-  ) {
-    if (json.containsKey('destinationKind')) {
-      return DownloadDestination.fromJson(json, fallback: fallback);
-    }
-    // Legacy schema v2 stored savePath/saveFolder with no producer and no
-    // verifiable semantics. The safe migration is the built-in album; the
-    // settings page surfaces the visible state so users can re-choose.
-    return fallback;
-  }
-
-  static NamingRule _readNamingRule(
-    Map<String, dynamic> json,
-    Object? legacyNaming,
-    NamingRule fallback,
-  ) {
-    final rawPreset = json['namingPreset'];
-    if (rawPreset != null) {
-      final preset = NamingPreset.fromCode(rawPreset);
-      if (preset != NamingPreset.custom) {
-        return NamingRule(preset: preset);
-      }
-      final template = json['namingTemplate'];
-      if (template is String && NamingRule.isValidTemplate(template)) {
-        return NamingRule(preset: NamingPreset.custom, template: template);
-      }
-      // A saved custom preset with an invalid template falls back to the
-      // caller's default rather than silently switching to another preset.
-      return fallback;
-    }
-    // Legacy namingRule string survives only when it is a valid bounded
-    // template; anything else falls back to the default preset.
-    if (legacyNaming is String && NamingRule.isValidTemplate(legacyNaming)) {
-      return NamingRule(preset: NamingPreset.custom, template: legacyNaming);
-    }
-    return fallback;
   }
 
   static String canonicalLanguageTag(String value) {
@@ -628,6 +616,8 @@ class AppSettings {
     String? languageTag,
     int? themeCode,
     bool? followSystemColors,
+    bool? pureBlackDarkMode,
+    bool? floatingBottomBar,
     String? imageSource,
     Object? customImageSource = _unset,
     bool? enableDoh,
@@ -689,6 +679,8 @@ class AppSettings {
           : canonicalLanguageTag(languageTag),
       themeCode: _theme(themeCode, this.themeCode),
       followSystemColors: followSystemColors ?? this.followSystemColors,
+      pureBlackDarkMode: pureBlackDarkMode ?? this.pureBlackDarkMode,
+      floatingBottomBar: floatingBottomBar ?? this.floatingBottomBar,
       imageSource: imageSource != null && ImageMirror.isValidSource(imageSource)
           ? imageSource
           : this.imageSource,
@@ -786,66 +778,14 @@ class AppSettings {
   }
 
   static bool _bool(Object? value, bool fallback) =>
-      value is bool ? value : fallback;
-
-  /// A finite number, or [fallback] for anything else the store may hand
-  /// over (a string, NaN, an infinity).
-  static double? _finiteDouble(Object? value, double? fallback) =>
-      value is num && value.isFinite ? value.toDouble() : fallback;
-
-  /// A nullable number as a stored field: missing keeps [fallback], an
-  /// explicit null clears it (a backup without a window place must not
-  /// inherit the one this device saved), and a damaged value keeps
-  /// [fallback].
-  static double? _nullableDouble(
-    Map<String, dynamic> json,
-    String key,
-    double? fallback,
-  ) {
-    if (!json.containsKey(key)) return fallback;
-    final value = json[key];
-    if (value == null) return null;
-    return _finiteDouble(value, fallback);
-  }
-
+      readSettingsBool(value, fallback);
   static String _language(Object? value, String fallback) =>
       value is String ? canonicalLanguageTag(value) : fallback;
-
-  static int _theme(Object? value, int fallback) {
-    if (value is int && {systemTheme, darkTheme, lightTheme}.contains(value)) {
-      return value;
-    }
-    return fallback;
-  }
-
-  static int _maxDownloads(Object? value, int fallback) {
-    if (value is int && value >= 1 && value <= 10) return value;
-    return fallback;
-  }
-
-  static List<ArrangedEntry>? _arrangement(
-    Map<String, dynamic> json,
-    String key,
-    List<ArrangedEntry>? fallback,
-  ) {
-    if (!json.containsKey(key)) return fallback;
-    final value = json[key];
-    if (value == null) return null;
-    return Arrangement.decodeEntries(value) ?? fallback;
-  }
-
-  static List<Map<String, Object>>? _encodeArrangement(
-    List<ArrangedEntry>? entries,
-  ) => entries == null ? null : Arrangement.encodeEntries(entries);
-
-  static String? _nullableString(
-    Map<String, dynamic> json,
-    String key,
-    String? fallback,
-  ) {
-    if (!json.containsKey(key)) return fallback;
-    final value = json[key];
-    if (value == null) return null;
-    return value is String && value.length <= 512 ? value : fallback;
-  }
+  static int _theme(Object? value, int fallback) => readSettingsTheme(
+    value,
+    fallback,
+    validCodes: const {systemTheme, darkTheme, lightTheme},
+  );
+  static int _maxDownloads(Object? value, int fallback) =>
+      readSettingsMaxDownloads(value, fallback);
 }

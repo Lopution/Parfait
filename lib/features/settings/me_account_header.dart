@@ -12,6 +12,7 @@ import '../../app/theme/func_tokens.dart';
 import '../../app/widgets/ambient_wash.dart';
 import '../../app/widgets/edge_icon_buttons.dart';
 import '../../app/widgets/person_card.dart';
+import '../../app/widgets/settings/settings_group.dart' show SettingsPaperScope;
 import '../../core/auth/account.dart';
 import '../../core/user/user_entity.dart';
 import '../../l10n/context.dart';
@@ -121,7 +122,7 @@ class MeAccountHeader extends StatelessWidget {
         if (value != null && detail != null)
           DecoratedBox(
             decoration: BoxDecoration(
-              border: Border(top: BorderSide(color: tokens.brandHairline)),
+              border: Border(top: BorderSide(color: tokens.neutralHairline)),
             ),
             child: Row(
               children: [
@@ -157,6 +158,10 @@ class MeAccountHeader extends StatelessWidget {
       ],
     );
 
+    final dark = theme.brightness == Brightness.dark;
+    final cardSurface = !dark && SettingsPaperScope.isActiveOf(context)
+        ? colors.surfaceContainerLowest
+        : colors.surfaceContainer;
     return Padding(
       padding: const EdgeInsets.fromLTRB(
         FuncSpacing.lg,
@@ -165,8 +170,8 @@ class MeAccountHeader extends StatelessWidget {
         FuncSpacing.lg,
       ),
       child: Material(
-        color: colors.surfaceContainer,
-        shape: const RoundedRectangleBorder(borderRadius: FuncShape.panel),
+        color: cardSurface,
+        shape: const RoundedSuperellipseBorder(borderRadius: FuncShape.panel),
         clipBehavior: Clip.antiAlias,
         child: washUrl == null
             ? card
@@ -175,7 +180,7 @@ class MeAccountHeader extends StatelessWidget {
                   Positioned.fill(
                     child: _CardWashBackdrop(
                       imageUrl: washUrl,
-                      surfaceColor: colors.surfaceContainer,
+                      surfaceColor: cardSurface,
                     ),
                   ),
                   card,
@@ -295,18 +300,23 @@ class MeCompactAccountHeader extends StatelessWidget {
     final l10n = context.l10n;
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
+    final tokens = FuncSemanticTokens.of(context);
+    final dark = theme.brightness == Brightness.dark;
     final value = account;
     final url = _resolvedAvatarUrl(value, value == null ? null : detail);
     return Padding(
       padding: const EdgeInsets.fromLTRB(
-        FuncSpacing.md,
+        FuncSpacing.sm + FuncSpacing.xxs,
         FuncSpacing.sm,
-        FuncSpacing.md,
+        FuncSpacing.sm + FuncSpacing.xxs,
         FuncSpacing.xs,
       ),
       child: Material(
-        color: colors.surfaceContainer,
-        shape: const RoundedRectangleBorder(borderRadius: FuncShape.card),
+        color: dark ? colors.surfaceContainer : colors.surfaceContainerLowest,
+        shape: RoundedRectangleBorder(
+          borderRadius: FuncShape.card,
+          side: BorderSide(color: tokens.neutralHairline),
+        ),
         clipBehavior: Clip.antiAlias,
         child: Semantics(
           onTapHint: value == null ? null : l10n.meOpenProfile,

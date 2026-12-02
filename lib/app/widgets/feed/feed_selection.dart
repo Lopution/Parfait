@@ -533,7 +533,7 @@ class FeedBatchActionBar extends ConsumerWidget {
               decoration: BoxDecoration(
                 border: Border(
                   bottom: BorderSide(
-                    color: tokens?.brandHairline ?? colors.outlineVariant,
+                    color: tokens?.neutralHairline ?? colors.outlineVariant,
                   ),
                 ),
               ),

@@ -1,37 +1,23 @@
 part of 'hero_transition.dart';
 
-/// The card page's bars, lifted over the image of a card's flight to and
-/// from its page: the image passes under them, the way it would under a
-/// real bar, and they slide off the screen as it opens and back as it
-/// returns (Jetsnack's `renderInSharedTransitionScopeOverlay` with
-/// `animateEnterExit`). Each bar keeps its background solid and fades its
-/// content with the slide.
-///
-/// Captured as the flight takes off, the bands of the card page above and
-/// below the card's viewport: the screen before a push, the card's page
-/// on a pop, where the leaving page is over it on screen. Meanwhile the
-/// page over the card covers the real bars ([HeroBarsCover]).
-///
-/// User decision (10-24) after three clip-only prototypes: a hard clip at
-/// a bar that only fades cut the image along a line nobody could see, and
-/// a whole bar fading over the image showed the image through it, split
-/// in two.
+/// The card page's bars, lifted over a card's Hero flight so the image passes
+/// under them while they slide off screen. Floating capsule bars (`LiftableBar`
+/// with `floating: true`) capture only their own isolated `RepaintBoundary`
+/// with transparent corners so artwork behind the capsule is never frozen into
+/// an opaque slab.
 class _LiftedBars {
   _LiftedBars(this.bars, this.background, {required this.routes});
 
-  /// The card's page and the pages around its Navigator, whose bars these
-  /// are (a home branch page and the shell whose bottom bar floats over
-  /// it): their [LiftableShadow]s hold off while the lifted copies cast
-  /// them.
+  /// The card's page and outer Navigator routes whose bars/shadows are lifted.
   final List<Route<dynamic>> routes;
-
   final List<_LiftedBar> bars;
-
-  /// Every bar's background: the page colour, opaque (the app's app bars,
-  /// tab rows and navigation bar).
   final Color background;
 
-  List<Rect> get rects => [for (final bar in bars) bar.rect];
+  List<Rect> get rects => [
+    for (final bar in bars)
+      if (!bar.transparent) bar.rect,
+  ];
+  bool get hasFloating => bars.any((bar) => bar.transparent);
 
   void dispose() {
     for (final bar in bars) {
@@ -79,21 +65,40 @@ class _LiftedBars {
     if (source == null) return null;
     final routes = _routesAround(card);
     final shadows = [
-      for (final route in routes) ...LiftableShadow._castOn(route),
+      for (final route in routes) ...LiftableShadow.castOn(route),
     ];
-    return _LiftedBars(
-      [
-        for (final (:rect, :up) in bands)
-          _LiftedBar(
-            rect,
-            source.layer.toImageSync(
-              source.toLayer(rect),
-              pixelRatio: source.pixelRatio,
+    final dpr = MediaQuery.devicePixelRatioOf(card);
+    final captured = <_LiftedBar>[];
+    for (final (:rect, :up) in bands) {
+      if (!up && LiftableBar.hasFloating(routes)) {
+        final floating = LiftableBar.captureFloatingIn(routes, rect, dpr);
+        if (floating != null) {
+          captured.add(
+            _LiftedBar(
+              floating.rect,
+              floating.image,
+              up: false,
+              shadows: const [],
+              transparent: true,
             ),
-            up: up,
-            shadows: _shadowAt(shadows, rect, up: up),
+          );
+        }
+        continue;
+      }
+      captured.add(
+        _LiftedBar(
+          rect,
+          source.layer.toImageSync(
+            source.toLayer(rect),
+            pixelRatio: source.pixelRatio,
           ),
-      ],
+          up: up,
+          shadows: _shadowAt(shadows, rect, up: up),
+        ),
+      );
+    }
+    return _LiftedBars(
+      captured,
       Theme.of(card).scaffoldBackgroundColor,
       routes: routes,
     );
@@ -183,30 +188,25 @@ typedef _LayerSource = ({
   double pixelRatio,
 });
 
-/// One bar of the card page, at [rect] on screen.
 class _LiftedBar {
   const _LiftedBar(
     this.rect,
     this.image, {
     required this.up,
     required this.shadows,
+    this.transparent = false,
   });
 
   final Rect rect;
   final ui.Image image;
-
-  /// Whether it leaves over the top edge; else over the bottom.
   final bool up;
-
-  /// The shadow the real bar cast over the content beside it; it moves
-  /// with the lifted bar.
   final List<BoxShadow> shadows;
+  final bool transparent;
 }
 
 /// Paints [bars] [shown] of the way in from off the screen.
 class _LiftedBarsPaint extends LeafRenderObjectWidget {
   const _LiftedBarsPaint({required this.bars, required this.shown});
-
   final _LiftedBars bars;
   final double shown;
 
@@ -218,11 +218,9 @@ class _LiftedBarsPaint extends LeafRenderObjectWidget {
   void updateRenderObject(
     BuildContext context,
     covariant _RenderLiftedBars renderObject,
-  ) {
-    renderObject
-      ..bars = bars
-      ..shown = shown;
-  }
+  ) => renderObject
+    ..bars = bars
+    ..shown = shown;
 }
 
 class _RenderLiftedBars extends RenderBox {
@@ -242,8 +240,6 @@ class _RenderLiftedBars extends RenderBox {
     markNeedsPaint();
   }
 
-  /// Where the last paint put each bar on screen, its content's opacity
-  /// and how many shadows it cast, for tests.
   @visibleForTesting
   List<({Rect rect, double opacity, int shadows})> get debugLastPaintedBars =>
       _lastPainted;
@@ -266,44 +262,44 @@ class _RenderLiftedBars extends RenderBox {
       ..color = Color.fromRGBO(0, 0, 0, shown);
     final painted = <({Rect rect, double opacity, int shadows})>[];
     for (final bar in _bars.bars) {
+      final alpha = bar.transparent ? shown * shown : shown;
       final away = (1 - shown) * bar.rect.height * (bar.up ? -1 : 1);
       final rect = bar.rect.translate(0, away);
-      painted.add((rect: rect, opacity: shown, shadows: bar.shadows.length));
+      painted.add((rect: rect, opacity: alpha, shadows: bar.shadows.length));
       final local = rect.shift(toLocal);
-      // As BoxDecoration casts it; the bar covers the part under itself.
-      for (final shadow in bar.shadows) {
-        context.canvas.drawRect(
-          local.shift(shadow.offset).inflate(shadow.spreadRadius),
-          shadow.toPaint(),
-        );
+      if (!bar.transparent) {
+        for (final shadow in bar.shadows) {
+          context.canvas.drawRect(
+            local.shift(shadow.offset).inflate(shadow.spreadRadius),
+            shadow.toPaint(),
+          );
+        }
+        context.canvas.drawRect(local, background);
       }
-      context.canvas.drawRect(local, background);
-      if (shown == 0) continue;
+      if (alpha <= 0) continue;
       final image = bar.image;
+      final paint = bar.transparent
+          ? (Paint()
+              ..filterQuality = FilterQuality.low
+              ..color = Color.fromRGBO(0, 0, 0, alpha))
+          : content;
       context.canvas.drawImageRect(
         image,
         Rect.fromLTWH(0, 0, image.width.toDouble(), image.height.toDouble()),
         local,
-        content,
+        paint,
       );
     }
     _lastPainted = painted;
   }
 }
 
-/// A layer of a shared-element page, over its background and under its
-/// content: while a card flight lifts the bars of the page below over its
-/// image ([_LiftedBars]), it paints over the real ones in the page colour,
-/// so only the lifted bars move. The real ones show again as the flight
-/// ends, where the lifted ones have come to rest.
+/// Paints over covered non-liftable bars while a card flight lifts them.
 class HeroBarsCover extends LeafRenderObjectWidget {
   const HeroBarsCover({super.key, required this.route, required this.color});
-
-  /// The shared-element page this layer is on.
   final Route<dynamic> route;
   final Color color;
 
-  /// The bars on screen each page covers while its flight lifts them.
   static final _covered = ValueNotifier<Map<Route<dynamic>, List<Rect>>>(
     const {},
   );
@@ -348,7 +344,6 @@ class _RenderHeroBarsCover extends RenderBox {
     markNeedsPaint();
   }
 
-  /// The rects on screen the last paint covered, for tests.
   @visibleForTesting
   List<Rect> get debugLastPaintedRects => _lastPainted;
   List<Rect> _lastPainted = const [];
@@ -356,17 +351,13 @@ class _RenderHeroBarsCover extends RenderBox {
   @override
   void attach(PipelineOwner owner) {
     super.attach(owner);
-    HeroBarsCover._covered.addListener(_onCovered);
+    HeroBarsCover._covered.addListener(markNeedsPaint);
   }
 
   @override
   void detach() {
-    HeroBarsCover._covered.removeListener(_onCovered);
+    HeroBarsCover._covered.removeListener(markNeedsPaint);
     super.detach();
-  }
-
-  void _onCovered() {
-    markNeedsPaint();
   }
 
   @override
@@ -386,304 +377,6 @@ class _RenderHeroBarsCover extends RenderBox {
     for (final rect in rects) {
       context.canvas.drawRect(rect.shift(toLocal), paint);
     }
-  }
-}
-
-/// A bar's shadow over the content beside it ([child] is the bar, or a box
-/// as large as it). While a card flight lifts the bars of this shadow's
-/// page over its image ([_LiftedBars]), the lifted copy casts the shadow,
-/// moving with the bar, and this one holds off: the real bar is covered
-/// then, and its shadow alone stayed where the bar rests, a second one
-/// beside the lifted bar's.
-class LiftableShadow extends StatefulWidget {
-  const LiftableShadow({
-    super.key,
-    required this.shadows,
-    this.visible = true,
-    this.child,
-  });
-
-  final List<BoxShadow> shadows;
-
-  /// Whether the shadow shows now (a top bar casts one only over content
-  /// scrolled under it); a lifted bar copies only a visible one.
-  final bool visible;
-
-  final Widget? child;
-
-  /// Each page's shadows, by route.
-  static final _byRoute = Expando<Set<_LiftableShadowState>>();
-
-  /// The pages whose bars are lifted, by how many flights lift them.
-  static final _lifted = ValueNotifier<Map<Route<dynamic>, int>>(const {});
-
-  /// The visible shadows on [route]'s page and where their bars are on
-  /// screen.
-  static List<({Rect rect, List<BoxShadow> shadows})> _castOn(
-    Route<dynamic> route,
-  ) => [
-    for (final state in _byRoute[route] ?? const <_LiftableShadowState>{})
-      if (state.widget.visible && state.widget.shadows.isNotEmpty)
-        if (_heroScreenRect(state.context) case final rect?)
-          (rect: rect, shadows: state.widget.shadows),
-  ];
-
-  static bool _heldOff(Route<dynamic>? route) =>
-      route != null && _lifted.value.containsKey(route);
-
-  /// Holds off [route]'s shadows until the returned callback runs.
-  static VoidCallback _lift(Route<dynamic> route) {
-    final counts = _lifted.value;
-    _lifted.value = {...counts, route: (counts[route] ?? 0) + 1};
-    var released = false;
-    return () {
-      if (released) return;
-      released = true;
-      final counts = {..._lifted.value};
-      final left = (counts[route] ?? 1) - 1;
-      if (left > 0) {
-        counts[route] = left;
-      } else {
-        counts.remove(route);
-      }
-      _lifted.value = counts;
-    };
-  }
-
-  @override
-  State<LiftableShadow> createState() => _LiftableShadowState();
-}
-
-class _LiftableShadowState extends State<LiftableShadow> {
-  Route<dynamic>? _route;
-
-  /// Whether this shadow was painted in the last frame, for tests.
-  @visibleForTesting
-  bool get debugCasting =>
-      widget.visible &&
-      !(context.findRenderObject()! as _RenderLiftableShadow)._paintedHeldOff;
-
-  @override
-  void didChangeDependencies() {
-    super.didChangeDependencies();
-    final route = ModalRoute.of(context);
-    if (identical(route, _route)) return;
-    _unregister();
-    _route = route;
-    if (route != null) {
-      (LiftableShadow._byRoute[route] ??= {}).add(this);
-    }
-  }
-
-  void _unregister() {
-    if (_route case final route?) {
-      LiftableShadow._byRoute[route]?.remove(this);
-    }
-  }
-
-  @override
-  void dispose() {
-    _unregister();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) => _LiftableShadowBox(
-    shadows: widget.shadows,
-    route: _route,
-    child: widget.child,
-  );
-}
-
-/// Paints the shadow unless its page's bars are lifted. A flight lifts
-/// them while the overlay builds, so the shadow follows by repainting, not
-/// rebuilding.
-class _LiftableShadowBox extends SingleChildRenderObjectWidget {
-  const _LiftableShadowBox({
-    required this.shadows,
-    required this.route,
-    super.child,
-  });
-
-  final List<BoxShadow> shadows;
-  final Route<dynamic>? route;
-
-  @override
-  RenderObject createRenderObject(BuildContext context) =>
-      _RenderLiftableShadow(shadows, route);
-
-  @override
-  void updateRenderObject(
-    BuildContext context,
-    covariant _RenderLiftableShadow renderObject,
-  ) {
-    renderObject
-      ..shadows = shadows
-      ..route = route;
-  }
-}
-
-class _RenderLiftableShadow extends RenderProxyBox {
-  _RenderLiftableShadow(this._shadows, this._route);
-
-  List<BoxShadow> _shadows;
-  set shadows(List<BoxShadow> value) {
-    if (listEquals(value, _shadows)) return;
-    _shadows = value;
-    markNeedsPaint();
-  }
-
-  Route<dynamic>? _route;
-  set route(Route<dynamic>? value) {
-    if (identical(value, _route)) return;
-    _route = value;
-    markNeedsPaint();
-  }
-
-  /// Whether the last paint held the shadow off.
-  bool _paintedHeldOff = false;
-
-  void _onLifted() {
-    if (LiftableShadow._heldOff(_route) == _paintedHeldOff) return;
-    markNeedsPaint();
-  }
-
-  @override
-  void attach(PipelineOwner owner) {
-    super.attach(owner);
-    LiftableShadow._lifted.addListener(_onLifted);
-  }
-
-  @override
-  void detach() {
-    LiftableShadow._lifted.removeListener(_onLifted);
-    super.detach();
-  }
-
-  @override
-  void paint(PaintingContext context, Offset offset) {
-    _paintedHeldOff = LiftableShadow._heldOff(_route);
-    if (!_paintedHeldOff) {
-      // As BoxDecoration casts it; the child covers the part under itself.
-      final rect = offset & size;
-      for (final shadow in _shadows) {
-        context.canvas.drawRect(
-          rect.shift(shadow.offset).inflate(shadow.spreadRadius),
-          shadow.toPaint(),
-        );
-      }
-    }
-    super.paint(context, offset);
-  }
-}
-
-/// A bar of its page ([child]): while a card flight lifts the bars of this
-/// bar's page over its image ([_LiftedBars]), the lifted copy stands for
-/// it and it paints nothing, so the page under it shows wherever the copy
-/// has not slid yet. Its page's cover ([HeroBarsCover]) leaves it out.
-/// Layout and hit testing do not change.
-class LiftableBar extends StatefulWidget {
-  const LiftableBar({super.key, required this.child});
-
-  final Widget child;
-
-  /// Each page's bars, by route.
-  static final _byRoute = Expando<Set<_LiftableBarState>>();
-
-  /// Where [route]'s bars are on screen.
-  static Iterable<Rect> _on(Route<dynamic> route) => [
-    for (final state in _byRoute[route] ?? const <_LiftableBarState>{})
-      ?_heroScreenRect(state.context),
-  ];
-
-  @override
-  State<LiftableBar> createState() => _LiftableBarState();
-}
-
-class _LiftableBarState extends State<LiftableBar> {
-  Route<dynamic>? _route;
-
-  @override
-  void didChangeDependencies() {
-    super.didChangeDependencies();
-    final route = ModalRoute.of(context);
-    if (identical(route, _route)) return;
-    _unregister();
-    _route = route;
-    if (route != null) (LiftableBar._byRoute[route] ??= {}).add(this);
-  }
-
-  void _unregister() {
-    if (_route case final route?) LiftableBar._byRoute[route]?.remove(this);
-  }
-
-  @override
-  void dispose() {
-    _unregister();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) =>
-      _LiftableBarBox(route: _route, child: widget.child);
-}
-
-/// Paints the bar unless its page's bars are lifted; follows a lift by
-/// repainting, as [_RenderLiftableShadow] does.
-class _LiftableBarBox extends SingleChildRenderObjectWidget {
-  const _LiftableBarBox({required this.route, super.child});
-
-  final Route<dynamic>? route;
-
-  @override
-  RenderObject createRenderObject(BuildContext context) =>
-      _RenderLiftableBar(route);
-
-  @override
-  void updateRenderObject(
-    BuildContext context,
-    covariant _RenderLiftableBar renderObject,
-  ) {
-    renderObject.route = route;
-  }
-}
-
-class _RenderLiftableBar extends RenderProxyBox {
-  _RenderLiftableBar(this._route);
-
-  Route<dynamic>? _route;
-  set route(Route<dynamic>? value) {
-    if (identical(value, _route)) return;
-    _route = value;
-    markNeedsPaint();
-  }
-
-  /// Whether the last paint left the bar out, for tests.
-  @visibleForTesting
-  bool get debugLiftedOut => _paintedLifted;
-  bool _paintedLifted = false;
-
-  void _onLifted() {
-    if (LiftableShadow._heldOff(_route) == _paintedLifted) return;
-    markNeedsPaint();
-  }
-
-  @override
-  void attach(PipelineOwner owner) {
-    super.attach(owner);
-    LiftableShadow._lifted.addListener(_onLifted);
-  }
-
-  @override
-  void detach() {
-    LiftableShadow._lifted.removeListener(_onLifted);
-    super.detach();
-  }
-
-  @override
-  void paint(PaintingContext context, Offset offset) {
-    _paintedLifted = LiftableShadow._heldOff(_route);
-    if (!_paintedLifted) super.paint(context, offset);
   }
 }
 

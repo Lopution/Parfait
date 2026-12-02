@@ -20,7 +20,7 @@ import '../../../../app/icons/ui_icons.dart';
 
 /// The detail page's compact floating actions in thumb reach, centered at the
 /// bottom edge: download and bookmark on an opaque lifted capsule
-/// (`DETAIL-09`), avoiding frosted text smearing while sitting cleanly below
+/// (`DETAIL-09`), avoiding backdrop blur overhead while sitting cleanly below
 /// the author card.
 class DetailActionBar extends StatefulWidget {
   const DetailActionBar({
@@ -97,11 +97,17 @@ class _DetailActionBarState extends State<DetailActionBar> {
   }
 
   Widget _toolbar(FuncSemanticTokens tokens) {
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    final dark = theme.brightness == Brightness.dark;
     return Material(
-      color: tokens.surface,
-      shape: StadiumBorder(side: BorderSide(color: tokens.brandHairline)),
+      color: dark ? colors.surfaceContainerHigh : colors.surfaceContainerLowest,
+      shape: StadiumBorder(side: BorderSide(color: tokens.neutralHairline)),
       child: Padding(
-        padding: const EdgeInsets.all(FuncSpacing.xs),
+        padding: const EdgeInsets.symmetric(
+          horizontal: FuncSpacing.sm,
+          vertical: FuncSpacing.xs,
+        ),
         child: Row(
           mainAxisSize: MainAxisSize.min,
           children: [
@@ -109,18 +115,17 @@ class _DetailActionBarState extends State<DetailActionBar> {
               entity: widget.entity,
               onPressed: widget.onDownload,
             ),
-            const SizedBox(width: FuncSpacing.xs),
-            DecoratedBox(
-              decoration: ShapeDecoration(
-                color: tokens.brandTint,
-                shape: CircleBorder(
-                  side: BorderSide(color: tokens.brandTintStroke),
-                ),
+            SizedBox(
+              height: FuncSpacing.xl,
+              child: VerticalDivider(
+                width: FuncSpacing.sm,
+                thickness: 1,
+                color: tokens.neutralHairline,
               ),
-              child: BookmarkSwitchButton(
-                illustId: widget.entity.id,
-                title: widget.entity.title,
-              ),
+            ),
+            BookmarkSwitchButton(
+              illustId: widget.entity.id,
+              title: widget.entity.title,
             ),
           ],
         ),

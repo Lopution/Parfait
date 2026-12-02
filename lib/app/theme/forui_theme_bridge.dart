@@ -72,7 +72,7 @@ FThemeData foruiThemeFrom(
   final scheme = theme.colorScheme;
   final tokens = theme.extension<FuncSemanticTokens>();
   final dark = theme.brightness == Brightness.dark;
-  final hairline = tokens?.brandHairline ?? scheme.outlineVariant;
+  final hairline = tokens?.neutralHairline ?? scheme.outlineVariant;
   final canvas = tokens?.canvas ?? theme.scaffoldBackgroundColor;
 
   final colors = FColors(
@@ -229,7 +229,7 @@ FThemeData foruiThemeFrom(
       },
     ),
     thumbColor: FVariants(
-      scheme.outline,
+      scheme.onSurfaceVariant,
       variants: {
         [FSwitchVariantConstraint.disabled]: scheme.onSurface.withValues(
           alpha: 0.38,

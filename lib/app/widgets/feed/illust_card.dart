@@ -267,7 +267,9 @@ class _IllustCardBody extends ConsumerWidget {
     }
 
     final inspector = DesktopInspectorScope.watchOf(context);
-    final previewHeight = cardWidth * preview.heightRatio;
+    final heightRatioOverride = FeedItemExtent.maybeHeightRatioOf(context);
+    final previewHeight =
+        cardWidth * (heightRatioOverride ?? preview.heightRatio);
     final image = _buildImage(
       preview,
       heroTag,
@@ -275,6 +277,7 @@ class _IllustCardBody extends ConsumerWidget {
       cardDecodeWidth,
       muted: muted,
       hasHero: hasHero,
+      cropped: heightRatioOverride != null,
     );
     void reveal() {
       ref.read(revealedMuteIdsProvider.notifier).reveal(entity.id);
@@ -482,26 +485,25 @@ class _IllustCardBody extends ConsumerWidget {
     int decodeWidth, {
     required bool muted,
     required bool hasHero,
+    bool cropped = false,
   }) {
     final tier = preview.tier;
     final framed = IllustHeroCardFrame(
-      cropAspect: switch (preview.crop) {
-        IllustCardCrop.top ||
-        IllustCardCrop.topSquare => entity.pageAspectRatioAt(0),
-        IllustCardCrop.none || IllustCardCrop.square => null,
-      },
-      topSquare: preview.crop == IllustCardCrop.topSquare,
+      cropAspect:
+          cropped ||
+              preview.crop == IllustCardCrop.top ||
+              preview.crop == IllustCardCrop.topSquare
+          ? entity.pageAspectRatioAt(0)
+          : null,
+      topSquare: !cropped && preview.crop == IllustCardCrop.topSquare,
       child: PixivImage.feed(
         preview.url,
         layoutWidth: width,
         decodeWidth: decodeWidth,
-        fit: switch (preview.crop) {
-          IllustCardCrop.none => BoxFit.fitWidth,
-          IllustCardCrop.top ||
-          IllustCardCrop.topSquare ||
-          IllustCardCrop.square => BoxFit.cover,
-        },
-        alignment: preview.crop == IllustCardCrop.top
+        fit: cropped || preview.crop != IllustCardCrop.none
+            ? BoxFit.cover
+            : BoxFit.fitWidth,
+        alignment: cropped || preview.crop == IllustCardCrop.top
             ? Alignment.topCenter
             : Alignment.center,
         transitionKey: heroTag,
@@ -777,9 +779,6 @@ class _HoverLayer extends StatefulWidget {
 }
 
 class _HoverLayerState extends State<_HoverLayer> {
-  /// M3's hover state-layer opacity.
-  static const double _opacity = 0.08;
-
   var _hovered = false;
 
   void _setHovered(bool hovered) {
@@ -788,21 +787,18 @@ class _HoverLayerState extends State<_HoverLayer> {
 
   @override
   Widget build(BuildContext context) {
-    final colorScheme = Theme.of(context).colorScheme;
+    final theme = Theme.of(context);
+    final hoverBorder = theme.brightness == Brightness.dark
+        ? Colors.white.withValues(alpha: 0.30)
+        : theme.colorScheme.onSurface.withValues(alpha: 0.24);
     return ScrollAwareHoverRegion(
       cursor: SystemMouseCursors.click,
       onHover: _setHovered,
       child: DecoratedBox(
         position: DecorationPosition.foreground,
-        decoration: _hovered
+        decoration: _hovered && widget.isPointer && !widget.muted
             ? BoxDecoration(
-                color: colorScheme.onSurface.withValues(alpha: _opacity),
-                border: widget.isPointer && !widget.muted
-                    ? Border.all(
-                        color: colorScheme.primary.withValues(alpha: 0.45),
-                        width: 1.5,
-                      )
-                    : null,
+                border: Border.all(color: hoverBorder, width: 1.5),
                 borderRadius: FuncShape.card,
               )
             : const BoxDecoration(),

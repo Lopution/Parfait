@@ -72,7 +72,7 @@ int _lineCount(String src) {
 /// plus 20-line slack. New files must stay `<= 800` lines; entries must be
 /// removed as files are modularized below 800 lines.
 const _grandfatheredFileLineCaps = <String, int>{
-  'lib/app/motion/app_overlays.dart': 1288,
+  'lib/app/motion/app_overlays.dart': 1227,
   'lib/app/motion/hero_transition.dart': 1293,
   'lib/app/navigation/func_page.dart': 1454,
   'lib/app/navigation/route_branches.dart': 998,
@@ -81,7 +81,6 @@ const _grandfatheredFileLineCaps = <String, int>{
   'lib/app/widgets/comment_composer.dart': 872,
   'lib/app/widgets/feed/feed_selection.dart': 820,
   'lib/app/widgets/feed/illust_card.dart': 896,
-  'lib/app/widgets/func_bottom_nav.dart': 836,
   'lib/app/widgets/home_branch_stack.dart': 888,
   'lib/app/widgets/ranking_category_sheet.dart': 909,
   'lib/app/widgets/shell_rail.dart': 849,
@@ -92,7 +91,6 @@ const _grandfatheredFileLineCaps = <String, int>{
   'lib/core/novel/novel_entity.dart': 1905,
   'lib/core/paging/paged_feed_controller.dart': 911,
   'lib/core/search/search_models.dart': 969,
-  'lib/core/settings/app_settings.dart': 856,
   'lib/features/illust/detail/illust_detail_pager_page.dart': 1040,
   'lib/features/illust/detail/ugoira_viewer.dart': 1002,
   'lib/features/illust/detail/widgets/page_image.dart': 1062,
@@ -112,11 +110,11 @@ const _grandfatheredFileLineCaps = <String, int>{
 /// Legacy `part`-based logical libraries above [_maxLibLogicalLibraryLines]
 /// pinned at their summed line count plus 20-line slack.
 const _grandfatheredLibraryLineCaps = <String, int>{
-  'lib/app/motion/hero_transition.dart': 2198,
+  'lib/app/motion/hero_transition.dart': 1910,
   'lib/app/navigation/routes.dart': 1372,
   'lib/core/download/download_manager.dart': 2009,
   'lib/core/network/compat/network_policy.dart': 2377,
-  'lib/features/illust/viewer/image_viewer_page.dart': 2258,
+  'lib/features/illust/viewer/image_viewer_page.dart': 2254,
   'lib/features/novel/novel_reader.dart': 1881,
   'lib/features/novel/novel_reader_stage.dart': 1809,
   'lib/features/profile/user_page.dart': 1297,

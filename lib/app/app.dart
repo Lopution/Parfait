@@ -33,6 +33,7 @@ import 'haptics/app_haptics.dart';
 import 'haptics/haptics_driver.dart';
 import 'layout/form_factor.dart';
 import 'motion/motion_tokens.dart';
+import 'motion/theme_cross_fade.dart';
 import 'scroll_behavior.dart';
 import 'system_ui.dart';
 import 'navigation/forward_history.dart';
@@ -48,6 +49,7 @@ import 'window/desktop_title_bar.dart';
 import 'window/desktop_workspace_tabs.dart';
 import 'touch_exploration_scope.dart';
 import 'widgets/errors/error_details.dart';
+import 'widgets/func_bottom_nav.dart' show BottomBarStyleScope;
 import 'widgets/prompt_host.dart';
 import 'widgets/settings_load_error.dart';
 import 'window/desktop_window.dart';
@@ -99,6 +101,7 @@ class _ParfaitAppState extends ConsumerState<ParfaitApp>
   ThemeData? _cachedLightTheme;
   ColorScheme? _cachedDarkSystemColors;
   Locale? _cachedDarkLocale;
+  bool? _cachedDarkPureBlack;
   ThemeData? _cachedDarkTheme;
 
   ThemeData _lightThemeFor(ColorScheme? systemColors, Locale locale) {
@@ -117,18 +120,25 @@ class _ParfaitAppState extends ConsumerState<ParfaitApp>
     );
   }
 
-  ThemeData _darkThemeFor(ColorScheme? systemColors, Locale locale) {
+  ThemeData _darkThemeFor(
+    ColorScheme? systemColors,
+    Locale locale, {
+    required bool pureBlack,
+  }) {
     final cached = _cachedDarkTheme;
     if (cached != null &&
         _cachedDarkSystemColors == systemColors &&
-        _cachedDarkLocale == locale) {
+        _cachedDarkLocale == locale &&
+        _cachedDarkPureBlack == pureBlack) {
       return cached;
     }
     _cachedDarkSystemColors = systemColors;
     _cachedDarkLocale = locale;
+    _cachedDarkPureBlack = pureBlack;
     return _cachedDarkTheme = replicaTheme(
       Brightness.dark,
       systemColors: systemColors,
+      pureBlack: pureBlack,
       locale: locale,
     );
   }
@@ -265,6 +275,8 @@ class _ParfaitAppState extends ConsumerState<ParfaitApp>
             error: async.error,
             locale: null,
             followSystemColors: false,
+            pureBlackDarkMode: false,
+            floatingBottomBar: true,
             reduceMotion: false,
             animationSpeed: AnimationSpeed.normal,
             pressFeedback: true,
@@ -279,6 +291,8 @@ class _ParfaitAppState extends ConsumerState<ParfaitApp>
             error: null,
             locale: null,
             followSystemColors: false,
+            pureBlackDarkMode: false,
+            floatingBottomBar: true,
             reduceMotion: false,
             animationSpeed: AnimationSpeed.normal,
             pressFeedback: true,
@@ -291,6 +305,8 @@ class _ParfaitAppState extends ConsumerState<ParfaitApp>
           error: null,
           locale: value.locale,
           followSystemColors: value.followSystemColors,
+          pureBlackDarkMode: value.pureBlackDarkMode,
+          floatingBottomBar: value.floatingBottomBar,
           reduceMotion: value.reduceMotion,
           animationSpeed: value.animationSpeed,
           pressFeedback: value.pressFeedback,
@@ -376,22 +392,20 @@ class _ParfaitAppState extends ConsumerState<ParfaitApp>
       ],
       localizationsDelegates: appLocalizationsDelegates,
       theme: _lightThemeFor(systemColors?.light, settings.locale),
-      darkTheme: _darkThemeFor(systemColors?.dark, settings.locale),
+      darkTheme: _darkThemeFor(
+        systemColors?.dark,
+        settings.locale,
+        pureBlack: settings.pureBlackDarkMode,
+      ),
       themeMode: themeMode,
       restorationScopeId: 'parfait',
       routerConfig: _router,
       // Platform-adapted scroll physics and drag devices (see FuncScrollBehavior
       // and FEED-11). Wheel smoothing stays per-scrollable via SmoothWheelScroll.
       scrollBehavior: const FuncScrollBehavior(),
-      // The light/dark and palette cross-fade. MaterialApp sits above
-      // MotionScope, so the settings are passed in directly.
-      themeAnimationDuration: MotionTokens.resolveWith(
-        context,
-        MotionTokens.themeChange,
-        reduce: settings.reduceMotion,
-        speed: settings.animationSpeed,
-      ),
-      themeAnimationCurve: MotionTokens.themeChangeCurve,
+      // Switch ThemeData in one frame; ThemeCrossFade fades the previous frame
+      // snapshot out on top instead of lerping & rebuilding every widget per frame.
+      themeAnimationDuration: Duration.zero,
       builder: (context, child) {
         final routeChild = child!;
         final content =
@@ -414,8 +428,25 @@ class _ParfaitAppState extends ConsumerState<ParfaitApp>
         final shellChild = kParfaitDevShell
             ? DevShellHost(child: chrome)
             : chrome;
-        return widget.devWorkbenchBuilder?.call(_router, shellChild) ??
-            shellChild;
+        final built =
+            widget.devWorkbenchBuilder?.call(_router, shellChild) ?? shellChild;
+        final themeFadeDuration = MotionTokens.resolveWith(
+          context,
+          MotionTokens.themeChange,
+          reduce: settings.reduceMotion,
+          speed: settings.animationSpeed,
+        );
+        return ThemeCrossFade(
+          themeKey: Object.hash(
+            Theme.of(context).brightness,
+            settings.pureBlackDarkMode,
+            systemColors?.light.primary,
+            systemColors?.dark.primary,
+          ),
+          duration: themeFadeDuration,
+          curve: MotionTokens.themeChangeCurve,
+          child: built,
+        );
       },
     );
   }
@@ -685,16 +716,19 @@ class _AppChromeState extends ConsumerState<AppChrome> {
               reduce: widget.settings.reduceMotion,
               speed: widget.settings.animationSpeed,
               pressFeedback: widget.settings.pressFeedback,
-              // octo_image, flutter_staggered_grid_view and the WebView plugins
-              // still build package:flutter/material widgets; the bridge hands
-              // them this theme until they move to material_ui.
-              // ignore: deprecated_member_use
-              child: MaterialUiCompatibilityBridge(
-                child: ForuiThemeHost(
-                  child: TouchExplorationScope(
-                    child: Builder(
-                      builder: (scopeContext) =>
-                          _buildScopedChrome(scopeContext, platform),
+              child: BottomBarStyleScope(
+                floatingBottomBar: widget.settings.floatingBottomBar,
+                // octo_image, flutter_staggered_grid_view and the WebView plugins
+                // still build package:flutter/material widgets; the bridge hands
+                // them this theme until they move to material_ui.
+                // ignore: deprecated_member_use
+                child: MaterialUiCompatibilityBridge(
+                  child: ForuiThemeHost(
+                    child: TouchExplorationScope(
+                      child: Builder(
+                        builder: (scopeContext) =>
+                            _buildScopedChrome(scopeContext, platform),
+                      ),
                     ),
                   ),
                 ),

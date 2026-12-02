@@ -11,13 +11,21 @@ import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:parfait/app/app.dart' show AppChrome;
 import 'package:parfait/app/icons/app_icons.dart';
+import 'package:parfait/app/layout/form_factor.dart';
 import 'package:parfait/app/layout/window_layout_spec.dart'
     show WindowEnvironmentOverride;
+import 'package:parfait/app/motion/swipe_paging.dart'
+    show SwipePagingRecognizer;
 import 'package:parfait/app/navigation/forward_history.dart';
 import 'package:parfait/app/navigation/keyboard_back.dart';
 import 'package:parfait/app/navigation/route_extras.dart' show IllustRouteExtra;
+import 'package:parfait/app/theme/func_semantic_tokens.dart' show FuncSpacing;
 import 'package:parfait/app/widgets/app_top_bar.dart';
 import 'package:parfait/app/widgets/display_actions.dart';
+import 'package:parfait/app/widgets/feed/feed_grid.dart' show IllustFeedGrid;
+import 'package:parfait/app/widgets/func_bottom_nav.dart'
+    show FuncBottomNavDestination;
+import 'package:parfait/app/widgets/shell_rail.dart';
 import 'package:parfait/app/window/desktop_command_bar.dart'
     show isDesktopPreHomePath;
 import 'package:parfait/app/window/desktop_menu_bar.dart';
@@ -606,6 +614,12 @@ void main() {
       );
       await tester.pumpAndSettle();
       expect(find.text('Copy'), findsOneWidget);
+      expect(
+        tester
+            .widget<PopupMenuItem<void>>(find.byType(PopupMenuItem<void>))
+            .height,
+        36,
+      );
       expect(history.hasOpenModal, isTrue);
       expect(
         Navigator.of(branch0Context, rootNavigator: false).canPop(),
@@ -934,5 +948,109 @@ void main() {
       await tester.pump();
     },
     variant: TargetPlatformVariant.only(TargetPlatform.windows),
+  );
+
+  testWidgets(
+    'desktop ShellRail adapts selection per OS, feed grid keeps top breathing room, and SwipePaging ignores mouse drag',
+    (tester) async {
+      expect(IllustFeedGrid.defaultPadding.top, FuncSpacing.md);
+
+      // Desktop SwipePagingRecognizer rejects mouse drags while keeping touch.
+      debugDefaultTargetPlatformOverride = TargetPlatform.windows;
+      try {
+        final recognizer = SwipePagingRecognizer()..onStart = (_) {};
+        addTearDown(recognizer.dispose);
+        expect(
+          recognizer.isPointerAllowed(
+            const PointerDownEvent(kind: PointerDeviceKind.mouse),
+          ),
+          isFalse,
+        );
+        expect(
+          recognizer.isPointerAllowed(
+            const PointerDownEvent(kind: PointerDeviceKind.touch),
+          ),
+          isTrue,
+        );
+      } finally {
+        debugDefaultTargetPlatformOverride = null;
+      }
+
+      for (final (platform, expectFluentBar, expectBorder) in const [
+        (TargetPlatform.windows, true, true),
+        (TargetPlatform.macOS, false, true),
+        (TargetPlatform.linux, false, false),
+      ]) {
+        await tester.pumpWidget(
+          localizedApp(
+            theme: ThemeData(platform: platform),
+            home: Scaffold(
+              body: ShellRail(
+                destinations: const [
+                  FuncBottomNavDestination(icon: AppIcons.home, label: 'Home'),
+                  FuncBottomNavDestination(
+                    icon: AppIcons.ranking,
+                    label: 'Ranking',
+                  ),
+                ],
+                selectedIndex: 0,
+                onSelected: (_) {},
+                expanded: true,
+                onToggle: () {},
+                form: FormFactor.pc,
+              ),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+        final railDecor =
+            tester
+                    .widget<DecoratedBox>(
+                      find
+                          .descendant(
+                            of: find.byType(ShellRail),
+                            matching: find.byType(DecoratedBox),
+                          )
+                          .first,
+                    )
+                    .decoration
+                as BoxDecoration;
+        final scheme = Theme.of(
+          tester.element(find.byType(ShellRail)),
+        ).colorScheme;
+        expect(railDecor.color, scheme.surfaceContainerLow);
+
+        // Windows Fluent selection paints the 3dp vertical accent bar; macOS & Linux omit it.
+        final fluentBar = find.descendant(
+          of: find.byType(ShellRail),
+          matching: find.byWidgetPredicate(
+            (w) => w is PositionedDirectional && w.width == 3,
+          ),
+        );
+        expect(
+          fluentBar,
+          expectFluentBar ? findsOneWidget : findsNothing,
+          reason: 'Fluent bar on $platform',
+        );
+
+        // Selected rail Material border matches platform (Linux Libadwaita omits border).
+        final selectedMaterial = tester.widget<Material>(
+          find
+              .descendant(
+                of: find.byType(ShellRail),
+                matching: find.byWidgetPredicate(
+                  (w) => w is Material && w.color != Colors.transparent,
+                ),
+              )
+              .first,
+        );
+        final side = (selectedMaterial.shape! as RoundedRectangleBorder).side;
+        expect(
+          side != BorderSide.none,
+          expectBorder,
+          reason: 'Selected border on $platform',
+        );
+      }
+    },
   );
 }

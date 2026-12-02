@@ -2,12 +2,12 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../app/theme/func_semantic_tokens.dart';
+import '../../../app/theme/replica_theme.dart';
 import '../../../app/theme/system_colors.dart';
 import '../../../app/widgets/app_top_bar.dart';
-import '../../../app/widgets/settings/settings_choice_tile.dart';
 import '../../../app/widgets/settings/settings_control.dart';
 import '../../../app/widgets/settings/settings_group.dart';
-import '../../../core/settings/app_settings.dart';
+import '../../../app/widgets/settings/theme_preview_cards.dart';
 import '../../../core/settings/settings_controller.dart';
 import '../../../l10n/context.dart';
 import '../settings_helpers.dart';
@@ -29,14 +29,23 @@ class ThemeSettingsPage extends ConsumerWidget {
         titleKey: 'themeSettings',
       );
     }
-    // The default comes first.
-    final items = [
-      (AppSettings.systemTheme, context.l10n.system),
-      (AppSettings.lightTheme, context.l10n.light),
-      (AppSettings.darkTheme, context.l10n.dark),
-    ];
+    final systemColors = settings.followSystemColors
+        ? ref.watch(systemColorSchemesProvider).value
+        : null;
+    final lightAccent = replicaAccentFor(
+      Brightness.light,
+      systemColors: systemColors?.light,
+    );
+    final darkAccent = replicaAccentFor(
+      Brightness.dark,
+      systemColors: systemColors?.dark,
+      pureBlack: settings.pureBlackDarkMode,
+    );
+    final paperSurface = settingsPageSurface(context);
     return Scaffold(
+      backgroundColor: paperSurface,
       appBar: AppTopBar(
+        backgroundColor: paperSurface,
         contentWidth: ContentWidths.settings,
         title: Text(context.l10n.themeSettings),
       ),
@@ -50,25 +59,47 @@ class ThemeSettingsPage extends ConsumerWidget {
             SettingsGroup(
               setting: Setting.themeMode,
               children: [
-                for (final item in items)
-                  SettingsChoiceTile(
-                    selected: settings.themeCode == item.$1,
-                    title: Text(item.$2),
-                    onTap: () => persistSettings(
-                      context,
-                      () => ref
-                          .read(settingsProvider.notifier)
-                          .selectTheme(item.$1),
-                    ),
+                ThemeModePreviewPicker(
+                  selectedThemeCode: settings.themeCode,
+                  pureBlackDarkMode: settings.pureBlackDarkMode,
+                  floatingBottomBar: settings.floatingBottomBar,
+                  lightAccent: lightAccent,
+                  darkAccent: darkAccent,
+                  onSelected: (code) => persistSettings(
+                    context,
+                    () => ref.read(settingsProvider.notifier).selectTheme(code),
                   ),
+                ),
               ],
             ),
-            if (Theme.of(context).platform != TargetPlatform.iOS)
-              SettingsGroup(
-                children: [
+            SettingsGroup(
+              children: [
+                SettingsControl(
+                  setting: Setting.pureBlackDarkMode,
+                  subtitle: Text(context.l10n.pureBlackDarkModeHint),
+                  value: settings.pureBlackDarkMode,
+                  onChanged: (value) => persistSettings(
+                    context,
+                    () => ref
+                        .read(settingsProvider.notifier)
+                        .setPureBlackDarkMode(value),
+                  ),
+                ),
+                if (Theme.of(context).platform != TargetPlatform.iOS)
                   _FollowSystemColorsTile(enabled: settings.followSystemColors),
-                ],
-              ),
+                SettingsControl(
+                  setting: Setting.floatingBottomBar,
+                  subtitle: Text(context.l10n.floatingBottomBarHint),
+                  value: settings.floatingBottomBar,
+                  onChanged: (value) => persistSettings(
+                    context,
+                    () => ref
+                        .read(settingsProvider.notifier)
+                        .setFloatingBottomBar(value),
+                  ),
+                ),
+              ],
+            ),
           ],
         ),
       ),

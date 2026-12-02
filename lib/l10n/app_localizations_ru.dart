@@ -571,6 +571,20 @@ class AppLocalizationsRu extends AppLocalizations {
   String get followSystemColorsUnavailable => 'Недоступно в этой системе';
 
   @override
+  String get pureBlackDarkMode => 'Чисто чёрная тёмная тема';
+
+  @override
+  String get pureBlackDarkModeHint =>
+      'Использовать чисто чёрный фон в тёмной теме для OLED-экранов';
+
+  @override
+  String get floatingBottomBar => 'Плавающая нижняя панель';
+
+  @override
+  String get floatingBottomBarHint =>
+      'Отображать нижнюю панель в виде парящей капсулы';
+
+  @override
   String get languageSettings => 'Язык';
 
   @override

@@ -1,8 +1,9 @@
 import 'package:material_ui/material_ui.dart';
 
-import '../../theme/func_semantic_tokens.dart';
-import 'settings_anchor.dart';
 import '../../icons/ui_icons.dart';
+import '../../theme/func_semantic_tokens.dart';
+import '../master_detail_workspace.dart';
+import 'settings_anchor.dart';
 
 /// A row that opens another page or section; its chevron says so.
 class SettingsTile extends StatelessWidget {
@@ -97,8 +98,27 @@ class SettingsTile extends StatelessWidget {
     final icon = this.icon;
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
-    final overlay = selected ? selectedOverlayColor(scheme) : null;
-    final pressedColor = overlay?.resolve(const {WidgetState.pressed});
+    final tokens = FuncSemanticTokens.of(context);
+    final inMasterIndex = MasterDetailIndexScope.isActiveOf(context);
+    final dark = theme.brightness == Brightness.dark;
+    final isLinux = theme.platform == TargetPlatform.linux;
+    final selectedBg = inMasterIndex
+        ? (isLinux || dark
+              ? scheme.surfaceContainerHigh
+              : scheme.surfaceContainerLowest)
+        : scheme.primaryContainer;
+    final selectedFg = inMasterIndex
+        ? scheme.primary
+        : scheme.onPrimaryContainer;
+    final selectedBorder = inMasterIndex && selected && !isLinux
+        ? BorderSide(color: tokens.neutralHairline)
+        : BorderSide.none;
+    final overlay = !inMasterIndex && selected
+        ? selectedOverlayColor(scheme)
+        : null;
+    final pressedColor = inMasterIndex
+        ? scheme.onSurface.withValues(alpha: 0.10)
+        : overlay?.resolve(const {WidgetState.pressed});
     final trailingBadge = this.trailingBadge;
     final trailingText = this.trailingText;
     final trailingTextWidget = trailingText == null
@@ -108,7 +128,7 @@ class SettingsTile extends StatelessWidget {
             style: theme.textTheme.bodyMedium
                 ?.copyWith(
                   color: selected
-                      ? scheme.onPrimaryContainer.withValues(alpha: 0.8)
+                      ? selectedFg.withValues(alpha: 0.85)
                       : scheme.onSurfaceVariant,
                 )
                 .tabular,
@@ -152,27 +172,51 @@ class SettingsTile extends StatelessWidget {
     } else {
       trailing = showChevron ? const Icon(UiIcons.chevronRight) : null;
     }
+    final titleText = settingsRowTitle(context, title, setting);
     Widget tile = ListTile(
       selected: selected,
-      selectedTileColor: scheme.primaryContainer,
-      selectedColor: scheme.onPrimaryContainer,
-      hoverColor: overlay?.resolve(const {WidgetState.hovered}),
-      focusColor: overlay?.resolve(const {WidgetState.focused}),
+      dense: inMasterIndex,
+      visualDensity: inMasterIndex ? const VisualDensity(vertical: -2) : null,
+      contentPadding: inMasterIndex
+          ? const EdgeInsets.symmetric(horizontal: FuncSpacing.md)
+          : null,
+      horizontalTitleGap: inMasterIndex ? FuncSpacing.md : null,
+      minLeadingWidth: inMasterIndex ? 20 : null,
+      shape: inMasterIndex
+          ? RoundedRectangleBorder(
+              borderRadius: FuncShape.control,
+              side: selectedBorder,
+            )
+          : null,
+      selectedTileColor: selectedBg,
+      selectedColor: selectedFg,
+      hoverColor: inMasterIndex
+          ? scheme.onSurface.withValues(alpha: 0.05)
+          : overlay?.resolve(const {WidgetState.hovered}),
+      focusColor: inMasterIndex
+          ? scheme.onSurface.withValues(alpha: 0.08)
+          : overlay?.resolve(const {WidgetState.focused}),
       leading: icon == null
           ? null
           : Icon(
               selected ? (selectedIcon ?? icon) : icon,
-              size: leadingIconSize,
-              color: selected
-                  ? scheme.onPrimaryContainer
-                  : scheme.onSurfaceVariant,
+              size: inMasterIndex ? 18 : leadingIconSize,
+              color: selected ? selectedFg : scheme.onSurfaceVariant,
             ),
-      title: Text(settingsRowTitle(context, title, setting)),
+      title: Text(
+        titleText,
+        style: inMasterIndex
+            ? theme.textTheme.labelLarge?.copyWith(
+                fontWeight: selected ? FontWeight.w600 : FontWeight.w500,
+                color: selected ? selectedFg : scheme.onSurface,
+              )
+            : null,
+      ),
       subtitle: subtitle,
       trailing: trailing,
       onTap: onTap,
     );
-    if (selected && pressedColor != null) {
+    if ((inMasterIndex || selected) && pressedColor != null) {
       tile = Theme(
         data: theme.copyWith(
           highlightColor: pressedColor,

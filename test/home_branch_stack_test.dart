@@ -14,6 +14,7 @@ import 'package:parfait/app/navigation/keyboard_back.dart';
 import 'package:parfait/app/touch_exploration_scope.dart';
 import 'package:parfait/app/widgets/fit_label.dart';
 import 'package:parfait/app/widgets/func_bottom_nav.dart';
+import 'package:parfait/app/widgets/func_bottom_nav_surface.dart';
 import 'package:parfait/app/widgets/home_branch_stack.dart';
 import 'package:parfait/app/widgets/shell_rail.dart';
 import 'package:parfait/app/window/desktop_command_bar_scope.dart';
@@ -51,6 +52,7 @@ Future<GoRouter> _pumpHome(
   bool firstFrameOnly = false,
   Size? display,
   bool desktopCommandBar = false,
+  bool? floatingBottomBar,
 }) async {
   setViewSize(tester, Size(width, height));
   if (display != null) setDisplaySize(tester, display);
@@ -61,17 +63,20 @@ Future<GoRouter> _pumpHome(
     // exploration, prompts.
     builder: (context, child) => Consumer(
       builder: (context, ref, _) {
+        final settings = ref.watch(settingsProvider).value;
         Widget inner = TouchExplorationScope(
           child: promptHostBuilder(context, child),
         );
         if (desktopCommandBar) {
           inner = DesktopCommandBarScope(active: true, child: inner);
         }
-        return FormFactorScope(
-          choice:
-              ref.watch(settingsProvider).value?.interfaceForm ??
-              InterfaceForm.auto,
-          child: KeyboardBack(router: router, child: inner),
+        return BottomBarStyleScope(
+          floatingBottomBar:
+              floatingBottomBar ?? settings?.floatingBottomBar ?? true,
+          child: FormFactorScope(
+            choice: settings?.interfaceForm ?? InterfaceForm.auto,
+            child: KeyboardBack(router: router, child: inner),
+          ),
         );
       },
     ),
@@ -604,5 +609,82 @@ void main() {
       );
     },
     variant: TargetPlatformVariant.only(TargetPlatform.windows),
+  );
+
+  testWidgets(
+    'Android and iOS share opaque elastic sliding-lens dock and support drag scrubbing',
+    (tester) async {
+      final router = await _pumpHome(tester, location: '/settings');
+      expect(
+        find.descendant(
+          of: find.byType(FuncBottomNav),
+          matching: find.byType(BackdropFilter),
+        ),
+        findsNothing,
+      );
+      expect(find.byKey(const ValueKey('nav-sliding-lens')), findsOneWidget);
+      expect(
+        find.byWidgetPredicate(
+          (w) =>
+              w.key is ValueKey<String> &&
+              (w.key! as ValueKey<String>).value.startsWith('m3e-nav-pill-'),
+        ),
+        findsNothing,
+      );
+      // Drag-scrubbing horizontally across the bottom dock switches branches.
+      final navRect = tester.getRect(find.byType(FuncBottomNavDock));
+      await tester.dragFrom(
+        Offset(navRect.right - 20, navRect.center.dy),
+        Offset(-(navRect.width * 0.78), 0),
+      );
+      await tester.pumpAndSettle();
+      expect(router.state.uri.path, isNot('/settings'));
+    },
+    variant: TargetPlatformVariant.only(TargetPlatform.android),
+  );
+
+  testWidgets('bottom nav respects docked floatingBottomBar false', (
+    tester,
+  ) async {
+    await _pumpHome(tester, location: '/settings', floatingBottomBar: false);
+    expect(
+      find.descendant(
+        of: find.byType(FuncBottomNav),
+        matching: find.byType(BackdropFilter),
+      ),
+      findsNothing,
+    );
+    expect(find.byKey(const ValueKey('nav-sliding-lens')), findsOneWidget);
+    expect(
+      FuncBottomNav.restingExtent(20, floating: false),
+      lessThan(FuncBottomNav.restingExtent(20, floating: true)),
+    );
+  }, variant: TargetPlatformVariant.only(TargetPlatform.android));
+
+  testWidgets(
+    'iOS bottom nav uses opaque sliding lens and blocks root branch swipe',
+    (tester) async {
+      final router = await _pumpHome(tester, location: '/settings');
+      expect(
+        find.descendant(
+          of: find.byType(FuncBottomNav),
+          matching: find.byType(BackdropFilter),
+        ),
+        findsNothing,
+      );
+      expect(find.byKey(const ValueKey('nav-sliding-lens')), findsOneWidget);
+      expect(
+        find.byWidgetPredicate(
+          (w) =>
+              w.key is ValueKey<String> &&
+              (w.key! as ValueKey<String>).value.startsWith('m3e-nav-pill-'),
+        ),
+        findsNothing,
+      );
+      await tester.drag(find.byType(MeDashboardPage), const Offset(240, 0));
+      await tester.pumpAndSettle();
+      expect(router.state.uri.path, '/settings');
+    },
+    variant: TargetPlatformVariant.only(TargetPlatform.iOS),
   );
 }

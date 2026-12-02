@@ -93,13 +93,12 @@ class ShellRail extends StatelessWidget {
   Widget build(BuildContext context) {
     final colors = Theme.of(context).colorScheme;
     final tokens = FuncSemanticTokens.of(context);
-    final navTheme = NavigationBarTheme.of(context);
     final textDirection = Directionality.of(context);
     final rtl = textDirection == TextDirection.rtl;
-    final hairline = BorderSide(color: tokens.brandHairline);
+    final hairline = BorderSide(color: tokens.neutralHairline);
     return DecoratedBox(
       decoration: BoxDecoration(
-        color: navTheme.backgroundColor ?? colors.surfaceContainerLow,
+        color: colors.surfaceContainerLow,
         border: BorderDirectional(end: hairline),
       ),
       child: ClipRect(
@@ -148,34 +147,21 @@ class ShellRail extends StatelessWidget {
                         ),
                         child: KeyedSubtree(
                           key: ValueKey(expanded),
-                          child: expanded
-                              ? _RailWidthBox(
-                                  width: expandedWidth,
-                                  textDirection: textDirection,
-                                  child: Padding(
-                                    padding: const EdgeInsets.symmetric(
-                                      horizontal: _panelHorizontalPadding,
-                                      vertical: FuncSpacing.sm,
-                                    ),
-                                    child: _panel(
-                                      context,
-                                      minHeight: innerMinHeight,
-                                    ),
-                                  ),
-                                )
-                              : _RailWidthBox(
-                                  width: width,
-                                  textDirection: textDirection,
-                                  child: Padding(
-                                    padding: const EdgeInsets.symmetric(
-                                      vertical: FuncSpacing.sm,
-                                    ),
-                                    child: _column(
-                                      context,
-                                      minHeight: innerMinHeight,
-                                    ),
-                                  ),
-                                ),
+                          child: _RailWidthBox(
+                            width: expanded ? expandedWidth : width,
+                            textDirection: textDirection,
+                            child: Padding(
+                              padding: EdgeInsets.symmetric(
+                                horizontal: expanded
+                                    ? _panelHorizontalPadding
+                                    : 0,
+                                vertical: FuncSpacing.sm,
+                              ),
+                              child: expanded
+                                  ? _panel(context, minHeight: innerMinHeight)
+                                  : _column(context, minHeight: innerMinHeight),
+                            ),
+                          ),
                         ),
                       ),
                     ),
@@ -346,7 +332,7 @@ class ShellRail extends StatelessWidget {
               top: FuncSpacing.xs,
               bottom: FuncSpacing.lg + FuncSpacing.xs,
             ),
-            color: tokens.brandHairline,
+            color: tokens.neutralHairline,
           ),
           if (onBookmarks != null)
             item(
@@ -384,7 +370,7 @@ class ShellRail extends StatelessWidget {
                 width: _ruleWidth,
                 height: 1,
                 margin: const EdgeInsets.symmetric(vertical: FuncSpacing.sm),
-                color: tokens.brandHairline,
+                color: tokens.neutralHairline,
               ),
               if (onToggleTheme != null)
                 IconButton(
@@ -470,12 +456,12 @@ class ShellRail extends StatelessWidget {
       selected: selected,
       selectedSemantics: selectedSemantics,
       onTap: onTap,
-      accentBar: true,
+      panelForm: form,
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.all(Radius.circular(_itemRadius)),
       ),
       child: SizedBox(
-        height: _rowHeight,
+        height: form == FormFactor.pc ? 36 : _rowHeight,
         child: Padding(
           padding: const EdgeInsetsDirectional.only(
             start: _rowStartPadding,
@@ -557,7 +543,7 @@ class ShellRail extends StatelessWidget {
             height: FuncSpacing.xl,
             indent: FuncSpacing.lg,
             endIndent: FuncSpacing.lg,
-            color: FuncSemanticTokens.of(context).brandHairline,
+            color: FuncSemanticTokens.of(context).neutralHairline,
           ),
           if (onBookmarks != null)
             row(
@@ -602,7 +588,7 @@ class ShellRail extends StatelessWidget {
                 height: FuncSpacing.xl,
                 indent: FuncSpacing.sm,
                 endIndent: FuncSpacing.sm,
-                color: FuncSemanticTokens.of(context).brandHairline,
+                color: FuncSemanticTokens.of(context).neutralHairline,
               ),
               if (onToggleTheme != null)
                 row(
@@ -768,8 +754,8 @@ class _RenderRailWidthBox extends RenderAligningShiftedBox {
   }
 }
 
-/// One rail entry: a light fill of the theme colour when [selected], the
-/// press and hover ink clipped to [shape].
+/// One rail entry: platform-native selection on desktop panels and tinted fill
+/// on compact/touch rails, with press and hover ink clipped to [shape].
 class _RailEntry extends StatelessWidget {
   const _RailEntry({
     super.key,
@@ -778,7 +764,7 @@ class _RailEntry extends StatelessWidget {
     required this.onTap,
     required this.shape,
     required this.child,
-    this.accentBar = false,
+    this.panelForm,
   });
 
   final bool selected;
@@ -786,23 +772,38 @@ class _RailEntry extends StatelessWidget {
   final VoidCallback onTap;
   final RoundedRectangleBorder shape;
   final Widget child;
-  final bool accentBar;
+  final FormFactor? panelForm;
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
     final tokens = FuncSemanticTokens.of(context);
-    final selectedBg = accentBar
-        ? (theme.brightness == Brightness.dark
-              ? colors.surfaceContainerHigh
-              : tokens.surface)
-        : tokens.brandTint;
+    final dark = theme.brightness == Brightness.dark;
+    final (selectedBg, border, showBar) = switch ((
+      panelForm == FormFactor.pc,
+      theme.platform,
+    )) {
+      (false, _) => (tokens.brandTint, tokens.brandTintStroke, false),
+      (true, TargetPlatform.linux) => (
+        colors.surfaceContainerHigh,
+        null,
+        false,
+      ),
+      (true, TargetPlatform.macOS) => (
+        dark ? colors.surfaceContainerHigh : colors.surfaceContainerLowest,
+        tokens.neutralHairline,
+        false,
+      ),
+      (true, _) => (
+        dark ? colors.surfaceContainerHigh : colors.surfaceContainerLowest,
+        tokens.neutralHairline,
+        true,
+      ),
+    };
     final effectiveShape = shape.copyWith(
-      side: selected
-          ? BorderSide(
-              color: accentBar ? tokens.brandHairline : tokens.brandTintStroke,
-            )
+      side: selected && border != null
+          ? BorderSide(color: border)
           : BorderSide.none,
     );
     return Semantics(
@@ -814,16 +815,16 @@ class _RailEntry extends StatelessWidget {
         child: InkWell(
           customBorder: effectiveShape,
           onTap: onTap,
-          child: accentBar && selected
+          child: showBar && selected
               ? Stack(
                   alignment: AlignmentDirectional.centerStart,
                   children: [
                     child,
                     PositionedDirectional(
-                      start: 5,
-                      top: 10,
-                      bottom: 10,
-                      width: 3.5,
+                      start: 4,
+                      top: 8,
+                      bottom: 8,
+                      width: 3,
                       child: DecoratedBox(
                         decoration: BoxDecoration(
                           color: colors.primary,

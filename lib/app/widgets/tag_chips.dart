@@ -118,7 +118,7 @@ class _TagChipState extends State<TagChip> {
               : BorderSide(
                   color: hovered
                       ? colors.onSurface.withValues(alpha: 0.22)
-                      : tokens.divider,
+                      : tokens.neutralHairline,
                 ),
         ),
       ),

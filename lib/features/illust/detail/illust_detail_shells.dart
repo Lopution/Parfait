@@ -124,6 +124,7 @@ class IllustDetailTwoPaneShell extends StatelessWidget {
         ),
       ),
     );
+    final isDark = Theme.of(context).brightness == Brightness.dark;
     return AdaptiveTwoPane(
       secondaryFraction: metrics.secondaryFraction,
       secondaryMaxWidth: metrics.secondaryMaxWidth,
@@ -140,12 +141,17 @@ class IllustDetailTwoPaneShell extends StatelessWidget {
                   decodeWidth: 96,
                 ),
               ),
-              const DecoratedBox(
+              DecoratedBox(
                 decoration: BoxDecoration(
                   gradient: RadialGradient(
                     center: Alignment.center,
                     radius: 1.05,
-                    colors: [FuncTokens.transparent, Color(0x470C0914)],
+                    colors: [
+                      FuncTokens.transparent,
+                      isDark
+                          ? const Color(0x47000000)
+                          : const Color(0x0A000000),
+                    ],
                   ),
                 ),
               ),
@@ -181,8 +187,8 @@ class IllustDetailTwoPaneShell extends StatelessWidget {
                 start: FuncSpacing.md + startSafe,
                 child: HeroChrome(
                   child: ArtworkControls(
-                    glyph: FuncTokens.white,
-                    halo: const Color(0xCC0C0914),
+                    glyph: isDark ? FuncTokens.white : null,
+                    halo: isDark ? const Color(0xCC000000) : null,
                     child: Builder(
                       builder: (context) {
                         final localizations = MaterialLocalizations.of(context);
@@ -210,11 +216,11 @@ class IllustDetailTwoPaneShell extends StatelessWidget {
       ),
       secondary: DecoratedBox(
         decoration: BoxDecoration(
-          color: tokens.surface,
+          color: Theme.of(context).colorScheme.surface,
           border: isTabletop
-              ? Border(top: BorderSide(color: tokens.brandHairline))
+              ? Border(top: BorderSide(color: tokens.neutralHairline))
               : BorderDirectional(
-                  start: BorderSide(color: tokens.brandHairline),
+                  start: BorderSide(color: tokens.neutralHairline),
                 ),
         ),
         child: Stack(
@@ -231,7 +237,7 @@ class IllustDetailTwoPaneShell extends StatelessWidget {
                   ),
                   child: SelectionContainer.disabled(child: inspectorHeader),
                 ),
-                Divider(height: 1, color: tokens.brandHairline),
+                Divider(height: 1, color: tokens.neutralHairline),
                 Expanded(
                   child: MediaQuery.removePadding(
                     context: context,
@@ -408,7 +414,7 @@ class IllustDetailEmbeddedInspectorShell extends StatelessWidget {
             children: [
               if (!downloadMode) ...[
                 SelectionContainer.disabled(child: header),
-                Divider(height: 1, color: tokens.brandHairline),
+                Divider(height: 1, color: tokens.neutralHairline),
               ],
               Expanded(child: body),
             ],

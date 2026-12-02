@@ -359,7 +359,8 @@ class NovelEntry extends ConsumerWidget {
   /// so compact 56×72 covers never clip overlays.
   Widget _cover(BuildContext context, {required bool muted}) {
     final colorScheme = Theme.of(context).colorScheme;
-    return ClipRRect(
+    final hairline = FuncSemanticTokens.of(context).artworkHairline;
+    final clipped = ClipRRect(
       borderRadius: _coverBorderRadius,
       child: SizedBox(
         width: _coverWidth,
@@ -375,6 +376,15 @@ class NovelEntry extends ConsumerWidget {
                 blur: muted ? MutedCover.blurSigma : null,
               ),
       ),
+    );
+    if (hairline.a == 0) return clipped;
+    return DecoratedBox(
+      position: DecorationPosition.foreground,
+      decoration: BoxDecoration(
+        borderRadius: _coverBorderRadius,
+        border: Border.all(color: hairline),
+      ),
+      child: clipped,
     );
   }
 }

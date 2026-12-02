@@ -9,16 +9,37 @@ import '../../core/navigation/home_destination.dart';
 import '../../core/navigation/route_observer.dart';
 import '../../l10n/context.dart';
 import '../motion/hero_transition.dart' show LiftableBar;
-import '../motion/motion_tokens.dart';
 import '../motion/scroll_hide.dart';
 import '../icons/app_icons.dart';
 import '../layout/app_breakpoints.dart';
 import '../navigation/frozen_while_hidden.dart';
 import '../navigation/home_shell_metrics.dart';
 import '../theme/func_semantic_tokens.dart';
-import '../theme/func_tokens.dart';
 import 'fit_label.dart';
+import 'func_bottom_nav_surface.dart';
 import 'prompt_anchor.dart';
+
+/// Ambient scope carrying the user's mobile bottom-bar floating preference
+/// (`true` = floating capsule island, `false` = full-width docked bar).
+class BottomBarStyleScope extends InheritedWidget {
+  const BottomBarStyleScope({
+    super.key,
+    required this.floatingBottomBar,
+    required super.child,
+  });
+
+  final bool floatingBottomBar;
+
+  static bool floatingOf(BuildContext context) =>
+      context
+          .dependOnInheritedWidgetOfExactType<BottomBarStyleScope>()
+          ?.floatingBottomBar ??
+      true;
+
+  @override
+  bool updateShouldNotify(BottomBarStyleScope oldWidget) =>
+      floatingBottomBar != oldWidget.floatingBottomBar;
+}
 
 IconData homeDestinationIcon(HomeDestination destination) =>
     switch (destination) {
@@ -91,12 +112,20 @@ class FuncBottomNav extends StatelessWidget {
   final int? selectedIndex;
   final ValueChanged<int> onSelected;
 
-  static const double _height = 56;
+  static const double _height = 62;
+  static const double _floatBottomMargin = FuncSpacing.sm;
 
-  /// Rendered height the bar occupies at rest: a fixed row plus the bottom
-  /// safe-area inset.
-  static double restingExtent(double bottomSafeInset) =>
-      _height + bottomSafeInset;
+  /// Rendered height the bottom bar occupies at rest: bar height plus the
+  /// bottom floating margin (when floating) and bottom safe-area inset.
+  static double restingExtent(double bottomSafeInset, {bool floating = true}) =>
+      _height + (floating ? _floatBottomMargin : 0) + bottomSafeInset;
+
+  /// Convenience helper resolving both bottom safe-area inset and the ambient
+  /// [BottomBarStyleScope.floatingOf] preference.
+  static double restingExtentOf(BuildContext context) => restingExtent(
+    MediaQuery.paddingOf(context).bottom,
+    floating: BottomBarStyleScope.floatingOf(context),
+  );
 
   /// Room for a label inside its destination.
   static double _labelSlot(double itemWidth) =>
@@ -117,94 +146,129 @@ class FuncBottomNav extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final colors = Theme.of(context).colorScheme;
     final navTheme = NavigationBarTheme.of(context);
-    final tokens = FuncSemanticTokens.of(context);
-    return LiftableBar(
-      child: DecoratedBox(
-        decoration: BoxDecoration(
-          color: navTheme.backgroundColor ?? colors.surface,
-          border: Border(top: BorderSide(color: tokens.brandHairline)),
-          boxShadow: tokens.barShadow,
-        ),
-        child: Material(
-          color: FuncTokens.transparent,
-          child: SafeArea(
-            top: false,
-            child: MediaQuery.withClampedTextScaling(
-              maxScaleFactor: 1.3,
-              child: SizedBox(
-                height: _height,
-                child: Semantics(
-                  role: ui.SemanticsRole.tabBar,
-                  explicitChildNodes: true,
-                  container: true,
-                  child: LayoutBuilder(
-                    builder: (context, constraints) {
-                      final ambient = DefaultTextStyle.of(context).style;
-                      final measureStyle = ambient.merge(
-                        navTheme.labelTextStyle?.resolve(const {
-                          WidgetState.selected,
-                        }),
-                      );
-                      final itemWidth =
-                          constraints.maxWidth / destinations.length;
-                      LabelFit fitIn(double slotWidth) => LabelFit.group(
-                        labels: [for (final d in destinations) d.label],
-                        style: LabelFit.paintedStyle(context, measureStyle),
-                        textScaler: MediaQuery.textScalerOf(context),
-                        textDirection: Directionality.of(context),
-                        slotWidth: slotWidth,
-                        locale: Localizations.maybeLocaleOf(context),
-                      );
-                      var sideBySide =
-                          constraints.maxWidth >= AppBreakpoints.medium;
-                      var labelSlot = _rowLabelSlot(itemWidth);
-                      var fit = fitIn(labelSlot);
-                      if (!sideBySide || fit.truncates) {
-                        sideBySide = false;
-                        labelSlot = _labelSlot(itemWidth);
-                        fit = fitIn(labelSlot);
-                      }
-                      Widget item(int i) => MergeSemantics(
-                        child: Semantics(
-                          role: ui.SemanticsRole.tab,
-                          selected: i == selectedIndex,
-                          child: _FuncBottomNavItem(
-                            destination: destinations[i],
-                            index: i,
-                            count: destinations.length,
-                            selected: i == selectedIndex,
-                            ambientStyle: ambient,
-                            labelFit: fit,
-                            rowLabelWidth: sideBySide ? labelSlot : null,
-                            onTap: () => onSelected(i),
-                          ),
-                        ),
-                      );
-                      if (sideBySide) {
-                        return Row(
-                          mainAxisAlignment: MainAxisAlignment.center,
-                          children: [
-                            for (var i = 0; i < destinations.length; i++)
-                              item(i),
-                          ],
-                        );
-                      }
-                      return Row(
-                        children: [
-                          for (var i = 0; i < destinations.length; i++)
-                            Expanded(child: item(i)),
-                        ],
-                      );
-                    },
-                  ),
+    final floating = BottomBarStyleScope.floatingOf(context);
+    final body = MediaQuery.withClampedTextScaling(
+      maxScaleFactor: 1.3,
+      child: Semantics(
+        role: ui.SemanticsRole.tabBar,
+        explicitChildNodes: true,
+        container: true,
+        child: LayoutBuilder(
+          builder: (context, constraints) {
+            final ambient = DefaultTextStyle.of(context).style;
+            final measureStyle = ambient.merge(
+              navTheme.labelTextStyle?.resolve(const {WidgetState.selected}),
+            );
+            final innerWidth = math.max(
+              0.0,
+              constraints.maxWidth - 2 * FuncSpacing.xs,
+            );
+            final itemWidth = innerWidth / destinations.length;
+            LabelFit fitIn(double slotWidth) => LabelFit.group(
+              labels: [for (final d in destinations) d.label],
+              style: LabelFit.paintedStyle(context, measureStyle),
+              textScaler: MediaQuery.textScalerOf(context),
+              textDirection: Directionality.of(context),
+              slotWidth: slotWidth,
+              locale: Localizations.maybeLocaleOf(context),
+            );
+            var sideBySide = constraints.maxWidth >= AppBreakpoints.medium;
+            var labelSlot = _rowLabelSlot(itemWidth);
+            var fit = fitIn(labelSlot);
+            if (!sideBySide || fit.truncates) {
+              sideBySide = false;
+              labelSlot = _labelSlot(itemWidth);
+              fit = fitIn(labelSlot);
+            }
+            Widget item(
+              int i, {
+              required bool highlighted,
+              double lensFocus = 0,
+              VoidCallback? onSemanticTap,
+            }) => MergeSemantics(
+              child: Semantics(
+                role: ui.SemanticsRole.tab,
+                selected: i == selectedIndex,
+                onTap: onSemanticTap,
+                child: FuncBottomNavItem(
+                  icon: destinations[i].icon,
+                  selectedIcon: destinations[i].selectedIcon,
+                  label: destinations[i].label,
+                  index: i,
+                  count: destinations.length,
+                  selected: highlighted,
+                  lensFocus: lensFocus,
+                  ambientStyle: ambient,
+                  labelFit: fit,
+                  barHeight: _height,
+                  iconSize: _iconSize,
+                  labelInset: _labelInset,
+                  rowInset: _rowInset,
+                  rowGap: _rowGap,
+                  rowLabelWidth: sideBySide ? labelSlot : null,
+                  onTap: () => onSelected(i),
                 ),
               ),
-            ),
-          ),
+            );
+            if (sideBySide) {
+              final track = SizedBox(
+                height: _height,
+                child: Padding(
+                  padding: const EdgeInsets.all(FuncSpacing.xs),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      for (var i = 0; i < destinations.length; i++)
+                        item(i, highlighted: i == selectedIndex),
+                    ],
+                  ),
+                ),
+              );
+              if (!floating) {
+                return FuncBottomNavSurface(
+                  floating: false,
+                  child: SafeArea(top: false, child: Center(child: track)),
+                );
+              }
+              return Center(
+                child: FuncBottomNavSurface(floating: true, child: track),
+              );
+            }
+            return FuncBottomNavDock(
+              floating: floating,
+              height: _height,
+              count: destinations.length,
+              selectedIndex: selectedIndex,
+              onSelected: onSelected,
+              itemBuilder: (i, highlighted, lensFocus, onSemanticTap) => item(
+                i,
+                highlighted: highlighted,
+                lensFocus: lensFocus,
+                onSemanticTap: onSemanticTap,
+              ),
+            );
+          },
         ),
       ),
+    );
+    return LiftableBar(
+      floating: floating,
+      child: floating
+          ? SafeArea(
+              top: false,
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(
+                  FuncSpacing.lg,
+                  0,
+                  FuncSpacing.lg,
+                  _floatBottomMargin,
+                ),
+                child: body,
+              ),
+            )
+          : body,
     );
   }
 }
@@ -219,219 +283,6 @@ class FuncBottomNavDestination {
   final IconData icon;
   final IconData? selectedIcon;
   final String label;
-}
-
-/// Destination overlay mirroring `_TabsPrimaryDefaultsM3`: pressed always
-/// resolves primary 10%; hover/focus split on selected like the TabBar's
-/// tabs. Shared by every item's ink response.
-Color? _resolveDestinationOverlay(ColorScheme colors, Set<WidgetState> states) {
-  if (states.contains(WidgetState.selected)) {
-    if (states.contains(WidgetState.pressed)) {
-      return colors.primary.withValues(alpha: 0.1);
-    }
-    if (states.contains(WidgetState.hovered)) {
-      return colors.primary.withValues(alpha: 0.08);
-    }
-    if (states.contains(WidgetState.focused)) {
-      return colors.primary.withValues(alpha: 0.1);
-    }
-    return null;
-  }
-  if (states.contains(WidgetState.pressed)) {
-    return colors.primary.withValues(alpha: 0.1);
-  }
-  if (states.contains(WidgetState.hovered)) {
-    return colors.onSurface.withValues(alpha: 0.08);
-  }
-  if (states.contains(WidgetState.focused)) {
-    return colors.onSurface.withValues(alpha: 0.1);
-  }
-  return null;
-}
-
-/// One destination cell: an icon over its label, vertically centred in the
-/// row. The whole cell takes the tap; the ripple is a circle around the
-/// icon, as on Shaft's `BottomNavigationView`. Side by side
-/// ([rowLabelWidth] set) the icon sits beside the label, the cell is as
-/// wide as both and the ripple is a pill over it. Selecting tints the icon
-/// and label from `onSurfaceVariant` to the theme's selected colour and the
-/// label to its selected weight, on the [MotionSpring.effectsFast] spring.
-class _FuncBottomNavItem extends StatefulWidget {
-  const _FuncBottomNavItem({
-    required this.destination,
-    required this.index,
-    required this.count,
-    required this.selected,
-    required this.ambientStyle,
-    required this.labelFit,
-    required this.onTap,
-    this.rowLabelWidth,
-  });
-
-  final FuncBottomNavDestination destination;
-  final int index;
-  final int count;
-  final bool selected;
-
-  /// The ambient default text style; the theme's resolved label style is
-  /// merged over it so the label keeps the inherited font family.
-  final TextStyle ambientStyle;
-  final LabelFit labelFit;
-  final VoidCallback onTap;
-
-  /// The widest a side-by-side label may be; null for icon over label.
-  final double? rowLabelWidth;
-
-  @override
-  State<_FuncBottomNavItem> createState() => _FuncBottomNavItemState();
-}
-
-class _FuncBottomNavItemState extends State<_FuncBottomNavItem>
-    with SingleTickerProviderStateMixin {
-  static const _selectedStates = <WidgetState>{WidgetState.selected};
-  static const _idleStates = <WidgetState>{};
-
-  late final AnimationController _selection = AnimationController(
-    vsync: this,
-    value: widget.selected ? 1 : 0,
-  );
-  Curve _curve = Curves.linear;
-
-  @override
-  void didChangeDependencies() {
-    super.didChangeDependencies();
-    final (duration, curve) = MotionTokens.springCurve(
-      context,
-      MotionSpring.effectsFast,
-    );
-    _selection.duration = duration;
-    _curve = curve;
-  }
-
-  @override
-  void didUpdateWidget(covariant _FuncBottomNavItem oldWidget) {
-    super.didUpdateWidget(oldWidget);
-    if (widget.selected == oldWidget.selected) return;
-    if (MotionTokens.enabled(context)) {
-      if (widget.selected) {
-        _selection.forward();
-      } else {
-        _selection.reverse();
-      }
-    } else {
-      _selection.value = widget.selected ? 1 : 0;
-    }
-  }
-
-  @override
-  void dispose() {
-    _selection.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final colors = Theme.of(context).colorScheme;
-    final navTheme = NavigationBarTheme.of(context);
-    final idleIcon = navTheme.iconTheme?.resolve(_idleStates)?.color;
-    final selectedIcon = navTheme.iconTheme?.resolve(_selectedStates)?.color;
-    final idleLabel = widget.ambientStyle.merge(
-      navTheme.labelTextStyle?.resolve(_idleStates),
-    );
-    final selectedLabel = widget.ambientStyle.merge(
-      navTheme.labelTextStyle?.resolve(_selectedStates),
-    );
-    final rowLabelWidth = widget.rowLabelWidth;
-    final overlay = WidgetStateProperty.resolveWith(
-      (inkStates) => _resolveDestinationOverlay(colors, {
-        if (widget.selected) WidgetState.selected,
-        ...inkStates,
-      }),
-    );
-    final content = AnimatedBuilder(
-      animation: _selection,
-      builder: (context, _) {
-        final t = _curve.transform(_selection.value);
-        final activeIcon = widget.destination.selectedIcon;
-        final resolvedIcon = t >= 0.5 && activeIcon != null
-            ? activeIcon
-            : widget.destination.icon;
-        final icon = Icon(
-          resolvedIcon,
-          size: FuncBottomNav._iconSize,
-          color: Color.lerp(idleIcon, selectedIcon, t),
-        );
-        final label = FitLabel(
-          widget.destination.label,
-          fit: widget.labelFit,
-          style: TextStyle.lerp(idleLabel, selectedLabel, t)!,
-        );
-        if (rowLabelWidth != null) {
-          return Padding(
-            padding: const EdgeInsets.symmetric(
-              horizontal: FuncBottomNav._rowInset,
-            ),
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                icon,
-                const SizedBox(width: FuncBottomNav._rowGap),
-                ConstrainedBox(
-                  constraints: BoxConstraints(maxWidth: rowLabelWidth),
-                  child: label,
-                ),
-              ],
-            ),
-          );
-        }
-        return Column(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            icon,
-            const SizedBox(height: FuncSpacing.xxs),
-            Padding(
-              padding: const EdgeInsets.symmetric(
-                horizontal: FuncBottomNav._labelInset,
-              ),
-              child: label,
-            ),
-          ],
-        );
-      },
-    );
-    return Semantics(
-      button: true,
-      child: Stack(
-        alignment: Alignment.center,
-        children: [
-          if (rowLabelWidth != null)
-            SizedBox(
-              height: FuncBottomNav._height,
-              child: InkWell(
-                customBorder: const StadiumBorder(),
-                overlayColor: overlay,
-                onTap: widget.onTap,
-                child: Center(child: content),
-              ),
-            )
-          else
-            InkResponse(
-              radius: FuncBottomNav._height / 2,
-              overlayColor: overlay,
-              onTap: widget.onTap,
-              child: SizedBox.expand(child: content),
-            ),
-          // A label-only overlay so the merged node reads "推荐，标签 1/5"
-          // like a real NavigationBar destination.
-          Semantics(
-            label: MaterialLocalizations.of(
-              context,
-            ).tabLabel(tabIndex: widget.index + 1, tabCount: widget.count),
-          ),
-        ],
-      ),
-    );
-  }
 }
 
 /// The single bottom bar at the home-shell layer: a **sibling** of the
@@ -528,9 +379,7 @@ class _FuncShellBottomNavState extends ConsumerState<FuncShellBottomNav> {
         (set) => set.contains(widget.currentBranch),
       ),
     );
-    _restingExtent = FuncBottomNav.restingExtent(
-      MediaQuery.paddingOf(context).bottom,
-    );
+    _restingExtent = FuncBottomNav.restingExtentOf(context);
     // Written during build: safe only because consumers read `.value` per
     // frame or only relayout on it (see HomeShellChrome.bottomBarVisibleExtent
     // and PromptAnchors).

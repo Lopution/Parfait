@@ -284,7 +284,7 @@ class _SearchFilterSheetState extends ConsumerState<_SearchFilterSheet> {
     final divider = Divider(
       height: 1,
       thickness: 1,
-      color: tokens.brandHairline,
+      color: tokens.neutralHairline,
     );
     final scale = MediaQuery.textScalerOf(context).scale(1.0);
     final compactThreshold = 240 * (scale < 1.0 ? 1.0 : scale);

@@ -314,23 +314,32 @@ class _PullToRefreshState extends State<PullToRefresh> {
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
     final hairline =
-        theme.extension<FuncSemanticTokens>()?.brandHairline ??
+        theme.extension<FuncSemanticTokens>()?.neutralHairline ??
         theme.progressIndicatorTheme.circularTrackColor ??
         colors.outlineVariant;
     final indicatorExit = MotionTokens.resolve(
       context,
       MotionTokens.refreshIndicatorExit,
     );
+    final desktopClamping =
+        theme.platform == TargetPlatform.windows ||
+        theme.platform == TargetPlatform.linux;
     final settings = (
       colors.primary,
       hairline,
       indicatorExit,
       widget.isNested,
+      desktopClamping,
       widget.scrollController,
     );
     if (settings != _refreshSettings) {
       _refreshSettings = settings;
-      _refresh = _buildRefresh(colors.primary, hairline, indicatorExit);
+      _refresh = _buildRefresh(
+        colors.primary,
+        hairline,
+        indicatorExit,
+        desktopClamping: desktopClamping,
+      );
     }
     return _RefreshContent(content: widget.child, child: _refresh!);
   }
@@ -338,17 +347,14 @@ class _PullToRefreshState extends State<PullToRefresh> {
   EasyRefresh _buildRefresh(
     Color color,
     Color trackColor,
-    Duration indicatorExit,
-  ) {
+    Duration indicatorExit, {
+    required bool desktopClamping,
+  }) {
     final isNested = widget.isNested;
     return EasyRefresh(
       header: BuilderHeader(
-        // Keep EasyRefresh's 100dp arm threshold, but do not expose the
-        // progress ring during the first few pixels of an ordinary scroll.
-        // The ring fades in only after a deliberate pull while the underlying
-        // trigger/retract state remains owned by EasyRefresh.
         triggerOffset: _triggerOffset,
-        clamping: isNested,
+        clamping: isNested || desktopClamping,
         position: isNested
             ? IndicatorPosition.locator
             : IndicatorPosition.above,
@@ -415,7 +421,7 @@ class _PullToRefreshState extends State<PullToRefresh> {
       // the end and springs back up while the feed loads its next page.
       // Off, a fling stops at the end as it does at the top; a drag still
       // overscrolls both edges.
-      notLoadFooter: const NotLoadFooter(hitOver: false),
+      notLoadFooter: NotLoadFooter(hitOver: false, clamping: desktopClamping),
       controller: _controller,
       scrollController: widget.scrollController,
       onRefresh: _onRefresh,
@@ -472,7 +478,10 @@ class _FeedScrollBehavior extends ERScrollBehavior {
     if (textScrollPhysics(context) case final text?) return text;
     if (_feedPhysics == null) return const ScrollPhysics();
     return switch (getPlatform(context)) {
-      TargetPlatform.iOS || TargetPlatform.macOS => _feedPhysics,
+      TargetPlatform.iOS ||
+      TargetPlatform.macOS ||
+      TargetPlatform.windows ||
+      TargetPlatform.linux => _feedPhysics,
       _ => AndroidDragPhysics(parent: _feedPhysics),
     };
   }
@@ -697,20 +706,14 @@ class _SakuraRefreshIndicatorState extends State<SakuraRefreshIndicator>
   @override
   void didUpdateWidget(SakuraRefreshIndicator oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (oldWidget.spinning != widget.spinning) {
-      _syncSpin();
-    }
+    if (oldWidget.spinning != widget.spinning) _syncSpin();
   }
 
   void _syncSpin() {
     final period = MotionTokens.resolve(context, MotionTokens.refreshSpin);
     if (widget.spinning && period > Duration.zero) {
-      if (_spinController.duration != period) {
-        _spinController.duration = period;
-      }
-      if (!_spinController.isAnimating) {
-        _spinController.repeat();
-      }
+      if (_spinController.duration != period) _spinController.duration = period;
+      if (!_spinController.isAnimating) _spinController.repeat();
     } else if (_spinController.isAnimating) {
       _spinController.stop();
     }

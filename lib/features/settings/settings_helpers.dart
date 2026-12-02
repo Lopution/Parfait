@@ -14,6 +14,7 @@ import '../../app/widgets/app_dialog.dart';
 import '../../app/widgets/app_top_bar.dart';
 import '../../app/widgets/feed/feed_states.dart';
 import '../../app/widgets/scroll_edge_fade.dart';
+import '../../app/widgets/settings/settings_group.dart' show SettingsPaperScope;
 import '../../app/widgets/settings_load_error.dart';
 import '../../core/download/download_destination.dart';
 import '../../core/download/naming_rule.dart';
@@ -24,6 +25,17 @@ import '../../app/widgets/settings/persist_settings.dart';
 import 'saf_tree_name.dart';
 
 export '../../app/widgets/settings/persist_settings.dart';
+
+/// Soft-gray paper canvas (`surfaceContainerLow`) for light-mode Settings and
+/// Me pages so borderless pure-white superellipse [SettingsCard]s stand out
+/// cleanly while gallery canvases stay on `#FAFAFA`. Returns `null` in dark
+/// mode to inherit the dark or OLED pure-black scaffold background.
+Color? settingsPageSurface(BuildContext context) {
+  final theme = Theme.of(context);
+  return theme.brightness == Brightness.light
+      ? theme.colorScheme.surfaceContainerLow
+      : null;
+}
 
 /// The settings column cap (D1): centered at [ContentWidths.settings] on
 /// standalone pages, or left-aligned and comfortably wider (780dp) inside the
@@ -38,6 +50,7 @@ class _SettingsNarrowBody extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final embedded = SettingsDetailScope.maybeOf(context) != null;
+    final paperColor = settingsPageSurface(context);
     Widget body = Align(
       alignment: embedded ? AlignmentDirectional.topStart : Alignment.topCenter,
       child: ConstrainedBox(
@@ -53,6 +66,10 @@ class _SettingsNarrowBody extends StatelessWidget {
         fadeExtent: FuncSpacing.lg,
         child: body,
       );
+    }
+    body = SettingsPaperScope(child: body);
+    if (paperColor != null) {
+      body = Material(color: paperColor, child: body);
     }
     return body;
   }

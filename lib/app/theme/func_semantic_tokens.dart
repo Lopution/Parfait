@@ -34,6 +34,17 @@ abstract final class FuncShape {
   static const BorderRadius sheet = BorderRadius.vertical(
     top: Radius.circular(22),
   );
+
+  /// All-corner radius for floating modal sheets (continuous superellipse).
+  static const BorderRadius sheetFloating = BorderRadius.all(
+    Radius.circular(26),
+  );
+
+  /// Continuous-curvature superellipse shape for cards, overlays, and menus.
+  static RoundedSuperellipseBorder superellipse(
+    BorderRadius radius, {
+    BorderSide side = BorderSide.none,
+  }) => RoundedSuperellipseBorder(borderRadius: radius, side: side);
 }
 
 /// Semantic theme layer. `FuncTokens` stays the owner of raw constants; this
@@ -47,6 +58,8 @@ class FuncSemanticTokens extends ThemeExtension<FuncSemanticTokens> {
     required this.surfaceRaised,
     required this.surfaceOverlay,
     required this.divider,
+    required this.neutralHairline,
+    required this.artworkHairline,
     required this.barShadow,
     required this.layerLift,
     required this.cardLift,
@@ -88,6 +101,8 @@ class FuncSemanticTokens extends ThemeExtension<FuncSemanticTokens> {
     Color? contentPrimary,
     Color? contentSecondary,
     Color? divider,
+    Color? neutralHairline,
+    Color? artworkHairline,
   }) {
     final dark = brightness == Brightness.dark;
     final resolvedCanvas =
@@ -106,6 +121,16 @@ class FuncSemanticTokens extends ThemeExtension<FuncSemanticTokens> {
         (dark ? FuncTokens.darkTextSecondary : FuncTokens.lightTextSecondary);
     final resolvedDivider =
         divider ?? (dark ? FuncTokens.darkDivider : FuncTokens.lightDivider);
+    final resolvedNeutralHairline =
+        neutralHairline ??
+        (dark
+            ? FuncTokens.darkNeutralHairline
+            : FuncTokens.lightNeutralHairline);
+    final resolvedArtworkHairline =
+        artworkHairline ??
+        (dark
+            ? FuncTokens.darkArtworkHairline
+            : FuncTokens.lightArtworkHairline);
     final inkAccent = accent ?? brand;
     return FuncSemanticTokens(
       canvas: resolvedCanvas,
@@ -113,6 +138,8 @@ class FuncSemanticTokens extends ThemeExtension<FuncSemanticTokens> {
       surfaceRaised: resolvedSurfaceRaised,
       surfaceOverlay: FuncTokens.surfaceOverlay,
       divider: resolvedDivider,
+      neutralHairline: resolvedNeutralHairline,
+      artworkHairline: resolvedArtworkHairline,
       barShadow: dark ? FuncTokens.darkBarShadow : FuncTokens.lightBarShadow,
       layerLift: dark ? FuncTokens.darkLayerLift : FuncTokens.lightLayerLift,
       cardLift: dark ? FuncTokens.darkCardLift : FuncTokens.lightCardLift,
@@ -124,7 +151,7 @@ class FuncSemanticTokens extends ThemeExtension<FuncSemanticTokens> {
       brandTintWeak: brand.withValues(alpha: dark ? 0.12 : 0.08),
       brandTint: brand.withValues(alpha: dark ? 0.18 : 0.13),
       brandTintStroke: inkAccent.withValues(alpha: dark ? 0.28 : 0.22),
-      brandHairline: inkAccent.withValues(alpha: dark ? 0.16 : 0.11),
+      brandHairline: inkAccent.withValues(alpha: dark ? 0.18 : 0.14),
       brandedHeaderSurface: resolvedCanvas,
       brandedHeaderForeground: text,
       brandedHeaderTabUnselected: textSecondary,
@@ -143,9 +170,7 @@ class FuncSemanticTokens extends ThemeExtension<FuncSemanticTokens> {
         color: text,
         fontFeatures: const [FontFeature.tabularFigures()],
       ),
-      // No ramp role sits above titleLarge (headlineSmall is 18 here): a
-      // work's name plate takes its own step over every section title, as
-      // the large app bar title does.
+      // A work's name plate takes its own editorial step above headlineSmall.
       workTitle: textTheme.titleLarge!.copyWith(
         fontSize: 23,
         fontWeight: FontWeight.w700,
@@ -153,11 +178,13 @@ class FuncSemanticTokens extends ThemeExtension<FuncSemanticTokens> {
         height: 1.24,
         color: text,
       ),
-      // A ranking position leads its title block: the top three heavy and
-      // in full contrast, the rest a step down and secondary.
-      rankPodium: textTheme.titleLarge!.copyWith(
+      // A ranking position leads its title block: the top three bold and
+      // editorial (#01-#03), the rest a step down and secondary.
+      rankPodium: textTheme.headlineSmall!.copyWith(
+        fontSize: 22,
         fontWeight: FontWeight.w800,
-        height: 1.1,
+        letterSpacing: -0.4,
+        height: 1.05,
         color: text,
         fontFeatures: const [FontFeature.tabularFigures()],
       ),
@@ -176,6 +203,12 @@ class FuncSemanticTokens extends ThemeExtension<FuncSemanticTokens> {
   final Color surfaceRaised;
   final Color surfaceOverlay;
   final Color divider;
+
+  /// Structural neutral hairline for chrome borders, cards, overlays, and tracks.
+  final Color neutralHairline;
+
+  /// Light-mode 1dp inner frame for artwork thumbnails and covers (transparent on dark).
+  final Color artworkHairline;
 
   /// Cast up by a bar at the screen bottom over the content under it.
   final List<BoxShadow> barShadow;
@@ -256,6 +289,8 @@ class FuncSemanticTokens extends ThemeExtension<FuncSemanticTokens> {
     Color? surfaceRaised,
     Color? surfaceOverlay,
     Color? divider,
+    Color? neutralHairline,
+    Color? artworkHairline,
     List<BoxShadow>? barShadow,
     List<BoxShadow>? layerLift,
     List<BoxShadow>? cardLift,
@@ -290,6 +325,8 @@ class FuncSemanticTokens extends ThemeExtension<FuncSemanticTokens> {
       surfaceRaised: surfaceRaised ?? this.surfaceRaised,
       surfaceOverlay: surfaceOverlay ?? this.surfaceOverlay,
       divider: divider ?? this.divider,
+      neutralHairline: neutralHairline ?? this.neutralHairline,
+      artworkHairline: artworkHairline ?? this.artworkHairline,
       barShadow: barShadow ?? this.barShadow,
       layerLift: layerLift ?? this.layerLift,
       cardLift: cardLift ?? this.cardLift,
@@ -331,6 +368,8 @@ class FuncSemanticTokens extends ThemeExtension<FuncSemanticTokens> {
       surfaceRaised: Color.lerp(surfaceRaised, other.surfaceRaised, t)!,
       surfaceOverlay: Color.lerp(surfaceOverlay, other.surfaceOverlay, t)!,
       divider: Color.lerp(divider, other.divider, t)!,
+      neutralHairline: Color.lerp(neutralHairline, other.neutralHairline, t)!,
+      artworkHairline: Color.lerp(artworkHairline, other.artworkHairline, t)!,
       barShadow: BoxShadow.lerpList(barShadow, other.barShadow, t)!,
       layerLift: BoxShadow.lerpList(layerLift, other.layerLift, t)!,
       cardLift: BoxShadow.lerpList(cardLift, other.cardLift, t)!,
@@ -386,6 +425,8 @@ class FuncSemanticTokens extends ThemeExtension<FuncSemanticTokens> {
         other.surfaceRaised == surfaceRaised &&
         other.surfaceOverlay == surfaceOverlay &&
         other.divider == divider &&
+        other.neutralHairline == neutralHairline &&
+        other.artworkHairline == artworkHairline &&
         listEquals(other.barShadow, barShadow) &&
         listEquals(other.layerLift, layerLift) &&
         listEquals(other.cardLift, cardLift) &&
@@ -422,6 +463,8 @@ class FuncSemanticTokens extends ThemeExtension<FuncSemanticTokens> {
     surfaceRaised,
     surfaceOverlay,
     divider,
+    neutralHairline,
+    artworkHairline,
     Object.hashAll(barShadow),
     Object.hashAll(layerLift),
     Object.hashAll(cardLift),

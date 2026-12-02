@@ -560,6 +560,18 @@ class AppLocalizationsJa extends AppLocalizations {
   String get followSystemColorsUnavailable => 'このシステムでは利用できません';
 
   @override
+  String get pureBlackDarkMode => 'ピュアブラックダークモード';
+
+  @override
+  String get pureBlackDarkModeHint => 'ダークモードで OLED 向けに完全な黒背景を使用します';
+
+  @override
+  String get floatingBottomBar => 'フローティングボトムバー';
+
+  @override
+  String get floatingBottomBarHint => 'モバイルの下部バーをカプセル状に浮かせて表示します';
+
+  @override
   String get languageSettings => '言語';
 
   @override

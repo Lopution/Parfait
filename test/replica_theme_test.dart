@@ -62,21 +62,36 @@ void main() {
     }
   });
 
-  test('the accent reads at 4.5:1 up to the sheet tier, on dark on all', () {
-    final light = replicaTheme(Brightness.light).colorScheme;
-    // Dialogs and the highest tier fall short: a known trade (THEME-06).
-    for (final background in _surfaces(light).take(4)) {
-      expect(
-        contrastRatio(light.primary, background),
-        greaterThanOrEqualTo(4.5),
-      );
-    }
-    final dark = replicaTheme(Brightness.dark).colorScheme;
-    for (final background in _surfaces(dark)) {
-      expect(
-        contrastRatio(dark.primary, background),
-        greaterThanOrEqualTo(4.5),
-      );
+  test('the accent reads at 4.5:1 on every surface tier in both themes', () {
+    for (final brightness in Brightness.values) {
+      final scheme = replicaTheme(brightness).colorScheme;
+      final surfaces = _surfaces(scheme);
+      for (final background in surfaces) {
+        // Every neutral surface tier stays pure achromatic (R == G == B).
+        expect(background.r, closeTo(background.g, 1e-6));
+        expect(background.g, closeTo(background.b, 1e-6));
+        expect(
+          contrastRatio(scheme.primary, background),
+          greaterThanOrEqualTo(4.5),
+          reason: '$brightness accent on $background',
+        );
+      }
+      // Six tiers are distinct and strictly monotonic away from lowest.
+      final lums = [
+        scheme.surfaceContainerLowest.computeLuminance(),
+        scheme.surface.computeLuminance(),
+        scheme.surfaceContainerLow.computeLuminance(),
+        scheme.surfaceContainer.computeLuminance(),
+        scheme.surfaceContainerHigh.computeLuminance(),
+        scheme.surfaceContainerHighest.computeLuminance(),
+      ];
+      for (var i = 1; i < lums.length; i++) {
+        if (brightness == Brightness.light) {
+          expect(lums[i], lessThan(lums[i - 1]));
+        } else {
+          expect(lums[i], greaterThan(lums[i - 1]));
+        }
+      }
     }
   });
 
@@ -158,13 +173,19 @@ void main() {
   });
 
   test(
-    'overlays and progress indicators share brandHairline across themes',
+    'overlays and progress indicators share neutralHairline across themes',
     () {
-      Color borderColor(ShapeBorder? s) =>
-          (s! as RoundedRectangleBorder).side.color;
+      Color borderColor(ShapeBorder? s) {
+        expect(s, isA<RoundedSuperellipseBorder>());
+        return (s! as RoundedSuperellipseBorder).side.color;
+      }
+
       for (final brightness in Brightness.values) {
         final theme = replicaTheme(brightness);
         final tokens = theme.extension<FuncSemanticTokens>()!;
+        expect(theme.cardTheme.shape, isA<RoundedSuperellipseBorder>());
+        expect(theme.chipTheme.shape, isA<RoundedSuperellipseBorder>());
+        expect(theme.snackBarTheme.shape, isA<RoundedSuperellipseBorder>());
         for (final color in [
           borderColor(theme.dialogTheme.shape),
           borderColor(theme.bottomSheetTheme.shape),
@@ -173,9 +194,55 @@ void main() {
           theme.progressIndicatorTheme.linearTrackColor,
           theme.progressIndicatorTheme.circularTrackColor,
         ]) {
-          expect(color, tokens.brandHairline);
+          expect(color, tokens.neutralHairline);
         }
         expect(theme.progressIndicatorTheme.strokeCap, StrokeCap.round);
+        if (brightness == Brightness.light) {
+          expect(tokens.artworkHairline.a, greaterThan(0));
+        } else {
+          expect(tokens.artworkHairline.a, 0);
+        }
+      }
+    },
+  );
+
+  test(
+    'pure black dark mode uses pitch black canvas with >= 4.5:1 contrast across tiers',
+    () {
+      final theme = replicaTheme(Brightness.dark, pureBlack: true);
+      final scheme = theme.colorScheme;
+      final tokens = theme.extension<FuncSemanticTokens>()!;
+      expect(scheme.surface, const Color(0xFF000000));
+      expect(scheme.surfaceContainerLowest, const Color(0xFF000000));
+      expect(tokens.canvas, const Color(0xFF000000));
+      final elevated = [
+        scheme.surface,
+        scheme.surfaceContainerLow,
+        scheme.surfaceContainer,
+        scheme.surfaceContainerHigh,
+        scheme.surfaceContainerHighest,
+      ];
+      for (var i = 1; i < elevated.length; i++) {
+        expect(
+          elevated[i].computeLuminance(),
+          greaterThan(elevated[i - 1].computeLuminance()),
+        );
+      }
+      for (final background in _surfaces(scheme)) {
+        expect(background.r, closeTo(background.g, 1e-6));
+        expect(background.g, closeTo(background.b, 1e-6));
+        expect(
+          contrastRatio(scheme.onSurface, background),
+          greaterThanOrEqualTo(4.5),
+        );
+        expect(
+          contrastRatio(scheme.onSurfaceVariant, background),
+          greaterThanOrEqualTo(4.5),
+        );
+        expect(
+          contrastRatio(scheme.primary, background),
+          greaterThanOrEqualTo(4.5),
+        );
       }
     },
   );
@@ -189,53 +256,70 @@ void main() {
         forui.switchStyle.trackColor.resolve(lockedOn),
         isNot(theme.colorScheme.primary),
       );
+      // Enabled OFF thumb keeps >= 4.5:1 contrast against the OFF track.
+      final offThumb = forui.switchStyle.thumbColor.resolve({});
+      final offTrack = forui.switchStyle.trackColor.resolve({});
+      expect(offThumb, theme.colorScheme.onSurfaceVariant);
+      expect(contrastRatio(offThumb, offTrack), greaterThanOrEqualTo(4.5));
     }
   });
 
   test(
-    'a system palette drives accent, surface ladder, and semantic tokens',
+    'a system palette drives accent roles while keeping neutral surfaces',
     () {
       for (final brightness in Brightness.values) {
-        final system = ColorScheme.fromSeed(
-          seedColor: const Color(0xFF2E7D32),
-          brightness: brightness,
-        );
-        final base = replicaTheme(brightness);
-        final theme = replicaTheme(brightness, systemColors: system);
-        final scheme = theme.colorScheme;
+        for (final seed in const [Color(0xFF2E7D32), Color(0xFFFEE65E)]) {
+          final system = ColorScheme.fromSeed(
+            seedColor: seed,
+            brightness: brightness,
+          );
+          final base = replicaTheme(brightness);
+          final theme = replicaTheme(brightness, systemColors: system);
+          final scheme = theme.colorScheme;
 
-        expect(scheme.primary, system.primary);
-        expect(scheme.onPrimary, system.onPrimary);
-        expect(scheme.primaryContainer, system.primaryContainer);
-        expect(scheme.onPrimaryContainer, system.onPrimaryContainer);
-        expect(scheme.inversePrimary, system.inversePrimary);
-        expect(scheme.surfaceTint, system.surfaceTint);
-        // Dynamic color drives the full surface ladder and neutral roles so
-        // wallpaper tinting reaches canvases, bars, cards, and controls.
-        expect(_surfaces(scheme), _surfaces(system));
-        expect(_surfaces(scheme), isNot(_surfaces(base.colorScheme)));
-        expect(scheme.onSurface, system.onSurface);
-        expect(scheme.onSurfaceVariant, system.onSurfaceVariant);
-        expect(scheme.secondary, system.secondary);
-        expect(scheme.secondaryContainer, system.secondaryContainer);
-        // Every pink-by-default slot follows the scheme.
-        expect(theme.primaryColor, system.primary);
-        expect(theme.tabBarTheme.labelColor, system.primary);
-        expect(theme.tabBarTheme.indicatorColor, system.primary);
-        final tokens = theme.extension<FuncSemanticTokens>()!;
-        expect(tokens.brand, system.primary);
-        expect(tokens.onBrand, system.onPrimary);
-        expect(tokens.canvas, system.surface);
-        expect(tokens.surface, system.surfaceContainer);
-        expect(tokens.surfaceRaised, system.surfaceContainerHigh);
-        expect(
-          theme.filledButtonTheme.style!.backgroundColor!.resolve({}),
-          system.primary,
-        );
-        expect(
-          theme.appBarTheme.backgroundColor,
-          theme.scaffoldBackgroundColor,
-        );
+          // Neutral surfaces, ink, and secondary roles stay pure neutral.
+          expect(_surfaces(scheme), _surfaces(base.colorScheme));
+          expect(scheme.onSurface, base.colorScheme.onSurface);
+          expect(scheme.onSurfaceVariant, base.colorScheme.onSurfaceVariant);
+          expect(scheme.secondary, base.colorScheme.secondary);
+          expect(
+            scheme.secondaryContainer,
+            base.colorScheme.secondaryContainer,
+          );
+
+          // Accent roles follow the system palette with >= 4.5:1 legibility.
+          expect(scheme.onPrimary, system.onPrimary);
+          expect(scheme.primaryContainer, system.primaryContainer);
+          expect(scheme.onPrimaryContainer, system.onPrimaryContainer);
+          expect(scheme.surfaceTint, system.surfaceTint);
+          for (final background in _surfaces(scheme)) {
+            expect(
+              contrastRatio(scheme.primary, background),
+              greaterThanOrEqualTo(4.5),
+            );
+          }
+          expect(
+            contrastRatio(scheme.inversePrimary, scheme.inverseSurface),
+            greaterThanOrEqualTo(4.5),
+          );
+          expect(theme.primaryColor, scheme.primary);
+          expect(theme.tabBarTheme.labelColor, scheme.primary);
+          expect(theme.tabBarTheme.indicatorColor, scheme.primary);
+          final tokens = theme.extension<FuncSemanticTokens>()!;
+          expect(tokens.brand, system.primary);
+          expect(tokens.onBrand, system.onPrimary);
+          expect(tokens.canvas, base.colorScheme.surface);
+          expect(tokens.surface, base.colorScheme.surfaceContainer);
+          expect(tokens.surfaceRaised, base.colorScheme.surfaceContainerHigh);
+          expect(
+            theme.filledButtonTheme.style!.backgroundColor!.resolve({}),
+            system.primary,
+          );
+          expect(
+            theme.appBarTheme.backgroundColor,
+            theme.scaffoldBackgroundColor,
+          );
+        }
       }
     },
   );
@@ -341,7 +425,7 @@ void main() {
 
           expect(fTheme.colors.brightness, brightness);
           expect(fTheme.colors.primary, material.colorScheme.primary);
-          expect(fTheme.colors.border, tokens.brandHairline);
+          expect(fTheme.colors.border, tokens.neutralHairline);
           expect(fTheme.hapticFeedback, const FHapticFeedback.none());
 
           final expectedFamily = material.textTheme.bodyMedium?.fontFamily;
@@ -469,6 +553,38 @@ void main() {
         final bareForui = foruiThemeFrom(bareTheme, touch: false);
         expect(bareForui.typography.body.fontFamily, isNot('system-ui'));
         expect(bareForui.typography.body.fontFamily, isNotEmpty);
+      },
+    );
+    test(
+      'CJK type scale orders headlineSmall above titleLarge and chipTheme uses control shape with neutralHairline',
+      () {
+        for (final brightness in Brightness.values) {
+          final theme = replicaTheme(brightness);
+          final text = theme.textTheme;
+          final tokens = theme.extension<FuncSemanticTokens>()!;
+          expect(
+            text.headlineSmall!.fontSize!,
+            greaterThan(text.titleLarge!.fontSize!),
+          );
+          expect(
+            text.bodyLarge!.fontSize!,
+            greaterThan(text.bodyMedium!.fontSize!),
+          );
+          expect(
+            text.bodyMedium!.fontSize!,
+            greaterThan(text.labelLarge!.fontSize!),
+          );
+          expect(
+            theme.chipTheme.shape,
+            const RoundedSuperellipseBorder(borderRadius: FuncShape.control),
+          );
+          final side = theme.chipTheme.side! as WidgetStateBorderSide;
+          expect(side.resolve(const {})?.color, tokens.neutralHairline);
+          expect(
+            side.resolve(const {WidgetState.selected})?.color,
+            tokens.brandTintStroke,
+          );
+        }
       },
     );
   });

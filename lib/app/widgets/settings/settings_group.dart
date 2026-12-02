@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../motion/motion_tokens.dart';
 import '../../motion/removal.dart';
 import '../../theme/func_semantic_tokens.dart';
+import '../master_detail_workspace.dart';
 import 'settings_anchor.dart';
 
 /// Inset settings group: optional header, one grouped card of rows, and an
@@ -52,42 +53,61 @@ class SettingsGroup extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final colorScheme = theme.colorScheme;
+    final inMasterIndex = MasterDetailIndexScope.isActiveOf(context);
     final title = this.title;
     final footer = this.footer;
     final setting = this.setting;
     final group = Padding(
-      padding: const EdgeInsets.fromLTRB(
-        FuncSpacing.lg,
-        0,
-        FuncSpacing.lg,
-        FuncSpacing.xl,
-      ),
+      padding: inMasterIndex
+          ? const EdgeInsets.fromLTRB(
+              FuncSpacing.sm + FuncSpacing.xxs,
+              0,
+              FuncSpacing.sm + FuncSpacing.xxs,
+              FuncSpacing.lg,
+            )
+          : const EdgeInsets.fromLTRB(
+              FuncSpacing.lg,
+              0,
+              FuncSpacing.lg,
+              FuncSpacing.xl,
+            ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           if (title != null)
             Padding(
-              padding: const EdgeInsets.fromLTRB(
-                FuncSpacing.lg,
-                0,
-                FuncSpacing.lg,
-                FuncSpacing.sm,
-              ),
+              padding: inMasterIndex
+                  ? const EdgeInsets.fromLTRB(
+                      FuncSpacing.md,
+                      FuncSpacing.xs,
+                      FuncSpacing.md,
+                      FuncSpacing.xs,
+                    )
+                  : const EdgeInsets.fromLTRB(
+                      FuncSpacing.lg,
+                      0,
+                      FuncSpacing.lg,
+                      FuncSpacing.sm,
+                    ),
               child: DefaultTextStyle.merge(
-                style: theme.textTheme.titleSmall?.copyWith(
-                  color: colorScheme.onSurfaceVariant,
-                  fontWeight: FontWeight.w600,
-                ),
+                style:
+                    (inMasterIndex
+                            ? theme.textTheme.labelMedium
+                            : theme.textTheme.titleSmall)
+                        ?.copyWith(
+                          color: colorScheme.onSurfaceVariant,
+                          fontWeight: FontWeight.w600,
+                        ),
                 child: Semantics(header: true, child: title),
               ),
             ),
-          if (children.isNotEmpty) _rows(context),
+          if (children.isNotEmpty) _rows(context, inMasterIndex: inMasterIndex),
           if (footer != null)
             Padding(
-              padding: const EdgeInsets.fromLTRB(
-                FuncSpacing.lg,
+              padding: EdgeInsets.fromLTRB(
+                inMasterIndex ? FuncSpacing.md : FuncSpacing.lg,
                 FuncSpacing.sm,
-                FuncSpacing.lg,
+                inMasterIndex ? FuncSpacing.md : FuncSpacing.lg,
                 0,
               ),
               child: DefaultTextStyle.merge(
@@ -104,16 +124,39 @@ class SettingsGroup extends StatelessWidget {
     return SettingAnchor(entry: setting, paintsMark: false, child: group);
   }
 
-  Widget _rows(BuildContext context) {
+  Widget _rows(BuildContext context, {required bool inMasterIndex}) {
     final leaving = RemovalScope.maybeOf(context)?.leaving;
-    if (leaving == null) return _layoutRows(context, const {});
+    if (leaving == null) {
+      return _layoutRows(context, const {}, inMasterIndex: inMasterIndex);
+    }
     return ValueListenableBuilder(
       valueListenable: leaving,
-      builder: (context, ids, _) => _layoutRows(context, ids),
+      builder: (context, ids, _) =>
+          _layoutRows(context, ids, inMasterIndex: inMasterIndex),
     );
   }
 
-  Widget _layoutRows(BuildContext context, Set<Object> leaving) {
+  Widget _layoutRows(
+    BuildContext context,
+    Set<Object> leaving, {
+    required bool inMasterIndex,
+  }) {
+    if (inMasterIndex) {
+      final rows = <Widget>[];
+      var position = 0;
+      for (final child in children) {
+        final isLeaving = child is Removable && leaving.contains(child.id);
+        if (!isLeaving && position > 0) {
+          rows.add(const SizedBox(height: FuncSpacing.xxs));
+        }
+        rows.add(child);
+        if (!isLeaving) position++;
+      }
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: rows,
+      );
+    }
     final motion = MotionTokens.springCurve(context, MotionSpring.spatialFast);
     final rows = <Widget>[];
     var position = 0;
@@ -174,7 +217,7 @@ class _Row extends StatelessWidget {
               child: SizedBox(
                 height: height,
                 child: ColoredBox(
-                  color: FuncSemanticTokens.of(context).brandHairline,
+                  color: FuncSemanticTokens.of(context).neutralHairline,
                 ),
               ),
             );
@@ -186,8 +229,21 @@ class _Row extends StatelessWidget {
   }
 }
 
-/// The rounded card container for a [SettingsGroup] (or an individually lifted
-/// reorderable row in `bottom_bar_settings_page.dart`).
+/// Marks a settings or Me page surface whose light-mode canvas sits on
+/// `surfaceContainerLow` so [SettingsCard] renders as a borderless pure-white
+/// superellipse card (`SET-01`) rather than a hairline-outlined card.
+class SettingsPaperScope extends InheritedWidget {
+  const SettingsPaperScope({super.key, required super.child});
+
+  static bool isActiveOf(BuildContext context) =>
+      context.dependOnInheritedWidgetOfExactType<SettingsPaperScope>() != null;
+
+  @override
+  bool updateShouldNotify(SettingsPaperScope oldWidget) => false;
+}
+
+/// The rounded superellipse card container for a [SettingsGroup] (or an
+/// individually lifted reorderable row in `bottom_bar_settings_page.dart`).
 class SettingsCard extends StatelessWidget {
   const SettingsCard({super.key, required this.child});
 
@@ -196,12 +252,22 @@ class SettingsCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final mark = SettingHighlight.maybeOf(context);
-    final hairline = FuncSemanticTokens.of(context).brandHairline;
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    final dark = theme.brightness == Brightness.dark;
+    final onPaper = SettingsPaperScope.isActiveOf(context);
+    final hairline = FuncSemanticTokens.of(context).neutralHairline;
+    final surfaceColor = dark
+        ? colors.surfaceContainer
+        : colors.surfaceContainerLowest;
+    final side = dark || onPaper
+        ? BorderSide.none
+        : BorderSide(color: hairline);
     return Material(
-      color: Theme.of(context).colorScheme.surfaceContainer,
-      shape: RoundedRectangleBorder(
-        borderRadius: FuncShape.card,
-        side: BorderSide(color: hairline),
+      color: surfaceColor,
+      shape: RoundedSuperellipseBorder(
+        borderRadius: FuncShape.panel,
+        side: side,
       ),
       // Ink stays inside its own card.
       clipBehavior: Clip.antiAlias,
