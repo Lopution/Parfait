@@ -34,6 +34,15 @@ class ScrollHideTracker {
     if (metrics.axis != Axis.vertical || !metrics.hasContentDimensions) {
       return null;
     }
+    // Synthetic zero-delta announcements (e.g. announceTabScroll after a tab
+    // switch or background controller attach) carry an outer Builder context
+    // rather than the Scrollable's: ignore them before touching _lastScrollable
+    // so they cannot clear _userScroll mid-drag.
+    if (notification is ScrollUpdateNotification &&
+        (notification.scrollDelta == null || notification.scrollDelta == 0) &&
+        notification.dragDetails == null) {
+      return null;
+    }
     if (!identical(notification.context, _lastScrollable)) {
       _lastScrollable = notification.context;
       _userScroll = false;
@@ -44,32 +53,53 @@ class ScrollHideTracker {
       // drag releases into. animateTo and jumpTo leave it idle.
       case UserScrollNotification(:final direction):
         final scrolling = direction != ScrollDirection.idle;
-        if (scrolling == _userScroll) return null;
+        final wasScrolling = _userScroll;
         _userScroll = scrolling;
         if (scrolling) {
-          _dragged = false;
-          _lastDelta = 0;
-          // If the scrollable shrank to zero scroll range while chrome was
-          // hidden, reveal it on the first user scroll so it can never be
-          // trapped off screen.
-          if (metrics.maxScrollExtent <= metrics.minScrollExtent &&
-              visibility.value < 1.0) {
-            return false;
+          if (!wasScrolling) {
+            _dragged = false;
+            _lastDelta = 0;
+          }
+          if (visibility.value < 1.0) {
+            final range = metrics.maxScrollExtent - metrics.minScrollExtent;
+            final atTop = metrics.pixels <= metrics.minScrollExtent + 0.5;
+            // Reveal immediately if the list cannot scroll at all, or when
+            // pulling downward (scrolling up) at the top edge or inside a
+            // list shorter than one bar travel where dragging end-to-end
+            // could otherwise fail to clear the settle threshold.
+            if (range <= 0 ||
+                (direction == ScrollDirection.forward &&
+                    (atTop || (travel > 0 && range < travel)))) {
+              return false;
+            }
           }
           return null;
         }
-        return _settle(visibility);
+        if (!wasScrolling) return null;
+        return _settle(visibility, metrics);
       case OverscrollNotification(:final overscroll, :final dragDetails)
           when _userScroll &&
               dragDetails != null &&
               overscroll < 0 &&
               metrics.pixels <= metrics.minScrollExtent + 0.5 &&
               visibility.value < 1.0:
-        // Pulling down while already at the top edge reveals hidden chrome.
+        // Pulling down while already at the top edge reveals hidden chrome
+        // under clamping scroll physics.
         return false;
       case ScrollUpdateNotification(:final scrollDelta?, :final dragDetails)
           when _userScroll && travel > 0:
         if (dragDetails != null) _dragged = true;
+        // Bouncing / non-clamping physics (mobile FuncScrollPhysics and
+        // EasyRefresh) move pixels negative instead of dispatching
+        // OverscrollNotification. Pulling down at or past the top edge
+        // reveals hidden chrome before clamping discards the overscroll.
+        if (dragDetails != null &&
+            scrollDelta < 0 &&
+            metrics.pixels <= metrics.minScrollExtent + 0.5 &&
+            visibility.value < 1.0) {
+          _lastDelta = scrollDelta;
+          return false;
+        }
         final delta =
             _inRange(metrics, metrics.pixels) -
             _inRange(metrics, metrics.pixels - scrollDelta);
@@ -89,11 +119,14 @@ class ScrollHideTracker {
       pixels.clamp(metrics.minScrollExtent, metrics.maxScrollExtent);
 
   /// The end chrome settles at when the user's scroll rests: the nearer
-  /// one after a drag, the way it went after wheel ticks, each of which
-  /// rests at once. None if it did not move, or if something else has
-  /// sent it on its way since.
-  bool? _settle(Animation<double> visibility) {
+  /// one after a drag (always shown if an upward scroll reached the top),
+  /// the way it went after wheel ticks, each of which rests at once. None
+  /// if it did not move, or if something else has sent it on its way since.
+  bool? _settle(Animation<double> visibility, ScrollMetrics metrics) {
     if (_lastDelta == 0 || visibility.isAnimating) return null;
+    if (_lastDelta < 0 && metrics.pixels <= metrics.minScrollExtent + 0.5) {
+      return false;
+    }
     return _dragged ? visibility.value < 0.5 : _lastDelta > 0;
   }
 }

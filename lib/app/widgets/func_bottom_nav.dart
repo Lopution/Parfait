@@ -445,6 +445,10 @@ class BranchRootScope extends InheritedWidget {
   static BranchRootScope? maybeOf(BuildContext context) =>
       context.dependOnInheritedWidgetOfExactType<BranchRootScope>();
 
+  /// Non-subscribing check for event handlers and listeners outside `build`.
+  static bool isBranchRoot(BuildContext context) =>
+      context.getInheritedWidgetOfExactType<BranchRootScope>() != null;
+
   @override
   bool updateShouldNotify(BranchRootScope oldWidget) =>
       branchIndex != oldWidget.branchIndex;
@@ -495,18 +499,32 @@ class _BranchRootScaffoldState extends ConsumerState<BranchRootScaffold>
     super.didChangeDependencies();
     final observer = RouteObserverScope.maybeOf(context);
     final route = ModalRoute.of(context);
-    if (identical(observer, _observer) && identical(route, _route)) return;
+    if (identical(observer, _observer) && identical(route, _route)) {
+      // ModalRoute.of subscribes to _ModalScopeStatus (isCurrent / canPop):
+      // re-sync on route status updates even when route identity is unchanged
+      // (e.g. a branch PopupRoute removed via GoRouter.go / removeRoute).
+      _scheduleSync(defer: true);
+      return;
+    }
     _unsubscribe();
     _observer = observer;
     _route = route;
     if (observer != null && route != null) {
       observer.subscribe(this, route);
     }
+    if (observer is ExitAwareRouteObserver) {
+      observer.addStackListener(_onStackChanged);
+    }
     _cover = route?.secondaryAnimation?..addStatusListener(_onCoverStatus);
+    _scheduleSync(defer: true);
   }
 
   void _unsubscribe() {
-    if (_observer != null && _route != null) _observer!.unsubscribe(this);
+    final observer = _observer;
+    if (observer != null && _route != null) observer.unsubscribe(this);
+    if (observer is ExitAwareRouteObserver) {
+      observer.removeStackListener(_onStackChanged);
+    }
     _cover?.removeStatusListener(_onCoverStatus);
     for (final leaving in _leaving.values) {
       leaving.removeStatusListener(_onLeavingStatus);
@@ -562,6 +580,11 @@ class _BranchRootScaffoldState extends ConsumerState<BranchRootScaffold>
     _scheduleSync();
   }
 
+  void _onStackChanged() {
+    _pruneLeaving();
+    _scheduleSync();
+  }
+
   /// A transition over the root starts, settles, or finishes revealing it.
   void _onCoverStatus(AnimationStatus status) => _scheduleSync();
 
@@ -569,9 +592,10 @@ class _BranchRootScaffoldState extends ConsumerState<BranchRootScaffold>
   /// synthetic push observations with no real stack change behind them.
   /// Neither the provider nor this state may change mid-build, so those
   /// wait for the frame's end and read the settled stack then.
-  void _scheduleSync() {
+  void _scheduleSync({bool defer = false}) {
     final scheduler = SchedulerBinding.instance;
-    if (scheduler.schedulerPhase != SchedulerPhase.persistentCallbacks) {
+    if (!defer &&
+        scheduler.schedulerPhase != SchedulerPhase.persistentCallbacks) {
       _sync();
       return;
     }
@@ -621,7 +645,13 @@ class _BranchRootScaffoldState extends ConsumerState<BranchRootScaffold>
       child: chrome == null
           ? widget.child
           : NotificationListener<ScrollNotification>(
-              onNotification: chrome.onBranchRootScroll,
+              onNotification: (notification) {
+                if (chrome.isBranchActive?.call(widget.branchIndex) == false ||
+                    _route?.isCurrent == false) {
+                  return false;
+                }
+                return chrome.onBranchRootScroll(notification);
+              },
               child: widget.child,
             ),
     );

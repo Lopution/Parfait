@@ -17,6 +17,7 @@ import 'package:parfait/app/widgets/func_bottom_nav.dart';
 import 'package:parfait/app/widgets/func_bottom_nav_surface.dart';
 import 'package:parfait/app/widgets/home_branch_stack.dart';
 import 'package:parfait/app/widgets/shell_rail.dart';
+import 'package:parfait/app/widgets/tab_swipe_switcher.dart';
 import 'package:parfait/app/window/desktop_command_bar_scope.dart';
 import 'package:parfait/core/navigation/home_destination.dart';
 import 'package:parfait/core/platform/accessibility.dart';
@@ -686,5 +687,103 @@ void main() {
       expect(router.state.uri.path, '/settings');
     },
     variant: TargetPlatformVariant.only(TargetPlatform.iOS),
+  );
+
+  testWidgets(
+    'hidden bottom bar returns on rail-to-bar resize, in-branch tab switch, and re-tap',
+    (tester) async {
+      await _pumpHome(tester, location: '/settings', height: _shortHeight);
+      final nav = find.byType(FuncBottomNav);
+      final shownTop = tester.getTopLeft(nav).dy;
+      final settingsList = find.descendant(
+        of: find.byType(MeDashboardPage),
+        matching: find.bySubtype<ListView>(),
+      );
+
+      // Hide bar, unfold to rail, fold back: bar must not remount hidden.
+      await tester.drag(settingsList, const Offset(0, -300));
+      await tester.pumpAndSettle();
+      expect(tester.getTopLeft(nav).dy, greaterThanOrEqualTo(_shortHeight));
+      setViewSize(tester, const Size(1280, 800));
+      await tester.pumpAndSettle();
+      expect(find.byType(ShellRail), findsOneWidget);
+      setViewSize(tester, const Size(390, _shortHeight));
+      await tester.pumpAndSettle();
+      expect(tester.getTopLeft(nav).dy, closeTo(shownTop, 0.5));
+
+      // BranchRootScaffold filters inactive branches, and TabSwipeSwitcher /
+      // reTapScrollToTop invoke revealBottomBar on the active branch root.
+      var revealed = 0;
+      var scrollEvents = 0;
+      final tabController = TabController(length: 2, vsync: const TestVSync());
+      final listController = ScrollController();
+      addTearDown(tabController.dispose);
+      addTearDown(listController.dispose);
+      final extent = ValueNotifier<double>(0);
+      addTearDown(extent.dispose);
+
+      await tester.pumpWidget(
+        ProviderScope(
+          key: const ValueKey('branch-reveal-scope'),
+          child: MaterialApp(
+            home: HomeShellChrome(
+              bottomBarExtent: 70,
+              bottomBarVisibleExtent: extent,
+              bottomBarVisibility: kAlwaysDismissedAnimation,
+              onBranchRootScroll: (_) {
+                scrollEvents++;
+                return false;
+              },
+              isBranchActive: (b) => b == 0,
+              revealBottomBar: () => revealed++,
+              child: Stack(
+                children: [
+                  const BranchRootScaffold(
+                    branchIndex: 1,
+                    child: SizedBox(key: Key('inactive-root')),
+                  ),
+                  BranchRootScaffold(
+                    branchIndex: 0,
+                    child: TabSwipeSwitcher(
+                      tabController: tabController,
+                      child: ListView(
+                        key: const Key('active-list'),
+                        controller: listController,
+                        children: const [SizedBox(height: 1200)],
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pump();
+      // Inactive branch scroll is dropped before reaching ScrollHideTracker.
+      final inactive = tester.element(find.byKey(const Key('inactive-root')));
+      ScrollStartNotification(
+        metrics: FixedScrollMetrics(
+          minScrollExtent: 0,
+          maxScrollExtent: 600,
+          pixels: 0,
+          viewportDimension: 400,
+          axisDirection: AxisDirection.down,
+          devicePixelRatio: 1,
+        ),
+        context: inactive,
+      ).dispatch(inactive);
+      expect(scrollEvents, 0);
+
+      // In-branch tab switch and reTapScrollToTop both reveal the hidden bar.
+      tabController.index = 1;
+      await tester.pump();
+      expect(revealed, 1);
+      reTapScrollToTop(
+        tester.element(find.byKey(const Key('active-list'))),
+        listController,
+      );
+      expect(revealed, 2);
+    },
   );
 }

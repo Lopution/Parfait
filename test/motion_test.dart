@@ -2,7 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/foundation.dart' show ValueListenable;
 import 'package:flutter/gestures.dart' show PointerDeviceKind, kPressTimeout;
-import 'package:flutter/rendering.dart' show OpacityLayer;
+import 'package:flutter/rendering.dart' show OpacityLayer, ScrollDirection;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -13,6 +13,7 @@ import 'package:parfait/app/motion/motion_tokens.dart';
 import 'package:parfait/app/motion/press_scale.dart';
 import 'package:parfait/app/motion/removal.dart';
 import 'package:parfait/app/motion/reveal.dart';
+import 'package:parfait/app/motion/scroll_hide.dart';
 import 'package:parfait/app/motion/spring_size.dart';
 import 'package:parfait/app/motion/state_fade.dart';
 import 'package:parfait/app/motion/state_icon_switcher.dart';
@@ -1154,6 +1155,96 @@ void main() {
     await gesture.up();
     await tester.pumpAndSettle();
     expect(selected, greaterThanOrEqualTo(3));
+  });
+
+  group('ScrollHideTracker', () {
+    FixedScrollMetrics metrics(double pixels, {double max = 1000}) =>
+        FixedScrollMetrics(
+          minScrollExtent: 0,
+          maxScrollExtent: max,
+          pixels: pixels,
+          viewportDimension: 600,
+          axisDirection: AxisDirection.down,
+          devicePixelRatio: 1,
+        );
+
+    testWidgets(
+      'bouncing top pull-down, near-top settle, short range, and zero-delta synthesis',
+      (tester) async {
+        await tester.pumpWidget(
+          const Row(
+            textDirection: TextDirection.ltr,
+            children: [
+              SizedBox(key: Key('a')),
+              SizedBox(key: Key('b')),
+            ],
+          ),
+        );
+        final ctxA = tester.element(find.byKey(const Key('a')));
+        final ctxB = tester.element(find.byKey(const Key('b')));
+        final vis = AnimationController(vsync: const TestVSync(), value: 0);
+        addTearDown(vis.dispose);
+        final tracker = ScrollHideTracker();
+        const travel = 94.0;
+        final drag = DragUpdateDetails(globalPosition: Offset.zero);
+        bool? user(ScrollDirection dir, double px, {double max = 1000}) =>
+            tracker.update(
+              UserScrollNotification(
+                metrics: metrics(px, max: max),
+                context: ctxA,
+                direction: dir,
+              ),
+              vis,
+              travel: travel,
+            );
+        bool? step(
+          double px,
+          double delta, {
+          DragUpdateDetails? d,
+          BuildContext? c,
+        }) => tracker.update(
+          ScrollUpdateNotification(
+            metrics: metrics(px),
+            context: c ?? ctxA,
+            scrollDelta: delta,
+            dragDetails: d,
+          ),
+          vis,
+          travel: travel,
+        );
+
+        // 1. Bouncing top pull-down (pixels < 0, no OverscrollNotification).
+        expect(user(ScrollDirection.forward, 0), isFalse);
+        expect(step(-12, -12, d: drag), isFalse);
+
+        // 2. Near-top upward drag (< travel/2) settling at top stays shown.
+        vis.value = 0;
+        user(ScrollDirection.idle, 30);
+        user(ScrollDirection.forward, 30);
+        step(0, -30);
+        expect(vis.value, lessThan(0.5));
+        expect(user(ScrollDirection.idle, 0), isFalse);
+
+        // 3. Short list (0 < max < travel/2) reveals on upward scroll.
+        vis.value = 0;
+        expect(user(ScrollDirection.forward, 25, max: 30), isFalse);
+
+        // 4. Bottom bounce spring-back (dragDetails == null) stays hidden.
+        vis.value = 0;
+        user(ScrollDirection.idle, 1000);
+        user(ScrollDirection.reverse, 1000);
+        expect(step(1000, -20), isNull);
+        expect(vis.value, 0);
+
+        // 5. Synthetic zero-delta announceTabScroll does not cancel active drag.
+        vis.value = 0;
+        user(ScrollDirection.idle, 400);
+        user(ScrollDirection.forward, 400);
+        step(0, 0, c: ctxB);
+        step(340, -60, d: drag);
+        expect(vis.value, closeTo(60 / travel, 1e-6));
+      },
+    );
   });
 }
 

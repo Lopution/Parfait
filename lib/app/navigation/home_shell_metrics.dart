@@ -180,6 +180,8 @@ class HomeShellChrome extends InheritedWidget {
     required this.bottomBarVisibleExtent,
     required this.bottomBarVisibility,
     required this.onBranchRootScroll,
+    this.isBranchActive,
+    this.revealBottomBar,
     this.modalScrim,
     required super.child,
   });
@@ -227,6 +229,15 @@ class HomeShellChrome extends InheritedWidget {
   /// scrolling there, and nowhere else, hides and shows the bar.
   final NotificationListenerCallback<ScrollNotification> onBranchRootScroll;
 
+  /// Whether [branchIndex] is currently the shell's foreground branch. Used by
+  /// `BranchRootScaffold` to ignore notifications from background branches
+  /// mounted lazily via `StillWork`.
+  final bool Function(int branchIndex)? isBranchActive;
+
+  /// Slides the shell's hidden bottom bar back onto screen (for in-branch tab
+  /// switches, programmatic scroll-to-top, and feed resets).
+  final VoidCallback? revealBottomBar;
+
   /// Coordinates a dimmed scrim over `ShellRail` while a bounded modal
   /// (`DetailOverlayFrame`) is open on the active branch.
   final HomeShellModalScrim? modalScrim;
@@ -238,9 +249,20 @@ class HomeShellChrome extends InheritedWidget {
     bottomBarVisibleExtent: bottomBarVisibleExtent,
     bottomBarVisibility: bottomBarVisibility,
     onBranchRootScroll: onBranchRootScroll,
+    isBranchActive: isBranchActive,
+    revealBottomBar: revealBottomBar,
     modalScrim: modalScrim,
     child: child,
   );
+
+  /// Reveals the enclosing shell's bottom bar without subscribing [context] to
+  /// [HomeShellChrome] rebuilds (safe from listeners and event callbacks).
+  static void revealBottomBarOf(BuildContext context) {
+    context
+        .getInheritedWidgetOfExactType<HomeShellChrome>()
+        ?.revealBottomBar
+        ?.call();
+  }
 
   static HomeShellChrome? maybeOf(BuildContext context) =>
       context.dependOnInheritedWidgetOfExactType<HomeShellChrome>();
