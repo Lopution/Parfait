@@ -777,7 +777,7 @@ class _HomeBranchStackState extends ConsumerState<HomeBranchStack>
     }
     final bottomBarExtent = _bottomBarExtent = rail
         ? 0.0
-        : FuncBottomNav.restingExtent(MediaQuery.paddingOf(context).bottom);
+        : FuncBottomNav.restingExtentOf(context);
     final branches = Stack(
       fit: StackFit.expand,
       clipBehavior: Clip.hardEdge,

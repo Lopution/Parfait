@@ -94,6 +94,12 @@ enum Setting implements SettingsEntry {
   ),
   followSystemColors(SettingsPageRef.theme, 'followSystemColors'),
   pureBlackDarkMode(SettingsPageRef.theme, 'pureBlackDarkMode'),
+  liquidGlassMode(
+    SettingsPageRef.theme,
+    'liquidGlassMode',
+    optionKeys: ['liquidGlassNone', 'liquidGlassFrosted', 'liquidGlassLiquid'],
+  ),
+  floatingBottomBar(SettingsPageRef.theme, 'floatingBottomBar'),
   appLanguage(SettingsPageRef.language, null),
   translationProvider(
     SettingsPageRef.translate,

@@ -578,6 +578,25 @@ class AppLocalizationsRu extends AppLocalizations {
       'Использовать чисто чёрный фон в тёмной теме для OLED-экранов';
 
   @override
+  String get liquidGlassMode => 'Жидкое стекло';
+
+  @override
+  String get liquidGlassNone => 'Выкл';
+
+  @override
+  String get liquidGlassFrosted => 'Матовое';
+
+  @override
+  String get liquidGlassLiquid => 'Жидкое стекло';
+
+  @override
+  String get floatingBottomBar => 'Плавающая нижняя панель';
+
+  @override
+  String get floatingBottomBarHint =>
+      'Отображать нижнюю панель в виде парящей капсулы';
+
+  @override
   String get languageSettings => 'Язык';
 
   @override

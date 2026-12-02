@@ -579,6 +579,25 @@ class AppLocalizationsEn extends AppLocalizations {
       'Use a pure black background in dark mode for OLED displays';
 
   @override
+  String get liquidGlassMode => 'Liquid glass';
+
+  @override
+  String get liquidGlassNone => 'Off';
+
+  @override
+  String get liquidGlassFrosted => 'Frosted';
+
+  @override
+  String get liquidGlassLiquid => 'Liquid glass';
+
+  @override
+  String get floatingBottomBar => 'Floating bottom bar';
+
+  @override
+  String get floatingBottomBarHint =>
+      'Float the mobile navigation bar as a pill';
+
+  @override
   String get languageSettings => 'Language';
 
   @override

@@ -14,7 +14,9 @@ import 'package:parfait/app/navigation/keyboard_back.dart';
 import 'package:parfait/app/touch_exploration_scope.dart';
 import 'package:parfait/app/widgets/fit_label.dart';
 import 'package:parfait/app/widgets/func_bottom_nav.dart';
+import 'package:parfait/app/widgets/func_bottom_nav_surface.dart';
 import 'package:parfait/app/widgets/home_branch_stack.dart';
+import 'package:parfait/app/widgets/liquid_glass_surface.dart';
 import 'package:parfait/app/widgets/shell_rail.dart';
 import 'package:parfait/app/window/desktop_command_bar_scope.dart';
 import 'package:parfait/core/navigation/home_destination.dart';
@@ -51,6 +53,8 @@ Future<GoRouter> _pumpHome(
   bool firstFrameOnly = false,
   Size? display,
   bool desktopCommandBar = false,
+  LiquidGlassMode? liquidGlassMode,
+  bool? floatingBottomBar,
 }) async {
   setViewSize(tester, Size(width, height));
   if (display != null) setDisplaySize(tester, display);
@@ -61,17 +65,24 @@ Future<GoRouter> _pumpHome(
     // exploration, prompts.
     builder: (context, child) => Consumer(
       builder: (context, ref, _) {
+        final settings = ref.watch(settingsProvider).value;
         Widget inner = TouchExplorationScope(
           child: promptHostBuilder(context, child),
         );
         if (desktopCommandBar) {
           inner = DesktopCommandBarScope(active: true, child: inner);
         }
-        return FormFactorScope(
-          choice:
-              ref.watch(settingsProvider).value?.interfaceForm ??
-              InterfaceForm.auto,
-          child: KeyboardBack(router: router, child: inner),
+        return LiquidGlassScope(
+          mode:
+              liquidGlassMode ??
+              settings?.liquidGlassMode ??
+              LiquidGlassMode.liquid,
+          floatingBottomBar:
+              floatingBottomBar ?? settings?.floatingBottomBar ?? true,
+          child: FormFactorScope(
+            choice: settings?.interfaceForm ?? InterfaceForm.auto,
+            child: KeyboardBack(router: router, child: inner),
+          ),
         );
       },
     ),
@@ -607,30 +618,7 @@ void main() {
   );
 
   testWidgets(
-    'iOS floating bottom nav uses translucent glass without M3E pill and disables root branch swipe; Android shows M3E pill',
-    (tester) async {
-      await _pumpHome(tester, location: '/settings');
-      expect(
-        find.descendant(
-          of: find.byType(FuncBottomNav),
-          matching: find.byType(BackdropFilter),
-        ),
-        findsNothing,
-      );
-      expect(
-        find.byWidgetPredicate(
-          (w) =>
-              w.key is ValueKey<String> &&
-              (w.key! as ValueKey<String>).value.startsWith('m3e-nav-pill-'),
-        ),
-        findsOneWidget,
-      );
-    },
-    variant: TargetPlatformVariant.only(TargetPlatform.android),
-  );
-
-  testWidgets(
-    'iOS bottom nav uses BackdropFilter glass without M3E pill and blocks root branch swipe',
+    'Android and iOS share Liquid Glass sliding-lens dock and support drag scrubbing',
     (tester) async {
       final router = await _pumpHome(tester, location: '/settings');
       expect(
@@ -640,6 +628,64 @@ void main() {
         ),
         findsOneWidget,
       );
+      expect(find.byKey(const ValueKey('nav-sliding-lens')), findsOneWidget);
+      expect(
+        find.byWidgetPredicate(
+          (w) =>
+              w.key is ValueKey<String> &&
+              (w.key! as ValueKey<String>).value.startsWith('m3e-nav-pill-'),
+        ),
+        findsNothing,
+      );
+      // Drag-scrubbing horizontally across the bottom dock switches branches.
+      final navRect = tester.getRect(find.byType(FuncBottomNavTrack));
+      await tester.dragFrom(
+        Offset(navRect.right - 20, navRect.center.dy),
+        Offset(-(navRect.width * 0.78), 0),
+      );
+      await tester.pumpAndSettle();
+      expect(router.state.uri.path, isNot('/settings'));
+    },
+    variant: TargetPlatformVariant.only(TargetPlatform.android),
+  );
+
+  testWidgets(
+    'bottom nav respects LiquidGlassMode.none and docked floatingBottomBar false',
+    (tester) async {
+      await _pumpHome(
+        tester,
+        location: '/settings',
+        liquidGlassMode: LiquidGlassMode.none,
+        floatingBottomBar: false,
+      );
+      expect(
+        find.descendant(
+          of: find.byType(FuncBottomNav),
+          matching: find.byType(BackdropFilter),
+        ),
+        findsNothing,
+      );
+      expect(find.byKey(const ValueKey('nav-sliding-lens')), findsOneWidget);
+      expect(
+        FuncBottomNav.restingExtent(20, floating: false),
+        lessThan(FuncBottomNav.restingExtent(20, floating: true)),
+      );
+    },
+    variant: TargetPlatformVariant.only(TargetPlatform.android),
+  );
+
+  testWidgets(
+    'iOS bottom nav uses Liquid Glass sliding lens and blocks root branch swipe',
+    (tester) async {
+      final router = await _pumpHome(tester, location: '/settings');
+      expect(
+        find.descendant(
+          of: find.byType(FuncBottomNav),
+          matching: find.byType(BackdropFilter),
+        ),
+        findsOneWidget,
+      );
+      expect(find.byKey(const ValueKey('nav-sliding-lens')), findsOneWidget);
       expect(
         find.byWidgetPredicate(
           (w) =>
