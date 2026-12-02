@@ -44,7 +44,9 @@ reviewed: 2026-11-28
 ### FB-02 Dialogs and sheets go through app_overlays.dart
 - **Rule:** Dialogs and bottom sheets open through `showAppDialog` /
   `showAppBottomSheet` (`smooth_sheets` `PopupRoute + ModalSheetRouteMixin`
-  hosting `AppBottomSheet` with `PromptCover` and a release-to-dismiss barrier);
+  hosting a floating `RoundedSuperellipseBorder` `AppBottomSheet` with
+  `FuncShape.sheetFloating` corners, horizontal/bottom viewport insets,
+  `PromptCover`, and a release-to-dismiss barrier);
   adaptive overlays (`showAppAdaptiveDialog`, `showAppAdaptiveSideSheet`,
   `showAppAdaptivePopover`) decouple wide containers (`useWideOverlay`) from
   pointer anchoring (`usePointerOverlay`). `showAppDatePicker` presents

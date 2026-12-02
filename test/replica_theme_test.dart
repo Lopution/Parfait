@@ -175,11 +175,17 @@ void main() {
   test(
     'overlays and progress indicators share neutralHairline across themes',
     () {
-      Color borderColor(ShapeBorder? s) =>
-          (s! as RoundedRectangleBorder).side.color;
+      Color borderColor(ShapeBorder? s) {
+        expect(s, isA<RoundedSuperellipseBorder>());
+        return (s! as RoundedSuperellipseBorder).side.color;
+      }
+
       for (final brightness in Brightness.values) {
         final theme = replicaTheme(brightness);
         final tokens = theme.extension<FuncSemanticTokens>()!;
+        expect(theme.cardTheme.shape, isA<RoundedSuperellipseBorder>());
+        expect(theme.chipTheme.shape, isA<RoundedSuperellipseBorder>());
+        expect(theme.snackBarTheme.shape, isA<RoundedSuperellipseBorder>());
         for (final color in [
           borderColor(theme.dialogTheme.shape),
           borderColor(theme.bottomSheetTheme.shape),
@@ -196,6 +202,47 @@ void main() {
         } else {
           expect(tokens.artworkHairline.a, 0);
         }
+      }
+    },
+  );
+
+  test(
+    'pure black dark mode uses pitch black canvas with >= 4.5:1 contrast across tiers',
+    () {
+      final theme = replicaTheme(Brightness.dark, pureBlack: true);
+      final scheme = theme.colorScheme;
+      final tokens = theme.extension<FuncSemanticTokens>()!;
+      expect(scheme.surface, const Color(0xFF000000));
+      expect(scheme.surfaceContainerLowest, const Color(0xFF000000));
+      expect(tokens.canvas, const Color(0xFF000000));
+      final elevated = [
+        scheme.surface,
+        scheme.surfaceContainerLow,
+        scheme.surfaceContainer,
+        scheme.surfaceContainerHigh,
+        scheme.surfaceContainerHighest,
+      ];
+      for (var i = 1; i < elevated.length; i++) {
+        expect(
+          elevated[i].computeLuminance(),
+          greaterThan(elevated[i - 1].computeLuminance()),
+        );
+      }
+      for (final background in _surfaces(scheme)) {
+        expect(background.r, closeTo(background.g, 1e-6));
+        expect(background.g, closeTo(background.b, 1e-6));
+        expect(
+          contrastRatio(scheme.onSurface, background),
+          greaterThanOrEqualTo(4.5),
+        );
+        expect(
+          contrastRatio(scheme.onSurfaceVariant, background),
+          greaterThanOrEqualTo(4.5),
+        );
+        expect(
+          contrastRatio(scheme.primary, background),
+          greaterThanOrEqualTo(4.5),
+        );
       }
     },
   );
@@ -529,7 +576,7 @@ void main() {
           );
           expect(
             theme.chipTheme.shape,
-            const RoundedRectangleBorder(borderRadius: FuncShape.control),
+            const RoundedSuperellipseBorder(borderRadius: FuncShape.control),
           );
           final side = theme.chipTheme.side! as WidgetStateBorderSide;
           expect(side.resolve(const {})?.color, tokens.neutralHairline);

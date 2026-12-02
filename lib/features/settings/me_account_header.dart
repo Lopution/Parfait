@@ -12,6 +12,7 @@ import '../../app/theme/func_tokens.dart';
 import '../../app/widgets/ambient_wash.dart';
 import '../../app/widgets/edge_icon_buttons.dart';
 import '../../app/widgets/person_card.dart';
+import '../../app/widgets/settings/settings_group.dart' show SettingsPaperScope;
 import '../../core/auth/account.dart';
 import '../../core/user/user_entity.dart';
 import '../../l10n/context.dart';
@@ -157,6 +158,10 @@ class MeAccountHeader extends StatelessWidget {
       ],
     );
 
+    final dark = theme.brightness == Brightness.dark;
+    final cardSurface = !dark && SettingsPaperScope.isActiveOf(context)
+        ? colors.surfaceContainerLowest
+        : colors.surfaceContainer;
     return Padding(
       padding: const EdgeInsets.fromLTRB(
         FuncSpacing.lg,
@@ -165,8 +170,8 @@ class MeAccountHeader extends StatelessWidget {
         FuncSpacing.lg,
       ),
       child: Material(
-        color: colors.surfaceContainer,
-        shape: const RoundedRectangleBorder(borderRadius: FuncShape.panel),
+        color: cardSurface,
+        shape: const RoundedSuperellipseBorder(borderRadius: FuncShape.panel),
         clipBehavior: Clip.antiAlias,
         child: washUrl == null
             ? card
@@ -175,7 +180,7 @@ class MeAccountHeader extends StatelessWidget {
                   Positioned.fill(
                     child: _CardWashBackdrop(
                       imageUrl: washUrl,
-                      surfaceColor: colors.surfaceContainer,
+                      surfaceColor: cardSurface,
                     ),
                   ),
                   card,

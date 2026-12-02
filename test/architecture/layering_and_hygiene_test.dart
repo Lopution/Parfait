@@ -72,7 +72,7 @@ int _lineCount(String src) {
 /// plus 20-line slack. New files must stay `<= 800` lines; entries must be
 /// removed as files are modularized below 800 lines.
 const _grandfatheredFileLineCaps = <String, int>{
-  'lib/app/motion/app_overlays.dart': 1288,
+  'lib/app/motion/app_overlays.dart': 1227,
   'lib/app/motion/hero_transition.dart': 1293,
   'lib/app/navigation/func_page.dart': 1454,
   'lib/app/navigation/route_branches.dart': 998,
@@ -91,7 +91,7 @@ const _grandfatheredFileLineCaps = <String, int>{
   'lib/core/novel/novel_entity.dart': 1905,
   'lib/core/paging/paged_feed_controller.dart': 911,
   'lib/core/search/search_models.dart': 969,
-  'lib/core/settings/app_settings.dart': 856,
+  'lib/core/settings/app_settings.dart': 849,
   'lib/features/illust/detail/illust_detail_pager_page.dart': 1040,
   'lib/features/illust/detail/ugoira_viewer.dart': 1002,
   'lib/features/illust/detail/widgets/page_image.dart': 1062,

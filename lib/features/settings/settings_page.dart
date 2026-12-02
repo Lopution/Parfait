@@ -481,8 +481,11 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
     );
 
     if (!masterDetail) {
+      final paperSurface = settingsPageSurface(context);
       return Scaffold(
+        backgroundColor: paperSurface,
         appBar: AppTopBar(
+          backgroundColor: paperSurface,
           contentWidth: ContentWidths.settings,
           title: Text(context.l10n.settingsTitle),
         ),

@@ -1116,6 +1116,18 @@ abstract class AppLocalizations {
   /// **'当前系统不提供系统取色'**
   String get followSystemColorsUnavailable;
 
+  /// No description provided for @pureBlackDarkMode.
+  ///
+  /// In zh, this message translates to:
+  /// **'纯黑模式'**
+  String get pureBlackDarkMode;
+
+  /// No description provided for @pureBlackDarkModeHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'深色模式下使用纯黑 OLED 背景'**
+  String get pureBlackDarkModeHint;
+
   /// No description provided for @languageSettings.
   ///
   /// In zh, this message translates to:

@@ -229,8 +229,21 @@ class _Row extends StatelessWidget {
   }
 }
 
-/// The rounded card container for a [SettingsGroup] (or an individually lifted
-/// reorderable row in `bottom_bar_settings_page.dart`).
+/// Marks a settings or Me page surface whose light-mode canvas sits on
+/// `surfaceContainerLow` so [SettingsCard] renders as a borderless pure-white
+/// superellipse card (`SET-01`) rather than a hairline-outlined card.
+class SettingsPaperScope extends InheritedWidget {
+  const SettingsPaperScope({super.key, required super.child});
+
+  static bool isActiveOf(BuildContext context) =>
+      context.dependOnInheritedWidgetOfExactType<SettingsPaperScope>() != null;
+
+  @override
+  bool updateShouldNotify(SettingsPaperScope oldWidget) => false;
+}
+
+/// The rounded superellipse card container for a [SettingsGroup] (or an
+/// individually lifted reorderable row in `bottom_bar_settings_page.dart`).
 class SettingsCard extends StatelessWidget {
   const SettingsCard({super.key, required this.child});
 
@@ -239,12 +252,22 @@ class SettingsCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final mark = SettingHighlight.maybeOf(context);
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    final dark = theme.brightness == Brightness.dark;
+    final onPaper = SettingsPaperScope.isActiveOf(context);
     final hairline = FuncSemanticTokens.of(context).neutralHairline;
+    final surfaceColor = dark
+        ? colors.surfaceContainer
+        : colors.surfaceContainerLowest;
+    final side = dark || onPaper
+        ? BorderSide.none
+        : BorderSide(color: hairline);
     return Material(
-      color: Theme.of(context).colorScheme.surfaceContainer,
-      shape: RoundedRectangleBorder(
-        borderRadius: FuncShape.card,
-        side: BorderSide(color: hairline),
+      color: surfaceColor,
+      shape: RoundedSuperellipseBorder(
+        borderRadius: FuncShape.panel,
+        side: side,
       ),
       // Ink stays inside its own card.
       clipBehavior: Clip.antiAlias,

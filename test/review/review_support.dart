@@ -142,9 +142,9 @@ Future<GoRouter> pumpReviewApp(
           Consumer(
             builder: (context, ref, _) {
               // As the app: the setting gates the platform's palette.
-              final follow =
-                  ref.watch(settingsProvider).value?.followSystemColors ??
-                  false;
+              final settings = ref.watch(settingsProvider).value;
+              final follow = settings?.followSystemColors ?? false;
+              final pureBlack = settings?.pureBlackDarkMode ?? false;
               final system = follow
                   ? ref.watch(systemColorSchemesProvider).value
                   : null;
@@ -153,6 +153,7 @@ Future<GoRouter> pumpReviewApp(
                 systemColors: brightness == Brightness.dark
                     ? system?.dark
                     : system?.light,
+                pureBlack: pureBlack,
                 fontFamilyFallback: fontFamilyFallback,
               ).copyWith(platform: effectivePlatform);
               return MaterialApp.router(

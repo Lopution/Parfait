@@ -572,6 +572,13 @@ class AppLocalizationsEn extends AppLocalizations {
   String get followSystemColorsUnavailable => 'Not available on this system';
 
   @override
+  String get pureBlackDarkMode => 'Pure black dark mode';
+
+  @override
+  String get pureBlackDarkModeHint =>
+      'Use a pure black background in dark mode for OLED displays';
+
+  @override
   String get languageSettings => 'Language';
 
   @override

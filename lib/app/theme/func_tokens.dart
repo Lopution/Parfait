@@ -61,6 +61,15 @@ abstract final class FuncTokens {
   static const Color darkContainerHigh = Color(0xFF272727);
   static const Color darkContainerHighest = Color(0xFF303030);
 
+  /// Pure black OLED dark ladder: pitch-black canvas (`#000000`) with widened
+  /// neutral steps so cards, panels, and floats remain cleanly separated.
+  static const Color darkPureBlackBackground = Color(0xFF000000);
+  static const Color darkPureBlackContainerLowest = Color(0xFF000000);
+  static const Color darkPureBlackContainerLow = Color(0xFF0F0F0F);
+  static const Color darkPureBlackContainer = Color(0xFF171717);
+  static const Color darkPureBlackContainerHigh = Color(0xFF212121);
+  static const Color darkPureBlackContainerHighest = Color(0xFF2C2C2C);
+
   /// Inverted surface for transient chrome (SnackBar).
   static const Color lightInverseSurface = Color(0xFF222222);
   static const Color darkInverseSurface = Color(0xFFEDEDED);

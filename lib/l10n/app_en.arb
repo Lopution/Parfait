@@ -210,6 +210,8 @@
   "followSystemColors": "Use system colors",
   "followSystemColorsHint": "Take the theme color from your wallpaper or system accent",
   "followSystemColorsUnavailable": "Not available on this system",
+  "pureBlackDarkMode": "Pure black dark mode",
+  "pureBlackDarkModeHint": "Use a pure black background in dark mode for OLED displays",
   "languageSettings": "Language",
   "translateSettings": "Translate",
   "browseSettings": "Browse settings",
