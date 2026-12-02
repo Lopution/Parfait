@@ -17,7 +17,12 @@ import 'package:parfait/app/motion/spring_size.dart';
 import 'package:parfait/app/motion/state_fade.dart';
 import 'package:parfait/app/motion/state_icon_switcher.dart';
 import 'package:parfait/app/motion/still_work.dart';
+import 'package:parfait/app/motion/theme_cross_fade.dart';
 import 'package:parfait/app/theme/replica_theme.dart';
+import 'package:parfait/app/widgets/app_slider.dart';
+import 'package:parfait/app/widgets/app_spinner.dart';
+import 'package:parfait/app/widgets/app_switch.dart';
+import 'package:parfait/app/widgets/func_bottom_nav_surface.dart';
 import 'package:parfait/app/widgets/skeleton/func_skeleton.dart';
 import 'package:parfait/app/widgets/smooth_wheel_scroll.dart';
 import 'package:parfait/core/settings/app_settings.dart';
@@ -1007,6 +1012,149 @@ void main() {
       }
     },
   );
+
+  testWidgets('ThemeCrossFade switches cleanly and disposes snapshot', (
+    tester,
+  ) async {
+    Widget build(Brightness b) => Directionality(
+      textDirection: TextDirection.ltr,
+      child: ThemeCrossFade(
+        themeKey: b,
+        duration: MotionTokens.themeChange,
+        curve: MotionTokens.themeChangeCurve,
+        child: ColoredBox(
+          color: b == Brightness.light ? Colors.white : Colors.black,
+          child: const SizedBox.square(dimension: 120),
+        ),
+      ),
+    );
+    await tester.pumpWidget(build(Brightness.light));
+    await tester.pumpWidget(build(Brightness.dark));
+    await tester.pump(const Duration(milliseconds: 100));
+    await tester.pumpAndSettle();
+    expect(find.byType(ThemeCrossFade), findsOneWidget);
+  });
+
+  testWidgets('AppSwitch supports tap and horizontal slide-to-toggle', (
+    tester,
+  ) async {
+    var value = false;
+    await tester.pumpWidget(
+      _wrap(
+        StatefulBuilder(
+          builder: (context, setState) => Center(
+            child: AppSwitch(
+              value: value,
+              onChanged: (next) => setState(() => value = next),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.tap(find.byType(AppSwitch));
+    await tester.pumpAndSettle();
+    expect(value, isTrue);
+
+    await tester.drag(find.byType(AppSwitch), const Offset(-40, 0));
+    await tester.pumpAndSettle();
+    expect(value, isFalse);
+  });
+
+  testWidgets('AppSlider seeks on tap/drag and plays discrete tick haptics', (
+    tester,
+  ) async {
+    final haptics = recordHaptics();
+    var value = 1.0;
+    await tester.pumpWidget(
+      _wrap(
+        StatefulBuilder(
+          builder: (context, setState) => Center(
+            child: SizedBox(
+              width: 240,
+              child: AppSlider(
+                value: value,
+                min: 1,
+                max: 5,
+                divisions: 4,
+                label: '${value.round()}',
+                onChanged: (next) => setState(() => value = next),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    final rect = tester.getRect(find.byType(AppSlider));
+    await tester.dragFrom(
+      Offset(rect.left + 16, rect.center.dy),
+      Offset(rect.width - 32, 0),
+    );
+    await tester.pumpAndSettle();
+    expect(value, 5.0);
+    expect(haptics.roles, contains(HapticRole.tick));
+  });
+
+  testWidgets('AppSpinner renders morphing shape for indeterminate >= 18dp', (
+    tester,
+  ) async {
+    await tester.pumpWidget(_wrap(const Center(child: AppSpinner(size: 24))));
+    expect(find.byType(CircularProgressIndicator), findsNothing);
+    expect(
+      find.descendant(
+        of: find.byType(AppSpinner),
+        matching: find.byType(CustomPaint),
+      ),
+      findsOneWidget,
+    );
+
+    await tester.pumpWidget(
+      _wrap(const Center(child: AppSpinner(size: 24, value: 0.4))),
+    );
+    expect(find.byType(CircularProgressIndicator), findsOneWidget);
+  });
+
+  testWidgets('FuncBottomNavDock lens tracks finger live during 120Hz drag', (
+    tester,
+  ) async {
+    var selected = 0;
+    await tester.pumpWidget(
+      _wrap(
+        Center(
+          child: SizedBox(
+            width: 350,
+            child: FuncBottomNavDock(
+              floating: true,
+              height: 60,
+              count: 5,
+              selectedIndex: selected,
+              onSelected: (i) => selected = i,
+              itemBuilder: (i, _, _, _) => Center(child: Text('$i')),
+            ),
+          ),
+        ),
+      ),
+    );
+    final dockRect = tester.getRect(find.byType(FuncBottomNavDock));
+    final lensFinder = find.byKey(const ValueKey('nav-sliding-lens'));
+    final startX = tester.getCenter(lensFinder).dx;
+
+    final gesture = await tester.startGesture(
+      Offset(dockRect.left + 35, dockRect.center.dy),
+    );
+    await tester.pump(const Duration(milliseconds: 8));
+    // Stream 20 continuous 8ms (120Hz) pointer moves across the dock.
+    for (var i = 0; i < 20; i++) {
+      await gesture.moveBy(const Offset(12, 0));
+      await tester.pump(const Duration(milliseconds: 8));
+    }
+    // Lens must already have tracked well past half the dock before pointer up.
+    final midDragX = tester.getCenter(lensFinder).dx;
+    expect(midDragX - startX, greaterThan(160));
+
+    await gesture.up();
+    await tester.pumpAndSettle();
+    expect(selected, greaterThanOrEqualTo(3));
+  });
 }
 
 /// [pieces] pieces of work ahead, one per still frame.

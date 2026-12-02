@@ -17,8 +17,29 @@ import '../navigation/home_shell_metrics.dart';
 import '../theme/func_semantic_tokens.dart';
 import 'fit_label.dart';
 import 'func_bottom_nav_surface.dart';
-import 'liquid_glass_surface.dart';
 import 'prompt_anchor.dart';
+
+/// Ambient scope carrying the user's mobile bottom-bar floating preference
+/// (`true` = floating capsule island, `false` = full-width docked bar).
+class BottomBarStyleScope extends InheritedWidget {
+  const BottomBarStyleScope({
+    super.key,
+    required this.floatingBottomBar,
+    required super.child,
+  });
+
+  final bool floatingBottomBar;
+
+  static bool floatingOf(BuildContext context) =>
+      context
+          .dependOnInheritedWidgetOfExactType<BottomBarStyleScope>()
+          ?.floatingBottomBar ??
+      true;
+
+  @override
+  bool updateShouldNotify(BottomBarStyleScope oldWidget) =>
+      floatingBottomBar != oldWidget.floatingBottomBar;
+}
 
 IconData homeDestinationIcon(HomeDestination destination) =>
     switch (destination) {
@@ -100,10 +121,10 @@ class FuncBottomNav extends StatelessWidget {
       _height + (floating ? _floatBottomMargin : 0) + bottomSafeInset;
 
   /// Convenience helper resolving both bottom safe-area inset and the ambient
-  /// [LiquidGlassScope.floatingBottomBarOf] preference.
+  /// [BottomBarStyleScope.floatingOf] preference.
   static double restingExtentOf(BuildContext context) => restingExtent(
     MediaQuery.paddingOf(context).bottom,
-    floating: LiquidGlassScope.floatingBottomBarOf(context),
+    floating: BottomBarStyleScope.floatingOf(context),
   );
 
   /// Room for a label inside its destination.
@@ -126,7 +147,7 @@ class FuncBottomNav extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final navTheme = NavigationBarTheme.of(context);
-    final floating = LiquidGlassScope.floatingBottomBarOf(context);
+    final floating = BottomBarStyleScope.floatingOf(context);
     final body = MediaQuery.withClampedTextScaling(
       maxScaleFactor: 1.3,
       child: Semantics(
@@ -160,10 +181,16 @@ class FuncBottomNav extends StatelessWidget {
               labelSlot = _labelSlot(itemWidth);
               fit = fitIn(labelSlot);
             }
-            Widget item(int i, {required bool highlighted}) => MergeSemantics(
+            Widget item(
+              int i, {
+              required bool highlighted,
+              double lensFocus = 0,
+              VoidCallback? onSemanticTap,
+            }) => MergeSemantics(
               child: Semantics(
                 role: ui.SemanticsRole.tab,
                 selected: i == selectedIndex,
+                onTap: onSemanticTap,
                 child: FuncBottomNavItem(
                   icon: destinations[i].icon,
                   selectedIcon: destinations[i].selectedIcon,
@@ -171,6 +198,7 @@ class FuncBottomNav extends StatelessWidget {
                   index: i,
                   count: destinations.length,
                   selected: highlighted,
+                  lensFocus: lensFocus,
                   ambientStyle: ambient,
                   labelFit: fit,
                   barHeight: _height,
@@ -183,44 +211,50 @@ class FuncBottomNav extends StatelessWidget {
                 ),
               ),
             );
-            final track = SizedBox(
-              height: _height,
-              child: sideBySide
-                  ? Padding(
-                      padding: const EdgeInsets.all(FuncSpacing.xs),
-                      child: Row(
-                        mainAxisSize: MainAxisSize.min,
-                        mainAxisAlignment: MainAxisAlignment.center,
-                        children: [
-                          for (var i = 0; i < destinations.length; i++)
-                            item(i, highlighted: i == selectedIndex),
-                        ],
-                      ),
-                    )
-                  : FuncBottomNavTrack(
-                      count: destinations.length,
-                      selectedIndex: selectedIndex,
-                      onSelected: onSelected,
-                      itemBuilder: (i, highlighted) =>
-                          item(i, highlighted: highlighted),
-                    ),
-            );
-            if (!floating) {
-              return FuncBottomNavSurface(
-                floating: false,
-                child: SafeArea(
-                  top: false,
-                  child: sideBySide ? Center(child: track) : track,
+            if (sideBySide) {
+              final track = SizedBox(
+                height: _height,
+                child: Padding(
+                  padding: const EdgeInsets.all(FuncSpacing.xs),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      for (var i = 0; i < destinations.length; i++)
+                        item(i, highlighted: i == selectedIndex),
+                    ],
+                  ),
                 ),
               );
+              if (!floating) {
+                return FuncBottomNavSurface(
+                  floating: false,
+                  child: SafeArea(top: false, child: Center(child: track)),
+                );
+              }
+              return Center(
+                child: FuncBottomNavSurface(floating: true, child: track),
+              );
             }
-            final capsule = FuncBottomNavSurface(floating: true, child: track);
-            return sideBySide ? Center(child: capsule) : capsule;
+            return FuncBottomNavDock(
+              floating: floating,
+              height: _height,
+              count: destinations.length,
+              selectedIndex: selectedIndex,
+              onSelected: onSelected,
+              itemBuilder: (i, highlighted, lensFocus, onSemanticTap) => item(
+                i,
+                highlighted: highlighted,
+                lensFocus: lensFocus,
+                onSemanticTap: onSemanticTap,
+              ),
+            );
           },
         ),
       ),
     );
     return LiftableBar(
+      floating: floating,
       child: floating
           ? SafeArea(
               top: false,

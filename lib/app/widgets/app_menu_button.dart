@@ -239,9 +239,12 @@ class _AppMenuButtonState<T> extends State<AppMenuButton<T>> {
       menuChildren: [
         for (var i = 0; i < widget.entries.length; i++)
           ambient(
-            Padding(
-              padding: EdgeInsets.only(top: i == 0 ? 0 : FuncSpacing.xxs),
-              child: _item(widget.entries[i]),
+            _MenuEntryBloom(
+              edge: widget.edge,
+              child: Padding(
+                padding: EdgeInsets.only(top: i == 0 ? 0 : FuncSpacing.xxs),
+                child: _item(widget.entries[i]),
+              ),
             ),
           ),
       ],
@@ -262,6 +265,40 @@ class _AppMenuButtonState<T> extends State<AppMenuButton<T>> {
           },
         ),
       ),
+    );
+  }
+}
+
+class _MenuEntryBloom extends StatelessWidget {
+  const _MenuEntryBloom({required this.edge, required this.child});
+
+  final AppMenuEdge edge;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    if (!MotionTokens.enabled(context)) return child;
+    final (duration, curve) = MotionTokens.springCurve(
+      context,
+      MotionSpring.spatialFast,
+    );
+    final alignment = switch (edge) {
+      AppMenuEdge.start => AlignmentDirectional.topStart,
+      AppMenuEdge.end => AlignmentDirectional.topEnd,
+    };
+    return TweenAnimationBuilder<double>(
+      tween: Tween<double>(begin: 0, end: 1),
+      duration: duration,
+      curve: curve,
+      builder: (context, t, child) => Opacity(
+        opacity: t.clamp(0.0, 1.0),
+        child: Transform.scale(
+          scale: 0.92 + 0.08 * t,
+          alignment: alignment,
+          child: child,
+        ),
+      ),
+      child: child,
     );
   }
 }

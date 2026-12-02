@@ -1,5 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../motion/motion_tokens.dart';
+import '../motion/press_scale.dart';
 import '../theme/func_semantic_tokens.dart';
 
 /// The large pill action of the onboarding and login pages: a brand fill,
@@ -25,38 +27,43 @@ class ReplicaButton extends StatelessWidget {
     final scheme = Theme.of(context).colorScheme;
     final tokens = FuncSemanticTokens.of(context);
     final enabled = onPressed != null;
-    return Material(
-      color: outlined
-          ? Colors.transparent
-          : enabled
-          ? tokens.brand
-          : scheme.onSurface.withValues(alpha: 0.12),
-      shape: RoundedRectangleBorder(
-        borderRadius: radius,
-        side: outlined
-            ? BorderSide(
-                color: enabled
-                    ? scheme.outline
-                    : scheme.onSurface.withValues(alpha: 0.12),
-              )
-            : BorderSide.none,
-      ),
-      child: InkWell(
-        borderRadius: radius,
-        onTap: onPressed,
-        child: Padding(
-          padding: const EdgeInsets.symmetric(vertical: FuncSpacing.lg),
-          child: Center(
-            child: Text(
-              label,
-              textAlign: TextAlign.center,
-              style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                color: !enabled
-                    ? scheme.onSurface.withValues(alpha: 0.38)
-                    : outlined
-                    ? scheme.onSurface
-                    : tokens.onBrand,
-                fontWeight: FontWeight.w700,
+    return PressScale(
+      enabled: enabled,
+      scale: MotionTokens.pillPressScale,
+      child: Material(
+        color: outlined
+            ? Colors.transparent
+            : enabled
+            ? tokens.brand
+            : scheme.onSurface.withValues(alpha: 0.12),
+        shape: RoundedRectangleBorder(
+          borderRadius: radius,
+          side: outlined
+              ? BorderSide(
+                  color: enabled
+                      ? scheme.outline
+                      : scheme.onSurface.withValues(alpha: 0.12),
+                )
+              : BorderSide.none,
+        ),
+        child: InkWell(
+          borderRadius: radius,
+          overlayColor: pressScaleInkOverlay,
+          onTap: onPressed,
+          child: Padding(
+            padding: const EdgeInsets.symmetric(vertical: FuncSpacing.lg),
+            child: Center(
+              child: Text(
+                label,
+                textAlign: TextAlign.center,
+                style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                  color: !enabled
+                      ? scheme.onSurface.withValues(alpha: 0.38)
+                      : outlined
+                      ? scheme.onSurface
+                      : tokens.onBrand,
+                  fontWeight: FontWeight.w700,
+                ),
               ),
             ),
           ),

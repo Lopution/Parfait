@@ -164,7 +164,7 @@ reviewed: 2026-11-28
   bottom bar taps, swipes, opening pages, back), high-frequency events (edges,
   zoom limits, continuous drag frames) and background events (a download
   finishing, a queued action replaying) are silent; only discrete destination
-  slot-crossing while drag-scrubbing the bottom bar lens (`FuncBottomNavTrack`)
+  slot-crossing while drag-scrubbing the bottom bar lens (`FuncBottomNavDock`)
   may play `AppHaptics.tick`. Every visual feedback is complete without haptics.
 - **Why:** User decision; vibration for ordinary navigation taps and background
   events read as feedback for something else, while a single detent tick marks

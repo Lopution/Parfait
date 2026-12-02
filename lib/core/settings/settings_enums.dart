@@ -273,19 +273,3 @@ enum DownloadSubfolderMode {
     return null;
   }
 }
-
-/// Glass material mode for floating mobile chrome (`FuncBottomNav`,
-/// `DetailActionBar`).
-enum LiquidGlassMode {
-  none,
-  frosted,
-  liquid;
-
-  static LiquidGlassMode? tryFromName(Object? value) {
-    if (value is! String) return null;
-    for (final mode in values) {
-      if (mode.name == value) return mode;
-    }
-    return null;
-  }
-}

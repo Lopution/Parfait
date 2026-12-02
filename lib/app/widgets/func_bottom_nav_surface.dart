@@ -1,22 +1,121 @@
-import 'dart:async';
 import 'dart:math' as math;
+import 'dart:ui' as ui;
 
+import 'package:flutter/gestures.dart';
 import 'package:flutter/physics.dart';
+import 'package:flutter/scheduler.dart';
 import 'package:material_ui/material_ui.dart';
 
-import '../../core/settings/settings_enums.dart';
 import '../haptics/app_haptics.dart';
 import '../motion/motion_tokens.dart';
 import '../theme/func_semantic_tokens.dart';
-import 'fit_label.dart';
-import 'liquid_glass_surface.dart';
+import '../theme/func_tokens.dart';
+import 'func_bottom_nav_lens.dart';
 
-/// Shared surface for [FuncBottomNav] across Android and iOS: renders either a
-/// floating stadium glass island (`floating: true`) or a full-width docked bar
-/// flush with the bottom edge (`floating: false`), following [LiquidGlassScope].
-///
-/// Wrapped in a [RepaintBoundary] so scrolling content behind the bar composites
-/// cleanly without re-recording the dock's shadow and foreground display list.
+export 'func_bottom_nav_item.dart';
+
+/// Persistent-ticker spring driver: retargeting on every 60–120Hz pointer
+/// event re-anchors the simulation without restarting the ticker (avoiding
+/// `AnimationController.animateWith`'s `t = 0` freeze during continuous drags)
+/// while computing frame-rate-independent analytical acceleration.
+class _SpringDriver extends ChangeNotifier {
+  _SpringDriver(TickerProvider vsync, this._value) : _target = _value {
+    _ticker = vsync.createTicker(_onTick);
+  }
+
+  static const _rest = 1e-3;
+  late final Ticker _ticker;
+  double _value;
+  double _target;
+  SpringSimulation? _simulation;
+  SpringDescription? _spring;
+  double _nowSec = 0;
+  double _startSec = 0;
+
+  double get value => _value;
+  double get target => _simulation == null ? _value : _target;
+  double get velocity => _simulation?.dx(_nowSec - _startSec) ?? 0;
+
+  double get acceleration {
+    final s = _spring;
+    if (_simulation == null || s == null) return 0;
+    return (s.stiffness * (_target - _value) - s.damping * velocity) / s.mass;
+  }
+
+  void jumpTo(double next) {
+    _simulation = null;
+    _spring = null;
+    _ticker.stop();
+    _value = next;
+    _target = next;
+    notifyListeners();
+  }
+
+  void springTo(double next, SpringDescription? spring) {
+    if (spring == null) {
+      jumpTo(next);
+      return;
+    }
+    final v = velocity;
+    _simulation = SpringSimulation(
+      spring,
+      _value,
+      next,
+      v,
+      tolerance: Tolerance(
+        distance: _rest,
+        velocity: _rest * math.sqrt(spring.stiffness / spring.mass),
+      ),
+    );
+    _spring = spring;
+    _target = next;
+    if (_ticker.isActive) {
+      _startSec = _nowSec;
+      return;
+    }
+    _nowSec = _startSec = 0;
+    _ticker.start();
+  }
+
+  void _onTick(Duration elapsed) {
+    _nowSec = elapsed.inMicroseconds / Duration.microsecondsPerSecond;
+    final sim = _simulation;
+    if (sim == null) {
+      _ticker.stop();
+      return;
+    }
+    final dt = _nowSec - _startSec;
+    if (sim.isDone(dt)) {
+      _value = _target;
+      _simulation = null;
+      _spring = null;
+      _ticker.stop();
+    } else {
+      _value = sim.x(dt);
+    }
+    notifyListeners();
+  }
+
+  @override
+  void dispose() {
+    _ticker.dispose();
+    super.dispose();
+  }
+}
+
+/// Smooth asymptotic rubber-band curve (never hard-clips on overdrag).
+double _asymptoticRubberBand(double overshoot, double limit) {
+  if (overshoot == 0 || limit <= 0) return 0;
+  final pull = 1 - 1 / (overshoot.abs() * 0.55 / limit + 1);
+  return limit * pull * overshoot.sign;
+}
+
+double _saturate(double value) => 1 - 2 / (math.exp(2 * value) + 1);
+
+/// Opaque, zero-lag elevated neutral surface for [FuncBottomNav] across
+/// Android and iOS: renders either a floating stadium capsule (`floating: true`)
+/// or a full-width docked bar (`floating: false`), with zero `BackdropFilter`
+/// overhead so 120Hz scrolling and Hero flights stay silky smooth.
 class FuncBottomNavSurface extends StatelessWidget {
   const FuncBottomNavSurface({
     super.key,
@@ -29,57 +128,67 @@ class FuncBottomNavSurface extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    final tokens = FuncSemanticTokens.of(context);
+    final dark = theme.brightness == Brightness.dark;
+    final fill = dark
+        ? colors.surfaceContainerHigh
+        : colors.surfaceContainerLowest;
+
+    if (!floating) {
+      return RepaintBoundary(
+        child: DecoratedBox(
+          decoration: BoxDecoration(
+            color: fill,
+            border: Border(top: BorderSide(color: tokens.neutralHairline)),
+          ),
+          child: Material(color: FuncTokens.transparent, child: child),
+        ),
+      );
+    }
+
     return RepaintBoundary(
-      child: LiquidGlassSurface(
-        borderRadius: floating ? FuncShape.pill : BorderRadius.zero,
-        elevated: floating,
-        child: child,
+      child: DecoratedBox(
+        decoration: ShapeDecoration(
+          color: fill,
+          shape: StadiumBorder(side: BorderSide(color: tokens.neutralHairline)),
+          shadows: tokens.layerLift,
+        ),
+        child: Material(
+          color: FuncTokens.transparent,
+          shape: const StadiumBorder(),
+          child: child,
+        ),
       ),
     );
   }
 }
 
-/// FlClash-aligned neutral platter / lifted crystal-glass lens decoration:
-///
-/// * **At rest (`lift == 0`)**: a seamless, borderless soft neutral platter
-///   (never a pink blob, never a heavy stroked pill) matching FlClash's calm
-///   recessed selection well.
-/// * **While lifted / scrubbing (`lift > 0`)**: clears into a brighter crystal
-///   lens with a crisp directional specular edge and soft floating shadow.
-ShapeDecoration _navLensDecoration(BuildContext context, {double lift = 0}) {
+/// Neutral full-cell sliding pill platter / lifted lens decoration.
+/// Never uses a pink accent fill.
+ShapeDecoration navLensDecoration(BuildContext context, {double lift = 0}) {
   final theme = Theme.of(context);
   final colors = theme.colorScheme;
   final dark = theme.brightness == Brightness.dark;
-  final glassActive =
-      MotionTokens.enabled(context) &&
-      LiquidGlassScope.modeOf(context) != LiquidGlassMode.none;
   final t = lift.clamp(0.0, 1.0);
 
-  if (!glassActive) {
-    final base = dark
-        ? colors.surfaceContainerHighest
-        : colors.surfaceContainerHigh;
-    final fill = t > 0
-        ? Color.alphaBlend(colors.onSurface.withValues(alpha: 0.06 * t), base)
-        : base;
-    return ShapeDecoration(color: fill, shape: const StadiumBorder());
-  }
-
-  // At rest: borderless soft neutral platter (dark white@0.11 / light black@0.075).
-  // Lifted: luminous crystal lens with crisp specular rim + whisper shadow.
   final restingFill = dark
-      ? const Color.from(alpha: 0.11, red: 1, green: 1, blue: 1)
-      : const Color.from(alpha: 0.075, red: 0, green: 0, blue: 0);
+      ? colors.surfaceContainerHighest
+      : colors.surfaceContainerHigh;
   final liftedFill = dark
-      ? const Color.from(alpha: 0.19, red: 1, green: 1, blue: 1)
-      : const Color.from(alpha: 0.52, red: 1, green: 1, blue: 1);
+      ? Color.alphaBlend(
+          const Color.from(alpha: 0.14, red: 1, green: 1, blue: 1),
+          restingFill,
+        )
+      : colors.surfaceContainerLowest;
   final fill = Color.lerp(restingFill, liftedFill, t)!;
 
   final side = t > 0.01
       ? BorderSide(
           color: dark
-              ? Color.from(alpha: 0.28 * t, red: 1, green: 1, blue: 1)
-              : Color.from(alpha: 0.80 * t, red: 1, green: 1, blue: 1),
+              ? Color.from(alpha: 0.24 * t, red: 1, green: 1, blue: 1)
+              : Color.from(alpha: 0.14 * t, red: 0, green: 0, blue: 0),
           width: 0.9,
         )
       : BorderSide.none;
@@ -87,8 +196,8 @@ ShapeDecoration _navLensDecoration(BuildContext context, {double lift = 0}) {
   final shadows = t > 0.01
       ? [
           BoxShadow(
-            color: colors.shadow.withValues(alpha: (dark ? 0.26 : 0.08) * t),
-            blurRadius: 8 * t,
+            color: colors.shadow.withValues(alpha: (dark ? 0.32 : 0.12) * t),
+            blurRadius: 10 * t,
             offset: Offset(0, 2 * t),
           ),
         ]
@@ -101,451 +210,487 @@ ShapeDecoration _navLensDecoration(BuildContext context, {double lift = 0}) {
   );
 }
 
-Color? _resolveDestinationOverlay(ColorScheme colors, Set<WidgetState> states) {
-  if (states.contains(WidgetState.selected)) {
-    if (states.contains(WidgetState.pressed)) {
-      return colors.primary.withValues(alpha: 0.08);
-    }
-    if (states.contains(WidgetState.hovered)) {
-      return colors.primary.withValues(alpha: 0.06);
-    }
-    if (states.contains(WidgetState.focused)) {
-      return colors.primary.withValues(alpha: 0.08);
-    }
-    return null;
-  }
-  if (states.contains(WidgetState.pressed)) {
-    return colors.onSurface.withValues(alpha: 0.08);
-  }
-  if (states.contains(WidgetState.hovered)) {
-    return colors.onSurface.withValues(alpha: 0.06);
-  }
-  if (states.contains(WidgetState.focused)) {
-    return colors.onSurface.withValues(alpha: 0.08);
-  }
-  return null;
-}
-
-/// Smooth asymptotic rubber-band edge resistance (never hard-clips on overdrag).
-double _asymptoticRubberBand(double overshoot, double limit) {
-  if (overshoot == 0 || limit <= 0) return 0;
-  final pull = 1 - 1 / (overshoot.abs() * 0.55 / limit + 1);
-  return limit * pull * overshoot.sign;
-}
-
-/// Full-width equal-slot navigation track with a single continuous neutral
-/// sliding pill lens (`ValueKey('nav-sliding-lens')`).
+/// Full-width elastic navigation dock track featuring FlClash-grade coupled
+/// touch physics (zero `BackdropFilter`, pure 2D spring transforms):
 ///
-/// Taps glide the lens on [MotionSpring.spatialFast] (haptically silent,
-/// `FB-10`). Dragging horizontally across the dock lifts the matte platter into
-/// a crystal lens with velocity-responsive stretch, smooth rubber-band edge
-/// damping, and [AppHaptics.tick] only when crossing into a new slot.
-class FuncBottomNavTrack extends StatefulWidget {
-  const FuncBottomNavTrack({
+/// * **Instant pointer-down response** via raw [Listener] (no 18dp drag-slop
+///   delay): pressing immediately swells the entire floating capsule, lifts &
+///   expands the active lens, slides it under the touched tab, and lights a
+///   subtle radial touch wash beneath the finger.
+/// * **Coupled spring dragging**: dragging smoothly follows the finger on
+///   [MotionSpring.spatialFast] with velocity-and-braking-driven jelly
+///   deformation ([MotionSpring.dockJelly]), whole-dock elastic edge stretching
+///   past either end, live icon/label magnification under the lens, 100ms fling
+///   projection on release, and [AppHaptics.tick] only on discrete slot
+///   crossings (`FB-10`).
+class FuncBottomNavDock extends StatefulWidget {
+  const FuncBottomNavDock({
     super.key,
+    required this.floating,
+    required this.height,
     required this.count,
     required this.selectedIndex,
     required this.onSelected,
     required this.itemBuilder,
   });
 
+  final bool floating;
+  final double height;
   final int count;
   final int? selectedIndex;
   final ValueChanged<int> onSelected;
-  final Widget Function(int index, bool highlighted) itemBuilder;
+  final Widget Function(
+    int index,
+    bool highlighted,
+    double lensFocus,
+    VoidCallback onSemanticTap,
+  )
+  itemBuilder;
 
   @override
-  State<FuncBottomNavTrack> createState() => _FuncBottomNavTrackState();
+  State<FuncBottomNavDock> createState() => _FuncBottomNavDockState();
 }
 
-class _FuncBottomNavTrackState extends State<FuncBottomNavTrack>
+class _FuncBottomNavDockState extends State<FuncBottomNavDock>
     with TickerProviderStateMixin {
-  static const double _rubberLimit = 0.24;
+  static const double _overdragSlots = 0.32;
+  static const double _pullLimitShare = 7 / 32;
+  static const double _pullStretchFactor = 0.45;
+  static const double _swellGrowth = 0.04;
+  static const double _lensLiftScale = 0.11;
+  static const double _jellySpeed = 3.2;
+  static const double _jellyStretch = 0.16;
+  static const double _jellyBrake = 26.0;
+  static const double _jellySquash = 0.12;
+  static const double _liftSnapThreshold = 0.92;
+  static const double _liftReleaseGap = 0.06;
+  static const double _dragStartSlop = 4.0;
+  static const double _flingLeadSeconds = 0.10;
 
-  late final AnimationController _lens = AnimationController.unbounded(
-    vsync: this,
-    value: (widget.selectedIndex ?? 0).toDouble(),
+  late final _SpringDriver _lens = _SpringDriver(
+    this,
+    (widget.selectedIndex ?? 0).toDouble(),
   );
-  late final AnimationController _lift = AnimationController(
-    vsync: this,
-    value: 0,
-  );
+  late final _SpringDriver _lift = _SpringDriver(this, 0);
+  late final _SpringDriver _swell = _SpringDriver(this, 0);
+  late final _SpringDriver _stretch = _SpringDriver(this, 0);
+  late final _SpringDriver _jelly = _SpringDriver(this, 0);
+  late final _SpringDriver _glow = _SpringDriver(this, 0);
+  final ValueNotifier<Offset> _glowCenter = ValueNotifier<Offset>(Offset.zero);
 
+  late final Listenable _barMotion = Listenable.merge([_swell, _stretch]);
+  late final Listenable _lensMotion = Listenable.merge([_lens, _lift, _jelly]);
+  late final Listenable _glowMotion = Listenable.merge([_glow, _glowCenter]);
+
+  int? _pointer;
+  int? _pressedIndex;
+  double _pressX = 0;
   bool _dragging = false;
-  int? _scrubTarget;
-  double _trackWidth = 0;
+  bool _dropping = false;
+  double _dockWidth = 0;
+  VelocityTracker? _velocityTracker;
+
+  int get _lastIndex => math.max(0, widget.count - 1);
 
   @override
-  void didChangeDependencies() {
-    super.didChangeDependencies();
-    _lift.duration = MotionTokens.resolve(context, MotionTokens.stateFade);
+  void initState() {
+    super.initState();
+    _lens
+      ..addListener(_driveJelly)
+      ..addListener(_maybeDropLift);
+    _lift.addListener(_maybeDropLift);
   }
 
   @override
-  void didUpdateWidget(covariant FuncBottomNavTrack oldWidget) {
+  void didUpdateWidget(covariant FuncBottomNavDock oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (_dragging) return;
+    if (_pointer != null) return;
     final next = widget.selectedIndex;
     if (next == null) return;
-    final clampedTarget = next.clamp(0, math.max(0, widget.count - 1));
+    final target = next.clamp(0, _lastIndex).toDouble();
     final prev = oldWidget.selectedIndex;
     if (prev == next && oldWidget.count == widget.count) return;
-    _animateLensTo(clampedTarget.toDouble(), jump: prev == null);
+    if (prev == null) {
+      _lens.jumpTo(target);
+    } else {
+      _lens.springTo(
+        target,
+        MotionTokens.spring(context, MotionSpring.expressiveSpatialFast),
+      );
+    }
   }
 
   @override
   void dispose() {
-    _lens.dispose();
-    _lift.dispose();
+    _lens
+      ..removeListener(_driveJelly)
+      ..removeListener(_maybeDropLift)
+      ..dispose();
+    _lift
+      ..removeListener(_maybeDropLift)
+      ..dispose();
+    _swell.dispose();
+    _stretch.dispose();
+    _jelly.dispose();
+    _glow.dispose();
+    _glowCenter.dispose();
     super.dispose();
   }
 
-  void _animateLensTo(double target, {bool jump = false}) {
-    final spring = MotionTokens.spring(context, MotionSpring.spatialFast);
-    if (jump || spring == null) {
-      _lens.stop();
-      _lens.value = target;
-      return;
+  void _driveJelly() {
+    if (!MotionTokens.enabled(context)) return;
+    final v = _lens.velocity;
+    final braking = math.max(0.0, -_lens.acceleration * v.sign);
+    final next =
+        _jellyStretch * _saturate(v.abs() / _jellySpeed) -
+        _jellySquash * _saturate(braking / _jellyBrake);
+    if ((next - _jelly.target).abs() > 0.004) {
+      _jelly.springTo(
+        next,
+        MotionTokens.spring(context, MotionSpring.dockJelly),
+      );
     }
-    unawaited(
-      _lens.animateWith(
-        SpringSimulation(
-          spring,
-          _lens.value,
-          target,
-          _lens.velocity,
-          snapToEnd: true,
-        ),
-      ),
-    );
   }
 
-  void _setLifted(bool lifted) {
-    if (!MotionTokens.enabled(context)) {
-      _lift.value = lifted ? 1 : 0;
+  void _maybeDropLift() {
+    if (!_dropping || _pointer != null) return;
+    if (_lift.value < _liftSnapThreshold && MotionTokens.enabled(context)) {
       return;
     }
-    if (lifted) {
-      unawaited(_lift.forward());
-    } else {
-      unawaited(_lift.reverse());
-    }
+    if ((_lens.target - _lens.value).abs() > _liftReleaseGap) return;
+    _dropping = false;
+    _lift.springTo(
+      0,
+      MotionTokens.spring(context, MotionSpring.spatialDefault),
+    );
   }
 
   double _slotPositionForDx(double dx, TextDirection direction) {
-    if (_trackWidth <= 0 || widget.count <= 0) return 0;
-    final slotWidth = _trackWidth / widget.count;
-    final logicalDx = direction == TextDirection.rtl ? _trackWidth - dx : dx;
-    return (logicalDx / slotWidth) - 0.5;
-  }
-
-  double _rubberBand(double slot) {
-    final maxSlot = math.max(0, widget.count - 1).toDouble();
-    if (slot < 0) return _asymptoticRubberBand(slot, _rubberLimit);
-    if (slot > maxSlot) {
-      return maxSlot + _asymptoticRubberBand(slot - maxSlot, _rubberLimit);
+    final trackWidth = math.max(1.0, _dockWidth - 2 * FuncSpacing.xs);
+    final slotWidth = trackWidth / math.max(1, widget.count);
+    final rawDx = direction == TextDirection.rtl ? _dockWidth - dx : dx;
+    final localDx = rawDx - FuncSpacing.xs;
+    final raw = (localDx / slotWidth) - 0.5;
+    if (raw < 0) return _asymptoticRubberBand(raw, _overdragSlots);
+    if (raw > _lastIndex) {
+      return _lastIndex +
+          _asymptoticRubberBand(raw - _lastIndex, _overdragSlots);
     }
-    return slot;
+    return raw;
   }
 
-  void _handleDragStart(DragStartDetails details) {
-    if (widget.count <= 1 || _trackWidth <= 0) return;
-    final raw = _slotPositionForDx(
-      details.localPosition.dx,
-      Directionality.of(context),
-    );
-    final nearest = raw.round().clamp(0, widget.count - 1);
-    _lens.stop();
-    _lens.value = _rubberBand(raw);
-    _dragging = true;
-    _scrubTarget = nearest;
-    _setLifted(true);
-    setState(() {});
-  }
+  int _indexAt(double position) => position.round().clamp(0, _lastIndex);
 
-  void _handleDragUpdate(DragUpdateDetails details) {
-    if (!_dragging || widget.count <= 1 || _trackWidth <= 0) return;
-    final raw = _slotPositionForDx(
-      details.localPosition.dx,
-      Directionality.of(context),
-    );
-    _lens.value = _rubberBand(raw);
-    final nearest = raw.round().clamp(0, widget.count - 1);
-    if (nearest != _scrubTarget) {
-      _scrubTarget = nearest;
-      AppHaptics.tick();
-      setState(() {});
-    }
-  }
-
-  void _finishDrag({required bool commit}) {
-    if (!_dragging) return;
-    final target = commit
-        ? (_scrubTarget ?? widget.selectedIndex)
-        : widget.selectedIndex;
+  void _handlePointerDown(PointerDownEvent event) {
+    if (_pointer != null || widget.count <= 0) return;
+    if (event.buttons != 0 && (event.buttons & kPrimaryButton) == 0) return;
+    _pointer = event.pointer;
+    _velocityTracker = VelocityTracker.withKind(event.kind)
+      ..addPosition(event.timeStamp, event.localPosition);
+    _pressX = event.localPosition.dx;
     _dragging = false;
-    _scrubTarget = null;
-    _setLifted(false);
+    _dropping = false;
+    _glowCenter.value = event.localPosition;
+
+    final pos = _slotPositionForDx(
+      event.localPosition.dx,
+      Directionality.of(context),
+    );
+    final index = _indexAt(pos);
+    _pressedIndex = index;
+
+    final pressSpring = MotionTokens.spring(context, MotionSpring.dockPress);
+    final travelSpring = MotionTokens.spring(
+      context,
+      MotionSpring.expressiveSpatialFast,
+    );
+    final liftSpring = MotionTokens.spring(
+      context,
+      MotionSpring.spatialDefault,
+    );
+    if (widget.floating) _swell.springTo(1, pressSpring);
+    _lift.springTo(1, liftSpring);
+    _glow.springTo(1, MotionTokens.spring(context, MotionSpring.effectsFast));
+    _lens.springTo(index.toDouble(), travelSpring);
     setState(() {});
-    if (target != null) {
-      _animateLensTo(target.toDouble());
-      if (commit && target != widget.selectedIndex) {
-        widget.onSelected(target);
+  }
+
+  void _handlePointerMove(PointerMoveEvent event) {
+    if (event.pointer != _pointer || widget.count <= 1) return;
+    _velocityTracker?.addPosition(event.timeStamp, event.localPosition);
+    _glowCenter.value = event.localPosition;
+    if (!_dragging) {
+      if ((event.localPosition.dx - _pressX).abs() < _dragStartSlop) return;
+      _dragging = true;
+    }
+
+    final direction = Directionality.of(context);
+    final pos = _slotPositionForDx(event.localPosition.dx, direction);
+    _lens.springTo(pos, MotionTokens.spring(context, MotionSpring.spatialFast));
+
+    if (widget.floating && _dockWidth > 0) {
+      final overshoot =
+          event.localPosition.dx -
+          event.localPosition.dx.clamp(0.0, _dockWidth);
+      final pullLimit = widget.height * _pullLimitShare;
+      _stretch.springTo(
+        _asymptoticRubberBand(overshoot, pullLimit),
+        MotionTokens.spring(context, MotionSpring.spatialFast),
+      );
+    }
+
+    final nextIndex = _indexAt(pos);
+    if (nextIndex != _pressedIndex) {
+      _pressedIndex = nextIndex;
+      AppHaptics.tick();
+    }
+  }
+
+  void _handlePointerEnd(PointerEvent event) {
+    if (event.pointer != _pointer) return;
+    _pointer = null;
+    final tracker = _velocityTracker;
+    _velocityTracker = null;
+    final commit = event is PointerUpEvent;
+    var targetIndex = _pressedIndex ?? widget.selectedIndex ?? 0;
+
+    if (commit && _dragging && tracker != null && widget.count > 1) {
+      final vx = tracker.getVelocity().pixelsPerSecond.dx;
+      final trackWidth = math.max(1.0, _dockWidth - 2 * FuncSpacing.xs);
+      final slotWidth = trackWidth / widget.count;
+      final dir = Directionality.of(context) == TextDirection.ltr ? 1 : -1;
+      final lead = (vx / slotWidth) * dir * _flingLeadSeconds;
+      final projected = (_lens.target + lead)
+          .round()
+          .clamp(targetIndex - 1, targetIndex + 1)
+          .clamp(0, _lastIndex);
+      if (projected != targetIndex) {
+        targetIndex = projected;
+        AppHaptics.tick();
       }
+    }
+
+    final finalIndex = commit
+        ? targetIndex
+        : (widget.selectedIndex ?? targetIndex);
+    _pressedIndex = null;
+    _dragging = false;
+    _dropping = true;
+
+    final pressSpring = MotionTokens.spring(context, MotionSpring.dockPress);
+    final travelSpring = MotionTokens.spring(
+      context,
+      MotionSpring.expressiveSpatialFast,
+    );
+    _swell.springTo(0, pressSpring);
+    _stretch.springTo(0, pressSpring);
+    _glow.springTo(
+      0,
+      MotionTokens.spring(context, MotionSpring.spatialDefault),
+    );
+    _lens.springTo(finalIndex.toDouble(), travelSpring);
+    _maybeDropLift();
+    setState(() {});
+
+    if (commit) {
+      widget.onSelected(finalIndex);
     }
   }
 
   @override
   Widget build(BuildContext context) {
-    final activeIndex = _dragging ? _scrubTarget : widget.selectedIndex;
-    final showLens = activeIndex != null && widget.count > 0;
     final direction = Directionality.of(context);
-    return Padding(
-      padding: const EdgeInsets.all(FuncSpacing.xs),
-      child: LayoutBuilder(
-        builder: (context, constraints) {
-          _trackWidth = constraints.maxWidth;
-          final slotWidth = widget.count > 0
-              ? constraints.maxWidth / widget.count
-              : 0.0;
-          return GestureDetector(
-            behavior: HitTestBehavior.translucent,
-            excludeFromSemantics: true,
-            onHorizontalDragStart: _handleDragStart,
-            onHorizontalDragUpdate: _handleDragUpdate,
-            onHorizontalDragEnd: (_) => _finishDrag(commit: true),
-            onHorizontalDragCancel: () => _finishDrag(commit: false),
+    final activeIndex = _pointer != null ? _pressedIndex : widget.selectedIndex;
+    final showLens = activeIndex != null && widget.count > 0;
+    final dark = Theme.of(context).brightness == Brightness.dark;
+
+    final dockCore = LayoutBuilder(
+      builder: (context, constraints) {
+        _dockWidth = constraints.maxWidth;
+        final trackWidth = math.max(0.0, _dockWidth - 2 * FuncSpacing.xs);
+        final slotWidth = widget.count > 0 ? trackWidth / widget.count : 0.0;
+
+        final track = SizedBox(
+          height: widget.height,
+          child: Listener(
+            behavior: HitTestBehavior.opaque,
+            onPointerDown: _handlePointerDown,
+            onPointerMove: _handlePointerMove,
+            onPointerUp: _handlePointerEnd,
+            onPointerCancel: _handlePointerEnd,
             child: Stack(
               clipBehavior: Clip.none,
               children: [
-                if (showLens)
-                  AnimatedBuilder(
-                    animation: Listenable.merge([_lens, _lift]),
-                    builder: (context, _) {
-                      final maxSlot = math.max(0, widget.count - 1).toDouble();
-                      final clamped = _lens.value.clamp(
-                        -_rubberLimit,
-                        maxSlot + _rubberLimit,
+                // Finger-origin soft radial touch light wash, clipped to the pill.
+                Positioned.fill(
+                  child: ExcludeSemantics(
+                    child: IgnorePointer(
+                      child: ClipPath(
+                        clipper: widget.floating
+                            ? const ShapeBorderClipper(shape: StadiumBorder())
+                            : null,
+                        child: AnimatedBuilder(
+                          animation: _glowMotion,
+                          builder: (context, _) {
+                            final g = _glow.value.clamp(0.0, 1.0);
+                            if (g <= 0.005) return const SizedBox.shrink();
+                            return CustomPaint(
+                              painter: _TouchGlowPainter(
+                                center: _glowCenter.value,
+                                strength: g,
+                                dark: dark,
+                              ),
+                            );
+                          },
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+                Padding(
+                  padding: const EdgeInsets.all(FuncSpacing.xs),
+                  child: AnimatedBuilder(
+                    animation: _lensMotion,
+                    builder: (context, itemsChild) {
+                      final maxSlot = _lastIndex.toDouble();
+                      final lensPos = _lens.value.clamp(
+                        -_overdragSlots,
+                        maxSlot + _overdragSlots,
                       );
-                      final left = direction == TextDirection.rtl
-                          ? (widget.count - 1 - clamped) * slotWidth
-                          : clamped * slotWidth;
-                      final lift = Curves.easeOutCubic.transform(_lift.value);
-                      // Subtle velocity-coupled jelly stretch during spring flight.
-                      final speed = _lens.velocity.abs();
-                      final stretch = (speed * 0.008).clamp(0.0, 0.06);
-                      final scaleX = 1.0 + 0.055 * lift + stretch;
-                      final scaleY = 1.0 + 0.055 * lift - stretch * 0.45;
-                      return Positioned(
-                        left: left,
-                        top: 0,
-                        bottom: 0,
-                        width: slotWidth,
-                        child: ExcludeSemantics(
-                          child: IgnorePointer(
-                            child: Transform.scale(
-                              scaleX: scaleX,
-                              scaleY: scaleY,
-                              child: DecoratedBox(
-                                key: const ValueKey('nav-sliding-lens'),
-                                decoration: _navLensDecoration(
-                                  context,
-                                  lift: lift,
+                      final lift = _lift.value.clamp(0.0, 1.0);
+                      final jelly = _jelly.value.clamp(-0.22, 0.22);
+                      final baseLeft = direction == TextDirection.rtl
+                          ? (widget.count - 1 - lensPos) * slotWidth
+                          : lensPos * slotWidth;
+                      final trackHeight = math.max(
+                        1.0,
+                        widget.height - 2 * FuncSpacing.xs,
+                      );
+                      final scaleX = 1.0 + _lensLiftScale * lift + jelly;
+                      final scaleY = 1.0 + _lensLiftScale * lift - jelly * 0.65;
+                      final lensRect = Rect.fromCenter(
+                        center: Offset(
+                          baseLeft + slotWidth / 2,
+                          trackHeight / 2,
+                        ),
+                        width: slotWidth * scaleX,
+                        height: trackHeight * scaleY,
+                      );
+                      final activeColor =
+                          NavigationBarTheme.of(context).iconTheme?.resolve(
+                            const {WidgetState.selected},
+                          )?.color ??
+                          Theme.of(context).colorScheme.primary;
+
+                      return Stack(
+                        clipBehavior: Clip.none,
+                        children: [
+                          if (showLens)
+                            Positioned.fromRect(
+                              rect: lensRect,
+                              child: ExcludeSemantics(
+                                child: IgnorePointer(
+                                  child: DecoratedBox(
+                                    key: const ValueKey('nav-sliding-lens'),
+                                    decoration: navLensDecoration(
+                                      context,
+                                      lift: lift,
+                                    ),
+                                  ),
                                 ),
                               ),
                             ),
+                          DockLensComposite(
+                            showLens: showLens,
+                            lensRect: lensRect,
+                            lift: lift,
+                            activeColor: activeColor,
+                            child: itemsChild!,
                           ),
-                        ),
+                        ],
                       );
                     },
+                    child: Row(
+                      children: [
+                        for (var i = 0; i < widget.count; i++)
+                          Expanded(
+                            child: widget.itemBuilder(
+                              i,
+                              i == widget.selectedIndex,
+                              0.0,
+                              () => widget.onSelected(i),
+                            ),
+                          ),
+                      ],
+                    ),
                   ),
-                Row(
-                  children: [
-                    for (var i = 0; i < widget.count; i++)
-                      Expanded(child: widget.itemBuilder(i, i == activeIndex)),
-                  ],
-                ),
-              ],
-            ),
-          );
-        },
-      ),
-    );
-  }
-}
-
-/// One destination cell inside [FuncBottomNav]: crisp filled/outlined icon and
-/// label tinted in `colorScheme.primary` when active, resting over either the
-/// shared sliding lens (narrow) or a standalone neutral pill (medium landscape).
-class FuncBottomNavItem extends StatefulWidget {
-  const FuncBottomNavItem({
-    super.key,
-    required this.icon,
-    this.selectedIcon,
-    required this.label,
-    required this.index,
-    required this.count,
-    required this.selected,
-    required this.ambientStyle,
-    required this.labelFit,
-    required this.barHeight,
-    required this.iconSize,
-    required this.labelInset,
-    required this.rowInset,
-    required this.rowGap,
-    required this.onTap,
-    this.rowLabelWidth,
-  });
-
-  final IconData icon;
-  final IconData? selectedIcon;
-  final String label;
-  final int index;
-  final int count;
-  final bool selected;
-  final TextStyle ambientStyle;
-  final LabelFit labelFit;
-  final double barHeight;
-  final double iconSize;
-  final double labelInset;
-  final double rowInset;
-  final double rowGap;
-  final VoidCallback onTap;
-  final double? rowLabelWidth;
-
-  @override
-  State<FuncBottomNavItem> createState() => _FuncBottomNavItemState();
-}
-
-class _FuncBottomNavItemState extends State<FuncBottomNavItem>
-    with SingleTickerProviderStateMixin {
-  static const _selectedStates = <WidgetState>{WidgetState.selected};
-  static const _idleStates = <WidgetState>{};
-
-  late final AnimationController _selection = AnimationController(
-    vsync: this,
-    value: widget.selected ? 1 : 0,
-  );
-  Curve _curve = Curves.linear;
-
-  @override
-  void didChangeDependencies() {
-    super.didChangeDependencies();
-    final (duration, curve) = MotionTokens.springCurve(
-      context,
-      MotionSpring.effectsFast,
-    );
-    _selection.duration = duration;
-    _curve = curve;
-  }
-
-  @override
-  void didUpdateWidget(covariant FuncBottomNavItem oldWidget) {
-    super.didUpdateWidget(oldWidget);
-    if (widget.selected == oldWidget.selected) return;
-    if (MotionTokens.enabled(context)) {
-      if (widget.selected) {
-        unawaited(_selection.forward());
-      } else {
-        unawaited(_selection.reverse());
-      }
-    } else {
-      _selection.value = widget.selected ? 1 : 0;
-    }
-  }
-
-  @override
-  void dispose() {
-    _selection.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final colors = Theme.of(context).colorScheme;
-    final navTheme = NavigationBarTheme.of(context);
-    final idleIcon = navTheme.iconTheme?.resolve(_idleStates)?.color;
-    final selectedIcon = navTheme.iconTheme?.resolve(_selectedStates)?.color;
-    final idleLabel = widget.ambientStyle.merge(
-      navTheme.labelTextStyle?.resolve(_idleStates),
-    );
-    final selectedLabel = widget.ambientStyle.merge(
-      navTheme.labelTextStyle?.resolve(_selectedStates),
-    );
-    final rowLabelWidth = widget.rowLabelWidth;
-    final overlay = WidgetStateProperty.resolveWith(
-      (inkStates) => _resolveDestinationOverlay(colors, {
-        if (widget.selected) WidgetState.selected,
-        ...inkStates,
-      }),
-    );
-
-    final content = AnimatedBuilder(
-      animation: _selection,
-      builder: (context, _) {
-        final t = _curve.transform(_selection.value);
-        final activeIcon = widget.selectedIcon;
-        final resolvedIcon = t >= 0.5 && activeIcon != null
-            ? activeIcon
-            : widget.icon;
-        final icon = Icon(
-          resolvedIcon,
-          size: widget.iconSize,
-          color: Color.lerp(idleIcon, selectedIcon, t),
-        );
-        final label = FitLabel(
-          widget.label,
-          fit: widget.labelFit,
-          style: TextStyle.lerp(idleLabel, selectedLabel, t)!,
-        );
-        if (rowLabelWidth != null) {
-          final rowChild = Padding(
-            padding: EdgeInsets.symmetric(
-              horizontal: widget.rowInset,
-              vertical: FuncSpacing.sm,
-            ),
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                icon,
-                SizedBox(width: widget.rowGap),
-                ConstrainedBox(
-                  constraints: BoxConstraints(maxWidth: rowLabelWidth),
-                  child: label,
-                ),
-              ],
-            ),
-          );
-          if (t <= 0.01) return rowChild;
-          return DecoratedBox(
-            key: widget.selected ? const ValueKey('nav-sliding-lens') : null,
-            decoration: _navLensDecoration(context),
-            child: rowChild,
-          );
-        }
-        return SizedBox.expand(
-          child: Center(
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                icon,
-                const SizedBox(height: FuncSpacing.xs / 2),
-                Padding(
-                  padding: EdgeInsets.symmetric(horizontal: widget.labelInset),
-                  child: label,
                 ),
               ],
             ),
           ),
         );
+
+        final surface = FuncBottomNavSurface(
+          floating: widget.floating,
+          child: widget.floating ? track : SafeArea(top: false, child: track),
+        );
+
+        if (!widget.floating) return surface;
+
+        return AnimatedBuilder(
+          animation: _barMotion,
+          builder: (context, child) {
+            final swell = _swell.value;
+            final pullDx = _stretch.value;
+            if (swell.abs() < 0.0005 && pullDx.abs() < 0.05) return child!;
+            final baseScale = 1.0 + swell * _swellGrowth;
+            final width = math.max(1.0, _dockWidth);
+            final stretchX =
+                baseScale * (1.0 + pullDx.abs() / width * _pullStretchFactor);
+            return Transform(
+              alignment: Alignment.center,
+              transform: Matrix4.diagonal3Values(stretchX, baseScale, 1.0)
+                ..setTranslationRaw(pullDx, 0, 0),
+              child: child,
+            );
+          },
+          child: surface,
+        );
       },
     );
 
-    return InkWell(
-      onTap: widget.onTap,
-      customBorder: const StadiumBorder(),
-      overlayColor: overlay,
-      child: content,
-    );
+    return dockCore;
   }
+}
+
+class _TouchGlowPainter extends CustomPainter {
+  const _TouchGlowPainter({
+    required this.center,
+    required this.strength,
+    required this.dark,
+  });
+
+  final Offset center;
+  final double strength;
+  final bool dark;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final radius = math.max(size.height * 1.15, 64.0);
+    final peakAlpha = (dark ? 0.11 : 0.055) * strength;
+    final paint = Paint()
+      ..shader = ui.Gradient.radial(center, radius, [
+        dark
+            ? Color.from(alpha: peakAlpha, red: 1, green: 1, blue: 1)
+            : Color.from(alpha: peakAlpha, red: 0, green: 0, blue: 0),
+        FuncTokens.transparent,
+      ]);
+    canvas.drawRect(Offset.zero & size, paint);
+  }
+
+  @override
+  bool shouldRepaint(covariant _TouchGlowPainter oldDelegate) =>
+      oldDelegate.center != center ||
+      oldDelegate.strength != strength ||
+      oldDelegate.dark != dark;
 }

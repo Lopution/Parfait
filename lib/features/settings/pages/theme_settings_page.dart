@@ -2,14 +2,12 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../app/theme/func_semantic_tokens.dart';
+import '../../../app/theme/replica_theme.dart';
 import '../../../app/theme/system_colors.dart';
-import '../../../app/widgets/app_menu_button.dart';
 import '../../../app/widgets/app_top_bar.dart';
-import '../../../app/widgets/settings/settings_choice_tile.dart';
 import '../../../app/widgets/settings/settings_control.dart';
 import '../../../app/widgets/settings/settings_group.dart';
-import '../../../app/widgets/settings/settings_menu_tile.dart';
-import '../../../core/settings/app_settings.dart';
+import '../../../app/widgets/settings/theme_preview_cards.dart';
 import '../../../core/settings/settings_controller.dart';
 import '../../../l10n/context.dart';
 import '../settings_helpers.dart';
@@ -31,12 +29,18 @@ class ThemeSettingsPage extends ConsumerWidget {
         titleKey: 'themeSettings',
       );
     }
-    // The default comes first.
-    final items = [
-      (AppSettings.systemTheme, context.l10n.system),
-      (AppSettings.lightTheme, context.l10n.light),
-      (AppSettings.darkTheme, context.l10n.dark),
-    ];
+    final systemColors = settings.followSystemColors
+        ? ref.watch(systemColorSchemesProvider).value
+        : null;
+    final lightAccent = replicaAccentFor(
+      Brightness.light,
+      systemColors: systemColors?.light,
+    );
+    final darkAccent = replicaAccentFor(
+      Brightness.dark,
+      systemColors: systemColors?.dark,
+      pureBlack: settings.pureBlackDarkMode,
+    );
     final paperSurface = settingsPageSurface(context);
     return Scaffold(
       backgroundColor: paperSurface,
@@ -55,17 +59,17 @@ class ThemeSettingsPage extends ConsumerWidget {
             SettingsGroup(
               setting: Setting.themeMode,
               children: [
-                for (final item in items)
-                  SettingsChoiceTile(
-                    selected: settings.themeCode == item.$1,
-                    title: Text(item.$2),
-                    onTap: () => persistSettings(
-                      context,
-                      () => ref
-                          .read(settingsProvider.notifier)
-                          .selectTheme(item.$1),
-                    ),
+                ThemeModePreviewPicker(
+                  selectedThemeCode: settings.themeCode,
+                  pureBlackDarkMode: settings.pureBlackDarkMode,
+                  floatingBottomBar: settings.floatingBottomBar,
+                  lightAccent: lightAccent,
+                  darkAccent: darkAccent,
+                  onSelected: (code) => persistSettings(
+                    context,
+                    () => ref.read(settingsProvider.notifier).selectTheme(code),
                   ),
+                ),
               ],
             ),
             SettingsGroup(
@@ -83,27 +87,6 @@ class ThemeSettingsPage extends ConsumerWidget {
                 ),
                 if (Theme.of(context).platform != TargetPlatform.iOS)
                   _FollowSystemColorsTile(enabled: settings.followSystemColors),
-              ],
-            ),
-            SettingsGroup(
-              children: [
-                SettingsMenuTile<LiquidGlassMode>(
-                  setting: Setting.liquidGlassMode,
-                  value: settings.liquidGlassMode,
-                  options: [
-                    for (final mode in LiquidGlassMode.values)
-                      AppMenuEntry<LiquidGlassMode>(
-                        value: mode,
-                        label: _liquidGlassLabel(context, mode),
-                      ),
-                  ],
-                  onChanged: (mode) => persistSettings(
-                    context,
-                    () => ref
-                        .read(settingsProvider.notifier)
-                        .setLiquidGlassMode(mode),
-                  ),
-                ),
                 SettingsControl(
                   setting: Setting.floatingBottomBar,
                   subtitle: Text(context.l10n.floatingBottomBarHint),
@@ -122,15 +105,6 @@ class ThemeSettingsPage extends ConsumerWidget {
       ),
     );
   }
-}
-
-String _liquidGlassLabel(BuildContext context, LiquidGlassMode mode) {
-  final l10n = context.l10n;
-  return switch (mode) {
-    LiquidGlassMode.none => l10n.liquidGlassNone,
-    LiquidGlassMode.frosted => l10n.liquidGlassFrosted,
-    LiquidGlassMode.liquid => l10n.liquidGlassLiquid,
-  };
 }
 
 /// Only the platform palette's availability gates the switch: while it is

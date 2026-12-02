@@ -33,6 +33,7 @@ import 'haptics/app_haptics.dart';
 import 'haptics/haptics_driver.dart';
 import 'layout/form_factor.dart';
 import 'motion/motion_tokens.dart';
+import 'motion/theme_cross_fade.dart';
 import 'scroll_behavior.dart';
 import 'system_ui.dart';
 import 'navigation/forward_history.dart';
@@ -48,7 +49,7 @@ import 'window/desktop_title_bar.dart';
 import 'window/desktop_workspace_tabs.dart';
 import 'touch_exploration_scope.dart';
 import 'widgets/errors/error_details.dart';
-import 'widgets/liquid_glass_surface.dart';
+import 'widgets/func_bottom_nav.dart' show BottomBarStyleScope;
 import 'widgets/prompt_host.dart';
 import 'widgets/settings_load_error.dart';
 import 'window/desktop_window.dart';
@@ -275,7 +276,6 @@ class _ParfaitAppState extends ConsumerState<ParfaitApp>
             locale: null,
             followSystemColors: false,
             pureBlackDarkMode: false,
-            liquidGlassMode: LiquidGlassMode.liquid,
             floatingBottomBar: true,
             reduceMotion: false,
             animationSpeed: AnimationSpeed.normal,
@@ -292,7 +292,6 @@ class _ParfaitAppState extends ConsumerState<ParfaitApp>
             locale: null,
             followSystemColors: false,
             pureBlackDarkMode: false,
-            liquidGlassMode: LiquidGlassMode.liquid,
             floatingBottomBar: true,
             reduceMotion: false,
             animationSpeed: AnimationSpeed.normal,
@@ -307,7 +306,6 @@ class _ParfaitAppState extends ConsumerState<ParfaitApp>
           locale: value.locale,
           followSystemColors: value.followSystemColors,
           pureBlackDarkMode: value.pureBlackDarkMode,
-          liquidGlassMode: value.liquidGlassMode,
           floatingBottomBar: value.floatingBottomBar,
           reduceMotion: value.reduceMotion,
           animationSpeed: value.animationSpeed,
@@ -405,15 +403,9 @@ class _ParfaitAppState extends ConsumerState<ParfaitApp>
       // Platform-adapted scroll physics and drag devices (see FuncScrollBehavior
       // and FEED-11). Wheel smoothing stays per-scrollable via SmoothWheelScroll.
       scrollBehavior: const FuncScrollBehavior(),
-      // The light/dark and palette cross-fade. MaterialApp sits above
-      // MotionScope, so the settings are passed in directly.
-      themeAnimationDuration: MotionTokens.resolveWith(
-        context,
-        MotionTokens.themeChange,
-        reduce: settings.reduceMotion,
-        speed: settings.animationSpeed,
-      ),
-      themeAnimationCurve: MotionTokens.themeChangeCurve,
+      // Switch ThemeData in one frame; ThemeCrossFade fades the previous frame
+      // snapshot out on top instead of lerping & rebuilding every widget per frame.
+      themeAnimationDuration: Duration.zero,
       builder: (context, child) {
         final routeChild = child!;
         final content =
@@ -436,8 +428,25 @@ class _ParfaitAppState extends ConsumerState<ParfaitApp>
         final shellChild = kParfaitDevShell
             ? DevShellHost(child: chrome)
             : chrome;
-        return widget.devWorkbenchBuilder?.call(_router, shellChild) ??
-            shellChild;
+        final built =
+            widget.devWorkbenchBuilder?.call(_router, shellChild) ?? shellChild;
+        final themeFadeDuration = MotionTokens.resolveWith(
+          context,
+          MotionTokens.themeChange,
+          reduce: settings.reduceMotion,
+          speed: settings.animationSpeed,
+        );
+        return ThemeCrossFade(
+          themeKey: Object.hash(
+            Theme.of(context).brightness,
+            settings.pureBlackDarkMode,
+            systemColors?.light.primary,
+            systemColors?.dark.primary,
+          ),
+          duration: themeFadeDuration,
+          curve: MotionTokens.themeChangeCurve,
+          child: built,
+        );
       },
     );
   }
@@ -707,8 +716,7 @@ class _AppChromeState extends ConsumerState<AppChrome> {
               reduce: widget.settings.reduceMotion,
               speed: widget.settings.animationSpeed,
               pressFeedback: widget.settings.pressFeedback,
-              child: LiquidGlassScope(
-                mode: widget.settings.liquidGlassMode,
+              child: BottomBarStyleScope(
                 floatingBottomBar: widget.settings.floatingBottomBar,
                 // octo_image, flutter_staggered_grid_view and the WebView plugins
                 // still build package:flutter/material widgets; the bridge hands

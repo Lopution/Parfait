@@ -21,8 +21,11 @@ import '../theme/func_semantic_tokens.dart';
 import '../widgets/app_snack_bar.dart';
 import '../widgets/app_top_bar.dart';
 import 'hero_rect_clip.dart';
+import 'liftable_chrome.dart';
 import 'motion_tokens.dart';
 import 'page_transitions.dart';
+
+export 'liftable_chrome.dart' show LiftableBar, LiftableShadow;
 
 part 'hero_anomaly.dart';
 part 'hero_lifted_bars.dart';
@@ -651,7 +654,7 @@ class _LiftedEndpointsState extends State<_LiftedEndpoints> {
       HeroBarsCover._cover(
         route,
         _uncoveredBands(bars.rects, [
-          for (final route in bars.routes) ...LiftableBar._on(route),
+          for (final route in bars.routes) ...LiftableBar.onRoute(route),
         ]),
       );
       _releases = [..._releases, () => HeroBarsCover._uncover(route)];
@@ -659,8 +662,12 @@ class _LiftedEndpointsState extends State<_LiftedEndpoints> {
     if (_bars case final bars?) {
       _releases = [..._releases, ?_unclipCard(widget.card, bars.bars)];
     }
+    final hasFloating = _bars?.hasFloating ?? false;
     for (final route in _bars?.routes ?? const <Route<dynamic>>[]) {
-      _releases = [..._releases, LiftableShadow._lift(route)];
+      _releases = [
+        ..._releases,
+        LiftableShadow.lift(route, floating: hasFloating),
+      ];
     }
     _holdOver(ModalRoute.of(widget.card), _heroScreenRect(widget.card));
     _holdOver(ModalRoute.of(page), _pageRect);

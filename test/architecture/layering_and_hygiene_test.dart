@@ -91,7 +91,6 @@ const _grandfatheredFileLineCaps = <String, int>{
   'lib/core/novel/novel_entity.dart': 1905,
   'lib/core/paging/paged_feed_controller.dart': 911,
   'lib/core/search/search_models.dart': 969,
-  'lib/core/settings/app_settings.dart': 822,
   'lib/features/illust/detail/illust_detail_pager_page.dart': 1040,
   'lib/features/illust/detail/ugoira_viewer.dart': 1002,
   'lib/features/illust/detail/widgets/page_image.dart': 1062,
@@ -111,7 +110,7 @@ const _grandfatheredFileLineCaps = <String, int>{
 /// Legacy `part`-based logical libraries above [_maxLibLogicalLibraryLines]
 /// pinned at their summed line count plus 20-line slack.
 const _grandfatheredLibraryLineCaps = <String, int>{
-  'lib/app/motion/hero_transition.dart': 2198,
+  'lib/app/motion/hero_transition.dart': 1910,
   'lib/app/navigation/routes.dart': 1372,
   'lib/core/download/download_manager.dart': 2009,
   'lib/core/network/compat/network_policy.dart': 2377,
