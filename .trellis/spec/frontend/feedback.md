@@ -160,15 +160,17 @@ reviewed: 2026-11-28
 ## Haptics
 
 ### FB-10 Vibrate only for a state change the user caused
-- **Rule:** Haptics confirm a user-caused state change. Navigation (tabs,
-  bottom bar, swipes, opening pages, back), high-frequency events (edges,
-  zoom limits, drag frames) and background events (a download finishing,
-  a queued action replaying) are silent. Every visual feedback is complete
-  without haptics.
-- **Why:** User decision; vibration for navigation and background events
-  read as feedback for something else.
+- **Rule:** Haptics confirm a user-caused state change. Navigation taps (tabs,
+  bottom bar taps, swipes, opening pages, back), high-frequency events (edges,
+  zoom limits, continuous drag frames) and background events (a download
+  finishing, a queued action replaying) are silent; only discrete destination
+  slot-crossing while drag-scrubbing the bottom bar lens (`FuncBottomNavTrack`)
+  may play `AppHaptics.tick`. Every visual feedback is complete without haptics.
+- **Why:** User decision; vibration for ordinary navigation taps and background
+  events read as feedback for something else, while a single detent tick marks
+  crossing into a new slot during interactive lens scrubbing.
 - **Check:** `test/architecture/ui_conventions_test.dart` "navigation chrome stays silent" "haptics have exactly one owner"
-- **Code:** `lib/app/haptics/app_haptics.dart`
+- **Code:** `lib/app/haptics/app_haptics.dart`, `lib/app/widgets/func_bottom_nav_surface.dart`
 
 ### FB-11 Callers name a role, not an effect
 - **Rule:** Callers play an `AppHaptics` role (`select`, `toggleOn/Off`,

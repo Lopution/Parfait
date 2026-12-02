@@ -17,6 +17,7 @@ import '../navigation/home_shell_metrics.dart';
 import '../theme/func_semantic_tokens.dart';
 import 'fit_label.dart';
 import 'func_bottom_nav_surface.dart';
+import 'liquid_glass_surface.dart';
 import 'prompt_anchor.dart';
 
 IconData homeDestinationIcon(HomeDestination destination) =>
@@ -90,13 +91,20 @@ class FuncBottomNav extends StatelessWidget {
   final int? selectedIndex;
   final ValueChanged<int> onSelected;
 
-  static const double _height = 60;
+  static const double _height = 62;
   static const double _floatBottomMargin = FuncSpacing.sm;
 
-  /// Rendered height the floating bar occupies at rest: capsule height plus
-  /// its bottom floating gap and the bottom safe-area inset.
-  static double restingExtent(double bottomSafeInset) =>
-      _height + _floatBottomMargin + bottomSafeInset;
+  /// Rendered height the bottom bar occupies at rest: bar height plus the
+  /// bottom floating margin (when floating) and bottom safe-area inset.
+  static double restingExtent(double bottomSafeInset, {bool floating = true}) =>
+      _height + (floating ? _floatBottomMargin : 0) + bottomSafeInset;
+
+  /// Convenience helper resolving both bottom safe-area inset and the ambient
+  /// [LiquidGlassScope.floatingBottomBarOf] preference.
+  static double restingExtentOf(BuildContext context) => restingExtent(
+    MediaQuery.paddingOf(context).bottom,
+    floating: LiquidGlassScope.floatingBottomBarOf(context),
+  );
 
   /// Room for a label inside its destination.
   static double _labelSlot(double itemWidth) =>
@@ -117,109 +125,116 @@ class FuncBottomNav extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
     final navTheme = NavigationBarTheme.of(context);
-    final isIos = theme.platform == TargetPlatform.iOS;
-    return LiftableBar(
-      child: SafeArea(
-        top: false,
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(
-            FuncSpacing.md,
-            0,
-            FuncSpacing.md,
-            _floatBottomMargin,
-          ),
-          child: MediaQuery.withClampedTextScaling(
-            maxScaleFactor: 1.3,
-            child: Semantics(
-              role: ui.SemanticsRole.tabBar,
-              explicitChildNodes: true,
-              container: true,
-              child: LayoutBuilder(
-                builder: (context, constraints) {
-                  final ambient = DefaultTextStyle.of(context).style;
-                  final measureStyle = ambient.merge(
-                    navTheme.labelTextStyle?.resolve(const {
-                      WidgetState.selected,
-                    }),
-                  );
-                  final itemWidth = constraints.maxWidth / destinations.length;
-                  LabelFit fitIn(double slotWidth) => LabelFit.group(
-                    labels: [for (final d in destinations) d.label],
-                    style: LabelFit.paintedStyle(context, measureStyle),
-                    textScaler: MediaQuery.textScalerOf(context),
-                    textDirection: Directionality.of(context),
-                    slotWidth: slotWidth,
-                    locale: Localizations.maybeLocaleOf(context),
-                  );
-                  var sideBySide =
-                      constraints.maxWidth >= AppBreakpoints.medium;
-                  var labelSlot = _rowLabelSlot(itemWidth);
-                  var fit = fitIn(labelSlot);
-                  if (!sideBySide || fit.truncates) {
-                    sideBySide = false;
-                    labelSlot = _labelSlot(itemWidth);
-                    fit = fitIn(labelSlot);
-                  }
-                  Widget item(int i) => MergeSemantics(
-                    child: Semantics(
-                      role: ui.SemanticsRole.tab,
-                      selected: i == selectedIndex,
-                      child: FuncBottomNavItem(
-                        icon: destinations[i].icon,
-                        selectedIcon: destinations[i].selectedIcon,
-                        label: destinations[i].label,
-                        index: i,
-                        count: destinations.length,
-                        selected: i == selectedIndex,
-                        isIos: isIos,
-                        ambientStyle: ambient,
-                        labelFit: fit,
-                        barHeight: _height,
-                        iconSize: _iconSize,
-                        labelInset: _labelInset,
-                        rowInset: _rowInset,
-                        rowGap: _rowGap,
-                        rowLabelWidth: sideBySide ? labelSlot : null,
-                        onTap: () => onSelected(i),
-                      ),
-                    ),
-                  );
-                  final row = SizedBox(
-                    height: _height,
-                    child: sideBySide
-                        ? Row(
-                            mainAxisSize: MainAxisSize.min,
-                            mainAxisAlignment: MainAxisAlignment.center,
-                            children: [
-                              for (var i = 0; i < destinations.length; i++)
-                                item(i),
-                            ],
-                          )
-                        : Padding(
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: FuncSpacing.xs,
-                            ),
-                            child: Row(
-                              children: [
-                                for (var i = 0; i < destinations.length; i++)
-                                  Expanded(child: item(i)),
-                              ],
-                            ),
-                          ),
-                  );
-                  final capsule = FuncBottomNavSurface(
-                    isIos: isIos,
-                    child: row,
-                  );
-                  return sideBySide ? Center(child: capsule) : capsule;
-                },
+    final floating = LiquidGlassScope.floatingBottomBarOf(context);
+    final body = MediaQuery.withClampedTextScaling(
+      maxScaleFactor: 1.3,
+      child: Semantics(
+        role: ui.SemanticsRole.tabBar,
+        explicitChildNodes: true,
+        container: true,
+        child: LayoutBuilder(
+          builder: (context, constraints) {
+            final ambient = DefaultTextStyle.of(context).style;
+            final measureStyle = ambient.merge(
+              navTheme.labelTextStyle?.resolve(const {WidgetState.selected}),
+            );
+            final innerWidth = math.max(
+              0.0,
+              constraints.maxWidth - 2 * FuncSpacing.xs,
+            );
+            final itemWidth = innerWidth / destinations.length;
+            LabelFit fitIn(double slotWidth) => LabelFit.group(
+              labels: [for (final d in destinations) d.label],
+              style: LabelFit.paintedStyle(context, measureStyle),
+              textScaler: MediaQuery.textScalerOf(context),
+              textDirection: Directionality.of(context),
+              slotWidth: slotWidth,
+              locale: Localizations.maybeLocaleOf(context),
+            );
+            var sideBySide = constraints.maxWidth >= AppBreakpoints.medium;
+            var labelSlot = _rowLabelSlot(itemWidth);
+            var fit = fitIn(labelSlot);
+            if (!sideBySide || fit.truncates) {
+              sideBySide = false;
+              labelSlot = _labelSlot(itemWidth);
+              fit = fitIn(labelSlot);
+            }
+            Widget item(int i, {required bool highlighted}) => MergeSemantics(
+              child: Semantics(
+                role: ui.SemanticsRole.tab,
+                selected: i == selectedIndex,
+                child: FuncBottomNavItem(
+                  icon: destinations[i].icon,
+                  selectedIcon: destinations[i].selectedIcon,
+                  label: destinations[i].label,
+                  index: i,
+                  count: destinations.length,
+                  selected: highlighted,
+                  ambientStyle: ambient,
+                  labelFit: fit,
+                  barHeight: _height,
+                  iconSize: _iconSize,
+                  labelInset: _labelInset,
+                  rowInset: _rowInset,
+                  rowGap: _rowGap,
+                  rowLabelWidth: sideBySide ? labelSlot : null,
+                  onTap: () => onSelected(i),
+                ),
               ),
-            ),
-          ),
+            );
+            final track = SizedBox(
+              height: _height,
+              child: sideBySide
+                  ? Padding(
+                      padding: const EdgeInsets.all(FuncSpacing.xs),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        children: [
+                          for (var i = 0; i < destinations.length; i++)
+                            item(i, highlighted: i == selectedIndex),
+                        ],
+                      ),
+                    )
+                  : FuncBottomNavTrack(
+                      count: destinations.length,
+                      selectedIndex: selectedIndex,
+                      onSelected: onSelected,
+                      itemBuilder: (i, highlighted) =>
+                          item(i, highlighted: highlighted),
+                    ),
+            );
+            if (!floating) {
+              return FuncBottomNavSurface(
+                floating: false,
+                child: SafeArea(
+                  top: false,
+                  child: sideBySide ? Center(child: track) : track,
+                ),
+              );
+            }
+            final capsule = FuncBottomNavSurface(floating: true, child: track);
+            return sideBySide ? Center(child: capsule) : capsule;
+          },
         ),
       ),
+    );
+    return LiftableBar(
+      child: floating
+          ? SafeArea(
+              top: false,
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(
+                  FuncSpacing.lg,
+                  0,
+                  FuncSpacing.lg,
+                  _floatBottomMargin,
+                ),
+                child: body,
+              ),
+            )
+          : body,
     );
   }
 }
@@ -330,9 +345,7 @@ class _FuncShellBottomNavState extends ConsumerState<FuncShellBottomNav> {
         (set) => set.contains(widget.currentBranch),
       ),
     );
-    _restingExtent = FuncBottomNav.restingExtent(
-      MediaQuery.paddingOf(context).bottom,
-    );
+    _restingExtent = FuncBottomNav.restingExtentOf(context);
     // Written during build: safe only because consumers read `.value` per
     // frame or only relayout on it (see HomeShellChrome.bottomBarVisibleExtent
     // and PromptAnchors).

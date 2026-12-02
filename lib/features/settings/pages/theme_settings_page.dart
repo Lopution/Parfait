@@ -3,10 +3,12 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../app/theme/func_semantic_tokens.dart';
 import '../../../app/theme/system_colors.dart';
+import '../../../app/widgets/app_menu_button.dart';
 import '../../../app/widgets/app_top_bar.dart';
 import '../../../app/widgets/settings/settings_choice_tile.dart';
 import '../../../app/widgets/settings/settings_control.dart';
 import '../../../app/widgets/settings/settings_group.dart';
+import '../../../app/widgets/settings/settings_menu_tile.dart';
 import '../../../core/settings/app_settings.dart';
 import '../../../core/settings/settings_controller.dart';
 import '../../../l10n/context.dart';
@@ -83,11 +85,52 @@ class ThemeSettingsPage extends ConsumerWidget {
                   _FollowSystemColorsTile(enabled: settings.followSystemColors),
               ],
             ),
+            SettingsGroup(
+              children: [
+                SettingsMenuTile<LiquidGlassMode>(
+                  setting: Setting.liquidGlassMode,
+                  value: settings.liquidGlassMode,
+                  options: [
+                    for (final mode in LiquidGlassMode.values)
+                      AppMenuEntry<LiquidGlassMode>(
+                        value: mode,
+                        label: _liquidGlassLabel(context, mode),
+                      ),
+                  ],
+                  onChanged: (mode) => persistSettings(
+                    context,
+                    () => ref
+                        .read(settingsProvider.notifier)
+                        .setLiquidGlassMode(mode),
+                  ),
+                ),
+                SettingsControl(
+                  setting: Setting.floatingBottomBar,
+                  subtitle: Text(context.l10n.floatingBottomBarHint),
+                  value: settings.floatingBottomBar,
+                  onChanged: (value) => persistSettings(
+                    context,
+                    () => ref
+                        .read(settingsProvider.notifier)
+                        .setFloatingBottomBar(value),
+                  ),
+                ),
+              ],
+            ),
           ],
         ),
       ),
     );
   }
+}
+
+String _liquidGlassLabel(BuildContext context, LiquidGlassMode mode) {
+  final l10n = context.l10n;
+  return switch (mode) {
+    LiquidGlassMode.none => l10n.liquidGlassNone,
+    LiquidGlassMode.frosted => l10n.liquidGlassFrosted,
+    LiquidGlassMode.liquid => l10n.liquidGlassLiquid,
+  };
 }
 
 /// Only the platform palette's availability gates the switch: while it is

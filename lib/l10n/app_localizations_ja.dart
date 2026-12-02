@@ -566,6 +566,24 @@ class AppLocalizationsJa extends AppLocalizations {
   String get pureBlackDarkModeHint => 'ダークモードで OLED 向けに完全な黒背景を使用します';
 
   @override
+  String get liquidGlassMode => 'リキッドグラス';
+
+  @override
+  String get liquidGlassNone => 'オフ';
+
+  @override
+  String get liquidGlassFrosted => 'フロスト';
+
+  @override
+  String get liquidGlassLiquid => 'リキッドグラス';
+
+  @override
+  String get floatingBottomBar => 'フローティングボトムバー';
+
+  @override
+  String get floatingBottomBarHint => 'モバイルの下部バーをカプセル状に浮かせて表示します';
+
+  @override
   String get languageSettings => '言語';
 
   @override

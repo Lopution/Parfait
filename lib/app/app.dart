@@ -48,6 +48,7 @@ import 'window/desktop_title_bar.dart';
 import 'window/desktop_workspace_tabs.dart';
 import 'touch_exploration_scope.dart';
 import 'widgets/errors/error_details.dart';
+import 'widgets/liquid_glass_surface.dart';
 import 'widgets/prompt_host.dart';
 import 'widgets/settings_load_error.dart';
 import 'window/desktop_window.dart';
@@ -274,6 +275,8 @@ class _ParfaitAppState extends ConsumerState<ParfaitApp>
             locale: null,
             followSystemColors: false,
             pureBlackDarkMode: false,
+            liquidGlassMode: LiquidGlassMode.liquid,
+            floatingBottomBar: true,
             reduceMotion: false,
             animationSpeed: AnimationSpeed.normal,
             pressFeedback: true,
@@ -289,6 +292,8 @@ class _ParfaitAppState extends ConsumerState<ParfaitApp>
             locale: null,
             followSystemColors: false,
             pureBlackDarkMode: false,
+            liquidGlassMode: LiquidGlassMode.liquid,
+            floatingBottomBar: true,
             reduceMotion: false,
             animationSpeed: AnimationSpeed.normal,
             pressFeedback: true,
@@ -302,6 +307,8 @@ class _ParfaitAppState extends ConsumerState<ParfaitApp>
           locale: value.locale,
           followSystemColors: value.followSystemColors,
           pureBlackDarkMode: value.pureBlackDarkMode,
+          liquidGlassMode: value.liquidGlassMode,
+          floatingBottomBar: value.floatingBottomBar,
           reduceMotion: value.reduceMotion,
           animationSpeed: value.animationSpeed,
           pressFeedback: value.pressFeedback,
@@ -700,16 +707,20 @@ class _AppChromeState extends ConsumerState<AppChrome> {
               reduce: widget.settings.reduceMotion,
               speed: widget.settings.animationSpeed,
               pressFeedback: widget.settings.pressFeedback,
-              // octo_image, flutter_staggered_grid_view and the WebView plugins
-              // still build package:flutter/material widgets; the bridge hands
-              // them this theme until they move to material_ui.
-              // ignore: deprecated_member_use
-              child: MaterialUiCompatibilityBridge(
-                child: ForuiThemeHost(
-                  child: TouchExplorationScope(
-                    child: Builder(
-                      builder: (scopeContext) =>
-                          _buildScopedChrome(scopeContext, platform),
+              child: LiquidGlassScope(
+                mode: widget.settings.liquidGlassMode,
+                floatingBottomBar: widget.settings.floatingBottomBar,
+                // octo_image, flutter_staggered_grid_view and the WebView plugins
+                // still build package:flutter/material widgets; the bridge hands
+                // them this theme until they move to material_ui.
+                // ignore: deprecated_member_use
+                child: MaterialUiCompatibilityBridge(
+                  child: ForuiThemeHost(
+                    child: TouchExplorationScope(
+                      child: Builder(
+                        builder: (scopeContext) =>
+                            _buildScopedChrome(scopeContext, platform),
+                      ),
                     ),
                   ),
                 ),

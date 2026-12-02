@@ -15,6 +15,7 @@ import 'package:parfait/app/icons/app_icons.dart';
 import 'package:parfait/app/navigation/route_extras.dart';
 import 'package:parfait/app/widgets/comment_composer.dart';
 import 'package:parfait/app/widgets/comment_text.dart';
+import 'package:parfait/app/widgets/liquid_glass_surface.dart';
 import 'package:parfait/app/widgets/tag_chips.dart';
 import 'package:parfait/core/bookmark/bookmark_tag_providers.dart';
 import 'package:parfait/core/comments/comment_assets.dart';
@@ -116,6 +117,13 @@ void main() {
           ),
         ),
         findsNothing,
+      );
+      expect(
+        find.descendant(
+          of: find.byType(DetailActionBar),
+          matching: find.byType(LiquidGlassSurface),
+        ),
+        findsOneWidget,
       );
       expect(
         find.descendant(
