@@ -97,11 +97,17 @@ class _DetailActionBarState extends State<DetailActionBar> {
   }
 
   Widget _toolbar(FuncSemanticTokens tokens) {
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    final dark = theme.brightness == Brightness.dark;
     return Material(
-      color: tokens.surface,
+      color: dark ? colors.surfaceContainerHigh : colors.surfaceContainerLowest,
       shape: StadiumBorder(side: BorderSide(color: tokens.neutralHairline)),
       child: Padding(
-        padding: const EdgeInsets.all(FuncSpacing.xs),
+        padding: const EdgeInsets.symmetric(
+          horizontal: FuncSpacing.sm,
+          vertical: FuncSpacing.xs,
+        ),
         child: Row(
           mainAxisSize: MainAxisSize.min,
           children: [
@@ -109,18 +115,17 @@ class _DetailActionBarState extends State<DetailActionBar> {
               entity: widget.entity,
               onPressed: widget.onDownload,
             ),
-            const SizedBox(width: FuncSpacing.xs),
-            DecoratedBox(
-              decoration: ShapeDecoration(
-                color: tokens.brandTint,
-                shape: CircleBorder(
-                  side: BorderSide(color: tokens.brandTintStroke),
-                ),
+            SizedBox(
+              height: FuncSpacing.xl,
+              child: VerticalDivider(
+                width: FuncSpacing.sm,
+                thickness: 1,
+                color: tokens.neutralHairline,
               ),
-              child: BookmarkSwitchButton(
-                illustId: widget.entity.id,
-                title: widget.entity.title,
-              ),
+            ),
+            BookmarkSwitchButton(
+              illustId: widget.entity.id,
+              title: widget.entity.title,
             ),
           ],
         ),
