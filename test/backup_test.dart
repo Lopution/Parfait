@@ -662,6 +662,7 @@ void main() {
             'languageTag': 'ru',
             'destinationKind': 'safFolder',
             'safTreeUri': '/tmp/unconsented-dir',
+            'novelExportSafTreeUri': '/tmp/unconsented-novel-dir',
             'dohEndpointOverride': 'https://9.9.9.9/dns-query',
             'echFrontHost': 'ech.mirror-test.invalid',
             'imageSource': 'https://img.mirror-test.invalid',
@@ -697,6 +698,7 @@ void main() {
         final updated = container.read(settingsProvider).value!;
         expect(updated.languageTag, 'ru-RU');
         expect(updated.downloadDestination.isBuiltin, isTrue);
+        expect(updated.novelExportSafTreeUri, isNull);
         expect(updated.dohEndpointOverride, isNull);
         expect(updated.echFrontHost, AppSettings.defaultEchFrontHost);
         expect(updated.imageSource, AppSettings.defaultImageSource);

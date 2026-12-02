@@ -2135,11 +2135,17 @@ abstract class AppLocalizations {
   /// **'任务'**
   String get downloadGroupTasks;
 
-  /// No description provided for @downloadGroupSaving.
+  /// No description provided for @downloadGroupImages.
   ///
   /// In zh, this message translates to:
-  /// **'保存'**
-  String get downloadGroupSaving;
+  /// **'图片与相册'**
+  String get downloadGroupImages;
+
+  /// No description provided for @downloadGroupNovels.
+  ///
+  /// In zh, this message translates to:
+  /// **'小说'**
+  String get downloadGroupNovels;
 
   /// No description provided for @namingPresetId.
   ///
@@ -6944,8 +6950,44 @@ abstract class AppLocalizations {
   /// No description provided for @novelExportAndroidFolderRequired.
   ///
   /// In zh, this message translates to:
-  /// **'导出 TXT 需要先把保存位置设为自定义文件夹'**
+  /// **'导出 TXT 需要先选择保存文件夹'**
   String get novelExportAndroidFolderRequired;
+
+  /// No description provided for @novelExportPickFolder.
+  ///
+  /// In zh, this message translates to:
+  /// **'选择文件夹'**
+  String get novelExportPickFolder;
+
+  /// No description provided for @novelExportLocation.
+  ///
+  /// In zh, this message translates to:
+  /// **'小说保存文件夹'**
+  String get novelExportLocation;
+
+  /// No description provided for @novelExportFollowDownload.
+  ///
+  /// In zh, this message translates to:
+  /// **'未单独指定（默认）'**
+  String get novelExportFollowDownload;
+
+  /// No description provided for @novelExportNotSet.
+  ///
+  /// In zh, this message translates to:
+  /// **'未设置（导出 TXT 时选择）'**
+  String get novelExportNotSet;
+
+  /// No description provided for @novelExportFollowSummary.
+  ///
+  /// In zh, this message translates to:
+  /// **'与图片共用（{location}）'**
+  String novelExportFollowSummary(String location);
+
+  /// No description provided for @novelExportCustomFolder.
+  ///
+  /// In zh, this message translates to:
+  /// **'指定文件夹'**
+  String get novelExportCustomFolder;
 
   /// No description provided for @novelSeriesSaveOffline.
   ///

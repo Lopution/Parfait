@@ -10,6 +10,7 @@ import 'package:parfait/app/widgets/settings/settings_control.dart';
 import 'package:parfait/core/download/download_destination.dart';
 import 'package:parfait/core/download/naming_rule.dart';
 import 'package:parfait/core/platform/platform_caps.dart';
+import 'package:parfait/core/platform/saf_tree.dart';
 import 'package:parfait/core/settings/app_settings.dart';
 import 'package:parfait/features/settings/network_settings_page.dart';
 import 'package:parfait/features/settings/pages/download_destination_page.dart';
@@ -288,5 +289,79 @@ void main() {
       await tester.pumpWidget(const SizedBox());
     },
     variant: TargetPlatformVariant.only(TargetPlatform.windows),
+  );
+
+  testWidgets(
+    'NovelDestinationPage picks folder, copies path, restores default, and hides on iOS',
+    (tester) async {
+      String? copied;
+      tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+        SystemChannels.platform,
+        (call) async {
+          if (call.method == 'Clipboard.setData') {
+            copied = (call.arguments as Map)['text'] as String?;
+          }
+          return null;
+        },
+      );
+      addTearDown(
+        () => tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+          SystemChannels.platform,
+          null,
+        ),
+      );
+      await seedSettings(baseTestSettings());
+      setViewSize(tester, const Size(800, 1200));
+
+      await tester.pumpWidget(
+        localizedApp(
+          overrides: const [],
+          builder: promptHostBuilder,
+          home: const DownloadSettingsPage(),
+        ),
+      );
+      await tester.pumpAndSettle();
+      if (Theme.of(
+            tester.element(find.byType(DownloadSettingsPage)),
+          ).platform ==
+          TargetPlatform.iOS) {
+        expect(find.text('小说保存文件夹'), findsNothing);
+        expect(find.text('小说'), findsNothing);
+        return;
+      }
+      expect(find.text('图片与相册'), findsOneWidget);
+      expect(find.text('小说'), findsOneWidget);
+      expect(find.text('小说保存文件夹'), findsOneWidget);
+      expect(find.text('未设置（导出 TXT 时选择）'), findsOneWidget);
+
+      // On Android, picking a folder updates settings, exposes copy, and resets.
+      await tester.pumpWidget(const SizedBox());
+      final picker = FakeSafTreePicker(['content://tree/primary:Novels']);
+      await tester.pumpWidget(
+        localizedApp(
+          overrides: [safTreePickerProvider.overrideWithValue(picker)],
+          builder: promptHostBuilder,
+          home: const NovelDestinationPage(),
+        ),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('指定文件夹'));
+      await tester.pumpAndSettle();
+      expect(
+        (await storedSettings().load()).novelExportSafTreeUri,
+        'content://tree/primary:Novels',
+      );
+      await tester.tap(find.byIcon(AppIcons.copy));
+      await tester.pumpAndSettle();
+      expect(copied, 'content://tree/primary:Novels');
+
+      await tester.tap(find.text('恢复默认'));
+      await tester.pumpAndSettle();
+      expect((await storedSettings().load()).novelExportSafTreeUri, isNull);
+    },
+    variant: TargetPlatformVariant({
+      TargetPlatform.iOS,
+      TargetPlatform.android,
+    }),
   );
 }

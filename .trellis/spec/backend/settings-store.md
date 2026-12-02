@@ -27,9 +27,9 @@ reviewed: 2026-11-28
   legacy keys into the versioned JSON without deleting the source data. One
   damaged field never resets the others. On backup import, `merge` leaves local
   `AppSettings` untouched and `overwrite` strips device/network-override fields
-  (`safTreeUri`, `safFolder`, `dohEndpointOverride`, `echFrontHost`,
-  `customImageSource`, non-preset image sources, `loginProxyNoticeAcknowledged`)
-  via `BackupService.sanitizeImportedSettings`.
+  (`safTreeUri`, `novelExportSafTreeUri`, `safFolder`, `dohEndpointOverride`,
+  `echFrontHost`, `customImageSource`, non-preset image sources,
+  `loginProxyNoticeAcknowledged`) via `BackupService.sanitizeImportedSettings`.
 - **Why:** Deleting the source on migration lost settings when a later
   build had to roll back; importing untrusted backups without stripping
   device/network fields could redirect DNS/media traffic or persist stale

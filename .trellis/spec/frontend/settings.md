@@ -111,8 +111,9 @@ reviewed: 2026-11-28
 - **Rule:** `/settings/motion` holds animation speed, reduced motion, press
   feedback and haptic strength (shown on Android and on iOS devices where
   `hapticsCapabilityProvider` reports `tier != HapticsTier.none`; `Setting.hapticStrength.available`
-  is true on both Android and iOS, while `followSystemColors` and
-  `saveLocationSafFolder` are hidden on iOS in both `Setting.available` and
+  is true on both Android and iOS, while `followSystemColors`,
+  `saveLocationSafFolder`, and `novelExportDestination` (`novelExportFollowDownload`,
+  `novelExportCustomFolder`) are hidden on iOS in both `available` and
   their respective pages). Credential
   export is in account management. History switches and delete-all are in the
   history page's overflow menu; there is no history settings page. The interface

@@ -462,6 +462,34 @@ String downloadDestinationLabel(
   };
 }
 
+String novelExportDestinationLabel(
+  BuildContext context, {
+  required DownloadDestination globalDestination,
+  required String? novelSafTreeUri,
+}) {
+  if (novelSafTreeUri != null && novelSafTreeUri.isNotEmpty) {
+    return safTreeDisplayName(context.l10n, novelSafTreeUri);
+  }
+  return novelExportDefaultLabel(context, globalDestination: globalDestination);
+}
+
+String novelExportDefaultLabel(
+  BuildContext context, {
+  required DownloadDestination globalDestination,
+}) {
+  final platform = Theme.of(context).platform;
+  final isDesktop =
+      platform == TargetPlatform.windows ||
+      platform == TargetPlatform.macOS ||
+      platform == TargetPlatform.linux;
+  if (isDesktop || globalDestination.isSafFolder) {
+    return context.l10n.novelExportFollowSummary(
+      downloadDestinationLabel(context, globalDestination),
+    );
+  }
+  return context.l10n.novelExportNotSet;
+}
+
 /// Builds a route inside wide `SettingsPage`'s nested detail [Navigator].
 /// Uses [FuncPage] on iOS so nested detail routes support interactive
 /// left-edge swipe-back (TRANS-02), and a fast fade elsewhere.

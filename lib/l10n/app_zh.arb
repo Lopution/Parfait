@@ -493,7 +493,8 @@
   "saveLocationPathCopied": "已复制目录路径",
   "namingPreset": "文件命名预设",
   "downloadGroupTasks": "任务",
-  "downloadGroupSaving": "保存",
+  "downloadGroupImages": "图片与相册",
+  "downloadGroupNovels": "小说",
   "namingPresetId": "作品 ID（默认）",
   "namingPresetArtistTitleId": "作者 - 标题 - ID",
   "namingPresetTitleId": "标题 - ID",
@@ -2322,7 +2323,20 @@
   "novelExportTxtQueued": "已加入 TXT 下载队列",
   "novelExportTxtShared": "已分享 TXT 文件",
   "novelExportTxtFailed": "导出 TXT 失败",
-  "novelExportAndroidFolderRequired": "导出 TXT 需要先把保存位置设为自定义文件夹",
+  "novelExportAndroidFolderRequired": "导出 TXT 需要先选择保存文件夹",
+  "novelExportPickFolder": "选择文件夹",
+  "novelExportLocation": "小说保存文件夹",
+  "novelExportFollowDownload": "未单独指定（默认）",
+  "novelExportNotSet": "未设置（导出 TXT 时选择）",
+  "novelExportFollowSummary": "与图片共用（{location}）",
+  "@novelExportFollowSummary": {
+    "placeholders": {
+      "location": {
+        "type": "String"
+      }
+    }
+  },
+  "novelExportCustomFolder": "指定文件夹",
   "novelSeriesSaveOffline": "离线保存全系列",
   "novelSeriesExportTxt": "导出系列 TXT",
   "novelSeriesExportMerged": "合并为单个 TXT",

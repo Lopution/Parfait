@@ -5,6 +5,7 @@ import 'package:http/http.dart' as http;
 import 'package:parfait/core/network/compat/network_contracts.dart'
     show PixivDestinationRegistry;
 import 'package:parfait/core/network/compat/network_policy.dart';
+import 'package:parfait/core/platform/saf_tree.dart';
 import 'package:parfait/core/settings/app_settings.dart';
 import 'package:parfait/core/translation/translation_credentials.dart';
 import 'package:parfait/core/translation/translation_transport.dart';
@@ -12,6 +13,20 @@ import 'package:parfait/core/translation/translation_transport.dart';
 import 'restricted_compat_support.dart' show FakeResolver;
 
 export 'fake_settings.dart';
+
+class FakeSafTreePicker implements SafTreePicker {
+  FakeSafTreePicker([this.answers = const []]);
+
+  final List<String?> answers;
+  var calls = 0;
+
+  @override
+  Future<String?> pickTree() async {
+    final index = calls++;
+    if (index < answers.length) return answers[index];
+    return null;
+  }
+}
 
 /// A translation engine that records each source text and answers
 /// [answer] of it (the text itself by default).

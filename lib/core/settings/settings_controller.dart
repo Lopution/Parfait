@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+
 import 'shared_preferences.dart';
 
 import '../bookmark/bookmark_models.dart';
@@ -216,6 +217,17 @@ class SettingsController extends AsyncNotifier<AppSettings> {
       _update(
         (settings) => settings.copyWith(downloadDestination: destination),
       );
+
+  Future<void> setNovelExportSafTreeUri(String? treeUri) {
+    final normalized = treeUri?.trim();
+    return _update(
+      (settings) => settings.copyWith(
+        novelExportSafTreeUri: normalized == null || normalized.isEmpty
+            ? null
+            : normalized,
+      ),
+    );
+  }
 
   Future<void> setNamingRule(NamingRule rule) =>
       _update((settings) => settings.copyWith(namingRule: rule));
@@ -453,6 +465,23 @@ final downloadDestinationProvider = Provider<DownloadDestination>((ref) {
           async.value?.downloadDestination ?? DownloadDestination.builtin,
     ),
   );
+});
+
+/// Optional SAF / custom folder URI override for novel `.txt` exports.
+final novelExportSafTreeUriProvider = Provider<String?>((ref) {
+  return ref.watch(
+    settingsProvider.select((async) => async.value?.novelExportSafTreeUri),
+  );
+});
+
+/// Effective destination for novel `.txt` exports: uses the dedicated
+/// folder when configured, otherwise follows [downloadDestinationProvider].
+final novelExportDestinationProvider = Provider<DownloadDestination>((ref) {
+  final uri = ref.watch(novelExportSafTreeUriProvider);
+  if (uri != null && uri.isNotEmpty) {
+    return DownloadDestination.safFolder(uri);
+  }
+  return ref.watch(downloadDestinationProvider);
 });
 
 /// Caption sidecar export toggle.

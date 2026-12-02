@@ -401,6 +401,7 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
       '/settings/network/advanced' => const NetworkAdvancedSettingsPage(),
       '/settings/download' => const DownloadSettingsPage(),
       '/settings/download/destination' => const DownloadDestinationPage(),
+      '/settings/download/novel-destination' => const NovelDestinationPage(),
       '/settings/backup' => const BackupSettingsPage(),
       '/settings/tasks' => const DownloadTasksPage(),
       '/settings/about' => const AboutSettingsPage(),

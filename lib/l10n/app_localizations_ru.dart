@@ -1122,7 +1122,10 @@ class AppLocalizationsRu extends AppLocalizations {
   String get downloadGroupTasks => 'Задачи';
 
   @override
-  String get downloadGroupSaving => 'Сохранение';
+  String get downloadGroupImages => 'Изображения и альбом';
+
+  @override
+  String get downloadGroupNovels => 'Романы';
 
   @override
   String get namingPresetId => 'ID работы (по умолчанию)';
@@ -3771,7 +3774,27 @@ class AppLocalizationsRu extends AppLocalizations {
 
   @override
   String get novelExportAndroidFolderRequired =>
-      'Для экспорта TXT выберите папку в настройках сохранения';
+      'Выберите папку для экспорта TXT';
+
+  @override
+  String get novelExportPickFolder => 'Выбрать';
+
+  @override
+  String get novelExportLocation => 'Папка для романов';
+
+  @override
+  String get novelExportFollowDownload => 'Не задана (по умолчанию)';
+
+  @override
+  String get novelExportNotSet => 'Не задана (выбор при экспорте TXT)';
+
+  @override
+  String novelExportFollowSummary(String location) {
+    return 'Общая с фото ($location)';
+  }
+
+  @override
+  String get novelExportCustomFolder => 'Своя папка';
 
   @override
   String get novelSeriesSaveOffline => 'Сохранить серию офлайн';

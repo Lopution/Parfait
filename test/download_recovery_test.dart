@@ -1007,6 +1007,122 @@ void main() {
         expect(recovered.pendingMediaStoreId, isNull);
       },
     );
+
+    test(
+      'submissionContextForTarget routes, recovers, and invalidates per target',
+      () async {
+        var novelDest = const DownloadDestination.safFolder(
+          'content://tree/nov1',
+        );
+        DownloadSubmissionContext? resolveContext(DownloadTarget target) =>
+            DownloadSubmissionContext(
+              accountId: 'account-a',
+              destination: target == DownloadTarget.novelTxt
+                  ? novelDest
+                  : DownloadDestination.builtin,
+            );
+
+        final illustController = StreamController<List<int>>();
+        final novelGate = Completer<void>();
+        final manager = DownloadManager(
+          transport: _StreamTransport(
+            _StreamResponse(stream: illustController.stream),
+          ),
+          sinkFactory: MemorySinkFactory(),
+          submissionContextForTarget: resolveContext,
+          requireOwnedSubmissions: true,
+          enforceDefaultDestination: false,
+          customExecutor:
+              ({
+                required request,
+                required snapshot,
+                required sink,
+                required cancelToken,
+                required checkOwner,
+                required onProgress,
+              }) async {
+                await novelGate.future;
+                checkOwner();
+              },
+        );
+        addTearDown(() async {
+          if (!novelGate.isCompleted) novelGate.complete();
+          await illustController.close();
+          await manager.dispose();
+        });
+
+        final illustReq = _request(pageIndex: 0);
+        final novelReq = DownloadRequest(
+          illustId: 901,
+          pageIndex: 0,
+          url: Uri.parse('https://i.pximg.net/novel/901.txt'),
+          target: DownloadTarget.novelTxt,
+        );
+        final illustSnap = manager.submit(illustReq);
+        final novelSnap = manager.submit(novelReq);
+        expect(illustSnap.submission?.destination, DownloadDestination.builtin);
+        expect(novelSnap.submission?.destination, novelDest);
+
+        await turnUntil(
+          () => manager.tasks.every((t) => t.status == DownloadStatus.running),
+        );
+        novelDest = const DownloadDestination.safFolder('content://tree/nov2');
+        manager.invalidateStaleSubmissions();
+        novelGate.complete();
+        illustController.add([1, 2, 3]);
+        await illustController.close();
+        await turnUntil(() => manager.tasks.every((t) => isTerminal(t.status)));
+
+        expect(
+          manager.tasks.firstWhere((t) => t.id == illustSnap.id).status,
+          DownloadStatus.succeeded,
+        );
+        expect(
+          manager.tasks.firstWhere((t) => t.id == novelSnap.id).status,
+          DownloadStatus.orphaned,
+        );
+
+        // Cold recovery resolves per-target contexts independently.
+        final store = await _storeWith([
+          _record(
+            'illust-job',
+            request: illustReq,
+            status: DownloadStatus.queued,
+          ),
+          DownloadRecoveryRecord(
+            jobId: 'novel-job',
+            dedupeKey: '${novelReq.dedupeKey}|account-a|${novelDest.identity}',
+            snapshot: DownloadSubmissionSnapshot(
+              snapshotId: 's-novel',
+              jobId: 'novel-job',
+              groupId: null,
+              request: novelReq,
+              accountId: 'account-a',
+              submittedAt: DateTime.utc(2026, 8, 28),
+              destination: DownloadDestination.builtin,
+            ),
+            owner: const DownloadOutputOwner(
+              ownerId: 'output-novel-job',
+              jobId: 'novel-job',
+              accountId: 'account-a',
+            ),
+            status: DownloadStatus.queued,
+          ),
+        ]);
+        final cold = DownloadManager(
+          transport: _Transport(_Response()),
+          sinkFactory: MemorySinkFactory(),
+          submissionContextForTarget: resolveContext,
+          recoveryStore: store,
+          requireOwnedSubmissions: true,
+          enforceDefaultDestination: false,
+        );
+        addTearDown(cold.dispose);
+        final report = await cold.recover();
+        expect(report.retryableJobIds, ['illust-job']);
+        expect(report.orphanedJobIds, ['novel-job']);
+      },
+    );
   });
 }
 
