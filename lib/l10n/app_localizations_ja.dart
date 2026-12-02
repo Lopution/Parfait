@@ -812,7 +812,7 @@ class AppLocalizationsJa extends AppLocalizations {
 
   @override
   String get backupImportOverwriteNote =>
-      '上書きはローカル履歴を消去して作品ミュートを置き換えます。サーバー側のミュートは追加のみで、読み込みで削除されることはありません。';
+      '上書きは現在のアカウントのローカル履歴を消去し、すべてのローカルミュート（タグ・ユーザー・作品）と設定をファイルの内容で置き換えます。';
 
   @override
   String get backupMerge => 'マージ';
@@ -838,11 +838,11 @@ class AppLocalizationsJa extends AppLocalizations {
 
   @override
   String get backupImportOverwriteConfirmTitle =>
-      'ローカル履歴を消去し、ミュート作品と設定をファイルに合わせます';
+      'ローカル履歴を消去し、ミュート一覧と設定をファイルに合わせます';
 
   @override
   String backupImportDone(int tags, int users, int works, int history) {
-    return '読み込み完了：タグ +$tags、ユーザー +$users、作品ミュート変更 $works 件、履歴 $history 件';
+    return '読み込み完了：タグミュート変更 $tags 件、ユーザーミュート変更 $users 件、作品ミュート変更 $works 件、履歴 $history 件';
   }
 
   @override

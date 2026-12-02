@@ -1,12 +1,13 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:path/path.dart' as p;
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
 import 'package:parfait/core/auth/account.dart';
@@ -28,38 +29,12 @@ import 'package:parfait/core/settings/preference_keys.dart';
 import 'package:parfait/core/settings/settings_controller.dart';
 import 'package:parfait/features/settings/pages/backup_settings_page.dart';
 
+import 'helpers/api_responses.dart';
 import 'helpers/fake_account.dart';
 import 'helpers/test_preferences.dart';
 import 'helpers/prompt_host.dart';
 import 'helpers/localized_app.dart';
-
-/// Records every `/v1/mute/edit` body; `/v1/mute/list` answers from
-/// [listTags]/[listUsers]. Mirrors the mute_store_test fixture.
-class _MuteApiFixture {
-  final edits = <Map<String, String>>[];
-
-  Set<String> listTags = {};
-  List<Map<String, dynamic>> listUsers = [];
-  int editStatus = 200;
-
-  http.Client build() => MockClient((request) async {
-    if (request.method == 'GET' && request.url.path.endsWith('/v1/mute/list')) {
-      return jsonResponse({
-        'muted_tags': [
-          for (final tag in listTags) {'tag': tag},
-        ],
-        'muted_users': listUsers,
-        'mute_limit_count': 500,
-      });
-    }
-    if (request.method == 'POST' &&
-        request.url.path.endsWith('/v1/mute/edit')) {
-      edits.add(Uri.splitQueryString(request.body));
-      return http.Response('{}', editStatus);
-    }
-    fail('unexpected ${request.method} ${request.url}');
-  });
-}
+import 'helpers/waits.dart';
 
 class _FakeTreePicker implements SafTreePicker {
   _FakeTreePicker(this.nextTree);
@@ -123,7 +98,6 @@ class _FakeSinkFactory implements SafDocumentSinkFactory {
 typedef _World = ({
   ProviderContainer container,
   BackupService service,
-  _MuteApiFixture api,
   _FakeSinkFactory sinks,
   _FakeTreePicker picker,
   HistoryRepository history,
@@ -133,21 +107,33 @@ Future<_World> _world({
   String? accountId = '100',
   Set<String> listTags = const {},
   List<Map<String, dynamic>> listUsers = const [],
-  int editStatus = 200,
   Map<String, Object?>? seededSettings,
   List<HistoryRecord> seededHistory = const [],
   String? nextTree = 'tree-1',
   BackupShareExporter? shareExporter,
+  GatedPreferences? preferences,
 }) async {
-  installMemoryPreferences({
-    if (seededSettings != null)
-      PreferenceKeys.settings: jsonEncode(seededSettings),
-  });
+  if (preferences != null) {
+    installPreferencesForTest(preferences);
+    if (seededSettings != null) {
+      await SharedPreferencesAsync().setString(
+        PreferenceKeys.settings,
+        jsonEncode(seededSettings),
+      );
+    }
+  } else {
+    installMemoryPreferences({
+      if (seededSettings != null)
+        PreferenceKeys.settings: jsonEncode(seededSettings),
+    });
+  }
 
-  final api = _MuteApiFixture()
-    ..listTags = listTags
-    ..listUsers = listUsers
-    ..editStatus = editStatus;
+  final transport = MockClient((request) async {
+    if (request.method == 'GET' && request.url.path.endsWith('/v1/mute/list')) {
+      return jsonResponse(muteListJson(tags: listTags, users: listUsers));
+    }
+    fail('unexpected ${request.method} ${request.url}');
+  });
   final accounts = accountId == null
       ? const <Account>[]
       : [Account(id: accountId, userId: 100, name: 'tester')];
@@ -177,7 +163,7 @@ Future<_World> _world({
     ],
   );
   clientRef[0] = PixivHttpClient(
-    client: api.build(),
+    client: transport,
     accountStore: container.read(accountStoreProvider.notifier),
     credentialStore: credentials,
     oauthService: container.read(oauthServiceProvider),
@@ -217,7 +203,6 @@ Future<_World> _world({
   return (
     container: container,
     service: service,
-    api: api,
     sinks: sinks,
     picker: picker,
     history: history,
@@ -414,16 +399,14 @@ void main() {
     test('writes the effective mute set and paged history to SAF', () async {
       final world = await _world(
         listTags: {'server-tag'},
-        listUsers: [
-          {'user_id': 42, 'user_name': 'author', 'user_account': 'a'},
-        ],
+        listUsers: [mutedUserJson(id: 42, name: 'author', account: 'a')],
         seededSettings: {'languageTag': 'ja'},
         seededHistory: [_record(1), _record(2), _record(3)],
       );
       final container = world.container;
       container.read(muteStoreProvider);
       final store = container.read(muteStoreProvider.notifier);
-      await store.ensureHydrated();
+      await pollUntil(() => container.read(muteStoreProvider).serverMigrated);
       await store.muteWork(
         const MutedWork(illustId: 7, title: 'seven', thumbnailUrl: 's7'),
       );
@@ -564,7 +547,7 @@ void main() {
 
   group('BackupService apply', () {
     test(
-      'merge adds server mutes, unions work ids and keeps newer history',
+      'merge unions local mutes and keeps newer history without server writes',
       () async {
         final older = DateTime.utc(2026, 9, 1);
         final newer = DateTime.utc(2026, 9, 10);
@@ -579,7 +562,7 @@ void main() {
         final container = world.container;
         container.read(muteStoreProvider);
         final store = container.read(muteStoreProvider.notifier);
-        await store.ensureHydrated();
+        await pollUntil(() => container.read(muteStoreProvider).serverMigrated);
         await store.muteWork(
           const MutedWork(illustId: 7),
         ); // pre-existing local work mute
@@ -607,8 +590,8 @@ void main() {
           BackupImportStrategy.merge,
         );
 
-        expect(result.tagsAdded, 1); // existing-tag skipped
-        expect(result.usersAdded, 1);
+        expect(result.tagsChanged, 1); // existing-tag skipped
+        expect(result.usersChanged, 1);
         expect(result.workMutesChanged, 1); // only 9 added, 7 stays
         expect(result.historyRows, 2); // row 1 skipped (local newer)
 
@@ -619,10 +602,6 @@ void main() {
         expect(
           mute.works[7],
           const MutedWork(illustId: 7, title: 'seven', thumbnailUrl: 's7'),
-        );
-        expect(
-          world.api.edits.where((e) => e.containsKey('add_tags[]')),
-          hasLength(1),
         );
 
         final settings = await container.read(settingsProvider.future);
@@ -642,13 +621,28 @@ void main() {
     );
 
     test(
-      'overwrite replaces local work mutes and clears history first',
+      'overwrite replaces all local mutes and clears history first',
       () async {
         final world = await _world(seededHistory: [_record(1), _record(2)]);
         final container = world.container;
         container.read(muteStoreProvider);
         final store = container.read(muteStoreProvider.notifier);
-        await store.ensureHydrated();
+        await pollUntil(() => container.read(muteStoreProvider).serverMigrated);
+        await store.toggleTag('stale-tag');
+        await store.toggleUser(
+          const MutedUser(
+            userId: 10,
+            name: 'drop-user',
+            profileImageUrl: 'https://i.pximg.net/drop.jpg',
+          ),
+        );
+        await store.toggleUser(
+          const MutedUser(
+            userId: 42,
+            name: 'keep-user',
+            profileImageUrl: 'https://i.pximg.net/keep.jpg',
+          ),
+        );
         await store.muteWork(
           const MutedWork(illustId: 7),
         ); // not in the import → removed
@@ -669,6 +663,10 @@ void main() {
             'customImageSource': 'https://img.mirror-test.invalid',
             'loginProxyNoticeAcknowledged': true,
           },
+          muteTags: {'fresh-tag'},
+          muteUsers: const [
+            MutedUser(userId: 42, name: 'from-file', account: 'k42'),
+          ],
           muteWorks: {
             ..._works([9]),
             8: const MutedWork(illustId: 8, title: 'file', thumbnailUrl: 't8'),
@@ -681,9 +679,21 @@ void main() {
           BackupImportStrategy.overwrite,
         );
 
+        expect(result.tagsChanged, 2); // +fresh-tag, -stale-tag
+        expect(result.usersChanged, 1); // -10 (42 backfills account only)
         expect(result.workMutesChanged, 2); // +9, -7
         expect(result.historyRows, 1);
-        final works = container.read(muteStoreProvider).works;
+        final mutes = container.read(muteStoreProvider);
+        expect(mutes.tags, {'fresh-tag'});
+        expect(mutes.users, {
+          42: const MutedUser(
+            userId: 42,
+            name: 'keep-user',
+            account: 'k42',
+            profileImageUrl: 'https://i.pximg.net/keep.jpg',
+          ),
+        });
+        final works = mutes.works;
         expect(works.keys, unorderedEquals([8, 9]));
         // Only what was missing comes from the file.
         expect(
@@ -742,32 +752,44 @@ void main() {
       );
     });
 
-    test('a failed server mute edit aborts before local writes', () async {
-      final world = await _world(
-        editStatus: 500,
-        seededSettings: {'languageTag': 'en-US'},
-      );
-      world.container.read(muteStoreProvider);
-      await world.container.read(muteStoreProvider.notifier).ensureHydrated();
+    test(
+      'a failed local mute write aborts before settings and history',
+      () async {
+        final prefs = GatedPreferences(
+          keys: {PreferenceKeys.mutesForAccount('100')},
+        );
+        final world = await _world(
+          preferences: prefs,
+          seededSettings: {'languageTag': 'en-US'},
+        );
+        world.container.read(muteStoreProvider);
+        await pollUntil(
+          () => world.container.read(muteStoreProvider).serverMigrated,
+        );
+        final failing = Completer<void>()
+          ..completeError(StateError('disk full'));
+        unawaited(failing.future.catchError((Object _) {}));
+        prefs.writeGate = failing.future;
 
-      final envelope = BackupEnvelope(
-        exportedAt: DateTime.utc(2026, 9, 20),
-        settings: const {'languageTag': 'ja'},
-        muteTags: {'boom-tag'},
-        history: [_record(1)],
-      );
+        final envelope = BackupEnvelope(
+          exportedAt: DateTime.utc(2026, 9, 20),
+          settings: const {'languageTag': 'ja'},
+          muteTags: {'boom-tag'},
+          history: [_record(1)],
+        );
 
-      await expectLater(
-        world.service.apply(envelope, BackupImportStrategy.overwrite),
-        throwsA(anything),
-      );
-      // Settings and history were not touched by the failed import.
-      expect(
-        (await world.container.read(settingsProvider.future)).languageTag,
-        'en-US',
-      );
-      expect(await world.history.count(accountId: '100'), 0);
-    });
+        await expectLater(
+          world.service.apply(envelope, BackupImportStrategy.overwrite),
+          throwsA(isA<StateError>()),
+        );
+        // Settings and history were not touched by the failed import.
+        expect(
+          (await world.container.read(settingsProvider.future)).languageTag,
+          'en-US',
+        );
+        expect(await world.history.count(accountId: '100'), 0);
+      },
+    );
   });
 
   group('BackupSettingsPage', () {
@@ -873,9 +895,9 @@ void main() {
       await tester.tap(find.widgetWithText(FilledButton, '继续'));
       await tester.pumpAndSettle();
 
-      // The overwrite consequence plus the add-only server-mute caveat.
+      // The overwrite consequence names history, full local mute list and settings.
       expect(find.textContaining('将清空本地历史'), findsOneWidget);
-      expect(find.textContaining('只增不删'), findsOneWidget);
+      expect(find.textContaining('替换全部本地屏蔽列表'), findsOneWidget);
 
       await tester.tap(find.widgetWithText(FilledButton, '确定'));
       await tester.pumpAndSettle();
@@ -985,8 +1007,8 @@ class _FakeBackupService implements BackupService {
     fileName: 'backup.json',
   );
   BackupImportResult applyResult = const BackupImportResult(
-    tagsAdded: 1,
-    usersAdded: 2,
+    tagsChanged: 1,
+    usersChanged: 2,
     workMutesChanged: 3,
     historyRows: 4,
   );

@@ -26,11 +26,10 @@ import '../../../app/layout/content_widths.dart';
 import '../../../app/icons/app_icons.dart';
 import '../../../app/icons/ui_icons.dart';
 
-/// Muted items management: tags and users mirror the official client's
-/// `/v1/mute` list; works are local-only (no official endpoint). Removing
-/// an entry sends the matching `mute/edit` delete and rolls back on
-/// failure — the row reappears and the error is surfaced. An empty author
-/// or work group says where those mutes are made.
+/// Muted items management: tags, users and works are all persisted locally per
+/// account. Removing an entry plays its exit animation, persists the update
+/// and rolls back on failure — the row reappears and the error is surfaced. An
+/// empty author or work group says where those mutes are made.
 class MutedItemsPage extends ConsumerStatefulWidget {
   const MutedItemsPage({super.key});
 
@@ -86,7 +85,7 @@ class _MutedItemsPageState extends ConsumerState<MutedItemsPage> {
     final store = ref.read(muteStoreProvider.notifier);
     if (ref.read(muteStoreProvider).isTagMuted(tag)) return;
     try {
-      await store.toggleTag(tag);
+      await store.muteTag(tag);
       if (mounted) _controller.clear();
     } on Object catch (error) {
       if (mounted) {

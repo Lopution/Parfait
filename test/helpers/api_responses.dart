@@ -107,11 +107,41 @@ Never offline(http.Request request) => throw http.ClientException('offline');
 
 /// What signed-in pages read in the background: an empty mute list.
 final Map<String, ApiRoute> backgroundRoutes = {
-  '/v1/mute/list': answer(const {
-    'muted_tags': <Object?>[],
-    'muted_users': <Object?>[],
-    'mute_limit_count': 500,
-  }),
+  '/v1/mute/list': answer(muteListJson()),
+};
+
+/// Real Pixiv `/v1/mute/list` nested JSON payload (`muted_tags[].tag.name`,
+/// `muted_users[].user.{id, name, account, profile_image_urls.medium}`).
+Map<String, dynamic> muteListJson({
+  Iterable<String> tags = const [],
+  List<Map<String, dynamic>> users = const [],
+  int limit = 1,
+}) => {
+  'muted_tags': [for (final tag in tags) mutedTagJson(tag)],
+  'muted_users': users,
+  'mute_limit_count': limit,
+};
+
+Map<String, dynamic> mutedTagJson(String name, {bool isPremiumSlot = false}) =>
+    {
+      'tag': {'name': name, 'translated_name': null},
+      'is_premium_slot': isPremiumSlot,
+    };
+
+Map<String, dynamic> mutedUserJson({
+  required int id,
+  required String name,
+  String? account,
+  String? profileImageUrl,
+  bool isPremiumSlot = false,
+}) => {
+  'user': {
+    'id': id,
+    'name': name,
+    'account': ?account,
+    'profile_image_urls': {'medium': ?profileImageUrl},
+  },
+  'is_premium_slot': isPremiumSlot,
 };
 
 /// What the app shell's preloaded branches read: empty home feeds, no

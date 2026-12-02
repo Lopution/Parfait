@@ -166,8 +166,8 @@ class AppSettings {
 
   /// Muted works presentation: false renders the blur+reveal card variant
   /// in feeds; true restores the old filter-them-out behaviour. Either way
-  /// the mute set itself is the MuteStore (tag/user server-synced, works
-  /// local); this flag only picks the presentation.
+  /// the mute set itself is the local per-account MuteStore; this flag only
+  /// picks the presentation.
   final bool hideMuted;
 
   /// Collapses decorative motion (transitions, entrance stagger, press

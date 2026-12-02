@@ -831,7 +831,7 @@ class AppLocalizationsRu extends AppLocalizations {
 
   @override
   String get backupImportOverwriteNote =>
-      'Замена сначала очищает локальную историю и заменяет скрытые работы; серверный список скрытого только пополняется и импортом не удаляется.';
+      'Замена сначала очищает локальную историю текущего аккаунта и заменяет весь локальный список скрытого (метки, пользователи, работы) и настройки данными из файла.';
 
   @override
   String get backupMerge => 'Объединить';
@@ -859,11 +859,11 @@ class AppLocalizationsRu extends AppLocalizations {
 
   @override
   String get backupImportOverwriteConfirmTitle =>
-      'Локальная история будет очищена; заблокированные работы и настройки будут заменены данными из файла';
+      'Локальная история будет очищена; список скрытого и настройки будут заменены данными из файла';
 
   @override
   String backupImportDone(int tags, int users, int works, int history) {
-    return 'Импортировано: теги +$tags, пользователи +$users, изменений скрытых работ: $works, история: $history';
+    return 'Импортировано: изменений меток $tags, пользователей $users, работ $works, история: $history';
   }
 
   @override

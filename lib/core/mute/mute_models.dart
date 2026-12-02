@@ -1,6 +1,6 @@
-/// Mute domain models. Three kinds: tag and user mute sync with the
-/// server's `/v1/mute` list (shared with the official client), while
-/// single-work mute has no official endpoint and stays local per account.
+/// Mute domain models. Tags, users and single works are all persisted locally
+/// per account; Pixiv's `/v1/mute/list` is read at most once per account to
+/// migrate prior server mutes into local storage.
 library;
 
 enum MuteKind { tag, user, work }
@@ -25,7 +25,7 @@ class MuteKey {
   int get hashCode => Object.hash(kind, value);
 }
 
-/// Server-side muted user payload from `/v1/mute/list`.
+/// A muted author with the metadata shown in the management list.
 class MutedUser {
   const MutedUser({
     required this.userId,
@@ -39,13 +39,90 @@ class MutedUser {
   final String? account;
   final String? profileImageUrl;
 
-  factory MutedUser.fromJson(Map<String, dynamic> json) => MutedUser(
-    userId: (json['user_id'] as num).toInt(),
-    name: json['user_name'] as String? ?? '',
-    account: json['user_account'] as String?,
-    profileImageUrl:
-        (json['user_profile_image_urls'] as Map?)?['medium'] as String?,
+  /// Parses one nested `user` object from Pixiv's `/v1/mute/list` payload
+  /// (`muted_users[].user`). Throws [FormatException] on structural mismatch.
+  factory MutedUser.fromApiJson(Map<String, dynamic> json) {
+    final id = json['id'];
+    if (id is! num || id <= 0) {
+      throw const FormatException('muted user id must be a positive number');
+    }
+    final name = json['name'];
+    if (name is! String) {
+      throw const FormatException('muted user name must be a string');
+    }
+    final profileImages = json['profile_image_urls'];
+    final medium = switch (profileImages) {
+      null => null,
+      Map() => _optionalString(
+        profileImages['medium'],
+        'profile_image_urls.medium',
+      ),
+      _ => throw const FormatException('profile_image_urls must be an object'),
+    };
+    return MutedUser(
+      userId: id.toInt(),
+      name: name,
+      account: _optionalString(json['account'], 'account'),
+      profileImageUrl: medium,
+    );
+  }
+
+  /// Parses one locally persisted user entry from `parfait.mutes.v1.<accountId>`.
+  factory MutedUser.fromLocalJson(Object? raw) {
+    if (raw is! Map) {
+      throw const FormatException('a muted user is an object');
+    }
+    final id = raw['userId'];
+    if (id is! num || id <= 0) {
+      throw const FormatException('a muted user id is positive');
+    }
+    final name = raw['name'];
+    if (name is! String) {
+      throw const FormatException('a muted user name is a string');
+    }
+    return MutedUser(
+      userId: id.toInt(),
+      name: name,
+      account: _optionalString(raw['account'], 'account'),
+      profileImageUrl: _optionalString(
+        raw['profileImageUrl'],
+        'profileImageUrl',
+      ),
+    );
+  }
+
+  Map<String, Object> toJson() => {
+    'userId': userId,
+    'name': name,
+    'account': ?account,
+    'profileImageUrl': ?profileImageUrl,
+  };
+
+  /// This entry with missing fields taken from [other]; existing non-empty
+  /// values are kept.
+  MutedUser filledFrom(MutedUser other) => MutedUser(
+    userId: userId,
+    name: name.isEmpty ? other.name : name,
+    account: account ?? other.account,
+    profileImageUrl: profileImageUrl ?? other.profileImageUrl,
   );
+
+  @override
+  bool operator ==(Object other) =>
+      other is MutedUser &&
+      other.userId == userId &&
+      other.name == name &&
+      other.account == account &&
+      other.profileImageUrl == profileImageUrl;
+
+  @override
+  int get hashCode => Object.hash(userId, name, account, profileImageUrl);
+
+  static String? _optionalString(Object? raw, String field) => switch (raw) {
+    null => null,
+    String() => raw,
+    _ => throw FormatException('muted user $field must be a string'),
+  };
 }
 
 /// A locally muted work with what the management list shows for it:
@@ -117,8 +194,8 @@ abstract interface class EffectiveMutes {
 }
 
 /// Value-equatable projection of [MuteState] carrying only fields that affect
-/// feed filtering and card mute display (omitting `pending`,
-/// `legacyTagsPending`, and `serverSynced`).
+/// feed filtering and card mute display (omitting `pending` and
+/// `serverMigrated`).
 class MuteFilterSnapshot implements EffectiveMutes {
   const MuteFilterSnapshot({
     this.tags = const {},
@@ -182,15 +259,14 @@ class MuteFilterSnapshot implements EffectiveMutes {
 }
 
 /// Effective mute snapshot for one account. `pending` tracks keys with an
-/// in-flight edit so the UI can dim them and re-entry is suppressed.
+/// in-flight write so the UI can dim them and re-entry is suppressed.
 class MuteState implements EffectiveMutes {
   const MuteState({
     this.tags = const {},
     this.users = const {},
     this.works = const {},
     this.pending = const {},
-    this.legacyTagsPending = const {},
-    this.serverSynced = false,
+    this.serverMigrated = false,
   });
 
   @override
@@ -200,12 +276,9 @@ class MuteState implements EffectiveMutes {
   final Map<int, MutedWork> works;
   final Set<MuteKey> pending;
 
-  /// Legacy `blocked_tags` entries not yet confirmed pushed to the server.
-  /// They mute effectively either way; the flag only tracks migration.
-  final Set<String> legacyTagsPending;
-
-  /// Whether `/v1/mute/list` has been applied for the current account.
-  final bool serverSynced;
+  /// Whether this account's one-time `/v1/mute/list` migration has completed
+  /// (or was superseded by a full backup overwrite).
+  final bool serverMigrated;
 
   @override
   bool isTagMuted(String tag) => tags.contains(tag);
@@ -225,16 +298,14 @@ class MuteState implements EffectiveMutes {
     Map<int, MutedUser>? users,
     Map<int, MutedWork>? works,
     Set<MuteKey>? pending,
-    Set<String>? legacyTagsPending,
-    bool? serverSynced,
+    bool? serverMigrated,
   }) {
     return MuteState(
       tags: tags ?? this.tags,
       users: users ?? this.users,
       works: works ?? this.works,
       pending: pending ?? this.pending,
-      legacyTagsPending: legacyTagsPending ?? this.legacyTagsPending,
-      serverSynced: serverSynced ?? this.serverSynced,
+      serverMigrated: serverMigrated ?? this.serverMigrated,
     );
   }
 }
