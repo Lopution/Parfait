@@ -133,7 +133,8 @@ Future<(ProviderContainer, FakeTransport, MemorySinkFactory)> makeWorld({
         return okJson({});
       }
       if (request.url.path == '/v2/illust/bookmark/add' ||
-          request.url.path == '/v1/illust/bookmark/delete') {
+          request.url.path == '/v1/illust/bookmark/delete' ||
+          request.url.path == '/v2/user/browsing-history/illust/add') {
         return okJson({});
       }
       return http.Response('unexpected', 404);

@@ -510,6 +510,7 @@ class HistoryRepository {
     required String accountId,
     required PixivHistoryRemote remote,
     bool Function()? isAccountCurrent,
+    bool Function()? shouldContinue,
     int limit = 10,
   }) {
     _validateAccount(accountId);
@@ -518,6 +519,7 @@ class HistoryRepository {
         accountId: accountId,
         remote: remote,
         isAccountCurrent: isAccountCurrent,
+        shouldContinue: shouldContinue,
         limit: limit,
       ),
     );
@@ -529,11 +531,14 @@ class HistoryRepository {
     required String accountId,
     required PixivHistoryRemote remote,
     required bool Function()? isAccountCurrent,
+    required bool Function()? shouldContinue,
     required int limit,
   }) async {
+    if (shouldContinue != null && !shouldContinue()) return;
     final entries = await pendingOutbox(accountId: accountId, limit: limit);
     final failures = <Object>[];
     for (final entry in entries) {
+      if (shouldContinue != null && !shouldContinue()) return;
       if (isAccountCurrent != null && !isAccountCurrent()) {
         throw HistoryAccountChangedException(accountId);
       }
@@ -687,6 +692,29 @@ final historyAccountIdProvider = Provider<String?>((ref) {
     accountStoreProvider.select((async) => async.value?.usableCurrent?.id),
   );
 });
+
+class _HistoryContainerLiveness {
+  bool alive = true;
+}
+
+final _historyScopeAliveProvider = Provider<_HistoryContainerLiveness>((ref) {
+  final liveness = _HistoryContainerLiveness();
+  ref.onDispose(() => liveness.alive = false);
+  return liveness;
+});
+
+/// Builds account-identity and container-lifetime guards for [HistoryVisibility]
+/// scopes whose `finish()` flush outlives a widget or app `ProviderContainer`
+/// disposal.
+({bool Function() isAccountCurrent, bool Function() shouldContinueFlush})
+historyScopeAccountChecks(ProviderContainer container, String accountId) {
+  final liveness = container.read(_historyScopeAliveProvider);
+  return (
+    isAccountCurrent: () =>
+        liveness.alive && container.read(historyAccountIdProvider) == accountId,
+    shouldContinueFlush: () => liveness.alive,
+  );
+}
 
 /// Single-flight gate for interactive history searches: keeps at most one
 /// active SQLite scan and one latest pending scan per account, resolving

@@ -47,17 +47,19 @@ reviewed: 2026-11-28
 - **Code:** `lib/core/history/history_snapshot.dart`, `lib/core/history/history_models.dart`
 
 ### HIST-03 Count visible foreground time only, without timers
-- **Rule:** `HistoryTracker` accumulates stopwatch segments while the route
-  is visible, the app is in the foreground and the content is active
+- **Rule:** `HistoryTracker` accumulates stopwatch segments (via `clock.stopwatch()`) while the route
+  is visible, the subtree's `TickerMode` is enabled, the app is in the foreground and the content is active
   (`HistoryVisibility.active`); no periodic timer. In the detail pager
   only the settled page is active (`DetailPageActivity`). Content never
   visible writes no row, not even when it closes. Pixiv sync starts at
   10 s and merges only the unsubmitted duration.
 - **Why:** A one-second periodic timer counted background time and woke
-  the app. The pager's prebuilt neighbours share the route, so opening one
-  work recorded the works beside it too, and sent them to pixiv after ten
-  seconds; closing the pager wrote every page it had built.
-- **Check:** `test/history_persistence_test.dart` "HistoryTracker counts only elapsed visible segments and no timer"; `test/illust_detail_pager_test.dart` "only the settled page writes to the history"
+  the app, while a raw `Stopwatch()` drifted past 10 s under widget-test CPU
+  load. The pager's prebuilt neighbours and offstage desktop workspace tabs share
+  active routes, so opening one work or background tab recorded unseen works and
+  sent them to pixiv after ten seconds; closing the pager wrote every page it
+  had built.
+- **Check:** `test/history_persistence_test.dart` "HistoryTracker counts only elapsed visible segments and no timer"; `test/illust_detail_pager_test.dart` "only the settled page writes to the history" "disabled TickerMode suppresses history and container dispose stops flush"
 - **Code:** `lib/core/history/history_tracker.dart`, `lib/core/history/history_visibility.dart`
 
 ### HIST-04 The outbox never crosses accounts
@@ -67,11 +69,15 @@ reviewed: 2026-11-28
   (`HistorySyncException`); a connectivity-class failure
   (`isConnectivityError`: no network, 5xx, 429) only logs, since every page
   visit flushes and would report the same outage again. A changed account stops the flush
-  before submitting. Removing an account clears only its outbox, keeping
+  before submitting (`HistoryAccountChangedException`), while container disposal
+  (`shouldContinue` via `historyScopeAccountChecks`) halts an in-flight flush
+  cleanly without reading a disposed `ProviderContainer`. Removing an account clears only its outbox, keeping
   local rows, so re-adding it does not flush old work.
-- **Why:** Account A's views were submitted under account B.
-- **Check:** `test/history_persistence_test.dart` "flushes successful work and retains failures with backoff" "a server error waits out its backoff without a report" "a visit made while its POST is in flight stays queued" "clear removes only the selected account and its outbox"
-- **Code:** `lib/core/history/history_repository.dart`, `lib/core/auth/account_store.dart`
+- **Why:** Account A's views were submitted under account B, and async dispose
+  flushes after `ProviderContainer` teardown threw `StateError` when checking the
+  current account.
+- **Check:** `test/history_persistence_test.dart` "flushes successful work and retains failures with backoff" "a server error waits out its backoff without a report" "a visit made while its POST is in flight stays queued" "clear removes only the selected account and its outbox"; `test/illust_detail_pager_test.dart` "disabled TickerMode suppresses history and container dispose stops flush"
+- **Code:** `lib/core/history/history_repository.dart`, `lib/core/auth/account_store.dart`, `lib/features/illust/detail/illust_detail_shells.dart`, `lib/features/novel/novel_page.dart`
 
 ### HIST-05 Switches stop writes, never delete
 - **Rule:** Turning off local history or Pixiv sync stops new writes for

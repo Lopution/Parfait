@@ -674,6 +674,7 @@ class IllustDetailHistoryScope extends ConsumerWidget {
     if (accountId == null) return child;
     final container = ProviderScope.containerOf(context, listen: false);
     final pixivEnabled = ref.watch(pixivHistoryEnabledProvider);
+    final accountGuards = historyScopeAccountChecks(container, accountId);
     return Builder(
       builder: (context) => HistoryVisibility(
         active: DetailPageActivity.of(context),
@@ -685,8 +686,8 @@ class IllustDetailHistoryScope extends ConsumerWidget {
         pixivHistoryEnabled: pixivEnabled,
         repository: ref.watch(historyRepositoryProvider),
         remote: pixivEnabled ? ref.watch(pixivHistoryRemoteProvider) : null,
-        isAccountCurrent: () =>
-            container.read(historyAccountIdProvider) == accountId,
+        isAccountCurrent: accountGuards.isAccountCurrent,
+        shouldContinueFlush: accountGuards.shouldContinueFlush,
         child: child,
       ),
     );
