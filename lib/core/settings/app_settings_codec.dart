@@ -121,3 +121,24 @@ NamingRule readSettingsNamingRule(
   }
   return fallback;
 }
+
+String? readSettingsNovelExportSafTreeUri(
+  Map<String, dynamic> json,
+  String? fallback,
+) {
+  if (!json.containsKey('novelExportSafTreeUri')) return fallback;
+  final value = json['novelExportSafTreeUri'];
+  if (value == null) return null;
+  if (value is String && value.isNotEmpty && value.length <= 4096) {
+    return value;
+  }
+  return fallback;
+}
+
+String canonicalSettingsLanguageTag(String value) {
+  final normalized = value.replaceAll('_', '-').toLowerCase();
+  if (normalized.startsWith('en')) return 'en-US';
+  if (normalized.startsWith('ja')) return 'ja-JP';
+  if (normalized.startsWith('ru')) return 'ru-RU';
+  return 'zh-CN';
+}

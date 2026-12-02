@@ -76,16 +76,21 @@ reviewed: 2026-11-28
   `IosPhotoLibraryMediaStoreSession` throws `UnsupportedError` on non-media
   MIME types, and novel `.txt` export stages into temp storage and shares via
   `SharePlus`). While an album or iOS Photos is the destination the caption
-  switch is greyed out and says why, and Android novel `.txt` export prompts
-  for a folder. `NovelTxtDownloadExecutor` dispatches cold-restart retries
-  strictly by URL shape (`/novel/<id>.txt`, `/novel/series_<id>.txt`,
+  switch is greyed out and says why; novel `.txt` exports resolve
+  `novelExportDestinationProvider` (an optional dedicated
+  `novelExportSafTreeUri` SAF/desktop folder, otherwise falling back to
+  `downloadDestinationProvider`) and `DownloadManager` checks ownership per
+  `DownloadTarget` via `submissionContextForTarget`, while an unconfigured
+  Android album destination prompts for a folder with an in-place
+  pick-and-retry action. `NovelTxtDownloadExecutor` dispatches cold-restart
+  retries strictly by URL shape (`/novel/<id>.txt`, `/novel/series_<id>.txt`,
   `/novel/local_<id>.txt`), never calling `fetchNovelDetail` on series or
   local novel URLs. `CaptionExporter` covers `illust`, `manga`, and `ugoira`.
 - **Why:** With an Android album or iOS Photo Library, caption text exports
   failed and cancelled the whole download batch; falling back to
   `fetchNovelDetail(request.illustId)` on cold restart overwrote series or
   local novel exports with unrelated single novels.
-- **Check:** `test/caption_exporter_test.dart` "on Android only a folder takes the caption" "iOS Photo Library skips caption sidecar instead of cancelling the download batch", `test/download_settings_page_test.dart` "on Android an album greys the caption switch out", `test/local_novel_test.dart` "NovelDownloadCoordinator saves offline with chapters and exports TXT per platform" "NovelTxtDownloadExecutor cold-restart never fetches series or local URLs via fetchNovelDetail"
+- **Check:** `test/caption_exporter_test.dart` "on Android only a folder takes the caption" "iOS Photo Library skips caption sidecar instead of cancelling the download batch", `test/download_settings_page_test.dart` "on Android an album greys the caption switch out", `test/local_novel_test.dart` "NovelDownloadCoordinator saves offline with chapters and exports TXT per platform" "NovelTxtDownloadExecutor cold-restart never fetches series or local URLs via fetchNovelDetail", `test/download_recovery_test.dart` "submissionContextForTarget routes, recovers, and invalidates per target", `test/novel_entry_test.dart` "exportPixivNovelTxtAction offers folder picker on Android album and auto-retries on pick"
 - **Code:** `lib/core/download/caption_exporter.dart`, `lib/core/download/novel_txt_formatter.dart`, `lib/core/platform/ios_photo_library.dart`, `lib/core/novel/novel_download_coordinator.dart`, `lib/features/settings/pages/download_settings_page.dart`
 
 ### DL-04 Job and group ids are unique across launches

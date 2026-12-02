@@ -1,14 +1,28 @@
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
+import 'package:parfait/app/widgets/novel_download_actions.dart';
 import 'package:parfait/app/widgets/novel_entry.dart';
+import 'package:parfait/core/download/download_manager.dart';
+import 'package:parfait/core/download/download_providers.dart';
+import 'package:parfait/core/download/download_sink.dart';
+import 'package:parfait/core/download/download_task.dart';
+import 'package:parfait/core/download/novel_txt_formatter.dart';
 import 'package:parfait/core/mute/mute_models.dart';
 import 'package:parfait/core/mute/mute_store.dart';
 import 'package:parfait/core/novel/novel_entity.dart';
+import 'package:parfait/core/platform/platform_caps.dart';
+import 'package:parfait/core/platform/saf_tree.dart';
+import 'package:parfait/core/settings/settings_controller.dart';
 import 'package:parfait/core/user/user_entity.dart';
 
 import 'helpers/card_world.dart';
+import 'helpers/download_world.dart';
 import 'helpers/localized_app.dart';
+import 'helpers/prompt_host.dart';
+import 'helpers/settings_world.dart';
+import 'helpers/waits.dart';
 
 NovelEntity _novel(
   int id, {
@@ -83,6 +97,108 @@ void main() {
       } finally {
         semantics.dispose();
       }
+    },
+  );
+
+  testWidgets(
+    'exportPixivNovelTxtAction offers folder picker on Android album and auto-retries on pick',
+    (tester) async {
+      await seedSettings(baseTestSettings());
+      final payloads = NovelTxtPayloadStore();
+      final sinks = MemorySinkFactory();
+      final manager = DownloadManager(
+        transport: FakeTransport(),
+        sinkFactory: sinks,
+        customExecutor:
+            ({
+              required request,
+              required snapshot,
+              required sink,
+              required cancelToken,
+              required checkOwner,
+              required onProgress,
+            }) => NovelTxtDownloadExecutor(payloads: payloads).execute(
+              request: request,
+              snapshot: snapshot,
+              sink: sink,
+              cancelToken: cancelToken,
+              checkOwner: checkOwner,
+              onProgress: onProgress,
+            ),
+      );
+
+      final picker = FakeSafTreePicker([null, 'content://tree/novels']);
+      final markup = NovelContentMapper.parse('正文内容', images: false);
+      final novel = NovelEntity(
+        id: 77,
+        title: 'Story 77',
+        caption: '',
+        user: const UserEntity(id: 8, name: 'author', account: 'author'),
+        tags: const [],
+        textLength: 4,
+        contentVersion: 'v1',
+        contentAvailable: true,
+        paragraphs: markup.paragraphs,
+        markup: markup,
+      );
+
+      await tester.pumpWidget(
+        localizedApp(
+          overrides: [
+            platformCapsProvider.overrideWithValue(
+              const PlatformCaps(isAndroid: true),
+            ),
+            safTreePickerProvider.overrideWithValue(picker),
+            novelTxtPayloadStoreProvider.overrideWithValue(payloads),
+            downloadManagerProvider.overrideWithValue(manager),
+          ],
+          builder: promptHostBuilder,
+          body: Consumer(
+            builder: (context, ref, _) {
+              ref.watch(settingsProvider);
+              return Center(
+                child: FilledButton(
+                  onPressed: () =>
+                      exportPixivNovelTxtAction(context, ref, novel),
+                  child: const Text('export'),
+                ),
+              );
+            },
+          ),
+        ),
+      );
+      await pumpUntil(
+        tester,
+        () => ProviderScope.containerOf(
+          tester.element(find.text('export')),
+        ).read(settingsProvider).hasValue,
+      );
+
+      await tester.tap(find.text('export'));
+      await pumpUntil(tester, () => find.text('选择文件夹').evaluate().isNotEmpty);
+      expect(find.text('导出 TXT 需要先选择保存文件夹'), findsOneWidget);
+
+      // Canceling the folder picker leaves settings unchanged and queues nothing.
+      await tester.tap(promptAction('选择文件夹'));
+      await tester.pump(const Duration(milliseconds: 100));
+      expect((await storedSettings().load()).novelExportSafTreeUri, isNull);
+      expect(manager.tasks, isEmpty);
+
+      // Picking a folder persists the URI and immediately retries the export.
+      await tester.tap(find.text('export'));
+      await pumpUntil(tester, () => find.text('选择文件夹').evaluate().isNotEmpty);
+      await tester.tap(promptAction('选择文件夹'));
+      await pumpUntil(
+        tester,
+        () => find.text('已加入 TXT 下载队列').evaluate().isNotEmpty,
+      );
+      expect(
+        (await storedSettings().load()).novelExportSafTreeUri,
+        'content://tree/novels',
+      );
+      expect(manager.tasks.single.status, DownloadStatus.succeeded);
+      await tester.pump(const Duration(seconds: 5));
+      await manager.dispose();
     },
   );
 }

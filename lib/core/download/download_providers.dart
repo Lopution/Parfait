@@ -167,15 +167,18 @@ final downloadManagerProvider = Provider<DownloadManager>((ref) {
     recoveryStore: PreferencesDownloadRecoveryStore(
       preferences: ref.watch(sharedPreferencesProvider),
     ),
-    submissionContext: () {
+    submissionContextForTarget: (target) {
       final accountState = ref.read(accountStoreProvider).asData?.value;
       final account = accountState?.usableCurrent;
       if (accountState == null || account == null) return null;
+      final destination = target == DownloadTarget.novelTxt
+          ? ref.read(novelExportDestinationProvider)
+          : ref.read(downloadDestinationProvider);
       // C4: the stable owner is accountId + destination; a token refresh
       // never orphans an in-flight task.
       return DownloadSubmissionContext(
         accountId: account.id,
-        destination: ref.read(downloadDestinationProvider),
+        destination: destination,
       );
     },
   );

@@ -117,6 +117,35 @@ void main() {
       'dohEndpointOverride': ' , , ',
     }, fallback: validDoh);
     expect(commaOnly.dohEndpointOverride, validDoh.dohEndpointOverride);
+
+    final withNovelFolder = baseTestSettings().copyWith(
+      novelExportSafTreeUri: 'content://tree/novels',
+    );
+    expect(
+      AppSettings.fromJson(
+        withNovelFolder.toJson(),
+        fallback: baseTestSettings(),
+      ).novelExportSafTreeUri,
+      'content://tree/novels',
+    );
+    expect(
+      AppSettings.fromJson({
+        'novelExportSafTreeUri': '',
+      }, fallback: withNovelFolder).novelExportSafTreeUri,
+      'content://tree/novels',
+    );
+    expect(
+      AppSettings.fromJson({
+        'novelExportSafTreeUri': null,
+      }, fallback: withNovelFolder).novelExportSafTreeUri,
+      isNull,
+    );
+    expect(
+      withNovelFolder
+          .copyWith(novelExportSafTreeUri: null)
+          .novelExportSafTreeUri,
+      isNull,
+    );
   });
 
   test('the desktop window place round-trips; damage falls back', () {

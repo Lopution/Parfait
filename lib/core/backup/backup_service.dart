@@ -297,6 +297,7 @@ class BackupService {
   ) {
     final sanitized = Map<String, dynamic>.of(raw)
       ..remove('safTreeUri')
+      ..remove('novelExportSafTreeUri')
       ..remove('dohEndpointOverride')
       ..remove('echFrontHost')
       ..remove('customImageSource')

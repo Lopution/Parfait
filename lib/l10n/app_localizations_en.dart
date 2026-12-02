@@ -1123,7 +1123,10 @@ class AppLocalizationsEn extends AppLocalizations {
   String get downloadGroupTasks => 'Tasks';
 
   @override
-  String get downloadGroupSaving => 'Saving';
+  String get downloadGroupImages => 'Images & album';
+
+  @override
+  String get downloadGroupNovels => 'Novels';
 
   @override
   String get namingPresetId => 'Work ID (default)';
@@ -3779,7 +3782,27 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get novelExportAndroidFolderRequired =>
-      'Choose a custom folder in Save location to export TXT files';
+      'Choose a folder to export TXT files';
+
+  @override
+  String get novelExportPickFolder => 'Choose folder';
+
+  @override
+  String get novelExportLocation => 'Novel save folder';
+
+  @override
+  String get novelExportFollowDownload => 'Not set separately (default)';
+
+  @override
+  String get novelExportNotSet => 'Not set (chosen when exporting TXT)';
+
+  @override
+  String novelExportFollowSummary(String location) {
+    return 'Shared with images ($location)';
+  }
+
+  @override
+  String get novelExportCustomFolder => 'Custom folder';
 
   @override
   String get novelSeriesSaveOffline => 'Save series offline';

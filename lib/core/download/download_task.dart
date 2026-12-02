@@ -179,6 +179,37 @@ enum DownloadGroupStatus {
   orphaned,
 }
 
+DownloadGroupStatus aggregateDownloadGroupStatus(
+  List<DownloadStatus> statuses,
+) {
+  if (statuses.isEmpty ||
+      statuses.any((value) => value == DownloadStatus.queued)) {
+    return DownloadGroupStatus.queued;
+  }
+  if (statuses.any((value) => value == DownloadStatus.orphaned)) {
+    return DownloadGroupStatus.orphaned;
+  }
+  if (statuses.any((value) => value == DownloadStatus.failed)) {
+    return DownloadGroupStatus.failed;
+  }
+  if (statuses.any((value) => value == DownloadStatus.finalizing)) {
+    return DownloadGroupStatus.finalizing;
+  }
+  if (statuses.any(
+    (value) =>
+        value == DownloadStatus.running || value == DownloadStatus.canceling,
+  )) {
+    return DownloadGroupStatus.running;
+  }
+  if (statuses.any((value) => value == DownloadStatus.retryable)) {
+    return DownloadGroupStatus.retryable;
+  }
+  if (statuses.every((value) => value == DownloadStatus.succeeded)) {
+    return DownloadGroupStatus.succeeded;
+  }
+  return DownloadGroupStatus.canceled;
+}
+
 /// Result of one group submission. A null [group] means every request was
 /// deduplicated onto a live task from an earlier submission, so no new group
 /// was created. [tasks] always stays aligned with the request order.

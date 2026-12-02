@@ -209,66 +209,9 @@ class _DownloadDestinationPageState
                       onTap: () => _pickSafFolder(),
                     ),
                     if (destination.isSafFolder)
-                      Builder(
-                        builder: (context) {
-                          final rawUri = destination.safTreeUri ?? '';
-                          final isBookmark = isMacosSecurityBookmark(rawUri);
-                          final copiedMessage = isDesktop
-                              ? context.l10n.saveLocationPathCopied
-                              : context.l10n.saveLocationUriCopied;
-                          void copyPath() => unawaited(
-                            _copySafUri(rawUri, copiedMessage: copiedMessage),
-                          );
-                          return GestureDetector(
-                            behavior: HitTestBehavior.translucent,
-                            onSecondaryTapUp: isBookmark
-                                ? null
-                                : (details) => unawaited(
-                                    showDisplayActions(
-                                      context,
-                                      position: details.globalPosition,
-                                      kind: details.kind,
-                                      onLongPress: copyPath,
-                                      actions: [
-                                        DisplayAction(
-                                          icon: AppIcons.copy,
-                                          label: context.l10n.copy,
-                                          onSelected: copyPath,
-                                        ),
-                                      ],
-                                    ),
-                                  ),
-                            child: ListTile(
-                              leading: const Icon(UiIcons.checkCircle),
-                              selected: true,
-                              // Headline is the human-readable tree name (or macOS
-                              // bookmark label); raw URIs/paths drop to a truncated
-                              // subtitle and stay reachable via copy button, context
-                              // menu, or touch long-press.
-                              title: Text(
-                                safTreeDisplayName(context.l10n, rawUri),
-                              ),
-                              subtitle: isBookmark
-                                  ? null
-                                  : Text(
-                                      rawUri,
-                                      maxLines: 1,
-                                      overflow: TextOverflow.ellipsis,
-                                    ),
-                              trailing: isBookmark
-                                  ? null
-                                  : IconButton(
-                                      tooltip: context.l10n.copy,
-                                      icon: const Icon(AppIcons.copy),
-                                      onPressed: copyPath,
-                                    ),
-                              onLongPress: isBookmark ? null : copyPath,
-                              // The copy's success haptic confirms the long press;
-                              // the tile's own vibration would double it.
-                              enableFeedback: false,
-                            ),
-                          );
-                        },
+                      _PickedSafFolderTile(
+                        rawUri: destination.safTreeUri ?? '',
+                        isDesktop: isDesktop,
                       ),
                   ],
                 ),
@@ -302,16 +245,166 @@ class _DownloadDestinationPageState
       showAppSnackBar(context, context.l10n.saved);
     }
   }
+}
 
-  /// Long-press on the picked SAF/folder tile copies the raw tree URI or path —
-  /// the truncated subtitle is enough to recognize the pick, copying keeps
-  /// the technical identifier reachable for support/debugging.
-  Future<void> _copySafUri(String? uri, {String? copiedMessage}) async {
-    if (uri == null || uri.isEmpty) return;
-    await copyToClipboard(
-      context,
-      uri,
-      message: copiedMessage ?? context.l10n.saveLocationUriCopied,
+/// Dedicated folder selector for novel `.txt` exports: either follows the
+/// global save location or binds an independent SAF/custom folder so image
+/// downloads can stay in the system album.
+class NovelDestinationPage extends ConsumerWidget {
+  const NovelDestinationPage({super.key});
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final state = ref.watch(settingsProvider);
+    final settings = state.value;
+    if (settings == null) {
+      return settingsUnavailable(
+        context,
+        ref,
+        state,
+        titleKey: 'novelExportLocation',
+      );
+    }
+    final platform = Theme.of(context).platform;
+    final isDesktop =
+        platform == TargetPlatform.windows ||
+        platform == TargetPlatform.macOS ||
+        platform == TargetPlatform.linux;
+    final novelUri = settings.novelExportSafTreeUri;
+    final hasCustom = novelUri != null && novelUri.isNotEmpty;
+
+    Future<void> saveNovelFolder(String? uri) async {
+      final saved = await persistSettings(
+        context,
+        () => ref.read(settingsProvider.notifier).setNovelExportSafTreeUri(uri),
+      );
+      if (saved && context.mounted) {
+        showAppSnackBar(context, context.l10n.saved);
+      }
+    }
+
+    Future<void> pickNovelFolder() async {
+      final uri = await ref.read(safTreePickerProvider).pickTree();
+      if (uri == null || uri.trim().isEmpty || !context.mounted) return;
+      await saveNovelFolder(uri);
+    }
+
+    return Scaffold(
+      appBar: AppTopBar(
+        contentWidth: ContentWidths.settings,
+        title: Text(context.l10n.novelExportLocation),
+      ),
+      body: settingsNarrowBody(
+        ListView(
+          padding: const EdgeInsets.only(
+            top: FuncSpacing.sm,
+            bottom: FuncSpacing.xl,
+          ),
+          children: [
+            SettingsGroup(
+              setting: Setting.novelExportFollowDownload,
+              children: [
+                SettingsChoiceTile(
+                  title: Text(context.l10n.novelExportFollowDownload),
+                  subtitle: Text(
+                    novelExportDefaultLabel(
+                      context,
+                      globalDestination: settings.downloadDestination,
+                    ),
+                  ),
+                  selected: !hasCustom,
+                  onTap: () => unawaited(saveNovelFolder(null)),
+                ),
+              ],
+            ),
+            SettingsGroup(
+              setting: Setting.novelExportCustomFolder,
+              children: [
+                SettingsChoiceTile(
+                  title: Text(context.l10n.novelExportCustomFolder),
+                  selected: hasCustom,
+                  onTap: () => unawaited(pickNovelFolder()),
+                ),
+                if (hasCustom)
+                  _PickedSafFolderTile(rawUri: novelUri, isDesktop: isDesktop),
+              ],
+            ),
+            if (hasCustom)
+              SettingsGroup(
+                children: [
+                  SettingsActionTile(
+                    icon: UiIcons.reset,
+                    title: Text(context.l10n.restoreDefault),
+                    onTap: () => unawaited(saveNovelFolder(null)),
+                  ),
+                ],
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _PickedSafFolderTile extends StatelessWidget {
+  const _PickedSafFolderTile({required this.rawUri, required this.isDesktop});
+
+  final String rawUri;
+  final bool isDesktop;
+
+  Future<void> _copy(BuildContext context, String copiedMessage) async {
+    if (rawUri.isEmpty) return;
+    await copyToClipboard(context, rawUri, message: copiedMessage);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final isBookmark = isMacosSecurityBookmark(rawUri);
+    final copiedMessage = isDesktop
+        ? context.l10n.saveLocationPathCopied
+        : context.l10n.saveLocationUriCopied;
+    void copyPath() => unawaited(_copy(context, copiedMessage));
+    return GestureDetector(
+      behavior: HitTestBehavior.translucent,
+      onSecondaryTapUp: isBookmark
+          ? null
+          : (details) => unawaited(
+              showDisplayActions(
+                context,
+                position: details.globalPosition,
+                kind: details.kind,
+                onLongPress: copyPath,
+                actions: [
+                  DisplayAction(
+                    icon: AppIcons.copy,
+                    label: context.l10n.copy,
+                    onSelected: copyPath,
+                  ),
+                ],
+              ),
+            ),
+      child: ListTile(
+        leading: const Icon(UiIcons.checkCircle),
+        selected: true,
+        // Headline is the human-readable tree name (or macOS bookmark label);
+        // raw URIs/paths drop to a truncated subtitle and stay reachable via
+        // copy button, context menu, or touch long-press.
+        title: Text(safTreeDisplayName(context.l10n, rawUri)),
+        subtitle: isBookmark
+            ? null
+            : Text(rawUri, maxLines: 1, overflow: TextOverflow.ellipsis),
+        trailing: isBookmark
+            ? null
+            : IconButton(
+                tooltip: context.l10n.copy,
+                icon: const Icon(AppIcons.copy),
+                onPressed: copyPath,
+              ),
+        onLongPress: isBookmark ? null : copyPath,
+        // The copy's success haptic confirms the long press; the tile's own
+        // vibration would double it.
+        enableFeedback: false,
+      ),
     );
   }
 }

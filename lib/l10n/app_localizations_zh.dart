@@ -1080,7 +1080,10 @@ class AppLocalizationsZh extends AppLocalizations {
   String get downloadGroupTasks => '任务';
 
   @override
-  String get downloadGroupSaving => '保存';
+  String get downloadGroupImages => '图片与相册';
+
+  @override
+  String get downloadGroupNovels => '小说';
 
   @override
   String get namingPresetId => '作品 ID（默认）';
@@ -3651,7 +3654,27 @@ class AppLocalizationsZh extends AppLocalizations {
   String get novelExportTxtFailed => '导出 TXT 失败';
 
   @override
-  String get novelExportAndroidFolderRequired => '导出 TXT 需要先把保存位置设为自定义文件夹';
+  String get novelExportAndroidFolderRequired => '导出 TXT 需要先选择保存文件夹';
+
+  @override
+  String get novelExportPickFolder => '选择文件夹';
+
+  @override
+  String get novelExportLocation => '小说保存文件夹';
+
+  @override
+  String get novelExportFollowDownload => '未单独指定（默认）';
+
+  @override
+  String get novelExportNotSet => '未设置（导出 TXT 时选择）';
+
+  @override
+  String novelExportFollowSummary(String location) {
+    return '与图片共用（$location）';
+  }
+
+  @override
+  String get novelExportCustomFolder => '指定文件夹';
 
   @override
   String get novelSeriesSaveOffline => '离线保存全系列';
