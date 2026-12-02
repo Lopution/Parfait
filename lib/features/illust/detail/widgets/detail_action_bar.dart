@@ -8,7 +8,6 @@ import '../../../../app/motion/scroll_hide.dart';
 import '../../../../app/motion/state_icon_switcher.dart';
 import '../../../../app/theme/func_semantic_tokens.dart';
 import '../../../../app/widgets/bookmark_switch_button.dart';
-import '../../../../app/widgets/liquid_glass_surface.dart';
 import '../../../../app/widgets/prompt_anchor.dart';
 import '../../../../core/download/download_providers.dart';
 import '../../../../core/entity/illust_entity.dart';
@@ -20,9 +19,9 @@ import '../../../../app/icons/app_icons.dart';
 import '../../../../app/icons/ui_icons.dart';
 
 /// The detail page's compact floating actions in thumb reach, centered at the
-/// bottom edge: download and bookmark inside a shared [LiquidGlassSurface]
-/// capsule (`DETAIL-09`), following the user's glass mode (and falling back to
-/// an opaque neutral capsule when glass is off or reduced motion is active).
+/// bottom edge: download and bookmark on an opaque lifted capsule
+/// (`DETAIL-09`), avoiding backdrop blur overhead while sitting cleanly below
+/// the author card.
 class DetailActionBar extends StatefulWidget {
   const DetailActionBar({
     super.key,
@@ -87,39 +86,49 @@ class _DetailActionBarState extends State<DetailActionBar> {
     // Written during build: the anchor only relayouts on it.
     _publish();
     final tokens = FuncSemanticTokens.of(context);
-    final capsule = LiquidGlassSurface(
-      borderRadius: FuncShape.pill,
+    final capsule = DecoratedBox(
+      decoration: ShapeDecoration(
+        shape: const StadiumBorder(),
+        shadows: tokens.layerLift,
+      ),
       child: _toolbar(tokens),
     );
     return _host(context, bottomInset, capsule);
   }
 
   Widget _toolbar(FuncSemanticTokens tokens) {
-    return Padding(
-      padding: const EdgeInsets.symmetric(
-        horizontal: FuncSpacing.sm,
-        vertical: FuncSpacing.xs,
-      ),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          DetailDownloadButton(
-            entity: widget.entity,
-            onPressed: widget.onDownload,
-          ),
-          SizedBox(
-            height: FuncSpacing.xl,
-            child: VerticalDivider(
-              width: FuncSpacing.sm,
-              thickness: 1,
-              color: tokens.neutralHairline,
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    final dark = theme.brightness == Brightness.dark;
+    return Material(
+      color: dark ? colors.surfaceContainerHigh : colors.surfaceContainerLowest,
+      shape: StadiumBorder(side: BorderSide(color: tokens.neutralHairline)),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(
+          horizontal: FuncSpacing.sm,
+          vertical: FuncSpacing.xs,
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            DetailDownloadButton(
+              entity: widget.entity,
+              onPressed: widget.onDownload,
             ),
-          ),
-          BookmarkSwitchButton(
-            illustId: widget.entity.id,
-            title: widget.entity.title,
-          ),
-        ],
+            SizedBox(
+              height: FuncSpacing.xl,
+              child: VerticalDivider(
+                width: FuncSpacing.sm,
+                thickness: 1,
+                color: tokens.neutralHairline,
+              ),
+            ),
+            BookmarkSwitchButton(
+              illustId: widget.entity.id,
+              title: widget.entity.title,
+            ),
+          ],
+        ),
       ),
     );
   }

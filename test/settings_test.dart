@@ -6,6 +6,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_riverpod/misc.dart' show Override;
 import 'package:flutter_test/flutter_test.dart';
 
+import 'package:parfait/app/widgets/app_spinner.dart';
 import 'package:parfait/core/auth/account.dart';
 import 'package:parfait/core/auth/account_store.dart';
 import 'package:parfait/core/auth/account_transfer.dart';
@@ -33,7 +34,10 @@ import 'package:parfait/features/settings/settings_page.dart';
 import 'package:parfait/features/settings/me_dashboard_page.dart';
 import 'package:parfait/l10n/app_localizations_zh.dart';
 import 'package:parfait/app/motion/removal.dart';
+import 'package:parfait/app/theme/replica_theme.dart';
+import 'package:parfait/app/theme/system_colors.dart';
 import 'package:parfait/app/widgets/settings/settings_choice_tile.dart';
+import 'package:parfait/app/widgets/settings/theme_preview_cards.dart';
 
 import 'helpers/download_world.dart';
 import 'helpers/fake_account.dart';
@@ -248,7 +252,7 @@ void main() {
       // Busy: the target row spins (semantics label reads 正在切换) and
       // every row's tap/remove affordances are disabled while the
       // metadata commit is in flight.
-      expect(find.byType(CircularProgressIndicator), findsOneWidget);
+      expect(find.byType(AppSpinner), findsOneWidget);
       expect(
         tester.widget<ListTile>(find.widgetWithText(ListTile, 'first')).onTap,
         isNull,
@@ -271,7 +275,7 @@ void main() {
 
       // After the commit the new current row carries the check and the
       // other row is tappable again.
-      expect(find.byType(CircularProgressIndicator), findsNothing);
+      expect(find.byType(AppSpinner), findsNothing);
       expect((await storedAccounts().load()).currentId, '2');
       expect(
         tester
@@ -887,6 +891,94 @@ void main() {
           expect(
             tester.getSemantics(find.text('Dark')),
             isSemantics(label: 'Dark', isSelected: false),
+          );
+        } finally {
+          semantics.dispose();
+        }
+      },
+    );
+
+    testWidgets(
+      'ThemeSettingsPage preview cards select theme mode and react to OLED and floating-bar toggles',
+      (tester) async {
+        await seedSettings(
+          baseTestSettings().copyWith(themeCode: AppSettings.systemTheme),
+        );
+        final systemPalette = SystemColorSchemes(
+          light: ColorScheme.fromSeed(seedColor: const Color(0xFF0066CC)),
+          dark: ColorScheme.fromSeed(
+            seedColor: const Color(0xFF0066CC),
+            brightness: Brightness.dark,
+          ),
+        );
+        final semantics = tester.ensureSemantics();
+        try {
+          await tester.pumpWidget(
+            ProviderScope(
+              overrides: [
+                systemColorSchemesProvider.overrideWith(
+                  (ref) async => systemPalette,
+                ),
+              ],
+              child: localizedApp(
+                builder: promptHostBuilder,
+                home: const ThemeSettingsPage(),
+              ),
+            ),
+          );
+          await tester.pumpAndSettle();
+
+          final systemCard = find.byKey(
+            const ValueKey('theme-preview-${AppSettings.systemTheme}'),
+          );
+          final darkCard = find.byKey(
+            const ValueKey('theme-preview-${AppSettings.darkTheme}'),
+          );
+          expect(systemCard, findsOneWidget);
+          expect(darkCard, findsOneWidget);
+          expect(
+            tester.getSemantics(systemCard),
+            isSemantics(isButton: true, isSelected: true, label: '跟随系统'),
+          );
+
+          await tester.tap(darkCard);
+          await tester.pumpAndSettle();
+
+          expect(
+            tester.getSemantics(darkCard),
+            isSemantics(isButton: true, isSelected: true, label: '深色'),
+          );
+
+          await _scrollCentered(tester, find.text('纯黑模式'));
+          await tester.tap(find.text('纯黑模式'));
+          await tester.pumpAndSettle();
+          await _scrollCentered(tester, find.text('跟随系统取色'));
+          await tester.tap(find.text('跟随系统取色'));
+          await tester.pumpAndSettle();
+          await _scrollCentered(tester, find.text('悬浮胶囊底栏'));
+          await tester.tap(find.text('悬浮胶囊底栏'));
+          await tester.pumpAndSettle();
+
+          final picker = tester.widget<ThemeModePreviewPicker>(
+            find.byType(ThemeModePreviewPicker),
+          );
+          expect(picker.selectedThemeCode, AppSettings.darkTheme);
+          expect(picker.pureBlackDarkMode, isTrue);
+          expect(picker.floatingBottomBar, isFalse);
+          expect(
+            picker.lightAccent,
+            replicaAccentFor(
+              Brightness.light,
+              systemColors: systemPalette.light,
+            ),
+          );
+          expect(
+            picker.darkAccent,
+            replicaAccentFor(
+              Brightness.dark,
+              systemColors: systemPalette.dark,
+              pureBlack: true,
+            ),
           );
         } finally {
           semantics.dispose();

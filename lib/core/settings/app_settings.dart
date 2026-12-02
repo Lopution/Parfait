@@ -28,7 +28,6 @@ class AppSettings {
     required this.themeCode,
     this.followSystemColors = false,
     this.pureBlackDarkMode = false,
-    this.liquidGlassMode = LiquidGlassMode.liquid,
     this.floatingBottomBar = true,
     this.imageSource = defaultImageSource,
     this.customImageSource,
@@ -128,10 +127,6 @@ class AppSettings {
 
   /// Pure black (`#000000`) dark-mode canvas for OLED displays.
   final bool pureBlackDarkMode;
-
-  /// Glass material applied to floating mobile chrome (`FuncBottomNav`,
-  /// `DetailActionBar`).
-  final LiquidGlassMode liquidGlassMode;
 
   /// Whether the mobile bottom navigation floats as a pill island (`true`)
   /// or docks flush to the bottom edge (`false`).
@@ -318,9 +313,6 @@ class AppSettings {
         json['pureBlackDarkMode'],
         base.pureBlackDarkMode,
       ),
-      liquidGlassMode:
-          LiquidGlassMode.tryFromName(json['liquidGlassMode']) ??
-          base.liquidGlassMode,
       floatingBottomBar: _bool(
         json['floatingBottomBar'],
         base.floatingBottomBar,
@@ -511,7 +503,6 @@ class AppSettings {
       'themeCode': themeCode,
       'followSystemColors': followSystemColors,
       'pureBlackDarkMode': pureBlackDarkMode,
-      'liquidGlassMode': liquidGlassMode.name,
       'floatingBottomBar': floatingBottomBar,
       'imageSource': imageSource,
       'customImageSource': customImageSource,
@@ -626,7 +617,6 @@ class AppSettings {
     int? themeCode,
     bool? followSystemColors,
     bool? pureBlackDarkMode,
-    LiquidGlassMode? liquidGlassMode,
     bool? floatingBottomBar,
     String? imageSource,
     Object? customImageSource = _unset,
@@ -690,7 +680,6 @@ class AppSettings {
       themeCode: _theme(themeCode, this.themeCode),
       followSystemColors: followSystemColors ?? this.followSystemColors,
       pureBlackDarkMode: pureBlackDarkMode ?? this.pureBlackDarkMode,
-      liquidGlassMode: liquidGlassMode ?? this.liquidGlassMode,
       floatingBottomBar: floatingBottomBar ?? this.floatingBottomBar,
       imageSource: imageSource != null && ImageMirror.isValidSource(imageSource)
           ? imageSource

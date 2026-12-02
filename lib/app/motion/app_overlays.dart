@@ -18,6 +18,7 @@ import '../window/desktop_command_bar_scope.dart'
 import '../window/desktop_title_bar.dart' show DesktopChromeMetrics;
 import 'app_bottom_sheet.dart';
 import 'motion_tokens.dart';
+import 'overlay_transitions.dart';
 
 export 'app_bottom_sheet.dart' show AppBottomSheet;
 
@@ -687,6 +688,16 @@ class _AppDialogRoute<T> extends DialogRoute<T> {
       child: _ReleaseDismissBarrier(route: this),
     ),
   );
+
+  @override
+  Widget buildTransitions(
+    BuildContext context,
+    Animation<double> animation,
+    Animation<double> secondaryAnimation,
+    Widget child,
+  ) => transitionDuration == Duration.zero
+      ? child
+      : buildDialogSpringTransition(context, animation, child);
 }
 
 class _AppBottomSheetRoute<T> extends PopupRoute<T>
@@ -985,15 +996,11 @@ class _AppAdaptivePopoverRoute<T> extends PopupRoute<T> {
     final content = builder(context);
     final scaled = transitionDuration == Duration.zero
         ? content
-        : ScaleTransition(
-            alignment: _scaleAlignment(liveAnchor, viewport, direction),
-            scale: animation.drive(
-              Tween<double>(
-                begin: 0.94,
-                end: 1.0,
-              ).chain(CurveTween(curve: Curves.easeOutCubic)),
-            ),
-            child: content,
+        : buildPopoverSpringScale(
+            context,
+            animation,
+            _scaleAlignment(liveAnchor, viewport, direction),
+            content,
           );
     return themes.wrap(
       CustomSingleChildLayout(

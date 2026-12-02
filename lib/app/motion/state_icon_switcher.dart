@@ -48,6 +48,17 @@ class _StateIconSwitcherState extends State<StateIconSwitcher> {
       child: AnimatedSwitcher(
         duration: duration,
         switchInCurve: curve,
+        transitionBuilder: (child, animation) => FadeTransition(
+          opacity: animation,
+          child: AnimatedBuilder(
+            animation: animation,
+            builder: (context, child) => Transform.scale(
+              scale: 0.76 + 0.24 * animation.value,
+              child: child,
+            ),
+            child: child,
+          ),
+        ),
         child: KeyedSubtree(key: ValueKey(widget.value), child: widget.child),
       ),
     );

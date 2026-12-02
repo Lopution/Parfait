@@ -91,6 +91,29 @@ List<String>? platformFontFamilyFallback(
   };
 }
 
+/// Resolves the contrast-guarded text/indicator accent for [brightness] and
+/// optional [systemColors], falling back to Parfait's default sakura accents.
+Color replicaAccentFor(
+  Brightness brightness, {
+  ColorScheme? systemColors,
+  bool pureBlack = false,
+}) {
+  final dark = brightness == Brightness.dark;
+  if (systemColors == null) {
+    return dark ? FuncTokens.darkAccent : FuncTokens.lightAccent;
+  }
+  final containerHighest = dark && pureBlack
+      ? FuncTokens.darkPureBlackContainerHighest
+      : (dark
+            ? FuncTokens.darkContainerHighest
+            : FuncTokens.lightContainerHighest);
+  return _ensureReadableAccent(
+    systemColors.primary,
+    containerHighest,
+    goLighter: dark,
+  );
+}
+
 /// Builds Parfait's sole light or dark [ThemeData] (THEME-01).
 ///
 /// [fontFamilyFallback] overrides the platform fallback chain when provided
@@ -161,13 +184,11 @@ ThemeData replicaTheme(
       ? FuncTokens.darkTextSecondary
       : FuncTokens.lightTextSecondary;
 
-  final accent = systemColors != null
-      ? _ensureReadableAccent(
-          systemColors.primary,
-          containerHighest,
-          goLighter: dark,
-        )
-      : (dark ? FuncTokens.darkAccent : FuncTokens.lightAccent);
+  final accent = replicaAccentFor(
+    brightness,
+    systemColors: systemColors,
+    pureBlack: pureBlack,
+  );
   final brand = systemColors?.primary ?? FuncTokens.primary;
   final onBrand = systemColors?.onPrimary ?? FuncTokens.white;
   final inversePrimary = systemColors != null

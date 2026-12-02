@@ -7,6 +7,7 @@ import 'package:http/testing.dart';
 
 import 'package:parfait/app/navigation/routes.dart';
 import 'package:parfait/app/widgets/app_dialog.dart';
+import 'package:parfait/app/widgets/app_spinner.dart';
 import 'package:parfait/app/widgets/replica_button.dart';
 import 'package:parfait/core/auth/account.dart';
 import 'package:parfait/core/auth/account_store.dart';
@@ -118,7 +119,7 @@ void main() {
       await tester.pump();
       expect(service.importCalls, 1);
       // Busy: progress indicator in the label area and the action disabled.
-      expect(find.byType(CircularProgressIndicator), findsOneWidget);
+      expect(find.byType(AppSpinner), findsOneWidget);
       expect(tester.widget<TextButton>(button).onPressed, isNull);
 
       // A second tap during the import must not start another one.
@@ -133,7 +134,7 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
-      expect(find.byType(CircularProgressIndicator), findsNothing);
+      expect(find.byType(AppSpinner), findsNothing);
       expect(tester.widget<TextButton>(button).onPressed, isNotNull);
     });
 
@@ -326,7 +327,7 @@ void main() {
         await tester.pump(const Duration(milliseconds: 600));
         // Top-level /login/callback replaces /login (never 2+ LoginPages stacked).
         expect(find.byType(LoginPage), findsOneWidget);
-        expect(find.byType(CircularProgressIndicator), findsOneWidget);
+        expect(find.byType(AppSpinner), findsOneWidget);
         expect(
           tester
               .widget<ReplicaButton>(find.widgetWithText(ReplicaButton, '登录'))

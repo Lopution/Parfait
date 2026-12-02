@@ -1128,30 +1128,6 @@ abstract class AppLocalizations {
   /// **'深色模式下使用纯黑 OLED 背景'**
   String get pureBlackDarkModeHint;
 
-  /// No description provided for @liquidGlassMode.
-  ///
-  /// In zh, this message translates to:
-  /// **'液态玻璃'**
-  String get liquidGlassMode;
-
-  /// No description provided for @liquidGlassNone.
-  ///
-  /// In zh, this message translates to:
-  /// **'关闭'**
-  String get liquidGlassNone;
-
-  /// No description provided for @liquidGlassFrosted.
-  ///
-  /// In zh, this message translates to:
-  /// **'标准磨砂'**
-  String get liquidGlassFrosted;
-
-  /// No description provided for @liquidGlassLiquid.
-  ///
-  /// In zh, this message translates to:
-  /// **'液态玻璃'**
-  String get liquidGlassLiquid;
-
   /// No description provided for @floatingBottomBar.
   ///
   /// In zh, this message translates to:

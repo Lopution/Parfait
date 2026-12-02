@@ -90,9 +90,6 @@ class SettingsController extends AsyncNotifier<AppSettings> {
   Future<void> setPureBlackDarkMode(bool enabled) =>
       _update((settings) => settings.copyWith(pureBlackDarkMode: enabled));
 
-  Future<void> setLiquidGlassMode(LiquidGlassMode mode) =>
-      _update((settings) => settings.copyWith(liquidGlassMode: mode));
-
   Future<void> setFloatingBottomBar(bool enabled) =>
       _update((settings) => settings.copyWith(floatingBottomBar: enabled));
 

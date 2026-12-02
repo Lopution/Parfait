@@ -551,18 +551,6 @@ class AppLocalizationsZh extends AppLocalizations {
   String get pureBlackDarkModeHint => '深色模式下使用纯黑 OLED 背景';
 
   @override
-  String get liquidGlassMode => '液态玻璃';
-
-  @override
-  String get liquidGlassNone => '关闭';
-
-  @override
-  String get liquidGlassFrosted => '标准磨砂';
-
-  @override
-  String get liquidGlassLiquid => '液态玻璃';
-
-  @override
   String get floatingBottomBar => '悬浮胶囊底栏';
 
   @override

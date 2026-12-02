@@ -14,6 +14,7 @@ import 'package:parfait/core/settings/preference_keys.dart';
 import 'package:parfait/features/home/home_page.dart';
 import 'package:parfait/features/login/login_page.dart';
 import 'package:parfait/app/startup_gate.dart';
+import 'package:parfait/app/widgets/app_spinner.dart';
 import 'package:parfait/app/widgets/replica_button.dart';
 import 'package:parfait/features/onboarding/user_agreement_page.dart';
 import 'package:parfait/features/onboarding/welcome_page.dart';
@@ -228,7 +229,7 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.byType(UserAgreementPage), findsOneWidget);
-    expect(find.byType(CircularProgressIndicator), findsNothing);
+    expect(find.byType(AppSpinner), findsNothing);
     expect(router.state.uri.path, '/user-agreement');
 
     // Back lands on the login page the agreement was pushed from.

@@ -13,6 +13,7 @@ import '../layout/app_breakpoints.dart';
 import '../layout/content_widths.dart';
 import '../motion/app_overlays.dart';
 import '../motion/motion_tokens.dart';
+import '../motion/press_scale.dart';
 import '../motion/spring_pop.dart';
 import '../theme/func_semantic_tokens.dart';
 import '../theme/func_tokens.dart';
@@ -265,19 +266,22 @@ class _FollowSwitchButtonState extends ConsumerState<FollowSwitchButton> {
         ),
       ),
     );
-    return SpringPop(
-      pops: _pops,
-      peak: _followPopPeak,
-      child: GestureDetector(
-        behavior: HitTestBehavior.translucent,
-        onSecondaryTapUp: unsettled
-            ? null
-            : (details) => _showSecondaryMenu(
-                context,
-                details.globalPosition,
-                details.kind,
-              ),
-        child: button,
+    return PressScale(
+      scale: MotionTokens.pillPressScale,
+      child: SpringPop(
+        pops: _pops,
+        peak: _followPopPeak,
+        child: GestureDetector(
+          behavior: HitTestBehavior.translucent,
+          onSecondaryTapUp: unsettled
+              ? null
+              : (details) => _showSecondaryMenu(
+                  context,
+                  details.globalPosition,
+                  details.kind,
+                ),
+          child: button,
+        ),
       ),
     );
   }

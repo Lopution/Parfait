@@ -16,7 +16,6 @@ import 'package:parfait/app/widgets/fit_label.dart';
 import 'package:parfait/app/widgets/func_bottom_nav.dart';
 import 'package:parfait/app/widgets/func_bottom_nav_surface.dart';
 import 'package:parfait/app/widgets/home_branch_stack.dart';
-import 'package:parfait/app/widgets/liquid_glass_surface.dart';
 import 'package:parfait/app/widgets/shell_rail.dart';
 import 'package:parfait/app/window/desktop_command_bar_scope.dart';
 import 'package:parfait/core/navigation/home_destination.dart';
@@ -53,7 +52,6 @@ Future<GoRouter> _pumpHome(
   bool firstFrameOnly = false,
   Size? display,
   bool desktopCommandBar = false,
-  LiquidGlassMode? liquidGlassMode,
   bool? floatingBottomBar,
 }) async {
   setViewSize(tester, Size(width, height));
@@ -72,11 +70,7 @@ Future<GoRouter> _pumpHome(
         if (desktopCommandBar) {
           inner = DesktopCommandBarScope(active: true, child: inner);
         }
-        return LiquidGlassScope(
-          mode:
-              liquidGlassMode ??
-              settings?.liquidGlassMode ??
-              LiquidGlassMode.liquid,
+        return BottomBarStyleScope(
           floatingBottomBar:
               floatingBottomBar ?? settings?.floatingBottomBar ?? true,
           child: FormFactorScope(
@@ -618,7 +612,7 @@ void main() {
   );
 
   testWidgets(
-    'Android and iOS share Liquid Glass sliding-lens dock and support drag scrubbing',
+    'Android and iOS share opaque elastic sliding-lens dock and support drag scrubbing',
     (tester) async {
       final router = await _pumpHome(tester, location: '/settings');
       expect(
@@ -626,7 +620,7 @@ void main() {
           of: find.byType(FuncBottomNav),
           matching: find.byType(BackdropFilter),
         ),
-        findsOneWidget,
+        findsNothing,
       );
       expect(find.byKey(const ValueKey('nav-sliding-lens')), findsOneWidget);
       expect(
@@ -638,7 +632,7 @@ void main() {
         findsNothing,
       );
       // Drag-scrubbing horizontally across the bottom dock switches branches.
-      final navRect = tester.getRect(find.byType(FuncBottomNavTrack));
+      final navRect = tester.getRect(find.byType(FuncBottomNavDock));
       await tester.dragFrom(
         Offset(navRect.right - 20, navRect.center.dy),
         Offset(-(navRect.width * 0.78), 0),
@@ -649,33 +643,26 @@ void main() {
     variant: TargetPlatformVariant.only(TargetPlatform.android),
   );
 
-  testWidgets(
-    'bottom nav respects LiquidGlassMode.none and docked floatingBottomBar false',
-    (tester) async {
-      await _pumpHome(
-        tester,
-        location: '/settings',
-        liquidGlassMode: LiquidGlassMode.none,
-        floatingBottomBar: false,
-      );
-      expect(
-        find.descendant(
-          of: find.byType(FuncBottomNav),
-          matching: find.byType(BackdropFilter),
-        ),
-        findsNothing,
-      );
-      expect(find.byKey(const ValueKey('nav-sliding-lens')), findsOneWidget);
-      expect(
-        FuncBottomNav.restingExtent(20, floating: false),
-        lessThan(FuncBottomNav.restingExtent(20, floating: true)),
-      );
-    },
-    variant: TargetPlatformVariant.only(TargetPlatform.android),
-  );
+  testWidgets('bottom nav respects docked floatingBottomBar false', (
+    tester,
+  ) async {
+    await _pumpHome(tester, location: '/settings', floatingBottomBar: false);
+    expect(
+      find.descendant(
+        of: find.byType(FuncBottomNav),
+        matching: find.byType(BackdropFilter),
+      ),
+      findsNothing,
+    );
+    expect(find.byKey(const ValueKey('nav-sliding-lens')), findsOneWidget);
+    expect(
+      FuncBottomNav.restingExtent(20, floating: false),
+      lessThan(FuncBottomNav.restingExtent(20, floating: true)),
+    );
+  }, variant: TargetPlatformVariant.only(TargetPlatform.android));
 
   testWidgets(
-    'iOS bottom nav uses Liquid Glass sliding lens and blocks root branch swipe',
+    'iOS bottom nav uses opaque sliding lens and blocks root branch swipe',
     (tester) async {
       final router = await _pumpHome(tester, location: '/settings');
       expect(
@@ -683,7 +670,7 @@ void main() {
           of: find.byType(FuncBottomNav),
           matching: find.byType(BackdropFilter),
         ),
-        findsOneWidget,
+        findsNothing,
       );
       expect(find.byKey(const ValueKey('nav-sliding-lens')), findsOneWidget);
       expect(
