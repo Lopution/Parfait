@@ -63,14 +63,14 @@ typedef BackupExportResult = ({String uri, String fileName});
 /// Outcome counters shown to the user after an import.
 class BackupImportResult {
   const BackupImportResult({
-    required this.tagsAdded,
-    required this.usersAdded,
+    required this.tagsChanged,
+    required this.usersChanged,
     required this.workMutesChanged,
     required this.historyRows,
   });
 
-  final int tagsAdded;
-  final int usersAdded;
+  final int tagsChanged;
+  final int usersChanged;
   final int workMutesChanged;
   final int historyRows;
 }
@@ -78,11 +78,10 @@ class BackupImportResult {
 /// Export/import orchestration for the `pixivfunc.backup.v1` document.
 ///
 /// Writes stay inside existing boundaries: settings go through the
-/// serialized settings writer, server mute tags/users go through
-/// [MuteStore] (which talks to `/v1/mute/edit`), work mutes stay local per
-/// account, and history goes through [HistoryRepository]. Nothing here
-/// touches credentials — `AppSettings.toJson` already serializes
-/// `SecretSettingRef` ids only.
+/// serialized settings writer, local per-account mutes (tags, users, works)
+/// go through [MuteStore] in one atomic write, and history goes through
+/// [HistoryRepository]. Nothing here touches credentials —
+/// `AppSettings.toJson` already serializes `SecretSettingRef` ids only.
 class BackupService {
   BackupService({
     required Future<AppSettings> Function() settingsReader,
@@ -226,10 +225,9 @@ class BackupService {
     );
   }
 
-  /// Applies a parsed document under [strategy]. Order matters: the
-  /// fallible server-bound mute edits run before the local settings and
-  /// history writes, so a network failure reports cleanly instead of
-  /// half-applying local state.
+  /// Applies a parsed document under [strategy]. Order matters: local mutes
+  /// land in one atomic write before settings and history writes so a storage
+  /// failure reports cleanly instead of half-applying local state.
   ///
   /// Requires a usable account — mutes and history are account-scoped.
   Future<BackupImportResult> apply(
@@ -243,25 +241,13 @@ class BackupService {
         'a signed-in account is required to import',
       );
     }
-    // Reads below must see the merged server+local set, not a cold store.
+    // Reads below must see the hydrated local set, not a cold store.
     await _muteStore.ensureHydrated();
 
-    var tagsAdded = 0;
-    var usersAdded = 0;
-
-    for (final tag in envelope.muteTags) {
-      if (_readMuteState().isTagMuted(tag)) continue;
-      await _muteStore.toggleTag(tag);
-      tagsAdded++;
-    }
-    for (final user in envelope.muteUsers) {
-      if (_readMuteState().isUserMuted(user.userId)) continue;
-      await _muteStore.toggleUser(user);
-      usersAdded++;
-    }
-
-    final workMutesChanged = await _muteStore.applyBackupWorks(
-      envelope.muteWorks,
+    final muteChanges = await _muteStore.applyBackupMutes(
+      tags: envelope.muteTags,
+      users: envelope.muteUsers,
+      works: envelope.muteWorks,
       overwrite: strategy == BackupImportStrategy.overwrite,
     );
 
@@ -283,9 +269,9 @@ class BackupService {
     };
 
     return BackupImportResult(
-      tagsAdded: tagsAdded,
-      usersAdded: usersAdded,
-      workMutesChanged: workMutesChanged,
+      tagsChanged: muteChanges.tagsChanged,
+      usersChanged: muteChanges.usersChanged,
+      workMutesChanged: muteChanges.worksChanged,
       historyRows: historyRows,
     );
   }
@@ -297,6 +283,7 @@ class BackupService {
   ) {
     final sanitized = Map<String, dynamic>.of(raw)
       ..remove('safTreeUri')
+      ..remove('novelExportSafTreeUri')
       ..remove('dohEndpointOverride')
       ..remove('echFrontHost')
       ..remove('customImageSource')

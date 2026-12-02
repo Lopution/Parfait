@@ -812,7 +812,7 @@ class AppLocalizationsJa extends AppLocalizations {
 
   @override
   String get backupImportOverwriteNote =>
-      '上書きはローカル履歴を消去して作品ミュートを置き換えます。サーバー側のミュートは追加のみで、読み込みで削除されることはありません。';
+      '上書きは現在のアカウントのローカル履歴を消去し、すべてのローカルミュート（タグ・ユーザー・作品）と設定をファイルの内容で置き換えます。';
 
   @override
   String get backupMerge => 'マージ';
@@ -838,11 +838,11 @@ class AppLocalizationsJa extends AppLocalizations {
 
   @override
   String get backupImportOverwriteConfirmTitle =>
-      'ローカル履歴を消去し、ミュート作品と設定をファイルに合わせます';
+      'ローカル履歴を消去し、ミュート一覧と設定をファイルに合わせます';
 
   @override
   String backupImportDone(int tags, int users, int works, int history) {
-    return '読み込み完了：タグ +$tags、ユーザー +$users、作品ミュート変更 $works 件、履歴 $history 件';
+    return '読み込み完了：タグミュート変更 $tags 件、ユーザーミュート変更 $users 件、作品ミュート変更 $works 件、履歴 $history 件';
   }
 
   @override
@@ -1097,7 +1097,10 @@ class AppLocalizationsJa extends AppLocalizations {
   String get downloadGroupTasks => 'タスク';
 
   @override
-  String get downloadGroupSaving => '保存';
+  String get downloadGroupImages => '画像とアルバム';
+
+  @override
+  String get downloadGroupNovels => '小説';
 
   @override
   String get namingPresetId => '作品 ID（デフォルト）';
@@ -3682,8 +3685,27 @@ class AppLocalizationsJa extends AppLocalizations {
   String get novelExportTxtFailed => 'TXT の書き出しに失敗しました';
 
   @override
-  String get novelExportAndroidFolderRequired =>
-      'TXT を書き出すには、保存先をカスタムフォルダに設定してください';
+  String get novelExportAndroidFolderRequired => 'TXT の書き出しには保存先フォルダの選択が必要です';
+
+  @override
+  String get novelExportPickFolder => 'フォルダを選択';
+
+  @override
+  String get novelExportLocation => '小説の保存フォルダ';
+
+  @override
+  String get novelExportFollowDownload => '個別指定しない（デフォルト）';
+
+  @override
+  String get novelExportNotSet => '未設定（TXT 書き出し時に選択）';
+
+  @override
+  String novelExportFollowSummary(String location) {
+    return '画像と同じ（$location）';
+  }
+
+  @override
+  String get novelExportCustomFolder => '指定フォルダ';
 
   @override
   String get novelSeriesSaveOffline => 'シリーズをオフライン保存';

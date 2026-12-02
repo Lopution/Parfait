@@ -503,6 +503,7 @@ class _NovelHistoryVisibility extends ConsumerWidget {
     final accountId = ref.watch(historyAccountIdProvider);
     if (accountId == null) return child;
     final pixivEnabled = ref.watch(pixivHistoryEnabledProvider);
+    final accountGuards = historyScopeAccountChecks(container, accountId);
     return HistoryVisibility(
       accountId: accountId,
       contentType: HistoryContentType.novel,
@@ -516,8 +517,8 @@ class _NovelHistoryVisibility extends ConsumerWidget {
       pixivHistoryEnabled: pixivEnabled,
       repository: ref.watch(historyRepositoryProvider),
       remote: pixivEnabled ? ref.watch(pixivHistoryRemoteProvider) : null,
-      isAccountCurrent: () =>
-          container.read(historyAccountIdProvider) == accountId,
+      isAccountCurrent: accountGuards.isAccountCurrent,
+      shouldContinueFlush: accountGuards.shouldContinueFlush,
       child: child,
     );
   }

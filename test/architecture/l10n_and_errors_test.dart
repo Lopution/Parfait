@@ -57,6 +57,7 @@ const _textPlaceholderKeys = <String, String>{
   'imageSourceAutoWinner': 'selected mirror host',
   'networkImageRouteCloudflareColo': 'Cloudflare colo code from the trace',
   'safStorageSdCard': 'storage volume label',
+  'novelExportFollowSummary': 'localized save-location summary label',
   'namingTemplateHint': 'naming-template variable tokens',
   'downloadGroupAuthorTitle': 'author name',
   'errorWithReason': 'localized action and category',

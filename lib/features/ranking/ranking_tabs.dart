@@ -6,6 +6,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../../app/haptics/app_haptics.dart';
+import '../../app/navigation/home_shell_metrics.dart';
 import '../../app/widgets/feed/desktop_inspectable_gallery.dart';
 import '../../app/widgets/app_menu_button.dart';
 import '../../app/widgets/app_tab_bar.dart';
@@ -319,6 +320,9 @@ class _RankingTabsState<M extends RankingCategory>
 
   void _changeDate(DateTime? date) {
     if (date == _date) return;
+    if (BranchRootScope.isBranchRoot(context)) {
+      HomeShellChrome.revealBottomBarOf(context);
+    }
     setState(() => _resetForDate(date));
     _writeRoute();
   }

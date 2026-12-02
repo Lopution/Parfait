@@ -831,7 +831,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get backupImportOverwriteNote =>
-      'Overwrite clears local history and replaces muted works first; server-side mutes are add-only and are never deleted by an import.';
+      'Overwrite clears local history for the current account and replaces all local mutes (tags, users, works) and settings with the file.';
 
   @override
   String get backupMerge => 'Merge';
@@ -859,11 +859,11 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get backupImportOverwriteConfirmTitle =>
-      'Local history will be cleared; muted works and settings will follow the file';
+      'Local history will be cleared; mute list and settings will follow the file';
 
   @override
   String backupImportDone(int tags, int users, int works, int history) {
-    return 'Imported: +$tags tags, +$users users, $works work-mute changes, $history history rows';
+    return 'Imported: $tags tag-mute changes, $users user-mute changes, $works work-mute changes, $history history rows';
   }
 
   @override
@@ -1123,7 +1123,10 @@ class AppLocalizationsEn extends AppLocalizations {
   String get downloadGroupTasks => 'Tasks';
 
   @override
-  String get downloadGroupSaving => 'Saving';
+  String get downloadGroupImages => 'Images & album';
+
+  @override
+  String get downloadGroupNovels => 'Novels';
 
   @override
   String get namingPresetId => 'Work ID (default)';
@@ -3779,7 +3782,27 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get novelExportAndroidFolderRequired =>
-      'Choose a custom folder in Save location to export TXT files';
+      'Choose a folder to export TXT files';
+
+  @override
+  String get novelExportPickFolder => 'Choose folder';
+
+  @override
+  String get novelExportLocation => 'Novel save folder';
+
+  @override
+  String get novelExportFollowDownload => 'Not set separately (default)';
+
+  @override
+  String get novelExportNotSet => 'Not set (chosen when exporting TXT)';
+
+  @override
+  String novelExportFollowSummary(String location) {
+    return 'Shared with images ($location)';
+  }
+
+  @override
+  String get novelExportCustomFolder => 'Custom folder';
 
   @override
   String get novelSeriesSaveOffline => 'Save series offline';

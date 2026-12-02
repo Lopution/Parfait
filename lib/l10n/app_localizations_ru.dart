@@ -831,7 +831,7 @@ class AppLocalizationsRu extends AppLocalizations {
 
   @override
   String get backupImportOverwriteNote =>
-      'Замена сначала очищает локальную историю и заменяет скрытые работы; серверный список скрытого только пополняется и импортом не удаляется.';
+      'Замена сначала очищает локальную историю текущего аккаунта и заменяет весь локальный список скрытого (метки, пользователи, работы) и настройки данными из файла.';
 
   @override
   String get backupMerge => 'Объединить';
@@ -859,11 +859,11 @@ class AppLocalizationsRu extends AppLocalizations {
 
   @override
   String get backupImportOverwriteConfirmTitle =>
-      'Локальная история будет очищена; заблокированные работы и настройки будут заменены данными из файла';
+      'Локальная история будет очищена; список скрытого и настройки будут заменены данными из файла';
 
   @override
   String backupImportDone(int tags, int users, int works, int history) {
-    return 'Импортировано: теги +$tags, пользователи +$users, изменений скрытых работ: $works, история: $history';
+    return 'Импортировано: изменений меток $tags, пользователей $users, работ $works, история: $history';
   }
 
   @override
@@ -1122,7 +1122,10 @@ class AppLocalizationsRu extends AppLocalizations {
   String get downloadGroupTasks => 'Задачи';
 
   @override
-  String get downloadGroupSaving => 'Сохранение';
+  String get downloadGroupImages => 'Изображения и альбом';
+
+  @override
+  String get downloadGroupNovels => 'Романы';
 
   @override
   String get namingPresetId => 'ID работы (по умолчанию)';
@@ -3771,7 +3774,27 @@ class AppLocalizationsRu extends AppLocalizations {
 
   @override
   String get novelExportAndroidFolderRequired =>
-      'Для экспорта TXT выберите папку в настройках сохранения';
+      'Выберите папку для экспорта TXT';
+
+  @override
+  String get novelExportPickFolder => 'Выбрать';
+
+  @override
+  String get novelExportLocation => 'Папка для романов';
+
+  @override
+  String get novelExportFollowDownload => 'Не задана (по умолчанию)';
+
+  @override
+  String get novelExportNotSet => 'Не задана (выбор при экспорте TXT)';
+
+  @override
+  String novelExportFollowSummary(String location) {
+    return 'Общая с фото ($location)';
+  }
+
+  @override
+  String get novelExportCustomFolder => 'Своя папка';
 
   @override
   String get novelSeriesSaveOffline => 'Сохранить серию офлайн';

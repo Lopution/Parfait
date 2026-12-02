@@ -5,9 +5,11 @@ library;
 
 import 'dart:async';
 import 'dart:collection';
+
 import '../log.dart';
 import '../logging/crash_log.dart';
 import '../network/pixiv_headers.dart';
+
 import 'dart:io';
 import 'dart:math' show Random;
 
@@ -38,6 +40,9 @@ const Duration _kProgressThrottle = Duration(milliseconds: 200);
 typedef DownloadSubmissionContextProvider =
     DownloadSubmissionContext? Function();
 
+typedef DownloadSubmissionContextForTarget =
+    DownloadSubmissionContext? Function(DownloadTarget target);
+
 /// Application-level download manager (PRD R1–R7).
 ///
 /// The manager owns the job state machine and output cleanup boundary. A
@@ -51,6 +56,7 @@ class DownloadManager {
     int maxConcurrent = 3,
     this.progressThrottle = _kProgressThrottle,
     DownloadSubmissionContextProvider? submissionContext,
+    DownloadSubmissionContextForTarget? submissionContextForTarget,
     DownloadRecoveryStore? recoveryStore,
     this.requireOwnedSubmissions = false,
     this.enforceDefaultDestination = true,
@@ -62,6 +68,7 @@ class DownloadManager {
        _sinkFactory = sinkFactory,
        _maxConcurrent = maxConcurrent,
        _submissionContext = submissionContext,
+       _submissionContextForTarget = submissionContextForTarget,
        _recoveryStore = recoveryStore ?? MemoryDownloadRecoveryStore(),
        _now = now ?? DateTime.now;
 
@@ -81,7 +88,11 @@ class DownloadManager {
   final DownloadTargetExecutor? customExecutor;
   final Duration progressThrottle;
   final DownloadSubmissionContextProvider? _submissionContext;
+  final DownloadSubmissionContextForTarget? _submissionContextForTarget;
   final DownloadRecoveryStore _recoveryStore;
+
+  DownloadSubmissionContext? _resolveContext(DownloadTarget target) =>
+      _submissionContextForTarget?.call(target) ?? _submissionContext?.call();
   final bool requireOwnedSubmissions;
 
   /// MediaStore-backed app downloads keep the public destination contract.
@@ -187,7 +198,7 @@ class DownloadManager {
   }) {
     _checkUsable();
     validateDownloadUrl(request.url, target: request.target);
-    final ownerContext = context ?? _submissionContext?.call();
+    final ownerContext = context ?? _resolveContext(request.target);
     if (requireOwnedSubmissions && ownerContext == null) {
       throw const _DownloadOwnershipException(
         'an authenticated submission boundary is required',
@@ -275,13 +286,12 @@ class DownloadManager {
       throw ArgumentError('a download group must contain a request');
     }
     final resolvedGroupId = 'download_group_${_launch}_${_nextGroupSeq++}';
-    final ownerContext = context ?? _submissionContext?.call();
     final children = [
       for (final request in requests)
         _submit(
           request,
           groupId: resolvedGroupId,
-          context: ownerContext,
+          context: context ?? _resolveContext(request.target),
           deferEffects: true,
         ),
     ];
@@ -596,7 +606,6 @@ class DownloadManager {
     required DownloadSubmissionContext? currentContext,
   }) async {
     await flushPersistence();
-    final context = currentContext ?? _submissionContext?.call();
     List<DownloadRecoveryRecord> loadedRecords;
     try {
       loadedRecords = await _recoveryStore.load();
@@ -711,8 +720,9 @@ class DownloadManager {
       // Without a usable account there is no UI owner boundary to restore,
       // but known pending rows can still be cleaned through their exact
       // opaque owner. The durable record remains for a later signed-in scan.
-      if (context == null) continue;
       final request = record.snapshot.request;
+      final recordContext = currentContext ?? _resolveContext(request.target);
+      if (recordContext == null) continue;
       try {
         validateDownloadUrl(request.url, target: request.target);
         validateDisplayName(record.snapshot.displayName);
@@ -738,8 +748,8 @@ class DownloadManager {
       final owned =
           record.snapshot.jobId == record.jobId &&
           record.owner.jobId == record.jobId &&
-          _sameContext(record.snapshot, context) &&
-          record.owner.accountId == context.accountId;
+          _sameContext(record.snapshot, recordContext) &&
+          record.owner.accountId == recordContext.accountId;
       final pending = !isTerminal(record.status);
       if (pending && !owned) {
         final job = _recoveredJob(
@@ -861,9 +871,9 @@ class DownloadManager {
   /// policy boundary. The run is reported as [DownloadStatus.orphaned] after
   /// its own sink cleanup, so an account switch cannot silently reuse it.
   void invalidateStaleSubmissions() {
-    final context = _submissionContext?.call();
     for (final job in _jobs.values) {
       if (isTerminal(job.snapshot.status) || !job.submission.isOwned) continue;
+      final context = _resolveContext(job.submission.request.target);
       if (context == null || !_sameContext(job.submission, context)) {
         job.ownerInvalidated = true;
         job.cancelToken.cancel();
@@ -1436,8 +1446,11 @@ class DownloadManager {
 
   void _checkOwner(_Job job) {
     final snapshot = job.submission;
-    if (!snapshot.isOwned || _submissionContext == null) return;
-    final current = _submissionContext();
+    if (!snapshot.isOwned ||
+        (_submissionContext == null && _submissionContextForTarget == null)) {
+      return;
+    }
+    final current = _resolveContext(snapshot.request.target);
     if (current == null || !_sameContext(snapshot, current)) {
       job.ownerInvalidated = true;
       throw const _DownloadOwnershipException(
@@ -1688,7 +1701,7 @@ class DownloadManager {
       id: group.id,
       jobIds: List.unmodifiable(group.jobIds),
       submission: group.submission,
-      status: _aggregateGroupStatus(childStatuses),
+      status: aggregateDownloadGroupStatus(childStatuses),
       childCount: children.length,
       succeededCount: succeededCount,
       receivedBytes: receivedBytes,
@@ -1709,35 +1722,6 @@ class DownloadManager {
     } else if (!group.jobIds.contains(job.id)) {
       group.jobIds.add(job.id);
     }
-  }
-
-  DownloadGroupStatus _aggregateGroupStatus(List<DownloadStatus> statuses) {
-    if (statuses.isEmpty ||
-        statuses.any((value) => value == DownloadStatus.queued)) {
-      return DownloadGroupStatus.queued;
-    }
-    if (statuses.any((value) => value == DownloadStatus.orphaned)) {
-      return DownloadGroupStatus.orphaned;
-    }
-    if (statuses.any((value) => value == DownloadStatus.failed)) {
-      return DownloadGroupStatus.failed;
-    }
-    if (statuses.any((value) => value == DownloadStatus.finalizing)) {
-      return DownloadGroupStatus.finalizing;
-    }
-    if (statuses.any(
-      (value) =>
-          value == DownloadStatus.running || value == DownloadStatus.canceling,
-    )) {
-      return DownloadGroupStatus.running;
-    }
-    if (statuses.any((value) => value == DownloadStatus.retryable)) {
-      return DownloadGroupStatus.retryable;
-    }
-    if (statuses.every((value) => value == DownloadStatus.succeeded)) {
-      return DownloadGroupStatus.succeeded;
-    }
-    return DownloadGroupStatus.canceled;
   }
 
   void _checkUsable() {

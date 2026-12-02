@@ -461,6 +461,14 @@ void main() {
 
       remote.shouldFail = false;
       now = now.add(const Duration(seconds: 2));
+      await repository.flushOutbox(
+        accountId: 'a',
+        remote: remote,
+        shouldContinue: () => false,
+        isAccountCurrent: () => throw StateError('must stop before reading'),
+      );
+      expect(remote.calls, [1]);
+
       await repository.flushOutbox(accountId: 'a', remote: remote);
       expect(remote.calls, [1, 1]);
       expect(await repository.pendingOutbox(accountId: 'a'), isEmpty);

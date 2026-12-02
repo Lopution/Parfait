@@ -11,6 +11,7 @@ import 'package:parfait/app/widgets/feed/illust_card.dart';
 import 'package:parfait/app/widgets/feed/muted_cover.dart';
 import 'package:parfait/core/mute/mute_models.dart';
 import 'package:parfait/core/mute/mute_store.dart';
+import 'package:parfait/core/settings/preference_keys.dart';
 import 'package:parfait/core/share/share_service.dart';
 import 'package:parfait/core/watchlater/watch_later_database.dart';
 import 'package:parfait/core/watchlater/watch_later_repository.dart';
@@ -24,6 +25,8 @@ import 'helpers/localized_app.dart';
 import 'helpers/prompt_host.dart';
 import 'helpers/recording_haptics.dart';
 import 'helpers/recording_share_service.dart';
+import 'helpers/test_preferences.dart';
+import 'helpers/waits.dart';
 
 /// Records the payloads the card sheet hands to the platform share
 /// boundary — the system sheet itself is plugin territory.
@@ -255,7 +258,7 @@ void main() {
     expect(find.widgetWithText(ListTile, '解除屏蔽此作品'), findsOneWidget);
   });
 
-  testWidgets('mute-author action sends add_user_ids to mute/edit', (
+  testWidgets('mute-author action persists locally without hitting mute/edit', (
     tester,
   ) async {
     final (container, fixture, _) = await makeCardWorld();
@@ -266,11 +269,10 @@ void main() {
     await tester.pump();
     await tester.pump();
 
-    final edit = fixture.posts.indexWhere(
-      (u) => u.path.endsWith('/v1/mute/edit'),
+    expect(
+      fixture.posts.where((u) => u.path.endsWith('/v1/mute/edit')),
+      isEmpty,
     );
-    expect(edit, isNonNegative);
-    expect(fixture.postBodies[edit]['add_user_ids[]'], '${entity.user.id}');
     expect(
       container.read(
         muteStoreProvider.select((s) => s.isUserMuted(entity.user.id)),
@@ -309,11 +311,23 @@ void main() {
   });
 
   testWidgets('failed tag add keeps the input for a retry', (tester) async {
-    final (container, fixture, _) = await makeCardWorld();
+    final prefs = GatedPreferences(
+      keys: {PreferenceKeys.mutesForAccount('100')},
+    );
+    installPreferencesForTest(prefs);
+    final (container, _, _) = await makeCardWorld();
     await tester.pumpWidget(_cardApp(container, const MutedItemsPage()));
+    await pumpUntil(
+      tester,
+      () => container.read(muteStoreProvider).serverMigrated,
+      step: const Duration(milliseconds: 10),
+      frames: 50,
+    );
     await tester.pumpAndSettle();
 
-    fixture.muteEditStatus = 500;
+    final failing = Completer<void>()..completeError(StateError('disk full'));
+    unawaited(failing.future.catchError((Object _) {}));
+    prefs.writeGate = failing.future;
     await tester.enterText(find.byType(TextField), 'tagFail');
     await tester.tap(find.byIcon(UiIcons.add));
     await tester.pumpAndSettle();
@@ -329,8 +343,8 @@ void main() {
       isFalse,
     );
 
-    // The same draft succeeds once the backend recovers.
-    fixture.muteEditStatus = 200;
+    // The same draft succeeds once local storage recovers.
+    prefs.writeGate = null;
     await tester.tap(find.byIcon(UiIcons.add));
     await tester.pumpAndSettle();
     expect(

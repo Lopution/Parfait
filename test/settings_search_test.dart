@@ -49,6 +49,7 @@ final _pages = <SettingsPageRef?, Widget>{
   SettingsPageRef.networkAdvanced: const NetworkAdvancedSettingsPage(),
   SettingsPageRef.download: const DownloadSettingsPage(),
   SettingsPageRef.downloadDestination: const DownloadDestinationPage(),
+  SettingsPageRef.novelExportDestination: const NovelDestinationPage(),
   SettingsPageRef.backup: const BackupSettingsPage(),
   SettingsPageRef.about: const AboutSettingsPage(),
 };
@@ -69,7 +70,7 @@ Set<SettingsEntry> _expectedOn(SettingsPageRef? page) => {
   for (final setting in Setting.values)
     if (setting.page == page && setting.available) setting,
   for (final child in SettingsPageRef.values)
-    if (child.parent == page) child,
+    if (child.parent == page && child.available) child,
 };
 
 /// The texts [anchor] shows, with the options of the menu row it anchors.
@@ -237,7 +238,9 @@ void main() {
     for (final locale in AppLocalizations.supportedLocales) {
       test('in ${locale.languageCode}', () {
         final l10n = lookupAppLocalizations(locale);
-        for (final page in SettingsPageRef.values.where((p) => p.indexed)) {
+        for (final page in SettingsPageRef.values.where(
+          (p) => p.indexed && p.available,
+        )) {
           final title = page.title(l10n);
           expect(title, isNot(page.titleKey), reason: 'key resolves');
           expect(
@@ -356,6 +359,9 @@ void main() {
         expect(Setting.hapticStrength.available, isTrue);
         expect(Setting.followSystemColors.available, isFalse);
         expect(Setting.saveLocationSafFolder.available, isFalse);
+        expect(SettingsPageRef.novelExportDestination.available, isFalse);
+        expect(Setting.novelExportFollowDownload.available, isFalse);
+        expect(Setting.novelExportCustomFolder.available, isFalse);
 
         await seedSettings(baseTestSettings());
         await tester.pumpWidget(

@@ -118,22 +118,23 @@ Future<(ProviderContainer, FakeTransport, MemorySinkFactory)> makeWorld({
           'next_url': null,
         });
       }
-      // The mute endpoints let tag-menu tests exercise the real
-      // MuteStore.toggleTag path (optimistic apply + server edit).
+      // One-time /v1/mute/list migration payload (real Pixiv nested shape).
       if (request.url.path == '/v1/mute/list') {
         return okJson({
           'muted_tags': [
-            for (final tag in mutedTags) {'tag': tag},
+            for (final tag in mutedTags)
+              {
+                'tag': {'name': tag, 'translated_name': null},
+                'is_premium_slot': false,
+              },
           ],
           'muted_users': <Map<String, dynamic>>[],
-          'mute_limit_count': 30,
+          'mute_limit_count': 1,
         });
       }
-      if (request.url.path == '/v1/mute/edit') {
-        return okJson({});
-      }
       if (request.url.path == '/v2/illust/bookmark/add' ||
-          request.url.path == '/v1/illust/bookmark/delete') {
+          request.url.path == '/v1/illust/bookmark/delete' ||
+          request.url.path == '/v2/user/browsing-history/illust/add') {
         return okJson({});
       }
       return http.Response('unexpected', 404);

@@ -281,7 +281,10 @@ class NovelDownloadCoordinator {
     final caps = _ref.read(platformCapsProvider);
     if (caps.isIOS) return null;
     if (caps.supportsMediaStore &&
-        !captionFits(_ref.read(downloadDestinationProvider), isAndroid: true)) {
+        !captionFits(
+          _ref.read(novelExportDestinationProvider),
+          isAndroid: true,
+        )) {
       return NovelTxtExportOutcome.androidFolderRequired;
     }
     return null;

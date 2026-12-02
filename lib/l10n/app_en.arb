@@ -322,7 +322,7 @@
       }
     }
   },
-  "backupImportOverwriteNote": "Overwrite clears local history and replaces muted works first; server-side mutes are add-only and are never deleted by an import.",
+  "backupImportOverwriteNote": "Overwrite clears local history for the current account and replaces all local mutes (tags, users, works) and settings with the file.",
   "backupMerge": "Merge",
   "backupOverwrite": "Overwrite",
   "backupMergeHint": "Keep existing data and add the file's contents",
@@ -344,8 +344,8 @@
       }
     }
   },
-  "backupImportOverwriteConfirmTitle": "Local history will be cleared; muted works and settings will follow the file",
-  "backupImportDone": "Imported: +{tags} tags, +{users} users, {works} work-mute changes, {history} history rows",
+  "backupImportOverwriteConfirmTitle": "Local history will be cleared; mute list and settings will follow the file",
+  "backupImportDone": "Imported: {tags} tag-mute changes, {users} user-mute changes, {works} work-mute changes, {history} history rows",
   "@backupImportDone": {
     "placeholders": {
       "tags": {
@@ -464,7 +464,8 @@
   "saveLocationPathCopied": "Folder path copied",
   "namingPreset": "File naming preset",
   "downloadGroupTasks": "Tasks",
-  "downloadGroupSaving": "Saving",
+  "downloadGroupImages": "Images & album",
+  "downloadGroupNovels": "Novels",
   "namingPresetId": "Work ID (default)",
   "namingPresetArtistTitleId": "Artist - title - ID",
   "namingPresetTitleId": "Title - ID",
@@ -1619,7 +1620,13 @@
   "novelExportTxtQueued": "TXT export queued",
   "novelExportTxtShared": "TXT file shared",
   "novelExportTxtFailed": "TXT export failed",
-  "novelExportAndroidFolderRequired": "Choose a custom folder in Save location to export TXT files",
+  "novelExportAndroidFolderRequired": "Choose a folder to export TXT files",
+  "novelExportPickFolder": "Choose folder",
+  "novelExportLocation": "Novel save folder",
+  "novelExportFollowDownload": "Not set separately (default)",
+  "novelExportNotSet": "Not set (chosen when exporting TXT)",
+  "novelExportFollowSummary": "Shared with images ({location})",
+  "novelExportCustomFolder": "Custom folder",
   "novelSeriesSaveOffline": "Save series offline",
   "novelSeriesExportTxt": "Export series TXT",
   "novelSeriesExportMerged": "Merge into one TXT",

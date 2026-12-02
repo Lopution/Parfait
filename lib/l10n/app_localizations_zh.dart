@@ -797,7 +797,7 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get backupImportOverwriteNote =>
-      '覆盖会先清空本地历史并替换作品屏蔽；服务端屏蔽列表只增不删，覆盖不会删除服务器上的屏蔽项。';
+      '覆盖会先清空当前账号的本地历史，并以备份文件替换全部本地屏蔽列表（标签、用户、作品）与设置。';
 
   @override
   String get backupMerge => '合并';
@@ -822,11 +822,11 @@ class AppLocalizationsZh extends AppLocalizations {
   }
 
   @override
-  String get backupImportOverwriteConfirmTitle => '将清空本地历史，屏蔽作品与设置以文件为准';
+  String get backupImportOverwriteConfirmTitle => '将清空本地历史，屏蔽列表与设置以文件为准';
 
   @override
   String backupImportDone(int tags, int users, int works, int history) {
-    return '导入完成：新增 $tags 个标签、$users 个用户、$works 项作品屏蔽变更、$history 条历史';
+    return '导入完成：$tags 项标签屏蔽变更、$users 项用户屏蔽变更、$works 项作品屏蔽变更、$history 条历史';
   }
 
   @override
@@ -1080,7 +1080,10 @@ class AppLocalizationsZh extends AppLocalizations {
   String get downloadGroupTasks => '任务';
 
   @override
-  String get downloadGroupSaving => '保存';
+  String get downloadGroupImages => '图片与相册';
+
+  @override
+  String get downloadGroupNovels => '小说';
 
   @override
   String get namingPresetId => '作品 ID（默认）';
@@ -3651,7 +3654,27 @@ class AppLocalizationsZh extends AppLocalizations {
   String get novelExportTxtFailed => '导出 TXT 失败';
 
   @override
-  String get novelExportAndroidFolderRequired => '导出 TXT 需要先把保存位置设为自定义文件夹';
+  String get novelExportAndroidFolderRequired => '导出 TXT 需要先选择保存文件夹';
+
+  @override
+  String get novelExportPickFolder => '选择文件夹';
+
+  @override
+  String get novelExportLocation => '小说保存文件夹';
+
+  @override
+  String get novelExportFollowDownload => '未单独指定（默认）';
+
+  @override
+  String get novelExportNotSet => '未设置（导出 TXT 时选择）';
+
+  @override
+  String novelExportFollowSummary(String location) {
+    return '与图片共用（$location）';
+  }
+
+  @override
+  String get novelExportCustomFolder => '指定文件夹';
 
   @override
   String get novelSeriesSaveOffline => '离线保存全系列';

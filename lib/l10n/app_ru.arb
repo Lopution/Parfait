@@ -315,7 +315,7 @@
       }
     }
   },
-  "backupImportOverwriteNote": "Замена сначала очищает локальную историю и заменяет скрытые работы; серверный список скрытого только пополняется и импортом не удаляется.",
+  "backupImportOverwriteNote": "Замена сначала очищает локальную историю текущего аккаунта и заменяет весь локальный список скрытого (метки, пользователи, работы) и настройки данными из файла.",
   "backupMerge": "Объединить",
   "backupOverwrite": "Заменить",
   "backupMergeHint": "Сохранить текущие данные и добавить содержимое файла",
@@ -337,8 +337,8 @@
       }
     }
   },
-  "backupImportOverwriteConfirmTitle": "Локальная история будет очищена; заблокированные работы и настройки будут заменены данными из файла",
-  "backupImportDone": "Импортировано: теги +{tags}, пользователи +{users}, изменений скрытых работ: {works}, история: {history}",
+  "backupImportOverwriteConfirmTitle": "Локальная история будет очищена; список скрытого и настройки будут заменены данными из файла",
+  "backupImportDone": "Импортировано: изменений меток {tags}, пользователей {users}, работ {works}, история: {history}",
   "@backupImportDone": {
     "placeholders": {
       "tags": {
@@ -457,7 +457,8 @@
   "saveLocationPathCopied": "Путь к папке скопирован",
   "namingPreset": "Пресет имени файла",
   "downloadGroupTasks": "Задачи",
-  "downloadGroupSaving": "Сохранение",
+  "downloadGroupImages": "Изображения и альбом",
+  "downloadGroupNovels": "Романы",
   "namingPresetId": "ID работы (по умолчанию)",
   "namingPresetArtistTitleId": "Автор - название - ID",
   "namingPresetTitleId": "Название - ID",
@@ -1612,7 +1613,13 @@
   "novelExportTxtQueued": "Экспорт TXT добавлен в очередь",
   "novelExportTxtShared": "Файл TXT отправлен",
   "novelExportTxtFailed": "Не удалось экспортировать TXT",
-  "novelExportAndroidFolderRequired": "Для экспорта TXT выберите папку в настройках сохранения",
+  "novelExportAndroidFolderRequired": "Выберите папку для экспорта TXT",
+  "novelExportPickFolder": "Выбрать",
+  "novelExportLocation": "Папка для романов",
+  "novelExportFollowDownload": "Не задана (по умолчанию)",
+  "novelExportNotSet": "Не задана (выбор при экспорте TXT)",
+  "novelExportFollowSummary": "Общая с фото ({location})",
+  "novelExportCustomFolder": "Своя папка",
   "novelSeriesSaveOffline": "Сохранить серию офлайн",
   "novelSeriesExportTxt": "Экспорт серии в TXT",
   "novelSeriesExportMerged": "Объединить в один TXT",

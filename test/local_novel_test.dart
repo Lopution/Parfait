@@ -618,6 +618,35 @@ void main() {
               .exportNovelTxt(novel),
           NovelTxtExportOutcome.androidFolderRequired,
         );
+
+        // With novelExportSafTreeUri set on Android, album illust downloads
+        // stay untouched while novel TXT exports queue to the SAF folder.
+        final androidSplitContainer = ProviderContainer.test(
+          overrides: [
+            platformCapsProvider.overrideWithValue(
+              const PlatformCaps(isAndroid: true),
+            ),
+            downloadDestinationProvider.overrideWithValue(
+              DownloadDestination.builtin,
+            ),
+            novelExportSafTreeUriProvider.overrideWithValue(
+              'content://tree/novels',
+            ),
+            novelTxtPayloadStoreProvider.overrideWithValue(payloads),
+            downloadManagerProvider.overrideWithValue(manager),
+          ],
+        );
+        final splitCoord = androidSplitContainer.read(
+          novelDownloadCoordinatorProvider,
+        );
+        expect(
+          await splitCoord.exportNovelTxt(novel),
+          NovelTxtExportOutcome.queued,
+        );
+        expect(
+          await splitCoord.exportLocalNovelTxt(cached),
+          NovelTxtExportOutcome.queued,
+        );
       },
     );
 

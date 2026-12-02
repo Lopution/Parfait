@@ -41,6 +41,11 @@ enum SettingsPageRef implements SettingsEntry {
     'saveLocation',
     parent: SettingsPageRef.download,
   ),
+  novelExportDestination(
+    '/settings/download/novel-destination',
+    'novelExportLocation',
+    parent: SettingsPageRef.download,
+  ),
   backup('/settings/backup', 'backupSettings'),
   about('/settings/about', 'aboutSettings'),
 
@@ -66,6 +71,10 @@ enum SettingsPageRef implements SettingsEntry {
 
   @override
   String get id => 'page.$name';
+
+  bool get available =>
+      this != novelExportDestination ||
+      defaultTargetPlatform != TargetPlatform.iOS;
 
   @override
   String title(AppLocalizations l10n) => l10nLookup(l10n, titleKey);
@@ -271,6 +280,16 @@ enum Setting implements SettingsEntry {
   saveLocationSafFolder(
     SettingsPageRef.downloadDestination,
     'saveLocationSafFolder',
+    extraKeys: ['saveLocationDesktopCustomFolder'],
+  ),
+  novelExportFollowDownload(
+    SettingsPageRef.novelExportDestination,
+    'novelExportFollowDownload',
+  ),
+  novelExportCustomFolder(
+    SettingsPageRef.novelExportDestination,
+    'novelExportCustomFolder',
+    extraKeys: ['saveLocationSafFolder', 'saveLocationDesktopCustomFolder'],
   ),
   backupExport(SettingsPageRef.backup, 'backupExport'),
   backupImport(SettingsPageRef.backup, 'backupImport'),
@@ -305,6 +324,8 @@ enum Setting implements SettingsEntry {
           defaultTargetPlatform == TargetPlatform.iOS,
     followSystemColors ||
     saveLocationSafFolder ||
+    novelExportFollowDownload ||
+    novelExportCustomFolder ||
     downloadSubfolderMode ||
     downloadMultiPageSubfolder => defaultTargetPlatform != TargetPlatform.iOS,
     interfaceForm || closeToTray || desktopDetailMode => _desktop,
@@ -394,7 +415,7 @@ List<SettingsSearchResult> searchSettings(AppLocalizations l10n, String query) {
   ].reversed.toList();
 
   for (final page in SettingsPageRef.values) {
-    if (!page.indexed) continue;
+    if (!page.indexed || !page.available) continue;
     final title = page.title(l10n);
     final rank =
         titleRank(title) ??

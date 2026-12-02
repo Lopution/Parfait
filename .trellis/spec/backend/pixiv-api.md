@@ -5,7 +5,8 @@ applies_to:
   - lib/core/illust/**
   - lib/core/entity/**
   - lib/core/series/**
-reviewed: 2026-10-12
+  - lib/core/mute/**
+reviewed: 2026-12-02
 ---
 
 # Pixiv API behaviour the code depends on
@@ -60,3 +61,16 @@ reviewed: 2026-10-12
 - **Why:** A novel series count promised a list that cannot be loaded.
 - **Check:** `test/series_repository_test.dart` "validateUserSeriesCursor pins path and user id"
 - **Code:** `lib/core/series`
+
+### API-06 Mutes stay local per account; `/v1/mute/list` is nested and read-once
+- **Rule:** User decision: tags, users and works persist locally per account
+  under `parfait.mutes.v1.<accountId>` and never write `/v1/mute/edit`.
+  Pixiv's `/v1/mute/list` nests each item (`muted_tags[].tag.name` and
+  `muted_users[].user.{id, name, account, profile_image_urls.medium}`) and is
+  read at most once per account in the background for migration; parse via
+  `getParsed` (surfacing `ApiParseError`) and catch `ApiError` only.
+- **Why:** Free Pixiv accounts are capped at one server mute total across
+  tags and authors, and a flat parser with an `on Object` catch silently
+  dropped every synced tag and user on restart.
+- **Check:** `test/mute_store_test.dart` "one-time migration parses nested /v1/mute/list and stops requesting on restart" "failed or malformed /v1/mute/list leaves local mutes working and retries next start"
+- **Code:** `lib/core/mute/mute_repository.dart`, `lib/core/mute/mute_models.dart`, `lib/core/mute/mute_store.dart`

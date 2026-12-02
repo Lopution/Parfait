@@ -17,50 +17,18 @@ import '../motion/motion_tokens.dart';
 import '../motion/scroll_hide.dart';
 import '../motion/still_work.dart';
 import '../motion/swipe_paging.dart';
-import '../pull_to_refresh.dart';
 import '../navigation/desktop_rail_route.dart';
 import '../navigation/forward_history.dart';
 import '../navigation/home_shell_metrics.dart';
 import '../navigation/route_facade.dart';
 import 'func_bottom_nav.dart';
 import 'prompt_anchor.dart';
+import 're_tap_scroll.dart';
 import 'settings/persist_settings.dart';
 import 'shell_rail.dart';
 import '../window/desktop_command_bar_scope.dart' show DesktopCommandBarScope;
 
-/// Broadcast signal for branch-level re-taps — a tap on the already-selected
-/// home destination returns that branch to its root and asks the visible page
-/// to scroll to the top.
-class ReTapChannel extends ChangeNotifier {
-  int _branch = -1;
-
-  int get branch => _branch;
-
-  void emit(int branch) {
-    _branch = branch;
-    notifyListeners();
-  }
-}
-
-/// Scrolls an explicit page controller to the top using the app motion gate.
-/// A list already at the top refreshes instead (HCI 10), when its
-/// [PullToRefresh] was given [controller].
-void reTapScrollToTop(BuildContext context, ScrollController controller) {
-  if (!controller.hasClients) return;
-  if (controller.offset <= 0 && PullToRefresh.trigger(controller)) return;
-  final position = controller.position;
-  final plan = MotionTokens.scrollToTop(
-    position.pixels,
-    position.viewportDimension,
-  );
-  final duration = MotionTokens.resolve(context, plan.duration);
-  if (duration == Duration.zero) {
-    controller.jumpTo(0);
-    return;
-  }
-  if (plan.start < position.pixels) controller.jumpTo(plan.start);
-  controller.animateTo(0, duration: duration, curve: MotionTokens.spatialCurve);
-}
+export 're_tap_scroll.dart' show ReTapChannel, reTapScrollToTop;
 
 /// The home shell container. Branches stay mounted in place so stacks and
 /// scroll positions survive switches (`NAV-12`, `NAV-21`), ordered per
@@ -510,6 +478,13 @@ class _HomeBranchStackState extends ConsumerState<HomeBranchStack>
     );
   }
 
+  bool _isBranchActive(int branchIndex) => branchIndex == _current;
+
+  void _revealBottomBar() {
+    if (!mounted) return;
+    slideChrome(context, _navVisibility, hidden: false);
+  }
+
   bool _onBranchRootScroll(ScrollNotification notification) {
     if (_touchExploration) return false;
     final hide = _scrollHide.update(
@@ -726,7 +701,13 @@ class _HomeBranchStackState extends ConsumerState<HomeBranchStack>
     final width = size.width;
     final height = size.height;
     final form = FormFactor.of(context);
+    final wasRail = _rail;
     final rail = _rail = form.hasRail(width);
+    if (wasRail && !rail && _navVisibility.value < 1.0) {
+      // Returning from rail layout mounts FuncShellBottomNav fresh: never
+      // start it hidden from an earlier narrow session.
+      _navVisibility.value = 1.0;
+    }
     final desktopOwned = DesktopCommandBarScope.isActiveOf(context);
     // An immersive page (the novel reader) takes the rail's room too.
     final railShown = rail && !ref.watch(shellRailHiddenProvider);
@@ -826,6 +807,8 @@ class _HomeBranchStackState extends ConsumerState<HomeBranchStack>
           bottomBarVisibleExtent: _navBarVisibleExtent,
           bottomBarVisibility: _navVisibility,
           onBranchRootScroll: _onBranchRootScroll,
+          isBranchActive: _isBranchActive,
+          revealBottomBar: _revealBottomBar,
           modalScrim: _modalScrim,
           child: _HomeBranchScope(
             channel: _reTap,

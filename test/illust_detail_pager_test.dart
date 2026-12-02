@@ -11,6 +11,7 @@ import 'package:parfait/core/history/history_repository.dart';
 import 'package:parfait/core/image/image_worker_providers.dart';
 import 'package:parfait/features/illust/detail/illust_detail_page.dart';
 import 'package:parfait/features/illust/detail/illust_detail_pager_page.dart';
+import 'package:parfait/features/illust/detail/illust_detail_shells.dart';
 
 import 'helpers/connectivity_channels.dart';
 import 'helpers/detail_world.dart';
@@ -215,6 +216,46 @@ void main() {
     await tester.pumpWidget(const SizedBox());
     expect((await recorded()).toSet(), {43, 44});
   });
+
+  testWidgets(
+    'disabled TickerMode suppresses history and container dispose stops flush',
+    (tester) async {
+      late HistoryRepository history;
+      await tester.runAsync(
+        () async => history = await openHistoryRepository(const []),
+      );
+      final (container, _, _) = await makeWorld(
+        extraOverrides: [historyRepositoryProvider.overrideWithValue(history)],
+      );
+      final enabled = ValueNotifier(false);
+      addTearDown(enabled.dispose);
+      await tester.pumpWidget(
+        localizedApp(
+          container: container,
+          home: ValueListenableBuilder<bool>(
+            valueListenable: enabled,
+            builder: (_, active, child) =>
+                TickerMode(enabled: active, child: child!),
+            child: IllustDetailHistoryScope(
+              entity: parseIllust(illustJson(42)),
+              child: const SizedBox(),
+            ),
+          ),
+        ),
+      );
+      await settleHistory(tester, history);
+      expect(await tester.runAsync(() => history.count(accountId: '100')), 0);
+
+      enabled.value = true;
+      await tester.pump();
+      await tester.pump(const Duration(seconds: 10));
+      await tester.pumpWidget(const SizedBox());
+      container.dispose();
+      await settleHistory(tester, history);
+      expect(tester.takeException(), isNull);
+      expect(await tester.runAsync(() => history.count(accountId: '100')), 1);
+    },
+  );
 
   group('related works on demand', () {
     const ids = [42, 43, 44];

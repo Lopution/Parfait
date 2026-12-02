@@ -315,7 +315,7 @@
       }
     }
   },
-  "backupImportOverwriteNote": "上書きはローカル履歴を消去して作品ミュートを置き換えます。サーバー側のミュートは追加のみで、読み込みで削除されることはありません。",
+  "backupImportOverwriteNote": "上書きは現在のアカウントのローカル履歴を消去し、すべてのローカルミュート（タグ・ユーザー・作品）と設定をファイルの内容で置き換えます。",
   "backupMerge": "マージ",
   "backupOverwrite": "上書き",
   "backupMergeHint": "既存データを残し、ファイルの内容を追加します",
@@ -337,8 +337,8 @@
       }
     }
   },
-  "backupImportOverwriteConfirmTitle": "ローカル履歴を消去し、ミュート作品と設定をファイルに合わせます",
-  "backupImportDone": "読み込み完了：タグ +{tags}、ユーザー +{users}、作品ミュート変更 {works} 件、履歴 {history} 件",
+  "backupImportOverwriteConfirmTitle": "ローカル履歴を消去し、ミュート一覧と設定をファイルに合わせます",
+  "backupImportDone": "読み込み完了：タグミュート変更 {tags} 件、ユーザーミュート変更 {users} 件、作品ミュート変更 {works} 件、履歴 {history} 件",
   "@backupImportDone": {
     "placeholders": {
       "tags": {
@@ -457,7 +457,8 @@
   "saveLocationPathCopied": "フォルダーパスをコピーしました",
   "namingPreset": "ファイル名プリセット",
   "downloadGroupTasks": "タスク",
-  "downloadGroupSaving": "保存",
+  "downloadGroupImages": "画像とアルバム",
+  "downloadGroupNovels": "小説",
   "namingPresetId": "作品 ID（デフォルト）",
   "namingPresetArtistTitleId": "作者 - タイトル - ID",
   "namingPresetTitleId": "タイトル - ID",
@@ -1612,7 +1613,13 @@
   "novelExportTxtQueued": "TXT 書き出しをキューに追加しました",
   "novelExportTxtShared": "TXT ファイルを共有しました",
   "novelExportTxtFailed": "TXT の書き出しに失敗しました",
-  "novelExportAndroidFolderRequired": "TXT を書き出すには、保存先をカスタムフォルダに設定してください",
+  "novelExportAndroidFolderRequired": "TXT の書き出しには保存先フォルダの選択が必要です",
+  "novelExportPickFolder": "フォルダを選択",
+  "novelExportLocation": "小説の保存フォルダ",
+  "novelExportFollowDownload": "個別指定しない（デフォルト）",
+  "novelExportNotSet": "未設定（TXT 書き出し時に選択）",
+  "novelExportFollowSummary": "画像と同じ（{location}）",
+  "novelExportCustomFolder": "指定フォルダ",
   "novelSeriesSaveOffline": "シリーズをオフライン保存",
   "novelSeriesExportTxt": "シリーズを TXT 書き出し",
   "novelSeriesExportMerged": "1 つの TXT に結合",

@@ -24,8 +24,19 @@ abstract final class PreferenceKeys {
   static const String legacyGuideCompleted = 'replica.guide_completed';
   static const String legacyLanguage = 'replica.language';
 
-  /// Blocked tag filter set (`BlockedTags`).
+  /// Legacy blocked tag filter set (`BlockedTags`), migrated read-only into
+  /// account-scoped local mutes without deleting the source key (PREF-01).
   static const String blockedTags = 'blocked_tags';
+
+  /// Account-scoped local mute list JSON (`MuteStore`), holding muted tags,
+  /// users, works and one-time migration flags.
+  static String mutesForAccount(String accountId) =>
+      'parfait.mutes.v1.$accountId';
+
+  /// Legacy account-scoped work-only mute list (`MuteStore`), kept read-only
+  /// as migration source per PREF-01.
+  static String legacyMutedWorksForAccount(String accountId) =>
+      'muted_works_$accountId';
 
   /// Account metadata schema + current selection.
   static const String accounts = 'replica.accounts.v1';

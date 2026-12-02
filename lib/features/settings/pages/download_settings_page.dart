@@ -179,7 +179,7 @@ class _DownloadSettingsPageState extends ConsumerState<DownloadSettingsPage> {
                 ],
               ),
               SettingsGroup(
-                title: Text(context.l10n.downloadGroupSaving),
+                title: Text(context.l10n.downloadGroupImages),
                 children: [
                   SettingsTile(
                     setting: SettingsPageRef.downloadDestination,
@@ -253,6 +253,27 @@ class _DownloadSettingsPageState extends ConsumerState<DownloadSettingsPage> {
                   ),
                 ],
               ),
+              if (SettingsPageRef.novelExportDestination.available &&
+                  platform != TargetPlatform.iOS)
+                SettingsGroup(
+                  title: Text(context.l10n.downloadGroupNovels),
+                  children: [
+                    SettingsTile(
+                      setting: SettingsPageRef.novelExportDestination,
+                      subtitle: Text(
+                        novelExportDestinationLabel(
+                          context,
+                          globalDestination: destination,
+                          novelSafTreeUri: settings.novelExportSafTreeUri,
+                        ),
+                      ),
+                      onTap: () => openSettingsPage(
+                        context,
+                        '/settings/download/novel-destination',
+                      ),
+                    ),
+                  ],
+                ),
               SettingsGroup(
                 setting: Setting.namingPreset,
                 title: Text(context.l10n.namingPreset),

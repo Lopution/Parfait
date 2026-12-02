@@ -276,8 +276,7 @@ class _TagsSectionState extends ConsumerState<_TagsSection> {
   Widget build(BuildContext context) {
     final entity = widget.entity;
     final blockMode = widget.blockMode;
-    // Tag chips now block through the MuteStore: tag mutes sync with the
-    // official /v1/mute list instead of the legacy local-only pref.
+    // Tag chips block through the local per-account MuteStore.
     final mutedTags = ref.watch(effectiveMutesProvider.select((s) => s.tags));
     final muteStore = ref.read(muteStoreProvider.notifier);
     VoidCallback? openTagInNewTab(IllustTag tag) {

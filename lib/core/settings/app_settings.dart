@@ -55,6 +55,7 @@ class AppSettings {
     this.indexTranslateThinking = false,
     this.maxDownloadCount = defaultMaxDownloadCount,
     this.downloadDestination = DownloadDestination.builtin,
+    this.novelExportSafTreeUri,
     this.downloadCaption = false,
     this.downloadSubfolderMode = DownloadSubfolderMode.none,
     this.downloadMultiPageSubfolder = false,
@@ -165,8 +166,8 @@ class AppSettings {
 
   /// Muted works presentation: false renders the blur+reveal card variant
   /// in feeds; true restores the old filter-them-out behaviour. Either way
-  /// the mute set itself is the MuteStore (tag/user server-synced, works
-  /// local); this flag only picks the presentation.
+  /// the mute set itself is the local per-account MuteStore; this flag only
+  /// picks the presentation.
   final bool hideMuted;
 
   /// Collapses decorative motion (transitions, entrance stagger, press
@@ -191,6 +192,9 @@ class AppSettings {
   final bool indexTranslateThinking;
   final int maxDownloadCount;
   final DownloadDestination downloadDestination;
+
+  /// Optional SAF/custom folder override for novel `.txt` exports.
+  final String? novelExportSafTreeUri;
 
   /// Caption sidecar export (`<stem>.txt` next to the image) — off by
   /// default; opt-in in download settings.
@@ -392,6 +396,10 @@ class AppSettings {
         json,
         base.downloadDestination,
       ),
+      novelExportSafTreeUri: readSettingsNovelExportSafTreeUri(
+        json,
+        base.novelExportSafTreeUri,
+      ),
       downloadCaption: _bool(json['downloadCaption'], base.downloadCaption),
       namingRule: readSettingsNamingRule(json, legacyNaming, base.namingRule),
       reverseImageEngine:
@@ -530,6 +538,8 @@ class AppSettings {
       'indexTranslateThinking': indexTranslateThinking,
       'maxDownloadCount': maxDownloadCount,
       ...downloadDestination.toJson(),
+      if (novelExportSafTreeUri != null)
+        'novelExportSafTreeUri': novelExportSafTreeUri,
       'downloadCaption': downloadCaption,
       'downloadSubfolderMode': downloadSubfolderMode.name,
       'downloadMultiPageSubfolder': downloadMultiPageSubfolder,
@@ -565,17 +575,11 @@ class AppSettings {
     };
   }
 
-  static String canonicalLanguageTag(String value) {
-    final normalized = value.replaceAll('_', '-').toLowerCase();
-    if (normalized.startsWith('en')) return 'en-US';
-    if (normalized.startsWith('ja')) return 'ja-JP';
-    if (normalized.startsWith('ru')) return 'ru-RU';
-    return 'zh-CN';
-  }
+  static String canonicalLanguageTag(String value) =>
+      canonicalSettingsLanguageTag(value);
 
-  static String _supportedLanguageTag(Locale locale) {
-    return canonicalLanguageTag(locale.toLanguageTag());
-  }
+  static String _supportedLanguageTag(Locale locale) =>
+      canonicalLanguageTag(locale.toLanguageTag());
 
   Locale get locale {
     final parts = languageTag.split('-');
@@ -644,6 +648,7 @@ class AppSettings {
     bool? indexTranslateThinking,
     int? maxDownloadCount,
     Object? downloadDestination = _unset,
+    Object? novelExportSafTreeUri = _unset,
     bool? downloadCaption,
     DownloadSubfolderMode? downloadSubfolderMode,
     bool? downloadMultiPageSubfolder,
@@ -723,6 +728,9 @@ class AppSettings {
       downloadDestination: identical(downloadDestination, _unset)
           ? this.downloadDestination
           : downloadDestination as DownloadDestination,
+      novelExportSafTreeUri: identical(novelExportSafTreeUri, _unset)
+          ? this.novelExportSafTreeUri
+          : novelExportSafTreeUri as String?,
       downloadCaption: downloadCaption ?? this.downloadCaption,
       downloadSubfolderMode:
           downloadSubfolderMode ?? this.downloadSubfolderMode,

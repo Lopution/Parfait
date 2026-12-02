@@ -18,10 +18,25 @@ final replicaRouteObserver = ExitAwareRouteObserver();
 /// secondary animation, so nothing else tells it so.
 class ExitAwareRouteObserver extends RouteObserver<ModalRoute<dynamic>> {
   Route<dynamic>? _popping;
+  final _stackListeners = <VoidCallback>{};
 
   /// The route being popped. Set only while [didPop] notifies, so it is
   /// read from [RouteAware.didPopNext]; null anywhere else.
   Route<dynamic>? get popping => _popping;
+
+  /// Registers a listener notified when routes are removed or replaced
+  /// without going through [didPop] (for example `Navigator.removeRoute` or
+  /// `GoRouter.go` clearing a modal popup on top of a branch root).
+  void addStackListener(VoidCallback listener) => _stackListeners.add(listener);
+
+  void removeStackListener(VoidCallback listener) =>
+      _stackListeners.remove(listener);
+
+  void _notifyStackChanged() {
+    for (final listener in _stackListeners.toList(growable: false)) {
+      listener();
+    }
+  }
 
   @override
   void didPop(Route<dynamic> route, Route<dynamic>? previousRoute) {
@@ -31,6 +46,18 @@ class ExitAwareRouteObserver extends RouteObserver<ModalRoute<dynamic>> {
     } finally {
       _popping = null;
     }
+  }
+
+  @override
+  void didRemove(Route<dynamic> route, Route<dynamic>? previousRoute) {
+    super.didRemove(route, previousRoute);
+    _notifyStackChanged();
+  }
+
+  @override
+  void didReplace({Route<dynamic>? newRoute, Route<dynamic>? oldRoute}) {
+    super.didReplace(newRoute: newRoute, oldRoute: oldRoute);
+    _notifyStackChanged();
   }
 }
 
