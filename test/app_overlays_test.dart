@@ -272,5 +272,15 @@ void main() {
       tester.widget<Sheet>(find.byType(Sheet)).physics,
       isA<ClampingSheetPhysics>(),
     );
+    final viewport = tester.widget<SheetViewport>(find.byType(SheetViewport));
+    final resolvedPadding = viewport.padding.resolve(TextDirection.ltr);
+    expect(resolvedPadding.left, greaterThan(0));
+    expect(resolvedPadding.right, greaterThan(0));
+    expect(resolvedPadding.bottom, greaterThan(0));
+    final sheet = tester.widget<Sheet>(find.byType(Sheet));
+    expect(
+      (sheet.decoration as MaterialSheetDecoration).shape,
+      isA<RoundedSuperellipseBorder>(),
+    );
   });
 }

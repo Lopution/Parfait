@@ -210,6 +210,8 @@
   "followSystemColors": "跟随系统取色",
   "followSystemColorsHint": "用壁纸或系统强调色作为主题色",
   "followSystemColorsUnavailable": "当前系统不提供系统取色",
+  "pureBlackDarkMode": "纯黑模式",
+  "pureBlackDarkModeHint": "深色模式下使用纯黑 OLED 背景",
   "languageSettings": "语言",
   "translateSettings": "翻译",
   "browseSettings": "浏览设置",

@@ -18,8 +18,11 @@ reviewed: 2026-11-28
 
 ### SET-01 Rows sit in a unified SettingsGroup card, never Divider
 - **Rule:** Settings rows go inside `SettingsGroup`, which wraps non-empty
-  children inside one unified `SettingsCard` (`surfaceContainer` with
-  `FuncShape.card` corners and a `1dp` `neutralHairline` border) and separates
+  children inside one unified `SettingsCard` (`RoundedSuperellipseBorder` at
+  `FuncShape.panel`: borderless `surfaceContainerLowest` over the light
+  `SettingsPaperScope` `surfaceContainerLow` canvas, `surfaceContainer` in dark
+  mode, and hairline-outlined `surfaceContainerLowest` outside
+  `SettingsPaperScope`) and separates
   adjacent active rows with an animated `1dp` inset `neutralHairline`
   (`EdgeInsetsDirectional.only(start: FuncSpacing.lg)`), never a `Divider` and
   never a hand-built group container (`BottomBarSettingsPage`'s reorderable list

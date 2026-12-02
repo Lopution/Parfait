@@ -93,6 +93,7 @@ enum Setting implements SettingsEntry {
     optionKeys: ['system', 'light', 'dark'],
   ),
   followSystemColors(SettingsPageRef.theme, 'followSystemColors'),
+  pureBlackDarkMode(SettingsPageRef.theme, 'pureBlackDarkMode'),
   appLanguage(SettingsPageRef.language, null),
   translationProvider(
     SettingsPageRef.translate,

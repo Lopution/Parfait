@@ -34,6 +34,17 @@ abstract final class FuncShape {
   static const BorderRadius sheet = BorderRadius.vertical(
     top: Radius.circular(22),
   );
+
+  /// All-corner radius for floating modal sheets (continuous superellipse).
+  static const BorderRadius sheetFloating = BorderRadius.all(
+    Radius.circular(26),
+  );
+
+  /// Continuous-curvature superellipse shape for cards, overlays, and menus.
+  static RoundedSuperellipseBorder superellipse(
+    BorderRadius radius, {
+    BorderSide side = BorderSide.none,
+  }) => RoundedSuperellipseBorder(borderRadius: radius, side: side);
 }
 
 /// Semantic theme layer. `FuncTokens` stays the owner of raw constants; this

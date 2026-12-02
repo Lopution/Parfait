@@ -87,6 +87,9 @@ class SettingsController extends AsyncNotifier<AppSettings> {
   Future<void> setFollowSystemColors(bool enabled) =>
       _update((settings) => settings.copyWith(followSystemColors: enabled));
 
+  Future<void> setPureBlackDarkMode(bool enabled) =>
+      _update((settings) => settings.copyWith(pureBlackDarkMode: enabled));
+
   Future<void> completeGuide() =>
       _update((settings) => settings.copyWith(guideCompleted: true));
 

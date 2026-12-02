@@ -210,6 +210,8 @@
   "followSystemColors": "システムの色を使用",
   "followSystemColorsHint": "壁紙やシステムのアクセントカラーをテーマ色にします",
   "followSystemColorsUnavailable": "このシステムでは利用できません",
+  "pureBlackDarkMode": "ピュアブラックダークモード",
+  "pureBlackDarkModeHint": "ダークモードで OLED 向けに完全な黒背景を使用します",
   "languageSettings": "言語",
   "translateSettings": "翻訳",
   "browseSettings": "ブラウズ設定",

@@ -115,6 +115,7 @@ List<String>? platformFontFamilyFallback(
 ThemeData replicaTheme(
   Brightness brightness, {
   ColorScheme? systemColors,
+  bool pureBlack = false,
   List<String>? fontFamilyFallback,
   Locale? locale,
   TargetPlatform? platform,
@@ -125,22 +126,29 @@ ThemeData replicaTheme(
       fontFamilyFallback ??
       platformFontFamilyFallback(resolvedPlatform, locale: locale);
   final dark = brightness == Brightness.dark;
-  final background = dark
-      ? FuncTokens.darkBackground
-      : FuncTokens.lightBackground;
-  final containerLowest = dark
-      ? FuncTokens.darkContainerLowest
-      : FuncTokens.lightContainerLowest;
-  final containerLow = dark
-      ? FuncTokens.darkContainerLow
-      : FuncTokens.lightContainerLow;
-  final container = dark ? FuncTokens.darkContainer : FuncTokens.lightContainer;
-  final containerHigh = dark
-      ? FuncTokens.darkContainerHigh
-      : FuncTokens.lightContainerHigh;
-  final containerHighest = dark
-      ? FuncTokens.darkContainerHighest
-      : FuncTokens.lightContainerHighest;
+  final oled = dark && pureBlack;
+  final background = oled
+      ? FuncTokens.darkPureBlackBackground
+      : (dark ? FuncTokens.darkBackground : FuncTokens.lightBackground);
+  final containerLowest = oled
+      ? FuncTokens.darkPureBlackContainerLowest
+      : (dark
+            ? FuncTokens.darkContainerLowest
+            : FuncTokens.lightContainerLowest);
+  final containerLow = oled
+      ? FuncTokens.darkPureBlackContainerLow
+      : (dark ? FuncTokens.darkContainerLow : FuncTokens.lightContainerLow);
+  final container = oled
+      ? FuncTokens.darkPureBlackContainer
+      : (dark ? FuncTokens.darkContainer : FuncTokens.lightContainer);
+  final containerHigh = oled
+      ? FuncTokens.darkPureBlackContainerHigh
+      : (dark ? FuncTokens.darkContainerHigh : FuncTokens.lightContainerHigh);
+  final containerHighest = oled
+      ? FuncTokens.darkPureBlackContainerHighest
+      : (dark
+            ? FuncTokens.darkContainerHighest
+            : FuncTokens.lightContainerHighest);
   final inverseSurface = dark
       ? FuncTokens.darkInverseSurface
       : FuncTokens.lightInverseSurface;
@@ -320,7 +328,7 @@ ThemeData replicaTheme(
         ).copyWith(
           backgroundColor: inverseSurface,
           actionTextColor: colorScheme.inversePrimary,
-          shape: const RoundedRectangleBorder(borderRadius: FuncShape.card),
+          shape: const RoundedSuperellipseBorder(borderRadius: FuncShape.card),
         ),
     scaffoldBackgroundColor: background,
     cardColor: colorScheme.surfaceContainer,
@@ -400,7 +408,7 @@ ThemeData replicaTheme(
       color: colorScheme.surfaceContainer,
       surfaceTintColor: FuncTokens.transparent,
       elevation: 0,
-      shape: const RoundedRectangleBorder(borderRadius: FuncShape.card),
+      shape: const RoundedSuperellipseBorder(borderRadius: FuncShape.card),
     ),
     chipTheme: ChipThemeData(
       backgroundColor: colorScheme.surfaceContainer,
@@ -413,7 +421,7 @@ ThemeData replicaTheme(
               : semanticTokens.neutralHairline,
         ),
       ),
-      shape: const RoundedRectangleBorder(borderRadius: FuncShape.control),
+      shape: const RoundedSuperellipseBorder(borderRadius: FuncShape.control),
     ),
     dialogTheme: DialogThemeData(
       backgroundColor: colorScheme.surfaceContainerHigh,
@@ -421,22 +429,26 @@ ThemeData replicaTheme(
       elevation: _layerElevation,
       // M3's dialog and sheet defaults cast a transparent shadow.
       shadowColor: colorScheme.shadow,
-      shape: RoundedRectangleBorder(
+      shape: RoundedSuperellipseBorder(
         borderRadius: FuncShape.dialog,
         side: BorderSide(color: semanticTokens.neutralHairline),
       ),
     ),
     bottomSheetTheme: BottomSheetThemeData(
-      backgroundColor: colorScheme.surfaceContainer,
-      modalBackgroundColor: colorScheme.surfaceContainer,
+      backgroundColor: dark
+          ? colorScheme.surfaceContainerHigh
+          : colorScheme.surfaceContainerLowest,
+      modalBackgroundColor: dark
+          ? colorScheme.surfaceContainerHigh
+          : colorScheme.surfaceContainerLowest,
       surfaceTintColor: FuncTokens.transparent,
       elevation: 0,
       modalElevation: _layerElevation,
       shadowColor: colorScheme.shadow,
       showDragHandle: true,
       dragHandleColor: colorScheme.onSurfaceVariant,
-      shape: RoundedRectangleBorder(
-        borderRadius: FuncShape.sheet,
+      shape: RoundedSuperellipseBorder(
+        borderRadius: FuncShape.sheetFloating,
         side: BorderSide(color: semanticTokens.neutralHairline),
       ),
     ),
@@ -456,7 +468,7 @@ ThemeData replicaTheme(
       elevation: _layerElevation,
       shadowColor: colorScheme.shadow.withValues(alpha: dark ? 0.45 : 0.16),
       menuPadding: const EdgeInsets.symmetric(vertical: FuncSpacing.xs),
-      shape: RoundedRectangleBorder(
+      shape: RoundedSuperellipseBorder(
         borderRadius: FuncShape.card,
         side: BorderSide(color: semanticTokens.neutralHairline),
       ),

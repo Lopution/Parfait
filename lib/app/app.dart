@@ -99,6 +99,7 @@ class _ParfaitAppState extends ConsumerState<ParfaitApp>
   ThemeData? _cachedLightTheme;
   ColorScheme? _cachedDarkSystemColors;
   Locale? _cachedDarkLocale;
+  bool? _cachedDarkPureBlack;
   ThemeData? _cachedDarkTheme;
 
   ThemeData _lightThemeFor(ColorScheme? systemColors, Locale locale) {
@@ -117,18 +118,25 @@ class _ParfaitAppState extends ConsumerState<ParfaitApp>
     );
   }
 
-  ThemeData _darkThemeFor(ColorScheme? systemColors, Locale locale) {
+  ThemeData _darkThemeFor(
+    ColorScheme? systemColors,
+    Locale locale, {
+    required bool pureBlack,
+  }) {
     final cached = _cachedDarkTheme;
     if (cached != null &&
         _cachedDarkSystemColors == systemColors &&
-        _cachedDarkLocale == locale) {
+        _cachedDarkLocale == locale &&
+        _cachedDarkPureBlack == pureBlack) {
       return cached;
     }
     _cachedDarkSystemColors = systemColors;
     _cachedDarkLocale = locale;
+    _cachedDarkPureBlack = pureBlack;
     return _cachedDarkTheme = replicaTheme(
       Brightness.dark,
       systemColors: systemColors,
+      pureBlack: pureBlack,
       locale: locale,
     );
   }
@@ -265,6 +273,7 @@ class _ParfaitAppState extends ConsumerState<ParfaitApp>
             error: async.error,
             locale: null,
             followSystemColors: false,
+            pureBlackDarkMode: false,
             reduceMotion: false,
             animationSpeed: AnimationSpeed.normal,
             pressFeedback: true,
@@ -279,6 +288,7 @@ class _ParfaitAppState extends ConsumerState<ParfaitApp>
             error: null,
             locale: null,
             followSystemColors: false,
+            pureBlackDarkMode: false,
             reduceMotion: false,
             animationSpeed: AnimationSpeed.normal,
             pressFeedback: true,
@@ -291,6 +301,7 @@ class _ParfaitAppState extends ConsumerState<ParfaitApp>
           error: null,
           locale: value.locale,
           followSystemColors: value.followSystemColors,
+          pureBlackDarkMode: value.pureBlackDarkMode,
           reduceMotion: value.reduceMotion,
           animationSpeed: value.animationSpeed,
           pressFeedback: value.pressFeedback,
@@ -376,7 +387,11 @@ class _ParfaitAppState extends ConsumerState<ParfaitApp>
       ],
       localizationsDelegates: appLocalizationsDelegates,
       theme: _lightThemeFor(systemColors?.light, settings.locale),
-      darkTheme: _darkThemeFor(systemColors?.dark, settings.locale),
+      darkTheme: _darkThemeFor(
+        systemColors?.dark,
+        settings.locale,
+        pureBlack: settings.pureBlackDarkMode,
+      ),
       themeMode: themeMode,
       restorationScopeId: 'parfait',
       routerConfig: _router,

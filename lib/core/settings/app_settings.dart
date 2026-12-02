@@ -12,6 +12,7 @@ import '../download/download_destination.dart';
 import '../download/naming_rule.dart';
 import '../reverse_image/reverse_image_engine.dart';
 import '../search/search_models.dart';
+import 'app_settings_codec.dart';
 import 'arrangement.dart';
 import 'image_mirror.dart';
 import 'network_endpoint_validation.dart';
@@ -26,6 +27,7 @@ class AppSettings {
     required this.languageTag,
     required this.themeCode,
     this.followSystemColors = false,
+    this.pureBlackDarkMode = false,
     this.imageSource = defaultImageSource,
     this.customImageSource,
     this.enableDoh = true,
@@ -121,6 +123,9 @@ class AppSettings {
   /// Android 12+/desktop system accent as the theme seed; false keeps the
   /// app pink (R4).
   final bool followSystemColors;
+
+  /// Pure black (`#000000`) dark-mode canvas for OLED displays.
+  final bool pureBlackDarkMode;
   final String imageSource;
 
   /// Last used custom mirror prefix (`https://host[/path]`), remembered so
@@ -299,6 +304,10 @@ class AppSettings {
         json['followSystemColors'],
         base.followSystemColors,
       ),
+      pureBlackDarkMode: _bool(
+        json['pureBlackDarkMode'],
+        base.pureBlackDarkMode,
+      ),
       imageSource: source is String && ImageMirror.isValidSource(source)
           ? source
           : base.imageSource,
@@ -465,6 +474,7 @@ class AppSettings {
       'languageTag': languageTag,
       'themeCode': themeCode,
       'followSystemColors': followSystemColors,
+      'pureBlackDarkMode': pureBlackDarkMode,
       'imageSource': imageSource,
       'customImageSource': customImageSource,
       'enableDoh': enableDoh,
@@ -628,6 +638,7 @@ class AppSettings {
     String? languageTag,
     int? themeCode,
     bool? followSystemColors,
+    bool? pureBlackDarkMode,
     String? imageSource,
     Object? customImageSource = _unset,
     bool? enableDoh,
@@ -689,6 +700,7 @@ class AppSettings {
           : canonicalLanguageTag(languageTag),
       themeCode: _theme(themeCode, this.themeCode),
       followSystemColors: followSystemColors ?? this.followSystemColors,
+      pureBlackDarkMode: pureBlackDarkMode ?? this.pureBlackDarkMode,
       imageSource: imageSource != null && ImageMirror.isValidSource(imageSource)
           ? imageSource
           : this.imageSource,
@@ -786,66 +798,32 @@ class AppSettings {
   }
 
   static bool _bool(Object? value, bool fallback) =>
-      value is bool ? value : fallback;
-
-  /// A finite number, or [fallback] for anything else the store may hand
-  /// over (a string, NaN, an infinity).
-  static double? _finiteDouble(Object? value, double? fallback) =>
-      value is num && value.isFinite ? value.toDouble() : fallback;
-
-  /// A nullable number as a stored field: missing keeps [fallback], an
-  /// explicit null clears it (a backup without a window place must not
-  /// inherit the one this device saved), and a damaged value keeps
-  /// [fallback].
+      readSettingsBool(value, fallback);
   static double? _nullableDouble(
     Map<String, dynamic> json,
     String key,
     double? fallback,
-  ) {
-    if (!json.containsKey(key)) return fallback;
-    final value = json[key];
-    if (value == null) return null;
-    return _finiteDouble(value, fallback);
-  }
-
+  ) => readSettingsNullableDouble(json, key, fallback);
   static String _language(Object? value, String fallback) =>
       value is String ? canonicalLanguageTag(value) : fallback;
-
-  static int _theme(Object? value, int fallback) {
-    if (value is int && {systemTheme, darkTheme, lightTheme}.contains(value)) {
-      return value;
-    }
-    return fallback;
-  }
-
-  static int _maxDownloads(Object? value, int fallback) {
-    if (value is int && value >= 1 && value <= 10) return value;
-    return fallback;
-  }
-
+  static int _theme(Object? value, int fallback) => readSettingsTheme(
+    value,
+    fallback,
+    validCodes: const {systemTheme, darkTheme, lightTheme},
+  );
+  static int _maxDownloads(Object? value, int fallback) =>
+      readSettingsMaxDownloads(value, fallback);
   static List<ArrangedEntry>? _arrangement(
     Map<String, dynamic> json,
     String key,
     List<ArrangedEntry>? fallback,
-  ) {
-    if (!json.containsKey(key)) return fallback;
-    final value = json[key];
-    if (value == null) return null;
-    return Arrangement.decodeEntries(value) ?? fallback;
-  }
-
+  ) => readSettingsArrangement(json, key, fallback);
   static List<Map<String, Object>>? _encodeArrangement(
     List<ArrangedEntry>? entries,
-  ) => entries == null ? null : Arrangement.encodeEntries(entries);
-
+  ) => encodeSettingsArrangement(entries);
   static String? _nullableString(
     Map<String, dynamic> json,
     String key,
     String? fallback,
-  ) {
-    if (!json.containsKey(key)) return fallback;
-    final value = json[key];
-    if (value == null) return null;
-    return value is String && value.length <= 512 ? value : fallback;
-  }
+  ) => readSettingsNullableString(json, key, fallback);
 }

@@ -203,10 +203,12 @@ class DetailAuthorCard extends ConsumerWidget {
     final dark = theme.brightness == Brightness.dark;
     return LayoutBuilder(
       builder: (context, constraints) => DecoratedBox(
-        decoration: BoxDecoration(
-          borderRadius: FuncShape.card,
+        decoration: ShapeDecoration(
           color: dark ? colors.surfaceContainer : colors.surfaceContainerLowest,
-          border: Border.all(color: tokens.neutralHairline),
+          shape: RoundedSuperellipseBorder(
+            borderRadius: FuncShape.panel,
+            side: BorderSide(color: tokens.neutralHairline),
+          ),
         ),
         child: MiddleClickRegion(
           onMiddleClick: () =>

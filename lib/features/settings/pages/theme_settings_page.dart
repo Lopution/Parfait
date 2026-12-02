@@ -35,8 +35,11 @@ class ThemeSettingsPage extends ConsumerWidget {
       (AppSettings.lightTheme, context.l10n.light),
       (AppSettings.darkTheme, context.l10n.dark),
     ];
+    final paperSurface = settingsPageSurface(context);
     return Scaffold(
+      backgroundColor: paperSurface,
       appBar: AppTopBar(
+        backgroundColor: paperSurface,
         contentWidth: ContentWidths.settings,
         title: Text(context.l10n.themeSettings),
       ),
@@ -63,12 +66,23 @@ class ThemeSettingsPage extends ConsumerWidget {
                   ),
               ],
             ),
-            if (Theme.of(context).platform != TargetPlatform.iOS)
-              SettingsGroup(
-                children: [
+            SettingsGroup(
+              children: [
+                SettingsControl(
+                  setting: Setting.pureBlackDarkMode,
+                  subtitle: Text(context.l10n.pureBlackDarkModeHint),
+                  value: settings.pureBlackDarkMode,
+                  onChanged: (value) => persistSettings(
+                    context,
+                    () => ref
+                        .read(settingsProvider.notifier)
+                        .setPureBlackDarkMode(value),
+                  ),
+                ),
+                if (Theme.of(context).platform != TargetPlatform.iOS)
                   _FollowSystemColorsTile(enabled: settings.followSystemColors),
-                ],
-              ),
+              ],
+            ),
           ],
         ),
       ),

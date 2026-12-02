@@ -545,6 +545,12 @@ class AppLocalizationsZh extends AppLocalizations {
   String get followSystemColorsUnavailable => '当前系统不提供系统取色';
 
   @override
+  String get pureBlackDarkMode => '纯黑模式';
+
+  @override
+  String get pureBlackDarkModeHint => '深色模式下使用纯黑 OLED 背景';
+
+  @override
   String get languageSettings => '语言';
 
   @override
