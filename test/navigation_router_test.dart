@@ -304,6 +304,36 @@ void main() {
     expect(tester.getRect(_shellBar), resting);
   });
 
+  testWidgets('removing a branch popup without pop hands the bottom bar back', (
+    tester,
+  ) async {
+    setViewSize(tester, const Size(390, 844));
+    final router = pixivRouter('/recommended');
+
+    await tester.pumpWidget(ProviderScope(child: localizedRouterApp(router)));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
+    expect(_shellBar, findsOneWidget);
+    expect(_rootCopy, findsNothing);
+
+    final branchContext = tester.element(find.byType(RecommendedHomePage));
+    final navigator = Navigator.of(branchContext);
+    final popup = DialogRoute<void>(
+      context: branchContext,
+      builder: (_) => const SizedBox.square(dimension: 80),
+    );
+    unawaited(navigator.push<void>(popup));
+    await tester.pumpAndSettle();
+    expect(_shellBar, findsNothing);
+    expect(_rootCopy, findsOneWidget);
+
+    // Removing the popup without pop must still sync BranchRootScaffold back.
+    navigator.removeRoute(popup);
+    await tester.pumpAndSettle();
+    expect(_rootCopy, findsNothing);
+    expect(_shellBar, findsOneWidget);
+  });
+
   // Representative origins across the three stack classes: shell branch root,
   // overlay route, and self-origin.
   testWidgets(

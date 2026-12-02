@@ -3,6 +3,8 @@ import 'package:material_ui/material_ui.dart';
 import '../motion/still_work.dart';
 import '../motion/swipe_paging.dart';
 import '../navigation/frozen_while_hidden.dart';
+import '../navigation/home_shell_metrics.dart';
+import 'func_bottom_nav.dart' show BranchRootScope;
 
 /// Sideways drag for a page's own tabs ([SwipePaging]). At the first or
 /// last tab a swipe outwards goes to the enclosing [SwipePagerScope] (the
@@ -35,12 +37,14 @@ class _TabSwipeSwitcherState extends State<TabSwipeSwitcher>
   /// How far the tabs are pulled past the first or last one, in tabs. The
   /// controller stays between those, so the body slides by this instead.
   final _overscroll = ValueNotifier<double>(0);
+  int _lastTabIndex = 0;
 
   TabController get _tc => widget.tabController;
 
   @override
   void initState() {
     super.initState();
+    _lastTabIndex = _tc.index;
     _tc.addListener(_onTabChanged);
     scheduleStillWork();
   }
@@ -50,6 +54,7 @@ class _TabSwipeSwitcherState extends State<TabSwipeSwitcher>
     super.didUpdateWidget(oldWidget);
     if (widget.tabController == oldWidget.tabController) return;
     oldWidget.tabController.removeListener(_onTabChanged);
+    _lastTabIndex = _tc.index;
     _tc.addListener(_onTabChanged);
     // A new controller (the tab list changed): a swipe in flight indexes
     // the old list.
@@ -66,6 +71,14 @@ class _TabSwipeSwitcherState extends State<TabSwipeSwitcher>
   }
 
   void _onTabChanged() {
+    final index = _tc.index;
+    if (index != _lastTabIndex) {
+      _lastTabIndex = index;
+      if (BranchRootScope.isBranchRoot(context) &&
+          TickerMode.getValuesNotifier(context).value.enabled) {
+        HomeShellChrome.revealBottomBarOf(context);
+      }
+    }
     if (!_tc.indexIsChanging) scheduleStillWork();
   }
 
