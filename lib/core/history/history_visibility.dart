@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter/foundation.dart' show ValueListenable;
 import 'package:material_ui/material_ui.dart';
 
 import '../navigation/route_observer.dart';
@@ -10,7 +11,8 @@ import 'history_tracker.dart';
 typedef HistoryErrorCallback = void Function(Object error, StackTrace stack);
 
 /// Wraps content that should count only while its route is visible, the
-/// app is foregrounded and the content is [active].
+/// enclosing subtree's [TickerMode] is enabled, the app is foregrounded, and
+/// the content is [active].
 class HistoryVisibility extends StatefulWidget {
   const HistoryVisibility({
     super.key,
@@ -24,6 +26,7 @@ class HistoryVisibility extends StatefulWidget {
     required this.repository,
     this.remote,
     this.isAccountCurrent,
+    this.shouldContinueFlush,
     this.clock,
     this.now,
     this.onError,
@@ -43,6 +46,7 @@ class HistoryVisibility extends StatefulWidget {
   final HistoryRepository repository;
   final PixivHistoryRemote? remote;
   final bool Function()? isAccountCurrent;
+  final bool Function()? shouldContinueFlush;
   final HistoryElapsedClock? clock;
   final DateTime Function()? now;
   final HistoryErrorCallback? onError;
@@ -58,9 +62,11 @@ class _HistoryVisibilityState extends State<HistoryVisibility>
   RouteObserver<ModalRoute<dynamic>> _observer = replicaRouteObserver;
   ModalRoute<dynamic>? _route;
   Animation<double>? _routeAnimation;
+  ValueListenable<TickerModeData>? _tickerMode;
   bool _routeVisible = false;
   bool _routeSettled = false;
   bool _foreground = true;
+  bool _tickerEnabled = true;
   bool _effectiveVisible = false;
   bool _didResolveRoute = false;
 
@@ -82,6 +88,7 @@ class _HistoryVisibilityState extends State<HistoryVisibility>
       pixivHistoryEnabled: widget.pixivHistoryEnabled,
       remote: widget.remote,
       isAccountCurrent: widget.isAccountCurrent,
+      shouldContinueFlush: widget.shouldContinueFlush,
       clock: widget.clock,
       now: widget.now,
     );
@@ -93,6 +100,14 @@ class _HistoryVisibilityState extends State<HistoryVisibility>
     final route = ModalRoute.of(context);
     final observer =
         RouteObserverScope.maybeOf(context) ?? replicaRouteObserver;
+    final tickerMode = TickerMode.getValuesNotifier(context);
+    if (!identical(tickerMode, _tickerMode)) {
+      _tickerMode?.removeListener(_onTickerModeChanged);
+      _tickerMode = tickerMode..addListener(_onTickerModeChanged);
+    }
+    final tickerChanged = _tickerEnabled != tickerMode.value.enabled;
+    _tickerEnabled = tickerMode.value.enabled;
+
     final routeChanged = !identical(route, _route);
     if (routeChanged || !identical(observer, _observer)) {
       if (_route != null) _observer.unsubscribe(this);
@@ -116,10 +131,17 @@ class _HistoryVisibilityState extends State<HistoryVisibility>
       _routeVisible = route?.isCurrent ?? true;
       _routeSettled = _isRouteSettled(route);
       _updateVisibility();
-    } else if (!_routeSettled && _isRouteSettled(route)) {
-      _routeSettled = true;
+    } else if ((!_routeSettled && _isRouteSettled(route)) || tickerChanged) {
+      _routeSettled = _isRouteSettled(route);
       _updateVisibility();
     }
+  }
+
+  void _onTickerModeChanged() {
+    final enabled = _tickerMode?.value.enabled ?? true;
+    if (enabled == _tickerEnabled) return;
+    _tickerEnabled = enabled;
+    _updateVisibility();
   }
 
   /// True once the enclosing route is onstage and its push transition has
@@ -157,6 +179,7 @@ class _HistoryVisibilityState extends State<HistoryVisibility>
           pixivHistoryEnabled: widget.pixivHistoryEnabled,
           remote: widget.remote,
           isAccountCurrent: widget.isAccountCurrent,
+          shouldContinueFlush: widget.shouldContinueFlush,
         );
     }
     _updateVisibility();
@@ -186,7 +209,12 @@ class _HistoryVisibilityState extends State<HistoryVisibility>
   }
 
   void _updateVisibility() {
-    final next = _routeVisible && _routeSettled && _foreground && widget.active;
+    final next =
+        _routeVisible &&
+        _routeSettled &&
+        _foreground &&
+        _tickerEnabled &&
+        widget.active;
     if (next == _effectiveVisible) return;
     _effectiveVisible = next;
     _run(next ? _tracker.start() : _tracker.pauseAndCommit());
@@ -217,6 +245,7 @@ class _HistoryVisibilityState extends State<HistoryVisibility>
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
+    _tickerMode?.removeListener(_onTickerModeChanged);
     _routeAnimation?.removeStatusListener(_onRouteAnimationStatus);
     if (_route != null) _observer.unsubscribe(this);
     _run(_tracker.finish());

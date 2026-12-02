@@ -1,8 +1,11 @@
+import 'package:clock/clock.dart';
+
 import 'history_models.dart';
 import 'history_repository.dart';
 
 /// Small clock boundary that lets tests advance time deterministically while
-/// production uses a real [Stopwatch].
+/// production uses a real [Stopwatch] (via `clock.stopwatch()`, which also obeys
+/// `FakeAsync` in widget tests).
 abstract interface class HistoryElapsedClock {
   Duration get elapsed;
 
@@ -14,7 +17,7 @@ abstract interface class HistoryElapsedClock {
 }
 
 class _StopwatchHistoryClock implements HistoryElapsedClock {
-  final Stopwatch _stopwatch = Stopwatch();
+  final Stopwatch _stopwatch = clock.stopwatch();
 
   @override
   Duration get elapsed => _stopwatch.elapsed;
@@ -46,6 +49,7 @@ class HistoryTracker {
     required bool pixivHistoryEnabled,
     PixivHistoryRemote? remote,
     bool Function()? isAccountCurrent,
+    bool Function()? shouldContinueFlush,
     HistoryElapsedClock? clock,
     DateTime Function()? now,
   }) : _repository = repository,
@@ -57,8 +61,11 @@ class HistoryTracker {
        _pixivHistoryEnabled = pixivHistoryEnabled,
        _remote = remote,
        _isAccountCurrent = isAccountCurrent,
+       _shouldContinueFlush = shouldContinueFlush,
        _clock = clock ?? _StopwatchHistoryClock(),
-       _now = now ?? DateTime.now;
+       _now = now ?? _defaultNow;
+
+  static DateTime _defaultNow() => clock.now();
 
   static const pixivMinimumDuration = HistoryRepository.pixivMinimumDuration;
 
@@ -72,6 +79,7 @@ class HistoryTracker {
   HistorySnapshot _snapshot;
   PixivHistoryRemote? _remote;
   bool Function()? _isAccountCurrent;
+  bool Function()? _shouldContinueFlush;
   bool _localHistoryEnabled;
   bool _pixivHistoryEnabled;
   bool _active = false;
@@ -94,11 +102,13 @@ class HistoryTracker {
     required bool pixivHistoryEnabled,
     PixivHistoryRemote? remote,
     bool Function()? isAccountCurrent,
+    bool Function()? shouldContinueFlush,
   }) {
     _localHistoryEnabled = localHistoryEnabled;
     _pixivHistoryEnabled = pixivHistoryEnabled;
     _remote = remote ?? _remote;
     _isAccountCurrent = isAccountCurrent ?? _isAccountCurrent;
+    _shouldContinueFlush = shouldContinueFlush ?? _shouldContinueFlush;
   }
 
   Future<void> start() {
@@ -170,6 +180,7 @@ class HistoryTracker {
         accountId: _accountId,
         remote: remote,
         isAccountCurrent: _isAccountCurrent,
+        shouldContinue: _shouldContinueFlush,
       );
     }
   }
