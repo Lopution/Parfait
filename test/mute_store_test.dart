@@ -1,101 +1,137 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
-
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
+import 'package:parfait/core/auth/account_store.dart';
 import 'package:parfait/core/entity/illust_entity.dart';
 import 'package:parfait/core/mute/mute_models.dart';
 import 'package:parfait/core/mute/mute_predicate.dart';
+import 'package:parfait/core/mute/mute_repository.dart';
 import 'package:parfait/core/mute/mute_store.dart';
+import 'package:parfait/core/network/api_error.dart';
 import 'package:parfait/core/novel/novel_entity.dart';
 import 'package:parfait/core/settings/local_block_filter.dart';
 import 'package:parfait/core/settings/preference_keys.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'helpers/api_responses.dart';
 import 'helpers/fake_account.dart';
 import 'helpers/illust_fixtures.dart';
 import 'helpers/test_preferences.dart';
 import 'helpers/waits.dart';
 
-/// Mute API transport: serves `/v1/mute/list` from [listTags]/[listUsers]
-/// and records every `/v1/mute/edit` body for assertions.
-class _MuteApiFixture {
-  final List<Map<String, String>> edits = [];
-
-  Set<String> listTags = {};
-  List<Map<String, dynamic>> listUsers = [];
+/// Read-only `/v1/mute/list` transport; fails loudly if anything ever calls
+/// `/v1/mute/edit`.
+class _MuteListApiFixture {
+  int listCalls = 0;
   int listStatus = 200;
-  int editStatus = 200;
+  Map<String, dynamic>? rawPayload;
+  List<Map<String, dynamic>> listTags = const [];
+  List<Map<String, dynamic>> listUsers = const [];
+  Completer<void>? listGate;
 
   http.Client build() {
     return MockClient((request) async {
       if (request.method == 'GET' &&
           request.url.path.endsWith('/v1/mute/list')) {
-        return jsonResponse({
-          'muted_tags': [
-            for (final tag in listTags) {'tag': tag, 'tag_translation': ''},
-          ],
-          'muted_users': listUsers,
-          'mute_limit_count': 500,
-        }, listStatus);
-      }
-      if (request.method == 'POST' &&
-          request.url.path.endsWith('/v1/mute/edit')) {
-        edits.add(Uri.splitQueryString(request.body));
-        return jsonResponse({
-          'error': listStatus == 200 ? null : 'x',
-        }, editStatus);
+        listCalls++;
+        await listGate?.future;
+        return jsonResponse(
+          rawPayload ??
+              {
+                'muted_tags': listTags,
+                'muted_users': listUsers,
+                'mute_limit_count': 1,
+              },
+          listStatus,
+        );
       }
       fail('unexpected ${request.method} ${request.url}');
     });
   }
 }
 
-typedef World = (ProviderContainer, _MuteApiFixture, SharedPreferencesAsync);
+typedef World = (
+  ProviderContainer,
+  _MuteListApiFixture,
+  SharedPreferencesAsync,
+);
 
 Future<World> _makeWorld({
-  Set<String> listTags = const {},
+  List<Map<String, dynamic>> listTags = const [],
   List<Map<String, dynamic>> listUsers = const [],
-  List<String> legacyBlockedTags = const [],
+  Map<String, dynamic>? rawPayload,
+  Map<String, Object> prefsData = const {},
   int listStatus = 200,
-  int editStatus = 200,
+  Completer<void>? listGate,
 }) async {
-  installMemoryPreferences({
-    if (legacyBlockedTags.isNotEmpty)
-      PreferenceKeys.blockedTags: legacyBlockedTags,
-  });
+  installMemoryPreferences(prefsData);
   final prefs = SharedPreferencesAsync();
-  final fixture = _MuteApiFixture()
+  final fixture = _MuteListApiFixture()
     ..listTags = listTags
     ..listUsers = listUsers
+    ..rawPayload = rawPayload
     ..listStatus = listStatus
-    ..editStatus = editStatus;
+    ..listGate = listGate;
   final container = await signedInApiContainer(fixture.build());
   return (container, fixture, prefs);
 }
 
 void main() {
-  test('hydrate merges server tags/users and marks synced', () async {
-    final (container, _, _) = await _makeWorld(
-      listTags: {'nsfw-tag'},
-      listUsers: [
-        {
-          'user_id': 42,
-          'user_name': 'muted-author',
-          'user_account': 'ma',
-          'user_profile_image_urls': {'medium': 'https://i.pximg.net/u.jpg'},
-        },
-      ],
-    );
-    container.read(muteStoreProvider);
-    await pollUntil(() => container.read(muteStoreProvider).serverSynced);
+  test(
+    'one-time migration parses nested /v1/mute/list and stops requesting on restart',
+    () async {
+      final (container, fixture, prefs) = await _makeWorld(
+        listTags: [
+          mutedTagJson('nsfw-tag'),
+          mutedTagJson('premium-tag', isPremiumSlot: true),
+        ],
+        listUsers: [
+          mutedUserJson(
+            id: 42,
+            name: 'muted-author',
+            account: 'ma',
+            profileImageUrl: 'https://i.pximg.net/u.jpg',
+          ),
+        ],
+      );
+      container.read(muteStoreProvider);
+      await pollUntil(() => container.read(muteStoreProvider).serverMigrated);
 
-    final state = container.read(muteStoreProvider);
-    expect(state.tags, contains('nsfw-tag'));
-    expect(state.users[42]?.name, 'muted-author');
-  });
+      final state = container.read(muteStoreProvider);
+      expect(state.tags, unorderedEquals(['nsfw-tag', 'premium-tag']));
+      expect(
+        state.users[42],
+        const MutedUser(
+          userId: 42,
+          name: 'muted-author',
+          account: 'ma',
+          profileImageUrl: 'https://i.pximg.net/u.jpg',
+        ),
+      );
+      expect(fixture.listCalls, 1);
+
+      // Restart on the same persisted preferences: no second /v1/mute/list call.
+      final restarted = await signedInApiContainer(fixture.build());
+      restarted.read(muteStoreProvider);
+      await restarted.read(muteStoreProvider.notifier).ensureHydrated();
+      await restarted.pump();
+      expect(
+        restarted.read(muteStoreProvider).tags,
+        unorderedEquals(['nsfw-tag', 'premium-tag']),
+      );
+      expect(restarted.read(muteStoreProvider).users[42]?.name, 'muted-author');
+      expect(restarted.read(muteStoreProvider).serverMigrated, isTrue);
+      expect(fixture.listCalls, 1);
+      expect(
+        await prefs.getString(PreferenceKeys.mutesForAccount('100')),
+        isNotNull,
+      );
+    },
+  );
 
   test(
     'effectiveMutesProvider ignores empty hydrate and pending sync flags',
@@ -108,7 +144,7 @@ void main() {
         fireImmediately: false,
       );
       container.read(muteStoreProvider);
-      await pollUntil(() => container.read(muteStoreProvider).serverSynced);
+      await pollUntil(() => container.read(muteStoreProvider).serverMigrated);
       expect(effectiveUpdates, 0);
 
       await container.read(muteStoreProvider.notifier).toggleTag('spam');
@@ -120,85 +156,84 @@ void main() {
   );
 
   test(
-    'legacy blocked tags migrate: effective immediately, pushed once',
+    'tags, users and works persist locally across restart with zero server writes',
     () async {
-      final (container, fixture, prefs) = await _makeWorld(
-        listTags: {'already-remote'},
-        legacyBlockedTags: ['already-remote', 'legacy-only'],
-      );
-      container.read(muteStoreProvider);
-      await pollUntil(
-        () =>
-            container.read(muteStoreProvider).serverSynced &&
-            fixture.edits.isNotEmpty,
-      );
-      await pollUntil(
-        () => container.read(muteStoreProvider).legacyTagsPending.isEmpty,
-      );
+      final (container, fixture, _) = await _makeWorld();
+      final store = container.read(muteStoreProvider.notifier);
+      await pollUntil(() => container.read(muteStoreProvider).serverMigrated);
 
-      final state = container.read(muteStoreProvider);
-      expect(state.tags, containsAll(['already-remote', 'legacy-only']));
-      // Only the tag missing server-side is pushed.
-      expect(fixture.edits, hasLength(1));
-      expect(fixture.edits.single['add_tags[]'], 'legacy-only');
-      expect(await prefs.getStringList(PreferenceKeys.blockedTags), isNull);
+      // Multiple tags + authors + works succeed locally without any /v1/mute/edit.
+      await store.toggleTag('tag-1');
+      await store.toggleTag('tag-2');
+      await store.toggleTag('tag-3');
+      const user = MutedUser(
+        userId: 42,
+        name: 'author',
+        account: 'a',
+        profileImageUrl: 'https://i.pximg.net/a.jpg',
+      );
+      await store.toggleUser(user);
+      await store.muteWork(const MutedWork(illustId: 7));
+      await store.muteWork(
+        const MutedWork(illustId: 9, title: 'nine', thumbnailUrl: 's9'),
+      );
+      await store.unmuteWork(7);
+
+      // Simulate cold restart completely offline.
+      final offline = await signedInApiContainer(
+        MockClient((_) async => throw http.ClientException('offline')),
+      );
+      offline.read(muteStoreProvider);
+      await offline.read(muteStoreProvider.notifier).ensureHydrated();
+      final restored = offline.read(muteStoreProvider);
+      expect(restored.tags, unorderedEquals(['tag-1', 'tag-2', 'tag-3']));
+      expect(restored.users[42], user);
+      expect(restored.works, {
+        9: const MutedWork(illustId: 9, title: 'nine', thumbnailUrl: 's9'),
+      });
+      expect(fixture.listCalls, 1);
     },
   );
 
-  test('failed migration keeps legacy tags effective and pending', () async {
-    final (container, _, prefs) = await _makeWorld(
-      legacyBlockedTags: ['legacy'],
-      editStatus: 500,
-    );
-    container.read(muteStoreProvider);
-    await pollUntil(() => container.read(muteStoreProvider).serverSynced);
-    await Future<void>.delayed(const Duration(milliseconds: 50));
+  test(
+    'legacy blocked_tags migrate once without deleting source and do not resurrect',
+    () async {
+      final (container, _, prefs) = await _makeWorld(
+        prefsData: {
+          PreferenceKeys.blockedTags: ['legacy-a', 'legacy-b'],
+        },
+      );
+      container.read(muteStoreProvider);
+      await container.read(muteStoreProvider.notifier).ensureHydrated();
+      await pollUntil(() => container.read(muteStoreProvider).serverMigrated);
 
-    final state = container.read(muteStoreProvider);
-    expect(state.tags, contains('legacy'));
-    expect(state.legacyTagsPending, {'legacy'});
-    // Pref survives so the next session retries the push.
-    expect(await prefs.getStringList(PreferenceKeys.blockedTags), ['legacy']);
-  });
+      expect(
+        container.read(muteStoreProvider).tags,
+        unorderedEquals(['legacy-a', 'legacy-b']),
+      );
+      // Source pref stays intact for safe rollback (PREF-01).
+      expect(await prefs.getStringList(PreferenceKeys.blockedTags), [
+        'legacy-a',
+        'legacy-b',
+      ]);
 
-  test('offline hydrate keeps local mutes effective', () async {
-    final (container, _, _) = await _makeWorld(listStatus: 500);
-    final store = container.read(muteStoreProvider.notifier);
-    container.read(muteStoreProvider);
-    await store.muteWork(const MutedWork(illustId: 7));
-    await pollUntil(() => container.read(muteStoreProvider).pending.isEmpty);
-
-    final state = container.read(muteStoreProvider);
-    expect(state.serverSynced, isFalse);
-    expect(state.works.keys, [7]);
-  });
-
-  test('work mute persists per account and toggles off', () async {
-    final (container, _, prefs) = await _makeWorld();
-    final store = container.read(muteStoreProvider.notifier);
-    await store.muteWork(const MutedWork(illustId: 7));
-    await store.muteWork(
-      const MutedWork(illustId: 9, title: 'nine', thumbnailUrl: 's9'),
-    );
-    await store.unmuteWork(7);
-
-    expect(container.read(muteStoreProvider).works.keys, [9]);
-    final raw = await prefs.getString('muted_works_100');
-    expect(jsonDecode(raw!), [
-      {'id': 9, 'title': 'nine', 'thumbnailUrl': 's9'},
-    ]);
-  });
+      await container.read(muteStoreProvider.notifier).toggleTag('legacy-a');
+      container.invalidate(muteStoreProvider);
+      container.read(muteStoreProvider);
+      await container.read(muteStoreProvider.notifier).ensureHydrated();
+      expect(container.read(muteStoreProvider).tags, {'legacy-b'});
+    },
+  );
 
   test('work mutes stored as bare ids still load', () async {
-    final (container, _, prefs) = await _makeWorld();
-    await prefs.setString(
-      'muted_works_100',
-      jsonEncode([
-        7,
-        {'id': 9, 'title': 'nine'},
-      ]),
+    final (container, _, prefs) = await _makeWorld(
+      prefsData: {
+        PreferenceKeys.legacyMutedWorksForAccount('100'): jsonEncode([
+          7,
+          {'id': 9, 'title': 'nine'},
+        ]),
+      },
     );
-    container.invalidate(muteStoreProvider);
     container.read(muteStoreProvider);
     await container.read(muteStoreProvider.notifier).ensureHydrated();
 
@@ -207,48 +242,121 @@ void main() {
     expect(works[7]!.title, isNull);
     expect(works[9]!.title, 'nine');
     expect(works[9]!.thumbnailUrl, isNull);
-  });
-
-  test('tag toggle is optimistic and issues the wire edit', () async {
-    final (container, fixture, _) = await _makeWorld();
-    container.read(muteStoreProvider);
-    await pollUntil(() => container.read(muteStoreProvider).serverSynced);
-
-    await container.read(muteStoreProvider.notifier).toggleTag('bad-tag');
-    expect(container.read(muteStoreProvider).tags, contains('bad-tag'));
-    expect(fixture.edits.single['add_tags[]'], 'bad-tag');
-
-    await container.read(muteStoreProvider.notifier).toggleTag('bad-tag');
-    expect(container.read(muteStoreProvider).tags, isNot(contains('bad-tag')));
-    expect(fixture.edits.last['delete_tags[]'], 'bad-tag');
+    expect(
+      await prefs.getString(PreferenceKeys.legacyMutedWorksForAccount('100')),
+      isNotNull,
+    );
   });
 
   test(
-    'failed tag edit rolls the optimistic state back and rethrows',
+    'failed or malformed /v1/mute/list leaves local mutes working and retries next start',
     () async {
-      final (container, _, _) = await _makeWorld(editStatus: 500);
+      final (container, _, _) = await _makeWorld(listStatus: 500);
+      final store = container.read(muteStoreProvider.notifier);
       container.read(muteStoreProvider);
-      await pollUntil(() => container.read(muteStoreProvider).serverSynced);
+      await store.toggleTag('offline-tag');
+      await store.muteWork(const MutedWork(illustId: 7));
+      await container.pump();
 
-      await expectLater(
-        container.read(muteStoreProvider.notifier).toggleTag('x'),
-        throwsA(anything),
+      final state = container.read(muteStoreProvider);
+      expect(state.serverMigrated, isFalse);
+      expect(state.tags, {'offline-tag'});
+      expect(state.works.keys, [7]);
+
+      // Malformed legacy flat payload surfaces ApiParseError instead of silently passing.
+      final (badContainer, _, _) = await _makeWorld(
+        rawPayload: {
+          'muted_tags': [
+            {'tag': 'flat-wrong-shape'},
+          ],
+          'muted_users': <Object?>[],
+          'mute_limit_count': 1,
+        },
       );
-      expect(container.read(muteStoreProvider).tags, isNot(contains('x')));
-      expect(container.read(muteStoreProvider).pending, isEmpty);
+      await expectLater(
+        badContainer.read(muteRepositoryProvider).fetchList(),
+        throwsA(isA<ApiParseError>()),
+      );
+      badContainer.read(muteStoreProvider);
+      await badContainer.read(muteStoreProvider.notifier).ensureHydrated();
+      await badContainer.pump();
+      expect(badContainer.read(muteStoreProvider).serverMigrated, isFalse);
     },
   );
 
-  test('user toggle uses user_ids fields', () async {
-    final (container, fixture, _) = await _makeWorld();
-    const user = MutedUser(userId: 42, name: 'author', account: 'a');
-    await container.read(muteStoreProvider.notifier).toggleUser(user);
-    expect(container.read(muteStoreProvider).users.keys, {42});
-    expect(fixture.edits.single['add_user_ids[]'], '42');
+  test(
+    'session unmute and account switch keep late migration from clobbering state',
+    () async {
+      final gate = Completer<void>();
+      final (container, _, _) = await _makeWorld(
+        listTags: [mutedTagJson('removed-now'), mutedTagJson('kept-remote')],
+        listGate: gate,
+        prefsData: {
+          PreferenceKeys.mutesForAccount('100'): jsonEncode({
+            'tags': ['removed-now'],
+            'users': <Object?>[],
+            'works': <Object?>[],
+            'serverMigrated': false,
+            'legacyTagsMigrated': true,
+          }),
+        },
+      );
+      container.read(muteStoreProvider);
+      final store = container.read(muteStoreProvider.notifier);
+      await store.ensureHydrated();
+      // Unmute while /v1/mute/list is still in flight.
+      await store.toggleTag('removed-now');
+      expect(container.read(muteStoreProvider).tags, isEmpty);
 
-    await container.read(muteStoreProvider.notifier).toggleUser(user);
-    expect(container.read(muteStoreProvider).users, isEmpty);
-    expect(fixture.edits.last['delete_user_ids[]'], '42');
+      gate.complete();
+      await pollUntil(() => container.read(muteStoreProvider).serverMigrated);
+      expect(container.read(muteStoreProvider).tags, {'kept-remote'});
+
+      // Account switch mid-migration isolates the new account.
+      final gate2 = Completer<void>();
+      final multiTransport = MockClient((request) async {
+        if (request.method == 'GET' &&
+            request.url.path.endsWith('/v1/mute/list')) {
+          final isFirst = request.headers['authorization'] == 'Bearer access-1';
+          if (isFirst) await gate2.future;
+          return jsonResponse(
+            muteListJson(tags: isFirst ? const ['acct-a-only'] : const []),
+          );
+        }
+        fail('unexpected ${request.method} ${request.url}');
+      });
+      installPreferencesForTest(memoryPreferences());
+      final multi = await signedInApiContainer(
+        multiTransport,
+        account: stubAccountPair[0],
+        others: [stubAccountPair[1]],
+      );
+      multi.read(muteStoreProvider);
+      await multi.read(muteStoreProvider.notifier).ensureHydrated();
+      await multi.read(accountStoreProvider.notifier).switchAccount('200');
+      gate2.complete();
+      await pollUntil(() => multi.read(muteStoreProvider).serverMigrated);
+      expect(
+        multi.read(muteStoreProvider).tags,
+        isNot(contains('acct-a-only')),
+      );
+    },
+  );
+
+  test('failed local persistence rolls back state and rethrows', () async {
+    final prefs = StringWriteFailingPreferences(failures: 0);
+    installPreferencesForTest(prefs);
+    final container = await signedInApiContainer(_MuteListApiFixture().build());
+    container.read(muteStoreProvider);
+    await pollUntil(() => container.read(muteStoreProvider).serverMigrated);
+
+    prefs.failures = 1;
+    await expectLater(
+      container.read(muteStoreProvider.notifier).toggleTag('x'),
+      throwsA(isA<StateError>()),
+    );
+    expect(container.read(muteStoreProvider).tags, isNot(contains('x')));
+    expect(container.read(muteStoreProvider).pending, isEmpty);
   });
 
   group('muteHitFor', () {

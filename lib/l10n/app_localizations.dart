@@ -1599,7 +1599,7 @@ abstract class AppLocalizations {
   /// No description provided for @backupImportOverwriteNote.
   ///
   /// In zh, this message translates to:
-  /// **'覆盖会先清空本地历史并替换作品屏蔽；服务端屏蔽列表只增不删，覆盖不会删除服务器上的屏蔽项。'**
+  /// **'覆盖会先清空当前账号的本地历史，并以备份文件替换全部本地屏蔽列表（标签、用户、作品）与设置。'**
   String get backupImportOverwriteNote;
 
   /// No description provided for @backupMerge.
@@ -1640,13 +1640,13 @@ abstract class AppLocalizations {
   /// No description provided for @backupImportOverwriteConfirmTitle.
   ///
   /// In zh, this message translates to:
-  /// **'将清空本地历史，屏蔽作品与设置以文件为准'**
+  /// **'将清空本地历史，屏蔽列表与设置以文件为准'**
   String get backupImportOverwriteConfirmTitle;
 
   /// No description provided for @backupImportDone.
   ///
   /// In zh, this message translates to:
-  /// **'导入完成：新增 {tags} 个标签、{users} 个用户、{works} 项作品屏蔽变更、{history} 条历史'**
+  /// **'导入完成：{tags} 项标签屏蔽变更、{users} 项用户屏蔽变更、{works} 项作品屏蔽变更、{history} 条历史'**
   String backupImportDone(int tags, int users, int works, int history);
 
   /// No description provided for @imageSource.

@@ -740,12 +740,14 @@ Map<String, ReviewResponder> _defaultResponders() {
     }),
     '/v1/mute/list': reviewJson({
       'muted_tags': [
-        {'tag': 'muted-tag'},
+        {
+          'tag': {'name': 'muted-tag', 'translated_name': null},
+          'is_premium_slot': false,
+        },
       ],
       'muted_users': <Map<String, dynamic>>[],
-      'mute_limit_count': 30,
+      'mute_limit_count': 1,
     }),
-    '/v1/mute/edit': reviewJson(const {}),
     '/v2/illust/bookmark/add': reviewJson(const {}),
     '/v1/illust/bookmark/delete': reviewJson(const {}),
     // Read before a delete, so only bookmarked works ask: it is what

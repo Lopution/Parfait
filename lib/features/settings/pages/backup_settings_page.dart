@@ -119,8 +119,8 @@ class _BackupSettingsPageState extends ConsumerState<BackupSettingsPage> {
         showAppSnackBar(
           context,
           context.l10n.backupImportDone(
-            result.tagsAdded,
-            result.usersAdded,
+            result.tagsChanged,
+            result.usersChanged,
             result.workMutesChanged,
             result.historyRows,
           ),
@@ -163,9 +163,8 @@ class _BackupSettingsPageState extends ConsumerState<BackupSettingsPage> {
     return _confirmStrategy(envelope, strategy);
   }
 
-  /// Step 2 restates the picked consequence in the title; overwrite keeps
-  /// the add-only server-mute note as the body so "覆盖" cannot be read as
-  /// "delete everything remotely first".
+  /// Step 2 restates the picked consequence in the title; overwrite explains
+  /// in the body that local history, mute lists and settings will be replaced.
   Future<BackupImportStrategy?> _confirmStrategy(
     BackupEnvelope envelope,
     BackupImportStrategy strategy,

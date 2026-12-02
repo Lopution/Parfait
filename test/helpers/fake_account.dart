@@ -61,21 +61,36 @@ Future<void> seedCorruptAccounts() => SharedPreferencesAsync().setStringList(
 /// The account most widget tests sign in as.
 const testerAccount = Account(id: '100', userId: 100, name: 'tester');
 
-/// Stores [account] alone, signed in, and returns its credential override.
+/// Stores [account] alone, signed in, and returns its credential override
+/// together with an offline [PixivHttpClient] boundary so UI tests that never
+/// initialize `rhttp` / `flutter_rust_bridge` fail cleanly with
+/// `ApiNetworkError` instead of an unhandled FFI `StateError`.
 Future<List<Override>> signedInAccountOverrides([
   Account account = testerAccount,
 ]) async {
   await seedAccounts([account], currentId: account.id);
-  return accountProviderOverrides(
-    credentialStore: FakeCredentialStore(
-      values: {
-        account.id: Credential(
-          accessToken: 'a-${account.id}',
-          refreshToken: 'r-${account.id}',
-        ),
-      },
-    ),
+  final credentials = FakeCredentialStore(
+    values: {
+      account.id: Credential(
+        accessToken: 'a-${account.id}',
+        refreshToken: 'r-${account.id}',
+      ),
+    },
   );
+  return [
+    ...accountProviderOverrides(credentialStore: credentials),
+    pixivHttpClientProvider.overrideWith(
+      (ref) => PixivHttpClient(
+        client: MockClient(
+          (_) async => throw http.ClientException('offline in widget test'),
+        ),
+        accountStore: ref.watch(accountStoreProvider.notifier),
+        credentialStore: credentials,
+        oauthService: ref.watch(oauthServiceProvider),
+        dataWorker: const InlineDataWorker(),
+      ),
+    ),
+  ];
 }
 
 /// The keystore is a platform boundary: credentials live in [credentialStore]

@@ -5,14 +5,14 @@ import '../mute/mute_models.dart';
 
 /// How imported data is combined with the current account's state.
 enum BackupImportStrategy {
-  /// Server mute tags/users are added (the server list has no safe
-  /// delete-all), local work mutes union, and history upserts keeping the
-  /// newer `last_viewed_at`. Settings overwrite as a single object.
+  /// Local mute tags, users and works union (preserving existing metadata),
+  /// history upserts keeping the newer `last_viewed_at`, and settings stay
+  /// untouched.
   merge,
 
-  /// Settings overwrite, local work mutes are replaced by the imported set
-  /// (server mute tags/users are still only added), and history is cleared
-  /// for the current account before reinserting.
+  /// Settings overwrite, local mute tags, users and works are replaced by the
+  /// imported sets, and history is cleared for the current account before
+  /// reinserting.
   overwrite,
 }
 

@@ -831,7 +831,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get backupImportOverwriteNote =>
-      'Overwrite clears local history and replaces muted works first; server-side mutes are add-only and are never deleted by an import.';
+      'Overwrite clears local history for the current account and replaces all local mutes (tags, users, works) and settings with the file.';
 
   @override
   String get backupMerge => 'Merge';
@@ -859,11 +859,11 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get backupImportOverwriteConfirmTitle =>
-      'Local history will be cleared; muted works and settings will follow the file';
+      'Local history will be cleared; mute list and settings will follow the file';
 
   @override
   String backupImportDone(int tags, int users, int works, int history) {
-    return 'Imported: +$tags tags, +$users users, $works work-mute changes, $history history rows';
+    return 'Imported: $tags tag-mute changes, $users user-mute changes, $works work-mute changes, $history history rows';
   }
 
   @override

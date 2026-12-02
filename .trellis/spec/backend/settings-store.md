@@ -6,7 +6,7 @@ applies_to:
   - lib/core/auth/credential_store.dart
   - lib/core/translation/**
   - lib/core/auth/account_transfer*.dart
-reviewed: 2026-11-28
+reviewed: 2026-12-02
 ---
 
 # Settings persistence and secrets
@@ -34,7 +34,7 @@ reviewed: 2026-11-28
   build had to roll back; importing untrusted backups without stripping
   device/network fields could redirect DNS/media traffic or persist stale
   foreign SAF grants.
-- **Check:** `test/app_settings_test.dart` "corrupt fields fall back independently and valid fields survive" "legacy individual keys migrate to the versioned JSON key", `test/backup_test.dart` "merge adds server mutes, unions work ids and keeps newer history" "overwrite replaces local work mutes and clears history first"
+- **Check:** `test/app_settings_test.dart` "corrupt fields fall back independently and valid fields survive" "legacy individual keys migrate to the versioned JSON key", `test/backup_test.dart` "merge unions local mutes and keeps newer history without server writes" "overwrite replaces all local mutes and clears history first"
 - **Code:** `lib/core/settings/settings_repository.dart`, `lib/core/settings/app_settings.dart`, `lib/core/settings/network_endpoint_validation.dart`, `lib/core/backup/backup_service.dart`
 
 ### PREF-02 A failed write keeps the previous value visible
