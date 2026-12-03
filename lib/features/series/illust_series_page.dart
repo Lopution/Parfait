@@ -91,7 +91,7 @@ class _IllustSeriesPageState extends ConsumerState<IllustSeriesPage> {
         !feedValue.showInitialError &&
         !feedValue.showInitialSpinner;
     final categoryTitle = Text(
-      l10n.novelSeries,
+      l10n.seriesTitle,
       maxLines: 1,
       overflow: TextOverflow.ellipsis,
     );
@@ -280,7 +280,7 @@ class _EpisodeRow extends StatelessWidget {
       padding: episodeRowPadding,
       selected: selected,
       leading: ClipRRect(
-        borderRadius: FuncShape.control,
+        borderRadius: FuncShape.cover,
         child: SizedBox.fromSize(
           size: episodeCoverSize,
           child: Stack(
@@ -291,8 +291,8 @@ class _EpisodeRow extends StatelessWidget {
                 layoutWidth: episodeCoverSize.width,
               ),
               if (entity.pageCount > 1)
-                Positioned(
-                  left: _badgeInset,
+                PositionedDirectional(
+                  start: _badgeInset,
                   bottom: _badgeInset,
                   child: EntityBadge(
                     icon: AppIcons.multiPage,
@@ -384,24 +384,15 @@ class _SeriesHeader extends ConsumerWidget {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       if (cover != null)
-                        DecoratedBox(
-                          position: DecorationPosition.foreground,
-                          decoration: BoxDecoration(
-                            borderRadius: FuncShape.control,
-                            border: theme.brightness == Brightness.light
-                                ? Border.all(color: tokens.divider)
-                                : null,
-                          ),
-                          child: ClipRRect(
-                            borderRadius: FuncShape.control,
-                            child: PixivImage(
-                              url: cover,
-                              width: 88,
-                              height: 88,
-                              memCacheWidth: PixivImage.decodeWidthOf(
-                                context,
-                                88,
-                              ),
+                        ClipRRect(
+                          borderRadius: FuncShape.cover,
+                          child: PixivImage(
+                            url: cover,
+                            width: 88,
+                            height: 88,
+                            memCacheWidth: PixivImage.decodeWidthOf(
+                              context,
+                              88,
                             ),
                           ),
                         ),

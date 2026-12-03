@@ -73,14 +73,15 @@ class IllustHeroFlightChild extends StatelessWidget {
   Widget build(BuildContext context) => child;
 }
 
-/// Feed-card end of the artwork Hero: rounded clip plus a faint 1dp inner
-/// neutral hairline on light themes so white-ground illustrations hold their
-/// edge (THEME-20). The shared shuttle recognises it on the card side.
+/// Feed-card end of the artwork Hero: borderless rounded clip (THEME-20).
+/// The shared shuttle recognises it on the card side and lerps from
+/// [borderRadius] to square on flight.
 class IllustHeroCardFrame extends StatelessWidget {
   const IllustHeroCardFrame({
     super.key,
     this.cropAspect,
     this.topSquare = false,
+    this.borderRadius = FuncShape.card,
     required this.child,
   });
 
@@ -97,20 +98,12 @@ class IllustHeroCardFrame extends StatelessWidget {
   /// it back over the top of the detail image as the flight nears the card.
   final bool topSquare;
 
+  /// Corner radius on the card end; defaults to [FuncShape.card].
+  final BorderRadius borderRadius;
+
   @override
-  Widget build(BuildContext context) {
-    final clipped = ClipRRect(borderRadius: FuncShape.card, child: child);
-    final hairline = FuncSemanticTokens.of(context).artworkHairline;
-    if (hairline.a == 0) return clipped;
-    return DecoratedBox(
-      position: DecorationPosition.foreground,
-      decoration: BoxDecoration(
-        borderRadius: FuncShape.card,
-        border: Border.all(color: hairline),
-      ),
-      child: clipped,
-    );
-  }
+  Widget build(BuildContext context) =>
+      ClipRRect(borderRadius: borderRadius, child: child);
 }
 
 /// Chrome drawn over a Hero image: a card's badges, the detail page's top
@@ -488,7 +481,9 @@ Widget illustHeroFlightShuttleBuilder(
             _progressBySize(constraints.biggest, fromBox, toBox) ??
             _routeProgress(animation.value, direction);
         final detailProgress = cardIsFrom ? progress : 1 - progress;
-        final radius = cardFrame == null ? null : _cardRadiusAt(detailProgress);
+        final radius = cardFrame == null
+            ? null
+            : _cardRadiusAt(detailProgress, cardFrame.borderRadius);
         // A cropped card's image covers the flight rect and is cut to it,
         // the way an uncropped card's image fills it: the image only scales
         // and the rect opens out over what the card hid.
@@ -1152,7 +1147,9 @@ double _heroTopChrome(BuildContext flightContext, BuildContext heroContext) {
   if (appBar is AppTopBar && !appBar.occludesContent) {
     return statusTop + _pinnedHeaderChrome(heroContext, statusTop);
   }
-  final appBarChrome = appBar is PreferredSizeWidget
+  final appBarChrome = appBar is AppTopBar
+      ? appBar.resolvedHeight(heroContext)
+      : appBar is PreferredSizeWidget
       ? appBar.preferredSize.height
       : 0;
   return statusTop + appBarChrome + _pinnedHeaderChrome(heroContext, statusTop);
@@ -1237,13 +1234,12 @@ double _pinnedHeaderChrome(BuildContext context, double statusInset) {
 const _illustHeroBorderRadius = FuncShape.card;
 
 /// The card end's corner radius [detailProgress] of the way to the detail
-/// end: card 12 → square 0. A constant radius used to land rounded then
+/// end: [cardRadius] → square 0. A constant radius used to land rounded then
 /// snap square on push.
-BorderRadius _cardRadiusAt(double detailProgress) => BorderRadius.lerp(
-  _illustHeroBorderRadius,
-  BorderRadius.zero,
-  detailProgress,
-)!;
+BorderRadius _cardRadiusAt(
+  double detailProgress, [
+  BorderRadius cardRadius = _illustHeroBorderRadius,
+]) => BorderRadius.lerp(cardRadius, BorderRadius.zero, detailProgress)!;
 
 /// When a top-square card's own thumbnail comes back over the detail
 /// image, in the time of a return: Android's `MaterialContainerTransform`

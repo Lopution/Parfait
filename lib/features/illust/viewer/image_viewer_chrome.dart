@@ -215,6 +215,11 @@ class _ViewerInfoPanel extends StatelessWidget {
         '${entity.width} × ${entity.height}',
     ];
 
+    Widget pad(Widget child, [double h = FuncSpacing.md]) => Padding(
+      padding: EdgeInsets.symmetric(horizontal: h),
+      child: child,
+    );
+
     return Theme(
       data: darkTheme,
       child: Builder(
@@ -224,6 +229,74 @@ class _ViewerInfoPanel extends StatelessWidget {
           final tokens = FuncSemanticTokens.of(context);
           final showCaptionDivider =
               DesktopChromeMetrics.maybeOf(context)?.showCustomButtons ?? false;
+          final infoList = ListView(
+            padding: const EdgeInsets.symmetric(vertical: FuncSpacing.md),
+            children: [
+              pad(Text(entity.title, style: textTheme.titleMedium)),
+              const SizedBox(height: FuncSpacing.sm),
+              pad(
+                InkWell(
+                  borderRadius: FuncShape.control,
+                  onTap: entity.user.id > 0 ? onOpenAuthor : null,
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(
+                      vertical: FuncSpacing.xs,
+                    ),
+                    child: Row(
+                      children: [
+                        SelectionContainer.disabled(
+                          child: PersonAvatar(
+                            imageUrl: entity.user.profileImageUrl,
+                            radius: 16,
+                          ),
+                        ),
+                        const SizedBox(width: FuncSpacing.sm),
+                        Expanded(
+                          child: Text(
+                            entity.user.name,
+                            style: textTheme.bodyMedium?.copyWith(
+                              color: colorScheme.primary,
+                            ),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+              const SizedBox(height: FuncSpacing.xs),
+              pad(
+                Text(
+                  metaParts.join(' · '),
+                  style: textTheme.bodySmall?.copyWith(
+                    color: colorScheme.onSurfaceVariant,
+                  ),
+                ),
+              ),
+              if (entity.tags.isNotEmpty) ...[
+                const SizedBox(height: FuncSpacing.md),
+                pad(
+                  TagChips(
+                    children: [
+                      for (final tag in entity.tags)
+                        TagChip(
+                          label: tag.name,
+                          translated: tag.translatedName,
+                          onTap: () => onOpenTag(tag.name),
+                        ),
+                    ],
+                  ),
+                  FuncSpacing.md - FuncSpacing.xs,
+                ),
+              ],
+              if (plainCaption.isNotEmpty) ...[
+                const SizedBox(height: FuncSpacing.md),
+                pad(Text(plainCaption, style: textTheme.bodySmall)),
+              ],
+            ],
+          );
           return SizedBox(
             key: const Key('viewer-info-panel'),
             width: width,
@@ -268,71 +341,7 @@ class _ViewerInfoPanel extends StatelessWidget {
                         ),
                       ),
                       Divider(height: 1, color: tokens.neutralHairline),
-                      Expanded(
-                        child: SelectionArea(
-                          child: ListView(
-                            padding: const EdgeInsets.all(FuncSpacing.md),
-                            children: [
-                              Text(entity.title, style: textTheme.titleMedium),
-                              const SizedBox(height: FuncSpacing.sm),
-                              InkWell(
-                                borderRadius: FuncShape.control,
-                                onTap: entity.user.id > 0 ? onOpenAuthor : null,
-                                child: Padding(
-                                  padding: const EdgeInsets.symmetric(
-                                    vertical: FuncSpacing.xs,
-                                  ),
-                                  child: Row(
-                                    children: [
-                                      SelectionContainer.disabled(
-                                        child: PersonAvatar(
-                                          imageUrl: entity.user.profileImageUrl,
-                                          radius: 16,
-                                        ),
-                                      ),
-                                      const SizedBox(width: FuncSpacing.sm),
-                                      Expanded(
-                                        child: Text(
-                                          entity.user.name,
-                                          style: textTheme.bodyMedium?.copyWith(
-                                            color: colorScheme.primary,
-                                          ),
-                                          maxLines: 1,
-                                          overflow: TextOverflow.ellipsis,
-                                        ),
-                                      ),
-                                    ],
-                                  ),
-                                ),
-                              ),
-                              const SizedBox(height: FuncSpacing.xs),
-                              Text(
-                                metaParts.join(' · '),
-                                style: textTheme.bodySmall?.copyWith(
-                                  color: colorScheme.onSurfaceVariant,
-                                ),
-                              ),
-                              if (entity.tags.isNotEmpty) ...[
-                                const SizedBox(height: FuncSpacing.md),
-                                TagChips(
-                                  children: [
-                                    for (final tag in entity.tags)
-                                      TagChip(
-                                        label: tag.name,
-                                        translated: tag.translatedName,
-                                        onTap: () => onOpenTag(tag.name),
-                                      ),
-                                  ],
-                                ),
-                              ],
-                              if (plainCaption.isNotEmpty) ...[
-                                const SizedBox(height: FuncSpacing.md),
-                                Text(plainCaption, style: textTheme.bodySmall),
-                              ],
-                            ],
-                          ),
-                        ),
-                      ),
+                      Expanded(child: SelectionArea(child: infoList)),
                       Divider(height: 1, color: tokens.neutralHairline),
                       ViewerInfoPanelActions(
                         entity: entity,

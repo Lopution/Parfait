@@ -85,9 +85,9 @@ class ProfileAboutTab extends ConsumerWidget {
       child: ListView(
         key: PageStorageKey('profile-about-${user.id}'),
         restorationId: 'profile-about-${user.id}',
-        padding: const EdgeInsets.only(
+        padding: EdgeInsets.only(
           top: FuncSpacing.md,
-          bottom: FuncSpacing.xxl,
+          bottom: FuncSpacing.xxl + MediaQuery.paddingOf(context).bottom,
         ),
         children: entries,
       ),

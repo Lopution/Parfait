@@ -1,15 +1,13 @@
 part of 'reverse_image_search_page.dart';
 
-/// Persistent reverse-image task context: which image, which engine, which
-/// phase. Rendered under the AppBar for every phase that carries an image,
-/// including the WebView surfaces where the body otherwise looks like the
-/// engine's own page. The header owns no flow state — the engine chip just
-/// forwards to `selectEngine` and is inert outside the switchable phases.
+/// Persistent reverse-image task context (thumbnail, engine selector, phase)
+/// docked under the AppBar across every phase that carries an image.
 class _TaskHeader extends StatelessWidget {
   const _TaskHeader({
     super.key,
     required this.state,
     required this.input,
+    required this.fullWidth,
     required this.engineSwitchable,
     required this.onSelectEngine,
   });
@@ -19,6 +17,7 @@ class _TaskHeader extends StatelessWidget {
   /// Thumbnail/info source — `state.input` while held, the last held input
   /// after a terminal release.
   final ReverseImageInputInfo? input;
+  final bool fullWidth;
   final bool engineSwitchable;
   final ValueChanged<ReverseImageEngine> onSelectEngine;
 
@@ -88,22 +87,24 @@ class _TaskHeader extends StatelessWidget {
     return AppMenuButton<ReverseImageEngine>(
       onSelected: (_, engine) => onSelectEngine(engine),
       entries: [
-        for (final engineSpec in ReverseImageEngineSpecs.all.values)
+        for (final s in ReverseImageEngineSpecs.all.values)
           AppMenuEntry(
-            value: engineSpec.engine,
-            label: engineSpec.displayName,
-            icon: state.engineFailures.containsKey(engineSpec.engine)
+            value: s.engine,
+            label: s.displayName,
+            icon: state.engineFailures.containsKey(s.engine)
                 ? UiIcons.errorOutline
                 : null,
-            enabled: input == null || engineSpec.supportsInput(input),
-            checked: engineSpec.engine == state.engine,
+            enabled: input == null || s.supportsInput(input),
+            checked: s.engine == state.engine,
           ),
       ],
       anchorBuilder: (context, toggle) => Tooltip(
         message: context.l10n.searchReverseEngineSwitch,
         child: InkWell(
           onTap: toggle,
-          customBorder: const StadiumBorder(),
+          customBorder: const RoundedSuperellipseBorder(
+            borderRadius: FuncShape.control,
+          ),
           child: chip(trailing: const Icon(UiIcons.dropdown, size: 16)),
         ),
       ),
@@ -114,59 +115,57 @@ class _TaskHeader extends StatelessWidget {
   Widget build(BuildContext context) {
     final input = this.input;
     final scheme = Theme.of(context).colorScheme;
+    final inner = Padding(
+      padding: const EdgeInsets.symmetric(
+        horizontal: FuncSpacing.lg,
+        vertical: FuncSpacing.sm,
+      ),
+      child: Row(
+        children: [
+          ClipRRect(
+            borderRadius: FuncShape.cover,
+            child: SizedBox.square(
+              dimension: 44,
+              child: input == null
+                  ? Icon(AppIcons.illust, color: scheme.onSurfaceVariant)
+                  : Image.file(
+                      File(input.path),
+                      fit: BoxFit.cover,
+                      cacheWidth: 128,
+                      errorBuilder: (_, _, _) => Icon(
+                        AppIcons.illustBroken,
+                        color: scheme.onSurfaceVariant,
+                      ),
+                    ),
+            ),
+          ),
+          const SizedBox(width: FuncSpacing.md),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                _phaseIndicator(context),
+                if (input != null)
+                  Text(
+                    '${input.width} × ${input.height} · ${formatByteSize(input.sizeBytes)}',
+                    style: Theme.of(context).textTheme.bodySmall,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+              ],
+            ),
+          ),
+          const SizedBox(width: FuncSpacing.sm),
+          _engineSelector(context),
+        ],
+      ),
+    );
     return Material(
       color: scheme.surfaceContainer,
-      child: Padding(
-        padding: const EdgeInsets.symmetric(
-          horizontal: FuncSpacing.lg,
-          vertical: FuncSpacing.sm,
-        ),
-        child: Row(
-          children: [
-            ClipRRect(
-              borderRadius: FuncShape.control,
-              child: SizedBox(
-                width: 44,
-                height: 44,
-                child: input == null
-                    ? Icon(AppIcons.illust, color: scheme.onSurfaceVariant)
-                    : Image.file(
-                        File(input.path),
-                        fit: BoxFit.cover,
-                        // The 128px decode lands in the image cache while
-                        // the file exists, so the thumbnail keeps working
-                        // after a terminal success releases it.
-                        cacheWidth: 128,
-                        errorBuilder: (context, error, stackTrace) => Icon(
-                          AppIcons.illustBroken,
-                          color: scheme.onSurfaceVariant,
-                        ),
-                      ),
-              ),
-            ),
-            const SizedBox(width: FuncSpacing.md),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  _phaseIndicator(context),
-                  if (input != null)
-                    Text(
-                      '${input.width} × ${input.height} · '
-                      '${formatByteSize(input.sizeBytes)}',
-                      style: Theme.of(context).textTheme.bodySmall,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                    ),
-                ],
-              ),
-            ),
-            const SizedBox(width: FuncSpacing.sm),
-            _engineSelector(context),
-          ],
-        ),
-      ),
+      child: fullWidth
+          ? inner
+          : ContentWidthCap(maxWidth: ContentWidths.form, child: inner),
     );
   }
 }

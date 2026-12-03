@@ -27,7 +27,10 @@ class SearchSectionHeader extends StatelessWidget {
     final row = ConstrainedBox(
       constraints: const BoxConstraints(minHeight: kMinInteractiveDimension),
       child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: FuncSpacing.lg),
+        padding: EdgeInsetsDirectional.only(
+          start: FuncSpacing.lg,
+          end: trailing != null ? FuncSpacing.xs : FuncSpacing.lg,
+        ),
         child: Row(
           children: [
             Expanded(

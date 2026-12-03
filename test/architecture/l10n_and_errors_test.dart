@@ -55,6 +55,7 @@ const _textPlaceholderKeys = <String, String>{
   'backupImportPrompt': 'account name stored in the backup',
   'imageSourceTestOk': 'HTTP status of a successful probe',
   'imageSourceAutoWinner': 'selected mirror host',
+  'aboutUpdateSourceAutoActive': 'active update mirror host or direct label',
   'networkImageRouteCloudflareColo': 'Cloudflare colo code from the trace',
   'safStorageSdCard': 'storage volume label',
   'novelExportFollowSummary': 'localized save-location summary label',

@@ -366,7 +366,6 @@ Future<bool> showBookmarkEditSheet(
   final added = await showAppAdaptiveDialog<bool>(
     context: context,
     maxWidth: 480,
-    backgroundColor: useWideOverlay(context) ? null : FuncTokens.transparent,
     isScrollControlled: true,
     builder: (sheetContext) => _BookmarkEditSheet(
       bookmarkKey: key,
@@ -653,14 +652,10 @@ class _BookmarkEditSheetState extends ConsumerState<_BookmarkEditSheet> {
       heightFactor: 1.0,
       child: ConstrainedBox(
         constraints: BoxConstraints(maxWidth: contentMaxWidth),
-        child: Container(
-          margin: desktop
+        child: Padding(
+          padding: desktop
               ? EdgeInsets.zero
               : EdgeInsets.only(bottom: keyboardInset),
-          decoration: BoxDecoration(
-            borderRadius: desktop ? null : FuncShape.sheet,
-            color: colorScheme.surfaceContainer,
-          ),
           child: SafeArea(
             top: false,
             child: ConstrainedBox(
@@ -674,7 +669,7 @@ class _BookmarkEditSheetState extends ConsumerState<_BookmarkEditSheet> {
                 children: [
                   if (desktop)
                     Padding(
-                      padding: const EdgeInsets.fromLTRB(
+                      padding: const EdgeInsetsDirectional.fromSTEB(
                         FuncSpacing.xl,
                         FuncSpacing.md,
                         FuncSpacing.sm,
@@ -715,7 +710,7 @@ class _BookmarkEditSheetState extends ConsumerState<_BookmarkEditSheet> {
                           if (!desktop) ...[
                             Text(
                               sheetTitle,
-                              style: Theme.of(context).textTheme.headlineSmall
+                              style: Theme.of(context).textTheme.titleLarge
                                   ?.copyWith(fontWeight: FontWeight.bold),
                             ),
                             const SizedBox(height: FuncSpacing.sm),

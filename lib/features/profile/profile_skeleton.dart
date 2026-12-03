@@ -5,6 +5,7 @@ import '../../app/layout/content_widths.dart';
 import '../../app/navigation/home_shell_metrics.dart';
 import '../../app/theme/func_semantic_tokens.dart';
 import '../../app/widgets/app_top_bar.dart';
+import '../../app/widgets/edge_icon_buttons.dart';
 import '../../app/widgets/skeleton/func_skeleton.dart';
 import '../../app/widgets/skeleton/illust_grid_skeleton.dart';
 import '../../app/window/desktop_command_bar_scope.dart';
@@ -34,17 +35,56 @@ class ProfileSkeleton extends StatelessWidget {
   static const _wideBannerHeight = 164.0;
   static const _wideAvatarDiameter = 88.0;
 
-  Widget _statBones(TextTheme textTheme) {
+  Widget _wideStatBones(TextTheme textTheme) {
+    return ConstrainedBox(
+      constraints: const BoxConstraints(minHeight: 36),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          for (final width in const [56.0, 64.0])
+            Padding(
+              padding: const EdgeInsetsDirectional.only(end: FuncSpacing.md),
+              child: SkeletonBone.text(
+                width: width,
+                style: textTheme.titleMedium?.copyWith(
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+
+  Widget _narrowStatBones(TextTheme textTheme) {
     return Row(
       mainAxisSize: MainAxisSize.min,
       children: [
-        for (final width in const [56.0, 64.0])
+        for (final pair in const [(36.0, 48.0), (42.0, 52.0)])
           Padding(
             padding: const EdgeInsetsDirectional.only(end: FuncSpacing.lg),
-            child: SkeletonBone.text(
-              width: width,
-              style: textTheme.titleMedium?.copyWith(
-                fontWeight: FontWeight.w700,
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(
+                minHeight: kMinInteractiveDimension,
+              ),
+              child: Padding(
+                padding: const EdgeInsets.symmetric(vertical: FuncSpacing.xxs),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    SkeletonBone.text(
+                      width: pair.$1,
+                      style: textTheme.titleLarge?.copyWith(
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                    SkeletonBone.text(
+                      width: pair.$2,
+                      style: textTheme.labelMedium,
+                    ),
+                  ],
+                ),
               ),
             ),
           ),
@@ -105,7 +145,8 @@ class ProfileSkeleton extends StatelessWidget {
                                               _wideAvatarDiameter +
                                               FuncSpacing.lg,
                                           FuncSpacing.sm,
-                                          FuncSpacing.lg,
+                                          FuncSpacing.lg -
+                                              EdgeIconButtons.glyphInset,
                                           0,
                                         ),
                                     child: Row(
@@ -139,9 +180,18 @@ class ProfileSkeleton extends StatelessWidget {
                                         ),
                                         const SizedBox(width: FuncSpacing.lg),
                                         const SkeletonBone(
-                                          width: 92,
-                                          height: 40,
+                                          width: 116,
+                                          height: 42,
                                           borderRadius: FuncShape.pill,
+                                        ),
+                                        const SizedBox(width: FuncSpacing.xs),
+                                        const SizedBox.square(
+                                          dimension: kMinInteractiveDimension,
+                                          child: Center(
+                                            child: SkeletonBone.circle(
+                                              diameter: 24,
+                                            ),
+                                          ),
                                         ),
                                       ],
                                     ),
@@ -165,7 +215,7 @@ class ProfileSkeleton extends StatelessWidget {
                                           const SizedBox(
                                             height: FuncSpacing.xs,
                                           ),
-                                          _statBones(textTheme),
+                                          _wideStatBones(textTheme),
                                           const SizedBox(
                                             height: FuncSpacing.xs,
                                           ),
@@ -246,13 +296,16 @@ class ProfileSkeleton extends StatelessWidget {
         topInset +
         kToolbarHeight +
         (short ? 0 : ReplicaProfileHeaderGeometry.bannerBelowToolbar);
-    final colorScheme = Theme.of(context).colorScheme;
-    final textTheme = Theme.of(context).textTheme;
+    final theme = Theme.of(context);
+    final colorScheme = theme.colorScheme;
+    final textTheme = theme.textTheme;
+    final tokens = theme.extension<FuncSemanticTokens>();
+    final hairline = tokens?.neutralHairline ?? colorScheme.outlineVariant;
     final canPop = Navigator.maybeOf(context)?.canPop() ?? false;
     final suppressDesktopBack =
         DesktopCommandBarScope.isActiveOf(context) &&
         !EmbeddedHeaderScope.isActiveOf(context);
-    final statBones = _statBones(textTheme);
+    final statBones = _narrowStatBones(textTheme);
 
     return Stack(
       children: [
@@ -328,7 +381,7 @@ class ProfileSkeleton extends StatelessWidget {
                       ),
                       if (!statsInRow)
                         Padding(
-                          padding: const EdgeInsets.fromLTRB(
+                          padding: const EdgeInsetsDirectional.fromSTEB(
                             FuncSpacing.lg,
                             FuncSpacing.xs,
                             FuncSpacing.lg,
@@ -339,9 +392,15 @@ class ProfileSkeleton extends StatelessWidget {
                       const SizedBox(height: FuncSpacing.sm),
                       // The tab strip's slot: the band stays empty — fake tab
                       // captions would read as content, not placeholder.
-                      const SizedBox(
-                        key: ValueKey('profile-skeleton-tabs'),
-                        height: kToolbarHeight,
+                      DecoratedBox(
+                        decoration: BoxDecoration(
+                          color: theme.scaffoldBackgroundColor,
+                          border: Border(bottom: BorderSide(color: hairline)),
+                        ),
+                        child: const SizedBox(
+                          key: ValueKey('profile-skeleton-tabs'),
+                          height: kToolbarHeight,
+                        ),
                       ),
                       // Unbounded here, so the grid paints three cards per
                       // column; the viewport clips whatever does not fit.
@@ -354,8 +413,8 @@ class ProfileSkeleton extends StatelessWidget {
                   // Avatar centred on the banner's bottom edge, as in the
                   // real header.
                   if (!short)
-                    Positioned(
-                      left: FuncSpacing.lg,
+                    PositionedDirectional(
+                      start: FuncSpacing.lg,
                       top: bannerHeight - avatarRadius,
                       child: avatar,
                     ),
@@ -365,7 +424,11 @@ class ProfileSkeleton extends StatelessWidget {
           ),
         ),
         if (canPop && !suppressDesktopBack)
-          Positioned(top: topInset, left: 0, child: const BackButton()),
+          PositionedDirectional(
+            top: topInset + FuncSpacing.xs,
+            start: FuncSpacing.sm,
+            child: const BackButton(),
+          ),
       ],
     );
   }

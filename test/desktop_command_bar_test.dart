@@ -1044,7 +1044,8 @@ void main() {
               )
               .first,
         );
-        final side = (selectedMaterial.shape! as RoundedRectangleBorder).side;
+        final side =
+            (selectedMaterial.shape! as RoundedSuperellipseBorder).side;
         expect(
           side != BorderSide.none,
           expectBorder,

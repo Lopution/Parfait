@@ -340,7 +340,6 @@ Future<void> showFollowActionsSheet(
   final action = await showAppAdaptivePopover<_FollowSheetAction>(
     context: context,
     anchorContext: context,
-    backgroundColor: useWideOverlay(context) ? null : FuncTokens.transparent,
     builder: (_) => _FollowActionsSheet(
       userId: userId,
       userName: userName,
@@ -372,7 +371,6 @@ class _FollowActionsSheet extends ConsumerWidget {
     );
     final followed = entry?.shown ?? false;
     final restrict = entry?.restrict;
-    final colors = Theme.of(context).colorScheme;
     final tokens = FuncSemanticTokens.of(context);
     final contentMaxWidth = MediaQuery.widthOf(context) >= AppBreakpoints.large
         ? ContentWidths.form
@@ -410,16 +408,12 @@ class _FollowActionsSheet extends ConsumerWidget {
       heightFactor: 1.0,
       child: ConstrainedBox(
         constraints: BoxConstraints(maxWidth: contentMaxWidth),
-        child: Container(
+        child: Padding(
           padding: const EdgeInsets.fromLTRB(
             FuncSpacing.xl,
             FuncSpacing.lg,
             FuncSpacing.xl,
             FuncSpacing.xl,
-          ),
-          decoration: BoxDecoration(
-            color: colors.surfaceContainer,
-            borderRadius: useWideOverlay(context) ? null : FuncShape.sheet,
           ),
           child: SafeArea(
             top: false,

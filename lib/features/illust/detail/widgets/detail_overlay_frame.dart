@@ -228,12 +228,14 @@ class _DetailOverlayFrameState extends State<DetailOverlayFrame> {
             child: SizedBox.expand(
               child: DecoratedBox(
                 key: const ValueKey('detail-overlay-card'),
-                decoration: BoxDecoration(
-                  borderRadius: FuncShape.dialog,
-                  border: Border.all(color: tokens.neutralHairline),
-                  boxShadow: tokens.layerLift,
+                decoration: ShapeDecoration(
+                  shape: RoundedSuperellipseBorder(
+                    borderRadius: FuncShape.dialog,
+                    side: BorderSide(color: tokens.neutralHairline),
+                  ),
+                  shadows: tokens.layerLift,
                 ),
-                child: ClipRRect(
+                child: ClipRSuperellipse(
                   borderRadius: FuncShape.dialog,
                   child: framedChild,
                 ),

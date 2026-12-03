@@ -626,8 +626,7 @@ class _NovelMarkerSection extends ConsumerWidget {
             contentPadding: EdgeInsets.zero,
             leading: const Icon(AppIcons.watchLaterFilled),
             title: Text(l10n.novelMarker),
-            trailing: Row(
-              mainAxisSize: MainAxisSize.min,
+            trailing: EdgeIconButtons(
               children: [
                 if (page != current)
                   TextButton(

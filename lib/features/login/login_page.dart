@@ -316,7 +316,9 @@ class _LoginPageState extends ConsumerState<LoginPage> {
     final title = Text(
       text('loginTitle'),
       textAlign: TextAlign.center,
-      style: const TextStyle(fontSize: 24, fontWeight: FontWeight.bold),
+      style: Theme.of(
+        context,
+      ).textTheme.headlineMedium?.copyWith(fontWeight: FontWeight.bold),
     );
 
     final inlineTitle =
@@ -499,7 +501,7 @@ class _LoginPageState extends ConsumerState<LoginPage> {
             text('networkCompatibility'),
             style: Theme.of(
               context,
-            ).textTheme.headlineSmall?.copyWith(fontWeight: FontWeight.bold),
+            ).textTheme.bodyLarge?.copyWith(fontWeight: FontWeight.w600),
           ),
         ),
         const SizedBox(width: FuncSpacing.sm),

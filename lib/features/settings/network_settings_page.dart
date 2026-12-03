@@ -9,6 +9,7 @@ import '../../app/motion/app_overlays.dart';
 import '../../app/theme/func_semantic_tokens.dart';
 import '../../app/widgets/app_dialog.dart';
 import '../../app/widgets/app_top_bar.dart';
+import '../../app/widgets/edge_icon_buttons.dart';
 import '../../app/widgets/feed/feed_states.dart';
 import '../../app/widgets/settings/settings_action_tile.dart';
 import '../../app/widgets/app_spinner.dart';
@@ -44,27 +45,55 @@ String _networkText(BuildContext context, String key) {
   return l10nLookup(context.l10n, key);
 }
 
+Scaffold _networkScaffold(BuildContext context, String title, Widget body) {
+  final paperSurface = settingsPageSurface(context);
+  return Scaffold(
+    backgroundColor: paperSurface,
+    appBar: AppTopBar(
+      backgroundColor: paperSurface,
+      contentWidth: ContentWidths.settings,
+      title: Text(title),
+    ),
+    body: body,
+  );
+}
+
+Widget _refreshTitle(
+  BuildContext context,
+  String title,
+  VoidCallback onRefresh,
+) => Row(
+  children: [
+    Expanded(child: Text(title)),
+    EdgeIconButtons(
+      children: [
+        IconButton(
+          icon: const Icon(UiIcons.refresh, size: 20),
+          tooltip: context.l10n.refresh,
+          onPressed: onRefresh,
+        ),
+      ],
+    ),
+  ],
+);
+
 Widget _networkUnavailable(
   BuildContext context,
   WidgetRef ref,
   AsyncValue<AppSettings> state, {
   required String titleKey,
-}) {
-  return Scaffold(
-    appBar: AppTopBar(
-      contentWidth: ContentWidths.settings,
-      title: Text(_networkText(context, titleKey)),
+}) => _networkScaffold(
+  context,
+  _networkText(context, titleKey),
+  state.when(
+    loading: () => const FeedLoading(),
+    error: (error, _) => SettingsLoadError(
+      error: error,
+      onRetry: () => ref.read(settingsProvider.notifier).reload(),
     ),
-    body: state.when(
-      loading: () => const FeedLoading(),
-      error: (error, _) => SettingsLoadError(
-        error: error,
-        onRetry: () => ref.read(settingsProvider.notifier).reload(),
-      ),
-      data: (_) => const SizedBox.shrink(),
-    ),
-  );
-}
+    data: (_) => const SizedBox.shrink(),
+  ),
+);
 
 /// D3 network settings: the normal page only exposes network mode, the
 /// probe entry and the advanced page. Implementation nouns (DoH/ECH/SNI)
@@ -84,46 +113,33 @@ class NetworkSettingsPage extends ConsumerWidget {
         titleKey: 'networkSettings',
       );
     }
-    return Scaffold(
-      appBar: AppTopBar(
-        contentWidth: ContentWidths.settings,
-        title: Text(context.l10n.networkSettings),
-      ),
-      body: settingsNarrowBody(
+    return _networkScaffold(
+      context,
+      context.l10n.networkSettings,
+      settingsNarrowBody(
         ListView(
           padding: const EdgeInsets.only(
             top: FuncSpacing.sm,
-            bottom: FuncSpacing.xxxl,
+            bottom: FuncSpacing.xl,
           ),
           children: [
             SettingsGroup(
               setting: Setting.networkMode,
               title: Text(context.l10n.networkModeListTitle),
               children: [
-                _modeTile(
-                  context,
-                  settings.networkMode,
+                for (final mode in const [
                   NetworkMode.automatic,
-                  () => ref
-                      .read(settingsProvider.notifier)
-                      .setNetworkMode(NetworkMode.automatic),
-                ),
-                _modeTile(
-                  context,
-                  settings.networkMode,
                   NetworkMode.compatPrefer,
-                  () => ref
-                      .read(settingsProvider.notifier)
-                      .setNetworkMode(NetworkMode.compatPrefer),
-                ),
-                _modeTile(
-                  context,
-                  settings.networkMode,
                   NetworkMode.directOnly,
-                  () => ref
-                      .read(settingsProvider.notifier)
-                      .setNetworkMode(NetworkMode.directOnly),
-                ),
+                ])
+                  _modeTile(
+                    context,
+                    settings.networkMode,
+                    mode,
+                    () => ref
+                        .read(settingsProvider.notifier)
+                        .setNetworkMode(mode),
+                  ),
               ],
             ),
             const _ImageSourceSection(),
@@ -534,16 +550,14 @@ class _NetworkAdvancedSettingsPageState
     }
     return guardDraft(
       dirty: _dirty,
-      child: Scaffold(
-        appBar: AppTopBar(
-          contentWidth: ContentWidths.settings,
-          title: Text(context.l10n.networkAdvanced),
-        ),
-        body: settingsNarrowBody(
+      child: _networkScaffold(
+        context,
+        context.l10n.networkAdvanced,
+        settingsNarrowBody(
           ListView(
             padding: const EdgeInsets.only(
               top: FuncSpacing.sm,
-              bottom: FuncSpacing.xxxl,
+              bottom: FuncSpacing.xl,
             ),
             children: [
               // Instant-save toggle stays separate from the draft Save card (SET-09).
@@ -739,15 +753,10 @@ class _EffectiveRoutesSectionState
         _imageRoutes.images.isEmpty;
     return SettingsGroup(
       setting: Setting.networkEffectiveRoutes,
-      title: Row(
-        children: [
-          Expanded(child: Text(context.l10n.networkEffectiveRoutes)),
-          IconButton(
-            icon: const Icon(UiIcons.refresh, size: 20),
-            tooltip: context.l10n.refresh,
-            onPressed: _refresh,
-          ),
-        ],
+      title: _refreshTitle(
+        context,
+        context.l10n.networkEffectiveRoutes,
+        _refresh,
       ),
       // Nothing to list says so under the heading, not on a card to press.
       footer: empty ? Text(context.l10n.networkEffectiveRoutesEmpty) : null,
@@ -824,16 +833,7 @@ class _ThirdPartyReachabilitySectionState
   Widget build(BuildContext context) {
     return SettingsGroup(
       setting: Setting.networkThirdParty,
-      title: Row(
-        children: [
-          Expanded(child: Text(context.l10n.networkThirdParty)),
-          IconButton(
-            icon: const Icon(UiIcons.refresh, size: 20),
-            tooltip: context.l10n.refresh,
-            onPressed: _check,
-          ),
-        ],
-      ),
+      title: _refreshTitle(context, context.l10n.networkThirdParty, _check),
       children: [
         for (final entry in _targets.entries)
           ListTile(

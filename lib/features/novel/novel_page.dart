@@ -285,99 +285,123 @@ class NovelPage extends ConsumerWidget {
     Widget buildInfoList(
       BuildContext listContext, {
       ScrollController? controller,
-      required EdgeInsetsGeometry padding,
-    }) => ListView(
-      controller: controller,
-      padding: padding,
-      children: [
-        _NovelIntro(
-          novel: novel,
-          // The sheet closes before the profile opens. The sheet is the
-          // card tier already, so the card takes the next one up.
-          author: MiddleClickRegion(
-            onMiddleClick: () =>
-                DesktopWorkspaceTabsScope.maybeOf(
-                  listContext,
-                  listen: false,
-                )?.openTargetInBackground(
-                  UserTabTarget(userId: novel.user.id, name: novel.user.name),
+      required double topPadding,
+      required double bottomPadding,
+    }) {
+      final listTheme = Theme.of(listContext);
+      final listDark = listTheme.brightness == Brightness.dark;
+      const horizontalMargin = EdgeInsets.symmetric(horizontal: FuncSpacing.xl);
+      return ListView(
+        controller: controller,
+        padding: EdgeInsets.only(top: topPadding, bottom: bottomPadding),
+        children: [
+          Padding(
+            padding: horizontalMargin,
+            child: _NovelIntro(
+              novel: novel,
+              // The sheet closes before the profile opens. Keep contrast on
+              // both light (white sheet) and dark (surfaceContainerHigh sheet).
+              author: MiddleClickRegion(
+                onMiddleClick: () =>
+                    DesktopWorkspaceTabsScope.maybeOf(
+                      listContext,
+                      listen: false,
+                    )?.openTargetInBackground(
+                      UserTabTarget(
+                        userId: novel.user.id,
+                        name: novel.user.name,
+                      ),
+                    ),
+                child: PersonCard(
+                  color: listDark
+                      ? listTheme.colorScheme.surfaceContainerHighest
+                      : listTheme.colorScheme.surfaceContainerLow,
+                  tapHint: listContext.l10n.openAuthorProfile,
+                  onTap: () {
+                    Navigator.of(sheetContext).pop();
+                    unawaited(openUser(listContext, novel.user.id));
+                  },
+                  child: AuthorSummary(
+                    name: novel.user.name,
+                    account: novel.user.account.isEmpty
+                        ? null
+                        : '@${novel.user.account}',
+                    imageUrl: novel.user.profileImageUrl,
+                    avatarRadius: 20,
+                  ),
                 ),
-            child: PersonCard(
-              color: Theme.of(listContext).colorScheme.surfaceContainerHigh,
-              tapHint: listContext.l10n.openAuthorProfile,
-              onTap: () {
-                Navigator.of(sheetContext).pop();
-                unawaited(openUser(listContext, novel.user.id));
-              },
-              child: AuthorSummary(
-                name: novel.user.name,
-                account: novel.user.account.isEmpty
-                    ? null
-                    : '@${novel.user.account}',
-                imageUrl: novel.user.profileImageUrl,
-                avatarRadius: 20,
               ),
+              series: switch ((novel.seriesId, novel.seriesTitle)) {
+                (final seriesId?, final title?) when title.isNotEmpty =>
+                  _SeriesLink(
+                    title: title,
+                    onTap: () {
+                      Navigator.of(sheetContext).pop();
+                      unawaited(openNovelSeries(listContext, seriesId));
+                    },
+                  ),
+                _ => null,
+              },
             ),
           ),
-          series: switch ((novel.seriesId, novel.seriesTitle)) {
-            (final seriesId?, final title?) when title.isNotEmpty =>
-              _SeriesLink(
-                title: title,
-                onTap: () {
-                  Navigator.of(sheetContext).pop();
-                  unawaited(openNovelSeries(listContext, seriesId));
-                },
+          if (novel.tags.isNotEmpty) ...[
+            const SizedBox(height: FuncSpacing.md),
+            Padding(
+              padding: const EdgeInsets.symmetric(
+                horizontal: FuncSpacing.xl - FuncSpacing.xs,
               ),
-            _ => null,
-          },
-        ),
-        if (novel.tags.isNotEmpty) ...[
-          const SizedBox(height: FuncSpacing.md),
-          TagChips(
-            children: [
-              for (final tag in novel.tags)
-                TagChip(
-                  label: tag.name,
-                  translated: tag.translatedName,
-                  onTap: () => searchTag(tag.name),
-                  onMiddleClick: openTagInNewTab(tag.name),
-                  onLongPress: () => showTagActions(tag),
-                  onSecondaryTapAt: (position) =>
-                      showTagActions(tag, position: position),
+              child: TagChips(
+                children: [
+                  for (final tag in novel.tags)
+                    TagChip(
+                      label: tag.name,
+                      translated: tag.translatedName,
+                      onTap: () => searchTag(tag.name),
+                      onMiddleClick: openTagInNewTab(tag.name),
+                      onLongPress: () => showTagActions(tag),
+                      onSecondaryTapAt: (position) =>
+                          showTagActions(tag, position: position),
+                    ),
+                ],
+              ),
+            ),
+          ],
+          const SizedBox(height: FuncSpacing.sm),
+          Padding(
+            padding: horizontalMargin,
+            child: Align(
+              alignment: AlignmentDirectional.centerStart,
+              child: TextButton.icon(
+                style: startEdgeTextButtonStyle(),
+                onPressed: () {
+                  Navigator.of(sheetContext).pop();
+                  unawaited(openNovelComments(listContext, novel.id));
+                },
+                icon: const Icon(AppIcons.comment),
+                label: Text(
+                  novel.totalComments > 0
+                      ? listContext.l10n.commentTitleCount(
+                          AppFormat.count(listContext, novel.totalComments),
+                        )
+                      : listContext.l10n.commentTitle,
                 ),
-            ],
+              ),
+            ),
           ),
         ],
-        const SizedBox(height: FuncSpacing.sm),
-        Align(
-          alignment: AlignmentDirectional.centerStart,
-          child: TextButton.icon(
-            style: startEdgeTextButtonStyle(),
-            onPressed: () {
-              Navigator.of(sheetContext).pop();
-              unawaited(openNovelComments(listContext, novel.id));
-            },
-            icon: const Icon(AppIcons.comment),
-            label: Text(
-              novel.totalComments > 0
-                  ? listContext.l10n.commentTitleCount(
-                      AppFormat.count(listContext, novel.totalComments),
-                    )
-                  : listContext.l10n.commentTitle,
-            ),
-          ),
-        ),
-      ],
-    );
+      );
+    }
 
     if (useWideOverlay(sheetContext)) {
       return SafeArea(
         child: buildInfoList(
           sheetContext,
-          padding: const EdgeInsets.all(FuncSpacing.xl),
+          topPadding: FuncSpacing.xl,
+          bottomPadding: FuncSpacing.xl,
         ),
       );
     }
+    final bottomSafe = MediaQuery.paddingOf(sheetContext).bottom;
     return DraggableScrollableSheet(
       expand: false,
       initialChildSize: 0.5,
@@ -385,12 +409,8 @@ class NovelPage extends ConsumerWidget {
       builder: (context, controller) => buildInfoList(
         context,
         controller: controller,
-        padding: const EdgeInsets.fromLTRB(
-          FuncSpacing.xl,
-          0,
-          FuncSpacing.xl,
-          FuncSpacing.xl,
-        ),
+        topPadding: 0,
+        bottomPadding: FuncSpacing.xl + bottomSafe,
       ),
     );
   }

@@ -14,10 +14,11 @@ import '../../app/layout/input_modality.dart';
 import '../../app/motion/app_overlays.dart';
 import '../../app/motion/removal.dart';
 import '../../app/navigation/route_facade.dart' show openLogin;
-import '../../app/theme/func_semantic_tokens.dart';
+import '../../app/widgets/app_dialog.dart';
 import '../../app/widgets/app_menu_button.dart';
 import '../../app/widgets/app_snack_bar.dart';
 import '../../app/widgets/app_top_bar.dart';
+import '../../app/widgets/danger_filled_button.dart';
 import '../../app/widgets/errors/error_details.dart';
 import '../../app/widgets/feed/desktop_gallery_controls.dart';
 import '../../app/widgets/feed/desktop_inspectable_gallery.dart';
@@ -599,45 +600,21 @@ class _HistoryPageState extends ConsumerState<HistoryPage> {
 }
 
 Future<bool?> _confirmDelete(BuildContext context, {required String title}) {
-  return showAppAdaptiveDialog<bool>(
+  return showAppDialog<bool>(
     context: context,
-    maxWidth: 420,
-    isScrollControlled: true,
-    builder: (sheetContext) {
-      return SafeArea(
-        child: Padding(
-          padding: const EdgeInsets.all(FuncSpacing.xl),
-          child: Column(
-            // Wraps content: a fixed fraction of the sheet height overflowed
-            // on short surfaces and left the buttons partially unhit-testable.
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(title, style: Theme.of(context).textTheme.titleMedium),
-              const SizedBox(height: FuncSpacing.md),
-              Text(context.l10n.historyDeleteHint),
-              const SizedBox(height: FuncSpacing.xl),
-              Row(
-                children: [
-                  Expanded(
-                    child: OutlinedButton(
-                      onPressed: () => Navigator.of(sheetContext).pop(false),
-                      child: Text(context.l10n.cancel),
-                    ),
-                  ),
-                  const SizedBox(width: FuncSpacing.md),
-                  Expanded(
-                    child: FilledButton(
-                      onPressed: () => Navigator.of(sheetContext).pop(true),
-                      child: Text(context.l10n.confirm),
-                    ),
-                  ),
-                ],
-              ),
-            ],
-          ),
+    builder: (dialogContext) => AppAlertDialog(
+      title: Text(title),
+      content: Text(context.l10n.historyDeleteHint),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.of(dialogContext).pop(false),
+          child: Text(context.l10n.cancel),
         ),
-      );
-    },
+        DangerFilledButton(
+          onPressed: () => Navigator.of(dialogContext).pop(true),
+          child: Text(context.l10n.confirm),
+        ),
+      ],
+    ),
   );
 }

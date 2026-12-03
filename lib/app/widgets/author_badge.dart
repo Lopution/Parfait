@@ -8,9 +8,6 @@ import '../theme/func_semantic_tokens.dart';
 class AuthorBadge extends StatelessWidget {
   const AuthorBadge({super.key});
 
-  /// Accent fill strength, the tag pill's.
-  static const _fillAlpha = 0.14;
-
   /// Badge geometry rather than page spacing, so it stays off the
   /// [FuncSpacing] ladder.
   static const double _inset = 6;
@@ -19,9 +16,10 @@ class AuthorBadge extends StatelessWidget {
   Widget build(BuildContext context) {
     // Text in the accent: the text accent, not the brand fill.
     final accent = Theme.of(context).colorScheme.primary;
+    final tokens = FuncSemanticTokens.of(context);
     return DecoratedBox(
       decoration: BoxDecoration(
-        color: accent.withValues(alpha: _fillAlpha),
+        color: tokens.brandTint,
         borderRadius: FuncShape.badge,
       ),
       child: Padding(

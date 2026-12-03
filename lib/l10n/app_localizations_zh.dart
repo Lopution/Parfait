@@ -1465,6 +1465,53 @@ class AppLocalizationsZh extends AppLocalizations {
   String get aboutUpdateCanceled => '已取消更新安装';
 
   @override
+  String get aboutUpdateSource => '更新源';
+
+  @override
+  String get aboutUpdateSourceAuto => '自动';
+
+  @override
+  String get aboutUpdateSourceAutoHint => '优先直连 GitHub，不可达时自动切换内置加速源';
+
+  @override
+  String aboutUpdateSourceAutoActive(String source) {
+    return '自动（$source）';
+  }
+
+  @override
+  String get aboutUpdateSourceDirect => '直连 GitHub';
+
+  @override
+  String get aboutUpdateSourceCustom => '自定义加速地址';
+
+  @override
+  String get aboutUpdateSourceCustomUnset => '未设置';
+
+  @override
+  String get aboutUpdateSourceCustomHint =>
+      '输入 HTTPS 加速前缀（如 gh-proxy.org 或自建地址）';
+
+  @override
+  String get aboutUpdateSourceCustomInvalid => '请输入有效的公开 HTTPS 地址（不含路径参数或本机地址）';
+
+  @override
+  String get aboutUpdateSourceNotice => '所有更新清单与安装包均经离线签名和哈希校验，加速源无法篡改安装包。';
+
+  @override
+  String get aboutUpdateSourceTest => '测速';
+
+  @override
+  String get aboutUpdateSourceTesting => '测速中…';
+
+  @override
+  String aboutUpdateSourceReachable(int ms) {
+    return '$ms ms';
+  }
+
+  @override
+  String get aboutUpdateSourceUnreachable => '不可达';
+
+  @override
   String get aboutLicense => '许可证';
 
   @override

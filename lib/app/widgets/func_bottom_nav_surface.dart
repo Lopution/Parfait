@@ -167,11 +167,16 @@ class FuncBottomNavSurface extends StatelessWidget {
 
 /// Neutral full-cell sliding pill platter / lifted lens decoration.
 /// Never uses a pink accent fill.
-ShapeDecoration navLensDecoration(BuildContext context, {double lift = 0}) {
+ShapeDecoration navLensDecoration(
+  BuildContext context, {
+  double lift = 0,
+  double opacity = 1,
+}) {
   final theme = Theme.of(context);
   final colors = theme.colorScheme;
   final dark = theme.brightness == Brightness.dark;
   final t = lift.clamp(0.0, 1.0);
+  final alpha = opacity.clamp(0.0, 1.0);
 
   final restingFill = dark
       ? colors.surfaceContainerHighest
@@ -182,21 +187,26 @@ ShapeDecoration navLensDecoration(BuildContext context, {double lift = 0}) {
           restingFill,
         )
       : colors.surfaceContainerLowest;
-  final fill = Color.lerp(restingFill, liftedFill, t)!;
+  final rawFill = Color.lerp(restingFill, liftedFill, t)!;
+  final fill = alpha >= 1
+      ? rawFill
+      : rawFill.withValues(alpha: rawFill.a * alpha);
 
-  final side = t > 0.01
+  final side = t > 0.01 && alpha > 0.01
       ? BorderSide(
           color: dark
-              ? Color.from(alpha: 0.24 * t, red: 1, green: 1, blue: 1)
-              : Color.from(alpha: 0.14 * t, red: 0, green: 0, blue: 0),
+              ? Color.from(alpha: 0.24 * t * alpha, red: 1, green: 1, blue: 1)
+              : Color.from(alpha: 0.14 * t * alpha, red: 0, green: 0, blue: 0),
           width: 0.9,
         )
       : BorderSide.none;
 
-  final shadows = t > 0.01
+  final shadows = t > 0.01 && alpha > 0.01
       ? [
           BoxShadow(
-            color: colors.shadow.withValues(alpha: (dark ? 0.32 : 0.12) * t),
+            color: colors.shadow.withValues(
+              alpha: (dark ? 0.32 : 0.12) * t * alpha,
+            ),
             blurRadius: 10 * t,
             offset: Offset(0, 2 * t),
           ),

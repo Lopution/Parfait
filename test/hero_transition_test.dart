@@ -8,6 +8,9 @@ import 'package:parfait/app/motion/hero_transition.dart';
 import 'package:parfait/app/navigation/func_page.dart';
 import 'package:parfait/app/navigation/route_extras.dart';
 import 'package:parfait/app/pixiv_image.dart';
+import 'package:parfait/app/theme/func_semantic_tokens.dart';
+import 'package:parfait/app/theme/replica_theme.dart';
+import 'package:parfait/app/widgets/app_top_bar.dart';
 import 'package:parfait/core/debug/hero_anomaly_log.dart';
 import 'package:parfait/core/entity/illust_store.dart';
 import 'package:parfait/core/image/image_worker_providers.dart';
@@ -236,6 +239,60 @@ void main() {
 
     expect(await log.read(), ['kept']);
   });
+
+  testWidgets(
+    'IllustHeroCardFrame renders a borderless clip with its configured radius',
+    (tester) async {
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: replicaTheme(Brightness.light),
+          home: const IllustHeroCardFrame(
+            borderRadius: FuncShape.cover,
+            child: ColoredBox(color: Colors.red),
+          ),
+        ),
+      );
+      expect(find.byType(DecoratedBox), findsNothing);
+      final clip = tester.widget<ClipRRect>(find.byType(ClipRRect));
+      expect(clip.borderRadius, FuncShape.cover);
+    },
+  );
+
+  testWidgets(
+    'AppTopBar.resolvedHeight matches Android, compact iOS, and embedded bars',
+    (tester) async {
+      const bar = AppTopBar(title: Text('T'));
+      double? measured;
+      Future<double> probe(
+        TargetPlatform platform, {
+        bool embedded = false,
+      }) async {
+        await tester.pumpWidget(
+          MaterialApp(
+            themeAnimationDuration: Duration.zero,
+            theme: replicaTheme(Brightness.light).copyWith(platform: platform),
+            home: EmbeddedHeaderScope(
+              active: embedded,
+              child: Builder(
+                builder: (context) {
+                  measured = bar.resolvedHeight(context);
+                  return const SizedBox.shrink();
+                },
+              ),
+            ),
+          ),
+        );
+        return measured!;
+      }
+
+      expect(await probe(TargetPlatform.android), kToolbarHeight);
+      expect(await probe(TargetPlatform.iOS), 48.0);
+      expect(
+        await probe(TargetPlatform.windows, embedded: true),
+        kDesktopPageHeaderHeight,
+      );
+    },
+  );
 }
 
 /// In-memory preferences whose first `setStringList` fails, as on a full

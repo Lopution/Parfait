@@ -41,7 +41,7 @@ class ReplicaButton extends StatelessWidget {
           side: outlined
               ? BorderSide(
                   color: enabled
-                      ? scheme.outline
+                      ? tokens.neutralHairline
                       : scheme.onSurface.withValues(alpha: 0.12),
                 )
               : BorderSide.none,
@@ -51,7 +51,10 @@ class ReplicaButton extends StatelessWidget {
           overlayColor: pressScaleInkOverlay,
           onTap: onPressed,
           child: Padding(
-            padding: const EdgeInsets.symmetric(vertical: FuncSpacing.lg),
+            padding: const EdgeInsets.symmetric(
+              horizontal: FuncSpacing.lg,
+              vertical: FuncSpacing.lg,
+            ),
             child: Center(
               child: Text(
                 label,

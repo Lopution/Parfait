@@ -197,11 +197,22 @@ void main() {
           expect(color, tokens.neutralHairline);
         }
         expect(theme.progressIndicatorTheme.strokeCap, StrokeCap.round);
-        if (brightness == Brightness.light) {
-          expect(tokens.artworkHairline.a, greaterThan(0));
-        } else {
-          expect(tokens.artworkHairline.a, 0);
-        }
+        expect(theme.dividerTheme.color, tokens.neutralHairline);
+        expect(
+          theme.outlinedButtonTheme.style?.side?.resolve({})?.color,
+          tokens.neutralHairline,
+        );
+        expect(
+          theme.listTileTheme.contentPadding,
+          const EdgeInsets.symmetric(horizontal: FuncSpacing.lg),
+        );
+        expect(
+          theme.dialogTheme.backgroundColor,
+          brightness == Brightness.dark
+              ? theme.colorScheme.surfaceContainerHigh
+              : theme.colorScheme.surfaceContainerLowest,
+        );
+        expect(theme.bottomSheetTheme.dragHandleColor?.a, closeTo(0.4, 0.02));
       }
     },
   );

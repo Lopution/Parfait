@@ -6,31 +6,18 @@ library;
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
-import 'dart:typed_data';
 
 import 'update_download.dart';
 import 'update_manifest.dart';
+import 'update_manifest_transport.dart';
+import 'update_mirror.dart';
 import 'update_models.dart';
 import 'update_platform.dart';
 
+export 'update_manifest_transport.dart';
+export 'update_mirror.dart';
 export 'update_models.dart';
 export 'update_platform.dart';
-
-abstract interface class UpdateManifestTransport {
-  Future<UpdateHttpResponse> fetch(Uri uri);
-}
-
-class UpdateHttpResponse {
-  const UpdateHttpResponse({
-    required this.statusCode,
-    required this.body,
-    this.headers = const <String, String>{},
-  });
-
-  final int statusCode;
-  final List<int> body;
-  final Map<String, String> headers;
-}
 
 abstract interface class UpdateSignatureVerifier {
   Future<UpdateManifestVerification> verify({
@@ -60,6 +47,10 @@ class UpdateService {
     UpdateApkDownloader? downloader,
     Uri? manifestUri,
     Uri? signatureUri,
+    String Function()? readUpdateSource,
+    void Function(String? proxyPrefix)? onEffectiveProxyChanged,
+    Duration autoDirectTimeout = const Duration(seconds: 4),
+    Duration autoMirrorTimeout = const Duration(seconds: 6),
   }) : _manifestTransport = manifestTransport,
        _platform = platform ?? MethodChannelUpdatePlatform(),
        _signatureVerifier =
@@ -69,7 +60,13 @@ class UpdateService {
            ),
        _downloader = downloader,
        manifestUri = manifestUri ?? defaultUpdateManifestUri,
-       signatureUri = signatureUri ?? defaultUpdateSignatureUri;
+       signatureUri = signatureUri ?? defaultUpdateSignatureUri,
+       _readUpdateSource = readUpdateSource ?? _directSource,
+       _onEffectiveProxyChanged = onEffectiveProxyChanged,
+       _autoDirectTimeout = autoDirectTimeout,
+       _autoMirrorTimeout = autoMirrorTimeout;
+
+  static String _directSource() => UpdateMirror.directValue;
 
   final UpdateManifestTransport _manifestTransport;
   final UpdatePlatform _platform;
@@ -77,16 +74,36 @@ class UpdateService {
   final UpdateApkDownloader? _downloader;
   final Uri manifestUri;
   final Uri signatureUri;
+  final String Function() _readUpdateSource;
+  final void Function(String? proxyPrefix)? _onEffectiveProxyChanged;
+  final Duration _autoDirectTimeout;
+  final Duration _autoMirrorTimeout;
   Future<UpdateCheckResult>? _checkInFlight;
   UpdateCheckResult? _lastCheck;
   Future<UpdateApplyResult>? _applyInFlight;
   UpdateApplyResult? _lastApplyResult;
+  String? _resolvedAutoSource;
   final Set<void Function()> _statusListeners = <void Function()>{};
 
   UpdateCheckResult? get lastCheck => _lastCheck;
   bool get isChecking => _checkInFlight != null;
   bool get isApplying => _applyInFlight != null;
   UpdateApplyResult? get lastApplyResult => _lastApplyResult;
+
+  /// The source that most recently succeeded in `'auto'` mode (`'direct'` or a
+  /// built-in mirror prefix), or `null` before any auto check succeeds.
+  String? get resolvedAutoSource => _resolvedAutoSource;
+
+  void _setResolvedAutoSource(String? source) {
+    final prefix = source == null || source == UpdateMirror.directValue
+        ? null
+        : source;
+    _onEffectiveProxyChanged?.call(prefix);
+    if (_resolvedAutoSource != source) {
+      _resolvedAutoSource = source;
+      _notifyStatus();
+    }
+  }
 
   void addStatusListener(void Function() listener) {
     _statusListeners.add(listener);
@@ -172,8 +189,8 @@ class UpdateService {
     UpdateApplyResult downloaded;
     try {
       final recovered = await downloader.recover(release);
-      downloaded = recovered.errorCode == 'no_recoverable_update'
-          ? await downloader.download(release)
+      downloaded = _shouldFallbackToFreshDownload(recovered)
+          ? await _downloadWithAutoFallback(downloader, release)
           : recovered;
     } on Object catch (error) {
       return UpdateApplyResult(
@@ -210,6 +227,180 @@ class UpdateService {
       path: installPath,
       errorCode: install.errorCode,
     );
+  }
+
+  /// Stale or corrupted local recovery state already cleaned by [recover]
+  /// should fall through cleanly to a fresh download on the first tap.
+  static bool _shouldFallbackToFreshDownload(UpdateApplyResult recovered) {
+    if (recovered.status != UpdateApplyStatus.failed) return false;
+    return const <String>{
+      'no_recoverable_update',
+      'recovery_identity_mismatch',
+      'apk_missing',
+      'apk_size_mismatch',
+      'apk_hash_mismatch',
+      'apk_read_failed',
+      'apk_hash_unavailable',
+    }.contains(recovered.errorCode);
+  }
+
+  Future<UpdateApplyResult> _downloadWithAutoFallback(
+    UpdateApkDownloader downloader,
+    UpdateRelease release,
+  ) async {
+    final configured = _readUpdateSource();
+    if (configured != UpdateMirror.autoValue) {
+      final prefix = configured == UpdateMirror.directValue
+          ? null
+          : UpdateMirror.normalizePrefix(configured);
+      if (configured != UpdateMirror.directValue && prefix == null) {
+        return const UpdateApplyResult(
+          status: UpdateApplyStatus.failed,
+          errorCode: 'mirror_invalid',
+        );
+      }
+      _onEffectiveProxyChanged?.call(prefix);
+      return downloader.download(release);
+    }
+    final candidates = _autoCandidatePrefixes().take(3).toList(growable: false);
+    UpdateApplyResult last = const UpdateApplyResult(
+      status: UpdateApplyStatus.failed,
+      errorCode: 'download_failed',
+    );
+    for (final prefix in candidates) {
+      _onEffectiveProxyChanged?.call(prefix);
+      last = await downloader.download(release);
+      if (last.status == UpdateApplyStatus.downloaded) {
+        _setResolvedAutoSource(prefix ?? UpdateMirror.directValue);
+        return last;
+      }
+      if (last.status == UpdateApplyStatus.canceled) return last;
+    }
+    return last;
+  }
+
+  /// Ordered candidate proxy prefixes (`null` = direct GitHub) for `'auto'`
+  /// mode, starting from the last working source in this session if known.
+  List<String?> _autoCandidatePrefixes() {
+    final result = <String?>[];
+    void addUnique(String? prefix) {
+      if (!result.contains(prefix)) result.add(prefix);
+    }
+
+    final resolved = _resolvedAutoSource;
+    if (resolved != null) {
+      addUnique(resolved == UpdateMirror.directValue ? null : resolved);
+    }
+    addUnique(null);
+    for (final prefix in UpdateMirror.builtInPrefixes) {
+      addUnique(prefix);
+    }
+    return result;
+  }
+
+  /// Probes one update source (`'direct'` or a normalized mirror prefix) by
+  /// fetching the tiny signed manifest signature (`update-manifest.sig`).
+  Future<UpdateSourceProbeResult> probeSource(
+    String source, {
+    Duration timeout = const Duration(seconds: 6),
+  }) async {
+    final String? prefix;
+    if (source == UpdateMirror.directValue) {
+      prefix = null;
+    } else {
+      prefix = UpdateMirror.normalizePrefix(source);
+      if (prefix == null) {
+        return UpdateSourceProbeResult(
+          source: source,
+          reachable: false,
+          errorCode: 'mirror_invalid',
+        );
+      }
+    }
+    final watch = Stopwatch()..start();
+    try {
+      final response = await _fetchManifest(
+        signatureUri,
+        proxyPrefix: prefix,
+        timeout: timeout,
+      );
+      watch.stop();
+      if (response.statusCode != 200) {
+        return UpdateSourceProbeResult(
+          source: source,
+          reachable: false,
+          latencyMs: watch.elapsedMilliseconds,
+          statusCode: response.statusCode,
+          errorCode: response.statusCode == 429
+              ? 'rate_limited'
+              : 'http_${response.statusCode}',
+        );
+      }
+      if (_decodeBase64Signature(response.body) == null) {
+        return UpdateSourceProbeResult(
+          source: source,
+          reachable: false,
+          latencyMs: watch.elapsedMilliseconds,
+          statusCode: response.statusCode,
+          errorCode: 'invalid_response',
+        );
+      }
+      return UpdateSourceProbeResult(
+        source: source,
+        reachable: true,
+        latencyMs: watch.elapsedMilliseconds,
+        statusCode: response.statusCode,
+      );
+    } on TimeoutException {
+      watch.stop();
+      return UpdateSourceProbeResult(
+        source: source,
+        reachable: false,
+        latencyMs: watch.elapsedMilliseconds,
+        errorCode: 'timeout',
+      );
+    } on SocketException {
+      watch.stop();
+      return UpdateSourceProbeResult(
+        source: source,
+        reachable: false,
+        latencyMs: watch.elapsedMilliseconds,
+        errorCode: 'network',
+      );
+    } on UpdateTransportException catch (error) {
+      watch.stop();
+      return UpdateSourceProbeResult(
+        source: source,
+        reachable: false,
+        latencyMs: watch.elapsedMilliseconds,
+        statusCode: error.statusCode,
+        errorCode: error.code,
+      );
+    } on Object {
+      watch.stop();
+      return UpdateSourceProbeResult(
+        source: source,
+        reachable: false,
+        latencyMs: watch.elapsedMilliseconds,
+        errorCode: 'probe_failed',
+      );
+    }
+  }
+
+  Future<UpdateHttpResponse> _fetchManifest(
+    Uri uri, {
+    required String? proxyPrefix,
+    required Duration timeout,
+  }) {
+    final transport = _manifestTransport;
+    if (transport is UpdateProxyManifestTransport) {
+      return transport.fetchWithOptions(
+        uri,
+        proxyPrefix: proxyPrefix,
+        timeout: timeout,
+      );
+    }
+    return transport.fetch(UpdateMirror.wrap(uri, proxyPrefix));
   }
 
   /// Reads the compile-time distribution capability without contacting the
@@ -281,95 +472,186 @@ class UpdateService {
       );
     }
 
+    final downloader = _downloader;
+    if (downloader != null) {
+      try {
+        await downloader.pruneInstalled(info.versionCode % 1000);
+      } on Object {
+        // Legacy APK cleanup never blocks an update check.
+      }
+    }
+
+    final configured = _readUpdateSource();
+    if (configured == UpdateMirror.directValue) {
+      return _remember(
+        await _checkCandidate(
+          info: info,
+          requestedChannel: requestedChannel,
+          proxyPrefix: null,
+          timeout: const Duration(seconds: 20),
+        ),
+      );
+    }
+    if (configured == UpdateMirror.autoValue) {
+      UpdateCheckResult? firstOffline;
+      UpdateCheckResult? lastFailure;
+      for (final prefix in _autoCandidatePrefixes()) {
+        final timeout = prefix == null
+            ? _autoDirectTimeout
+            : _autoMirrorTimeout;
+        final result = await _checkCandidate(
+          info: info,
+          requestedChannel: requestedChannel,
+          proxyPrefix: prefix,
+          timeout: timeout,
+        );
+        final authoritative =
+            result.status == UpdateCheckStatus.available ||
+            result.status == UpdateCheckStatus.prerelease ||
+            (result.status == UpdateCheckStatus.noUpdate &&
+                (prefix == null || result.errorCode == 'up_to_date'));
+        if (authoritative) {
+          _setResolvedAutoSource(prefix ?? UpdateMirror.directValue);
+          return _remember(result);
+        }
+        if (result.status == UpdateCheckStatus.offline) {
+          firstOffline ??= result;
+        }
+        lastFailure = result;
+      }
+      return _remember(
+        firstOffline ??
+            lastFailure ??
+            const UpdateCheckResult(
+              status: UpdateCheckStatus.offline,
+              errorCode: 'network',
+            ),
+      );
+    }
+
+    final explicitPrefix = UpdateMirror.normalizePrefix(configured);
+    if (explicitPrefix == null) {
+      return _remember(
+        const UpdateCheckResult(
+          status: UpdateCheckStatus.failed,
+          errorCode: 'mirror_invalid',
+        ),
+      );
+    }
+    return _remember(
+      await _checkCandidate(
+        info: info,
+        requestedChannel: requestedChannel,
+        proxyPrefix: explicitPrefix,
+        timeout: const Duration(seconds: 20),
+      ),
+    );
+  }
+
+  Future<UpdateCheckResult> _checkCandidate({
+    required UpdatePlatformInfo info,
+    required UpdateChannel requestedChannel,
+    required String? proxyPrefix,
+    required Duration timeout,
+  }) async {
     final UpdateHttpResponse manifestResponse;
     final UpdateHttpResponse signatureResponse;
     try {
-      manifestResponse = await _manifestTransport.fetch(manifestUri);
+      manifestResponse = await _fetchManifest(
+        manifestUri,
+        proxyPrefix: proxyPrefix,
+        timeout: timeout,
+      );
       if (manifestResponse.statusCode == 429) {
-        return _remember(
-          const UpdateCheckResult(
-            status: UpdateCheckStatus.rateLimited,
-            errorCode: 'manifest_rate_limited',
-          ),
+        return const UpdateCheckResult(
+          status: UpdateCheckStatus.rateLimited,
+          errorCode: 'manifest_rate_limited',
         );
       }
       // releases/latest answers 404 while no published release exists yet —
       // that means "no update channel yet", not a broken check.
       if (manifestResponse.statusCode == 404) {
-        return _remember(
-          const UpdateCheckResult(
-            status: UpdateCheckStatus.noUpdate,
-            errorCode: 'manifest_not_published',
-          ),
+        return const UpdateCheckResult(
+          status: UpdateCheckStatus.noUpdate,
+          errorCode: 'manifest_not_published',
         );
       }
       if (manifestResponse.statusCode != 200 ||
           manifestResponse.body.length > updateManifestMaxBytes) {
-        return _remember(
-          const UpdateCheckResult(
-            status: UpdateCheckStatus.invalid,
-            errorCode: 'manifest_http',
-          ),
+        return const UpdateCheckResult(
+          status: UpdateCheckStatus.invalid,
+          errorCode: 'manifest_http',
         );
       }
-      signatureResponse = await _manifestTransport.fetch(signatureUri);
+      signatureResponse = await _fetchManifest(
+        signatureUri,
+        proxyPrefix: proxyPrefix,
+        timeout: timeout,
+      );
       if (signatureResponse.statusCode == 429) {
-        return _remember(
-          const UpdateCheckResult(
-            status: UpdateCheckStatus.rateLimited,
-            errorCode: 'signature_rate_limited',
-          ),
+        return const UpdateCheckResult(
+          status: UpdateCheckStatus.rateLimited,
+          errorCode: 'signature_rate_limited',
         );
       }
       if (signatureResponse.statusCode != 200 ||
           signatureResponse.body.length > updateSignatureMaxBytes) {
-        return _remember(
-          const UpdateCheckResult(
-            status: UpdateCheckStatus.invalid,
-            errorCode: 'signature_http',
-          ),
+        return const UpdateCheckResult(
+          status: UpdateCheckStatus.invalid,
+          errorCode: 'signature_http',
         );
       }
     } on SocketException {
-      return _remember(
-        const UpdateCheckResult(
-          status: UpdateCheckStatus.offline,
-          errorCode: 'network',
-        ),
+      return const UpdateCheckResult(
+        status: UpdateCheckStatus.offline,
+        errorCode: 'network',
       );
     } on TimeoutException {
-      return _remember(
-        const UpdateCheckResult(
-          status: UpdateCheckStatus.offline,
-          errorCode: 'timeout',
-        ),
+      return const UpdateCheckResult(
+        status: UpdateCheckStatus.offline,
+        errorCode: 'timeout',
       );
     } on UpdateTransportException catch (error) {
-      return _remember(
-        UpdateCheckResult(
-          status: error.statusCode == 429
-              ? UpdateCheckStatus.rateLimited
-              : UpdateCheckStatus.failed,
-          errorCode: error.code,
-        ),
+      return UpdateCheckResult(
+        status: error.statusCode == 429
+            ? UpdateCheckStatus.rateLimited
+            : UpdateCheckStatus.failed,
+        errorCode: error.code,
       );
     } on Object catch (error) {
-      return _remember(
-        UpdateCheckResult(
-          status: UpdateCheckStatus.failed,
-          errorCode: error.runtimeType.toString(),
-        ),
+      return UpdateCheckResult(
+        status: UpdateCheckStatus.failed,
+        errorCode: error.runtimeType.toString(),
       );
     }
 
-    return _remember(
-      await _evaluateManifest(
-        manifestResponse: manifestResponse,
-        signatureResponse: signatureResponse,
-        info: info,
-        requestedChannel: requestedChannel,
-      ),
+    return _evaluateManifest(
+      manifestResponse: manifestResponse,
+      signatureResponse: signatureResponse,
+      info: info,
+      requestedChannel: requestedChannel,
     );
+  }
+
+  static List<int>? _decodeBase64Signature(List<int> body) {
+    try {
+      final encoded = utf8.decode(body).trim();
+      if (encoded.isEmpty || encoded.length > updateSignatureMaxBytes) {
+        return null;
+      }
+      final signature = base64Decode(encoded);
+      // ECDSA signatures are ASN.1 DER and therefore variable-length. Keep a
+      // small structural bound without carrying over Ed25519's fixed 64-byte
+      // assumption.
+      if (signature.length < 8 ||
+          signature.length > 128 ||
+          base64Encode(signature) != encoded) {
+        return null;
+      }
+      return signature;
+    } on Object {
+      return null;
+    }
   }
 
   Future<UpdateCheckResult> _evaluateManifest({
@@ -378,22 +660,8 @@ class UpdateService {
     required UpdatePlatformInfo info,
     required UpdateChannel requestedChannel,
   }) async {
-    final List<int> signature;
-    try {
-      final encoded = utf8.decode(signatureResponse.body).trim();
-      if (encoded.isEmpty || encoded.length > updateSignatureMaxBytes) {
-        throw const FormatException();
-      }
-      signature = base64Decode(encoded);
-      // ECDSA signatures are ASN.1 DER and therefore variable-length. Keep a
-      // small structural bound without carrying over Ed25519's fixed 64-byte
-      // assumption.
-      if (signature.length < 8 ||
-          signature.length > 128 ||
-          base64Encode(signature) != encoded) {
-        throw const FormatException();
-      }
-    } on Object {
+    final signature = _decodeBase64Signature(signatureResponse.body);
+    if (signature == null) {
       return const UpdateCheckResult(
         status: UpdateCheckStatus.invalid,
         errorCode: 'signature_format',
@@ -490,106 +758,4 @@ class UpdateService {
     _lastCheck = result;
     return result;
   }
-}
-
-/// Production manifest transport. Redirects are manually bounded and every
-/// hop stays on the release host allowlist; it never follows arbitrary URLs.
-class HttpUpdateManifestTransport implements UpdateManifestTransport {
-  HttpUpdateManifestTransport({HttpClient? client})
-    : _client = client ?? HttpClient(),
-      _ownsClient = client == null;
-
-  final HttpClient _client;
-  final bool _ownsClient;
-
-  @override
-  Future<UpdateHttpResponse> fetch(Uri uri) async {
-    var current = uri;
-    for (var hop = 0; hop <= 3; hop++) {
-      _validateUri(current);
-      final request = await _client
-          .getUrl(current)
-          .timeout(const Duration(seconds: 20));
-      request
-        ..followRedirects = false
-        ..maxRedirects = 0
-        ..headers.set(HttpHeaders.acceptHeader, 'application/json');
-      final response = await request.close().timeout(
-        const Duration(seconds: 20),
-      );
-      if (response.statusCode >= 300 && response.statusCode < 400) {
-        final location = response.headers.value(HttpHeaders.locationHeader);
-        await response.drain<void>();
-        if (location == null || hop == 3) {
-          throw const UpdateTransportException('redirect_rejected');
-        }
-        current = current.resolve(location);
-        continue;
-      }
-      final body = await _readBounded(response, _responseLimit(current));
-      final headers = <String, String>{};
-      response.headers.forEach((name, values) {
-        headers[name] = values.join(',');
-      });
-      return UpdateHttpResponse(
-        statusCode: response.statusCode,
-        body: body,
-        headers: headers,
-      );
-    }
-    throw const UpdateTransportException('redirect_rejected');
-  }
-
-  Future<List<int>> _readBounded(
-    HttpClientResponse response,
-    int maximum,
-  ) async {
-    final builder = BytesBuilder(copy: false);
-    var total = 0;
-    try {
-      await for (final chunk in response) {
-        total += chunk.length;
-        if (total > maximum) {
-          throw const UpdateTransportException('response_oversize');
-        }
-        builder.add(chunk);
-      }
-    } catch (error, stackTrace) {
-      try {
-        await response.drain<void>();
-      } on Object {
-        // Preserve the bounded-read failure; the socket is already closing.
-      }
-      Error.throwWithStackTrace(error, stackTrace);
-    }
-    return builder.takeBytes();
-  }
-
-  int _responseLimit(Uri uri) => uri.path.toLowerCase().endsWith('.sig')
-      ? updateSignatureMaxBytes
-      : updateManifestMaxBytes;
-
-  void _validateUri(Uri uri) {
-    if (uri.scheme != 'https' ||
-        !updateReleaseHosts.contains(uri.host.toLowerCase()) ||
-        uri.userInfo.isNotEmpty ||
-        uri.hasFragment ||
-        (uri.hasPort && uri.port != 443)) {
-      throw const UpdateTransportException('url_rejected');
-    }
-  }
-
-  Future<void> dispose() async {
-    if (_ownsClient) _client.close(force: true);
-  }
-}
-
-class UpdateTransportException implements Exception {
-  const UpdateTransportException(this.code, {this.statusCode});
-
-  final String code;
-  final int? statusCode;
-
-  @override
-  String toString() => 'UpdateTransportException($code)';
 }

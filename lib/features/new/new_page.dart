@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../../app/layout/deferred_cache_scroll_view.dart';
+import '../../app/theme/func_semantic_tokens.dart';
 import '../../app/widgets/app_top_bar.dart';
 import '../../app/widgets/feed/desktop_gallery_controls.dart';
 import '../../app/widgets/feed/feed_grid.dart';
@@ -429,14 +430,17 @@ class _NewFeedBody extends ConsumerWidget {
         )
         .items;
     return [
-      SliverCardList(
-        itemCount: entities.length,
-        firstId: entities.firstOrNull?.id,
-        warmTexts: (context, index) =>
-            NovelEntry.warmTexts(context, entities[index]),
-        items: entities,
-        itemBuilder: (context, index) =>
-            NovelEntry.regular(entity: entities[index]),
+      SliverPadding(
+        padding: const EdgeInsets.only(top: FuncSpacing.sm),
+        sliver: SliverCardList(
+          itemCount: entities.length,
+          firstId: entities.firstOrNull?.id,
+          warmTexts: (context, index) =>
+              NovelEntry.warmTexts(context, entities[index]),
+          items: entities,
+          itemBuilder: (context, index) =>
+              NovelEntry.regular(entity: entities[index]),
+        ),
       ),
       ...tail,
     ];

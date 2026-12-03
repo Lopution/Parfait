@@ -192,10 +192,13 @@ class _IllustHistoryEntry extends StatelessWidget {
     }
     return _HistoryCardFrame(
       lastViewedAt: record.lastViewedAt,
-      child: InkWell(
-        onTap: () =>
-            openIllust(context, record.contentId, heroScope: _heroScope),
-        child: _SnapshotEntry(record: record, icon: AppIcons.illust),
+      child: PressScale(
+        child: InkWell(
+          borderRadius: FuncShape.card,
+          onTap: () =>
+              openIllust(context, record.contentId, heroScope: _heroScope),
+          child: _SnapshotEntry(record: record, icon: AppIcons.illust),
+        ),
       ),
     );
   }
@@ -210,6 +213,7 @@ class _NovelHistoryEntry extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colorScheme = Theme.of(context).colorScheme;
+    final tokens = FuncSemanticTokens.of(context);
     final title = entity?.title ?? record.snapshot.title;
     final author = entity?.user.name ?? record.snapshot.authorName;
     final coverUrl = entity?.coverImageUrl ?? record.snapshot.coverUrl;
@@ -241,10 +245,7 @@ class _NovelHistoryEntry extends StatelessWidget {
                         child: coverUrl == null
                             ? ColoredBox(
                                 color: colorScheme.surfaceContainer,
-                                child: const Icon(
-                                  AppIcons.localNovel,
-                                  size: 42,
-                                ),
+                                child: const Icon(AppIcons.novel, size: 42),
                               )
                             : LayoutBuilder(
                                 builder: (context, constraints) =>
@@ -255,10 +256,10 @@ class _NovelHistoryEntry extends StatelessWidget {
                               ),
                       ),
                     ),
-                    const Positioned(
-                      left: 7,
+                    const PositionedDirectional(
+                      start: 7,
                       top: 7,
-                      child: EntityBadge(icon: AppIcons.localNovel),
+                      child: EntityBadge(icon: AppIcons.novel),
                     ),
                   ],
                 ),
@@ -268,7 +269,7 @@ class _NovelHistoryEntry extends StatelessWidget {
                     title,
                     maxLines: 2,
                     overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(fontWeight: FontWeight.w600),
+                    style: tokens.label.copyWith(fontWeight: FontWeight.bold),
                   ),
                 ),
                 Padding(
@@ -277,7 +278,7 @@ class _NovelHistoryEntry extends StatelessWidget {
                     author,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
-                    style: Theme.of(context).textTheme.bodySmall,
+                    style: tokens.caption,
                   ),
                 ),
               ],
@@ -331,6 +332,7 @@ class _SnapshotEntry extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final tokens = FuncSemanticTokens.of(context);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -341,7 +343,7 @@ class _SnapshotEntry extends StatelessWidget {
             record.snapshot.title,
             maxLines: 2,
             overflow: TextOverflow.ellipsis,
-            style: const TextStyle(fontWeight: FontWeight.w600),
+            style: tokens.label.copyWith(fontWeight: FontWeight.bold),
           ),
         ),
         Padding(
@@ -350,7 +352,7 @@ class _SnapshotEntry extends StatelessWidget {
             record.snapshot.authorName,
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
-            style: Theme.of(context).textTheme.bodySmall,
+            style: tokens.caption,
           ),
         ),
       ],

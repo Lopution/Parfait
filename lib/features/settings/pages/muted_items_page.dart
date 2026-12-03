@@ -132,8 +132,11 @@ class _MutedItemsPageState extends ConsumerState<MutedItemsPage> {
       ..sort((a, b) => a.illustId.compareTo(b.illustId));
     // Works muted before titles were kept fall back to a loaded copy.
     final illusts = ref.watch(illustStoreProvider);
+    final paperSurface = settingsPageSurface(context);
     return Scaffold(
+      backgroundColor: paperSurface,
       appBar: AppTopBar(
+        backgroundColor: paperSurface,
         contentWidth: ContentWidths.settings,
         title: Text(l10n.mutedItemsSettings),
       ),
@@ -297,7 +300,7 @@ class _MutedThumbnail extends StatelessWidget {
     final scheme = Theme.of(context).colorScheme;
     final url = this.url;
     return ClipRRect(
-      borderRadius: FuncShape.control,
+      borderRadius: FuncShape.cover,
       child: SizedBox.square(
         dimension: _size,
         child: url == null

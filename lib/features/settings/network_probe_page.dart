@@ -266,8 +266,11 @@ class _NetworkProbePageState extends ConsumerState<NetworkProbePage> {
 
   @override
   Widget build(BuildContext context) {
+    final paperSurface = settingsPageSurface(context);
     return Scaffold(
+      backgroundColor: paperSurface,
       appBar: AppTopBar(
+        backgroundColor: paperSurface,
         contentWidth: ContentWidths.settings,
         title: Text(context.l10n.networkProbeTitle),
       ),
@@ -365,7 +368,11 @@ class NetworkProbeOverview extends ConsumerWidget {
         worst != null &&
         worst.conclusion == NetworkProbeConclusion.dnsPolluted &&
         !dohEnabled;
+    final dark = theme.brightness == Brightness.dark;
     return Card(
+      color: dark
+          ? theme.colorScheme.surfaceContainer
+          : theme.colorScheme.surfaceContainerLowest,
       margin: const EdgeInsets.only(bottom: FuncSpacing.md),
       child: Padding(
         padding: const EdgeInsets.all(FuncSpacing.lg),
@@ -477,7 +484,11 @@ class NetworkProbeHostPanel extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final body = report;
+    final dark = theme.brightness == Brightness.dark;
     return Card(
+      color: dark
+          ? theme.colorScheme.surfaceContainer
+          : theme.colorScheme.surfaceContainerLowest,
       margin: const EdgeInsets.only(bottom: FuncSpacing.md),
       child: Padding(
         padding: const EdgeInsets.all(FuncSpacing.lg),

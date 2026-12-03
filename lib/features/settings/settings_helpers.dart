@@ -261,8 +261,11 @@ Widget settingsUnavailable(
   AsyncValue<AppSettings> state, {
   required String titleKey,
 }) {
+  final paperSurface = settingsPageSurface(context);
   return Scaffold(
+    backgroundColor: paperSurface,
     appBar: AppTopBar(
+      backgroundColor: paperSurface,
       contentWidth: ContentWidths.settings,
       title: Text(settingsText(context, titleKey)),
     ),

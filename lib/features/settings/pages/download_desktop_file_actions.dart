@@ -101,7 +101,7 @@ class DownloadRowThumbnail extends StatelessWidget {
     final colorScheme = Theme.of(context).colorScheme;
     final url = this.url;
     return ClipRRect(
-      borderRadius: FuncShape.control,
+      borderRadius: FuncShape.cover,
       child: SizedBox.square(
         dimension: size,
         child: ColoredBox(

@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/settings/settings_controller.dart';
+import '../../layout/form_factor.dart';
 import '../../layout/window_layout_spec.dart';
 import '../../navigation/home_shell_metrics.dart';
 import '../../theme/func_semantic_tokens.dart';
@@ -44,6 +45,9 @@ class IllustGridSkeleton extends ConsumerWidget {
     final rail = HomeShellChrome.maybeOf(context)?.railExtent ?? 0.0;
     final leftOrigin = direction == TextDirection.ltr ? rail : 0.0;
     final windowSpec = WindowLayoutSpec.of(context);
+    final footerMinHeight = FormFactor.of(context) == FormFactor.pc
+        ? 40.0
+        : kMinInteractiveDimension;
     return FuncSkeleton(
       label: label,
       child: LayoutBuilder(
@@ -69,6 +73,7 @@ class IllustGridSkeleton extends ConsumerWidget {
                       mainAxisSpacing: mainAxisSpacing,
                       titleStyle: tokens.label,
                       authorStyle: tokens.caption,
+                      footerMinHeight: footerMinHeight,
                     ),
                   ),
                 ],
@@ -171,6 +176,7 @@ class _SkeletonColumn extends StatelessWidget {
     required this.mainAxisSpacing,
     required this.titleStyle,
     required this.authorStyle,
+    required this.footerMinHeight,
   });
 
   final int column;
@@ -179,6 +185,7 @@ class _SkeletonColumn extends StatelessWidget {
   final double mainAxisSpacing;
   final TextStyle titleStyle;
   final TextStyle authorStyle;
+  final double footerMinHeight;
 
   @override
   Widget build(BuildContext context) {
@@ -194,6 +201,7 @@ class _SkeletonColumn extends StatelessWidget {
         ratio: ratio,
         titleStyle: titleStyle,
         authorStyle: authorStyle,
+        footerMinHeight: footerMinHeight,
       );
       if (cards.isNotEmpty) height += mainAxisSpacing;
       height += cardHeight;
@@ -203,6 +211,7 @@ class _SkeletonColumn extends StatelessWidget {
           imageHeight: columnWidth * ratio,
           titleStyle: titleStyle,
           authorStyle: authorStyle,
+          footerMinHeight: footerMinHeight,
         ),
       );
       index++;
@@ -236,33 +245,35 @@ class _SkeletonColumn extends StatelessWidget {
     required TextStyle titleStyle,
     required TextStyle authorStyle,
     required double columnWidth,
+    required double footerMinHeight,
   }) {
+    final textHeight = _lineHeight(titleStyle) + _lineHeight(authorStyle);
     return columnWidth * ratio +
         FuncSpacing.xs +
-        _lineHeight(titleStyle) +
-        FuncSpacing.xxs +
-        _lineHeight(authorStyle);
+        math.max(textHeight, footerMinHeight);
   }
 
   static double _lineHeight(TextStyle style) =>
       (style.fontSize ?? 14) * (style.height ?? 1.2);
 }
 
-/// One skeleton card: image bone at [FuncShape.card], then the 10px-indented
-/// title/author line pair matching `illust_card.dart`'s text block. The
-/// bookmark button is not painted.
+/// One skeleton card: image bone at [FuncShape.card], then the 12dp-indented
+/// title/author line pair matching `illust_card.dart`'s text block height.
+/// The bookmark button itself is not painted, while its row height is reserved.
 class _SkeletonCard extends StatelessWidget {
   const _SkeletonCard({
     required this.columnWidth,
     required this.imageHeight,
     required this.titleStyle,
     required this.authorStyle,
+    required this.footerMinHeight,
   });
 
   final double columnWidth;
   final double imageHeight;
   final TextStyle titleStyle;
   final TextStyle authorStyle;
+  final double footerMinHeight;
 
   @override
   Widget build(BuildContext context) {
@@ -276,15 +287,23 @@ class _SkeletonCard extends StatelessWidget {
           borderRadius: FuncShape.card,
         ),
         const SizedBox(height: FuncSpacing.xs),
-        Padding(
-          padding: const EdgeInsets.only(left: IllustCard.textIndent),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              SkeletonBone.text(width: textWidth * 0.7, style: titleStyle),
-              const SizedBox(height: FuncSpacing.xxs),
-              SkeletonBone.text(width: textWidth * 0.4, style: authorStyle),
-            ],
+        ConstrainedBox(
+          constraints: BoxConstraints(minHeight: footerMinHeight),
+          child: Align(
+            alignment: AlignmentDirectional.centerStart,
+            child: Padding(
+              padding: const EdgeInsetsDirectional.only(
+                start: IllustCard.textIndent,
+              ),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  SkeletonBone.text(width: textWidth * 0.7, style: titleStyle),
+                  SkeletonBone.text(width: textWidth * 0.4, style: authorStyle),
+                ],
+              ),
+            ),
           ),
         ),
       ],

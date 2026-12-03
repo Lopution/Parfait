@@ -185,7 +185,7 @@ class _SheetHeader extends ConsumerWidget {
         );
     final url = entity.squareUrlAt(0);
     return Padding(
-      padding: EdgeInsets.fromLTRB(
+      padding: EdgeInsetsDirectional.fromSTEB(
         FuncSpacing.lg,
         FuncSpacing.sm,
         onClose != null ? FuncSpacing.sm : FuncSpacing.lg,
@@ -194,7 +194,7 @@ class _SheetHeader extends ConsumerWidget {
       child: Row(
         children: [
           ClipRRect(
-            borderRadius: FuncShape.control,
+            borderRadius: FuncShape.cover,
             child: SizedBox.square(
               dimension: thumbnailSize,
               child: muted || url == null

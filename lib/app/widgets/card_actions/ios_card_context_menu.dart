@@ -322,96 +322,109 @@ class _IosCardContextMenuOverlay extends ConsumerWidget {
                       label: entity.title,
                       child: DecoratedBox(
                         key: const Key('ios-card-context-menu'),
-                        decoration: BoxDecoration(
-                          borderRadius: FuncShape.card,
-                          border: Border.all(color: tokens.divider),
-                          boxShadow: tokens.layerLift,
+                        decoration: ShapeDecoration(
+                          shape: const RoundedSuperellipseBorder(
+                            borderRadius: FuncShape.card,
+                          ),
+                          shadows: tokens.layerLift,
                         ),
-                        child: ClipRRect(
-                          borderRadius: FuncShape.card,
-                          child: BackdropFilter(
-                            filter: ui.ImageFilter.blur(sigmaX: 20, sigmaY: 20),
-                            child: ColoredBox(
-                              color: colors.surfaceContainerHigh.withValues(
-                                alpha: isDark ? 0.88 : 0.92,
+                        child: DecoratedBox(
+                          position: DecorationPosition.foreground,
+                          decoration: ShapeDecoration(
+                            shape: RoundedSuperellipseBorder(
+                              borderRadius: FuncShape.card,
+                              side: BorderSide(color: tokens.neutralHairline),
+                            ),
+                          ),
+                          child: ClipRSuperellipse(
+                            borderRadius: FuncShape.card,
+                            child: BackdropFilter(
+                              filter: ui.ImageFilter.blur(
+                                sigmaX: 20,
+                                sigmaY: 20,
                               ),
-                              child: Material(
-                                type: MaterialType.transparency,
-                                child: SingleChildScrollView(
-                                  primary: false,
-                                  physics: const ClampingScrollPhysics(),
-                                  child: Column(
-                                    mainAxisSize: MainAxisSize.min,
-                                    children: [
-                                      if (onSelect != null) ...[
-                                        _ContextActionRow(
-                                          icon: UiIcons.checklist,
-                                          label: l10n.cardActionSelect,
-                                          onTap: () {
-                                            Navigator.of(context).pop();
-                                            onSelect!();
-                                          },
-                                        ),
-                                        if (actions.isNotEmpty)
-                                          Divider(
-                                            height: 1,
-                                            thickness: 0.5,
-                                            color: tokens.divider,
+                              child: ColoredBox(
+                                color: colors.surfaceContainerHigh.withValues(
+                                  alpha: isDark ? 0.88 : 0.92,
+                                ),
+                                child: Material(
+                                  type: MaterialType.transparency,
+                                  child: SingleChildScrollView(
+                                    primary: false,
+                                    physics: const ClampingScrollPhysics(),
+                                    child: Column(
+                                      mainAxisSize: MainAxisSize.min,
+                                      children: [
+                                        if (onSelect != null) ...[
+                                          _ContextActionRow(
+                                            icon: UiIcons.checklist,
+                                            label: l10n.cardActionSelect,
+                                            onTap: () {
+                                              Navigator.of(context).pop();
+                                              onSelect!();
+                                            },
                                           ),
-                                      ],
-                                      for (
-                                        var i = 0;
-                                        i < actions.length;
-                                        i++
-                                      ) ...[
-                                        if (i > 0)
-                                          Divider(
-                                            height: 1,
-                                            thickness: 0.5,
-                                            color: tokens.divider,
-                                          ),
-                                        _ContextActionRow(
-                                          icon: actions[i].iconFor(
-                                            state,
-                                            entity,
-                                          ),
-                                          label: actions[i].labelFor(
-                                            state,
-                                            entity,
-                                            l10n,
-                                          ),
-                                          onTap: () {
-                                            final action = actions[i];
-                                            final targetContext =
-                                                fallbackNavigator.mounted
-                                                ? fallbackNavigator
-                                                : context;
-                                            final origin =
-                                                anchorRect ??
-                                                shareOriginOf(context);
-                                            Navigator.of(context).pop();
-                                            if (action is ShareIllustAction) {
+                                          if (actions.isNotEmpty)
+                                            Divider(
+                                              height: 1,
+                                              thickness: 0.5,
+                                              color: tokens.neutralHairline,
+                                            ),
+                                        ],
+                                        for (
+                                          var i = 0;
+                                          i < actions.length;
+                                          i++
+                                        ) ...[
+                                          if (i > 0)
+                                            Divider(
+                                              height: 1,
+                                              thickness: 0.5,
+                                              color: tokens.neutralHairline,
+                                            ),
+                                          _ContextActionRow(
+                                            icon: actions[i].iconFor(
+                                              state,
+                                              entity,
+                                            ),
+                                            label: actions[i].labelFor(
+                                              state,
+                                              entity,
+                                              l10n,
+                                            ),
+                                            onTap: () {
+                                              final action = actions[i];
+                                              final targetContext =
+                                                  fallbackNavigator.mounted
+                                                  ? fallbackNavigator
+                                                  : context;
+                                              final origin =
+                                                  anchorRect ??
+                                                  shareOriginOf(context);
+                                              Navigator.of(context).pop();
+                                              if (action is ShareIllustAction) {
+                                                unawaited(
+                                                  action.run(
+                                                    targetContext,
+                                                    providers,
+                                                    entity,
+                                                    sharePositionOrigin: origin,
+                                                  ),
+                                                );
+                                                return;
+                                              }
                                               unawaited(
                                                 action.run(
                                                   targetContext,
                                                   providers,
                                                   entity,
-                                                  sharePositionOrigin: origin,
                                                 ),
                                               );
-                                              return;
-                                            }
-                                            unawaited(
-                                              action.run(
-                                                targetContext,
-                                                providers,
-                                                entity,
-                                              ),
-                                            );
-                                          },
-                                        ),
+                                            },
+                                          ),
+                                        ],
                                       ],
-                                    ],
+                                    ),
                                   ),
                                 ),
                               ),
@@ -454,12 +467,12 @@ class _PreviewCard extends StatelessWidget {
     final tier = preview.tier;
     return DecoratedBox(
       key: const Key('ios-card-context-preview'),
-      decoration: BoxDecoration(
+      decoration: ShapeDecoration(
         color: tokens.surfaceRaised,
-        borderRadius: FuncShape.card,
-        boxShadow: tokens.cardLift,
+        shape: const RoundedSuperellipseBorder(borderRadius: FuncShape.card),
+        shadows: tokens.cardLift,
       ),
-      child: ClipRRect(
+      child: ClipRSuperellipse(
         borderRadius: FuncShape.card,
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,

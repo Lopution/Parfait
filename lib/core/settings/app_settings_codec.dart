@@ -1,7 +1,7 @@
 import '../download/download_destination.dart';
 import '../download/naming_rule.dart';
+import 'app_settings.dart';
 import 'arrangement.dart';
-import 'settings_enums.dart';
 
 /// Pure JSON field decoders shared by [AppSettings].
 bool readSettingsBool(Object? value, bool fallback) =>
@@ -142,3 +142,105 @@ String canonicalSettingsLanguageTag(String value) {
   if (normalized.startsWith('ru')) return 'ru-RU';
   return 'zh-CN';
 }
+
+(String, String?) readSettingsUpdateSourcePair(
+  Map<String, dynamic> json,
+  String fallbackSource,
+  String? fallbackCustom,
+) {
+  final persisted = json['updateSource'];
+  final updateSource =
+      persisted is String && UpdateMirror.isValidSetting(persisted)
+      ? persisted
+      : fallbackSource;
+  final rawCustom = readSettingsNullableString(
+    json,
+    'customUpdateSource',
+    fallbackCustom,
+  );
+  final normalizedCustom = !json.containsKey('customUpdateSource')
+      ? fallbackCustom
+      : json['customUpdateSource'] == null
+      ? null
+      : (rawCustom == null
+            ? fallbackCustom
+            : UpdateMirror.normalizePrefix(rawCustom) ?? fallbackCustom);
+  final customUpdateSource =
+      normalizedCustom ??
+      (persisted is String && UpdateMirror.isCustomSetting(persisted)
+          ? persisted
+          : null);
+  return (updateSource, customUpdateSource);
+}
+
+Map<String, dynamic> encodeAppSettingsToJson(AppSettings s) => {
+  'schemaVersion': AppSettings.currentSchemaVersion,
+  'guideCompleted': s.guideCompleted,
+  'languageTag': s.languageTag,
+  'themeCode': s.themeCode,
+  'followSystemColors': s.followSystemColors,
+  'pureBlackDarkMode': s.pureBlackDarkMode,
+  'floatingBottomBar': s.floatingBottomBar,
+  'imageSource': s.imageSource,
+  'customImageSource': s.customImageSource,
+  'updateSource': s.updateSource,
+  'customUpdateSource': s.customUpdateSource,
+  'enableDoh': s.enableDoh,
+  'dohEndpointOverride': s.dohEndpointOverride,
+  'echFrontHost': s.echFrontHost,
+  'previewQualityCode': s.previewQuality.code,
+  'feedDensity': s.feedDensity.name,
+  'desktopDetailMode': s.desktopDetailMode.name,
+  'viewQualityCode': s.viewQuality.code,
+  'detailQualityCode': s.detailQuality.code,
+  'novelImageQualityCode': s.novelImageQuality.code,
+  'networkModeCode': s.networkMode.code,
+  'enableHistory': s.enableHistory,
+  'enablePixivHistory': s.enablePixivHistory,
+  'enableLocalBlockR18': s.enableLocalBlockR18,
+  'enableLocalBlockAI': s.enableLocalBlockAI,
+  'hideMuted': s.hideMuted,
+  'reduceMotion': s.reduceMotion,
+  'pageTransitionSpeedCode': s.animationSpeed.code,
+  'pressFeedback': s.pressFeedback,
+  'hapticStrength': s.hapticStrength.name,
+  'translateIndex': s.translateIndex,
+  'indexTranslateModel': s.indexTranslateModel.code,
+  'indexTranslateThinking': s.indexTranslateThinking,
+  'maxDownloadCount': s.maxDownloadCount,
+  ...s.downloadDestination.toJson(),
+  if (s.novelExportSafTreeUri != null)
+    'novelExportSafTreeUri': s.novelExportSafTreeUri,
+  'downloadCaption': s.downloadCaption,
+  'downloadSubfolderMode': s.downloadSubfolderMode.name,
+  'downloadMultiPageSubfolder': s.downloadMultiPageSubfolder,
+  'downloadPadPageNumbers': s.downloadPadPageNumbers,
+  'namingPreset': s.namingRule.preset.code,
+  if (s.namingRule.preset == NamingPreset.custom)
+    'namingTemplate': s.namingRule.template,
+  'reverseImageEngine': s.reverseImageEngine.name,
+  'searchIllustFilters': s.searchIllustFilters.toJson(),
+  'searchNovelFilters': s.searchNovelFilters.toJson(),
+  'illustRankingArrangement': encodeSettingsArrangement(
+    s.illustRankingArrangement,
+  ),
+  'novelRankingArrangement': encodeSettingsArrangement(
+    s.novelRankingArrangement,
+  ),
+  'illustRankingLastMode': s.illustRankingLastMode,
+  'novelRankingLastMode': s.novelRankingLastMode,
+  'homeArrangement': encodeSettingsArrangement(s.homeArrangement),
+  'homeStartPage': s.homeStartPage,
+  'lastHomeDestination': s.lastHomeDestination,
+  'interfaceForm': s.interfaceForm.name,
+  'railExpanded': s.railExpanded,
+  'windowWidth': s.windowWidth,
+  'windowHeight': s.windowHeight,
+  'windowX': s.windowX,
+  'windowY': s.windowY,
+  'windowMaximized': s.windowMaximized,
+  'closeToTray': s.closeToTray,
+  'loginProxyNoticeAcknowledged': s.loginProxyNoticeAcknowledged,
+  'defaultBookmarkRestrict': s.defaultBookmarkRestrict.name,
+  'bookmarkAttachWorkTags': s.bookmarkAttachWorkTags,
+};

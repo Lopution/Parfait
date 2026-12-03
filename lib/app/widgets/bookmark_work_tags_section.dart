@@ -84,13 +84,14 @@ class BookmarkTagEditorBody extends StatelessWidget {
       _ => const <UserBookmarkTag>[],
     };
 
+    final isRtl = Directionality.of(context) == TextDirection.rtl;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         if (selectedTags.isNotEmpty)
           Wrap(
-            spacing: 8,
-            runSpacing: 4,
+            spacing: FuncSpacing.sm,
+            runSpacing: FuncSpacing.xs,
             children: [
               for (final tag in selectedTags)
                 InputChip(label: Text(tag), onDeleted: () => onRemoveTag(tag)),
@@ -103,6 +104,7 @@ class BookmarkTagEditorBody extends StatelessWidget {
             hintText: atLimit
                 ? l10n.bookmarkTagLimitReached
                 : l10n.bookmarkTagNewHint,
+            hintMaxLines: 2,
             isDense: true,
           ),
           textInputAction: TextInputAction.done,
@@ -112,18 +114,22 @@ class BookmarkTagEditorBody extends StatelessWidget {
           const SizedBox(height: FuncSpacing.md),
           Text(l10n.bookmarkWorkTags, style: tokens.caption),
           const SizedBox(height: FuncSpacing.xs),
-          Wrap(
-            children: [
-              for (final tag in availableWorkTags)
-                TagChip(
-                  label: tag.name,
-                  translated: tag.translated,
-                  onTap: () {
-                    AppHaptics.toggleOn();
-                    onAddTag(tag.name);
-                  },
-                ),
-            ],
+          Transform.translate(
+            offset: Offset(isRtl ? FuncSpacing.xs : -FuncSpacing.xs, 0),
+            child: Wrap(
+              children: [
+                for (final tag in availableWorkTags)
+                  TagChip(
+                    label: tag.name,
+                    translated: tag.translated,
+                    borderRadius: FuncShape.control,
+                    onTap: () {
+                      AppHaptics.toggleOn();
+                      onAddTag(tag.name);
+                    },
+                  ),
+              ],
+            ),
           ),
         ],
         if (availableSuggestions.isNotEmpty && !atLimit) ...[
@@ -131,8 +137,8 @@ class BookmarkTagEditorBody extends StatelessWidget {
           Text(l10n.bookmarkTagSuggestions, style: tokens.caption),
           const SizedBox(height: FuncSpacing.xs),
           Wrap(
-            spacing: 8,
-            runSpacing: 4,
+            spacing: FuncSpacing.sm,
+            runSpacing: FuncSpacing.xs,
             children: [
               for (final suggestion in availableSuggestions)
                 AppChoiceChip.toggle(

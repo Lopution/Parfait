@@ -36,8 +36,11 @@ class BottomBarSettingsPage extends ConsumerWidget {
         titleKey: 'bottomBarItems',
       );
     }
+    final paperSurface = settingsPageSurface(context);
     return Scaffold(
+      backgroundColor: paperSurface,
       appBar: AppTopBar(
+        backgroundColor: paperSurface,
         contentWidth: ContentWidths.settings,
         title: Text(context.l10n.bottomBarItems),
       ),
@@ -94,6 +97,7 @@ class _BottomBarEditorState extends ConsumerState<_BottomBarEditor> {
       footer: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
+          const SizedBox(height: FuncSpacing.xl),
           Reveal(
             child: draft.hidden.isEmpty
                 ? null
@@ -156,33 +160,36 @@ class _BottomBarEditorState extends ConsumerState<_BottomBarEditor> {
   Widget _lifted(Widget child, int index, Animation<double> animation) =>
       AnimatedBuilder(
         animation: animation,
-        builder: (context, child) => Material(
-          type: MaterialType.transparency,
-          child: Stack(
-            children: [
-              Positioned.fill(
-                child: Padding(
-                  padding: _rowPadding(index),
-                  child: DecoratedBox(
-                    decoration: BoxDecoration(
-                      borderRadius: FuncShape.card,
-                      boxShadow: BoxShadow.lerpList(
-                        const [],
-                        kElevationToShadow[_liftElevation],
-                        Curves.easeInOut.transform(animation.value),
+        builder: (context, child) {
+          final tokens = FuncSemanticTokens.of(context);
+          return Material(
+            type: MaterialType.transparency,
+            child: Stack(
+              children: [
+                Positioned.fill(
+                  child: Padding(
+                    padding: _rowPadding(index),
+                    child: DecoratedBox(
+                      decoration: ShapeDecoration(
+                        shape: const RoundedSuperellipseBorder(
+                          borderRadius: FuncShape.panel,
+                        ),
+                        shadows: BoxShadow.lerpList(
+                          const [],
+                          tokens.layerLift,
+                          Curves.easeInOut.transform(animation.value),
+                        ),
                       ),
                     ),
                   ),
                 ),
-              ),
-              child!,
-            ],
-          ),
-        ),
+                child!,
+              ],
+            ),
+          );
+        },
         child: child,
       );
-
-  static const _liftElevation = 6;
 }
 
 /// A destination on the bar: its switch and its drag handle.

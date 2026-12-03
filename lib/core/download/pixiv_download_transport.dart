@@ -4,6 +4,7 @@ import 'dart:io';
 import 'package:http/http.dart' as http;
 
 import '../network/pixiv_client_identity.dart';
+import '../updater/update_mirror.dart';
 import 'download_transport.dart';
 import 'download_request.dart';
 
@@ -51,9 +52,13 @@ class HttpDownloadTransport
     Set<String>? allowedHosts,
     this.requireHttps = true,
     this.strictUrlPolicy = false,
+    String? Function()? updateProxyPrefixProvider,
+    Set<String> Function()? blockedHostsProvider,
   }) : _ownsClient = httpClient == null,
        httpClient = httpClient ?? http.Client(),
-       allowedHosts = allowedHosts ?? PixivClientIdentity.downloadHosts;
+       allowedHosts = allowedHosts ?? PixivClientIdentity.downloadHosts,
+       _updateProxyPrefixProvider = updateProxyPrefixProvider,
+       _blockedHostsProvider = blockedHostsProvider;
 
   final http.Client httpClient;
   final int maxRedirects;
@@ -64,9 +69,18 @@ class HttpDownloadTransport
   /// intentionally opt-in so legacy Pixiv image transports keep their own
   /// destination contract.
   final bool strictUrlPolicy;
+  final String? Function()? _updateProxyPrefixProvider;
+  final Set<String> Function()? _blockedHostsProvider;
   final bool _ownsClient;
 
-  bool isAllowedHost(String host) => allowedHosts.contains(host.toLowerCase());
+  bool isAllowedHost(String host, {String? proxyPrefix}) {
+    final normalized = host.toLowerCase();
+    if (allowedHosts.contains(normalized)) return true;
+    if (proxyPrefix != null && UpdateMirror.hostOf(proxyPrefix) == normalized) {
+      return true;
+    }
+    return false;
+  }
 
   @override
   Future<DownloadResponse> open(
@@ -74,9 +88,27 @@ class HttpDownloadTransport
     required Map<String, String> headers,
     required DownloadCancelToken cancelToken,
   }) async {
-    var current = url;
+    final rawPrefix = strictUrlPolicy
+        ? _updateProxyPrefixProvider?.call()
+        : null;
+    final String? proxyPrefix;
+    if (rawPrefix != null && rawPrefix.isNotEmpty) {
+      final normalized = UpdateMirror.normalizePrefix(rawPrefix);
+      if (normalized == null) {
+        throw const DownloadTransportException('strict download URL rejected');
+      }
+      proxyPrefix = normalized;
+    } else {
+      proxyPrefix = null;
+    }
+    if (strictUrlPolicy && !isStrictUpdateAssetUrl(url)) {
+      throw const DownloadTransportException('strict download URL rejected');
+    }
+    var current = proxyPrefix == null
+        ? url
+        : UpdateMirror.wrap(url, proxyPrefix);
     for (var hop = 0; hop <= maxRedirects; hop++) {
-      _validateUrl(current, redirect: hop > 0);
+      _validateUrl(current, redirect: hop > 0, proxyPrefix: proxyPrefix);
       if (cancelToken.isCancelled) {
         throw const DownloadCancelledException();
       }
@@ -106,7 +138,7 @@ class HttpDownloadTransport
         }
         final next = current.resolve(location);
         // R7: each hop must stay on the allowlist, https only.
-        _validateUrl(next, redirect: true);
+        _validateUrl(next, redirect: true, proxyPrefix: proxyPrefix);
         current = next;
         continue;
       }
@@ -180,11 +212,21 @@ class HttpDownloadTransport
     );
   }
 
-  void _validateUrl(Uri url, {bool redirect = false}) {
+  void _validateUrl(Uri url, {bool redirect = false, String? proxyPrefix}) {
+    final blocked = _blockedHostsProvider?.call();
+    if (blocked != null && blocked.contains(url.host.toLowerCase())) {
+      throw const DownloadTransportException('local network blocked');
+    }
     if (strictUrlPolicy &&
         !(redirect
-            ? isStrictUpdateRedirectUrl(url)
-            : isStrictUpdateAssetUrl(url))) {
+            ? UpdateMirror.isAllowedAssetRedirectUri(
+                url,
+                proxyPrefix: proxyPrefix,
+              )
+            : UpdateMirror.isAllowedAssetInitialUri(
+                url,
+                proxyPrefix: proxyPrefix,
+              ))) {
       throw const DownloadTransportException('strict download URL rejected');
     }
     if (requireHttps && url.scheme != 'https') {
@@ -195,7 +237,7 @@ class HttpDownloadTransport
         'download URL port not allowed: ${url.port}',
       );
     }
-    if (!isAllowedHost(url.host)) {
+    if (!isAllowedHost(url.host, proxyPrefix: proxyPrefix)) {
       throw DownloadTransportException(
         'download host not allowed: ${url.host}',
       );

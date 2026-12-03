@@ -29,6 +29,7 @@ reviewed: 2026-12-02
   `AppSettings` untouched and `overwrite` strips device/network-override fields
   (`safTreeUri`, `novelExportSafTreeUri`, `safFolder`, `dohEndpointOverride`,
   `echFrontHost`, `customImageSource`, non-preset image sources,
+  `customUpdateSource`, non-preset update sources,
   `loginProxyNoticeAcknowledged`) via `BackupService.sanitizeImportedSettings`.
 - **Why:** Deleting the source on migration lost settings when a later
   build had to roll back; importing untrusted backups without stripping

@@ -3,9 +3,11 @@ import 'dart:ui' show lerpDouble;
 
 import 'package:flutter/gestures.dart';
 import 'package:flutter/physics.dart';
+import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../motion/motion_tokens.dart';
+import '../theme/func_semantic_tokens.dart';
 
 /// Elastic pill switch without Material splash rings: pressing or dragging
 /// stretches and lifts the thumb horizontally, supporting both tap and
@@ -52,6 +54,7 @@ class _AppSwitchState extends State<AppSwitch> with TickerProviderStateMixin {
 
   bool _pressed = false;
   bool _dragging = false;
+  bool _focused = false;
   double _dragPos = 0.0;
 
   bool get _enabled => widget.onChanged != null;
@@ -153,6 +156,7 @@ class _AppSwitchState extends State<AppSwitch> with TickerProviderStateMixin {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
+    final tokens = FuncSemanticTokens.of(context);
     final dark = theme.brightness == Brightness.dark;
     final showLocked = widget.locked && widget.value && !_enabled;
     final rtl = Directionality.of(context) == TextDirection.rtl;
@@ -165,106 +169,134 @@ class _AppSwitchState extends State<AppSwitch> with TickerProviderStateMixin {
           );
     final onTrack = showLocked
         ? Color.alphaBlend(
-            scheme.primary.withValues(alpha: 0.40),
+            tokens.brand.withValues(alpha: 0.40),
             scheme.surfaceContainerHighest,
           )
-        : scheme.primary;
+        : tokens.brand;
     final disabledFactor = _enabled || showLocked ? 1.0 : 0.45;
-    final thumbFill = showLocked
-        ? scheme.onPrimary
-        : _enabled
-        ? Colors.white
+    final thumbFill = showLocked || _enabled
+        ? tokens.onBrand
         : scheme.onSurface.withValues(alpha: 0.38);
-    final lockedIconColor = dark && scheme.onPrimary.computeLuminance() > 0.5
+    final lockedIconColor = dark && tokens.onBrand.computeLuminance() > 0.5
         ? scheme.primaryContainer
         : scheme.primary;
 
-    return MouseRegion(
-      cursor: _enabled ? SystemMouseCursors.click : SystemMouseCursors.basic,
-      child: Listener(
-        behavior: HitTestBehavior.opaque,
-        onPointerDown: _enabled ? (_) => _setPressed(true) : null,
-        onPointerUp: _enabled ? (_) => _setPressed(false) : null,
-        onPointerCancel: _enabled ? (_) => _setPressed(false) : null,
-        child: GestureDetector(
-          behavior: HitTestBehavior.opaque,
-          dragStartBehavior: DragStartBehavior.down,
-          onTap: _enabled ? _onTap : null,
-          onHorizontalDragStart: _enabled ? _onDragStart : null,
-          onHorizontalDragUpdate: _enabled ? _onDragUpdate : null,
-          onHorizontalDragEnd: _enabled ? _onDragEnd : null,
-          onHorizontalDragCancel: _enabled ? _onDragCancel : null,
-          child: SizedBox(
-            width: AppSwitch.trackWidth,
-            height: AppSwitch.trackHeight,
-            child: AnimatedBuilder(
-              animation: _motion,
-              builder: (context, _) {
-                final t = _pos.value.clamp(0.0, 1.0);
-                final s = _stretch.value.clamp(0.0, 1.0);
-                final trackColor = Color.lerp(
-                  offTrack,
-                  onTrack,
-                  t,
-                )!.withValues(alpha: disabledFactor);
-                final thumbW = lerpDouble(
-                  AppSwitch._restThumbWidth,
-                  AppSwitch._stretchedThumbWidth,
-                  s,
-                )!;
-                final thumbH = lerpDouble(
-                  AppSwitch._restThumbHeight,
-                  AppSwitch._stretchedThumbHeight,
-                  s,
-                )!;
-                final maxLeft =
-                    AppSwitch.trackWidth - AppSwitch._inset * 2 - thumbW;
-                final visualT = rtl ? 1.0 - t : t;
-                final thumbLeft = AppSwitch._inset + maxLeft * visualT;
-                final thumbTop = (AppSwitch.trackHeight - thumbH) / 2;
+    return Semantics(
+      toggled: widget.value,
+      enabled: _enabled,
+      onTap: _enabled ? _onTap : null,
+      child: FocusableActionDetector(
+        enabled: _enabled,
+        onShowFocusHighlight: (show) {
+          if (_focused != show) setState(() => _focused = show);
+        },
+        shortcuts: const <ShortcutActivator, Intent>{
+          SingleActivator(LogicalKeyboardKey.enter): ActivateIntent(),
+          SingleActivator(LogicalKeyboardKey.numpadEnter): ActivateIntent(),
+          SingleActivator(LogicalKeyboardKey.space): ActivateIntent(),
+        },
+        actions: <Type, Action<Intent>>{
+          ActivateIntent: CallbackAction<ActivateIntent>(
+            onInvoke: (_) {
+              _onTap();
+              return null;
+            },
+          ),
+        },
+        child: MouseRegion(
+          cursor: _enabled
+              ? SystemMouseCursors.click
+              : SystemMouseCursors.basic,
+          child: Listener(
+            behavior: HitTestBehavior.opaque,
+            onPointerDown: _enabled ? (_) => _setPressed(true) : null,
+            onPointerUp: _enabled ? (_) => _setPressed(false) : null,
+            onPointerCancel: _enabled ? (_) => _setPressed(false) : null,
+            child: GestureDetector(
+              behavior: HitTestBehavior.opaque,
+              dragStartBehavior: DragStartBehavior.down,
+              onTap: _enabled ? _onTap : null,
+              onHorizontalDragStart: _enabled ? _onDragStart : null,
+              onHorizontalDragUpdate: _enabled ? _onDragUpdate : null,
+              onHorizontalDragEnd: _enabled ? _onDragEnd : null,
+              onHorizontalDragCancel: _enabled ? _onDragCancel : null,
+              child: SizedBox(
+                width: AppSwitch.trackWidth,
+                height: AppSwitch.trackHeight,
+                child: AnimatedBuilder(
+                  animation: _motion,
+                  builder: (context, _) {
+                    final t = _pos.value.clamp(0.0, 1.0);
+                    final s = _stretch.value.clamp(0.0, 1.0);
+                    final trackColor = Color.lerp(
+                      offTrack,
+                      onTrack,
+                      t,
+                    )!.withValues(alpha: disabledFactor);
+                    final thumbW = lerpDouble(
+                      AppSwitch._restThumbWidth,
+                      AppSwitch._stretchedThumbWidth,
+                      s,
+                    )!;
+                    final thumbH = lerpDouble(
+                      AppSwitch._restThumbHeight,
+                      AppSwitch._stretchedThumbHeight,
+                      s,
+                    )!;
+                    final maxLeft =
+                        AppSwitch.trackWidth - AppSwitch._inset * 2 - thumbW;
+                    final visualT = rtl ? 1.0 - t : t;
+                    final thumbLeft = AppSwitch._inset + maxLeft * visualT;
+                    final thumbTop = (AppSwitch.trackHeight - thumbH) / 2;
 
-                return DecoratedBox(
-                  decoration: ShapeDecoration(
-                    color: trackColor,
-                    shape: const StadiumBorder(),
-                  ),
-                  child: Stack(
-                    clipBehavior: Clip.none,
-                    children: [
-                      Positioned(
-                        left: thumbLeft,
-                        top: thumbTop,
-                        width: thumbW,
-                        height: thumbH,
-                        child: DecoratedBox(
-                          decoration: ShapeDecoration(
-                            color: thumbFill,
-                            shape: const StadiumBorder(),
-                            shadows: [
-                              BoxShadow(
-                                color: scheme.shadow.withValues(
-                                  alpha: (dark ? 0.34 : 0.16) + 0.08 * s,
-                                ),
-                                blurRadius: 3.0 + 3.0 * s,
-                                offset: Offset(0, 1.0 + 0.8 * s),
-                              ),
-                            ],
-                          ),
-                          child: showLocked && widget.lockedIcon != null
-                              ? Center(
-                                  child: Icon(
-                                    widget.lockedIcon,
-                                    size: 12,
-                                    color: lockedIconColor,
-                                  ),
-                                )
-                              : null,
+                    return DecoratedBox(
+                      decoration: ShapeDecoration(
+                        color: trackColor,
+                        shape: StadiumBorder(
+                          side: _focused
+                              ? BorderSide(color: scheme.primary, width: 2)
+                              : BorderSide.none,
                         ),
                       ),
-                    ],
-                  ),
-                );
-              },
+                      child: Stack(
+                        clipBehavior: Clip.none,
+                        children: [
+                          Positioned(
+                            left: thumbLeft,
+                            top: thumbTop,
+                            width: thumbW,
+                            height: thumbH,
+                            child: DecoratedBox(
+                              decoration: ShapeDecoration(
+                                color: thumbFill,
+                                shape: const StadiumBorder(),
+                                shadows: [
+                                  BoxShadow(
+                                    color: scheme.shadow.withValues(
+                                      alpha: (dark ? 0.34 : 0.16) + 0.08 * s,
+                                    ),
+                                    blurRadius: 3.0 + 3.0 * s,
+                                    offset: Offset(0, 1.0 + 0.8 * s),
+                                  ),
+                                ],
+                              ),
+                              child: showLocked && widget.lockedIcon != null
+                                  ? Center(
+                                      child: Icon(
+                                        widget.lockedIcon,
+                                        size: 12,
+                                        color: lockedIconColor,
+                                      ),
+                                    )
+                                  : null,
+                            ),
+                          ),
+                        ],
+                      ),
+                    );
+                  },
+                ),
+              ),
             ),
           ),
         ),

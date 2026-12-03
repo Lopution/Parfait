@@ -421,6 +421,95 @@ void main() {
       expect(activity, contains('DistributionUpdaterChannel.configure'));
     });
   });
+
+  group('UpdateMirror and auto failover', () {
+    test('normalizes valid HTTPS prefixes and rejects unsafe inputs', () {
+      expect(
+        UpdateMirror.normalizePrefix('gh-proxy.org/'),
+        'https://gh-proxy.org',
+      );
+      expect(
+        UpdateMirror.normalizePrefix('https://mirror.example.com/gh///'),
+        'https://mirror.example.com/gh',
+      );
+      for (final bad in [
+        '',
+        'http://gh-proxy.org',
+        'https://localhost',
+        'https://127.0.0.1',
+        'https://1.1.1.1',
+        'https://github.com',
+        'https://user:pass@mirror.example.com',
+        'https://mirror.example.com:8443',
+        'https://mirror.example.com?a=1',
+      ]) {
+        expect(UpdateMirror.normalizePrefix(bad), isNull, reason: bad);
+      }
+    });
+
+    test(
+      'auto mode falls over from unreachable direct GitHub and skips hijacked mirrors',
+      () async {
+        final rawManifest = utf8.encode(jsonEncode(_manifestValue()));
+        final validSig = utf8.encode(base64Encode(List.filled(64, 7)));
+        final transport = _RoutingManifestTransport((uri, proxy, _) async {
+          if (proxy == null) throw const SocketException('blocked');
+          if (proxy == UpdateMirror.builtInPrefixes[0]) {
+            return UpdateHttpResponse(
+              statusCode: 200,
+              body: utf8.encode('<html>parked page</html>'),
+            );
+          }
+          return UpdateHttpResponse(
+            statusCode: 200,
+            body: uri.path.endsWith('.sig') ? validSig : rawManifest,
+          );
+        });
+        String? effectiveProxy;
+        final service = UpdateService(
+          manifestTransport: transport,
+          platform: FakeUpdatePlatform(),
+          signatureVerifier: FakeUpdateSignatureVerifier(valid: true),
+          readUpdateSource: () => UpdateMirror.autoValue,
+          onEffectiveProxyChanged: (prefix) => effectiveProxy = prefix,
+        );
+
+        final result = await service.check();
+
+        expect(result.status, UpdateCheckStatus.available);
+        expect(service.resolvedAutoSource, UpdateMirror.builtInPrefixes[1]);
+        expect(effectiveProxy, UpdateMirror.builtInPrefixes[1]);
+      },
+    );
+
+    test(
+      'probeSource marks valid signatures reachable and rejects HTML 200 pages',
+      () async {
+        final validSig = utf8.encode(base64Encode(List.filled(64, 9)));
+        final transport = _RoutingManifestTransport((uri, proxy, _) async {
+          if (proxy == null) {
+            return UpdateHttpResponse(
+              statusCode: 200,
+              body: utf8.encode('<html>not a signature</html>'),
+            );
+          }
+          return UpdateHttpResponse(statusCode: 200, body: validSig);
+        });
+        final service = UpdateService(
+          manifestTransport: transport,
+          platform: FakeUpdatePlatform(),
+        );
+
+        final bad = await service.probeSource(UpdateMirror.directValue);
+        final ok = await service.probeSource(UpdateMirror.builtInPrefixes[0]);
+
+        expect(bad.reachable, isFalse);
+        expect(bad.errorCode, 'invalid_response');
+        expect(ok.reachable, isTrue);
+        expect(ok.latencyMs, isNotNull);
+      },
+    );
+  });
 }
 
 const Object _missingAbis = Object();
@@ -527,4 +616,25 @@ class _FakeManifestTransport implements UpdateManifestTransport {
       body: isManifest ? body : signature,
     );
   }
+}
+
+class _RoutingManifestTransport implements UpdateProxyManifestTransport {
+  _RoutingManifestTransport(this._handler);
+
+  final Future<UpdateHttpResponse> Function(
+    Uri uri,
+    String? proxyPrefix,
+    Duration timeout,
+  )
+  _handler;
+
+  @override
+  Future<UpdateHttpResponse> fetch(Uri uri) => fetchWithOptions(uri);
+
+  @override
+  Future<UpdateHttpResponse> fetchWithOptions(
+    Uri uri, {
+    String? proxyPrefix,
+    Duration timeout = const Duration(seconds: 20),
+  }) => _handler(uri, proxyPrefix, timeout);
 }

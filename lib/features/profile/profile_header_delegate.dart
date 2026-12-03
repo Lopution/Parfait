@@ -426,9 +426,9 @@ class ReplicaProfileHeaderDelegate extends SliverPersistentHeaderDelegate {
                     // the whole collapse interval. They switch to the
                     // image-overlay affordance only while real artwork still
                     // sits behind them (`overArtwork`).
-                    Positioned(
-                      top: topInset + 4,
-                      right: 8,
+                    PositionedDirectional(
+                      top: topInset + FuncSpacing.xs,
+                      end: FuncSpacing.sm,
                       // Each action shows once at a time: the name row's
                       // share and main action join the menu only when the
                       // row goes under the toolbar.
@@ -441,9 +441,9 @@ class ReplicaProfileHeaderDelegate extends SliverPersistentHeaderDelegate {
                     // One persistent back button for both header states —
                     // stays mounted through the pop animation instead of
                     // being unmounted by a canPop flip (P3/P4).
-                    Positioned(
-                      top: topInset + 4,
-                      left: 8,
+                    PositionedDirectional(
+                      top: topInset + FuncSpacing.xs,
+                      start: FuncSpacing.sm,
                       child: _HeaderBackButton(overArtwork: overArtwork),
                     ),
                   ],
@@ -1010,7 +1010,10 @@ class _CollapsedProfile extends StatelessWidget {
             textAlign: TextAlign.center,
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
-            style: const TextStyle(fontWeight: FontWeight.w600),
+            style:
+                (Theme.of(context).appBarTheme.titleTextStyle ??
+                        Theme.of(context).textTheme.titleMedium)
+                    ?.copyWith(fontWeight: FontWeight.w600),
           ),
         ),
         const SizedBox(width: 48, height: 48),

@@ -9,6 +9,7 @@ import '../../app/pixiv_image.dart';
 import '../../app/theme/func_semantic_tokens.dart';
 import '../../app/widgets/app_menu_button.dart';
 import '../../app/widgets/author_badge.dart';
+import '../../app/widgets/edge_icon_buttons.dart';
 import '../../core/auth/account_store.dart';
 import '../../core/entity/comment_entity.dart';
 import '../../core/entity/illust_store.dart';
@@ -101,7 +102,9 @@ class _CommentItemState extends ConsumerState<CommentItem>
                         const SizedBox(width: FuncSpacing.sm),
                         Text(
                           AppFormat.relative(context, widget.comment.createdAt),
-                          style: theme.textTheme.bodySmall,
+                          style: theme.textTheme.bodySmall?.copyWith(
+                            color: theme.colorScheme.onSurfaceVariant,
+                          ),
                         ),
                       ],
                     ),
@@ -305,17 +308,21 @@ class _Actions extends StatelessWidget {
           ),
         ),
         if (onDelete != null)
-          AppMenuButton<VoidCallback>(
-            tooltip: l10n.commentMoreActions,
-            entries: [
-              AppMenuEntry(
-                value: onDelete,
-                icon: AppIcons.trash,
-                label: l10n.commentDelete,
-                destructive: true,
+          EdgeIconButtons(
+            children: [
+              AppMenuButton<VoidCallback>(
+                tooltip: l10n.commentMoreActions,
+                entries: [
+                  AppMenuEntry(
+                    value: onDelete,
+                    icon: AppIcons.trash,
+                    label: l10n.commentDelete,
+                    destructive: true,
+                  ),
+                ],
+                onSelected: (_, delete) => delete(),
               ),
             ],
-            onSelected: (_, delete) => delete(),
           ),
       ],
     );

@@ -73,10 +73,12 @@ class ShellRail extends StatelessWidget {
   static const double _itemWidth = 68;
   static const double _compactHorizontalPadding = FuncSpacing.xxs;
   static const double _itemMinHeight = 52;
-  static const double _rowHeight = 42;
+  static const double _rowHeight = kMinInteractiveDimension;
   static const double _ruleWidth = 36;
   static const double _iconSize = 20;
-  static const double _itemRadius = 10;
+  static const _itemShape = RoundedSuperellipseBorder(
+    borderRadius: FuncShape.control,
+  );
   static const double _panelHorizontalPadding =
       FuncSpacing.sm + FuncSpacing.xxs;
   static const double _rowStartPadding = FuncSpacing.md + FuncSpacing.xxs;
@@ -252,9 +254,7 @@ class ShellRail extends StatelessWidget {
     }) => _RailEntry(
       selected: selected,
       onTap: onTap,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.all(Radius.circular(_itemRadius)),
-      ),
+      shape: _itemShape,
       child: SizedBox(
         width: _itemWidth,
         child: ConstrainedBox(
@@ -293,11 +293,20 @@ class ShellRail extends StatelessWidget {
         canToggle ?? form.canToggleRail(size.width, height: size.height);
     final hideHeader = DesktopCommandBarScope.isActiveOf(context);
     final themeInfo = _themeToggleInfo(context);
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    final dark = theme.brightness == Brightness.dark;
+    final rule = Container(
+      width: _ruleWidth,
+      height: 1,
+      margin: const EdgeInsets.symmetric(vertical: FuncSpacing.md),
+      color: tokens.neutralHairline,
+    );
     final top = Column(
       mainAxisSize: MainAxisSize.min,
       children: [
         if (hideHeader)
-          const SizedBox(height: FuncSpacing.md)
+          const SizedBox(height: FuncSpacing.sm)
         else ...[
           SizedBox(
             height: _headerHeight,
@@ -325,15 +334,7 @@ class ShellRail extends StatelessWidget {
           gap: FuncSpacing.sm,
         ),
         if (onBookmarks != null || onDownloads != null) ...[
-          Container(
-            width: _ruleWidth,
-            height: 1,
-            margin: const EdgeInsets.only(
-              top: FuncSpacing.xs,
-              bottom: FuncSpacing.lg + FuncSpacing.xs,
-            ),
-            color: tokens.neutralHairline,
-          ),
+          rule,
           if (onBookmarks != null)
             item(
               icon: bookmarksSelected ? AppIcons.heartFilled : AppIcons.heart,
@@ -366,12 +367,7 @@ class ShellRail extends StatelessWidget {
           Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              Container(
-                width: _ruleWidth,
-                height: 1,
-                margin: const EdgeInsets.symmetric(vertical: FuncSpacing.sm),
-                color: tokens.neutralHairline,
-              ),
+              rule,
               if (onToggleTheme != null)
                 IconButton(
                   key: const Key('rail-theme-toggle'),
@@ -388,8 +384,17 @@ class ShellRail extends StatelessWidget {
                   tooltip: l10n.settingsTitle,
                   style: settingsSelected
                       ? IconButton.styleFrom(
-                          backgroundColor: tokens.brandTint,
-                          side: BorderSide(color: tokens.brandTintStroke),
+                          backgroundColor: form == FormFactor.pc
+                              ? (dark
+                                    ? colors.surfaceContainerHigh
+                                    : colors.surfaceContainerLowest)
+                              : tokens.brandTint,
+                          side: BorderSide(
+                            color: form == FormFactor.pc
+                                ? tokens.neutralHairline
+                                : tokens.brandTintStroke,
+                          ),
+                          shape: _itemShape,
                         )
                       : null,
                   onPressed: onSettings,
@@ -457,9 +462,7 @@ class ShellRail extends StatelessWidget {
       selectedSemantics: selectedSemantics,
       onTap: onTap,
       panelForm: form,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.all(Radius.circular(_itemRadius)),
-      ),
+      shape: _itemShape,
       child: SizedBox(
         height: form == FormFactor.pc ? 36 : _rowHeight,
         child: Padding(
@@ -489,12 +492,18 @@ class ShellRail extends StatelessWidget {
         ),
       ),
     );
+    final panelRule = Divider(
+      height: FuncSpacing.xl,
+      indent: FuncSpacing.sm,
+      endIndent: FuncSpacing.sm,
+      color: FuncSemanticTokens.of(context).neutralHairline,
+    );
     final top = Column(
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         if (hideHeader)
-          const SizedBox(height: FuncSpacing.xs)
+          const SizedBox(height: FuncSpacing.sm)
         else ...[
           SizedBox(
             height: _headerHeight,
@@ -539,12 +548,7 @@ class ShellRail extends StatelessWidget {
           stretch: true,
         ),
         if (onBookmarks != null || onDownloads != null) ...[
-          Divider(
-            height: FuncSpacing.xl,
-            indent: FuncSpacing.lg,
-            endIndent: FuncSpacing.lg,
-            color: FuncSemanticTokens.of(context).neutralHairline,
-          ),
+          panelRule,
           if (onBookmarks != null)
             row(
               key: const Key('rail-bookmarks'),
@@ -584,12 +588,7 @@ class ShellRail extends StatelessWidget {
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              Divider(
-                height: FuncSpacing.xl,
-                indent: FuncSpacing.sm,
-                endIndent: FuncSpacing.sm,
-                color: FuncSemanticTokens.of(context).neutralHairline,
-              ),
+              panelRule,
               if (onToggleTheme != null)
                 row(
                   key: const Key('rail-theme-toggle'),
@@ -770,7 +769,7 @@ class _RailEntry extends StatelessWidget {
   final bool selected;
   final bool? selectedSemantics;
   final VoidCallback onTap;
-  final RoundedRectangleBorder shape;
+  final OutlinedBorder shape;
   final Widget child;
   final FormFactor? panelForm;
 

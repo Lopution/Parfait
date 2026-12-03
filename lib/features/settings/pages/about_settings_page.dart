@@ -2,7 +2,6 @@ import 'dart:async';
 import 'dart:io';
 
 import 'package:file_selector/file_selector.dart';
-import 'package:flutter/foundation.dart' show LicenseEntry, LicenseRegistry;
 import 'package:flutter/services.dart';
 import 'package:flutter_displaymode/flutter_displaymode.dart';
 import 'package:material_ui/material_ui.dart';
@@ -11,7 +10,6 @@ import 'package:package_info_plus/package_info_plus.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../../../app/motion/app_overlays.dart';
-import '../../../app/widgets/app_spinner.dart';
 import '../../../app/motion/reveal.dart';
 import '../../../app/theme/func_semantic_tokens.dart';
 import '../../../app/widgets/app_dialog.dart';
@@ -26,6 +24,7 @@ import '../../../app/widgets/settings/settings_tile.dart';
 import '../../../core/logging/crash_log.dart';
 import '../../../core/platform/app_storage_paths.dart';
 import '../../../core/platform/platform_caps.dart';
+import '../../../core/settings/settings_controller.dart';
 import '../../../core/settings/shared_preferences.dart';
 import '../../../core/share/share_service.dart';
 import '../../../core/updater/update_manifest.dart';
@@ -38,6 +37,10 @@ import '../settings_catalog.dart';
 import '../../../app/layout/content_widths.dart';
 import '../../../app/icons/app_icons.dart';
 import '../../../app/icons/ui_icons.dart';
+import 'about_licenses_page.dart';
+import 'about_update_source_dialog.dart';
+
+export 'about_licenses_page.dart' show LicensesSettingsPage;
 
 class AboutSettingsPage extends ConsumerStatefulWidget {
   const AboutSettingsPage({super.key});
@@ -114,8 +117,11 @@ class _AboutSettingsPageState extends ConsumerState<AboutSettingsPage> {
   Widget build(BuildContext context) {
     final appName = 'Parfait';
     final updateService = ref.watch(updateServiceProvider);
+    final paperSurface = settingsPageSurface(context);
     return Scaffold(
+      backgroundColor: paperSurface,
       appBar: AppTopBar(
+        backgroundColor: paperSurface,
         contentWidth: ContentWidths.settings,
         title: Text(context.l10n.aboutSettings),
       ),
@@ -127,7 +133,7 @@ class _AboutSettingsPageState extends ConsumerState<AboutSettingsPage> {
           ),
           children: [
             // Facts about the app, not rows: no card, nothing to press.
-            _AppHeader(
+            AboutAppHeader(
               name: appName,
               attribution: Text(context.l10n.aboutAttributionText),
             ),
@@ -265,16 +271,17 @@ Future<void> _exportCrashLog(
   }
 }
 
-class _AboutUpdateSection extends StatefulWidget {
+class _AboutUpdateSection extends ConsumerStatefulWidget {
   const _AboutUpdateSection({required this.service});
 
   final UpdateService service;
 
   @override
-  State<_AboutUpdateSection> createState() => _AboutUpdateSectionState();
+  ConsumerState<_AboutUpdateSection> createState() =>
+      _AboutUpdateSectionState();
 }
 
-class _AboutUpdateSectionState extends State<_AboutUpdateSection> {
+class _AboutUpdateSectionState extends ConsumerState<_AboutUpdateSection> {
   late Future<UpdateCapability> _capability;
   UpdateCheckResult? _checkResult;
   UpdateApplyResult? _applyResult;
@@ -394,6 +401,7 @@ class _AboutUpdateSectionState extends State<_AboutUpdateSection> {
       UpdateApplyStatus.failed => context.l10n.aboutUpdateFailed,
       _ => null,
     };
+    final updateSource = ref.watch(updateSourceProvider);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -407,6 +415,22 @@ class _AboutUpdateSectionState extends State<_AboutUpdateSection> {
                 ? context.l10n.aboutUpdateDownloading
                 : statusText ?? '',
           ),
+        ),
+        SettingsActionTile(
+          icon: AppIcons.network,
+          title: Text(context.l10n.aboutUpdateSource),
+          subtitle: Text(
+            updateSourceLabel(
+              context,
+              updateSource,
+              resolvedAutoSource: widget.service.resolvedAutoSource,
+            ),
+          ),
+          onTap: _checking || _applying
+              ? null
+              : () => unawaited(
+                  showUpdateSourceDialog(context, service: widget.service),
+                ),
         ),
         Reveal(
           child: _checking || _applying
@@ -530,58 +554,6 @@ class _AboutUpdateSectionState extends State<_AboutUpdateSection> {
   }
 }
 
-/// The launcher icon, the app's name and its attribution, on the page
-/// surface where the group titles start.
-class _AppHeader extends StatelessWidget {
-  const _AppHeader({required this.name, required this.attribution});
-
-  final String name;
-  final Widget attribution;
-
-  static const _artworkSize = 56.0;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    return Padding(
-      // A group's margin and its rows' inset: where the titles start.
-      padding: const EdgeInsets.fromLTRB(
-        FuncSpacing.xxl,
-        FuncSpacing.sm,
-        FuncSpacing.xxl,
-        FuncSpacing.xl,
-      ),
-      child: Row(
-        children: [
-          // Decoration: the name beside it names the app.
-          Image.asset(
-            'assets/branding/parfait_icon.png',
-            width: _artworkSize,
-            height: _artworkSize,
-            excludeFromSemantics: true,
-          ),
-          const SizedBox(width: FuncSpacing.lg),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(name, style: theme.textTheme.titleLarge),
-                const SizedBox(height: FuncSpacing.xxs),
-                DefaultTextStyle.merge(
-                  style: theme.textTheme.bodyMedium?.copyWith(
-                    color: theme.colorScheme.onSurfaceVariant,
-                  ),
-                  child: attribution,
-                ),
-              ],
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
 /// A link's text that leaves the app, ending in the glyph that says so,
 /// in the text's own size and colour.
 class _ExternalLinkText extends StatelessWidget {
@@ -609,162 +581,6 @@ class _ExternalLinkText extends StatelessWidget {
             ),
           ),
         ],
-      ),
-    );
-  }
-}
-
-/// Open-source licenses page wrapped in [AppTopBar] so mobile and desktop keep
-/// the app's unified header instead of Flutter's default [LicensePage] chrome.
-class LicensesSettingsPage extends StatefulWidget {
-  const LicensesSettingsPage({super.key, this.applicationVersion});
-
-  final String? applicationVersion;
-
-  @override
-  State<LicensesSettingsPage> createState() => _LicensesSettingsPageState();
-}
-
-class _LicensesSettingsPageState extends State<LicensesSettingsPage> {
-  late final Future<_LicenseCatalog> _catalog = _load();
-
-  Future<_LicenseCatalog> _load() async {
-    final results = await Future.wait<Object>([
-      PackageInfo.fromPlatform(),
-      LicenseRegistry.licenses.toList(),
-    ]);
-    final info = results[0] as PackageInfo;
-    final entries = results[1] as List<LicenseEntry>;
-    final byPackage = <String, List<String>>{};
-    for (final entry in entries) {
-      final buffer = StringBuffer();
-      for (final paragraph in entry.paragraphs) {
-        if (paragraph.text.isEmpty) continue;
-        if (buffer.isNotEmpty) buffer.write('\n\n');
-        if (paragraph.indent > 0) {
-          buffer.write('  ' * paragraph.indent);
-        }
-        buffer.write(paragraph.text);
-      }
-      final block = buffer.toString();
-      if (block.isEmpty) continue;
-      for (final package in entry.packages) {
-        (byPackage[package] ??= []).add(block);
-      }
-    }
-    final packages = byPackage.entries.toList()
-      ..sort((a, b) => a.key.toLowerCase().compareTo(b.key.toLowerCase()));
-    return _LicenseCatalog(version: info.version, packages: packages);
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final materialL10n = MaterialLocalizations.of(context);
-    final embedded = SettingsDetailScope.maybeOf(context) != null;
-    final contentWidth = embedded ? 780.0 : ContentWidths.settings;
-    return Scaffold(
-      appBar: AppTopBar(
-        contentWidth: contentWidth,
-        title: Text(materialL10n.licensesPageTitle),
-      ),
-      body: settingsNarrowBody(
-        FutureBuilder<_LicenseCatalog>(
-          future: _catalog,
-          builder: (context, snapshot) {
-            final data = snapshot.data;
-            if (data == null) {
-              return const Center(child: AppSpinner());
-            }
-            final effectiveVersion = widget.applicationVersion ?? data.version;
-            return ListView(
-              padding: const EdgeInsets.only(
-                top: FuncSpacing.sm,
-                bottom: FuncSpacing.xl,
-              ),
-              children: [
-                _AppHeader(
-                  name: 'Parfait',
-                  attribution: Text(
-                    effectiveVersion.isEmpty
-                        ? context.l10n.aboutLicenseText
-                        : '$effectiveVersion\n${context.l10n.aboutLicenseText}',
-                  ),
-                ),
-                SettingsGroup(
-                  children: [
-                    for (final entry in data.packages)
-                      SettingsTile(
-                        title: entry.key,
-                        subtitle: Text(
-                          materialL10n.licensesPackageDetailText(
-                            entry.value.length,
-                          ),
-                        ),
-                        onTap: () => unawaited(
-                          Navigator.of(context).push(
-                            MaterialPageRoute<void>(
-                              builder: (_) => _PackageLicensesPage(
-                                packageName: entry.key,
-                                blocks: entry.value,
-                                contentWidth: contentWidth,
-                              ),
-                            ),
-                          ),
-                        ),
-                      ),
-                  ],
-                ),
-              ],
-            );
-          },
-        ),
-      ),
-    );
-  }
-}
-
-class _LicenseCatalog {
-  const _LicenseCatalog({required this.version, required this.packages});
-
-  final String version;
-  final List<MapEntry<String, List<String>>> packages;
-}
-
-class _PackageLicensesPage extends StatelessWidget {
-  const _PackageLicensesPage({
-    required this.packageName,
-    required this.blocks,
-    required this.contentWidth,
-  });
-
-  final String packageName;
-  final List<String> blocks;
-  final double contentWidth;
-
-  @override
-  Widget build(BuildContext context) {
-    return Scaffold(
-      appBar: AppTopBar(contentWidth: contentWidth, title: Text(packageName)),
-      body: settingsNarrowBody(
-        ListView(
-          padding: const EdgeInsets.only(
-            top: FuncSpacing.sm,
-            bottom: FuncSpacing.xl,
-          ),
-          children: [
-            SettingsGroup(
-              children: [
-                for (final block in blocks)
-                  SettingsGroupContent(
-                    child: SelectableText(
-                      block,
-                      style: Theme.of(context).textTheme.bodyMedium,
-                    ),
-                  ),
-              ],
-            ),
-          ],
-        ),
       ),
     );
   }

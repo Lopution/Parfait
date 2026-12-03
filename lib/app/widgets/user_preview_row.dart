@@ -191,14 +191,11 @@ class _UserPreviewThumbnail extends StatelessWidget {
                 context,
                 constraints.maxWidth,
               );
-              Widget image = ClipRRect(
-                borderRadius: FuncShape.control,
-                child: PixivImage.feed(
-                  url,
-                  layoutWidth: constraints.maxWidth,
-                  decodeWidth: decodeWidth,
-                  transitionKey: hasHero ? heroTag : null,
-                ),
+              Widget image = PixivImage.feed(
+                url,
+                layoutWidth: constraints.maxWidth,
+                decodeWidth: decodeWidth,
+                transitionKey: hasHero ? heroTag : null,
               );
               if (hasHero) {
                 image = Hero(
@@ -209,9 +206,12 @@ class _UserPreviewThumbnail extends StatelessWidget {
                   child: IllustHeroCardFrame(
                     cropAspect: entity.pageAspectRatioAt(0),
                     topSquare: true,
+                    borderRadius: FuncShape.cover,
                     child: image,
                   ),
                 );
+              } else {
+                image = ClipRRect(borderRadius: FuncShape.cover, child: image);
               }
               return Stack(
                 fit: StackFit.expand,
@@ -225,7 +225,7 @@ class _UserPreviewThumbnail extends StatelessWidget {
                     child: Material(
                       type: MaterialType.transparency,
                       child: InkWell(
-                        borderRadius: FuncShape.control,
+                        borderRadius: FuncShape.cover,
                         splashFactory: NoSplash.splashFactory,
                         overlayColor: pressScaleInkOverlay,
                         onTap: () {

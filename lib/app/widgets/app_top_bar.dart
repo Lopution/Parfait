@@ -34,6 +34,7 @@ class AppTopBar extends StatefulWidget implements PreferredSizeWidget {
     this.bottom,
     this.tabsBesideTitle = false,
     this.backgroundColor,
+    this.foregroundColor,
     this.contentWidth,
     this.notificationPredicate = defaultScrollNotificationPredicate,
     this.immersion,
@@ -62,6 +63,10 @@ class AppTopBar extends StatefulWidget implements PreferredSizeWidget {
   /// A change of colour is a change of mode (entering or leaving
   /// selection): the bar cross-fades into the new one.
   final Color? backgroundColor;
+
+  /// Optional foreground colour override for the title and bar icons (e.g.
+  /// `colorScheme.onPrimaryContainer` on a tinted selection bar).
+  final Color? foregroundColor;
 
   /// The width of the centred content column the page below caps itself
   /// at (`ContentWidthCap`, `ContentWidths`). The toolbar's leading,
@@ -100,6 +105,23 @@ class AppTopBar extends StatefulWidget implements PreferredSizeWidget {
   /// Whether the bar currently hides what scrolls under it. A Hero flight
   /// lands under a see-through bar instead of being clipped below it.
   bool get occludesContent => (immersion?.value ?? 1) > 0;
+
+  /// Rendered chrome height of this bar in [context], excluding the status bar
+  /// inset: desktop/embedded flat headers (`52dp`), compact iOS bars (`48dp`),
+  /// or standard Material bars (`56dp`), plus any stacked [bottom] widget.
+  double resolvedHeight(BuildContext context) {
+    final flatWorkspace =
+        (EmbeddedHeaderScope.isActiveOf(context) ||
+            DesktopCommandBarScope.isActiveOf(context)) &&
+        immersion == null;
+    final toolbar = flatWorkspace
+        ? kDesktopPageHeaderHeight
+        : immersion == null && Theme.of(context).platform == TargetPlatform.iOS
+        ? 48.0
+        : kToolbarHeight;
+    return toolbar +
+        (tabsBesideTitle ? 0.0 : (bottom?.preferredSize.height ?? 0.0));
+  }
 
   @override
   Size get preferredSize => Size.fromHeight(
@@ -219,7 +241,10 @@ class _AppTopBarState extends State<AppTopBar> {
         : flatWorkspace
         ? theme.scaffoldBackgroundColor
         : barTheme.backgroundColor ?? theme.colorScheme.surface;
-    final foreground = barTheme.foregroundColor ?? theme.colorScheme.onSurface;
+    final foreground =
+        widget.foregroundColor ??
+        barTheme.foregroundColor ??
+        theme.colorScheme.onSurface;
     final immersed = drawn < 1;
     // Over artwork the controls take the shared artwork look; it fades
     // back to the theme's as the bar's surface takes over.
@@ -369,15 +394,21 @@ class _AppTopBarState extends State<AppTopBar> {
                 : immersed
                 ? surface.withValues(alpha: surface.a * drawn)
                 : null),
-        foregroundColor: flatWorkspace && widget.backgroundColor == null
-            ? theme.colorScheme.onSurface
-            : immersed
-            ? foreground
-            : null,
+        foregroundColor:
+            widget.foregroundColor ??
+            (flatWorkspace && widget.backgroundColor == null
+                ? theme.colorScheme.onSurface
+                : immersed
+                ? foreground
+                : null),
         titleTextStyle: flatWorkspace && widget.backgroundColor == null
             ? theme.textTheme.titleLarge?.copyWith(
                 fontWeight: FontWeight.w700,
-                color: theme.colorScheme.onSurface,
+                color: widget.foregroundColor ?? theme.colorScheme.onSurface,
+              )
+            : widget.foregroundColor != null
+            ? (barTheme.titleTextStyle ?? theme.textTheme.titleLarge)?.copyWith(
+                color: widget.foregroundColor,
               )
             : null,
         iconTheme: liftedIcons,

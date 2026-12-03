@@ -41,6 +41,7 @@ class TagChip extends StatefulWidget {
     this.onMiddleClick,
     this.blockMode = false,
     this.blocked = false,
+    this.borderRadius,
   });
 
   final String label;
@@ -55,6 +56,9 @@ class TagChip extends StatefulWidget {
   final VoidCallback? onMiddleClick;
   final bool blockMode;
   final bool blocked;
+
+  /// Optional corner radius override; null keeps the default [StadiumBorder].
+  final BorderRadius? borderRadius;
 
   /// The chip's line as it lays it out under [context], on a page's
   /// Material (`bodyMedium`), for [FeedTextWarmup].
@@ -109,18 +113,20 @@ class _TagChipState extends State<TagChip> {
     final tokens = FuncSemanticTokens.of(context);
     final interactive = widget.onTap != null || widget.onLongPress != null;
     final hovered = interactive && _hovered;
+    final side = _focused
+        ? BorderSide(color: colors.primary, width: 2)
+        : BorderSide(
+            color: hovered
+                ? colors.onSurface.withValues(alpha: 0.22)
+                : tokens.neutralHairline,
+          );
+    final radius = widget.borderRadius;
     final pill = DecoratedBox(
       decoration: ShapeDecoration(
         color: hovered ? tokens.surfaceRaised : tokens.surface,
-        shape: StadiumBorder(
-          side: _focused
-              ? BorderSide(color: colors.primary, width: 2)
-              : BorderSide(
-                  color: hovered
-                      ? colors.onSurface.withValues(alpha: 0.22)
-                      : tokens.neutralHairline,
-                ),
-        ),
+        shape: radius == null
+            ? StadiumBorder(side: side)
+            : RoundedSuperellipseBorder(borderRadius: radius, side: side),
       ),
       child: ConstrainedBox(
         constraints: const BoxConstraints(minHeight: _pillHeight),
@@ -187,9 +193,9 @@ class _TagChipState extends State<TagChip> {
         child: Stack(
           children: [
             chip,
-            Positioned(
+            PositionedDirectional(
               top: _hitMargin.top - FuncSpacing.xs,
-              right: 0,
+              end: 0,
               child: IgnorePointer(
                 child: Icon(
                   AppIcons.banFilled,

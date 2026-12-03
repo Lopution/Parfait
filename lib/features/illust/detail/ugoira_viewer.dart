@@ -266,13 +266,15 @@ class _UgoiraViewerState extends ConsumerState<UgoiraViewer>
                         )
                       else if (scheduler == null || !scheduler.isPlaying)
                         const _PlayOverlay(),
-                      Positioned(
-                        left: 7,
+                      PositionedDirectional(
+                        start: 7,
                         bottom: 7,
-                        child: Container(
-                          decoration: BoxDecoration(
-                            borderRadius: FuncShape.control,
-                            color: const Color(0x99343838),
+                        child: DecoratedBox(
+                          decoration: const ShapeDecoration(
+                            shape: RoundedSuperellipseBorder(
+                              borderRadius: FuncShape.control,
+                            ),
+                            color: FuncTokens.imageControl,
                           ),
                           child: const Icon(
                             AppIcons.ugoira,
@@ -281,8 +283,8 @@ class _UgoiraViewerState extends ConsumerState<UgoiraViewer>
                           ),
                         ),
                       ),
-                      Positioned(
-                        left: 40,
+                      PositionedDirectional(
+                        start: 40,
                         bottom: 0,
                         child: UgoiraSpeedButton(
                           speed: _speed,

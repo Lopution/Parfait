@@ -12,6 +12,7 @@ import '../download/download_destination.dart';
 import '../download/naming_rule.dart';
 import '../reverse_image/reverse_image_engine.dart';
 import '../search/search_models.dart';
+import '../updater/update_mirror.dart';
 import 'app_settings_codec.dart';
 import 'arrangement.dart';
 import 'image_mirror.dart';
@@ -19,6 +20,7 @@ import 'network_endpoint_validation.dart';
 import 'settings_enums.dart';
 
 export 'image_mirror.dart' show ImageSourceMode, ImageMirror;
+export '../updater/update_mirror.dart' show UpdateMirror;
 export 'settings_enums.dart';
 
 class AppSettings {
@@ -31,6 +33,8 @@ class AppSettings {
     this.floatingBottomBar = true,
     this.imageSource = defaultImageSource,
     this.customImageSource,
+    this.updateSource = UpdateMirror.defaultSetting,
+    this.customUpdateSource,
     this.enableDoh = true,
     this.dohEndpointOverride,
     this.echFrontHost = defaultEchFrontHost,
@@ -138,6 +142,13 @@ class AppSettings {
   /// switching preset → custom → preset does not lose the user's proxy.
   /// The active custom selection lives in [imageSource] itself.
   final String? customImageSource;
+
+  /// Active updater source: `'auto'`, `'direct'`, a built-in `gh-proxy`
+  /// prefix, or a normalized custom HTTPS mirror prefix.
+  final String updateSource;
+
+  /// Last used custom updater mirror prefix, remembered across preset switches.
+  final String? customUpdateSource;
 
   /// Whether the strict tier uses DoH; when disabled the system resolver
   /// remains the only strict source (直连 + 系统 DNS).
@@ -289,6 +300,11 @@ class AppSettings {
   }) {
     final base = fallback ?? AppSettings.defaults();
     final source = json['imageSource'] ?? json['imageSourceMode'];
+    final (updateSource, customUpdateSource) = readSettingsUpdateSourcePair(
+      json,
+      base.updateSource,
+      base.customUpdateSource,
+    );
     final persistedProvider =
         json['translateIndex'] ?? json['translationProvider'];
     final provider = persistedProvider == 4
@@ -333,6 +349,8 @@ class AppSettings {
           (source is String && ImageSourceMode.fromHost(source) == null
               ? ImageMirror.normalizeCustomSource(source)
               : null),
+      updateSource: updateSource,
+      customUpdateSource: customUpdateSource,
       enableDoh: _bool(json['enableDoh'], base.enableDoh),
       dohEndpointOverride: readDohEndpointOverride(
         json,
@@ -503,77 +521,7 @@ class AppSettings {
   }
 
   /// Plain settings JSON contains no [SecretSettingRef] or secret value.
-  Map<String, dynamic> toJson() {
-    return {
-      'schemaVersion': currentSchemaVersion,
-      'guideCompleted': guideCompleted,
-      'languageTag': languageTag,
-      'themeCode': themeCode,
-      'followSystemColors': followSystemColors,
-      'pureBlackDarkMode': pureBlackDarkMode,
-      'floatingBottomBar': floatingBottomBar,
-      'imageSource': imageSource,
-      'customImageSource': customImageSource,
-      'enableDoh': enableDoh,
-      'dohEndpointOverride': dohEndpointOverride,
-      'echFrontHost': echFrontHost,
-      'previewQualityCode': previewQuality.code,
-      'feedDensity': feedDensity.name,
-      'desktopDetailMode': desktopDetailMode.name,
-      'viewQualityCode': viewQuality.code,
-      'detailQualityCode': detailQuality.code,
-      'novelImageQualityCode': novelImageQuality.code,
-      'networkModeCode': networkMode.code,
-      'enableHistory': enableHistory,
-      'enablePixivHistory': enablePixivHistory,
-      'enableLocalBlockR18': enableLocalBlockR18,
-      'enableLocalBlockAI': enableLocalBlockAI,
-      'hideMuted': hideMuted,
-      'reduceMotion': reduceMotion,
-      'pageTransitionSpeedCode': animationSpeed.code,
-      'pressFeedback': pressFeedback,
-      'hapticStrength': hapticStrength.name,
-      'translateIndex': translateIndex,
-      'indexTranslateModel': indexTranslateModel.code,
-      'indexTranslateThinking': indexTranslateThinking,
-      'maxDownloadCount': maxDownloadCount,
-      ...downloadDestination.toJson(),
-      if (novelExportSafTreeUri != null)
-        'novelExportSafTreeUri': novelExportSafTreeUri,
-      'downloadCaption': downloadCaption,
-      'downloadSubfolderMode': downloadSubfolderMode.name,
-      'downloadMultiPageSubfolder': downloadMultiPageSubfolder,
-      'downloadPadPageNumbers': downloadPadPageNumbers,
-      'namingPreset': namingRule.preset.code,
-      if (namingRule.preset == NamingPreset.custom)
-        'namingTemplate': namingRule.template,
-      'reverseImageEngine': reverseImageEngine.name,
-      'searchIllustFilters': searchIllustFilters.toJson(),
-      'searchNovelFilters': searchNovelFilters.toJson(),
-      'illustRankingArrangement': encodeSettingsArrangement(
-        illustRankingArrangement,
-      ),
-      'novelRankingArrangement': encodeSettingsArrangement(
-        novelRankingArrangement,
-      ),
-      'illustRankingLastMode': illustRankingLastMode,
-      'novelRankingLastMode': novelRankingLastMode,
-      'homeArrangement': encodeSettingsArrangement(homeArrangement),
-      'homeStartPage': homeStartPage,
-      'lastHomeDestination': lastHomeDestination,
-      'interfaceForm': interfaceForm.name,
-      'railExpanded': railExpanded,
-      'windowWidth': windowWidth,
-      'windowHeight': windowHeight,
-      'windowX': windowX,
-      'windowY': windowY,
-      'windowMaximized': windowMaximized,
-      'closeToTray': closeToTray,
-      'loginProxyNoticeAcknowledged': loginProxyNoticeAcknowledged,
-      'defaultBookmarkRestrict': defaultBookmarkRestrict.name,
-      'bookmarkAttachWorkTags': bookmarkAttachWorkTags,
-    };
-  }
+  Map<String, dynamic> toJson() => encodeAppSettingsToJson(this);
 
   static String canonicalLanguageTag(String value) =>
       canonicalSettingsLanguageTag(value);
@@ -624,6 +572,8 @@ class AppSettings {
     bool? floatingBottomBar,
     String? imageSource,
     Object? customImageSource = _unset,
+    String? updateSource,
+    Object? customUpdateSource = _unset,
     bool? enableDoh,
     Object? dohEndpointOverride = _unset,
     String? echFrontHost,
@@ -696,6 +646,15 @@ class AppSettings {
                 ? ImageMirror.normalizeCustomSource(imageSource)
                 : this.customImageSource)
           : customImageSource as String?,
+      updateSource:
+          updateSource != null && UpdateMirror.isValidSetting(updateSource)
+          ? updateSource
+          : this.updateSource,
+      customUpdateSource: identical(customUpdateSource, _unset)
+          ? (updateSource != null && UpdateMirror.isCustomSetting(updateSource)
+                ? updateSource
+                : this.customUpdateSource)
+          : customUpdateSource as String?,
       enableDoh: enableDoh ?? this.enableDoh,
       dohEndpointOverride: identical(dohEndpointOverride, _unset)
           ? this.dohEndpointOverride
