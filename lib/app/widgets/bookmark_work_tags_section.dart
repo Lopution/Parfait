@@ -104,6 +104,7 @@ class BookmarkTagEditorBody extends StatelessWidget {
             hintText: atLimit
                 ? l10n.bookmarkTagLimitReached
                 : l10n.bookmarkTagNewHint,
+            hintMaxLines: 2,
             isDense: true,
           ),
           textInputAction: TextInputAction.done,
