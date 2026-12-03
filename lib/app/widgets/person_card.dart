@@ -17,6 +17,7 @@ class PersonCard extends StatelessWidget {
     this.trailing,
     this.endPadding = padding,
     this.color,
+    this.shape,
   });
 
   /// The card's inner margin.
@@ -41,12 +42,17 @@ class PersonCard extends StatelessWidget {
   /// page; on a sheet, which already is that tier, pass the next one up.
   final Color? color;
 
+  /// Optional border shape overriding [CardThemeData.shape] (for example when
+  /// embedded inside a `FuncShape.panel` container so ink clipping matches).
+  final ShapeBorder? shape;
+
   @override
   Widget build(BuildContext context) {
     final trailing = this.trailing;
     return Card(
       margin: EdgeInsets.zero,
       color: color,
+      shape: shape,
       clipBehavior: Clip.antiAlias,
       child: Semantics(
         container: true,

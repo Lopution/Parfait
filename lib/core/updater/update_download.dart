@@ -26,6 +26,10 @@ abstract interface class UpdateApkDownloader {
   Future<UpdateApplyResult> recover(UpdateRelease release);
 
   Future<void> cancel();
+
+  /// Removes a leftover APK and persisted record whose `versionCode` is
+  /// already installed (`<= installedBaseVersionCode`).
+  Future<void> pruneInstalled(int installedBaseVersionCode);
 }
 
 /// Persists only the exact update identity and owned path. It has no request
@@ -515,6 +519,15 @@ class UpdateDownloadCoordinator implements UpdateApkDownloader {
       (event) => event.snapshot.id == id,
     );
     return event.snapshot;
+  }
+
+  @override
+  Future<void> pruneInstalled(int installedBaseVersionCode) async {
+    if (installedBaseVersionCode <= 0) return;
+    final state = await _stateStore.read();
+    if (state == null || state.versionCode > installedBaseVersionCode) return;
+    await cleanup(state.path);
+    await _stateStore.clear();
   }
 
   @override

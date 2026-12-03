@@ -30,8 +30,11 @@ class BrowseSettingsPage extends ConsumerWidget {
         titleKey: 'browseSettings',
       );
     }
+    final paperSurface = settingsPageSurface(context);
     return Scaffold(
+      backgroundColor: paperSurface,
       appBar: AppTopBar(
+        backgroundColor: paperSurface,
         contentWidth: ContentWidths.settings,
         title: Text(context.l10n.browseSettings),
       ),

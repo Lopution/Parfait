@@ -99,6 +99,9 @@ class _LocalNovelsPageState extends ConsumerState<LocalNovelsPage> {
                     builder: (context, controller, physics) => ListView.builder(
                       controller: controller,
                       physics: physics,
+                      padding: EdgeInsets.only(
+                        bottom: MediaQuery.paddingOf(context).bottom,
+                      ),
                       restorationId: 'local-novels',
                       itemCount: novels.length,
                       itemBuilder: (context, index) => Removable(
@@ -227,7 +230,7 @@ class _LocalNovelTile extends ConsumerWidget {
         height: 48,
         decoration: BoxDecoration(
           color: Theme.of(context).colorScheme.surfaceContainer,
-          borderRadius: FuncShape.control,
+          borderRadius: FuncShape.cover,
         ),
         child: const Icon(AppIcons.localNovel),
       ),

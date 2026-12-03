@@ -7,6 +7,7 @@ import '../../l10n/context.dart';
 import '../motion/state_icon_switcher.dart';
 import '../theme/func_semantic_tokens.dart';
 import 'display_actions.dart';
+import 'feed/feed_selection.dart';
 import '../icons/ui_icons.dart';
 
 /// A grid tile that becomes a selection unit in a list's management mode
@@ -99,38 +100,64 @@ class _SelectableTileState extends State<SelectableTile> {
                 ),
           child: Stack(
             children: [
-              ExcludeFocus(
-                excluding: managing,
-                child: AbsorbPointer(absorbing: managing, child: widget.child),
+              FeedSelectionCornerScope(
+                occupied: managing,
+                child: ExcludeFocus(
+                  excluding: managing,
+                  child: AbsorbPointer(
+                    absorbing: managing,
+                    child: widget.child,
+                  ),
+                ),
               ),
               if (managing)
                 Positioned.fill(
                   child: IgnorePointer(
                     child: DecoratedBox(
-                      decoration: BoxDecoration(
-                        borderRadius: FuncShape.card,
-                        border: selected || _focused
-                            ? Border.all(color: colorScheme.primary, width: 2)
-                            : null,
+                      decoration: ShapeDecoration(
+                        shape: RoundedSuperellipseBorder(
+                          borderRadius: FuncShape.card,
+                          side: selected || _focused
+                              ? BorderSide(color: colorScheme.primary, width: 2)
+                              : BorderSide.none,
+                        ),
                         color: selected
-                            ? colorScheme.primary.withValues(alpha: 0.14)
+                            ? colorScheme.primary.withValues(alpha: 0.10)
                             : null,
                       ),
                     ),
                   ),
                 ),
-              Positioned(
-                top: FuncSpacing.sm,
-                right: FuncSpacing.sm,
-                child: IgnorePointer(
-                  child: StateIconSwitcher(
-                    value: selected,
-                    child: selected
-                        ? Icon(UiIcons.checkCircle, color: colorScheme.primary)
-                        : const SizedBox.shrink(),
+              if (managing)
+                PositionedDirectional(
+                  top: FuncSpacing.xs + FuncSpacing.xxs,
+                  start: FuncSpacing.xs + FuncSpacing.xxs,
+                  child: IgnorePointer(
+                    child: DecoratedBox(
+                      decoration: BoxDecoration(
+                        shape: BoxShape.circle,
+                        color: selected
+                            ? colorScheme.primary
+                            : colorScheme.surface.withValues(alpha: 0.85),
+                      ),
+                      child: Padding(
+                        padding: const EdgeInsets.all(FuncSpacing.xxs),
+                        child: StateIconSwitcher(
+                          value: selected,
+                          child: Icon(
+                            selected
+                                ? UiIcons.checkCircle
+                                : UiIcons.circleUnchecked,
+                            size: 20,
+                            color: selected
+                                ? colorScheme.onPrimary
+                                : colorScheme.onSurface,
+                          ),
+                        ),
+                      ),
+                    ),
                   ),
                 ),
-              ),
             ],
           ),
         ),

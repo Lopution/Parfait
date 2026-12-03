@@ -771,6 +771,34 @@
   "aboutUpdateInvalid": "更新清单无效，请向开发者反馈",
   "aboutUpdateBusy": "已有更新任务进行中",
   "aboutUpdateCanceled": "已取消更新安装",
+  "aboutUpdateSource": "更新源",
+  "aboutUpdateSourceAuto": "自动",
+  "aboutUpdateSourceAutoHint": "优先直连 GitHub，不可达时自动切换内置加速源",
+  "aboutUpdateSourceAutoActive": "自动（{source}）",
+  "@aboutUpdateSourceAutoActive": {
+    "placeholders": {
+      "source": {
+        "type": "String"
+      }
+    }
+  },
+  "aboutUpdateSourceDirect": "直连 GitHub",
+  "aboutUpdateSourceCustom": "自定义加速地址",
+  "aboutUpdateSourceCustomUnset": "未设置",
+  "aboutUpdateSourceCustomHint": "输入 HTTPS 加速前缀（如 gh-proxy.org 或自建地址）",
+  "aboutUpdateSourceCustomInvalid": "请输入有效的公开 HTTPS 地址（不含路径参数或本机地址）",
+  "aboutUpdateSourceNotice": "所有更新清单与安装包均经离线签名和哈希校验，加速源无法篡改安装包。",
+  "aboutUpdateSourceTest": "测速",
+  "aboutUpdateSourceTesting": "测速中…",
+  "aboutUpdateSourceReachable": "{ms} ms",
+  "@aboutUpdateSourceReachable": {
+    "placeholders": {
+      "ms": {
+        "type": "int"
+      }
+    }
+  },
+  "aboutUpdateSourceUnreachable": "不可达",
   "aboutLicense": "许可证",
   "aboutSource": "项目源码",
   "aboutLicenseText": "本项目基于 Pixiv Func 公开源码，遵循 GNU AGPL v3.0。",

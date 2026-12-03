@@ -2,8 +2,8 @@ import 'package:material_ui/material_ui.dart';
 
 import '../haptics/app_haptics.dart';
 
-/// The app's only [ChoiceChip] / [FilterChip], with the haptic and the
-/// pill press scale built in.
+/// The app's only [ChoiceChip] / [FilterChip], with haptics built in.
+/// Press feedback comes from the chip's own ink (MOTION-06).
 ///
 /// - [AppChoiceChip.new]: one option of a single-choice group. [onSelected]
 ///   runs only when an unselected chip is tapped (re-picking the current

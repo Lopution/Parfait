@@ -1,7 +1,11 @@
+import 'dart:math' as math;
+
 import 'package:material_ui/material_ui.dart';
 
 import '../../layout/card_columns.dart';
+import '../../layout/content_widths.dart';
 import '../../theme/func_semantic_tokens.dart';
+import '../feed/illust_card.dart';
 import 'func_skeleton.dart';
 
 /// First-load placeholders for lists (R3). Each row repeats the chrome,
@@ -28,11 +32,12 @@ class NovelListSkeleton extends StatelessWidget {
     label: label,
     child: _SkeletonList(
       carded: false,
+      spreadCardOnWide: true,
       rowExtent: (_) => _novelRowExtent,
-      row: (context) => _CoverRowBones(
+      row: (context, {required spread}) => _CoverRowBones(
         coverWidth: _novelCoverWidth,
         coverHeight: _novelCoverHeight,
-        padding: _novelRowPadding,
+        padding: spread ? _spreadPadding(_novelRowPadding) : _novelRowPadding,
         overline: overline,
         captionWidths: const [0.4, 0.25, 0.55],
       ),
@@ -52,17 +57,25 @@ class EpisodeListSkeleton extends StatelessWidget {
     label: label,
     child: _SkeletonList(
       carded: false,
+      spreadCardOnWide: true,
       rowExtent: (_) => episodeCoverSize.height + episodeRowPadding.vertical,
-      row: (context) => _CoverRowBones(
+      row: (context, {required spread}) => _CoverRowBones(
         coverWidth: episodeCoverSize.width,
         coverHeight: episodeCoverSize.height,
-        padding: episodeRowPadding,
+        padding: spread ? _spreadPadding(episodeRowPadding) : episodeRowPadding,
         overline: true,
         captionWidths: const [0.3],
       ),
     ),
   );
 }
+
+EdgeInsets _spreadPadding(EdgeInsets padding) => EdgeInsets.fromLTRB(
+  math.min(padding.left, FuncSpacing.md),
+  padding.top,
+  math.min(padding.right, FuncSpacing.md),
+  padding.bottom,
+);
 
 /// Episode row cover and padding, shared with the series page's rows.
 const episodeCoverSize = Size(72, 96);
@@ -82,52 +95,68 @@ class UserListSkeleton extends StatelessWidget {
     child: _SkeletonList(
       carded: true,
       rowExtent: _userRowExtent,
-      row: (context) => const _UserRowBones(),
+      row: (context, {required spread}) => const _UserRowBones(),
     ),
   );
 }
 
 /// First-load placeholder matching [SpotlightArticleCard] (16:9 cover,
-/// two-line title, date) inside [ContentWidths.management].
+/// two-line title, date) inside a single centered [ContentWidths.article]
+/// column.
 class SpotlightListSkeleton extends StatelessWidget {
   const SpotlightListSkeleton({super.key, required this.label});
 
   final String label;
 
+  static const _unboundedRows = 3;
+
   @override
   Widget build(BuildContext context) => FuncSkeleton(
     label: label,
-    child: _SkeletonList(
-      carded: false,
-      rowExtent: (width) => width * 9 / 16 + 76,
-      row: (context) {
-        final tokens = FuncSemanticTokens.of(context);
-        return Padding(
-          padding: const EdgeInsets.symmetric(
-            horizontal: FuncSpacing.lg,
-            vertical: FuncSpacing.sm,
-          ),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              const AspectRatio(
-                aspectRatio: 16 / 9,
-                child: SkeletonBone(
-                  height: double.infinity,
-                  borderRadius: FuncShape.card,
-                ),
+    child: LayoutBuilder(
+      builder: (context, constraints) {
+        final theme = Theme.of(context);
+        final width = constraints.maxWidth;
+        final columnWidth = math.min(ContentWidths.article, width);
+        final cardWidth = math.max(0.0, columnWidth - 2 * FuncSpacing.lg);
+        final side = (width - cardWidth) / 2;
+        final titleHeight =
+            (theme.textTheme.titleSmall?.fontSize ?? 14) *
+            (theme.textTheme.titleSmall?.height ?? 1.4);
+        final dateHeight =
+            (theme.textTheme.bodySmall?.fontSize ?? 12) *
+            (theme.textTheme.bodySmall?.height ?? 1.3);
+        final itemExtent =
+            cardWidth * 9 / 16 +
+            FuncSpacing.xs +
+            2 * titleHeight +
+            FuncSpacing.xs +
+            dateHeight +
+            FuncSpacing.sm +
+            FuncSpacing.md;
+        final rows = constraints.hasBoundedHeight
+            ? math.max(
+                1,
+                ((constraints.maxHeight - FuncSpacing.md) / itemExtent).ceil(),
+              )
+            : _unboundedRows;
+        return ClipRect(
+          child: OverflowBox(
+            alignment: Alignment.topCenter,
+            maxHeight: double.infinity,
+            child: Padding(
+              padding: EdgeInsets.fromLTRB(side, FuncSpacing.md, side, 0),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  for (var i = 0; i < rows; i++) ...[
+                    if (i > 0) const SizedBox(height: FuncSpacing.md),
+                    const _SpotlightArticleBones(),
+                  ],
+                ],
               ),
-              const SizedBox(height: FuncSpacing.xs),
-              FractionallySizedBox(
-                widthFactor: 0.78,
-                child: SkeletonBone.text(style: tokens.title),
-              ),
-              const SizedBox(height: FuncSpacing.xs),
-              FractionallySizedBox(
-                widthFactor: 0.32,
-                child: SkeletonBone.text(style: tokens.caption),
-              ),
-            ],
+            ),
           ),
         );
       },
@@ -135,10 +164,64 @@ class SpotlightListSkeleton extends StatelessWidget {
   );
 }
 
+class _SpotlightArticleBones extends StatelessWidget {
+  const _SpotlightArticleBones();
+
+  @override
+  Widget build(BuildContext context) {
+    final textTheme = Theme.of(context).textTheme;
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        const AspectRatio(
+          aspectRatio: 16 / 9,
+          child: SkeletonBone(
+            height: double.infinity,
+            borderRadius: FuncShape.card,
+          ),
+        ),
+        Padding(
+          padding: const EdgeInsets.fromLTRB(
+            IllustCard.textIndent,
+            FuncSpacing.xs,
+            IllustCard.textIndent,
+            FuncSpacing.sm,
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              FractionallySizedBox(
+                widthFactor: 0.85,
+                child: SkeletonBone.text(style: textTheme.titleSmall),
+              ),
+              FractionallySizedBox(
+                widthFactor: 0.55,
+                child: SkeletonBone.text(style: textTheme.titleSmall),
+              ),
+              const SizedBox(height: FuncSpacing.xs),
+              FractionallySizedBox(
+                widthFactor: 0.32,
+                child: SkeletonBone.text(style: textTheme.bodySmall),
+              ),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+}
+
 /// The card margin every list row uses.
 const _cardMargin = EdgeInsets.symmetric(
   horizontal: FuncSpacing.md,
   vertical: FuncSpacing.sm,
+);
+
+/// Outer margin matching wide `EntityRow` spread cards.
+const _spreadCardMargin = EdgeInsets.symmetric(
+  horizontal: FuncSpacing.sm,
+  vertical: FuncSpacing.xs,
 );
 
 const _novelCoverWidth = 68.0;
@@ -166,7 +249,7 @@ double _userRowExtent(double width) {
 }
 
 const _avatarDiameter = 48.0;
-const _followButtonWidth = 88.0;
+const _followButtonWidth = 96.0;
 const _followButtonHeight = 36.0;
 
 /// Rows of skeletons filling the available height; an unbounded height gets
@@ -174,6 +257,7 @@ const _followButtonHeight = 36.0;
 class _SkeletonList extends StatelessWidget {
   const _SkeletonList({
     required this.carded,
+    this.spreadCardOnWide = false,
     required this.rowExtent,
     required this.row,
   });
@@ -181,9 +265,13 @@ class _SkeletonList extends StatelessWidget {
   /// Whether each row sits on a card, as the user rows do.
   final bool carded;
 
+  /// Whether multi-column layouts wrap rows in a tonal card matching
+  /// `EntityRow`'s spread presentation.
+  final bool spreadCardOnWide;
+
   /// A row's height for a column of the given width.
   final double Function(double columnWidth) rowExtent;
-  final WidgetBuilder row;
+  final Widget Function(BuildContext context, {required bool spread}) row;
 
   static const _unboundedRows = 3;
 
@@ -192,10 +280,34 @@ class _SkeletonList extends StatelessWidget {
     builder: (context, constraints) {
       // Rows lay out in [CardColumns], as the card list they stand in for.
       final columns = CardColumns.of(constraints.maxWidth);
+      final spread = spreadCardOnWide && columns > 1;
+      final extent =
+          rowExtent(constraints.maxWidth / columns) +
+          (spread ? _spreadCardMargin.vertical : 0.0);
       final rows = constraints.hasBoundedHeight
-          ? (constraints.maxHeight / rowExtent(constraints.maxWidth / columns))
-                .ceil()
+          ? math.max(1, (constraints.maxHeight / extent).ceil())
           : _unboundedRows;
+      final spreadColor = Theme.of(context).colorScheme.surfaceContainerLow;
+      Widget cell(BuildContext context) {
+        final child = row(context, spread: spread);
+        if (carded) return Card(margin: _cardMargin, child: child);
+        if (spread) {
+          return Padding(
+            padding: _spreadCardMargin,
+            child: DecoratedBox(
+              decoration: ShapeDecoration(
+                color: spreadColor,
+                shape: const RoundedSuperellipseBorder(
+                  borderRadius: FuncShape.card,
+                ),
+              ),
+              child: child,
+            ),
+          );
+        }
+        return child;
+      }
+
       return ClipRect(
         child: OverflowBox(
           alignment: Alignment.topCenter,
@@ -208,11 +320,7 @@ class _SkeletonList extends StatelessWidget {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     for (var column = 0; column < columns; column++)
-                      Expanded(
-                        child: carded
-                            ? Card(margin: _cardMargin, child: row(context))
-                            : row(context),
-                      ),
+                      Expanded(child: cell(context)),
                   ],
                 ),
             ],
@@ -258,7 +366,11 @@ class _CoverRowBones extends StatelessWidget {
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          SkeletonBone(width: coverWidth, height: coverHeight),
+          SkeletonBone(
+            width: coverWidth,
+            height: coverHeight,
+            borderRadius: FuncShape.cover,
+          ),
           const SizedBox(width: FuncSpacing.md),
           Expanded(
             child: Column(
@@ -312,7 +424,6 @@ class _UserRowBones extends StatelessWidget {
                       widthFactor: 0.56,
                       child: SkeletonBone.text(style: tokens.title),
                     ),
-                    const SizedBox(height: FuncSpacing.xs),
                     FractionallySizedBox(
                       widthFactor: 0.38,
                       child: SkeletonBone.text(style: tokens.caption),
@@ -338,7 +449,7 @@ class _UserRowBones extends StatelessWidget {
                     aspectRatio: 1,
                     child: SkeletonBone(
                       height: double.infinity,
-                      borderRadius: FuncShape.control,
+                      borderRadius: FuncShape.cover,
                     ),
                   ),
                 ),

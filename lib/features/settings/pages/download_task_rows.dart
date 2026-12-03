@@ -70,6 +70,7 @@ class _DownloadRowLayout extends StatelessWidget {
     this.detail,
     this.titleAction,
     this.actions = const [],
+    this.horizontalPadding = FuncSpacing.lg,
   });
 
   final String? thumbnailUrl;
@@ -102,8 +103,10 @@ class _DownloadRowLayout extends StatelessWidget {
   /// Row actions; wrapped onto a second line when the row is too narrow.
   final List<_DownloadAction> actions;
 
-  /// The narrowest text column the actions may stand beside: about ten
-  /// characters of the title.
+  /// Horizontal row inset (`0` for flat rows, `FuncSpacing.lg` inside groups).
+  final double horizontalPadding;
+
+  /// Narrowest text column allowed beside inline actions.
   static const _minInlineTextWidth = 160.0;
 
   @override
@@ -120,7 +123,7 @@ class _DownloadRowLayout extends StatelessWidget {
             (titleAction == null ? 0 : 1);
         final textWidth =
             constraints.maxWidth -
-            2 * FuncSpacing.lg -
+            2 * horizontalPadding -
             thumbnailSize -
             FuncSpacing.md -
             buttons * kMinInteractiveDimension;
@@ -174,8 +177,8 @@ class _DownloadRowLayout extends StatelessWidget {
         );
         final strip = _DownloadActionStrip(actions: actions, compact: compact);
         return Padding(
-          padding: const EdgeInsets.symmetric(
-            horizontal: FuncSpacing.lg,
+          padding: EdgeInsets.symmetric(
+            horizontal: horizontalPadding,
             vertical: FuncSpacing.sm,
           ),
           child: wraps
@@ -187,8 +190,6 @@ class _DownloadRowLayout extends StatelessWidget {
                       Align(alignment: Alignment.centerRight, child: strip),
                   ],
                 )
-              // The actions end the row, so a group's sit in the same
-              // column as its rows', its expand icon just before them.
               : Row(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
@@ -327,6 +328,7 @@ class _DownloadTaskRow extends ConsumerWidget {
           child: _DownloadRowLayout(
             thumbnailUrl: task.submission?.request.thumbnailUrl,
             thumbnailSize: dense ? 40 : 56,
+            horizontalPadding: dense ? FuncSpacing.lg : 0,
             title: downloadTaskTitle(task),
             titleNote: downloadTaskPageLabel(l10n, task),
             subtitle: downloadTaskSubtitle(task),

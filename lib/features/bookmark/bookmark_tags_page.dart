@@ -253,6 +253,9 @@ class _TagList extends ConsumerWidget {
         builder: (context, controller, physics) => ListView.builder(
           controller: controller,
           physics: physics,
+          padding: EdgeInsets.only(
+            bottom: MediaQuery.paddingOf(context).bottom,
+          ),
           itemCount: tags.length + 2,
           itemBuilder: (context, index) {
             if (index == 0) return uncategorizedTile;

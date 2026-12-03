@@ -9,6 +9,7 @@ import '../../../../app/layout/form_factor.dart';
 import '../../../../app/layout/input_modality.dart';
 import '../../../../app/navigation/route_facade.dart';
 import '../../../../app/theme/func_semantic_tokens.dart';
+import '../../../../app/theme/func_tokens.dart';
 import '../../../../app/widgets/author_summary.dart';
 import '../../../../app/widgets/edge_icon_buttons.dart';
 import '../../../../app/widgets/feed/feed_text_warmup.dart';
@@ -220,6 +221,10 @@ class DetailAuthorCard extends ConsumerWidget {
               ),
           child: PersonCard(
             key: const Key('illust-author-row'),
+            color: FuncTokens.transparent,
+            shape: const RoundedSuperellipseBorder(
+              borderRadius: FuncShape.panel,
+            ),
             onTap: () => openUser(context, author.id),
             tapHint: context.l10n.openAuthorProfile,
             trailing: author.id == ownUserId
@@ -337,6 +342,7 @@ class _TagsSectionState extends ConsumerState<_TagsSection> {
       heading: blockMode
           ? context.l10n.tagActionMuteMode
           : context.l10n.detailSectionTags,
+      horizontalInset: FuncSpacing.lg - FuncSpacing.xs,
       action: blockMode
           ? TextButton(
               onPressed: widget.onToggleBlockMode,
@@ -756,18 +762,27 @@ String? _nonBlank(String text) => text.trim().isEmpty ? null : text;
 /// One titled part of the info area: a [DetailSectionHeader] like the
 /// sections below the block, then its content in the margin.
 class _Section extends StatelessWidget {
-  const _Section({required this.heading, required this.child, this.action});
+  const _Section({
+    required this.heading,
+    required this.child,
+    this.action,
+    this.horizontalInset = FuncSpacing.lg,
+  });
 
   final String heading;
   final Widget child;
   final Widget? action;
+  final double horizontalInset;
 
   @override
   Widget build(BuildContext context) => Column(
     crossAxisAlignment: CrossAxisAlignment.start,
     children: [
       DetailSectionHeader(title: heading, action: action),
-      _inMargin(child),
+      Padding(
+        padding: EdgeInsets.symmetric(horizontal: horizontalInset),
+        child: child,
+      ),
     ],
   );
 }

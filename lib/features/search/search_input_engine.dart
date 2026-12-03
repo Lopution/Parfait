@@ -339,7 +339,7 @@ class SearchInputEngineState extends ConsumerState<SearchInputEngine>
     final decoration = widget.workspaceField
         ? ShapeDecoration(
             color: scheme.surfaceContainerLow,
-            shape: RoundedRectangleBorder(
+            shape: RoundedSuperellipseBorder(
               borderRadius: FuncShape.control,
               side: BorderSide(
                 color: FuncSemanticTokens.of(context).neutralHairline,

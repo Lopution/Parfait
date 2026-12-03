@@ -132,19 +132,60 @@ void main() {
       expect(find.widgetWithText(FilledButton, '下载并安装'), findsOneWidget);
     },
   );
+
+  testWidgets(
+    'GitHub About exposes update source dialog with one-tap latency probe',
+    (tester) async {
+      await pumpAbout(
+        tester,
+        service: _StubUpdateService(
+          checkResult: const UpdateCheckResult(
+            status: UpdateCheckStatus.noUpdate,
+          ),
+          probeResults: {
+            UpdateMirror.directValue: const UpdateSourceProbeResult(
+              source: UpdateMirror.directValue,
+              reachable: false,
+              errorCode: 'timeout',
+            ),
+            UpdateMirror.builtInPrefixes.first: UpdateSourceProbeResult(
+              source: UpdateMirror.builtInPrefixes.first,
+              reachable: true,
+              latencyMs: 180,
+              statusCode: 200,
+            ),
+          },
+        ),
+      );
+
+      expect(find.text('更新源'), findsOneWidget);
+      await tester.tap(find.text('更新源'));
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.text('测速'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('180 ms'), findsOneWidget);
+      expect(find.text('不可达'), findsWidgets);
+    },
+  );
 }
 
 /// Serves the staged check/apply results — the github-flavoured capability
 /// keeps the update controls rendered while the service internals never run.
 class _StubUpdateService extends UpdateService {
-  _StubUpdateService({required this.checkResult, this.applyResult})
-    : super(
-        manifestTransport: UnusedManifestTransport(),
-        platform: FakeUpdatePlatform(),
-      );
+  _StubUpdateService({
+    required this.checkResult,
+    this.applyResult,
+    this.probeResults = const {},
+  }) : super(
+         manifestTransport: UnusedManifestTransport(),
+         platform: FakeUpdatePlatform(),
+       );
 
   final UpdateCheckResult checkResult;
   final UpdateApplyResult? applyResult;
+  final Map<String, UpdateSourceProbeResult> probeResults;
 
   @override
   Future<UpdateCapability> capability() async =>
@@ -162,6 +203,18 @@ class _StubUpdateService extends UpdateService {
   }) async =>
       applyResult ??
       const UpdateApplyResult(status: UpdateApplyStatus.installStarted);
+
+  @override
+  Future<UpdateSourceProbeResult> probeSource(
+    String source, {
+    Duration timeout = const Duration(seconds: 6),
+  }) async =>
+      probeResults[source] ??
+      UpdateSourceProbeResult(
+        source: source,
+        reachable: false,
+        errorCode: 'network',
+      );
 }
 
 UpdateRelease fakeUpdateRelease() =>
@@ -225,6 +278,9 @@ class _HangingUpdateDownloader implements UpdateApkDownloader {
       );
     }
   }
+
+  @override
+  Future<void> pruneInstalled(int installedBaseVersionCode) async {}
 }
 
 class _RememberedCheckUpdateService extends UpdateService {

@@ -132,8 +132,11 @@ class _FrameProbePageState extends ConsumerState<FrameProbePage> {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final paperSurface = settingsPageSurface(context);
     return Scaffold(
+      backgroundColor: paperSurface,
       appBar: AppTopBar(
+        backgroundColor: paperSurface,
         contentWidth: ContentWidths.settings,
         title: Text(context.l10n.frameProbeTitle),
       ),
@@ -145,6 +148,9 @@ class _FrameProbePageState extends ConsumerState<FrameProbePage> {
             const SizedBox(height: FuncSpacing.md),
             if (_recording)
               Card(
+                color: theme.brightness == Brightness.dark
+                    ? theme.colorScheme.surfaceContainer
+                    : theme.colorScheme.surfaceContainerLowest,
                 child: Padding(
                   padding: const EdgeInsets.symmetric(
                     horizontal: FuncSpacing.md,

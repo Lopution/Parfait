@@ -42,7 +42,7 @@ class UgoiraSpeedButton extends StatelessWidget {
             button: true,
             label: '$label: $text',
             child: InkWell(
-              customBorder: const RoundedRectangleBorder(
+              customBorder: const RoundedSuperellipseBorder(
                 borderRadius: FuncShape.control,
               ),
               onTap: () =>
@@ -55,9 +55,11 @@ class UgoiraSpeedButton extends StatelessWidget {
                 child: Center(
                   widthFactor: 1,
                   child: DecoratedBox(
-                    decoration: const BoxDecoration(
-                      color: Color(0x99343838),
-                      borderRadius: FuncShape.control,
+                    decoration: const ShapeDecoration(
+                      color: FuncTokens.imageControl,
+                      shape: RoundedSuperellipseBorder(
+                        borderRadius: FuncShape.control,
+                      ),
                     ),
                     child: Padding(
                       padding: const EdgeInsets.symmetric(

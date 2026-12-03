@@ -425,13 +425,14 @@ class _PromptCard extends StatelessWidget {
         ? baseTextStyle.copyWith(color: foregroundColor)
         : (snackBarTheme.contentTextStyle ??
               theme.textTheme.bodyMedium!.copyWith(color: foregroundColor));
+    final tokens = FuncSemanticTokens.of(context);
     final shape = isDark
-        ? RoundedRectangleBorder(
+        ? RoundedSuperellipseBorder(
             borderRadius: FuncShape.card,
-            side: BorderSide(color: colors.outlineVariant),
+            side: BorderSide(color: tokens.neutralHairline),
           )
         : (snackBarTheme.shape ??
-              const RoundedRectangleBorder(borderRadius: FuncShape.card));
+              const RoundedSuperellipseBorder(borderRadius: FuncShape.card));
     final message = Padding(
       padding: const EdgeInsets.symmetric(vertical: _verticalPadding),
       child: DefaultTextStyle(

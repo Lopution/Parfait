@@ -103,21 +103,20 @@ reviewed: 2026-11-28
 - **Code:** `lib/core/updater`
 
 ### REL-07 Updates install only after confirmation and full verification
-- **Rule:** `apply` requires explicit confirmation, streams to
-  app-private `files/updates/`, and checks size, SHA-256, package and
-  signer before a `content://` install intent. The F-Droid flavor never
-  fetches a manifest. Download redirects follow only `kUpdateDownloadHosts`
-  and the measured CDN hosts; a new host needs a transport test. A
-  download resumed after a restart obeys Cancel like a fresh one, and its
-  end is read from the task before waiting for an event. `UpdateService`
-  exposes observable in-flight apply/check state (`isApplying`,
-  `lastApplyResult`, status listeners) so leaving and re-entering About
-  preserves progress and cancellation.
-- **Why:** Installing without checks or from shared storage would allow a
-  swapped APK. A resumed download ignored Cancel and opened the installer,
-  hung when it ended while its state was being saved, or lost its progress
-  and cancel UI when About was reopened mid-download.
-- **Check:** `test/updater_download_test.dart` "apply requires explicit confirmation and never silently installs; confirmed, it reuses a verified recovery before any download" "hash or exact-size mismatch fails closed and cleans the APK" "cancel stops a recovered updater download too" "a recovered download that ends before its state is saved", `test/updater_manifest_test.dart` "F-Droid capability never fetches a manifest or signature", `test/updater_about_test.dart` "in-flight update download keeps progress and cancel button across About re-entry"
+- **Rule:** `apply` requires explicit confirmation, streams to app-private
+  `files/updates/`, and checks size, SHA-256, package and signer before a
+  `content://` install intent. F-Droid never fetches a manifest. Redirects
+  follow only `kUpdateDownloadHosts`, measured CDN hosts, or the exact
+  configured `UpdateMirror` HTTPS prefix wrapping those hosts; a new host
+  needs a transport test. Stale recovery (`recovery_identity_mismatch`) and
+  missing/corrupt cached APKs clean up and fall through to a fresh download
+  on tap 1; `pruneInstalled` deletes already-installed APKs. Resumed
+  downloads obey Cancel, read terminal state before waiting, and expose
+  in-flight status (`isApplying`, `lastApplyResult`, listeners) across About
+  re-entry.
+- **Why:** Unchecked or shared-storage APKs allow tampering; leaving prior
+  `UpdateDownloadState` behind made tap 1 fail with `recovery_identity_mismatch`.
+- **Check:** `test/updater_download_test.dart` "apply requires explicit confirmation and never silently installs; confirmed, it reuses a verified recovery before any download" "hash or exact-size mismatch fails closed and cleans the APK" "cancel stops a recovered updater download too" "a recovered download that ends before its state is saved" "first apply after a prior release cleans stale state and downloads on tap 1" "strict updater transport with mirror prefix accepts wrapped CDN hops and rejects escape redirects", `test/updater_manifest_test.dart` "F-Droid capability never fetches a manifest or signature" "auto mode falls over from unreachable direct GitHub and skips hijacked mirrors", `test/updater_about_test.dart` "in-flight update download keeps progress and cancel button across About re-entry"
 - **Code:** `lib/core/updater`, `lib/core/download/download_request.dart`
 
 ## CI

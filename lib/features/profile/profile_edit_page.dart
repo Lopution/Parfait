@@ -556,6 +556,7 @@ class _ImageField extends StatelessWidget {
         ? l10n.profileEditImageChoose
         : '${selection!.width} × ${selection!.height}';
     return Card(
+      margin: EdgeInsets.zero,
       child: Padding(
         padding: const EdgeInsets.all(FuncSpacing.md),
         child: avatar
@@ -578,13 +579,13 @@ class _ImageField extends StatelessWidget {
                     aspectRatio: 3.2,
                     child: _tappable(
                       label: l10n.profileChangeBackground,
-                      shape: const RoundedRectangleBorder(
-                        borderRadius: FuncShape.control,
+                      shape: const RoundedSuperellipseBorder(
+                        borderRadius: FuncShape.cover,
                       ),
                       badgeInset: FuncSpacing.sm,
                       child: ClipRRect(
                         key: const ValueKey('profile-edit-background-preview'),
-                        borderRadius: FuncShape.control,
+                        borderRadius: FuncShape.cover,
                         child: _backgroundPreview(context),
                       ),
                     ),

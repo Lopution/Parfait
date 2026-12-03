@@ -109,7 +109,7 @@ class RenderSliverSurfaceList extends RenderSliverList {
     markNeedsPaint();
   }
 
-  final List<LayerHandle<ClipRRectLayer>> _clipLayers = [];
+  final List<LayerHandle<ClipRSuperellipseLayer>> _clipLayers = [];
 
   /// The surfaces of the groups with a row built, relative to the sliver's
   /// paint offset, top to bottom.
@@ -187,16 +187,20 @@ class RenderSliverSurfaceList extends RenderSliverList {
           surface.top >= constraints.remainingPaintExtent) {
         continue;
       }
-      context.canvas.drawRRect(surface.shift(offset), Paint()..color = _color);
+      final superellipse = _borderRadius.toRSuperellipse(surface.outerRect);
+      context.canvas.drawRSuperellipse(
+        superellipse.shift(offset),
+        Paint()..color = _color,
+      );
       if (_clipLayers.length == used) {
-        _clipLayers.add(LayerHandle<ClipRRectLayer>());
+        _clipLayers.add(LayerHandle<ClipRSuperellipseLayer>());
       }
       final handle = _clipLayers[used++];
-      handle.layer = context.pushClipRRect(
+      handle.layer = context.pushClipRSuperellipse(
         needsCompositing,
         offset,
         surface.outerRect,
-        surface,
+        superellipse,
         (context, offset) => _paintRows(context, offset, first, last),
         oldLayer: handle.layer,
       );

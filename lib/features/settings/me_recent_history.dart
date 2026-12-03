@@ -294,11 +294,12 @@ class _MeRecentHistoryState extends ConsumerState<MeRecentHistory>
         children: [
           Padding(
             // A group heading's inset: the group's and the title's own.
-            // Bottom is 0 to offset the cover row's FuncSpacing.xs lift headroom.
-            padding: const EdgeInsets.fromLTRB(
+            // End aligns the TextButton's label with the 16dp content edge
+            // (LAYOUT-15). Bottom is 0 to offset the cover row's lift headroom.
+            padding: const EdgeInsetsDirectional.fromSTEB(
               FuncSpacing.lg + FuncSpacing.lg,
               0,
-              FuncSpacing.lg,
+              FuncSpacing.xs,
               0,
             ),
             child: Row(
@@ -576,8 +577,8 @@ class _RecentCover extends StatelessWidget {
         children: [
           image ?? Icon(novel ? AppIcons.novel : AppIcons.illust),
           if (novel)
-            const Positioned(
-              left: 7,
+            const PositionedDirectional(
+              start: 7,
               top: 7,
               child: EntityBadge(icon: AppIcons.novel),
             ),
@@ -589,7 +590,7 @@ class _RecentCover extends StatelessWidget {
       color: scheme.surfaceContainer,
       elevation: elevation,
       shadowColor: scheme.shadow,
-      shape: const RoundedRectangleBorder(borderRadius: FuncShape.card),
+      shape: const RoundedSuperellipseBorder(borderRadius: FuncShape.card),
       clipBehavior: Clip.antiAlias,
       child: child,
     );

@@ -714,14 +714,17 @@ class _NovelSearchFeed extends ConsumerWidget {
             scrollCacheExtent: kFeedCacheExtent,
             restorationId: 'search-${query.cacheKey}',
             slivers: [
-              SliverCardList(
-                itemCount: entities.length,
-                firstId: entities.first.id,
-                warmTexts: (context, index) =>
-                    NovelEntry.warmTexts(context, entities[index]),
-                items: entities,
-                itemBuilder: (context, index) =>
-                    NovelEntry.regular(entity: entities[index]),
+              SliverPadding(
+                padding: const EdgeInsets.only(top: FuncSpacing.sm),
+                sliver: SliverCardList(
+                  itemCount: entities.length,
+                  firstId: entities.first.id,
+                  warmTexts: (context, index) =>
+                      NovelEntry.warmTexts(context, entities[index]),
+                  items: entities,
+                  itemBuilder: (context, index) =>
+                      NovelEntry.regular(entity: entities[index]),
+                ),
               ),
               SliverToBoxAdapter(
                 child: FeedTail(

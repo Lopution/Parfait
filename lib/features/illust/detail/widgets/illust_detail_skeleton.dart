@@ -1,12 +1,15 @@
 import 'package:material_ui/material_ui.dart';
 
-import '../../../../app/navigation/home_shell_metrics.dart';
 import '../../../../app/layout/app_breakpoints.dart';
+import '../../../../app/layout/content_widths.dart';
 import '../../../../app/layout/two_pane.dart';
+import '../../../../app/layout/window_layout_spec.dart';
+import '../../../../app/navigation/home_shell_metrics.dart';
 import '../../../../app/theme/func_semantic_tokens.dart';
 import '../../../../app/widgets/skeleton/func_skeleton.dart';
 import '../../../../l10n/context.dart';
 import '../illust_detail_shells.dart' show detailTwoPaneMetrics;
+import 'detail_overlay_frame.dart';
 
 /// First-load placeholder for the detail page when the IllustStore holds no
 /// snapshot for the work — a cold open paints the layout's bones instead of
@@ -23,6 +26,17 @@ class IllustDetailSkeleton extends StatelessWidget {
       HomeShellChrome.contentSizeOf(context),
     );
     final metrics = wide ? detailTwoPaneMetrics(context) : null;
+    final tokens = FuncSemanticTokens.of(context);
+    final colors = Theme.of(context).colorScheme;
+    final isModalOverlay = DetailOverlayFrame.isActiveOf(context);
+    final safePadding = isModalOverlay
+        ? EdgeInsets.zero
+        : MediaQuery.paddingOf(context);
+    final isTabletop =
+        WindowLayoutSpec.postureOf(context) == FoldPosture.tabletop;
+    final isRtl = Directionality.of(context) == TextDirection.rtl;
+    final startSafe = isRtl ? safePadding.right : safePadding.left;
+    final endSafe = isRtl ? safePadding.left : safePadding.right;
     return FuncSkeleton(
       label: context.l10n.contentLoading,
       // The artwork's aspect ratio is unknown until the entity arrives —
@@ -32,15 +46,87 @@ class IllustDetailSkeleton extends StatelessWidget {
           ? AdaptiveTwoPane(
               secondaryFraction: metrics!.secondaryFraction,
               secondaryMaxWidth: metrics.secondaryMaxWidth,
-              primary: const _ImageBone(),
-              secondary: const SingleChildScrollView(child: _MetaBones()),
+              primary: Padding(
+                padding: EdgeInsetsDirectional.fromSTEB(
+                  FuncSpacing.lg + startSafe,
+                  FuncSpacing.lg + safePadding.top,
+                  FuncSpacing.lg + (isTabletop ? endSafe : 0),
+                  FuncSpacing.lg + (isTabletop ? 0 : safePadding.bottom),
+                ),
+                child: const _ImageBone(borderRadius: FuncShape.card),
+              ),
+              secondary: DecoratedBox(
+                decoration: BoxDecoration(
+                  color: colors.surface,
+                  border: isTabletop
+                      ? Border(top: BorderSide(color: tokens.neutralHairline))
+                      : BorderDirectional(
+                          start: BorderSide(color: tokens.neutralHairline),
+                        ),
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Padding(
+                      padding: EdgeInsetsDirectional.fromSTEB(
+                        FuncSpacing.lg + (isTabletop ? startSafe : 0),
+                        (isTabletop ? 0 : safePadding.top) + FuncSpacing.md,
+                        FuncSpacing.lg + endSafe,
+                        FuncSpacing.sm,
+                      ),
+                      child: const Column(
+                        mainAxisSize: MainAxisSize.min,
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          _AuthorCardBone(),
+                          SizedBox(height: FuncSpacing.sm),
+                          SizedBox(
+                            height: kMinInteractiveDimension,
+                            child: Row(
+                              children: [
+                                SkeletonBone.circle(diameter: 28),
+                                SizedBox(width: FuncSpacing.md),
+                                SkeletonBone.circle(diameter: 28),
+                                SizedBox(width: FuncSpacing.md),
+                                SkeletonBone.circle(diameter: 28),
+                              ],
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    Divider(height: 1, color: tokens.neutralHairline),
+                    Expanded(
+                      child: Padding(
+                        padding: EdgeInsetsDirectional.only(
+                          start: isTabletop ? startSafe : 0,
+                          end: endSafe,
+                        ),
+                        child: const SingleChildScrollView(
+                          physics: NeverScrollableScrollPhysics(),
+                          child: _MetaBones(wide: true),
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
             )
-          : const SingleChildScrollView(
-              physics: NeverScrollableScrollPhysics(),
+          : SingleChildScrollView(
+              physics: const NeverScrollableScrollPhysics(),
               child: Column(
                 children: [
-                  AspectRatio(aspectRatio: 1, child: _ImageBone()),
-                  _MetaBones(),
+                  if (safePadding.top > 0) SizedBox(height: safePadding.top),
+                  const AspectRatio(aspectRatio: 1, child: _ImageBone()),
+                  Align(
+                    alignment: Alignment.topCenter,
+                    child: ConstrainedBox(
+                      constraints: const BoxConstraints(
+                        maxWidth: ContentWidths.article,
+                      ),
+                      child: const _MetaBones(wide: false),
+                    ),
+                  ),
                 ],
               ),
             ),
@@ -48,64 +134,122 @@ class IllustDetailSkeleton extends StatelessWidget {
   }
 }
 
-/// The artwork placeholder: full-bleed (no corner radius) so it reads as
-/// the image area rather than a card.
+/// The artwork placeholder: full-bleed on narrow screens and framed at
+/// [FuncShape.card] inside the padded two-pane stage.
 class _ImageBone extends StatelessWidget {
-  const _ImageBone();
+  const _ImageBone({this.borderRadius = BorderRadius.zero});
+
+  final BorderRadius borderRadius;
 
   @override
   Widget build(BuildContext context) {
-    return const SkeletonBone(
+    return SkeletonBone(
       width: double.infinity,
       height: double.infinity,
-      borderRadius: BorderRadius.zero,
+      borderRadius: borderRadius,
     );
   }
 }
 
-/// The info block's bones in [InfoBlock]'s order: title → author row →
-/// stats → date → tag pills, inside the same `FuncSpacing.lg` padding.
+/// Author panel card bone mirroring `DetailAuthorCard`.
+class _AuthorCardBone extends StatelessWidget {
+  const _AuthorCardBone();
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    final tokens = FuncSemanticTokens.of(context);
+    final dark = theme.brightness == Brightness.dark;
+    return DecoratedBox(
+      decoration: ShapeDecoration(
+        color: dark ? colors.surfaceContainer : colors.surfaceContainerLowest,
+        shape: RoundedSuperellipseBorder(
+          borderRadius: FuncShape.panel,
+          side: BorderSide(color: tokens.neutralHairline),
+        ),
+      ),
+      child: Padding(
+        padding: const EdgeInsets.all(FuncSpacing.md),
+        child: Row(
+          children: [
+            const SkeletonBone.circle(diameter: 40),
+            const SizedBox(width: FuncSpacing.lg + FuncSpacing.xs),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  FractionallySizedBox(
+                    widthFactor: 0.6,
+                    child: SkeletonBone.text(style: tokens.title),
+                  ),
+                  FractionallySizedBox(
+                    widthFactor: 0.4,
+                    child: SkeletonBone.text(style: tokens.caption),
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(width: FuncSpacing.sm),
+            const SkeletonBone(
+              width: 96,
+              height: 36,
+              borderRadius: FuncShape.pill,
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// The info block's bones in [InfoBlock]'s order: title → (narrow author
+/// panel) → stats → tags section, inside the same `FuncSpacing.lg` padding.
 class _MetaBones extends StatelessWidget {
-  const _MetaBones();
+  const _MetaBones({required this.wide});
+
+  final bool wide;
 
   @override
   Widget build(BuildContext context) {
     final textTheme = Theme.of(context).textTheme;
+    final tokens = FuncSemanticTokens.of(context);
     return Padding(
-      padding: const EdgeInsets.all(FuncSpacing.lg),
+      padding: EdgeInsets.fromLTRB(
+        FuncSpacing.lg,
+        wide ? FuncSpacing.md : FuncSpacing.sm,
+        FuncSpacing.lg,
+        FuncSpacing.lg,
+      ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           FractionallySizedBox(
-            widthFactor: 0.7,
-            child: SkeletonBone.text(style: textTheme.titleLarge),
+            widthFactor: 0.72,
+            child: SkeletonBone.text(style: tokens.workTitle),
           ),
-          const SizedBox(height: FuncSpacing.md),
-          Row(
-            children: [
-              const SkeletonBone.circle(diameter: 40),
-              const SizedBox(width: FuncSpacing.md),
-              Expanded(child: SkeletonBone.text(style: textTheme.titleMedium)),
-            ],
-          ),
-          const SizedBox(height: FuncSpacing.lg),
+          if (!wide) ...[
+            const SizedBox(height: FuncSpacing.sm),
+            const _AuthorCardBone(),
+          ],
+          SizedBox(height: wide ? FuncSpacing.sm : FuncSpacing.md),
           FractionallySizedBox(
-            widthFactor: 0.5,
+            widthFactor: 0.56,
             child: SkeletonBone.text(style: textTheme.bodySmall),
           ),
           const SizedBox(height: FuncSpacing.lg),
           FractionallySizedBox(
-            widthFactor: 0.4,
-            child: SkeletonBone.text(style: textTheme.bodySmall),
+            widthFactor: 0.24,
+            child: SkeletonBone.text(style: textTheme.titleSmall),
           ),
-          const SizedBox(height: FuncSpacing.lg),
+          const SizedBox(height: FuncSpacing.sm),
           const Row(
             children: [
-              SkeletonBone(width: 56, height: 30, borderRadius: FuncShape.pill),
+              SkeletonBone(width: 56, height: 32, borderRadius: FuncShape.pill),
               SizedBox(width: FuncSpacing.sm),
-              SkeletonBone(width: 72, height: 30, borderRadius: FuncShape.pill),
+              SkeletonBone(width: 72, height: 32, borderRadius: FuncShape.pill),
               SizedBox(width: FuncSpacing.sm),
-              SkeletonBone(width: 48, height: 30, borderRadius: FuncShape.pill),
+              SkeletonBone(width: 48, height: 32, borderRadius: FuncShape.pill),
             ],
           ),
         ],

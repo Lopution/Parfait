@@ -367,7 +367,7 @@ Future<T?> showAppAdaptivePopover<T>({
         color: surfaceColor,
         surfaceTintColor: Colors.transparent,
         elevation: 6,
-        shape: RoundedRectangleBorder(
+        shape: RoundedSuperellipseBorder(
           borderRadius: FuncShape.panel,
           side: _overlayBorder(routeContext),
         ),
@@ -464,7 +464,7 @@ Future<T?> showAppAdaptiveSideSheet<T>({
                 color: surfaceColor,
                 surfaceTintColor: Colors.transparent,
                 elevation: 6,
-                shape: RoundedRectangleBorder(
+                shape: RoundedSuperellipseBorder(
                   borderRadius: BorderRadiusDirectional.horizontal(
                     start: FuncShape.sheet.topLeft,
                   ),

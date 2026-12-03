@@ -87,7 +87,7 @@ class NovelMarkersPage extends ConsumerWidget {
                       )
                     else ...[
                       SliverPadding(
-                        padding: const EdgeInsets.only(top: FuncSpacing.xs),
+                        padding: const EdgeInsets.only(top: FuncSpacing.sm),
                         sliver: SliverCardList(
                           itemCount: novels.length,
                           firstId: novels.first.id,

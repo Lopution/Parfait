@@ -8,6 +8,7 @@ import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../haptics/app_haptics.dart';
+import '../layout/form_factor.dart';
 import '../motion/motion_tokens.dart';
 import '../theme/func_semantic_tokens.dart';
 
@@ -77,9 +78,10 @@ class _AppSliderState extends State<AppSlider>
     value: 0.0,
   );
   bool _interacting = false;
+  bool _focused = false;
   double _trackWidth = 1.0;
 
-  static const _height = 40.0;
+  static const _pcHeight = 40.0;
   static const _horizontalPad = 10.0;
 
   bool get _allowFocus => widget.canRequestFocus || widget.autofocus;
@@ -309,6 +311,9 @@ class _AppSliderState extends State<AppSlider>
         autofocus: widget.autofocus,
         canRequestFocus: _allowFocus,
         skipTraversal: !_allowFocus,
+        onFocusChange: (focused) {
+          if (_focused != focused) setState(() => _focused = focused);
+        },
         onKeyEvent: enabled
             ? (_, event) {
                 if (event is! KeyDownEvent && event is! KeyRepeatEvent) {
@@ -405,7 +410,9 @@ class _AppSliderState extends State<AppSlider>
                         ? () => _setInteracting(false)
                         : null,
                     child: SizedBox(
-                      height: _height,
+                      height: FormFactor.of(context) == FormFactor.pc
+                          ? _pcHeight
+                          : kMinInteractiveDimension,
                       width: double.infinity,
                       child: AnimatedBuilder(
                         animation: _active,
@@ -414,6 +421,7 @@ class _AppSliderState extends State<AppSlider>
                             value: normalized,
                             rtl: rtl,
                             active: _active.value.clamp(0.0, 1.0),
+                            focused: _focused && enabled,
                             divisions: widget.divisions,
                             horizontalPad: _horizontalPad,
                             activeColor: activeColor,
@@ -440,6 +448,7 @@ class _GappedSliderPainter extends CustomPainter {
     required this.value,
     required this.rtl,
     required this.active,
+    required this.focused,
     required this.divisions,
     required this.horizontalPad,
     required this.activeColor,
@@ -451,6 +460,7 @@ class _GappedSliderPainter extends CustomPainter {
   final double value;
   final bool rtl;
   final double active;
+  final bool focused;
   final int? divisions;
   final double horizontalPad;
   final Color activeColor;
@@ -544,6 +554,13 @@ class _GappedSliderPainter extends CustomPainter {
       width: thumbW,
       height: thumbH,
     );
+    if (focused) {
+      final haloRect = thumbRect.inflate(4);
+      canvas.drawRRect(
+        RRect.fromRectXY(haloRect, haloRect.width / 2, haloRect.width / 2),
+        Paint()..color = activeColor.withValues(alpha: 0.22),
+      );
+    }
     canvas.drawRRect(
       RRect.fromRectXY(thumbRect, thumbW / 2, thumbW / 2),
       Paint()..color = activeColor,
@@ -555,6 +572,7 @@ class _GappedSliderPainter extends CustomPainter {
       oldDelegate.value != value ||
       oldDelegate.rtl != rtl ||
       oldDelegate.active != active ||
+      oldDelegate.focused != focused ||
       oldDelegate.divisions != divisions ||
       oldDelegate.activeColor != activeColor ||
       oldDelegate.inactiveColor != inactiveColor;

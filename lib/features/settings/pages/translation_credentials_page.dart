@@ -277,10 +277,13 @@ class _TranslationCredentialsPageState
 
   @override
   Widget build(BuildContext context) {
+    final paperSurface = settingsPageSurface(context);
     return guardDraft(
       dirty: _dirty,
       child: Scaffold(
+        backgroundColor: paperSurface,
         appBar: AppTopBar(
+          backgroundColor: paperSurface,
           contentWidth: ContentWidths.settings,
           title: Text(
             settingsText(

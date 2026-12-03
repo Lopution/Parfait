@@ -491,28 +491,25 @@ class CommentComposerState extends State<CommentComposer>
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    // The viewInsets read is scoped to this subtree so per-frame IME
-    // animation rebuilds stay inside the composer (search_page precedent).
+    final tokens = FuncSemanticTokens.of(context);
+    // Scoped viewInsets read keeps per-frame IME rebuilds inside the composer.
     final keyboard = MediaQuery.viewInsetsOf(context).bottom;
-    // Sample only while the field owns focus: some OEM IMEs fold the
-    // nav-bar inset into viewInsets when nothing is focused.
+    // Sample only while focused: some OEM IMEs fold nav-bar inset otherwise.
     if (_focusNode.hasFocus && keyboard > _focusPeak) _focusPeak = keyboard;
     final bottomInset = _bottomInset(context);
     final panelHeight = _panelHeight;
     final composer = PopScope(
-      // An open picker panel is a transient layer on this route: system back
-      // collapses it instead of leaving (§5.4). The keyboard leg is never
-      // vetoed — the IME/system consumes that back first.
+      // Open picker panel collapses on back first; IME consumes keyboard back.
       canPop: !_panelVisible,
       onPopInvokedWithResult: (didPop, _) {
         if (didPop || !mounted) return;
         _enter(CommentComposerInputState.none);
       },
-      // Set off the content above as the bottom bar is (NAV-07); inside
-      // the detail page's fade, so the shadow goes with the composer.
+      // Set off content above as the bottom bar does (NAV-07).
       child: DecoratedBox(
         decoration: BoxDecoration(
-          boxShadow: FuncSemanticTokens.of(context).barShadow,
+          border: Border(top: BorderSide(color: tokens.neutralHairline)),
+          boxShadow: tokens.barShadow,
         ),
         child: Material(
           color: theme.colorScheme.surface,

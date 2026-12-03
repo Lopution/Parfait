@@ -661,6 +661,8 @@ void main() {
             'echFrontHost': 'ech.mirror-test.invalid',
             'imageSource': 'https://img.mirror-test.invalid',
             'customImageSource': 'https://img.mirror-test.invalid',
+            'updateSource': 'https://upd.mirror-test.invalid',
+            'customUpdateSource': 'https://upd.mirror-test.invalid',
             'loginProxyNoticeAcknowledged': true,
           },
           muteTags: {'fresh-tag'},
@@ -713,6 +715,8 @@ void main() {
         expect(updated.echFrontHost, AppSettings.defaultEchFrontHost);
         expect(updated.imageSource, AppSettings.defaultImageSource);
         expect(updated.customImageSource, isNull);
+        expect(updated.updateSource, UpdateMirror.defaultSetting);
+        expect(updated.customUpdateSource, isNull);
         expect(updated.loginProxyNoticeAcknowledged, isFalse);
       },
     );

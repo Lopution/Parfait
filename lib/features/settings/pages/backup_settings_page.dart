@@ -208,8 +208,11 @@ class _BackupSettingsPageState extends ConsumerState<BackupSettingsPage> {
   @override
   Widget build(BuildContext context) {
     final l10n = context.l10n;
+    final paperSurface = settingsPageSurface(context);
     return Scaffold(
+      backgroundColor: paperSurface,
       appBar: AppTopBar(
+        backgroundColor: paperSurface,
         contentWidth: ContentWidths.settings,
         title: Text(l10n.backupSettings),
       ),

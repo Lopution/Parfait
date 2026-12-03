@@ -82,66 +82,77 @@ class LoginWebViewErrorCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
     return Align(
-      alignment: Alignment.bottomLeft,
+      alignment: AlignmentDirectional.bottomStart,
       child: SafeArea(
         child: Padding(
           padding: const EdgeInsets.all(FuncSpacing.lg),
           child: Card(
-            color: Theme.of(context).colorScheme.errorContainer,
-            child: Padding(
-              padding: const EdgeInsets.all(FuncSpacing.md),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  Text(message),
-                  if (error != null) ...[
-                    FailureReport(action: message, error: error!),
-                    Align(
-                      alignment: Alignment.centerLeft,
-                      child: CopyDiagnosticsButton(error: error!),
-                    ),
-                  ],
-                  const SizedBox(height: FuncSpacing.xs),
-                  Wrap(
-                    alignment: WrapAlignment.end,
-                    spacing: FuncSpacing.xs,
-                    runSpacing: FuncSpacing.xs,
+            color: colors.errorContainer,
+            child: DefaultTextStyle.merge(
+              style: TextStyle(color: colors.onErrorContainer),
+              child: TextButtonTheme(
+                data: TextButtonThemeData(
+                  style: TextButton.styleFrom(
+                    foregroundColor: colors.onErrorContainer,
+                  ),
+                ),
+                child: Padding(
+                  padding: const EdgeInsets.all(FuncSpacing.md),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
-                      if (fatal)
-                        signup
-                            ? TextButton(
-                                onPressed: onReload,
-                                child: Text(context.l10n.loginReload),
-                              )
-                            : TextButton(
-                                onPressed: onRestart,
-                                child: Text(context.l10n.loginRestart),
-                              )
-                      else ...[
-                        if (onOpenInBrowser != null)
-                          TextButton(
-                            onPressed: onOpenInBrowser,
-                            child: Text(context.l10n.openInBrowser),
-                          ),
-                        if (onPasteCallback != null)
-                          TextButton(
-                            onPressed: onPasteCallback,
-                            child: Text(context.l10n.loginPasteCallback),
-                          ),
-                        TextButton(
-                          onPressed: onReload,
-                          child: Text(context.l10n.loginReload),
-                        ),
-                        TextButton(
-                          onPressed: onDismiss,
-                          child: Text(context.l10n.dismiss),
+                      Text(message),
+                      if (error != null) ...[
+                        FailureReport(action: message, error: error!),
+                        Align(
+                          alignment: AlignmentDirectional.centerStart,
+                          child: CopyDiagnosticsButton(error: error!),
                         ),
                       ],
+                      const SizedBox(height: FuncSpacing.xs),
+                      Wrap(
+                        alignment: WrapAlignment.end,
+                        spacing: FuncSpacing.xs,
+                        runSpacing: FuncSpacing.xs,
+                        children: [
+                          if (fatal)
+                            signup
+                                ? TextButton(
+                                    onPressed: onReload,
+                                    child: Text(context.l10n.loginReload),
+                                  )
+                                : TextButton(
+                                    onPressed: onRestart,
+                                    child: Text(context.l10n.loginRestart),
+                                  )
+                          else ...[
+                            if (onOpenInBrowser != null)
+                              TextButton(
+                                onPressed: onOpenInBrowser,
+                                child: Text(context.l10n.openInBrowser),
+                              ),
+                            if (onPasteCallback != null)
+                              TextButton(
+                                onPressed: onPasteCallback,
+                                child: Text(context.l10n.loginPasteCallback),
+                              ),
+                            TextButton(
+                              onPressed: onReload,
+                              child: Text(context.l10n.loginReload),
+                            ),
+                            TextButton(
+                              onPressed: onDismiss,
+                              child: Text(context.l10n.dismiss),
+                            ),
+                          ],
+                        ],
+                      ),
                     ],
                   ),
-                ],
+                ),
               ),
             ),
           ),

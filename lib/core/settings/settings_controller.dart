@@ -108,6 +108,13 @@ class SettingsController extends AsyncNotifier<AppSettings> {
     return _update((settings) => settings.copyWith(imageSource: imageSource));
   }
 
+  Future<void> selectUpdateSource(String updateSource) {
+    if (!UpdateMirror.isValidSetting(updateSource)) {
+      throw ArgumentError.value(updateSource, 'updateSource');
+    }
+    return _update((settings) => settings.copyWith(updateSource: updateSource));
+  }
+
   Future<void> setPreviewQuality(PreviewQuality quality) =>
       _update((settings) => settings.copyWith(previewQuality: quality));
 
@@ -692,5 +699,21 @@ final echFrontHostProvider = Provider<String>((ref) {
     settingsProvider.select(
       (async) => async.value?.echFrontHost ?? AppSettings.defaultEchFrontHost,
     ),
+  );
+});
+
+/// Active updater source (`'auto'`, `'direct'`, built-in prefix, or custom).
+final updateSourceProvider = Provider<String>((ref) {
+  return ref.watch(
+    settingsProvider.select(
+      (async) => async.value?.updateSource ?? UpdateMirror.defaultSetting,
+    ),
+  );
+});
+
+/// Remembered custom updater mirror prefix, if the user ever configured one.
+final customUpdateSourceProvider = Provider<String?>((ref) {
+  return ref.watch(
+    settingsProvider.select((async) => async.value?.customUpdateSource),
   );
 });

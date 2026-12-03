@@ -146,6 +146,7 @@ class _UserPreviewTile extends StatelessWidget {
         horizontal: FuncSpacing.md,
         vertical: FuncSpacing.sm,
       ),
+      clipBehavior: Clip.antiAlias,
       child: ListTile(
         onTap: () => openUser(context, user.id),
         leading: _ProfileAvatar(user: user, radius: 26),

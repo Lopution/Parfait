@@ -197,11 +197,18 @@ class _DockedSearchPanelState extends State<DockedSearchPanel> {
 
   @override
   Widget build(BuildContext context) {
-    final colors = Theme.of(context).colorScheme;
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    final tokens = FuncSemanticTokens.of(context);
+    final dark = theme.brightness == Brightness.dark;
     return Material(
-      color: colors.surfaceContainer,
-      elevation: 8,
-      borderRadius: FuncShape.panel,
+      color: dark ? colors.surfaceContainerHigh : colors.surfaceContainerLowest,
+      elevation: 6,
+      shadowColor: colors.shadow,
+      shape: RoundedSuperellipseBorder(
+        borderRadius: FuncShape.panel,
+        side: BorderSide(color: tokens.neutralHairline),
+      ),
       clipBehavior: Clip.antiAlias,
       child: SearchInputEngine(
         key: _engine,

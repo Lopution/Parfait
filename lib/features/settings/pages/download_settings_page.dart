@@ -125,10 +125,13 @@ class _DownloadSettingsPageState extends ConsumerState<DownloadSettingsPage> {
     final showSubfolders =
         Setting.downloadSubfolderMode.available &&
         platform != TargetPlatform.iOS;
+    final paperSurface = settingsPageSurface(context);
     return guardDraft(
       dirty: _templateDirty,
       child: Scaffold(
+        backgroundColor: paperSurface,
         appBar: AppTopBar(
+          backgroundColor: paperSurface,
           contentWidth: ContentWidths.settings,
           title: Text(context.l10n.downloadSettings),
         ),
