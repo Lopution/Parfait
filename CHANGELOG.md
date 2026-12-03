@@ -6,6 +6,46 @@ User-facing changes in each Parfait release. The format follows [Keep a Changelo
 
 ## [Unreleased]
 
+## [1.2.1] - 2026-12-03
+
+### 新增
+
+- **应用内更新源与一键测速：** 「关于」页更新卡片新增「更新源」设置，默认「自动」模式优先直连 GitHub，不可达时自动切换内置加速源，并支持自定义 HTTPS 加速前缀与一键并行测速；所有清单与安装包仍经离线签名、大小、SHA-256、包名与签名证书校验。
+- **OLED 纯黑与主题实时预览：** 主题设置新增纯黑深色模式与浅色 / 深色 / 跟随系统三卡片实时预览，并采用单帧快照切换主题。
+- **小说 TXT 导出独立目录：** 下载设置中可单独指定小说 TXT 导出目录，未设置时沿用默认下载目录。
+
+### 变更
+
+- **全平台中性画廊视觉与细节统一：** 全平台界面升级为纯中性画廊画布、白色设置卡片与连续超椭圆圆角，移除缩略图边框线，统一全应用表面层级、边距、安全区、骨架屏与触控/无障碍细节；移动端配备弹性光学透镜悬浮底栏、弹性开关、断点轨道滑块与锚点弹簧弹层，桌面端优化原生侧边栏与主从导航体验。
+- **标签与作者屏蔽改为全本地持久化：** 标签与作者屏蔽不再受免费账号 1 条上限或离线限制，升级后自动从 Pixiv 服务端一次性迁移存量屏蔽（不再因重启丢失），备份覆盖导入同步替换全部本地屏蔽。
+
+### 修复
+
+- 修复应用内更新在升级过一次后，下次首次点击「下载并安装」必败的问题，并在检查更新时自动清理已安装过的旧安装包。
+- 修复悬浮胶囊底栏在回弹顶部下拉、短列表、近顶小幅上滑、标签/榜单切换或弹窗关闭后偶发无法呼出的问题。
+- 修复作品详情页与小说页浏览历史在切页或页面释放时偶发漏记的问题。
+- 修复桌面端打开副标签页崩溃与快捷键误关隐藏弹层的问题，以及无 NetworkManager 环境下 Linux 启动未捕获异常的问题。
+- 修复小说系列与本地小说冷重启重试拉错正文、小说搜索筛选参数丢失，以及 iOS 相册开启简介导出导致下载中断的问题。
+
+### Added
+
+- **In-app update mirrors & latency probe:** Added an Update Source picker to the About update card. Automatic mode (default) tries GitHub directly first and falls back to built-in mirrors when unreachable, with support for custom HTTPS mirror prefixes and one-tap parallel latency probing; all manifests and APKs still pass offline signature, size, SHA-256, package, and signer checks.
+- **OLED pure black & live theme previews:** Added OLED pure-black dark mode, 3-card live theme previews, and single-frame theme crossfade transitions.
+- **Dedicated novel TXT export folder:** Download settings can now specify a separate folder for novel TXT exports (falling back to the main download destination when unset).
+
+### Changed
+
+- **Neutral gallery redesign & visual consistency polish:** Upgraded all platforms to a pure neutral gallery canvas, white settings cards, and continuous superellipse surfaces; removed thumbnail hairlines and aligned surface tiers, spacing, safe areas, skeletons, and touch/accessibility details across the app; introduced the elastic optical-lens floating bottom dock, tactile switches, gapped-track sliders, anchor spring overlays, and refined desktop shell/master-detail navigation.
+- **Local per-account tag & author mutes:** Moved tag and author mutes to local per-account storage (offline-ready with no free-tier 1-item cap), automatically migrating existing Pixiv server mutes once on upgrade and replacing all local mutes on backup overwrite.
+
+### Fixed
+
+- Fixed in-app updates deterministically failing on the first tap of "Download and install" after a prior update, and added automatic cleanup of leftover already-installed APKs on update checks.
+- Fixed the floating capsule bottom bar occasionally failing to reappear after bouncing pull-down, short lists, near-top scrolls, tab/ranking switches, or dialog dismissals.
+- Fixed browsing history occasionally missing entries when switching tabs or leaving artwork/novel pages.
+- Fixed desktop secondary workspace tab crashes, `Cmd/Ctrl+W` closing offstage root overlays, and uncaught DBus errors on Linux systems without NetworkManager.
+- Fixed cold-restart retry mismatches for novel series/local TXT exports, dropped novel search filter parameters, and iOS Photo Library download cancellations when caption export was enabled.
+
 ## [1.2.0] - 2026-11-25
 
 ### 新增
@@ -528,7 +568,9 @@ User-facing changes in each Parfait release. The format follows [Keep a Changelo
 - Multiple accounts, settings backup and a home screen widget; Chinese, English, Japanese and Russian interfaces.
 - No ads, no analytics.
 
-[Unreleased]: https://github.com/Lopution/Parfait/compare/v1.1.1...HEAD
+[Unreleased]: https://github.com/Lopution/Parfait/compare/v1.2.1...HEAD
+[1.2.1]: https://github.com/Lopution/Parfait/releases/tag/v1.2.1
+[1.2.0]: https://github.com/Lopution/Parfait/releases/tag/v1.2.0
 [1.1.1]: https://github.com/Lopution/Parfait/releases/tag/v1.1.1
 [1.1.0]: https://github.com/Lopution/Parfait/releases/tag/v1.1.0
 [1.0.0]: https://github.com/Lopution/Parfait/releases/tag/v1.0.0
