@@ -233,6 +233,7 @@ class _ReverseImageSearchPageState
                   key: const ValueKey('reverseTaskHeader'),
                   state: state,
                   input: state.input,
+                  fullWidth: _isWebResult(state),
                   engineSwitchable: _engineSwitchable(state),
                   onSelectEngine: _selectEngine,
                 ),
@@ -244,13 +245,14 @@ class _ReverseImageSearchPageState
     );
   }
 
+  bool _isWebResult(ReverseImageFlowState state) =>
+      state.status == ReverseImageFlowStatus.success &&
+      (state.webUpload != null || state.webView != null);
+
   Widget _body(BuildContext context, ReverseImageFlowState state) {
-    final web =
-        state.status == ReverseImageFlowStatus.success &&
-        (state.webUpload != null || state.webView != null);
     final body = _state(context, state);
     // The engine pages own the width; the flow's own states read as a form.
-    return web
+    return _isWebResult(state)
         ? body
         : ContentWidthCap(maxWidth: ContentWidths.form, child: body);
   }
@@ -388,6 +390,7 @@ class _ReverseImageSearchPageState
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             Card(
+              margin: EdgeInsets.zero,
               clipBehavior: Clip.antiAlias,
               child: _AdaptiveImagePreview(path: input.path),
             ),

@@ -105,10 +105,10 @@ class _RelatedIllustsSliversState extends ConsumerState<RelatedIllustsSlivers> {
           children: [
             DetailSectionHeader(title: context.l10n.relatedWorks),
             Padding(
-              padding: const EdgeInsets.fromLTRB(
+              padding: const EdgeInsetsDirectional.fromSTEB(
                 FuncSpacing.lg,
                 0,
-                FuncSpacing.lg,
+                FuncSpacing.xs,
                 FuncSpacing.lg,
               ),
               child: _errorRow(context, error, controller.refresh),
@@ -175,10 +175,10 @@ class _RelatedIllustsSliversState extends ConsumerState<RelatedIllustsSlivers> {
           _LoadMoreFooter(state: state, onLoadMore: onLoadMore)
         else
           Padding(
-            padding: const EdgeInsets.fromLTRB(
+            padding: const EdgeInsetsDirectional.fromSTEB(
               FuncSpacing.lg,
               0,
-              FuncSpacing.lg,
+              FuncSpacing.xs,
               FuncSpacing.lg,
             ),
             child: state.showLoadMoreError

@@ -33,6 +33,7 @@ import '../../../core/errors/error_category.dart';
 import '../../../core/platform/desktop_file_actions.dart';
 import '../../../core/platform/platform_caps.dart';
 import '../../../l10n/context.dart';
+import '../settings_helpers.dart';
 import 'download_desktop_file_actions.dart';
 import 'download_task_presentation.dart';
 import 'download_tasks_filter.dart';
@@ -398,13 +399,31 @@ class _DownloadTasksPageState extends ConsumerState<DownloadTasksPage> {
       for (final task in tasks)
         if (_selected.contains(task.id) && isTerminal(task.status)) task,
     ];
+    final paperSurface = settingsPageSurface(context);
+    final colors = Theme.of(context).colorScheme;
+    final cardSurface = Theme.of(context).brightness == Brightness.dark
+        ? colors.surfaceContainer
+        : colors.surfaceContainerLowest;
+    final groupedPad = FuncSpacing.sm + FuncSpacing.xs;
+    final bottomSafe = MediaQuery.paddingOf(context).bottom;
+    final listPadding = entries.isEmpty
+        ? EdgeInsets.zero
+        : EdgeInsets.fromLTRB(
+            FuncSpacing.lg,
+            entries.first is _GroupedEntry
+                ? groupedPad - _groupGap
+                : FuncSpacing.sm,
+            FuncSpacing.lg,
+            (entries.last is _GroupedEntry ? groupedPad : FuncSpacing.sm) +
+                bottomSafe,
+          );
     return PopScope(
-      // System back exits selection mode instead of popping the page.
       canPop: !_managing,
       onPopInvokedWithResult: (didPop, _) {
         if (!didPop) _exitManaging();
       },
       child: Scaffold(
+        backgroundColor: paperSurface,
         appBar: _managing
             ? selectionAppBar(
                 context,
@@ -418,8 +437,6 @@ class _DownloadTasksPageState extends ConsumerState<DownloadTasksPage> {
                     icon: const Icon(UiIcons.selectAll),
                   ),
                   IconButton(
-                    // Batch-cancel applies to in-flight selections;
-                    // batch-remove applies to terminal ones.
                     tooltip: context.l10n.cancelDownload,
                     onPressed: selectedNonTerminal.isEmpty
                         ? null
@@ -436,13 +453,10 @@ class _DownloadTasksPageState extends ConsumerState<DownloadTasksPage> {
                 ],
               )
             : AppTopBar(
+                backgroundColor: paperSurface,
                 contentWidth: ContentWidths.management,
                 title: Text(context.l10n.downloaderSettings),
                 actions: [
-                  // Spelled out: an icon alone did not read as "manage".
-                  // Clearing is named in the overflow, as on the history
-                  // page; it stays there, disabled, until a task is done,
-                  // so "manage" never shifts.
                   if (tasks.isNotEmpty) ...[
                     TextButton(
                       onPressed: _enterManaging,
@@ -479,28 +493,14 @@ class _DownloadTasksPageState extends ConsumerState<DownloadTasksPage> {
                       slivers: [
                         if (entries.isNotEmpty)
                           SliverPadding(
-                            padding: EdgeInsets.fromLTRB(
-                              FuncSpacing.lg,
-                              entries.first is _GroupedEntry
-                                  ? FuncSpacing.sm + FuncSpacing.xs - _groupGap
-                                  : FuncSpacing.sm,
-                              FuncSpacing.lg,
-                              entries.last is _GroupedEntry
-                                  ? FuncSpacing.sm + FuncSpacing.xs
-                                  : FuncSpacing.sm,
-                            ),
+                            padding: listPadding,
                             sliver: SliverSurfaceList.builder(
                               groups: [
-                                for (final entry in entries)
-                                  if (entry case _GroupedEntry(:final groupId))
-                                    groupId
-                                  else
-                                    null,
+                                for (final e in entries)
+                                  e is _GroupedEntry ? e.groupId : null,
                               ],
-                              color: Theme.of(
-                                context,
-                              ).colorScheme.surfaceContainer,
-                              borderRadius: FuncShape.card,
+                              color: cardSurface,
+                              borderRadius: FuncShape.panel,
                               leadingGap: _groupGap,
                               findChildIndexCallback: (key) =>
                                   _indexOfKey(entries, key),

@@ -29,15 +29,25 @@ class ReplicaSwitchTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return InkWell(
-      onTap: _toggle,
-      child: Padding(
-        padding: contentPadding,
-        child: Row(
-          children: [
-            Expanded(child: title),
-            AppSwitch(value: value, onChanged: (_) => _toggle()),
-          ],
+    return MergeSemantics(
+      child: Semantics(
+        toggled: value,
+        enabled: true,
+        child: InkWell(
+          onTap: _toggle,
+          child: Padding(
+            padding: contentPadding,
+            child: Row(
+              children: [
+                Expanded(child: title),
+                ExcludeSemantics(
+                  child: ExcludeFocus(
+                    child: AppSwitch(value: value, onChanged: (_) => _toggle()),
+                  ),
+                ),
+              ],
+            ),
+          ),
         ),
       ),
     );

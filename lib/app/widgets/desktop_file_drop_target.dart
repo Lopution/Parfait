@@ -33,6 +33,7 @@ class _DesktopFileDropTargetState extends ConsumerState<DesktopFileDropTarget> {
   StreamSubscription<DesktopFileDropEvent>? _sub;
   DesktopFileDropSource? _source;
   bool _dragging = false;
+  bool _overlayMounted = false;
 
   bool get _isRouteCurrent => ModalRoute.of(context)?.isCurrent ?? true;
 
@@ -41,8 +42,9 @@ class _DesktopFileDropTargetState extends ConsumerState<DesktopFileDropTarget> {
       unawaited(_sub?.cancel());
       _sub = null;
       _source = null;
-      if (_dragging) {
+      if (_dragging || _overlayMounted) {
         _dragging = false;
+        _overlayMounted = false;
       }
       return;
     }
@@ -57,8 +59,11 @@ class _DesktopFileDropTargetState extends ConsumerState<DesktopFileDropTarget> {
     switch (event) {
       case DesktopFileDropEntered():
         if (!_isRouteCurrent) return;
-        if (!_dragging) {
-          setState(() => _dragging = true);
+        if (!_dragging || !_overlayMounted) {
+          setState(() {
+            _dragging = true;
+            _overlayMounted = true;
+          });
         }
       case DesktopFileDropExited():
         if (_dragging) {
@@ -103,15 +108,24 @@ class _DesktopFileDropTargetState extends ConsumerState<DesktopFileDropTarget> {
             child: AnimatedOpacity(
               opacity: _dragging ? 1.0 : 0.0,
               duration: duration,
-              child: _dragging
+              onEnd: () {
+                if (!_dragging && _overlayMounted && mounted) {
+                  setState(() => _overlayMounted = false);
+                }
+              },
+              child: _dragging || _overlayMounted
                   ? Padding(
                       padding: const EdgeInsets.all(FuncSpacing.lg),
                       child: DecoratedBox(
-                        key: const ValueKey('desktop-file-drop-overlay'),
-                        decoration: BoxDecoration(
+                        key: _dragging
+                            ? const ValueKey('desktop-file-drop-overlay')
+                            : null,
+                        decoration: ShapeDecoration(
                           color: colors.surface.withValues(alpha: 0.92),
-                          borderRadius: FuncShape.panel,
-                          border: Border.all(color: tokens.brand, width: 2),
+                          shape: RoundedSuperellipseBorder(
+                            borderRadius: FuncShape.panel,
+                            side: BorderSide(color: tokens.brand, width: 2),
+                          ),
                         ),
                         child: Center(
                           child: Padding(

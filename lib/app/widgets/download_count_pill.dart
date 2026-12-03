@@ -44,13 +44,15 @@ class _LiveDownloadCountPill extends ConsumerWidget {
       key: const Key('rail-downloads-count'),
       decoration: BoxDecoration(color: bg, borderRadius: FuncShape.pill),
       child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: FuncSpacing.sm),
+        padding: const EdgeInsets.symmetric(
+          horizontal: FuncSpacing.sm,
+          vertical: FuncSpacing.xxs,
+        ),
         child: Text(
           AppFormat.count(context, attention),
-          style: Theme.of(context).textTheme.labelSmall?.copyWith(
-            color: fg,
-            fontWeight: FontWeight.w600,
-          ),
+          style: Theme.of(context).textTheme.labelSmall
+              ?.copyWith(color: fg, fontWeight: FontWeight.w600)
+              .tabular,
         ),
       ),
     );

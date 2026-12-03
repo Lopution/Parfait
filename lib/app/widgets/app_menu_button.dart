@@ -2,6 +2,7 @@ import 'dart:math' as math;
 
 import 'package:material_ui/material_ui.dart';
 
+import '../layout/form_factor.dart';
 import '../motion/motion_tokens.dart';
 import '../theme/func_semantic_tokens.dart';
 import '../icons/ui_icons.dart';
@@ -145,13 +146,18 @@ class _AppMenuButtonState<T> extends State<AppMenuButton<T>> {
     final foreground = danger ?? (isChecked ? scheme.primary : null);
     final iconColor =
         danger ?? (isChecked ? scheme.primary : scheme.onSurfaceVariant);
+    final minHeight = FormFactor.of(context) == FormFactor.pc
+        ? 36.0
+        : kMinInteractiveDimension;
     Widget item = MenuItemButton(
       style: MenuItemButton.styleFrom(
         backgroundColor: isChecked ? tokens.brandTintWeak : null,
         foregroundColor: foreground,
         iconColor: iconColor,
-        shape: const RoundedRectangleBorder(borderRadius: FuncShape.control),
-        minimumSize: const Size(136, 36),
+        shape: RoundedSuperellipseBorder(
+          borderRadius: BorderRadius.circular(FuncSpacing.sm),
+        ),
+        minimumSize: Size(136, minHeight),
         padding: const EdgeInsets.symmetric(
           horizontal: FuncSpacing.md,
           vertical: FuncSpacing.sm,
@@ -219,12 +225,12 @@ class _AppMenuButtonState<T> extends State<AppMenuButton<T>> {
       style: MenuStyle(
         backgroundColor: WidgetStatePropertyAll(surface),
         surfaceTintColor: const WidgetStatePropertyAll(Colors.transparent),
-        elevation: const WidgetStatePropertyAll(3),
+        elevation: const WidgetStatePropertyAll(6),
         shadowColor: WidgetStatePropertyAll(
           scheme.shadow.withValues(alpha: dark ? 0.45 : 0.16),
         ),
         shape: WidgetStatePropertyAll(
-          RoundedRectangleBorder(
+          RoundedSuperellipseBorder(
             borderRadius: FuncShape.card,
             side: BorderSide(color: hairline),
           ),

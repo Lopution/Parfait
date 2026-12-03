@@ -114,8 +114,11 @@ class _TranslateSettingsPageState extends ConsumerState<TranslateSettingsPage> {
       (TranslationProvider.indexTranslate, context.l10n.translateIndex),
       (TranslationProvider.google, context.l10n.translateGoogle),
     ];
+    final paperSurface = settingsPageSurface(context);
     return Scaffold(
+      backgroundColor: paperSurface,
       appBar: AppTopBar(
+        backgroundColor: paperSurface,
         contentWidth: ContentWidths.settings,
         title: Text(context.l10n.translateSettings),
       ),

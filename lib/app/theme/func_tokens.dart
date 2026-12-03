@@ -44,11 +44,6 @@ abstract final class FuncTokens {
   static const Color lightNeutralHairline = Color(0x14000000);
   static const Color darkNeutralHairline = Color(0x1AFFFFFF);
 
-  /// Faint 1dp inner frame for light-theme artwork thumbnails and covers so
-  /// white-ground illustrations hold a crisp edge on neutral paper.
-  static const Color lightArtworkHairline = Color(0x14000000);
-  static const Color darkArtworkHairline = transparent;
-
   /// Pure neutral six-tier surface container ladders (strictly monotonic).
   static const Color lightContainerLowest = Color(0xFFFFFFFF);
   static const Color lightContainerLow = Color(0xFFF4F4F4);

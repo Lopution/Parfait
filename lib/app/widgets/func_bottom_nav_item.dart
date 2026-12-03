@@ -175,7 +175,7 @@ class _FuncBottomNavItemState extends State<FuncBottomNavItem>
         if (t <= 0.01) return rowChild;
         return DecoratedBox(
           key: widget.selected ? const ValueKey('nav-sliding-lens') : null,
-          decoration: navLensDecoration(context),
+          decoration: navLensDecoration(context, opacity: t),
           child: rowChild,
         );
       },

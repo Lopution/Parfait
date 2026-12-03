@@ -580,7 +580,9 @@ class FeedBatchActionBar extends ConsumerWidget {
           shadowColor: colors.shadow.withValues(alpha: 0.25),
           shape: RoundedRectangleBorder(
             borderRadius: FuncShape.pill,
-            side: BorderSide(color: colors.outlineVariant),
+            side: BorderSide(
+              color: tokens?.neutralHairline ?? colors.outlineVariant,
+            ),
           ),
           child: SingleChildScrollView(
             scrollDirection: Axis.horizontal,

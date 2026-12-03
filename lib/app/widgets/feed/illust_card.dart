@@ -448,7 +448,7 @@ class _IllustCardBody extends ConsumerWidget {
                                       color: Theme.of(
                                         context,
                                       ).colorScheme.primary,
-                                      width: 2.2,
+                                      width: 2,
                                     ),
                                   ),
                                 ),
@@ -562,8 +562,8 @@ class _IllustCardBody extends ConsumerWidget {
           },
         ),
       if (entity.isUgoira)
-        Positioned(
-          left: 7,
+        PositionedDirectional(
+          start: 7,
           bottom: 7,
           child: EntityBadge(
             icon: AppIcons.ugoira,
@@ -571,8 +571,8 @@ class _IllustCardBody extends ConsumerWidget {
           ),
         ),
       if (entity.pageCount > 1)
-        Positioned(
-          right: 7,
+        PositionedDirectional(
+          end: 7,
           top: 7,
           child: EntityBadge(
             icon: AppIcons.multiPage,
@@ -581,8 +581,8 @@ class _IllustCardBody extends ConsumerWidget {
           ),
         ),
       if (entity.isAi)
-        Positioned(
-          right: 7,
+        PositionedDirectional(
+          end: 7,
           bottom: 7,
           child: EntityBadge(label: 'AI', semanticsLabel: l10n.badgeAi),
         ),

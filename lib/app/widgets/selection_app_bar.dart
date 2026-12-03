@@ -17,8 +17,10 @@ AppTopBar selectionAppBar(
   required List<Widget> actions,
   double? contentWidth,
 }) {
+  final colors = Theme.of(context).colorScheme;
   return AppTopBar(
-    backgroundColor: Theme.of(context).colorScheme.primaryContainer,
+    backgroundColor: colors.primaryContainer,
+    foregroundColor: colors.onPrimaryContainer,
     leading: IconButton(
       tooltip: context.l10n.cancel,
       icon: const Icon(UiIcons.close),

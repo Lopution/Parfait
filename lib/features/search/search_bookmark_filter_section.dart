@@ -99,6 +99,8 @@ class SearchDateFilterTile extends StatelessWidget {
           ? const Icon(AppIcons.calendar)
           : IconButton(
               tooltip: context.l10n.searchClear,
+              padding: EdgeInsets.zero,
+              alignment: AlignmentDirectional.centerEnd,
               onPressed: onClear,
               icon: const Icon(UiIcons.close),
             ),

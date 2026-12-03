@@ -279,10 +279,12 @@ class _WatchLaterPageState extends ConsumerState<WatchLaterPage> {
                               restorationId: 'watchlater',
                               slivers: [
                                 IllustFeedGrid(
-                                  padding: const EdgeInsets.symmetric(
-                                    horizontal:
-                                        FuncSpacing.lg - FuncSpacing.xxs,
-                                    vertical: FuncSpacing.sm,
+                                  padding: EdgeInsets.fromLTRB(
+                                    FuncSpacing.lg - FuncSpacing.xxs,
+                                    FuncSpacing.sm,
+                                    FuncSpacing.lg - FuncSpacing.xxs,
+                                    FuncSpacing.sm +
+                                        MediaQuery.paddingOf(context).bottom,
                                   ),
                                   mainAxisSpacing:
                                       IllustFeedGrid.defaultMainAxisSpacing,

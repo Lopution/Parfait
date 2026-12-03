@@ -36,8 +36,11 @@ class MotionSettingsPage extends ConsumerWidget {
         titleKey: 'motionSettings',
       );
     }
+    final paperSurface = settingsPageSurface(context);
     return Scaffold(
+      backgroundColor: paperSurface,
       appBar: AppTopBar(
+        backgroundColor: paperSurface,
         contentWidth: ContentWidths.settings,
         title: Text(context.l10n.motionSettings),
       ),

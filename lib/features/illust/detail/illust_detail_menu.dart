@@ -213,22 +213,29 @@ class DetailInspectorHeader extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Padding(
-      padding: const EdgeInsets.fromLTRB(
-        FuncSpacing.lg,
-        FuncSpacing.md,
-        FuncSpacing.lg,
-        FuncSpacing.sm,
+      padding: const EdgeInsets.only(
+        top: FuncSpacing.md,
+        bottom: FuncSpacing.sm,
       ),
       child: Column(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          DetailAuthorCard(entity: entity),
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: FuncSpacing.lg),
+            child: DetailAuthorCard(entity: entity),
+          ),
           const SizedBox(height: FuncSpacing.sm),
-          DetailInspectorActionRow(
-            key: const ValueKey('detail-inspector-action-bar'),
-            entity: entity,
-            moreMenu: moreMenu,
+          Padding(
+            padding: const EdgeInsetsDirectional.only(
+              start: FuncSpacing.lg,
+              end: FuncSpacing.xs,
+            ),
+            child: DetailInspectorActionRow(
+              key: const ValueKey('detail-inspector-action-bar'),
+              entity: entity,
+              moreMenu: moreMenu,
+            ),
           ),
         ],
       ),
@@ -264,7 +271,7 @@ class DetailEmbeddedInspectorHeader extends ConsumerWidget {
     final author = entity.user;
     final handle = author.account.trim();
     return Padding(
-      padding: const EdgeInsets.fromLTRB(
+      padding: const EdgeInsetsDirectional.fromSTEB(
         FuncSpacing.lg,
         FuncSpacing.sm,
         FuncSpacing.sm,
@@ -323,13 +330,10 @@ class DetailEmbeddedInspectorHeader extends ConsumerWidget {
             ],
           ),
           const SizedBox(height: FuncSpacing.xs),
-          Padding(
-            padding: const EdgeInsets.only(right: FuncSpacing.sm),
-            child: DetailInspectorActionRow(
-              key: const ValueKey('desktop-inspector-action-bar'),
-              entity: entity,
-              moreMenu: moreMenu,
-            ),
+          DetailInspectorActionRow(
+            key: const ValueKey('desktop-inspector-action-bar'),
+            entity: entity,
+            moreMenu: moreMenu,
           ),
         ],
       ),
@@ -360,9 +364,9 @@ class DetailInspectorActionRow extends ConsumerWidget {
             border: Border.all(color: tokens.brandTintStroke),
           ),
           child: Padding(
-            padding: const EdgeInsets.only(
-              left: FuncSpacing.xs,
-              right: FuncSpacing.md,
+            padding: const EdgeInsetsDirectional.only(
+              start: FuncSpacing.xs,
+              end: FuncSpacing.md,
             ),
             child: Row(
               mainAxisSize: MainAxisSize.min,

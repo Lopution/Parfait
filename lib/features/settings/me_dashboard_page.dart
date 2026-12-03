@@ -273,11 +273,14 @@ class _MeDashboardPageState extends ConsumerState<MeDashboardPage> {
     required bool desktopOwned,
   }) {
     void reload() => ref.read(accountStoreProvider.notifier).reload();
+    final paperSurface = settingsPageSurface(context);
     if (accounts.hasError) {
       return Scaffold(
+        backgroundColor: paperSurface,
         appBar: desktopOwned
             ? null
             : AppTopBar(
+                backgroundColor: paperSurface,
                 contentWidth: ContentWidths.settings,
                 title: Text(context.l10n.homeMe),
               ),
@@ -290,9 +293,11 @@ class _MeDashboardPageState extends ConsumerState<MeDashboardPage> {
     }
     if (accounts.isLoading && !accounts.hasValue) {
       return Scaffold(
+        backgroundColor: paperSurface,
         appBar: desktopOwned
             ? null
             : AppTopBar(
+                backgroundColor: paperSurface,
                 contentWidth: ContentWidths.settings,
                 title: Text(context.l10n.homeMe),
               ),
@@ -302,9 +307,11 @@ class _MeDashboardPageState extends ConsumerState<MeDashboardPage> {
     final state = accounts.value;
     if (state?.status == AccountStatus.failure) {
       return Scaffold(
+        backgroundColor: paperSurface,
         appBar: desktopOwned
             ? null
             : AppTopBar(
+                backgroundColor: paperSurface,
                 contentWidth: ContentWidths.settings,
                 title: Text(context.l10n.homeMe),
               ),

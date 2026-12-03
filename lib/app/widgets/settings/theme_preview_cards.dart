@@ -155,7 +155,7 @@ class _ThemePreviewCard extends StatelessWidget {
                         ),
                         padding: const EdgeInsets.all(FuncSpacing.xxs),
                         child: ClipRSuperellipse(
-                          borderRadius: FuncShape.card,
+                          borderRadius: FuncShape.control,
                           child: ExcludeSemantics(
                             child: AspectRatio(
                               aspectRatio: 0.78,

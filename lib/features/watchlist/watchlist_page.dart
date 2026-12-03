@@ -231,7 +231,7 @@ class _WatchlistEntryTile extends ConsumerWidget {
         FuncSpacing.sm,
       ),
       leading: ClipRRect(
-        borderRadius: FuncShape.control,
+        borderRadius: FuncShape.cover,
         child: SizedBox.fromSize(
           size: _coverSize,
           child: Stack(
@@ -244,8 +244,8 @@ class _WatchlistEntryTile extends ConsumerWidget {
                   color: Theme.of(context).colorScheme.surfaceContainer,
                 ),
               if (count != null)
-                Positioned(
-                  left: _badgeInset,
+                PositionedDirectional(
+                  start: _badgeInset,
                   bottom: _badgeInset,
                   child: EntityBadge(
                     icon: AppIcons.series,

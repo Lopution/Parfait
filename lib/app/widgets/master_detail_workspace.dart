@@ -81,11 +81,8 @@ class MasterDetailWorkspace extends StatelessWidget {
         showMasterBack ??
         (!desktopOwned &&
             (ModalRoute.of(context)?.impliesAppBarDismissal ?? false));
-    final titleStyle =
-        (theme.appBarTheme.titleTextStyle ??
-                theme.textTheme.titleLarge ??
-                const TextStyle())
-            .copyWith(fontWeight: FontWeight.w700, color: colors.onSurface);
+    final titleStyle = (theme.textTheme.titleLarge ?? const TextStyle())
+        .copyWith(fontWeight: FontWeight.w700, color: colors.onSurface);
 
     final bookSplit = _bookSplitOf(context);
     final effectiveMasterWidth = bookSplit?.leftWidth ?? masterWidth;

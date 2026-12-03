@@ -15,6 +15,7 @@ import '../../../../core/series/series_store.dart';
 import '../../../../l10n/context.dart';
 import '../../../../l10n/app_localizations.dart';
 import '../../../../app/theme/func_semantic_tokens.dart';
+import '../../../../app/widgets/edge_icon_buttons.dart';
 import '../../../../app/icons/ui_icons.dart';
 
 /// Detail-page sliver between the image pages and [InfoBlock]: the series
@@ -103,62 +104,77 @@ class _SeriesCardView extends ConsumerWidget {
       );
     }
 
-    return Card(
-      margin: const EdgeInsets.symmetric(
+    final colors = theme.colorScheme;
+    final tokens = FuncSemanticTokens.of(buildContext);
+    final dark = theme.brightness == Brightness.dark;
+    return Padding(
+      padding: const EdgeInsets.symmetric(
         horizontal: FuncSpacing.lg,
         vertical: FuncSpacing.sm,
       ),
-      clipBehavior: Clip.antiAlias,
-      child: InkWell(
-        onTap: () => openIllustSeries(buildContext, detail.id),
-        child: Padding(
-          padding: const EdgeInsets.all(FuncSpacing.md),
-          child: Row(
-            children: [
-              if (cover != null)
-                ClipRRect(
-                  borderRadius: FuncShape.control,
-                  child: PixivImage(
-                    url: cover,
-                    width: 56,
-                    height: 56,
-                    memCacheWidth: PixivImage.decodeWidthOf(buildContext, 56),
+      child: Material(
+        color: dark ? colors.surfaceContainer : colors.surfaceContainerLowest,
+        shape: RoundedSuperellipseBorder(
+          borderRadius: FuncShape.panel,
+          side: BorderSide(color: tokens.neutralHairline),
+        ),
+        clipBehavior: Clip.antiAlias,
+        child: InkWell(
+          onTap: () => openIllustSeries(buildContext, detail.id),
+          child: Padding(
+            padding: const EdgeInsetsDirectional.fromSTEB(
+              FuncSpacing.md,
+              FuncSpacing.md,
+              FuncSpacing.md - EdgeIconButtons.glyphInset,
+              FuncSpacing.md,
+            ),
+            child: Row(
+              children: [
+                if (cover != null)
+                  ClipRRect(
+                    borderRadius: FuncShape.cover,
+                    child: PixivImage(
+                      url: cover,
+                      width: 56,
+                      height: 56,
+                      memCacheWidth: PixivImage.decodeWidthOf(buildContext, 56),
+                    ),
+                  ),
+                if (cover != null) const SizedBox(width: FuncSpacing.md),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        detail.title,
+                        style: theme.textTheme.titleSmall,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                      const SizedBox(height: FuncSpacing.xxs),
+                      Text(
+                        _episode(buildContext.l10n),
+                        style: theme.textTheme.bodySmall,
+                      ),
+                    ],
                   ),
                 ),
-              if (cover != null) const SizedBox(width: FuncSpacing.md),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      detail.title,
-                      style: theme.textTheme.titleSmall,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                    ),
-                    const SizedBox(height: FuncSpacing.xxs),
-                    Text(
-                      _episode(buildContext.l10n),
-                      style: theme.textTheme.bodySmall,
-                    ),
-                  ],
+                IconButton(
+                  tooltip: buildContext.l10n.seriesPrevious,
+                  onPressed: context.prevIllustId == null
+                      ? null
+                      : () => openNeighbour(context.prevIllustId),
+                  icon: const Icon(UiIcons.chevronLeft),
                 ),
-              ),
-              IconButton(
-                tooltip: buildContext.l10n.seriesPrevious,
-                onPressed: context.prevIllustId == null
-                    ? null
-                    : () => openNeighbour(context.prevIllustId),
-                icon: const Icon(UiIcons.chevronLeft),
-              ),
-              IconButton(
-                tooltip: buildContext.l10n.seriesNext,
-                onPressed: context.nextIllustId == null
-                    ? null
-                    : () => openNeighbour(context.nextIllustId),
-                icon: const Icon(UiIcons.chevronRight),
-              ),
-            ],
+                IconButton(
+                  tooltip: buildContext.l10n.seriesNext,
+                  onPressed: context.nextIllustId == null
+                      ? null
+                      : () => openNeighbour(context.nextIllustId),
+                  icon: const Icon(UiIcons.chevronRight),
+                ),
+              ],
+            ),
           ),
         ),
       ),

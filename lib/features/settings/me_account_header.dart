@@ -60,6 +60,7 @@ class MeAccountHeader extends StatelessWidget {
       children: [
         PersonCard(
           color: FuncTokens.transparent,
+          shape: const RoundedSuperellipseBorder(borderRadius: FuncShape.panel),
           onTap: value == null
               ? () => unawaited(openLogin(context))
               : () => unawaited(openMe(context)),
@@ -167,7 +168,7 @@ class MeAccountHeader extends StatelessWidget {
         FuncSpacing.lg,
         FuncSpacing.sm,
         FuncSpacing.lg,
-        FuncSpacing.lg,
+        FuncSpacing.xl,
       ),
       child: Material(
         color: cardSurface,
@@ -313,7 +314,7 @@ class MeCompactAccountHeader extends StatelessWidget {
       ),
       child: Material(
         color: dark ? colors.surfaceContainer : colors.surfaceContainerLowest,
-        shape: RoundedRectangleBorder(
+        shape: RoundedSuperellipseBorder(
           borderRadius: FuncShape.card,
           side: BorderSide(color: tokens.neutralHairline),
         ),
@@ -325,10 +326,10 @@ class MeCompactAccountHeader extends StatelessWidget {
                 ? () => unawaited(openLogin(context))
                 : () => unawaited(openMe(context)),
             child: Padding(
-              padding: const EdgeInsetsDirectional.fromSTEB(
+              padding: EdgeInsetsDirectional.fromSTEB(
                 FuncSpacing.md,
                 FuncSpacing.sm,
-                FuncSpacing.xs,
+                value == null ? FuncSpacing.md : FuncSpacing.xs,
                 FuncSpacing.sm,
               ),
               child: Row(

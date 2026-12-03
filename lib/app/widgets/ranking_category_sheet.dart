@@ -144,7 +144,7 @@ class _RankingCategorySheetState<M extends RankingCategory>
     final header = Padding(
       // The end meets the grid's edge: a tonal button's edge is its
       // container, a text button's is its label, inset by the padding.
-      padding: EdgeInsets.fromLTRB(
+      padding: EdgeInsetsDirectional.fromSTEB(
         FuncSpacing.xl,
         wide ? FuncSpacing.md : FuncSpacing.lg,
         showHeaderClose
@@ -706,13 +706,24 @@ class _CategoryTile extends StatelessWidget {
             tileWidth: tileWidth!,
             iconCount: icon != null ? 1 : 0,
           );
+    final dark = Theme.of(context).brightness == Brightness.dark;
+    final tokens = FuncSemanticTokens.of(context);
     return Semantics(
       selected: selected,
       onTapHint: semanticsHint,
       hint: blocked ? context.l10n.rankingBlocked : null,
       child: Material(
-        color: selected ? scheme.primaryContainer : scheme.surfaceContainerHigh,
-        borderRadius: FuncShape.control,
+        color: selected
+            ? scheme.primaryContainer
+            : (dark
+                  ? scheme.surfaceContainerHighest
+                  : scheme.surfaceContainerHigh),
+        shape: RoundedSuperellipseBorder(
+          borderRadius: FuncShape.control,
+          side: selected
+              ? BorderSide.none
+              : BorderSide(color: tokens.neutralHairline),
+        ),
         clipBehavior: Clip.antiAlias,
         child: InkWell(
           onTap: onTap,
@@ -840,23 +851,32 @@ class _ShownTile<M extends RankingCategory> extends StatelessWidget {
                 onMove(arrangement.reorder(index, index + 1)),
         },
         child: Material(
-          color: scheme.surfaceContainerHigh,
-          borderRadius: FuncShape.control,
+          color: Theme.of(context).brightness == Brightness.dark
+              ? scheme.surfaceContainerHighest
+              : scheme.surfaceContainerHigh,
+          shape: RoundedSuperellipseBorder(
+            borderRadius: FuncShape.control,
+            side: BorderSide(
+              color: FuncSemanticTokens.of(context).neutralHairline,
+            ),
+          ),
           clipBehavior: Clip.antiAlias,
           child: Padding(
-            padding: const EdgeInsets.symmetric(
-              horizontal: FuncSpacing.xxs,
-              vertical: FuncSpacing.sm,
-            ),
+            padding: const EdgeInsets.symmetric(horizontal: FuncSpacing.xxs),
             child: Row(
               children: [
                 handle,
                 Expanded(
-                  child: Text(
-                    label,
-                    textAlign: TextAlign.center,
-                    textScaler: scaler,
-                    style: rawStyle?.copyWith(color: foreground),
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(
+                      vertical: FuncSpacing.sm,
+                    ),
+                    child: Text(
+                      label,
+                      textAlign: TextAlign.center,
+                      textScaler: scaler,
+                      style: rawStyle?.copyWith(color: foreground),
+                    ),
                   ),
                 ),
                 if (onHide != null)
@@ -866,11 +886,9 @@ class _ShownTile<M extends RankingCategory> extends StatelessWidget {
                     child: InkWell(
                       borderRadius: FuncShape.pill,
                       onTap: onHide,
-                      child: Padding(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: FuncSpacing.xxs,
-                          vertical: FuncSpacing.xs,
-                        ),
+                      child: SizedBox(
+                        width: 32,
+                        height: 44,
                         child: Icon(
                           UiIcons.close,
                           size: _CategoryTile._shownIconSize,

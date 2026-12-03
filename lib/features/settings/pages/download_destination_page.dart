@@ -129,10 +129,13 @@ class _DownloadDestinationPageState
         platform == TargetPlatform.windows ||
         platform == TargetPlatform.macOS ||
         platform == TargetPlatform.linux;
+    final paperSurface = settingsPageSurface(context);
     return guardDraft(
       dirty: _albumDirty,
       child: Scaffold(
+        backgroundColor: paperSurface,
         appBar: AppTopBar(
+          backgroundColor: paperSurface,
           contentWidth: ContentWidths.settings,
           title: Text(context.l10n.saveLocation),
         ),
@@ -289,8 +292,11 @@ class NovelDestinationPage extends ConsumerWidget {
       await saveNovelFolder(uri);
     }
 
+    final paperSurface = settingsPageSurface(context);
     return Scaffold(
+      backgroundColor: paperSurface,
       appBar: AppTopBar(
+        backgroundColor: paperSurface,
         contentWidth: ContentWidths.settings,
         title: Text(context.l10n.novelExportLocation),
       ),

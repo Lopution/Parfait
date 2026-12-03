@@ -26,8 +26,11 @@ class LanguageSettingsPage extends ConsumerWidget {
         titleKey: 'languageSettings',
       );
     }
+    final paperSurface = settingsPageSurface(context);
     return Scaffold(
+      backgroundColor: paperSurface,
       appBar: AppTopBar(
+        backgroundColor: paperSurface,
         contentWidth: ContentWidths.settings,
         title: Text(context.l10n.languageSettings),
       ),

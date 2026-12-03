@@ -155,7 +155,9 @@ FThemeData foruiThemeFrom(
   final dialogStyle = baseDialog.copyWith(
     decoration: DecorationDelta.value(
       ShapeDecoration(
-        color: scheme.surfaceContainerHigh,
+        color: dark
+            ? scheme.surfaceContainerHigh
+            : scheme.surfaceContainerLowest,
         shadows: tokens?.layerLift ?? kElevationToShadow[6],
         shape: RoundedSuperellipseBorder(
           side: BorderSide(color: hairline),

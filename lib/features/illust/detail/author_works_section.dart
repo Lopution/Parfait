@@ -103,7 +103,10 @@ class _StripBody extends ConsumerWidget {
       color: theme.colorScheme.onSurfaceVariant,
     );
     Widget note(String text, {Widget? action}) => Padding(
-      padding: const EdgeInsets.symmetric(horizontal: FuncSpacing.lg),
+      padding: EdgeInsetsDirectional.only(
+        start: FuncSpacing.lg,
+        end: action == null ? FuncSpacing.lg : FuncSpacing.xs,
+      ),
       child: Row(
         children: [
           Expanded(child: Text(text, style: muted)),

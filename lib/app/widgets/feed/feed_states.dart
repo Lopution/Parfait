@@ -279,8 +279,8 @@ class FeedEmpty extends StatelessWidget {
         if (onRefresh != null || onAction != null) ...[
           const SizedBox(height: FuncSpacing.md),
           Wrap(
-            spacing: 12,
-            runSpacing: 8,
+            spacing: FuncSpacing.md,
+            runSpacing: FuncSpacing.sm,
             alignment: WrapAlignment.center,
             children: [
               if (onRefresh != null)
@@ -304,6 +304,7 @@ class FeedEmpty extends StatelessWidget {
     final content = StateFade.onMount(
       child: _StatusCenter(
         child: SingleChildScrollView(
+          padding: const EdgeInsets.all(FuncSpacing.xl),
           physics: error == null ? const _OverflowScrollPhysics() : null,
           child: column,
         ),

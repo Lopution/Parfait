@@ -445,7 +445,9 @@ ThemeData replicaTheme(
       shape: const RoundedSuperellipseBorder(borderRadius: FuncShape.control),
     ),
     dialogTheme: DialogThemeData(
-      backgroundColor: colorScheme.surfaceContainerHigh,
+      backgroundColor: dark
+          ? colorScheme.surfaceContainerHigh
+          : colorScheme.surfaceContainerLowest,
       surfaceTintColor: FuncTokens.transparent,
       elevation: _layerElevation,
       // M3's dialog and sheet defaults cast a transparent shadow.
@@ -467,10 +469,30 @@ ThemeData replicaTheme(
       modalElevation: _layerElevation,
       shadowColor: colorScheme.shadow,
       showDragHandle: true,
-      dragHandleColor: colorScheme.onSurfaceVariant,
+      dragHandleColor: colorScheme.onSurfaceVariant.withValues(alpha: 0.4),
       shape: RoundedSuperellipseBorder(
         borderRadius: FuncShape.sheetFloating,
         side: BorderSide(color: semanticTokens.neutralHairline),
+      ),
+    ),
+    dividerTheme: DividerThemeData(
+      color: semanticTokens.neutralHairline,
+      thickness: 1,
+    ),
+    listTileTheme: const ListTileThemeData(
+      contentPadding: EdgeInsets.symmetric(horizontal: FuncSpacing.lg),
+    ),
+    outlinedButtonTheme: OutlinedButtonThemeData(
+      style: ButtonStyle(
+        side: WidgetStateProperty.resolveWith(
+          (states) => BorderSide(
+            color: states.contains(WidgetState.disabled)
+                ? colorScheme.onSurface.withValues(
+                    alpha: _disabledContainerAlpha,
+                  )
+                : semanticTokens.neutralHairline,
+          ),
+        ),
       ),
     ),
     menuTheme: MenuThemeData(

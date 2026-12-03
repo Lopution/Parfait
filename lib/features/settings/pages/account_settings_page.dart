@@ -95,11 +95,12 @@ class _AccountSettingsPageState extends ConsumerState<AccountSettingsPage> {
   @override
   Widget build(BuildContext context) {
     final accounts = ref.watch(accountStoreProvider);
+    final paperSurface = settingsPageSurface(context);
     return Scaffold(
+      backgroundColor: paperSurface,
       appBar: AppTopBar(
-        contentWidth: SettingsDetailScope.maybeOf(context) != null
-            ? 780
-            : ContentWidths.settings,
+        backgroundColor: paperSurface,
+        contentWidth: ContentWidths.settings,
         title: Text(context.l10n.accountManagement),
         actions: [
           IconButton(

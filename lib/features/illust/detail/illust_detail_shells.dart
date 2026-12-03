@@ -628,7 +628,7 @@ List<Widget> buildIllustDetailMetaSlivers(
         illustId: illustId,
         outsideSeries: entity.outsideSeries,
       ),
-      false,
+      true,
     ),
     (
       InfoBlock(

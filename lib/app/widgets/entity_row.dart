@@ -163,7 +163,7 @@ class EntityRow extends StatelessWidget {
         clipBehavior: Clip.none,
         children: [
           leading,
-          Positioned(left: 0, top: 0, child: badgeWidget),
+          PositionedDirectional(start: 0, top: 0, child: badgeWidget),
         ],
       );
     }
@@ -250,12 +250,13 @@ class EntityRow extends StatelessWidget {
           )
         : null;
 
+    final shape = RoundedSuperellipseBorder(borderRadius: radius);
     Widget rowBody = Material(
       type: hasSurface ? MaterialType.canvas : MaterialType.transparency,
       color: selected
           ? colorScheme.primaryContainer
           : (spread ? colorScheme.surfaceContainerLow : null),
-      borderRadius: radius,
+      shape: hasSurface ? shape : null,
       // Only the selection surface needs the rounded clip — unselected
       // multi-column cards paint their rounded fill directly and clip ink on
       // InkWell without paying a saveLayer per row.
@@ -275,7 +276,7 @@ class EntityRow extends StatelessWidget {
         enableFeedback: onLongPress == null,
         // Full-bleed rows ink edge to edge; rounded selection or multi-column
         // card surfaces clip ink to their border radius.
-        borderRadius: hasSurface ? radius : null,
+        customBorder: hasSurface ? shape : null,
         child: Padding(
           padding: effectivePadding,
           child: Row(

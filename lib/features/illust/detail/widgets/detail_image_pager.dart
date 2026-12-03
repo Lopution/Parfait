@@ -430,13 +430,14 @@ class _DetailFilmstrip extends StatelessWidget {
     return Center(
       child: ConstrainedBox(
         constraints: const BoxConstraints(maxHeight: _thumbExtent + 12),
-        child: DecoratedBox(
+        child: Material(
           key: const Key('detail-stage-filmstrip'),
-          decoration: BoxDecoration(
-            color: stripBg,
+          color: stripBg,
+          shape: RoundedSuperellipseBorder(
             borderRadius: FuncShape.card,
-            border: Border.all(color: tokens.neutralHairline),
+            side: BorderSide(color: tokens.neutralHairline),
           ),
+          clipBehavior: Clip.antiAlias,
           child: SingleChildScrollView(
             scrollDirection: Axis.horizontal,
             padding: const EdgeInsets.all(FuncSpacing.xs),
@@ -494,7 +495,7 @@ class _FilmstripThumb extends StatelessWidget {
                 borderRadius: FuncShape.badge,
                 border: Border.all(
                   color: active ? colors.primary : tokens.neutralHairline,
-                  width: active ? 2 : 1,
+                  width: active ? 1.5 : 1,
                 ),
               ),
               child: Padding(

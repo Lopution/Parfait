@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/foundation.dart' show ValueListenable;
 import 'package:flutter/gestures.dart' show PointerDeviceKind, kPressTimeout;
 import 'package:flutter/rendering.dart' show OpacityLayer, ScrollDirection;
+import 'package:flutter/services.dart' show LogicalKeyboardKey;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -1036,30 +1037,62 @@ void main() {
     expect(find.byType(ThemeCrossFade), findsOneWidget);
   });
 
-  testWidgets('AppSwitch supports tap and horizontal slide-to-toggle', (
-    tester,
-  ) async {
-    var value = false;
-    await tester.pumpWidget(
-      _wrap(
-        StatefulBuilder(
-          builder: (context, setState) => Center(
-            child: AppSwitch(
-              value: value,
-              onChanged: (next) => setState(() => value = next),
+  testWidgets(
+    'AppSwitch supports tap, slide, semantics toggled, and keyboard Space',
+    (tester) async {
+      final semantics = tester.ensureSemantics();
+      try {
+        var value = false;
+        await tester.pumpWidget(
+          _wrap(
+            StatefulBuilder(
+              builder: (context, setState) => Center(
+                child: AppSwitch(
+                  value: value,
+                  onChanged: (next) => setState(() => value = next),
+                ),
+              ),
             ),
           ),
-        ),
-      ),
-    );
-    await tester.tap(find.byType(AppSwitch));
-    await tester.pumpAndSettle();
-    expect(value, isTrue);
+        );
+        expect(
+          tester.getSemantics(find.byType(AppSwitch)),
+          matchesSemantics(
+            hasTapAction: true,
+            hasEnabledState: true,
+            isEnabled: true,
+            hasToggledState: true,
+            isToggled: false,
+          ),
+        );
+        await tester.tap(find.byType(AppSwitch));
+        await tester.pumpAndSettle();
+        expect(value, isTrue);
+        expect(
+          tester.getSemantics(find.byType(AppSwitch)),
+          matchesSemantics(
+            hasTapAction: true,
+            hasEnabledState: true,
+            isEnabled: true,
+            hasToggledState: true,
+            isToggled: true,
+          ),
+        );
 
-    await tester.drag(find.byType(AppSwitch), const Offset(-40, 0));
-    await tester.pumpAndSettle();
-    expect(value, isFalse);
-  });
+        await tester.drag(find.byType(AppSwitch), const Offset(-40, 0));
+        await tester.pumpAndSettle();
+        expect(value, isFalse);
+
+        await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+        await tester.pump();
+        await tester.sendKeyEvent(LogicalKeyboardKey.space);
+        await tester.pumpAndSettle();
+        expect(value, isTrue);
+      } finally {
+        semantics.dispose();
+      }
+    },
+  );
 
   testWidgets('AppSlider seeks on tap/drag and plays discrete tick haptics', (
     tester,

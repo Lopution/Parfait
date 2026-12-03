@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import 'settings_anchor.dart';
+import 'settings_tile.dart';
 
 /// Settings row for showing the current value, running an action or
 /// displaying read-only info. Without [onTap] the tile is not clickable
@@ -32,10 +33,15 @@ class SettingsActionTile extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final icon = this.icon;
+    final iconColor = enabled
+        ? Theme.of(context).colorScheme.onSurfaceVariant
+        : null;
     return anchorSettingsRow(
       setting,
       ListTile(
-        leading: icon != null ? Icon(icon) : null,
+        leading: icon != null
+            ? Icon(icon, size: SettingsTile.leadingIconSize, color: iconColor)
+            : null,
         title: title ?? Text(settingsRowTitle(context, null, setting)),
         subtitle: subtitle,
         trailing: trailing,

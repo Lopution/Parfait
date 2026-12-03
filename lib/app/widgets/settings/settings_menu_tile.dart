@@ -5,6 +5,7 @@ import '../../icons/ui_icons.dart';
 import '../../theme/func_semantic_tokens.dart';
 import '../app_menu_button.dart';
 import 'settings_anchor.dart';
+import 'settings_tile.dart';
 
 /// Widest the current value at the end of the row gets before it
 /// ellipsizes; the title keeps the rest of the row.
@@ -84,7 +85,15 @@ class SettingsMenuTile<T> extends StatelessWidget {
         },
         anchorBuilder: (context, toggle) => ListTile(
           enabled: onChanged != null,
-          leading: icon == null ? null : Icon(icon),
+          leading: icon == null
+              ? null
+              : Icon(
+                  icon,
+                  size: SettingsTile.leadingIconSize,
+                  color: onChanged != null
+                      ? theme.colorScheme.onSurfaceVariant
+                      : null,
+                ),
           title: Text(settingsRowTitle(context, title, setting)),
           subtitle: subtitle,
           // The subtitle's look; ListTile greys it out with the row.

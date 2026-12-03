@@ -24,7 +24,10 @@ import '../../app/icons/app_icons.dart';
 /// sibling work feeds.
 /// Grid padding and spacing shared by this feed and its first-load
 /// skeleton.
-const _gridPadding = EdgeInsets.all(FuncSpacing.sm);
+const _gridPadding = EdgeInsets.symmetric(
+  horizontal: FuncSpacing.md,
+  vertical: FuncSpacing.sm,
+);
 const _gridMainAxisSpacing = FuncSpacing.sm;
 
 class UserSeriesFeed extends ConsumerWidget {
