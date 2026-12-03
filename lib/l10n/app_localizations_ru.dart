@@ -1519,6 +1519,56 @@ class AppLocalizationsRu extends AppLocalizations {
   String get aboutUpdateCanceled => 'Установка обновления отменена';
 
   @override
+  String get aboutUpdateSource => 'Источник обновлений';
+
+  @override
+  String get aboutUpdateSourceAuto => 'Авто';
+
+  @override
+  String get aboutUpdateSourceAutoHint =>
+      'Сначала пробует напрямую GitHub, при недоступности переключается на встроенные зеркала';
+
+  @override
+  String aboutUpdateSourceAutoActive(String source) {
+    return 'Авто ($source)';
+  }
+
+  @override
+  String get aboutUpdateSourceDirect => 'Напрямую (GitHub)';
+
+  @override
+  String get aboutUpdateSourceCustom => 'Своё зеркало';
+
+  @override
+  String get aboutUpdateSourceCustomUnset => 'Не задано';
+
+  @override
+  String get aboutUpdateSourceCustomHint =>
+      'Введите HTTPS-префикс зеркала (например, gh-proxy.org)';
+
+  @override
+  String get aboutUpdateSourceCustomInvalid =>
+      'Введите корректный публичный HTTPS-адрес (без параметров и локальных хостов)';
+
+  @override
+  String get aboutUpdateSourceNotice =>
+      'Манифест и APK проверяются офлайн по подписи и SHA-256 — зеркало не может подменить пакет.';
+
+  @override
+  String get aboutUpdateSourceTest => 'Тест';
+
+  @override
+  String get aboutUpdateSourceTesting => 'Проверка…';
+
+  @override
+  String aboutUpdateSourceReachable(int ms) {
+    return '$ms мс';
+  }
+
+  @override
+  String get aboutUpdateSourceUnreachable => 'Недоступно';
+
+  @override
   String get aboutLicense => 'Лицензия';
 
   @override

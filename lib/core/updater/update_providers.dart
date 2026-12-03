@@ -14,6 +14,8 @@ import '../download/download_destination.dart';
 import '../download/download_request.dart';
 import '../download/pixiv_download_transport.dart';
 import '../platform/app_storage_paths.dart';
+import '../platform/local_network.dart';
+import '../settings/settings_controller.dart';
 import 'update_download.dart';
 import 'update_service.dart';
 import '../network/http_client_providers.dart';
@@ -46,13 +48,25 @@ final updateServiceProvider = FutureProvider<UpdateService>((ref) async {
       .watch(appStoragePathsProvider)
       .resolveSupportDir();
   final updateDirectory = Directory(p.join(supportDirectory.path, 'updates'));
+  Set<String> blockedHosts() => ref.read(localNetworkBlockedHostsProvider);
+  String? activeAutoProxy;
+  String? effectiveDownloadProxy() {
+    final configured = ref.read(updateSourceProvider);
+    if (configured == UpdateMirror.directValue) return null;
+    if (configured == UpdateMirror.autoValue) return activeAutoProxy;
+    return UpdateMirror.normalizePrefix(configured);
+  }
+
   final manifestTransport = HttpUpdateManifestTransport(
     client: ref.watch(resolverHttpClientProvider),
+    blockedHostsProvider: blockedHosts,
   );
   final apkTransport = HttpDownloadTransport(
     httpClient: ref.watch(thirdPartyHttpClientProvider),
     allowedHosts: kUpdateDownloadHosts,
     strictUrlPolicy: true,
+    updateProxyPrefixProvider: effectiveDownloadProxy,
+    blockedHostsProvider: blockedHosts,
   );
   final manager = DownloadManager(
     transport: apkTransport,
@@ -86,6 +100,8 @@ final updateServiceProvider = FutureProvider<UpdateService>((ref) async {
     manifestTransport: manifestTransport,
     platform: platform,
     downloader: downloader,
+    readUpdateSource: () => ref.read(updateSourceProvider),
+    onEffectiveProxyChanged: (prefix) => activeAutoProxy = prefix,
   );
 });
 

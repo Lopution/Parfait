@@ -298,7 +298,11 @@ enum Setting implements SettingsEntry {
   aboutSource(SettingsPageRef.about, 'aboutSource'),
   aboutExportLogs(SettingsPageRef.about, 'aboutExportLogs'),
   aboutDisplayRefreshRate(SettingsPageRef.about, 'aboutDisplayRefreshRate'),
-  aboutCheckUpdate(SettingsPageRef.about, 'aboutCheckUpdate');
+  aboutCheckUpdate(
+    SettingsPageRef.about,
+    'aboutCheckUpdate',
+    extraKeys: ['aboutUpdateSource'],
+  );
 
   const Setting(
     this.page,

@@ -9,6 +9,7 @@ import '../logging/crash_log.dart';
 import '../network/local_network_address.dart';
 import '../settings/image_mirror.dart';
 import '../settings/settings_controller.dart';
+import '../updater/update_mirror.dart';
 import 'platform_caps.dart';
 
 abstract final class _LocalNetworkMethods {
@@ -150,12 +151,17 @@ final _configuredHostsProvider = Provider<Set<String>?>((ref) {
   final source = ref.watch(
     settingsProvider.select((async) => async.value?.imageSource),
   );
+  final updateSource = ref.watch(
+    settingsProvider.select((async) => async.value?.updateSource),
+  );
   final dohOverride = ref.watch(
     settingsProvider.select((async) => async.value?.dohEndpointOverride),
   );
   return {
     if (source != null && ImageSourceMode.fromHost(source) == null)
       ?Uri.tryParse(source)?.host,
+    if (updateSource != null && UpdateMirror.isCustomSetting(updateSource))
+      ?UpdateMirror.hostOf(updateSource),
     if (dohOverride != null && ref.watch(dohEnabledProvider))
       for (final endpoint in ref.watch(dohEndpointsProvider))
         ?Uri.tryParse(endpoint)?.host,

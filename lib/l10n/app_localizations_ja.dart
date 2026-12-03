@@ -1486,6 +1486,56 @@ class AppLocalizationsJa extends AppLocalizations {
   String get aboutUpdateCanceled => '更新のインストールはキャンセルされました';
 
   @override
+  String get aboutUpdateSource => '更新ソース';
+
+  @override
+  String get aboutUpdateSourceAuto => '自動';
+
+  @override
+  String get aboutUpdateSourceAutoHint =>
+      '最初に GitHub へ直接接続し、到達できない場合は内蔵ミラーへ自動切替します';
+
+  @override
+  String aboutUpdateSourceAutoActive(String source) {
+    return '自動（$source）';
+  }
+
+  @override
+  String get aboutUpdateSourceDirect => 'GitHub 直接接続';
+
+  @override
+  String get aboutUpdateSourceCustom => 'カスタムミラー';
+
+  @override
+  String get aboutUpdateSourceCustomUnset => '未設定';
+
+  @override
+  String get aboutUpdateSourceCustomHint =>
+      'HTTPS ミラーのプレフィックスを入力（例: gh-proxy.org）';
+
+  @override
+  String get aboutUpdateSourceCustomInvalid =>
+      '有効な公開 HTTPS アドレスを入力してください（クエリやローカルアドレス不可）';
+
+  @override
+  String get aboutUpdateSourceNotice =>
+      'マニフェストと APK はオフラインで署名とハッシュを検証するため、ミラーによる改ざんは防がれます。';
+
+  @override
+  String get aboutUpdateSourceTest => '計測';
+
+  @override
+  String get aboutUpdateSourceTesting => '計測中…';
+
+  @override
+  String aboutUpdateSourceReachable(int ms) {
+    return '$ms ms';
+  }
+
+  @override
+  String get aboutUpdateSourceUnreachable => '接続不可';
+
+  @override
   String get aboutLicense => 'ライセンス';
 
   @override

@@ -2855,6 +2855,90 @@ abstract class AppLocalizations {
   /// **'已取消更新安装'**
   String get aboutUpdateCanceled;
 
+  /// No description provided for @aboutUpdateSource.
+  ///
+  /// In zh, this message translates to:
+  /// **'更新源'**
+  String get aboutUpdateSource;
+
+  /// No description provided for @aboutUpdateSourceAuto.
+  ///
+  /// In zh, this message translates to:
+  /// **'自动'**
+  String get aboutUpdateSourceAuto;
+
+  /// No description provided for @aboutUpdateSourceAutoHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'优先直连 GitHub，不可达时自动切换内置加速源'**
+  String get aboutUpdateSourceAutoHint;
+
+  /// No description provided for @aboutUpdateSourceAutoActive.
+  ///
+  /// In zh, this message translates to:
+  /// **'自动（{source}）'**
+  String aboutUpdateSourceAutoActive(String source);
+
+  /// No description provided for @aboutUpdateSourceDirect.
+  ///
+  /// In zh, this message translates to:
+  /// **'直连 GitHub'**
+  String get aboutUpdateSourceDirect;
+
+  /// No description provided for @aboutUpdateSourceCustom.
+  ///
+  /// In zh, this message translates to:
+  /// **'自定义加速地址'**
+  String get aboutUpdateSourceCustom;
+
+  /// No description provided for @aboutUpdateSourceCustomUnset.
+  ///
+  /// In zh, this message translates to:
+  /// **'未设置'**
+  String get aboutUpdateSourceCustomUnset;
+
+  /// No description provided for @aboutUpdateSourceCustomHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'输入 HTTPS 加速前缀（如 gh-proxy.org 或自建地址）'**
+  String get aboutUpdateSourceCustomHint;
+
+  /// No description provided for @aboutUpdateSourceCustomInvalid.
+  ///
+  /// In zh, this message translates to:
+  /// **'请输入有效的公开 HTTPS 地址（不含路径参数或本机地址）'**
+  String get aboutUpdateSourceCustomInvalid;
+
+  /// No description provided for @aboutUpdateSourceNotice.
+  ///
+  /// In zh, this message translates to:
+  /// **'所有更新清单与安装包均经离线签名和哈希校验，加速源无法篡改安装包。'**
+  String get aboutUpdateSourceNotice;
+
+  /// No description provided for @aboutUpdateSourceTest.
+  ///
+  /// In zh, this message translates to:
+  /// **'测速'**
+  String get aboutUpdateSourceTest;
+
+  /// No description provided for @aboutUpdateSourceTesting.
+  ///
+  /// In zh, this message translates to:
+  /// **'测速中…'**
+  String get aboutUpdateSourceTesting;
+
+  /// No description provided for @aboutUpdateSourceReachable.
+  ///
+  /// In zh, this message translates to:
+  /// **'{ms} ms'**
+  String aboutUpdateSourceReachable(int ms);
+
+  /// No description provided for @aboutUpdateSourceUnreachable.
+  ///
+  /// In zh, this message translates to:
+  /// **'不可达'**
+  String get aboutUpdateSourceUnreachable;
+
   /// No description provided for @aboutLicense.
   ///
   /// In zh, this message translates to:

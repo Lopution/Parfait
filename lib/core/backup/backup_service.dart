@@ -287,6 +287,7 @@ class BackupService {
       ..remove('dohEndpointOverride')
       ..remove('echFrontHost')
       ..remove('customImageSource')
+      ..remove('customUpdateSource')
       ..remove('loginProxyNoticeAcknowledged');
     if (sanitized['destinationKind'] == 'safFolder') {
       sanitized.remove('destinationKind');
@@ -296,6 +297,12 @@ class BackupService {
       final value = sanitized[key];
       if (value is! String || ImageSourceMode.fromHost(value) == null) {
         sanitized.remove(key);
+      }
+    }
+    if (sanitized.containsKey('updateSource')) {
+      final value = sanitized['updateSource'];
+      if (value is! String || !UpdateMirror.isPresetSetting(value)) {
+        sanitized.remove('updateSource');
       }
     }
     return sanitized;

@@ -306,6 +306,130 @@ void main() {
       expect((await _openApk(transport)).statusCode, 200);
     });
   }
+
+  test(
+    'first apply after a prior release cleans stale state and downloads on tap 1',
+    () async {
+      final oldFile = File(p.join(directory.path, '1_p0.apk'))
+        ..writeAsBytesSync(<int>[9, 9, 9]);
+      final store = MemoryUpdateDownloadStateStore()
+        ..value = UpdateDownloadState(
+          downloadId: 'old-job',
+          version: '0.1.0',
+          versionCode: 1,
+          assetUrl:
+              'https://github.com/Lopution/Parfait/releases/download/v0.1.0/parfait-v0.1.0-github-arm64-v8a.apk',
+          exactSize: 3,
+          sha256: sha256.convert(<int>[9, 9, 9]).toString(),
+          packageName: updatePackageName,
+          signingCertificateSha256:
+              'abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789',
+          path: oldFile.path,
+        );
+      final bytes = <int>[1, 2, 3, 4];
+      final release = _release(bytes);
+      final platform = FakeUpdatePlatform();
+      final manager = DownloadManager(
+        transport: _BytesTransport(bytes),
+        sinkFactory: UpdateFileSinkFactory(directory),
+      );
+      addTearDown(manager.dispose);
+      final coordinator = UpdateDownloadCoordinator(
+        manager: manager,
+        platform: platform,
+        directory: directory,
+        stateStore: store,
+      );
+      final service = UpdateService(
+        manifestTransport: UnusedManifestTransport(),
+        platform: platform,
+        signatureVerifier: _AlwaysValidSignature(),
+        downloader: coordinator,
+      );
+
+      final result = await service.apply(release, confirmed: true);
+
+      expect(result.status, UpdateApplyStatus.installStarted);
+      expect(oldFile.existsSync(), isFalse);
+      expect(platform.installCalls, 1);
+      expect((await store.read())?.version, '0.1.1');
+    },
+  );
+
+  test(
+    'pruneInstalled deletes a leftover APK once that version is installed',
+    () async {
+      final oldFile = File(p.join(directory.path, '2_p0.apk'))
+        ..writeAsBytesSync(<int>[1, 2, 3, 4]);
+      final store = MemoryUpdateDownloadStateStore()
+        ..value = UpdateDownloadState(
+          downloadId: 'old-job',
+          version: '0.1.1',
+          versionCode: 2,
+          assetUrl: _apkUrl,
+          exactSize: 4,
+          sha256: sha256.convert(<int>[1, 2, 3, 4]).toString(),
+          packageName: updatePackageName,
+          signingCertificateSha256:
+              'abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789',
+          path: oldFile.path,
+        );
+      final manager = DownloadManager(
+        transport: _BytesTransport(const [1, 2, 3, 4]),
+        sinkFactory: UpdateFileSinkFactory(directory),
+      );
+      addTearDown(manager.dispose);
+      final coordinator = UpdateDownloadCoordinator(
+        manager: manager,
+        platform: FakeUpdatePlatform(),
+        directory: directory,
+        stateStore: store,
+      );
+
+      await coordinator.pruneInstalled(2);
+
+      expect(oldFile.existsSync(), isFalse);
+      expect(await store.read(), isNull);
+    },
+  );
+
+  test(
+    'strict updater transport with mirror prefix accepts wrapped CDN hops and rejects escape redirects',
+    () async {
+      const proxy = 'https://gh-proxy.org';
+      final ok = _ScriptedUpdaterTransport([
+        ScriptedHop(
+          contentLength: 0,
+          statusCode: 302,
+          location:
+              '$proxy/https://release-assets.githubusercontent.com/github-production-release-asset/1/2?sig=abc',
+        ),
+        ScriptedHop(contentLength: 0, statusCode: 200),
+      ], proxyPrefix: proxy);
+      addTearDown(ok.dispose);
+      expect((await _openApk(ok)).statusCode, 200);
+
+      final bad = _ScriptedUpdaterTransport([
+        ScriptedHop(
+          contentLength: 0,
+          statusCode: 302,
+          location: 'https://evil.example/app.apk',
+        ),
+      ], proxyPrefix: proxy);
+      addTearDown(bad.dispose);
+      expect(_openApk(bad), throwsA(isA<DownloadTransportException>()));
+
+      final badWrapped = _ScriptedUpdaterTransport([
+        ScriptedHop(
+          contentLength: 0,
+          statusCode: 302,
+          location: '$proxy/https://evil.example/app.apk',
+        ),
+      ], proxyPrefix: proxy);
+      addTearDown(badWrapped.dispose);
+      expect(_openApk(badWrapped), throwsA(isA<DownloadTransportException>()));
+    },
+  );
 }
 
 const _apkUrl =
@@ -469,6 +593,9 @@ class _FakeDownloader implements UpdateApkDownloader {
   Future<void> cancel() async {
     cancelCalls++;
   }
+
+  @override
+  Future<void> pruneInstalled(int installedBaseVersionCode) async {}
 }
 
 class _AlwaysValidSignature implements UpdateSignatureVerifier {
@@ -480,8 +607,14 @@ class _AlwaysValidSignature implements UpdateSignatureVerifier {
 }
 
 class _ScriptedUpdaterTransport extends HttpDownloadTransport {
-  _ScriptedUpdaterTransport(this.hops)
-    : super(allowedHosts: kUpdateDownloadHosts, strictUrlPolicy: true);
+  _ScriptedUpdaterTransport(this.hops, {String? proxyPrefix})
+    : super(
+        allowedHosts: kUpdateDownloadHosts,
+        strictUrlPolicy: true,
+        updateProxyPrefixProvider: proxyPrefix == null
+            ? null
+            : () => proxyPrefix,
+      );
 
   final List<ScriptedHop> hops;
 

@@ -1530,6 +1530,56 @@ class AppLocalizationsEn extends AppLocalizations {
   String get aboutUpdateCanceled => 'The update installation was canceled';
 
   @override
+  String get aboutUpdateSource => 'Update source';
+
+  @override
+  String get aboutUpdateSourceAuto => 'Automatic';
+
+  @override
+  String get aboutUpdateSourceAutoHint =>
+      'Tries GitHub directly first, then falls back to built-in mirrors';
+
+  @override
+  String aboutUpdateSourceAutoActive(String source) {
+    return 'Automatic ($source)';
+  }
+
+  @override
+  String get aboutUpdateSourceDirect => 'Direct (GitHub)';
+
+  @override
+  String get aboutUpdateSourceCustom => 'Custom mirror';
+
+  @override
+  String get aboutUpdateSourceCustomUnset => 'Not set';
+
+  @override
+  String get aboutUpdateSourceCustomHint =>
+      'Enter an HTTPS mirror prefix (e.g. gh-proxy.org or your own worker)';
+
+  @override
+  String get aboutUpdateSourceCustomInvalid =>
+      'Enter a valid public HTTPS origin (without query, fragment, or loopback host)';
+
+  @override
+  String get aboutUpdateSourceNotice =>
+      'Every manifest and APK is verified offline by signature and SHA-256; mirrors cannot tamper with packages.';
+
+  @override
+  String get aboutUpdateSourceTest => 'Test';
+
+  @override
+  String get aboutUpdateSourceTesting => 'Testing…';
+
+  @override
+  String aboutUpdateSourceReachable(int ms) {
+    return '$ms ms';
+  }
+
+  @override
+  String get aboutUpdateSourceUnreachable => 'Unreachable';
+
+  @override
   String get aboutLicense => 'License';
 
   @override
