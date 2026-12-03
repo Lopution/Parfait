@@ -6,7 +6,7 @@ publish_to: 'none'
 
 # Single source of truth for releases: versionName X.Y.Z, versionCode +N
 # (release.yml reads both; bump N on every release).
-version: 1.2.0+6
+version: 1.2.1+7
 
 environment:
   sdk: ^3.11.0
