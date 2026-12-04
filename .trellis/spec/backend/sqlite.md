@@ -8,7 +8,8 @@ applies_to:
   - lib/core/paging/feed_database.dart
   - lib/core/watchlater/watch_later_database.dart
   - lib/core/localnovel/local_novel_database.dart
-reviewed: 2026-11-25
+  - lib/core/recommendation/recommendation_database.dart
+reviewed: 2026-12-03
 ---
 
 # Shared SQLite connections and downgrade policy
@@ -40,7 +41,7 @@ reviewed: 2026-11-25
   only feed snapshots and is dropped and created afresh
   (`onDatabaseDowngradeDelete`). `actions.db`, `history.db` (schema v4 with
   composite indexes `history_records_type_order` and `history_records_author`),
-  `watchlater.db` and `local_novels.db` (schema v2 with explicit `ALTER TABLE`
+  `watchlater.db`, `recommendation.db` and `local_novels.db` (schema v2 with explicit `ALTER TABLE`
   migration adding nullable `encoding TEXT`, persisting detected
   `LocalNovelEncoding` on import and reloading it via `list`/`get`) refuse
   to open (`SqliteDatabase.refuseDowngrade`) with a `StateError` naming the
@@ -53,4 +54,4 @@ reviewed: 2026-11-25
   the database stopped opening; keeping queued offline actions inside a
   drop-on-downgrade cache database also lost pending mutations on rollback.
 - **Check:** `test/database_downgrade_test.dart` "a database a newer build left behind", `test/action_queue_test.dart` "migrates legacy feeds.db action_queue once and survives feeds downgrade", `test/local_novel_test.dart` "v1 database upgrades to v2 preserving legacy rows and persisting encoding"
-- **Code:** `lib/core/sqlite/sqlite_database.dart`, `lib/core/actionqueue/action_database.dart`, `lib/core/actionqueue/action_store.dart`, `lib/core/history/history_database.dart`, `lib/core/paging/feed_database.dart`, `lib/core/watchlater/watch_later_database.dart`, `lib/core/localnovel/local_novel_database.dart`
+- **Code:** `lib/core/sqlite/sqlite_database.dart`, `lib/core/actionqueue/action_database.dart`, `lib/core/actionqueue/action_store.dart`, `lib/core/history/history_database.dart`, `lib/core/paging/feed_database.dart`, `lib/core/watchlater/watch_later_database.dart`, `lib/core/localnovel/local_novel_database.dart`, `lib/core/recommendation/recommendation_database.dart`
