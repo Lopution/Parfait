@@ -27,8 +27,8 @@ class CatalogAndManifestTest(unittest.TestCase):
     def test_real_catalog_covers_all_routes_shells_and_audit_candidates(self) -> None:
         ok, errors, summary = verify_catalog()
         self.assertTrue(ok, f"Catalog verification failed: {errors}")
-        self.assertEqual(summary["syntactic_goroutes"], 60)
-        self.assertEqual(summary["canonical_routes"], 66)
+        self.assertEqual(summary["syntactic_goroutes"], 61)
+        self.assertEqual(summary["canonical_routes"], 67)
         self.assertGreaterEqual(summary["catalog_items"], 65)
         self.assertEqual(
             summary["covered_audit_candidates"],

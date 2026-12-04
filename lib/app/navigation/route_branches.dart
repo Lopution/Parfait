@@ -537,45 +537,32 @@ List<RouteBase> _settingsSubRoutes(
     // (about page, 7 taps) can reach it — only the entry is hidden.
     GoRoute(
       path: 'frame-probe',
-      pageBuilder: (context, state) => _adaptiveSettingsPage(
-        context,
-        state,
-        observer,
-        const FrameProbePage(),
-      ),
+      pageBuilder: _adaptiveBuilder(observer, const FrameProbePage()),
     ),
     GoRoute(
       path: 'browse',
-      pageBuilder: (context, state) => _adaptiveSettingsPage(
-        context,
-        state,
-        observer,
-        const BrowseSettingsPage(),
-      ),
+      pageBuilder: _adaptiveBuilder(observer, const BrowseSettingsPage()),
+      routes: [
+        GoRoute(
+          path: 'recommendation',
+          pageBuilder: _adaptiveBuilder(
+            observer,
+            const RecommendationProfilePage(),
+          ),
+        ),
+      ],
     ),
     GoRoute(
       path: 'motion',
-      pageBuilder: (context, state) => _adaptiveSettingsPage(
-        context,
-        state,
-        observer,
-        const MotionSettingsPage(),
-      ),
+      pageBuilder: _adaptiveBuilder(observer, const MotionSettingsPage()),
     ),
     GoRoute(
       path: 'navigation',
-      pageBuilder: (context, state) => _adaptiveSettingsPage(
-        context,
-        state,
-        observer,
-        const NavigationSettingsPage(),
-      ),
+      pageBuilder: _adaptiveBuilder(observer, const NavigationSettingsPage()),
       routes: [
         GoRoute(
           path: 'bottom-bar',
-          pageBuilder: (context, state) => _adaptiveSettingsPage(
-            context,
-            state,
+          pageBuilder: _adaptiveBuilder(
             observer,
             const BottomBarSettingsPage(),
           ),
@@ -584,18 +571,11 @@ List<RouteBase> _settingsSubRoutes(
     ),
     GoRoute(
       path: 'download',
-      pageBuilder: (context, state) => _adaptiveSettingsPage(
-        context,
-        state,
-        observer,
-        const DownloadSettingsPage(),
-      ),
+      pageBuilder: _adaptiveBuilder(observer, const DownloadSettingsPage()),
       routes: [
         GoRoute(
           path: 'destination',
-          pageBuilder: (context, state) => _adaptiveSettingsPage(
-            context,
-            state,
+          pageBuilder: _adaptiveBuilder(
             observer,
             const DownloadDestinationPage(),
           ),
@@ -604,45 +584,23 @@ List<RouteBase> _settingsSubRoutes(
     ),
     GoRoute(
       path: 'muted',
-      pageBuilder: (context, state) => _adaptiveSettingsPage(
-        context,
-        state,
-        observer,
-        const MutedItemsPage(),
-      ),
+      pageBuilder: _adaptiveBuilder(observer, const MutedItemsPage()),
     ),
     GoRoute(
       path: 'backup',
-      pageBuilder: (context, state) => _adaptiveSettingsPage(
-        context,
-        state,
-        observer,
-        const BackupSettingsPage(),
-      ),
+      pageBuilder: _adaptiveBuilder(observer, const BackupSettingsPage()),
     ),
     GoRoute(
       path: 'tasks',
-      pageBuilder: (context, state) => _adaptiveSettingsPage(
-        context,
-        state,
-        observer,
-        const DownloadTasksPage(),
-      ),
+      pageBuilder: _adaptiveBuilder(observer, const DownloadTasksPage()),
     ),
     GoRoute(
       path: 'about',
-      pageBuilder: (context, state) => _adaptiveSettingsPage(
-        context,
-        state,
-        observer,
-        const AboutSettingsPage(),
-      ),
+      pageBuilder: _adaptiveBuilder(observer, const AboutSettingsPage()),
       routes: [
         GoRoute(
           path: 'licenses',
-          pageBuilder: (context, state) => _adaptiveSettingsPage(
-            context,
-            state,
+          pageBuilder: _adaptiveBuilder(
             observer,
             const _VersionedLicensesSettingsPage(),
           ),
@@ -651,6 +609,12 @@ List<RouteBase> _settingsSubRoutes(
     ),
   ];
 }
+
+GoRouterPageBuilder _adaptiveBuilder(
+  RouteObserver<ModalRoute<dynamic>> observer,
+  Widget page,
+) =>
+    (context, state) => _adaptiveSettingsPage(context, state, observer, page);
 
 /// Hosts leaf settings routes inside [SettingsAdaptiveHost] so desktop and wide
 /// tablets keep the shared master-detail workspace instead of single-column

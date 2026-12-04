@@ -173,6 +173,26 @@ String canonicalSettingsLanguageTag(String value) {
   return (updateSource, customUpdateSource);
 }
 
+RecommendationMode readSettingsRecommendationMode(
+  Object? value,
+  RecommendationMode fallback,
+) {
+  for (final mode in RecommendationMode.values) {
+    if (mode.storageValue == value) return mode;
+  }
+  return fallback;
+}
+
+ExplorationTilt readSettingsExplorationTilt(
+  Object? value,
+  ExplorationTilt fallback,
+) {
+  for (final tilt in ExplorationTilt.values) {
+    if (tilt.storageValue == value) return tilt;
+  }
+  return fallback;
+}
+
 Map<String, dynamic> encodeAppSettingsToJson(AppSettings s) => {
   'schemaVersion': AppSettings.currentSchemaVersion,
   'guideCompleted': s.guideCompleted,
@@ -244,4 +264,6 @@ Map<String, dynamic> encodeAppSettingsToJson(AppSettings s) => {
   'defaultBookmarkRestrict': s.defaultBookmarkRestrict.name,
   'bookmarkAttachWorkTags': s.bookmarkAttachWorkTags,
   ...s.appearance.toJsonFields(),
+  'recommendationMode': s.recommendationMode.storageValue,
+  'recommendationExploration': s.recommendationExploration.storageValue,
 };

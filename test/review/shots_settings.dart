@@ -6,7 +6,11 @@ import 'package:go_router/go_router.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:parfait/app/theme/system_colors.dart';
+import 'package:parfait/core/auth/account_store.dart';
+import 'package:parfait/core/entity/illust_entity.dart';
 import 'package:parfait/core/navigation/home_destination.dart';
+import 'package:parfait/core/recommendation/recommendation_models.dart';
+import 'package:parfait/core/recommendation/recommendation_providers.dart';
 import 'package:parfait/core/settings/arrangement.dart';
 import 'package:parfait/core/settings/settings_controller.dart';
 
@@ -27,6 +31,7 @@ void main() {
     'network-advanced': '/settings/network/advanced',
     'frame-probe': '/settings/frame-probe',
     'browse': '/settings/browse',
+    'browse-recommendation': '/settings/browse/recommendation',
     'navigation': '/settings/navigation',
     'bottom-bar': '/settings/navigation/bottom-bar',
     'motion': '/settings/motion',
@@ -107,6 +112,90 @@ void main() {
         await container.read(systemColorSchemesProvider.future);
       });
       await tester.pumpAndSettle();
+    },
+  );
+  testShot(
+    'settings/browse-recommendation-populated',
+    location: '/settings/browse/recommendation',
+    variants: {ShotVariant.dark, ShotVariant.largeText},
+    before: (tester, router) async {
+      final container = ProviderScope.containerOf(
+        tester.element(find.byType(ParfaitScaffold).first),
+      );
+      final accountId =
+          container.read(accountStoreProvider).value?.usableCurrent?.id ??
+          '100';
+      final repo = container.read(recommendationRepositoryProvider);
+      final now = DateTime.now().toUtc();
+      await tester.runAsync(
+        () => container
+            .read(settingsProvider.notifier)
+            .setRecommendationMode(RecommendationMode.personalized),
+      );
+      await repo.recordSignal(
+        RecommendationSignal(
+          accountId: accountId,
+          contentType: RecommendationContentType.illust,
+          workSubtype: WorkSubtype.illust,
+          workId: 1001,
+          authorId: 44,
+          authorName: 'Mika Pikazo',
+          signalKind: RecommendationSignalKind.bookmark,
+          weight: 6.0,
+          tags: const ['赛博朋克', '夜景', '星海', '少女', '厚涂', '水彩'],
+          occurredAt: now,
+        ),
+      );
+      await repo.recordSignal(
+        RecommendationSignal(
+          accountId: accountId,
+          contentType: RecommendationContentType.illust,
+          workSubtype: WorkSubtype.illust,
+          workId: 1002,
+          authorId: 55,
+          authorName: 'ASK',
+          signalKind: RecommendationSignalKind.download,
+          weight: 5.0,
+          tags: const ['幻想', '光影'],
+          occurredAt: now.subtract(const Duration(hours: 2)),
+        ),
+      );
+      await repo.addSoftDislikeForWork(
+        accountId: accountId,
+        entity: IllustEntity.fromJson({
+          'id': 9001,
+          'title': '不感兴趣的示例作品',
+          'type': 'illust',
+          'image_urls': {
+            'square_medium': 'https://i.pximg.net/c/360x360_70/a.jpg',
+            'medium': 'https://i.pximg.net/c/540x540_70/a.jpg',
+            'large': 'https://i.pximg.net/c/600x1200_90/a.jpg',
+          },
+          'caption': '',
+          'restrict': 0,
+          'user': {
+            'id': 88,
+            'name': 'Author88',
+            'account': 'a88',
+            'profile_image_urls': {'medium': 'https://i.pximg.net/u88.jpg'},
+          },
+          'tags': [
+            {'name': 'mecha'},
+          ],
+          'tools': const <String>[],
+          'create_date': '2026-12-01T00:00:00+09:00',
+          'page_count': 1,
+          'width': 800,
+          'height': 600,
+          'sanity_level': 2,
+          'x_restrict': 0,
+          'total_view': 100,
+          'total_bookmarks': 10,
+          'is_bookmarked': false,
+          'visible': true,
+          'is_muted': false,
+        }),
+      );
     },
   );
   testShot(

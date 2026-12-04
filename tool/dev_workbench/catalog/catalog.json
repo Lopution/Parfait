@@ -3401,6 +3401,40 @@
       }
     },
     {
+      "id": "settings.browse_recommendation.view",
+      "module": "settings",
+      "route_template": "/settings/browse/recommendation",
+      "route": "/settings/browse/recommendation",
+      "direction": "one_way",
+      "states": [
+        "normal_seeded"
+      ],
+      "target": {
+        "kind": "viewport_ratio",
+        "x_ratio": 0.5,
+        "y_ratio": 0.5
+      },
+      "actions": [
+        {
+          "type": "scroll",
+          "dy": -180
+        },
+        {
+          "type": "wait_ms",
+          "ms": 300
+        }
+      ],
+      "format": "gif",
+      "platforms": {
+        "windows": "required",
+        "android_avd": "required",
+        "linux": "required",
+        "iphone": "required",
+        "ipad": "required",
+        "macos": "required"
+      }
+    },
+    {
       "id": "settings.backup.actions_view",
       "module": "settings",
       "route_template": "/settings/backup",

@@ -44,6 +44,7 @@ final _pages = <SettingsPageRef?, Widget>{
   SettingsPageRef.translate: const TranslateSettingsPage(),
   SettingsPageRef.motion: const MotionSettingsPage(),
   SettingsPageRef.browse: const BrowseSettingsPage(),
+  SettingsPageRef.recommendation: const RecommendationProfilePage(),
   SettingsPageRef.navigation: const NavigationSettingsPage(),
   SettingsPageRef.muted: const MutedItemsPage(),
   SettingsPageRef.network: const NetworkSettingsPage(),

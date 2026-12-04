@@ -28,6 +28,7 @@ final _pages = <String, Widget>{
   'me dashboard': const MeDashboardPage(),
   'settings': const SettingsPage(),
   'browse': const BrowseSettingsPage(),
+  'recommendation profile': const RecommendationProfilePage(),
   'motion': const MotionSettingsPage(),
   'navigation': const NavigationSettingsPage(),
   'bottom bar': const BottomBarSettingsPage(),

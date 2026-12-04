@@ -13,7 +13,7 @@ applies_to:
   - lib/core/paging/**
   - lib/core/series/**
   - lib/core/novel/**
-reviewed: 2026-11-28
+reviewed: 2026-12-03
 ---
 
 # Stores, mutations and the account boundary
@@ -73,11 +73,19 @@ reviewed: 2026-11-28
   | `pageCount` | `max(new, old)` | incoming |
   | series | incoming only when the payload has the key | same |
 
+  Merges with `fromLocalCache: true` (cold-start snapshots, cached recommendation
+  seeds) never advance `receivedAt`, never overwrite entities already fetched from
+  the network in this session, and only forward bookmark/follow flags for IDs not
+  yet known to `BookmarkStore`/`FollowStore`.
+
 - **Why:** Feed refreshes stripped viewer and download URLs and erased
   multi-page counts; a snapshot without the series key forgot the series.
   The parser dropped `user.is_followed`, so the detail page showed a
-  followed author as not followed until their profile was opened.
-- **Check:** `test/illust_store_test.dart` "feed merge does not regress caption/tags/pageCount" "detail merge may overwrite empty caption/tags, visible=false, smaller pageCount" "a payload that does not mention series keeps the known one"; `test/follow_actions_test.dart` "a work's payload brings its author's follow"
+  followed author as not followed until their profile was opened. Without
+  the `fromLocalCache` guard, cached recommendation seeds forwarded stale
+  `isBookmarked: false` with `snapshotRevision: null` and overwrote locally
+  confirmed bookmarks.
+- **Check:** `test/illust_store_test.dart` "feed merge does not regress caption/tags/pageCount" "detail merge may overwrite empty caption/tags, visible=false, smaller pageCount" "a payload that does not mention series keeps the known one"; `test/follow_actions_test.dart` "a work's payload brings its author's follow"; `test/recommendation_mixer_test.dart` "dual-network fuses In-Network follow and related seeds, filters subtype, respects cache freshness and 429 fail-open"
 - **Code:** `lib/core/entity/illust_store.dart`
 
 ### STORE-04 Mutation stores never read entity stores

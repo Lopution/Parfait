@@ -8,6 +8,7 @@ import '../mutation/mutation_boundary.dart';
 import '../mutation/mutation_models.dart';
 import '../network/api_error.dart';
 import '../novel/novel_store.dart';
+import '../recommendation/recommendation_providers.dart';
 import '../settings/settings_controller.dart';
 import 'bookmark_models.dart';
 import 'bookmark_repository.dart';
@@ -252,6 +253,20 @@ class _BookmarkActions {
           await repository.deleteNovel(op.key.id, cancelToken: op.cancelToken);
       }
       store.commit(op);
+      if (op.key.type == BookmarkEntityType.illust) {
+        final bridge = _ref.read(recommendationSignalBridgeProvider);
+        if (op.kind == BookmarkOpKind.add) {
+          bridge.recordBookmarkAdded(
+            accountId: op.accountId,
+            illustId: op.key.id,
+          );
+        } else {
+          bridge.recordBookmarkRemoved(
+            accountId: op.accountId,
+            illustId: op.key.id,
+          );
+        }
+      }
       // A completed mutation is connectivity evidence — piggyback a queue
       // drain so earlier offline intents replay immediately.
       pumpActionQueue(_ref);
@@ -333,6 +348,11 @@ class _BookmarkActions {
           },
         );
         store.markQueued(op);
+        if (key.type == BookmarkEntityType.illust) {
+          _ref
+              .read(recommendationSignalBridgeProvider)
+              .recordBookmarkAdded(accountId: op.accountId, illustId: key.id);
+        }
         queued += 1;
       } catch (error) {
         store.fail(op, error);

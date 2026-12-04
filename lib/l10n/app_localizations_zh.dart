@@ -3901,4 +3901,122 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get themeStudioTabSettings => '设置';
+
+  @override
+  String get recommendationMode => '推荐排序';
+
+  @override
+  String get recommendationModeOfficial => '官方推荐';
+
+  @override
+  String get recommendationModePersonalized => '本地个性化';
+
+  @override
+  String get recommendationModeOfficialActive => '推荐排序：官方推荐';
+
+  @override
+  String get recommendationModePersonalizedActive => '推荐排序：本地个性化';
+
+  @override
+  String get recommendationExploration => '探索偏好';
+
+  @override
+  String get recommendationExplorationFocused => '更贴近偏好';
+
+  @override
+  String get recommendationExplorationBalanced => '均衡';
+
+  @override
+  String get recommendationExplorationExplore => '更多探索';
+
+  @override
+  String get recommendationProfileSettings => '推荐偏好画像';
+
+  @override
+  String get recommendationManagePreferences => '管理推荐偏好';
+
+  @override
+  String get cardActionNotInterested => '不感兴趣';
+
+  @override
+  String get cardActionUndoNotInterested => '取消不感兴趣';
+
+  @override
+  String get notInterestedApplied => '已减少同类推荐';
+
+  @override
+  String get notInterestedRemoved => '已恢复推荐';
+
+  @override
+  String get notInterestedFailed => '更新推荐偏好失败';
+
+  @override
+  String get recommendationProfileTagsSection => '偏好标签';
+
+  @override
+  String get recommendationProfileAuthorsSection => '偏好画师';
+
+  @override
+  String get recommendationProfileDislikesSection => '不感兴趣';
+
+  @override
+  String get recommendationProfileMaintenanceSection => '偏好数据';
+
+  @override
+  String get recommendationEmptyTags => '暂无偏好标签，浏览或收藏插画后会自动学习';
+
+  @override
+  String get recommendationEmptyAuthors => '暂无偏好画师';
+
+  @override
+  String get recommendationEmptyDislikes => '暂无不感兴趣记录';
+
+  @override
+  String get recommendationSignedOutHint => '登录账号后即可查看和管理本地推荐偏好';
+
+  @override
+  String get recommendationRemove => '移除';
+
+  @override
+  String get recommendationRestore => '恢复';
+
+  @override
+  String get recommendationTagRemoved => '已移除偏好标签';
+
+  @override
+  String get recommendationAuthorRemoved => '已移除偏好画师';
+
+  @override
+  String get recommendationDislikeRestored => '已恢复推荐';
+
+  @override
+  String get recommendationRebuildProfile => '从本地记录重建画像';
+
+  @override
+  String get recommendationRebuildHint => '根据浏览历史和稍后再看重新计算偏好';
+
+  @override
+  String get recommendationRebuildDone => '推荐画像已重建';
+
+  @override
+  String get recommendationRebuildFailed => '重建推荐画像失败';
+
+  @override
+  String get recommendationClearData => '清空推荐数据';
+
+  @override
+  String get recommendationClearConfirmTitle => '清空本地推荐数据？';
+
+  @override
+  String get recommendationClearConfirmBody =>
+      '将删除当前账号的偏好权重、不感兴趣记录与本地缓存，不会影响收藏与浏览历史。';
+
+  @override
+  String get recommendationClearDone => '已清空本地推荐数据';
+
+  @override
+  String get recommendationClearFailed => '清空推荐数据失败';
+
+  @override
+  String get recommendationProfileLoadFailed => '加载推荐画像失败';
 }

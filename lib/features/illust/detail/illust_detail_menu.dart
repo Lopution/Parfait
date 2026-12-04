@@ -25,6 +25,8 @@ import '../../../core/bookmark/bookmark_models.dart';
 import '../../../core/bookmark/bookmark_store.dart';
 import '../../../core/entity/illust_entity.dart';
 import '../../../core/platform/image_clipboard.dart';
+import '../../../core/recommendation/recommendation_models.dart';
+import '../../../core/settings/settings_controller.dart';
 import '../../../l10n/context.dart';
 import '../illust_actions.dart';
 import 'widgets/detail_action_bar.dart';
@@ -434,6 +436,11 @@ Widget buildIllustDetailMoreMenu({
   required VoidCallback onSelectPages,
   required VoidCallback onInfoJump,
 }) {
+  final showNotInterested =
+      ref.watch(
+        accountStoreProvider.select((a) => a.value?.usableCurrent != null),
+      ) &&
+      ref.watch(recommendationModeProvider) == RecommendationMode.personalized;
   return DetailMoreMenu(
     entity: entity,
     items: [
@@ -448,6 +455,8 @@ Widget buildIllustDetailMoreMenu({
         const DetailOwnMenuItem(DetailMenuAction.selectPages),
       if (rendersContent) ...[
         if (includeInfoJump) const DetailOwnMenuItem(DetailMenuAction.info),
+        if (showNotInterested)
+          const DetailCardMenuItem(detailNotInterestedCardAction),
         for (final cardAction in muteCardActions)
           DetailCardMenuItem(cardAction),
       ],

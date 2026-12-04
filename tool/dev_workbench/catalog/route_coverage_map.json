@@ -196,6 +196,9 @@
     "/settings/browse": {
       "catalog_ids": ["settings.browse.menu_choice_roundtrip"]
     },
+    "/settings/browse/recommendation": {
+      "catalog_ids": ["settings.browse_recommendation.view"]
+    },
     "/settings/motion": {
       "catalog_ids": ["settings.motion.toggle_roundtrip"]
     },

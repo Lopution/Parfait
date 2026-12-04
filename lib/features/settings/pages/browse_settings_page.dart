@@ -8,6 +8,7 @@ import '../../../app/widgets/app_top_bar.dart';
 import '../../../app/widgets/settings/settings_control.dart';
 import '../../../app/widgets/settings/settings_group.dart';
 import '../../../app/widgets/settings/settings_menu_tile.dart';
+import '../../../app/widgets/settings/settings_tile.dart';
 import '../../../core/bookmark/bookmark_models.dart';
 import '../../../core/settings/app_settings.dart';
 import '../../../core/settings/settings_controller.dart';
@@ -203,6 +204,17 @@ class BrowseSettingsPage extends ConsumerWidget {
                     () => ref
                         .read(settingsProvider.notifier)
                         .setBookmarkAttachWorkTags(value),
+                  ),
+                ),
+              ],
+            ),
+            SettingsGroup(
+              children: [
+                SettingsTile(
+                  setting: SettingsPageRef.recommendation,
+                  onTap: () => openSettingsPage(
+                    context,
+                    SettingsPageRef.recommendation.path,
                   ),
                 ),
               ],

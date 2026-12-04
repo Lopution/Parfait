@@ -4,6 +4,7 @@ import '../auth/account_store.dart';
 import '../entity/illust_entity.dart';
 import '../errors/no_retry.dart';
 import '../platform/app_storage_paths.dart';
+import '../recommendation/recommendation_providers.dart';
 import 'watch_later_database.dart';
 import 'watch_later_repository.dart';
 
@@ -47,6 +48,9 @@ class WatchLaterStore extends AsyncNotifier<List<WatchLaterEntry>> {
     if (accountId == null) return false;
     final repository = ref.read(watchLaterRepositoryProvider);
     await repository.add(accountId, entity);
+    ref
+        .read(recommendationSignalBridgeProvider)
+        .recordWatchLaterAdded(accountId: accountId, entity: entity);
     ref.invalidateSelf();
     return true;
   }
@@ -81,6 +85,12 @@ class WatchLaterStore extends AsyncNotifier<List<WatchLaterEntry>> {
     await ref.read(watchLaterRepositoryProvider).removeAll(targetAccountId, [
       for (final entry in toRemove) entry.entity.id,
     ]);
+    ref
+        .read(recommendationSignalBridgeProvider)
+        .recordWatchLaterRemoved(
+          accountId: targetAccountId,
+          illustIds: [for (final entry in toRemove) entry.entity.id],
+        );
     if (_accountId == targetAccountId) {
       ref.invalidateSelf();
     }
@@ -96,6 +106,13 @@ class WatchLaterStore extends AsyncNotifier<List<WatchLaterEntry>> {
     await ref
         .read(watchLaterRepositoryProvider)
         .restoreAll(removal.accountId, removal.entries);
+    final bridge = ref.read(recommendationSignalBridgeProvider);
+    for (final entry in removal.entries) {
+      bridge.recordWatchLaterAdded(
+        accountId: removal.accountId,
+        entity: entry.entity,
+      );
+    }
     ref.invalidateSelf();
     return true;
   }
@@ -104,6 +121,9 @@ class WatchLaterStore extends AsyncNotifier<List<WatchLaterEntry>> {
     final accountId = _accountId;
     if (accountId == null) return;
     await ref.read(watchLaterRepositoryProvider).clear(accountId);
+    ref
+        .read(recommendationSignalBridgeProvider)
+        .recordWatchLaterCleared(accountId);
     ref.invalidateSelf();
   }
 
