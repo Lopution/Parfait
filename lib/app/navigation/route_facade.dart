@@ -299,6 +299,16 @@ Future<void> openAccountSettings(BuildContext context) async {
   await GoRouter.of(context).push<void>(settingsAccountPath);
 }
 
+/// Canonical route path for the local recommendation taste profile page.
+const settingsRecommendationPath = '/settings/browse/recommendation';
+
+/// Pushes the recommendation taste profile management page from outside the
+/// settings branch (e.g. Home Recommended top bar menu, NAV-04).
+Future<void> openRecommendationSettings(BuildContext context) async {
+  _focusRootWorkspace();
+  await GoRouter.of(context).push<void>(settingsRecommendationPath);
+}
+
 /// The update prompt can be shown above any route, including root overlays.
 /// Going to the about page keeps a single home shell instead of pushing a
 /// settings branch below the page that displayed the prompt.

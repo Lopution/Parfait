@@ -47,6 +47,7 @@ import 'me_account_header.dart';
 import 'me_panes.dart';
 import 'me_recent_history.dart';
 import 'pages/download_tasks_page.dart';
+import 'pages/recommendation_profile_page.dart';
 import 'settings_catalog.dart';
 import 'settings_helpers.dart';
 import 'settings_page.dart' show settingsPageIcons;
@@ -60,6 +61,7 @@ enum _MeSection {
   watchLater,
   localNovels,
   downloads,
+  recommendationProfile,
 }
 
 /// The "me" destination, YouTube's way: who is signed in, what they saw
@@ -145,6 +147,7 @@ class _MeDashboardPageState extends ConsumerState<MeDashboardPage> {
       _MeSection.watchLater => const WatchLaterPage(),
       _MeSection.localNovels => const LocalNovelsPage(),
       _MeSection.downloads => const DownloadTasksPage(),
+      _MeSection.recommendationProfile => const RecommendationProfilePage(),
     };
   }
 
@@ -587,6 +590,12 @@ class _MeNavGroups extends ConsumerWidget {
                     : null,
                 onPush: () => unawaited(openDownloadTasks(context)),
               ),
+            sectionTile(
+              section: _MeSection.recommendationProfile,
+              icon: UiIcons.displaySettings,
+              title: l10n.recommendationProfileSettings,
+              onPush: () => unawaited(openRecommendationSettings(context)),
+            ),
             if (pendingActions > 0)
               SettingsTile.topLevel(
                 key: const Key('me-offline-queue-tile'),

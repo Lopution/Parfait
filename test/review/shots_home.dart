@@ -19,6 +19,21 @@ void main() {
     location: '/recommended',
     variants: {...ShotVariant.values},
   );
+  testShot(
+    'home/recommended-personalized',
+    location: '/recommended',
+    variants: {ShotVariant.dark},
+    before: (tester, router) async {
+      final container = ProviderScope.containerOf(
+        tester.element(find.byType(ParfaitScaffold).first),
+      );
+      await tester.runAsync(() async {
+        await container
+            .read(settingsProvider.notifier)
+            .setRecommendationMode(RecommendationMode.personalized);
+      });
+    },
+  );
   // The PC shell: the rail collapsed under its menu button, then opened
   // into the labelled panel. A phone keeps its bottom bar. When the review
   // device is mobile (Android/iOS), these scenes replace both the framework

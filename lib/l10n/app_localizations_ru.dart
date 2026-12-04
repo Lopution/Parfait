@@ -4026,4 +4026,126 @@ class AppLocalizationsRu extends AppLocalizations {
 
   @override
   String get themeStudioTabSettings => 'Настройки';
+
+  @override
+  String get recommendationMode => 'Режим рекомендаций';
+
+  @override
+  String get recommendationModeOfficial => 'Официальный';
+
+  @override
+  String get recommendationModePersonalized => 'Персональный';
+
+  @override
+  String get recommendationModeOfficialActive => 'Рекомендации: Официальный';
+
+  @override
+  String get recommendationModePersonalizedActive =>
+      'Рекомендации: Персональный';
+
+  @override
+  String get recommendationExploration => 'Баланс поиска';
+
+  @override
+  String get recommendationExplorationFocused => 'По интересам';
+
+  @override
+  String get recommendationExplorationBalanced => 'Баланс';
+
+  @override
+  String get recommendationExplorationExplore => 'Больше нового';
+
+  @override
+  String get recommendationProfileSettings => 'Профиль интересов';
+
+  @override
+  String get recommendationManagePreferences => 'Настроить интересы';
+
+  @override
+  String get cardActionNotInterested => 'Не интересно';
+
+  @override
+  String get cardActionUndoNotInterested => 'Вернуть в рекомендации';
+
+  @override
+  String get notInterestedApplied => 'Похожих работ станет меньше';
+
+  @override
+  String get notInterestedRemoved => 'Ограничение снято';
+
+  @override
+  String get notInterestedFailed => 'Не удалось обновить предпочтения';
+
+  @override
+  String get recommendationProfileTagsSection => 'Любимые теги';
+
+  @override
+  String get recommendationProfileAuthorsSection => 'Любимые авторы';
+
+  @override
+  String get recommendationProfileDislikesSection => 'Не интересно';
+
+  @override
+  String get recommendationProfileMaintenanceSection => 'Данные профиля';
+
+  @override
+  String get recommendationEmptyTags =>
+      'Теги пока не собраны. Просматривайте и сохраняйте работы.';
+
+  @override
+  String get recommendationEmptyAuthors => 'Авторы пока не собраны.';
+
+  @override
+  String get recommendationEmptyDislikes => 'Список пуст.';
+
+  @override
+  String get recommendationSignedOutHint =>
+      'Войдите в аккаунт для управления профилем интересов.';
+
+  @override
+  String get recommendationRemove => 'Убрать';
+
+  @override
+  String get recommendationRestore => 'Вернуть';
+
+  @override
+  String get recommendationTagRemoved => 'Тег убран из профиля';
+
+  @override
+  String get recommendationAuthorRemoved => 'Автор убран из профиля';
+
+  @override
+  String get recommendationDislikeRestored => 'Возвращено в рекомендации';
+
+  @override
+  String get recommendationRebuildProfile => 'Пересобрать из истории';
+
+  @override
+  String get recommendationRebuildHint =>
+      'Пересчитать интересы по истории и отложенным.';
+
+  @override
+  String get recommendationRebuildDone => 'Профиль интересов пересобран';
+
+  @override
+  String get recommendationRebuildFailed => 'Не удалось пересобрать профиль';
+
+  @override
+  String get recommendationClearData => 'Очистить данные рекомендаций';
+
+  @override
+  String get recommendationClearConfirmTitle => 'Очистить данные рекомендаций?';
+
+  @override
+  String get recommendationClearConfirmBody =>
+      'Удалит веса интересов, скрытые рекомендации и локальный кэш этого аккаунта. Закладки и история останутся.';
+
+  @override
+  String get recommendationClearDone => 'Данные рекомендаций очищены';
+
+  @override
+  String get recommendationClearFailed => 'Не удалось очистить данные';
+
+  @override
+  String get recommendationProfileLoadFailed => 'Не удалось загрузить профиль';
 }

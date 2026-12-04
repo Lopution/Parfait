@@ -4040,4 +4040,128 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get themeStudioTabSettings => 'Settings';
+
+  @override
+  String get recommendationMode => 'Recommendation mode';
+
+  @override
+  String get recommendationModeOfficial => 'Official';
+
+  @override
+  String get recommendationModePersonalized => 'Personalized';
+
+  @override
+  String get recommendationModeOfficialActive => 'Recommendations: Official';
+
+  @override
+  String get recommendationModePersonalizedActive =>
+      'Recommendations: Personalized';
+
+  @override
+  String get recommendationExploration => 'Exploration balance';
+
+  @override
+  String get recommendationExplorationFocused => 'Focused';
+
+  @override
+  String get recommendationExplorationBalanced => 'Balanced';
+
+  @override
+  String get recommendationExplorationExplore => 'Explore more';
+
+  @override
+  String get recommendationProfileSettings => 'Taste profile';
+
+  @override
+  String get recommendationManagePreferences => 'Manage preferences';
+
+  @override
+  String get cardActionNotInterested => 'Not interested';
+
+  @override
+  String get cardActionUndoNotInterested => 'Undo not interested';
+
+  @override
+  String get notInterestedApplied => 'You\'ll see fewer works like this';
+
+  @override
+  String get notInterestedRemoved => 'Removed from not interested';
+
+  @override
+  String get notInterestedFailed =>
+      'Couldn\'t update recommendation preference';
+
+  @override
+  String get recommendationProfileTagsSection => 'Preferred tags';
+
+  @override
+  String get recommendationProfileAuthorsSection => 'Preferred artists';
+
+  @override
+  String get recommendationProfileDislikesSection => 'Not interested';
+
+  @override
+  String get recommendationProfileMaintenanceSection => 'Profile data';
+
+  @override
+  String get recommendationEmptyTags =>
+      'No preferred tags yet. Browse or bookmark works to build your profile.';
+
+  @override
+  String get recommendationEmptyAuthors => 'No preferred artists yet.';
+
+  @override
+  String get recommendationEmptyDislikes => 'No not-interested items.';
+
+  @override
+  String get recommendationSignedOutHint =>
+      'Sign in to view and manage your local taste profile.';
+
+  @override
+  String get recommendationRemove => 'Remove';
+
+  @override
+  String get recommendationRestore => 'Restore';
+
+  @override
+  String get recommendationTagRemoved => 'Removed tag preference';
+
+  @override
+  String get recommendationAuthorRemoved => 'Removed artist preference';
+
+  @override
+  String get recommendationDislikeRestored => 'Restored to recommendations';
+
+  @override
+  String get recommendationRebuildProfile => 'Rebuild from local history';
+
+  @override
+  String get recommendationRebuildHint =>
+      'Recompute taste weights from history and watch later.';
+
+  @override
+  String get recommendationRebuildDone => 'Taste profile rebuilt';
+
+  @override
+  String get recommendationRebuildFailed => 'Couldn\'t rebuild taste profile';
+
+  @override
+  String get recommendationClearData => 'Clear recommendation data';
+
+  @override
+  String get recommendationClearConfirmTitle =>
+      'Clear local recommendation data?';
+
+  @override
+  String get recommendationClearConfirmBody =>
+      'Removes taste weights, not-interested items, and local caches for this account. Bookmarks and history stay untouched.';
+
+  @override
+  String get recommendationClearDone => 'Recommendation data cleared';
+
+  @override
+  String get recommendationClearFailed => 'Couldn\'t clear recommendation data';
+
+  @override
+  String get recommendationProfileLoadFailed => 'Couldn\'t load taste profile';
 }

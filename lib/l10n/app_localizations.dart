@@ -7414,6 +7414,240 @@ abstract class AppLocalizations {
   /// In zh, this message translates to:
   /// **'设置'**
   String get themeStudioTabSettings;
+
+  /// No description provided for @recommendationMode.
+  ///
+  /// In zh, this message translates to:
+  /// **'推荐排序'**
+  String get recommendationMode;
+
+  /// No description provided for @recommendationModeOfficial.
+  ///
+  /// In zh, this message translates to:
+  /// **'官方推荐'**
+  String get recommendationModeOfficial;
+
+  /// No description provided for @recommendationModePersonalized.
+  ///
+  /// In zh, this message translates to:
+  /// **'本地个性化'**
+  String get recommendationModePersonalized;
+
+  /// No description provided for @recommendationModeOfficialActive.
+  ///
+  /// In zh, this message translates to:
+  /// **'推荐排序：官方推荐'**
+  String get recommendationModeOfficialActive;
+
+  /// No description provided for @recommendationModePersonalizedActive.
+  ///
+  /// In zh, this message translates to:
+  /// **'推荐排序：本地个性化'**
+  String get recommendationModePersonalizedActive;
+
+  /// No description provided for @recommendationExploration.
+  ///
+  /// In zh, this message translates to:
+  /// **'探索偏好'**
+  String get recommendationExploration;
+
+  /// No description provided for @recommendationExplorationFocused.
+  ///
+  /// In zh, this message translates to:
+  /// **'更贴近偏好'**
+  String get recommendationExplorationFocused;
+
+  /// No description provided for @recommendationExplorationBalanced.
+  ///
+  /// In zh, this message translates to:
+  /// **'均衡'**
+  String get recommendationExplorationBalanced;
+
+  /// No description provided for @recommendationExplorationExplore.
+  ///
+  /// In zh, this message translates to:
+  /// **'更多探索'**
+  String get recommendationExplorationExplore;
+
+  /// No description provided for @recommendationProfileSettings.
+  ///
+  /// In zh, this message translates to:
+  /// **'推荐偏好画像'**
+  String get recommendationProfileSettings;
+
+  /// No description provided for @recommendationManagePreferences.
+  ///
+  /// In zh, this message translates to:
+  /// **'管理推荐偏好'**
+  String get recommendationManagePreferences;
+
+  /// No description provided for @cardActionNotInterested.
+  ///
+  /// In zh, this message translates to:
+  /// **'不感兴趣'**
+  String get cardActionNotInterested;
+
+  /// No description provided for @cardActionUndoNotInterested.
+  ///
+  /// In zh, this message translates to:
+  /// **'取消不感兴趣'**
+  String get cardActionUndoNotInterested;
+
+  /// No description provided for @notInterestedApplied.
+  ///
+  /// In zh, this message translates to:
+  /// **'已减少同类推荐'**
+  String get notInterestedApplied;
+
+  /// No description provided for @notInterestedRemoved.
+  ///
+  /// In zh, this message translates to:
+  /// **'已恢复推荐'**
+  String get notInterestedRemoved;
+
+  /// No description provided for @notInterestedFailed.
+  ///
+  /// In zh, this message translates to:
+  /// **'更新推荐偏好失败'**
+  String get notInterestedFailed;
+
+  /// No description provided for @recommendationProfileTagsSection.
+  ///
+  /// In zh, this message translates to:
+  /// **'偏好标签'**
+  String get recommendationProfileTagsSection;
+
+  /// No description provided for @recommendationProfileAuthorsSection.
+  ///
+  /// In zh, this message translates to:
+  /// **'偏好画师'**
+  String get recommendationProfileAuthorsSection;
+
+  /// No description provided for @recommendationProfileDislikesSection.
+  ///
+  /// In zh, this message translates to:
+  /// **'不感兴趣'**
+  String get recommendationProfileDislikesSection;
+
+  /// No description provided for @recommendationProfileMaintenanceSection.
+  ///
+  /// In zh, this message translates to:
+  /// **'偏好数据'**
+  String get recommendationProfileMaintenanceSection;
+
+  /// No description provided for @recommendationEmptyTags.
+  ///
+  /// In zh, this message translates to:
+  /// **'暂无偏好标签，浏览或收藏插画后会自动学习'**
+  String get recommendationEmptyTags;
+
+  /// No description provided for @recommendationEmptyAuthors.
+  ///
+  /// In zh, this message translates to:
+  /// **'暂无偏好画师'**
+  String get recommendationEmptyAuthors;
+
+  /// No description provided for @recommendationEmptyDislikes.
+  ///
+  /// In zh, this message translates to:
+  /// **'暂无不感兴趣记录'**
+  String get recommendationEmptyDislikes;
+
+  /// No description provided for @recommendationSignedOutHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'登录账号后即可查看和管理本地推荐偏好'**
+  String get recommendationSignedOutHint;
+
+  /// No description provided for @recommendationRemove.
+  ///
+  /// In zh, this message translates to:
+  /// **'移除'**
+  String get recommendationRemove;
+
+  /// No description provided for @recommendationRestore.
+  ///
+  /// In zh, this message translates to:
+  /// **'恢复'**
+  String get recommendationRestore;
+
+  /// No description provided for @recommendationTagRemoved.
+  ///
+  /// In zh, this message translates to:
+  /// **'已移除偏好标签'**
+  String get recommendationTagRemoved;
+
+  /// No description provided for @recommendationAuthorRemoved.
+  ///
+  /// In zh, this message translates to:
+  /// **'已移除偏好画师'**
+  String get recommendationAuthorRemoved;
+
+  /// No description provided for @recommendationDislikeRestored.
+  ///
+  /// In zh, this message translates to:
+  /// **'已恢复推荐'**
+  String get recommendationDislikeRestored;
+
+  /// No description provided for @recommendationRebuildProfile.
+  ///
+  /// In zh, this message translates to:
+  /// **'从本地记录重建画像'**
+  String get recommendationRebuildProfile;
+
+  /// No description provided for @recommendationRebuildHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'根据浏览历史和稍后再看重新计算偏好'**
+  String get recommendationRebuildHint;
+
+  /// No description provided for @recommendationRebuildDone.
+  ///
+  /// In zh, this message translates to:
+  /// **'推荐画像已重建'**
+  String get recommendationRebuildDone;
+
+  /// No description provided for @recommendationRebuildFailed.
+  ///
+  /// In zh, this message translates to:
+  /// **'重建推荐画像失败'**
+  String get recommendationRebuildFailed;
+
+  /// No description provided for @recommendationClearData.
+  ///
+  /// In zh, this message translates to:
+  /// **'清空推荐数据'**
+  String get recommendationClearData;
+
+  /// No description provided for @recommendationClearConfirmTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'清空本地推荐数据？'**
+  String get recommendationClearConfirmTitle;
+
+  /// No description provided for @recommendationClearConfirmBody.
+  ///
+  /// In zh, this message translates to:
+  /// **'将删除当前账号的偏好权重、不感兴趣记录与本地缓存，不会影响收藏与浏览历史。'**
+  String get recommendationClearConfirmBody;
+
+  /// No description provided for @recommendationClearDone.
+  ///
+  /// In zh, this message translates to:
+  /// **'已清空本地推荐数据'**
+  String get recommendationClearDone;
+
+  /// No description provided for @recommendationClearFailed.
+  ///
+  /// In zh, this message translates to:
+  /// **'清空推荐数据失败'**
+  String get recommendationClearFailed;
+
+  /// No description provided for @recommendationProfileLoadFailed.
+  ///
+  /// In zh, this message translates to:
+  /// **'加载推荐画像失败'**
+  String get recommendationProfileLoadFailed;
 }
 
 class _AppLocalizationsDelegate

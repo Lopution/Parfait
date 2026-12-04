@@ -16,6 +16,11 @@ enum SettingsPageRef implements SettingsEntry {
   translate('/settings/translate', 'translateSettings'),
   motion('/settings/motion', 'motionSettings'),
   browse('/settings/browse', 'browseSettings'),
+  recommendation(
+    settingsRecommendationPath,
+    'recommendationProfileSettings',
+    parent: SettingsPageRef.browse,
+  ),
   navigation('/settings/navigation', 'navigationSettings'),
   bottomBar(
     '/settings/navigation/bottom-bar',
@@ -227,6 +232,43 @@ enum Setting implements SettingsEntry {
     optionKeys: ['restrictPublic', 'restrictPrivate'],
   ),
   bookmarkAttachWorkTags(SettingsPageRef.browse, 'bookmarkAttachWorkTags'),
+  recommendationMode(
+    SettingsPageRef.recommendation,
+    'recommendationMode',
+    optionKeys: [
+      'recommendationModeOfficial',
+      'recommendationModePersonalized',
+    ],
+  ),
+  recommendationExploration(
+    SettingsPageRef.recommendation,
+    'recommendationExploration',
+    optionKeys: [
+      'recommendationExplorationFocused',
+      'recommendationExplorationBalanced',
+      'recommendationExplorationExplore',
+    ],
+  ),
+  recommendationProfileTags(
+    SettingsPageRef.recommendation,
+    'recommendationProfileTagsSection',
+  ),
+  recommendationProfileAuthors(
+    SettingsPageRef.recommendation,
+    'recommendationProfileAuthorsSection',
+  ),
+  recommendationProfileDislikes(
+    SettingsPageRef.recommendation,
+    'recommendationProfileDislikesSection',
+  ),
+  recommendationRebuildProfile(
+    SettingsPageRef.recommendation,
+    'recommendationRebuildProfile',
+  ),
+  recommendationClearData(
+    SettingsPageRef.recommendation,
+    'recommendationClearData',
+  ),
   interfaceForm(
     SettingsPageRef.navigation,
     'interfaceForm',

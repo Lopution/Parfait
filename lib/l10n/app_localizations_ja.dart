@@ -3935,4 +3935,122 @@ class AppLocalizationsJa extends AppLocalizations {
 
   @override
   String get themeStudioTabSettings => '設定';
+
+  @override
+  String get recommendationMode => 'おすすめ方式';
+
+  @override
+  String get recommendationModeOfficial => '公式おすすめ';
+
+  @override
+  String get recommendationModePersonalized => 'ローカル最適化';
+
+  @override
+  String get recommendationModeOfficialActive => 'おすすめ方式：公式おすすめ';
+
+  @override
+  String get recommendationModePersonalizedActive => 'おすすめ方式：ローカル最適化';
+
+  @override
+  String get recommendationExploration => '探索バランス';
+
+  @override
+  String get recommendationExplorationFocused => '好み重視';
+
+  @override
+  String get recommendationExplorationBalanced => 'バランス';
+
+  @override
+  String get recommendationExplorationExplore => '発見重視';
+
+  @override
+  String get recommendationProfileSettings => '好みのプロフィール';
+
+  @override
+  String get recommendationManagePreferences => '好みを管理';
+
+  @override
+  String get cardActionNotInterested => '興味なし';
+
+  @override
+  String get cardActionUndoNotInterested => '興味なしを解除';
+
+  @override
+  String get notInterestedApplied => '似た作品の表示を減らします';
+
+  @override
+  String get notInterestedRemoved => '興味なしを解除しました';
+
+  @override
+  String get notInterestedFailed => '好みの更新に失敗しました';
+
+  @override
+  String get recommendationProfileTagsSection => '好みのタグ';
+
+  @override
+  String get recommendationProfileAuthorsSection => '好みの作者';
+
+  @override
+  String get recommendationProfileDislikesSection => '興味なし';
+
+  @override
+  String get recommendationProfileMaintenanceSection => 'データ管理';
+
+  @override
+  String get recommendationEmptyTags => '好みのタグはまだありません。閲覧やブックマークから学習します。';
+
+  @override
+  String get recommendationEmptyAuthors => '好みの作者はまだありません。';
+
+  @override
+  String get recommendationEmptyDislikes => '興味なしの記録はありません。';
+
+  @override
+  String get recommendationSignedOutHint => 'ログインするとローカルの好みプロフィールを管理できます。';
+
+  @override
+  String get recommendationRemove => '削除';
+
+  @override
+  String get recommendationRestore => '戻す';
+
+  @override
+  String get recommendationTagRemoved => 'タグの好みを削除しました';
+
+  @override
+  String get recommendationAuthorRemoved => '作者の好みを削除しました';
+
+  @override
+  String get recommendationDislikeRestored => 'おすすめに復帰しました';
+
+  @override
+  String get recommendationRebuildProfile => '履歴から再構築';
+
+  @override
+  String get recommendationRebuildHint => '閲覧履歴とあとで見るから好みを再計算します。';
+
+  @override
+  String get recommendationRebuildDone => 'プロフィールを再構築しました';
+
+  @override
+  String get recommendationRebuildFailed => '再構築に失敗しました';
+
+  @override
+  String get recommendationClearData => 'おすすめデータを消去';
+
+  @override
+  String get recommendationClearConfirmTitle => 'おすすめデータを消去しますか？';
+
+  @override
+  String get recommendationClearConfirmBody =>
+      '現在のアカウントの好み・興味なし・ローカルキャッシュを消去します。ブックマークと履歴はそのまま残ります。';
+
+  @override
+  String get recommendationClearDone => 'おすすめデータを消去しました';
+
+  @override
+  String get recommendationClearFailed => '消去に失敗しました';
+
+  @override
+  String get recommendationProfileLoadFailed => 'プロフィールの読み込みに失敗しました';
 }
