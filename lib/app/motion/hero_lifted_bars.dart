@@ -6,18 +6,24 @@ part of 'hero_transition.dart';
 /// with transparent corners so artwork behind the capsule is never frozen into
 /// an opaque slab.
 class _LiftedBars {
-  _LiftedBars(this.bars, this.background, {required this.routes});
+  _LiftedBars(
+    this.bars,
+    this.background, {
+    required this.routes,
+    bool liftedFloating = false,
+  }) : _liftedFloating = liftedFloating;
 
   /// The card's page and outer Navigator routes whose bars/shadows are lifted.
   final List<Route<dynamic>> routes;
   final List<_LiftedBar> bars;
   final Color background;
+  final bool _liftedFloating;
 
   List<Rect> get rects => [
     for (final bar in bars)
       if (!bar.transparent) bar.rect,
   ];
-  bool get hasFloating => bars.any((bar) => bar.transparent);
+  bool get hasFloating => _liftedFloating || bars.any((bar) => bar.transparent);
 
   void dispose() {
     for (final bar in bars) {
@@ -69,10 +75,12 @@ class _LiftedBars {
     ];
     final dpr = MediaQuery.devicePixelRatioOf(card);
     final captured = <_LiftedBar>[];
+    var liftedFloating = false;
     for (final (:rect, :up) in bands) {
       if (!up && LiftableBar.hasFloating(routes)) {
         final floating = LiftableBar.captureFloatingIn(routes, rect, dpr);
         if (floating != null) {
+          liftedFloating = true;
           captured.add(
             _LiftedBar(
               floating.rect,
@@ -82,8 +90,13 @@ class _LiftedBars {
               transparent: true,
             ),
           );
+          continue;
         }
-        continue;
+        // Floating bar holds active GPU glass (BackdropFilterLayer): capture
+        // the already-composited screen band so backdrop pixels stay intact
+        // with zero black edges, and still hide the live floating bar during
+        // the flight via repaint-only LiftableShadow.lift(floating: true).
+        liftedFloating = true;
       }
       captured.add(
         _LiftedBar(
@@ -101,6 +114,7 @@ class _LiftedBars {
       captured,
       ParfaitTheme.colorsOf(card).surfaces.pageGallery,
       routes: routes,
+      liftedFloating: liftedFloating,
     );
   }
 

@@ -713,9 +713,8 @@ class _AppChromeState extends ConsumerState<AppChrome> {
                 pressFeedback: widget.settings.pressFeedback,
                 child: BottomBarStyleScope(
                   floatingBottomBar: widget.settings.floatingBottomBar,
-                  // octo_image, flutter_staggered_grid_view and the WebView plugins
-                  // still build package:flutter/material widgets; the bridge hands
-                  // them this theme until they move to material_ui.
+                  // Third-party widgets (octo_image, flutter_staggered_grid_view,
+                  // WebView plugins) still read inherited Material theme defaults.
                   // ignore: deprecated_member_use
                   child: MaterialUiCompatibilityBridge(
                     child: TouchExplorationScope(

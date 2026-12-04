@@ -876,9 +876,9 @@ class _BookmarkEditSheetState extends ConsumerState<_BookmarkEditSheet> {
     return PopScope(
       canPop: _closableFreely,
       onPopInvokedWithResult: (didPop, _) {
-        // Only maybePop paths (system back, barrier tap, smooth_sheets
-        // swipe-to-dismiss) deliver didPop:false here; our own Navigator.pop()
-        // calls bypass the scope, so confirmed closes cannot recurse back in.
+        // Only maybePop paths (system back, barrier tap, sheet swipe-to-dismiss)
+        // deliver didPop:false here; our own Navigator.pop() calls bypass the
+        // scope, so confirmed closes cannot recurse back in.
         if (!didPop) unawaited(_attemptClose());
       },
       child: sheet,

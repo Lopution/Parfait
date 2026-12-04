@@ -15,8 +15,10 @@ import '../tokens/parfait_shape.dart';
 const _liquidGlassShaderAsset = 'shaders/liquid_glass.frag';
 
 /// Suppresses GPU translucency in a subtree during texture-snapshot captures
-/// (`HomeBranchStack` outgoing branch `SnapshotWidget`, Hero `LiftableBar`
-/// flight) so snapshots never capture black edges or stale backdrop passes.
+/// (`HomeBranchStack` outgoing branch `SnapshotWidget`) so snapshots never
+/// capture black edges or stale backdrop passes. Hero `LiftableBar` flights
+/// separately skip isolated `BackdropFilterLayer` capture in
+/// `LiftableBar.captureFloatingIn`, falling back to composited screen bands.
 class LiquidGlassSuppressionScope extends InheritedWidget {
   const LiquidGlassSuppressionScope({
     super.key,

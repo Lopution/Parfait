@@ -354,7 +354,7 @@ class _ParfaitIconCircleButton extends StatelessWidget {
 }
 
 /// Shared floating/tonal capsule merging 2+ neighboring top-bar icon actions
-/// into one cohesive cluster (FlClash `TonalButtonGroup` pattern).
+/// into one cohesive cluster.
 class ParfaitTonalButtonGroup extends StatelessWidget {
   const ParfaitTonalButtonGroup({
     super.key,

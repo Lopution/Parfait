@@ -11,6 +11,7 @@ import 'package:parfait/app/layout/deferred_cache_scroll_view.dart';
 import 'package:parfait/app/layout/keyboard_inset_hold.dart';
 import 'package:parfait/app/layout/window_layout_spec.dart';
 import 'package:parfait/app/motion/app_overlays.dart';
+import 'package:parfait/app/motion/liftable_chrome.dart';
 import 'package:parfait/app/navigation/route_animation.dart';
 import 'package:parfait/app/scroll_behavior.dart';
 import 'package:parfait/app/ui/theme/material_host_adapter.dart';
@@ -687,13 +688,73 @@ void main() {
       final reducedCensus = readCensus();
       expect(reducedCensus.offscreen['backdrop'] ?? 0, 0);
 
-      // `LiquidGlassSuppressionScope` (SnapshotWidget / Hero flight) forces `none`.
+      // `LiquidGlassSuppressionScope` (SnapshotWidget) forces `none`.
       await tester.pumpWidget(
         harness(mode: GlassMaterialMode.standard, suppressed: true),
       );
       await tester.pump();
       final suppressedCensus = readCensus();
       expect(suppressedCensus.offscreen['backdrop'] ?? 0, 0);
+    },
+  );
+
+  testWidgets(
+    'LiftableBar.captureFloatingIn skips isolated BackdropFilterLayer capture under active glass',
+    (tester) async {
+      late BuildContext barContext;
+      Widget buildHarness(GlassMaterialMode mode) => localizedApp(
+        home: ParfaitTheme(
+          data: ParfaitThemeData.resolve(brightness: Brightness.light),
+          child: GlassScope(
+            mode: mode,
+            child: LiquidGlassHost(
+              child: Align(
+                alignment: Alignment.bottomCenter,
+                child: LiftableBar(
+                  floating: true,
+                  child: Builder(
+                    builder: (context) {
+                      barContext = context;
+                      return const SizedBox(
+                        width: 240,
+                        height: 56,
+                        child: LiquidGlassSurface(
+                          borderRadius: ParfaitShape.pill,
+                          child: SizedBox.expand(),
+                        ),
+                      );
+                    },
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+
+      // Default `none`: isolated floating RepaintBoundary captures cleanly.
+      await tester.pumpWidget(buildHarness(GlassMaterialMode.none));
+      await tester.pump();
+      final noneRoute = ModalRoute.of(barContext)!;
+      final noneCapture = LiftableBar.captureFloatingIn(
+        [noneRoute],
+        const Rect.fromLTWH(0, 500, 800, 100),
+        1.0,
+      );
+      expect(noneCapture, isNotNull);
+      noneCapture?.image.dispose();
+
+      // Active `standard` glass: isolated capture returns null so Hero flights
+      // fall back to composited screen bands with zero black-edge artifacts.
+      await tester.pumpWidget(buildHarness(GlassMaterialMode.standard));
+      await tester.pump();
+      final glassRoute = ModalRoute.of(barContext)!;
+      final glassCapture = LiftableBar.captureFloatingIn(
+        [glassRoute],
+        const Rect.fromLTWH(0, 500, 800, 100),
+        1.0,
+      );
+      expect(glassCapture, isNull);
     },
   );
 

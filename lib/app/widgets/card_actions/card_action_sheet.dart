@@ -112,7 +112,7 @@ Future<void> showCardActionSheet(BuildContext context, IllustEntity entity) {
             child: ListView(
               shrinkWrap: true,
               // Scrolls only when it overflows; compact sheets attach to
-              // smooth_sheets' PrimaryScrollController so scrolling back to top
+              // ParfaitSheet's scroll controller so scrolling back to top
               // drags the sheet closed cleanly.
               primary: !wide,
               physics: const ClampingScrollPhysics(),

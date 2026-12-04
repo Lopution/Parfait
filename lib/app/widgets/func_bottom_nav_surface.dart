@@ -216,8 +216,8 @@ ShapeDecoration navLensDecoration(
   );
 }
 
-/// Full-width elastic navigation dock track featuring FlClash-grade coupled
-/// touch physics (zero `BackdropFilter`, pure 2D spring transforms):
+/// Full-width elastic navigation dock track featuring coupled spring touch
+/// physics (pure 2D spring transforms; optional GPU glass via `LiquidGlassSurface`):
 ///
 /// * **Instant pointer-down response** via raw [Listener] (no 18dp drag-slop
 ///   delay): pressing immediately swells the entire floating capsule, lifts &

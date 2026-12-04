@@ -11,7 +11,7 @@ abstract final class ParfaitPaletteSeeds {
   /// Default cherry-blossom rose seed (heritage sakura recalibrated clean).
   static const Color sakura = Color(0xFFE55392);
 
-  /// Vivid sapphire blue (FlClash-caliber crisp utility accent).
+  /// Vivid sapphire blue utility accent.
   static const Color azure = Color(0xFF2F7CF6);
 
   /// Warm tangerine amber.
