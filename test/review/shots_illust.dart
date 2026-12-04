@@ -70,7 +70,7 @@ void main() {
       // The section asks once on screen; the entry comes with the answer.
       final entry = find.descendant(
         of: find.byKey(const Key('illust-comment-entry')),
-        matching: find.byType(IconButton),
+        matching: find.byIcon(AppIcons.illust),
       );
       await revealForReview(tester, entry);
       await tester.tap(entry);
