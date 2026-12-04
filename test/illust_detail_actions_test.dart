@@ -12,6 +12,7 @@ import 'package:visibility_detector/visibility_detector.dart';
 
 import 'package:parfait/app/clipboard.dart';
 import 'package:parfait/app/icons/app_icons.dart';
+import 'package:parfait/app/ui/ui.dart';
 import 'package:parfait/app/navigation/route_extras.dart';
 import 'package:parfait/app/widgets/comment_composer.dart';
 import 'package:parfait/app/widgets/comment_text.dart';
@@ -127,7 +128,7 @@ void main() {
       expect(
         find.descendant(
           of: find.byType(DetailActionBar),
-          matching: find.byType(VerticalDivider),
+          matching: find.byType(ParfaitDivider),
         ),
         findsOneWidget,
       );
@@ -423,7 +424,7 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('去设置'), findsOneWidget);
       final rowIcon = find.descendant(
-        of: find.widgetWithText(ListTile, '翻译标签名'),
+        of: find.widgetWithText(ParfaitRow, '翻译标签名'),
         matching: find.byIcon(AppIcons.translate),
       );
       expect(tester.widget<Icon>(rowIcon).color, isNull);

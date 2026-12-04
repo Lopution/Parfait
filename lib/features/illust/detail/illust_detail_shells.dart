@@ -15,6 +15,7 @@ import '../../../app/motion/motion_tokens.dart';
 import '../../../app/pixiv_image.dart';
 import '../../../app/theme/func_semantic_tokens.dart';
 import '../../../app/theme/func_tokens.dart';
+import '../../../app/ui/ui.dart';
 import '../../../app/widgets/ambient_wash.dart';
 import '../../../app/widgets/app_top_bar.dart';
 import '../../../app/widgets/artwork_controls.dart';
@@ -237,7 +238,7 @@ class IllustDetailTwoPaneShell extends StatelessWidget {
                   ),
                   child: SelectionContainer.disabled(child: inspectorHeader),
                 ),
-                Divider(height: 1, color: tokens.neutralHairline),
+                ParfaitDivider(color: tokens.neutralHairline),
                 Expanded(
                   child: MediaQuery.removePadding(
                     context: context,
@@ -247,7 +248,7 @@ class IllustDetailTwoPaneShell extends StatelessWidget {
                         start: isTabletop ? startSafe : 0,
                         end: endSafe,
                       ),
-                      child: Scrollbar(
+                      child: ParfaitScrollbar(
                         controller: metaScrollController,
                         child: ScrollConfiguration(
                           behavior: ScrollConfiguration.of(
@@ -414,7 +415,7 @@ class IllustDetailEmbeddedInspectorShell extends StatelessWidget {
             children: [
               if (!downloadMode) ...[
                 SelectionContainer.disabled(child: header),
-                Divider(height: 1, color: tokens.neutralHairline),
+                ParfaitDivider(color: tokens.neutralHairline),
               ],
               Expanded(child: body),
             ],

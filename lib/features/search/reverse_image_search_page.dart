@@ -37,6 +37,7 @@ import '../../core/network/http_client_providers.dart';
 import '../../l10n/context.dart';
 import '../../app/motion/reveal.dart';
 import '../../app/theme/func_semantic_tokens.dart';
+import '../../app/ui/ui.dart';
 import '../../app/widgets/app_choice_chip.dart';
 import '../../app/layout/content_widths.dart';
 import '../../app/window/desktop_command_bar_scope.dart';
@@ -315,10 +316,10 @@ class _ReverseImageSearchPageState
       icon: const Icon(AppIcons.multiPage),
       label: Text(context.l10n.searchReversePick),
     );
-    final pasteButton = OutlinedButton.icon(
+    final pasteButton = ParfaitButton.tonal(
       onPressed: () => unawaited(_pasteFromClipboard()),
-      icon: const Icon(AppIcons.paste),
-      label: Text(context.l10n.reverseImagePasteImage),
+      icon: AppIcons.paste,
+      child: Text(context.l10n.reverseImagePasteImage),
     );
     return Align(
       alignment: const Alignment(0, -0.15),
@@ -361,7 +362,7 @@ class _ReverseImageSearchPageState
             const SizedBox(height: FuncSpacing.lg),
             // Cancelling the in-flight step keeps the page open — leaving
             // is what the AppBar back button is for.
-            OutlinedButton(
+            ParfaitButton.tonal(
               onPressed: _controller.stopSearch,
               child: Text(context.l10n.searchReverseCancel),
             ),
@@ -389,9 +390,10 @@ class _ReverseImageSearchPageState
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Card(
-              margin: EdgeInsets.zero,
-              clipBehavior: Clip.antiAlias,
+            ParfaitSurface(
+              level: SurfaceLevel.group,
+              borderRadius: ParfaitShape.card,
+              clipContent: true,
               child: _AdaptiveImagePreview(path: input.path),
             ),
             // Size and engine are in the header above.
@@ -443,7 +445,7 @@ class _ReverseImageSearchPageState
             ),
       secondary: [
         if (next != null)
-          OutlinedButton(
+          ParfaitButton.tonal(
             onPressed: _controller.searchNextEngine,
             child: Text(context.l10n.searchReverseTryEngine(_nameOf(next))),
           ),

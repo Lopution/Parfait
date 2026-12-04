@@ -1,6 +1,8 @@
 import 'dart:math' as math;
 
-import 'package:material_ui/material_ui.dart';
+import 'package:flutter/widgets.dart';
+
+import '../ui/primitives/parfait_tooltip.dart';
 
 /// One shared text scale for a group of compact labels (bottom bar
 /// destinations, segments): the widest label decides, so every label in the
@@ -153,7 +155,11 @@ class FitLabel extends StatelessWidget {
     );
     // Screen readers already read the paragraph's full text.
     return fit.truncates
-        ? Tooltip(message: text, excludeFromSemantics: true, child: label)
+        ? ParfaitTooltip(
+            message: text,
+            excludeFromSemantics: true,
+            child: label,
+          )
         : label;
   }
 }

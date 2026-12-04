@@ -14,6 +14,7 @@ import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 
+import '_material_ratchet.dart';
 import '_source_cache.dart';
 
 // ── Feedback channels & single-owner guards ─────────────────────────────────
@@ -148,13 +149,21 @@ const _spacingAllowList = <String, int>{};
 
 // ── Settings rows, segmented buttons, top bar ───────────────────────────────
 
-const _listTileAllowList = <String, int>{
-  'lib/features/settings/network_settings_page.dart': 2,
-  'lib/features/settings/pages/muted_items_page.dart': 3,
-  'lib/features/settings/pages/download_destination_page.dart': 1,
-  'lib/features/settings/pages/account_settings_page.dart': 1,
-};
+const _listTileAllowList = <String, int>{};
 
+/// Retired Material widgets forbidden across `lib/` outside `lib/app/ui/`.
+final _retiredMaterialWidgets = RegExp(
+  r'(?<![A-Za-z0-9_])(?:'
+  r'ListTile|OutlinedButton|Card|ChoiceChip|FilterChip|ActionChip|InputChip|'
+  r'Chip|RawChip|Badge|CircleAvatar|VerticalDivider|Divider|InputDecoration|'
+  r'SelectableText|SliderTheme|SliderThemeData|Tooltip|Scrollbar|'
+  r'MaterialBanner|Switch|SwitchListTile|Slider|LinearProgressIndicator'
+  r')(?:\.[A-Za-z0-9_]+)?\s*\(',
+);
+
+// Raw Material SegmentedButton and legacy tab-replacing switches stay banned;
+// compact borderless ParfaitSegmented (2-4 option selectors) is explicitly
+// permitted under NAV-17.
 final _segmented = RegExp(
   r'(?<![A-Za-z])(?:SegmentedButton|AppSegmentedButton|AppSegment|'
   r'AppTypeSwitch|SliverAppTypeSwitch|ProfileWorkTypeSwitch|'
@@ -774,6 +783,88 @@ void main() {
       );
     },
   );
+
+  test('material_ui imports stay strictly inside the shrinking ratchet', () {
+    final pattern = RegExp(
+      r'''import\s+['"]package:(?:material_ui|flutter/material)''',
+    );
+    final actual = {
+      for (final MapEntry(key: file, value: src) in libNoComments.entries)
+        if (pattern.hasMatch(src)) file,
+    };
+    final added = actual.difference(materialImportAllowList);
+    final stale = materialImportAllowList.difference(actual);
+    expect(
+      added,
+      isEmpty,
+      reason:
+          'New material_ui import outside the shrinking ratchet — use '
+          'lib/app/ui/ primitives instead:\n${added.join('\n')}',
+    );
+    expect(
+      stale,
+      isEmpty,
+      reason:
+          'Shrink _material_ratchet.dart — these files no longer import '
+          'material_ui:\n${stale.join('\n')}',
+    );
+  });
+
+  test('retired Material widgets stay banned outside lib/app/ui/', () {
+    final violations = <String>[];
+    for (final MapEntry(key: file, value: src) in libNoComments.entries) {
+      if (file.startsWith('lib/app/ui/')) continue;
+      final matches = _retiredMaterialWidgets
+          .allMatches(src)
+          .map((m) => m.group(0)!.trim())
+          .toSet();
+      if (matches.isNotEmpty) {
+        violations.add('$file: ${matches.join(', ')}');
+      }
+    }
+    expect(
+      violations,
+      isEmpty,
+      reason:
+          'Retired Material widgets must not reappear outside lib/app/ui/ — '
+          'use Parfait* primitives:\n${violations.join('\n')}',
+    );
+  });
+
+  test('SettingsPaperScope is retired in favor of SurfaceScope', () {
+    final hits = [
+      for (final MapEntry(key: file, value: src) in libNoComments.entries)
+        if (src.contains('SettingsPaperScope')) file,
+    ];
+    expect(
+      hits,
+      isEmpty,
+      reason:
+          'SettingsPaperScope has been retired — use SurfaceScope:\n'
+          '${hits.join('\n')}',
+    );
+  });
+
+  test('ParfaitButton.iconCircle calls supply a non-empty tooltip', () {
+    final pattern = RegExp(r'ParfaitButton\.iconCircle\(');
+    final emptyTooltip = RegExp(r'''tooltip:\s*(?:''|"")''');
+    final violations = <String>[];
+    for (final MapEntry(key: file, value: src) in libNoComments.entries) {
+      for (final match in pattern.allMatches(src)) {
+        final args = _topLevelArguments(src, match.end);
+        if (!args.contains('tooltip:') || emptyTooltip.hasMatch(args)) {
+          violations.add(file);
+        }
+      }
+    }
+    expect(
+      violations,
+      isEmpty,
+      reason:
+          'THEME-17 ParfaitButton.iconCircle requires a localized non-empty '
+          'tooltip:\n${violations.join('\n')}',
+    );
+  });
 
   test(
     'build() never constructs FutureBuilder(future: PackageInfo.fromPlatform())',

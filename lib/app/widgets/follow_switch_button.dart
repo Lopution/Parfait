@@ -1,12 +1,14 @@
 import 'dart:async';
 
 import 'package:flutter/gestures.dart' show PointerDeviceKind;
-import 'package:material_ui/material_ui.dart';
+import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/user/follow_actions.dart';
 import '../../core/user/follow_models.dart';
 import '../../core/user/follow_store.dart';
+import '../../l10n/context.dart';
+import '../../l10n/lookup.dart';
 import '../haptics/app_haptics.dart';
 import '../icons/app_icons.dart';
 import '../layout/app_breakpoints.dart';
@@ -15,12 +17,14 @@ import '../motion/app_overlays.dart';
 import '../motion/motion_tokens.dart';
 import '../motion/press_scale.dart';
 import '../motion/spring_pop.dart';
-import '../theme/func_semantic_tokens.dart';
-import '../theme/func_tokens.dart';
+import '../ui/controls/parfait_button.dart';
+import '../ui/primitives/parfait_surface.dart';
+import '../ui/primitives/parfait_tappable.dart';
+import '../ui/theme/parfait_theme_data.dart';
+import '../ui/tokens/parfait_shape.dart';
+import '../ui/tokens/parfait_spacing.dart';
 import 'display_actions.dart';
 import 'errors/error_details.dart';
-import '../../l10n/lookup.dart';
-import '../../l10n/context.dart';
 import 'fit_label.dart';
 import 'undo_snack_bar.dart';
 
@@ -63,7 +67,7 @@ Future<void> toggleFollowWithUndo(BuildContext context, int userId) async {
 }
 
 /// Horizontal padding around the follow button's label.
-const _labelPadding = FuncSpacing.md;
+const _labelPadding = ParfaitSpacing.md;
 
 /// The follow pop's overshoot: the button is wide, so far less than the
 /// bookmark heart's.
@@ -185,78 +189,87 @@ class _FollowSwitchButtonState extends ConsumerState<FollowSwitchButton> {
     );
     final followed = entry?.shown ?? false;
     final unsettled = entry?.isUnsettled ?? false;
-    final colors = Theme.of(context).colorScheme;
-    final tokens = FuncSemanticTokens.of(context);
+    final theme = ParfaitTheme.of(context);
+    final colors = theme.colors;
     final semanticLabel = _text(context, followed ? 'followed' : 'follow');
-    // Minimum size, not fixed: a long translation (e.g. ru at a large text
-    // scale) widens the button instead of truncating the label. Slots that
-    // still cannot fit the grown button bound it (e.g. a ListTile trailing
-    // capped at half the row); only then does the label scale down, to
-    // LabelFit.minScale, and past that ellipsize.
     final minSize = widget.compact ? const Size(96, 36) : const Size(116, 42);
-    // The sheet acts on a settled state only.
     final onLongPress = unsettled ? null : () => _showActionsSheet(context);
-    final labelStyle = Theme.of(
-      context,
-    ).textTheme.labelLarge!.copyWith(fontWeight: FontWeight.w600);
+    final fg = followed ? colors.accentText : colors.onAccent;
+    final bg = followed ? colors.accentSoft : colors.accentFill;
+    final labelStyle = theme.typography.labelLarge.copyWith(
+      fontWeight: FontWeight.w600,
+      color: fg,
+    );
     final (labelFade, labelCurve) = MotionTokens.springCurve(
       context,
       MotionSpring.effectsFast,
     );
     final button = LayoutBuilder(
       builder: (context, constraints) => ConstrainedBox(
-        constraints: BoxConstraints(
-          minWidth: minSize.width,
-          minHeight: minSize.height,
-        ),
-        child: IntrinsicWidth(
-          child: Semantics(
-            container: true,
-            button: true,
-            toggled: followed,
-            label: semanticLabel,
-            onTap: () => _toggle(followed),
-            onLongPress: onLongPress,
-            child: ExcludeSemantics(
-              child: OutlinedButton(
-                style: OutlinedButton.styleFrom(
-                  foregroundColor: followed ? colors.primary : tokens.onBrand,
-                  backgroundColor: followed
-                      ? tokens.brandTintWeak
-                      : tokens.brand,
-                  side: BorderSide(
-                    color: followed
-                        ? tokens.brandTintStroke
-                        : FuncTokens.transparent,
-                  ),
-                  shape: const StadiumBorder(),
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: _labelPadding,
-                  ),
-                  textStyle: labelStyle,
-                  minimumSize: minSize,
-                  tapTargetSize: MaterialTapTargetSize.padded,
-                  // The long-press haptic is AppHaptics.longPress; the
-                  // framework's own would double it (this also drops the tap
-                  // click sound).
-                  enableFeedback: false,
-                ),
-                onPressed: () => _toggle(followed),
+        constraints: const BoxConstraints(minHeight: ParfaitSpacing.touchMin),
+        child: Center(
+          widthFactor: 1,
+          heightFactor: 1,
+          child: ConstrainedBox(
+            constraints: BoxConstraints(
+              minWidth: minSize.width,
+              minHeight: minSize.height,
+            ),
+            child: IntrinsicWidth(
+              child: Semantics(
+                container: true,
+                button: true,
+                toggled: followed,
+                label: semanticLabel,
+                onTap: () => _toggle(followed),
                 onLongPress: onLongPress,
-                // Drawn in the button's text style, measured in the same.
-                child: AnimatedSwitcher(
-                  duration: labelFade,
-                  switchInCurve: labelCurve,
-                  child: FitLabel(
-                    semanticLabel,
-                    key: ValueKey(followed),
-                    fit: LabelFit.group(
-                      labels: [semanticLabel],
-                      style: LabelFit.paintedStyle(context, labelStyle),
-                      textScaler: MediaQuery.textScalerOf(context),
-                      textDirection: Directionality.of(context),
-                      slotWidth: constraints.maxWidth - 2 * _labelPadding,
-                      locale: Localizations.maybeLocaleOf(context),
+                child: ExcludeSemantics(
+                  child: ParfaitSurface(
+                    color: bg,
+                    borderRadius: ParfaitShape.pill,
+                    borderSide: followed
+                        ? BorderSide(color: colors.accentSoftBorder)
+                        : BorderSide.none,
+                    child: ParfaitTappable(
+                      onTap: () => _toggle(followed),
+                      onLongPress: onLongPress,
+                      borderRadius: ParfaitShape.pill,
+                      hoverColor: colors.hoverOverlay,
+                      highlightColor: colors.pressOverlay,
+                      focusRingColor: colors.focusRing,
+                      minSize: minSize,
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: _labelPadding,
+                        ),
+                        child: Center(
+                          widthFactor: 1,
+                          heightFactor: 1,
+                          child: AnimatedSwitcher(
+                            duration: labelFade,
+                            switchInCurve: labelCurve,
+                            child: DefaultTextStyle.merge(
+                              key: ValueKey(followed),
+                              style: labelStyle,
+                              child: FitLabel(
+                                semanticLabel,
+                                fit: LabelFit.group(
+                                  labels: [semanticLabel],
+                                  style: LabelFit.paintedStyle(
+                                    context,
+                                    labelStyle,
+                                  ),
+                                  textScaler: MediaQuery.textScalerOf(context),
+                                  textDirection: Directionality.of(context),
+                                  slotWidth:
+                                      constraints.maxWidth - 2 * _labelPadding,
+                                  locale: Localizations.maybeLocaleOf(context),
+                                ),
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
                     ),
                   ),
                 ),
@@ -358,7 +371,7 @@ class _FollowActionsSheet extends ConsumerWidget {
     required this.userAccount,
   });
 
-  static const _buttonSize = Size.fromHeight(kMinInteractiveDimension);
+  static const _buttonSize = Size.fromHeight(ParfaitSpacing.touchMin);
 
   final int userId;
   final String userName;
@@ -371,49 +384,45 @@ class _FollowActionsSheet extends ConsumerWidget {
     );
     final followed = entry?.shown ?? false;
     final restrict = entry?.restrict;
-    final tokens = FuncSemanticTokens.of(context);
+    final theme = ParfaitTheme.of(context);
     final contentMaxWidth = MediaQuery.widthOf(context) >= AppBreakpoints.large
         ? ContentWidths.form
         : double.infinity;
     void pick(_FollowSheetAction action) => Navigator.of(context).pop(action);
-    Widget outlined(String key, _FollowSheetAction action) => OutlinedButton(
-      style: OutlinedButton.styleFrom(minimumSize: _buttonSize),
+    Widget tonal(String key, _FollowSheetAction action) => ParfaitButton.tonal(
+      expand: true,
+      minSize: _buttonSize,
       onPressed: () => pick(action),
       child: Text(_followText(context, key)),
     );
     final actions = followed
         ? [
-            // An unknown visibility offers both switches.
             if (restrict != FollowRestrict.private)
-              outlined(
-                'followSwitchToPrivate',
-                _FollowSheetAction.followPrivate,
-              ),
+              tonal('followSwitchToPrivate', _FollowSheetAction.followPrivate),
             if (restrict != FollowRestrict.public)
-              outlined('followSwitchToPublic', _FollowSheetAction.followPublic),
-            outlined('unfollow', _FollowSheetAction.unfollow),
+              tonal('followSwitchToPublic', _FollowSheetAction.followPublic),
+            tonal('unfollow', _FollowSheetAction.unfollow),
           ]
         : [
-            FilledButton(
-              style: FilledButton.styleFrom(minimumSize: _buttonSize),
+            ParfaitButton.primary(
+              expand: true,
+              minSize: _buttonSize,
               onPressed: () => pick(_FollowSheetAction.followPublic),
               child: Text(_followText(context, 'followPublicAction')),
             ),
-            outlined('followPrivately', _FollowSheetAction.followPrivate),
+            tonal('followPrivately', _FollowSheetAction.followPrivate),
           ];
     return Align(
-      // Same cap as the bookmark edit sheet: form sheets center at
-      // ContentWidths.form on expanded surfaces (parent §5.5).
       alignment: Alignment.topCenter,
       heightFactor: 1.0,
       child: ConstrainedBox(
         constraints: BoxConstraints(maxWidth: contentMaxWidth),
         child: Padding(
           padding: const EdgeInsets.fromLTRB(
-            FuncSpacing.xl,
-            FuncSpacing.lg,
-            FuncSpacing.xl,
-            FuncSpacing.xl,
+            ParfaitSpacing.xl,
+            ParfaitSpacing.lg,
+            ParfaitSpacing.xl,
+            ParfaitSpacing.xl,
           ),
           child: SafeArea(
             top: false,
@@ -427,16 +436,21 @@ class _FollowActionsSheet extends ConsumerWidget {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        Text(userName, style: tokens.title),
+                        Text(userName, style: theme.typography.titleMedium),
                         if (userAccount.isNotEmpty)
-                          Text(userAccount, style: tokens.caption),
+                          Text(
+                            userAccount,
+                            style: theme.typography.bodySmall.copyWith(
+                              color: theme.colors.textSecondary,
+                            ),
+                          ),
                       ],
                     ),
                   ),
                 ),
-                const SizedBox(height: FuncSpacing.lg),
+                const SizedBox(height: ParfaitSpacing.lg),
                 for (final (index, action) in actions.indexed) ...[
-                  if (index > 0) const SizedBox(height: FuncSpacing.sm),
+                  if (index > 0) const SizedBox(height: ParfaitSpacing.sm),
                   action,
                 ],
               ],

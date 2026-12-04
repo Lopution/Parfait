@@ -7,6 +7,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../../../app/motion/scroll_hide.dart';
 import '../../../../app/motion/state_icon_switcher.dart';
 import '../../../../app/theme/func_semantic_tokens.dart';
+import '../../../../app/ui/ui.dart';
 import '../../../../app/widgets/bookmark_switch_button.dart';
 import '../../../../app/widgets/prompt_anchor.dart';
 import '../../../../core/download/download_providers.dart';
@@ -117,7 +118,7 @@ class _DetailActionBarState extends State<DetailActionBar> {
             ),
             SizedBox(
               height: FuncSpacing.xl,
-              child: VerticalDivider(
+              child: ParfaitDivider.vertical(
                 width: FuncSpacing.sm,
                 thickness: 1,
                 color: tokens.neutralHairline,

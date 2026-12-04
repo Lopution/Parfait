@@ -7,6 +7,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'package:parfait/app/icons/ui_icons.dart';
+import 'package:parfait/app/ui/overlays/parfait_banner.dart';
 import 'package:parfait/app/widgets/feed/feed_states.dart';
 import 'package:parfait/core/auth/account_store.dart';
 import 'package:parfait/core/network/api_error.dart';
@@ -285,7 +286,7 @@ void main() {
       container.read(userStoreProvider.notifier).mergeAll([sampleUser(42)]);
       await _pumpProfile(tester, container);
 
-      expect(find.byType(MaterialBanner), findsOneWidget);
+      expect(find.byType(ParfaitInlineBanner), findsOneWidget);
       expect(
         find.byKey(const ValueKey('profile-stale-error-retry')),
         findsOneWidget,
@@ -302,7 +303,7 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      expect(find.byType(MaterialBanner), findsNothing);
+      expect(find.byType(ParfaitInlineBanner), findsNothing);
       expect(find.text('sample user'), findsOneWidget);
     },
   );

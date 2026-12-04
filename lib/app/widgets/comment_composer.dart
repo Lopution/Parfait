@@ -22,6 +22,9 @@ import '../../l10n/context.dart';
 import '../theme/func_semantic_tokens.dart';
 import '../icons/app_icons.dart';
 import '../icons/ui_icons.dart';
+import '../ui/controls/parfait_text_field.dart';
+import '../ui/tokens/parfait_shape.dart';
+import '../ui/tokens/parfait_spacing.dart';
 
 const double _panelCellSpacing = 8;
 
@@ -574,33 +577,23 @@ class CommentComposerState extends State<CommentComposer>
                     crossAxisAlignment: CrossAxisAlignment.end,
                     children: [
                       Expanded(
-                        child: TextField(
+                        child: ParfaitTextField(
                           controller: _controller,
                           focusNode: _focusNode,
                           minLines: 1,
                           maxLines: 5,
                           enabled: !_disabled,
                           textInputAction: TextInputAction.newline,
+                          hintText: context.l10n.commentInput,
+                          borderRadius: ParfaitShape.pill,
+                          contentPadding: const EdgeInsets.symmetric(
+                            horizontal: ParfaitSpacing.md,
+                            vertical: ParfaitSpacing.sm + ParfaitSpacing.xxs,
+                          ),
                           onChanged: (text) {
                             setState(() {});
                             widget.onChanged?.call(text);
                           },
-                          decoration: InputDecoration(
-                            hintText: context.l10n.commentInput,
-                            // Not dense: one line stands 48dp, as tall as the
-                            // buttons beside it and the detail page's entry
-                            // pill, its text centred on them.
-                            filled: true,
-                            fillColor: theme.colorScheme.surfaceContainer,
-                            contentPadding: const EdgeInsets.symmetric(
-                              horizontal: FuncSpacing.md,
-                              vertical: FuncSpacing.sm,
-                            ),
-                            border: OutlineInputBorder(
-                              borderRadius: FuncShape.pill,
-                              borderSide: BorderSide.none,
-                            ),
-                          ),
                         ),
                       ),
                       IconButton(

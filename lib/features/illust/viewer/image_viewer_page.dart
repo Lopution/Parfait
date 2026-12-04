@@ -51,6 +51,7 @@ import '../../../app/window/desktop_title_bar.dart';
 import '../../../l10n/context.dart';
 import '../../../app/theme/func_semantic_tokens.dart';
 import '../../../app/ui/theme/material_host_adapter.dart';
+import '../../../app/ui/ui.dart';
 import '../detail/widgets/detail_page_counter.dart' show PageCountPill;
 import '../../../app/icons/app_icons.dart';
 import '../../../app/icons/ui_icons.dart';
@@ -719,7 +720,7 @@ class _ImageViewerPageState extends ConsumerState<ImageViewerPage>
                         ),
                       ),
                     ),
-                  ListTile(
+                  ParfaitRow(
                     title: Text(entity.title),
                     subtitle: Text(
                       '${entity.user.name}'
@@ -728,8 +729,8 @@ class _ImageViewerPageState extends ConsumerState<ImageViewerPage>
                       '${l10n.illustPagesTotal(entity.pageCount)}',
                     ),
                   ),
-                  const Divider(height: 1),
-                  ListTile(
+                  const ParfaitDivider(),
+                  ParfaitRow(
                     leading: const Icon(AppIcons.download),
                     title: Text(l10n.downloadAll),
                     onTap: () {
@@ -737,7 +738,7 @@ class _ImageViewerPageState extends ConsumerState<ImageViewerPage>
                       unawaited(_downloadAll(entity));
                     },
                   ),
-                  ListTile(
+                  ParfaitRow(
                     leading: const Icon(AppIcons.externalLink),
                     title: Text(l10n.viewerOpenDetail),
                     onTap: () {
@@ -1286,7 +1287,7 @@ class _ImageViewerPageState extends ConsumerState<ImageViewerPage>
                   // Inside the button, so its one node carries both the
                   // count and what tapping it does. The detail page's pill,
                   // so the position reads the same on both sides of the Hero.
-                  child: Tooltip(
+                  child: ParfaitTooltip(
                     message: context.l10n.viewerJumpToPage,
                     child: PageCountPill(page: _activePage, count: _pageCount),
                   ),

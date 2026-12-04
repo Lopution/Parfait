@@ -5,6 +5,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:cupertino_ui/cupertino_ui.dart';
 import 'package:material_ui/material_ui.dart';
 
+import 'package:parfait/app/ui/controls/parfait_button.dart';
 import 'package:parfait/app/widgets/follow_switch_button.dart';
 import 'package:parfait/core/user/follow_models.dart';
 import 'package:parfait/core/auth/account.dart';
@@ -107,21 +108,21 @@ void main() {
 
     Finder action(String label) => find.ancestor(
       of: find.text(label),
-      matching: find.byWidgetPredicate(
-        (widget) => widget is FilledButton || widget is OutlinedButton,
-      ),
+      matching: find.byType(ParfaitButton),
     );
     FollowRestrict? restrict() =>
         container.read(followStoreProvider)[7]?.restrict;
 
     // Not followed: follow publicly (primary) or privately.
     await openSheet();
-    expect(find.byType(FilledButton), findsOneWidget);
+    final primaryButton = find.byWidgetPredicate(
+      (widget) =>
+          widget is ParfaitButton &&
+          widget.variant == ParfaitButtonVariant.primary,
+    );
+    expect(primaryButton, findsOneWidget);
     expect(
-      find.descendant(
-        of: find.byType(FilledButton),
-        matching: find.text('公开关注'),
-      ),
+      find.descendant(of: primaryButton, matching: find.text('公开关注')),
       findsOneWidget,
     );
     expect(action('私密关注'), findsOneWidget);

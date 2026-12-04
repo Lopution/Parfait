@@ -33,6 +33,7 @@ import '../../app/theme/func_semantic_tokens.dart';
 import '../../app/widgets/feed/load_more_listener.dart';
 import '../../app/icons/app_icons.dart';
 import '../../app/icons/ui_icons.dart';
+import '../../app/ui/containers/parfait_row.dart';
 
 /// 追更列表: manga and novel series segments (`/v1/watchlist/*`).
 /// A tile shows a "new content" badge while its `latest_content_id` is
@@ -340,7 +341,7 @@ class _WatchlistEntryTile extends ConsumerWidget {
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              ListTile(
+              ParfaitRow(
                 leading: const Icon(AppIcons.series),
                 title: Text(sheetContext.l10n.watchlistOpenContents),
                 onTap: () {
@@ -353,7 +354,7 @@ class _WatchlistEntryTile extends ConsumerWidget {
                 },
               ),
               if (recent != null)
-                ListTile(
+                ParfaitRow(
                   leading: const Icon(AppIcons.history),
                   title: Text(
                     recent.contentOrder != null
@@ -368,7 +369,7 @@ class _WatchlistEntryTile extends ConsumerWidget {
                   },
                 ),
               if (lastNovelId != null)
-                ListTile(
+                ParfaitRow(
                   leading: const Icon(AppIcons.history),
                   title: Text(sheetContext.l10n.seriesContinue),
                   onTap: () {
@@ -376,7 +377,7 @@ class _WatchlistEntryTile extends ConsumerWidget {
                     unawaited(openNovel(context, lastNovelId));
                   },
                 ),
-              ListTile(
+              ParfaitRow(
                 leading: const Icon(UiIcons.removeCircle),
                 title: Text(sheetContext.l10n.watchlistRemove),
                 onTap: () {

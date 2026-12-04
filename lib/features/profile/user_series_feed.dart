@@ -1,9 +1,10 @@
-import 'package:material_ui/material_ui.dart';
+import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../app/layout/deferred_cache_scroll_view.dart';
 import '../../app/motion/press_scale.dart';
 import '../../app/pull_to_refresh.dart';
+import '../../app/ui/ui.dart';
 import '../../app/widgets/feed/feed_grid.dart';
 import '../../app/widgets/feed/feed_states.dart';
 import '../../app/widgets/skeleton/illust_grid_skeleton.dart';
@@ -133,15 +134,15 @@ class _UserSeriesCardView extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
+    final typography = ParfaitTheme.typographyOf(context);
     final cover = series.coverUrl;
     return PressScale(
-      child: Card(
-        clipBehavior: Clip.antiAlias,
-        margin: EdgeInsets.zero,
-        child: InkWell(
-          splashFactory: NoSplash.splashFactory,
-          overlayColor: pressScaleInkOverlay,
+      child: ParfaitSurface(
+        level: SurfaceLevel.group,
+        borderRadius: ParfaitShape.card,
+        clipContent: true,
+        child: ParfaitTappable(
+          borderRadius: ParfaitShape.card,
           onTap: () => openIllustSeries(context, series.id),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
@@ -166,14 +167,14 @@ class _UserSeriesCardView extends StatelessWidget {
                   children: [
                     Text(
                       series.title,
-                      style: theme.textTheme.titleSmall,
+                      style: typography.titleSmall,
                       maxLines: 2,
                       overflow: TextOverflow.ellipsis,
                     ),
                     if (series.workCount != null)
                       Text(
                         context.l10n.seriesWorksCount(series.workCount!),
-                        style: theme.textTheme.bodySmall,
+                        style: typography.bodySmall,
                       ),
                   ],
                 ),

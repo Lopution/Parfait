@@ -1,13 +1,15 @@
-import 'package:material_ui/material_ui.dart';
+import 'package:flutter/widgets.dart';
 
-import '../theme/func_semantic_tokens.dart';
+import '../ui/primitives/parfait_surface.dart';
+import '../ui/primitives/parfait_tappable.dart';
+import '../ui/theme/parfait_theme_data.dart';
+import '../ui/theme/surface_scope.dart';
+import '../ui/tokens/parfait_shape.dart';
+import '../ui/tokens/parfait_spacing.dart';
 
-/// A person as one card: the whole card is one button with a ripple that
-/// runs [onTap] (open the profile, or the login when signed out), and
-/// [trailing] (follow, account management) is a target of its own inside
-/// it. A card that holds a button takes the ripple, not `PressScale`: a
-/// press on the button would scale the card too (MOTION-06). Ink of the
-/// card stays off while the inner button is pressed.
+/// A person as one non-Material card: the whole card activates [onTap], while
+/// [trailing] (follow, account management) stays an independent hit target
+/// (`0` `material_ui`).
 class PersonCard extends StatelessWidget {
   const PersonCard({
     super.key,
@@ -17,70 +19,55 @@ class PersonCard extends StatelessWidget {
     this.trailing,
     this.endPadding = padding,
     this.color,
-    this.shape,
+    this.borderRadius,
   });
 
-  /// The card's inner margin.
-  static const padding = FuncSpacing.md;
+  static const padding = ParfaitSpacing.md;
 
   final VoidCallback onTap;
-
-  /// Who it is: avatar and lines, read as the button's label.
   final Widget child;
-
-  /// What a tap does, for screen readers.
   final String? tapHint;
-
   final Widget? trailing;
-
-  /// The margin after [trailing]: an icon button takes
-  /// `padding - EdgeIconButtons.glyphInset` so its glyph, not its target,
-  /// ends on the content edge (LAYOUT-15).
   final double endPadding;
-
-  /// The card's fill. Null takes the card theme's, one tier above the
-  /// page; on a sheet, which already is that tier, pass the next one up.
   final Color? color;
-
-  /// Optional border shape overriding [CardThemeData.shape] (for example when
-  /// embedded inside a `FuncShape.panel` container so ink clipping matches).
-  final ShapeBorder? shape;
+  final BorderRadiusGeometry? borderRadius;
 
   @override
   Widget build(BuildContext context) {
     final trailing = this.trailing;
-    return Card(
-      margin: EdgeInsets.zero,
-      color: color,
-      shape: shape,
-      clipBehavior: Clip.antiAlias,
-      child: Semantics(
-        container: true,
-        button: true,
+    final colors = ParfaitTheme.colorsOf(context);
+    final fill =
+        color ??
+        SurfaceScope.resolveSurface(context, level: SurfaceLevel.group);
+    final radius = borderRadius ?? ParfaitShape.card;
+
+    return ParfaitSurface(
+      color: fill,
+      borderRadius: radius,
+      clipContent: true,
+      child: ParfaitTappable(
+        onTap: onTap,
         onTapHint: tapHint,
-        child: InkWell(
-          onTap: onTap,
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(
-              minHeight: kMinInteractiveDimension,
-            ),
-            child: Padding(
-              padding: EdgeInsetsDirectional.fromSTEB(
-                padding,
-                padding,
-                trailing == null ? padding : endPadding,
-                padding,
-              ),
-              child: Row(
-                children: [
-                  Expanded(child: child),
-                  if (trailing != null) ...[
-                    const SizedBox(width: FuncSpacing.sm),
-                    trailing,
-                  ],
-                ],
-              ),
-            ),
+        borderRadius: radius,
+        hoverColor: colors.hoverOverlay,
+        highlightColor: colors.pressOverlay,
+        focusRingColor: colors.focusRing,
+        minSize: const Size(0, ParfaitSpacing.touchMin),
+        child: Padding(
+          padding: EdgeInsetsDirectional.fromSTEB(
+            padding,
+            padding,
+            trailing == null ? padding : endPadding,
+            padding,
+          ),
+          child: Row(
+            children: [
+              Expanded(child: child),
+              if (trailing != null) ...[
+                const SizedBox(width: ParfaitSpacing.sm),
+                trailing,
+              ],
+            ],
           ),
         ),
       ),

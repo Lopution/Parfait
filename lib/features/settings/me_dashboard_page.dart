@@ -14,6 +14,7 @@ import '../../app/navigation/me_workspace_facade.dart';
 import '../../app/navigation/route_facade.dart';
 import '../../app/pull_to_refresh.dart';
 import '../../app/theme/func_semantic_tokens.dart';
+import '../../app/ui/ui.dart';
 import '../../app/widgets/app_dialog.dart';
 import '../../app/widgets/app_snack_bar.dart';
 import '../../app/widgets/app_top_bar.dart';
@@ -577,14 +578,12 @@ class _MeNavGroups extends ConsumerWidget {
                     : downloadStats.active == 0
                     ? countText(downloadStats.total)
                     : null,
-                trailingBadge: Badge(
-                  isLabelVisible: downloadStats.active > 0,
-                  backgroundColor: Theme.of(
-                    context,
-                  ).colorScheme.primaryContainer,
-                  textColor: Theme.of(context).colorScheme.onPrimaryContainer,
-                  label: Text(AppFormat.count(context, downloadStats.active)),
-                ),
+                trailingBadge: downloadStats.active > 0
+                    ? ParfaitBadge(
+                        tone: ParfaitBadgeTone.accent,
+                        label: AppFormat.count(context, downloadStats.active),
+                      )
+                    : null,
                 onPush: () => unawaited(openDownloadTasks(context)),
               ),
             if (pendingActions > 0)
@@ -593,12 +592,9 @@ class _MeNavGroups extends ConsumerWidget {
                 icon: UiIcons.refresh,
                 title: l10n.offlineQueueTitle,
                 subtitle: Text(l10n.offlineQueuePendingCount(pendingActions)),
-                trailingBadge: Badge(
-                  backgroundColor: Theme.of(
-                    context,
-                  ).colorScheme.tertiaryContainer,
-                  textColor: Theme.of(context).colorScheme.onTertiaryContainer,
-                  label: Text(AppFormat.count(context, pendingActions)),
+                trailingBadge: ParfaitBadge(
+                  tone: ParfaitBadgeTone.warning,
+                  label: AppFormat.count(context, pendingActions),
                 ),
                 showChevron: false,
                 onTap: () => unawaited(

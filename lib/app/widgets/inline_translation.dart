@@ -13,6 +13,9 @@ import '../motion/state_fade.dart';
 import '../theme/func_semantic_tokens.dart';
 import '../icons/app_icons.dart';
 import '../icons/ui_icons.dart';
+import '../ui/controls/parfait_selection_area.dart';
+import '../ui/primitives/parfait_divider.dart';
+import '../ui/tokens/parfait_spacing.dart';
 import 'app_spinner.dart';
 
 /// Inline translation for the State that shows the original text: idle →
@@ -183,11 +186,12 @@ class TranslationPanel extends StatelessWidget {
                 ),
             ],
           ),
-          const Divider(height: 12),
+          const Padding(
+            padding: EdgeInsets.symmetric(vertical: ParfaitSpacing.xs),
+            child: ParfaitDivider(),
+          ),
           for (final (index, text) in translations.indexed) ...[
-            if (index > 0) const SizedBox(height: FuncSpacing.sm),
-            // Reuse an enclosing SelectionArea when present so translations
-            // never nest SelectableText inside SelectionArea (LAYOUT-11).
+            if (index > 0) const SizedBox(height: ParfaitSpacing.sm),
             if (SelectionContainer.maybeOf(context) != null)
               Text(
                 text,
@@ -196,7 +200,7 @@ class TranslationPanel extends StatelessWidget {
                     : null,
               )
             else
-              SelectableText(
+              ParfaitSelectableText(
                 text,
                 style: emphasizeFirst && index == 0
                     ? theme.textTheme.titleSmall

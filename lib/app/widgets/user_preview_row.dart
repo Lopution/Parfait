@@ -1,7 +1,7 @@
 import 'dart:async';
 
+import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:material_ui/material_ui.dart';
 
 import '../../core/entity/illust_entity.dart';
 import '../../core/entity/illust_store.dart';
@@ -17,7 +17,12 @@ import '../motion/motion_tokens.dart';
 import '../motion/press_scale.dart';
 import '../navigation/route_facade.dart';
 import '../pixiv_image.dart';
-import '../theme/func_semantic_tokens.dart';
+import '../ui/primitives/parfait_surface.dart';
+import '../ui/primitives/parfait_tappable.dart';
+import '../ui/theme/parfait_theme_data.dart';
+import '../ui/theme/surface_scope.dart';
+import '../ui/tokens/parfait_shape.dart';
+import '../ui/tokens/parfait_spacing.dart';
 import '../window/desktop_workspace_tabs.dart';
 import 'author_summary.dart';
 import 'feed/illust_card_layout.dart';
@@ -68,74 +73,85 @@ class UserPreviewRow extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final previews = _visiblePreviews(ref);
-    return Card(
-      margin: const EdgeInsets.symmetric(
-        horizontal: FuncSpacing.md,
-        vertical: FuncSpacing.sm,
+    final colors = ParfaitTheme.colorsOf(context);
+    final surface = SurfaceScope.resolveSurface(
+      context,
+      level: SurfaceLevel.group,
+    );
+    return Padding(
+      padding: const EdgeInsets.symmetric(
+        horizontal: ParfaitSpacing.md,
+        vertical: ParfaitSpacing.sm,
       ),
-      clipBehavior: Clip.antiAlias,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Semantics(
-            container: true,
-            button: true,
-            child: MiddleClickRegion(
-              onMiddleClick: () =>
-                  DesktopWorkspaceTabsScope.maybeOf(
-                    context,
-                    listen: false,
-                  )?.openTargetInBackground(
-                    UserTabTarget(userId: entity.id, name: entity.name),
-                  ),
-              child: InkWell(
-                onTap: () => openUser(context, entity.id),
-                child: Padding(
-                  padding: const EdgeInsets.all(FuncSpacing.md),
-                  child: LayoutBuilder(
-                    builder: (context, constraints) => Row(
-                      children: [
-                        Expanded(
-                          child: AuthorSummary(
-                            name: entity.name,
-                            account: handleOf(entity),
-                            imageUrl: entity.profileImageUrl,
-                            avatarRadius: 24,
+      child: ParfaitSurface(
+        color: surface,
+        borderRadius: ParfaitShape.card,
+        clipContent: true,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Semantics(
+              container: true,
+              button: true,
+              child: MiddleClickRegion(
+                onMiddleClick: () =>
+                    DesktopWorkspaceTabsScope.maybeOf(
+                      context,
+                      listen: false,
+                    )?.openTargetInBackground(
+                      UserTabTarget(userId: entity.id, name: entity.name),
+                    ),
+                child: ParfaitTappable(
+                  onTap: () => openUser(context, entity.id),
+                  semanticButton: false,
+                  borderRadius: BorderRadius.zero,
+                  hoverColor: colors.hoverOverlay,
+                  highlightColor: colors.pressOverlay,
+                  focusRingColor: colors.focusRing,
+                  child: Padding(
+                    padding: ParfaitSpacing.allMd,
+                    child: LayoutBuilder(
+                      builder: (context, constraints) => Row(
+                        children: [
+                          Expanded(
+                            child: AuthorSummary(
+                              name: entity.name,
+                              account: handleOf(entity),
+                              imageUrl: entity.profileImageUrl,
+                              avatarRadius: 24,
+                            ),
                           ),
-                        ),
-                        const SizedBox(width: FuncSpacing.sm),
-                        // Capped at half the row so a long localized label
-                        // leaves the name a lane; the button scales its label
-                        // down past that bound.
-                        ConstrainedBox(
-                          constraints: BoxConstraints(
-                            maxWidth: constraints.maxWidth * 0.5,
+                          const SizedBox(width: ParfaitSpacing.sm),
+                          ConstrainedBox(
+                            constraints: BoxConstraints(
+                              maxWidth: constraints.maxWidth * 0.5,
+                            ),
+                            child: FollowSwitchButton(
+                              userId: entity.id,
+                              userName: entity.name,
+                              userAccount: entity.account,
+                              compact: true,
+                            ),
                           ),
-                          child: FollowSwitchButton(
-                            userId: entity.id,
-                            userName: entity.name,
-                            userAccount: entity.account,
-                            compact: true,
-                          ),
-                        ),
-                      ],
+                        ],
+                      ),
                     ),
                   ),
                 ),
               ),
             ),
-          ),
-          if (previews.isNotEmpty)
-            Padding(
-              padding: const EdgeInsets.fromLTRB(
-                FuncSpacing.md,
-                0,
-                FuncSpacing.md,
-                FuncSpacing.md,
+            if (previews.isNotEmpty)
+              Padding(
+                padding: const EdgeInsets.fromLTRB(
+                  ParfaitSpacing.md,
+                  0,
+                  ParfaitSpacing.md,
+                  ParfaitSpacing.md,
+                ),
+                child: _UserPreviewStrip(previews: previews),
               ),
-              child: _UserPreviewStrip(previews: previews),
-            ),
-        ],
+          ],
+        ),
       ),
     );
   }
@@ -148,7 +164,7 @@ class _UserPreviewStrip extends StatelessWidget {
 
   final List<IllustEntity> previews;
 
-  static const _gap = FuncSpacing.xs;
+  static const _gap = ParfaitSpacing.xs;
 
   @override
   Widget build(BuildContext context) {
@@ -206,13 +222,17 @@ class _UserPreviewThumbnail extends StatelessWidget {
                   child: IllustHeroCardFrame(
                     cropAspect: entity.pageAspectRatioAt(0),
                     topSquare: true,
-                    borderRadius: FuncShape.cover,
+                    borderRadius: ParfaitShape.chip,
                     child: image,
                   ),
                 );
               } else {
-                image = ClipRRect(borderRadius: FuncShape.cover, child: image);
+                image = ClipRSuperellipse(
+                  borderRadius: ParfaitShape.chip,
+                  child: image,
+                );
               }
+              final colors = ParfaitTheme.colorsOf(context);
               return Stack(
                 fit: StackFit.expand,
                 children: [
@@ -222,28 +242,26 @@ class _UserPreviewThumbnail extends StatelessWidget {
                       context,
                       listen: false,
                     )?.openTargetInBackground(IllustTabTarget(entity)),
-                    child: Material(
-                      type: MaterialType.transparency,
-                      child: InkWell(
-                        borderRadius: FuncShape.cover,
-                        splashFactory: NoSplash.splashFactory,
-                        overlayColor: pressScaleInkOverlay,
-                        onTap: () {
-                          if (hasHero) noteHeroCardOpened(context, heroTag);
-                          unawaited(
-                            openIllust(
-                              context,
-                              entity.id,
-                              initialEntity: entity,
-                              heroScope: heroScope,
-                              heroImageUrl: hasHero ? url : null,
-                              heroImageDecodeWidth: hasHero
-                                  ? decodeWidth
-                                  : null,
-                            ),
-                          );
-                        },
-                      ),
+                    child: ParfaitTappable(
+                      semanticButton: false,
+                      borderRadius: ParfaitShape.chip,
+                      hoverColor: colors.hoverOverlay,
+                      highlightColor: const Color(0x00000000),
+                      focusRingColor: colors.focusRing,
+                      onTap: () {
+                        if (hasHero) noteHeroCardOpened(context, heroTag);
+                        unawaited(
+                          openIllust(
+                            context,
+                            entity.id,
+                            initialEntity: entity,
+                            heroScope: heroScope,
+                            heroImageUrl: hasHero ? url : null,
+                            heroImageDecodeWidth: hasHero ? decodeWidth : null,
+                          ),
+                        );
+                      },
+                      child: const SizedBox.expand(),
                     ),
                   ),
                 ],

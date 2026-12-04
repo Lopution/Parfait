@@ -33,6 +33,7 @@ import '../settings_catalog.dart';
 import '../../../app/layout/content_widths.dart';
 import '../../../app/icons/app_icons.dart';
 import '../../../app/icons/ui_icons.dart';
+import '../../../app/ui/containers/parfait_row.dart';
 
 String _accountSubtitle(BuildContext context, Account account) =>
     context.l10n.labelValue(context.l10n.accountId, account.id);
@@ -140,21 +141,13 @@ class _AccountSettingsPageState extends ConsumerState<AccountSettingsPage> {
                           for (final account in state.accounts)
                             Removable(
                               id: account.id,
-                              child: ListTile(
-                                // Same selected-state second channel as the
-                                // theme/language pickers (check icon for
-                                // sighted users, `selected` for assistive
-                                // tech).
+                              child: ParfaitRow(
                                 selected: state.currentId == account.id,
+                                hasSelectedState: true,
                                 leading: _AccountAvatar(account: account),
                                 title: Text(account.name),
                                 subtitle: Text(
                                   _accountSubtitle(context, account),
-                                  style: TextStyle(
-                                    color: Theme.of(
-                                      context,
-                                    ).colorScheme.onSurfaceVariant,
-                                  ),
                                 ),
                                 trailing: Row(
                                   mainAxisSize: MainAxisSize.min,
@@ -181,8 +174,6 @@ class _AccountSettingsPageState extends ConsumerState<AccountSettingsPage> {
                                       ),
                                     IconButton(
                                       tooltip: context.l10n.removeAccount,
-                                      // Destructive, so it does not take
-                                      // the selected row's primary tint.
                                       color: Theme.of(
                                         context,
                                       ).colorScheme.error,

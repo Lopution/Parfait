@@ -17,6 +17,7 @@ import '../../app/widgets/page_header.dart';
 import '../../app/widgets/smooth_wheel_scroll.dart';
 import '../../app/widgets/tab_swipe_switcher.dart';
 import '../../app/icons/app_icons.dart';
+import '../../app/ui/containers/parfait_row.dart';
 
 /// The signed-in user's bookmark tag collection (`/v1/user/bookmark-tags/`)
 /// of one [kind] in two tabs, public and private. Tapping a tag opens the
@@ -218,7 +219,7 @@ class _TagList extends ConsumerWidget {
         .where((tag) => tag.name == kUncategorizedBookmarkTag)
         .firstOrNull
         ?.count;
-    final uncategorizedTile = ListTile(
+    final uncategorizedTile = ParfaitRow(
       key: const ValueKey('bookmark-tag-uncategorized'),
       leading: const Icon(AppIcons.tag),
       title: Text(l10n.bookmarkTagUncategorized),
@@ -268,7 +269,7 @@ class _TagList extends ConsumerWidget {
                 );
               }
               if (state.loadMoreError != null) {
-                return ListTile(
+                return ParfaitRow(
                   title: Text(l10n.profileLoadMoreFailed),
                   trailing: TextButton(
                     onPressed: () => ref
@@ -292,7 +293,7 @@ class _TagList extends ConsumerWidget {
               return const SizedBox.shrink();
             }
             final tag = tags[tagIndex];
-            return ListTile(
+            return ParfaitRow(
               leading: const Icon(AppIcons.tag),
               title: Text(tag.name),
               trailing: Text('${tag.count}'),

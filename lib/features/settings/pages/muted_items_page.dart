@@ -25,6 +25,8 @@ import '../settings_catalog.dart';
 import '../../../app/layout/content_widths.dart';
 import '../../../app/icons/app_icons.dart';
 import '../../../app/icons/ui_icons.dart';
+import '../../../app/ui/containers/parfait_row.dart';
+import '../../../app/ui/controls/parfait_text_field.dart';
 
 /// Muted items management: tags, users and works are all persisted locally per
 /// account. Removing an entry plays its exit animation, persists the update
@@ -154,15 +156,13 @@ class _MutedItemsPageState extends ConsumerState<MutedItemsPage> {
                 title: Text(l10n.mutedTagsSection),
                 children: [
                   SettingsGroupContent(
-                    child: TextField(
+                    child: ParfaitTextField(
                       controller: _controller,
-                      decoration: InputDecoration(
-                        labelText: l10n.muteTagInputHint,
-                        suffixIcon: IconButton(
-                          tooltip: l10n.add,
-                          icon: const Icon(UiIcons.add),
-                          onPressed: () => _addTag(_controller.text),
-                        ),
+                      labelText: l10n.muteTagInputHint,
+                      suffix: IconButton(
+                        tooltip: l10n.add,
+                        icon: const Icon(UiIcons.add),
+                        onPressed: () => _addTag(_controller.text),
                       ),
                       onSubmitted: _addTag,
                     ),
@@ -170,7 +170,7 @@ class _MutedItemsPageState extends ConsumerState<MutedItemsPage> {
                   for (final tag in tags)
                     Removable(
                       id: MuteKey.tag(tag),
-                      child: ListTile(
+                      child: ParfaitRow(
                         dense: true,
                         title: Text(tag),
                         onTap: () => openTagSearch(context, tag),
@@ -196,7 +196,7 @@ class _MutedItemsPageState extends ConsumerState<MutedItemsPage> {
                   for (final user in users)
                     Removable(
                       id: MuteKey.user(user.userId),
-                      child: ListTile(
+                      child: ParfaitRow(
                         leading: PersonAvatar(
                           imageUrl: user.profileImageUrl,
                           radius: 20,
@@ -231,7 +231,7 @@ class _MutedItemsPageState extends ConsumerState<MutedItemsPage> {
                   for (final work in works)
                     Removable(
                       id: MuteKey.work(work.illustId),
-                      child: ListTile(
+                      child: ParfaitRow(
                         leading: _MutedThumbnail(
                           url:
                               work.thumbnailUrl ??

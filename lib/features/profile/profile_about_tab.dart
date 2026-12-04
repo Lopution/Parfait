@@ -1,11 +1,12 @@
 import 'dart:async';
 
+import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:material_ui/material_ui.dart';
 
 import '../../app/clipboard.dart';
 import '../../app/layout/content_widths.dart';
 import '../../app/theme/func_semantic_tokens.dart';
+import '../../app/ui/ui.dart';
 import '../../app/widgets/edge_icon_buttons.dart';
 import '../../app/widgets/errors/error_details.dart';
 import '../../app/widgets/inline_translation.dart';
@@ -69,7 +70,12 @@ class ProfileAboutTab extends ConsumerWidget {
               unawaited(_openProfileSocialLink(context, ref, link.value)),
           onCopy: () => unawaited(_copyProfileSocialLink(context, link.value)),
         ),
-      inMargin(const Divider()),
+      inMargin(
+        const Padding(
+          padding: EdgeInsets.symmetric(vertical: FuncSpacing.sm),
+          child: ParfaitDivider(),
+        ),
+      ),
       inMargin(
         Text(
           context.l10n.profileStats,
@@ -119,7 +125,7 @@ class _ProfileAboutTextEntry extends StatelessWidget {
       children: [
         Text(label, style: const TextStyle(fontWeight: FontWeight.bold)),
         const SizedBox(height: FuncSpacing.xs),
-        SelectableText(value),
+        ParfaitSelectableText(value),
       ],
     ),
   );
@@ -166,7 +172,7 @@ class _ProfileIntroductionState extends ConsumerState<_ProfileIntroduction>
         ),
         Padding(
           padding: const EdgeInsets.symmetric(horizontal: FuncSpacing.lg),
-          child: SelectionArea(
+          child: ParfaitSelectionArea(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
@@ -213,18 +219,18 @@ class _ProfileSocialLinkRow extends StatelessWidget {
         const SizedBox(height: FuncSpacing.xs),
         Row(
           children: [
-            Expanded(child: SelectableText(value)),
-            IconButton(
+            Expanded(child: ParfaitSelectableText(value)),
+            ParfaitButton.iconCircle(
               key: ValueKey('profile-link-open-$id'),
               tooltip: context.l10n.openLink,
               onPressed: onOpen,
-              icon: const Icon(AppIcons.externalLink),
+              icon: AppIcons.externalLink,
             ),
-            IconButton(
+            ParfaitButton.iconCircle(
               key: ValueKey('profile-link-copy-$id'),
               tooltip: context.l10n.copyLink,
               onPressed: onCopy,
-              icon: const Icon(AppIcons.copy),
+              icon: AppIcons.copy,
             ),
           ],
         ),

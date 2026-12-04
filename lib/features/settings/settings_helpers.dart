@@ -13,8 +13,8 @@ import '../../app/theme/func_semantic_tokens.dart';
 import '../../app/widgets/app_dialog.dart';
 import '../../app/widgets/app_top_bar.dart';
 import '../../app/widgets/feed/feed_states.dart';
+import '../../app/ui/theme/surface_scope.dart';
 import '../../app/widgets/scroll_edge_fade.dart';
-import '../../app/widgets/settings/settings_group.dart' show SettingsPaperScope;
 import '../../app/widgets/settings_load_error.dart';
 import '../../core/download/download_destination.dart';
 import '../../core/download/naming_rule.dart';
@@ -67,9 +67,9 @@ class _SettingsNarrowBody extends StatelessWidget {
         child: body,
       );
     }
-    body = SettingsPaperScope(child: body);
+    body = SurfaceScope(canvas: SurfaceCanvas.grouped, child: body);
     if (paperColor != null) {
-      body = Material(color: paperColor, child: body);
+      body = ColoredBox(color: paperColor, child: body);
     }
     return body;
   }

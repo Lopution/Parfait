@@ -1,8 +1,9 @@
-import 'package:material_ui/material_ui.dart';
+import 'package:flutter/widgets.dart';
 
+import '../../app/theme/func_semantic_tokens.dart';
+import '../../app/ui/ui.dart';
 import '../../app/widgets/errors/error_details.dart';
 import '../../l10n/context.dart';
-import '../../app/theme/func_semantic_tokens.dart';
 
 /// Shared bottom-left error card for the authorization WebViews
 /// (`login_webview_page.dart` on mobile, `login_webview_desktop_page.dart`
@@ -10,7 +11,7 @@ import '../../app/theme/func_semantic_tokens.dart';
 /// the structure so the two can no longer drift:
 ///
 /// `Align(bottomLeft)` → `SafeArea` → `Padding(16)` →
-/// `Card(errorContainer)` with the message and a consistent action row.
+/// `ParfaitSurface(dangerSoft)` with the message and a consistent action row.
 ///
 /// The action set encodes the shared contract:
 ///
@@ -82,77 +83,76 @@ class LoginWebViewErrorCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final colors = Theme.of(context).colorScheme;
+    final colors = ParfaitTheme.colorsOf(context);
+    final typography = ParfaitTheme.typographyOf(context);
     return Align(
       alignment: AlignmentDirectional.bottomStart,
       child: SafeArea(
         child: Padding(
           padding: const EdgeInsets.all(FuncSpacing.lg),
-          child: Card(
-            color: colors.errorContainer,
+          child: ParfaitSurface(
+            color: colors.dangerSoft,
+            borderRadius: ParfaitShape.card,
+            padding: const EdgeInsets.all(FuncSpacing.md),
             child: DefaultTextStyle.merge(
-              style: TextStyle(color: colors.onErrorContainer),
-              child: TextButtonTheme(
-                data: TextButtonThemeData(
-                  style: TextButton.styleFrom(
-                    foregroundColor: colors.onErrorContainer,
-                  ),
-                ),
-                child: Padding(
-                  padding: const EdgeInsets.all(FuncSpacing.md),
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
+              style: typography.bodyMedium.copyWith(color: colors.danger),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Text(message),
+                  if (error != null) ...[
+                    FailureReport(action: message, error: error!),
+                    Align(
+                      alignment: AlignmentDirectional.centerStart,
+                      child: CopyDiagnosticsButton(error: error!),
+                    ),
+                  ],
+                  const SizedBox(height: FuncSpacing.xs),
+                  Wrap(
+                    alignment: WrapAlignment.end,
+                    spacing: FuncSpacing.xs,
+                    runSpacing: FuncSpacing.xs,
                     children: [
-                      Text(message),
-                      if (error != null) ...[
-                        FailureReport(action: message, error: error!),
-                        Align(
-                          alignment: AlignmentDirectional.centerStart,
-                          child: CopyDiagnosticsButton(error: error!),
+                      if (fatal)
+                        signup
+                            ? ParfaitButton.quiet(
+                                foregroundColor: colors.danger,
+                                onPressed: onReload,
+                                child: Text(context.l10n.loginReload),
+                              )
+                            : ParfaitButton.quiet(
+                                foregroundColor: colors.danger,
+                                onPressed: onRestart,
+                                child: Text(context.l10n.loginRestart),
+                              )
+                      else ...[
+                        if (onOpenInBrowser != null)
+                          ParfaitButton.quiet(
+                            foregroundColor: colors.danger,
+                            onPressed: onOpenInBrowser,
+                            child: Text(context.l10n.openInBrowser),
+                          ),
+                        if (onPasteCallback != null)
+                          ParfaitButton.quiet(
+                            foregroundColor: colors.danger,
+                            onPressed: onPasteCallback,
+                            child: Text(context.l10n.loginPasteCallback),
+                          ),
+                        ParfaitButton.quiet(
+                          foregroundColor: colors.danger,
+                          onPressed: onReload,
+                          child: Text(context.l10n.loginReload),
+                        ),
+                        ParfaitButton.quiet(
+                          foregroundColor: colors.danger,
+                          onPressed: onDismiss,
+                          child: Text(context.l10n.dismiss),
                         ),
                       ],
-                      const SizedBox(height: FuncSpacing.xs),
-                      Wrap(
-                        alignment: WrapAlignment.end,
-                        spacing: FuncSpacing.xs,
-                        runSpacing: FuncSpacing.xs,
-                        children: [
-                          if (fatal)
-                            signup
-                                ? TextButton(
-                                    onPressed: onReload,
-                                    child: Text(context.l10n.loginReload),
-                                  )
-                                : TextButton(
-                                    onPressed: onRestart,
-                                    child: Text(context.l10n.loginRestart),
-                                  )
-                          else ...[
-                            if (onOpenInBrowser != null)
-                              TextButton(
-                                onPressed: onOpenInBrowser,
-                                child: Text(context.l10n.openInBrowser),
-                              ),
-                            if (onPasteCallback != null)
-                              TextButton(
-                                onPressed: onPasteCallback,
-                                child: Text(context.l10n.loginPasteCallback),
-                              ),
-                            TextButton(
-                              onPressed: onReload,
-                              child: Text(context.l10n.loginReload),
-                            ),
-                            TextButton(
-                              onPressed: onDismiss,
-                              child: Text(context.l10n.dismiss),
-                            ),
-                          ],
-                        ],
-                      ),
                     ],
                   ),
-                ),
+                ],
               ),
             ),
           ),

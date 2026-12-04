@@ -1,7 +1,8 @@
 import 'dart:async';
 
+import 'package:flutter/services.dart' show TextInputAction;
+import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:material_ui/material_ui.dart';
 
 import '../../app/format/app_format.dart';
 import '../../app/icons/app_icons.dart';
@@ -9,6 +10,7 @@ import '../../app/icons/ui_icons.dart';
 import '../../app/layout/content_widths.dart';
 import '../../app/motion/app_overlays.dart';
 import '../../app/theme/func_semantic_tokens.dart';
+import '../../app/ui/ui.dart';
 import '../../app/widgets/app_menu_button.dart';
 import '../../app/widgets/feed/feed_states.dart';
 import '../../app/widgets/filter_menu_button.dart';
@@ -121,7 +123,7 @@ class ProfileWorkTagHeader extends ConsumerWidget {
     }
 
     final l10n = context.l10n;
-    final theme = Theme.of(context);
+    final theme = ParfaitTheme.of(context);
     final top = tags.take(menuLimit).toList(growable: false);
     final topNames = {for (final t in top) t.name};
     final active = selectedTag;
@@ -143,8 +145,8 @@ class ProfileWorkTagHeader extends ConsumerWidget {
             if (totalCount != null && totalCount! > 0)
               Text(
                 l10n.profileWorksTotal(AppFormat.count(context, totalCount!)),
-                style: theme.textTheme.bodyMedium?.copyWith(
-                  color: theme.colorScheme.onSurfaceVariant,
+                style: theme.typography.bodyMedium.copyWith(
+                  color: theme.colors.textSecondary,
                 ),
               ),
             if (tags.isNotEmpty || active != null)
@@ -258,34 +260,32 @@ class _ProfileWorkTagPickerState extends State<_ProfileWorkTagPicker> {
                   Expanded(
                     child: Text(
                       l10n.profileWorkTagPickerTitle,
-                      style: Theme.of(context).textTheme.titleMedium,
+                      style: ParfaitTheme.typographyOf(context).titleMedium,
                     ),
                   ),
                   if (widget.selectedTag != null)
-                    TextButton(
+                    ParfaitButton.quiet(
                       onPressed: () => Navigator.of(context).pop(''),
                       child: Text(l10n.profileWorkTagClear),
                     ),
                 ],
               ),
               const SizedBox(height: FuncSpacing.sm),
-              TextField(
+              ParfaitTextField(
                 controller: _controller,
                 autofocus: true,
-                decoration: InputDecoration(
-                  hintText: l10n.profileWorkTagSearchHint,
-                  prefixIcon: const Icon(AppIcons.search),
-                  suffixIcon: trimmed.isEmpty
-                      ? null
-                      : IconButton(
-                          tooltip: l10n.searchClear,
-                          onPressed: () {
-                            _controller.clear();
-                            setState(() => _query = '');
-                          },
-                          icon: const Icon(UiIcons.close),
-                        ),
-                ),
+                hintText: l10n.profileWorkTagSearchHint,
+                prefix: const Icon(AppIcons.search),
+                suffix: trimmed.isEmpty
+                    ? null
+                    : ParfaitButton.iconCircle(
+                        tooltip: l10n.searchClear,
+                        onPressed: () {
+                          _controller.clear();
+                          setState(() => _query = '');
+                        },
+                        icon: UiIcons.close,
+                      ),
                 textInputAction: TextInputAction.search,
                 onChanged: (value) => setState(() => _query = value),
                 onSubmitted: (value) {
@@ -299,13 +299,13 @@ class _ProfileWorkTagPickerState extends State<_ProfileWorkTagPicker> {
                   shrinkWrap: true,
                   children: [
                     if (trimmed.isNotEmpty && !exactMatch)
-                      ListTile(
+                      ParfaitRow(
                         leading: const Icon(AppIcons.search),
                         title: Text(trimmed),
                         onTap: () => Navigator.of(context).pop(trimmed),
                       ),
                     for (final tag in filtered)
-                      ListTile(
+                      ParfaitRow(
                         leading: const Icon(AppIcons.tag),
                         title: Text(tag.name),
                         subtitle: tag.translated == null

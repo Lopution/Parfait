@@ -1,10 +1,11 @@
-import 'package:material_ui/material_ui.dart';
+import 'package:flutter/widgets.dart';
 
 import '../../app/format/app_format.dart';
 import '../../app/icons/app_icons.dart';
 import '../../app/icons/ui_icons.dart';
 import '../../app/motion/reveal.dart';
 import '../../app/theme/func_semantic_tokens.dart';
+import '../../app/ui/ui.dart';
 import '../../app/widgets/app_choice_chip.dart';
 import '../../core/search/search_bookmark_synthesis.dart';
 import '../../core/search/search_models.dart';
@@ -51,9 +52,10 @@ class SearchBookmarkPresetsAndNotice extends StatelessWidget {
                   padding: const EdgeInsets.only(top: FuncSpacing.xs),
                   child: Text(
                     l10n.searchBookmarkLocalFilterHint,
-                    style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                      color: Theme.of(context).colorScheme.onSurfaceVariant,
-                    ),
+                    style: ParfaitTheme.typographyOf(context).bodySmall
+                        .copyWith(
+                          color: ParfaitTheme.colorsOf(context).textSecondary,
+                        ),
                   ),
                 )
               : null,
@@ -84,25 +86,21 @@ class SearchDateFilterTile extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final errorText = this.errorText;
-    return ListTile(
+    final colors = ParfaitTheme.colorsOf(context);
+    return ParfaitRow(
       contentPadding: EdgeInsets.zero,
-      visualDensity: VisualDensity.compact,
+      dense: true,
       title: Text(label),
       subtitle: errorText == null
           ? Text(value)
-          : Text(
-              errorText,
-              style: TextStyle(color: Theme.of(context).colorScheme.error),
-            ),
+          : Text(errorText, style: TextStyle(color: colors.danger)),
       onTap: onTap,
       trailing: onClear == null
-          ? const Icon(AppIcons.calendar)
-          : IconButton(
+          ? Icon(AppIcons.calendar, size: 20, color: colors.textSecondary)
+          : ParfaitButton.iconCircle(
               tooltip: context.l10n.searchClear,
-              padding: EdgeInsets.zero,
-              alignment: AlignmentDirectional.centerEnd,
               onPressed: onClear,
-              icon: const Icon(UiIcons.close),
+              icon: UiIcons.close,
             ),
     );
   }

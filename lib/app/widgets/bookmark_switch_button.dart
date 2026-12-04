@@ -23,6 +23,7 @@ import '../motion/reveal.dart';
 import '../motion/spring_pop.dart';
 import '../theme/func_semantic_tokens.dart';
 import '../theme/func_tokens.dart';
+import '../ui/controls/parfait_button.dart';
 import '../widgets/errors/error_details.dart';
 import 'app_dialog.dart';
 import '../../l10n/context.dart';
@@ -630,7 +631,7 @@ class _BookmarkEditSheetState extends ConsumerState<_BookmarkEditSheet> {
             context,
             widget.isNovel ? 'bookmarkNovel' : 'bookmarkIllust',
           );
-    final cancelButton = OutlinedButton(
+    final cancelButton = ParfaitButton.tonal(
       onPressed: () => unawaited(_attemptClose()),
       child: Text(l10n.cancel),
     );
@@ -724,29 +725,24 @@ class _BookmarkEditSheetState extends ConsumerState<_BookmarkEditSheet> {
                             style: FuncSemanticTokens.of(context).caption,
                           ),
                           const SizedBox(height: FuncSpacing.lg),
-                          // The sheet paints its colour on a DecoratedBox; the
-                          // row needs its own Material for the ink.
-                          Material(
-                            type: MaterialType.transparency,
-                            child: SettingsControl(
-                              contentPadding: EdgeInsets.zero,
-                              title: Text(l10n.restrictPrivate),
-                              value: _restrict == BookmarkRestrict.private,
-                              // The whole edit area is inert while an existing
-                              // bookmark's detail has not loaded (including
-                              // failed-awaiting-retry): the tag editor is
-                              // replaced by the spinner/retry row and the
-                              // switch locks too — a pre-prefill restrict
-                              // change would dirty the draft so a retried
-                              // prefill skipped restoring persisted tags.
-                              onChanged: awaitingPrefill
-                                  ? null
-                                  : (private) => setState(
-                                      () => _restrict = private
-                                          ? BookmarkRestrict.private
-                                          : BookmarkRestrict.public,
-                                    ),
-                            ),
+                          SettingsControl(
+                            contentPadding: EdgeInsets.zero,
+                            title: Text(l10n.restrictPrivate),
+                            value: _restrict == BookmarkRestrict.private,
+                            // The whole edit area is inert while an existing
+                            // bookmark's detail has not loaded (including
+                            // failed-awaiting-retry): the tag editor is
+                            // replaced by the spinner/retry row and the
+                            // switch locks too — a pre-prefill restrict
+                            // change would dirty the draft so a retried
+                            // prefill skipped restoring persisted tags.
+                            onChanged: awaitingPrefill
+                                ? null
+                                : (private) => setState(
+                                    () => _restrict = private
+                                        ? BookmarkRestrict.private
+                                        : BookmarkRestrict.public,
+                                  ),
                           ),
                           const SizedBox(height: FuncSpacing.lg),
                           Text(

@@ -6,6 +6,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:parfait/app/icons/ui_icons.dart';
 import 'package:parfait/app/theme/func_semantic_tokens.dart';
 import 'package:parfait/app/theme/replica_theme.dart';
+import 'package:parfait/app/ui/primitives/parfait_tappable.dart';
 import 'package:parfait/app/widgets/app_snack_bar.dart';
 import 'package:parfait/app/widgets/app_top_bar.dart';
 import 'package:parfait/app/widgets/author_row.dart';
@@ -435,7 +436,9 @@ void main() {
       );
       expect(
         tester.getSemantics(
-          find.descendant(of: card, matching: find.byType(InkWell)).first,
+          find
+              .descendant(of: card, matching: find.byType(ParfaitTappable))
+              .first,
         ),
         isSemantics(
           label: 'name',

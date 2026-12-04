@@ -79,34 +79,16 @@ class _PageScrubberState extends State<_PageScrubber> {
             clipBehavior: Clip.none,
             children: [
               Positioned.fill(
-                child: SliderTheme(
-                  data: SliderTheme.of(context).copyWith(
-                    // No scrim under the chrome: the light run and the dark
-                    // rest of the track, plus a shadowed thumb, keep the
-                    // position legible on white and black artwork alike.
-                    activeTrackColor: color,
-                    inactiveTrackColor: FuncTokens.imageControl,
-                    thumbColor: color,
-                    overlayColor: color.withValues(alpha: 0.16),
-                    trackHeight: 3,
-                    thumbShape: const RoundSliderThumbShape(
-                      enabledThumbRadius: 7,
-                      elevation: 2,
-                    ),
-                    overlayShape: const RoundSliderOverlayShape(
-                      overlayRadius: _PageScrubber._trackHorizontalInset,
-                    ),
-                  ),
-                  // No label: the bubble above is the page indicator, so the
-                  // slider's own value indicator would be a second one.
-                  child: AppSlider.scrubber(
-                    min: 0,
-                    max: (widget.count - 1).toDouble(),
-                    divisions: widget.count - 1,
-                    value: widget.value.toDouble(),
-                    onChanged: widget.onChanged,
-                    onChangeEnd: widget.onChangeEnd,
-                  ),
+                // No scrim under the chrome: ParfaitSlider.scrubber paints a
+                // white active run over a dark inactive track with a shadowed
+                // thumb, keeping position legible on white and black artwork.
+                child: AppSlider.scrubber(
+                  min: 0,
+                  max: (widget.count - 1).toDouble(),
+                  divisions: widget.count - 1,
+                  value: widget.value.toDouble(),
+                  onChanged: widget.onChanged,
+                  onChangeEnd: widget.onChangeEnd,
                 ),
               ),
               // After the slider: appearing mid-drag/hover, it must not shift
@@ -314,7 +296,7 @@ class _ViewerInfoPanel extends StatelessWidget {
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
                       if (showCaptionDivider)
-                        Divider(height: 1, color: tokens.neutralHairline),
+                        ParfaitDivider(color: tokens.neutralHairline),
                       Padding(
                         padding: const EdgeInsetsDirectional.fromSTEB(
                           FuncSpacing.md,
@@ -340,9 +322,9 @@ class _ViewerInfoPanel extends StatelessWidget {
                           ],
                         ),
                       ),
-                      Divider(height: 1, color: tokens.neutralHairline),
-                      Expanded(child: SelectionArea(child: infoList)),
-                      Divider(height: 1, color: tokens.neutralHairline),
+                      ParfaitDivider(color: tokens.neutralHairline),
+                      Expanded(child: ParfaitSelectionArea(child: infoList)),
+                      ParfaitDivider(color: tokens.neutralHairline),
                       ViewerInfoPanelActions(
                         entity: entity,
                         onSaveAll: onSaveAll,

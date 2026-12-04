@@ -1,10 +1,11 @@
-import 'package:material_ui/material_ui.dart';
+import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../app/format/content_locale.dart';
 import '../../app/navigation/route_facade.dart';
 import '../../app/person_avatar.dart';
 import '../../app/pull_to_refresh.dart';
+import '../../app/ui/ui.dart';
 import '../../app/widgets/feed/feed_states.dart';
 import '../../app/widgets/skeleton/list_skeletons.dart';
 import '../../core/entity/stored_entities.dart';
@@ -141,34 +142,34 @@ class _UserPreviewTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Card(
-      margin: const EdgeInsets.symmetric(
+    return Padding(
+      padding: const EdgeInsets.symmetric(
         horizontal: FuncSpacing.md,
         vertical: FuncSpacing.sm,
       ),
-      clipBehavior: Clip.antiAlias,
-      child: ListTile(
-        onTap: () => openUser(context, user.id),
-        leading: _ProfileAvatar(user: user, radius: 26),
-        title: Text(
-          user.name,
-          locale: contentLocale(context, user.name),
-          maxLines: 1,
-          overflow: TextOverflow.ellipsis,
-        ),
-        subtitle: user.account.isEmpty ? null : Text('@${user.account}'),
-        // ListTile asserts when the trailing widget consumes the entire
-        // tile width, so an oversized localized button is capped at half
-        // the row to leave the title a lane; the button scales its label
-        // down past that bound.
-        trailing: LayoutBuilder(
-          builder: (context, constraints) => ConstrainedBox(
-            constraints: BoxConstraints(maxWidth: constraints.maxWidth * 0.5),
-            child: FollowSwitchButton(
-              userId: user.id,
-              userName: user.name,
-              userAccount: user.account,
-              compact: true,
+      child: ParfaitSurface(
+        level: SurfaceLevel.group,
+        borderRadius: ParfaitShape.card,
+        clipContent: true,
+        child: LayoutBuilder(
+          builder: (context, constraints) => ParfaitRow(
+            onTap: () => openUser(context, user.id),
+            leading: _ProfileAvatar(user: user, radius: 26),
+            title: Text(
+              user.name,
+              locale: contentLocale(context, user.name),
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+            ),
+            subtitle: user.account.isEmpty ? null : Text('@${user.account}'),
+            trailing: ConstrainedBox(
+              constraints: BoxConstraints(maxWidth: constraints.maxWidth * 0.5),
+              child: FollowSwitchButton(
+                userId: user.id,
+                userName: user.name,
+                userAccount: user.account,
+                compact: true,
+              ),
             ),
           ),
         ),

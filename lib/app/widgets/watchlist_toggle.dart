@@ -1,4 +1,4 @@
-import 'package:material_ui/material_ui.dart';
+import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/watchlist/watchlist_actions.dart';
@@ -6,13 +6,13 @@ import '../../core/watchlist/watchlist_models.dart';
 import '../../core/watchlist/watchlist_store.dart';
 import '../../l10n/context.dart';
 import '../haptics/app_haptics.dart';
-import '../motion/state_icon_switcher.dart';
-import 'errors/error_details.dart';
 import '../icons/app_icons.dart';
+import '../motion/state_icon_switcher.dart';
+import '../ui/controls/parfait_button.dart';
+import '../ui/tokens/parfait_spacing.dart';
+import 'errors/error_details.dart';
 
-/// Shared 追更/取消追更 toggle for series surfaces (illust series header and
-/// the novel series bar). The watchlist store shadows the series payload's
-/// `watchlist_added` once a local observation or toggle exists.
+/// Shared 追更/取消追更 toggle for series surfaces (`0` `material_ui`).
 class WatchlistToggle extends ConsumerWidget {
   const WatchlistToggle({
     super.key,
@@ -22,12 +22,7 @@ class WatchlistToggle extends ConsumerWidget {
   });
 
   final WatchlistKey seriesKey;
-
-  /// `watchlist_added` carried by the series detail payload; the store's
-  /// own observation wins once present.
   final bool? detailAdded;
-
-  /// Icon-only variant for compact bars.
   final bool iconOnly;
 
   @override
@@ -36,7 +31,6 @@ class WatchlistToggle extends ConsumerWidget {
     final entry = ref.watch(
       watchlistStoreProvider.select((state) => state[key]),
     );
-    // Seed the store from the detail payload the first time it is seen.
     if (detailAdded != null && entry == null) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
         ref
@@ -45,38 +39,37 @@ class WatchlistToggle extends ConsumerWidget {
       });
     }
     final added = entry?.shown ?? detailAdded ?? false;
-    final icon = Icon(
-      added ? AppIcons.watchlistAdded : AppIcons.watchlistAdd,
-      size: iconOnly ? null : 18,
-    );
+    final label = added
+        ? context.l10n.watchlistRemove
+        : context.l10n.watchlistAdd;
+    final iconData = added ? AppIcons.watchlistAdded : AppIcons.watchlistAdd;
 
     if (iconOnly) {
-      return IconButton(
-        tooltip: added
-            ? context.l10n.watchlistRemove
-            : context.l10n.watchlistAdd,
+      return ParfaitButton.iconCircle(
+        icon: iconData,
+        tooltip: label,
+        highlighted: added,
         onPressed: () => _toggle(context, ref, key),
-        icon: StateIconSwitcher(value: added, child: icon),
       );
     }
-    return OutlinedButton.icon(
+    return ParfaitButton.tonal(
       onPressed: () => _toggle(context, ref, key),
-      icon: StateIconSwitcher(value: added, child: icon),
-      label: Text(
-        added ? context.l10n.watchlistRemove : context.l10n.watchlistAdd,
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          StateIconSwitcher(value: added, child: Icon(iconData, size: 18)),
+          const SizedBox(width: ParfaitSpacing.sm),
+          Text(label),
+        ],
       ),
     );
   }
 
-  /// The toggle flips on this frame (optimistic), so its haptic plays now;
-  /// a failure rolls it back with an error haptic and a prompt that outlives
-  /// this widget (FB-09, FB-15).
   Future<void> _toggle(
     BuildContext context,
     WidgetRef ref,
     WatchlistKey key,
   ) async {
-    // Read up front: the toggle may outlive this widget.
     final reportFailure = deferErrorSnackBar(
       context,
       action: context.l10n.watchlistFailed,

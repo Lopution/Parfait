@@ -16,6 +16,7 @@ import 'helpers/detail_world.dart';
 import 'helpers/illust_fixtures.dart';
 import 'helpers/image_network.dart';
 import 'helpers/localized_app.dart';
+import 'helpers/parfait_finders.dart';
 import 'helpers/prompt_host.dart';
 import 'helpers/waits.dart';
 
@@ -344,11 +345,11 @@ void main() {
           isSemantics(isImage: true),
         );
         expect(
-          tester.getSemantics(find.byTooltip('跳转到页码')),
+          tester.getSemantics(findTooltip('跳转到页码')),
           isSemantics(isButton: true, hasTapAction: true),
         );
         expect(
-          tester.getSemantics(find.byTooltip('适应屏幕')),
+          tester.getSemantics(findTooltip('适应屏幕')),
           isSemantics(isButton: true, hasTapAction: true),
         );
       } finally {

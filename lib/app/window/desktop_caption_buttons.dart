@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../l10n/context.dart';
 import '../theme/func_semantic_tokens.dart';
 import '../theme/func_tokens.dart';
+import '../ui/primitives/parfait_tooltip.dart';
 import 'desktop_title_bar.dart';
 
 const double kWindowsCaptionButtonWidth = 46;
@@ -182,7 +183,7 @@ class _WindowCaptionButtonState extends State<_WindowCaptionButton> {
       ),
     );
     if (Overlay.maybeOf(context) != null) {
-      button = Tooltip(message: widget.tooltip, child: button);
+      button = ParfaitTooltip(message: widget.tooltip, child: button);
     }
 
     return Semantics(button: true, label: widget.tooltip, child: button);

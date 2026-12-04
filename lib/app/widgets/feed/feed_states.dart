@@ -18,9 +18,10 @@ import '../app_snack_bar.dart';
 import '../app_spinner.dart';
 import '../app_top_bar.dart';
 import '../errors/error_details.dart';
-import '../../theme/func_semantic_tokens.dart';
 import '../../icons/app_icons.dart';
 import '../../icons/ui_icons.dart';
+import '../../theme/func_semantic_tokens.dart';
+import '../../ui/controls/parfait_button.dart';
 
 /// Surfaces pull-to-refresh failures on a loaded [PagedFeedController] feed as
 /// a transient prompt with a Retry action, leaving the existing list intact.
@@ -431,15 +432,15 @@ class FeedError extends StatelessWidget {
           children: [
             StateActionButton(label: retryLabel, onPressed: onRetry),
             if (secondary != null)
-              OutlinedButton.icon(
-                icon: Icon(secondary.icon, size: 18),
-                label: Text(secondary.label),
+              ParfaitButton.tonal(
+                icon: secondary.icon,
                 onPressed: () {
                   if (ModalRoute.of(context) is PopupRoute) {
                     Navigator.of(context).pop();
                   }
                   unawaited(router!.push<void>(secondary.route));
                 },
+                child: Text(secondary.label),
               ),
           ],
         ),

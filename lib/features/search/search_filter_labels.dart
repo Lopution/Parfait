@@ -1,6 +1,7 @@
-import 'package:material_ui/material_ui.dart';
+import 'package:flutter/widgets.dart';
 
 import '../../app/format/app_format.dart';
+import '../../app/ui/ui.dart';
 import '../../core/search/search_models.dart';
 import '../../l10n/context.dart';
 import 'search_text.dart';
@@ -123,18 +124,16 @@ class SearchFilterButton extends StatelessWidget {
     final tooltip = count == 0
         ? l10n.searchFilters
         : l10n.searchFiltersActive(count);
-    final hasOverlay = Overlay.maybeOf(context) != null;
-    final button = IconButton(
-      tooltip: hasOverlay ? tooltip : null,
+    final colors = ParfaitTheme.colorsOf(context);
+    return ParfaitButton.iconCircle(
+      tooltip: tooltip,
       onPressed: onPressed,
-      color: muted ? Theme.of(context).colorScheme.onSurfaceVariant : null,
-      icon: Badge(
-        isLabelVisible: count > 0,
-        // The tooltip already reads the count.
-        label: ExcludeSemantics(child: Text('$count')),
+      foregroundColor: muted ? colors.textSecondary : null,
+      iconWidget: ParfaitBadgeOverlay(
+        visible: count > 0,
+        label: '$count',
         child: const Icon(AppIcons.filter),
       ),
     );
-    return hasOverlay ? button : Semantics(tooltip: tooltip, child: button);
   }
 }

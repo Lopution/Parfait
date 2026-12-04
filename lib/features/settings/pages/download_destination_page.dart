@@ -22,6 +22,8 @@ import '../settings_catalog.dart';
 import '../../../app/layout/content_widths.dart';
 import '../../../app/icons/app_icons.dart';
 import '../../../app/icons/ui_icons.dart';
+import '../../../app/ui/containers/parfait_row.dart';
+import '../../../app/ui/controls/parfait_text_field.dart';
 
 /// Single-entry save location chooser (D5): album vs SAF folder. Album
 /// defaults to the built-in Parfait album with an optional custom name;
@@ -168,24 +170,19 @@ class _DownloadDestinationPageState
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
-                        TextField(
+                        ParfaitTextField(
                           controller: _albumController,
-                          decoration: InputDecoration(
-                            labelText: isDesktop
-                                ? context
-                                      .l10n
-                                      .saveLocationDesktopCustomSubfolder
-                                : context.l10n.saveLocationCustomAlbum,
-                            helperText:
-                                context.l10n.saveLocationCustomAlbumHint,
-                            helperMaxLines: 3,
-                          ),
+                          labelText: isDesktop
+                              ? context.l10n.saveLocationDesktopCustomSubfolder
+                              : context.l10n.saveLocationCustomAlbum,
+                          helperText: context.l10n.saveLocationCustomAlbumHint,
                           maxLength: 64,
                           onChanged: (value) => setState(
                             () => _albumDirty =
                                 value != (destination.customAlbumName ?? ''),
                           ),
                         ),
+                        const SizedBox(height: FuncSpacing.sm),
                         Align(
                           alignment: Alignment.centerRight,
                           child: FilledButton(
@@ -389,12 +386,9 @@ class _PickedSafFolderTile extends StatelessWidget {
                 ],
               ),
             ),
-      child: ListTile(
+      child: ParfaitRow(
         leading: const Icon(UiIcons.checkCircle),
         selected: true,
-        // Headline is the human-readable tree name (or macOS bookmark label);
-        // raw URIs/paths drop to a truncated subtitle and stay reachable via
-        // copy button, context menu, or touch long-press.
         title: Text(safTreeDisplayName(context.l10n, rawUri)),
         subtitle: isBookmark
             ? null
@@ -407,9 +401,6 @@ class _PickedSafFolderTile extends StatelessWidget {
                 onPressed: copyPath,
               ),
         onLongPress: isBookmark ? null : copyPath,
-        // The copy's success haptic confirms the long press; the tile's own
-        // vibration would double it.
-        enableFeedback: false,
       ),
     );
   }

@@ -2,9 +2,11 @@ import 'package:flutter/foundation.dart'
     show TargetPlatform, clampDouble, defaultTargetPlatform;
 import 'package:flutter/gestures.dart';
 import 'package:flutter/rendering.dart';
-import 'package:material_ui/material_ui.dart';
+import 'package:flutter/widgets.dart';
 
 import '../core/platform/app_root_pipeline_owner.dart';
+import 'ui/primitives/parfait_scrollbar.dart';
+import 'ui/theme/parfait_theme_data.dart';
 
 const _touchDragDevices = <PointerDeviceKind>{
   PointerDeviceKind.touch,
@@ -140,8 +142,12 @@ class _MousePageDragSurfaceState extends State<MousePageDragSurface> {
 /// Vertical touch lists show a scrollbar while a mouse is connected
 /// ([mouseScrollbar]), and no scrollable pushes semantics while it scrolls
 /// ([ScrollSemanticsHold]).
-class FuncScrollBehavior extends MaterialScrollBehavior {
+class FuncScrollBehavior extends ScrollBehavior {
   const FuncScrollBehavior();
+
+  @override
+  TargetPlatform getPlatform(BuildContext context) =>
+      ParfaitTheme.platformOf(context);
 
   @override
   Set<PointerDeviceKind> get dragDevices => platformDragDevices();
@@ -177,9 +183,21 @@ class FuncScrollBehavior extends MaterialScrollBehavior {
   ) => switch (getPlatform(context)) {
     TargetPlatform.linux ||
     TargetPlatform.macOS ||
-    TargetPlatform.windows => super.buildScrollbar(context, child, details),
+    TargetPlatform.windows => _desktopScrollbar(child, details),
     _ => mouseScrollbar(child, details),
   };
+}
+
+Widget _desktopScrollbar(Widget child, ScrollableDetails details) {
+  final controller = details.controller;
+  if (axisDirectionToAxis(details.direction) != Axis.vertical ||
+      controller == null ||
+      controller.positions.length > 1 ||
+      controller.debugLabel == 'inner' ||
+      controller.debugLabel == 'outer') {
+    return child;
+  }
+  return ParfaitScrollbar(controller: controller, child: child);
 }
 
 /// Holds the app's semantics pushes ([AppRootPipelineOwner.holdSemantics])
@@ -340,7 +358,7 @@ class _MouseScrollbarState extends State<_MouseScrollbar> {
   Widget build(BuildContext context) {
     final viewport = KeyedSubtree(key: _viewportKey, child: widget.child);
     if (!_connected) return viewport;
-    return Scrollbar(controller: widget.controller, child: viewport);
+    return ParfaitScrollbar(controller: widget.controller, child: viewport);
   }
 }
 

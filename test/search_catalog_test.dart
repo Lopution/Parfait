@@ -8,6 +8,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
+import 'package:parfait/app/ui/ui.dart';
 import 'package:parfait/core/auth/account.dart';
 import 'package:parfait/core/entity/illust_store.dart';
 import 'package:parfait/core/network/api_error.dart';
@@ -616,7 +617,8 @@ void main() {
         tester.widget<FilledButton>(find.byType(FilledButton)).enabled;
 
     bool setDefaultEnabled(WidgetTester tester) =>
-        tester.widget<OutlinedButton>(find.byType(OutlinedButton)).enabled;
+        tester.widget<ParfaitButton>(find.byType(ParfaitButton)).onPressed !=
+        null;
 
     testWidgets('a reversed pair shows an error and blocks apply until '
         'fixed', (tester) async {

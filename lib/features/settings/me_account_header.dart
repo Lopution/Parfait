@@ -12,7 +12,7 @@ import '../../app/theme/func_tokens.dart';
 import '../../app/widgets/ambient_wash.dart';
 import '../../app/widgets/edge_icon_buttons.dart';
 import '../../app/widgets/person_card.dart';
-import '../../app/widgets/settings/settings_group.dart' show SettingsPaperScope;
+import '../../app/ui/theme/surface_scope.dart';
 import '../../core/auth/account.dart';
 import '../../core/user/user_entity.dart';
 import '../../l10n/context.dart';
@@ -60,7 +60,7 @@ class MeAccountHeader extends StatelessWidget {
       children: [
         PersonCard(
           color: FuncTokens.transparent,
-          shape: const RoundedSuperellipseBorder(borderRadius: FuncShape.panel),
+          borderRadius: FuncShape.panel,
           onTap: value == null
               ? () => unawaited(openLogin(context))
               : () => unawaited(openMe(context)),
@@ -160,7 +160,8 @@ class MeAccountHeader extends StatelessWidget {
     );
 
     final dark = theme.brightness == Brightness.dark;
-    final cardSurface = !dark && SettingsPaperScope.isActiveOf(context)
+    final cardSurface =
+        !dark && SurfaceScope.canvasOf(context) == SurfaceCanvas.grouped
         ? colors.surfaceContainerLowest
         : colors.surfaceContainer;
     return Padding(

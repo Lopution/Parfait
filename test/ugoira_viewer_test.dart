@@ -23,6 +23,7 @@ import 'helpers/api_responses.dart';
 import 'helpers/connectivity_channels.dart';
 import 'helpers/download_world.dart';
 import 'helpers/fake_account.dart';
+import 'helpers/parfait_finders.dart';
 import 'helpers/localized_app.dart';
 import 'helpers/prompt_host.dart';
 import 'helpers/waits.dart';
@@ -358,7 +359,7 @@ void main() {
         );
         await tester.pump();
         expect(find.bySemanticsLabel('播放动图'), findsOneWidget);
-        final speedFinder = find.byTooltip('播放倍速');
+        final speedFinder = findTooltip('播放倍速');
         expect(speedFinder, findsOneWidget);
         final speedSize = tester.getSize(speedFinder);
         expect(speedSize.width, greaterThanOrEqualTo(48));

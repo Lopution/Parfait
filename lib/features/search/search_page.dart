@@ -15,6 +15,7 @@ import '../../app/pixiv_image.dart';
 import '../../app/pull_to_refresh.dart';
 import '../../app/theme/func_semantic_tokens.dart';
 import '../../app/theme/func_tokens.dart';
+import '../../app/ui/ui.dart';
 import '../../app/window/desktop_command_bar_scope.dart';
 import '../../app/widgets/app_tab_bar.dart';
 import '../../app/widgets/app_top_bar.dart';
@@ -267,7 +268,7 @@ class _GuideHeaderSearch extends StatelessWidget {
           );
           return SizedBox(
             width: width,
-            child: Tooltip(
+            child: ParfaitTooltip(
               message: l10n.searchTitle,
               child: SearchFieldButton(
                 text: l10n.searchBarHint,

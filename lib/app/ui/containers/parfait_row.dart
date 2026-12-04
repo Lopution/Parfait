@@ -6,10 +6,6 @@ import '../tokens/parfait_shape.dart';
 import '../tokens/parfait_spacing.dart';
 
 /// Pure-widgets non-Material replacement for `ListTile` (`0` `material_ui`).
-///
-/// Follows Parfait's calm row proportions with leading icon/avatar slot,
-/// title + optional subtitle column, trailing accessory, and crisp flat hover /
-/// press highlight via [ParfaitTappable].
 class ParfaitRow extends StatelessWidget {
   const ParfaitRow({
     super.key,
@@ -21,7 +17,12 @@ class ParfaitRow extends StatelessWidget {
     this.onLongPress,
     this.enabled = true,
     this.selected = false,
+    this.hasSelectedState = false,
+    this.showSelectedFill = false,
+    this.selectedBackgroundColor,
+    this.selectedForegroundColor,
     this.dense = false,
+    this.minHeight,
     this.contentPadding,
     this.borderRadius = BorderRadius.zero,
     this.semanticLabel,
@@ -35,7 +36,12 @@ class ParfaitRow extends StatelessWidget {
   final VoidCallback? onLongPress;
   final bool enabled;
   final bool selected;
+  final bool hasSelectedState;
+  final bool showSelectedFill;
+  final Color? selectedBackgroundColor;
+  final Color? selectedForegroundColor;
   final bool dense;
+  final double? minHeight;
   final EdgeInsetsGeometry? contentPadding;
   final BorderRadiusGeometry borderRadius;
   final String? semanticLabel;
@@ -53,13 +59,13 @@ class ParfaitRow extends StatelessWidget {
     final titleColor = !enabled
         ? colors.textTertiary
         : selected
-        ? colors.accentText
+        ? (selectedForegroundColor ?? colors.accentText)
         : colors.textPrimary;
     final subtitleColor = !enabled ? colors.textTertiary : colors.textSecondary;
     final iconColor = !enabled
         ? colors.textTertiary
         : selected
-        ? colors.accentGraphic
+        ? (selectedForegroundColor ?? colors.accentGraphic)
         : colors.textSecondary;
 
     Widget content = Padding(
@@ -110,23 +116,31 @@ class ParfaitRow extends StatelessWidget {
       ),
     );
 
-    if (selected) {
+    if (selected && (showSelectedFill || selectedBackgroundColor != null)) {
       content = DecoratedBox(
         decoration: ShapeDecoration(
-          color: colors.accentSoft,
+          color: selectedBackgroundColor ?? colors.accentSoft,
           shape: ParfaitShape.superellipse(borderRadius),
         ),
         child: content,
       );
     }
 
+    final effectiveMinHeight = minHeight ?? (dense ? 44 : 52);
+    final semanticsSelected = hasSelectedState
+        ? selected
+        : (selected ? true : null);
     final interactive = enabled && (onTap != null || onLongPress != null);
     if (!interactive) {
-      return ConstrainedBox(
-        constraints: BoxConstraints(minHeight: dense ? 44 : 52),
-        child: Align(
-          alignment: AlignmentDirectional.centerStart,
-          child: content,
+      return Semantics(
+        selected: semanticsSelected,
+        enabled: enabled,
+        child: ConstrainedBox(
+          constraints: BoxConstraints(minHeight: effectiveMinHeight),
+          child: Align(
+            alignment: AlignmentDirectional.centerStart,
+            child: content,
+          ),
         ),
       );
     }
@@ -135,13 +149,13 @@ class ParfaitRow extends StatelessWidget {
       onTap: onTap,
       onLongPress: onLongPress,
       enabled: enabled,
-      selected: selected ? true : null,
+      selected: semanticsSelected,
       semanticLabel: semanticLabel,
       borderRadius: borderRadius,
       hoverColor: colors.hoverOverlay,
       highlightColor: colors.pressOverlay,
       focusRingColor: colors.focusRing,
-      minSize: Size(0, dense ? 44 : 52),
+      minSize: Size(0, effectiveMinHeight),
       child: Align(alignment: AlignmentDirectional.centerStart, child: content),
     );
   }

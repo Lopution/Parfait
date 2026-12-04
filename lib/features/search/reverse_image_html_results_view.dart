@@ -1,12 +1,13 @@
 import 'dart:async';
 
-import 'package:material_ui/material_ui.dart';
+import 'package:flutter/widgets.dart';
 
 import '../../app/icons/app_icons.dart';
 import '../../app/icons/ui_icons.dart';
 import '../../app/layout/content_widths.dart';
 import '../../app/navigation/route_facade.dart';
 import '../../app/theme/func_semantic_tokens.dart';
+import '../../app/ui/ui.dart';
 import '../../core/reverse_image/reverse_image_engine.dart';
 import '../../core/reverse_image/reverse_image_html_parser.dart';
 import '../../core/reverse_image/reverse_image_navigation_policy.dart';
@@ -49,8 +50,8 @@ class ReverseImageHtmlResultsView extends StatelessWidget {
   Widget build(BuildContext context) {
     final matches = parseReverseImageHtmlMatches(spec, html);
     final l10n = context.l10n;
-    final theme = Theme.of(context);
-    final scheme = theme.colorScheme;
+    final theme = ParfaitTheme.of(context);
+    final colors = theme.colors;
 
     if (matches.isEmpty) {
       return Center(
@@ -59,18 +60,14 @@ class ReverseImageHtmlResultsView extends StatelessWidget {
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              Icon(
-                AppIcons.imageSearch,
-                size: 48,
-                color: scheme.onSurfaceVariant,
-              ),
+              Icon(AppIcons.imageSearch, size: 48, color: colors.textSecondary),
               const SizedBox(height: FuncSpacing.md),
               Text(l10n.searchReverseNoResults, textAlign: TextAlign.center),
               const SizedBox(height: FuncSpacing.lg),
-              FilledButton.icon(
+              ParfaitButton.primary(
                 onPressed: () => unawaited(onOpenExternal(fallbackUri)),
-                icon: const Icon(AppIcons.externalLink),
-                label: Text(l10n.searchReverseOpenInBrowser),
+                icon: AppIcons.externalLink,
+                child: Text(l10n.searchReverseOpenInBrowser),
               ),
             ],
           ),
@@ -91,10 +88,10 @@ class ReverseImageHtmlResultsView extends StatelessWidget {
                 padding: const EdgeInsets.only(top: FuncSpacing.sm),
                 child: Align(
                   alignment: AlignmentDirectional.centerEnd,
-                  child: OutlinedButton.icon(
+                  child: ParfaitButton.tonal(
                     onPressed: () => unawaited(onOpenExternal(fallbackUri)),
-                    icon: const Icon(AppIcons.externalLink, size: 18),
-                    label: Text(l10n.searchReverseOpenInBrowser),
+                    icon: AppIcons.externalLink,
+                    child: Text(l10n.searchReverseOpenInBrowser),
                   ),
                 ),
               );
@@ -106,21 +103,24 @@ class ReverseImageHtmlResultsView extends StatelessWidget {
             final subtitle = match.uri.path.isEmpty || match.uri.path == '/'
                 ? match.uri.host
                 : '${match.uri.host}${match.uri.path}';
-            return Card(
-              margin: EdgeInsets.zero,
-              clipBehavior: Clip.antiAlias,
-              child: ListTile(
+            return ParfaitSurface(
+              level: SurfaceLevel.group,
+              borderRadius: ParfaitShape.card,
+              clipContent: true,
+              child: ParfaitRow(
                 key: ValueKey('reverse-html-match-$index'),
-                leading: CircleAvatar(
-                  backgroundColor: inApp
-                      ? scheme.primaryContainer
-                      : scheme.surfaceContainerHighest,
-                  foregroundColor: inApp
-                      ? scheme.onPrimaryContainer
-                      : scheme.onSurfaceVariant,
-                  child: Icon(
-                    inApp ? AppIcons.palette : AppIcons.externalLink,
-                    size: 18,
+                leading: DecoratedBox(
+                  decoration: BoxDecoration(
+                    shape: BoxShape.circle,
+                    color: inApp ? colors.accentSoft : colors.surfaces.inset,
+                  ),
+                  child: SizedBox.square(
+                    dimension: 40,
+                    child: Icon(
+                      inApp ? AppIcons.palette : AppIcons.externalLink,
+                      size: 18,
+                      color: inApp ? colors.accentText : colors.textSecondary,
+                    ),
                   ),
                 ),
                 title: Text(
@@ -137,28 +137,13 @@ class ReverseImageHtmlResultsView extends StatelessWidget {
                   mainAxisSize: MainAxisSize.min,
                   children: [
                     if (match.similarity != null) ...[
-                      Container(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: FuncSpacing.sm,
-                          vertical: FuncSpacing.xxs,
-                        ),
-                        decoration: BoxDecoration(
-                          color: scheme.secondaryContainer,
-                          borderRadius: FuncShape.pill,
-                        ),
-                        child: Text(
-                          match.similarity!,
-                          style: theme.textTheme.labelSmall?.copyWith(
-                            color: scheme.onSecondaryContainer,
-                          ),
-                        ),
-                      ),
+                      ParfaitBadge(label: match.similarity!),
                       const SizedBox(width: FuncSpacing.xs),
                     ],
                     Icon(
                       inApp ? UiIcons.chevronRight : AppIcons.externalLink,
                       size: 18,
-                      color: scheme.onSurfaceVariant,
+                      color: colors.textSecondary,
                     ),
                   ],
                 ),

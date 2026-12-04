@@ -13,6 +13,7 @@ import 'package:parfait/features/search/search_page.dart';
 
 import 'helpers/api_responses.dart';
 import 'helpers/localized_app.dart';
+import 'helpers/parfait_finders.dart';
 import 'helpers/pixiv_router.dart';
 import 'helpers/prompt_host.dart';
 import 'helpers/search_world.dart';
@@ -115,23 +116,21 @@ void main() {
 
     final panel = find.byType(DockedSearchPanel);
     expect(
-      find.descendant(of: panel, matching: find.byTooltip('筛选')),
+      find.descendant(of: panel, matching: findTooltip('筛选')),
       findsOneWidget,
     );
     // Switching docked search to User hides the unsupported filter button.
     await tester.tap(find.descendant(of: panel, matching: find.text('用户')));
     await tester.pumpAndSettle();
     expect(
-      find.descendant(of: panel, matching: find.byTooltip('筛选')),
+      find.descendant(of: panel, matching: findTooltip('筛选')),
       findsNothing,
     );
     await tester.tap(
       find.descendant(of: panel, matching: find.text('插画 & 漫画')),
     );
     await tester.pumpAndSettle();
-    await tester.tap(
-      find.descendant(of: panel, matching: find.byTooltip('筛选')),
-    );
+    await tester.tap(find.descendant(of: panel, matching: findTooltip('筛选')));
     await tester.pumpAndSettle();
     await tester.ensureVisible(find.text('纵向'));
     await tester.pump();
@@ -153,7 +152,7 @@ void main() {
     expect(router.state.uri.path, '/recommended/search/input');
     // The trailing space is part of the draft, not something to trim.
     expect(_fieldText(tester), '原神 ');
-    expect(find.byTooltip('筛选（已启用 1 项）'), findsOneWidget);
+    expect(findTooltip('筛选（已启用 1 项）'), findsOneWidget);
   });
 
   testWidgets('narrowing with the filter sheet open closes both layers', (
@@ -162,9 +161,7 @@ void main() {
     final router = await _pump(tester);
     await _openDocked(tester);
     final panel = find.byType(DockedSearchPanel);
-    await tester.tap(
-      find.descendant(of: panel, matching: find.byTooltip('筛选')),
-    );
+    await tester.tap(find.descendant(of: panel, matching: findTooltip('筛选')));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 400));
     expect(find.text('应用'), findsOneWidget);

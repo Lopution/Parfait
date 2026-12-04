@@ -4,6 +4,7 @@ import '../../app/icons/app_icons.dart';
 import '../../app/icons/ui_icons.dart';
 import '../../app/navigation/keyboard_back.dart';
 import '../../app/theme/func_semantic_tokens.dart';
+import '../../app/ui/ui.dart';
 import '../../app/widgets/app_menu_button.dart';
 import '../../app/widgets/app_top_bar.dart';
 import '../../app/widgets/edge_icon_buttons.dart';
@@ -183,24 +184,20 @@ AppTopBar historySearchTopBar(
       icon: const Icon(UiIcons.arrowBack),
     ),
     titleSpacing: 0,
-    title: TextField(
+    title: ParfaitTextField(
       key: const ValueKey('history-search-field'),
       controller: controller,
       focusNode: focusNode,
       autofocus: true,
+      dense: true,
+      borderless: true,
+      fillColor: const Color(0x00000000),
+      hintText: l10n.historySearchHint,
       textInputAction: TextInputAction.search,
       onChanged: onChanged,
       onSubmitted: onSubmitted,
-      style: Theme.of(context).textTheme.bodyLarge,
-      decoration: InputDecoration(
-        hintText: l10n.historySearchHint,
-        border: InputBorder.none,
-        enabledBorder: InputBorder.none,
-        focusedBorder: InputBorder.none,
-        filled: false,
-        isDense: true,
-        contentPadding: const EdgeInsets.symmetric(vertical: FuncSpacing.sm),
-      ),
+      style: ParfaitTheme.typographyOf(context).bodyLarge,
+      contentPadding: const EdgeInsets.symmetric(vertical: FuncSpacing.sm),
     ),
     actions: [
       ValueListenableBuilder<TextEditingValue>(

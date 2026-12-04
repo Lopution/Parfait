@@ -32,6 +32,7 @@ import '../../../app/widgets/app_snack_bar.dart';
 import '../../../l10n/context.dart';
 import '../../../app/theme/func_semantic_tokens.dart';
 import '../../../app/ui/theme/material_host_adapter.dart';
+import '../../../app/ui/ui.dart';
 import '../../../app/icons/app_icons.dart';
 import '../../../app/icons/ui_icons.dart';
 import 'widgets/ugoira_speed_button.dart';
@@ -949,7 +950,7 @@ class _ExportButton extends StatelessWidget {
         child: Row(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Tooltip(
+            ParfaitTooltip(
               message: tooltip,
               child: Padding(
                 padding: const EdgeInsetsDirectional.only(

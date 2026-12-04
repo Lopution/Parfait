@@ -10,6 +10,7 @@ import '../icons/ui_icons.dart';
 import '../layout/form_factor.dart';
 import '../motion/motion_tokens.dart';
 import '../theme/func_semantic_tokens.dart';
+import '../ui/primitives/parfait_divider.dart';
 import '../theme/func_tokens.dart';
 import '../window/desktop_command_bar_scope.dart';
 import '../window/desktop_title_bar.dart';
@@ -493,11 +494,9 @@ class ShellRail extends StatelessWidget {
         ),
       ),
     );
-    final panelRule = Divider(
-      height: FuncSpacing.xl,
-      indent: FuncSpacing.sm,
-      endIndent: FuncSpacing.sm,
-      color: FuncSemanticTokens.of(context).neutralHairline,
+    final panelRule = Padding(
+      padding: const EdgeInsets.symmetric(vertical: FuncSpacing.md),
+      child: ParfaitDivider(indent: FuncSpacing.sm, endIndent: FuncSpacing.sm),
     );
     final top = Column(
       mainAxisSize: MainAxisSize.min,

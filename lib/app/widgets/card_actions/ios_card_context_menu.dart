@@ -21,6 +21,7 @@ import 'card_action.dart';
 import 'illust_card_actions.dart';
 import '../../icons/app_icons.dart';
 import '../../icons/ui_icons.dart';
+import '../../ui/primitives/parfait_divider.dart';
 
 /// Presents iOS long-press card actions as a full-screen frosted backdrop with
 /// a spring-lifted card preview and a compact action menu docked beside it,
@@ -365,8 +366,7 @@ class _IosCardContextMenuOverlay extends ConsumerWidget {
                                             },
                                           ),
                                           if (actions.isNotEmpty)
-                                            Divider(
-                                              height: 1,
+                                            ParfaitDivider(
                                               thickness: 0.5,
                                               color: tokens.neutralHairline,
                                             ),
@@ -377,8 +377,7 @@ class _IosCardContextMenuOverlay extends ConsumerWidget {
                                           i++
                                         ) ...[
                                           if (i > 0)
-                                            Divider(
-                                              height: 1,
+                                            ParfaitDivider(
                                               thickness: 0.5,
                                               color: tokens.neutralHairline,
                                             ),

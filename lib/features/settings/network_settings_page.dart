@@ -40,6 +40,8 @@ import 'settings_catalog.dart';
 import '../../app/layout/content_widths.dart';
 import '../../app/icons/app_icons.dart';
 import '../../app/icons/ui_icons.dart';
+import '../../app/ui/containers/parfait_row.dart';
+import '../../app/ui/controls/parfait_text_field.dart';
 
 String _networkText(BuildContext context, String key) {
   return l10nLookup(context.l10n, key);
@@ -342,14 +344,11 @@ class _ImageSourceSectionState extends ConsumerState<_ImageSourceSection> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                TextField(
+                ParfaitTextField(
                   controller: _customController,
                   focusNode: _customFocusNode,
-                  decoration: InputDecoration(
-                    labelText: context.l10n.imageSourceCustom,
-                    helperText: context.l10n.imageSourceCustomHint,
-                    helperMaxLines: 3,
-                  ),
+                  labelText: context.l10n.imageSourceCustom,
+                  helperText: context.l10n.imageSourceCustomHint,
                   onChanged: (_) => setState(() => _customDirty = true),
                 ),
                 const SizedBox(height: FuncSpacing.md),
@@ -585,30 +584,24 @@ class _NetworkAdvancedSettingsPageState
                       children: [
                         anchorSettingsRow(
                           Setting.dohEndpoints,
-                          TextField(
+                          ParfaitTextField(
                             controller: _dohController,
                             focusNode: _dohFocusNode,
                             minLines: 2,
                             maxLines: null,
-                            decoration: InputDecoration(
-                              labelText: context.l10n.networkDohEndpoints,
-                              helperText: context.l10n.networkDohEndpointsHint,
-                              helperMaxLines: 5,
-                            ),
+                            labelText: context.l10n.networkDohEndpoints,
+                            helperText: context.l10n.networkDohEndpointsHint,
                             onChanged: (_) => setState(() => _dohDirty = true),
                           ),
                         ),
                         const SizedBox(height: FuncSpacing.md),
                         anchorSettingsRow(
                           Setting.echFrontHost,
-                          TextField(
+                          ParfaitTextField(
                             controller: _echHostController,
                             focusNode: _echHostFocusNode,
-                            decoration: InputDecoration(
-                              labelText: context.l10n.networkEchFrontHost,
-                              helperText: context.l10n.networkEchFrontHostHint,
-                              helperMaxLines: 5,
-                            ),
+                            labelText: context.l10n.networkEchFrontHost,
+                            helperText: context.l10n.networkEchFrontHostHint,
                             onChanged: (_) =>
                                 setState(() => _echHostDirty = true),
                           ),
@@ -702,7 +695,7 @@ class _EffectiveRoutesSectionState
     required String title,
     String? subtitle,
     String? trailing,
-  }) => ListTile(
+  }) => ParfaitRow(
     dense: true,
     title: Text(title),
     subtitle: subtitle == null ? null : Text(subtitle),
@@ -836,7 +829,7 @@ class _ThirdPartyReachabilitySectionState
       title: _refreshTitle(context, context.l10n.networkThirdParty, _check),
       children: [
         for (final entry in _targets.entries)
-          ListTile(
+          ParfaitRow(
             dense: true,
             title: Text(entry.key),
             subtitle: Text(entry.value),

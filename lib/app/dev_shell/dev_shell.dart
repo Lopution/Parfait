@@ -13,6 +13,7 @@ import '../../core/platform/platform_caps.dart';
 import '../layout/input_modality.dart';
 import '../layout/window_layout_spec.dart';
 import '../theme/func_semantic_tokens.dart';
+import '../ui/primitives/parfait_tooltip.dart';
 import '../ui/theme/material_host_adapter.dart';
 import '../ui/theme/parfait_theme_data.dart';
 import '../widgets/app_menu_button.dart';
@@ -587,7 +588,7 @@ class DevShellHostState extends State<DevShellHost> {
               ),
               if (captureName != null) ...[
                 const SizedBox(width: FuncSpacing.xs),
-                Tooltip(
+                ParfaitTooltip(
                   message: _controller.lastCapturePath!,
                   child: Text(captureName, style: theme.textTheme.labelSmall),
                 ),

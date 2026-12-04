@@ -22,7 +22,7 @@ applies_to:
   - lib/features/search/search_page.dart
   - lib/features/illust/detail/illust_detail_page.dart
   - lib/features/illust/detail/widgets/detail_overlay_frame.dart
-reviewed: 2026-11-28
+reviewed: 2026-12-04
 ---
 
 # Navigation, shell and tabs
@@ -109,11 +109,11 @@ reviewed: 2026-11-28
 
 ## Top bars, tabs and choices
 
-### NAV-17 No segmented buttons
-- **Rule:** Use `AppTabBar` (peer views), `SettingsMenuTile` (2–4 options), `SettingsGroup` of `SettingsChoiceTile` (5+ options), `SettingsControl` (booleans), individual buttons (actions), or `FilterMenuButton` / `DesktopGalleryControls` (list/gallery filters)—never segmented buttons.
-- **Why:** User decision: segmented pill bars are removed app-wide.
+### NAV-17 No Material segmented buttons; peer views use tabs, compact 2–4 option selectors may use ParfaitSegmented
+- **Rule:** Peer page-level views use `AppTabBar`; long option lists use `SettingsMenuTile` or `SettingsGroup` of `SettingsChoiceTile`; booleans use `SettingsControl`; list/gallery filters use `FilterMenuButton` / `DesktopGalleryControls`. Raw Material `SegmentedButton` and legacy tab-replacing switches remain banned; borderless solid-pill `ParfaitSegmented` is permitted strictly for compact 2–4 option toggles and inline setting selectors (such as color style or theme controls).
+- **Why:** User decision: keeps peer navigation cleanly on tabs and bans bordered Material segmented controls while allowing tactile borderless pill selectors for compact 2–4 option settings.
 - **Check:** `test/architecture/ui_conventions_test.dart` "no segmented buttons"
-- **Code:** `lib/app/widgets/filter_menu_button.dart`, `lib/app/widgets/feed/desktop_gallery_controls.dart`
+- **Code:** `lib/app/ui/controls/parfait_segmented.dart`, `lib/app/widgets/filter_menu_button.dart`, `lib/app/widgets/feed/desktop_gallery_controls.dart`
 
 ### NAV-18 Page top bars are AppTopBar
 - **Rule:** All page headers use `AppTopBar` (leading-aligned titles, `ScrollEdgeShadow` on scroll). Under `DesktopCommandBarScope` or `EmbeddedHeaderScope`, non-immersed bars lay out at exact 52dp (`kDesktopPageHeaderHeight`, no extra wrapper inflating height to 56dp) with a 1dp `neutralHairline` bottom edge and omit redundant implicit `BackButton`s (keeping explicit `up` paths).

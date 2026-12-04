@@ -14,6 +14,7 @@ import '../../../core/platform/platform_caps.dart';
 import '../../../l10n/context.dart';
 import '../settings_helpers.dart';
 import '../../../app/theme/func_semantic_tokens.dart';
+import '../../../app/ui/ui.dart';
 import '../../../app/clipboard.dart';
 import '../../../app/layout/content_widths.dart';
 import '../../../app/icons/app_icons.dart';
@@ -147,48 +148,47 @@ class _FrameProbePageState extends ConsumerState<FrameProbePage> {
             Text(context.l10n.frameProbeHint, style: theme.textTheme.bodySmall),
             const SizedBox(height: FuncSpacing.md),
             if (_recording)
-              Card(
-                color: theme.brightness == Brightness.dark
-                    ? theme.colorScheme.surfaceContainer
-                    : theme.colorScheme.surfaceContainerLowest,
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: FuncSpacing.md,
-                    vertical: FuncSpacing.sm,
-                  ),
-                  child: Row(
-                    children: [
-                      Icon(
-                        UiIcons.recordDot,
-                        size: 16,
-                        color: theme.colorScheme.error,
-                      ),
-                      const SizedBox(width: FuncSpacing.sm),
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              '${context.l10n.frameProbeRecording} · '
-                              '${FrameProbe.instance.frameCount} frames',
-                              style: theme.textTheme.bodyMedium,
+              ParfaitSurface(
+                level: SurfaceLevel.group,
+                borderRadius: ParfaitShape.card,
+                padding: const EdgeInsets.symmetric(
+                  horizontal: FuncSpacing.md,
+                  vertical: FuncSpacing.sm,
+                ),
+                child: Row(
+                  children: [
+                    Icon(
+                      UiIcons.recordDot,
+                      size: 16,
+                      color: theme.colorScheme.error,
+                    ),
+                    const SizedBox(width: FuncSpacing.sm),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            '${context.l10n.frameProbeRecording} · '
+                            '${FrameProbe.instance.frameCount} frames',
+                            style: ParfaitTypography.tabular(
+                              theme.textTheme.bodyMedium ?? const TextStyle(),
                             ),
-                            if (FrameProbe.instance.isFull)
-                              Text(
-                                context.l10n.frameProbeCapHint,
-                                style: theme.textTheme.bodySmall?.copyWith(
-                                  color: theme.colorScheme.error,
-                                ),
+                          ),
+                          if (FrameProbe.instance.isFull)
+                            Text(
+                              context.l10n.frameProbeCapHint,
+                              style: theme.textTheme.bodySmall?.copyWith(
+                                color: theme.colorScheme.error,
                               ),
-                          ],
-                        ),
+                            ),
+                        ],
                       ),
-                      TextButton(
-                        onPressed: _stop,
-                        child: Text(context.l10n.frameProbeStop),
-                      ),
-                    ],
-                  ),
+                    ),
+                    TextButton(
+                      onPressed: _stop,
+                      child: Text(context.l10n.frameProbeStop),
+                    ),
+                  ],
                 ),
               )
             else
@@ -219,7 +219,7 @@ class _FrameProbePageState extends ConsumerState<FrameProbePage> {
             ],
             const SizedBox(height: FuncSpacing.lg),
             if (_report case final report?) ...[
-              SelectableText(
+              ParfaitSelectableText(
                 report,
                 style: theme.textTheme.bodySmall?.copyWith(
                   fontFamily: 'monospace',
@@ -258,7 +258,7 @@ class _FrameProbePageState extends ConsumerState<FrameProbePage> {
       if (anomalies != null && anomalies.isEmpty)
         Text(context.l10n.heroAnomalyEmpty, style: theme.textTheme.bodyMedium)
       else if (text != null) ...[
-        SelectableText(
+        ParfaitSelectableText(
           text,
           style: theme.textTheme.bodySmall?.copyWith(fontFamily: 'monospace'),
         ),

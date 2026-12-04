@@ -9,6 +9,7 @@ import 'package:go_router/go_router.dart';
 import 'package:parfait/app/motion/motion_tokens.dart';
 import 'package:parfait/app/navigation/func_page.dart';
 import 'package:parfait/app/navigation/home_shell_metrics.dart';
+import 'package:parfait/app/ui/controls/parfait_text_field.dart';
 import 'package:parfait/app/widgets/home_branch_stack.dart';
 import 'package:parfait/core/auth/account.dart';
 import 'package:parfait/core/profile/profile_edit_controller.dart';
@@ -276,9 +277,7 @@ void main() {
       expect(find.byType(ProfileEditPage), findsOneWidget);
       final editRoute = _routeOf(tester, find.byType(ProfileEditPage));
 
-      final fields = find.byWidgetPredicate(
-        (widget) => widget.runtimeType.toString() == 'TextFormField',
-      );
+      final fields = find.byType(ParfaitTextField);
       await tester.enterText(fields.first, 'changed');
       await tester.pump();
 

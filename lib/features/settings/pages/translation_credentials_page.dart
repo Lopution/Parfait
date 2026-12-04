@@ -17,6 +17,7 @@ import '../../../core/translation/translation_credentials.dart';
 import '../../../l10n/context.dart';
 import '../settings_helpers.dart';
 import '../../../app/theme/func_semantic_tokens.dart';
+import '../../../app/ui/ui.dart';
 import '../../../app/layout/content_widths.dart';
 import '../../../app/icons/app_icons.dart';
 import '../../../app/icons/ui_icons.dart';
@@ -412,16 +413,14 @@ class _TranslationCredentialsPageState
   }) {
     return Padding(
       padding: const EdgeInsets.only(bottom: FuncSpacing.md),
-      child: TextField(
+      child: ParfaitTextField(
         controller: controller,
         obscureText: obscure,
         autocorrect: false,
         enableSuggestions: false,
-        decoration: InputDecoration(
-          labelText: label,
-          hintText: hint,
-          helperText: helper,
-        ),
+        labelText: label,
+        hintText: hint,
+        helperText: helper,
       ),
     );
   }

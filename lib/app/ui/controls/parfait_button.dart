@@ -107,20 +107,24 @@ class ParfaitButton extends StatelessWidget {
   /// Circular icon action button with mandatory localized [tooltip] (`THEME-17`).
   static Widget iconCircle({
     Key? key,
-    required IconData icon,
+    IconData? icon,
+    Widget? iconWidget,
     required String tooltip,
     required VoidCallback? onPressed,
     bool floating = false,
     bool highlighted = false,
+    Color? foregroundColor,
     double iconSize = 20,
     double diameter = 40,
   }) => _ParfaitIconCircleButton(
     key: key,
     icon: icon,
+    iconWidget: iconWidget,
     tooltip: tooltip,
     onPressed: onPressed,
     floating: floating,
     highlighted: highlighted,
+    foregroundColor: foregroundColor,
     iconSize: iconSize,
     diameter: diameter,
   );
@@ -244,20 +248,24 @@ class ParfaitButton extends StatelessWidget {
 class _ParfaitIconCircleButton extends StatelessWidget {
   const _ParfaitIconCircleButton({
     super.key,
-    required this.icon,
+    this.icon,
+    this.iconWidget,
     required this.tooltip,
     required this.onPressed,
     required this.floating,
     required this.highlighted,
+    this.foregroundColor,
     required this.iconSize,
     required this.diameter,
-  });
+  }) : assert(icon != null || iconWidget != null);
 
-  final IconData icon;
+  final IconData? icon;
+  final Widget? iconWidget;
   final String tooltip;
   final VoidCallback? onPressed;
   final bool floating;
   final bool highlighted;
+  final Color? foregroundColor;
   final double iconSize;
   final double diameter;
 
@@ -272,7 +280,11 @@ class _ParfaitIconCircleButton extends StatelessWidget {
         : floating
         ? colors.surfaces.floating
         : const Color(0x00000000);
-    final fg = !enabled
+    final fg = foregroundColor != null
+        ? (enabled
+              ? foregroundColor!
+              : foregroundColor!.withValues(alpha: 0.45))
+        : !enabled
         ? colors.textTertiary
         : highlighted
         ? colors.accentText
@@ -293,7 +305,12 @@ class _ParfaitIconCircleButton extends StatelessWidget {
         width: diameter,
         height: diameter,
         child: Center(
-          child: Icon(icon, size: iconSize, color: fg),
+          child: iconWidget != null
+              ? IconTheme.merge(
+                  data: IconThemeData(size: iconSize, color: fg),
+                  child: iconWidget!,
+                )
+              : Icon(icon, size: iconSize, color: fg),
         ),
       ),
     );
