@@ -1,7 +1,9 @@
 import 'package:material_ui/material_ui.dart';
 
-import '../theme/func_semantic_tokens.dart';
+import '../ui/controls/parfait_button.dart';
 import '../ui/controls/parfait_calendar.dart';
+import '../ui/theme/parfait_theme_data.dart';
+import '../ui/theme/surface_scope.dart';
 import '../ui/tokens/parfait_spacing.dart';
 
 /// Shared native calendar dialog returned by `showAppDatePicker`.
@@ -41,19 +43,12 @@ class _AppDatePickerDialogState extends State<AppDatePickerDialog> {
   @override
   Widget build(BuildContext context) {
     final l10n = MaterialLocalizations.of(context);
-    final theme = Theme.of(context);
-    final tokens = FuncSemanticTokens.of(context);
-    final scheme = theme.colorScheme;
-    final dark = theme.brightness == Brightness.dark;
-    final hoverColor = tokens.contentPrimary.withValues(
-      alpha: dark ? 0.08 : 0.05,
-    );
-    final highlightColor = tokens.contentPrimary.withValues(
-      alpha: dark ? 0.14 : 0.09,
-    );
+    final theme = ParfaitTheme.of(context);
+    final colors = theme.colors;
 
-    return Material(
-      type: MaterialType.transparency,
+    return SurfaceScope(
+      level: SurfaceLevel.floating,
+      elevated: true,
       child: SingleChildScrollView(
         child: Padding(
           padding: ParfaitSpacing.allLg,
@@ -66,17 +61,18 @@ class _AppDatePickerDialogState extends State<AppDatePickerDialog> {
                 lastDate: _last,
                 selectedDate: _selected,
                 today: _today,
-                accentColor: scheme.primary,
-                onAccentColor: scheme.onPrimary,
-                textPrimary: tokens.contentPrimary,
-                textSecondary: tokens.contentSecondary,
-                textDisabled: tokens.contentTertiary,
-                hoverColor: hoverColor,
-                highlightColor: highlightColor,
-                headerStyle: (theme.textTheme.titleSmall ?? tokens.title)
-                    .copyWith(fontWeight: FontWeight.w600),
-                weekdayStyle: theme.textTheme.labelSmall ?? tokens.caption,
-                dayStyle: theme.textTheme.bodyMedium ?? tokens.body,
+                accentColor: colors.accentFill,
+                onAccentColor: colors.onAccent,
+                textPrimary: colors.textPrimary,
+                textSecondary: colors.textSecondary,
+                textDisabled: colors.textTertiary,
+                hoverColor: colors.hoverOverlay,
+                highlightColor: colors.pressOverlay,
+                headerStyle: theme.typography.titleSmall.copyWith(
+                  fontWeight: FontWeight.w600,
+                ),
+                weekdayStyle: theme.typography.labelSmall,
+                dayStyle: theme.typography.bodyMedium,
                 previousMonthLabel: l10n.previousMonthTooltip,
                 nextMonthLabel: l10n.nextMonthTooltip,
                 onSelected: (picked) => setState(() => _selected = picked),
@@ -87,11 +83,13 @@ class _AppDatePickerDialogState extends State<AppDatePickerDialog> {
                 spacing: ParfaitSpacing.sm,
                 overflowSpacing: ParfaitSpacing.sm,
                 children: [
-                  TextButton(
+                  ParfaitButton.quiet(
+                    compact: true,
                     onPressed: () => Navigator.of(context).pop(),
                     child: Text(l10n.cancelButtonLabel),
                   ),
-                  FilledButton(
+                  ParfaitButton.primary(
+                    compact: true,
                     onPressed: () => Navigator.of(context).pop(
                       DateTime(_selected.year, _selected.month, _selected.day),
                     ),

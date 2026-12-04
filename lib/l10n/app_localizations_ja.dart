@@ -3799,4 +3799,43 @@ class AppLocalizationsJa extends AppLocalizations {
 
   @override
   String get shortcutNextTab => 'ワークスペースのタブを切替';
+
+  @override
+  String get themeAccentPalette => 'アクセントカラー';
+
+  @override
+  String get themeColorStyle => 'カラースタイル';
+
+  @override
+  String get themePaletteSakura => 'サクラ';
+
+  @override
+  String get themePaletteAzure => 'アジュール';
+
+  @override
+  String get themePaletteAmber => 'アンバー';
+
+  @override
+  String get themePaletteEmerald => 'エメラルド';
+
+  @override
+  String get themePaletteIris => 'アイリス';
+
+  @override
+  String get themePaletteMonochrome => 'モノクロ';
+
+  @override
+  String get themePaletteCustom => 'カスタム';
+
+  @override
+  String get themeColorStyleVivid => '鮮やか';
+
+  @override
+  String get themeColorStyleTinted => '淡色';
+
+  @override
+  String get themeColorStyleSoft => 'ソフト';
+
+  @override
+  String get themeColorStyleMonochrome => 'モノ';
 }

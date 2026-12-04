@@ -1,7 +1,7 @@
-import 'package:material_ui/material_ui.dart';
+import 'package:flutter/widgets.dart';
 
-import '../theme/func_semantic_tokens.dart';
 import '../ui/controls/parfait_accordion.dart';
+import '../ui/theme/parfait_theme_data.dart';
 
 /// Single collapsible item rendered inside an [AppAccordion].
 class AppAccordionItem {
@@ -16,7 +16,7 @@ class AppAccordionItem {
   final bool initiallyExpanded;
 }
 
-/// Shared collapsible accordion backed by [ParfaitAccordion].
+/// Shared collapsible accordion backed by pure-widgets [ParfaitAccordion].
 class AppAccordion extends StatelessWidget {
   const AppAccordion({super.key, required this.items});
 
@@ -24,9 +24,8 @@ class AppAccordion extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final tokens = FuncSemanticTokens.of(context);
-    final dark = theme.brightness == Brightness.dark;
+    final theme = ParfaitTheme.of(context);
+    final colors = theme.colors;
     return ParfaitAccordion(
       items: [
         for (final item in items)
@@ -36,16 +35,14 @@ class AppAccordion extends StatelessWidget {
             child: item.child,
           ),
       ],
-      titleStyle: (theme.textTheme.titleSmall ?? tokens.title).copyWith(
-        color: tokens.contentPrimary,
+      titleStyle: theme.typography.titleSmall.copyWith(
+        color: colors.textPrimary,
       ),
-      iconColor: tokens.contentSecondary,
-      dividerColor: tokens.divider,
-      hoverColor: tokens.contentPrimary.withValues(alpha: dark ? 0.08 : 0.05),
-      highlightColor: tokens.contentPrimary.withValues(
-        alpha: dark ? 0.14 : 0.09,
-      ),
-      focusRingColor: theme.colorScheme.primary,
+      iconColor: colors.textSecondary,
+      dividerColor: colors.divider,
+      hoverColor: colors.hoverOverlay,
+      highlightColor: colors.pressOverlay,
+      focusRingColor: colors.focusRing,
     );
   }
 }

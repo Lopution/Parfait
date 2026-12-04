@@ -3765,4 +3765,43 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get shortcutNextTab => '切换工作区标签页';
+
+  @override
+  String get themeAccentPalette => '主题色';
+
+  @override
+  String get themeColorStyle => '色彩风格';
+
+  @override
+  String get themePaletteSakura => '樱粉';
+
+  @override
+  String get themePaletteAzure => '蔚蓝';
+
+  @override
+  String get themePaletteAmber => '琥珀';
+
+  @override
+  String get themePaletteEmerald => '翡翠';
+
+  @override
+  String get themePaletteIris => '鸢尾';
+
+  @override
+  String get themePaletteMonochrome => '石墨';
+
+  @override
+  String get themePaletteCustom => '自定义';
+
+  @override
+  String get themeColorStyleVivid => '鲜明';
+
+  @override
+  String get themeColorStyleTinted => '浸润';
+
+  @override
+  String get themeColorStyleSoft => '柔和';
+
+  @override
+  String get themeColorStyleMonochrome => '纯灰';
 }

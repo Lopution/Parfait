@@ -93,6 +93,12 @@ class SettingsController extends AsyncNotifier<AppSettings> {
   Future<void> setFloatingBottomBar(bool enabled) =>
       _update((settings) => settings.copyWith(floatingBottomBar: enabled));
 
+  Future<void> updateAppearance(
+    ThemeAppearanceSettings Function(ThemeAppearanceSettings current) transform,
+  ) => _update(
+    (settings) => settings.copyWith(appearance: transform(settings.appearance)),
+  );
+
   Future<void> completeGuide() =>
       _update((settings) => settings.copyWith(guideCompleted: true));
 

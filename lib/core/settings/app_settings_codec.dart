@@ -243,4 +243,5 @@ Map<String, dynamic> encodeAppSettingsToJson(AppSettings s) => {
   'loginProxyNoticeAcknowledged': s.loginProxyNoticeAcknowledged,
   'defaultBookmarkRestrict': s.defaultBookmarkRestrict.name,
   'bookmarkAttachWorkTags': s.bookmarkAttachWorkTags,
+  ...s.appearance.toJsonFields(),
 };

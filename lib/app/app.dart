@@ -15,6 +15,7 @@ import '../core/auth/account_store.dart';
 import '../core/auth/account_transfer_service.dart';
 import '../core/navigation/home_destination.dart';
 import '../core/settings/app_settings.dart';
+import '../core/settings/appearance_providers.dart';
 import '../core/settings/settings_controller.dart';
 import '../core/log.dart';
 import '../core/translation/translation_service.dart';
@@ -40,8 +41,11 @@ import 'navigation/forward_history.dart';
 import 'navigation/keyboard_back.dart';
 import 'navigation/routes.dart';
 import 'startup_gate.dart';
-import 'theme/replica_theme.dart';
 import 'theme/system_colors.dart';
+import 'ui/theme/glass_scope.dart';
+import 'ui/theme/material_host_adapter.dart';
+import 'ui/theme/parfait_theme_data.dart';
+import 'ui/theme/surface_scope.dart';
 import 'window/desktop_command_bar.dart';
 import 'window/desktop_menu_bar.dart';
 import 'window/desktop_title_bar.dart';
@@ -93,54 +97,9 @@ class _ParfaitAppState extends ConsumerState<ParfaitApp>
   late final GoRouter _router = createPixivRouter();
 
   final _promptHostKey = GlobalKey<PromptHostState>();
+  final _themeCache = ParfaitAppThemeCache();
   ActionQueue? _actionQueue;
   bool _warmedUp = false;
-  ColorScheme? _cachedLightSystemColors;
-  Locale? _cachedLightLocale;
-  ThemeData? _cachedLightTheme;
-  ColorScheme? _cachedDarkSystemColors;
-  Locale? _cachedDarkLocale;
-  bool? _cachedDarkPureBlack;
-  ThemeData? _cachedDarkTheme;
-
-  ThemeData _lightThemeFor(ColorScheme? systemColors, Locale locale) {
-    final cached = _cachedLightTheme;
-    if (cached != null &&
-        _cachedLightSystemColors == systemColors &&
-        _cachedLightLocale == locale) {
-      return cached;
-    }
-    _cachedLightSystemColors = systemColors;
-    _cachedLightLocale = locale;
-    return _cachedLightTheme = replicaTheme(
-      Brightness.light,
-      systemColors: systemColors,
-      locale: locale,
-    );
-  }
-
-  ThemeData _darkThemeFor(
-    ColorScheme? systemColors,
-    Locale locale, {
-    required bool pureBlack,
-  }) {
-    final cached = _cachedDarkTheme;
-    if (cached != null &&
-        _cachedDarkSystemColors == systemColors &&
-        _cachedDarkLocale == locale &&
-        _cachedDarkPureBlack == pureBlack) {
-      return cached;
-    }
-    _cachedDarkSystemColors = systemColors;
-    _cachedDarkLocale = locale;
-    _cachedDarkPureBlack = pureBlack;
-    return _cachedDarkTheme = replicaTheme(
-      Brightness.dark,
-      systemColors: systemColors,
-      pureBlack: pureBlack,
-      locale: locale,
-    );
-  }
 
   @override
   void initState() {
@@ -275,6 +234,9 @@ class _ParfaitAppState extends ConsumerState<ParfaitApp>
             locale: null,
             followSystemColors: false,
             pureBlackDarkMode: false,
+            accentPalette: AccentPalette.sakura,
+            customAccentArgb: null,
+            colorStyle: ThemeColorStyle.vivid,
             floatingBottomBar: true,
             reduceMotion: false,
             animationSpeed: AnimationSpeed.normal,
@@ -291,6 +253,9 @@ class _ParfaitAppState extends ConsumerState<ParfaitApp>
             locale: null,
             followSystemColors: false,
             pureBlackDarkMode: false,
+            accentPalette: AccentPalette.sakura,
+            customAccentArgb: null,
+            colorStyle: ThemeColorStyle.vivid,
             floatingBottomBar: true,
             reduceMotion: false,
             animationSpeed: AnimationSpeed.normal,
@@ -305,6 +270,9 @@ class _ParfaitAppState extends ConsumerState<ParfaitApp>
           locale: value.locale,
           followSystemColors: value.followSystemColors,
           pureBlackDarkMode: value.pureBlackDarkMode,
+          accentPalette: value.appearance.accentPalette,
+          customAccentArgb: value.appearance.customAccentArgb,
+          colorStyle: value.appearance.colorStyle,
           floatingBottomBar: value.floatingBottomBar,
           reduceMotion: value.reduceMotion,
           animationSpeed: value.animationSpeed,
@@ -383,6 +351,17 @@ class _ParfaitAppState extends ConsumerState<ParfaitApp>
     final systemColors = settings.followSystemColors
         ? ref.watch(systemColorSchemesProvider).value
         : null;
+    final lightBundle = _themeCache.resolveLight(
+      systemAccent: systemColors?.light,
+      locale: settings.locale,
+      appearance: settings.appearance,
+    );
+    final darkBundle = _themeCache.resolveDark(
+      systemAccent: systemColors?.dark,
+      locale: settings.locale,
+      pureBlack: settings.pureBlackDarkMode,
+      appearance: settings.appearance,
+    );
     return MaterialApp.router(
       title: 'Parfait',
       debugShowCheckedModeBanner: false,
@@ -394,12 +373,8 @@ class _ParfaitAppState extends ConsumerState<ParfaitApp>
         Locale('ru', 'RU'),
       ],
       localizationsDelegates: appLocalizationsDelegates,
-      theme: _lightThemeFor(systemColors?.light, settings.locale),
-      darkTheme: _darkThemeFor(
-        systemColors?.dark,
-        settings.locale,
-        pureBlack: settings.pureBlackDarkMode,
-      ),
+      theme: lightBundle.material,
+      darkTheme: darkBundle.material,
       themeMode: themeMode,
       restorationScopeId: 'parfait',
       routerConfig: _router,
@@ -411,6 +386,9 @@ class _ParfaitAppState extends ConsumerState<ParfaitApp>
       themeAnimationDuration: Duration.zero,
       builder: (context, child) {
         final routeChild = child!;
+        final activeParfait = Theme.of(context).brightness == Brightness.dark
+            ? darkBundle.parfait
+            : lightBundle.parfait;
         final content =
             overlay ??
             (startupSettings == null
@@ -439,16 +417,26 @@ class _ParfaitAppState extends ConsumerState<ParfaitApp>
           reduce: settings.reduceMotion,
           speed: settings.animationSpeed,
         );
-        return ThemeCrossFade(
-          themeKey: Object.hash(
-            Theme.of(context).brightness,
-            settings.pureBlackDarkMode,
-            systemColors?.light.primary,
-            systemColors?.dark.primary,
+        return ParfaitTheme(
+          data: activeParfait,
+          child: SurfaceScope(
+            canvas: SurfaceCanvas.gallery,
+            level: SurfaceLevel.page,
+            child: ThemeCrossFade(
+              themeKey: Object.hash(
+                Theme.of(context).brightness,
+                settings.pureBlackDarkMode,
+                settings.appearance.accentPalette,
+                settings.appearance.customAccentArgb,
+                settings.appearance.colorStyle,
+                systemColors?.light.primary,
+                systemColors?.dark.primary,
+              ),
+              duration: themeFadeDuration,
+              curve: MotionTokens.themeChangeCurve,
+              child: built,
+            ),
           ),
-          duration: themeFadeDuration,
-          curve: MotionTokens.themeChangeCurve,
-          child: built,
         );
       },
     );
@@ -707,29 +695,33 @@ class _AppChromeState extends ConsumerState<AppChrome> {
   @override
   Widget build(BuildContext context) {
     final platform = Theme.of(context).platform;
-    return DesktopSystemBarsScope(
-      controller: _systemBars,
-      child: DesktopWindowBinding(
-        onOpenDownloads: () => openDownloadsFromRouter(widget.router),
-        child: FormFactorScope(
-          choice: widget.settings.interfaceForm,
-          child: FuncSystemBars(
-            background: Theme.of(context).brightness,
-            child: MotionScope(
-              reduce: widget.settings.reduceMotion,
-              speed: widget.settings.animationSpeed,
-              pressFeedback: widget.settings.pressFeedback,
-              child: BottomBarStyleScope(
-                floatingBottomBar: widget.settings.floatingBottomBar,
-                // octo_image, flutter_staggered_grid_view and the WebView plugins
-                // still build package:flutter/material widgets; the bridge hands
-                // them this theme until they move to material_ui.
-                // ignore: deprecated_member_use
-                child: MaterialUiCompatibilityBridge(
-                  child: TouchExplorationScope(
-                    child: Builder(
-                      builder: (scopeContext) =>
-                          _buildScopedChrome(scopeContext, platform),
+    final glassMode = ref.watch(glassMaterialModeProvider);
+    return GlassScope(
+      mode: glassMode,
+      child: DesktopSystemBarsScope(
+        controller: _systemBars,
+        child: DesktopWindowBinding(
+          onOpenDownloads: () => openDownloadsFromRouter(widget.router),
+          child: FormFactorScope(
+            choice: widget.settings.interfaceForm,
+            child: FuncSystemBars(
+              background: Theme.of(context).brightness,
+              child: MotionScope(
+                reduce: widget.settings.reduceMotion,
+                speed: widget.settings.animationSpeed,
+                pressFeedback: widget.settings.pressFeedback,
+                child: BottomBarStyleScope(
+                  floatingBottomBar: widget.settings.floatingBottomBar,
+                  // octo_image, flutter_staggered_grid_view and the WebView plugins
+                  // still build package:flutter/material widgets; the bridge hands
+                  // them this theme until they move to material_ui.
+                  // ignore: deprecated_member_use
+                  child: MaterialUiCompatibilityBridge(
+                    child: TouchExplorationScope(
+                      child: Builder(
+                        builder: (scopeContext) =>
+                            _buildScopedChrome(scopeContext, platform),
+                      ),
                     ),
                   ),
                 ),

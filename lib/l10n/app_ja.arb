@@ -1666,5 +1666,18 @@
   "windowCloseTab": "タブを閉じる",
   "closeTabTooltip": "タブを閉じる",
   "shortcutCloseTab": "オーバーレイまたはタブを閉じる",
-  "shortcutNextTab": "ワークスペースのタブを切替"
+  "shortcutNextTab": "ワークスペースのタブを切替",
+  "themeAccentPalette": "アクセントカラー",
+  "themeColorStyle": "カラースタイル",
+  "themePaletteSakura": "サクラ",
+  "themePaletteAzure": "アジュール",
+  "themePaletteAmber": "アンバー",
+  "themePaletteEmerald": "エメラルド",
+  "themePaletteIris": "アイリス",
+  "themePaletteMonochrome": "モノクロ",
+  "themePaletteCustom": "カスタム",
+  "themeColorStyleVivid": "鮮やか",
+  "themeColorStyleTinted": "淡色",
+  "themeColorStyleSoft": "ソフト",
+  "themeColorStyleMonochrome": "モノ"
 }

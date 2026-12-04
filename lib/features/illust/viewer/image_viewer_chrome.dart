@@ -201,7 +201,6 @@ class _ViewerInfoPanel extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final l10n = context.l10n;
-    final darkTheme = darkReplicaThemeOf(context);
     final createDate = DateTime.tryParse(entity.createDate ?? '');
     final dateText = createDate == null
         ? null
@@ -220,8 +219,9 @@ class _ViewerInfoPanel extends StatelessWidget {
       child: child,
     );
 
-    return Theme(
-      data: darkTheme,
+    return ParfaitThemeScope.dark(
+      context: context,
+      elevated: true,
       child: Builder(
         builder: (context) {
           final colorScheme = Theme.of(context).colorScheme;

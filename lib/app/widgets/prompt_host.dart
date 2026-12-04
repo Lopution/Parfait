@@ -3,13 +3,17 @@ import 'dart:collection';
 import 'dart:math' as math;
 
 import 'package:flutter/rendering.dart';
-import 'package:material_ui/material_ui.dart';
+import 'package:flutter/widgets.dart';
 
 import '../../core/logging/crash_log.dart';
 import '../../core/platform/accessibility.dart';
+import '../layout/form_factor.dart';
 import '../motion/motion_tokens.dart';
-import '../theme/func_semantic_tokens.dart';
+import '../ui/overlays/parfait_banner.dart';
+import '../ui/tokens/parfait_spacing.dart';
 import 'prompt_anchor.dart';
+
+export '../ui/overlays/parfait_banner.dart' show PromptKind;
 
 /// Dwell time of a prompt without an explicit duration (Material's
 /// SnackBar default), before the system's accessibility scaling.
@@ -28,11 +32,12 @@ class PromptAction {
 /// `MaterialApp.builder` above every navigator.
 ///
 /// One host instead of a messenger per branch: a prompt outlives the page
-/// that raised it (a Snackbar belongs to the Activity on Android), rests
-/// above the bottom chrome actually on screen ([PromptAnchor]), and makes
-/// room for the keyboard. Dwell time follows the system's "time to take
-/// action" setting; an action pins the prompt only while TalkBack explores
-/// by touch — the MDC rules. Callers go through `showAppSnackBar`.
+/// that raised it, rests above the bottom chrome actually on screen
+/// ([PromptAnchor]), and makes room for the keyboard. Dwell time follows the
+/// system's "time to take action" setting; an action pins the prompt only
+/// while TalkBack explores by touch. On desktop (`FormFactor.pc`), explicit
+/// `stack: true` prompts stack cleanly in the top-right corner (`<= 3`).
+/// Callers go through `showAppSnackBar`.
 class PromptHost extends StatefulWidget {
   const PromptHost({
     super.key,
@@ -75,9 +80,12 @@ class PromptHost extends StatefulWidget {
 
 class PromptHostState extends State<PromptHost>
     with SingleTickerProviderStateMixin {
+  static const _maxStacked = 3;
+
   final _anchors = PromptAnchors();
   final _cover = _ModalCover();
   final _queue = Queue<_Prompt>();
+  final _stacked = <_StackedPrompt>[];
   late final AnimationController _presence = AnimationController(vsync: this)
     ..addStatusListener(_onPresenceStatus);
   late final Animation<double> _scale = _presence.drive(
@@ -93,25 +101,29 @@ class PromptHostState extends State<PromptHost>
   /// Shows [message] for [duration], scaled by the system's accessibility
   /// timeout. By default it replaces whatever is showing and drops queued
   /// prompts; [replaceCurrent] false queues it behind them instead, for
-  /// messages that report ordered steps.
-  ///
-  /// Returns a callback that takes this prompt down early, on screen or
-  /// queued; once it is gone the callback does nothing.
+  /// messages that report ordered steps. On desktop (`FormFactor.pc`), setting
+  /// [stack] true displays up to 3 concurrent banners in the top-right corner.
   VoidCallback show(
     String message, {
     Duration duration = defaultPromptDuration,
     PromptAction? action,
     bool replaceCurrent = true,
+    PromptKind kind = PromptKind.info,
+    bool stack = false,
   }) {
     final prompt = _Prompt(
       seq: _cover.nextSeq(),
       message: message,
       duration: duration,
       action: action,
-      // A TalkBack user needs time to reach the button; everyone else gets
-      // a prompt that times out, action or not.
+      kind: kind,
       persist: action != null && _touchExploration,
     );
+
+    if (stack && mounted && FormFactor.of(context) == FormFactor.pc) {
+      return _showStacked(prompt);
+    }
+
     if (replaceCurrent) _queue.clear();
     _queue.add(prompt);
     final current = _current;
@@ -125,6 +137,37 @@ class PromptHostState extends State<PromptHost>
     };
   }
 
+  VoidCallback _showStacked(_Prompt prompt) {
+    final entry = _StackedPrompt(prompt);
+    setState(() {
+      while (_stacked.length >= _maxStacked) {
+        final evicted = _stacked.removeAt(0);
+        evicted.timer?.cancel();
+      }
+      _stacked.add(entry);
+    });
+    if (!prompt.persist) {
+      entry.timer = Timer(prompt.duration, () => _dismissStacked(entry));
+    }
+    return () {
+      if (mounted) _dismissStacked(entry);
+    };
+  }
+
+  void _dismissStacked(_StackedPrompt entry) {
+    entry.timer?.cancel();
+    entry.timer = null;
+    if (!_stacked.contains(entry)) return;
+    setState(() => _stacked.remove(entry));
+  }
+
+  void _runStackedAction(_StackedPrompt entry) {
+    if (entry.prompt.actionTriggered) return;
+    setState(() => entry.prompt.actionTriggered = true);
+    entry.prompt.action!.onPressed();
+    _dismissStacked(entry);
+  }
+
   /// Hides the prompt on screen; the next queued one follows.
   void hideCurrent() {
     final current = _current;
@@ -134,9 +177,7 @@ class PromptHostState extends State<PromptHost>
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    // Below TouchExplorationScope this is TalkBack, not any service.
     _touchExploration = MediaQuery.accessibleNavigationOf(context);
-    // TalkBack gets no flight, like Material's SnackBar.
     Duration resolve(Duration base) =>
         _touchExploration ? Duration.zero : MotionTokens.resolve(context, base);
     _presence
@@ -147,6 +188,10 @@ class PromptHostState extends State<PromptHost>
   @override
   void dispose() {
     _dwell?.cancel();
+    for (final entry in _stacked) {
+      entry.timer?.cancel();
+    }
+    _stacked.clear();
     _presence.dispose();
     _anchors.dispose();
     _cover.dispose();
@@ -186,13 +231,10 @@ class PromptHostState extends State<PromptHost>
     }
   }
 
-  /// The dwell starts once the prompt is fully in, like Material's.
   void _startDwell(_Prompt prompt) {
     if (prompt.persist) return;
     _dwell?.cancel();
     _dwell = Timer(prompt.duration, () {
-      // The system may ask for longer than the base duration; the extra
-      // time runs on after the base elapses, so a late reply still counts.
       final extra = (prompt.timeout ?? prompt.duration) - prompt.duration;
       if (extra > Duration.zero) {
         _dwell = Timer(extra, () => _hide(prompt));
@@ -213,8 +255,6 @@ class PromptHostState extends State<PromptHost>
       );
       prompt.timeout = Duration(milliseconds: ms);
     } on Object catch (error, stack) {
-      // The base duration still applies; the failure stays visible in the
-      // crash log.
       CrashLog.record(error, stack);
     }
   }
@@ -226,7 +266,6 @@ class PromptHostState extends State<PromptHost>
     _hide(prompt);
   }
 
-  /// The Dismissible already flew the card out: drop it without an exit.
   void _onSwiped(_Prompt prompt) {
     if (!identical(prompt, _current)) return;
     prompt.hiding = true;
@@ -244,10 +283,30 @@ class PromptHostState extends State<PromptHost>
           fit: StackFit.passthrough,
           children: [
             widget.child,
+            if (_stacked.isNotEmpty)
+              ParfaitBannerStack(
+                safePadding: MediaQuery.paddingOf(context),
+                children: [
+                  for (final entry in _stacked)
+                    ParfaitBannerCard(
+                      key: ObjectKey(entry.prompt),
+                      message: entry.prompt.message,
+                      kind: entry.prompt.kind,
+                      actionLabel: entry.prompt.action?.label,
+                      actionDisabled: entry.prompt.actionTriggered,
+                      onAction: entry.prompt.action == null
+                          ? null
+                          : () => _runStackedAction(entry),
+                      onDismiss: () => _dismissStacked(entry),
+                      onSwiped: () => _dismissStacked(entry),
+                      dismissDirection: DismissDirection.endToStart,
+                      dismissKey: ObjectKey(entry.prompt),
+                      compact: true,
+                    ),
+                ],
+              ),
             if (prompt != null)
               Positioned.fill(
-                // The Builder keeps the inset dependencies off the host:
-                // only the visible prompt relayouts with the keyboard.
                 child: Builder(
                   builder: (context) => CustomSingleChildLayout(
                     delegate: _PromptLayout(
@@ -262,9 +321,16 @@ class PromptHostState extends State<PromptHost>
                         opacity: _presence,
                         child: ScaleTransition(
                           scale: _scale,
-                          child: _PromptCard(
-                            prompt: prompt,
-                            onAction: () => _runAction(prompt),
+                          child: ParfaitBannerCard(
+                            promptKey: PromptHost.promptKey,
+                            dismissKey: ObjectKey(prompt),
+                            message: prompt.message,
+                            kind: prompt.kind,
+                            actionLabel: prompt.action?.label,
+                            actionDisabled: prompt.actionTriggered,
+                            onAction: prompt.action == null
+                                ? null
+                                : () => _runAction(prompt),
                             onDismiss: () => _hide(prompt),
                             onSwiped: () => _onSwiped(prompt),
                           ),
@@ -281,12 +347,20 @@ class PromptHostState extends State<PromptHost>
   }
 }
 
+class _StackedPrompt {
+  _StackedPrompt(this.prompt);
+
+  final _Prompt prompt;
+  Timer? timer;
+}
+
 class _Prompt {
   _Prompt({
     required this.seq,
     required this.message,
     required this.duration,
     required this.action,
+    required this.kind,
     required this.persist,
   });
 
@@ -294,9 +368,9 @@ class _Prompt {
   final String message;
   final Duration duration;
   final PromptAction? action;
+  final PromptKind kind;
   final bool persist;
 
-  /// The system's recommended dwell, once the platform answers.
   Duration? timeout;
   bool hiding = false;
   bool actionTriggered = false;
@@ -312,10 +386,6 @@ class _PromptHostScope extends InheritedWidget {
       !identical(host, oldWidget.host);
 }
 
-/// Bottom-anchored placement: centered on the content beside the rail (the
-/// start anchor), as sheets are, at most [_maxWidth] wide, resting
-/// [_margin] above the tallest of the anchored chrome, the safe area and
-/// the keyboard.
 class _PromptLayout extends SingleChildLayoutDelegate {
   _PromptLayout({
     required this.anchors,
@@ -324,17 +394,14 @@ class _PromptLayout extends SingleChildLayoutDelegate {
     required this.textDirection,
   }) : super(relayout: anchors);
 
-  /// Compose M3's snackbar container width cap.
   static const _maxWidth = 600.0;
-  static const _margin = FuncSpacing.lg;
+  static const _margin = ParfaitSpacing.lg;
 
   final PromptAnchors anchors;
   final EdgeInsets padding;
   final EdgeInsets viewInsets;
   final TextDirection textDirection;
 
-  /// The room the prompt centres in, from either side: the safe area or
-  /// the rail, whichever reaches further in.
   double get _left => math.max(
     padding.left,
     textDirection == TextDirection.ltr ? anchors.startExtent : 0,
@@ -381,162 +448,6 @@ class _PromptLayout extends SingleChildLayoutDelegate {
       textDirection != oldDelegate.textDirection;
 }
 
-/// The Material 3 floating snackbar card, themed by `SnackBarThemeData`;
-/// the fallbacks are the app theme's own values.
-class _PromptCard extends StatelessWidget {
-  const _PromptCard({
-    required this.prompt,
-    required this.onAction,
-    required this.onDismiss,
-    required this.onSwiped,
-  });
-
-  /// Material's single-line vertical padding.
-  static const _verticalPadding = 14.0;
-  static const _horizontalPadding = FuncSpacing.lg;
-  static const _actionMargin = FuncSpacing.sm;
-
-  /// Material's `actionOverflowThreshold`: an action wider than this share
-  /// of the card moves to its own row.
-  static const _actionOverflowThreshold = 0.25;
-
-  final _Prompt prompt;
-  final VoidCallback onAction;
-  final VoidCallback onDismiss;
-  final VoidCallback onSwiped;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final colors = theme.colorScheme;
-    final snackBarTheme = theme.snackBarTheme;
-    final isDark = theme.brightness == Brightness.dark;
-    final action = prompt.action;
-    final backgroundColor = isDark
-        ? colors.surfaceContainerHigh
-        : (snackBarTheme.backgroundColor ?? colors.inverseSurface);
-    final foregroundColor = isDark ? colors.onSurface : colors.onInverseSurface;
-    final actionColor = isDark
-        ? colors.primary
-        : (snackBarTheme.actionTextColor ?? colors.inversePrimary);
-    final baseTextStyle =
-        snackBarTheme.contentTextStyle ?? theme.textTheme.bodyMedium!;
-    final contentTextStyle = isDark
-        ? baseTextStyle.copyWith(color: foregroundColor)
-        : (snackBarTheme.contentTextStyle ??
-              theme.textTheme.bodyMedium!.copyWith(color: foregroundColor));
-    final tokens = FuncSemanticTokens.of(context);
-    final shape = isDark
-        ? RoundedSuperellipseBorder(
-            borderRadius: FuncShape.card,
-            side: BorderSide(color: tokens.neutralHairline),
-          )
-        : (snackBarTheme.shape ??
-              const RoundedSuperellipseBorder(borderRadius: FuncShape.card));
-    final message = Padding(
-      padding: const EdgeInsets.symmetric(vertical: _verticalPadding),
-      child: DefaultTextStyle(
-        style: contentTextStyle,
-        child: Text(prompt.message),
-      ),
-    );
-    final button = action == null
-        ? null
-        : Padding(
-            padding: const EdgeInsets.symmetric(horizontal: _actionMargin),
-            child: TextButton(
-              style: TextButton.styleFrom(
-                foregroundColor: actionColor,
-                disabledForegroundColor: actionColor,
-                overlayColor: actionColor,
-                padding: const EdgeInsets.symmetric(
-                  horizontal: _horizontalPadding,
-                ),
-              ),
-              onPressed: prompt.actionTriggered ? null : onAction,
-              child: Text(action.label),
-            ),
-          );
-    return Semantics(
-      key: PromptHost.promptKey,
-      container: true,
-      liveRegion: true,
-      onDismiss: onDismiss,
-      child: Dismissible(
-        key: ObjectKey(prompt),
-        direction: DismissDirection.down,
-        resizeDuration: null,
-        behavior: HitTestBehavior.deferToChild,
-        onDismissed: (_) => onSwiped(),
-        child: Material(
-          color: backgroundColor,
-          surfaceTintColor: Colors.transparent,
-          shadowColor: colors.shadow,
-          elevation: snackBarTheme.elevation ?? 0,
-          shape: shape,
-          child: Padding(
-            padding: EdgeInsetsDirectional.only(
-              start: _horizontalPadding,
-              end: button == null ? _horizontalPadding : 0,
-            ),
-            child: button == null
-                ? message
-                : LayoutBuilder(
-                    builder: (context, constraints) =>
-                        _actionOverflows(context, constraints.maxWidth)
-                        ? Column(
-                            crossAxisAlignment: CrossAxisAlignment.stretch,
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              Padding(
-                                padding: const EdgeInsetsDirectional.only(
-                                  end: _horizontalPadding,
-                                ),
-                                child: message,
-                              ),
-                              Padding(
-                                padding: const EdgeInsets.only(
-                                  bottom: _actionMargin,
-                                ),
-                                child: Align(
-                                  alignment: AlignmentDirectional.centerEnd,
-                                  child: button,
-                                ),
-                              ),
-                            ],
-                          )
-                        : Row(
-                            children: [
-                              Expanded(child: message),
-                              button,
-                            ],
-                          ),
-                  ),
-          ),
-        ),
-      ),
-    );
-  }
-
-  bool _actionOverflows(BuildContext context, double width) {
-    final painter = TextPainter(
-      text: TextSpan(
-        text: prompt.action!.label,
-        style: Theme.of(context).textTheme.labelLarge,
-      ),
-      textScaler: MediaQuery.textScalerOf(context),
-      textDirection: Directionality.of(context),
-      maxLines: 1,
-    )..layout();
-    final actionWidth = painter.width + 2 * _horizontalPadding + _actionMargin;
-    painter.dispose();
-    return actionWidth / width > _actionOverflowThreshold;
-  }
-}
-
-/// How visible prompts may be under the modal surfaces currently open: 1
-/// when none is, falling to 0 as a covering sheet or dialog finishes
-/// entering, rising again as it leaves.
 class _ModalCover extends Animation<double>
     with
         AnimationEagerListenerMixin,
@@ -619,8 +530,6 @@ class _ModalCover extends Animation<double>
   }
 }
 
-/// Fades the prompt with [cover] and keeps it from taking taps while any
-/// modal surface covers it — the taps belong to the sheet or its scrim.
 class _CoveredByModals extends StatelessWidget {
   const _CoveredByModals({required this.cover, required this.child});
 
@@ -661,13 +570,6 @@ class _RenderCoverHitGate extends RenderProxyBox {
 }
 
 /// Marks a modal surface that must cover prompts.
-///
-/// The host draws prompts above every navigator, so a sheet or dialog
-/// would otherwise open under a prompt still on screen. While this widget
-/// is mounted the prompt fades out with [animation] — the modal route's
-/// own entrance — and back in as the route leaves, the way a dialog window
-/// covers a Snackbar on Android. The app's sheet and dialog routes wrap
-/// their barrier in it. Without a host above, it does nothing.
 class PromptCover extends StatefulWidget {
   const PromptCover({super.key, required this.animation, required this.child});
 

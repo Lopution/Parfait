@@ -7150,6 +7150,84 @@ abstract class AppLocalizations {
   /// In zh, this message translates to:
   /// **'切换工作区标签页'**
   String get shortcutNextTab;
+
+  /// No description provided for @themeAccentPalette.
+  ///
+  /// In zh, this message translates to:
+  /// **'主题色'**
+  String get themeAccentPalette;
+
+  /// No description provided for @themeColorStyle.
+  ///
+  /// In zh, this message translates to:
+  /// **'色彩风格'**
+  String get themeColorStyle;
+
+  /// No description provided for @themePaletteSakura.
+  ///
+  /// In zh, this message translates to:
+  /// **'樱粉'**
+  String get themePaletteSakura;
+
+  /// No description provided for @themePaletteAzure.
+  ///
+  /// In zh, this message translates to:
+  /// **'蔚蓝'**
+  String get themePaletteAzure;
+
+  /// No description provided for @themePaletteAmber.
+  ///
+  /// In zh, this message translates to:
+  /// **'琥珀'**
+  String get themePaletteAmber;
+
+  /// No description provided for @themePaletteEmerald.
+  ///
+  /// In zh, this message translates to:
+  /// **'翡翠'**
+  String get themePaletteEmerald;
+
+  /// No description provided for @themePaletteIris.
+  ///
+  /// In zh, this message translates to:
+  /// **'鸢尾'**
+  String get themePaletteIris;
+
+  /// No description provided for @themePaletteMonochrome.
+  ///
+  /// In zh, this message translates to:
+  /// **'石墨'**
+  String get themePaletteMonochrome;
+
+  /// No description provided for @themePaletteCustom.
+  ///
+  /// In zh, this message translates to:
+  /// **'自定义'**
+  String get themePaletteCustom;
+
+  /// No description provided for @themeColorStyleVivid.
+  ///
+  /// In zh, this message translates to:
+  /// **'鲜明'**
+  String get themeColorStyleVivid;
+
+  /// No description provided for @themeColorStyleTinted.
+  ///
+  /// In zh, this message translates to:
+  /// **'浸润'**
+  String get themeColorStyleTinted;
+
+  /// No description provided for @themeColorStyleSoft.
+  ///
+  /// In zh, this message translates to:
+  /// **'柔和'**
+  String get themeColorStyleSoft;
+
+  /// No description provided for @themeColorStyleMonochrome.
+  ///
+  /// In zh, this message translates to:
+  /// **'纯灰'**
+  String get themeColorStyleMonochrome;
 }
 
 class _AppLocalizationsDelegate

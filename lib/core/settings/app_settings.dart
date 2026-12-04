@@ -16,10 +16,12 @@ import 'arrangement.dart';
 import 'image_mirror.dart';
 import 'network_endpoint_validation.dart';
 import 'settings_enums.dart';
+import 'theme_appearance_settings.dart';
 
 export 'image_mirror.dart' show ImageSourceMode, ImageMirror;
 export '../updater/update_mirror.dart' show UpdateMirror;
 export 'settings_enums.dart';
+export 'theme_appearance_settings.dart';
 
 class AppSettings {
   const AppSettings({
@@ -29,6 +31,7 @@ class AppSettings {
     this.followSystemColors = false,
     this.pureBlackDarkMode = false,
     this.floatingBottomBar = true,
+    this.appearance = ThemeAppearanceSettings.defaults,
     this.imageSource = defaultImageSource,
     this.customImageSource,
     this.updateSource = UpdateMirror.defaultSetting,
@@ -134,6 +137,9 @@ class AppSettings {
   /// Whether the mobile bottom navigation floats as a pill island (`true`)
   /// or docks flush to the bottom edge (`false`).
   final bool floatingBottomBar;
+
+  /// Palette, color style, glass tier, and tab transition settings.
+  final ThemeAppearanceSettings appearance;
   final String imageSource;
 
   /// Last used custom mirror prefix (`https://host[/path]`), remembered so
@@ -515,6 +521,7 @@ class AppSettings {
         json['downloadPadPageNumbers'],
         base.downloadPadPageNumbers,
       ),
+      appearance: ThemeAppearanceSettings.fromJson(json),
     );
   }
 
@@ -568,6 +575,7 @@ class AppSettings {
     bool? followSystemColors,
     bool? pureBlackDarkMode,
     bool? floatingBottomBar,
+    ThemeAppearanceSettings? appearance,
     String? imageSource,
     Object? customImageSource = _unset,
     String? updateSource,
@@ -634,6 +642,7 @@ class AppSettings {
       followSystemColors: followSystemColors ?? this.followSystemColors,
       pureBlackDarkMode: pureBlackDarkMode ?? this.pureBlackDarkMode,
       floatingBottomBar: floatingBottomBar ?? this.floatingBottomBar,
+      appearance: appearance ?? this.appearance,
       imageSource: imageSource != null && ImageMirror.isValidSource(imageSource)
           ? imageSource
           : this.imageSource,

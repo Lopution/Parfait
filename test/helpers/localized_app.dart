@@ -1,6 +1,7 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_riverpod/misc.dart' show Override;
 import 'package:material_ui/material_ui.dart';
+import 'package:parfait/app/ui/theme/material_host_adapter.dart';
 import 'package:parfait/l10n/app_localizations.dart';
 import 'package:parfait/l10n/app_localizations_delegates.dart';
 
@@ -22,6 +23,7 @@ Widget localizedApp({
   ScrollBehavior? scrollBehavior,
 }) {
   assert(home == null || body == null, 'a home or a body, not both');
+  ensureParfaitMaterialFallbackRegistered();
   return _scoped(
     container,
     overrides,
@@ -47,19 +49,22 @@ Widget localizedRouterApp(
   TransitionBuilder? builder,
   ThemeData? theme,
   ScrollBehavior? scrollBehavior,
-}) => _scoped(
-  container,
-  overrides,
-  MaterialApp.router(
-    localizationsDelegates: appLocalizationsDelegates,
-    supportedLocales: AppLocalizations.supportedLocales,
-    locale: locale,
-    builder: builder,
-    theme: theme,
-    scrollBehavior: scrollBehavior,
-    routerConfig: router,
-  ),
-);
+}) {
+  ensureParfaitMaterialFallbackRegistered();
+  return _scoped(
+    container,
+    overrides,
+    MaterialApp.router(
+      localizationsDelegates: appLocalizationsDelegates,
+      supportedLocales: AppLocalizations.supportedLocales,
+      locale: locale,
+      builder: builder,
+      theme: theme,
+      scrollBehavior: scrollBehavior,
+      routerConfig: router,
+    ),
+  );
+}
 
 Widget _scoped(
   ProviderContainer? container,

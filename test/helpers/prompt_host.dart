@@ -1,5 +1,6 @@
+import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:material_ui/material_ui.dart';
+import 'package:parfait/app/ui/overlays/parfait_banner.dart';
 import 'package:parfait/app/widgets/prompt_host.dart';
 import 'package:parfait/core/platform/accessibility.dart';
 
@@ -13,9 +14,12 @@ Widget promptHostBuilder(BuildContext context, Widget? child) =>
 Finder get shownPrompt => find.byKey(PromptHost.promptKey);
 
 /// The prompt's action button.
-Finder promptAction(String label) => find.widgetWithText(TextButton, label);
+Finder promptAction(String label) => find.descendant(
+  of: find.byKey(ParfaitBannerCard.actionKey),
+  matching: find.text(label),
+);
 
 /// The card of the prompt showing [message].
 Finder promptCard(String message) => find
-    .ancestor(of: find.text(message), matching: find.byType(Material))
+    .ancestor(of: find.text(message), matching: find.byType(ParfaitBannerCard))
     .first;
