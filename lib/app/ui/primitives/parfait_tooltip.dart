@@ -37,7 +37,10 @@ class ParfaitTooltip extends StatelessWidget {
       );
     }
 
-    final hoverDelay = MotionTokens.resolve(context, MotionTokens.sharedElement);
+    final hoverDelay = MotionTokens.resolve(
+      context,
+      MotionTokens.sharedElement,
+    );
     final animDuration = MotionTokens.resolve(context, MotionTokens.stateFade);
     return RawTooltip(
       semanticsTooltip: excludeFromSemantics ? null : message,

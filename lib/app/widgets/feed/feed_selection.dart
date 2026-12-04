@@ -549,7 +549,11 @@ class FeedBatchActionBar extends ConsumerWidget {
               ),
               child: Row(
                 children: [
-                  Icon(UiIcons.checkCircle, size: 18, color: pColors.accentGraphic),
+                  Icon(
+                    UiIcons.checkCircle,
+                    size: 18,
+                    color: pColors.accentGraphic,
+                  ),
                   const SizedBox(width: FuncSpacing.sm),
                   Text(
                     l10n.selectedCount(controller.selectedCount),

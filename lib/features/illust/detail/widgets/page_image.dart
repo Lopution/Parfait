@@ -1019,11 +1019,7 @@ class _DownloadBadge extends StatelessWidget {
         color: colors.accentGraphic,
         size: 30,
       ),
-      _ => Icon(
-        UiIcons.circleUnchecked,
-        color: colors.textSecondary,
-        size: 30,
-      ),
+      _ => Icon(UiIcons.circleUnchecked, color: colors.textSecondary, size: 30),
     };
     return PressScale(
       scale: MotionTokens.pillPressScale,

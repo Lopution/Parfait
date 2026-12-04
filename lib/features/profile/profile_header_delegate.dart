@@ -1137,9 +1137,7 @@ class ReplicaProfileTabsDelegate extends SliverPersistentHeaderDelegate {
             decoration: BoxDecoration(
               border: scrolled
                   ? null
-                  : Border(
-                      bottom: BorderSide(color: tokens.neutralHairline),
-                    ),
+                  : Border(bottom: BorderSide(color: tokens.neutralHairline)),
             ),
             child: SafeArea(
               top: false,

@@ -269,7 +269,8 @@ class _ProfileEditPageState extends ConsumerState<ProfileEditPage> {
                         FuncSpacing.lg,
                         FuncSpacing.sm,
                         FuncSpacing.lg,
-                        FuncSpacing.lg + MediaQuery.viewInsetsOf(context).bottom,
+                        FuncSpacing.lg +
+                            MediaQuery.viewInsetsOf(context).bottom,
                       ),
                       child: SizedBox(
                         width: double.infinity,

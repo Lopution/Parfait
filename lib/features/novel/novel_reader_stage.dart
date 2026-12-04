@@ -250,7 +250,9 @@ class _NovelStatusScaffoldState extends ConsumerState<NovelStatusScaffold>
       children: [
         if (!ownsBack)
           AppTopBar(
-            backgroundColor: ParfaitTheme.colorsOf(context).surfaces.pageGallery,
+            backgroundColor: ParfaitTheme.colorsOf(
+              context,
+            ).surfaces.pageGallery,
             automaticallyImplyLeading: false,
             leading: ParfaitBackButton(
               onPressed: () => Navigator.of(context).maybePop(),

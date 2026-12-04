@@ -202,7 +202,8 @@ class IllustDetailScrollController {
 
   void updateImmersion() {
     if (!narrowScroll.hasClients) return;
-    final drawn = (narrowScroll.offset - immersionStart) / _kDetailToolbarHeight;
+    final drawn =
+        (narrowScroll.offset - immersionStart) / _kDetailToolbarHeight;
     immersion.value = drawn.clamp(0.0, 1.0).toDouble();
   }
 

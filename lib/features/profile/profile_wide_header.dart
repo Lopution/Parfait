@@ -385,8 +385,7 @@ class WideProfileTabsDelegate extends SliverPersistentHeaderDelegate {
   final Widget? trailing;
 
   @override
-  double get minExtent =>
-      useDesktopChrome ? kDesktopPageHeaderHeight : 56.0;
+  double get minExtent => useDesktopChrome ? kDesktopPageHeaderHeight : 56.0;
 
   @override
   double get maxExtent => minExtent;

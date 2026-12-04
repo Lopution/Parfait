@@ -336,7 +336,9 @@ class _DownloadSettingsPageState extends ConsumerState<DownloadSettingsPage> {
                                 padPageNumbers: settings.downloadPadPageNumbers,
                               ),
                             ),
-                            style: ParfaitTheme.of(context).typography.bodySmall,
+                            style: ParfaitTheme.of(
+                              context,
+                            ).typography.bodySmall,
                           ),
                           // An invalid template disables the action instead
                           // of silently no-op'ing — the errorText already

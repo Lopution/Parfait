@@ -158,7 +158,9 @@ class ParfaitButton extends StatelessWidget {
       ),
       ParfaitButtonVariant.quiet => (
         const Color(0x00000000),
-        enabled ? colors.accentText : colors.textPrimary.withValues(alpha: 0.48),
+        enabled
+            ? colors.accentText
+            : colors.textPrimary.withValues(alpha: 0.48),
         BorderSide.none,
         ParfaitElevation.none,
       ),

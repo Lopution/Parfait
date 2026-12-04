@@ -64,7 +64,9 @@ extension _NovelReaderStageSheets on _NovelReaderStageState {
                         Text(
                           '${preview + 1}/$pageCount · $percent%',
                           textAlign: TextAlign.end,
-                          style: ParfaitTheme.of(context).typography.bodyMedium.tabular,
+                          style: ParfaitTheme.of(
+                            context,
+                          ).typography.bodyMedium.tabular,
                         ),
                       ],
                     ),
@@ -101,7 +103,9 @@ extension _NovelReaderStageSheets on _NovelReaderStageState {
                               const SizedBox(height: FuncSpacing.sm),
                               Text(
                                 l10n.novelChapters,
-                                style: ParfaitTheme.of(context).typography.titleSmall,
+                                style: ParfaitTheme.of(
+                                  context,
+                                ).typography.titleSmall,
                               ),
                               const SizedBox(height: FuncSpacing.xs),
                               _chapterList(context, chapters, onTap: jumpTo),

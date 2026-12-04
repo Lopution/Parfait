@@ -145,7 +145,10 @@ class _FrameProbePageState extends ConsumerState<FrameProbePage> {
         ListView(
           padding: const EdgeInsets.all(FuncSpacing.lg),
           children: [
-            Text(context.l10n.frameProbeHint, style: theme.typography.bodySmall),
+            Text(
+              context.l10n.frameProbeHint,
+              style: theme.typography.bodySmall,
+            ),
             const SizedBox(height: FuncSpacing.md),
             if (_recording)
               ParfaitSurface(

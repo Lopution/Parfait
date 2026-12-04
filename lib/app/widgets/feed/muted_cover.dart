@@ -58,11 +58,7 @@ class MutedCover extends StatelessWidget {
               child: Column(
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  Icon(
-                    AppIcons.eyeOff,
-                    color: colors.textSecondary,
-                    size: 30,
-                  ),
+                  Icon(AppIcons.eyeOff, color: colors.textSecondary, size: 30),
                   const SizedBox(height: FuncSpacing.xs),
                   Padding(
                     padding: const EdgeInsets.symmetric(

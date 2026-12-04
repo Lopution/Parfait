@@ -967,7 +967,8 @@ class _NovelReaderState extends State<NovelReader> with WidgetsBindingObserver {
     _warmup.clear();
     final pages = _layout?.pages;
     if (pages == null) return;
-    final color = widget.textColor ?? ParfaitTheme.colorsOf(context).textPrimary;
+    final color =
+        widget.textColor ?? ParfaitTheme.colorsOf(context).textPrimary;
     final page = _reader.currentPage;
     final indices = _spread
         ? [

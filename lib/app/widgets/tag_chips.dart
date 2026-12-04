@@ -157,9 +157,7 @@ class _TagChipState extends State<TagChip> {
       enabled: interactive,
       child: FocusableActionDetector(
         enabled: interactive,
-        mouseCursor: interactive
-            ? SystemMouseCursors.click
-            : MouseCursor.defer,
+        mouseCursor: interactive ? SystemMouseCursors.click : MouseCursor.defer,
         onShowHoverHighlight: interactive
             ? (isHovered) => setState(() => _hovered = isHovered)
             : null,

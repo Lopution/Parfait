@@ -627,11 +627,8 @@ class StateActionButton extends StatelessWidget {
   final IconData icon;
 
   @override
-  Widget build(BuildContext context) => ParfaitButton.tonal(
-    onPressed: onPressed,
-    icon: icon,
-    child: Text(label),
-  );
+  Widget build(BuildContext context) =>
+      ParfaitButton.tonal(onPressed: onPressed, icon: icon, child: Text(label));
 }
 
 /// Retries a section's failed first load on its own, Shaft's

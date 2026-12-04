@@ -106,7 +106,11 @@ Color replicaAccentFor(
         : (dark
               ? FuncTokens.darkContainerHighest
               : FuncTokens.lightContainerHighest);
-    return ensureReadableAccent(systemAccent, containerHighest, goLighter: dark);
+    return ensureReadableAccent(
+      systemAccent,
+      containerHighest,
+      goLighter: dark,
+    );
   }
   return ParfaitThemeData.resolve(
     brightness: brightness,

@@ -253,10 +253,7 @@ class EntityRow extends StatelessWidget {
         : (spread ? colors.surfaces.pageGrouped : const Color(0x00000000));
     Widget rowBody = DecoratedBox(
       decoration: hasSurface
-          ? ShapeDecoration(
-              color: bg,
-              shape: ParfaitShape.superellipse(radius),
-            )
+          ? ShapeDecoration(color: bg, shape: ParfaitShape.superellipse(radius))
           : const BoxDecoration(),
       child: ParfaitTappable(
         onTap: onTap,

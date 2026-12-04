@@ -338,7 +338,10 @@ void main() {
 
         final bar = tester.widget<ParfaitTopBar>(find.byType(ParfaitTopBar));
         expect(bar.backgroundColor, isNull);
-        expect(theme.appBarTheme.backgroundColor, theme.scaffoldBackgroundColor);
+        expect(
+          theme.appBarTheme.backgroundColor,
+          theme.scaffoldBackgroundColor,
+        );
         expect(tokens.canvas.a, 1.0);
         final textColor = DefaultTextStyle.of(
           tester.element(find.text('Manage')),

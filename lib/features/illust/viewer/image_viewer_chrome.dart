@@ -286,9 +286,7 @@ class _ViewerInfoPanel extends StatelessWidget {
             child: DecoratedBox(
               decoration: BoxDecoration(
                 color: colors.surfaces.pageGrouped,
-                border: Border(
-                  left: BorderSide(color: tokens.neutralHairline),
-                ),
+                border: Border(left: BorderSide(color: tokens.neutralHairline)),
               ),
               child: SafeArea(
                 left: false,

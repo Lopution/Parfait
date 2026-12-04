@@ -978,8 +978,16 @@ class _ExportButton extends StatelessWidget {
 
     final colors = ParfaitTheme.colorsOf(context);
     final (tooltip, iconData, iconColor) = switch (phase) {
-      UgoiraExportPhase.failed => (l10n.retry, UiIcons.errorOutline, colors.danger),
-      UgoiraExportPhase.succeeded => (l10n.ugoiraSaveGif, AppIcons.downloadDone, colors.accentGraphic),
+      UgoiraExportPhase.failed => (
+        l10n.retry,
+        UiIcons.errorOutline,
+        colors.danger,
+      ),
+      UgoiraExportPhase.succeeded => (
+        l10n.ugoiraSaveGif,
+        AppIcons.downloadDone,
+        colors.accentGraphic,
+      ),
       _ => (l10n.ugoiraSaveGif, AppIcons.download, colors.textPrimary),
     };
 

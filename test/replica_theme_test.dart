@@ -165,17 +165,20 @@ void main() {
     }
   });
 
-  test('ParfaitThemeData surfaces and hairlines stay calibrated across themes', () {
-    for (final brightness in Brightness.values) {
-      final theme = replicaTheme(brightness);
-      final parfait = theme.extension<ParfaitThemeExtension>()!.data;
-      final tokens = FuncSemanticTokens.fromParfait(parfait);
-      expect(tokens.neutralHairline.a, greaterThan(0));
-      expect(parfait.colors.divider.a, greaterThan(0));
-      expect(parfait.colors.specularBorder.a, greaterThan(0));
-      expect(theme.splashFactory, NoSplash.splashFactory);
-    }
-  });
+  test(
+    'ParfaitThemeData surfaces and hairlines stay calibrated across themes',
+    () {
+      for (final brightness in Brightness.values) {
+        final theme = replicaTheme(brightness);
+        final parfait = theme.extension<ParfaitThemeExtension>()!.data;
+        final tokens = FuncSemanticTokens.fromParfait(parfait);
+        expect(tokens.neutralHairline.a, greaterThan(0));
+        expect(parfait.colors.divider.a, greaterThan(0));
+        expect(parfait.colors.specularBorder.a, greaterThan(0));
+        expect(theme.splashFactory, NoSplash.splashFactory);
+      }
+    },
+  );
 
   test(
     'pure black dark mode uses pitch black canvas with >= 4.5:1 contrast across tiers',
