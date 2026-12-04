@@ -904,12 +904,8 @@ void main() {
         await seedSettings(
           baseTestSettings().copyWith(themeCode: AppSettings.systemTheme),
         );
-        final systemPalette = SystemColorSchemes(
-          light: ColorScheme.fromSeed(seedColor: const Color(0xFF0066CC)),
-          dark: ColorScheme.fromSeed(
-            seedColor: const Color(0xFF0066CC),
-            brightness: Brightness.dark,
-          ),
+        final systemPalette = SystemColorSchemes.fromSeed(
+          const Color(0xFF0066CC),
         );
         final semantics = tester.ensureSemantics();
         try {
@@ -969,14 +965,14 @@ void main() {
             picker.lightAccent,
             replicaAccentFor(
               Brightness.light,
-              systemColors: systemPalette.light,
+              systemAccent: systemPalette.light.primary,
             ),
           );
           expect(
             picker.darkAccent,
             replicaAccentFor(
               Brightness.dark,
-              systemColors: systemPalette.dark,
+              systemAccent: systemPalette.dark.primary,
               pureBlack: true,
             ),
           );

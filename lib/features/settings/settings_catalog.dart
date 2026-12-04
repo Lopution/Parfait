@@ -101,6 +101,28 @@ enum Setting implements SettingsEntry {
     null,
     optionKeys: ['system', 'light', 'dark'],
   ),
+  accentPalette(
+    SettingsPageRef.theme,
+    'themeAccentPalette',
+    optionKeys: [
+      'themePaletteSakura',
+      'themePaletteAzure',
+      'themePaletteAmber',
+      'themePaletteEmerald',
+      'themePaletteIris',
+      'themePaletteMonochrome',
+    ],
+  ),
+  colorStyle(
+    SettingsPageRef.theme,
+    'themeColorStyle',
+    optionKeys: [
+      'themeColorStyleVivid',
+      'themeColorStyleTinted',
+      'themeColorStyleSoft',
+      'themeColorStyleMonochrome',
+    ],
+  ),
   followSystemColors(SettingsPageRef.theme, 'followSystemColors'),
   pureBlackDarkMode(SettingsPageRef.theme, 'pureBlackDarkMode'),
   floatingBottomBar(SettingsPageRef.theme, 'floatingBottomBar'),

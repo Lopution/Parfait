@@ -729,25 +729,31 @@ void main() {
     );
   });
 
-  test('lib/core and lib/app/icons never import Material packages', () {
-    final pattern = RegExp(
-      r'''import\s+['"]package:(?:material_ui|flutter/material)''',
-    );
-    final hits = [
-      for (final MapEntry(key: file, value: src) in ArchSourceCache.under(
-        libNoComments,
-        ['lib/core', 'lib/app/icons'],
-      ))
-        if (pattern.hasMatch(src)) file,
-    ];
-    expect(
-      hits,
-      isEmpty,
-      reason:
-          'Keep lib/core/ and lib/app/icons/ free of Material imports:\n'
-          '${hits.join('\n')}',
-    );
-  });
+  test(
+    'lib/core, lib/app/icons, system_colors, and context menu bar stay free of Material',
+    () {
+      final pattern = RegExp(
+        r'''import\s+['"]package:(?:material_ui|flutter/material)''',
+      );
+      final hits = [
+        for (final MapEntry(key: file, value: src) in libNoComments.entries)
+          if ((file.startsWith('lib/core/') ||
+                  file.startsWith('lib/app/icons/') ||
+                  file == 'lib/app/theme/system_colors.dart' ||
+                  file ==
+                      'lib/app/ui/overlays/parfait_context_menu_bar.dart') &&
+              pattern.hasMatch(src))
+            file,
+      ];
+      expect(
+        hits,
+        isEmpty,
+        reason:
+            'Keep core, icons, system_colors, and parfait_context_menu_bar free of Material imports:\n'
+            '${hits.join('\n')}',
+      );
+    },
+  );
 
   test(
     'superellipse clipping uses ClipRSuperellipse, not ShapeBorderClipper',

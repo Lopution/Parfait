@@ -1,0 +1,354 @@
+import 'package:flutter/widgets.dart';
+
+import '../primitives/parfait_surface.dart';
+import '../primitives/parfait_tappable.dart';
+import '../primitives/parfait_tooltip.dart';
+import '../theme/parfait_theme_data.dart';
+import '../theme/surface_scope.dart';
+import '../tokens/parfait_elevation.dart';
+import '../tokens/parfait_shape.dart';
+import '../tokens/parfait_spacing.dart';
+
+enum ParfaitButtonVariant { primary, tonal, quiet, danger, floatingPill }
+
+/// Unified non-Material button family (`primary`, `tonal`, `quiet`, `danger`,
+/// `floatingPill`, and [ParfaitButton.iconCircle]).
+class ParfaitButton extends StatelessWidget {
+  const ParfaitButton({
+    super.key,
+    required this.variant,
+    required this.onPressed,
+    required this.child,
+    this.icon,
+    this.foregroundColor,
+    this.borderRadius,
+    this.padding,
+    this.minSize,
+    this.expand = false,
+    this.compact = false,
+  });
+
+  const ParfaitButton.primary({
+    super.key,
+    required this.onPressed,
+    required this.child,
+    this.icon,
+    this.foregroundColor,
+    this.borderRadius,
+    this.padding,
+    this.minSize,
+    this.expand = false,
+    this.compact = false,
+  }) : variant = ParfaitButtonVariant.primary;
+
+  const ParfaitButton.tonal({
+    super.key,
+    required this.onPressed,
+    required this.child,
+    this.icon,
+    this.foregroundColor,
+    this.borderRadius,
+    this.padding,
+    this.minSize,
+    this.expand = false,
+    this.compact = false,
+  }) : variant = ParfaitButtonVariant.tonal;
+
+  const ParfaitButton.quiet({
+    super.key,
+    required this.onPressed,
+    required this.child,
+    this.icon,
+    this.foregroundColor,
+    this.borderRadius,
+    this.padding,
+    this.minSize,
+    this.expand = false,
+    this.compact = false,
+  }) : variant = ParfaitButtonVariant.quiet;
+
+  const ParfaitButton.danger({
+    super.key,
+    required this.onPressed,
+    required this.child,
+    this.icon,
+    this.foregroundColor,
+    this.borderRadius,
+    this.padding,
+    this.minSize,
+    this.expand = false,
+    this.compact = false,
+  }) : variant = ParfaitButtonVariant.danger;
+
+  const ParfaitButton.pill({
+    super.key,
+    required this.onPressed,
+    required this.child,
+    this.icon,
+    this.foregroundColor,
+    this.padding,
+    this.minSize,
+    this.expand = false,
+    this.compact = false,
+  }) : variant = ParfaitButtonVariant.floatingPill,
+       borderRadius = ParfaitShape.pill;
+
+  final ParfaitButtonVariant variant;
+  final VoidCallback? onPressed;
+  final Widget child;
+  final IconData? icon;
+  final Color? foregroundColor;
+  final BorderRadiusGeometry? borderRadius;
+  final EdgeInsetsGeometry? padding;
+  final Size? minSize;
+  final bool expand;
+  final bool compact;
+
+  /// Circular icon action button with mandatory localized [tooltip] (`THEME-17`).
+  static Widget iconCircle({
+    Key? key,
+    required IconData icon,
+    required String tooltip,
+    required VoidCallback? onPressed,
+    bool floating = false,
+    bool highlighted = false,
+    double iconSize = 20,
+    double diameter = 40,
+  }) => _ParfaitIconCircleButton(
+    key: key,
+    icon: icon,
+    tooltip: tooltip,
+    onPressed: onPressed,
+    floating: floating,
+    highlighted: highlighted,
+    iconSize: iconSize,
+    diameter: diameter,
+  );
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = ParfaitTheme.of(context);
+    final colors = theme.colors;
+    final enabled = onPressed != null;
+    final radius = borderRadius ?? ParfaitShape.pill;
+
+    final (bg, fg, border, shadows) = switch (variant) {
+      ParfaitButtonVariant.primary => (
+        enabled ? colors.accentFill : colors.surfaces.inset,
+        enabled ? colors.onAccent : colors.textTertiary,
+        BorderSide.none,
+        ParfaitElevation.none,
+      ),
+      ParfaitButtonVariant.tonal => (
+        enabled
+            ? SurfaceScope.resolveColor(
+                colors,
+                level: SurfaceLevel.inset,
+                elevated: SurfaceScope.isElevatedOf(context),
+              )
+            : colors.surfaces.inset.withValues(alpha: 0.6),
+        enabled ? colors.textPrimary : colors.textTertiary,
+        BorderSide.none,
+        ParfaitElevation.none,
+      ),
+      ParfaitButtonVariant.quiet => (
+        const Color(0x00000000),
+        enabled ? colors.accentText : colors.textTertiary,
+        BorderSide.none,
+        ParfaitElevation.none,
+      ),
+      ParfaitButtonVariant.danger => (
+        enabled ? colors.danger : colors.surfaces.inset,
+        enabled ? colors.onDanger : colors.textTertiary,
+        BorderSide.none,
+        ParfaitElevation.none,
+      ),
+      ParfaitButtonVariant.floatingPill => (
+        colors.surfaces.floating,
+        enabled ? colors.textPrimary : colors.textTertiary,
+        BorderSide(color: colors.specularBorder),
+        theme.isDark
+            ? ParfaitElevation.floatingDark
+            : ParfaitElevation.groupLight,
+      ),
+    };
+
+    final effectiveFg = foregroundColor != null
+        ? (enabled
+              ? foregroundColor!
+              : foregroundColor!.withValues(alpha: 0.45))
+        : fg;
+    final innerPadding =
+        padding ??
+        (compact
+            ? const EdgeInsets.symmetric(
+                horizontal: ParfaitSpacing.md,
+                vertical: ParfaitSpacing.xs + ParfaitSpacing.xxs,
+              )
+            : const EdgeInsets.symmetric(
+                horizontal: ParfaitSpacing.lg,
+                vertical: ParfaitSpacing.md,
+              ));
+
+    final labelRow = Row(
+      mainAxisSize: expand ? MainAxisSize.max : MainAxisSize.min,
+      mainAxisAlignment: MainAxisAlignment.center,
+      children: [
+        if (icon != null) ...[
+          Icon(icon, size: 18, color: effectiveFg),
+          const SizedBox(width: ParfaitSpacing.sm),
+        ],
+        Flexible(
+          child: DefaultTextStyle.merge(
+            style: theme.typography.labelLarge.copyWith(color: effectiveFg),
+            child: IconTheme.merge(
+              data: IconThemeData(color: effectiveFg, size: 18),
+              child: child,
+            ),
+          ),
+        ),
+      ],
+    );
+
+    final button = ParfaitSurface(
+      color: bg,
+      borderRadius: radius,
+      borderSide: border,
+      shadows: shadows,
+      child: ParfaitTappable(
+        onTap: onPressed,
+        enabled: enabled,
+        scaleOnPress: true,
+        borderRadius: radius,
+        hoverColor: colors.hoverOverlay,
+        highlightColor: colors.pressOverlay,
+        focusRingColor: colors.focusRing,
+        minSize: minSize ?? Size(0, compact ? 36 : 42),
+        child: Padding(padding: innerPadding, child: labelRow),
+      ),
+    );
+
+    return ConstrainedBox(
+      constraints: BoxConstraints(
+        minHeight: compact ? 36 : ParfaitSpacing.touchMin,
+      ),
+      child: Center(
+        widthFactor: expand ? null : 1,
+        heightFactor: 1,
+        child: button,
+      ),
+    );
+  }
+}
+
+class _ParfaitIconCircleButton extends StatelessWidget {
+  const _ParfaitIconCircleButton({
+    super.key,
+    required this.icon,
+    required this.tooltip,
+    required this.onPressed,
+    required this.floating,
+    required this.highlighted,
+    required this.iconSize,
+    required this.diameter,
+  });
+
+  final IconData icon;
+  final String tooltip;
+  final VoidCallback? onPressed;
+  final bool floating;
+  final bool highlighted;
+  final double iconSize;
+  final double diameter;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = ParfaitTheme.of(context);
+    final colors = theme.colors;
+    final enabled = onPressed != null;
+
+    final bg = highlighted
+        ? colors.accentSoft
+        : floating
+        ? colors.surfaces.floating
+        : const Color(0x00000000);
+    final fg = !enabled
+        ? colors.textTertiary
+        : highlighted
+        ? colors.accentText
+        : colors.textPrimary;
+
+    final circle = ParfaitSurface(
+      color: bg,
+      borderRadius: ParfaitShape.pill,
+      borderSide: floating
+          ? BorderSide(color: colors.specularBorder)
+          : BorderSide.none,
+      shadows: floating
+          ? (theme.isDark
+                ? ParfaitElevation.floatingDark
+                : ParfaitElevation.groupLight)
+          : ParfaitElevation.none,
+      child: SizedBox(
+        width: diameter,
+        height: diameter,
+        child: Center(
+          child: Icon(icon, size: iconSize, color: fg),
+        ),
+      ),
+    );
+
+    return ParfaitTooltip(
+      message: tooltip,
+      excludeFromSemantics: true,
+      child: ParfaitTappable(
+        onTap: onPressed,
+        enabled: enabled,
+        scaleOnPress: true,
+        semanticLabel: tooltip,
+        borderRadius: ParfaitShape.pill,
+        hoverColor: colors.hoverOverlay,
+        highlightColor: colors.pressOverlay,
+        focusRingColor: colors.focusRing,
+        minSize: const Size(ParfaitSpacing.touchMin, ParfaitSpacing.touchMin),
+        child: Center(widthFactor: 1, heightFactor: 1, child: circle),
+      ),
+    );
+  }
+}
+
+/// Shared floating/tonal capsule merging 2+ neighboring top-bar icon actions
+/// into one cohesive cluster (FlClash `TonalButtonGroup` pattern).
+class ParfaitTonalButtonGroup extends StatelessWidget {
+  const ParfaitTonalButtonGroup({
+    super.key,
+    required this.children,
+    this.floating = true,
+  });
+
+  final List<Widget> children;
+  final bool floating;
+
+  @override
+  Widget build(BuildContext context) {
+    if (children.isEmpty) return const SizedBox.shrink();
+    final theme = ParfaitTheme.of(context);
+    final colors = theme.colors;
+    return RepaintBoundary(
+      child: ParfaitSurface(
+        color: floating ? colors.surfaces.floating : colors.surfaces.inset,
+        borderRadius: ParfaitShape.pill,
+        borderSide: floating
+            ? BorderSide(color: colors.specularBorder)
+            : BorderSide.none,
+        shadows: floating
+            ? (theme.isDark
+                  ? ParfaitElevation.floatingDark
+                  : ParfaitElevation.groupLight)
+            : ParfaitElevation.none,
+        padding: const EdgeInsets.symmetric(horizontal: ParfaitSpacing.xs),
+        child: Row(mainAxisSize: MainAxisSize.min, children: children),
+      ),
+    );
+  }
+}

@@ -1,0 +1,347 @@
+import 'package:flutter/services.dart';
+import 'package:material_ui/material_ui.dart';
+
+import '../../motion/motion_tokens.dart';
+import '../overlays/parfait_context_menu_bar.dart';
+import '../theme/parfait_theme_data.dart';
+import '../theme/surface_scope.dart';
+import '../tokens/parfait_shape.dart';
+import '../tokens/parfait_spacing.dart';
+
+/// Resolves standard [ContextMenuButtonItem] labels (which are `null` in
+/// `material_ui`) while preserving custom non-null labels (such as Android
+/// `ProcessText` items), converting them into pure-widget
+/// [ParfaitContextMenuAction] entries.
+List<ParfaitContextMenuAction> resolveParfaitContextMenuActions(
+  BuildContext context,
+  List<ContextMenuButtonItem> items,
+) {
+  final actions = <ParfaitContextMenuAction>[];
+  for (final item in items) {
+    final label =
+        item.label ??
+        AdaptiveTextSelectionToolbar.getButtonLabel(context, item);
+    if (label.isEmpty) continue;
+    actions.add(
+      ParfaitContextMenuAction(label: label, onPressed: item.onPressed),
+    );
+  }
+  return actions;
+}
+
+/// Terminal Level-2 input host (#3 of the 5 allowed `material_ui` files).
+///
+/// Wraps [TextField] / [TextFormField] inside a transparent [Material] (safe
+/// without an ancestor [Scaffold]) and a non-Material [ParfaitSurface] inset
+/// container with animated focus/error border rings and pure-widget
+/// [ParfaitContextMenuBar].
+class ParfaitTextField extends StatefulWidget {
+  const ParfaitTextField({
+    super.key,
+    this.controller,
+    this.focusNode,
+    this.initialValue,
+    this.labelText,
+    this.hintText,
+    this.helperText,
+    this.errorText,
+    this.prefix,
+    this.suffix,
+    this.keyboardType,
+    this.textInputAction,
+    this.textCapitalization = TextCapitalization.none,
+    this.style,
+    this.textAlign = TextAlign.start,
+    this.autofocus = false,
+    this.readOnly = false,
+    this.obscureText = false,
+    this.autocorrect = true,
+    this.enableSuggestions = true,
+    this.enabled = true,
+    this.maxLines = 1,
+    this.minLines,
+    this.maxLength,
+    this.expands = false,
+    this.inputFormatters,
+    this.onChanged,
+    this.onSubmitted,
+    this.onTap,
+    this.validator,
+    this.autovalidateMode,
+    this.autofillHints,
+    this.contentPadding,
+    this.borderRadius = ParfaitShape.control,
+    this.dense = false,
+    this.fillColor,
+  });
+
+  final TextEditingController? controller;
+  final FocusNode? focusNode;
+  final String? initialValue;
+  final String? labelText;
+  final String? hintText;
+  final String? helperText;
+  final String? errorText;
+  final Widget? prefix;
+  final Widget? suffix;
+  final TextInputType? keyboardType;
+  final TextInputAction? textInputAction;
+  final TextCapitalization textCapitalization;
+  final TextStyle? style;
+  final TextAlign textAlign;
+  final bool autofocus;
+  final bool readOnly;
+  final bool obscureText;
+  final bool autocorrect;
+  final bool enableSuggestions;
+  final bool enabled;
+  final int? maxLines;
+  final int? minLines;
+  final int? maxLength;
+  final bool expands;
+  final List<TextInputFormatter>? inputFormatters;
+  final ValueChanged<String>? onChanged;
+  final ValueChanged<String>? onSubmitted;
+  final VoidCallback? onTap;
+  final FormFieldValidator<String>? validator;
+  final AutovalidateMode? autovalidateMode;
+  final Iterable<String>? autofillHints;
+  final EdgeInsetsGeometry? contentPadding;
+  final BorderRadiusGeometry borderRadius;
+  final bool dense;
+  final Color? fillColor;
+
+  @override
+  State<ParfaitTextField> createState() => _ParfaitTextFieldState();
+}
+
+class _ParfaitTextFieldState extends State<ParfaitTextField> {
+  FocusNode? _ownFocusNode;
+  bool _focused = false;
+
+  FocusNode get _focusNode =>
+      widget.focusNode ?? (_ownFocusNode ??= FocusNode());
+
+  @override
+  void initState() {
+    super.initState();
+    _focusNode.addListener(_onFocusChanged);
+    _focused = _focusNode.hasFocus;
+  }
+
+  @override
+  void didUpdateWidget(covariant ParfaitTextField oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.focusNode != widget.focusNode) {
+      (oldWidget.focusNode ?? _ownFocusNode)?.removeListener(_onFocusChanged);
+      if (widget.focusNode != null && _ownFocusNode != null) {
+        _ownFocusNode!.dispose();
+        _ownFocusNode = null;
+      }
+      _focusNode.addListener(_onFocusChanged);
+      _focused = _focusNode.hasFocus;
+    }
+  }
+
+  void _onFocusChanged() {
+    final next = _focusNode.hasFocus;
+    if (_focused != next && mounted) {
+      setState(() => _focused = next);
+    }
+  }
+
+  @override
+  void dispose() {
+    _focusNode.removeListener(_onFocusChanged);
+    _ownFocusNode?.dispose();
+    super.dispose();
+  }
+
+  Widget _buildContextMenu(
+    BuildContext context,
+    EditableTextState editableTextState,
+  ) {
+    final anchors = editableTextState.contextMenuAnchors;
+    return ParfaitContextMenuBar(
+      primaryAnchor: anchors.primaryAnchor,
+      secondaryAnchor: anchors.secondaryAnchor,
+      actions: resolveParfaitContextMenuActions(
+        context,
+        editableTextState.contextMenuButtonItems,
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = ParfaitTheme.of(context);
+    final colors = theme.colors;
+    final hasError = widget.errorText != null && widget.errorText!.isNotEmpty;
+    final surfaceColor =
+        widget.fillColor ??
+        SurfaceScope.resolveSurface(context, level: SurfaceLevel.inset);
+    final borderSide = hasError
+        ? BorderSide(color: colors.danger, width: 1.5)
+        : _focused
+        ? BorderSide(color: colors.focusRing, width: 1.5)
+        : BorderSide(color: colors.divider);
+
+    final effectiveStyle = (widget.style ?? theme.typography.bodyLarge)
+        .copyWith(
+          color: widget.enabled ? colors.textPrimary : colors.textTertiary,
+        );
+    final hintStyle = theme.typography.bodyLarge.copyWith(
+      color: colors.textTertiary,
+    );
+    final innerPadding =
+        widget.contentPadding ??
+        EdgeInsets.symmetric(
+          horizontal: ParfaitSpacing.md,
+          vertical: widget.dense ? ParfaitSpacing.sm : ParfaitSpacing.md,
+        );
+
+    final decoration = InputDecoration(
+      isDense: true,
+      border: InputBorder.none,
+      enabledBorder: InputBorder.none,
+      focusedBorder: InputBorder.none,
+      errorBorder: InputBorder.none,
+      focusedErrorBorder: InputBorder.none,
+      disabledBorder: InputBorder.none,
+      filled: false,
+      contentPadding: innerPadding,
+      hintText: widget.hintText,
+      hintStyle: hintStyle,
+      counterText: '',
+      errorStyle: const TextStyle(height: 0.01, fontSize: 0.01),
+    );
+
+    Widget buildField(FormFieldState<String>? fieldState) {
+      final effectiveError = widget.errorText ?? fieldState?.errorText;
+      final showError = effectiveError != null && effectiveError.isNotEmpty;
+      final effectiveBorder = showError
+          ? BorderSide(color: colors.danger, width: 1.5)
+          : borderSide;
+
+      final editable = Material(
+        type: MaterialType.transparency,
+        child: TextField(
+          controller: widget.controller,
+          focusNode: _focusNode,
+          decoration: decoration,
+          keyboardType: widget.keyboardType,
+          textInputAction: widget.textInputAction,
+          textCapitalization: widget.textCapitalization,
+          style: effectiveStyle,
+          textAlign: widget.textAlign,
+          autofocus: widget.autofocus,
+          readOnly: widget.readOnly,
+          obscureText: widget.obscureText,
+          autocorrect: widget.autocorrect,
+          enableSuggestions: widget.enableSuggestions,
+          enabled: widget.enabled,
+          maxLines: widget.obscureText ? 1 : widget.maxLines,
+          minLines: widget.minLines,
+          maxLength: widget.maxLength,
+          expands: widget.expands,
+          inputFormatters: widget.inputFormatters,
+          autofillHints: widget.autofillHints,
+          cursorColor: colors.accentGraphic,
+          onChanged: (value) {
+            fieldState?.didChange(value);
+            widget.onChanged?.call(value);
+          },
+          onSubmitted: widget.onSubmitted,
+          onTap: widget.onTap,
+          contextMenuBuilder: _buildContextMenu,
+        ),
+      );
+
+      final shell = AnimatedContainer(
+        duration: MotionTokens.resolve(context, MotionTokens.stateFade),
+        curve: MotionTokens.stateFadeCurve,
+        decoration: ShapeDecoration(
+          color: widget.enabled
+              ? surfaceColor
+              : surfaceColor.withValues(alpha: 0.55),
+          shape: ParfaitShape.superellipse(
+            widget.borderRadius,
+            side: effectiveBorder,
+          ),
+        ),
+        child: Row(
+          children: [
+            if (widget.prefix != null)
+              Padding(
+                padding: const EdgeInsetsDirectional.only(
+                  start: ParfaitSpacing.md,
+                ),
+                child: IconTheme.merge(
+                  data: IconThemeData(color: colors.textSecondary, size: 18),
+                  child: widget.prefix!,
+                ),
+              ),
+            Expanded(child: editable),
+            if (widget.suffix != null)
+              Padding(
+                padding: const EdgeInsetsDirectional.only(
+                  end: ParfaitSpacing.sm,
+                ),
+                child: IconTheme.merge(
+                  data: IconThemeData(color: colors.textSecondary, size: 18),
+                  child: widget.suffix!,
+                ),
+              ),
+          ],
+        ),
+      );
+
+      if (widget.labelText == null && !showError && widget.helperText == null) {
+        return shell;
+      }
+
+      return Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          if (widget.labelText != null) ...[
+            Text(
+              widget.labelText!,
+              style: theme.typography.labelLarge.copyWith(
+                color: showError ? colors.danger : colors.textSecondary,
+              ),
+            ),
+            const SizedBox(height: ParfaitSpacing.xs),
+          ],
+          shell,
+          if (showError) ...[
+            const SizedBox(height: ParfaitSpacing.xs),
+            Text(
+              effectiveError,
+              style: theme.typography.bodySmall.copyWith(color: colors.danger),
+            ),
+          ] else if (widget.helperText != null) ...[
+            const SizedBox(height: ParfaitSpacing.xs),
+            Text(
+              widget.helperText!,
+              style: theme.typography.bodySmall.copyWith(
+                color: colors.textSecondary,
+              ),
+            ),
+          ],
+        ],
+      );
+    }
+
+    if (widget.validator != null || widget.initialValue != null) {
+      return FormField<String>(
+        initialValue: widget.controller?.text ?? widget.initialValue ?? '',
+        validator: widget.validator,
+        autovalidateMode: widget.autovalidateMode,
+        enabled: widget.enabled,
+        builder: buildField,
+      );
+    }
+    return buildField(null);
+  }
+}

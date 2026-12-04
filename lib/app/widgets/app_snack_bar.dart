@@ -2,7 +2,7 @@ import 'package:flutter/widgets.dart';
 
 import 'prompt_host.dart';
 
-export 'prompt_host.dart' show PromptAction, defaultPromptDuration;
+export 'prompt_host.dart' show PromptAction, PromptKind, defaultPromptDuration;
 
 /// Single entry for in-app transient feedback (C5d).
 ///
@@ -11,30 +11,35 @@ export 'prompt_host.dart' show PromptAction, defaultPromptDuration;
 /// [PromptHost], which places it above the bottom chrome on screen and
 /// keeps it across navigation — position, motion and dwell are never the
 /// caller's business.
-///
-/// Returns a callback that takes the prompt down early, for a message that
-/// stops being true before its dwell ends.
 VoidCallback showAppSnackBar(
   BuildContext context,
   String message, {
   Duration duration = defaultPromptDuration,
   PromptAction? action,
   bool replaceCurrent = true,
+  PromptKind kind = PromptKind.info,
+  bool stack = false,
 }) {
   return PromptHost.of(context).show(
     message,
     duration: duration,
     action: action,
     replaceCurrent: replaceCurrent,
+    kind: kind,
+    stack: stack,
   );
 }
 
 /// [showAppSnackBar] for feedback that lands after an await: the host is
 /// taken now, so the returned callback still shows [message] once the
 /// context that asked is gone.
-VoidCallback deferAppSnackBar(BuildContext context, String message) {
+VoidCallback deferAppSnackBar(
+  BuildContext context,
+  String message, {
+  PromptKind kind = PromptKind.info,
+}) {
   final present = deferAppSnackBarPresenter(context);
-  return () => present(message);
+  return () => present(message, kind: kind);
 }
 
 /// Captures the active [PromptHost] before an `await` so callers that compute
@@ -45,6 +50,8 @@ void Function(
   Duration duration,
   PromptAction? action,
   bool replaceCurrent,
+  PromptKind kind,
+  bool stack,
 })
 deferAppSnackBarPresenter(BuildContext context) {
   final host = PromptHost.of(context);
@@ -53,6 +60,8 @@ deferAppSnackBarPresenter(BuildContext context) {
     Duration duration = defaultPromptDuration,
     PromptAction? action,
     bool replaceCurrent = true,
+    PromptKind kind = PromptKind.info,
+    bool stack = false,
   }) {
     if (!host.mounted) return;
     host.show(
@@ -60,6 +69,8 @@ deferAppSnackBarPresenter(BuildContext context) {
       duration: duration,
       action: action,
       replaceCurrent: replaceCurrent,
+      kind: kind,
+      stack: stack,
     );
   };
 }

@@ -1,0 +1,659 @@
+import 'dart:async';
+import 'dart:math' as math;
+import 'dart:ui' show lerpDouble;
+
+import 'package:flutter/gestures.dart';
+import 'package:flutter/physics.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter/widgets.dart';
+
+import '../../haptics/app_haptics.dart';
+import '../../layout/form_factor.dart';
+import '../../motion/motion_tokens.dart';
+import '../theme/parfait_theme_data.dart';
+import '../theme/surface_scope.dart';
+import '../tokens/parfait_elevation.dart';
+import '../tokens/parfait_spacing.dart';
+
+/// Pure-widgets non-Material slider unifying standard gapped capsule tracks and
+/// the dark-scrim viewer scrubber (`ParfaitSlider.scrubber`), `0` `material_ui`.
+class ParfaitSlider extends StatefulWidget {
+  const ParfaitSlider({
+    super.key,
+    required this.value,
+    required this.onChanged,
+    this.min = 0,
+    this.max = 1,
+    this.divisions,
+    this.label,
+    this.onChangeEnd,
+    this.focusNode,
+    this.autofocus = false,
+    this.canRequestFocus = false,
+  }) : _scrubber = false;
+
+  /// Dark-scrim viewer page scrubber with 24dp horizontal inset so page-preview
+  /// overlays align directly over the active thumb on white or black artwork.
+  const ParfaitSlider.scrubber({
+    super.key,
+    required this.value,
+    required this.onChanged,
+    this.min = 0,
+    this.max = 1,
+    this.divisions,
+    this.label,
+    this.onChangeEnd,
+    this.focusNode,
+    this.autofocus = false,
+    this.canRequestFocus = false,
+  }) : _scrubber = true;
+
+  final double value;
+  final ValueChanged<double>? onChanged;
+  final double min;
+  final double max;
+  final int? divisions;
+  final String? label;
+  final ValueChanged<double>? onChangeEnd;
+  final FocusNode? focusNode;
+  final bool autofocus;
+  final bool canRequestFocus;
+  final bool _scrubber;
+
+  @override
+  State<ParfaitSlider> createState() => _ParfaitSliderState();
+}
+
+class _ParfaitSliderState extends State<ParfaitSlider>
+    with SingleTickerProviderStateMixin {
+  FocusNode? _ownFocusNode;
+  final _bubbleController = OverlayPortalController();
+  final _layerLink = LayerLink();
+  late final AnimationController _active = AnimationController.unbounded(
+    vsync: this,
+    value: 0.0,
+  );
+  bool _interacting = false;
+  bool _focused = false;
+  double _trackWidth = 1.0;
+
+  static const _pcHeight = 40.0;
+  static const _touchHeight = 48.0;
+
+  double get _horizontalPad => widget._scrubber ? 24.0 : 10.0;
+  bool get _allowFocus => widget.canRequestFocus || widget.autofocus;
+
+  FocusNode get _effectiveFocusNode {
+    if (widget.focusNode != null) return widget.focusNode!;
+    return _ownFocusNode ??= FocusNode(
+      debugLabel: 'ParfaitSlider',
+      canRequestFocus: _allowFocus,
+      skipTraversal: !_allowFocus,
+    );
+  }
+
+  @override
+  void didUpdateWidget(ParfaitSlider oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.focusNode != null && _ownFocusNode != null) {
+      _ownFocusNode!.dispose();
+      _ownFocusNode = null;
+    } else if (widget.focusNode == null && _ownFocusNode != null) {
+      _ownFocusNode!
+        ..canRequestFocus = _allowFocus
+        ..skipTraversal = !_allowFocus;
+    }
+    if (widget.onChanged == null && _interacting) {
+      _setInteracting(false);
+    }
+  }
+
+  @override
+  void dispose() {
+    _active.dispose();
+    _ownFocusNode?.dispose();
+    super.dispose();
+  }
+
+  double get _span => widget.max - widget.min;
+  bool get _discrete => (widget.divisions ?? 0) > 0;
+
+  double _normalize(double raw) {
+    final span = _span;
+    if (span <= 0) return 0;
+    return ((raw - widget.min) / span).clamp(0.0, 1.0);
+  }
+
+  double _denormalize(double normalized) {
+    final span = _span;
+    if (span <= 0) return widget.min;
+    final divisions = widget.divisions;
+    if (divisions != null && divisions > 0) {
+      final stepIndex = (normalized.clamp(0.0, 1.0) * divisions).round();
+      return (widget.min + stepIndex * (span / divisions)).clamp(
+        widget.min,
+        widget.max,
+      );
+    }
+    return (widget.min + normalized.clamp(0.0, 1.0) * span).clamp(
+      widget.min,
+      widget.max,
+    );
+  }
+
+  double get _step => _discrete ? _span / widget.divisions! : _span * 0.05;
+
+  void _emit(double next) {
+    final onChanged = widget.onChanged;
+    if (onChanged == null) return;
+    final clamped = next.clamp(widget.min, widget.max);
+    if (_discrete && clamped != widget.value) {
+      AppHaptics.tick();
+    }
+    onChanged(clamped);
+  }
+
+  void _setInteracting(bool next) {
+    if (_interacting == next) return;
+    _interacting = next;
+    if (!widget._scrubber) {
+      if (next && widget.label != null) {
+        _bubbleController.show();
+      } else if (!next && _bubbleController.isShowing) {
+        _bubbleController.hide();
+      }
+    }
+    final spring = MotionTokens.spring(context, MotionSpring.spatialFast);
+    final target = next ? 1.0 : 0.0;
+    if (spring == null) {
+      _active.stop();
+      _active.value = target;
+      return;
+    }
+    unawaited(
+      _active.animateWith(
+        SpringSimulation(
+          spring,
+          _active.value,
+          target,
+          _active.velocity,
+          snapToEnd: true,
+        ),
+      ),
+    );
+  }
+
+  double _valueAtLocalDx(double dx, TextDirection direction) {
+    final pad = _horizontalPad;
+    final usable = math.max(1.0, _trackWidth - pad * 2);
+    final raw = ((dx - pad) / usable).clamp(0.0, 1.0);
+    final t = direction == TextDirection.rtl ? 1.0 - raw : raw;
+    return _denormalize(t);
+  }
+
+  String _semanticLabel(double value) =>
+      widget.label ?? value.toStringAsFixed(_discrete ? 0 : 1);
+
+  void _stepBy(int direction) {
+    if (widget.onChanged == null) return;
+    final next = _denormalize(_normalize(widget.value + direction * _step));
+    _emit(next);
+    widget.onChangeEnd?.call(next);
+  }
+
+  Widget _buildBubble(BuildContext context, double thumbX) {
+    final label = widget.label;
+    if (label == null) return const SizedBox.shrink();
+    final theme = ParfaitTheme.of(context);
+    final colors = theme.colors;
+    return CompositedTransformFollower(
+      link: _layerLink,
+      showWhenUnlinked: false,
+      targetAnchor: Alignment.topLeft,
+      followerAnchor: Alignment.bottomCenter,
+      offset: Offset(thumbX, -ParfaitSpacing.xs),
+      child: IgnorePointer(
+        child: AnimatedBuilder(
+          animation: _active,
+          builder: (context, child) {
+            final t = _active.value.clamp(0.0, 1.0);
+            return Opacity(
+              opacity: t,
+              child: Transform.scale(
+                scale: 0.85 + 0.15 * t,
+                alignment: Alignment.bottomCenter,
+                child: child,
+              ),
+            );
+          },
+          child: DecoratedBox(
+            decoration: ShapeDecoration(
+              color: colors.surfaces.floating,
+              shape: StadiumBorder(
+                side: BorderSide(color: colors.specularBorder),
+              ),
+              shadows: theme.isDark
+                  ? ParfaitElevation.floatingDark
+                  : ParfaitElevation.groupLight,
+            ),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(
+                horizontal: ParfaitSpacing.sm,
+                vertical: ParfaitSpacing.xs,
+              ),
+              child: Text(
+                label,
+                style: theme.typography.labelSmall.copyWith(
+                  color: colors.textPrimary,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final onChanged = widget.onChanged;
+    final enabled = onChanged != null;
+    final direction = Directionality.of(context);
+    final rtl = direction == TextDirection.rtl;
+    final normalized = _normalize(widget.value);
+    final theme = ParfaitTheme.of(context);
+    final colors = theme.colors;
+    final insetDeep = SurfaceScope.resolveSurface(
+      context,
+      level: SurfaceLevel.insetDeep,
+    );
+
+    final activeColor = widget._scrubber
+        ? const Color(0xFFFFFFFF)
+        : (enabled
+              ? colors.accentFill
+              : colors.textPrimary.withValues(alpha: 0.32));
+    final inactiveColor = widget._scrubber
+        ? const Color(0x73000000)
+        : (enabled ? insetDeep : colors.textPrimary.withValues(alpha: 0.12));
+    final tickColor = colors.textSecondary.withValues(
+      alpha: enabled ? 0.35 : 0.16,
+    );
+    final activeTickColor = colors.onAccent.withValues(
+      alpha: enabled ? 0.45 : 0.2,
+    );
+
+    final inc = (widget.value + _step).clamp(widget.min, widget.max);
+    final dec = (widget.value - _step).clamp(widget.min, widget.max);
+    final pad = _horizontalPad;
+
+    return Semantics(
+      slider: true,
+      enabled: enabled,
+      value: _semanticLabel(widget.value),
+      increasedValue: _semanticLabel(inc),
+      decreasedValue: _semanticLabel(dec),
+      onIncrease: enabled ? () => _stepBy(1) : null,
+      onDecrease: enabled ? () => _stepBy(-1) : null,
+      child: Focus(
+        focusNode: _effectiveFocusNode,
+        autofocus: widget.autofocus,
+        canRequestFocus: _allowFocus,
+        skipTraversal: !_allowFocus,
+        onFocusChange: (focused) {
+          if (_focused != focused) setState(() => _focused = focused);
+        },
+        onKeyEvent: enabled
+            ? (_, event) {
+                if (event is! KeyDownEvent && event is! KeyRepeatEvent) {
+                  return KeyEventResult.ignored;
+                }
+                if (event.logicalKey == LogicalKeyboardKey.arrowRight) {
+                  _stepBy(rtl ? -1 : 1);
+                  return KeyEventResult.handled;
+                }
+                if (event.logicalKey == LogicalKeyboardKey.arrowLeft) {
+                  _stepBy(rtl ? 1 : -1);
+                  return KeyEventResult.handled;
+                }
+                return KeyEventResult.ignored;
+              }
+            : null,
+        child: LayoutBuilder(
+          builder: (context, constraints) {
+            _trackWidth = constraints.maxWidth.isFinite
+                ? constraints.maxWidth
+                : 200.0;
+            final usable = math.max(1.0, _trackWidth - pad * 2);
+            final visualT = rtl ? 1.0 - normalized : normalized;
+            final thumbX = pad + usable * visualT;
+
+            return OverlayPortal(
+              controller: _bubbleController,
+              overlayChildBuilder: (context) => _buildBubble(context, thumbX),
+              child: CompositedTransformTarget(
+                link: _layerLink,
+                child: MouseRegion(
+                  cursor: enabled
+                      ? SystemMouseCursors.click
+                      : SystemMouseCursors.basic,
+                  child: GestureDetector(
+                    behavior: HitTestBehavior.opaque,
+                    dragStartBehavior: DragStartBehavior.down,
+                    onTapDown: enabled
+                        ? (details) {
+                            _setInteracting(true);
+                            _emit(
+                              _valueAtLocalDx(
+                                details.localPosition.dx,
+                                direction,
+                              ),
+                            );
+                          }
+                        : null,
+                    onTapUp: enabled
+                        ? (_) {
+                            _setInteracting(false);
+                            widget.onChangeEnd?.call(widget.value);
+                          }
+                        : null,
+                    onTapCancel: enabled ? () => _setInteracting(false) : null,
+                    onHorizontalDragDown: enabled
+                        ? (details) {
+                            _setInteracting(true);
+                            _emit(
+                              _valueAtLocalDx(
+                                details.localPosition.dx,
+                                direction,
+                              ),
+                            );
+                          }
+                        : null,
+                    onHorizontalDragStart: enabled
+                        ? (details) {
+                            _setInteracting(true);
+                            _emit(
+                              _valueAtLocalDx(
+                                details.localPosition.dx,
+                                direction,
+                              ),
+                            );
+                          }
+                        : null,
+                    onHorizontalDragUpdate: enabled
+                        ? (details) {
+                            _emit(
+                              _valueAtLocalDx(
+                                details.localPosition.dx,
+                                direction,
+                              ),
+                            );
+                          }
+                        : null,
+                    onHorizontalDragEnd: enabled
+                        ? (_) {
+                            _setInteracting(false);
+                            widget.onChangeEnd?.call(widget.value);
+                          }
+                        : null,
+                    onHorizontalDragCancel: enabled
+                        ? () => _setInteracting(false)
+                        : null,
+                    child: SizedBox(
+                      height: widget._scrubber
+                          ? _touchHeight
+                          : (FormFactor.of(context) == FormFactor.pc
+                                ? _pcHeight
+                                : _touchHeight),
+                      width: double.infinity,
+                      child: AnimatedBuilder(
+                        animation: _active,
+                        builder: (context, _) => CustomPaint(
+                          painter: widget._scrubber
+                              ? _ScrubberSliderPainter(
+                                  value: normalized,
+                                  rtl: rtl,
+                                  active: _active.value.clamp(0.0, 1.0),
+                                  focused: _focused && enabled,
+                                  horizontalPad: pad,
+                                  activeColor: activeColor,
+                                  inactiveColor: inactiveColor,
+                                )
+                              : _GappedSliderPainter(
+                                  value: normalized,
+                                  rtl: rtl,
+                                  active: _active.value.clamp(0.0, 1.0),
+                                  focused: _focused && enabled,
+                                  divisions: widget.divisions,
+                                  horizontalPad: pad,
+                                  activeColor: activeColor,
+                                  inactiveColor: inactiveColor,
+                                  tickColor: tickColor,
+                                  activeTickColor: activeTickColor,
+                                ),
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            );
+          },
+        ),
+      ),
+    );
+  }
+}
+
+class _ScrubberSliderPainter extends CustomPainter {
+  const _ScrubberSliderPainter({
+    required this.value,
+    required this.rtl,
+    required this.active,
+    required this.focused,
+    required this.horizontalPad,
+    required this.activeColor,
+    required this.inactiveColor,
+  });
+
+  final double value;
+  final bool rtl;
+  final double active;
+  final bool focused;
+  final double horizontalPad;
+  final Color activeColor;
+  final Color inactiveColor;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final cy = size.height / 2;
+    final startX = horizontalPad;
+    final endX = size.width - horizontalPad;
+    final usable = math.max(1.0, endX - startX);
+    final visualT = rtl ? 1.0 - value : value;
+    final thumbX = startX + usable * visualT;
+    final trackH = lerpDouble(3.0, 4.5, active)!;
+    final r = trackH / 2;
+
+    canvas.drawRRect(
+      RRect.fromRectXY(Rect.fromLTRB(startX, cy - r, endX, cy + r), r, r),
+      Paint()..color = inactiveColor,
+    );
+
+    final activeRect = rtl
+        ? Rect.fromLTRB(thumbX, cy - r, endX, cy + r)
+        : Rect.fromLTRB(startX, cy - r, thumbX, cy + r);
+    if (activeRect.width > 0.5) {
+      canvas.drawRRect(
+        RRect.fromRectXY(activeRect, r, r),
+        Paint()..color = activeColor,
+      );
+    }
+
+    final thumbRadius = lerpDouble(7.0, 8.5, active)!;
+    if (active > 0.01 || focused) {
+      canvas.drawCircle(
+        Offset(thumbX, cy),
+        thumbRadius + 6.0,
+        Paint()
+          ..color = activeColor.withValues(
+            alpha: focused ? 0.24 : 0.16 * active,
+          ),
+      );
+    }
+    canvas.drawCircle(
+      Offset(thumbX, cy + 1),
+      thumbRadius,
+      Paint()
+        ..color = const Color(0x44000000)
+        ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 2.5),
+    );
+    canvas.drawCircle(
+      Offset(thumbX, cy),
+      thumbRadius,
+      Paint()..color = activeColor,
+    );
+  }
+
+  @override
+  bool shouldRepaint(covariant _ScrubberSliderPainter oldDelegate) =>
+      oldDelegate.value != value ||
+      oldDelegate.rtl != rtl ||
+      oldDelegate.active != active ||
+      oldDelegate.focused != focused ||
+      oldDelegate.activeColor != activeColor ||
+      oldDelegate.inactiveColor != inactiveColor;
+}
+
+class _GappedSliderPainter extends CustomPainter {
+  const _GappedSliderPainter({
+    required this.value,
+    required this.rtl,
+    required this.active,
+    required this.focused,
+    required this.divisions,
+    required this.horizontalPad,
+    required this.activeColor,
+    required this.inactiveColor,
+    required this.tickColor,
+    required this.activeTickColor,
+  });
+
+  final double value;
+  final bool rtl;
+  final double active;
+  final bool focused;
+  final int? divisions;
+  final double horizontalPad;
+  final Color activeColor;
+  final Color inactiveColor;
+  final Color tickColor;
+  final Color activeTickColor;
+
+  static const _trackHeight = 6.0;
+  static const _gap = 6.0;
+  static const _restThumbW = 4.0;
+  static const _activeThumbW = 2.6;
+  static const _restThumbH = 22.0;
+  static const _activeThumbH = 27.0;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final cy = size.height / 2;
+    final startX = horizontalPad;
+    final endX = size.width - horizontalPad;
+    final usable = math.max(1.0, endX - startX);
+    final visualT = rtl ? 1.0 - value : value;
+    final thumbX = startX + usable * visualT;
+
+    final thumbW = lerpDouble(_restThumbW, _activeThumbW, active)!;
+    final thumbH = lerpDouble(_restThumbH, _activeThumbH, active)!;
+    final halfGap = thumbW / 2 + _gap;
+    const outerCap = Radius.elliptical(_trackHeight / 2, _trackHeight / 2);
+    const innerCap = Radius.elliptical(ParfaitSpacing.xxs, ParfaitSpacing.xxs);
+
+    final leftEnd = thumbX - halfGap;
+    final rightStart = thumbX + halfGap;
+
+    final leftPaint = Paint()..color = rtl ? inactiveColor : activeColor;
+    final rightPaint = Paint()..color = rtl ? activeColor : inactiveColor;
+
+    if (leftEnd > startX + 1.0) {
+      canvas.drawRRect(
+        RRect.fromRectAndCorners(
+          Rect.fromLTRB(
+            startX,
+            cy - _trackHeight / 2,
+            leftEnd,
+            cy + _trackHeight / 2,
+          ),
+          topLeft: outerCap,
+          bottomLeft: outerCap,
+          topRight: innerCap,
+          bottomRight: innerCap,
+        ),
+        leftPaint,
+      );
+    }
+    if (rightStart < endX - 1.0) {
+      canvas.drawRRect(
+        RRect.fromRectAndCorners(
+          Rect.fromLTRB(
+            rightStart,
+            cy - _trackHeight / 2,
+            endX,
+            cy + _trackHeight / 2,
+          ),
+          topLeft: innerCap,
+          bottomLeft: innerCap,
+          topRight: outerCap,
+          bottomRight: outerCap,
+        ),
+        rightPaint,
+      );
+    }
+
+    final div = divisions;
+    if (div != null && div > 0 && div <= 12) {
+      for (var i = 0; i <= div; i++) {
+        final t = i / div;
+        final x = startX + usable * (rtl ? 1.0 - t : t);
+        if ((x - thumbX).abs() <= halfGap + 2.0) continue;
+        final inActive = t <= value;
+        canvas.drawCircle(
+          Offset(x, cy),
+          1.4,
+          Paint()..color = inActive ? activeTickColor : tickColor,
+        );
+      }
+    }
+
+    final thumbRect = Rect.fromCenter(
+      center: Offset(thumbX, cy),
+      width: thumbW,
+      height: thumbH,
+    );
+    if (focused) {
+      final haloRect = thumbRect.inflate(4);
+      canvas.drawRRect(
+        RRect.fromRectXY(haloRect, haloRect.width / 2, haloRect.width / 2),
+        Paint()..color = activeColor.withValues(alpha: 0.22),
+      );
+    }
+    canvas.drawRRect(
+      RRect.fromRectXY(thumbRect, thumbW / 2, thumbW / 2),
+      Paint()..color = activeColor,
+    );
+  }
+
+  @override
+  bool shouldRepaint(covariant _GappedSliderPainter oldDelegate) =>
+      oldDelegate.value != value ||
+      oldDelegate.rtl != rtl ||
+      oldDelegate.active != active ||
+      oldDelegate.focused != focused ||
+      oldDelegate.divisions != divisions ||
+      oldDelegate.activeColor != activeColor ||
+      oldDelegate.inactiveColor != inactiveColor;
+}

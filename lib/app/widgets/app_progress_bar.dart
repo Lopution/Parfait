@@ -1,9 +1,10 @@
-import 'package:material_ui/material_ui.dart';
+import 'package:flutter/widgets.dart';
 
-import '../theme/func_semantic_tokens.dart';
 import '../ui/controls/parfait_progress.dart';
+import '../ui/theme/parfait_theme_data.dart';
+import '../ui/theme/surface_scope.dart';
 
-/// Shared linear progress bar backed by [ParfaitProgressBar].
+/// Shared linear progress bar backed by pure-widgets [ParfaitProgressBar].
 class AppProgressBar extends StatelessWidget {
   const AppProgressBar({
     super.key,
@@ -18,14 +19,17 @@ class AppProgressBar extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final tokens = FuncSemanticTokens.of(context);
+    final colors = ParfaitTheme.colorsOf(context);
+    final track = SurfaceScope.resolveSurface(
+      context,
+      level: SurfaceLevel.insetDeep,
+    );
     return ParfaitProgressBar(
       value: value,
       height: minHeight ?? 4,
       semanticsLabel: semanticsLabel,
-      trackColor: tokens.surfaceRaised,
-      fillColor: theme.colorScheme.primary,
+      trackColor: track,
+      fillColor: colors.accentFill,
     );
   }
 }

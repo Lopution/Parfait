@@ -2397,5 +2397,18 @@
   "windowCloseTab": "关闭标签页",
   "closeTabTooltip": "关闭标签页",
   "shortcutCloseTab": "关闭弹窗或当前标签页",
-  "shortcutNextTab": "切换工作区标签页"
+  "shortcutNextTab": "切换工作区标签页",
+  "themeAccentPalette": "主题色",
+  "themeColorStyle": "色彩风格",
+  "themePaletteSakura": "樱粉",
+  "themePaletteAzure": "蔚蓝",
+  "themePaletteAmber": "琥珀",
+  "themePaletteEmerald": "翡翠",
+  "themePaletteIris": "鸢尾",
+  "themePaletteMonochrome": "石墨",
+  "themePaletteCustom": "自定义",
+  "themeColorStyleVivid": "鲜明",
+  "themeColorStyleTinted": "浸润",
+  "themeColorStyleSoft": "柔和",
+  "themeColorStyleMonochrome": "纯灰"
 }

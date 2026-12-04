@@ -3889,4 +3889,43 @@ class AppLocalizationsRu extends AppLocalizations {
 
   @override
   String get shortcutNextTab => 'Переключить вкладку';
+
+  @override
+  String get themeAccentPalette => 'Акцентный цвет';
+
+  @override
+  String get themeColorStyle => 'Стиль цвета';
+
+  @override
+  String get themePaletteSakura => 'Сакура';
+
+  @override
+  String get themePaletteAzure => 'Лазурь';
+
+  @override
+  String get themePaletteAmber => 'Янтарь';
+
+  @override
+  String get themePaletteEmerald => 'Изумруд';
+
+  @override
+  String get themePaletteIris => 'Ирис';
+
+  @override
+  String get themePaletteMonochrome => 'Графит';
+
+  @override
+  String get themePaletteCustom => 'Свой';
+
+  @override
+  String get themeColorStyleVivid => 'Яркий';
+
+  @override
+  String get themeColorStyleTinted => 'Оттенок';
+
+  @override
+  String get themeColorStyleSoft => 'Мягкий';
+
+  @override
+  String get themeColorStyleMonochrome => 'Моно';
 }

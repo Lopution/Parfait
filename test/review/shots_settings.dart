@@ -90,13 +90,7 @@ void main() {
       history: reviewHistory(),
       overrides: [
         systemColorSchemesProvider.overrideWith(
-          (ref) async => SystemColorSchemes(
-            light: ColorScheme.fromSeed(seedColor: const Color(0xFF4A6FD0)),
-            dark: ColorScheme.fromSeed(
-              seedColor: const Color(0xFF4A6FD0),
-              brightness: Brightness.dark,
-            ),
-          ),
+          (ref) async => SystemColorSchemes.fromSeed(const Color(0xFF4A6FD0)),
         ),
       ],
     ),

@@ -3897,4 +3897,43 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get shortcutNextTab => 'Switch workspace tab';
+
+  @override
+  String get themeAccentPalette => 'Accent Color';
+
+  @override
+  String get themeColorStyle => 'Color Style';
+
+  @override
+  String get themePaletteSakura => 'Sakura';
+
+  @override
+  String get themePaletteAzure => 'Azure';
+
+  @override
+  String get themePaletteAmber => 'Amber';
+
+  @override
+  String get themePaletteEmerald => 'Emerald';
+
+  @override
+  String get themePaletteIris => 'Iris';
+
+  @override
+  String get themePaletteMonochrome => 'Graphite';
+
+  @override
+  String get themePaletteCustom => 'Custom';
+
+  @override
+  String get themeColorStyleVivid => 'Vivid';
+
+  @override
+  String get themeColorStyleTinted => 'Tinted';
+
+  @override
+  String get themeColorStyleSoft => 'Soft';
+
+  @override
+  String get themeColorStyleMonochrome => 'Mono';
 }

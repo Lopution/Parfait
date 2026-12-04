@@ -150,9 +150,9 @@ Future<GoRouter> pumpReviewApp(
                   : null;
               final theme = replicaTheme(
                 brightness,
-                systemColors: brightness == Brightness.dark
-                    ? system?.dark
-                    : system?.light,
+                systemAccent: brightness == Brightness.dark
+                    ? system?.dark.primary
+                    : system?.light.primary,
                 pureBlack: pureBlack,
                 fontFamilyFallback: fontFamilyFallback,
               ).copyWith(platform: effectivePlatform);
