@@ -1,7 +1,8 @@
 import 'dart:async';
+import '../../../app/ui/chrome/parfait_scaffold.dart';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:material_ui/material_ui.dart';
+import 'package:flutter/widgets.dart';
 
 import '../../../app/theme/func_semantic_tokens.dart';
 import '../../../app/widgets/app_menu_button.dart';
@@ -41,7 +42,7 @@ class NavigationSettingsPage extends ConsumerWidget {
       );
     }
     final paperSurface = settingsPageSurface(context);
-    return Scaffold(
+    return ParfaitScaffold(
       backgroundColor: paperSurface,
       appBar: AppTopBar(
         backgroundColor: paperSurface,

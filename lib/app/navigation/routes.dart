@@ -1,7 +1,8 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
-import 'package:material_ui/material_ui.dart';
+import 'package:flutter/widgets.dart';
 
+import '../layout/form_factor.dart';
 import '../../core/auth/account_store.dart';
 import '../../core/debug/trace_marks.dart';
 import '../../core/entity/comment_entity.dart';

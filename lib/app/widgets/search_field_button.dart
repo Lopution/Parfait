@@ -1,16 +1,18 @@
-import 'package:material_ui/material_ui.dart';
+import 'package:flutter/widgets.dart';
 
+import '../icons/app_icons.dart';
 import '../layout/content_widths.dart';
 import '../navigation/keyboard_back.dart';
-import '../theme/func_semantic_tokens.dart';
+import '../ui/primitives/parfait_surface.dart';
+import '../ui/primitives/parfait_tappable.dart';
+import '../ui/theme/parfait_theme_data.dart';
+import '../ui/theme/surface_scope.dart';
+import '../ui/tokens/parfait_shape.dart';
+import '../ui/tokens/parfait_spacing.dart';
 import 'search_keyword_pills.dart';
-import '../icons/app_icons.dart';
 
-/// Looks like a search field, acts as a button: the input page owns typing.
-///
-/// The search guide shows the hint; the result page shows the query, in
-/// the place the input page's field sits, so the field reads as the same
-/// one across the push, its keywords on pills as the field draws them.
+/// Looks like a search field, acts as a button: the input page owns typing
+/// (`0` `material_ui`).
 class SearchFieldButton extends StatelessWidget {
   const SearchFieldButton({
     super.key,
@@ -21,45 +23,41 @@ class SearchFieldButton extends StatelessWidget {
   });
 
   static const double height = 48;
-
-  /// The field stops growing here on wide windows, as [SearchBar] does.
   static const double maxWidth = ContentWidths.management;
 
   final String text;
   final VoidCallback onTap;
-
-  /// [text] is a placeholder, drawn in the muted hint colour.
   final bool isHint;
-
-  /// What a tap does, for screen readers; null reads the default.
   final String? tapHint;
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final colors = theme.colorScheme;
-    final field = Semantics(
-      button: true,
-      onTapHint: tapHint,
-      child: Material(
-        color: colors.surfaceContainerHigh,
-        shape: const StadiumBorder(),
-        clipBehavior: Clip.antiAlias,
-        child: InkWell(
-          onTap: onTap,
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(minHeight: height),
-            child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: FuncSpacing.lg),
-              child: Row(
-                children: [
-                  Icon(AppIcons.search, color: colors.onSurfaceVariant),
-                  // Where SearchBar puts its text after a bare leading icon.
-                  const SizedBox(width: FuncSpacing.lg),
-                  Expanded(child: isHint ? _hint(theme) : _query(theme)),
-                ],
-              ),
-            ),
+    final theme = ParfaitTheme.of(context);
+    final colors = theme.colors;
+    final fill = SurfaceScope.resolveSurface(
+      context,
+      level: SurfaceLevel.inset,
+    );
+    final field = ParfaitSurface(
+      color: fill,
+      borderRadius: ParfaitShape.pill,
+      clipContent: true,
+      child: ParfaitTappable(
+        onTap: onTap,
+        onTapHint: tapHint,
+        borderRadius: ParfaitShape.pill,
+        hoverColor: colors.hoverOverlay,
+        highlightColor: colors.pressOverlay,
+        focusRingColor: colors.focusRing,
+        minSize: const Size(0, height),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: ParfaitSpacing.lg),
+          child: Row(
+            children: [
+              Icon(AppIcons.search, color: colors.textSecondary, size: 20),
+              const SizedBox(width: ParfaitSpacing.md),
+              Expanded(child: isHint ? _hint(theme) : _query(theme)),
+            ],
           ),
         ),
       ),
@@ -73,19 +71,22 @@ class SearchFieldButton extends StatelessWidget {
     );
   }
 
-  Widget _hint(ThemeData theme) => Text(
+  Widget _hint(ParfaitThemeData theme) => Text(
     text,
     maxLines: 1,
     overflow: TextOverflow.ellipsis,
-    style: theme.textTheme.bodyLarge?.copyWith(
-      color: theme.colorScheme.onSurfaceVariant,
+    style: theme.typography.bodyLarge.copyWith(
+      color: theme.colors.textSecondary,
     ),
   );
 
-  Widget _query(ThemeData theme) => SearchKeywordPills(
+  Widget _query(ParfaitThemeData theme) => SearchKeywordPills(
     text: text,
     child: Text.rich(
-      searchKeywordSpan(text, theme.textTheme.bodyLarge),
+      searchKeywordSpan(
+        text,
+        theme.typography.bodyLarge.copyWith(color: theme.colors.textPrimary),
+      ),
       maxLines: 1,
       overflow: TextOverflow.ellipsis,
     ),

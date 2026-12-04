@@ -3,69 +3,20 @@ import 'dart:math' as math;
 
 import 'package:easy_refresh/easy_refresh.dart';
 import 'package:flutter/gestures.dart';
-import 'package:flutter/rendering.dart';
-import 'package:material_ui/material_ui.dart';
+import 'package:flutter/widgets.dart';
 
 import 'haptics/app_haptics.dart';
+import 'layout/form_factor.dart';
 import 'motion/motion_tokens.dart';
 import 'scroll_behavior.dart';
-import 'theme/func_semantic_tokens.dart';
+import 'scroll_visibility.dart';
+import 'ui/controls/parfait_spinner.dart';
+import 'ui/theme/parfait_theme_data.dart';
 
-/// Whether [context]'s render box belongs to an active, non-offstage, unclipped
-/// subtree whose visible bounds intersect the current viewport.
-bool isRenderBoxVisibleOnScreen(BuildContext context) {
-  if (!context.mounted) return false;
-  if (!TickerMode.getValuesNotifier(context).value.enabled) return false;
-  final route = ModalRoute.of(context);
-  if (route != null && !route.isCurrent) return false;
-  final ro = context.findRenderObject();
-  if (ro is! RenderBox || !ro.attached || !ro.hasSize) return false;
-  if (ro.size.isEmpty) return false;
-  var visible = MatrixUtils.transformRect(
-    ro.getTransformTo(null),
-    Offset.zero & ro.size,
-  );
-  if (visible.isEmpty) return false;
-  for (var ancestor = ro.parent; ancestor != null; ancestor = ancestor.parent) {
-    if (ancestor is RenderOffstage && ancestor.offstage) return false;
-    final Rect? localClip;
-    if (ancestor is RenderClipRect &&
-        ancestor.clipBehavior != Clip.none &&
-        ancestor.hasSize) {
-      localClip =
-          ancestor.clipper?.getClip(ancestor.size) ??
-          (Offset.zero & ancestor.size);
-    } else if (ancestor is RenderClipRRect &&
-        ancestor.clipBehavior != Clip.none &&
-        ancestor.hasSize) {
-      localClip =
-          ancestor.clipper?.getClip(ancestor.size).outerRect ??
-          (Offset.zero & ancestor.size);
-    } else if (ancestor is RenderStack &&
-        ancestor.clipBehavior != Clip.none &&
-        ancestor.hasSize) {
-      localClip = Offset.zero & ancestor.size;
-    } else if (ancestor is RenderViewportBase &&
-        ancestor.clipBehavior != Clip.none &&
-        ancestor.hasSize) {
-      localClip = Offset.zero & ancestor.size;
-    } else {
-      localClip = null;
-    }
-    if (localClip != null) {
-      final clipGlobal = MatrixUtils.transformRect(
-        ancestor.getTransformTo(null),
-        localClip,
-      );
-      visible = visible.intersect(clipGlobal);
-      if (visible.isEmpty) return false;
-    }
-  }
-  final view = View.maybeOf(context);
-  if (view == null) return true;
-  final screen = Offset.zero & (view.physicalSize / view.devicePixelRatio);
-  return visible.overlaps(screen);
-}
+export 'scroll_visibility.dart' show isRenderBoxVisibleOnScreen;
+
+/// Asynchronous callback triggered by [PullToRefresh].
+typedef RefreshCallback = Future<void> Function();
 
 /// The shared pull-to-refresh wrapper used by feed pages.
 ///
@@ -311,21 +262,17 @@ class _PullToRefreshState extends State<PullToRefresh> {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final colors = theme.colorScheme;
-    final hairline =
-        theme.extension<FuncSemanticTokens>()?.neutralHairline ??
-        theme.progressIndicatorTheme.circularTrackColor ??
-        colors.outlineVariant;
+    final colors = ParfaitTheme.colorsOf(context);
+    final hairline = colors.divider;
     final indicatorExit = MotionTokens.resolve(
       context,
       MotionTokens.refreshIndicatorExit,
     );
+    final platform = FormFactor.targetPlatformOf(context);
     final desktopClamping =
-        theme.platform == TargetPlatform.windows ||
-        theme.platform == TargetPlatform.linux;
+        platform == TargetPlatform.windows || platform == TargetPlatform.linux;
     final settings = (
-      colors.primary,
+      colors.accentGraphic,
       hairline,
       indicatorExit,
       widget.isNested,
@@ -335,7 +282,7 @@ class _PullToRefreshState extends State<PullToRefresh> {
     if (settings != _refreshSettings) {
       _refreshSettings = settings;
       _refresh = _buildRefresh(
-        colors.primary,
+        colors.accentGraphic,
         hairline,
         indicatorExit,
         desktopClamping: desktopClamping,
@@ -664,8 +611,9 @@ class _ArmHapticsState extends State<_ArmHaptics> {
 }
 
 /// Minimalist hairline sakura ring rendered by [PullToRefresh] across all
-/// platforms (replaces Material's white floating disc).
-class SakuraRefreshIndicator extends StatefulWidget {
+/// platforms, pairing a smooth pull-progress curve with [ParfaitSpinner]
+/// while refreshing.
+class SakuraRefreshIndicator extends StatelessWidget {
   const SakuraRefreshIndicator({
     super.key,
     required this.progress,
@@ -688,67 +636,25 @@ class SakuraRefreshIndicator extends StatefulWidget {
   final Color trackColor;
 
   @override
-  State<SakuraRefreshIndicator> createState() => _SakuraRefreshIndicatorState();
-}
-
-class _SakuraRefreshIndicatorState extends State<SakuraRefreshIndicator>
-    with SingleTickerProviderStateMixin {
-  late final AnimationController _spinController = AnimationController(
-    vsync: this,
-  );
-
-  @override
-  void didChangeDependencies() {
-    super.didChangeDependencies();
-    _syncSpin();
-  }
-
-  @override
-  void didUpdateWidget(SakuraRefreshIndicator oldWidget) {
-    super.didUpdateWidget(oldWidget);
-    if (oldWidget.spinning != widget.spinning) _syncSpin();
-  }
-
-  void _syncSpin() {
-    final period = MotionTokens.resolve(context, MotionTokens.refreshSpin);
-    if (widget.spinning && period > Duration.zero) {
-      if (_spinController.duration != period) _spinController.duration = period;
-      if (!_spinController.isAnimating) _spinController.repeat();
-    } else if (_spinController.isAnimating) {
-      _spinController.stop();
-    }
-  }
-
-  @override
-  void dispose() {
-    _spinController.dispose();
-    super.dispose();
-  }
-
-  @override
   Widget build(BuildContext context) {
-    final reducedMotion =
-        MotionTokens.resolve(context, MotionTokens.refreshSpin) ==
-        Duration.zero;
-    return AnimatedBuilder(
-      animation: _spinController,
-      builder: (context, _) {
-        final rotation = widget.spinning && !reducedMotion
-            ? _spinController.value * 2 * math.pi
-            : 0.0;
-        final sweep = widget.spinning
-            ? 0.72 * 2 * math.pi
-            : (0.15 + 0.70 * widget.progress.clamp(0.0, 1.0)) * 2 * math.pi;
-        return CustomPaint(
-          size: const Size.square(SakuraRefreshIndicator.size),
-          painter: _SakuraRingPainter(
-            rotation: rotation,
-            sweep: sweep,
-            color: widget.color,
-            trackColor: widget.trackColor,
-          ),
-        );
-      },
+    if (spinning) {
+      return ParfaitSpinner(
+        size: SakuraRefreshIndicator.size,
+        strokeWidth: SakuraRefreshIndicator.strokeWidth,
+        color: color,
+        trackColor: trackColor,
+      );
+    }
+    final curved = Curves.easeOutCubic.transform(progress.clamp(0.0, 1.0));
+    final sweep = (0.12 + 0.76 * curved) * 2 * math.pi;
+    return CustomPaint(
+      size: const Size.square(SakuraRefreshIndicator.size),
+      painter: _SakuraRingPainter(
+        rotation: curved * math.pi * 0.5,
+        sweep: sweep,
+        color: color,
+        trackColor: trackColor,
+      ),
     );
   }
 }

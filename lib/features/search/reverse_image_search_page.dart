@@ -209,16 +209,15 @@ class _ReverseImageSearchPageState
     final suppressBack =
         DesktopCommandBarScope.isActiveOf(context) &&
         !EmbeddedHeaderScope.isActiveOf(context);
-    return Scaffold(
+    return ParfaitScaffold(
       appBar: AppTopBar(
         title: Text(context.l10n.searchReverseImage),
         automaticallyImplyLeading: false,
         leading: suppressBack
             ? null
-            : IconButton(
-                tooltip: MaterialLocalizations.of(context).backButtonTooltip,
+            : ParfaitBackButton(
+                tooltip: context.l10n.backButtonTooltip,
                 onPressed: _cancelAndPop,
-                icon: const BackButtonIcon(),
               ),
       ),
       body: wrapReverseImageDesktopInputs(

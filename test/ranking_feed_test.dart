@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'package:parfait/app/ui/ui.dart';
 
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -14,6 +15,7 @@ import 'package:parfait/app/icons/app_icons.dart';
 import 'package:parfait/app/icons/ui_icons.dart';
 import 'package:parfait/app/motion/app_overlays.dart';
 import 'package:parfait/app/widgets/app_date_picker.dart';
+import 'package:parfait/app/ui/chrome/parfait_tab_bar.dart';
 import 'package:parfait/app/widgets/tab_swipe_switcher.dart';
 import 'package:parfait/app/widgets/func_bottom_nav.dart';
 import 'package:parfait/core/illust/ranking_repository.dart';
@@ -354,7 +356,7 @@ void main() {
       expect(fixture.requests.last.queryParameters['date'], '2025-10-01');
       expect(find.textContaining('的排行'), findsOneWidget);
 
-      await tester.tap(find.byType(Tab).at(1));
+      await tester.tap(find.byType(ParfaitTab).at(1));
       await tester.pumpAndSettle();
       expect(router.state.uri.queryParameters['mode'], 'week');
       expect(router.state.uri.queryParameters['date'], '2025-10-01');
@@ -461,7 +463,7 @@ void main() {
                 text,
       ),
     );
-    TabController tabs(WidgetTester tester) =>
+    ParfaitTabController tabs(WidgetTester tester) =>
         tester.widget<TabSlideStack>(find.byType(TabSlideStack)).controller;
 
     testWidgets('an edit updates the tabs, keeps the category and saves', (
@@ -500,7 +502,7 @@ void main() {
         container.read(illustRankingCatalog.arrangementProvider).hidden.first,
         RankingMode.day,
       );
-      expect(find.widgetWithText(Tab, '每日'), findsNothing);
+      expect(find.widgetWithText(ParfaitTab, '每日'), findsNothing);
       expect(tabs(tester).index, 0, reason: 'R-18G still selected');
       expect(router.state.uri.queryParameters['mode'], 'weekR18G');
 
@@ -553,7 +555,7 @@ void main() {
     ) async {
       final (container, fixture) = await _makeWorld();
       await _pumpRanking(tester, container);
-      await tester.tap(find.byType(Tab).at(1));
+      await tester.tap(find.byType(ParfaitTab).at(1));
       await tester.pumpAndSettle();
       // Saved when the app leaves the screen, not on the switch.
       expect(

@@ -1,4 +1,5 @@
 import 'package:flutter/services.dart';
+import 'package:parfait/app/ui/ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:visibility_detector/visibility_detector.dart';
@@ -116,7 +117,7 @@ void main() {
       for (final urls in [const <String>[], twoPages.sublist(0, 1)]) {
         await pumpViewer(tester, urls: urls, initialPage: 1, loading: true);
         expect(find.byType(FeedLoading), findsOneWidget);
-        expect(find.byType(BackButton), findsOneWidget);
+        expect(find.byType(ParfaitBackButton), findsOneWidget);
         expect(find.byKey(const Key('viewer-page-counter')), findsNothing);
       }
       await pumpViewer(tester, initialPage: 1);

@@ -1,4 +1,5 @@
 import 'dart:math' as math;
+import '../../app/ui/chrome/parfait_scaffold.dart';
 
 import 'package:flutter/foundation.dart' show ValueListenable;
 import 'package:flutter/services.dart';
@@ -218,7 +219,7 @@ class _WatchLaterPageState extends ConsumerState<WatchLaterPage> {
       onPopInvokedWithResult: (didPop, _) {
         if (!didPop) _exitManaging();
       },
-      child: Scaffold(
+      child: ParfaitScaffold(
         appBar: _managing
             ? selectionAppBar(
                 context,
@@ -239,6 +240,7 @@ class _WatchLaterPageState extends ConsumerState<WatchLaterPage> {
               )
             : AppTopBar(
                 title: Text(l10n.watchLaterTitle),
+                largeTitle: true,
                 actions: [
                   DesktopGalleryControls(
                     visible: list.isNotEmpty && !_managing,

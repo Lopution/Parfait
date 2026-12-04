@@ -7,7 +7,6 @@ import '../../app/haptics/app_haptics.dart';
 import '../../app/motion/app_overlays.dart';
 import '../../app/navigation/route_search_facade.dart';
 import '../../app/theme/func_semantic_tokens.dart';
-import '../../app/theme/func_tokens.dart';
 import '../../app/ui/ui.dart';
 import '../../app/widgets/app_dialog.dart';
 import '../../app/widgets/app_snack_bar.dart';
@@ -107,11 +106,10 @@ typedef SearchInputEngineBuilder =
 
 class SearchInputEngineState extends ConsumerState<SearchInputEngine>
     with SingleTickerProviderStateMixin {
-  late final TabController _tabController;
+  late final ParfaitTabController _tabController;
   late final SearchKeywordController _textController;
   late final FocusNode _focusNode;
   late int _selectedIndex;
-  Animation<double>? _routeAnimation;
 
   static const _types = SearchResultType.values;
 
@@ -126,7 +124,7 @@ class SearchInputEngineState extends ConsumerState<SearchInputEngine>
   void initState() {
     super.initState();
     _selectedIndex = _types.indexOf(widget.initialType);
-    _tabController = TabController(
+    _tabController = ParfaitTabController(
       length: _types.length,
       vsync: this,
       initialIndex: _selectedIndex,
@@ -142,33 +140,14 @@ class SearchInputEngineState extends ConsumerState<SearchInputEngine>
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
       _complete();
-      // The field exists to type a query: focus it on arrival so the
-      // keyboard is up without a second tap (pre-go_router behaviour).
-      // But not mid-transition: _RoutePopSnapshot freezes the page into a
-      // fixed-size texture while the IME animates viewInsets, so a keyboard
-      // that opens during the push would let the route fly in squeezed and
-      // then snap when the snapshot releases. Waiting for the transition to
-      // complete keeps both animations out of each other's way.
-      final animation = ModalRoute.of(context)?.animation;
-      if (animation == null || animation.isCompleted) {
-        _focusNode.requestFocus();
-        return;
-      }
-      _routeAnimation = animation;
-      animation.addStatusListener(_focusWhenRouteSettles);
+      // Request focus immediately on route arrival (`LAYOUT-10` prevents
+      // page resize so the IME rises cleanly without post-transition stall).
+      _focusNode.requestFocus();
     });
-  }
-
-  void _focusWhenRouteSettles(AnimationStatus status) {
-    if (status != AnimationStatus.completed) return;
-    _routeAnimation?.removeStatusListener(_focusWhenRouteSettles);
-    _routeAnimation = null;
-    if (mounted) _focusNode.requestFocus();
   }
 
   @override
   void dispose() {
-    _routeAnimation?.removeStatusListener(_focusWhenRouteSettles);
     _tabController
       ..removeListener(_onTabChanged)
       ..dispose();
@@ -315,44 +294,49 @@ class SearchInputEngineState extends ConsumerState<SearchInputEngine>
   /// pills lie between the field's fill and its text, so the bar paints
   /// no fill of its own.
   Widget _buildSearchBar(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
-    final iconColor = scheme.onSurfaceVariant;
-    final bar = IconTheme.merge(
-      data: IconThemeData(color: iconColor),
-      child: SearchBar(
-        controller: _textController,
-        focusNode: _focusNode,
-        // The theme's flat field, sized like [SearchFieldButton] on the
-        // guide and the result page: the field reads as one across both
-        // pushes.
-        constraints: const BoxConstraints(
-          minHeight: SearchFieldButton.height,
-          maxWidth: SearchFieldButton.maxWidth,
+    final colors = ParfaitTheme.colorsOf(context);
+    final iconColor = colors.textSecondary;
+    final surfaceColor = widget.workspaceField
+        ? SurfaceScope.resolveSurface(context, level: SurfaceLevel.group)
+        : SurfaceScope.resolveSurface(context, level: SurfaceLevel.inset);
+    final bar = ConstrainedBox(
+      constraints: const BoxConstraints(
+        minHeight: SearchFieldButton.height,
+        maxWidth: SearchFieldButton.maxWidth,
+      ),
+      child: Padding(
+        padding: const EdgeInsetsDirectional.only(
+          start: FuncSpacing.md,
+          end: FuncSpacing.xs,
         ),
-        backgroundColor: const WidgetStatePropertyAll(FuncTokens.transparent),
-        hintText: context.l10n.searchBarHint,
-        leading: Icon(AppIcons.search, color: iconColor),
-        trailing: [_clearSearchAction()],
-        onSubmitted: (_) => _submit(),
-        textInputAction: TextInputAction.search,
+        child: Row(
+          children: [
+            Icon(AppIcons.search, color: iconColor, size: 20),
+            const SizedBox(width: FuncSpacing.sm),
+            Expanded(
+              child: ParfaitTextField(
+                controller: _textController,
+                focusNode: _focusNode,
+                hintText: context.l10n.searchBarHint,
+                borderless: true,
+                onSubmitted: (_) => _submit(),
+                textInputAction: TextInputAction.search,
+              ),
+            ),
+            _clearSearchAction(),
+          ],
+        ),
       ),
     );
     final decoration = widget.workspaceField
         ? ShapeDecoration(
-            color: scheme.surfaceContainerLow,
-            shape: RoundedSuperellipseBorder(
-              borderRadius: FuncShape.control,
-              side: BorderSide(
-                color: FuncSemanticTokens.of(context).neutralHairline,
-              ),
+            color: surfaceColor,
+            shape: ParfaitShape.superellipse(
+              ParfaitShape.control,
+              side: BorderSide(color: colors.divider),
             ),
           )
-        : ShapeDecoration(
-            color: SearchBarTheme.of(
-              context,
-            ).backgroundColor?.resolve(const {}),
-            shape: const StadiumBorder(),
-          );
+        : ShapeDecoration(color: surfaceColor, shape: const StadiumBorder());
     return DecoratedBox(
       decoration: decoration,
       child: ValueListenableBuilder<TextEditingValue>(

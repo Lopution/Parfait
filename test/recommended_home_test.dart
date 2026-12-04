@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'package:parfait/app/ui/ui.dart';
 import 'dart:convert';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -158,7 +159,7 @@ void main() {
     );
     await tester.pump();
     await tester.pump();
-    await tester.tap(find.byType(Tab).at(1));
+    await tester.tap(find.byType(ParfaitTab).at(1));
     await tester.pump();
     await tester.pump();
     await tester.pumpAndSettle();
@@ -199,7 +200,7 @@ void main() {
     await tester.tap(
       find.descendant(
         of: find.byType(RecommendedHomePage),
-        matching: find.byType(Tab).at(2),
+        matching: find.byType(ParfaitTab).at(2),
       ),
     );
     await tester.pump();
@@ -215,10 +216,10 @@ void main() {
     );
     expect(
       tester
-          .widget<TabBar>(
+          .widget<ParfaitTabBar>(
             find.descendant(
               of: find.byType(RecommendedHomePage),
-              matching: find.byType(TabBar),
+              matching: find.byType(ParfaitTabBar),
             ),
           )
           .controller!

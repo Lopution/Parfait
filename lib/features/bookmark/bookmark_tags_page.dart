@@ -1,4 +1,5 @@
 import 'package:material_ui/material_ui.dart';
+import '../../app/ui/chrome/parfait_scaffold.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../app/navigation/route_facade.dart';
@@ -40,7 +41,7 @@ class _BookmarkTagsPageState extends State<BookmarkTagsPage>
     with SingleTickerProviderStateMixin {
   static const _restricts = [BookmarkRestrict.public, BookmarkRestrict.private];
 
-  late final TabController _tabController;
+  late final ParfaitTabController _tabController;
   final _scrollControllers = <BookmarkRestrict, ScrollController>{};
   BuildContext? _notificationContext;
   int _selectedIndex = 0;
@@ -74,7 +75,7 @@ class _BookmarkTagsPageState extends State<BookmarkTagsPage>
   void initState() {
     super.initState();
     _selectedIndex = _restricts.indexOf(widget.initialRestrict);
-    _tabController = TabController(
+    _tabController = ParfaitTabController(
       length: _restricts.length,
       vsync: this,
       initialIndex: _selectedIndex,
@@ -106,12 +107,12 @@ class _BookmarkTagsPageState extends State<BookmarkTagsPage>
     final l10n = context.l10n;
     return bindPrimaryScroll(
       controller: _scrollControllerFor(_active),
-      child: Scaffold(
+      child: ParfaitScaffold(
         appBar: AppTopBar(
           contentWidth: ContentWidths.management,
           title: Text(l10n.bookmarkTags),
           tabsBesideTitle: PageHeader.isWide(context),
-          // The lists sit inside the TabBarView's page view.
+          // The lists sit inside the ParfaitTabBarView's page view.
           notificationPredicate: (notification) => notification.depth == 1,
           bottom: AppTabBar(
             controller: _tabController,
@@ -121,7 +122,7 @@ class _BookmarkTagsPageState extends State<BookmarkTagsPage>
         body: Builder(
           builder: (context) {
             _notificationContext = context;
-            return TabBarView(
+            return ParfaitTabBarView(
               controller: _tabController,
               children: [
                 for (final restrict in _restricts)

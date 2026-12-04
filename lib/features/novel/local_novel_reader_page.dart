@@ -1,4 +1,5 @@
 import 'dart:io';
+import '../../app/ui/chrome/parfait_scaffold.dart';
 import 'dart:typed_data';
 
 import 'package:material_ui/material_ui.dart';
@@ -108,7 +109,7 @@ class LocalNovelReaderPage extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final async = ref.watch(_localNovelContentProvider(localId));
-    return Scaffold(
+    return ParfaitScaffold(
       body: async.when(
         loading: () => const NovelStatusScaffold(child: NovelPageSkeleton()),
         error: (error, _) => NovelStatusScaffold(

@@ -1,4 +1,5 @@
 import 'dart:async';
+import '../../app/ui/chrome/parfait_scaffold.dart';
 
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -52,7 +53,7 @@ class _LocalNovelsPageState extends ConsumerState<LocalNovelsPage> {
   @override
   Widget build(BuildContext context) {
     final async = ref.watch(localNovelStoreProvider);
-    return Scaffold(
+    return ParfaitScaffold(
       appBar: AppTopBar(
         contentWidth: ContentWidths.management,
         title: Text(context.l10n.localNovelsTitle),

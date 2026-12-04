@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'package:parfait/app/ui/ui.dart';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_riverpod/misc.dart' show Override;
@@ -75,7 +76,7 @@ Map<String, dynamic> _commentJson(
   ...?stamp == null ? null : {'stamp': stamp},
 };
 
-Finder _replyButton() => find.widgetWithText(TextButton, '回复');
+Finder _replyButton() => find.widgetWithText(ParfaitButton, '回复');
 
 Future<void> _settlePanel(WidgetTester tester) async {
   await tester.pump(const Duration(seconds: 1));
@@ -474,8 +475,8 @@ void main() {
     await _pumpCommentsRoute(tester);
 
     expect(find.text('comment 11'), findsOneWidget);
-    expect(find.widgetWithText(TextButton, '查看 1 条回复'), findsOneWidget);
-    await tester.tap(find.widgetWithText(TextButton, '查看 1 条回复'));
+    expect(find.widgetWithText(ParfaitButton, '查看 1 条回复'), findsOneWidget);
+    await tester.tap(find.widgetWithText(ParfaitButton, '查看 1 条回复'));
     await tester.pumpAndSettle();
     expect(find.byType(CommentRepliesPage), findsOneWidget);
   });
@@ -760,10 +761,12 @@ void main() {
 
       final pageScaffold = find.ancestor(
         of: find.byType(CommentComposer),
-        matching: find.byType(Scaffold),
+        matching: find.byType(ParfaitScaffold),
       );
       expect(
-        tester.widget<Scaffold>(pageScaffold.first).resizeToAvoidBottomInset,
+        tester
+            .widget<ParfaitScaffold>(pageScaffold.first)
+            .resizeToAvoidBottomInset,
         isFalse,
       );
 

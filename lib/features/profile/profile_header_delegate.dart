@@ -974,7 +974,7 @@ class _ProfileHeaderMoreButton extends StatelessWidget {
       anchorBuilder: overArtwork
           ? (context, toggle) => ArtworkControls(
               child: IconButton(
-                tooltip: MaterialLocalizations.of(context).showMenuTooltip,
+                tooltip: context.l10n.showMenuTooltip,
                 icon: const Icon(UiIcons.more),
                 onPressed: toggle,
               ),
@@ -1056,15 +1056,13 @@ class _HeaderBackButtonState extends State<_HeaderBackButton> {
             !EmbeddedHeaderScope.isActiveOf(context))) {
       return const SizedBox.shrink();
     }
-    final tooltip = MaterialLocalizations.of(context).backButtonTooltip;
-    // The platform's back glyph, as every BackButton (U1); over artwork
-    // only the colours change.
-    final button = IconButton(
+    final tooltip = context.l10n.backButtonTooltip;
+    final button = ParfaitBackButton(
       tooltip: tooltip,
+      floating: widget.overArtwork,
       onPressed: () => Navigator.of(context).maybePop(),
-      icon: const BackButtonIcon(),
     );
-    return widget.overArtwork ? ArtworkControls(child: button) : button;
+    return button;
   }
 }
 
@@ -1094,7 +1092,7 @@ class ReplicaProfileTabsDelegate extends SliverPersistentHeaderDelegate {
     this.scrolled = false,
   });
 
-  final TabController controller;
+  final ParfaitTabController controller;
   final List<String> labels;
   final ValueChanged<int> onTabTap;
 

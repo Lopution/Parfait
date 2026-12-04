@@ -5,7 +5,7 @@ import '../layout/window_layout_spec.dart';
 import '../navigation/home_shell_metrics.dart';
 import '../theme/func_semantic_tokens.dart';
 import '../window/desktop_command_bar_scope.dart' show DesktopCommandBarScope;
-import 'app_top_bar.dart' show EmbeddedHeaderScope;
+import 'app_top_bar.dart' show EmbeddedHeaderScope, ParfaitBackButton;
 import 'scroll_edge_fade.dart';
 
 /// Marks the left navigation index pane of a [MasterDetailWorkspace] so
@@ -119,7 +119,7 @@ class MasterDetailWorkspace extends StatelessWidget {
                       child: Row(
                         children: [
                           if (effectiveBack) ...[
-                            BackButton(
+                            ParfaitBackButton(
                               onPressed: () => Navigator.maybePop(context),
                             ),
                             const SizedBox(width: FuncSpacing.xs),

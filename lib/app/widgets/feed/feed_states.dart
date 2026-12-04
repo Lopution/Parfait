@@ -16,12 +16,14 @@ import '../../motion/state_fade.dart';
 import '../../pull_to_refresh.dart';
 import '../app_snack_bar.dart';
 import '../app_spinner.dart';
-import '../app_top_bar.dart';
 import '../errors/error_details.dart';
 import '../../icons/app_icons.dart';
 import '../../icons/ui_icons.dart';
 import '../../theme/func_semantic_tokens.dart';
+import '../../ui/chrome/parfait_scaffold.dart';
 import '../../ui/controls/parfait_button.dart';
+import '../../ui/primitives/parfait_status_badge.dart';
+import '../../ui/theme/parfait_theme_data.dart';
 
 /// Surfaces pull-to-refresh failures on a loaded [PagedFeedController] feed as
 /// a transient prompt with a Retry action, leaving the existing list intact.
@@ -483,27 +485,15 @@ class _OverflowScrollPhysics extends ScrollPhysics {
           position.minScrollExtent != position.maxScrollExtent);
 }
 
-/// The icon of an empty or error state, on a disc so it carries the view
-/// without a line of explanation (PAGE-20).
+/// The icon of an empty or error state, sitting on an understated soft-tinted
+/// scalloped polygon badge with a subtle spring entrance (PAGE-20).
 class _StatusIcon extends StatelessWidget {
   const _StatusIcon(this.icon);
 
   final IconData icon;
 
   @override
-  Widget build(BuildContext context) {
-    final colorScheme = Theme.of(context).colorScheme;
-    return DecoratedBox(
-      decoration: BoxDecoration(
-        color: colorScheme.surfaceContainerHigh,
-        shape: BoxShape.circle,
-      ),
-      child: Padding(
-        padding: const EdgeInsets.all(FuncSpacing.xl),
-        child: Icon(icon, size: 40, color: colorScheme.onSurfaceVariant),
-      ),
-    );
-  }
+  Widget build(BuildContext context) => ParfaitStatusBadge(icon: icon);
 }
 
 class _StatusTitle extends StatelessWidget {
@@ -514,7 +504,9 @@ class _StatusTitle extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Text(
     title,
-    style: Theme.of(context).textTheme.titleSmall,
+    style: ParfaitTheme.of(context).typography.titleSmall.copyWith(
+      color: ParfaitTheme.colorsOf(context).textPrimary,
+    ),
     textAlign: TextAlign.center,
   );
 }
@@ -527,13 +519,11 @@ class _StatusTitle extends StatelessWidget {
 class _StatusCenter extends SingleChildRenderObjectWidget {
   const _StatusCenter({required super.child});
 
-  /// The extension under the page's [AppTopBar], read on each layout: a
-  /// bar that gains or loses one resizes the body, which lays this out
-  /// again, while an unchanged body may never rebuild.
-  static double _extensionOf(BuildContext context) {
-    final bar = Scaffold.maybeOf(context)?.widget.appBar;
-    return bar is AppTopBar ? bar.bottom?.preferredSize.height ?? 0.0 : 0.0;
-  }
+  /// The extension under the page's top bar, read on each layout: a bar that
+  /// gains or loses one resizes the body, which lays this out again, while an
+  /// unchanged body may never rebuild.
+  static double _extensionOf(BuildContext context) =>
+      ParfaitScaffoldScope.readTopBarExtensionOf(context);
 
   @override
   _RenderStatusCenter createRenderObject(BuildContext context) =>

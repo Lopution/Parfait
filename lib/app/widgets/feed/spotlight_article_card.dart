@@ -54,7 +54,7 @@ class SpotlightArticleCard extends StatelessWidget {
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              ClipRRect(
+              ClipRSuperellipse(
                 borderRadius: FuncShape.card,
                 child: AspectRatio(
                   aspectRatio: imageAspectRatio,

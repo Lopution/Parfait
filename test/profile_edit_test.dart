@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'package:parfait/app/icons/ui_icons.dart';
 import 'dart:convert';
 import 'dart:io';
 
@@ -380,7 +381,7 @@ void main() {
     final saveButton = find.text('Save profile');
     expect(saveButton, findsOneWidget);
     final saveButtonRect = tester.getRect(saveButton);
-    final scaffoldRect = tester.getRect(find.byType(Scaffold));
+    final scaffoldRect = tester.getRect(find.byType(ParfaitScaffold));
     expect(saveButtonRect.top, greaterThanOrEqualTo(scaffoldRect.top));
     expect(saveButtonRect.bottom, lessThanOrEqualTo(scaffoldRect.bottom));
 
@@ -389,7 +390,7 @@ void main() {
     await tester.pumpAndSettle();
     await tester.enterText(find.byType(ParfaitTextField).first, 'changed');
     // The leading control is a back affordance, not a "cancel" action.
-    await tester.tap(find.byIcon(Icons.arrow_back));
+    await tester.tap(find.byIcon(UiIcons.arrowBack));
     await tester.pumpAndSettle();
     expect(find.text('Discard unsaved changes?'), findsOneWidget);
 

@@ -7,7 +7,7 @@ import 'package:flutter/rendering.dart'
         RenderSemanticsAnnotations,
         RenderStack,
         StackParentData;
-import 'package:material_ui/material_ui.dart';
+import 'package:flutter/widgets.dart';
 
 /// Custom [Stack] used by `DesktopFallbackWindowChrome` so its translucent
 /// top drag/double-tap zone yields hit-testing to interactive controls

@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'package:parfait/app/ui/ui.dart';
 
 import 'package:flutter/foundation.dart'
     show TargetPlatform, debugDefaultTargetPlatformOverride;
@@ -298,7 +299,7 @@ void main() {
     await tester.pumpAndSettle();
 
     final title = Setting.networkEffectiveRoutes.title(zh)!;
-    await tester.enterText(find.byType(SearchBar), title);
+    await tester.enterText(find.byType(ParfaitPageSearchBar), title);
     await tester.pumpAndSettle();
     await tester.tap(
       find.descendant(

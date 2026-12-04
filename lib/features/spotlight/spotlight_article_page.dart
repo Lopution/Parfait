@@ -1,4 +1,5 @@
 import 'dart:async';
+import '../../app/ui/chrome/parfait_scaffold.dart';
 import 'dart:ui' show Codec, ImmutableBuffer;
 
 import 'package:flutter/foundation.dart';
@@ -121,7 +122,7 @@ class _SpotlightArticlePageState extends ConsumerState<SpotlightArticlePage> {
     );
     final resolvedTitle = entry?.title ?? async.value?.title;
     final validArticleUri = _tryValidArticleUri(_url);
-    return Scaffold(
+    return ParfaitScaffold(
       appBar: AppTopBar(
         contentWidth: ContentWidths.article,
         title: Text(
@@ -420,7 +421,7 @@ class _ArticleImage extends ConsumerWidget {
     );
     final clipped = borderRadius == null
         ? image
-        : ClipRRect(borderRadius: borderRadius!, child: image);
+        : ClipRSuperellipse(borderRadius: borderRadius!, child: image);
     final maxHeight = this.maxHeight;
     if (maxHeight == null) return clipped;
     // Both paths size themselves within a bounded height (AspectFitBox for
@@ -559,7 +560,7 @@ class _WorkImage extends StatelessWidget {
         constraints: BoxConstraints(
           maxHeight: constraints.maxWidth * _maxHeightFactor,
         ),
-        child: ClipRRect(
+        child: ClipRSuperellipse(
           borderRadius: FuncShape.card,
           child: Stack(
             children: [

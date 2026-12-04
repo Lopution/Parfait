@@ -1,5 +1,5 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:material_ui/material_ui.dart';
+import 'package:flutter/widgets.dart';
 
 import '../../../app/icons/ui_icons.dart';
 import '../../../app/layout/content_widths.dart';
@@ -51,7 +51,7 @@ class ThemeSettingsPage extends ConsumerWidget {
       appearance: appearance,
     );
     final paperSurface = settingsPageSurface(context);
-    return Scaffold(
+    return ParfaitScaffold(
       backgroundColor: paperSurface,
       appBar: AppTopBar(
         backgroundColor: paperSurface,

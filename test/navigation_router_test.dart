@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'package:parfait/app/ui/ui.dart';
 
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -352,7 +353,7 @@ void main() {
           await tester.pumpAndSettle();
         }
         unawaited(
-          openDownloadTasks(tester.element(find.byType(Scaffold).last)),
+          openDownloadTasks(tester.element(find.byType(ParfaitScaffold).last)),
         );
         await tester.pumpAndSettle();
         expect(router.state.uri.path, '/downloads', reason: origin);
@@ -382,10 +383,10 @@ void main() {
     BookmarkTagsPage page() => tester.widget(find.byType(BookmarkTagsPage));
     expect(page().kind, BookmarkEntityType.illust);
     int selectedTab() => tester
-        .widget<TabBar>(
+        .widget<ParfaitTabBar>(
           find.descendant(
             of: find.byType(BookmarkTagsPage),
-            matching: find.byType(TabBar),
+            matching: find.byType(ParfaitTabBar),
           ),
         )
         .controller!

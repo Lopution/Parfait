@@ -16,6 +16,7 @@ import 'package:parfait/app/widgets/feed/desktop_inspector_scope.dart';
 import 'package:parfait/app/widgets/feed/feed_selection.dart';
 import 'package:parfait/app/widgets/feed/illust_card.dart';
 import 'package:parfait/app/widgets/smooth_wheel_scroll.dart';
+import 'package:parfait/app/ui/chrome/parfait_tab_bar.dart';
 import 'package:parfait/app/widgets/tab_swipe_switcher.dart';
 import 'package:parfait/app/window/desktop_command_bar_scope.dart';
 import 'package:parfait/core/actionqueue/action_bootstrap.dart';
@@ -246,7 +247,7 @@ void main() {
     'wide split TabSlideStack keeps resting neighbors offstage for both refresh and select-all',
     (tester) async {
       setViewSize(tester, const Size(1280, 800));
-      final tabs = TabController(length: 2, vsync: const TestVSync());
+      final tabs = ParfaitTabController(length: 2, vsync: const TestVSync());
       final scrolls = [ScrollController(), ScrollController()];
       addTearDown(() {
         tabs.dispose();

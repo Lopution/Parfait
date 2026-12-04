@@ -69,7 +69,7 @@ class _CommentsPageState extends ConsumerState<CommentsPage> {
     if (_closed(ref, _query)) {
       return _ClosedCommentsPage(title: context.l10n.commentTitle);
     }
-    return Scaffold(
+    return ParfaitScaffold(
       // Manual insets: the composer reserves the IME/panel extent in layout
       // instead of letting the Scaffold squeeze the whole body.
       resizeToAvoidBottomInset: false,
@@ -238,7 +238,7 @@ class _CommentRepliesPageState extends ConsumerState<CommentRepliesPage> {
     if (_closed(ref, _query)) {
       return _ClosedCommentsPage(title: context.l10n.commentReplies);
     }
-    return Scaffold(
+    return ParfaitScaffold(
       resizeToAvoidBottomInset: false,
       appBar: AppTopBar(
         contentWidth: ContentWidths.management,
@@ -414,7 +414,7 @@ class _ClosedCommentsPage extends StatelessWidget {
   final String title;
 
   @override
-  Widget build(BuildContext context) => Scaffold(
+  Widget build(BuildContext context) => ParfaitScaffold(
     appBar: AppTopBar(
       contentWidth: ContentWidths.management,
       title: Text(title),

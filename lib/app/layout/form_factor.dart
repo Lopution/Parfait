@@ -43,15 +43,19 @@ enum FormFactor {
     return choice == InterfaceForm.touch ? touch : pc;
   }
 
+  /// The effective [TargetPlatform] for [context], honoring test/review
+  /// [WindowEnvironmentOverride] before falling back to [defaultTargetPlatform].
+  static TargetPlatform targetPlatformOf(BuildContext context) =>
+      WindowEnvironmentOverride.maybeOf(context)?.targetPlatform ??
+      defaultTargetPlatform;
+
   /// The form of the screen [context] is on. Under [FormFactorScope] the
   /// app's; elsewhere (a widget test) the platform's own.
   static FormFactor of(BuildContext context) =>
       context.dependOnInheritedWidgetOfExactType<_FormFactorData>()?.form ??
       resolve(
         display: AppBreakpoints.displaySizeOf(context),
-        platform:
-            WindowEnvironmentOverride.maybeOf(context)?.targetPlatform ??
-            defaultTargetPlatform,
+        platform: targetPlatformOf(context),
         choice: InterfaceForm.auto,
       );
 

@@ -1,4 +1,5 @@
 import 'dart:async';
+import '../app/ui/chrome/parfait_scaffold.dart';
 import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart' show kIsWeb;
@@ -300,7 +301,7 @@ class _ParfaitAppState extends ConsumerState<ParfaitApp>
       return _materialApp(
         settings: AppSettings.defaults(),
         themeMode: themeMode,
-        overlay: Scaffold(
+        overlay: ParfaitScaffold(
           body: SettingsLoadError(
             error: error,
             onRetry: () => ref.read(settingsProvider.notifier).reload(),

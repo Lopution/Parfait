@@ -309,7 +309,7 @@ class _AboutUpdateSourceDialogState
       actions: [
         TextButton(
           onPressed: () => Navigator.pop(context),
-          child: Text(MaterialLocalizations.of(context).closeButtonLabel),
+          child: Text(context.l10n.closeButtonTooltip),
         ),
       ],
     );

@@ -6,6 +6,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:parfait/app/icons/ui_icons.dart';
 import 'package:parfait/app/theme/func_semantic_tokens.dart';
 import 'package:parfait/app/theme/replica_theme.dart';
+import 'package:parfait/app/ui/chrome/parfait_top_bar.dart';
 import 'package:parfait/app/ui/primitives/parfait_tappable.dart';
 import 'package:parfait/app/widgets/app_snack_bar.dart';
 import 'package:parfait/app/widgets/app_top_bar.dart';
@@ -331,7 +332,7 @@ void main() {
         );
         await tester.pump();
 
-        final bar = tester.widget<AppBar>(find.byType(AppBar));
+        final bar = tester.widget<ParfaitTopBar>(find.byType(ParfaitTopBar));
         expect(bar.backgroundColor, isNull);
         expect(theme.appBarTheme.backgroundColor, tokens.canvas);
         final textColor = DefaultTextStyle.of(

@@ -1,4 +1,5 @@
 import 'dart:async';
+import '../../app/ui/chrome/parfait_scaffold.dart';
 import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart' show ValueListenable;
@@ -346,7 +347,7 @@ class _HistoryPageState extends ConsumerState<HistoryPage> {
           final narrowSearching =
               !isWide &&
               (_hasActiveSearch || _searchController.text.isNotEmpty);
-          return Scaffold(
+          return ParfaitScaffold(
             // Keep history grid geometry stable when the IME opens (LAYOUT-10).
             resizeToAvoidBottomInset: false,
             appBar: _managing
@@ -383,6 +384,7 @@ class _HistoryPageState extends ConsumerState<HistoryPage> {
                   )
                 : AppTopBar(
                     title: Text(context.l10n.historySettings),
+                    largeTitle: true,
                     actions: [
                       DesktopGalleryControls(
                         visible: accountId != null && !_managing,

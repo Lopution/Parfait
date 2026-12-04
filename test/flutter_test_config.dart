@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:parfait/app/ui/theme/material_host_adapter.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
 import 'helpers/leak_tracking.dart';
@@ -16,6 +17,7 @@ import 'helpers/test_preferences.dart';
 /// failed with `database is locked`. The preferences plugin is missing
 /// under `flutter test`; a case that needs stored values installs its own.
 Future<void> testExecutable(FutureOr<void> Function() testMain) async {
+  ensureParfaitMaterialFallbackRegistered();
   enableLeakTracking();
   final directory = Directory.systemTemp.createTempSync('parfait-db-');
   await databaseFactoryFfi.setDatabasesPath(directory.path);

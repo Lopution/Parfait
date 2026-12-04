@@ -686,9 +686,9 @@ class _BookmarkEditSheetState extends ConsumerState<_BookmarkEditSheet> {
                             ),
                           ),
                           IconButton(
-                            tooltip: MaterialLocalizations.of(
-                              context,
-                            ).closeButtonTooltip,
+                            tooltip:
+                                (context.maybeL10n?.closeButtonTooltip ??
+                                'closeButtonTooltip'),
                             onPressed: () => unawaited(_attemptClose()),
                             icon: const Icon(UiIcons.close),
                           ),

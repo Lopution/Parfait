@@ -1,4 +1,5 @@
 import 'dart:async';
+import '../../l10n/context.dart';
 import 'dart:math' as math;
 
 import 'package:material_ui/material_ui.dart';
@@ -58,7 +59,7 @@ Future<DockedSearchOutcome?> showDockedSearch(
   // rail cannot switch branches underneath it.
   return showAppPanel<DockedSearchOutcome>(
     context: context,
-    barrierLabel: MaterialLocalizations.of(context).modalBarrierDismissLabel,
+    barrierLabel: context.l10n.modalBarrierDismissLabel,
     builder: (context) => _DockedSearchLayer(
       overlay: overlay,
       anchor: anchor,

@@ -7228,6 +7228,84 @@ abstract class AppLocalizations {
   /// In zh, this message translates to:
   /// **'纯灰'**
   String get themeColorStyleMonochrome;
+
+  /// No description provided for @backButtonTooltip.
+  ///
+  /// In zh, this message translates to:
+  /// **'返回'**
+  String get backButtonTooltip;
+
+  /// No description provided for @closeButtonTooltip.
+  ///
+  /// In zh, this message translates to:
+  /// **'关闭'**
+  String get closeButtonTooltip;
+
+  /// No description provided for @showMenuTooltip.
+  ///
+  /// In zh, this message translates to:
+  /// **'显示菜单'**
+  String get showMenuTooltip;
+
+  /// No description provided for @modalBarrierDismissLabel.
+  ///
+  /// In zh, this message translates to:
+  /// **'关闭'**
+  String get modalBarrierDismissLabel;
+
+  /// No description provided for @previousMonthTooltip.
+  ///
+  /// In zh, this message translates to:
+  /// **'上个月'**
+  String get previousMonthTooltip;
+
+  /// No description provided for @nextMonthTooltip.
+  ///
+  /// In zh, this message translates to:
+  /// **'下个月'**
+  String get nextMonthTooltip;
+
+  /// No description provided for @expandedIconTapHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'收起'**
+  String get expandedIconTapHint;
+
+  /// No description provided for @collapsedIconTapHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'展开'**
+  String get collapsedIconTapHint;
+
+  /// No description provided for @licensesPageTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'开源许可'**
+  String get licensesPageTitle;
+
+  /// No description provided for @licensesPackageDetailText.
+  ///
+  /// In zh, this message translates to:
+  /// **'{count} 项许可'**
+  String licensesPackageDetailText(int count);
+
+  /// No description provided for @tabLabel.
+  ///
+  /// In zh, this message translates to:
+  /// **'第 {tabIndex} 个标签页，共 {tabCount} 个'**
+  String tabLabel(int tabIndex, int tabCount);
+
+  /// No description provided for @pageSearchHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'搜索本页…'**
+  String get pageSearchHint;
+
+  /// No description provided for @clearSearchTooltip.
+  ///
+  /// In zh, this message translates to:
+  /// **'清除搜索'**
+  String get clearSearchTooltip;
 }
 
 class _AppLocalizationsDelegate

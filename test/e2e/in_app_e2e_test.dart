@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'package:parfait/app/ui/ui.dart';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
@@ -194,7 +195,7 @@ void main() {
         captured = null;
         unawaited(
           openSearchResults(
-            tester.element(find.byType(Scaffold).first),
+            tester.element(find.byType(ParfaitScaffold).first),
             const NovelSearchQuery(
               keyword: 'fantasy',
               filters: NovelSearchFilters(

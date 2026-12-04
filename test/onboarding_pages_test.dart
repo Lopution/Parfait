@@ -1,4 +1,5 @@
 import 'package:material_ui/material_ui.dart';
+import 'package:parfait/app/ui/ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 
@@ -67,12 +68,12 @@ void main() {
     ) async {
       for (final viaSystemBack in [false, true]) {
         final r = await pumpFlow(tester, initialLocation: '/user-agreement');
-        expect(find.byType(BackButtonIcon), findsOneWidget);
+        expect(find.byType(ParfaitBackButton), findsOneWidget);
 
         if (viaSystemBack) {
           await tester.binding.handlePopRoute();
         } else {
-          await tester.tap(find.byType(BackButtonIcon));
+          await tester.tap(find.byType(ParfaitBackButton));
         }
         await tester.pumpAndSettle();
 

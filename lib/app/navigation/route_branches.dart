@@ -845,7 +845,7 @@ Page<dynamic> _page(
   // Reduced-motion collapses the transition without dropping the state it
   // communicates: the route still changes on the same frame. The animation
   // speed scales each transition's own duration.
-  final isDesktop = switch (Theme.of(context).platform) {
+  final isDesktop = switch (FormFactor.targetPlatformOf(context)) {
     TargetPlatform.windows ||
     TargetPlatform.macOS ||
     TargetPlatform.linux => true,

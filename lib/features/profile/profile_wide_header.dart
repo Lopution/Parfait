@@ -367,7 +367,7 @@ class WideProfileTabsDelegate extends SliverPersistentHeaderDelegate {
     required this.trailing,
   });
 
-  final TabController controller;
+  final ParfaitTabController controller;
   final List<String> labels;
   final ValueChanged<int> onTabTap;
   final ScrollBehavior dragBehavior;

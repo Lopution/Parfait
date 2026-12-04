@@ -1,4 +1,5 @@
 import 'dart:async';
+import '../../app/ui/chrome/parfait_scaffold.dart';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -86,7 +87,7 @@ enum _TabAction { moveToFront, hide, edit }
 class _RankingTabsState<M extends RankingCategory>
     extends ConsumerState<RankingTabs<M>>
     with TickerProviderStateMixin, WidgetsBindingObserver {
-  late TabController _tabController;
+  late ParfaitTabController _tabController;
   late List<M> _modes;
   late M _selected;
 
@@ -216,7 +217,7 @@ class _RankingTabsState<M extends RankingCategory>
     );
   }
 
-  TabController _controllerOn(M mode) => TabController(
+  ParfaitTabController _controllerOn(M mode) => ParfaitTabController(
     length: _modes.length,
     vsync: this,
     initialIndex: _modes.indexOf(mode),
@@ -236,7 +237,7 @@ class _RankingTabsState<M extends RankingCategory>
     if (_selected != previous) _afterSelect();
   }
 
-  /// A [TabController]'s length is fixed: a new list gets a new controller.
+  /// A [ParfaitTabController]'s length is fixed: a new list gets a new controller.
   void _replaceModes(List<M> modes, {M? select}) {
     final index = _modes.indexOf(_selected);
     final selected =
@@ -588,7 +589,7 @@ class _RankingTabsState<M extends RankingCategory>
     final arrangement = ref.watch(_catalog.arrangementProvider);
     return bindPrimaryScroll(
       controller: _scrollControllerFor(_selected),
-      child: Scaffold(
+      child: ParfaitScaffold(
         // Root pages own no inline composer: leaving the default `true`
         // would subscribe this whole subtree to per-frame viewInsets churn
         // every time the IME animates (e.g. the push that hides the search
@@ -610,7 +611,7 @@ class _RankingTabsState<M extends RankingCategory>
             controller: _tabController,
             onTap: (index) {
               // TabBar already ran controller.animateTo before this
-              // callback — and TabController._changeIndex early-returns on
+              // callback — and ParfaitTabController._changeIndex early-returns on
               // a same-index tap, so indexIsChanging is still false only
               // for a re-tap. That is the in-page re-tap contract: scroll
               // the current mode's feed to top, nothing else.

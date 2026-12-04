@@ -728,10 +728,10 @@ void main() {
     await pumpSearchRouter(tester, '/search/input');
 
     expect(find.byType(SearchInputPage), findsOneWidget);
-    final scaffold = tester.widget<Scaffold>(
+    final scaffold = tester.widget<ParfaitScaffold>(
       find.descendant(
         of: find.byType(SearchInputPage),
-        matching: find.byType(Scaffold),
+        matching: find.byType(ParfaitScaffold),
       ),
     );
     expect(scaffold.resizeToAvoidBottomInset, isFalse);

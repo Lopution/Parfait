@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../../core/settings/theme_appearance_settings.dart';
 import '../../theme/replica_theme.dart';
 import '../../theme/system_colors.dart';
+import '../chrome/parfait_scaffold.dart';
 import '../tokens/parfait_color_engine.dart';
 import '../tokens/parfait_elevation.dart';
 import '../tokens/parfait_shape.dart';
@@ -33,6 +34,8 @@ bool _fallbackRegistered = false;
 void ensureParfaitMaterialFallbackRegistered() {
   if (_fallbackRegistered) return;
   _fallbackRegistered = true;
+  ParfaitScaffold.hostSurfaceBridge = (child) =>
+      Material(type: MaterialType.transparency, child: child);
   ParfaitTheme.fallbackLookup = (context) {
     final theme = Theme.of(context);
     final ext = theme.extension<ParfaitThemeExtension>();

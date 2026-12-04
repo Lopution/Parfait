@@ -237,14 +237,14 @@ void main() {
       find.descendant(of: _progressHint(), matching: find.text('novel 1')),
       findsOneWidget,
     );
-    expect(find.byIcon(Icons.arrow_back), findsNothing);
+    expect(find.byIcon(UiIcons.arrowBack), findsNothing);
 
     // Center tap reveals the chrome; the title appears exactly once.
     await tester.tapAt(const Offset(400, 300));
     await tester.pumpAndSettle();
     expect(barTitle(), findsOneWidget);
     expect(_progressHint(), findsNothing);
-    expect(find.byIcon(Icons.arrow_back), findsOneWidget);
+    expect(find.byIcon(UiIcons.arrowBack), findsOneWidget);
     expect(find.byIcon(AppIcons.info), findsOneWidget);
     expect(find.byIcon(AppIcons.share), findsOneWidget);
     expect(find.byIcon(AppIcons.textDecrease), findsOneWidget);
@@ -285,7 +285,7 @@ void main() {
 
     expect(find.byType(ListView), findsOneWidget);
     // Chrome starts hidden — the back affordance is not on screen.
-    expect(find.byIcon(Icons.arrow_back), findsNothing);
+    expect(find.byIcon(UiIcons.arrowBack), findsNothing);
 
     await tester.binding.handlePopRoute();
     await tester.pumpAndSettle();
@@ -307,9 +307,9 @@ void main() {
     // bypasses it (flutter/flutter#163052).
     await tester.tapAt(const Offset(400, 300));
     await tester.pumpAndSettle();
-    expect(find.byIcon(Icons.arrow_back), findsOneWidget);
+    expect(find.byIcon(UiIcons.arrowBack), findsOneWidget);
 
-    await tester.tap(find.byIcon(Icons.arrow_back));
+    await tester.tap(find.byIcon(UiIcons.arrowBack));
     await tester.pumpAndSettle();
     expect(find.byType(NovelPage), findsNothing);
     expect(find.text('open'), findsOneWidget);

@@ -1,5 +1,5 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:material_ui/material_ui.dart';
+import 'package:flutter/widgets.dart';
 
 import '../../app/layout/deferred_cache_scroll_view.dart';
 import '../../app/navigation/route_facade.dart';

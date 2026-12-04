@@ -21,6 +21,11 @@ import '../../navigation/route_facade.dart';
 import '../../pull_to_refresh.dart';
 import '../../theme/func_semantic_tokens.dart';
 import '../../window/desktop_command_bar_scope.dart';
+import '../../ui/primitives/parfait_surface.dart';
+import '../../ui/theme/parfait_theme_data.dart';
+import '../../ui/tokens/parfait_elevation.dart';
+import '../../ui/tokens/parfait_shape.dart';
+import '../../ui/tokens/parfait_spacing.dart';
 import '../app_snack_bar.dart';
 import '../errors/error_details.dart';
 import '../smooth_wheel_scroll.dart';
@@ -573,31 +578,34 @@ class FeedBatchActionBar extends ConsumerWidget {
           );
         }
 
-        return Material(
+        final parfait = ParfaitTheme.of(context);
+        final pColors = parfait.colors;
+        return ParfaitSurface(
           key: const Key('feed-batch-action-bar'),
-          color: colors.surfaceContainerHigh,
-          elevation: 6,
-          shadowColor: colors.shadow.withValues(alpha: 0.25),
-          shape: RoundedRectangleBorder(
-            borderRadius: FuncShape.pill,
-            side: BorderSide(
-              color: tokens?.neutralHairline ?? colors.outlineVariant,
-            ),
-          ),
+          color: pColors.surfaces.floating,
+          borderRadius: ParfaitShape.pill,
+          borderSide: BorderSide(color: pColors.specularBorder),
+          shadows: parfait.isDark
+              ? ParfaitElevation.floatingDark
+              : ParfaitElevation.floatingLight,
+          clipContent: true,
           child: SingleChildScrollView(
             scrollDirection: Axis.horizontal,
             padding: const EdgeInsets.symmetric(
-              horizontal: FuncSpacing.md,
-              vertical: FuncSpacing.xs,
+              horizontal: ParfaitSpacing.md,
+              vertical: ParfaitSpacing.xs,
             ),
             child: Row(
               mainAxisSize: MainAxisSize.min,
               children: [
                 Text(
                   l10n.selectedCount(controller.selectedCount),
-                  style: theme.textTheme.labelLarge,
+                  style: parfait.typography.labelLarge.copyWith(
+                    color: pColors.accentText,
+                    fontWeight: FontWeight.w600,
+                  ),
                 ),
-                const SizedBox(width: FuncSpacing.xs),
+                const SizedBox(width: ParfaitSpacing.xs),
                 ...actions,
               ],
             ),

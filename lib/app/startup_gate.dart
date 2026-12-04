@@ -1,4 +1,5 @@
 import 'dart:convert';
+import '../app/ui/chrome/parfait_scaffold.dart';
 import 'dart:typed_data';
 
 import 'package:material_ui/material_ui.dart';
@@ -293,7 +294,7 @@ class _PipelineWarmupState extends State<PipelineWarmup> {
                         : const Color(0x14000000),
                     borderRadius: FuncShape.card,
                   ),
-                  child: ClipRRect(
+                  child: ClipRSuperellipse(
                     borderRadius: FuncShape.card,
                     child: Image.memory(
                       _pixel,
@@ -334,7 +335,7 @@ class SplashPage extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
+    return ParfaitScaffold(
       body: Center(
         child: Image.asset(
           'assets/branding/parfait_icon.png',
@@ -351,7 +352,7 @@ class _StartupProgress extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return const Scaffold(body: Center(child: AppSpinner()));
+    return const ParfaitScaffold(body: Center(child: AppSpinner()));
   }
 }
 
@@ -363,7 +364,7 @@ class _StartupError extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     String text(String key) => l10nLookup(context.l10n, key);
-    return Scaffold(
+    return ParfaitScaffold(
       body: Center(
         // Content-width role cap (not a breakpoint) keeps the error block
         // readable on wide surfaces.

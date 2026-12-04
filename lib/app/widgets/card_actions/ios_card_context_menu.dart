@@ -54,7 +54,9 @@ Future<void> showIosCardContextMenu(BuildContext context, IllustEntity entity) {
       exitDuration: exitDuration,
       springCurve: springCurve,
       reduceMotion: reduceMotion,
-      barrierLabel: MaterialLocalizations.of(context).modalBarrierDismissLabel,
+      barrierLabel:
+          (context.maybeL10n?.modalBarrierDismissLabel ??
+          'modalBarrierDismissLabel'),
     ),
   );
 }
@@ -263,7 +265,9 @@ class _IosCardContextMenuOverlay extends ConsumerWidget {
           onTap: () => Navigator.of(context).pop(),
           child: Semantics(
             button: true,
-            label: MaterialLocalizations.of(context).modalBarrierDismissLabel,
+            label:
+                (context.maybeL10n?.modalBarrierDismissLabel ??
+                'modalBarrierDismissLabel'),
             child: ColoredBox(
               key: const Key('ios-card-context-backdrop'),
               color: Color.alphaBlend(

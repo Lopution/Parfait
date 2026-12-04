@@ -1679,5 +1679,18 @@
   "themeColorStyleVivid": "鮮やか",
   "themeColorStyleTinted": "淡色",
   "themeColorStyleSoft": "ソフト",
-  "themeColorStyleMonochrome": "モノ"
+  "themeColorStyleMonochrome": "モノ",
+  "backButtonTooltip": "戻る",
+  "closeButtonTooltip": "閉じる",
+  "showMenuTooltip": "メニューを表示",
+  "modalBarrierDismissLabel": "閉じる",
+  "previousMonthTooltip": "前月",
+  "nextMonthTooltip": "翌月",
+  "expandedIconTapHint": "折りたたむ",
+  "collapsedIconTapHint": "展開",
+  "licensesPageTitle": "ライセンス",
+  "licensesPackageDetailText": "{count} 件のライセンス",
+  "tabLabel": "タブ {tabIndex}/{tabCount}",
+  "pageSearchHint": "このページを検索…",
+  "clearSearchTooltip": "検索をクリア"
 }

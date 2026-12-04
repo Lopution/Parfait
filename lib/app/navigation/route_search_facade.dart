@@ -1,7 +1,7 @@
 import 'dart:async';
 
 import 'package:go_router/go_router.dart';
-import 'package:material_ui/material_ui.dart';
+import 'package:flutter/widgets.dart';
 
 import '../../core/illust/ranking_repository.dart';
 import '../../core/illust/recommended_repository.dart';

@@ -17,6 +17,7 @@ import 'package:parfait/app/widgets/func_bottom_nav.dart';
 import 'package:parfait/app/widgets/func_bottom_nav_surface.dart';
 import 'package:parfait/app/widgets/home_branch_stack.dart';
 import 'package:parfait/app/widgets/shell_rail.dart';
+import 'package:parfait/app/ui/chrome/parfait_tab_bar.dart';
 import 'package:parfait/app/widgets/tab_swipe_switcher.dart';
 import 'package:parfait/app/window/desktop_command_bar_scope.dart';
 import 'package:parfait/core/navigation/home_destination.dart';
@@ -715,7 +716,10 @@ void main() {
       // reTapScrollToTop invoke revealBottomBar on the active branch root.
       var revealed = 0;
       var scrollEvents = 0;
-      final tabController = TabController(length: 2, vsync: const TestVSync());
+      final tabController = ParfaitTabController(
+        length: 2,
+        vsync: const TestVSync(),
+      );
       final listController = ScrollController();
       addTearDown(tabController.dispose);
       addTearDown(listController.dispose);

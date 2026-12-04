@@ -104,7 +104,7 @@ class _NovelSeriesFeedPageState extends ConsumerState<NovelSeriesFeedPage> {
     );
     Widget skeleton() =>
         NovelListSkeleton(label: l10n.contentLoading, overline: true);
-    return Scaffold(
+    return ParfaitScaffold(
       appBar: AppTopBar(
         title: !hasHeaderTitle
             ? titleText
@@ -280,7 +280,7 @@ class _RestrictedRow extends StatelessWidget {
         vertical: FuncSpacing.md,
       ),
       // The novel row's cover, without a cover to show.
-      leading: ClipRRect(
+      leading: ClipRSuperellipse(
         borderRadius: FuncShape.cover,
         child: SizedBox(
           width: 68,

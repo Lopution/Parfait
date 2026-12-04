@@ -1,4 +1,5 @@
 import 'dart:math' as math;
+import '../../app/ui/chrome/parfait_scaffold.dart';
 import 'dart:ui' as ui;
 
 import 'package:material_ui/material_ui.dart';
@@ -146,7 +147,7 @@ class ScrollableFormShell extends StatelessWidget {
         );
       }
       final safeForm = SafeArea(top: true, bottom: false, child: form);
-      return Scaffold(
+      return ParfaitScaffold(
         body: !brandGlow
             ? safeForm
             : Stack(
@@ -330,28 +331,17 @@ class _BrandGlow extends StatelessWidget {
           TextDirection.rtl => size.width - fromStart,
         }, beside ? size.height / 2 : _stackedHeadCenter);
         final icon = scale * 0.9;
-        return ShaderMask(
-          blendMode: BlendMode.dstIn,
-          shaderCallback: (rect) => ui.Gradient.linear(
-            Offset.zero,
-            const Offset(0, _topFade),
-            const [Color(0x00000000), Color(0xFF000000)],
-          ),
-          child: ShaderMask(
-            blendMode: BlendMode.dstIn,
-            shaderCallback: (rect) => ui.Gradient.radial(
-              center,
-              scale * 0.95,
-              const [Color(0xFF000000), Color(0x8C000000), Color(0x00000000)],
-              const [0, 0.5, 1],
-            ),
-            // The icon is placed on the page rather than covering it, so
-            // it is blurred and toned as a widget (AmbientWash takes a
-            // cover image). The page sits still: no swipe repeats these
-            // layers.
-            child: ClipRect(
-              child: ColoredBox(
-                color: theme.colorScheme.surface,
+        final surface = theme.colorScheme.surface;
+        final align = Alignment(
+          size.width > 0 ? (center.dx / size.width) * 2 - 1 : 0.0,
+          size.height > 0 ? (center.dy / size.height) * 2 - 1 : 0.0,
+        );
+        return ClipRect(
+          child: Stack(
+            fit: StackFit.expand,
+            children: [
+              ColoredBox(
+                color: surface,
                 child: ImageFiltered(
                   imageFilter: ui.ImageFilter.blur(
                     sigmaX: 48,
@@ -377,7 +367,40 @@ class _BrandGlow extends StatelessWidget {
                   ),
                 ),
               ),
-            ),
+              IgnorePointer(
+                child: DecoratedBox(
+                  decoration: BoxDecoration(
+                    gradient: RadialGradient(
+                      center: align,
+                      radius: 0.95,
+                      colors: [
+                        surface.withValues(alpha: 0.0),
+                        surface.withValues(alpha: 0.45),
+                        surface,
+                      ],
+                      stops: const [0.0, 0.5, 1.0],
+                    ),
+                  ),
+                ),
+              ),
+              Positioned(
+                top: 0,
+                left: 0,
+                right: 0,
+                height: _topFade,
+                child: IgnorePointer(
+                  child: DecoratedBox(
+                    decoration: BoxDecoration(
+                      gradient: LinearGradient(
+                        begin: Alignment.topCenter,
+                        end: Alignment.bottomCenter,
+                        colors: [surface, surface.withValues(alpha: 0.0)],
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ],
           ),
         );
       },

@@ -1,9 +1,10 @@
-import 'package:material_ui/material_ui.dart';
+import 'package:flutter/widgets.dart';
 
 import '../motion/still_work.dart';
 import '../motion/swipe_paging.dart';
 import '../navigation/frozen_while_hidden.dart';
 import '../navigation/home_shell_metrics.dart';
+import '../ui/chrome/parfait_tab_bar.dart';
 import 'func_bottom_nav.dart' show BranchRootScope;
 
 /// Sideways drag for a page's own tabs ([SwipePaging]). At the first or
@@ -24,7 +25,7 @@ class TabSwipeSwitcher extends StatefulWidget {
     required this.child,
   });
 
-  final TabController tabController;
+  final ParfaitTabController tabController;
   final bool Function(int index)? prepareTab;
   final Widget child;
 
@@ -39,7 +40,7 @@ class _TabSwipeSwitcherState extends State<TabSwipeSwitcher>
   final _overscroll = ValueNotifier<double>(0);
   int _lastTabIndex = 0;
 
-  TabController get _tc => widget.tabController;
+  ParfaitTabController get _tc => widget.tabController;
 
   @override
   void initState() {
@@ -176,7 +177,7 @@ class TabSlideStack extends StatelessWidget {
     required this.children,
   });
 
-  final TabController controller;
+  final ParfaitTabController controller;
   final List<Widget> children;
 
   @override

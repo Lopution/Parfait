@@ -1,5 +1,5 @@
 import 'package:flutter/scheduler.dart';
-import 'package:material_ui/material_ui.dart';
+import 'package:flutter/widgets.dart';
 
 import '../../core/platform/desktop_window_channel.dart';
 import 'desktop_title_bar.dart';

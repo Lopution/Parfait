@@ -1,4 +1,5 @@
 import 'package:material_ui/material_ui.dart';
+import '../../../app/ui/chrome/parfait_scaffold.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../app/motion/app_overlays.dart';
@@ -209,7 +210,7 @@ class _BackupSettingsPageState extends ConsumerState<BackupSettingsPage> {
   Widget build(BuildContext context) {
     final l10n = context.l10n;
     final paperSurface = settingsPageSurface(context);
-    return Scaffold(
+    return ParfaitScaffold(
       backgroundColor: paperSurface,
       appBar: AppTopBar(
         backgroundColor: paperSurface,

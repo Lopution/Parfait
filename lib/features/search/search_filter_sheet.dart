@@ -225,7 +225,7 @@ class _SearchFilterSheetState extends ConsumerState<_SearchFilterSheet> {
           TextButton(onPressed: _reset, child: Text(context.l10n.searchReset)),
           if (wide)
             IconButton(
-              tooltip: MaterialLocalizations.of(context).closeButtonTooltip,
+              tooltip: context.l10n.closeButtonTooltip,
               onPressed: () => Navigator.of(context).maybePop(),
               icon: const Icon(UiIcons.close),
             ),
@@ -699,37 +699,18 @@ class _BottomScrollFadeState extends State<_BottomScrollFade> {
 
   @override
   Widget build(BuildContext context) {
-    // Keep ShaderMask permanently mounted (like ScrollEdgeFade) so flipping
-    // _hasMoreBelow never reparents SingleChildScrollView or resets its
-    // ScrollPosition and focused TextField.
     return NotificationListener<ScrollMetricsNotification>(
       onNotification: (notification) => _onMetrics(notification.metrics),
       child: NotificationListener<ScrollUpdateNotification>(
         onNotification: (notification) => _onMetrics(notification.metrics),
-        child: ShaderMask(
-          blendMode: BlendMode.dstIn,
-          shaderCallback: (bounds) {
-            const shown = Color(0xFF000000);
-            const hidden = Color(0x00000000);
-            if (!_hasMoreBelow || bounds.height <= 0) {
-              return const LinearGradient(
-                colors: [shown, shown],
-              ).createShader(bounds);
-            }
-            final start = (1.0 - _BottomScrollFade._fadeHeight / bounds.height)
-                .clamp(0.4, 1.0);
-            final end = (1.0 - FuncSpacing.xxs / bounds.height).clamp(
-              start,
-              1.0,
-            );
-            final mid = start + (end - start) * 0.5;
-            return LinearGradient(
-              begin: Alignment.topCenter,
-              end: Alignment.bottomCenter,
-              colors: const [shown, shown, Color(0x66000000), hidden, hidden],
-              stops: [0.0, start, mid, end, 1.0],
-            ).createShader(bounds);
-          },
+        child: ParfaitEdgeFadeOverlay(
+          axis: Axis.vertical,
+          fadeEnd: _hasMoreBelow,
+          fadeExtent: _BottomScrollFade._fadeHeight,
+          color: SurfaceScope.resolveSurface(
+            context,
+            level: SurfaceLevel.floating,
+          ),
           child: widget.child,
         ),
       ),

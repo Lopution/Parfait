@@ -253,7 +253,9 @@ void main() {
         ),
       );
       expect(find.byType(DecoratedBox), findsNothing);
-      final clip = tester.widget<ClipRRect>(find.byType(ClipRRect));
+      final clip = tester.widget<ClipRSuperellipse>(
+        find.byType(ClipRSuperellipse),
+      );
       expect(clip.borderRadius, FuncShape.cover);
     },
   );
@@ -285,7 +287,7 @@ void main() {
         return measured!;
       }
 
-      expect(await probe(TargetPlatform.android), kToolbarHeight);
+      expect(await probe(TargetPlatform.android), 48.0);
       expect(await probe(TargetPlatform.iOS), 48.0);
       expect(
         await probe(TargetPlatform.windows, embedded: true),

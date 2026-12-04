@@ -1,4 +1,4 @@
-import 'package:material_ui/material_ui.dart';
+import 'package:flutter/widgets.dart';
 
 import '../motion/motion_tokens.dart';
 import '../navigation/home_shell_metrics.dart';

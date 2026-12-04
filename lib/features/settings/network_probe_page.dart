@@ -1,4 +1,5 @@
 import 'dart:async';
+import '../../app/ui/chrome/parfait_scaffold.dart';
 import 'dart:io';
 
 import 'package:material_ui/material_ui.dart';
@@ -271,7 +272,7 @@ class _NetworkProbePageState extends ConsumerState<NetworkProbePage> {
   @override
   Widget build(BuildContext context) {
     final paperSurface = settingsPageSurface(context);
-    return Scaffold(
+    return ParfaitScaffold(
       backgroundColor: paperSurface,
       appBar: AppTopBar(
         backgroundColor: paperSurface,

@@ -1,23 +1,24 @@
 import 'dart:async';
 
 import 'package:flutter/services.dart';
-import 'package:material_ui/material_ui.dart';
+import 'package:flutter/widgets.dart';
 
 import '../../l10n/context.dart';
+import '../icons/ui_icons.dart';
 import '../motion/state_icon_switcher.dart';
-import '../theme/func_semantic_tokens.dart';
+import '../ui/theme/parfait_theme_data.dart';
+import '../ui/tokens/parfait_elevation.dart';
+import '../ui/tokens/parfait_shape.dart';
+import '../ui/tokens/parfait_spacing.dart';
 import 'display_actions.dart';
 import 'feed/feed_selection.dart';
-import '../icons/ui_icons.dart';
 
 /// A grid tile that becomes a selection unit in a list's management mode
 /// (history, watch later). While [managing], the whole tile toggles on tap,
 /// long press, or keyboard activation (`Enter` / `Space`), and the child's
-/// own gestures, focus, and semantic actions are blocked — M3: no nested
-/// actions inside a selectable item; a selected tile carries a tinted frame
-/// and a check, and is announced selected. Outside management a long press
-/// runs [onLongPress] when given (history enters management), otherwise the
-/// child keeps its own (watch later's cards open their action sheet).
+/// own gestures, focus, and semantic actions are blocked — no nested actions
+/// inside a selectable item; a selected tile wears a crisp corner checkmark
+/// badge without obscuring artwork with heavy borders or tint washes.
 class SelectableTile extends StatefulWidget {
   const SelectableTile({
     super.key,
@@ -49,7 +50,8 @@ class _SelectableTileState extends State<SelectableTile> {
 
   @override
   Widget build(BuildContext context) {
-    final colorScheme = Theme.of(context).colorScheme;
+    final theme = ParfaitTheme.of(context);
+    final colors = theme.colors;
     final managing = widget.managing;
     final selected = widget.selected;
     return Semantics(
@@ -76,9 +78,6 @@ class _SelectableTileState extends State<SelectableTile> {
           behavior: HitTestBehavior.opaque,
           onTap: managing ? widget.onToggle : null,
           onLongPress: managing ? widget.onToggle : widget.onLongPress,
-          // A selection is already on screen in management mode, so the
-          // right-click keeps toggling; outside it the PC offers the entry
-          // beside the pointer (R11).
           onSecondaryTapUp: managing
               ? (details) => widget.onToggle()
               : widget.onLongPress == null
@@ -110,38 +109,39 @@ class _SelectableTileState extends State<SelectableTile> {
                   ),
                 ),
               ),
-              if (managing)
+              if (managing && _focused)
                 Positioned.fill(
                   child: IgnorePointer(
                     child: DecoratedBox(
                       decoration: ShapeDecoration(
-                        shape: RoundedSuperellipseBorder(
-                          borderRadius: FuncShape.card,
-                          side: selected || _focused
-                              ? BorderSide(color: colorScheme.primary, width: 2)
-                              : BorderSide.none,
+                        shape: ParfaitShape.superellipse(
+                          ParfaitShape.card,
+                          side: BorderSide(color: colors.focusRing, width: 2),
                         ),
-                        color: selected
-                            ? colorScheme.primary.withValues(alpha: 0.10)
-                            : null,
                       ),
                     ),
                   ),
                 ),
               if (managing)
                 PositionedDirectional(
-                  top: FuncSpacing.xs + FuncSpacing.xxs,
-                  start: FuncSpacing.xs + FuncSpacing.xxs,
+                  top: ParfaitSpacing.xs + ParfaitSpacing.xxs,
+                  start: ParfaitSpacing.xs + ParfaitSpacing.xxs,
                   child: IgnorePointer(
                     child: DecoratedBox(
                       decoration: BoxDecoration(
                         shape: BoxShape.circle,
                         color: selected
-                            ? colorScheme.primary
-                            : colorScheme.surface.withValues(alpha: 0.85),
+                            ? colors.accentFill
+                            : colors.surfaces.floating.withValues(alpha: 0.90),
+                        border: selected
+                            ? null
+                            : Border.all(color: colors.specularBorder),
+                        boxShadow: theme.isDark
+                            ? ParfaitElevation.floatingDark
+                            : ParfaitElevation.groupLight,
                       ),
                       child: Padding(
-                        padding: const EdgeInsets.all(FuncSpacing.xxs),
+                        padding: const EdgeInsets.all(ParfaitSpacing.xxs),
                         child: StateIconSwitcher(
                           value: selected,
                           child: Icon(
@@ -150,8 +150,8 @@ class _SelectableTileState extends State<SelectableTile> {
                                 : UiIcons.circleUnchecked,
                             size: 20,
                             color: selected
-                                ? colorScheme.onPrimary
-                                : colorScheme.onSurface,
+                                ? colors.onAccent
+                                : colors.textPrimary,
                           ),
                         ),
                       ),

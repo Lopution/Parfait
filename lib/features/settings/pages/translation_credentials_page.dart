@@ -281,7 +281,7 @@ class _TranslationCredentialsPageState
     final paperSurface = settingsPageSurface(context);
     return guardDraft(
       dirty: _dirty,
-      child: Scaffold(
+      child: ParfaitScaffold(
         backgroundColor: paperSurface,
         appBar: AppTopBar(
           backgroundColor: paperSurface,

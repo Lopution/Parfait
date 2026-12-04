@@ -131,7 +131,7 @@ class _SeriesCardView extends ConsumerWidget {
             child: Row(
               children: [
                 if (cover != null)
-                  ClipRRect(
+                  ClipRSuperellipse(
                     borderRadius: FuncShape.cover,
                     child: PixivImage(
                       url: cover,

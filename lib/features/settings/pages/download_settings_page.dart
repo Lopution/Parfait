@@ -129,7 +129,7 @@ class _DownloadSettingsPageState extends ConsumerState<DownloadSettingsPage> {
     final paperSurface = settingsPageSurface(context);
     return guardDraft(
       dirty: _templateDirty,
-      child: Scaffold(
+      child: ParfaitScaffold(
         backgroundColor: paperSurface,
         appBar: AppTopBar(
           backgroundColor: paperSurface,

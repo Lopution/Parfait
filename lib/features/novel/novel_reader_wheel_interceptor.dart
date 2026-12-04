@@ -2,7 +2,7 @@ import 'package:flutter/gestures.dart'
     show GestureBinding, PointerScrollEvent, PointerSignalEvent;
 import 'package:flutter/rendering.dart'
     show BoxHitTestEntry, BoxHitTestResult, HitTestEntry, RenderProxyBox;
-import 'package:material_ui/material_ui.dart';
+import 'package:flutter/widgets.dart';
 
 /// Accumulates pointer-wheel / trackpad scroll deltas into discrete page steps
 /// with idle reset, direction-reversal reset, and turn cooldown.

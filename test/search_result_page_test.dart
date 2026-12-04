@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'package:parfait/app/ui/ui.dart';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -67,7 +68,7 @@ class _FilteredSearch {
 }
 
 Finder _tab(String label) =>
-    find.descendant(of: find.byType(TabBar), matching: find.text(label));
+    find.descendant(of: find.byType(ParfaitTabBar), matching: find.text(label));
 
 void main() {
   testWidgets('each type switches to its own session filter set', (

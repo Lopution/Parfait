@@ -660,7 +660,7 @@ class _LoginWebViewPageState extends ConsumerState<LoginWebViewPage>
     final supportsWebView = ref
         .watch(platformCapsProvider)
         .supportsInAppWebView;
-    return Scaffold(
+    return ParfaitScaffold(
       appBar: AppTopBar(
         title: Text(widget.title),
         actions: [
@@ -677,7 +677,7 @@ class _LoginWebViewPageState extends ConsumerState<LoginWebViewPage>
             ),
           IconButton(
             icon: const Icon(UiIcons.close),
-            tooltip: MaterialLocalizations.of(context).closeButtonTooltip,
+            tooltip: context.l10n.closeButtonTooltip,
             onPressed: () => Navigator.of(context).pop(false),
           ),
         ],

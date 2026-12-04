@@ -6,6 +6,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../app/format/app_format.dart';
 import '../../app/person_avatar.dart';
 import '../../app/pixiv_image.dart';
+import '../../app/ui/ui.dart';
 import '../../app/theme/func_semantic_tokens.dart';
 import '../../app/widgets/app_menu_button.dart';
 import '../../app/widgets/author_badge.dart';
@@ -242,12 +243,9 @@ class _Actions extends StatelessWidget {
   /// Null unless the comment is the viewer's own.
   final VoidCallback? onDelete;
 
-  static const _pillHeight = 32.0;
-
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final colors = theme.colorScheme;
+    final colors = ParfaitTheme.colorsOf(context);
     final l10n = context.l10n;
     final onTranslate = this.onTranslate;
     final onDelete = this.onDelete;
@@ -258,17 +256,6 @@ class _Actions extends StatelessWidget {
         onDelete == null) {
       return const SizedBox.shrink();
     }
-    ButtonStyle pill(Color foreground) => TextButton.styleFrom(
-      foregroundColor: foreground,
-      backgroundColor: colors.surfaceContainerHigh,
-      shape: const StadiumBorder(),
-      minimumSize: const Size(0, _pillHeight),
-      padding: const EdgeInsets.symmetric(horizontal: FuncSpacing.md),
-      tapTargetSize: MaterialTapTargetSize.padded,
-      textStyle: theme.textTheme.labelMedium?.copyWith(
-        fontWeight: FontWeight.w600,
-      ),
-    );
     // Pixiv's comment payload flags replies without counting them.
     final repliesLabel = comment.replyCount > 0
         ? l10n.commentViewReplies(comment.replyCount)
@@ -281,22 +268,26 @@ class _Actions extends StatelessWidget {
           // next line alone instead of stacking the whole row.
           child: Wrap(
             spacing: FuncSpacing.sm,
+            runSpacing: FuncSpacing.xs,
             children: [
               if (onReply != null)
-                TextButton(
-                  style: pill(colors.onSurfaceVariant),
+                ParfaitButton.tonal(
+                  compact: true,
+                  foregroundColor: colors.textSecondary,
                   onPressed: onReply,
                   child: Text(l10n.commentReply),
                 ),
               if (showReplies)
-                TextButton(
-                  style: pill(colors.primary),
+                ParfaitButton.tonal(
+                  compact: true,
+                  foregroundColor: colors.accentText,
                   onPressed: onOpenReplies,
                   child: Text(repliesLabel),
                 ),
               if (onTranslate != null)
-                TextButton(
-                  style: pill(colors.onSurfaceVariant),
+                ParfaitButton.tonal(
+                  compact: true,
+                  foregroundColor: colors.textSecondary,
                   onPressed: translating ? null : onTranslate,
                   child: Text(
                     translationShown

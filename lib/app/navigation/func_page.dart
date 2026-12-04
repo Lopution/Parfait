@@ -411,7 +411,7 @@ class _FuncPageRoute<T> extends PageRoute<T> {
             child: Transform.scale(
               scale: reduceMotion ? 1.0 : drag.scale,
               alignment: Alignment.center,
-              child: ClipRRect(
+              child: ClipRSuperellipse(
                 key: const ValueKey('func-shared-canvas-clip'),
                 clipBehavior: hasMotionDrag ? Clip.antiAlias : Clip.none,
                 borderRadius: hasMotionDrag

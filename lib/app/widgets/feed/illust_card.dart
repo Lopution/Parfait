@@ -18,7 +18,6 @@ import '../../theme/func_semantic_tokens.dart';
 import '../../motion/hero_transition.dart';
 import '../../motion/motion_tokens.dart';
 import '../smooth_wheel_scroll.dart';
-import '../../motion/press_scale.dart';
 import '../../navigation/route_facade.dart';
 import '../../pixiv_image.dart';
 import '../../image_tier_cache.dart';
@@ -473,7 +472,6 @@ class _IllustCardBody extends ConsumerWidget {
         child: card,
       );
     }
-    card = PressScale(child: card);
 
     return _CardFocus(onActivate: primaryTap, onMenu: longPress, child: card);
   }

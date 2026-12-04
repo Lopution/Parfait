@@ -1,4 +1,5 @@
 import 'dart:async';
+import '../../app/ui/chrome/parfait_scaffold.dart';
 
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -80,7 +81,7 @@ class NovelPage extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final async = ref.watch(_novelDetailProvider(novelId));
-    return Scaffold(
+    return ParfaitScaffold(
       body: async.when(
         loading: () => NovelStatusScaffold(
           child: NovelPageSkeleton(label: context.l10n.novelLoading),

@@ -1,4 +1,5 @@
 import 'dart:async';
+import '../../app/ui/chrome/parfait_scaffold.dart';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
@@ -78,7 +79,7 @@ class _MeBookmarksPaneState extends ConsumerState<MeBookmarksPane> {
       ),
     );
     if (userId == null) {
-      return Scaffold(
+      return ParfaitScaffold(
         appBar: AppTopBar(title: Text(l10n.profileBookmarked)),
         body: FeedEmpty(
           icon: AppIcons.heart,
@@ -89,7 +90,7 @@ class _MeBookmarksPaneState extends ConsumerState<MeBookmarksPane> {
       );
     }
     if (!MeNetworkScope.of(context)) {
-      return Scaffold(
+      return ParfaitScaffold(
         appBar: AppTopBar(title: Text(l10n.profileBookmarked)),
         body: const SizedBox.shrink(),
       );
@@ -103,7 +104,7 @@ class _MeBookmarksPaneState extends ConsumerState<MeBookmarksPane> {
       restrict: _restrict,
       bookmarkTag: _tag,
     );
-    return Scaffold(
+    return ParfaitScaffold(
       appBar: AppTopBar(
         title: Text(l10n.profileBookmarked),
         actions: [
@@ -174,7 +175,7 @@ class _MeFollowingPaneState extends ConsumerState<MeFollowingPane> {
       ),
     );
     if (userId == null) {
-      return Scaffold(
+      return ParfaitScaffold(
         appBar: AppTopBar(title: Text(l10n.profileFollowing)),
         body: FeedEmpty(
           icon: AppIcons.users,
@@ -185,12 +186,12 @@ class _MeFollowingPaneState extends ConsumerState<MeFollowingPane> {
       );
     }
     if (!MeNetworkScope.of(context)) {
-      return Scaffold(
+      return ParfaitScaffold(
         appBar: AppTopBar(title: Text(l10n.profileFollowing)),
         body: const SizedBox.shrink(),
       );
     }
-    return Scaffold(
+    return ParfaitScaffold(
       appBar: AppTopBar(title: Text(l10n.profileFollowing)),
       body: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,

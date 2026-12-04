@@ -1,4 +1,5 @@
 import 'dart:async';
+import '../../app/ui/chrome/parfait_scaffold.dart';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
@@ -35,7 +36,7 @@ class NovelMarkersPage extends ConsumerWidget {
     final l10n = context.l10n;
     final async = ref.watch(markedNovelsFeedProvider);
     final controller = ref.read(markedNovelsFeedProvider.notifier);
-    return Scaffold(
+    return ParfaitScaffold(
       appBar: AppTopBar(title: Text(l10n.novelMarkers)),
       body: async.when(
         loading: () => NovelListSkeleton(label: l10n.novelLoading),

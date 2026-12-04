@@ -1,4 +1,5 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:parfait/app/ui/ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:parfait/app/layout/app_breakpoints.dart';
@@ -40,7 +41,7 @@ void main() {
       variants: {ShotVariant.dark, ...overflowVariants, ShotVariant.largeText},
       before: (tester, router) async {
         final container = ProviderScope.containerOf(
-          tester.element(find.byType(Scaffold).first),
+          tester.element(find.byType(ParfaitScaffold).first),
         );
         await tester.runAsync(() async {
           final settings = container.read(settingsProvider.notifier);
@@ -57,7 +58,7 @@ void main() {
             ? FormFactor.phone
             : FormFactor.pc;
         expect(
-          FormFactor.of(tester.element(find.byType(Scaffold).first)),
+          FormFactor.of(tester.element(find.byType(ParfaitScaffold).first)),
           expectedForm,
         );
         if (!expectedForm.hasRail(

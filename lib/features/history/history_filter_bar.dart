@@ -103,28 +103,16 @@ class HistoryFilterBar extends StatelessWidget {
                   alignment: AlignmentDirectional.centerEnd,
                   child: ConstrainedBox(
                     constraints: const BoxConstraints(maxWidth: 340),
-                    child: ValueListenableBuilder<TextEditingValue>(
-                      valueListenable: searchController,
-                      builder: (context, value, _) => SearchBar(
-                        key: const ValueKey('history-search-bar'),
-                        controller: searchController,
-                        focusNode: searchFocusNode,
-                        constraints: const BoxConstraints(minHeight: 40),
-                        hintText: l10n.historySearchHint,
-                        leading: const Icon(AppIcons.search, size: 19),
-                        trailing: [
-                          if (value.text.isNotEmpty)
-                            IconButton(
-                              key: const ValueKey('history-search-clear'),
-                              tooltip: l10n.searchClear,
-                              icon: const Icon(UiIcons.close, size: 18),
-                              onPressed: onClearQuery,
-                            ),
-                        ],
-                        onChanged: onQueryChanged,
-                        onSubmitted: onQuerySubmitted,
-                        textInputAction: TextInputAction.search,
-                      ),
+                    child: ParfaitPageSearchBar(
+                      key: const ValueKey('history-search-bar'),
+                      controller: searchController,
+                      focusNode: searchFocusNode,
+                      hintText: l10n.historySearchHint,
+                      dockTopRight: true,
+                      maxWidth: 340,
+                      onChanged: onQueryChanged,
+                      onSubmitted: onQuerySubmitted,
+                      onClear: onClearQuery,
                     ),
                   ),
                 ),
@@ -179,7 +167,7 @@ AppTopBar historySearchTopBar(
     automaticallyImplyLeading: false,
     leading: IconButton(
       key: const ValueKey('history-search-back'),
-      tooltip: MaterialLocalizations.of(context).backButtonTooltip,
+      tooltip: context.l10n.backButtonTooltip,
       onPressed: onExit,
       icon: const Icon(UiIcons.arrowBack),
     ),

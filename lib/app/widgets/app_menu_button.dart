@@ -1,4 +1,5 @@
 import 'dart:math' as math;
+import '../../l10n/context.dart';
 
 import 'package:material_ui/material_ui.dart';
 
@@ -264,7 +265,7 @@ class _AppMenuButtonState<T> extends State<AppMenuButton<T>> {
                 IconButton(
                   tooltip:
                       widget.tooltip ??
-                      MaterialLocalizations.of(context).showMenuTooltip,
+                      (context.maybeL10n?.showMenuTooltip ?? 'showMenuTooltip'),
                   icon: widget.icon,
                   onPressed: toggle,
                 );

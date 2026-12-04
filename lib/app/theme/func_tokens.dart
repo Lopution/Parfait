@@ -1,4 +1,4 @@
-import 'package:material_ui/material_ui.dart';
+import 'package:flutter/widgets.dart';
 
 abstract final class FuncTokens {
   /// The brand pink, a cherry-blossom pink taken from Misono Mika's hair:

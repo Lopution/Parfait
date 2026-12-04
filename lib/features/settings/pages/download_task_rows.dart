@@ -504,7 +504,6 @@ class _DownloadGroupHeader extends StatelessWidget {
   Widget build(BuildContext context) {
     final l10n = context.l10n;
     final colorScheme = Theme.of(context).colorScheme;
-    final material = MaterialLocalizations.of(context);
     final state = visualStateOfGroup(
       group,
       everyRetryablePaused: _everyRetryablePaused,
@@ -513,8 +512,8 @@ class _DownloadGroupHeader extends StatelessWidget {
       button: true,
       expanded: expanded,
       onTapHint: expanded
-          ? material.expandedIconTapHint
-          : material.collapsedIconTapHint,
+          ? l10n.expandedIconTapHint
+          : l10n.collapsedIconTapHint,
       child: Material(
         type: MaterialType.transparency,
         child: InkWell(

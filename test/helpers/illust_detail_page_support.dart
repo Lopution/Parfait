@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'package:parfait/app/pixiv_image.dart';
+import 'package:parfait/app/ui/ui.dart';
 import 'package:parfait/app/navigation/routes.dart';
 import 'package:parfait/core/entity/illust_store.dart';
 import 'package:parfait/app/motion/motion_tokens.dart';
@@ -50,9 +51,9 @@ String? selectionCount(WidgetTester tester) {
   // The bar cross-fades from the page's own: read the one holding it.
   final bar = find.ancestor(
     of: downloadSelectedButton,
-    matching: find.byType(AppBar),
+    matching: find.byType(ParfaitTopBar),
   );
-  return (tester.widget<AppBar>(bar).title! as Text).data;
+  return (tester.widget<ParfaitTopBar>(bar).title! as Text).data;
 }
 
 /// The selection bar's download action.

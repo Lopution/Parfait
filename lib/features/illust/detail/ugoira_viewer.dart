@@ -411,7 +411,7 @@ class _UgoiraViewerState extends ConsumerState<UgoiraViewer>
       flightShuttleBuilder: widget.flightShuttleBuilder,
       child: IllustHeroFlightChild(
         popChild: popChild,
-        child: ClipRRect(borderRadius: FuncShape.card, child: image),
+        child: ClipRSuperellipse(borderRadius: FuncShape.card, child: image),
       ),
     );
   }

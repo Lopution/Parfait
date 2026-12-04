@@ -1,9 +1,12 @@
 import 'package:flutter/rendering.dart';
-import 'package:material_ui/material_ui.dart';
+import 'package:flutter/widgets.dart';
 
 import '../../../core/debug/frame_probe.dart';
 import '../../motion/motion_tokens.dart';
-import '../../theme/func_semantic_tokens.dart';
+import '../../ui/theme/parfait_theme_data.dart';
+import '../../ui/theme/surface_scope.dart';
+import '../../ui/tokens/parfait_color_engine.dart';
+import '../../ui/tokens/parfait_shape.dart';
 
 /// First-load placeholder (R3): paints [child]'s bones in the image
 /// placeholder colour with one shared shimmer, and exposes a single
@@ -81,7 +84,7 @@ class _FuncSkeletonState extends State<FuncSkeleton>
   @override
   Widget build(BuildContext context) {
     if (_nested) return widget.child;
-    final palette = _SkeletonTone.resolve(Theme.of(context).colorScheme);
+    final palette = _SkeletonTone.resolve(context);
     final controller = _controller;
     return Semantics(
       label: widget.label,
@@ -106,7 +109,7 @@ class SkeletonBone extends StatelessWidget {
     super.key,
     this.width,
     this.height,
-    this.borderRadius = FuncShape.control,
+    this.borderRadius = ParfaitShape.control,
   }) : style = null,
        _circle = false;
 
@@ -140,9 +143,7 @@ class SkeletonBone extends StatelessWidget {
           Directionality.of(context),
         );
     final tone = context.dependOnInheritedWidgetOfExactType<_SkeletonTone>();
-    final color =
-        tone?.color ??
-        _SkeletonTone.resolve(Theme.of(context).colorScheme).color;
+    final color = tone?.color ?? _SkeletonTone.resolve(context).color;
     return SizedBox(
       width: width,
       height: effectiveHeight,
@@ -150,7 +151,7 @@ class SkeletonBone extends StatelessWidget {
         color: color,
         highlight: tone?.highlight ?? color,
         sweep: tone?.sweep,
-        borderRadius: _circle ? null : (borderRadius ?? FuncShape.control),
+        borderRadius: _circle ? null : (borderRadius ?? ParfaitShape.control),
       ),
     );
   }
@@ -214,27 +215,32 @@ class _SkeletonTone extends InheritedWidget {
   /// Calibrates bone base and shimmer crest tones so placeholders stay soft
   /// yet clearly legible on both page canvas (`surface`) and elevated cards
   /// (`surfaceContainer`) in light and dark themes.
-  static ({Color color, Color highlight}) resolve(ColorScheme colorScheme) {
-    if (colorScheme.brightness == Brightness.dark) {
+  static ({Color color, Color highlight}) resolve(BuildContext context) {
+    final ParfaitColorTokens colors = ParfaitTheme.colorsOf(context);
+    final inset = SurfaceScope.resolveSurface(
+      context,
+      level: SurfaceLevel.inset,
+    );
+    if (colors.brightness == Brightness.dark) {
       return (
         color: Color.alphaBlend(
-          colorScheme.onSurface.withValues(alpha: 0.05),
-          colorScheme.surfaceContainerHigh,
+          colors.textPrimary.withValues(alpha: 0.05),
+          inset,
         ),
         highlight: Color.alphaBlend(
-          colorScheme.onSurface.withValues(alpha: 0.13),
-          colorScheme.surfaceContainerHigh,
+          colors.textPrimary.withValues(alpha: 0.13),
+          inset,
         ),
       );
     }
     final base = Color.alphaBlend(
-      colorScheme.onSurface.withValues(alpha: 0.07),
-      colorScheme.surfaceContainerHighest,
+      colors.textPrimary.withValues(alpha: 0.06),
+      inset,
     );
     return (
       color: base,
       highlight: Color.alphaBlend(
-        colorScheme.surface.withValues(alpha: 0.42),
+        colors.surfaces.group.withValues(alpha: 0.48),
         base,
       ),
     );
@@ -385,7 +391,16 @@ class _RenderBoneShape extends RenderBox {
     if (radius == null) {
       context.canvas.drawOval(bounds, paint);
     } else {
-      context.canvas.drawRRect(radius.toRRect(bounds), paint);
+      context.canvas.drawRSuperellipse(
+        RSuperellipse.fromRectAndCorners(
+          bounds,
+          topLeft: radius.topLeft,
+          topRight: radius.topRight,
+          bottomLeft: radius.bottomLeft,
+          bottomRight: radius.bottomRight,
+        ),
+        paint,
+      );
     }
   }
 

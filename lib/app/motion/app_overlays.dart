@@ -1,4 +1,5 @@
 import 'dart:math' as math;
+import '../../l10n/context.dart';
 import 'dart:ui' as ui show DisplayFeatureState, DisplayFeatureType;
 
 import 'package:flutter/foundation.dart' show defaultTargetPlatform;
@@ -72,7 +73,6 @@ Future<T?> showAppBottomSheet<T>({
   bool useRootNavigator = false,
 }) {
   final navigator = Navigator.of(context, rootNavigator: useRootNavigator);
-  final localizations = MaterialLocalizations.of(context);
   final (enterDuration, enterCurve) = MotionTokens.springCurve(
     context,
     MotionSpring.spatialDefault,
@@ -88,10 +88,9 @@ Future<T?> showAppBottomSheet<T>({
         to: navigator.context,
       ),
       isScrollControlled: isScrollControlled,
-      barrierLabel: localizations.scrimLabel,
-      barrierOnTapHint: localizations.scrimOnTapHint(
-        localizations.bottomSheetLabel,
-      ),
+      barrierLabel: context.maybeL10n?.modalBarrierDismissLabel ?? 'Dismiss',
+      barrierOnTapHint:
+          context.maybeL10n?.modalBarrierDismissLabel ?? 'Dismiss',
       backgroundColor: backgroundColor,
       modalBarrierColor: Theme.of(context).bottomSheetTheme.modalBarrierColor,
       showDragHandle: showDragHandle,
@@ -350,7 +349,6 @@ Future<T?> showAppAdaptivePopover<T>({
     rootNavigator: resolvedUseRootNavigator,
   );
   final theme = Theme.of(context);
-  final localizations = MaterialLocalizations.of(context);
   final surfaceColor =
       backgroundColor ??
       theme.bottomSheetTheme.backgroundColor ??
@@ -390,7 +388,10 @@ Future<T?> showAppAdaptivePopover<T>({
       maxWidth: maxWidth,
       maxHeight: maxHeight,
       barrierDismissible: barrierDismissible,
-      barrierLabel: barrierLabel ?? localizations.scrimLabel,
+      barrierLabel:
+          barrierLabel ??
+          context.maybeL10n?.modalBarrierDismissLabel ??
+          'Dismiss',
       transitionDuration: MotionTokens.resolve(context, MotionTokens.stateFade),
       reverseTransitionDuration: MotionTokens.resolve(
         context,
@@ -435,7 +436,6 @@ Future<T?> showAppAdaptiveSideSheet<T>({
   );
   final topClearance = _desktopCommandBarTopClearance(context, navigator);
   final theme = Theme.of(context);
-  final localizations = MaterialLocalizations.of(context);
   final surfaceColor =
       backgroundColor ??
       theme.bottomSheetTheme.backgroundColor ??
@@ -488,7 +488,10 @@ Future<T?> showAppAdaptiveSideSheet<T>({
           theme.dialogTheme.barrierColor ??
           Colors.black54,
       barrierDismissible: barrierDismissible,
-      barrierLabel: barrierLabel ?? localizations.scrimLabel,
+      barrierLabel:
+          barrierLabel ??
+          context.maybeL10n?.modalBarrierDismissLabel ??
+          'Dismiss',
       transitionDuration: enterDuration,
       reverseTransitionDuration: MotionTokens.resolve(
         context,

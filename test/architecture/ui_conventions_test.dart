@@ -157,7 +157,9 @@ final _retiredMaterialWidgets = RegExp(
   r'ListTile|OutlinedButton|Card|ChoiceChip|FilterChip|ActionChip|InputChip|'
   r'Chip|RawChip|Badge|CircleAvatar|VerticalDivider|Divider|InputDecoration|'
   r'SelectableText|SliderTheme|SliderThemeData|Tooltip|Scrollbar|'
-  r'MaterialBanner|Switch|SwitchListTile|Slider|LinearProgressIndicator'
+  r'MaterialBanner|Switch|SwitchListTile|Slider|LinearProgressIndicator|'
+  r'Scaffold|AppBar|SliverAppBar|TabBar|DefaultTabController|TabBarView|'
+  r'SearchBar|BackButton|BackButtonIcon|ClipRRect'
   r')(?:\.[A-Za-z0-9_]+)?\s*\(',
 );
 
@@ -820,6 +822,13 @@ void main() {
           .toSet();
       if (matches.isNotEmpty) {
         violations.add('$file: ${matches.join(', ')}');
+      }
+      if (!file.startsWith('lib/l10n/app_localizations') &&
+          src.contains('MaterialLocalizations')) {
+        violations.add('$file: MaterialLocalizations');
+      }
+      if (RegExp(r'(?<![A-Za-z0-9_])TabController\b').hasMatch(src)) {
+        violations.add('$file: TabController');
       }
     }
     expect(

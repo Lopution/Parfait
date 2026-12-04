@@ -1,9 +1,12 @@
 import 'dart:async';
 
-import 'package:material_ui/material_ui.dart';
+import 'package:flutter/widgets.dart';
 
 import '../motion/motion_tokens.dart';
 import '../theme/func_semantic_tokens.dart';
+import '../ui/primitives/parfait_tappable.dart';
+import '../ui/theme/parfait_theme_data.dart';
+import '../ui/tokens/parfait_shape.dart';
 import 'fit_label.dart';
 import 'func_bottom_nav_surface.dart';
 
@@ -57,9 +60,6 @@ class FuncBottomNavItem extends StatefulWidget {
 
 class _FuncBottomNavItemState extends State<FuncBottomNavItem>
     with SingleTickerProviderStateMixin {
-  static const _selectedStates = <WidgetState>{WidgetState.selected};
-  static const _idleStates = <WidgetState>{};
-
   late final AnimationController _selection = AnimationController(
     vsync: this,
     value: widget.selected ? 1 : 0,
@@ -100,14 +100,18 @@ class _FuncBottomNavItemState extends State<FuncBottomNavItem>
 
   @override
   Widget build(BuildContext context) {
-    final navTheme = NavigationBarTheme.of(context);
-    final idleIcon = navTheme.iconTheme?.resolve(_idleStates)?.color;
-    final selectedIcon = navTheme.iconTheme?.resolve(_selectedStates)?.color;
-    final idleLabel = widget.ambientStyle.merge(
-      navTheme.labelTextStyle?.resolve(_idleStates),
+    final theme = ParfaitTheme.of(context);
+    final colors = theme.colors;
+    final idleIcon = colors.textSecondary;
+    final selectedIcon = colors.accentGraphic;
+    final baseLabel = widget.ambientStyle.merge(theme.typography.labelSmall);
+    final idleLabel = baseLabel.copyWith(
+      color: colors.textSecondary,
+      fontWeight: FontWeight.w500,
     );
-    final selectedLabel = widget.ambientStyle.merge(
-      navTheme.labelTextStyle?.resolve(_selectedStates),
+    final selectedLabel = baseLabel.copyWith(
+      color: colors.accentText,
+      fontWeight: FontWeight.w600,
     );
     final rowLabelWidth = widget.rowLabelWidth;
 
@@ -181,9 +185,12 @@ class _FuncBottomNavItemState extends State<FuncBottomNavItem>
       },
     );
 
-    return InkWell(
+    return ParfaitTappable(
       onTap: widget.onTap,
-      customBorder: const StadiumBorder(),
+      borderRadius: ParfaitShape.pill,
+      hoverColor: colors.hoverOverlay,
+      highlightColor: colors.pressOverlay,
+      focusRingColor: colors.focusRing,
       child: content,
     );
   }

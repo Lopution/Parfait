@@ -359,7 +359,7 @@ class _ReaderSheetHeader extends StatelessWidget {
       children: [
         Expanded(child: titleWidget),
         IconButton(
-          tooltip: MaterialLocalizations.of(context).closeButtonTooltip,
+          tooltip: context.l10n.closeButtonTooltip,
           onPressed: onClose,
           visualDensity: VisualDensity.compact,
           icon: const Icon(UiIcons.close),

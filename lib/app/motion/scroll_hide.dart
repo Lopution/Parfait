@@ -1,5 +1,5 @@
 import 'package:flutter/rendering.dart' show ScrollDirection;
-import 'package:material_ui/material_ui.dart';
+import 'package:flutter/widgets.dart';
 
 import 'motion_tokens.dart';
 

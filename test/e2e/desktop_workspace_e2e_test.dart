@@ -1,4 +1,5 @@
 import 'package:flutter/gestures.dart' show kBackMouseButton;
+import 'package:parfait/app/ui/ui.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
@@ -335,7 +336,7 @@ void main() {
             );
             await settle(tester, 1);
 
-            await tester.tap(find.byType(SearchBar).first);
+            await tester.tap(find.byType(ParfaitPageSearchBar).first);
             await tester.pump();
             expect(isTextEditingFocused(), isTrue);
 

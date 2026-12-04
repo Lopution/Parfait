@@ -1,4 +1,5 @@
 import 'dart:async';
+import '../../../app/ui/chrome/parfait_scaffold.dart';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
@@ -446,7 +447,7 @@ class _IllustDetailPageState extends ConsumerState<IllustDetailPage>
             .reload(),
         child: _wrapNarrowPrimaryScroll(
           enabled: !twoPane && !widget.embeddedInspector,
-          child: Scaffold(
+          child: ParfaitScaffold(
             resizeToAvoidBottomInset: false,
             extendBodyBehindAppBar: immersive,
             appBar: hideTwoPaneAppBar || hideInspectorAppBar
@@ -598,7 +599,7 @@ class _IllustDetailPageState extends ConsumerState<IllustDetailPage>
           ),
         if (isModalOverlay && (!twoPane || !rendersContent))
           IconButton(
-            tooltip: MaterialLocalizations.of(context).closeButtonTooltip,
+            tooltip: context.l10n.closeButtonTooltip,
             icon: const Icon(UiIcons.close),
             onPressed: () => unawaited(Navigator.maybePop(context)),
           ),
