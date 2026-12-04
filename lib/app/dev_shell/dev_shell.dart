@@ -4,8 +4,8 @@ import 'dart:ui' as ui;
 
 import 'package:flutter/foundation.dart' show defaultTargetPlatform;
 import 'package:flutter/rendering.dart';
+import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:material_ui/material_ui.dart';
 
 import '../../core/log.dart';
 import '../../core/platform/desktop_window_channel.dart';
@@ -13,9 +13,12 @@ import '../../core/platform/platform_caps.dart';
 import '../layout/input_modality.dart';
 import '../layout/window_layout_spec.dart';
 import '../theme/func_semantic_tokens.dart';
+import '../ui/controls/parfait_button.dart';
+import '../ui/primitives/parfait_surface.dart';
 import '../ui/primitives/parfait_tooltip.dart';
 import '../ui/theme/material_host_adapter.dart';
 import '../ui/theme/parfait_theme_data.dart';
+import '../ui/tokens/parfait_elevation.dart';
 import '../widgets/app_menu_button.dart';
 import '../window/desktop_title_bar.dart';
 import '../icons/app_icons.dart';
@@ -416,11 +419,9 @@ class DevShellHostState extends State<DevShellHost> {
 
         Widget frame = MediaQuery(
           data: simulatedMedia,
-          child: ParfaitThemeScope(
-            materialTheme: Theme.of(context).copyWith(platform: targetPlatform),
-            parfaitTheme: ParfaitTheme.of(
-              context,
-            ).copyWith(platform: targetPlatform),
+          child: ParfaitThemeScope.withPlatform(
+            context: context,
+            platform: targetPlatform,
             child: WindowEnvironmentOverride(
               displaySize: preset.logicalSize,
               targetPlatform: targetPlatform,
@@ -470,18 +471,15 @@ class DevShellHostState extends State<DevShellHost> {
           return boundary;
         }
 
-        final colorScheme = Theme.of(context).colorScheme;
+        final pColors = ParfaitTheme.colorsOf(context);
         return ColoredBox(
-          color: colorScheme.surfaceContainerLowest,
+          color: pColors.surfaces.pageGrouped,
           child: Center(
             child: FittedBox(
               fit: BoxFit.contain,
               child: Container(
                 decoration: BoxDecoration(
-                  border: Border.all(
-                    color: colorScheme.outlineVariant,
-                    width: 1,
-                  ),
+                  border: Border.all(color: pColors.divider, width: 1),
                 ),
                 clipBehavior: Clip.antiAlias,
                 child: boundary,
@@ -494,150 +492,164 @@ class DevShellHostState extends State<DevShellHost> {
   }
 
   Widget _buildToolbar(BuildContext context) {
-    final theme = Theme.of(context);
-    final colors = theme.colorScheme;
-    final labelStyle = theme.textTheme.labelMedium;
+    final parfait = ParfaitTheme.of(context);
+    final colors = parfait.colors;
+    final labelStyle = parfait.typography.labelMedium.copyWith(
+      color: colors.textPrimary,
+    );
     final dprLabel = _controller.dprOverride == null
         ? 'DPR Auto'
         : 'DPR ${_controller.dprOverride}x';
     final captureName = _controller.lastCapturePath?.split('/').last;
 
-    return Material(
-      color: colors.surfaceContainerHighest,
-      child: Container(
-        height: _barHeight,
-        padding: const EdgeInsets.symmetric(horizontal: FuncSpacing.sm),
-        decoration: BoxDecoration(
-          border: Border(bottom: BorderSide(color: colors.outlineVariant)),
-        ),
-        child: SingleChildScrollView(
-          scrollDirection: Axis.horizontal,
-          child: Row(
-            children: [
-              Text('DEV SHELL', style: labelStyle),
-              const SizedBox(width: FuncSpacing.sm),
-              AppMenuButton<DevShellPlatform>(
-                key: const ValueKey('dev-shell-platform-menu'),
-                tooltip: 'Target Platform',
-                edge: AppMenuEdge.start,
-                entries: [
-                  for (final p in DevShellPlatform.values)
-                    AppMenuEntry<DevShellPlatform>(
-                      value: p,
-                      label: p.label,
-                      checked: p == _controller.platform,
-                    ),
-                ],
-                onSelected: (_, p) => _controller.setPlatform(p),
-                anchorBuilder: (context, toggle) => TextButton.icon(
-                  onPressed: toggle,
-                  icon: const Icon(UiIcons.devices, size: 16),
-                  label: Text(_controller.platform.label, style: labelStyle),
-                ),
-              ),
-              const SizedBox(width: FuncSpacing.xs),
-              AppMenuButton<DevShellViewportPreset>(
-                key: const ValueKey('dev-shell-viewport-menu'),
-                tooltip: 'Viewport Preset',
-                edge: AppMenuEdge.start,
-                entries: [
-                  for (final v in DevShellViewportPreset.values)
-                    AppMenuEntry<DevShellViewportPreset>(
-                      value: v,
-                      label: v.label,
-                      checked: v == _controller.viewport,
-                    ),
-                ],
-                onSelected: (_, v) => _controller.setViewport(v),
-                anchorBuilder: (context, toggle) => TextButton.icon(
-                  onPressed: toggle,
-                  icon: const Icon(AppIcons.dimensions, size: 16),
-                  label: Text(_controller.viewport.label, style: labelStyle),
-                ),
-              ),
-              const SizedBox(width: FuncSpacing.xs),
-              TextButton.icon(
-                key: const ValueKey('dev-shell-modality-btn'),
-                onPressed: _controller.cycleModality,
-                icon: Icon(
-                  _controller.modalityChoice == DevShellModalityChoice.touch
-                      ? UiIcons.touch
-                      : UiIcons.pointer,
-                  size: 16,
-                ),
-                label: Text(_controller.modalityChoice.label),
-              ),
-              TextButton.icon(
-                key: const ValueKey('dev-shell-dpr-btn'),
-                onPressed: _controller.cycleDpr,
-                icon: const Icon(UiIcons.displaySettings, size: 16),
-                label: Text(dprLabel),
-              ),
-              IconButton(
-                key: const ValueKey('dev-shell-crease-btn'),
-                tooltip: 'Toggle Crease Ruler',
-                isSelected: _controller.showCreaseOverlay,
-                onPressed: _controller.toggleCreaseOverlay,
-                icon: const Icon(UiIcons.columns),
-              ),
-              IconButton(
-                key: const ValueKey('dev-shell-capture-btn'),
-                tooltip: 'Capture Frame PNG',
-                onPressed: () => unawaited(captureFrameToDisk()),
-                icon: const Icon(AppIcons.imageSearch),
-              ),
-              if (captureName != null) ...[
-                const SizedBox(width: FuncSpacing.xs),
-                ParfaitTooltip(
-                  message: _controller.lastCapturePath!,
-                  child: Text(captureName, style: theme.textTheme.labelSmall),
-                ),
+    return Container(
+      height: _barHeight,
+      padding: const EdgeInsets.symmetric(horizontal: FuncSpacing.sm),
+      decoration: BoxDecoration(
+        color: colors.surfaces.insetDeep,
+        border: Border(bottom: BorderSide(color: colors.divider)),
+      ),
+      child: SingleChildScrollView(
+        scrollDirection: Axis.horizontal,
+        child: Row(
+          children: [
+            Text('DEV SHELL', style: labelStyle),
+            const SizedBox(width: FuncSpacing.sm),
+            AppMenuButton<DevShellPlatform>(
+              key: const ValueKey('dev-shell-platform-menu'),
+              tooltip: 'Target Platform',
+              edge: AppMenuEdge.start,
+              entries: [
+                for (final p in DevShellPlatform.values)
+                  AppMenuEntry<DevShellPlatform>(
+                    value: p,
+                    label: p.label,
+                    checked: p == _controller.platform,
+                  ),
               ],
+              onSelected: (_, p) => _controller.setPlatform(p),
+              anchorBuilder: (context, toggle) => ParfaitButton.quiet(
+                compact: true,
+                onPressed: toggle,
+                icon: UiIcons.devices,
+                child: Text(_controller.platform.label, style: labelStyle),
+              ),
+            ),
+            const SizedBox(width: FuncSpacing.xs),
+            AppMenuButton<DevShellViewportPreset>(
+              key: const ValueKey('dev-shell-viewport-menu'),
+              tooltip: 'Viewport Preset',
+              edge: AppMenuEdge.start,
+              entries: [
+                for (final v in DevShellViewportPreset.values)
+                  AppMenuEntry<DevShellViewportPreset>(
+                    value: v,
+                    label: v.label,
+                    checked: v == _controller.viewport,
+                  ),
+              ],
+              onSelected: (_, v) => _controller.setViewport(v),
+              anchorBuilder: (context, toggle) => ParfaitButton.quiet(
+                compact: true,
+                onPressed: toggle,
+                icon: AppIcons.dimensions,
+                child: Text(_controller.viewport.label, style: labelStyle),
+              ),
+            ),
+            const SizedBox(width: FuncSpacing.xs),
+            ParfaitButton.quiet(
+              key: const ValueKey('dev-shell-modality-btn'),
+              compact: true,
+              onPressed: _controller.cycleModality,
+              icon: _controller.modalityChoice == DevShellModalityChoice.touch
+                  ? UiIcons.touch
+                  : UiIcons.pointer,
+              child: Text(_controller.modalityChoice.label),
+            ),
+            ParfaitButton.quiet(
+              key: const ValueKey('dev-shell-dpr-btn'),
+              compact: true,
+              onPressed: _controller.cycleDpr,
+              icon: UiIcons.displaySettings,
+              child: Text(dprLabel),
+            ),
+            ParfaitButton.iconCircle(
+              key: const ValueKey('dev-shell-crease-btn'),
+              tooltip: 'Toggle Crease Ruler',
+              highlighted: _controller.showCreaseOverlay,
+              onPressed: _controller.toggleCreaseOverlay,
+              icon: UiIcons.columns,
+              diameter: 36,
+            ),
+            ParfaitButton.iconCircle(
+              key: const ValueKey('dev-shell-capture-btn'),
+              tooltip: 'Capture Frame PNG',
+              onPressed: () => unawaited(captureFrameToDisk()),
+              icon: AppIcons.imageSearch,
+              diameter: 36,
+            ),
+            if (captureName != null) ...[
               const SizedBox(width: FuncSpacing.xs),
-              IconButton(
-                key: const ValueKey('dev-shell-collapse-btn'),
-                tooltip: 'Collapse DevShell to Floating Pill',
-                onPressed: () => _controller.setCollapsedToPill(true),
-                icon: const Icon(UiIcons.expandLess),
+              ParfaitTooltip(
+                message: _controller.lastCapturePath!,
+                child: Text(
+                  captureName,
+                  style: parfait.typography.labelSmall.copyWith(
+                    color: colors.textSecondary,
+                  ),
+                ),
               ),
             ],
-          ),
+            const SizedBox(width: FuncSpacing.xs),
+            ParfaitButton.iconCircle(
+              key: const ValueKey('dev-shell-collapse-btn'),
+              tooltip: 'Collapse DevShell to Floating Pill',
+              onPressed: () => _controller.setCollapsedToPill(true),
+              icon: UiIcons.expandLess,
+              diameter: 36,
+            ),
+          ],
         ),
       ),
     );
   }
 
   Widget _buildFloatingPill(BuildContext context, Size stageSize) {
-    final colors = Theme.of(context).colorScheme;
+    final parfait = ParfaitTheme.of(context);
+    final pillBg = parfait.isDark
+        ? const Color(0xFFF3F3F5)
+        : const Color(0xFF232327);
+    final pillFg = parfait.isDark
+        ? const Color(0xFF18181B)
+        : const Color(0xFFFAFAFC);
     return Positioned(
       left: _controller.pillOffset.dx,
       top: _controller.pillOffset.dy,
       child: GestureDetector(
         onPanUpdate: (d) => _controller.movePillBy(d.delta, stageSize),
-        child: Material(
+        child: ParfaitSurface(
           key: const ValueKey('dev-shell-floating-pill'),
-          color: colors.inverseSurface,
-          shape: const RoundedRectangleBorder(borderRadius: FuncShape.pill),
-          elevation: 6,
+          color: pillBg,
+          borderRadius: FuncShape.pill,
+          shadows: parfait.isDark
+              ? ParfaitElevation.floatingDark
+              : ParfaitElevation.floatingLight,
           child: Row(
             mainAxisSize: MainAxisSize.min,
             children: [
-              IconButton(
+              ParfaitButton.iconCircle(
                 tooltip: 'Expand DevShell Controls',
                 onPressed: () => _controller.setCollapsedToPill(false),
-                icon: Icon(
-                  AppIcons.filter,
-                  color: colors.onInverseSurface,
-                  size: 18,
-                ),
+                icon: AppIcons.filter,
+                foregroundColor: pillFg,
+                iconSize: 18,
+                diameter: 36,
               ),
               Padding(
                 padding: const EdgeInsetsDirectional.only(end: FuncSpacing.sm),
                 child: Text(
                   '${_controller.platform.label} · ${_controller.viewport.label}',
-                  style: Theme.of(context).textTheme.labelSmall?.copyWith(
-                    color: colors.onInverseSurface,
-                  ),
+                  style: parfait.typography.labelSmall.copyWith(color: pillFg),
                 ),
               ),
             ],

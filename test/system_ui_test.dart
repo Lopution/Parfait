@@ -8,7 +8,7 @@ import 'package:http/testing.dart';
 import 'package:parfait/core/network/data_worker.dart';
 import 'package:parfait/app/app.dart';
 import 'package:parfait/app/system_ui.dart';
-import 'package:parfait/app/theme/replica_theme.dart';
+import 'package:parfait/app/ui/theme/material_host_adapter.dart';
 import 'package:parfait/core/auth/account.dart';
 import 'package:parfait/core/auth/credential.dart';
 import 'package:parfait/core/download/download_manager.dart';

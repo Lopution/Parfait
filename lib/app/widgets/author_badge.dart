@@ -1,7 +1,8 @@
-import 'package:material_ui/material_ui.dart';
+import 'package:flutter/widgets.dart';
 
 import '../../l10n/context.dart';
 import '../theme/func_semantic_tokens.dart';
+import '../ui/theme/parfait_theme_data.dart';
 
 /// "Author" beside a name in a work's comments: the work's creator is
 /// talking. Accent-tinted like a tag, so it reads as a marker, not a button.
@@ -14,8 +15,8 @@ class AuthorBadge extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    // Text in the accent: the text accent, not the brand fill.
-    final accent = Theme.of(context).colorScheme.primary;
+    final theme = ParfaitTheme.of(context);
+    final accent = theme.colors.accentText;
     final tokens = FuncSemanticTokens.of(context);
     return DecoratedBox(
       decoration: BoxDecoration(
@@ -29,7 +30,7 @@ class AuthorBadge extends StatelessWidget {
         ),
         child: Text(
           context.l10n.commentAuthorBadge,
-          style: Theme.of(context).textTheme.labelSmall?.copyWith(
+          style: theme.typography.labelSmall.copyWith(
             color: accent,
             fontWeight: FontWeight.w600,
           ),

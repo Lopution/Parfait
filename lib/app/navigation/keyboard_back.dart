@@ -5,7 +5,9 @@ import 'package:flutter/gestures.dart';
 import 'package:flutter/scheduler.dart';
 import 'package:flutter/services.dart';
 import 'package:go_router/go_router.dart';
-import 'package:material_ui/material_ui.dart';
+import 'package:flutter/widgets.dart';
+
+import '../ui/theme/parfait_theme_data.dart';
 
 import '../../core/navigation/home_destination.dart';
 import '../layout/input_modality.dart';
@@ -343,7 +345,7 @@ class _KeyboardBackState extends State<KeyboardBack>
 
   @override
   Widget build(BuildContext context) {
-    final platform = Theme.of(context).platform;
+    final platform = ParfaitTheme.platformOf(context);
     final isApple =
         platform == TargetPlatform.macOS || platform == TargetPlatform.iOS;
     final destinations = widget.destinations;

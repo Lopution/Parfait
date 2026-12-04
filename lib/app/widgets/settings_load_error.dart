@@ -1,4 +1,6 @@
-import 'package:material_ui/material_ui.dart';
+import 'package:flutter/widgets.dart';
+
+import '../ui/controls/parfait_button.dart';
 
 import '../../core/errors/error_category.dart';
 import '../../l10n/lookup.dart';
@@ -48,7 +50,7 @@ class SettingsLoadError extends StatelessWidget {
             ),
             FailureReport(action: text(messageKey), error: error),
             const SizedBox(height: FuncSpacing.md),
-            FilledButton(
+            ParfaitButton.primary(
               key: const Key('settings-load-retry'),
               onPressed: onRetry,
               child: Text(text('retry')),

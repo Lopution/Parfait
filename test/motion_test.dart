@@ -20,7 +20,7 @@ import 'package:parfait/app/motion/state_fade.dart';
 import 'package:parfait/app/motion/state_icon_switcher.dart';
 import 'package:parfait/app/motion/still_work.dart';
 import 'package:parfait/app/motion/theme_cross_fade.dart';
-import 'package:parfait/app/theme/replica_theme.dart';
+import 'package:parfait/app/ui/theme/material_host_adapter.dart';
 import 'package:parfait/app/ui/controls/parfait_spinner.dart';
 import 'package:parfait/app/widgets/app_slider.dart';
 import 'package:parfait/app/widgets/app_spinner.dart';

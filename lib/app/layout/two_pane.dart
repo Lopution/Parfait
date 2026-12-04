@@ -2,7 +2,9 @@ import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:flutter/scheduler.dart';
-import 'package:material_ui/material_ui.dart';
+import 'package:flutter/widgets.dart';
+
+import '../ui/theme/parfait_theme_data.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../core/settings/preference_keys.dart';
@@ -333,7 +335,7 @@ class _TwoPaneState extends State<TwoPane> {
             maxSecondary > minSecondary + 1;
         final rtl = Directionality.of(context) == TextDirection.rtl;
         final sign = rtl ? 1.0 : -1.0;
-        final colors = Theme.of(context).colorScheme;
+        final colors = ParfaitTheme.colorsOf(context);
         final highlight = _draggingDivider || _hoveringDivider;
 
         return Stack(
@@ -384,7 +386,7 @@ class _TwoPaneState extends State<TwoPane> {
                         ),
                         width: _dividerLineWidth,
                         color: highlight
-                            ? colors.primary.withValues(alpha: 0.7)
+                            ? colors.accentGraphic.withValues(alpha: 0.7)
                             : FuncTokens.transparent,
                       ),
                     ),

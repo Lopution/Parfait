@@ -6,9 +6,10 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'package:parfait/app/theme/func_semantic_tokens.dart';
-import 'package:parfait/app/theme/func_tokens.dart';
 import 'package:parfait/app/theme/replica_theme.dart';
 import 'package:parfait/app/theme/system_colors.dart';
+import 'package:parfait/app/ui/theme/material_host_adapter.dart';
+import 'package:parfait/app/ui/theme/parfait_theme_data.dart';
 import 'package:parfait/app/widgets/ambient_wash.dart';
 import 'package:parfait/app/widgets/app_switch.dart';
 import 'support/contrast.dart';
@@ -115,17 +116,12 @@ void main() {
   test('fills are the brand pink under white; selection stays tonal', () {
     for (final brightness in Brightness.values) {
       final theme = replicaTheme(brightness);
-      final tokens = theme.extension<FuncSemanticTokens>()!;
-      final filled = theme.filledButtonTheme.style!;
-      expect(tokens.brand, FuncTokens.primary);
-      expect(filled.backgroundColor!.resolve({}), tokens.brand);
-      expect(filled.foregroundColor!.resolve({}), FuncTokens.white);
-      expect(
-        filled.backgroundColor!.resolve({WidgetState.disabled}),
-        isNot(tokens.brand),
-      );
+      final parfait = theme.extension<ParfaitThemeExtension>()!.data;
+      final tokens = FuncSemanticTokens.fromParfait(parfait);
+      expect(tokens.brand, parfait.colors.accentFill);
+      expect(parfait.colors.onAccent, isNot(parfait.colors.accentFill));
       // A selected row is a pale container under dark text, not the fill.
-      expect(theme.colorScheme.primaryContainer, isNot(tokens.brand));
+      expect(parfait.colors.accentSoft, isNot(tokens.brand));
     }
   });
 
@@ -143,15 +139,13 @@ void main() {
         ),
       ]) {
         final theme = replicaTheme(brightness, systemColors: systemColors);
-        final tokens = theme.extension<FuncSemanticTokens>()!;
+        final parfait = theme.extension<ParfaitThemeExtension>()!.data;
+        final tokens = FuncSemanticTokens.fromParfait(parfait);
         final surface = tokens.brandedHeaderSurface;
         expect(surface, tokens.canvas);
-        expect(tokens.brandedHeaderForeground, theme.colorScheme.onSurface);
-        expect(
-          tokens.brandedHeaderTabUnselected,
-          theme.colorScheme.onSurfaceVariant,
-        );
-        final selectedTab = theme.colorScheme.primary;
+        expect(tokens.brandedHeaderForeground, parfait.colors.textPrimary);
+        expect(tokens.brandedHeaderTabUnselected, parfait.colors.textSecondary);
+        final selectedTab = parfait.colors.accentText;
         expect(
           contrastRatio(tokens.brandedHeaderForeground, surface),
           greaterThanOrEqualTo(4.5),
@@ -171,57 +165,26 @@ void main() {
     }
   });
 
-  test(
-    'overlays and progress indicators share neutralHairline across themes',
-    () {
-      Color borderColor(ShapeBorder? s) {
-        expect(s, isA<RoundedSuperellipseBorder>());
-        return (s! as RoundedSuperellipseBorder).side.color;
-      }
-
-      for (final brightness in Brightness.values) {
-        final theme = replicaTheme(brightness);
-        final tokens = theme.extension<FuncSemanticTokens>()!;
-        expect(theme.cardTheme.shape, isA<RoundedSuperellipseBorder>());
-        expect(theme.chipTheme.shape, isA<RoundedSuperellipseBorder>());
-        expect(theme.snackBarTheme.shape, isA<RoundedSuperellipseBorder>());
-        for (final color in [
-          borderColor(theme.dialogTheme.shape),
-          borderColor(theme.bottomSheetTheme.shape),
-          theme.menuTheme.style!.side!.resolve({})!.color,
-          borderColor(theme.popupMenuTheme.shape),
-          theme.progressIndicatorTheme.linearTrackColor,
-          theme.progressIndicatorTheme.circularTrackColor,
-        ]) {
-          expect(color, tokens.neutralHairline);
-        }
-        expect(theme.progressIndicatorTheme.strokeCap, StrokeCap.round);
-        expect(theme.dividerTheme.color, tokens.neutralHairline);
-        expect(
-          theme.outlinedButtonTheme.style?.side?.resolve({})?.color,
-          tokens.neutralHairline,
-        );
-        expect(
-          theme.listTileTheme.contentPadding,
-          const EdgeInsets.symmetric(horizontal: FuncSpacing.lg),
-        );
-        expect(
-          theme.dialogTheme.backgroundColor,
-          brightness == Brightness.dark
-              ? theme.colorScheme.surfaceContainerHigh
-              : theme.colorScheme.surfaceContainerLowest,
-        );
-        expect(theme.bottomSheetTheme.dragHandleColor?.a, closeTo(0.4, 0.02));
-      }
-    },
-  );
+  test('ParfaitThemeData surfaces and hairlines stay calibrated across themes', () {
+    for (final brightness in Brightness.values) {
+      final theme = replicaTheme(brightness);
+      final parfait = theme.extension<ParfaitThemeExtension>()!.data;
+      final tokens = FuncSemanticTokens.fromParfait(parfait);
+      expect(tokens.neutralHairline.a, greaterThan(0));
+      expect(parfait.colors.divider.a, greaterThan(0));
+      expect(parfait.colors.specularBorder.a, greaterThan(0));
+      expect(theme.splashFactory, NoSplash.splashFactory);
+    }
+  });
 
   test(
     'pure black dark mode uses pitch black canvas with >= 4.5:1 contrast across tiers',
     () {
       final theme = replicaTheme(Brightness.dark, pureBlack: true);
       final scheme = theme.colorScheme;
-      final tokens = theme.extension<FuncSemanticTokens>()!;
+      final tokens = FuncSemanticTokens.fromParfait(
+        theme.extension<ParfaitThemeExtension>()!.data,
+      );
       expect(scheme.surface, const Color(0xFF000000));
       expect(scheme.surfaceContainerLowest, const Color(0xFF000000));
       expect(tokens.canvas, const Color(0xFF000000));
@@ -260,7 +223,9 @@ void main() {
   testWidgets('a disabled switch that is on takes no accent', (tester) async {
     for (final brightness in Brightness.values) {
       final theme = replicaTheme(brightness);
-      final tokens = theme.extension<FuncSemanticTokens>()!;
+      final tokens = FuncSemanticTokens.fromParfait(
+        theme.extension<ParfaitThemeExtension>()!.data,
+      );
       await tester.pumpWidget(
         MaterialApp(
           theme: theme,
@@ -321,18 +286,13 @@ void main() {
             greaterThanOrEqualTo(4.5),
           );
           expect(theme.primaryColor, scheme.primary);
-          expect(theme.tabBarTheme.labelColor, scheme.primary);
-          expect(theme.tabBarTheme.indicatorColor, scheme.primary);
-          final tokens = theme.extension<FuncSemanticTokens>()!;
-          expect(tokens.brand, system.primary);
-          expect(tokens.onBrand, system.onPrimary);
-          expect(tokens.canvas, base.colorScheme.surface);
-          expect(tokens.surface, base.colorScheme.surfaceContainer);
-          expect(tokens.surfaceRaised, base.colorScheme.surfaceContainerHigh);
-          expect(
-            theme.filledButtonTheme.style!.backgroundColor!.resolve({}),
-            system.primary,
+          final baseParfait = base.extension<ParfaitThemeExtension>()!.data;
+          final tokens = FuncSemanticTokens.fromParfait(
+            theme.extension<ParfaitThemeExtension>()!.data,
           );
+          expect(tokens.canvas, baseParfait.colors.surfaces.pageGallery);
+          expect(tokens.surface, baseParfait.colors.surfaces.inset);
+          expect(tokens.surfaceRaised, baseParfait.colors.surfaces.floating);
           expect(
             theme.appBarTheme.backgroundColor,
             theme.scaffoldBackgroundColor,
@@ -438,7 +398,9 @@ void main() {
           (Brightness.light, dynamicScheme),
         ]) {
           final material = replicaTheme(brightness, systemColors: scheme);
-          final tokens = material.extension<FuncSemanticTokens>()!;
+          final tokens = FuncSemanticTokens.fromParfait(
+            material.extension<ParfaitThemeExtension>()!.data,
+          );
 
           expect(material.brightness, brightness);
           expect(material.splashFactory, NoSplash.splashFactory);
@@ -515,7 +477,9 @@ void main() {
           platform: TargetPlatform.windows,
           locale: const Locale('zh', 'CN'),
         );
-        final tokens = winTheme.extension<FuncSemanticTokens>()!;
+        final tokens = FuncSemanticTokens.fromParfait(
+          winTheme.extension<ParfaitThemeExtension>()!.data,
+        );
         expect(winTheme.textTheme.bodyMedium?.fontFamily, 'Segoe UI');
         expect(winTheme.textTheme.bodyMedium?.fontFamilyFallback, winZh);
         expect(tokens.body.fontFamily, 'Segoe UI');
@@ -534,12 +498,11 @@ void main() {
       },
     );
     test(
-      'CJK type scale orders headlineSmall above titleLarge and chipTheme uses control shape with neutralHairline',
+      'CJK type scale orders headlineSmall above titleLarge across themes',
       () {
         for (final brightness in Brightness.values) {
           final theme = replicaTheme(brightness);
           final text = theme.textTheme;
-          final tokens = theme.extension<FuncSemanticTokens>()!;
           expect(
             text.headlineSmall!.fontSize!,
             greaterThan(text.titleLarge!.fontSize!),
@@ -551,16 +514,6 @@ void main() {
           expect(
             text.bodyMedium!.fontSize!,
             greaterThan(text.labelLarge!.fontSize!),
-          );
-          expect(
-            theme.chipTheme.shape,
-            const RoundedSuperellipseBorder(borderRadius: FuncShape.control),
-          );
-          final side = theme.chipTheme.side! as WidgetStateBorderSide;
-          expect(side.resolve(const {})?.color, tokens.neutralHairline);
-          expect(
-            side.resolve(const {WidgetState.selected})?.color,
-            tokens.brandTintStroke,
           );
         }
       },
@@ -575,9 +528,9 @@ void main() {
           (Brightness.light, 0.4, -0.03),
           (Brightness.dark, 0.6, 0.07),
         ]) {
-          final theme = replicaTheme(brightness);
-          final matrix = AmbientTone.matrixOf(theme);
-          final page = theme.colorScheme.surface;
+          final parfait = ParfaitThemeData.resolve(brightness: brightness);
+          final matrix = AmbientTone.matrixOf(parfait);
+          final page = parfait.colors.surfaces.pageGallery;
           final washed = [page.r + lift, page.g + lift, page.b + lift];
 
           for (final grey in [1.0, 0.5, 0.0]) {

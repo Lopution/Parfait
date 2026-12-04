@@ -2,7 +2,10 @@ import 'dart:convert';
 import '../app/ui/chrome/parfait_scaffold.dart';
 import 'dart:typed_data';
 
-import 'package:material_ui/material_ui.dart';
+import 'package:flutter/widgets.dart';
+
+import 'ui/controls/parfait_button.dart';
+import 'ui/theme/parfait_theme_data.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
@@ -267,7 +270,7 @@ class _PipelineWarmupState extends State<PipelineWarmup> {
 
   @override
   Widget build(BuildContext context) {
-    final highlight = Theme.of(context).highlightColor;
+    final highlight = ParfaitTheme.colorsOf(context).pressOverlay;
     return Stack(
       // The content stays the first child, laid out as without the Stack:
       // unwrapping it when the warm-up ends remounted the whole app.
@@ -381,7 +384,7 @@ class _StartupError extends StatelessWidget {
                 const SizedBox(height: FuncSpacing.sm),
                 Text(
                   errorCategoryText(context, categorizeError(error)),
-                  style: Theme.of(context).textTheme.bodySmall,
+                  style: ParfaitTheme.of(context).typography.bodySmall,
                   textAlign: TextAlign.center,
                 ),
                 FailureReport(action: text('accountReadFailed'), error: error),
@@ -390,7 +393,7 @@ class _StartupError extends StatelessWidget {
                 // Retry is the page's primary action — same weight as
                 // FeedError's retry, not a low-emphasis text button.
                 Consumer(
-                  builder: (context, ref, _) => FilledButton(
+                  builder: (context, ref, _) => ParfaitButton.primary(
                     onPressed: () =>
                         ref.read(accountStoreProvider.notifier).reload(),
                     child: Text(text('retry')),

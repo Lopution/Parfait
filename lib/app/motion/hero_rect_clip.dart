@@ -66,3 +66,32 @@ class _RenderHeroRectClip extends RenderProxyBox {
     );
   }
 }
+
+/// Center-arc [RectTween] keeping width and height scaling synchronized while
+/// the rect center rides a smooth quadratic arc (`0` `material_ui`).
+class ParfaitRectCenterArcTween extends RectTween {
+  ParfaitRectCenterArcTween({super.begin, super.end});
+
+  @override
+  Rect? lerp(double t) {
+    final a = begin;
+    final b = end;
+    if (a == null || b == null) return Rect.lerp(a, b, t);
+    final p0 = a.center;
+    final p2 = b.center;
+    final delta = p2 - p0;
+    final control = delta.dx.abs() > delta.dy.abs()
+        ? Offset(p2.dx, p0.dy)
+        : Offset(p0.dx, p2.dy);
+    final u = 1.0 - t;
+    final center = Offset(
+      u * u * p0.dx + 2 * u * t * control.dx + t * t * p2.dx,
+      u * u * p0.dy + 2 * u * t * control.dy + t * t * p2.dy,
+    );
+    return Rect.fromCenter(
+      center: center,
+      width: a.width + (b.width - a.width) * t,
+      height: a.height + (b.height - a.height) * t,
+    );
+  }
+}

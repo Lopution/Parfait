@@ -508,8 +508,7 @@ class _SeriesActions extends ConsumerWidget {
           ],
         ),
         if (recent != null && first != null)
-          TextButton(
-            style: startEdgeTextButtonStyle(),
+          startEdgeTextButton(
             onPressed: () => open(first),
             child: Text(l10n.seriesStartFromFirst),
           ),

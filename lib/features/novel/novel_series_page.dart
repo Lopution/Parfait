@@ -468,15 +468,13 @@ class _SeriesActions extends ConsumerWidget {
           spacing: FuncSpacing.sm,
           children: [
             if (last != null && first != null)
-              TextButton(
-                style: startEdgeTextButtonStyle(),
+              startEdgeTextButton(
                 onPressed: () => open(first),
                 child: Text(l10n.seriesStartFromFirst),
               ),
             if (latest != null)
-              TextButton(
+              startEdgeTextButton(
                 key: const ValueKey('novel-series-latest'),
-                style: startEdgeTextButtonStyle(),
                 onPressed: () => open(latest),
                 child: Text(
                   latestOrder == null
@@ -484,9 +482,8 @@ class _SeriesActions extends ConsumerWidget {
                       : l10n.novelSeriesReadLatestEpisode(latestOrder),
                 ),
               ),
-            TextButton.icon(
+            startEdgeTextButton(
               key: const ValueKey('novel-series-save-offline'),
-              style: startEdgeTextButtonStyle(),
               onPressed: () => unawaited(
                 savePixivNovelSeriesOfflineAction(
                   context,
@@ -494,8 +491,8 @@ class _SeriesActions extends ConsumerWidget {
                   series.seriesId,
                 ),
               ),
-              icon: const Icon(AppIcons.localNovel),
-              label: Text(l10n.novelSeriesSaveOffline),
+              icon: AppIcons.localNovel,
+              child: Text(l10n.novelSeriesSaveOffline),
             ),
             AppMenuButton<bool>(
               entries: [
@@ -518,12 +515,11 @@ class _SeriesActions extends ConsumerWidget {
                   merged: merged,
                 ),
               ),
-              anchorBuilder: (anchorContext, toggle) => TextButton.icon(
+              anchorBuilder: (anchorContext, toggle) => startEdgeTextButton(
                 key: const ValueKey('novel-series-export-txt'),
-                style: startEdgeTextButtonStyle(),
                 onPressed: toggle,
-                icon: const Icon(AppIcons.download),
-                label: Text(l10n.novelSeriesExportTxt),
+                icon: AppIcons.download,
+                child: Text(l10n.novelSeriesExportTxt),
               ),
             ),
           ],

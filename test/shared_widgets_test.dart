@@ -5,9 +5,8 @@ import 'package:material_ui/material_ui.dart';
 
 import 'package:parfait/app/icons/ui_icons.dart';
 import 'package:parfait/app/theme/func_semantic_tokens.dart';
-import 'package:parfait/app/theme/replica_theme.dart';
-import 'package:parfait/app/ui/chrome/parfait_top_bar.dart';
-import 'package:parfait/app/ui/primitives/parfait_tappable.dart';
+import 'package:parfait/app/ui/theme/material_host_adapter.dart';
+import 'package:parfait/app/ui/ui.dart';
 import 'package:parfait/app/widgets/app_snack_bar.dart';
 import 'package:parfait/app/widgets/app_top_bar.dart';
 import 'package:parfait/app/widgets/author_row.dart';
@@ -305,24 +304,29 @@ void main() {
   });
 
   testWidgets(
-    'AppTopBar keeps disabled IconButton and TextButton foreground alpha >= 0.45',
+    'AppTopBar keeps disabled ParfaitButton quiet and iconCircle foreground alpha >= 0.45',
     (tester) async {
       setViewSize(tester, const Size(390, 800));
       for (final brightness in Brightness.values) {
         final theme = replicaTheme(brightness);
-        final tokens = theme.extension<FuncSemanticTokens>()!;
+        final tokens = FuncSemanticTokens.fromParfait(
+          theme.extension<ParfaitThemeExtension>()!.data,
+        );
         await tester.pumpWidget(
           localizedApp(
             theme: theme,
-            home: Scaffold(
+            home: ParfaitScaffold(
               appBar: AppTopBar(
                 title: const Text('History'),
                 actions: [
-                  TextButton(onPressed: null, child: const Text('Manage')),
-                  IconButton(
+                  const ParfaitButton.quiet(
+                    onPressed: null,
+                    child: Text('Manage'),
+                  ),
+                  ParfaitButton.iconCircle(
                     tooltip: 'Clear',
                     onPressed: null,
-                    icon: const Icon(Icons.delete_outline),
+                    icon: Icons.delete_outline,
                   ),
                 ],
               ),
@@ -334,13 +338,15 @@ void main() {
 
         final bar = tester.widget<ParfaitTopBar>(find.byType(ParfaitTopBar));
         expect(bar.backgroundColor, isNull);
-        expect(theme.appBarTheme.backgroundColor, tokens.canvas);
+        expect(theme.appBarTheme.backgroundColor, theme.scaffoldBackgroundColor);
+        expect(tokens.canvas.a, 1.0);
         final textColor = DefaultTextStyle.of(
           tester.element(find.text('Manage')),
         ).style.color!;
-        final iconColor = IconTheme.of(
-          tester.element(find.byIcon(Icons.delete_outline)),
-        ).color!;
+        final iconWidget = tester.widget<Icon>(
+          find.byIcon(Icons.delete_outline),
+        );
+        final iconColor = iconWidget.color!;
         expect(textColor.a, greaterThanOrEqualTo(0.45), reason: '$brightness');
         expect(iconColor.a, greaterThanOrEqualTo(0.45), reason: '$brightness');
       }
@@ -382,7 +388,7 @@ void main() {
         const AuthorRow(userId: 42, name: 'author'),
       );
 
-      final target = find.byType(InkWell);
+      final target = find.byType(ParfaitTappable);
       expect(target, findsOneWidget);
       expect(
         tester.getSize(target).height,

@@ -1,6 +1,9 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../../../core/settings/theme_appearance_settings.dart';
+import '../../system_ui.dart';
+import '../../theme/func_semantic_tokens.dart';
+import '../../theme/func_tokens.dart';
 import '../../theme/replica_theme.dart';
 import '../../theme/system_colors.dart';
 import '../chrome/parfait_scaffold.dart';
@@ -47,47 +50,252 @@ void ensureParfaitMaterialFallbackRegistered() {
   };
 }
 
-/// Applies Parfait's non-Material visual defaults onto the invisible Material
-/// host [ThemeData] (syncing [ParfaitThemeExtension], `tooltipTheme`,
-/// `scrollbarTheme`, and `textSelectionTheme`).
-ThemeData buildParfaitMaterialHostTheme({
-  required Brightness brightness,
-  SystemAccentSeed? systemAccent,
+/// Builds the invisible neutered Material host [ThemeData] backed by
+/// [ParfaitThemeData] (`#2` of the 5 allowed `material_ui` terminal host files).
+///
+/// Material ripples, surface tints, and stock chrome decorations are silenced;
+/// [ParfaitTheme] is the visual authority across the app.
+ThemeData replicaTheme(
+  Brightness brightness, {
+  ColorScheme? systemColors,
+  Color? systemAccent,
   bool pureBlack = false,
-  TargetPlatform? platform,
-  Locale? locale,
   List<String>? fontFamilyFallback,
+  Locale? locale,
+  TargetPlatform? platform,
   ThemeAppearanceSettings appearance = ThemeAppearanceSettings.defaults,
+  ParfaitThemeData? parfaitData,
 }) {
   ensureParfaitMaterialFallbackRegistered();
-  final parfait = ParfaitThemeData.resolve(
-    brightness: brightness,
-    platform: platform,
-    pureBlack: pureBlack,
-    accentPalette: appearance.accentPalette,
-    customAccentArgb: appearance.customAccentArgb,
-    colorStyle: appearance.colorStyle,
-    systemAccentSeed: systemAccent?.primary,
-    locale: locale,
-    fontFamilyFallback: fontFamilyFallback,
-  );
-  final colors = parfait.colors;
+  final baseTheme = ThemeData(brightness: brightness, platform: platform);
+  final resolvedPlatform = baseTheme.platform;
+  final effectiveFallback =
+      fontFamilyFallback ??
+      platformFontFamilyFallback(resolvedPlatform, locale: locale);
   final dark = brightness == Brightness.dark;
-  final base = replicaTheme(
+  final oled = dark && pureBlack;
+  final customAppearance =
+      appearance.accentPalette != AccentPalette.sakura ||
+      appearance.colorStyle != ThemeColorStyle.vivid;
+  final effectiveSystemSeed = systemAccent ?? systemColors?.primary;
+  final resolvedParfait =
+      parfaitData ??
+      ParfaitThemeData.resolve(
+        brightness: brightness,
+        platform: resolvedPlatform,
+        pureBlack: pureBlack,
+        accentPalette: appearance.accentPalette,
+        customAccentArgb: appearance.customAccentArgb,
+        colorStyle: appearance.colorStyle,
+        systemAccentSeed: effectiveSystemSeed,
+        locale: locale,
+        fontFamilyFallback: effectiveFallback,
+      );
+  final colors = resolvedParfait.colors;
+  final tintedSurfaces = appearance.colorStyle == ThemeColorStyle.tinted;
+  final background = tintedSurfaces
+      ? colors.surfaces.pageGallery
+      : (oled
+            ? FuncTokens.darkPureBlackBackground
+            : (dark ? FuncTokens.darkBackground : FuncTokens.lightBackground));
+  final containerLowest = tintedSurfaces
+      ? colors.surfaces.group
+      : (oled
+            ? FuncTokens.darkPureBlackContainerLowest
+            : (dark
+                  ? FuncTokens.darkContainerLowest
+                  : FuncTokens.lightContainerLowest));
+  final containerLow = tintedSurfaces
+      ? colors.surfaces.pageGrouped
+      : (oled
+            ? FuncTokens.darkPureBlackContainerLow
+            : (dark
+                  ? FuncTokens.darkContainerLow
+                  : FuncTokens.lightContainerLow));
+  final container = tintedSurfaces
+      ? colors.surfaces.inset
+      : (oled
+            ? FuncTokens.darkPureBlackContainer
+            : (dark ? FuncTokens.darkContainer : FuncTokens.lightContainer));
+  final containerHigh = tintedSurfaces
+      ? colors.surfaces.floating
+      : (oled
+            ? FuncTokens.darkPureBlackContainerHigh
+            : (dark
+                  ? FuncTokens.darkContainerHigh
+                  : FuncTokens.lightContainerHigh));
+  final containerHighest = tintedSurfaces
+      ? colors.surfaces.insetDeep
+      : (oled
+            ? FuncTokens.darkPureBlackContainerHighest
+            : (dark
+                  ? FuncTokens.darkContainerHighest
+                  : FuncTokens.lightContainerHighest));
+  final inverseSurface = dark
+      ? FuncTokens.darkInverseSurface
+      : FuncTokens.lightInverseSurface;
+  final onInverseSurface = dark
+      ? FuncTokens.darkOnInverseSurface
+      : FuncTokens.lightOnInverseSurface;
+  final text = dark ? FuncTokens.darkText : FuncTokens.lightText;
+  final subdued = dark ? FuncTokens.darkSubdued : FuncTokens.lightSubdued;
+  final textSecondary = dark
+      ? FuncTokens.darkTextSecondary
+      : FuncTokens.lightTextSecondary;
+
+  final accent = replicaAccentFor(
     brightness,
-    systemAccent: systemAccent?.primary,
+    systemAccent: effectiveSystemSeed,
     pureBlack: pureBlack,
-    platform: platform,
-    locale: locale,
-    fontFamilyFallback: fontFamilyFallback,
     appearance: appearance,
-    parfaitData: parfait,
+  );
+  final onBrand = customAppearance
+      ? colors.onAccent
+      : (systemColors?.onPrimary ??
+            (effectiveSystemSeed != null ? colors.onAccent : FuncTokens.white));
+  final inversePrimary = customAppearance || effectiveSystemSeed != null
+      ? ensureReadableAccent(
+          systemColors?.inversePrimary ?? colors.accentGraphic,
+          inverseSurface,
+          goLighter: !dark,
+        )
+      : (dark ? FuncTokens.darkInversePrimary : FuncTokens.lightInversePrimary);
+
+  final seeded = ColorScheme.fromSeed(
+    seedColor: customAppearance
+        ? colors.accentGraphic
+        : (effectiveSystemSeed ?? FuncTokens.primary),
+    brightness: brightness,
+  );
+  final colorScheme = seeded.copyWith(
+    primary: accent,
+    primaryContainer:
+        systemColors?.primaryContainer ??
+        (dark
+            ? FuncTokens.darkPrimaryContainer
+            : FuncTokens.lightPrimaryContainer),
+    onPrimaryContainer:
+        systemColors?.onPrimaryContainer ??
+        (dark
+            ? FuncTokens.darkOnPrimaryContainer
+            : FuncTokens.lightOnPrimaryContainer),
+    inversePrimary: inversePrimary,
+    surfaceTint: systemColors?.surfaceTint ?? seeded.surfaceTint,
+    secondary: textSecondary,
+    surface: background,
+    surfaceContainerLowest: containerLowest,
+    surfaceContainerLow: containerLow,
+    surfaceContainer: container,
+    surfaceContainerHigh: containerHigh,
+    surfaceContainerHighest: containerHighest,
+    onPrimary: onBrand,
+    secondaryContainer: containerHighest,
+    onSecondary: background,
+    onSecondaryContainer: text,
+    onSurface: text,
+    onSurfaceVariant: textSecondary,
+    inverseSurface: inverseSurface,
+    onInverseSurface: onInverseSurface,
+    outline: subdued,
+    outlineVariant: subdued,
+    error: dark ? FuncTokens.darkError : FuncTokens.lightError,
+    onError: dark ? FuncTokens.darkOnError : FuncTokens.white,
+    shadow: dark ? FuncTokens.darkShadow : FuncTokens.lightShadow,
   );
 
-  final extensions = Map<Object, ThemeExtension<dynamic>>.of(base.extensions)
-    ..[ParfaitThemeExtension] = ParfaitThemeExtension(parfait);
+  final baseTextTheme = baseTheme.textTheme.apply(
+    bodyColor: text,
+    displayColor: text,
+  );
+  final textTheme = baseTextTheme
+      .copyWith(
+        headlineSmall: baseTextTheme.headlineSmall?.copyWith(
+          fontSize: 22,
+          fontWeight: FontWeight.w700,
+          letterSpacing: -0.25,
+          height: 1.28,
+          color: text,
+        ),
+        titleLarge: baseTextTheme.titleLarge?.copyWith(
+          fontSize: 20,
+          fontWeight: FontWeight.w600,
+          height: 1.30,
+          color: text,
+        ),
+        titleMedium: baseTextTheme.titleMedium?.copyWith(
+          fontSize: 16,
+          fontWeight: FontWeight.w600,
+          height: 1.35,
+          color: text,
+        ),
+        titleSmall: baseTextTheme.titleSmall?.copyWith(
+          fontSize: 14,
+          fontWeight: FontWeight.w600,
+          height: 1.35,
+          color: text,
+        ),
+        bodyLarge: baseTextTheme.bodyLarge?.copyWith(
+          fontSize: 15,
+          fontWeight: FontWeight.w500,
+          height: 1.45,
+          color: text,
+        ),
+        bodyMedium: baseTextTheme.bodyMedium?.copyWith(
+          fontSize: 14,
+          fontWeight: FontWeight.w400,
+          height: 1.48,
+          color: text,
+        ),
+        bodySmall: baseTextTheme.bodySmall?.copyWith(
+          fontSize: 12,
+          fontWeight: FontWeight.w400,
+          height: 1.42,
+          color: text,
+        ),
+        labelLarge: baseTextTheme.labelLarge?.copyWith(
+          fontSize: 13.5,
+          fontWeight: FontWeight.w500,
+          height: 1.30,
+          color: text,
+        ),
+        labelSmall: baseTextTheme.labelSmall?.copyWith(
+          fontSize: 11,
+          fontWeight: FontWeight.w500,
+          height: 1.25,
+          color: text,
+        ),
+      )
+      .apply(fontFamilyFallback: effectiveFallback);
 
-  return base.copyWith(
+  return ThemeData(
+    brightness: brightness,
+    platform: resolvedPlatform,
+    splashFactory: NoSplash.splashFactory,
+    splashColor: FuncTokens.transparent,
+    highlightColor: colors.pressOverlay,
+    hoverColor: colors.hoverOverlay,
+    focusColor: colors.pressOverlay,
+    fontFamilyFallback: effectiveFallback,
+    primaryColor: colorScheme.primary,
+    scaffoldBackgroundColor: background,
+    cardColor: container,
+    colorScheme: colorScheme,
+    textTheme: textTheme,
+    iconTheme: IconThemeData(color: text),
+    appBarTheme: AppBarThemeData(
+      centerTitle: false,
+      backgroundColor: background,
+      foregroundColor: text,
+      elevation: 0,
+      scrolledUnderElevation: 0,
+      surfaceTintColor: FuncTokens.transparent,
+      systemOverlayStyle: funcSystemBarsStyle(brightness),
+    ),
+    inputDecorationTheme: InputDecorationThemeData(
+      border: const OutlineInputBorder(borderRadius: FuncShape.control),
+      hintStyle: textTheme.bodyMedium?.copyWith(color: textSecondary),
+      labelStyle: textTheme.bodyMedium?.copyWith(color: textSecondary),
+    ),
     tooltipTheme: TooltipThemeData(
       decoration: ShapeDecoration(
         color: colors.surfaces.floating,
@@ -99,7 +307,7 @@ ThemeData buildParfaitMaterialHostTheme({
             ? ParfaitElevation.floatingDark
             : ParfaitElevation.groupLight,
       ),
-      textStyle: parfait.typography.labelMedium.copyWith(
+      textStyle: resolvedParfait.typography.labelMedium.copyWith(
         color: colors.textPrimary,
       ),
       padding: const EdgeInsets.symmetric(
@@ -127,12 +335,45 @@ ThemeData buildParfaitMaterialHostTheme({
       ),
       selectionHandleColor: colors.accentFill,
     ),
-    extensions: extensions.values,
+    extensions: [ParfaitThemeExtension(resolvedParfait)],
   );
 }
 
+/// Returns a dark [ThemeData] preserving [context]'s ambient font fallback and
+/// platform, or `Theme.of(context)` directly when already dark.
+ThemeData darkReplicaThemeOf(BuildContext context) {
+  final current = Theme.of(context);
+  if (current.brightness == Brightness.dark) return current;
+  return replicaTheme(
+    Brightness.dark,
+    fontFamilyFallback: current.textTheme.bodyMedium?.fontFamilyFallback,
+    platform: current.platform,
+  );
+}
+
+/// Applies Parfait's non-Material visual defaults onto the invisible Material
+/// host [ThemeData] (syncing [ParfaitThemeExtension], `tooltipTheme`,
+/// `scrollbarTheme`, and `textSelectionTheme`).
+ThemeData buildParfaitMaterialHostTheme({
+  required Brightness brightness,
+  SystemAccentSeed? systemAccent,
+  bool pureBlack = false,
+  TargetPlatform? platform,
+  Locale? locale,
+  List<String>? fontFamilyFallback,
+  ThemeAppearanceSettings appearance = ThemeAppearanceSettings.defaults,
+}) => replicaTheme(
+  brightness,
+  systemAccent: systemAccent?.primary,
+  pureBlack: pureBlack,
+  platform: platform,
+  locale: locale,
+  fontFamilyFallback: fontFamilyFallback,
+  appearance: appearance,
+);
+
 /// Synchronously overrides BOTH [ParfaitTheme] and Material [Theme] for local
-/// brightness/palette subtrees (`ImageViewerPage`, `NovelReaderStage`,
+/// brightness/palette/platform subtrees (`ImageViewerPage`, `NovelReaderStage`,
 /// `UgoiraViewer`, `DevShell`) so controls inside them never inherit an
 /// opposite-brightness outer theme.
 class ParfaitThemeScope extends StatelessWidget {
@@ -181,6 +422,68 @@ class ParfaitThemeScope extends StatelessWidget {
     );
   }
 
+  /// Synchronously overrides [TargetPlatform] in both [ParfaitTheme] and the
+  /// Material host [Theme] without callers importing `material_ui`.
+  factory ParfaitThemeScope.withPlatform({
+    Key? key,
+    required BuildContext context,
+    required TargetPlatform platform,
+    required Widget child,
+  }) => ParfaitThemeScope(
+    key: key,
+    materialTheme: Theme.of(context).copyWith(platform: platform),
+    parfaitTheme: ParfaitTheme.of(context).copyWith(platform: platform),
+    child: child,
+  );
+
+  /// Synchronously applies a custom surface [parfaitTheme] (e.g. Novel Reader
+  /// Paper / Sepia / Night) to both [ParfaitTheme] and the Material host
+  /// [Theme] without callers importing `material_ui`.
+  factory ParfaitThemeScope.customSurface({
+    Key? key,
+    required BuildContext context,
+    required ParfaitThemeData parfaitTheme,
+    SurfaceCanvas? canvas,
+    bool? elevated,
+    required Widget child,
+  }) {
+    final base = Theme.of(context);
+    final colors = parfaitTheme.colors;
+    final matched = replicaTheme(
+      parfaitTheme.brightness,
+      platform: parfaitTheme.platform,
+      fontFamilyFallback: parfaitTheme.typography.bodyMedium.fontFamilyFallback,
+      appearance: ThemeAppearanceSettings(
+        accentPalette: parfaitTheme.accentPalette,
+        colorStyle: parfaitTheme.colorStyle,
+      ),
+      parfaitData: parfaitTheme,
+    );
+    final scheme = matched.colorScheme.copyWith(
+      surface: colors.surfaces.pageGallery,
+      onSurface: colors.textPrimary,
+      onSurfaceVariant: colors.textSecondary,
+    );
+    final textTheme = matched.textTheme.apply(
+      bodyColor: colors.textPrimary,
+      displayColor: colors.textPrimary,
+    );
+    return ParfaitThemeScope(
+      key: key,
+      materialTheme: matched.copyWith(
+        visualDensity: base.visualDensity,
+        colorScheme: scheme,
+        scaffoldBackgroundColor: colors.surfaces.pageGallery,
+        textTheme: textTheme,
+        iconTheme: matched.iconTheme.copyWith(color: colors.textPrimary),
+      ),
+      parfaitTheme: parfaitTheme,
+      canvas: canvas,
+      elevated: elevated,
+      child: child,
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final extensions = Map<Object, ThemeExtension<dynamic>>.of(
@@ -205,8 +508,8 @@ class ParfaitThemeScope extends StatelessWidget {
   }
 }
 
-/// Resolves [FuncSemanticTokens] synchronized to [ParfaitThemeData] when
-/// overriding local palettes (such as Novel Reader Paper/Sepia/Night).
+/// Resolves [ParfaitThemeData] overridden with a custom reader palette
+/// (such as Novel Reader Paper/Sepia/Night).
 ParfaitThemeData parfaitThemeForCustomSurface({
   required ParfaitThemeData base,
   required Brightness brightness,

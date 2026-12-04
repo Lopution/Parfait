@@ -2,10 +2,10 @@ import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:flutter/rendering.dart';
+import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_riverpod/misc.dart' show ProviderListenable;
 import 'package:go_router/go_router.dart';
-import 'package:material_ui/material_ui.dart';
 
 import '../../../core/errors/error_category.dart';
 import '../../../core/network/api_error.dart';
@@ -127,7 +127,9 @@ class FeedTail extends StatelessWidget {
               if (loadMoreError != null) ...[
                 Text(
                   errorCategoryText(context, categorizeError(loadMoreError)),
-                  style: Theme.of(context).textTheme.bodySmall,
+                  style: ParfaitTheme.of(context).typography.bodySmall.copyWith(
+                    color: ParfaitTheme.colorsOf(context).textSecondary,
+                  ),
                   textAlign: TextAlign.center,
                 ),
                 FailureReport(
@@ -135,7 +137,7 @@ class FeedTail extends StatelessWidget {
                   error: loadMoreError,
                 ),
               ],
-              TextButton(onPressed: onRetry, child: Text(retryLabel)),
+              ParfaitButton.quiet(onPressed: onRetry, child: Text(retryLabel)),
             ],
           ),
         ),
@@ -152,11 +154,11 @@ class FeedTail extends StatelessWidget {
       return Padding(
         padding: padding,
         child: Center(
-          child: TextButton.icon(
+          child: ParfaitButton.quiet(
             key: const Key('feed-continue-loading'),
             onPressed: onRetry,
-            icon: const Icon(UiIcons.expandMore),
-            label: Text(context.l10n.feedContinueLoading),
+            icon: UiIcons.expandMore,
+            child: Text(context.l10n.feedContinueLoading),
           ),
         ),
       );
@@ -167,7 +169,9 @@ class FeedTail extends StatelessWidget {
         child: Center(
           child: Text(
             endMessage!,
-            style: Theme.of(context).textTheme.bodySmall,
+            style: ParfaitTheme.of(context).typography.bodySmall.copyWith(
+              color: ParfaitTheme.colorsOf(context).textSecondary,
+            ),
           ),
         ),
       );
@@ -195,7 +199,12 @@ class FeedLoading extends StatelessWidget {
           AppSpinner(semanticsLabel: label),
           if (label != null) ...[
             const SizedBox(height: FuncSpacing.md),
-            Text(label!, style: Theme.of(context).textTheme.bodySmall),
+            Text(
+              label!,
+              style: ParfaitTheme.of(context).typography.bodySmall.copyWith(
+                color: ParfaitTheme.colorsOf(context).textSecondary,
+              ),
+            ),
           ],
         ],
       ),
@@ -267,7 +276,9 @@ class FeedEmpty extends StatelessWidget {
           const SizedBox(height: FuncSpacing.sm),
           Text(
             errorCategoryText(context, categorizeError(error!)),
-            style: Theme.of(context).textTheme.bodySmall,
+            style: ParfaitTheme.of(context).typography.bodySmall.copyWith(
+              color: ParfaitTheme.colorsOf(context).textSecondary,
+            ),
             textAlign: TextAlign.center,
           ),
           FailureReport(action: title, error: error!),
@@ -275,7 +286,9 @@ class FeedEmpty extends StatelessWidget {
           const SizedBox(height: FuncSpacing.sm),
           Text(
             detail!,
-            style: Theme.of(context).textTheme.bodySmall,
+            style: ParfaitTheme.of(context).typography.bodySmall.copyWith(
+              color: ParfaitTheme.colorsOf(context).textSecondary,
+            ),
             textAlign: TextAlign.center,
           ),
         ],
@@ -420,7 +433,9 @@ class FeedError extends StatelessWidget {
           const SizedBox(height: FuncSpacing.sm),
           Text(
             errorCategoryText(context, category!),
-            style: Theme.of(context).textTheme.bodySmall,
+            style: ParfaitTheme.of(context).typography.bodySmall.copyWith(
+              color: ParfaitTheme.colorsOf(context).textSecondary,
+            ),
             textAlign: TextAlign.center,
           ),
           FailureReport(action: title, error: error!),
@@ -612,10 +627,10 @@ class StateActionButton extends StatelessWidget {
   final IconData icon;
 
   @override
-  Widget build(BuildContext context) => FilledButton.tonalIcon(
+  Widget build(BuildContext context) => ParfaitButton.tonal(
     onPressed: onPressed,
-    icon: Icon(icon),
-    label: Text(label),
+    icon: icon,
+    child: Text(label),
   );
 }
 

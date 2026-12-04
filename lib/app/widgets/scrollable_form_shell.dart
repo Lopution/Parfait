@@ -2,10 +2,11 @@ import 'dart:math' as math;
 import '../../app/ui/chrome/parfait_scaffold.dart';
 import 'dart:ui' as ui;
 
-import 'package:material_ui/material_ui.dart';
+import 'package:flutter/widgets.dart';
 
 import '../layout/app_breakpoints.dart';
 import '../layout/content_widths.dart';
+import '../ui/theme/parfait_theme_data.dart';
 import '../window/desktop_command_bar_scope.dart' show DesktopCommandBarScope;
 import 'ambient_wash.dart';
 import 'app_top_bar.dart' show EmbeddedHeaderScope;
@@ -96,7 +97,7 @@ class ScrollableFormShell extends StatelessWidget {
       final showTopBar = title != null || hasActions || showBack;
 
       final topSafe = media.padding.top;
-      final topBarTotal = showTopBar ? topSafe + kToolbarHeight : topSafe;
+      final topBarTotal = showTopBar ? topSafe + 56.0 : topSafe;
       final bottomInset = math.max(
         media.padding.bottom,
         media.viewInsets.bottom,
@@ -320,7 +321,7 @@ class _BrandGlow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final direction = Directionality.of(context);
-    final theme = Theme.of(context);
+    final theme = ParfaitTheme.of(context);
     return LayoutBuilder(
       builder: (context, constraints) {
         final size = constraints.biggest;
@@ -331,7 +332,7 @@ class _BrandGlow extends StatelessWidget {
           TextDirection.rtl => size.width - fromStart,
         }, beside ? size.height / 2 : _stackedHeadCenter);
         final icon = scale * 0.9;
-        final surface = theme.colorScheme.surface;
+        final surface = theme.colors.surfaces.pageGallery;
         final align = Alignment(
           size.width > 0 ? (center.dx / size.width) * 2 - 1 : 0.0,
           size.height > 0 ? (center.dy / size.height) * 2 - 1 : 0.0,

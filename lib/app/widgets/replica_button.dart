@@ -1,14 +1,8 @@
-import 'package:material_ui/material_ui.dart';
+import 'package:flutter/widgets.dart';
 
-import '../motion/motion_tokens.dart';
-import '../motion/press_scale.dart';
-import '../theme/func_semantic_tokens.dart';
+import '../ui/ui.dart';
 
-/// The large pill action of the onboarding and login pages: a brand fill,
-/// or [outlined] and neutral for the second of two side-by-side actions,
-/// so the accent marks only the first.
-/// Both take their colours from the theme, so they follow dark mode and
-/// system colours.
+/// The large pill action of the onboarding and login pages (`0` `material_ui`).
 class ReplicaButton extends StatelessWidget {
   const ReplicaButton({
     super.key,
@@ -23,55 +17,37 @@ class ReplicaButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    const radius = FuncShape.pill;
-    final scheme = Theme.of(context).colorScheme;
-    final tokens = FuncSemanticTokens.of(context);
+    final theme = ParfaitTheme.of(context);
+    final colors = theme.colors;
     final enabled = onPressed != null;
-    return PressScale(
-      enabled: enabled,
-      scale: MotionTokens.pillPressScale,
-      child: Material(
-        color: outlined
-            ? Colors.transparent
-            : enabled
-            ? tokens.brand
-            : scheme.onSurface.withValues(alpha: 0.12),
-        shape: RoundedRectangleBorder(
-          borderRadius: radius,
-          side: outlined
-              ? BorderSide(
-                  color: enabled
-                      ? tokens.neutralHairline
-                      : scheme.onSurface.withValues(alpha: 0.12),
-                )
-              : BorderSide.none,
-        ),
-        child: InkWell(
-          borderRadius: radius,
-          overlayColor: pressScaleInkOverlay,
-          onTap: onPressed,
-          child: Padding(
-            padding: const EdgeInsets.symmetric(
-              horizontal: FuncSpacing.lg,
-              vertical: FuncSpacing.lg,
-            ),
-            child: Center(
-              child: Text(
-                label,
-                textAlign: TextAlign.center,
-                style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                  color: !enabled
-                      ? scheme.onSurface.withValues(alpha: 0.38)
-                      : outlined
-                      ? scheme.onSurface
-                      : tokens.onBrand,
-                  fontWeight: FontWeight.w700,
-                ),
-              ),
-            ),
-          ),
-        ),
+    final child = Text(
+      label,
+      textAlign: TextAlign.center,
+      style: theme.typography.titleMedium.copyWith(
+        color: !enabled
+            ? colors.textTertiary
+            : outlined
+            ? colors.textPrimary
+            : colors.onAccent,
+        fontWeight: FontWeight.w700,
       ),
     );
+    const pad = EdgeInsets.symmetric(
+      horizontal: ParfaitSpacing.lg,
+      vertical: ParfaitSpacing.lg,
+    );
+    return outlined
+        ? ParfaitButton.tonal(
+            onPressed: onPressed,
+            expand: true,
+            padding: pad,
+            child: child,
+          )
+        : ParfaitButton.primary(
+            onPressed: onPressed,
+            expand: true,
+            padding: pad,
+            child: child,
+          );
   }
 }

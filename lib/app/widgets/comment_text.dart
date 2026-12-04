@@ -1,4 +1,4 @@
-import 'package:material_ui/material_ui.dart';
+import 'package:flutter/widgets.dart';
 
 import '../../core/comments/comment_assets.dart';
 import '../../core/user/user_entity.dart';

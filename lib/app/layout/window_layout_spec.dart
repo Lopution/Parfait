@@ -2,7 +2,9 @@ import 'dart:math' as math;
 import 'dart:ui' as ui;
 
 import 'package:flutter/foundation.dart' show defaultTargetPlatform;
-import 'package:material_ui/material_ui.dart';
+import 'package:flutter/widgets.dart';
+
+import '../ui/theme/parfait_theme_data.dart';
 
 import '../../core/platform/desktop_window_channel.dart';
 import '../../core/platform/platform_caps.dart';
@@ -211,7 +213,7 @@ class WindowLayoutSpec {
     final features = MediaQuery.displayFeaturesOf(context);
     final devicePixelRatio = MediaQuery.devicePixelRatioOf(context);
     final env = WindowEnvironmentOverride.maybeOf(context);
-    final platform = env?.targetPlatform ?? Theme.of(context).platform;
+    final platform = env?.targetPlatform ?? ParfaitTheme.platformOf(context);
     final modality =
         InputModalityScope.maybeOf(context) ??
         defaultInputModalityFor(platform);

@@ -4,7 +4,7 @@ import 'dart:math' as math;
 import 'package:flutter/foundation.dart' show listEquals;
 import 'package:flutter/gestures.dart' show PointerDeviceKind;
 import 'package:flutter/physics.dart';
-import 'package:material_ui/material_ui.dart';
+import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/bookmark/bookmark_actions.dart';
@@ -23,7 +23,7 @@ import '../motion/reveal.dart';
 import '../motion/spring_pop.dart';
 import '../theme/func_semantic_tokens.dart';
 import '../theme/func_tokens.dart';
-import '../ui/controls/parfait_button.dart';
+import '../ui/ui.dart';
 import '../widgets/errors/error_details.dart';
 import 'app_dialog.dart';
 import '../../l10n/context.dart';
@@ -191,7 +191,7 @@ class _BookmarkSwitchButtonState extends ConsumerState<BookmarkSwitchButton>
   @override
   Widget build(BuildContext context) {
     if (widget.isPlaceholder) return const SizedBox.shrink();
-    final colorScheme = Theme.of(context).colorScheme;
+    final pColors = ParfaitTheme.colorsOf(context);
     final entry = ref.watch(bookmarkStoreProvider.select((s) => s[_key]));
     final bookmarked = entry?.shown ?? false;
     final unsettled = entry?.isUnsettled ?? false;
@@ -241,7 +241,7 @@ class _BookmarkSwitchButtonState extends ConsumerState<BookmarkSwitchButton>
             child: CustomPaint(
               painter: _BurstPainter(
                 progress: _burst,
-                colors: [FuncTokens.bookmarked, colorScheme.tertiary],
+                colors: [FuncTokens.bookmarked, pColors.accentGraphic],
               ),
             ),
           ),
@@ -274,11 +274,14 @@ class _BookmarkSwitchButtonState extends ConsumerState<BookmarkSwitchButton>
               ? null
               : (details) => secondaryTap(details.globalPosition, details.kind),
           child: ExcludeSemantics(
-            child: IconButton(
-              splashRadius: 24,
-              iconSize: 24,
-              onPressed: _toggle,
-              icon: heart,
+            child: ParfaitTappable(
+              onTap: _toggle,
+              borderRadius: ParfaitShape.pill,
+              child: SizedBox(
+                width: ParfaitSpacing.touchMin,
+                height: ParfaitSpacing.touchMin,
+                child: Center(child: heart),
+              ),
             ),
           ),
         ),
@@ -469,11 +472,11 @@ class _BookmarkEditSheetState extends ConsumerState<_BookmarkEditSheet> {
         title: Text(context.l10n.profileEditLeaveTitle),
         content: Text(context.l10n.profileEditLeaveDetail),
         actions: [
-          TextButton(
+          ParfaitButton.quiet(
             onPressed: () => Navigator.pop(dialogContext, false),
             child: Text(context.l10n.cancel),
           ),
-          FilledButton(
+          ParfaitButton.primary(
             onPressed: () => Navigator.pop(dialogContext, true),
             child: Text(context.l10n.profileEditLeaveConfirm),
           ),
@@ -576,7 +579,8 @@ class _BookmarkEditSheetState extends ConsumerState<_BookmarkEditSheet> {
 
   @override
   Widget build(BuildContext context) {
-    final colorScheme = Theme.of(context).colorScheme;
+    final parfait = ParfaitTheme.of(context);
+    final pColors = parfait.colors;
     final l10n = context.l10n;
 
     if (widget.initiallyBookmarked) {
@@ -639,7 +643,7 @@ class _BookmarkEditSheetState extends ConsumerState<_BookmarkEditSheet> {
     // earlier would overwrite a private/tagged bookmark with the default
     // public+empty-tags values. Also disabled while a submit is in flight to
     // dedupe taps.
-    final confirmButton = FilledButton(
+    final confirmButton = ParfaitButton.primary(
       onPressed: (awaitingPrefill || _submitting)
           ? null
           : () => unawaited(_confirm()),
@@ -681,16 +685,18 @@ class _BookmarkEditSheetState extends ConsumerState<_BookmarkEditSheet> {
                           Expanded(
                             child: Text(
                               sheetTitle,
-                              style: Theme.of(context).textTheme.titleLarge
-                                  ?.copyWith(fontWeight: FontWeight.bold),
+                              style: parfait.typography.titleLarge.copyWith(
+                                fontWeight: FontWeight.bold,
+                                color: pColors.textPrimary,
+                              ),
                             ),
                           ),
-                          IconButton(
+                          ParfaitButton.iconCircle(
                             tooltip:
                                 (context.maybeL10n?.closeButtonTooltip ??
                                 'closeButtonTooltip'),
                             onPressed: () => unawaited(_attemptClose()),
-                            icon: const Icon(UiIcons.close),
+                            icon: UiIcons.close,
                           ),
                         ],
                       ),
@@ -711,8 +717,10 @@ class _BookmarkEditSheetState extends ConsumerState<_BookmarkEditSheet> {
                           if (!desktop) ...[
                             Text(
                               sheetTitle,
-                              style: Theme.of(context).textTheme.titleLarge
-                                  ?.copyWith(fontWeight: FontWeight.bold),
+                              style: parfait.typography.titleLarge.copyWith(
+                                fontWeight: FontWeight.bold,
+                                color: pColors.textPrimary,
+                              ),
                             ),
                             const SizedBox(height: FuncSpacing.sm),
                           ],
@@ -763,10 +771,10 @@ class _BookmarkEditSheetState extends ConsumerState<_BookmarkEditSheet> {
                                         l10n.bookmarkTagsLoadFailed,
                                         style: FuncSemanticTokens.of(context)
                                             .caption
-                                            .copyWith(color: colorScheme.error),
+                                            .copyWith(color: pColors.danger),
                                       ),
                                     ),
-                                    TextButton(
+                                    ParfaitButton.quiet(
                                       onPressed: () => ref.invalidate(
                                         bookmarkDetailProvider(
                                           widget.bookmarkKey,
@@ -823,7 +831,7 @@ class _BookmarkEditSheetState extends ConsumerState<_BookmarkEditSheet> {
                               ),
                               style: FuncSemanticTokens.of(
                                 context,
-                              ).caption.copyWith(color: colorScheme.error),
+                              ).caption.copyWith(color: pColors.danger),
                             ),
                             FailureReport(
                               action: l10n.bookmarkOperationFailed,

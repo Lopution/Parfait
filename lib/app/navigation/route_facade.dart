@@ -1,7 +1,9 @@
 import 'dart:async';
 
 import 'package:go_router/go_router.dart';
-import 'package:material_ui/material_ui.dart';
+import 'package:flutter/widgets.dart';
+
+import '../ui/theme/parfait_theme_data.dart';
 
 import '../../core/bookmark/bookmark_models.dart';
 import '../../core/entity/comment_entity.dart';
@@ -199,7 +201,7 @@ List<WarmText> illustDetailWarmTexts(
   final titleStyle = warmStyle(
     context,
     FuncSemanticTokens.of(context).workTitle,
-    inherited: Theme.of(context).textTheme.bodyMedium,
+    inherited: ParfaitTheme.of(context).typography.bodyMedium,
   );
   final account = entity.user.account.isEmpty
       ? null

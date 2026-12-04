@@ -39,7 +39,6 @@ import '../../../core/image/image_worker_providers.dart';
 import 'image_viewer_actions.dart';
 import '../../../app/system_ui.dart';
 import '../../../app/theme/func_tokens.dart';
-import '../../../app/theme/replica_theme.dart';
 import '../../../l10n/lookup.dart';
 import '../../../app/widgets/artwork_controls.dart';
 import '../../../app/widgets/entity_row.dart' show EntityBadge;

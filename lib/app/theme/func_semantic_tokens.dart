@@ -1,6 +1,7 @@
 import 'package:flutter/foundation.dart' show listEquals;
-import 'package:material_ui/material_ui.dart';
+import 'package:flutter/widgets.dart';
 
+import '../ui/theme/parfait_theme_data.dart';
 import 'func_tokens.dart';
 
 /// Fixed spacing scale. Pages must pick from this ladder instead of
@@ -47,11 +48,12 @@ abstract final class FuncShape {
   }) => RoundedSuperellipseBorder(borderRadius: radius, side: side);
 }
 
-/// Semantic theme layer. `FuncTokens` stays the owner of raw constants; this
-/// extension only *references* them (single literal per value) and exposes
-/// intent-named slots so widgets consume meaning rather than palette picks.
+/// Semantic theme projection over [ParfaitThemeData] (`0` `material_ui`).
+///
+/// Widgets read intent-named slots via [FuncSemanticTokens.of] or directly from
+/// [ParfaitTheme.of].
 @immutable
-class FuncSemanticTokens extends ThemeExtension<FuncSemanticTokens> {
+class FuncSemanticTokens {
   const FuncSemanticTokens({
     required this.canvas,
     required this.surface,
@@ -88,104 +90,54 @@ class FuncSemanticTokens extends ThemeExtension<FuncSemanticTokens> {
     required this.rank,
   });
 
-  factory FuncSemanticTokens.fromBrightness(
-    Brightness brightness,
-    TextTheme textTheme, {
-    required Color brand,
-    required Color onBrand,
-    Color? accent,
-    Color? canvas,
-    Color? surface,
-    Color? surfaceRaised,
-    Color? contentPrimary,
-    Color? contentSecondary,
-    Color? divider,
-    Color? neutralHairline,
-  }) {
-    final dark = brightness == Brightness.dark;
-    final resolvedCanvas =
-        canvas ??
-        (dark ? FuncTokens.darkBackground : FuncTokens.lightBackground);
-    final resolvedSurface =
-        surface ??
-        (dark ? FuncTokens.darkContainer : FuncTokens.lightContainer);
-    final resolvedSurfaceRaised =
-        surfaceRaised ??
-        (dark ? FuncTokens.darkContainerHigh : FuncTokens.lightContainerHigh);
-    final text =
-        contentPrimary ?? (dark ? FuncTokens.darkText : FuncTokens.lightText);
-    final textSecondary =
-        contentSecondary ??
-        (dark ? FuncTokens.darkTextSecondary : FuncTokens.lightTextSecondary);
-    final resolvedDivider =
-        divider ?? (dark ? FuncTokens.darkDivider : FuncTokens.lightDivider);
-    final resolvedNeutralHairline =
-        neutralHairline ??
-        (dark
-            ? FuncTokens.darkNeutralHairline
-            : FuncTokens.lightNeutralHairline);
-    final inkAccent = accent ?? brand;
+  /// Projects [FuncSemanticTokens] directly from [ParfaitThemeData].
+  factory FuncSemanticTokens.fromParfait(ParfaitThemeData parfait) {
+    final dark = parfait.isDark;
+    final colors = parfait.colors;
+    final type = parfait.typography;
+    final canvas = colors.surfaces.pageGallery;
+    final surface = colors.surfaces.inset;
+    final surfaceRaised = colors.surfaces.floating;
+    final text = colors.textPrimary;
+    final textSecondary = colors.textSecondary;
+    final brand = colors.accentFill;
+    final accent = colors.accentGraphic;
     return FuncSemanticTokens(
-      canvas: resolvedCanvas,
-      surface: resolvedSurface,
-      surfaceRaised: resolvedSurfaceRaised,
+      canvas: canvas,
+      surface: surface,
+      surfaceRaised: surfaceRaised,
       surfaceOverlay: FuncTokens.surfaceOverlay,
-      divider: resolvedDivider,
-      neutralHairline: resolvedNeutralHairline,
+      divider: colors.divider,
+      neutralHairline: dark
+          ? FuncTokens.darkNeutralHairline
+          : FuncTokens.lightNeutralHairline,
       barShadow: dark ? FuncTokens.darkBarShadow : FuncTokens.lightBarShadow,
       layerLift: dark ? FuncTokens.darkLayerLift : FuncTokens.lightLayerLift,
       cardLift: dark ? FuncTokens.darkCardLift : FuncTokens.lightCardLift,
       contentPrimary: text,
       contentSecondary: textSecondary,
-      contentTertiary: text.withValues(alpha: 0.35),
+      contentTertiary: colors.textTertiary,
       brand: brand,
-      onBrand: onBrand,
+      onBrand: colors.onAccent,
       brandTintWeak: brand.withValues(alpha: dark ? 0.12 : 0.08),
       brandTint: brand.withValues(alpha: dark ? 0.18 : 0.13),
-      brandTintStroke: inkAccent.withValues(alpha: dark ? 0.28 : 0.22),
-      brandHairline: inkAccent.withValues(alpha: dark ? 0.18 : 0.14),
-      brandedHeaderSurface: resolvedCanvas,
+      brandTintStroke: accent.withValues(alpha: dark ? 0.28 : 0.22),
+      brandHairline: accent.withValues(alpha: dark ? 0.18 : 0.14),
+      brandedHeaderSurface: canvas,
       brandedHeaderForeground: text,
       brandedHeaderTabUnselected: textSecondary,
-      danger: dark ? FuncTokens.darkError : FuncTokens.lightError,
-      success: dark ? FuncTokens.darkSuccess : FuncTokens.lightSuccess,
-      warning: dark ? FuncTokens.darkWarning : FuncTokens.lightWarning,
-      // The type ramp derives from the resolved TextTheme so font size and
-      // weight have a single source of truth; only colors and tabular
-      // figures are applied on top.
-      display: textTheme.titleLarge!.copyWith(color: text),
-      title: textTheme.titleMedium!.copyWith(color: text),
-      body: textTheme.bodyMedium!.copyWith(color: text),
-      label: textTheme.labelLarge!.copyWith(color: text),
-      caption: textTheme.bodySmall!.copyWith(color: textSecondary),
-      numeric: textTheme.labelLarge!.copyWith(
-        color: text,
-        fontFeatures: const [FontFeature.tabularFigures()],
-      ),
-      // A work's name plate takes its own editorial step above headlineSmall.
-      workTitle: textTheme.titleLarge!.copyWith(
-        fontSize: 23,
-        fontWeight: FontWeight.w700,
-        letterSpacing: -0.25,
-        height: 1.24,
-        color: text,
-      ),
-      // A ranking position leads its title block: the top three bold and
-      // editorial (#01-#03), the rest a step down and secondary.
-      rankPodium: textTheme.headlineSmall!.copyWith(
-        fontSize: 22,
-        fontWeight: FontWeight.w800,
-        letterSpacing: -0.4,
-        height: 1.05,
-        color: text,
-        fontFeatures: const [FontFeature.tabularFigures()],
-      ),
-      rank: textTheme.titleMedium!.copyWith(
-        fontWeight: FontWeight.w700,
-        height: 1.1,
-        color: textSecondary,
-        fontFeatures: const [FontFeature.tabularFigures()],
-      ),
+      danger: colors.danger,
+      success: colors.success,
+      warning: colors.warning,
+      display: type.titleLarge.copyWith(color: text),
+      title: type.titleMedium.copyWith(color: text),
+      body: type.bodyMedium.copyWith(color: text),
+      label: type.labelLarge.copyWith(color: text),
+      caption: type.bodySmall.copyWith(color: textSecondary),
+      numeric: type.numeric.copyWith(color: text),
+      workTitle: type.workTitle.copyWith(color: text),
+      rankPodium: type.rankPodium.copyWith(color: text),
+      rank: type.rank.copyWith(color: textSecondary),
     );
   }
 
@@ -256,151 +208,9 @@ class FuncSemanticTokens extends ThemeExtension<FuncSemanticTokens> {
   final TextStyle rankPodium;
   final TextStyle rank;
 
-  /// Reads the ambient extension; falls back to brightness-derived defaults
-  /// so shared widgets also render under test harnesses and plugin subtrees
-  /// that do not install `replicaTheme`.
-  static FuncSemanticTokens of(BuildContext context) {
-    final theme = Theme.of(context);
-    return theme.extension<FuncSemanticTokens>() ??
-        FuncSemanticTokens.fromBrightness(
-          theme.brightness,
-          theme.textTheme,
-          brand: theme.colorScheme.primary,
-          onBrand: theme.colorScheme.onPrimary,
-          accent: theme.colorScheme.primary,
-        );
-  }
-
-  @override
-  FuncSemanticTokens copyWith({
-    Color? canvas,
-    Color? surface,
-    Color? surfaceRaised,
-    Color? surfaceOverlay,
-    Color? divider,
-    Color? neutralHairline,
-    List<BoxShadow>? barShadow,
-    List<BoxShadow>? layerLift,
-    List<BoxShadow>? cardLift,
-    Color? contentPrimary,
-    Color? contentSecondary,
-    Color? contentTertiary,
-    Color? brand,
-    Color? onBrand,
-    Color? brandTintWeak,
-    Color? brandTint,
-    Color? brandTintStroke,
-    Color? brandHairline,
-    Color? brandedHeaderSurface,
-    Color? brandedHeaderForeground,
-    Color? brandedHeaderTabUnselected,
-    Color? danger,
-    Color? success,
-    Color? warning,
-    TextStyle? display,
-    TextStyle? title,
-    TextStyle? body,
-    TextStyle? label,
-    TextStyle? caption,
-    TextStyle? numeric,
-    TextStyle? workTitle,
-    TextStyle? rankPodium,
-    TextStyle? rank,
-  }) {
-    return FuncSemanticTokens(
-      canvas: canvas ?? this.canvas,
-      surface: surface ?? this.surface,
-      surfaceRaised: surfaceRaised ?? this.surfaceRaised,
-      surfaceOverlay: surfaceOverlay ?? this.surfaceOverlay,
-      divider: divider ?? this.divider,
-      neutralHairline: neutralHairline ?? this.neutralHairline,
-      barShadow: barShadow ?? this.barShadow,
-      layerLift: layerLift ?? this.layerLift,
-      cardLift: cardLift ?? this.cardLift,
-      contentPrimary: contentPrimary ?? this.contentPrimary,
-      contentSecondary: contentSecondary ?? this.contentSecondary,
-      contentTertiary: contentTertiary ?? this.contentTertiary,
-      brand: brand ?? this.brand,
-      onBrand: onBrand ?? this.onBrand,
-      brandTintWeak: brandTintWeak ?? this.brandTintWeak,
-      brandTint: brandTint ?? this.brandTint,
-      brandTintStroke: brandTintStroke ?? this.brandTintStroke,
-      brandHairline: brandHairline ?? this.brandHairline,
-      brandedHeaderSurface: brandedHeaderSurface ?? this.brandedHeaderSurface,
-      brandedHeaderForeground:
-          brandedHeaderForeground ?? this.brandedHeaderForeground,
-      brandedHeaderTabUnselected:
-          brandedHeaderTabUnselected ?? this.brandedHeaderTabUnselected,
-      danger: danger ?? this.danger,
-      success: success ?? this.success,
-      warning: warning ?? this.warning,
-      display: display ?? this.display,
-      title: title ?? this.title,
-      body: body ?? this.body,
-      label: label ?? this.label,
-      caption: caption ?? this.caption,
-      numeric: numeric ?? this.numeric,
-      workTitle: workTitle ?? this.workTitle,
-      rankPodium: rankPodium ?? this.rankPodium,
-      rank: rank ?? this.rank,
-    );
-  }
-
-  @override
-  FuncSemanticTokens lerp(FuncSemanticTokens? other, double t) {
-    if (other == null) return this;
-    return FuncSemanticTokens(
-      canvas: Color.lerp(canvas, other.canvas, t)!,
-      surface: Color.lerp(surface, other.surface, t)!,
-      surfaceRaised: Color.lerp(surfaceRaised, other.surfaceRaised, t)!,
-      surfaceOverlay: Color.lerp(surfaceOverlay, other.surfaceOverlay, t)!,
-      divider: Color.lerp(divider, other.divider, t)!,
-      neutralHairline: Color.lerp(neutralHairline, other.neutralHairline, t)!,
-      barShadow: BoxShadow.lerpList(barShadow, other.barShadow, t)!,
-      layerLift: BoxShadow.lerpList(layerLift, other.layerLift, t)!,
-      cardLift: BoxShadow.lerpList(cardLift, other.cardLift, t)!,
-      contentPrimary: Color.lerp(contentPrimary, other.contentPrimary, t)!,
-      contentSecondary: Color.lerp(
-        contentSecondary,
-        other.contentSecondary,
-        t,
-      )!,
-      contentTertiary: Color.lerp(contentTertiary, other.contentTertiary, t)!,
-      brand: Color.lerp(brand, other.brand, t)!,
-      onBrand: Color.lerp(onBrand, other.onBrand, t)!,
-      brandTintWeak: Color.lerp(brandTintWeak, other.brandTintWeak, t)!,
-      brandTint: Color.lerp(brandTint, other.brandTint, t)!,
-      brandTintStroke: Color.lerp(brandTintStroke, other.brandTintStroke, t)!,
-      brandHairline: Color.lerp(brandHairline, other.brandHairline, t)!,
-      brandedHeaderSurface: Color.lerp(
-        brandedHeaderSurface,
-        other.brandedHeaderSurface,
-        t,
-      )!,
-      brandedHeaderForeground: Color.lerp(
-        brandedHeaderForeground,
-        other.brandedHeaderForeground,
-        t,
-      )!,
-      brandedHeaderTabUnselected: Color.lerp(
-        brandedHeaderTabUnselected,
-        other.brandedHeaderTabUnselected,
-        t,
-      )!,
-      danger: Color.lerp(danger, other.danger, t)!,
-      success: Color.lerp(success, other.success, t)!,
-      warning: Color.lerp(warning, other.warning, t)!,
-      display: TextStyle.lerp(display, other.display, t)!,
-      title: TextStyle.lerp(title, other.title, t)!,
-      body: TextStyle.lerp(body, other.body, t)!,
-      label: TextStyle.lerp(label, other.label, t)!,
-      caption: TextStyle.lerp(caption, other.caption, t)!,
-      numeric: TextStyle.lerp(numeric, other.numeric, t)!,
-      workTitle: TextStyle.lerp(workTitle, other.workTitle, t)!,
-      rankPodium: TextStyle.lerp(rankPodium, other.rankPodium, t)!,
-      rank: TextStyle.lerp(rank, other.rank, t)!,
-    );
-  }
+  /// Reads the ambient [ParfaitTheme] and projects its semantic tokens.
+  static FuncSemanticTokens of(BuildContext context) =>
+      FuncSemanticTokens.fromParfait(ParfaitTheme.of(context));
 
   @override
   bool operator ==(Object other) {

@@ -2,8 +2,8 @@ import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:flutter/services.dart';
+import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:material_ui/material_ui.dart';
 
 import '../layout/input_modality.dart';
 
@@ -22,7 +22,10 @@ import '../../l10n/context.dart';
 import '../theme/func_semantic_tokens.dart';
 import '../icons/app_icons.dart';
 import '../icons/ui_icons.dart';
+import '../ui/controls/parfait_button.dart';
 import '../ui/controls/parfait_text_field.dart';
+import '../ui/primitives/parfait_tappable.dart';
+import '../ui/theme/parfait_theme_data.dart';
 import '../ui/tokens/parfait_shape.dart';
 import '../ui/tokens/parfait_spacing.dart';
 
@@ -165,7 +168,7 @@ class CommentComposerState extends State<CommentComposer>
     }
     final pointerOrDesktop =
         InputModalityScope.maybeOf(context) == InputModality.pointer ||
-        switch (Theme.of(context).platform) {
+        switch (ParfaitTheme.of(context).platform) {
           TargetPlatform.windows ||
           TargetPlatform.macOS ||
           TargetPlatform.linux => true,
@@ -493,7 +496,8 @@ class CommentComposerState extends State<CommentComposer>
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
+    final parfait = ParfaitTheme.of(context);
+    final colors = parfait.colors;
     final tokens = FuncSemanticTokens.of(context);
     // Scoped viewInsets read keeps per-frame IME rebuilds inside the composer.
     final keyboard = MediaQuery.viewInsetsOf(context).bottom;
@@ -511,182 +515,172 @@ class CommentComposerState extends State<CommentComposer>
       // Set off content above as the bottom bar does (NAV-07).
       child: DecoratedBox(
         decoration: BoxDecoration(
+          color: colors.surfaces.pageGallery,
           border: Border(top: BorderSide(color: tokens.neutralHairline)),
           boxShadow: tokens.barShadow,
         ),
-        child: Material(
-          color: theme.colorScheme.surface,
-          // The bottom slot below takes the bottom inset itself.
-          child: SafeArea(
-            top: false,
-            bottom: false,
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                if (widget.replyTo != null)
-                  Semantics(
-                    // The reply context is one announcement unit — screen
-                    // readers read "Reply to <name>" + the close affordance
-                    // as a single block.
-                    container: true,
-                    child: Container(
-                      width: double.infinity,
-                      // On the page's 16dp margin; the close glyph, not its
-                      // target, ends on it (LAYOUT-15).
-                      padding: EdgeInsetsDirectional.fromSTEB(
-                        FuncSpacing.lg,
-                        FuncSpacing.sm,
-                        widget.onCancelReply == null
-                            ? FuncSpacing.lg
-                            : FuncSpacing.lg - EdgeIconButtons.glyphInset,
-                        0,
-                      ),
-                      child: Row(
-                        children: [
-                          Expanded(
-                            child: Text(
-                              context.l10n.labelValue(
-                                context.l10n.commentReplyTo,
-                                widget.replyTo!,
-                              ),
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: theme.textTheme.bodySmall,
+        // The bottom slot below takes the bottom inset itself.
+        child: SafeArea(
+          top: false,
+          bottom: false,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              if (widget.replyTo != null)
+                Semantics(
+                  // The reply context is one announcement unit — screen
+                  // readers read "Reply to <name>" + the close affordance
+                  // as a single block.
+                  container: true,
+                  child: Container(
+                    width: double.infinity,
+                    // On the page's 16dp margin; the close glyph, not its
+                    // target, ends on it (LAYOUT-15).
+                    padding: EdgeInsetsDirectional.fromSTEB(
+                      FuncSpacing.lg,
+                      FuncSpacing.sm,
+                      widget.onCancelReply == null
+                          ? FuncSpacing.lg
+                          : FuncSpacing.lg - EdgeIconButtons.glyphInset,
+                      0,
+                    ),
+                    child: Row(
+                      children: [
+                        Expanded(
+                          child: Text(
+                            context.l10n.labelValue(
+                              context.l10n.commentReplyTo,
+                              widget.replyTo!,
+                            ),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: parfait.typography.bodySmall.copyWith(
+                              color: colors.textSecondary,
                             ),
                           ),
-                          if (widget.onCancelReply case final cancel?)
-                            IconButton(
-                              tooltip: context.l10n.commentCancelReply,
-                              onPressed: _disabled ? null : cancel,
-                              icon: const Icon(UiIcons.close, size: 18),
-                            ),
-                        ],
-                      ),
+                        ),
+                        if (widget.onCancelReply case final cancel?)
+                          ParfaitButton.iconCircle(
+                            tooltip: context.l10n.commentCancelReply,
+                            onPressed: _disabled ? null : cancel,
+                            icon: UiIcons.close,
+                            iconSize: 18,
+                          ),
+                      ],
                     ),
                   ),
-                Padding(
-                  // The field starts on the page's 16dp margin and the send
-                  // glyph ends on it (LAYOUT-15).
-                  padding: const EdgeInsetsDirectional.fromSTEB(
-                    FuncSpacing.lg,
-                    FuncSpacing.sm,
-                    FuncSpacing.lg - EdgeIconButtons.glyphInset,
-                    FuncSpacing.sm,
-                  ),
-                  child: Row(
-                    crossAxisAlignment: CrossAxisAlignment.end,
-                    children: [
-                      Expanded(
-                        child: ParfaitTextField(
-                          controller: _controller,
-                          focusNode: _focusNode,
-                          minLines: 1,
-                          maxLines: 5,
-                          enabled: !_disabled,
-                          textInputAction: TextInputAction.newline,
-                          hintText: context.l10n.commentInput,
-                          borderRadius: ParfaitShape.pill,
-                          contentPadding: const EdgeInsets.symmetric(
-                            horizontal: ParfaitSpacing.md,
-                            vertical: ParfaitSpacing.sm + ParfaitSpacing.xxs,
-                          ),
-                          onChanged: (text) {
-                            setState(() {});
-                            widget.onChanged?.call(text);
-                          },
+                ),
+              Padding(
+                // The field starts on the page's 16dp margin and the send
+                // glyph ends on it (LAYOUT-15).
+                padding: const EdgeInsetsDirectional.fromSTEB(
+                  FuncSpacing.lg,
+                  FuncSpacing.sm,
+                  FuncSpacing.lg - EdgeIconButtons.glyphInset,
+                  FuncSpacing.sm,
+                ),
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.end,
+                  children: [
+                    Expanded(
+                      child: ParfaitTextField(
+                        controller: _controller,
+                        focusNode: _focusNode,
+                        minLines: 1,
+                        maxLines: 5,
+                        enabled: !_disabled,
+                        textInputAction: TextInputAction.newline,
+                        hintText: context.l10n.commentInput,
+                        borderRadius: ParfaitShape.pill,
+                        contentPadding: const EdgeInsets.symmetric(
+                          horizontal: ParfaitSpacing.md,
+                          vertical: ParfaitSpacing.sm + ParfaitSpacing.xxs,
                         ),
+                        onChanged: (text) {
+                          setState(() {});
+                          widget.onChanged?.call(text);
+                        },
                       ),
-                      IconButton(
-                        tooltip: context.l10n.commentEmoji,
+                    ),
+                    ParfaitButton.iconCircle(
+                      tooltip: context.l10n.commentEmoji,
+                      onPressed: _disabled
+                          ? null
+                          : () => _togglePanel(CommentComposerInputState.emoji),
+                      icon: AppIcons.stamp,
+                      highlighted:
+                          _inputState == CommentComposerInputState.emoji,
+                    ),
+                    if (_controller.text.trim().isEmpty)
+                      ParfaitButton.iconCircle(
+                        tooltip: context.l10n.commentStamps,
                         onPressed: _disabled
                             ? null
                             : () =>
-                                  _togglePanel(CommentComposerInputState.emoji),
-                        icon: Icon(
-                          AppIcons.stamp,
-                          color: _inputState == CommentComposerInputState.emoji
-                              ? theme.colorScheme.primary
-                              : null,
-                        ),
+                                  _togglePanel(CommentComposerInputState.stamp),
+                        icon: AppIcons.illust,
+                        highlighted:
+                            _inputState == CommentComposerInputState.stamp,
                       ),
-                      if (_controller.text.trim().isEmpty)
-                        IconButton(
-                          tooltip: context.l10n.commentStamps,
-                          onPressed: _disabled
-                              ? null
-                              : () => _togglePanel(
-                                  CommentComposerInputState.stamp,
-                                ),
-                          icon: Icon(
-                            AppIcons.illust,
-                            color:
-                                _inputState == CommentComposerInputState.stamp
-                                ? theme.colorScheme.primary
-                                : null,
-                          ),
-                        ),
-                      IconButton(
-                        tooltip: context.l10n.commentSend,
-                        onPressed: _disabled || _controller.text.trim().isEmpty
-                            ? null
-                            : _sendText,
-                        // While a send is in flight the affordance becomes a
-                        // progress indicator — visible feedback for the
-                        // non-optimistic wait (R6). `_busy` covers the gap
-                        // where the store mutation key reports early false.
-                        icon: _disabled
-                            ? Semantics(
-                                label: context.l10n.commentSending,
-                                child: const AppSpinner(
-                                  size: 18,
-                                  strokeWidth: 2,
-                                ),
-                              )
-                            : const Icon(AppIcons.send),
-                      ),
-                    ],
-                  ),
-                ),
-                // The one bottom budget: this slot takes the keyboard, or
-                // the navigation bar when no keyboard is up, or a panel at
-                // the keyboard's height, navigation bar included, so the
-                // input row stays put as they swap (the list above is only
-                // compressed, never doubly padded — design 「避让责任唯一」).
-                // A panel rises from the slot's bottom edge like the
-                // keyboard: its top shows first.
-                AnimatedBuilder(
-                  animation: _panelReveal,
-                  // Built per composer build, not per frame of the reveal.
-                  child: _panelBuilt
-                      ? RepaintBoundary(
-                          child: StateFade(
-                            kind: _shownPanel,
-                            child: _buildPanel(context),
-                          ),
-                        )
-                      : null,
-                  builder: (context, panel) {
-                    final reveal = _panelReveal.value;
-                    return SizedBox(
-                      height: math.max(bottomInset, panelHeight * reveal),
-                      child: panel == null
+                    ParfaitButton.iconCircle(
+                      tooltip: context.l10n.commentSend,
+                      onPressed: _disabled || _controller.text.trim().isEmpty
                           ? null
-                          : Offstage(
-                              offstage: reveal == 0,
-                              child: ClipRect(
-                                child: OverflowBox(
-                                  alignment: Alignment.topCenter,
-                                  minHeight: panelHeight,
-                                  maxHeight: panelHeight,
-                                  child: panel,
-                                ),
+                          : _sendText,
+                      // While a send is in flight the affordance becomes a
+                      // progress indicator — visible feedback for the
+                      // non-optimistic wait (R6). `_busy` covers the gap
+                      // where the store mutation key reports early false.
+                      icon: _disabled ? null : AppIcons.send,
+                      iconWidget: _disabled
+                          ? Semantics(
+                              label: context.l10n.commentSending,
+                              child: const AppSpinner(size: 18, strokeWidth: 2),
+                            )
+                          : null,
+                    ),
+                  ],
+                ),
+              ),
+              // The one bottom budget: this slot takes the keyboard, or
+              // the navigation bar when no keyboard is up, or a panel at
+              // the keyboard's height, navigation bar included, so the
+              // input row stays put as they swap (the list above is only
+              // compressed, never doubly padded — design 「避让责任唯一」).
+              // A panel rises from the slot's bottom edge like the
+              // keyboard: its top shows first.
+              AnimatedBuilder(
+                animation: _panelReveal,
+                // Built per composer build, not per frame of the reveal.
+                child: _panelBuilt
+                    ? RepaintBoundary(
+                        child: StateFade(
+                          kind: _shownPanel,
+                          child: _buildPanel(context),
+                        ),
+                      )
+                    : null,
+                builder: (context, panel) {
+                  final reveal = _panelReveal.value;
+                  return SizedBox(
+                    height: math.max(bottomInset, panelHeight * reveal),
+                    child: panel == null
+                        ? null
+                        : Offstage(
+                            offstage: reveal == 0,
+                            child: ClipRect(
+                              child: OverflowBox(
+                                alignment: Alignment.topCenter,
+                                minHeight: panelHeight,
+                                maxHeight: panelHeight,
+                                child: panel,
                               ),
                             ),
-                    );
-                  },
-                ),
-              ],
-            ),
+                          ),
+                  );
+                },
+              ),
+            ],
           ),
         ),
       ),
@@ -749,32 +743,28 @@ class CommentComposerState extends State<CommentComposer>
             itemBuilder: (context, index) {
               if (isEmoji) {
                 final name = commentEmojiNames[index];
-                return Semantics(
-                  button: true,
-                  label: name,
-                  child: InkResponse(
-                    onTap: () => _insertEmoji(name),
-                    child: Padding(
-                      padding: const EdgeInsets.all(FuncSpacing.xxs),
-                      child: ExcludeSemantics(
-                        child: Image.asset(commentEmojiAsset(name)),
-                      ),
+                return ParfaitTappable(
+                  semanticLabel: name,
+                  borderRadius: ParfaitShape.control,
+                  onTap: () => _insertEmoji(name),
+                  child: Padding(
+                    padding: const EdgeInsets.all(FuncSpacing.xxs),
+                    child: ExcludeSemantics(
+                      child: Image.asset(commentEmojiAsset(name)),
                     ),
                   ),
                 );
               }
               final id = commentStampIds[index];
-              return Semantics(
-                button: true,
-                label: context.l10n.commentStampLabel(id),
-                child: InkResponse(
-                  onTap: () => _sendStamp(id),
-                  child: ExcludeSemantics(
-                    child: PixivImage.feed(
-                      commentStampUrl(id),
-                      layoutWidth: cellWidth,
-                      fit: BoxFit.contain,
-                    ),
+              return ParfaitTappable(
+                semanticLabel: context.l10n.commentStampLabel(id),
+                borderRadius: ParfaitShape.control,
+                onTap: () => _sendStamp(id),
+                child: ExcludeSemantics(
+                  child: PixivImage.feed(
+                    commentStampUrl(id),
+                    layoutWidth: cellWidth,
+                    fit: BoxFit.contain,
                   ),
                 ),
               );

@@ -1,7 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/services.dart';
-import 'package:material_ui/material_ui.dart';
+import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/entity/illust_entity.dart';
@@ -15,6 +15,7 @@ import '../../../core/settings/settings_controller.dart';
 import '../../../l10n/context.dart';
 import '../../layout/input_modality.dart';
 import '../../theme/func_semantic_tokens.dart';
+import '../../ui/theme/parfait_theme_data.dart';
 import '../../motion/hero_transition.dart';
 import '../../motion/motion_tokens.dart';
 import '../smooth_wheel_scroll.dart';
@@ -325,7 +326,7 @@ class _IllustCardBody extends ConsumerWidget {
 
     final isPointer =
         (InputModalityScope.maybeOf(context) ??
-            defaultInputModalityFor(Theme.of(context).platform)) ==
+            defaultInputModalityFor(ParfaitTheme.of(context).platform)) ==
         InputModality.pointer;
 
     void primaryTap() {
@@ -333,7 +334,7 @@ class _IllustCardBody extends ConsumerWidget {
       if (selection != null &&
           selection.handleCardPrimaryTap(
             entity.id,
-            Theme.of(context).platform,
+            ParfaitTheme.of(context).platform,
           )) {
         return;
       }
@@ -444,9 +445,9 @@ class _IllustCardBody extends ConsumerWidget {
                                   decoration: BoxDecoration(
                                     borderRadius: FuncShape.card,
                                     border: Border.all(
-                                      color: Theme.of(
+                                      color: ParfaitTheme.colorsOf(
                                         context,
-                                      ).colorScheme.primary,
+                                      ).accentGraphic,
                                       width: 2,
                                     ),
                                   ),
@@ -785,10 +786,10 @@ class _HoverLayerState extends State<_HoverLayer> {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final hoverBorder = theme.brightness == Brightness.dark
-        ? Colors.white.withValues(alpha: 0.30)
-        : theme.colorScheme.onSurface.withValues(alpha: 0.24);
+    final theme = ParfaitTheme.of(context);
+    final hoverBorder = theme.isDark
+        ? const Color(0xFFFFFFFF).withValues(alpha: 0.30)
+        : theme.colors.textPrimary.withValues(alpha: 0.24);
     return ScrollAwareHoverRegion(
       cursor: SystemMouseCursors.click,
       onHover: _setHovered,
@@ -866,7 +867,7 @@ class _CardFocusState extends State<_CardFocus> {
                 child: DecoratedBox(
                   decoration: BoxDecoration(
                     border: Border.all(
-                      color: Theme.of(context).colorScheme.primary,
+                      color: ParfaitTheme.colorsOf(context).focusRing,
                       width: 2,
                     ),
                     borderRadius: FuncShape.card,

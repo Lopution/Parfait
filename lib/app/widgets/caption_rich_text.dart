@@ -1,7 +1,9 @@
 import 'dart:async';
 
 import 'package:flutter/gestures.dart';
-import 'package:material_ui/material_ui.dart';
+import 'package:flutter/widgets.dart';
+
+import '../ui/theme/parfait_theme_data.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../navigation/route_facade.dart';
@@ -44,16 +46,12 @@ class _CaptionRichTextState extends ConsumerState<CaptionRichText> {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final bodyStyle = theme.textTheme.bodyMedium;
-    // Links stay ordinary inline text: they wrap mid-token with the rest of
-    // the caption and inherit the body style — a WidgetSpan renders as an
-    // atomic box that can only break at its own edge and falls back to
-    // DefaultTextStyle, which is what made link text look oversized.
-    final linkStyle = bodyStyle?.copyWith(
-      color: theme.colorScheme.primary,
+    final theme = ParfaitTheme.of(context);
+    final bodyStyle = theme.typography.bodyMedium;
+    final linkStyle = bodyStyle.copyWith(
+      color: theme.colors.accentText,
       decoration: TextDecoration.underline,
-      decorationColor: theme.colorScheme.primary,
+      decorationColor: theme.colors.accentText,
     );
     final parsed = parseIllustCaption(widget.caption);
 

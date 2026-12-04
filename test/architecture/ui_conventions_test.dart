@@ -120,9 +120,7 @@ const _appFilledStates = <String, Set<String>>{
   'lib/features/settings/pages/download_task_presentation.dart': {'banFilled'},
 };
 
-const _untitledButtons = <String, int>{
-  'lib/app/widgets/bookmark_switch_button.dart': 1,
-};
+const _untitledButtons = <String, int>{};
 
 // ── Motion token census ─────────────────────────────────────────────────────
 

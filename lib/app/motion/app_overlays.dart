@@ -4,7 +4,7 @@ import 'dart:ui' as ui show DisplayFeatureState, DisplayFeatureType;
 
 import 'package:flutter/foundation.dart' show defaultTargetPlatform;
 import 'package:flutter/gestures.dart' show HitTestResult, PointerUpEvent;
-import 'package:material_ui/material_ui.dart';
+import 'package:flutter/widgets.dart';
 
 import '../../core/debug/frame_probe.dart';
 import '../layout/app_breakpoints.dart';
@@ -12,12 +12,17 @@ import '../layout/form_factor.dart';
 import '../layout/input_modality.dart';
 import '../theme/func_semantic_tokens.dart';
 import '../ui/overlays/parfait_menu.dart';
+import '../ui/primitives/parfait_surface.dart';
+import '../ui/theme/parfait_theme_data.dart';
+import '../ui/theme/surface_scope.dart';
+import '../ui/tokens/parfait_elevation.dart';
 import '../widgets/app_date_picker.dart';
 import '../widgets/prompt_host.dart';
 import '../window/desktop_command_bar_scope.dart'
     show DesktopCommandBarScope, desktopCommandBarHeightFor;
 import '../window/desktop_title_bar.dart' show DesktopChromeMetrics;
 import 'app_bottom_sheet.dart';
+import 'app_popover_route.dart';
 import 'motion_tokens.dart';
 import 'overlay_transitions.dart';
 import 'page_transitions.dart' show TurnCurve;
@@ -41,7 +46,7 @@ bool useWideOverlay(BuildContext context) {
 bool usePointerOverlay(BuildContext context) {
   final modality =
       InputModalityScope.maybeOf(context) ??
-      defaultInputModalityFor(Theme.of(context).platform);
+      defaultInputModalityFor(ParfaitTheme.of(context).platform);
   return modality == InputModality.pointer && useWideOverlay(context);
 }
 
@@ -93,7 +98,7 @@ Future<T?> showAppBottomSheet<T>({
       barrierOnTapHint:
           context.maybeL10n?.modalBarrierDismissLabel ?? 'Dismiss',
       backgroundColor: backgroundColor,
-      modalBarrierColor: Theme.of(context).bottomSheetTheme.modalBarrierColor,
+      modalBarrierColor: ParfaitTheme.colorsOf(context).scrim,
       showDragHandle: showDragHandle,
       useSafeArea: useSafeArea,
       transitionDuration: enterDuration,
@@ -152,13 +157,8 @@ double _desktopCommandBarTopClearance(
   return math.max(0.0, desktopCommandBarHeightFor(chrome) - overlayTop);
 }
 
-BorderSide _overlayBorder(BuildContext context) {
-  final theme = Theme.of(context);
-  final hairline =
-      theme.extension<FuncSemanticTokens>()?.neutralHairline ??
-      theme.colorScheme.outlineVariant;
-  return BorderSide(color: hairline);
-}
+BorderSide _overlayBorder(BuildContext context) =>
+    BorderSide(color: ParfaitTheme.colorsOf(context).specularBorder);
 
 Widget _withTopClearance(double topClearance, Widget child) => topClearance > 0
     ? Padding(
@@ -210,14 +210,16 @@ Future<T?> showAppAdaptiveDialog<T>({
   final topClearance = _desktopCommandBarTopClearance(context, navigator);
   final resolvedAnchorPoint =
       anchorPoint ?? _railClearDialogAnchorPoint(context);
-  final theme = Theme.of(context);
-  final surfaceColor =
-      backgroundColor ??
-      theme.bottomSheetTheme.backgroundColor ??
-      theme.colorScheme.surfaceContainerHigh;
+  final parfait = ParfaitTheme.of(context);
+  final surfaceColor = backgroundColor ?? parfait.colors.surfaces.floating;
+  final shadows = parfait.isDark
+      ? ParfaitElevation.floatingDark
+      : ParfaitElevation.floatingLight;
+  final duration = MotionTokens.enabled(context)
+      ? MotionTokens.resolve(context, MotionTokens.dialog)
+      : Duration.zero;
   return navigator.push(
     _AppDialogRoute<T>(
-      context: context,
       topClearance: topClearance,
       anchorPoint: resolvedAnchorPoint,
       builder: (routeContext) {
@@ -227,6 +229,7 @@ Future<T?> showAppAdaptiveDialog<T>({
           maxWidth,
           math.min(window.width * 0.72, 640.0),
         );
+        final routeTheme = ParfaitTheme.of(routeContext);
         return Padding(
           padding: EdgeInsets.only(top: topClearance, bottom: keyboardInset),
           child: Center(
@@ -237,22 +240,31 @@ Future<T?> showAppAdaptiveDialog<T>({
                   maxWidth: boundedMaxWidth,
                   maxHeight: window.height * maxHeightFactor,
                 ),
-                child: Material(
-                  color: surfaceColor,
-                  surfaceTintColor: Colors.transparent,
-                  elevation: 6,
-                  shape: RoundedSuperellipseBorder(
+                child: SurfaceScope(
+                  level: SurfaceLevel.floating,
+                  elevated: true,
+                  child: ParfaitSurface(
+                    color: surfaceColor,
                     borderRadius: FuncShape.dialog,
-                    side: _overlayBorder(routeContext),
-                  ),
-                  clipBehavior: Clip.antiAlias,
-                  child: MediaQuery.removePadding(
-                    context: routeContext,
-                    removeTop: true,
-                    removeBottom: true,
-                    removeLeft: true,
-                    removeRight: true,
-                    child: _clampingScroll(routeContext, builder(routeContext)),
+                    borderSide: _overlayBorder(routeContext),
+                    shadows: shadows,
+                    clipContent: true,
+                    child: DefaultTextStyle.merge(
+                      style: routeTheme.typography.bodyMedium.copyWith(
+                        color: routeTheme.colors.textPrimary,
+                      ),
+                      child: MediaQuery.removePadding(
+                        context: routeContext,
+                        removeTop: true,
+                        removeBottom: true,
+                        removeLeft: true,
+                        removeRight: true,
+                        child: _clampingScroll(
+                          routeContext,
+                          builder(routeContext),
+                        ),
+                      ),
+                    ),
                   ),
                 ),
               ),
@@ -261,18 +273,15 @@ Future<T?> showAppAdaptiveDialog<T>({
         );
       },
       themes: InheritedTheme.capture(from: context, to: navigator.context),
-      barrierColor:
-          DialogTheme.of(context).barrierColor ??
-          theme.dialogTheme.barrierColor ??
-          Colors.black54,
+      barrierColor: parfait.colors.scrim,
       barrierDismissible: barrierDismissible,
-      barrierLabel: barrierLabel,
+      barrierLabel:
+          barrierLabel ??
+          context.maybeL10n?.modalBarrierDismissLabel ??
+          'Dismiss',
       traversalEdgeBehavior: TraversalEdgeBehavior.closedLoop,
-      animationStyle: MotionTokens.enabled(context)
-          ? AnimationStyle(
-              duration: MotionTokens.resolve(context, MotionTokens.dialog),
-            )
-          : AnimationStyle.noAnimation,
+      transitionDuration: duration,
+      reverseTransitionDuration: duration,
     ),
   );
 }
@@ -349,37 +358,46 @@ Future<T?> showAppAdaptivePopover<T>({
     context,
     rootNavigator: resolvedUseRootNavigator,
   );
-  final theme = Theme.of(context);
-  final surfaceColor =
-      backgroundColor ??
-      theme.bottomSheetTheme.backgroundColor ??
-      theme.colorScheme.surfaceContainerHigh;
+  final parfait = ParfaitTheme.of(context);
+  final surfaceColor = backgroundColor ?? parfait.colors.surfaces.floating;
+  final shadows = parfait.isDark
+      ? ParfaitElevation.floatingDark
+      : ParfaitElevation.floatingLight;
   final resolvedAnchorContext = anchorContext ?? context;
-  final anchorRect = _resolveAnchorRect(
+  final anchorRect = resolvePopoverAnchorRect(
     navigator: navigator,
     anchorContext: resolvedAnchorContext,
     position: position,
   );
   return navigator.push(
-    _AppAdaptivePopoverRoute<T>(
-      builder: (routeContext) => Material(
-        color: surfaceColor,
-        surfaceTintColor: Colors.transparent,
-        elevation: 6,
-        shape: RoundedSuperellipseBorder(
-          borderRadius: FuncShape.panel,
-          side: _overlayBorder(routeContext),
-        ),
-        clipBehavior: Clip.antiAlias,
-        child: MediaQuery.removePadding(
-          context: routeContext,
-          removeTop: true,
-          removeBottom: true,
-          removeLeft: true,
-          removeRight: true,
-          child: _clampingScroll(routeContext, builder(routeContext)),
-        ),
-      ),
+    AppAdaptivePopoverRoute<T>(
+      builder: (routeContext) {
+        final routeTheme = ParfaitTheme.of(routeContext);
+        return SurfaceScope(
+          level: SurfaceLevel.floating,
+          elevated: true,
+          child: ParfaitSurface(
+            color: surfaceColor,
+            borderRadius: FuncShape.panel,
+            borderSide: _overlayBorder(routeContext),
+            shadows: shadows,
+            clipContent: true,
+            child: DefaultTextStyle.merge(
+              style: routeTheme.typography.bodyMedium.copyWith(
+                color: routeTheme.colors.textPrimary,
+              ),
+              child: MediaQuery.removePadding(
+                context: routeContext,
+                removeTop: true,
+                removeBottom: true,
+                removeLeft: true,
+                removeRight: true,
+                child: _clampingScroll(routeContext, builder(routeContext)),
+              ),
+            ),
+          ),
+        );
+      },
       themes: InheritedTheme.capture(from: context, to: navigator.context),
       anchorNavigator: navigator,
       anchorContext: position == null ? resolvedAnchorContext : null,
@@ -398,6 +416,7 @@ Future<T?> showAppAdaptivePopover<T>({
         context,
         MotionTokens.stateFade,
       ),
+      barrierBuilder: (route) => _ReleaseDismissBarrier(route: route),
     ),
   );
 }
@@ -436,11 +455,11 @@ Future<T?> showAppAdaptiveSideSheet<T>({
     rootNavigator: resolvedUseRootNavigator,
   );
   final topClearance = _desktopCommandBarTopClearance(context, navigator);
-  final theme = Theme.of(context);
-  final surfaceColor =
-      backgroundColor ??
-      theme.bottomSheetTheme.backgroundColor ??
-      theme.colorScheme.surfaceContainerLow;
+  final parfait = ParfaitTheme.of(context);
+  final surfaceColor = backgroundColor ?? parfait.colors.surfaces.floating;
+  final shadows = parfait.isDark
+      ? ParfaitElevation.floatingDark
+      : ParfaitElevation.floatingLight;
   final (enterDuration, curve) = MotionTokens.springCurve(
     context,
     MotionSpring.spatialDefault,
@@ -454,6 +473,7 @@ Future<T?> showAppAdaptiveSideSheet<T>({
           width,
           math.min(MediaQuery.sizeOf(routeContext).width * 0.72, 640.0),
         );
+        final routeTheme = ParfaitTheme.of(routeContext);
         return _withTopClearance(
           topClearance,
           Align(
@@ -461,22 +481,31 @@ Future<T?> showAppAdaptiveSideSheet<T>({
             child: SizedBox(
               width: sheetWidth,
               height: double.infinity,
-              child: Material(
-                color: surfaceColor,
-                surfaceTintColor: Colors.transparent,
-                elevation: 6,
-                shape: RoundedSuperellipseBorder(
+              child: SurfaceScope(
+                level: SurfaceLevel.floating,
+                elevated: true,
+                child: ParfaitSurface(
+                  color: surfaceColor,
                   borderRadius: BorderRadiusDirectional.horizontal(
                     start: FuncShape.sheet.topLeft,
                   ),
-                  side: _overlayBorder(routeContext),
-                ),
-                clipBehavior: Clip.antiAlias,
-                child: MediaQuery.removePadding(
-                  context: routeContext,
-                  removeLeft: !rtl,
-                  removeRight: rtl,
-                  child: _clampingScroll(routeContext, builder(routeContext)),
+                  borderSide: _overlayBorder(routeContext),
+                  shadows: shadows,
+                  clipContent: true,
+                  child: DefaultTextStyle.merge(
+                    style: routeTheme.typography.bodyMedium.copyWith(
+                      color: routeTheme.colors.textPrimary,
+                    ),
+                    child: MediaQuery.removePadding(
+                      context: routeContext,
+                      removeLeft: !rtl,
+                      removeRight: rtl,
+                      child: _clampingScroll(
+                        routeContext,
+                        builder(routeContext),
+                      ),
+                    ),
+                  ),
                 ),
               ),
             ),
@@ -484,10 +513,7 @@ Future<T?> showAppAdaptiveSideSheet<T>({
         );
       },
       themes: InheritedTheme.capture(from: context, to: navigator.context),
-      barrierColor:
-          theme.bottomSheetTheme.modalBarrierColor ??
-          theme.dialogTheme.barrierColor ??
-          Colors.black54,
+      barrierColor: parfait.colors.scrim,
       barrierDismissible: barrierDismissible,
       barrierLabel:
           barrierLabel ??
@@ -537,29 +563,26 @@ Future<T?> showAppDialog<T>({
   bool useRootNavigator = true,
   Offset? anchorPoint,
 }) {
-  // Mirrors showDialog's own route construction (the experimental
-  // multi-window path aside).
   final navigator = Navigator.of(context, rootNavigator: useRootNavigator);
   final resolvedAnchorPoint =
       anchorPoint ?? _railClearDialogAnchorPoint(context);
+  final duration = MotionTokens.enabled(context)
+      ? MotionTokens.resolve(context, MotionTokens.dialog)
+      : Duration.zero;
   return navigator.push(
     _AppDialogRoute<T>(
-      context: context,
       builder: builder,
       anchorPoint: resolvedAnchorPoint,
       themes: InheritedTheme.capture(from: context, to: navigator.context),
-      barrierColor:
-          DialogTheme.of(context).barrierColor ??
-          Theme.of(context).dialogTheme.barrierColor ??
-          Colors.black54,
+      barrierColor: ParfaitTheme.colorsOf(context).scrim,
       barrierDismissible: barrierDismissible,
-      barrierLabel: barrierLabel,
+      barrierLabel:
+          barrierLabel ??
+          context.maybeL10n?.modalBarrierDismissLabel ??
+          'Dismiss',
       traversalEdgeBehavior: TraversalEdgeBehavior.closedLoop,
-      animationStyle: MotionTokens.enabled(context)
-          ? AnimationStyle(
-              duration: MotionTokens.resolve(context, MotionTokens.dialog),
-            )
-          : AnimationStyle.noAnimation,
+      transitionDuration: duration,
+      reverseTransitionDuration: duration,
     ),
   );
 }
@@ -581,7 +604,7 @@ Future<T?> showAppPanel<T>({
       builder: builder,
       themes: InheritedTheme.capture(from: context, to: navigator.context),
       barrierLabel: barrierLabel,
-      barrierColor: barrierColor ?? Colors.black54,
+      barrierColor: barrierColor ?? ParfaitTheme.colorsOf(context).scrim,
       transitionDuration: MotionTokens.enabled(context)
           ? MotionTokens.resolve(context, MotionTokens.dialog)
           : Duration.zero,
@@ -667,21 +690,48 @@ class _AppPanelRoute<T> extends PopupRoute<T> {
   }
 }
 
-class _AppDialogRoute<T> extends DialogRoute<T> {
+class _AppDialogRoute<T> extends PopupRoute<T> {
   _AppDialogRoute({
-    required super.context,
-    required super.builder,
+    required this.builder,
+    required this.themes,
+    required this.barrierColor,
+    required this.barrierDismissible,
+    required this.barrierLabel,
+    required this.transitionDuration,
+    required this.reverseTransitionDuration,
     this.topClearance = 0,
-    super.anchorPoint,
-    super.themes,
-    super.barrierColor,
-    super.barrierDismissible,
-    super.barrierLabel,
+    this.anchorPoint,
     super.traversalEdgeBehavior,
-    super.animationStyle,
   });
 
+  final WidgetBuilder builder;
+  final CapturedThemes themes;
+  @override
+  final Color barrierColor;
+  @override
+  final bool barrierDismissible;
+  @override
+  final String? barrierLabel;
+  @override
+  final Duration transitionDuration;
+  @override
+  final Duration reverseTransitionDuration;
   final double topClearance;
+  final Offset? anchorPoint;
+
+  @override
+  Widget buildPage(
+    BuildContext context,
+    Animation<double> animation,
+    Animation<double> secondaryAnimation,
+  ) => Semantics(
+    scopesRoute: true,
+    explicitChildNodes: true,
+    child: DisplayFeatureSubScreen(
+      anchorPoint: anchorPoint,
+      child: themes.wrap(builder(context)),
+    ),
+  );
 
   @override
   Widget buildModalBarrier() => _withTopClearance(
@@ -739,7 +789,7 @@ class _AppBottomSheetRoute<T> extends PopupRoute<T> {
   bool get barrierDismissible => true;
 
   @override
-  Color get barrierColor => modalBarrierColor ?? Colors.black54;
+  Color get barrierColor => modalBarrierColor ?? const Color(0x8A000000);
 
   @override
   Widget buildPage(
@@ -879,256 +929,6 @@ class _ReleaseDismissBarrier extends StatelessWidget {
       ),
     );
   }
-}
-
-Rect? _resolveAnchorRect({
-  required NavigatorState navigator,
-  required BuildContext anchorContext,
-  Offset? position,
-}) {
-  final overlayRo = navigator.overlay?.context.findRenderObject();
-  if (overlayRo is! RenderBox || !overlayRo.hasSize) return null;
-  if (position != null) {
-    final local = overlayRo.globalToLocal(position);
-    return Rect.fromLTWH(local.dx, local.dy, 0, 0);
-  }
-  if (!anchorContext.mounted) return null;
-  final ro = anchorContext.findRenderObject();
-  if (ro is! RenderBox || !ro.hasSize || !ro.attached) return null;
-  return MatrixUtils.transformRect(
-    ro.getTransformTo(overlayRo),
-    Offset.zero & ro.size,
-  );
-}
-
-class _AppAdaptivePopoverRoute<T> extends PopupRoute<T> {
-  _AppAdaptivePopoverRoute({
-    required this.builder,
-    required this.themes,
-    required this.anchorNavigator,
-    required this.anchorContext,
-    required this.anchorRect,
-    required this.preferPointOrigin,
-    required this.minWidth,
-    required this.maxWidth,
-    required this.maxHeight,
-    required this.barrierDismissible,
-    required this.barrierLabel,
-    required this.transitionDuration,
-    required this.reverseTransitionDuration,
-  });
-
-  final WidgetBuilder builder;
-  final CapturedThemes themes;
-  final NavigatorState anchorNavigator;
-  final BuildContext? anchorContext;
-  final Rect? anchorRect;
-  final bool preferPointOrigin;
-  final double minWidth;
-  final double maxWidth;
-  final double maxHeight;
-  @override
-  final bool barrierDismissible;
-  @override
-  final String barrierLabel;
-  @override
-  final Duration transitionDuration;
-  @override
-  final Duration reverseTransitionDuration;
-
-  @override
-  Color? get barrierColor => Colors.transparent;
-
-  Alignment _scaleAlignment(
-    Rect? anchor,
-    Size viewport,
-    TextDirection direction,
-  ) {
-    if (anchor == null) return Alignment.center;
-    final below = viewport.height - anchor.bottom >= anchor.top;
-    final alignEnd = direction == TextDirection.rtl
-        ? anchor.right - maxWidth >= 0
-        : anchor.left + maxWidth > viewport.width;
-    return Alignment(alignEnd ? 1.0 : -1.0, below ? -1.0 : 1.0);
-  }
-
-  Size? _lastViewport;
-
-  Rect? _liveAnchor() {
-    final ctx = anchorContext;
-    if (ctx == null || !ctx.mounted) return anchorRect;
-    return _resolveAnchorRect(navigator: anchorNavigator, anchorContext: ctx) ??
-        anchorRect;
-  }
-
-  @override
-  Widget buildPage(
-    BuildContext context,
-    Animation<double> animation,
-    Animation<double> secondaryAnimation,
-  ) {
-    final viewport = MediaQuery.sizeOf(context);
-    if (anchorContext != null &&
-        _lastViewport != null &&
-        _lastViewport != viewport) {
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (isActive) changedExternalState();
-      });
-    }
-    _lastViewport = viewport;
-    final direction = Directionality.of(context);
-    final liveAnchor = _liveAnchor();
-    final content = builder(context);
-    final scaled = transitionDuration == Duration.zero
-        ? content
-        : buildPopoverSpringScale(
-            context,
-            animation,
-            _scaleAlignment(liveAnchor, viewport, direction),
-            content,
-          );
-    return themes.wrap(
-      CustomSingleChildLayout(
-        delegate: _PopoverLayoutDelegate(
-          anchor: liveAnchor,
-          padding:
-              MediaQuery.paddingOf(context) +
-              const EdgeInsets.all(FuncSpacing.md),
-          textDirection: direction,
-          preferPointOrigin: preferPointOrigin,
-          minWidth: minWidth,
-          maxWidth: maxWidth,
-          maxHeight: maxHeight,
-        ),
-        child: scaled,
-      ),
-    );
-  }
-
-  @override
-  Widget buildModalBarrier() => PromptCover(
-    animation: animation!,
-    child: _ReleaseDismissBarrier(route: this),
-  );
-
-  @override
-  Widget buildTransitions(
-    BuildContext context,
-    Animation<double> animation,
-    Animation<double> secondaryAnimation,
-    Widget child,
-  ) {
-    if (transitionDuration == Duration.zero) return child;
-    return FadeTransition(
-      opacity: animation.drive(CurveTween(curve: MotionTokens.stateFadeCurve)),
-      child: child,
-    );
-  }
-}
-
-class _PopoverLayoutDelegate extends SingleChildLayoutDelegate {
-  _PopoverLayoutDelegate({
-    required this.anchor,
-    required this.padding,
-    required this.textDirection,
-    required this.preferPointOrigin,
-    required this.minWidth,
-    required this.maxWidth,
-    required this.maxHeight,
-  });
-
-  final Rect? anchor;
-  final EdgeInsets padding;
-  final TextDirection textDirection;
-  final bool preferPointOrigin;
-  final double minWidth;
-  final double maxWidth;
-  final double maxHeight;
-
-  @override
-  BoxConstraints getConstraintsForChild(BoxConstraints constraints) {
-    final availableWidth = math.max(
-      0.0,
-      constraints.maxWidth - padding.horizontal,
-    );
-    final availableHeight = math.max(
-      0.0,
-      constraints.maxHeight - padding.vertical,
-    );
-    final effectiveMaxWidth = math.min(maxWidth, availableWidth);
-    return BoxConstraints(
-      minWidth: math.min(minWidth, effectiveMaxWidth),
-      maxWidth: effectiveMaxWidth,
-      maxHeight: math.min(maxHeight, availableHeight),
-    );
-  }
-
-  @override
-  Offset getPositionForChild(Size size, Size childSize) {
-    final bounds = Rect.fromLTWH(
-      padding.left,
-      padding.top,
-      math.max(0.0, size.width - padding.horizontal),
-      math.max(0.0, size.height - padding.vertical),
-    );
-    final target = anchor;
-    if (target == null) {
-      return Offset(
-        bounds.left + math.max(0.0, (bounds.width - childSize.width) / 2),
-        bounds.top + math.max(0.0, (bounds.height - childSize.height) / 2),
-      );
-    }
-    final maxDx = math.max(bounds.left, bounds.right - childSize.width);
-    final maxDy = math.max(bounds.top, bounds.bottom - childSize.height);
-
-    final double rawX;
-    if (preferPointOrigin) {
-      rawX =
-          target.left + childSize.width > bounds.right &&
-              target.left - childSize.width >= bounds.left
-          ? target.left - childSize.width
-          : target.left;
-    } else if (textDirection == TextDirection.rtl) {
-      rawX = target.right - childSize.width;
-    } else {
-      rawX = target.left;
-    }
-    final dx = rawX.clamp(bounds.left, maxDx);
-
-    final double rawY;
-    if (preferPointOrigin) {
-      rawY =
-          target.top + childSize.height > bounds.bottom &&
-              target.top - childSize.height >= bounds.top
-          ? target.top - childSize.height
-          : target.top;
-    } else {
-      const gap = 6.0;
-      final belowY = target.bottom + gap;
-      final aboveY = target.top - gap - childSize.height;
-      if (belowY + childSize.height <= bounds.bottom) {
-        rawY = belowY;
-      } else if (aboveY >= bounds.top) {
-        rawY = aboveY;
-      } else {
-        final spaceBelow = bounds.bottom - target.bottom;
-        final spaceAbove = target.top - bounds.top;
-        rawY = spaceAbove > spaceBelow ? aboveY : belowY;
-      }
-    }
-    final dy = rawY.clamp(bounds.top, maxDy);
-    return Offset(dx, dy);
-  }
-
-  @override
-  bool shouldRelayout(_PopoverLayoutDelegate oldDelegate) =>
-      anchor != oldDelegate.anchor ||
-      padding != oldDelegate.padding ||
-      textDirection != oldDelegate.textDirection ||
-      preferPointOrigin != oldDelegate.preferPointOrigin ||
-      minWidth != oldDelegate.minWidth ||
-      maxWidth != oldDelegate.maxWidth ||
-      maxHeight != oldDelegate.maxHeight;
 }
 
 class _AppAdaptiveSideSheetRoute<T> extends PopupRoute<T> {

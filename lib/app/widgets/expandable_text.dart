@@ -1,4 +1,6 @@
-import 'package:material_ui/material_ui.dart';
+import 'package:flutter/widgets.dart';
+
+import '../ui/ui.dart';
 
 import '../../l10n/context.dart';
 import '../motion/spring_size.dart';
@@ -101,16 +103,11 @@ class _ExpandableTextState extends State<ExpandableText> {
           child: MergeSemantics(
             child: Semantics(
               expanded: true,
-              child: TextButton(
-                // The label ends where the lines above end; the target
-                // reaches inward instead.
-                style: TextButton.styleFrom(
-                  padding: const EdgeInsetsDirectional.only(
-                    start: FuncSpacing.md,
-                  ),
-                  minimumSize: const Size(kMinInteractiveDimension, 40),
-                  alignment: AlignmentDirectional.centerEnd,
+              child: ParfaitButton.quiet(
+                padding: const EdgeInsetsDirectional.only(
+                  start: ParfaitSpacing.md,
                 ),
+                minSize: const Size(ParfaitSpacing.touchMin, 40),
                 onPressed: _toggle,
                 child: Text(context.l10n.collapseText),
               ),
@@ -131,7 +128,7 @@ class _ExpandableTextState extends State<ExpandableText> {
     // The end of the text, in its size and the accent, on its last
     // baseline. Links are underlined; this is not.
     final labelStyle = textStyle.copyWith(
-      color: Theme.of(context).colorScheme.primary,
+      color: ParfaitTheme.colorsOf(context).accentText,
     );
     final labelPainter = TextPainter(
       text: TextSpan(text: label, style: labelStyle),
@@ -161,8 +158,9 @@ class _ExpandableTextState extends State<ExpandableText> {
       container: true,
       expanded: false,
       onTapHint: label,
-      child: InkWell(
+      child: ParfaitTappable(
         onTap: _toggle,
+        borderRadius: ParfaitShape.chip,
         child: Stack(
           // The label keeps its own line height, which may outreach a
           // smaller last line's.

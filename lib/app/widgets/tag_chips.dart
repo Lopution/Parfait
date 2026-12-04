@@ -1,10 +1,11 @@
-import 'package:material_ui/material_ui.dart';
+import 'package:flutter/widgets.dart';
 
 import '../layout/input_modality.dart';
 import '../motion/motion_tokens.dart';
 import '../motion/press_scale.dart';
 import '../theme/func_semantic_tokens.dart';
-import '../theme/func_tokens.dart';
+import '../ui/theme/parfait_theme_data.dart';
+import '../ui/tokens/parfait_spacing.dart';
 import 'feed/feed_text_warmup.dart';
 import 'middle_click_region.dart';
 import '../icons/app_icons.dart';
@@ -13,7 +14,7 @@ import '../icons/app_icons.dart';
 const _pillHeight = 32.0;
 
 /// Margin around the pill that still belongs to the tap target. Vertically
-/// it lifts the 32dp pill to a [kMinInteractiveDimension] target (8 + 32 +
+/// it lifts the 32dp pill to a [ParfaitSpacing.touchMin] target (8 + 32 +
 /// 8); horizontally neighbouring chips touch, so the gap between two tags
 /// is half one chip's target and half the other's — no dead zone.
 const _hitMargin = EdgeInsets.symmetric(
@@ -71,7 +72,7 @@ class TagChip extends StatefulWidget {
       style: warmStyle(
         context,
         null,
-        inherited: Theme.of(context).textTheme.bodyMedium,
+        inherited: ParfaitTheme.of(context).typography.bodyMedium,
       ),
       children: [_span(FuncSemanticTokens.of(context), label, translated)],
     ),
@@ -109,15 +110,16 @@ class _TagChipState extends State<TagChip> {
 
   @override
   Widget build(BuildContext context) {
-    final colors = Theme.of(context).colorScheme;
+    final parfait = ParfaitTheme.of(context);
+    final colors = parfait.colors;
     final tokens = FuncSemanticTokens.of(context);
     final interactive = widget.onTap != null || widget.onLongPress != null;
     final hovered = interactive && _hovered;
     final side = _focused
-        ? BorderSide(color: colors.primary, width: 2)
+        ? BorderSide(color: colors.focusRing, width: 2)
         : BorderSide(
             color: hovered
-                ? colors.onSurface.withValues(alpha: 0.22)
+                ? colors.textPrimary.withValues(alpha: 0.22)
                 : tokens.neutralHairline,
           );
     final radius = widget.borderRadius;
@@ -153,25 +155,41 @@ class _TagChipState extends State<TagChip> {
     Widget chip = PressScale(
       scale: MotionTokens.pillPressScale,
       enabled: interactive,
-      child: InkWell(
-        onTap: widget.onTap,
-        onLongPress: widget.onLongPress,
-        onSecondaryTapUp: widget.onSecondaryTapAt == null
-            ? null
-            : (details) => widget.onSecondaryTapAt!(details.globalPosition),
-        onSecondaryTap: widget.onSecondaryTapAt == null
-            ? widget.onLongPress
-            : null,
-        onHover: interactive
+      child: FocusableActionDetector(
+        enabled: interactive,
+        mouseCursor: interactive
+            ? SystemMouseCursors.click
+            : MouseCursor.defer,
+        onShowHoverHighlight: interactive
             ? (isHovered) => setState(() => _hovered = isHovered)
             : null,
-        onFocusChange: (focused) => setState(() => _focused = focused),
-        // A long-press host plays its own AppHaptics role; the ink
-        // response's vibration would double it.
-        enableFeedback: widget.onLongPress == null,
-        splashFactory: NoSplash.splashFactory,
-        overlayColor: const WidgetStatePropertyAll(FuncTokens.transparent),
-        child: Padding(padding: _hitMargin, child: pill),
+        onShowFocusHighlight: (focused) => setState(() => _focused = focused),
+        actions: <Type, Action<Intent>>{
+          ActivateIntent: CallbackAction<ActivateIntent>(
+            onInvoke: (_) {
+              widget.onTap?.call();
+              return null;
+            },
+          ),
+        },
+        child: Semantics(
+          button: interactive,
+          onTap: widget.onTap,
+          onLongPress: widget.onLongPress,
+          child: GestureDetector(
+            excludeFromSemantics: true,
+            behavior: HitTestBehavior.opaque,
+            onTap: widget.onTap,
+            onLongPress: widget.onLongPress,
+            onSecondaryTapUp: widget.onSecondaryTapAt == null
+                ? null
+                : (details) => widget.onSecondaryTapAt!(details.globalPosition),
+            onSecondaryTap: widget.onSecondaryTapAt == null
+                ? widget.onLongPress
+                : null,
+            child: Padding(padding: _hitMargin, child: pill),
+          ),
+        ),
       ),
     );
     if (widget.onMiddleClick != null) {
@@ -182,7 +200,7 @@ class _TagChipState extends State<TagChip> {
     }
     final modality =
         InputModalityScope.maybeOf(context) ??
-        defaultInputModalityFor(Theme.of(context).platform);
+        defaultInputModalityFor(parfait.platform);
     Widget wrap(Widget child) => modality == InputModality.pointer
         ? child
         : SelectionContainer.disabled(child: child);
@@ -201,7 +219,7 @@ class _TagChipState extends State<TagChip> {
                   AppIcons.banFilled,
                   size: 15,
                   color: widget.blocked
-                      ? Theme.of(context).colorScheme.primary
+                      ? colors.accentGraphic
                       : tokens.contentTertiary,
                 ),
               ),

@@ -372,14 +372,13 @@ class NovelPage extends ConsumerWidget {
             padding: horizontalMargin,
             child: Align(
               alignment: AlignmentDirectional.centerStart,
-              child: TextButton.icon(
-                style: startEdgeTextButtonStyle(),
+              child: startEdgeTextButton(
                 onPressed: () {
                   Navigator.of(sheetContext).pop();
                   unawaited(openNovelComments(listContext, novel.id));
                 },
-                icon: const Icon(AppIcons.comment),
-                label: Text(
+                icon: AppIcons.comment,
+                child: Text(
                   novel.totalComments > 0
                       ? listContext.l10n.commentTitleCount(
                           AppFormat.count(listContext, novel.totalComments),

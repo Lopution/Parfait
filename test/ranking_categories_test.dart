@@ -3,7 +3,7 @@ import 'dart:async';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:parfait/app/icons/ui_icons.dart';
-import 'package:parfait/app/theme/replica_theme.dart';
+import 'package:parfait/app/ui/theme/material_host_adapter.dart';
 import 'package:parfait/app/ui/ui.dart';
 import 'package:parfait/app/widgets/ranking_category_sheet.dart';
 import 'package:parfait/features/ranking/ranking_date.dart';
@@ -257,7 +257,7 @@ void main() {
         );
         expect(sheet, findsOneWidget, reason: '$locale');
         final sheetSurface = find
-            .ancestor(of: sheet, matching: find.byType(Material))
+            .ancestor(of: sheet, matching: find.byType(ParfaitSurface))
             .first;
         final wraps = find.descendant(of: sheet, matching: find.byType(Wrap));
         expect(wraps, findsWidgets, reason: '$locale');

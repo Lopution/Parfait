@@ -1113,7 +1113,7 @@ class ReplicaProfileTabsDelegate extends SliverPersistentHeaderDelegate {
     bool overlapsContent,
   ) {
     final theme = Theme.of(context);
-    final tokens = theme.extension<FuncSemanticTokens>();
+    final tokens = FuncSemanticTokens.of(context);
     final scrollBehavior = ScrollConfiguration.of(context);
     final tabDragBehavior = scrollBehavior.copyWith(
       dragDevices: {
@@ -1134,9 +1134,7 @@ class ReplicaProfileTabsDelegate extends SliverPersistentHeaderDelegate {
               border: scrolled
                   ? null
                   : Border(
-                      bottom: BorderSide(
-                        color: tokens?.neutralHairline ?? theme.dividerColor,
-                      ),
+                      bottom: BorderSide(color: tokens.neutralHairline),
                     ),
             ),
             child: SafeArea(

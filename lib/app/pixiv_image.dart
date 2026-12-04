@@ -2,10 +2,11 @@ import 'dart:async';
 import 'dart:collection';
 import 'dart:math' as math;
 
-import 'package:material_ui/material_ui.dart';
 import 'package:flutter/rendering.dart';
+import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:octo_image/octo_image.dart';
+import 'ui/ui.dart';
 
 import 'motion/motion_tokens.dart';
 import 'image_tier_cache.dart';
@@ -966,19 +967,12 @@ class _PixivImageState extends ConsumerState<PixivImage> with TickerModeWatch {
             constraints.maxHeight < _retryButtonMinSize) {
           return broken;
         }
+        final l10n = Localizations.of<AppLocalizations>(context, AppLocalizations);
         return Center(
-          child: IconButton(
-            icon: const Icon(UiIcons.refresh),
-            tooltip: Localizations.of<AppLocalizations>(
-              context,
-              AppLocalizations,
-            )?.imageRetry,
-            onPressed: () => _reload(
-              entry,
-              worker,
-              automatic: false,
-              blurPerWidth: blurPerWidth,
-            ),
+          child: ParfaitButton.iconCircle(
+            icon: UiIcons.refresh,
+            tooltip: l10n?.imageRetry ?? 'Retry',
+            onPressed: () => _reload(entry, worker, automatic: false, blurPerWidth: blurPerWidth),
           ),
         );
       },
@@ -1152,7 +1146,7 @@ class _PixivImageState extends ConsumerState<PixivImage> with TickerModeWatch {
     _lastShownUrl = imageUrl;
     final placeholderColor =
         widget.placeholderColor ??
-        Theme.of(context).colorScheme.surfaceContainer;
+        ParfaitTheme.colorsOf(context).surfaces.inset;
     // OctoImage stacks the placeholder over the image. Glide keeps the
     // placeholder under an image fading in; over an opaque image, the image
     // painted at once beneath a placeholder dissolving off it is the same

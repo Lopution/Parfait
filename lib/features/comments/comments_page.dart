@@ -392,9 +392,7 @@ class _BoundedComposerSlot extends StatelessWidget {
       return child;
     }
     final side = BorderSide(
-      color:
-          Theme.of(context).extension<FuncSemanticTokens>()?.neutralHairline ??
-          Theme.of(context).dividerColor,
+      color: FuncSemanticTokens.of(context).neutralHairline,
     );
     return DecoratedBox(
       position: DecorationPosition.foreground,

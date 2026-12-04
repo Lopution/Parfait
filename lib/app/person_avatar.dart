@@ -1,12 +1,13 @@
-import 'package:material_ui/material_ui.dart';
+import 'package:flutter/widgets.dart';
 
-import 'pixiv_image.dart';
-import 'theme/func_semantic_tokens.dart';
 import 'icons/app_icons.dart';
+import 'pixiv_image.dart';
+import 'ui/theme/parfait_theme_data.dart';
+import 'ui/tokens/parfait_spacing.dart';
 
-/// Shared profile avatar: soft neutral placeholder (never the blue
-/// CircleAvatar fallback), explicit crossfade on load, and an optional white
-/// ring so avatars stay readable over artwork backgrounds.
+/// Shared profile avatar: soft neutral placeholder, explicit crossfade on load,
+/// and an optional ring so avatars stay readable over artwork backgrounds
+/// (`0` `material_ui`).
 class PersonAvatar extends StatelessWidget {
   const PersonAvatar({
     super.key,
@@ -19,18 +20,15 @@ class PersonAvatar extends StatelessWidget {
   final double radius;
   final bool ring;
 
-  /// Neutral placeholder used both while loading and when the user has no
-  /// avatar: a light gradient disc with a low-contrast person glyph. The
-  /// disc is the top container tier, so it still shows on a card.
   Widget neutral(BuildContext context) {
-    final colors = Theme.of(context).colorScheme;
+    final colors = ParfaitTheme.colorsOf(context);
     return DecoratedBox(
-      decoration: BoxDecoration(color: colors.surfaceContainerHighest),
+      decoration: BoxDecoration(color: colors.surfaces.inset),
       child: Center(
         child: Icon(
           AppIcons.user,
           size: radius,
-          color: colors.onSurfaceVariant.withValues(alpha: 0.55),
+          color: colors.textSecondary.withValues(alpha: 0.55),
         ),
       ),
     );
@@ -38,12 +36,17 @@ class PersonAvatar extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final colors = Theme.of(context).colorScheme;
+    final colors = ParfaitTheme.colorsOf(context);
     return Container(
       width: radius * 2,
       height: radius * 2,
-      decoration: BoxDecoration(shape: BoxShape.circle, color: colors.surface),
-      padding: ring ? const EdgeInsets.all(FuncSpacing.xxs) : EdgeInsets.zero,
+      decoration: BoxDecoration(
+        shape: BoxShape.circle,
+        color: colors.surfaces.pageGallery,
+      ),
+      padding: ring
+          ? const EdgeInsets.all(ParfaitSpacing.xxs)
+          : EdgeInsets.zero,
       child: ClipOval(
         child: imageUrl == null
             ? neutral(context)

@@ -99,7 +99,7 @@ class _LiftedBars {
     }
     return _LiftedBars(
       captured,
-      Theme.of(card).scaffoldBackgroundColor,
+      ParfaitTheme.colorsOf(card).surfaces.pageGallery,
       routes: routes,
     );
   }

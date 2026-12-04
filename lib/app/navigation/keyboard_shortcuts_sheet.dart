@@ -1,7 +1,10 @@
 import 'dart:async';
 
 import 'package:flutter/services.dart';
-import 'package:material_ui/material_ui.dart';
+import 'package:flutter/widgets.dart';
+
+import '../ui/controls/parfait_button.dart';
+import '../ui/theme/parfait_theme_data.dart';
 
 import '../../l10n/context.dart';
 import '../motion/app_overlays.dart';
@@ -33,7 +36,7 @@ class _KeyboardShortcutsDialog extends StatelessWidget {
   Widget build(BuildContext context) {
     final l10n = context.l10n;
     final tokens = FuncSemanticTokens.of(context);
-    final platform = Theme.of(context).platform;
+    final platform = ParfaitTheme.platformOf(context);
     final isApple =
         platform == TargetPlatform.macOS || platform == TargetPlatform.iOS;
     final mod = isApple ? 'Cmd' : 'Ctrl';
@@ -109,10 +112,10 @@ class _KeyboardShortcutsDialog extends StatelessWidget {
                   Expanded(
                     child: Text(
                       l10n.keyboardShortcutsTitle,
-                      style: Theme.of(context).textTheme.titleLarge,
+                      style: ParfaitTheme.of(context).typography.titleLarge,
                     ),
                   ),
-                  TextButton(
+                  ParfaitButton.quiet(
                     onPressed: () => Navigator.of(context).pop(),
                     child: Text(
                       (context.maybeL10n?.closeButtonTooltip ??

@@ -158,7 +158,7 @@ class ParfaitButton extends StatelessWidget {
       ),
       ParfaitButtonVariant.quiet => (
         const Color(0x00000000),
-        enabled ? colors.accentText : colors.textTertiary,
+        enabled ? colors.accentText : colors.textPrimary.withValues(alpha: 0.48),
         BorderSide.none,
         ParfaitElevation.none,
       ),
@@ -286,7 +286,7 @@ class _ParfaitIconCircleButton extends StatelessWidget {
               ? foregroundColor!
               : foregroundColor!.withValues(alpha: 0.45))
         : !enabled
-        ? colors.textTertiary
+        ? colors.textPrimary.withValues(alpha: 0.48)
         : highlighted
         ? colors.accentText
         : colors.textPrimary;

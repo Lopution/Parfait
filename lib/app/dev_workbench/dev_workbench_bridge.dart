@@ -9,7 +9,9 @@ import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
-import 'package:material_ui/material_ui.dart';
+import 'package:flutter/widgets.dart';
+
+import '../ui/primitives/parfait_tooltip.dart';
 import 'package:path/path.dart' as p;
 import 'package:window_manager/window_manager.dart';
 
@@ -650,7 +652,8 @@ class DevWorkbenchHostState extends ConsumerState<DevWorkbenchHost> {
             (widget.properties.label == semanticsLabel ||
                 widget.properties.tooltip == semanticsLabel)) {
           hits = true;
-        } else if (widget is Tooltip && widget.message == semanticsLabel) {
+        } else if (widget is ParfaitTooltip &&
+            widget.message == semanticsLabel) {
           hits = true;
         }
       }

@@ -1,6 +1,9 @@
 import 'dart:async';
 
-import 'package:material_ui/material_ui.dart';
+import 'package:flutter/widgets.dart';
+
+import '../ui/controls/parfait_button.dart';
+import '../ui/theme/parfait_theme_data.dart';
 
 import '../../core/search/search_models.dart';
 import '../../l10n/context.dart';
@@ -97,9 +100,9 @@ class HeaderSearch extends StatelessWidget {
                 )
               : SearchShortcutAnchor(
                   onTrigger: open,
-                  child: IconButton(
+                  child: ParfaitButton.iconCircle(
                     tooltip: l10n.searchTitle,
-                    icon: const Icon(AppIcons.search),
+                    icon: AppIcons.search,
                     onPressed: open,
                   ),
                 );
@@ -121,15 +124,15 @@ class HeaderRefresh extends StatelessWidget {
     }
     final modality =
         InputModalityScope.maybeOf(context) ??
-        defaultInputModalityFor(Theme.of(context).platform);
+        defaultInputModalityFor(ParfaitTheme.platformOf(context));
     if (!PageHeader.isWide(context) ||
         BranchRootScope.maybeOf(context) == null ||
         modality != InputModality.pointer) {
       return const SizedBox.shrink();
     }
-    return IconButton(
+    return ParfaitButton.iconCircle(
       tooltip: context.l10n.refresh,
-      icon: const Icon(UiIcons.refresh),
+      icon: UiIcons.refresh,
       onPressed: () => PullToRefresh.triggerActive(context),
     );
   }

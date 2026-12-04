@@ -539,20 +539,17 @@ class _NovelReaderStageState extends ConsumerState<NovelReaderStage>
       );
     }
     final baseParfait = ParfaitTheme.of(context);
-    final readerTheme = novelReaderThemeData(
-      Theme.of(context),
+    final readerParfait = novelReaderParfaitTheme(
+      baseParfait,
       palette,
       hintAlpha: novelReaderHintAlpha,
-      baseParfait: baseParfait,
     );
-    final readerParfait =
-        readerTheme.extension<ParfaitThemeExtension>()?.data ?? baseParfait;
     final stageForeground =
-        palette.foreground ?? readerTheme.colorScheme.onSurface;
+        palette.foreground ?? readerParfait.colors.textPrimary;
     return FuncSystemBars(
-      background: palette.brightness ?? Theme.of(context).brightness,
-      child: ParfaitThemeScope(
-        materialTheme: readerTheme,
+      background: palette.brightness ?? baseParfait.brightness,
+      child: ParfaitThemeScope.customSurface(
+        context: context,
         parfaitTheme: readerParfait,
         child: DefaultTextStyle.merge(
           style: TextStyle(color: stageForeground),

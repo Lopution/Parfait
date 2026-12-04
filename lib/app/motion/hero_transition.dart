@@ -5,7 +5,7 @@ import 'dart:ui' as ui;
 import 'package:flutter/foundation.dart';
 import 'package:flutter/scheduler.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:material_ui/material_ui.dart';
+import 'package:flutter/widgets.dart';
 import 'package:flutter/rendering.dart';
 
 import '../../core/debug/frame_probe.dart';
@@ -18,6 +18,8 @@ import '../navigation/func_page.dart' show FuncPage;
 import '../navigation/home_shell_metrics.dart';
 import '../navigation/route_animation.dart';
 import '../theme/func_semantic_tokens.dart';
+import '../ui/chrome/parfait_scaffold.dart';
+import '../ui/theme/parfait_theme_data.dart';
 import '../widgets/app_snack_bar.dart';
 import '../widgets/app_top_bar.dart';
 import 'hero_rect_clip.dart';
@@ -307,13 +309,11 @@ class _CoverTopDelegate extends SingleChildLayoutDelegate {
 /// serves scope-free hosts.
 const _kHomeBottomNavHeight = 80.0;
 
-/// The path of an artwork flight: the center rides Material's arc while
-/// both sides scale by the same progress. Material's default tween arcs
-/// two opposite corners instead, so between rects of different size and
-/// shape one side lands long before the other — a history cover reached
-/// its width, then shrank a step more in height.
+/// The path of an artwork flight: the center rides a gentle quadratic arc
+/// while both sides scale by the same progress so neither width nor height
+/// lags behind the other.
 RectTween illustHeroRectTween(Rect? begin, Rect? end) =>
-    MaterialRectCenterArcTween(begin: begin, end: end);
+    ParfaitRectCenterArcTween(begin: begin, end: end);
 
 /// The curve of an artwork Hero in the page that opens or leaves (a
 /// flight reads that end's curve), as both its `curve` and `reverseCurve`:
@@ -1140,7 +1140,7 @@ double _heroTopChrome(BuildContext flightContext, BuildContext heroContext) {
   final media =
       MediaQuery.maybeOf(flightContext) ?? MediaQuery.maybeOf(heroContext);
   final statusTop = media?.viewPadding.top ?? media?.padding.top ?? 0;
-  final scaffold = heroContext.findAncestorWidgetOfExactType<Scaffold>();
+  final scaffold = heroContext.findAncestorWidgetOfExactType<ParfaitScaffold>();
   final appBar = scaffold?.appBar;
   // A see-through toolbar over artwork hides nothing: the image lands
   // under it. Its status strip stays opaque.
@@ -1149,9 +1149,7 @@ double _heroTopChrome(BuildContext flightContext, BuildContext heroContext) {
   }
   final appBarChrome = appBar is AppTopBar
       ? appBar.resolvedHeight(heroContext)
-      : appBar is PreferredSizeWidget
-      ? appBar.preferredSize.height
-      : 0;
+      : appBar?.preferredSize.height ?? 0.0;
   return statusTop + appBarChrome + _pinnedHeaderChrome(heroContext, statusTop);
 }
 
