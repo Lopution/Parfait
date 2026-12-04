@@ -256,4 +256,66 @@ void main() {
       expect(BackupEnvelope.parse(legacy.encode()).recommendation, isNull);
     },
   );
+
+  test(
+    'clearAccountData stamps cooldown meta and removeSignalsForWork clears live + warmup bookmarks',
+    () async {
+      await repo.recordSignalsBatch([
+        RecommendationSignal(
+          accountId: 'acc1',
+          contentType: RecommendationContentType.illust,
+          workSubtype: WorkSubtype.illust,
+          workId: 801,
+          authorId: 10,
+          authorName: 'A',
+          signalKind: RecommendationSignalKind.bookmarkWarmup,
+          weight: 2.2,
+          tags: const ['tagA'],
+          occurredAt: currentNow,
+        ),
+        RecommendationSignal(
+          accountId: 'acc1',
+          contentType: RecommendationContentType.illust,
+          workSubtype: WorkSubtype.illust,
+          workId: 801,
+          authorId: 10,
+          authorName: 'A',
+          signalKind: RecommendationSignalKind.bookmark,
+          weight: 5.0,
+          tags: const ['tagA'],
+          occurredAt: currentNow,
+        ),
+      ]);
+      await repo.removeSignalsForWork(
+        accountId: 'acc1',
+        contentType: RecommendationContentType.illust,
+        workId: 801,
+        signalKinds: const [
+          RecommendationSignalKind.bookmark,
+          RecommendationSignalKind.bookmarkWarmup,
+        ],
+      );
+      expect(await repo.loadRecentSignals(accountId: 'acc1'), isEmpty);
+
+      await repo.recordSignal(
+        RecommendationSignal(
+          accountId: 'acc1',
+          contentType: RecommendationContentType.illust,
+          workSubtype: WorkSubtype.illust,
+          workId: 802,
+          authorId: 10,
+          authorName: 'A',
+          signalKind: RecommendationSignalKind.dwell,
+          weight: 2.0,
+          tags: const ['tagB'],
+          occurredAt: currentNow,
+        ),
+      );
+      await repo.clearAccountData('acc1');
+      expect(await repo.loadRecentSignals(accountId: 'acc1'), isEmpty);
+      final meta = await repo.readAccountMeta('acc1');
+      expect(meta.lastRebuiltAt, isNotNull);
+      expect(meta.bookmarkWarmupAt, isNotNull);
+    },
+  );
 }

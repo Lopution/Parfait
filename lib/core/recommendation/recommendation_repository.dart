@@ -144,6 +144,67 @@ class RecommendationRepository {
     _emitChange(signal.accountId);
   }
 
+  /// Inserts a batch of non-dwell positive signals (e.g. bookmark warm-up) in
+  /// one transaction and emits a single change notification per account.
+  Future<void> recordSignalsBatch(List<RecommendationSignal> signals) async {
+    final valid = [
+      for (final s in signals)
+        if (s.accountId.trim().isNotEmpty && s.workId > 0 && s.weight > 0) s,
+    ];
+    if (valid.isEmpty) return;
+    final db = await _database.database;
+    final touched = <(String, RecommendationContentType)>{};
+    await db.transaction((txn) async {
+      for (final signal in valid) {
+        touched.add((signal.accountId, signal.contentType));
+        await txn.insert(RecommendationDatabase.signalsTable, {
+          'account_id': signal.accountId,
+          'content_type': signal.contentType.storageValue,
+          'work_subtype': signal.workSubtype.storageValue,
+          'work_id': signal.workId,
+          'author_id': signal.authorId,
+          'author_name': signal.authorName,
+          'signal_kind': signal.signalKind.storageValue,
+          'weight': signal.weight,
+          'tags_text': encodeRecommendationTags(signal.tags),
+          'occurred_at': signal.occurredAt.toUtc().microsecondsSinceEpoch,
+        }, conflictAlgorithm: ConflictAlgorithm.replace);
+      }
+      for (final (accountId, contentType) in touched) {
+        await pruneRecommendationSignals(
+          txn,
+          accountId,
+          contentType,
+          maxSignalsPerAccount,
+        );
+      }
+    });
+    for (final accountId in {for (final (id, _) in touched) id}) {
+      _emitChange(accountId);
+    }
+  }
+
+  Future<void> removeSignalsForWork({
+    required String accountId,
+    required RecommendationContentType contentType,
+    required int workId,
+    required Iterable<RecommendationSignalKind> signalKinds,
+  }) async {
+    _validateAccount(accountId);
+    final kinds = [for (final k in signalKinds) k.storageValue];
+    if (kinds.isEmpty) return;
+    final db = await _database.database;
+    final placeholders = List.filled(kinds.length, '?').join(', ');
+    final deleted = await db.delete(
+      RecommendationDatabase.signalsTable,
+      where:
+          'account_id = ? AND content_type = ? AND work_id = ? '
+          'AND signal_kind IN ($placeholders)',
+      whereArgs: [accountId, contentType.storageValue, workId, ...kinds],
+    );
+    if (deleted > 0) _emitChange(accountId);
+  }
+
   Future<void> removeSignal({
     required String accountId,
     required RecommendationContentType contentType,
@@ -600,6 +661,7 @@ class RecommendationRepository {
   Future<void> clearAccountData(String accountId) async {
     _validateAccount(accountId);
     final db = await _database.database;
+    final nowMicros = _now().toUtc().microsecondsSinceEpoch;
     await db.transaction((txn) async {
       for (final table in const [
         RecommendationDatabase.signalsTable,
@@ -607,7 +669,6 @@ class RecommendationRepository {
         RecommendationDatabase.suppressionsTable,
         RecommendationDatabase.impressionsTable,
         RecommendationDatabase.seedCacheTable,
-        RecommendationDatabase.accountMetaTable,
       ]) {
         await txn.delete(
           table,
@@ -615,6 +676,20 @@ class RecommendationRepository {
           whereArgs: [accountId],
         );
       }
+      // Keep cooldown/rebuild timestamps stamped so the next personalized load
+      // does not immediately re-import old history or bypass the 7-day warmup
+      // cooldown after an explicit user clear.
+      await txn.rawInsert(
+        '''
+        INSERT INTO ${RecommendationDatabase.accountMetaTable}
+          (account_id, bookmark_warmup_at, last_rebuilt_at)
+        VALUES (?, ?, ?)
+        ON CONFLICT(account_id) DO UPDATE SET
+          bookmark_warmup_at = excluded.bookmark_warmup_at,
+          last_rebuilt_at = excluded.last_rebuilt_at
+        ''',
+        [accountId, nowMicros, nowMicros],
+      );
     });
     _emitChange(accountId);
   }

@@ -367,6 +367,85 @@ void main() {
         isEmpty,
       );
       expect(await repo.loadSoftDislikes(accountId: testerAccount.id), isEmpty);
+
+      // Account-scoped guard: stale account calls cannot pollute active account.
+      container
+          .read(dislikedWorkIdsProvider.notifier)
+          .markDisliked('other-account', 7777);
+      expect(container.read(dislikedWorkIdsProvider), isNot(contains(7777)));
+    },
+  );
+
+  testWidgets(
+    'RecommendationProfilePage completes author removal cleanly if popped mid-exit',
+    (tester) async {
+      final api = PixivApi(const {});
+      final container = await signedInApiContainer(
+        api.client,
+        overrides: [
+          muteStoreProvider.overrideWith(
+            () => SeededMuteStore(const MuteState()),
+          ),
+        ],
+      );
+      final repo = container.read(recommendationRepositoryProvider);
+      await repo.recordSignal(
+        RecommendationSignal(
+          accountId: testerAccount.id,
+          contentType: RecommendationContentType.illust,
+          workSubtype: WorkSubtype.illust,
+          workId: 501,
+          authorId: 77,
+          authorName: 'PopArtist',
+          signalKind: RecommendationSignalKind.bookmark,
+          weight: 6.0,
+          tags: const ['pop_tag'],
+          occurredAt: DateTime.now().toUtc(),
+        ),
+      );
+
+      final navKey = GlobalKey<NavigatorState>();
+      await tester.pumpWidget(
+        localizedApp(
+          container: container,
+          locale: const Locale('zh'),
+          builder: promptHostBuilder,
+          home: Navigator(
+            key: navKey,
+            onGenerateRoute: (_) => PageRouteBuilder<void>(
+              pageBuilder: (_, _, _) =>
+                  const ParfaitScaffold(body: Center(child: Text('root-page'))),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      navKey.currentState!.push<void>(
+        PageRouteBuilder<void>(
+          pageBuilder: (_, _, _) => const RecommendationProfilePage(),
+        ),
+      );
+      await pumpUntil(
+        tester,
+        () => find.text('PopArtist').evaluate().isNotEmpty,
+      );
+      await tester.pumpAndSettle();
+
+      // Tap remove on PopArtist, then pop immediately during playExit.
+      await tester.tap(find.bySemanticsLabel('移除：PopArtist'));
+      await tester.pump();
+      navKey.currentState!.pop();
+      await tester.pumpAndSettle();
+
+      expect(tester.takeException(), isNull);
+      expect(find.text('root-page'), findsOneWidget);
+      expect(find.text('已移除偏好画师'), findsOneWidget);
+      expect(
+        (await repo.loadSuppressions(
+          accountId: testerAccount.id,
+        )).map((s) => s.targetKey),
+        contains('77'),
+      );
     },
   );
 }

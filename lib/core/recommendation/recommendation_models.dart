@@ -437,6 +437,7 @@ class RecommendationCandidate {
     this.fromLocalCache = false,
     this.seedWorkId,
     this.relatedHitCount = 0,
+    this.fetchRevision,
   });
 
   final IllustEntity entity;
@@ -448,18 +449,24 @@ class RecommendationCandidate {
   /// (item-to-item collaborative filtering co-occurrence signal).
   final int relatedHitCount;
 
+  /// `IllustStore` revision captured before the live network fetch that
+  /// returned [entity] (`STORE-05`); null for cached entries.
+  final ({int bookmark, int follow})? fetchRevision;
+
   RecommendationCandidate copyWith({
     IllustEntity? entity,
     CandidateSource? source,
     bool? fromLocalCache,
     int? seedWorkId,
     int? relatedHitCount,
+    ({int bookmark, int follow})? fetchRevision,
   }) => RecommendationCandidate(
     entity: entity ?? this.entity,
     source: source ?? this.source,
     fromLocalCache: fromLocalCache ?? this.fromLocalCache,
     seedWorkId: seedWorkId ?? this.seedWorkId,
     relatedHitCount: relatedHitCount ?? this.relatedHitCount,
+    fetchRevision: fetchRevision ?? this.fetchRevision,
   );
 }
 

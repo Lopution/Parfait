@@ -265,8 +265,10 @@ void main() {
         'recommended:illust:personalized',
         ids: const [1001, 1002],
         entities: {
-          '1001': _taggedIllust(1001, authorId: 1),
-          '1002': _taggedIllust(1002, authorId: 2),
+          'illust': {
+            '1001': _taggedIllust(1001, authorId: 1),
+            '1002': _taggedIllust(1002, authorId: 2),
+          },
         },
         cursor: 'rec:1:2',
       );
@@ -486,6 +488,115 @@ void main() {
       }
       expect(hasBothPages, isTrue);
       expect(api.sent('/v1/user/bookmarks/illust').length, 2);
+    },
+  );
+
+  test(
+    'handles malformed official next_url, failed snapshot refresh loadMore cursor, and pooled fetchRevision',
+    () async {
+      await seedSettings(
+        AppSettings.defaults().copyWith(
+          recommendationMode: RecommendationMode.personalized,
+        ),
+      );
+      var failRefresh = true;
+      var pageCalls = 0;
+      final api = PixivApi({
+        '/v1/mute/list': answer({
+          'muted_tags': <Object>[],
+          'muted_users': <Object>[],
+        }),
+        '/v1/illust/recommended': (_) {
+          if (failRefresh) {
+            return http.Response('temporary outage', 503);
+          }
+          pageCalls++;
+          // Return 35 works so 5 remain pooled for the next loadMore page;
+          // include an unallowlisted host in next_url on page 2.
+          return jsonResponse({
+            'illusts': [
+              for (var i = 1; i <= 35; i++)
+                _taggedIllust(
+                  pageCalls * 100 + i,
+                  authorId: pageCalls * 100 + i,
+                ),
+            ],
+            'next_url': pageCalls == 1
+                ? 'https://evil.example.com/v1/illust/recommended?offset=30'
+                : null,
+          });
+        },
+        '/v2/illust/follow': answer({'illusts': <Object>[], 'next_url': null}),
+        '/v1/user/bookmarks/illust': answer({
+          'illusts': <Object>[],
+          'next_url': null,
+        }),
+      });
+
+      final snapshots = MemoryFeedSnapshotStore();
+      await snapshots.write(
+        testerAccount.id,
+        'recommended:illust:personalized',
+        ids: const [9001, 9002],
+        entities: {
+          'illust': {
+            '9001': _taggedIllust(9001, authorId: 901),
+            '9002': _taggedIllust(9002, authorId: 902),
+          },
+        },
+        cursor: 'rec:1:1',
+      );
+      final container = await signedInApiContainer(
+        api.client,
+        overrides: [feedSnapshotStoreProvider.overrideWithValue(snapshots)],
+      );
+      await container.read(settingsProvider.future);
+      const key = (type: RecommendedContentType.illust);
+      final sub = container.listen(recommendedFeedProvider(key), (_, _) {});
+      addTearDown(sub.close);
+
+      // Snapshot restores [9001, 9002] with cursor 'rec:1:1'; background
+      // refresh fails (503), leaving refreshPhase == error and generation == 1.
+      final restored = await container.read(
+        recommendedFeedProvider(key).future,
+      );
+      expect(restored.ids, [9001, 9002]);
+      await turnUntil(
+        () =>
+            container.read(recommendedFeedProvider(key)).value?.refreshPhase ==
+            FeedPhase.error,
+      );
+
+      // Recovery loadMore must advance past 'rec:1:1' (no duplicate cursor error)
+      // and treat malformed next_url as official-exhausted without wedging.
+      failRefresh = false;
+      await container.read(recommendedFeedProvider(key).notifier).loadMore();
+      final afterFirstLoadMore = container
+          .read(recommendedFeedProvider(key))
+          .requireValue;
+      expect(afterFirstLoadMore.loadMoreError, isNull);
+      expect(afterFirstLoadMore.ids.length, greaterThan(2));
+
+      // Confirm a bookmark on one of the 5 remaining pooled works (101..135)
+      // before the next loadMore commits it from the pool.
+      final pooledId = [
+        for (var i = 101; i <= 135; i++)
+          if (!afterFirstLoadMore.ids.contains(i)) i,
+      ].first;
+      final bookmarkKey = BookmarkKey(BookmarkEntityType.illust, pooledId);
+      final bm = container.read(bookmarkStoreProvider.notifier);
+      bm.commit(bm.beginAdd(bookmarkKey, BookmarkRestrict.public)!);
+      expect(container.read(bookmarkStoreProvider)[bookmarkKey]?.shown, isTrue);
+
+      // Next loadMore serves the remaining 5 pooled works under their Page-1
+      // fetchRevision, so the confirmed bookmark MUST NOT be overwritten.
+      await container.read(recommendedFeedProvider(key).notifier).loadMore();
+      final afterSecondLoadMore = container
+          .read(recommendedFeedProvider(key))
+          .requireValue;
+      expect(afterSecondLoadMore.loadMoreError, isNull);
+      expect(afterSecondLoadMore.ids, contains(pooledId));
+      expect(container.read(bookmarkStoreProvider)[bookmarkKey]?.shown, isTrue);
     },
   );
 }

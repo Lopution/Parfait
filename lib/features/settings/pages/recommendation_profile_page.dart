@@ -25,6 +25,7 @@ import '../../../app/widgets/settings/settings_action_tile.dart';
 import '../../../app/widgets/settings/settings_group.dart';
 import '../../../app/widgets/settings/settings_menu_tile.dart';
 import '../../../app/widgets/undo_snack_bar.dart';
+import '../../../core/auth/account_store.dart';
 import '../../../core/entity/illust_store.dart';
 import '../../../core/history/history_repository.dart';
 import '../../../core/recommendation/recommendation_models.dart';
@@ -70,6 +71,9 @@ class _RecommendationProfilePageState
     final pendingKey = ('tag', tag.canonicalKey);
     if (_pendingKeys.contains(pendingKey)) return;
     setState(() => _pendingKeys.add(pendingKey));
+    final container = ProviderScope.containerOf(context, listen: false);
+    final repo = container.read(recommendationRepositoryProvider);
+    final mixer = container.read(recommendationMixerProvider);
     final showUndo = deferUndoSnackBar(
       context,
       context.l10n.recommendationTagRemoved,
@@ -79,7 +83,6 @@ class _RecommendationProfilePageState
       action: context.l10n.notInterestedFailed,
     );
     try {
-      final repo = ref.read(recommendationRepositoryProvider);
       await repo.addSuppression(
         accountId: accountId,
         suppression: ProfileSuppression(
@@ -90,19 +93,24 @@ class _RecommendationProfilePageState
           createdAt: clock.now().toUtc(),
         ),
       );
-      ref.read(recommendationMixerProvider).resetSessions(accountId);
-      showUndo(
-        onUndo: (container) async {
-          await container
-              .read(recommendationRepositoryProvider)
-              .removeSuppression(
-                accountId: accountId,
-                targetKind: ProfileSuppressionKind.tag,
-                targetKey: tag.canonicalKey,
-              );
-          container.read(recommendationMixerProvider).resetSessions(accountId);
-        },
-      );
+      mixer.resetSessions(accountId);
+      if (container.read(accountStoreProvider).value?.usableCurrent?.id ==
+          accountId) {
+        showUndo(
+          onUndo: (undoContainer) async {
+            await undoContainer
+                .read(recommendationRepositoryProvider)
+                .removeSuppression(
+                  accountId: accountId,
+                  targetKind: ProfileSuppressionKind.tag,
+                  targetKey: tag.canonicalKey,
+                );
+            undoContainer
+                .read(recommendationMixerProvider)
+                .resetSessions(accountId);
+          },
+        );
+      }
     } on Object catch (error, stack) {
       reportFailure(error, stack);
     } finally {
@@ -116,6 +124,9 @@ class _RecommendationProfilePageState
     final removalKey = ('author', author.authorId);
     if (_pendingKeys.contains(removalKey)) return;
     setState(() => _pendingKeys.add(removalKey));
+    final container = ProviderScope.containerOf(context, listen: false);
+    final repo = container.read(recommendationRepositoryProvider);
+    final mixer = container.read(recommendationMixerProvider);
     final showUndo = deferUndoSnackBar(
       context,
       context.l10n.recommendationAuthorRemoved,
@@ -126,7 +137,6 @@ class _RecommendationProfilePageState
     );
     await _removals.playExit([removalKey]);
     try {
-      final repo = ref.read(recommendationRepositoryProvider);
       await repo.addSuppression(
         accountId: accountId,
         suppression: ProfileSuppression(
@@ -137,21 +147,26 @@ class _RecommendationProfilePageState
           createdAt: clock.now().toUtc(),
         ),
       );
-      ref.read(recommendationMixerProvider).resetSessions(accountId);
-      showUndo(
-        onUndo: (container) async {
-          await container
-              .read(recommendationRepositoryProvider)
-              .removeSuppression(
-                accountId: accountId,
-                targetKind: ProfileSuppressionKind.author,
-                targetKey: '${author.authorId}',
-              );
-          container.read(recommendationMixerProvider).resetSessions(accountId);
-        },
-      );
+      mixer.resetSessions(accountId);
+      if (container.read(accountStoreProvider).value?.usableCurrent?.id ==
+          accountId) {
+        showUndo(
+          onUndo: (undoContainer) async {
+            await undoContainer
+                .read(recommendationRepositoryProvider)
+                .removeSuppression(
+                  accountId: accountId,
+                  targetKind: ProfileSuppressionKind.author,
+                  targetKey: '${author.authorId}',
+                );
+            undoContainer
+                .read(recommendationMixerProvider)
+                .resetSessions(accountId);
+          },
+        );
+      }
     } on Object catch (error, stack) {
-      _removals.restore([removalKey]);
+      if (mounted) _removals.restore([removalKey]);
       reportFailure(error, stack);
     } finally {
       if (mounted) {
@@ -164,6 +179,9 @@ class _RecommendationProfilePageState
     final removalKey = ('dislike', entry.targetKind, entry.targetKey);
     if (_pendingKeys.contains(removalKey)) return;
     setState(() => _pendingKeys.add(removalKey));
+    final container = ProviderScope.containerOf(context, listen: false);
+    final repo = container.read(recommendationRepositoryProvider);
+    final mixer = container.read(recommendationMixerProvider);
     final showUndo = deferUndoSnackBar(
       context,
       context.l10n.recommendationDislikeRestored,
@@ -174,7 +192,6 @@ class _RecommendationProfilePageState
     );
     await _removals.playExit([removalKey]);
     try {
-      final repo = ref.read(recommendationRepositoryProvider);
       final removed = await repo.removeSoftDislike(
         accountId: accountId,
         targetKind: entry.targetKind,
@@ -185,28 +202,32 @@ class _RecommendationProfilePageState
           ? int.tryParse(entry.targetKey)
           : null;
       if (workId != null) {
-        ref.read(dislikedWorkIdsProvider.notifier).unmarkDisliked(workId);
+        container
+            .read(dislikedWorkIdsProvider.notifier)
+            .unmarkDisliked(accountId, workId);
       }
-      ref.read(recommendationMixerProvider).resetSessions(accountId);
-      if (removed != null) {
+      mixer.resetSessions(accountId);
+      if (removed != null &&
+          container.read(accountStoreProvider).value?.usableCurrent?.id ==
+              accountId) {
         showUndo(
-          onUndo: (container) async {
-            await container
+          onUndo: (undoContainer) async {
+            await undoContainer
                 .read(recommendationRepositoryProvider)
                 .upsertSoftDislike(accountId: accountId, entry: removed);
             if (workId != null) {
-              container
+              undoContainer
                   .read(dislikedWorkIdsProvider.notifier)
-                  .markDisliked(workId);
+                  .markDisliked(accountId, workId);
             }
-            container
+            undoContainer
                 .read(recommendationMixerProvider)
                 .resetSessions(accountId);
           },
         );
       }
     } on Object catch (error, stack) {
-      _removals.restore([removalKey]);
+      if (mounted) _removals.restore([removalKey]);
       reportFailure(error, stack);
     } finally {
       if (mounted) {
@@ -218,24 +239,32 @@ class _RecommendationProfilePageState
   Future<void> _rebuildProfile(String accountId) async {
     if (_rebuilding || _clearing) return;
     setState(() => _rebuilding = true);
+    final container = ProviderScope.containerOf(context, listen: false);
+    final repo = container.read(recommendationRepositoryProvider);
+    final mixer = container.read(recommendationMixerProvider);
+    final history = container.read(historyRepositoryProvider);
+    final watchLater = container.read(watchLaterRepositoryProvider);
+    final illustStore = container.read(illustStoreProvider);
     final reportFailure = deferErrorSnackBar(
       context,
       action: context.l10n.recommendationRebuildFailed,
     );
-    final doneMessage = context.l10n.recommendationRebuildDone;
+    final showDone = deferAppSnackBar(
+      context,
+      context.l10n.recommendationRebuildDone,
+    );
     try {
-      final repo = ref.read(recommendationRepositoryProvider);
-      final history = ref.read(historyRepositoryProvider);
-      final watchLater = ref.read(watchLaterRepositoryProvider);
-      final illustStore = ref.read(illustStoreProvider);
       await repo.rebuildFromLocalSources(
         accountId: accountId,
         historyRepository: history,
         watchLaterRepository: watchLater,
         lookupEntity: illustStore.get,
       );
-      ref.read(recommendationMixerProvider).resetSessions(accountId);
-      if (mounted) showAppSnackBar(context, doneMessage);
+      mixer.resetSessions(accountId);
+      if (container.read(accountStoreProvider).value?.usableCurrent?.id ==
+          accountId) {
+        showDone();
+      }
     } on Object catch (error, stack) {
       reportFailure(error, stack);
     } finally {
@@ -266,17 +295,21 @@ class _RecommendationProfilePageState
     );
     if (confirmed != true || !mounted) return;
     setState(() => _clearing = true);
+    final container = ProviderScope.containerOf(context, listen: false);
+    final repo = container.read(recommendationRepositoryProvider);
+    final mixer = container.read(recommendationMixerProvider);
     final reportFailure = deferErrorSnackBar(
       context,
       action: l10n.recommendationClearFailed,
     );
-    final doneMessage = l10n.recommendationClearDone;
+    final showDone = deferAppSnackBar(context, l10n.recommendationClearDone);
     try {
-      await ref
-          .read(recommendationRepositoryProvider)
-          .clearAccountData(accountId);
-      ref.read(recommendationMixerProvider).resetSessions(accountId);
-      if (mounted) showAppSnackBar(context, doneMessage);
+      await repo.clearAccountData(accountId);
+      mixer.resetSessions(accountId);
+      if (container.read(accountStoreProvider).value?.usableCurrent?.id ==
+          accountId) {
+        showDone();
+      }
     } on Object catch (error, stack) {
       reportFailure(error, stack);
     } finally {
