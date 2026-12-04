@@ -13,6 +13,7 @@ import 'helpers/prompt_host.dart';
 import 'helpers/settings_world.dart';
 import 'helpers/test_preferences.dart';
 import 'package:parfait/app/icons/app_icons.dart';
+import 'package:parfait/app/ui/ui.dart';
 
 void main() {
   for (final closed in [false, true]) {
@@ -45,7 +46,7 @@ void main() {
           ),
         );
         await tester.pumpAndSettle();
-        final second = find.widgetWithText(ListTile, 'second');
+        final second = find.widgetWithText(ParfaitRow, 'second');
         await tester.tap(
           find.descendant(of: second, matching: find.byIcon(AppIcons.trash)),
         );

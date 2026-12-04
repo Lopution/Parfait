@@ -6,6 +6,7 @@ import 'package:material_ui/material_ui.dart';
 
 import 'package:parfait/app/haptics/haptics_driver.dart';
 import 'package:parfait/app/icons/ui_icons.dart';
+import 'package:parfait/app/ui/ui.dart';
 import 'package:parfait/app/widgets/card_actions/illust_card_actions.dart';
 import 'package:parfait/app/widgets/feed/illust_card.dart';
 import 'package:parfait/app/widgets/feed/muted_cover.dart';
@@ -44,7 +45,7 @@ Future<void> _openSheet(WidgetTester tester) async {
 }
 
 Future<void> _tapEntry(WidgetTester tester, String label) async {
-  await tester.tap(find.widgetWithText(ListTile, label));
+  await tester.tap(find.widgetWithText(ParfaitRow, label));
   await tester.pumpAndSettle();
 }
 
@@ -69,13 +70,13 @@ void main() {
     ]);
     for (final label in ['下载', '稍后再看', '屏蔽此作品', '屏蔽作者', '分享']) {
       expect(
-        find.widgetWithText(ListTile, label),
+        find.widgetWithText(ParfaitRow, label),
         findsOneWidget,
         reason: 'sheet should offer "$label"',
       );
       expect(find.bySemanticsLabel(label), findsWidgets);
     }
-    expect(find.widgetWithText(ListTile, '收藏'), findsNothing);
+    expect(find.widgetWithText(ParfaitRow, '收藏'), findsNothing);
   });
 
   testWidgets('unmuting from the card offers Undo', (tester) async {
@@ -111,7 +112,7 @@ void main() {
     expect((await repository.list('100')).map((e) => e.entity.id), [9]);
 
     await _openSheet(tester);
-    expect(find.widgetWithText(ListTile, '从稍后再看移除'), findsOneWidget);
+    expect(find.widgetWithText(ParfaitRow, '从稍后再看移除'), findsOneWidget);
     await _tapEntry(tester, '从稍后再看移除');
     await tester.pump();
     await tester.pump();
@@ -255,7 +256,7 @@ void main() {
     );
 
     await _openSheet(tester);
-    expect(find.widgetWithText(ListTile, '解除屏蔽此作品'), findsOneWidget);
+    expect(find.widgetWithText(ParfaitRow, '解除屏蔽此作品'), findsOneWidget);
   });
 
   testWidgets('mute-author action persists locally without hitting mute/edit', (
@@ -281,7 +282,7 @@ void main() {
     );
 
     await _openSheet(tester);
-    expect(find.widgetWithText(ListTile, '解除屏蔽作者'), findsOneWidget);
+    expect(find.widgetWithText(ParfaitRow, '解除屏蔽作者'), findsOneWidget);
   });
 
   testWidgets('muted card blurs the cover and tap reveals in place', (

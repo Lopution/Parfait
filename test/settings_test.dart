@@ -6,6 +6,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_riverpod/misc.dart' show Override;
 import 'package:flutter_test/flutter_test.dart';
 
+import 'package:parfait/app/ui/ui.dart';
 import 'package:parfait/app/widgets/app_spinner.dart';
 import 'package:parfait/core/auth/account.dart';
 import 'package:parfait/core/auth/account_store.dart';
@@ -233,15 +234,15 @@ void main() {
       // Account rows delete through the exit-first removal.
       expect(
         find.ancestor(
-          of: find.widgetWithText(ListTile, 'first'),
+          of: find.widgetWithText(ParfaitRow, 'first'),
           matching: find.byType(Removable),
         ),
         findsOneWidget,
       );
 
       // Current row: check icon + selected semantics, no tap target.
-      final currentTile = tester.widget<ListTile>(
-        find.widgetWithText(ListTile, 'first'),
+      final currentTile = tester.widget<ParfaitRow>(
+        find.widgetWithText(ParfaitRow, 'first'),
       );
       expect(currentTile.onTap, isNull);
       expect(currentTile.selected, isTrue);
@@ -254,11 +255,15 @@ void main() {
       // metadata commit is in flight.
       expect(find.byType(AppSpinner), findsOneWidget);
       expect(
-        tester.widget<ListTile>(find.widgetWithText(ListTile, 'first')).onTap,
+        tester
+            .widget<ParfaitRow>(find.widgetWithText(ParfaitRow, 'first'))
+            .onTap,
         isNull,
       );
       expect(
-        tester.widget<ListTile>(find.widgetWithText(ListTile, 'second')).onTap,
+        tester
+            .widget<ParfaitRow>(find.widgetWithText(ParfaitRow, 'second'))
+            .onTap,
         isNull,
       );
       expect(
@@ -279,12 +284,14 @@ void main() {
       expect((await storedAccounts().load()).currentId, '2');
       expect(
         tester
-            .widget<ListTile>(find.widgetWithText(ListTile, 'second'))
+            .widget<ParfaitRow>(find.widgetWithText(ParfaitRow, 'second'))
             .selected,
         isTrue,
       );
       expect(
-        tester.widget<ListTile>(find.widgetWithText(ListTile, 'first')).onTap,
+        tester
+            .widget<ParfaitRow>(find.widgetWithText(ParfaitRow, 'first'))
+            .onTap,
         isNotNull,
       );
     },
@@ -321,28 +328,23 @@ void main() {
       ),
     );
     await tester.pump();
-    Badge downloadsBadge() => tester.widget<Badge>(
-      find.descendant(
-        of: find.widgetWithText(ListTile, '下载任务'),
-        matching: find.byType(Badge),
-      ),
+    Finder downloadsBadgeFinder() => find.descendant(
+      of: find.widgetWithText(ParfaitRow, '下载任务'),
+      matching: find.byType(ParfaitBadge),
     );
-    expect(downloadsBadge().isLabelVisible, isFalse);
+    expect(downloadsBadgeFinder(), findsNothing);
 
     manager.submit(downloadRequest(1));
-    await pumpUntil(tester, () => downloadsBadge().isLabelVisible);
-    expect(downloadsBadge().isLabelVisible, isTrue);
+    await pumpUntil(tester, () => downloadsBadgeFinder().evaluate().isNotEmpty);
+    expect(downloadsBadgeFinder(), findsOneWidget);
     expect(
-      find.descendant(
-        of: find.byWidget(downloadsBadge()),
-        matching: find.text('1'),
-      ),
+      find.descendant(of: downloadsBadgeFinder(), matching: find.text('1')),
       findsOneWidget,
     );
 
     gate.complete();
-    await pumpUntil(tester, () => !downloadsBadge().isLabelVisible);
-    expect(downloadsBadge().isLabelVisible, isFalse);
+    await pumpUntil(tester, () => downloadsBadgeFinder().evaluate().isEmpty);
+    expect(downloadsBadgeFinder(), findsNothing);
 
     transport.responses.add(ScriptedResponse(error: Exception('disk full')));
     manager.submit(downloadRequest(2));
@@ -655,9 +657,9 @@ void main() {
     // widgetWithText avoids the TextField's label, which shares the string.
     await _scrollCentered(
       tester,
-      find.widgetWithText(ListTile, '自定义反代', skipOffstage: false),
+      find.widgetWithText(ParfaitRow, '自定义反代', skipOffstage: false),
     );
-    await tester.tap(find.widgetWithText(ListTile, '自定义反代'));
+    await tester.tap(find.widgetWithText(ParfaitRow, '自定义反代'));
     await tester.pumpAndSettle();
     expect(
       (await storedSettings().load()).imageSource,
@@ -698,13 +700,13 @@ void main() {
     );
     await _scrollCentered(tester, find.text('i.pixiv.re', skipOffstage: false));
 
-    final apiRoute = find.widgetWithText(ListTile, 'app-api.pixiv.net');
+    final apiRoute = find.widgetWithText(ParfaitRow, 'app-api.pixiv.net');
     expect(apiRoute, findsOneWidget);
     expect(
       find.descendant(of: apiRoute, matching: find.text('图片加载')),
       findsNothing,
     );
-    final imageRoute = find.widgetWithText(ListTile, 'i.pixiv.re');
+    final imageRoute = find.widgetWithText(ParfaitRow, 'i.pixiv.re');
     expect(
       find.descendant(of: imageRoute, matching: find.text('图片加载')),
       findsOneWidget,
@@ -714,7 +716,7 @@ void main() {
       findsOneWidget,
     );
     // The candidates go by number and colo, never by address.
-    final front = find.widgetWithText(ListTile, 'Cloudflare 2 · HKG');
+    final front = find.widgetWithText(ParfaitRow, 'Cloudflare 2 · HKG');
     expect(
       find.descendant(
         of: front,
@@ -726,7 +728,7 @@ void main() {
       find.descendant(of: front, matching: find.text('使用中')),
       findsOneWidget,
     );
-    final origin = find.widgetWithText(ListTile, 'Pixiv 源站');
+    final origin = find.widgetWithText(ParfaitRow, 'Pixiv 源站');
     expect(
       find.descendant(of: origin, matching: find.text('使用中')),
       findsNothing,

@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'package:parfait/core/translation/translation_service.dart';
+import 'package:parfait/app/ui/ui.dart';
 import 'package:parfait/core/translation/translation_credentials.dart';
 import 'package:parfait/features/settings/pages/translation_credentials_page.dart';
 
@@ -71,7 +72,7 @@ Widget _app(TranslationCredentialStore store, {bool baidu = true}) {
 /// The clear action is confirm-gated: page row → dialog → filled
 /// "Clear credentials" button. [confirm]=false exercises the cancel branch.
 Future<void> _tapClear(WidgetTester tester, {bool confirm = true}) async {
-  await tester.tap(find.widgetWithText(ListTile, 'Clear credentials'));
+  await tester.tap(find.widgetWithText(ParfaitRow, 'Clear credentials'));
   await tester.pump();
   await tester.pump();
   if (confirm) {

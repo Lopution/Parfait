@@ -4,6 +4,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:parfait/app/icons/ui_icons.dart';
 import 'package:parfait/app/theme/replica_theme.dart';
+import 'package:parfait/app/ui/ui.dart';
 import 'package:parfait/app/widgets/ranking_category_sheet.dart';
 import 'package:parfait/features/ranking/ranking_date.dart';
 import 'package:parfait/core/illust/ranking_repository.dart';
@@ -289,7 +290,7 @@ void main() {
         );
         final divider = find.descendant(
           of: sheet,
-          matching: find.byType(Divider),
+          matching: find.byType(ParfaitDivider),
         );
         final scrollRect = tester.getRect(scrollView);
         final dividerRect = tester.getRect(divider);

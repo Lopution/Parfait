@@ -9,6 +9,7 @@ import 'package:http/testing.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'package:parfait/app/widgets/follow_switch_button.dart';
+import 'package:parfait/app/widgets/user_preview_row.dart';
 import 'package:parfait/core/entity/illust_store.dart';
 import 'package:parfait/core/illust/recommended_feed_controller.dart';
 import 'package:parfait/core/illust/recommended_repository.dart';
@@ -302,7 +303,10 @@ void main() {
         );
         // A lone preview keeps its third of the row.
         final row = tester.getRect(
-          find.ancestor(of: find.text('user 3'), matching: find.byType(Card)),
+          find.ancestor(
+            of: find.text('user 3'),
+            matching: find.byType(UserPreviewRow),
+          ),
         );
         expect(tester.getRect(thumbnail(301)).width, lessThan(row.width / 3));
       });
@@ -314,7 +318,10 @@ void main() {
       await pumpUsers(tester, container);
 
       Finder followButtonOf(String name) => find.descendant(
-        of: find.ancestor(of: find.text(name), matching: find.byType(Card)),
+        of: find.ancestor(
+          of: find.text(name),
+          matching: find.byType(UserPreviewRow),
+        ),
         matching: find.byType(FollowSwitchButton),
       );
       expect(

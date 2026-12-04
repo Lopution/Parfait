@@ -18,6 +18,7 @@ import 'package:parfait/core/reverse_image/image_input.dart';
 import 'package:parfait/core/reverse_image/reverse_image_platform.dart';
 import 'package:parfait/core/user/user_entity.dart';
 import 'package:parfait/core/user/user_store.dart';
+import 'package:parfait/app/ui/ui.dart';
 import 'package:parfait/features/profile/profile_edit_page.dart';
 
 import 'helpers/api_responses.dart';
@@ -362,7 +363,7 @@ void main() {
     expect(find.text('Web page'), findsOneWidget);
     expect(
       tester
-          .widgetList<TextFormField>(find.byType(TextFormField))
+          .widgetList<ParfaitTextField>(find.byType(ParfaitTextField))
           .map((field) => field.controller!.text),
       ['old name', 'old bio', 'https://example.com'],
     );
@@ -386,7 +387,7 @@ void main() {
     // Scroll back to the top so a text field is built before dirtying it.
     await tester.drag(find.byType(ListView), const Offset(0, 900));
     await tester.pumpAndSettle();
-    await tester.enterText(find.byType(TextFormField).first, 'changed');
+    await tester.enterText(find.byType(ParfaitTextField).first, 'changed');
     // The leading control is a back affordance, not a "cancel" action.
     await tester.tap(find.byIcon(Icons.arrow_back));
     await tester.pumpAndSettle();
@@ -546,7 +547,7 @@ void main() {
     // mid-load and the rebuild's watch spawned a fresh notifier nobody
     // load()ed — the page never left the loading state.
     expect(find.text('Display name'), findsOneWidget);
-    expect(find.byType(TextFormField), findsWidgets);
+    expect(find.byType(ParfaitTextField), findsWidgets);
   });
 
   testWidgets('a failed load offers a retry that loads the form', (

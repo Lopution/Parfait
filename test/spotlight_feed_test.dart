@@ -6,6 +6,7 @@ import 'package:material_ui/material_ui.dart';
 
 import 'package:parfait/app/motion/press_scale.dart';
 import 'package:parfait/app/pixiv_image.dart';
+import 'package:parfait/app/ui/primitives/parfait_tappable.dart';
 import 'package:parfait/app/widgets/app_choice_chip.dart';
 import 'package:parfait/app/widgets/feed/spotlight_article_card.dart';
 import 'package:parfait/app/widgets/skeleton/list_skeletons.dart';
@@ -284,15 +285,22 @@ void main() {
         ),
         findsOneWidget,
       );
-      final thumbInk = tester.widget<InkWell>(
+      expect(
+        find.descendant(
+          of: find.byType(UserPreviewRow),
+          matching: find.byType(InkWell),
+        ),
+        findsNothing,
+      );
+      final thumbTappable = tester.widget<ParfaitTappable>(
         find
             .descendant(
               of: find.byType(UserPreviewRow),
-              matching: find.byType(InkWell),
+              matching: find.byType(ParfaitTappable),
             )
             .last,
       );
-      expect(thumbInk.splashFactory, NoSplash.splashFactory);
+      expect(thumbTappable.highlightColor, const Color(0x00000000));
     },
   );
 }

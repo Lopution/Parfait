@@ -18,6 +18,7 @@ import 'helpers/illust_fixtures.dart';
 import 'helpers/prompt_host.dart';
 import 'helpers/localized_app.dart';
 import 'package:parfait/app/icons/ui_icons.dart';
+import 'package:parfait/app/ui/ui.dart';
 
 Widget _app(ProviderContainer container, {InputModality? inputModality}) {
   final page = inputModality == null
@@ -161,14 +162,14 @@ void main() {
     await pumpPage(tester);
     await tester.longPress(_tile(2).first);
     await _settle(tester);
-    expect(find.widgetWithText(ListTile, '从稍后再看移除'), findsOneWidget);
+    expect(find.widgetWithText(ParfaitRow, '从稍后再看移除'), findsOneWidget);
 
     await tester.tapAt(const Offset(10, 10));
     await _settle(tester);
     await enterManaging(tester);
     await tester.longPress(_tile(2).first);
     await _settle(tester);
-    expect(find.byType(ListTile), findsNothing);
+    expect(find.byType(ParfaitRow), findsNothing);
     expect(find.text('1'), findsOneWidget);
   });
 
