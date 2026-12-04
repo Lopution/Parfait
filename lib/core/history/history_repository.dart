@@ -11,6 +11,7 @@ import '../network/pixiv_http_client.dart';
 import '../platform/app_storage_paths.dart';
 import 'history_database.dart';
 import 'history_models.dart';
+import 'history_search_gate.dart';
 
 /// Remote side of the Pixiv browsing-history outbox.
 abstract interface class PixivHistoryRemote {
@@ -49,10 +50,18 @@ class HistoryRepository {
   final DateTime Function() _now;
   Future<void> _flushTail = Future<void>.value();
   final _changes = StreamController<void>.broadcast();
+  final _viewCommits = StreamController<HistoryRecord>.broadcast();
+  final _accountClears = StreamController<String>.broadcast();
 
   /// Fires after each write to the local rows: a view, a delete, a clear,
   /// a restore. Outbox writes stay silent; no page shows the outbox.
   Stream<void> get changes => _changes.stream;
+
+  /// Emits committed local illust views with >= 2 s foreground dwell time.
+  Stream<HistoryRecord> get viewCommits => _viewCommits.stream;
+
+  /// Emits `accountId` when local history is cleared for that account.
+  Stream<String> get accountClears => _accountClears.stream;
 
   void _changed() {
     // A write still in flight when the provider is disposed lands after
@@ -60,8 +69,12 @@ class HistoryRepository {
     if (!_changes.isClosed) _changes.add(null);
   }
 
-  /// Closes [changes].
-  void dispose() => unawaited(_changes.close());
+  /// Closes local history change streams.
+  void dispose() {
+    unawaited(_changes.close());
+    unawaited(_viewCommits.close());
+    unawaited(_accountClears.close());
+  }
 
   Future<void> upsert(HistoryRecord record) async {
     _validateRecord(record);
@@ -79,7 +92,7 @@ class HistoryRepository {
   /// again meanwhile never shifts it). The same read takes one row more to
   /// tell whether another page follows: a second statement would see
   /// deletes made in between.
-  final Map<String, _SearchGate> _searchGates = {};
+  final Map<String, HistorySearchGate> _searchGates = {};
 
   Future<HistoryPageResult> page({
     required String accountId,
@@ -96,7 +109,7 @@ class HistoryRepository {
         ? const <String>[]
         : tokenizeHistoryQuery(query);
     if (tokens.isNotEmpty && after == null) {
-      final gate = _searchGates.putIfAbsent(accountId, _SearchGate.new);
+      final gate = _searchGates.putIfAbsent(accountId, HistorySearchGate.new);
       return gate.run(
         () => _queryPage(
           accountId: accountId,
@@ -385,6 +398,7 @@ class HistoryRepository {
       );
     });
     _changed();
+    if (!_accountClears.isClosed) _accountClears.add(accountId);
   }
 
   /// Replaces [accountId]'s rows with [records] and drops its unsent
@@ -474,7 +488,35 @@ class HistoryRepository {
         );
       }
     });
-    if (writeLocal) _changed();
+    if (writeLocal) {
+      _changed();
+      if (record.contentType == HistoryContentType.illust &&
+          record.visibleDuration >= const Duration(seconds: 2) &&
+          !_viewCommits.isClosed) {
+        _viewCommits.add(record);
+      }
+    }
+  }
+
+  /// Returns content IDs viewed since [since] using the v4 type/order index.
+  Future<Set<int>> recentContentIds({
+    required String accountId,
+    required HistoryContentType contentType,
+    required DateTime since,
+  }) async {
+    _validateAccount(accountId);
+    final db = await _database.database;
+    final rows = await db.query(
+      HistoryDatabase.historyTable,
+      columns: const ['content_id'],
+      where: 'account_id = ? AND content_type = ? AND last_viewed_at >= ?',
+      whereArgs: [
+        accountId,
+        contentType.storageValue,
+        since.toUtc().microsecondsSinceEpoch,
+      ],
+    );
+    return {for (final row in rows) (row['content_id'] as num).toInt()};
   }
 
   Future<List<PixivHistoryOutboxEntry>> pendingOutbox({
@@ -714,57 +756,4 @@ historyScopeAccountChecks(ProviderContainer container, String accountId) {
         liveness.alive && container.read(historyAccountIdProvider) == accountId,
     shouldContinueFlush: () => liveness.alive,
   );
-}
-
-/// Single-flight gate for interactive history searches: keeps at most one
-/// active SQLite scan and one latest pending scan per account, resolving
-/// superseded unstarted callers with the latest scan's result.
-final class _SearchGate {
-  bool _running = false;
-  Future<HistoryPageResult> Function()? _pendingRun;
-  final List<Completer<HistoryPageResult>> _pendingCompleters = [];
-
-  Future<HistoryPageResult> run(
-    Future<HistoryPageResult> Function() task, {
-    required void Function() onIdle,
-  }) {
-    final completer = Completer<HistoryPageResult>();
-    if (!_running) {
-      _running = true;
-      unawaited(_execute(task, [completer], onIdle));
-      return completer.future;
-    }
-    _pendingRun = task;
-    _pendingCompleters.add(completer);
-    return completer.future;
-  }
-
-  Future<void> _execute(
-    Future<HistoryPageResult> Function() task,
-    List<Completer<HistoryPageResult>> completers,
-    void Function() onIdle,
-  ) async {
-    try {
-      final result = await task();
-      for (final c in completers) {
-        c.complete(result);
-      }
-    } on Object catch (error, stackTrace) {
-      for (final c in completers) {
-        c.completeError(error, stackTrace);
-      }
-    }
-    final nextRun = _pendingRun;
-    if (nextRun != null) {
-      final nextCompleters = List<Completer<HistoryPageResult>>.of(
-        _pendingCompleters,
-      );
-      _pendingRun = null;
-      _pendingCompleters.clear();
-      unawaited(_execute(nextRun, nextCompleters, onIdle));
-    } else {
-      _running = false;
-      onIdle();
-    }
-  }
 }

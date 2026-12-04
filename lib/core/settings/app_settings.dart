@@ -8,6 +8,7 @@ import 'dart:ui';
 import '../bookmark/bookmark_models.dart';
 import '../download/download_destination.dart';
 import '../download/naming_rule.dart';
+import '../recommendation/recommendation_models.dart';
 import '../reverse_image/reverse_image_engine.dart';
 import '../search/search_models.dart';
 import '../updater/update_mirror.dart';
@@ -19,6 +20,8 @@ import 'settings_enums.dart';
 import 'theme_appearance_settings.dart';
 
 export 'image_mirror.dart' show ImageSourceMode, ImageMirror;
+export '../recommendation/recommendation_models.dart'
+    show ExplorationTilt, RecommendationMode;
 export '../updater/update_mirror.dart' show UpdateMirror;
 export 'settings_enums.dart';
 export 'theme_appearance_settings.dart';
@@ -87,6 +90,8 @@ class AppSettings {
     this.loginProxyNoticeAcknowledged = false,
     this.defaultBookmarkRestrict = BookmarkRestrict.public,
     this.bookmarkAttachWorkTags = false,
+    this.recommendationMode = RecommendationMode.official,
+    this.recommendationExploration = ExplorationTilt.balanced,
     this.schemaVersion = currentSchemaVersion,
   });
 
@@ -184,6 +189,8 @@ class AppSettings {
   /// the mute set itself is the local per-account MuteStore; this flag only
   /// picks the presentation.
   final bool hideMuted;
+  final RecommendationMode recommendationMode;
+  final ExplorationTilt recommendationExploration;
 
   /// Collapses decorative motion (transitions, entrance stagger, press
   /// scale, sheet/dialog presentation) to instant state changes. Merged
@@ -522,6 +529,14 @@ class AppSettings {
         base.downloadPadPageNumbers,
       ),
       appearance: ThemeAppearanceSettings.fromJson(json),
+      recommendationMode: readSettingsRecommendationMode(
+        json['recommendationMode'],
+        base.recommendationMode,
+      ),
+      recommendationExploration: readSettingsExplorationTilt(
+        json['recommendationExploration'],
+        base.recommendationExploration,
+      ),
     );
   }
 
@@ -631,6 +646,8 @@ class AppSettings {
     bool? loginProxyNoticeAcknowledged,
     BookmarkRestrict? defaultBookmarkRestrict,
     bool? bookmarkAttachWorkTags,
+    RecommendationMode? recommendationMode,
+    ExplorationTilt? recommendationExploration,
   }) {
     return AppSettings(
       schemaVersion: currentSchemaVersion,
@@ -748,6 +765,9 @@ class AppSettings {
           defaultBookmarkRestrict ?? this.defaultBookmarkRestrict,
       bookmarkAttachWorkTags:
           bookmarkAttachWorkTags ?? this.bookmarkAttachWorkTags,
+      recommendationMode: recommendationMode ?? this.recommendationMode,
+      recommendationExploration:
+          recommendationExploration ?? this.recommendationExploration,
     );
   }
 

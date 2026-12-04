@@ -44,6 +44,7 @@ import 'pages/language_settings_page.dart';
 import 'pages/motion_settings_page.dart';
 import 'pages/muted_items_page.dart';
 import 'pages/navigation_settings_page.dart';
+import 'pages/recommendation_profile_page.dart';
 import 'pages/theme_settings_page.dart';
 import 'pages/translate_settings_page.dart';
 import 'pages/translation_credentials_page.dart';
@@ -63,6 +64,7 @@ export 'pages/download_tasks_page.dart';
 export 'pages/language_settings_page.dart';
 export 'pages/motion_settings_page.dart';
 export 'pages/navigation_settings_page.dart';
+export 'pages/recommendation_profile_page.dart';
 export 'pages/theme_settings_page.dart';
 export 'pages/translate_settings_page.dart';
 
@@ -395,6 +397,7 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
       '/settings/translate' => const TranslateSettingsPage(),
       '/settings/motion' => const MotionSettingsPage(),
       '/settings/browse' => const BrowseSettingsPage(),
+      '/settings/browse/recommendation' => const RecommendationProfilePage(),
       '/settings/navigation' => const NavigationSettingsPage(),
       '/settings/navigation/bottom-bar' => const BottomBarSettingsPage(),
       '/settings/muted' => const MutedItemsPage(),

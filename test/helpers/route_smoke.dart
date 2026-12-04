@@ -252,6 +252,9 @@ final _nothing = RegExp(
 const _sectionHints = {
   'heroAnomalyEmpty',
   'mutedEmpty',
+  'recommendationEmptyTags',
+  'recommendationEmptyAuthors',
+  'recommendationEmptyDislikes',
   'followSystemColorsUnavailable',
 };
 
@@ -513,7 +516,8 @@ final smokePages = <SmokeGroup, Map<String, SmokePage>>{
   SmokeGroup.settings: {
     for (final path in const [
       'theme', 'language', 'translate', 'network', //
-      'network/probe', 'network/advanced', 'frame-probe', 'browse', 'motion',
+      'network/probe', 'network/advanced', 'frame-probe', 'browse',
+      'browse/recommendation', 'motion',
       'navigation', 'navigation/bottom-bar', 'download',
       'download/destination', 'backup', 'about', 'about/licenses',
     ])

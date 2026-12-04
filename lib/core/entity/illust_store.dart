@@ -57,6 +57,8 @@ class IllustStore {
   )?
   _observeFollows;
 
+  bool? Function(int userId)? _followAuthorityOf;
+
   int Function()? _followRevisionNow;
 
   /// Set when [illustStoreProvider] rebuilds for another account. Work
@@ -100,9 +102,11 @@ class IllustStore {
     )
     observeRemote,
     required int Function() revisionNow,
+    bool? Function(int userId)? authorityOf,
   }) {
     _observeFollows = observeRemote;
     _followRevisionNow = revisionNow;
+    _followAuthorityOf = authorityOf;
   }
 
   /// Store revisions for fetch sites to capture BEFORE issuing a request so
@@ -141,7 +145,9 @@ class IllustStore {
   /// regress, parent AC); `visible: false` sticks once seen.
   ///
   /// [fromLocalCache] marks entities restored from local storage: they say
-  /// nothing about how fresh the work is, so [receivedAt] stays as it was.
+  /// nothing about how fresh the work is, so [receivedAt] stays as it was,
+  /// stale bookmark/follow flags only seed entries not yet known to the live
+  /// stores, and fresh in-memory entities are not overwritten.
   void mergeAll(
     Iterable<IllustEntity> incoming, {
     EntityMergeSource source = EntityMergeSource.feed,
@@ -152,17 +158,31 @@ class IllustStore {
     final entities = incoming.toList(growable: false);
     // Forward the remote snapshots before anything else so the bound
     // BookmarkStore can gate them; the authority reads below then reflect
-    // the post-gate values.
-    _observeRemote?.call([
-      for (final entity in entities) (entity.id, entity.isBookmarked),
-    ], snapshotRevision?.bookmark);
-    _observeFollows?.call([
+    // the post-gate values. Local cache entries only seed unknown keys so
+    // stale SQLite snapshots never overwrite confirmed or fresher live state.
+    final bookmarkSnapshots = [
+      for (final entity in entities)
+        if (!fromLocalCache || _authorityOf?.call(entity.id) == null)
+          (entity.id, entity.isBookmarked),
+    ];
+    if (bookmarkSnapshots.isNotEmpty) {
+      _observeRemote?.call(bookmarkSnapshots, snapshotRevision?.bookmark);
+    }
+    final followSnapshots = [
       for (final entity in entities)
         if (entity.user.isFollowed case final followed?)
-          (entity.user.id, followed),
-    ], snapshotRevision?.follow);
+          if (!fromLocalCache ||
+              _followAuthorityOf?.call(entity.user.id) == null)
+            (entity.user.id, followed),
+    ];
+    if (followSnapshots.isNotEmpty) {
+      _observeFollows?.call(followSnapshots, snapshotRevision?.follow);
+    }
     final now = clock.now();
     for (final entity in entities) {
+      if (fromLocalCache && _receivedAt.containsKey(entity.id)) {
+        continue;
+      }
       if (!fromLocalCache) _receivedAt[entity.id] = now;
       if (source == EntityMergeSource.detail) _detailed.add(entity.id);
       final bookmarkAuthority = _authorityOf?.call(entity.id);
@@ -287,6 +307,7 @@ final illustStoreProvider = Provider<IllustStore>((ref) {
         (userId: userId, followed: followed, restrict: null),
     ], snapshotRevision: snapshotRevision),
     revisionNow: follows.revisionNow,
+    authorityOf: (userId) => follows.entryOf(userId)?.followed,
   );
   bookmarks.onConfirmed = (key, bookmarked) => switch (key.type) {
     BookmarkEntityType.illust => store.updateBookmark(key.id, bookmarked),

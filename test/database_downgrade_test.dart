@@ -8,6 +8,7 @@ import 'package:parfait/core/actionqueue/action_database.dart';
 import 'package:parfait/core/history/history_database.dart';
 import 'package:parfait/core/localnovel/local_novel_database.dart';
 import 'package:parfait/core/paging/feed_database.dart';
+import 'package:parfait/core/recommendation/recommendation_database.dart';
 import 'package:parfait/core/watchlater/watch_later_database.dart';
 
 typedef _Owner = ({
@@ -71,6 +72,15 @@ void main() {
       false,
       (f) {
         final d = LocalNovelDatabase(factory: ffi, databasePath: f);
+        return (database: () => d.database, close: d.close);
+      },
+    ),
+    (
+      RecommendationDatabase.databaseName,
+      RecommendationDatabase.schemaVersion,
+      false,
+      (f) {
+        final d = RecommendationDatabase(factory: ffi, databasePath: f);
         return (database: () => d.database, close: d.close);
       },
     ),

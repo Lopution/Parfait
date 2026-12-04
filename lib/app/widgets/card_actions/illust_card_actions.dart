@@ -3,11 +3,17 @@ import 'dart:async';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../core/auth/account_store.dart';
 import '../../../core/entity/illust_entity.dart';
 import '../../../core/illust/illust_download_controller.dart';
+import '../../../core/illust/recommended_feed_controller.dart';
+import '../../../core/illust/recommended_repository.dart';
 import '../../../core/mute/mute_models.dart';
 import '../../../core/mute/mute_store.dart';
 import '../../../core/platform/image_clipboard.dart';
+import '../../../core/recommendation/recommendation_models.dart';
+import '../../../core/recommendation/recommendation_providers.dart';
+import '../../../core/settings/settings_controller.dart';
 import '../../../core/share/share_service.dart';
 import '../../../core/watchlater/watch_later_repository.dart';
 import '../../../core/watchlater/watch_later_store.dart';
@@ -15,23 +21,30 @@ import '../../../l10n/app_localizations.dart';
 import '../../../l10n/context.dart';
 import '../../clipboard.dart';
 import '../../haptics/app_haptics.dart';
+import '../../icons/app_icons.dart';
+import '../../icons/ui_icons.dart';
 import '../../navigation/route_facade.dart';
 import '../app_snack_bar.dart';
 import '../errors/error_details.dart';
 import '../undo_snack_bar.dart';
 import '../unmute_undo.dart';
 import 'card_action.dart';
-import '../../icons/app_icons.dart';
 
 /// Ordered card long-press actions. Each domain contributes a thin adapter;
 /// the mute-system child appends its block entries here without touching
 /// the card or sheet code (registered slot per parent design §2).
 final illustCardActionsProvider = Provider<List<CardAction>>((ref) {
+  final showNotInterested =
+      ref.watch(
+        accountStoreProvider.select((a) => a.value?.usableCurrent != null),
+      ) &&
+      ref.watch(recommendationModeProvider) == RecommendationMode.personalized;
   // No bookmark entry: every card carries its heart, one tap away.
   return [
     const _DownloadAction(),
     if (isDesktopImageClipboardSupported) copyImageCardAction,
     watchLaterCardAction,
+    if (showNotInterested) notInterestedCardAction,
     ...muteCardActions,
     const ShareIllustAction(),
   ];
@@ -45,6 +58,14 @@ const CardAction copyImageCardAction = _CopyImageAction();
 // long-press. Download and share have detail buttons of their own.
 
 const CardAction watchLaterCardAction = _WatchLaterAction();
+
+/// Soft-dislike action for card menus when personalized recommendations are on.
+const CardAction notInterestedCardAction = _NotInterestedAction();
+
+/// Detail ⋮ menu variant that avoids emptying a 1-item detail pager underneath.
+const CardAction detailNotInterestedCardAction = _NotInterestedAction(
+  preserveLastFeedItem: true,
+);
 
 /// Mute the work, mute its author.
 const List<CardAction> muteCardActions = [_MuteWorkAction(), _MuteUserAction()];
@@ -182,6 +203,146 @@ class _WatchLaterAction extends CardAction {
 
   static bool _contains(List<WatchLaterEntry>? entries, IllustEntity entity) =>
       (entries ?? const []).any((entry) => entry.entity.id == entity.id);
+}
+
+/// Soft negative feedback for the local recommendation engine: suppresses the
+/// work and adds mild author/tag decay penalties without globally muting the
+/// artist or artwork, with exact transactional Undo rollback.
+class _NotInterestedAction extends CardAction {
+  const _NotInterestedAction({this.preserveLastFeedItem = false});
+
+  final bool preserveLastFeedItem;
+
+  @override
+  String get id => 'not-interested';
+
+  bool _disliked(CardActionState state, IllustEntity entity) => state.watch(
+    dislikedWorkIdsProvider.select((ids) => ids.contains(entity.id)),
+  );
+
+  @override
+  IconData iconFor(CardActionState state, IllustEntity entity) =>
+      _disliked(state, entity) ? UiIcons.reset : UiIcons.removeCircle;
+
+  @override
+  String labelFor(
+    CardActionState state,
+    IllustEntity entity,
+    AppLocalizations l10n,
+  ) => _disliked(state, entity)
+      ? l10n.cardActionUndoNotInterested
+      : l10n.cardActionNotInterested;
+
+  @override
+  Future<void> run(
+    BuildContext context,
+    ProviderContainer container,
+    IllustEntity entity,
+  ) async {
+    final accountId = container
+        .read(accountStoreProvider)
+        .value
+        ?.usableCurrent
+        ?.id;
+    if (accountId == null) return;
+    final alreadyDisliked = container
+        .read(dislikedWorkIdsProvider)
+        .contains(entity.id);
+    final showUndo = deferUndoSnackBar(
+      context,
+      alreadyDisliked
+          ? context.l10n.notInterestedRemoved
+          : context.l10n.notInterestedApplied,
+    );
+    final reportFailure = deferErrorSnackBar(
+      context,
+      action: context.l10n.notInterestedFailed,
+    );
+    final repo = container.read(recommendationRepositoryProvider);
+    final feedKey = (
+      type: WorkSubtype.fromIllustType(entity.type) == WorkSubtype.manga
+          ? RecommendedContentType.manga
+          : RecommendedContentType.illust,
+    );
+
+    try {
+      if (alreadyDisliked) {
+        final removed = await repo.removeSoftDislike(
+          accountId: accountId,
+          targetKind: SoftDislikeTargetKind.work,
+          targetKey: '${entity.id}',
+        );
+        container
+            .read(dislikedWorkIdsProvider.notifier)
+            .unmarkDisliked(accountId, entity.id);
+        container.read(recommendationMixerProvider).resetSessions(accountId);
+        final sameAccount =
+            container.read(accountStoreProvider).value?.usableCurrent?.id ==
+            accountId;
+        if (removed != null && sameAccount) {
+          showUndo(
+            onUndo: (undoContainer) async {
+              await undoContainer
+                  .read(recommendationRepositoryProvider)
+                  .upsertSoftDislike(accountId: accountId, entry: removed);
+              undoContainer
+                  .read(dislikedWorkIdsProvider.notifier)
+                  .markDisliked(accountId, entity.id);
+              undoContainer
+                  .read(recommendationMixerProvider)
+                  .resetSessions(accountId);
+            },
+          );
+        }
+        return;
+      }
+
+      final token = await repo.addSoftDislikeForWork(
+        accountId: accountId,
+        entity: entity,
+        tagFold: container.read(recommendationTagFoldProvider),
+      );
+      container
+          .read(dislikedWorkIdsProvider.notifier)
+          .markDisliked(accountId, entity.id);
+
+      final sameAccount =
+          container.read(accountStoreProvider).value?.usableCurrent?.id ==
+          accountId;
+      if (!sameAccount) return;
+
+      RecommendedRemovalToken? feedRemoval;
+      if (container.read(recommendedFeedProvider(feedKey).exists)) {
+        final ids = container.read(recommendedFeedProvider(feedKey)).value?.ids;
+        final canRemove =
+            ids != null && (!preserveLastFeedItem || ids.length > 1);
+        if (canRemove) {
+          feedRemoval = container
+              .read(recommendedFeedProvider(feedKey).notifier)
+              .removeId(entity.id);
+        }
+      }
+
+      showUndo(
+        onUndo: (undoContainer) async {
+          await undoContainer
+              .read(recommendationRepositoryProvider)
+              .undoSoftDislike(token);
+          undoContainer
+              .read(dislikedWorkIdsProvider.notifier)
+              .unmarkDisliked(accountId, entity.id);
+          if (feedRemoval != null &&
+              undoContainer.read(recommendedFeedProvider(feedKey).exists)) {
+            undoContainer
+                .read(recommendedFeedProvider(feedKey).notifier)
+                .restoreId(entity.id, feedRemoval);
+          }
+        },
+      );
+    } on Object catch (error, stack) {
+      reportFailure(error, stack);
+    }
+  }
 }
 
 /// Single-work mute stays local (no official endpoint); failures from the

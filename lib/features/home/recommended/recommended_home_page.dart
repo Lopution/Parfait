@@ -1,12 +1,17 @@
+import 'dart:async';
+
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../app/ui/ui.dart';
 
 import '../../../app/icons/app_icons.dart';
+import '../../../app/icons/ui_icons.dart';
 import '../../../app/layout/card_columns.dart';
 import '../../../app/layout/deferred_cache_scroll_view.dart';
 import '../../../app/navigation/route_facade.dart';
+import '../../../app/widgets/app_menu_button.dart';
+import '../../../app/widgets/errors/error_details.dart';
 import '../../../app/widgets/feed/desktop_inspectable_gallery.dart';
 import '../../../app/pull_to_refresh.dart';
 import '../../../app/theme/func_semantic_tokens.dart';
@@ -36,6 +41,9 @@ import '../../../core/navigation/home_destination.dart';
 import '../../../core/network/api_error.dart';
 import '../../../core/novel/novel_store.dart';
 import '../../../core/paging/paged_feed_controller.dart';
+import '../../../core/recommendation/recommendation_models.dart';
+import '../../../core/recommendation/recommendation_providers.dart';
+import '../../../core/settings/settings_controller.dart';
 import '../../../core/user/user_store.dart';
 import '../../../l10n/context.dart';
 import '../../../l10n/lookup.dart';
@@ -198,6 +206,13 @@ class _RecommendedHomePageState extends ConsumerState<RecommendedHomePage>
     return true;
   }
 
+  void _resetActiveScrollToTop() {
+    final controller = _scrollControllers[_type];
+    if (controller != null && controller.hasClients) {
+      controller.jumpTo(0);
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final showGalleryControls =
@@ -241,6 +256,10 @@ class _RecommendedHomePageState extends ConsumerState<RecommendedHomePage>
         appBar: AppTopBar(
           titleSpacing: 0,
           actions: [
+            _RecommendationModeAction(
+              visible: showGalleryControls,
+              onModeChanged: _resetActiveScrollToTop,
+            ),
             DesktopGalleryControls(visible: showGalleryControls),
             const _OffBarSearchAction(),
             const HeaderRefresh(),
@@ -432,7 +451,19 @@ class _RecommendedFeedBody extends ConsumerWidget {
     List<Widget> tail,
   ) {
     final store = ref.watch(illustStoreProvider);
-    final entities = store.getAll(feed.ids);
+    final personalized =
+        ref.watch(recommendationModeProvider) ==
+        RecommendationMode.personalized;
+    final disliked = personalized
+        ? ref.watch(dislikedWorkIdsProvider)
+        : const <int>{};
+    final visibleIds = disliked.isEmpty
+        ? feed.ids
+        : [
+            for (final id in feed.ids)
+              if (!disliked.contains(id)) id,
+          ];
+    final entities = store.getAll(visibleIds);
     final heroScope = 'recommended:${type.name}';
     return [
       IllustFeedGrid(
@@ -531,6 +562,92 @@ class _OffBarSearchAction extends ConsumerWidget {
       tooltip: context.l10n.searchTitle,
       icon: AppIcons.search,
       onPressed: () => openHomeDestination(context, HomeDestination.search),
+    );
+  }
+}
+
+enum _RecommendationModeChoice { official, personalized, managePreferences }
+
+/// Compact top-bar switcher between official and local personalized rankings on
+/// the illust/manga recommended tabs, with tonal accent when personalized.
+class _RecommendationModeAction extends ConsumerWidget {
+  const _RecommendationModeAction({
+    required this.visible,
+    required this.onModeChanged,
+  });
+
+  final bool visible;
+  final VoidCallback onModeChanged;
+
+  Future<void> _setMode(
+    BuildContext context,
+    WidgetRef ref,
+    RecommendationMode next,
+  ) async {
+    final reportFailure = deferErrorSnackBar(
+      context,
+      action: context.l10n.notInterestedFailed,
+    );
+    try {
+      await ref.read(settingsProvider.notifier).setRecommendationMode(next);
+    } on Object catch (error, stack) {
+      reportFailure(error, stack);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    if (!visible) return const SizedBox.shrink();
+    final l10n = context.l10n;
+    final mode = ref.watch(recommendationModeProvider);
+    final personalized = mode == RecommendationMode.personalized;
+    final tooltip = personalized
+        ? l10n.recommendationModePersonalizedActive
+        : l10n.recommendationModeOfficialActive;
+
+    return AppMenuButton<_RecommendationModeChoice>(
+      tooltip: tooltip,
+      anchorBuilder: (_, toggle) => ParfaitButton.iconCircle(
+        tooltip: tooltip,
+        highlighted: personalized,
+        icon: UiIcons.displaySettings,
+        onPressed: toggle,
+      ),
+      entries: [
+        AppMenuEntry(
+          value: _RecommendationModeChoice.official,
+          label: l10n.recommendationModeOfficial,
+          checked: !personalized,
+        ),
+        AppMenuEntry(
+          value: _RecommendationModeChoice.personalized,
+          label: l10n.recommendationModePersonalized,
+          checked: personalized,
+        ),
+        AppMenuEntry(
+          value: _RecommendationModeChoice.managePreferences,
+          label: l10n.recommendationManagePreferences,
+          icon: UiIcons.displaySettings,
+        ),
+      ],
+      onSelected: (_, choice) {
+        switch (choice) {
+          case _RecommendationModeChoice.official:
+            if (personalized) {
+              unawaited(_setMode(context, ref, RecommendationMode.official));
+              onModeChanged();
+            }
+          case _RecommendationModeChoice.personalized:
+            if (!personalized) {
+              unawaited(
+                _setMode(context, ref, RecommendationMode.personalized),
+              );
+              onModeChanged();
+            }
+          case _RecommendationModeChoice.managePreferences:
+            unawaited(openRecommendationSettings(context));
+        }
+      },
     );
   }
 }

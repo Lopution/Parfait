@@ -1,12 +1,14 @@
 import 'package:flutter/foundation.dart' show immutable;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../auth/account_store.dart';
 import '../download/download_manager.dart';
 import '../download/download_request.dart' show DownloadTarget;
 import '../download/download_task.dart';
 import '../entity/illust_entity.dart';
 import '../download/download_providers.dart';
 import '../download/illust_download_coordinator.dart';
+import '../recommendation/recommendation_providers.dart';
 import '../settings/settings_controller.dart';
 
 /// Per-page download state for the detail download mode, mirroring beta56
@@ -117,6 +119,7 @@ class _IllustDownloadController {
     if (entity.isUgoira) {
       return downloadUgoira(entity);
     }
+    final accountId = _ref.read(accountStoreProvider).value?.usableCurrent?.id;
     final url = entity.originalUrlAt(pageIndex);
     if (url == null) {
       throw const FormatException('work has no original image URL');
@@ -130,30 +133,41 @@ class _IllustDownloadController {
         (existing.status == DownloadStatus.failed ||
             existing.status == DownloadStatus.canceled)) {
       final retried = _manager.retry(existing.id);
-      if (retried != null) return retried;
+      if (retried != null) {
+        _recordDownloadSignal(entity, accountId);
+        return retried;
+      }
     }
-    return _coordinator.downloadPage(
+    final result = await _coordinator.downloadPage(
       work: entity,
       pageIndex: pageIndex,
       url: Uri.parse(url),
       namingRule: _ref.read(namingRuleProvider),
     );
+    _recordDownloadSignal(entity, accountId);
+    return result;
   }
 
   /// Submits (or retries) an animated GIF export for an ugoira [entity] into
   /// [DownloadManager].
-  Future<DownloadTaskSnapshot> downloadUgoira(IllustEntity entity) {
+  Future<DownloadTaskSnapshot> downloadUgoira(IllustEntity entity) async {
+    final accountId = _ref.read(accountStoreProvider).value?.usableCurrent?.id;
     final existing = _coordinator.ugoiraTaskFor(entity.id);
     if (existing != null &&
         (existing.status == DownloadStatus.failed ||
             existing.status == DownloadStatus.canceled)) {
       final retried = _manager.retry(existing.id);
-      if (retried != null) return Future.value(retried);
+      if (retried != null) {
+        _recordDownloadSignal(entity, accountId);
+        return retried;
+      }
     }
-    return _coordinator.downloadUgoiraGif(
+    final result = await _coordinator.downloadUgoiraGif(
       work: entity,
       namingRule: _ref.read(namingRuleProvider),
     );
+    _recordDownloadSignal(entity, accountId);
+    return result;
   }
 
   /// Download All (beta56 downloadAll): every static page, or animated GIF
@@ -162,6 +176,7 @@ class _IllustDownloadController {
     if (entity.isUgoira) {
       final existing = _coordinator.ugoiraTaskFor(entity.id);
       final alreadyActive = existing != null && !isTerminal(existing.status);
+      // downloadUgoira records the download signal once (avoid double count).
       final task = await downloadUgoira(entity);
       final submission = task.submission;
       return DownloadGroupSubmission(
@@ -180,17 +195,27 @@ class _IllustDownloadController {
         tasks: List.unmodifiable([task]),
       );
     }
+    final accountId = _ref.read(accountStoreProvider).value?.usableCurrent?.id;
     final urls = <String>[
       for (var i = 0; i < entity.pageCount; i++) ?entity.originalUrlAt(i),
     ];
     if (urls.isEmpty) {
       throw const FormatException('work has no original image URL');
     }
-    return _coordinator.downloadAllPages(
+    final result = await _coordinator.downloadAllPages(
       work: entity,
       pageUrls: [for (final url in urls) Uri.parse(url)],
       namingRule: _ref.read(namingRuleProvider),
     );
+    _recordDownloadSignal(entity, accountId);
+    return result;
+  }
+
+  void _recordDownloadSignal(IllustEntity entity, String? accountId) {
+    if (accountId == null) return;
+    _ref
+        .read(recommendationSignalBridgeProvider)
+        .recordDownloadSubmitted(entity, accountId: accountId);
   }
 
   static DownloadGroupStatus _groupStatus(DownloadStatus status) =>
