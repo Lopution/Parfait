@@ -2,11 +2,12 @@ import 'dart:async';
 import '../../l10n/context.dart';
 import 'dart:math' as math;
 
-import 'package:material_ui/material_ui.dart';
+import 'package:flutter/widgets.dart';
 
 import '../../app/motion/app_overlays.dart';
 import '../../app/navigation/docked_search_contract.dart';
 import '../../app/theme/func_semantic_tokens.dart';
+import '../../app/ui/ui.dart';
 import '../../app/widgets/page_header.dart';
 import '../../core/debug/frame_probe.dart';
 import '../../core/search/search_models.dart';
@@ -198,19 +199,16 @@ class _DockedSearchPanelState extends State<DockedSearchPanel> {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final colors = theme.colorScheme;
+    final theme = ParfaitTheme.of(context);
     final tokens = FuncSemanticTokens.of(context);
-    final dark = theme.brightness == Brightness.dark;
-    return Material(
-      color: dark ? colors.surfaceContainerHigh : colors.surfaceContainerLowest,
-      elevation: 6,
-      shadowColor: colors.shadow,
-      shape: RoundedSuperellipseBorder(
-        borderRadius: FuncShape.panel,
-        side: BorderSide(color: tokens.neutralHairline),
-      ),
-      clipBehavior: Clip.antiAlias,
+    return ParfaitSurface(
+      level: SurfaceLevel.floating,
+      borderRadius: FuncShape.panel,
+      borderSide: BorderSide(color: tokens.neutralHairline),
+      shadows: theme.isDark
+          ? ParfaitElevation.floatingDark
+          : ParfaitElevation.floatingLight,
+      clipContent: true,
       child: SearchInputEngine(
         key: _engine,
         initialKeyword: widget.initialKeyword,

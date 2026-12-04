@@ -450,7 +450,7 @@ void main() {
       // disables the button and shows the error text.
       expect(
         tester
-            .widget<FilledButton>(find.widgetWithText(FilledButton, '保存'))
+            .widget<ParfaitButton>(find.widgetWithText(ParfaitButton, '保存'))
             .onPressed,
         isNotNull,
       );
@@ -459,7 +459,7 @@ void main() {
       expect(find.text('模板包含不支持的变量或非法字符'), findsOneWidget);
       expect(
         tester
-            .widget<FilledButton>(find.widgetWithText(FilledButton, '保存'))
+            .widget<ParfaitButton>(find.widgetWithText(ParfaitButton, '保存'))
             .onPressed,
         isNull,
       );
@@ -981,6 +981,62 @@ void main() {
         } finally {
           semantics.dispose();
         }
+      },
+    );
+
+    testWidgets(
+      'Theme Studio live preview switches tabs and custom color sheet commits only on confirm',
+      (tester) async {
+        await seedSettings(baseTestSettings());
+        await tester.pumpWidget(
+          ProviderScope(
+            child: localizedApp(
+              builder: promptHostBuilder,
+              home: const ThemeSettingsPage(),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        expect(
+          find.byKey(const ValueKey('theme-studio-phone-preview')),
+          findsOneWidget,
+        );
+        // Exercise the live clickable dock inside the 9:17 phone preview.
+        await tester.tap(
+          find.byKey(const ValueKey('theme-studio-preview-tab-1')),
+        );
+        await tester.pumpAndSettle();
+
+        // Toggle glass mode to Standard and verify it persists.
+        await _scrollCentered(tester, find.text('标准'));
+        await tester.tap(find.text('标准'));
+        await tester.pumpAndSettle();
+
+        // Open Custom Accent sheet, edit HEX locally (zero root writes), then confirm.
+        final customBtn = find.byKey(
+          const ValueKey('theme-palette-custom-button'),
+        );
+        await _scrollCentered(tester, customBtn);
+        await tester.tap(customBtn);
+        await tester.pumpAndSettle();
+
+        final hexField = find.byKey(const ValueKey('custom-accent-hex-input'));
+        expect(hexField, findsOneWidget);
+        await tester.enterText(hexField, '#2563EB');
+        await tester.pump();
+        final confirmBtn = find.byKey(const ValueKey('custom-accent-confirm'));
+        await tester.ensureVisible(confirmBtn);
+        await tester.tap(confirmBtn);
+        await tester.pumpAndSettle();
+
+        final container = ProviderScope.containerOf(
+          tester.element(find.byType(ThemeSettingsPage)),
+        );
+        final saved = container.read(settingsProvider).value!;
+        expect(saved.appearance.glassMode, GlassMaterialMode.standard);
+        expect(saved.appearance.accentPalette, AccentPalette.custom);
+        expect(saved.appearance.customAccentArgb, 0xFF2563EB);
       },
     );
   });

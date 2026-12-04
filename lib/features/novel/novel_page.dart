@@ -1,8 +1,8 @@
 import 'dart:async';
-import '../../app/ui/chrome/parfait_scaffold.dart';
-
-import 'package:material_ui/material_ui.dart';
+import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+import '../../app/ui/ui.dart';
 
 import '../../app/format/app_format.dart';
 import '../../app/motion/app_overlays.dart';
@@ -137,10 +137,10 @@ class NovelPage extends ConsumerWidget {
       ),
       topActions: [
         Builder(
-          builder: (buttonContext) => IconButton(
+          builder: (buttonContext) => ParfaitButton.iconCircle(
             tooltip: context.l10n.cardActionShare,
             onPressed: () => _shareNovel(buttonContext, ref, novel),
-            icon: const Icon(AppIcons.share),
+            icon: AppIcons.share,
           ),
         ),
         BookmarkSwitchButton(
@@ -289,8 +289,6 @@ class NovelPage extends ConsumerWidget {
       required double topPadding,
       required double bottomPadding,
     }) {
-      final listTheme = Theme.of(listContext);
-      final listDark = listTheme.brightness == Brightness.dark;
       const horizontalMargin = EdgeInsets.symmetric(horizontal: FuncSpacing.xl);
       return ListView(
         controller: controller,
@@ -314,9 +312,10 @@ class NovelPage extends ConsumerWidget {
                       ),
                     ),
                 child: PersonCard(
-                  color: listDark
-                      ? listTheme.colorScheme.surfaceContainerHighest
-                      : listTheme.colorScheme.surfaceContainerLow,
+                  color: SurfaceScope.resolveSurface(
+                    listContext,
+                    level: SurfaceLevel.inset,
+                  ),
                   tapHint: listContext.l10n.openAuthorProfile,
                   onTap: () {
                     Navigator.of(sheetContext).pop();
@@ -372,14 +371,13 @@ class NovelPage extends ConsumerWidget {
             padding: horizontalMargin,
             child: Align(
               alignment: AlignmentDirectional.centerStart,
-              child: TextButton.icon(
-                style: startEdgeTextButtonStyle(),
+              child: startEdgeTextButton(
                 onPressed: () {
                   Navigator.of(sheetContext).pop();
                   unawaited(openNovelComments(listContext, novel.id));
                 },
-                icon: const Icon(AppIcons.comment),
-                label: Text(
+                icon: AppIcons.comment,
+                child: Text(
                   novel.totalComments > 0
                       ? listContext.l10n.commentTitleCount(
                           AppFormat.count(listContext, novel.totalComments),
@@ -576,7 +574,9 @@ class _NovelIntroState extends ConsumerState<_NovelIntro>
             Expanded(
               child: Text(
                 novel.title,
-                style: Theme.of(context).textTheme.titleLarge,
+                style: ParfaitTheme.of(context).typography.titleLarge.copyWith(
+                  color: ParfaitTheme.colorsOf(context).textPrimary,
+                ),
               ),
             ),
             TranslateIconButton(
@@ -600,7 +600,7 @@ class _NovelIntroState extends ConsumerState<_NovelIntro>
         ] else
           const SizedBox(height: FuncSpacing.md),
         _NovelFacts(novel: novel),
-        SelectionArea(
+        ParfaitSelectionArea(
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
@@ -634,23 +634,22 @@ class _SeriesLink extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
+    final parfait = ParfaitTheme.of(context);
     final l10n = context.l10n;
-    final variant = theme.colorScheme.onSurfaceVariant;
+    final variant = parfait.colors.textSecondary;
     return Semantics(
       container: true,
       button: true,
       label: l10n.labelValue(l10n.novelSeries, title),
       onTap: onTap,
       excludeSemantics: true,
-      child: InkWell(
+      child: ParfaitTappable(
         key: const Key('novel-info-series'),
         onTap: onTap,
+        semanticButton: false,
         borderRadius: FuncShape.control,
         child: ConstrainedBox(
-          constraints: const BoxConstraints(
-            minHeight: kMinInteractiveDimension,
-          ),
+          constraints: const BoxConstraints(minHeight: ParfaitSpacing.touchMin),
           child: Row(
             children: [
               Icon(AppIcons.watchlist, size: 20, color: variant),
@@ -658,7 +657,9 @@ class _SeriesLink extends StatelessWidget {
               Flexible(
                 child: Text(
                   title,
-                  style: theme.textTheme.titleSmall,
+                  style: parfait.typography.titleSmall.copyWith(
+                    color: parfait.colors.textPrimary,
+                  ),
                   maxLines: 2,
                   overflow: TextOverflow.ellipsis,
                 ),

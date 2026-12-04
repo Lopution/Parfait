@@ -1,11 +1,12 @@
 import 'dart:async';
 
+import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:material_ui/material_ui.dart';
 
 import '../../../app/icons/app_icons.dart';
 import '../../../app/pixiv_image.dart';
 import '../../../app/theme/func_semantic_tokens.dart';
+import '../../../app/ui/ui.dart';
 import '../../../app/widgets/app_snack_bar.dart';
 import '../../../app/widgets/display_actions.dart';
 import '../../../core/download/download_task.dart';
@@ -98,16 +99,16 @@ class DownloadRowThumbnail extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final colorScheme = Theme.of(context).colorScheme;
+    final colors = ParfaitTheme.of(context).colors;
     final url = this.url;
     return ClipRSuperellipse(
       borderRadius: FuncShape.cover,
       child: SizedBox.square(
         dimension: size,
         child: ColoredBox(
-          color: colorScheme.surfaceContainerHighest,
+          color: colors.surfaces.insetDeep,
           child: url == null
-              ? Icon(AppIcons.illust, color: colorScheme.onSurfaceVariant)
+              ? Icon(AppIcons.illust, color: colors.textSecondary)
               : PixivImage.feed(url, layoutWidth: size, fit: BoxFit.cover),
         ),
       ),
@@ -128,14 +129,14 @@ class DownloadRowStatusLine extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
+    final theme = ParfaitTheme.of(context);
     return Row(
       children: [
         Icon(
           downloadVisualIcon(state),
           size: 16,
           color: downloadVisualIconColor(
-            theme.colorScheme,
+            theme.colors,
             FuncSemanticTokens.of(context),
             state,
           ),
@@ -144,8 +145,8 @@ class DownloadRowStatusLine extends StatelessWidget {
         Flexible(
           child: Text(
             text,
-            style: theme.textTheme.bodySmall
-                ?.copyWith(color: theme.colorScheme.onSurfaceVariant)
+            style: theme.typography.bodySmall
+                .copyWith(color: theme.colors.textSecondary)
                 .tabular,
           ),
         ),

@@ -1,6 +1,6 @@
 import 'dart:async';
 
-import 'package:material_ui/material_ui.dart';
+import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../app/widgets/danger_filled_button.dart';
@@ -167,7 +167,7 @@ class _CommentsPageState extends ConsumerState<CommentsPage> {
         title: Text(context.l10n.commentDelete),
         content: Text(context.l10n.commentDeleteConfirm),
         actions: [
-          TextButton(
+          ParfaitButton.quiet(
             onPressed: () => Navigator.pop(context, false),
             child: Text(context.l10n.cancel),
           ),
@@ -343,7 +343,7 @@ class _CommentRepliesPageState extends ConsumerState<CommentRepliesPage> {
         title: Text(context.l10n.commentDelete),
         content: Text(context.l10n.commentDeleteConfirm),
         actions: [
-          TextButton(
+          ParfaitButton.quiet(
             onPressed: () => Navigator.pop(context, false),
             child: Text(context.l10n.cancel),
           ),
@@ -392,9 +392,7 @@ class _BoundedComposerSlot extends StatelessWidget {
       return child;
     }
     final side = BorderSide(
-      color:
-          Theme.of(context).extension<FuncSemanticTokens>()?.neutralHairline ??
-          Theme.of(context).dividerColor,
+      color: FuncSemanticTokens.of(context).neutralHairline,
     );
     return DecoratedBox(
       position: DecorationPosition.foreground,

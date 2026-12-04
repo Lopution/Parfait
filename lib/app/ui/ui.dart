@@ -1,8 +1,10 @@
 export 'chrome/parfait_fade_scrim.dart';
+export 'chrome/parfait_desktop_shell.dart';
 export 'chrome/parfait_page_search_bar.dart';
 export 'chrome/parfait_scaffold.dart';
 export 'chrome/parfait_tab_bar.dart';
 export 'chrome/parfait_top_bar.dart';
+export 'glass/liquid_glass_surface.dart';
 export 'containers/parfait_choice_row.dart';
 export 'containers/parfait_group.dart';
 export 'containers/parfait_row.dart';

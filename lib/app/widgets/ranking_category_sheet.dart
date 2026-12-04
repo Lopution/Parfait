@@ -1,8 +1,8 @@
 import 'dart:math' as math;
 
 import 'package:flutter/semantics.dart';
+import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:material_ui/material_ui.dart';
 
 import '../../core/ranking/ranking_catalog.dart';
 import '../../core/ranking/ranking_category.dart';
@@ -131,16 +131,16 @@ class _RankingCategorySheetState<M extends RankingCategory>
     bool blocked(M mode) =>
         isRankingCategoryBlocked(mode, blockR18: block.r18, blockAI: block.ai);
     final l10n = context.l10n;
-    final theme = Theme.of(context);
+    final parfait = ParfaitTheme.of(context);
+    final colors = parfait.colors;
     final tokens = FuncSemanticTokens.of(context);
     final page = _page;
     final wide = useWideOverlay(context);
     final pointer = usePointerOverlay(context);
-    final footerColor =
-        theme.bottomSheetTheme.backgroundColor ??
-        (wide
-            ? theme.colorScheme.surfaceContainerHigh
-            : theme.colorScheme.surfaceContainerLow);
+    final footerColor = SurfaceScope.resolveSurface(
+      context,
+      level: SurfaceLevel.floating,
+    );
     final showHeaderClose = wide && (pointer || !_editing || page != null);
     final header = Padding(
       // The end meets the grid's edge: a tonal button's edge is its
@@ -158,28 +158,30 @@ class _RankingCategorySheetState<M extends RankingCategory>
           Expanded(
             child: Text(
               _editing ? l10n.rankingMyCategories : l10n.rankingAllCategories,
-              style: theme.textTheme.titleLarge,
+              style: parfait.typography.titleLarge.copyWith(
+                color: colors.textPrimary,
+              ),
             ),
           ),
           if (_editing && !pointer)
-            FilledButton.tonal(
+            ParfaitButton.tonal(
               onPressed: _finishEditing,
               child: Text(l10n.rankingEditDone),
             )
           else if (!_editing)
-            TextButton.icon(
+            ParfaitButton.quiet(
               onPressed: () => setState(() => _editing = true),
-              icon: const Icon(AppIcons.edit),
-              label: Text(l10n.rankingEdit),
+              icon: AppIcons.edit,
+              child: Text(l10n.rankingEdit),
             ),
           if (showHeaderClose) ...[
             const SizedBox(width: FuncSpacing.xs),
-            IconButton(
+            ParfaitButton.iconCircle(
               tooltip:
                   (context.maybeL10n?.closeButtonTooltip ??
                   'closeButtonTooltip'),
               onPressed: () => Navigator.of(context).maybePop(),
-              icon: const Icon(UiIcons.close),
+              icon: UiIcons.close,
             ),
           ],
         ],
@@ -188,12 +190,12 @@ class _RankingCategorySheetState<M extends RankingCategory>
     final body = _editing
         ? _editor(context, blocked)
         : _browser(context, page!);
-    final restoreButton = TextButton.icon(
+    final restoreButton = ParfaitButton.quiet(
       onPressed: _draft == widget.catalog.defaults
           ? null
           : () => _save(widget.catalog.defaults),
-      icon: const Icon(UiIcons.reset),
-      label: Text(l10n.restoreDefault),
+      icon: UiIcons.reset,
+      child: Text(l10n.restoreDefault),
     );
     return ConstrainedBox(
       constraints: BoxConstraints(
@@ -245,7 +247,7 @@ class _RankingCategorySheetState<M extends RankingCategory>
                             overflowAlignment: OverflowBarAlignment.end,
                             children: [
                               restoreButton,
-                              FilledButton(
+                              ParfaitButton.primary(
                                 onPressed: _finishEditing,
                                 child: Text(l10n.rankingEditDone),
                               ),
@@ -315,7 +317,8 @@ class _RankingCategorySheetState<M extends RankingCategory>
 
   Widget _editor(BuildContext context, bool Function(M) blocked) {
     final l10n = context.l10n;
-    final theme = Theme.of(context);
+    final parfait = ParfaitTheme.of(context);
+    final colors = parfait.colors;
     final draft = _draft;
     final all = [...draft.shown, ...draft.hidden];
     return Column(
@@ -330,8 +333,8 @@ class _RankingCategorySheetState<M extends RankingCategory>
           ),
           child: Text(
             l10n.rankingDragHint,
-            style: theme.textTheme.bodySmall?.copyWith(
-              color: theme.colorScheme.onSurfaceVariant,
+            style: parfait.typography.bodySmall.copyWith(
+              color: colors.textSecondary,
             ),
           ),
         ),
@@ -359,8 +362,8 @@ class _RankingCategorySheetState<M extends RankingCategory>
               padding: const EdgeInsets.symmetric(horizontal: FuncSpacing.xl),
               child: Text(
                 l10n.rankingHiddenEmpty,
-                style: theme.textTheme.bodyMedium?.copyWith(
-                  color: theme.colorScheme.onSurfaceVariant,
+                style: parfait.typography.bodyMedium.copyWith(
+                  color: colors.textSecondary,
                 ),
               ),
             ),
@@ -431,20 +434,23 @@ class _SheetBottomScrollFadeState extends State<_SheetBottomScrollFade> {
 String _label(BuildContext context, RankingCategory mode) =>
     l10nLookup(context.l10n, mode.labelKey);
 
-Widget _sectionLabel(BuildContext context, String text) => Padding(
-  padding: const EdgeInsets.fromLTRB(
-    FuncSpacing.xl,
-    FuncSpacing.lg,
-    FuncSpacing.xl,
-    FuncSpacing.sm,
-  ),
-  child: Text(
-    text,
-    style: Theme.of(context).textTheme.titleSmall?.copyWith(
-      color: Theme.of(context).colorScheme.onSurfaceVariant,
+Widget _sectionLabel(BuildContext context, String text) {
+  final parfait = ParfaitTheme.of(context);
+  return Padding(
+    padding: const EdgeInsets.fromLTRB(
+      FuncSpacing.xl,
+      FuncSpacing.lg,
+      FuncSpacing.xl,
+      FuncSpacing.sm,
     ),
-  ),
-);
+    child: Text(
+      text,
+      style: parfait.typography.titleSmall.copyWith(
+        color: parfait.colors.textSecondary,
+      ),
+    ),
+  );
+}
 
 /// Equal tiles in a [Wrap]: every tile sits under the same parent, so a
 /// tile keeps its element (and an active drag) when the order changes.
@@ -553,8 +559,8 @@ class _CategoryTile extends StatelessWidget {
   final String? semanticsHint;
   final VoidCallback? onTap;
 
-  static TextStyle? _style(BuildContext context) =>
-      Theme.of(context).textTheme.labelLarge;
+  static TextStyle _style(BuildContext context) =>
+      ParfaitTheme.of(context).typography.labelLarge;
 
   static double _iconsWidth(int iconCount) => switch (iconCount) {
     <= 0 => 0.0,
@@ -611,10 +617,7 @@ class _CategoryTile extends StatelessWidget {
     List<String> labels, {
     required int iconCount,
   }) {
-    final style = LabelFit.paintedStyle(
-      context,
-      _style(context) ?? const TextStyle(),
-    );
+    final style = LabelFit.paintedStyle(context, _style(context));
     final painter = TextPainter(
       textDirection: Directionality.of(context),
       textScaler: MediaQuery.textScalerOf(context),
@@ -644,10 +647,7 @@ class _CategoryTile extends StatelessWidget {
     List<String> labels, {
     required int iconCount,
   }) {
-    final style = LabelFit.paintedStyle(
-      context,
-      _style(context) ?? const TextStyle(),
-    );
+    final style = LabelFit.paintedStyle(context, _style(context));
     final painter = TextPainter(
       textDirection: Directionality.of(context),
       textAlign: TextAlign.center,
@@ -679,12 +679,13 @@ class _CategoryTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
+    final parfait = ParfaitTheme.of(context);
+    final colors = parfait.colors;
     final foreground = blocked
-        ? scheme.onSurface.withValues(alpha: 0.38)
+        ? colors.textPrimary.withValues(alpha: 0.38)
         : selected
-        ? scheme.onPrimaryContainer
-        : scheme.onSurface;
+        ? colors.accentText
+        : colors.textPrimary;
     final icon = leadingIcon;
     final rawStyle = _style(context);
     final scaler = tileWidth == null
@@ -692,34 +693,27 @@ class _CategoryTile extends StatelessWidget {
         : _fitScaler(
             context,
             label: label,
-            style: LabelFit.paintedStyle(
-              context,
-              rawStyle ?? const TextStyle(),
-            ),
+            style: LabelFit.paintedStyle(context, rawStyle),
             tileWidth: tileWidth!,
             iconCount: icon != null ? 1 : 0,
           );
-    final dark = Theme.of(context).brightness == Brightness.dark;
     final tokens = FuncSemanticTokens.of(context);
     return Semantics(
       selected: selected,
       onTapHint: semanticsHint,
       hint: blocked ? context.l10n.rankingBlocked : null,
-      child: Material(
+      child: ParfaitSurface(
         color: selected
-            ? scheme.primaryContainer
-            : (dark
-                  ? scheme.surfaceContainerHighest
-                  : scheme.surfaceContainerHigh),
-        shape: RoundedSuperellipseBorder(
-          borderRadius: FuncShape.control,
-          side: selected
-              ? BorderSide.none
-              : BorderSide(color: tokens.neutralHairline),
-        ),
-        clipBehavior: Clip.antiAlias,
-        child: InkWell(
+            ? colors.accentSoft
+            : SurfaceScope.resolveSurface(context, level: SurfaceLevel.inset),
+        borderRadius: FuncShape.control,
+        borderSide: selected
+            ? BorderSide.none
+            : BorderSide(color: tokens.neutralHairline),
+        clipContent: true,
+        child: ParfaitTappable(
           onTap: onTap,
+          borderRadius: FuncShape.control,
           child: Padding(
             padding: _padding,
             // The icon runs inline, so a wrapped name keeps it beside its
@@ -743,7 +737,7 @@ class _CategoryTile extends StatelessWidget {
                 ),
                 textAlign: TextAlign.center,
                 textScaler: scaler,
-                style: rawStyle?.copyWith(color: foreground),
+                style: rawStyle.copyWith(color: foreground),
               ),
             ),
           ),
@@ -781,17 +775,18 @@ class _ShownTile<M extends RankingCategory> extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final l10n = context.l10n;
-    final scheme = Theme.of(context).colorScheme;
+    final parfait = ParfaitTheme.of(context);
+    final colors = parfait.colors;
     final foreground = blocked
-        ? scheme.onSurface.withValues(alpha: 0.38)
-        : scheme.onSurface;
+        ? colors.textPrimary.withValues(alpha: 0.38)
+        : colors.textPrimary;
     final index = arrangement.shown.indexOf(mode);
     final last = arrangement.shown.length - 1;
     final rawStyle = _CategoryTile._style(context);
     final scaler = _CategoryTile._fitScaler(
       context,
       label: label,
-      style: LabelFit.paintedStyle(context, rawStyle ?? const TextStyle()),
+      style: LabelFit.paintedStyle(context, rawStyle),
       tileWidth: size.width,
       iconCount: onHide != null ? 2 : 1,
     );
@@ -810,9 +805,12 @@ class _ShownTile<M extends RankingCategory> extends StatelessWidget {
       data: mode,
       onDragStarted: AppHaptics.select,
       onDragEnd: (_) => onDragEnd(),
-      feedback: Material(
-        elevation: 3,
+      feedback: ParfaitSurface(
+        level: SurfaceLevel.floating,
         borderRadius: FuncShape.control,
+        shadows: parfait.isDark
+            ? ParfaitElevation.floatingDark
+            : ParfaitElevation.floatingLight,
         child: SizedBox.fromSize(
           size: size,
           child: _CategoryTile(
@@ -844,9 +842,10 @@ class _ShownTile<M extends RankingCategory> extends StatelessWidget {
                 onMove(arrangement.reorder(index, index + 1)),
         },
         child: ParfaitSurface(
-          color: Theme.of(context).brightness == Brightness.dark
-              ? scheme.surfaceContainerHighest
-              : scheme.surfaceContainerHigh,
+          color: SurfaceScope.resolveSurface(
+            context,
+            level: SurfaceLevel.inset,
+          ),
           borderRadius: FuncShape.control,
           borderSide: BorderSide(
             color: FuncSemanticTokens.of(context).neutralHairline,
@@ -863,7 +862,7 @@ class _ShownTile<M extends RankingCategory> extends StatelessWidget {
                     label,
                     textAlign: TextAlign.center,
                     textScaler: scaler,
-                    style: rawStyle?.copyWith(color: foreground),
+                    style: rawStyle.copyWith(color: foreground),
                   ),
                 ),
               ),

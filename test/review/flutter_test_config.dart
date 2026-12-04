@@ -37,7 +37,6 @@ Future<void> loadReviewFonts() async {
     'NotoSansSC-Regular.otf',
     'NotoSansSC-Medium.otf',
     'NotoSansSC-Bold.otf',
-    'MaterialIcons-Regular.otf',
   ];
   final missing = [
     for (final name in files)
@@ -71,7 +70,6 @@ Future<void> loadReviewFonts() async {
         ..addFont(bytes('NotoSansSC-Regular.otf'))
         ..addFont(bytes('NotoSansSC-Medium.otf'))
         ..addFont(bytes('NotoSansSC-Bold.otf')),
-    FontLoader('MaterialIcons')..addFont(bytes('MaterialIcons-Regular.otf')),
     // The app's own icon font, bundled in the repo.
     FontLoader('iconFont')..addFont(
       Future.value(

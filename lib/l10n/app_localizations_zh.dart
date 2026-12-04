@@ -3847,4 +3847,58 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get clearSearchTooltip => '清除搜索';
+
+  @override
+  String get themeGlassMaterial => '液态玻璃';
+
+  @override
+  String get themeGlassMaterialHint => '仅用于底部悬浮胶囊与浮起操作栏，默认关闭以保持画作高对比度';
+
+  @override
+  String get themeGlassNone => '关闭';
+
+  @override
+  String get themeGlassStandard => '标准';
+
+  @override
+  String get themeGlassUltra => '折射';
+
+  @override
+  String get themeTabTransition => '标签切换动效';
+
+  @override
+  String get themeTabTransitionSlide => '滑动';
+
+  @override
+  String get themeTabTransitionFade => '淡入';
+
+  @override
+  String get themeTabTransitionNone => '无';
+
+  @override
+  String get themeCustomColorTitle => '自定义主题色';
+
+  @override
+  String get themeCustomColorGrid => '色板';
+
+  @override
+  String get themeCustomColorSpectrum => '光谱';
+
+  @override
+  String get themeCustomColorSliders => '滑块';
+
+  @override
+  String get themeCustomColorHexLabel => 'HEX 颜色';
+
+  @override
+  String get themeCustomColorReset => '恢复默认';
+
+  @override
+  String get themeStudioPreviewLabel => '实时交互预览';
+
+  @override
+  String get themeStudioTabGallery => '画廊';
+
+  @override
+  String get themeStudioTabSettings => '设置';
 }

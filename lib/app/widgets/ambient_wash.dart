@@ -1,8 +1,9 @@
-import 'package:material_ui/material_ui.dart';
+import 'package:flutter/widgets.dart';
 
 import '../../core/image/blurred_image.dart';
 import '../../core/log.dart';
 import '../motion/motion_tokens.dart';
+import '../ui/theme/parfait_theme_data.dart';
 
 /// Ambient light: an image's own colour at the page's lightness (THEME-19).
 /// Each pixel's luma becomes the page's (moved by a small lift) and its
@@ -20,13 +21,14 @@ abstract final class AmbientTone {
   static const double _lightChroma = 0.4;
   static const double _darkChroma = 0.6;
 
-  static ColorFilter of(ThemeData theme) => ColorFilter.matrix(matrixOf(theme));
+  static ColorFilter of(ParfaitThemeData theme) =>
+      ColorFilter.matrix(matrixOf(theme));
 
   /// The row-major 4×5 matrix [of] applies, on 0–255 channels.
   @visibleForTesting
-  static List<double> matrixOf(ThemeData theme) {
-    final dark = theme.brightness == Brightness.dark;
-    final page = theme.colorScheme.surface;
+  static List<double> matrixOf(ParfaitThemeData theme) {
+    final dark = theme.isDark;
+    final page = theme.colors.surfaces.pageGallery;
     final lift = dark ? _darkLift : _lightLift;
     final chroma = dark ? _darkChroma : _lightChroma;
     const luma = [0.2126, 0.7152, 0.0722];
@@ -71,9 +73,9 @@ class AmbientWash extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
+    final theme = ParfaitTheme.of(context);
     return ColoredBox(
-      color: theme.colorScheme.surface,
+      color: theme.colors.surfaces.pageGallery,
       child: LayoutBuilder(
         builder: (context, constraints) {
           final width = constraints.maxWidth;

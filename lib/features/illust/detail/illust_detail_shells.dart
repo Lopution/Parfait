@@ -1,8 +1,8 @@
 import 'dart:async';
 
 import 'package:flutter/foundation.dart' show ValueListenable;
+import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:material_ui/material_ui.dart';
 import 'package:visibility_detector/visibility_detector.dart';
 
 import '../../../app/icons/app_icons.dart';
@@ -125,7 +125,7 @@ class IllustDetailTwoPaneShell extends StatelessWidget {
         ),
       ),
     );
-    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final isDark = ParfaitTheme.of(context).isDark;
     return AdaptiveTwoPane(
       secondaryFraction: metrics.secondaryFraction,
       secondaryMaxWidth: metrics.secondaryMaxWidth,
@@ -158,7 +158,7 @@ class IllustDetailTwoPaneShell extends StatelessWidget {
               ),
             ] else
               ColoredBox(
-                color: Theme.of(context).colorScheme.surfaceContainerLow,
+                color: ParfaitTheme.colorsOf(context).surfaces.pageGrouped,
               ),
             Padding(
               padding: EdgeInsetsDirectional.fromSTEB(
@@ -193,18 +193,18 @@ class IllustDetailTwoPaneShell extends StatelessWidget {
                     child: Builder(
                       builder: (context) {
                         final localizations = context.l10n;
-                        return IconButton(
+                        return ParfaitButton.iconCircle(
                           key: const ValueKey('two-pane-primary-back'),
                           tooltip: isModalOverlay
                               ? localizations.closeButtonTooltip
                               : localizations.backButtonTooltip,
                           onPressed: () =>
                               unawaited(Navigator.maybePop(context)),
-                          icon: Icon(
-                            isModalOverlay ? UiIcons.close : UiIcons.arrowBack,
-                            size: 20,
-                            color: isDark ? FuncTokens.white : null,
-                          ),
+                          icon: isModalOverlay
+                              ? UiIcons.close
+                              : UiIcons.arrowBack,
+                          iconSize: 20,
+                          foregroundColor: isDark ? FuncTokens.white : null,
                         );
                       },
                     ),
@@ -216,7 +216,7 @@ class IllustDetailTwoPaneShell extends StatelessWidget {
       ),
       secondary: DecoratedBox(
         decoration: BoxDecoration(
-          color: Theme.of(context).colorScheme.surface,
+          color: ParfaitTheme.colorsOf(context).surfaces.pageGallery,
           border: isTabletop
               ? Border(top: BorderSide(color: tokens.neutralHairline))
               : BorderDirectional(
@@ -440,15 +440,15 @@ PreferredSizeWidget buildIllustDetailSelectionAppBar(
     count: selectedCount,
     onClose: onClose,
     actions: [
-      IconButton(
+      ParfaitButton.iconCircle(
         tooltip: l10n.selectAll,
         onPressed: onSelectAll,
-        icon: const Icon(UiIcons.selectAll),
+        icon: UiIcons.selectAll,
       ),
-      IconButton(
+      ParfaitButton.iconCircle(
         tooltip: l10n.downloadSelectedPages,
         onPressed: onSubmit,
-        icon: const Icon(AppIcons.download),
+        icon: AppIcons.download,
       ),
     ],
   );
@@ -478,18 +478,20 @@ PreferredSizeWidget buildIllustDetailInspectorAppBar(
     ),
     actions: [
       if (entity != null && onOpenFullStage != null)
-        IconButton(
+        ParfaitButton.iconCircle(
           key: const ValueKey('desktop-inspector-expand'),
           tooltip: l10n.viewerOpenDetail,
-          icon: const Icon(AppIcons.expand, size: 18),
+          icon: AppIcons.expand,
+          iconSize: 18,
           onPressed: () => onOpenFullStage(entity),
         ),
       ?moreMenu,
       if (onCloseInspector != null)
-        IconButton(
+        ParfaitButton.iconCircle(
           key: const ValueKey('desktop-inspector-close'),
           tooltip: l10n.profileShareClose,
-          icon: const Icon(UiIcons.close, size: 19),
+          icon: UiIcons.close,
+          iconSize: 19,
           onPressed: onCloseInspector,
         ),
     ],

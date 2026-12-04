@@ -1,8 +1,8 @@
 import 'dart:async';
 
+import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
-import 'package:material_ui/material_ui.dart';
 
 import '../../core/auth/account_store.dart';
 import '../../core/settings/app_settings.dart';
@@ -13,10 +13,7 @@ import '../icons/ui_icons.dart';
 import '../navigation/forward_history.dart';
 import '../navigation/route_facade.dart';
 import '../person_avatar.dart';
-import '../theme/func_semantic_tokens.dart';
-import '../ui/containers/parfait_row.dart';
-import '../ui/primitives/parfait_divider.dart';
-import '../ui/primitives/parfait_tooltip.dart';
+import '../ui/ui.dart';
 import '../widgets/replica_switch_tile.dart';
 import '../widgets/settings/persist_settings.dart';
 import 'desktop_drag_region.dart';
@@ -71,79 +68,74 @@ class DesktopCommandSearchPill extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final colors = theme.colorScheme;
+    final theme = ParfaitTheme.of(context);
+    final colors = theme.colors;
     final hasKeyword = keyword.isNotEmpty;
-    final tokens = FuncSemanticTokens.of(context);
     final shortcutLabel = theme.platform == TargetPlatform.macOS
         ? '⌘K'
         : 'Ctrl K';
-    return Material(
+    return ParfaitSurface(
       key: const Key('desktop-command-search-pill'),
-      color: colors.surfaceContainer,
-      shape: RoundedRectangleBorder(
-        borderRadius: FuncShape.pill,
-        side: BorderSide(color: tokens.neutralHairline),
-      ),
-      clipBehavior: Clip.antiAlias,
+      color: colors.surfaces.inset,
+      borderRadius: ParfaitShape.pill,
+      clipContent: true,
       child: SizedBox(
         height: height,
         child: Row(
           children: [
             Expanded(
-              child: Semantics(
-                container: true,
-                button: true,
-                label: hasKeyword ? keyword : hint,
-                excludeSemantics: true,
-                child: InkWell(
-                  onTap: onTapPill,
-                  child: SizedBox.expand(
-                    child: Row(
-                      children: [
-                        const SizedBox(width: FuncSpacing.md),
-                        Icon(
-                          AppIcons.search,
-                          size: 15,
-                          color: colors.onSurfaceVariant,
+              child: ParfaitTappable(
+                onTap: onTapPill,
+                semanticLabel: hasKeyword ? keyword : hint,
+                borderRadius: ParfaitShape.pill,
+                hoverColor: colors.hoverOverlay,
+                highlightColor: colors.pressOverlay,
+                focusRingColor: colors.focusRing,
+                child: SizedBox.expand(
+                  child: Row(
+                    children: [
+                      const SizedBox(width: ParfaitSpacing.md),
+                      Icon(
+                        AppIcons.search,
+                        size: 15,
+                        color: colors.textSecondary,
+                      ),
+                      const SizedBox(width: ParfaitSpacing.sm),
+                      Expanded(
+                        child: Text(
+                          hasKeyword ? keyword : hint,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: theme.typography.bodySmall.copyWith(
+                            color: hasKeyword
+                                ? colors.textPrimary
+                                : colors.textSecondary,
+                          ),
                         ),
-                        const SizedBox(width: FuncSpacing.sm),
-                        Expanded(
-                          child: Text(
-                            hasKeyword ? keyword : hint,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: theme.textTheme.bodySmall?.copyWith(
-                              color: hasKeyword
-                                  ? colors.onSurface
-                                  : colors.onSurfaceVariant,
+                      ),
+                      if (showShortcutBadge && !hasKeyword) ...[
+                        const SizedBox(width: ParfaitSpacing.xs),
+                        DecoratedBox(
+                          decoration: BoxDecoration(
+                            color: colors.surfaces.floating,
+                            borderRadius: ParfaitShape.chip,
+                          ),
+                          child: Padding(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: ParfaitSpacing.xs,
+                              vertical: ParfaitSpacing.xxs,
+                            ),
+                            child: Text(
+                              shortcutLabel,
+                              style: theme.typography.labelSmall.copyWith(
+                                fontWeight: FontWeight.w500,
+                                color: colors.textSecondary,
+                              ),
                             ),
                           ),
                         ),
-                        if (showShortcutBadge && !hasKeyword) ...[
-                          const SizedBox(width: FuncSpacing.xs),
-                          DecoratedBox(
-                            decoration: BoxDecoration(
-                              color: colors.surfaceContainerHigh,
-                              borderRadius: FuncShape.badge,
-                            ),
-                            child: Padding(
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: FuncSpacing.xs,
-                                vertical: FuncSpacing.xxs,
-                              ),
-                              child: Text(
-                                shortcutLabel,
-                                style: theme.textTheme.labelSmall?.copyWith(
-                                  fontWeight: FontWeight.w500,
-                                  color: tokens.contentSecondary,
-                                ),
-                              ),
-                            ),
-                          ),
-                        ],
                       ],
-                    ),
+                    ],
                   ),
                 ),
               ),
@@ -152,13 +144,13 @@ class DesktopCommandSearchPill extends StatelessWidget {
               context,
               key: const Key('desktop-command-reverse-search'),
               constraints: const BoxConstraints(minWidth: 30, minHeight: 30),
-              padding: const EdgeInsets.all(FuncSpacing.xs),
+              padding: const EdgeInsets.all(ParfaitSpacing.xs),
               iconSize: 16,
               tooltip: reverseTooltip,
               onPressed: onTapReverse,
               icon: const Icon(AppIcons.imageSearch),
             ),
-            const SizedBox(width: FuncSpacing.xxs),
+            const SizedBox(width: ParfaitSpacing.xxs),
           ],
         ),
       ),
@@ -180,53 +172,48 @@ class DesktopCommandFilterPopover extends ConsumerWidget {
     final l10n = context.l10n;
     final settings = ref.watch(settingsProvider).value ?? fallbackSettings;
     const tilePadding = EdgeInsets.symmetric(
-      horizontal: FuncSpacing.md,
-      vertical: FuncSpacing.xs,
+      horizontal: ParfaitSpacing.md,
+      vertical: ParfaitSpacing.xs,
     );
-    return Theme(
-      data: Theme.of(
-        context,
-      ).copyWith(materialTapTargetSize: MaterialTapTargetSize.shrinkWrap),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          ConstrainedBox(
-            constraints: const BoxConstraints(minHeight: 40),
-            child: ReplicaSwitchTile(
-              key: const Key('desktop-command-filter-r18'),
-              contentPadding: tilePadding,
-              title: Text(l10n.blockR18),
-              value: settings.enableLocalBlockR18,
-              onTap: () => unawaited(
-                persistSettings(
-                  context,
-                  () => ref
-                      .read(settingsProvider.notifier)
-                      .setLocalBlockR18(!settings.enableLocalBlockR18),
-                ),
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        ConstrainedBox(
+          constraints: const BoxConstraints(minHeight: 40),
+          child: ReplicaSwitchTile(
+            key: const Key('desktop-command-filter-r18'),
+            contentPadding: tilePadding,
+            title: Text(l10n.blockR18),
+            value: settings.enableLocalBlockR18,
+            onTap: () => unawaited(
+              persistSettings(
+                context,
+                () => ref
+                    .read(settingsProvider.notifier)
+                    .setLocalBlockR18(!settings.enableLocalBlockR18),
               ),
             ),
           ),
-          const ParfaitDivider(),
-          ConstrainedBox(
-            constraints: const BoxConstraints(minHeight: 40),
-            child: ReplicaSwitchTile(
-              key: const Key('desktop-command-filter-ai'),
-              contentPadding: tilePadding,
-              title: Text(l10n.blockAI),
-              value: settings.enableLocalBlockAI,
-              onTap: () => unawaited(
-                persistSettings(
-                  context,
-                  () => ref
-                      .read(settingsProvider.notifier)
-                      .setLocalBlockAI(!settings.enableLocalBlockAI),
-                ),
+        ),
+        const ParfaitDivider(),
+        ConstrainedBox(
+          constraints: const BoxConstraints(minHeight: 40),
+          child: ReplicaSwitchTile(
+            key: const Key('desktop-command-filter-ai'),
+            contentPadding: tilePadding,
+            title: Text(l10n.blockAI),
+            value: settings.enableLocalBlockAI,
+            onTap: () => unawaited(
+              persistSettings(
+                context,
+                () => ref
+                    .read(settingsProvider.notifier)
+                    .setLocalBlockAI(!settings.enableLocalBlockAI),
               ),
             ),
           ),
-        ],
-      ),
+        ),
+      ],
     );
   }
 }
@@ -240,6 +227,8 @@ class DesktopCommandAccountPopover extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final l10n = context.l10n;
+    final theme = ParfaitTheme.of(context);
+    final colors = theme.colors;
     final state = ref.watch(accountStoreProvider).value;
     final accounts = state?.accounts ?? const [];
     final currentId = state?.current?.id;
@@ -249,23 +238,23 @@ class DesktopCommandAccountPopover extends ConsumerWidget {
       children: [
         Padding(
           padding: const EdgeInsets.fromLTRB(
-            FuncSpacing.lg,
-            FuncSpacing.md,
-            FuncSpacing.lg,
-            FuncSpacing.xs,
+            ParfaitSpacing.lg,
+            ParfaitSpacing.md,
+            ParfaitSpacing.lg,
+            ParfaitSpacing.xs,
           ),
           child: Text(
             l10n.accountSignedIn,
-            style: Theme.of(context).textTheme.labelMedium?.copyWith(
-              color: Theme.of(context).colorScheme.onSurfaceVariant,
+            style: theme.typography.labelMedium.copyWith(
+              color: colors.textSecondary,
             ),
           ),
         ),
         if (accounts.isEmpty)
           Padding(
             padding: const EdgeInsets.symmetric(
-              horizontal: FuncSpacing.lg,
-              vertical: FuncSpacing.md,
+              horizontal: ParfaitSpacing.lg,
+              vertical: ParfaitSpacing.md,
             ),
             child: Text(l10n.noAccounts),
           )
@@ -289,10 +278,7 @@ class DesktopCommandAccountPopover extends ConsumerWidget {
                 overflow: TextOverflow.ellipsis,
               ),
               trailing: account.id == currentId
-                  ? Icon(
-                      UiIcons.check,
-                      color: Theme.of(context).colorScheme.primary,
-                    )
+                  ? Icon(UiIcons.check, color: colors.accentGraphic)
                   : null,
               onTap: () {
                 Navigator.of(context).pop();
@@ -342,19 +328,34 @@ Widget desktopCommandIconButton(
   required VoidCallback? onPressed,
   required Widget icon,
 }) {
-  final hasOverlay = Overlay.maybeOf(context) != null;
-  return IconButton(
-    key: key,
+  final colors = ParfaitTheme.colorsOf(context);
+  final enabled = onPressed != null;
+  final fg = enabled ? colors.textPrimary : colors.textTertiary;
+  final core = ConstrainedBox(
     constraints: constraints,
-    padding: padding,
-    iconSize: iconSize,
-    style: IconButton.styleFrom(
-      tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+    child: ParfaitTappable(
+      key: key,
+      onTap: onPressed,
+      enabled: enabled,
+      semanticLabel: tooltip,
+      borderRadius: ParfaitShape.pill,
+      hoverColor: colors.hoverOverlay,
+      highlightColor: colors.pressOverlay,
+      focusRingColor: colors.focusRing,
+      child: Padding(
+        padding: padding,
+        child: Center(
+          widthFactor: 1,
+          heightFactor: 1,
+          child: IconTheme.merge(
+            data: IconThemeData(size: iconSize, color: fg),
+            child: icon,
+          ),
+        ),
+      ),
     ),
-    tooltip: hasOverlay ? tooltip : null,
-    onPressed: onPressed,
-    icon: hasOverlay ? icon : Semantics(tooltip: tooltip, child: icon),
   );
+  return maybeWrapCommandTooltip(context, message: tooltip, child: core);
 }
 
 Widget maybeWrapCommandTooltip(

@@ -1,6 +1,6 @@
 import 'dart:async';
 
-import 'package:material_ui/material_ui.dart';
+import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
@@ -8,6 +8,7 @@ import '../../app/layout/app_breakpoints.dart';
 import '../../app/motion/app_overlays.dart';
 import '../../app/motion/reveal.dart';
 import '../../app/theme/func_semantic_tokens.dart';
+import '../../app/ui/ui.dart';
 import '../../app/widgets/app_dialog.dart';
 import '../../app/widgets/feed/feed_states.dart';
 import '../../app/widgets/replica_button.dart';
@@ -191,11 +192,11 @@ class _LoginPageState extends ConsumerState<LoginPage> {
           title: Text(context.l10n.loginProxyNoticeTitle),
           content: Text(context.l10n.loginProxyNoticeBody),
           actions: [
-            TextButton(
+            ParfaitButton.quiet(
               onPressed: () => Navigator.pop(context, false),
               child: Text(context.l10n.loginProxyNoticeCancel),
             ),
-            FilledButton(
+            ParfaitButton.primary(
               onPressed: () => Navigator.pop(context, true),
               child: Text(context.l10n.loginProxyNoticeContinue),
             ),
@@ -316,9 +317,9 @@ class _LoginPageState extends ConsumerState<LoginPage> {
     final title = Text(
       text('loginTitle'),
       textAlign: TextAlign.center,
-      style: Theme.of(
+      style: ParfaitTheme.of(
         context,
-      ).textTheme.headlineMedium?.copyWith(fontWeight: FontWeight.bold),
+      ).typography.displayLarge.copyWith(fontWeight: FontWeight.bold),
     );
 
     final inlineTitle =
@@ -414,6 +415,7 @@ class _LoginPageState extends ConsumerState<LoginPage> {
     required String Function(String) text,
     required VoidCallback onClipboardLogin,
   }) {
+    final colors = ParfaitTheme.of(context).colors;
     return Column(
       mainAxisSize: MainAxisSize.min,
       children: [
@@ -423,9 +425,9 @@ class _LoginPageState extends ConsumerState<LoginPage> {
                   padding: const EdgeInsets.only(bottom: FuncSpacing.md),
                   child: Text(
                     text('networkCompatibilityHint'),
-                    style: FuncSemanticTokens.of(context).body.copyWith(
-                      color: Theme.of(context).colorScheme.onSurfaceVariant,
-                    ),
+                    style: FuncSemanticTokens.of(
+                      context,
+                    ).body.copyWith(color: colors.textSecondary),
                   ),
                 )
               : null,
@@ -434,10 +436,8 @@ class _LoginPageState extends ConsumerState<LoginPage> {
         // busy the button is disabled and its label carries a small
         // progress indicator. A quiet text action, so the register/login
         // pair above stays the main one.
-        TextButton(
-          style: TextButton.styleFrom(
-            foregroundColor: Theme.of(context).colorScheme.onSurfaceVariant,
-          ),
+        ParfaitButton.quiet(
+          foregroundColor: colors.textSecondary,
           onPressed: _clipboardBusy || _callbackBusy ? null : onClipboardLogin,
           child: Row(
             mainAxisAlignment: MainAxisAlignment.center,
@@ -468,17 +468,11 @@ class _LoginPageState extends ConsumerState<LoginPage> {
           textAlign: TextAlign.center,
           style: FuncSemanticTokens.of(context).body,
         ),
-        TextButton(
+        ParfaitButton.quiet(
           onPressed: () => context.push<void>('/user-agreement'),
-          style: TextButton.styleFrom(
-            foregroundColor: Theme.of(context).colorScheme.primary,
-            padding: const EdgeInsets.symmetric(horizontal: FuncSpacing.sm),
-            minimumSize: const Size(
-              kMinInteractiveDimension,
-              kMinInteractiveDimension,
-            ),
-            tapTargetSize: MaterialTapTargetSize.padded,
-          ),
+          foregroundColor: colors.accentText,
+          padding: const EdgeInsets.symmetric(horizontal: FuncSpacing.sm),
+          minSize: const Size(ParfaitSpacing.touchMin, ParfaitSpacing.touchMin),
           child: Text(
             text('userAgreement'),
             textAlign: TextAlign.center,
@@ -494,29 +488,24 @@ class _LoginPageState extends ConsumerState<LoginPage> {
     BuildContext context,
     String Function(String) text,
   ) {
+    final theme = ParfaitTheme.of(context);
     return Row(
       children: [
         Flexible(
           child: Text(
             text('networkCompatibility'),
-            style: Theme.of(
-              context,
-            ).textTheme.bodyLarge?.copyWith(fontWeight: FontWeight.w600),
+            style: theme.typography.bodyLarge.copyWith(
+              fontWeight: FontWeight.w600,
+            ),
           ),
         ),
         const SizedBox(width: FuncSpacing.sm),
-        IconButton(
+        ParfaitButton.iconCircle(
           onPressed: () => setState(() => _help = !_help),
           tooltip: text('networkCompatibility'),
-          icon: Icon(
-            AppIcons.info,
-            color: Theme.of(context).colorScheme.primary,
-          ),
+          icon: AppIcons.info,
+          foregroundColor: theme.colors.accentText,
           iconSize: 20,
-          constraints: const BoxConstraints(
-            minWidth: kMinInteractiveDimension,
-            minHeight: kMinInteractiveDimension,
-          ),
         ),
       ],
     );

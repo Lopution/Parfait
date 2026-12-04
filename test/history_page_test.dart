@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'package:parfait/app/motion/removal.dart';
+import 'package:parfait/app/ui/ui.dart';
 import 'package:parfait/app/widgets/feed/feed_states.dart';
 import 'package:parfait/core/history/history_database.dart';
 import 'package:parfait/core/history/history_feed_controller.dart';
@@ -17,7 +18,6 @@ import 'helpers/prompt_host.dart';
 import 'helpers/view_size.dart';
 
 import 'package:parfait/app/icons/ui_icons.dart';
-import 'package:parfait/app/ui/ui.dart' show ParfaitMenuRow;
 
 Widget _app(ProviderContainer container) => localizedApp(
   container: container,
@@ -115,7 +115,7 @@ void main() {
       historyRecord(3, type: HistoryContentType.novel),
     ]);
 
-    await tester.tap(find.widgetWithText(TextButton, '管理'));
+    await tester.tap(find.widgetWithText(ParfaitButton, '管理'));
     await tester.pump();
     expect(_selectionTitle('已选 0 项'), findsOneWidget);
 
@@ -132,7 +132,7 @@ void main() {
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 300));
     expect(find.text('删除后将不可恢复'), findsOneWidget);
-    await tester.tap(find.widgetWithText(FilledButton, '确定'));
+    await tester.tap(find.widgetWithText(ParfaitButton, '确定'));
     await tester.pump();
     // The tiles leave first; the delete commits once their exit lands.
     expect(find.text('work 1'), findsOneWidget);
@@ -157,8 +157,10 @@ void main() {
     expect(find.text('历史记录'), findsOneWidget);
     // An empty history has nothing to manage, and nothing to retry (L1).
     expect(
-      tester.widget<TextButton>(find.widgetWithText(TextButton, '管理')).enabled,
-      isFalse,
+      tester
+          .widget<ParfaitButton>(find.widgetWithText(ParfaitButton, '管理'))
+          .onPressed,
+      isNull,
     );
     expect(find.text('重试'), findsNothing);
   });
@@ -269,7 +271,7 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.widgetWithText(ParfaitMenuRow, '删除全部历史记录'));
     await tester.pumpAndSettle();
-    await tester.tap(find.widgetWithText(FilledButton, '确定'));
+    await tester.tap(find.widgetWithText(ParfaitButton, '确定'));
     await settleHistory(tester, container.read(historyRepositoryProvider));
     await tester.pumpAndSettle();
 

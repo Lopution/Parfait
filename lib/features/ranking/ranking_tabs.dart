@@ -2,9 +2,11 @@ import 'dart:async';
 import '../../app/ui/chrome/parfait_scaffold.dart';
 
 import 'package:flutter/foundation.dart';
+import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:material_ui/material_ui.dart';
 import 'package:url_launcher/url_launcher.dart';
+
+import '../../app/ui/controls/parfait_button.dart';
 
 import '../../app/haptics/app_haptics.dart';
 import '../../app/navigation/home_shell_metrics.dart';
@@ -599,10 +601,10 @@ class _RankingTabsState<M extends RankingCategory>
           titleSpacing: 0,
           actions: [
             if (widget.showGalleryControls) const DesktopGalleryControls(),
-            IconButton(
+            ParfaitButton.iconCircle(
               tooltip: context.l10n.rankingAllCategories,
               onPressed: _openSheet,
-              icon: const Icon(AppIcons.categoryGrid),
+              icon: AppIcons.categoryGrid,
             ),
             const HeaderRefresh(),
             const HeaderSearch(),

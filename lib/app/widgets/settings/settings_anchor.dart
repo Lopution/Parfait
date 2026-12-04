@@ -1,7 +1,9 @@
 import 'dart:async';
 import 'dart:math' as math;
 
-import 'package:material_ui/material_ui.dart';
+import 'package:flutter/widgets.dart';
+
+import '../../ui/theme/parfait_theme_data.dart';
 
 import '../../../l10n/app_localizations.dart';
 import '../../../l10n/context.dart';
@@ -244,7 +246,7 @@ class SettingMarkOverlay extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final color = Theme.of(context).colorScheme.primary;
+    final color = ParfaitTheme.colorsOf(context).accentGraphic;
     return AnimatedBuilder(
       animation: mark,
       child: child,

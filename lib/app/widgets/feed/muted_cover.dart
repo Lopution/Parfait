@@ -1,4 +1,6 @@
-import 'package:material_ui/material_ui.dart';
+import 'package:flutter/widgets.dart';
+
+import '../../ui/theme/parfait_theme_data.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../theme/func_semantic_tokens.dart';
 import '../../icons/app_icons.dart';
@@ -41,7 +43,7 @@ class MutedCover extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
+    final colors = ParfaitTheme.colorsOf(context);
     return Stack(
       fit: StackFit.expand,
       children: [
@@ -50,17 +52,13 @@ class MutedCover extends StatelessWidget {
           child: DecoratedBox(
             decoration: BoxDecoration(
               borderRadius: FuncShape.card,
-              color: scheme.surfaceContainerHighest.withValues(alpha: 0.55),
+              color: colors.surfaces.inset.withValues(alpha: 0.55),
             ),
             child: Center(
               child: Column(
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  Icon(
-                    AppIcons.eyeOff,
-                    color: scheme.onSurfaceVariant,
-                    size: 30,
-                  ),
+                  Icon(AppIcons.eyeOff, color: colors.textSecondary, size: 30),
                   const SizedBox(height: FuncSpacing.xs),
                   Padding(
                     padding: const EdgeInsets.symmetric(
@@ -71,7 +69,7 @@ class MutedCover extends StatelessWidget {
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: TextStyle(
-                        color: scheme.onSurfaceVariant,
+                        color: colors.textSecondary,
                         fontSize: 12,
                       ),
                     ),

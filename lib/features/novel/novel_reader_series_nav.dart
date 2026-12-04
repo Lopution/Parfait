@@ -1,7 +1,10 @@
 import 'dart:async';
 
+import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:material_ui/material_ui.dart';
+
+import '../../app/ui/controls/parfait_button.dart';
+import '../../app/ui/theme/parfait_theme_data.dart';
 
 import '../../app/icons/ui_icons.dart';
 import '../../app/navigation/route_facade.dart';
@@ -150,17 +153,17 @@ class _SeriesBarRow extends StatelessWidget {
       constraints: const BoxConstraints(minHeight: novelSeriesBarHeight),
       child: Row(
         children: [
-          IconButton(
+          ParfaitButton.iconCircle(
             tooltip: context.l10n.novelPrevious,
             onPressed: onPrevious,
-            icon: const Icon(UiIcons.chevronLeft),
+            icon: UiIcons.chevronLeft,
           ),
           Expanded(child: Center(child: center ?? const SizedBox.shrink())),
           ?trailing,
-          IconButton(
+          ParfaitButton.iconCircle(
             tooltip: context.l10n.novelNext,
             onPressed: onNext,
-            icon: const Icon(UiIcons.chevronRight),
+            icon: UiIcons.chevronRight,
           ),
         ],
       ),
@@ -256,7 +259,7 @@ class _NovelSeriesBarState extends ConsumerState<NovelSeriesBar> {
     final async = ref.watch(novelSeriesNavProvider(_navKey));
     final fallbackPrevId = widget.fallbackPrevId;
     final fallbackNextId = widget.fallbackNextId;
-    Widget seriesTitle(NovelSeriesNavState series) => TextButton(
+    Widget seriesTitle(NovelSeriesNavState series) => ParfaitButton.quiet(
       key: const Key('novel-series-bar-title'),
       onPressed: () => unawaited(openNovelSeries(context, seriesId)),
       child: Text(
@@ -282,9 +285,11 @@ class _NovelSeriesBarState extends ConsumerState<NovelSeriesBar> {
           textAlign: TextAlign.center,
           maxLines: 1,
           overflow: TextOverflow.ellipsis,
-          style: Theme.of(context).textTheme.bodySmall,
+          style: ParfaitTheme.of(context).typography.bodySmall.copyWith(
+            color: ParfaitTheme.colorsOf(context).textSecondary,
+          ),
         ),
-        trailing: TextButton(
+        trailing: ParfaitButton.quiet(
           onPressed: () => ref.invalidate(novelSeriesNavProvider(_navKey)),
           child: Text(l10n.retry),
         ),

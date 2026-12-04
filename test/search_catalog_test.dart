@@ -614,10 +614,27 @@ void main() {
     }
 
     bool applyEnabled(WidgetTester tester) =>
-        tester.widget<FilledButton>(find.byType(FilledButton)).enabled;
+        tester
+            .widget<ParfaitButton>(
+              find.byWidgetPredicate(
+                (w) =>
+                    w is ParfaitButton &&
+                    w.variant == ParfaitButtonVariant.primary,
+              ),
+            )
+            .onPressed !=
+        null;
 
     bool setDefaultEnabled(WidgetTester tester) =>
-        tester.widget<ParfaitButton>(find.byType(ParfaitButton)).onPressed !=
+        tester
+            .widget<ParfaitButton>(
+              find.byWidgetPredicate(
+                (w) =>
+                    w is ParfaitButton &&
+                    w.variant == ParfaitButtonVariant.tonal,
+              ),
+            )
+            .onPressed !=
         null;
 
     testWidgets('a reversed pair shows an error and blocks apply until '

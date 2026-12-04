@@ -1,6 +1,6 @@
 import 'dart:async';
 
-import 'package:material_ui/material_ui.dart';
+import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../app/layout/deferred_cache_scroll_view.dart';
@@ -306,7 +306,7 @@ class _EpisodeRow extends StatelessWidget {
       ),
       overline: overline,
       title: entity.title,
-      titleStyle: Theme.of(context).textTheme.titleMedium,
+      titleStyle: ParfaitTheme.of(context).typography.titleMedium,
       meta: created == null ? null : AppFormat.date(context, created),
       semanticLabel: [
         ?overline,
@@ -332,7 +332,7 @@ class _SeriesHeader extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final theme = Theme.of(context);
+    final typography = ParfaitTheme.of(context).typography;
     final tokens = FuncSemanticTokens.of(context);
     final cover = detail.coverUrl;
     final accountId = ref.watch(
@@ -404,7 +404,7 @@ class _SeriesHeader extends ConsumerWidget {
                           children: [
                             Text(
                               detail.title,
-                              style: theme.textTheme.titleLarge,
+                              style: typography.titleLarge,
                               maxLines: 2,
                               overflow: TextOverflow.ellipsis,
                             ),
@@ -417,7 +417,7 @@ class _SeriesHeader extends ConsumerWidget {
                                 context.l10n.seriesWorksCount(
                                   detail.workCount!,
                                 ),
-                                style: theme.textTheme.bodySmall,
+                                style: typography.bodySmall,
                               ),
                           ],
                         ),
@@ -431,7 +431,7 @@ class _SeriesHeader extends ConsumerWidget {
                     ExpandableText(
                       TextSpan(text: detail.caption),
                       maxLines: 3,
-                      style: theme.textTheme.bodySmall,
+                      style: typography.bodySmall,
                     ),
                   ],
                 ],
@@ -473,22 +473,22 @@ class _SeriesActions extends ConsumerWidget {
     final first = detail.firstContentId;
     final order = recent?.contentOrder;
     final Widget? primary = recent != null
-        ? FilledButton.icon(
+        ? ParfaitButton.primary(
             key: const ValueKey('series-read'),
             onPressed: () => open(recent.illustId),
-            icon: const Icon(UiIcons.play),
-            label: Text(
+            icon: UiIcons.play,
+            child: Text(
               order == null
                   ? l10n.seriesContinue
                   : l10n.seriesContinueEpisode(order),
             ),
           )
         : first != null
-        ? FilledButton.icon(
+        ? ParfaitButton.primary(
             key: const ValueKey('series-read'),
             onPressed: () => open(first),
-            icon: const Icon(UiIcons.play),
-            label: Text(l10n.seriesStartReading),
+            icon: UiIcons.play,
+            child: Text(l10n.seriesStartReading),
           )
         : null;
     return Column(
@@ -508,8 +508,7 @@ class _SeriesActions extends ConsumerWidget {
           ],
         ),
         if (recent != null && first != null)
-          TextButton(
-            style: startEdgeTextButtonStyle(),
+          startEdgeTextButton(
             onPressed: () => open(first),
             child: Text(l10n.seriesStartFromFirst),
           ),

@@ -1,10 +1,10 @@
 import 'dart:async';
-import '../../../app/ui/chrome/parfait_scaffold.dart';
 
-import 'package:material_ui/material_ui.dart';
+import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../app/theme/func_semantic_tokens.dart';
+import '../../../app/ui/ui.dart';
 import '../../../app/widgets/app_snack_bar.dart';
 import '../../../app/widgets/app_top_bar.dart';
 import '../../../app/widgets/display_actions.dart';
@@ -23,8 +23,6 @@ import '../settings_catalog.dart';
 import '../../../app/layout/content_widths.dart';
 import '../../../app/icons/app_icons.dart';
 import '../../../app/icons/ui_icons.dart';
-import '../../../app/ui/containers/parfait_row.dart';
-import '../../../app/ui/controls/parfait_text_field.dart';
 
 /// Single-entry save location chooser (D5): album vs SAF folder. Album
 /// defaults to the built-in Parfait album with an optional custom name;
@@ -126,7 +124,7 @@ class _DownloadDestinationPageState
     final canSaveAlbum = trimmedAlbum != savedAlbum;
     final hasCustomDestination =
         destination.isSafFolder || savedAlbum.isNotEmpty;
-    final platform = Theme.of(context).platform;
+    final platform = ParfaitTheme.of(context).platform;
     final isIOS = platform == TargetPlatform.iOS;
     final isDesktop =
         platform == TargetPlatform.windows ||
@@ -186,7 +184,7 @@ class _DownloadDestinationPageState
                         const SizedBox(height: FuncSpacing.sm),
                         Align(
                           alignment: Alignment.centerRight,
-                          child: FilledButton(
+                          child: ParfaitButton.primary(
                             onPressed: canSaveAlbum ? _saveAlbum : null,
                             child: Text(context.l10n.save),
                           ),
@@ -266,7 +264,7 @@ class NovelDestinationPage extends ConsumerWidget {
         titleKey: 'novelExportLocation',
       );
     }
-    final platform = Theme.of(context).platform;
+    final platform = ParfaitTheme.of(context).platform;
     final isDesktop =
         platform == TargetPlatform.windows ||
         platform == TargetPlatform.macOS ||
@@ -396,9 +394,9 @@ class _PickedSafFolderTile extends StatelessWidget {
             : Text(rawUri, maxLines: 1, overflow: TextOverflow.ellipsis),
         trailing: isBookmark
             ? null
-            : IconButton(
+            : ParfaitButton.iconCircle(
                 tooltip: context.l10n.copy,
-                icon: const Icon(AppIcons.copy),
+                icon: AppIcons.copy,
                 onPressed: copyPath,
               ),
         onLongPress: isBookmark ? null : copyPath,

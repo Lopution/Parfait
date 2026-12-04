@@ -178,13 +178,15 @@ void main() {
       expect(find.byIcon(UiIcons.checkCircle), findsOneWidget);
       expect(
         tester
-            .widget<IconButton>(
-              find.ancestor(
-                of: find.byIcon(UiIcons.checkCircle),
-                matching: find.byType(IconButton),
-              ),
+            .widget<ParfaitTappable>(
+              find
+                  .ancestor(
+                    of: find.byIcon(UiIcons.checkCircle),
+                    matching: find.byType(ParfaitTappable),
+                  )
+                  .first,
             )
-            .onPressed,
+            .onTap,
         isNull,
       );
     });

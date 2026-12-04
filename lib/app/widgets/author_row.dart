@@ -1,12 +1,12 @@
-import 'package:material_ui/material_ui.dart';
+import 'package:flutter/widgets.dart';
 
 import '../../l10n/context.dart';
+import '../icons/ui_icons.dart';
 import '../navigation/route_facade.dart';
-import '../theme/func_semantic_tokens.dart';
+import '../ui/ui.dart';
 import '../window/desktop_workspace_tabs.dart';
 import 'author_summary.dart';
 import 'middle_click_region.dart';
-import '../icons/ui_icons.dart';
 
 /// An inline byline: the avatar and name, then a chevron that says the row
 /// opens the author's profile. The whole row is one target at least 48dp
@@ -22,7 +22,7 @@ class AuthorRow extends StatelessWidget {
   });
 
   /// Minimum height of the tap target (Material's 48dp touch target).
-  static const double minHeight = kMinInteractiveDimension;
+  static const double minHeight = ParfaitSpacing.touchMin;
 
   /// The chevron, as tall as the name's line.
   static const double _chevronSize = 20;
@@ -46,9 +46,11 @@ class AuthorRow extends StatelessWidget {
           context,
           listen: false,
         )?.openTargetInBackground(UserTabTarget(userId: userId, name: name)),
-        child: InkWell(
+        child: ParfaitTappable(
           onTap: open,
-          borderRadius: FuncShape.control,
+          borderRadius: ParfaitShape.control,
+          hoverColor: ParfaitTheme.colorsOf(context).hoverOverlay,
+          highlightColor: ParfaitTheme.colorsOf(context).pressOverlay,
           child: ConstrainedBox(
             constraints: const BoxConstraints(minHeight: minHeight),
             child: Row(
@@ -64,7 +66,7 @@ class AuthorRow extends StatelessWidget {
                 Icon(
                   UiIcons.chevronRight,
                   size: _chevronSize,
-                  color: Theme.of(context).colorScheme.onSurfaceVariant,
+                  color: ParfaitTheme.colorsOf(context).textSecondary,
                 ),
               ],
             ),

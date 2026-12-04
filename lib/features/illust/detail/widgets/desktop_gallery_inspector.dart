@@ -1,8 +1,8 @@
-import 'package:material_ui/material_ui.dart';
+import 'package:flutter/widgets.dart';
 
 import '../../../../app/motion/state_fade.dart';
 import '../../../../app/navigation/home_shell_metrics.dart';
-import '../../../../app/theme/func_semantic_tokens.dart';
+import '../../../../app/ui/ui.dart';
 import '../../../../app/widgets/feed/desktop_inspector_scope.dart';
 import '../../../../core/entity/illust_entity.dart';
 import '../detail_page_activity.dart';
@@ -40,53 +40,55 @@ class DesktopGalleryInspector extends StatelessWidget {
   Widget build(BuildContext context) {
     final outerChrome = HomeShellChrome.maybeOf(context);
     final outerMedia = MediaQuery.of(context);
-    final tokens = FuncSemanticTokens.of(context);
+    final colors = ParfaitTheme.colorsOf(context);
     final entity = target.entity;
 
-    return DecoratedBox(
-      key: const Key('desktop-gallery-inspector'),
-      decoration: BoxDecoration(
-        color: Theme.of(context).colorScheme.surfaceContainerLow,
-        border: BorderDirectional(
-          start: BorderSide(color: tokens.neutralHairline),
+    return SurfaceScope(
+      canvas: SurfaceCanvas.grouped,
+      child: DecoratedBox(
+        key: const Key('desktop-gallery-inspector'),
+        decoration: BoxDecoration(
+          color: colors.surfaces.pageGrouped,
+          border: BorderDirectional(start: BorderSide(color: colors.divider)),
         ),
-      ),
-      child: LayoutBuilder(
-        builder: (context, constraints) {
-          final height = constraints.hasBoundedHeight
-              ? constraints.maxHeight
-              : outerMedia.size.height;
-          final framed = MediaQuery(
-            data: outerMedia
-                .copyWith(size: Size(panelWidth, height))
-                .removePadding(
-                  removeTop: true,
-                  removeBottom: true,
-                  removeLeft: true,
-                  removeRight: true,
-                ),
-            child: outerChrome == null
-                ? _buildDetail(entity)
-                : HomeShellChrome(
-                    bottomBarExtent: 0,
-                    railExtent: 0,
-                    bottomBarVisibleExtent: outerChrome.bottomBarVisibleExtent,
-                    bottomBarVisibility: outerChrome.bottomBarVisibility,
-                    onBranchRootScroll: outerChrome.onBranchRootScroll,
-                    child: _buildDetail(entity),
+        child: LayoutBuilder(
+          builder: (context, constraints) {
+            final height = constraints.hasBoundedHeight
+                ? constraints.maxHeight
+                : outerMedia.size.height;
+            final framed = MediaQuery(
+              data: outerMedia
+                  .copyWith(size: Size(panelWidth, height))
+                  .removePadding(
+                    removeTop: true,
+                    removeBottom: true,
+                    removeLeft: true,
+                    removeRight: true,
                   ),
-          );
-          return NotificationListener<ScrollNotification>(
-            onNotification: (_) => true,
-            child: DetailPageActivity(
-              active: active,
-              child: StateFade(
-                kind: entity.id,
-                child: KeyedSubtree(key: ValueKey(entity.id), child: framed),
+              child: outerChrome == null
+                  ? _buildDetail(entity)
+                  : HomeShellChrome(
+                      bottomBarExtent: 0,
+                      railExtent: 0,
+                      bottomBarVisibleExtent:
+                          outerChrome.bottomBarVisibleExtent,
+                      bottomBarVisibility: outerChrome.bottomBarVisibility,
+                      onBranchRootScroll: outerChrome.onBranchRootScroll,
+                      child: _buildDetail(entity),
+                    ),
+            );
+            return NotificationListener<ScrollNotification>(
+              onNotification: (_) => true,
+              child: DetailPageActivity(
+                active: active,
+                child: StateFade(
+                  kind: entity.id,
+                  child: KeyedSubtree(key: ValueKey(entity.id), child: framed),
+                ),
               ),
-            ),
-          );
-        },
+            );
+          },
+        ),
       ),
     );
   }

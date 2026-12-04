@@ -3985,4 +3985,59 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get clearSearchTooltip => 'Clear search';
+
+  @override
+  String get themeGlassMaterial => 'Liquid Glass';
+
+  @override
+  String get themeGlassMaterialHint =>
+      'Applies only to floating chrome capsules; off by default to preserve artwork contrast';
+
+  @override
+  String get themeGlassNone => 'Off';
+
+  @override
+  String get themeGlassStandard => 'Standard';
+
+  @override
+  String get themeGlassUltra => 'Ultra';
+
+  @override
+  String get themeTabTransition => 'Tab Transition';
+
+  @override
+  String get themeTabTransitionSlide => 'Slide';
+
+  @override
+  String get themeTabTransitionFade => 'Fade';
+
+  @override
+  String get themeTabTransitionNone => 'None';
+
+  @override
+  String get themeCustomColorTitle => 'Custom Accent';
+
+  @override
+  String get themeCustomColorGrid => 'Grid';
+
+  @override
+  String get themeCustomColorSpectrum => 'Spectrum';
+
+  @override
+  String get themeCustomColorSliders => 'Sliders';
+
+  @override
+  String get themeCustomColorHexLabel => 'HEX Color';
+
+  @override
+  String get themeCustomColorReset => 'Reset';
+
+  @override
+  String get themeStudioPreviewLabel => 'Live Interactive Preview';
+
+  @override
+  String get themeStudioTabGallery => 'Gallery';
+
+  @override
+  String get themeStudioTabSettings => 'Settings';
 }

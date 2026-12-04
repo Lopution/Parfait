@@ -4,6 +4,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 
 import 'package:parfait/app/motion/press_scale.dart';
+import 'package:parfait/app/ui/ui.dart';
 import 'package:parfait/core/entity/illust_store.dart';
 import 'package:parfait/core/paging/paged_feed_controller.dart';
 import 'package:parfait/core/series/illust_series_context_controller.dart';
@@ -154,8 +155,8 @@ void main() {
 
     await pumpSeriesPage(tester, container);
 
-    final resume = find.widgetWithText(FilledButton, '继续第 2 话');
-    final startOver = find.widgetWithText(TextButton, '从第 1 话开始');
+    final resume = find.widgetWithText(ParfaitButton, '继续第 2 话');
+    final startOver = find.widgetWithText(ParfaitButton, '从第 1 话开始');
     expect(resume, findsOneWidget);
     expect(startOver, findsOneWidget);
     expect(find.text('开始阅读'), findsNothing);

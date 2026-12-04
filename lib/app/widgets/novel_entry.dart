@@ -1,7 +1,9 @@
 import 'dart:async';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:material_ui/material_ui.dart';
+import 'package:flutter/widgets.dart';
+
+import '../ui/theme/parfait_theme_data.dart';
 
 import '../../core/bookmark/bookmark_models.dart';
 import '../../core/mute/mute_predicate.dart';
@@ -358,7 +360,7 @@ class NovelEntry extends ConsumerWidget {
   /// Unoccluded cover thumbnail — bookmarks and R-18/AI marks live in `_meta`
   /// so compact 56×72 covers never clip overlays.
   Widget _cover(BuildContext context, {required bool muted}) {
-    final colorScheme = Theme.of(context).colorScheme;
+    final colors = ParfaitTheme.colorsOf(context);
     return ClipRSuperellipse(
       borderRadius: _coverBorderRadius,
       child: SizedBox(
@@ -366,7 +368,7 @@ class NovelEntry extends ConsumerWidget {
         height: _coverHeight,
         child: entity.coverImageUrl == null
             ? ColoredBox(
-                color: colorScheme.surfaceContainer,
+                color: colors.surfaces.inset,
                 child: const Icon(AppIcons.novel),
               )
             : PixivImage.feed(

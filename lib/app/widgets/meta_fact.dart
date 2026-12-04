@@ -1,6 +1,7 @@
-import 'package:material_ui/material_ui.dart';
+import 'package:flutter/widgets.dart';
 
 import '../theme/func_semantic_tokens.dart';
+import '../ui/theme/parfait_theme_data.dart';
 
 /// One fact of a work's metadata line (views, length, date, …): a small
 /// glyph in the text's colour, then the text, in [MetaFact.style].
@@ -22,9 +23,9 @@ class MetaFact extends StatelessWidget {
   /// The metadata text: small, in the secondary colour, with tabular
   /// figures so counts keep their width.
   static TextStyle styleOf(BuildContext context) {
-    final theme = Theme.of(context);
-    return theme.textTheme.bodySmall!
-        .copyWith(color: theme.colorScheme.onSurfaceVariant)
+    final theme = ParfaitTheme.of(context);
+    return theme.typography.bodySmall
+        .copyWith(color: theme.colors.textSecondary)
         .tabular;
   }
 

@@ -1,8 +1,10 @@
-import 'package:material_ui/material_ui.dart';
+import 'package:flutter/widgets.dart';
 
 import '../../app/format/app_format.dart';
 import '../../app/motion/app_overlays.dart';
 import '../../app/theme/func_semantic_tokens.dart';
+import '../../app/ui/controls/parfait_button.dart';
+import '../../app/ui/theme/parfait_theme_data.dart';
 import '../../app/widgets/edge_icon_buttons.dart';
 import '../../core/illust/ranking_repository.dart';
 import '../../l10n/context.dart';
@@ -51,7 +53,7 @@ class RankingDateBar extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
+    final parfait = ParfaitTheme.of(context);
     return ConstrainedBox(
       constraints: const BoxConstraints(minHeight: minHeight),
       child: Padding(
@@ -65,17 +67,17 @@ class RankingDateBar extends StatelessWidget {
             Expanded(
               child: Text(
                 context.l10n.rankingDateLabel(AppFormat.date(context, date)),
-                style: theme.textTheme.bodyMedium?.copyWith(
-                  color: theme.colorScheme.onSurfaceVariant,
+                style: parfait.typography.bodyMedium.copyWith(
+                  color: parfait.colors.textSecondary,
                 ),
               ),
             ),
             if (onPickDate != null)
-              TextButton(
+              ParfaitButton.quiet(
                 onPressed: onPickDate,
                 child: Text(context.l10n.rankingPickDate),
               ),
-            TextButton(
+            ParfaitButton.quiet(
               onPressed: onBackToLatest,
               child: Text(context.l10n.rankingBackToLatest),
             ),

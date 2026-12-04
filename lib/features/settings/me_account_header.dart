@@ -1,6 +1,6 @@
 import 'dart:async';
 
-import 'package:material_ui/material_ui.dart';
+import 'package:flutter/widgets.dart';
 
 import '../../app/format/app_format.dart';
 import '../../app/icons/app_icons.dart';
@@ -9,10 +9,10 @@ import '../../app/person_avatar.dart';
 import '../../app/pixiv_image.dart';
 import '../../app/theme/func_semantic_tokens.dart';
 import '../../app/theme/func_tokens.dart';
+import '../../app/ui/ui.dart';
 import '../../app/widgets/ambient_wash.dart';
 import '../../app/widgets/edge_icon_buttons.dart';
 import '../../app/widgets/person_card.dart';
-import '../../app/ui/theme/surface_scope.dart';
 import '../../core/auth/account.dart';
 import '../../core/user/user_entity.dart';
 import '../../l10n/context.dart';
@@ -48,8 +48,8 @@ class MeAccountHeader extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final l10n = context.l10n;
-    final theme = Theme.of(context);
-    final colors = theme.colorScheme;
+    final theme = ParfaitTheme.of(context);
+    final colors = theme.colors;
     final tokens = FuncSemanticTokens.of(context);
     final value = account;
     final detail = value == null ? null : this.detail;
@@ -68,9 +68,9 @@ class MeAccountHeader extends StatelessWidget {
           endPadding: PersonCard.padding - EdgeIconButtons.glyphInset,
           trailing: value == null
               ? null
-              : IconButton(
+              : ParfaitButton.iconCircle(
                   tooltip: l10n.accountManagement,
-                  icon: const Icon(AppIcons.accountManage),
+                  icon: AppIcons.accountManage,
                   onPressed: () =>
                       openSettingsPage(context, SettingsPageRef.account.path),
                 ),
@@ -110,8 +110,8 @@ class MeAccountHeader extends StatelessWidget {
                       value == null
                           ? l10n.login
                           : l10n.labelValue(l10n.profileId, '${value.userId}'),
-                      style: theme.textTheme.bodySmall?.copyWith(
-                        color: colors.onSurfaceVariant,
+                      style: theme.typography.bodySmall.copyWith(
+                        color: colors.textSecondary,
                       ),
                     ),
                   ],
@@ -174,11 +174,10 @@ class MeAccountHeader extends StatelessWidget {
       ],
     );
 
-    final dark = theme.brightness == Brightness.dark;
-    final cardSurface =
-        !dark && SurfaceScope.canvasOf(context) == SurfaceCanvas.grouped
-        ? colors.surfaceContainerLowest
-        : colors.surfaceContainer;
+    final cardSurface = SurfaceScope.resolveSurface(
+      context,
+      level: SurfaceLevel.group,
+    );
     return Padding(
       padding: const EdgeInsets.fromLTRB(
         FuncSpacing.lg,
@@ -186,10 +185,10 @@ class MeAccountHeader extends StatelessWidget {
         FuncSpacing.lg,
         FuncSpacing.xl,
       ),
-      child: Material(
+      child: ParfaitSurface(
         color: cardSurface,
-        shape: const RoundedSuperellipseBorder(borderRadius: FuncShape.panel),
-        clipBehavior: Clip.antiAlias,
+        borderRadius: FuncShape.panel,
+        clipContent: true,
         child: washUrl == null
             ? card
             : Stack(
@@ -258,16 +257,17 @@ class _HeaderStatCell extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final colors = theme.colorScheme;
+    final theme = ParfaitTheme.of(context);
+    final colors = theme.colors;
     return Semantics(
       container: true,
       button: true,
       label: '$label, $value',
       onTap: onTap,
       child: ExcludeSemantics(
-        child: InkWell(
+        child: ParfaitTappable(
           onTap: onTap,
+          semanticButton: false,
           child: Padding(
             padding: const EdgeInsets.symmetric(
               horizontal: FuncSpacing.sm,
@@ -280,8 +280,8 @@ class _HeaderStatCell extends StatelessWidget {
                   value,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
-                  style: theme.textTheme.titleMedium
-                      ?.copyWith(fontWeight: FontWeight.w700)
+                  style: theme.typography.titleMedium
+                      .copyWith(fontWeight: FontWeight.w700)
                       .tabular,
                 ),
                 const SizedBox(height: FuncSpacing.xxs),
@@ -289,8 +289,8 @@ class _HeaderStatCell extends StatelessWidget {
                   label,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
-                  style: theme.textTheme.labelMedium?.copyWith(
-                    color: colors.onSurfaceVariant,
+                  style: theme.typography.labelMedium.copyWith(
+                    color: colors.textSecondary,
                   ),
                 ),
               ],
@@ -315,10 +315,9 @@ class MeCompactAccountHeader extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final l10n = context.l10n;
-    final theme = Theme.of(context);
-    final colors = theme.colorScheme;
+    final theme = ParfaitTheme.of(context);
+    final colors = theme.colors;
     final tokens = FuncSemanticTokens.of(context);
-    final dark = theme.brightness == Brightness.dark;
     final value = account;
     final url = _resolvedAvatarUrl(value, value == null ? null : detail);
     return Padding(
@@ -328,16 +327,14 @@ class MeCompactAccountHeader extends StatelessWidget {
         FuncSpacing.sm + FuncSpacing.xxs,
         FuncSpacing.xs,
       ),
-      child: Material(
-        color: dark ? colors.surfaceContainer : colors.surfaceContainerLowest,
-        shape: RoundedSuperellipseBorder(
-          borderRadius: FuncShape.card,
-          side: BorderSide(color: tokens.neutralHairline),
-        ),
-        clipBehavior: Clip.antiAlias,
+      child: ParfaitSurface(
+        level: SurfaceLevel.group,
+        borderRadius: FuncShape.card,
+        borderSide: BorderSide(color: tokens.neutralHairline),
+        clipContent: true,
         child: Semantics(
           onTapHint: value == null ? null : l10n.meOpenProfile,
-          child: InkWell(
+          child: ParfaitTappable(
             onTap: value == null
                 ? () => unawaited(openLogin(context))
                 : () => unawaited(openMe(context)),
@@ -367,7 +364,7 @@ class MeCompactAccountHeader extends StatelessWidget {
                           value?.name ?? l10n.signedOut,
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
-                          style: theme.textTheme.titleSmall?.copyWith(
+                          style: theme.typography.titleSmall.copyWith(
                             fontWeight: FontWeight.w600,
                           ),
                         ),
@@ -380,17 +377,17 @@ class MeCompactAccountHeader extends StatelessWidget {
                                 ),
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
-                          style: theme.textTheme.bodySmall?.copyWith(
-                            color: colors.onSurfaceVariant,
+                          style: theme.typography.bodySmall.copyWith(
+                            color: colors.textSecondary,
                           ),
                         ),
                       ],
                     ),
                   ),
                   if (value != null)
-                    IconButton(
+                    ParfaitButton.iconCircle(
                       tooltip: l10n.accountManagement,
-                      icon: const Icon(AppIcons.accountManage),
+                      icon: AppIcons.accountManage,
                       onPressed: () => openSettingsPage(
                         context,
                         SettingsPageRef.account.path,
@@ -413,10 +410,10 @@ class _PremiumBadge extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
+    final theme = ParfaitTheme.of(context);
     return DecoratedBox(
       decoration: BoxDecoration(
-        color: theme.colorScheme.surfaceContainerHigh,
+        color: theme.colors.surfaces.inset,
         borderRadius: FuncShape.pill,
       ),
       child: Padding(
@@ -426,8 +423,8 @@ class _PremiumBadge extends StatelessWidget {
         ),
         child: Text(
           context.l10n.premiumBadge,
-          style: theme.textTheme.labelSmall?.copyWith(
-            color: theme.colorScheme.onSurfaceVariant,
+          style: theme.typography.labelSmall.copyWith(
+            color: theme.colors.textSecondary,
             fontWeight: FontWeight.w600,
           ),
         ),

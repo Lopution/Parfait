@@ -2,7 +2,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'package:parfait/app/theme/func_semantic_tokens.dart';
-import 'package:parfait/app/theme/replica_theme.dart';
+import 'package:parfait/app/ui/theme/material_host_adapter.dart';
 import 'package:parfait/app/widgets/errors/error_details.dart';
 import 'package:parfait/core/download/download_request.dart';
 import 'package:parfait/core/download/download_task.dart';
@@ -94,8 +94,12 @@ void main() {
   final l10n = lookupAppLocalizations(const Locale('zh'));
   final light = replicaTheme(Brightness.light);
   final dark = replicaTheme(Brightness.dark);
-  final lightTokens = light.extension<FuncSemanticTokens>()!;
-  final darkTokens = dark.extension<FuncSemanticTokens>()!;
+  final lightTokens = FuncSemanticTokens.fromParfait(
+    light.extension<ParfaitThemeExtension>()!.data,
+  );
+  final darkTokens = FuncSemanticTokens.fromParfait(
+    dark.extension<ParfaitThemeExtension>()!.data,
+  );
 
   group('visual state mapping (design §4.1)', () {
     test('task statuses fold into visual states', () {
@@ -193,10 +197,10 @@ void main() {
     });
 
     test('icon and icon color follow the state table', () {
-      final scheme = light.colorScheme;
+      final colors = light.extension<ParfaitThemeExtension>()!.data.colors;
       final tokens = lightTokens;
       Color iconColor(DownloadVisualState state) =>
-          downloadVisualIconColor(scheme, tokens, state);
+          downloadVisualIconColor(colors, tokens, state);
 
       expect(downloadVisualIcon(DownloadVisualState.queued), UiIcons.clock);
       expect(
@@ -232,7 +236,7 @@ void main() {
         AppIcons.banFilled,
       );
 
-      expect(iconColor(DownloadVisualState.running), scheme.primary);
+      expect(iconColor(DownloadVisualState.running), colors.accentGraphic);
       expect(iconColor(DownloadVisualState.succeeded), tokens.success);
       expect(iconColor(DownloadVisualState.paused), tokens.warning);
       expect(iconColor(DownloadVisualState.retryable), tokens.warning);
@@ -245,7 +249,7 @@ void main() {
       ]) {
         expect(
           iconColor(state),
-          scheme.onSurfaceVariant,
+          colors.textSecondary,
           reason: '$state icon stays on the secondary color',
         );
       }
@@ -300,8 +304,19 @@ void main() {
             reason: '${theme.brightness} onSurfaceVariant on $background',
           );
         }
-        // Semantic caption color agrees with the resolved scheme role.
-        expect(tokens.caption.color, scheme.onSurfaceVariant);
+        final parfait = theme.extension<ParfaitThemeExtension>()!.data;
+        for (final background in [
+          parfait.colors.surfaces.pageGallery,
+          parfait.colors.surfaces.group,
+        ]) {
+          expect(
+            contrastRatio(parfait.colors.textSecondary, background),
+            greaterThanOrEqualTo(4.5),
+            reason: '${theme.brightness} textSecondary on $background',
+          );
+        }
+        // Semantic caption color agrees with the resolved Parfait theme role.
+        expect(tokens.caption.color, parfait.colors.textSecondary);
       }
     });
   });

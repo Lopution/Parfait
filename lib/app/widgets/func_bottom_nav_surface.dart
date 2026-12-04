@@ -10,6 +10,7 @@ import '../haptics/app_haptics.dart';
 import '../motion/motion_tokens.dart';
 import '../theme/func_semantic_tokens.dart';
 import '../theme/func_tokens.dart';
+import '../ui/glass/liquid_glass_surface.dart';
 import '../ui/theme/parfait_theme_data.dart';
 import '../ui/tokens/parfait_elevation.dart';
 import '../ui/tokens/parfait_shape.dart';
@@ -149,14 +150,13 @@ class FuncBottomNavSurface extends StatelessWidget {
     }
 
     return RepaintBoundary(
-      child: DecoratedBox(
-        decoration: ShapeDecoration(
-          color: fill,
-          shape: StadiumBorder(side: BorderSide(color: colors.specularBorder)),
-          shadows: dark
-              ? ParfaitElevation.floatingDark
-              : ParfaitElevation.floatingLight,
-        ),
+      child: LiquidGlassSurface(
+        borderRadius: ParfaitShape.pill,
+        opaqueColor: fill,
+        borderSide: BorderSide(color: colors.specularBorder),
+        shadows: dark
+            ? ParfaitElevation.floatingDark
+            : ParfaitElevation.floatingLight,
         child: child,
       ),
     );
@@ -216,8 +216,8 @@ ShapeDecoration navLensDecoration(
   );
 }
 
-/// Full-width elastic navigation dock track featuring FlClash-grade coupled
-/// touch physics (zero `BackdropFilter`, pure 2D spring transforms):
+/// Full-width elastic navigation dock track featuring coupled spring touch
+/// physics (pure 2D spring transforms; optional GPU glass via `LiquidGlassSurface`):
 ///
 /// * **Instant pointer-down response** via raw [Listener] (no 18dp drag-slop
 ///   delay): pressing immediately swells the entire floating capsule, lifts &

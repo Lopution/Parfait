@@ -1,4 +1,4 @@
-import 'package:material_ui/material_ui.dart';
+import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../app/theme/func_semantic_tokens.dart';
@@ -116,7 +116,7 @@ class _DownloadSettingsPageState extends ConsumerState<DownloadSettingsPage> {
       _templateController.text = namingRule.template ?? '';
     }
     final destination = settings.downloadDestination;
-    final platform = Theme.of(context).platform;
+    final platform = ParfaitTheme.of(context).platform;
     final caps = ref.watch(platformCapsProvider);
     final captionFitsHere = captionFits(
       destination,
@@ -336,14 +336,16 @@ class _DownloadSettingsPageState extends ConsumerState<DownloadSettingsPage> {
                                 padPageNumbers: settings.downloadPadPageNumbers,
                               ),
                             ),
-                            style: Theme.of(context).textTheme.bodySmall,
+                            style: ParfaitTheme.of(
+                              context,
+                            ).typography.bodySmall,
                           ),
                           // An invalid template disables the action instead
                           // of silently no-op'ing — the errorText already
                           // explains why.
                           Align(
                             alignment: Alignment.centerRight,
-                            child: FilledButton(
+                            child: ParfaitButton.primary(
                               onPressed:
                                   NamingRule.isValidTemplate(
                                     _templateController.text,

@@ -1,6 +1,7 @@
+import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import '../../../app/ui/chrome/parfait_scaffold.dart';
-import 'package:material_ui/material_ui.dart';
+
+import '../../../app/ui/ui.dart';
 
 import '../../../app/icons/app_icons.dart';
 import '../../../app/layout/card_columns.dart';
@@ -526,9 +527,9 @@ class _OffBarSearchAction extends ConsumerWidget {
       ),
     );
     if (!offBar) return const SizedBox.shrink();
-    return IconButton(
+    return ParfaitButton.iconCircle(
       tooltip: context.l10n.searchTitle,
-      icon: const Icon(AppIcons.search),
+      icon: AppIcons.search,
       onPressed: () => openHomeDestination(context, HomeDestination.search),
     );
   }

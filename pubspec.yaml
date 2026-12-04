@@ -82,11 +82,13 @@ dev_dependencies:
 
 flutter:
   generate: true
-  uses-material-design: true
 
   assets:
     - assets/branding/
     - assets/emojis/
+
+  shaders:
+    - shaders/liquid_glass.frag
 
   fonts:
     - family: iconFont

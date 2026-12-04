@@ -1,5 +1,5 @@
 import 'package:flutter/foundation.dart';
-import 'package:material_ui/material_ui.dart';
+import 'package:flutter/widgets.dart';
 
 import '../ui/chrome/parfait_scaffold.dart';
 import '../ui/chrome/parfait_top_bar.dart';
@@ -102,15 +102,12 @@ class AppTopBar extends StatelessWidget
   Widget build(BuildContext context) {
     final colors = ParfaitTheme.colorsOf(context);
     final foreground = foregroundColor ?? colors.textPrimary;
-    final barIconButtonTheme = IconButtonThemeData(
-      style: IconButton.styleFrom(
-        foregroundColor: foreground,
-        disabledForegroundColor: foreground.withValues(alpha: 0.48),
-      ).merge(Theme.of(context).iconButtonTheme.style),
-    );
 
     Widget wrapAction(Widget child) {
-      final themed = IconButtonTheme(data: barIconButtonTheme, child: child);
+      final themed = IconTheme.merge(
+        data: IconThemeData(color: foreground),
+        child: child,
+      );
       if (immersion != null && overArtwork) {
         return ArtworkControls(glyph: foreground, child: themed);
       }

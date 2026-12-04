@@ -9,6 +9,7 @@ import 'package:go_router/go_router.dart';
 
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
+import 'package:parfait/app/ui/ui.dart';
 import 'package:parfait/core/network/api_error.dart';
 import 'package:parfait/core/platform/android_intent_channel.dart';
 import 'package:parfait/core/share/share_service.dart';
@@ -490,10 +491,12 @@ void main() {
       expect(payload!.url, 'https://www.pixivision.net/a/101');
       expect(payload.author, 'pixivision');
       final shareRect = tester.getRect(
-        find.ancestor(
-          of: find.byTooltip('分享'),
-          matching: find.byType(IconButton),
-        ),
+        find
+            .ancestor(
+              of: find.byTooltip('分享'),
+              matching: find.byType(ParfaitTappable),
+            )
+            .first,
       );
       expect(share.lastOrigin, shareRect);
       // Deep-link falls back to the loaded article body title in app bar & share.
@@ -522,20 +525,24 @@ void main() {
           articleUrl: 'file:///etc/passwd',
           extraOverrides: [outboundUrlOpenerProvider.overrideWithValue(opener)],
         );
-        final openButton = tester.widget<IconButton>(
-          find.ancestor(
-            of: find.byTooltip('在浏览器打开'),
-            matching: find.byType(IconButton),
-          ),
+        final openButton = tester.widget<ParfaitTappable>(
+          find
+              .ancestor(
+                of: find.byTooltip('在浏览器打开'),
+                matching: find.byType(ParfaitTappable),
+              )
+              .first,
         );
-        final shareButton = tester.widget<IconButton>(
-          find.ancestor(
-            of: find.byTooltip('分享'),
-            matching: find.byType(IconButton),
-          ),
+        final shareButton = tester.widget<ParfaitTappable>(
+          find
+              .ancestor(
+                of: find.byTooltip('分享'),
+                matching: find.byType(ParfaitTappable),
+              )
+              .first,
         );
-        expect(openButton.onPressed, isNull);
-        expect(shareButton.onPressed, isNull);
+        expect(openButton.onTap, isNull);
+        expect(shareButton.onTap, isNull);
         expect(opener.urls, isEmpty);
       },
     );
@@ -595,7 +602,7 @@ void main() {
         expect(tester.takeException(), isNull);
         expect(find.byType(SingleChildScrollView), findsOneWidget);
         expect(find.text('在浏览器打开'), findsOneWidget);
-        expect(find.byType(FilledButton), findsOneWidget);
+        expect(find.byType(ParfaitButton), findsOneWidget);
         expect(find.text('重试'), findsNothing);
       },
     );

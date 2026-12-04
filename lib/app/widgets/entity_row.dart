@@ -1,6 +1,8 @@
 import 'dart:math' as math;
 
-import 'package:material_ui/material_ui.dart';
+import 'package:flutter/widgets.dart';
+
+import '../ui/ui.dart';
 
 import '../format/content_locale.dart';
 import '../layout/card_columns.dart';
@@ -126,7 +128,7 @@ class EntityRow extends StatelessWidget {
     String? footnote,
   }) {
     // The row's Material resets the default text style to bodyMedium.
-    final inherited = Theme.of(context).textTheme.bodyMedium!;
+    final inherited = ParfaitTheme.of(context).typography.bodyMedium;
     final caption = FuncSemanticTokens.of(context).caption;
     WarmText line(String text, TextStyle style) =>
         warmLine(context, text, style, inherited: inherited);
@@ -146,12 +148,10 @@ class EntityRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final colorScheme = Theme.of(context).colorScheme;
+    final theme = ParfaitTheme.of(context);
+    final colors = theme.colors;
     final tokens = FuncSemanticTokens.of(context);
-    // Selected rows paint the whole row primaryContainer, so every glyph on
-    // it switches to the on-color; secondary lines keep a slight alpha so
-    // the primary/secondary hierarchy survives.
-    final selectedText = colorScheme.onPrimaryContainer;
+    final selectedText = colors.accentText;
     final selectedSecondary = selectedText.withValues(alpha: 0.8);
     final label =
         semanticLabel ?? (subtitle == null ? title : '$title, $subtitle');
@@ -200,12 +200,10 @@ class EntityRow extends StatelessWidget {
             overline!,
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
-            style: Theme.of(context).textTheme.labelMedium!
+            style: theme.typography.labelMedium
                 .copyWith(
                   fontWeight: FontWeight.w600,
-                  color: selected
-                      ? selectedSecondary
-                      : colorScheme.onSurfaceVariant,
+                  color: selected ? selectedSecondary : colors.textSecondary,
                 )
                 .tabular,
           );
@@ -250,33 +248,24 @@ class EntityRow extends StatelessWidget {
           )
         : null;
 
-    final shape = RoundedSuperellipseBorder(borderRadius: radius);
-    Widget rowBody = Material(
-      type: hasSurface ? MaterialType.canvas : MaterialType.transparency,
-      color: selected
-          ? colorScheme.primaryContainer
-          : (spread ? colorScheme.surfaceContainerLow : null),
-      shape: hasSurface ? shape : null,
-      // Only the selection surface needs the rounded clip — unselected
-      // multi-column cards paint their rounded fill directly and clip ink on
-      // InkWell without paying a saveLayer per row.
-      clipBehavior: selected ? Clip.antiAlias : Clip.none,
-      child: InkWell(
-        // The outer Semantics already exposes the actions — the ink
-        // response must not announce a second unlabeled button.
-        excludeFromSemantics: true,
+    final bg = selected
+        ? colors.accentSoft
+        : (spread ? colors.surfaces.pageGrouped : const Color(0x00000000));
+    Widget rowBody = DecoratedBox(
+      decoration: hasSurface
+          ? ShapeDecoration(color: bg, shape: ParfaitShape.superellipse(radius))
+          : const BoxDecoration(),
+      child: ParfaitTappable(
         onTap: onTap,
         onLongPress: onLongPress,
-        onSecondaryTap: onSecondaryTapAt == null ? onLongPress : null,
-        onSecondaryTapUp: onSecondaryTapAt == null
-            ? null
-            : (details) => onSecondaryTapAt!(details.globalPosition),
-        // A long-press host plays its own AppHaptics role; the ink
-        // response's vibration would double it.
-        enableFeedback: onLongPress == null,
-        // Full-bleed rows ink edge to edge; rounded selection or multi-column
-        // card surfaces clip ink to their border radius.
-        customBorder: hasSurface ? shape : null,
+        onSecondaryTapDown: onSecondaryTapAt != null
+            ? (details) => onSecondaryTapAt!(details.globalPosition)
+            : (onLongPress != null ? (_) => onLongPress!() : null),
+        semanticButton: false,
+        borderRadius: hasSurface ? radius : BorderRadius.zero,
+        hoverColor: colors.hoverOverlay,
+        highlightColor: colors.pressOverlay,
+        focusRingColor: colors.focusRing,
         child: Padding(
           padding: effectivePadding,
           child: Row(
@@ -334,10 +323,7 @@ class EntityRow extends StatelessWidget {
               ],
               if (selected) ...[
                 const SizedBox(width: FuncSpacing.sm),
-                Icon(
-                  UiIcons.checkCircle,
-                  color: colorScheme.onPrimaryContainer,
-                ),
+                Icon(UiIcons.checkCircle, color: colors.accentText),
               ],
             ],
           ),
@@ -425,12 +411,12 @@ class EntityRankLabel extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final tokens = FuncSemanticTokens.of(context);
-    final colors = Theme.of(context).colorScheme;
+    final colors = ParfaitTheme.colorsOf(context);
     if (rank <= 3) {
       return Text(
         '#0$rank',
         style: rank == 1
-            ? tokens.rankPodium.copyWith(color: colors.primary)
+            ? tokens.rankPodium.copyWith(color: colors.accentText)
             : tokens.rankPodium,
       );
     }
@@ -465,7 +451,7 @@ class EntityBadge extends StatelessWidget {
   Widget build(BuildContext context) {
     final icon = this.icon;
     final label = this.label;
-    final style = Theme.of(context).textTheme.labelSmall!
+    final style = ParfaitTheme.of(context).typography.labelSmall
         .copyWith(color: FuncTokens.onImageControl, fontWeight: FontWeight.w600)
         .tabular;
     final badge = DecoratedBox(

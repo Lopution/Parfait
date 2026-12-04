@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
+import 'package:parfait/app/ui/ui.dart';
 import 'package:parfait/core/download/author_works_enumerator.dart';
 import 'package:parfait/core/download/download_destination.dart';
 import 'package:parfait/core/download/download_manager.dart';
@@ -336,7 +337,7 @@ void main() {
         // Ugoira-only author requires opting in before Confirm enables.
         expect(
           tester
-              .widget<FilledButton>(find.widgetWithText(FilledButton, '确定'))
+              .widget<ParfaitButton>(find.widgetWithText(ParfaitButton, '确定'))
               .onPressed,
           isNull,
         );

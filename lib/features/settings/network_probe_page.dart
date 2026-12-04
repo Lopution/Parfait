@@ -1,11 +1,12 @@
 import 'dart:async';
-import '../../app/ui/chrome/parfait_scaffold.dart';
 import 'dart:io';
 
-import 'package:material_ui/material_ui.dart';
+import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:http/http.dart' as http;
 import 'package:package_info_plus/package_info_plus.dart';
+
+import '../../app/ui/ui.dart';
 
 import '../../app/widgets/app_accordion.dart';
 import '../../app/widgets/app_snack_bar.dart';
@@ -29,10 +30,6 @@ import '../../app/clipboard.dart';
 import '../../app/layout/content_widths.dart';
 import '../../app/icons/app_icons.dart';
 import '../../app/icons/ui_icons.dart';
-import '../../app/ui/controls/parfait_button.dart';
-import '../../app/ui/primitives/parfait_surface.dart';
-import '../../app/ui/theme/surface_scope.dart';
-import '../../app/ui/tokens/parfait_shape.dart';
 
 String _probeText(BuildContext context, String key) {
   return l10nLookup(context.l10n, key);
@@ -283,15 +280,22 @@ class _NetworkProbePageState extends ConsumerState<NetworkProbePage> {
         ListView(
           padding: const EdgeInsets.all(FuncSpacing.lg),
           children: [
-            FilledButton.icon(
+            ParfaitButton.primary(
               onPressed: _running ? null : _runAll,
-              icon: _running
-                  ? const AppSpinner(size: 18, strokeWidth: 2)
-                  : const Icon(UiIcons.play),
-              label: Text(
-                _running
-                    ? context.l10n.networkProbeRunning
-                    : context.l10n.networkProbeRun,
+              icon: _running ? null : UiIcons.play,
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  if (_running) ...[
+                    const AppSpinner(size: 18, strokeWidth: 2),
+                    const SizedBox(width: FuncSpacing.sm),
+                  ],
+                  Text(
+                    _running
+                        ? context.l10n.networkProbeRunning
+                        : context.l10n.networkProbeRun,
+                  ),
+                ],
               ),
             ),
             const SizedBox(height: FuncSpacing.lg),
@@ -348,7 +352,7 @@ class NetworkProbeOverview extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final theme = Theme.of(context);
+    final theme = ParfaitTheme.of(context);
     final networkMode = ref.watch(networkModeProvider);
     final dohEnabled = ref.watch(dohEnabledProvider);
     final finished = reports.values.whereType<NetworkProbeReport>().toList();
@@ -384,7 +388,7 @@ class NetworkProbeOverview extends ConsumerWidget {
           children: [
             Text(
               context.l10n.networkProbeOverview,
-              style: theme.textTheme.titleSmall,
+              style: theme.typography.titleSmall,
             ),
             const SizedBox(height: FuncSpacing.sm),
             Wrap(
@@ -399,7 +403,7 @@ class NetworkProbeOverview extends ConsumerWidget {
                       _ConclusionBadge(conclusion: conclusion),
                       Text(
                         ' ×${counts[conclusion]}',
-                        style: theme.textTheme.bodySmall,
+                        style: theme.typography.bodySmall,
                       ),
                     ],
                   ),
@@ -407,8 +411,8 @@ class NetworkProbeOverview extends ConsumerWidget {
                   Text(
                     '${context.l10n.networkProbeHostFailed} '
                     '×${errors.length}',
-                    style: theme.textTheme.bodySmall?.copyWith(
-                      color: theme.colorScheme.error,
+                    style: theme.typography.bodySmall.copyWith(
+                      color: theme.colors.danger,
                     ),
                   ),
               ],
@@ -423,7 +427,7 @@ class NetworkProbeOverview extends ConsumerWidget {
                         context.l10n.networkProbeWorst,
                         worst.host,
                       ),
-                      style: theme.textTheme.bodySmall,
+                      style: theme.typography.bodySmall,
                     ),
                   ),
                   const SizedBox(width: FuncSpacing.sm),
@@ -433,7 +437,7 @@ class NetworkProbeOverview extends ConsumerWidget {
               const SizedBox(height: FuncSpacing.xs),
               Text(
                 _probeText(context, _adviceKey(worst.conclusion)),
-                style: theme.textTheme.bodySmall,
+                style: theme.typography.bodySmall,
               ),
               if (suggestCompat || suggestDoh) ...[
                 const SizedBox(height: FuncSpacing.sm),
@@ -485,7 +489,7 @@ class NetworkProbeHostPanel extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
+    final theme = ParfaitTheme.of(context);
     final body = report;
     return Padding(
       padding: const EdgeInsets.only(bottom: FuncSpacing.md),
@@ -516,8 +520,8 @@ class NetworkProbeHostPanel extends StatelessWidget {
                   context.l10n.networkProbeHostFailed,
                   '$error',
                 ),
-                style: theme.textTheme.bodySmall?.copyWith(
-                  color: theme.colorScheme.error,
+                style: theme.typography.bodySmall.copyWith(
+                  color: theme.colors.danger,
                 ),
               )
             else if (body == null)
@@ -525,7 +529,7 @@ class NetworkProbeHostPanel extends StatelessWidget {
                 running
                     ? context.l10n.networkProbeRunning
                     : context.l10n.networkProbeNotRun,
-                style: theme.textTheme.bodySmall,
+                style: theme.typography.bodySmall,
               )
             else ...[
               if (body.firstError != null)
@@ -533,8 +537,8 @@ class NetworkProbeHostPanel extends StatelessWidget {
                   padding: const EdgeInsets.only(bottom: FuncSpacing.xs),
                   child: Text(
                     body.firstError!,
-                    style: theme.textTheme.bodySmall?.copyWith(
-                      color: theme.colorScheme.error,
+                    style: theme.typography.bodySmall.copyWith(
+                      color: theme.colors.danger,
                     ),
                   ),
                 ),
@@ -553,7 +557,7 @@ class NetworkProbeHostPanel extends StatelessWidget {
                             ),
                             child: Text(
                               context.l10n.networkProbeDnsDiff,
-                              style: theme.textTheme.bodySmall?.copyWith(
+                              style: theme.typography.bodySmall.copyWith(
                                 color: FuncTokens.networkProbeDnsWarning,
                               ),
                             ),
@@ -567,10 +571,8 @@ class NetworkProbeHostPanel extends StatelessWidget {
                               alignment: Alignment.centerLeft,
                               child: Text(
                                 _probeStepLine(context, step),
-                                style: theme.textTheme.bodySmall?.copyWith(
-                                  color: step.ok
-                                      ? null
-                                      : theme.colorScheme.error,
+                                style: theme.typography.bodySmall.copyWith(
+                                  color: step.ok ? null : theme.colors.danger,
                                 ),
                               ),
                             ),
@@ -578,14 +580,15 @@ class NetworkProbeHostPanel extends StatelessWidget {
                         const SizedBox(height: FuncSpacing.sm),
                         Align(
                           alignment: Alignment.centerRight,
-                          child: TextButton.icon(
+                          child: ParfaitButton.quiet(
+                            compact: true,
                             onPressed: () => copyToClipboard(
                               context,
                               body.toCopyableText(),
                               message: context.l10n.networkProbeCopied,
                             ),
-                            icon: const Icon(AppIcons.copy, size: 16),
-                            label: Text(context.l10n.copy),
+                            icon: AppIcons.copy,
+                            child: Text(context.l10n.copy),
                           ),
                         ),
                       ],
@@ -654,7 +657,7 @@ class _ConclusionBadge extends StatelessWidget {
       ),
       child: Text(
         _probeText(context, key),
-        style: Theme.of(context).textTheme.bodySmall?.copyWith(
+        style: ParfaitTheme.of(context).typography.bodySmall.copyWith(
           color: FuncTokens.white,
           fontWeight: FontWeight.w600,
         ),

@@ -10,7 +10,7 @@ import 'package:flutter_test/flutter_test.dart';
 
 import 'package:parfait/app/haptics/haptics_driver.dart';
 import 'package:parfait/app/motion/app_overlays.dart';
-import 'package:parfait/app/ui/ui.dart' show ParfaitMenuRow;
+import 'package:parfait/app/ui/ui.dart';
 import 'package:parfait/app/widgets/app_dialog.dart';
 import 'package:parfait/core/localnovel/local_novel_database.dart';
 import 'package:parfait/core/localnovel/local_novel_repository.dart';
@@ -192,7 +192,7 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.byIcon(AppIcons.trash));
     await tester.pumpAndSettle();
-    await tester.tap(find.widgetWithText(FilledButton, 'Delete'));
+    await tester.tap(find.widgetWithText(ParfaitButton, 'Delete'));
     await _pumpUntil(
       tester,
       find.textContaining('Failed to delete local novel'),
@@ -380,7 +380,7 @@ void main() {
     );
 
     // Cancel keeps the record.
-    await tester.tap(find.widgetWithText(TextButton, 'Cancel'));
+    await tester.tap(find.widgetWithText(ParfaitButton, 'Cancel'));
     await tester.pumpAndSettle();
     expect(find.text('My Story'), findsOneWidget);
 
@@ -388,7 +388,7 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.byIcon(AppIcons.trash));
     await tester.pumpAndSettle();
-    await tester.tap(find.widgetWithText(FilledButton, 'Delete'));
+    await tester.tap(find.widgetWithText(ParfaitButton, 'Delete'));
     // The row's exit plays before the delete is issued.
     await tester.pump();
     expect(

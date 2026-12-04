@@ -1,10 +1,9 @@
 import 'package:flutter/foundation.dart';
-import 'package:material_ui/material_ui.dart';
+import 'package:flutter/widgets.dart';
 
 import '../../l10n/context.dart';
-import '../theme/func_semantic_tokens.dart';
 import '../theme/func_tokens.dart';
-import '../ui/primitives/parfait_tooltip.dart';
+import '../ui/ui.dart';
 import 'desktop_title_bar.dart';
 
 const double kWindowsCaptionButtonWidth = 46;
@@ -36,17 +35,17 @@ class DesktopWindowCaptionButtons extends StatelessWidget {
 
   Widget _cluster(BuildContext context, Brightness surfaceBrightness) {
     final l10n = context.l10n;
-    final theme = Theme.of(context);
+    final colors = ParfaitTheme.colorsOf(context);
     final iconBase = surfaceBrightness == Brightness.dark
         ? FuncTokens.white
-        : theme.colorScheme.onSurface;
+        : colors.textPrimary;
     final foreground = isActive ? iconBase : iconBase.withValues(alpha: 0.6);
     final hoverOverlay = surfaceBrightness == Brightness.dark
         ? FuncTokens.white.withValues(alpha: 0.10)
-        : theme.colorScheme.onSurface.withValues(alpha: 0.08);
+        : colors.textPrimary.withValues(alpha: 0.08);
     final pressedOverlay = surfaceBrightness == Brightness.dark
         ? FuncTokens.white.withValues(alpha: 0.16)
-        : theme.colorScheme.onSurface.withValues(alpha: 0.14);
+        : colors.textPrimary.withValues(alpha: 0.14);
 
     return Row(
       mainAxisSize: MainAxisSize.min,
@@ -97,7 +96,7 @@ class DesktopWindowCaptionButtons extends StatelessWidget {
   Widget build(BuildContext context) {
     final listenable = brightnessListenable;
     if (listenable == null) {
-      return _cluster(context, Theme.of(context).brightness);
+      return _cluster(context, ParfaitTheme.of(context).brightness);
     }
     return ValueListenableBuilder<Brightness>(
       valueListenable: listenable,
@@ -243,7 +242,10 @@ class _CaptionGlyphPainter extends CustomPainter {
 /// Simulated macOS window traffic lights used by DevShell and multi-platform
 /// visual review runs when emulating macOS on non-Apple hosts.
 class SimulatedMacTrafficLights extends StatelessWidget {
-  const SimulatedMacTrafficLights({super.key, this.height = FuncSpacing.xxl});
+  const SimulatedMacTrafficLights({
+    super.key,
+    this.height = ParfaitSpacing.xxl,
+  });
 
   final double height;
 
@@ -270,14 +272,14 @@ class SimulatedMacTrafficLights extends StatelessWidget {
         child: Align(
           alignment: AlignmentDirectional.centerStart,
           child: Padding(
-            padding: const EdgeInsetsDirectional.only(start: FuncSpacing.md),
+            padding: const EdgeInsetsDirectional.only(start: ParfaitSpacing.md),
             child: Row(
               mainAxisSize: MainAxisSize.min,
               children: [
                 dot(_closeColor),
-                const SizedBox(width: FuncSpacing.sm),
+                const SizedBox(width: ParfaitSpacing.sm),
                 dot(_minimizeColor),
-                const SizedBox(width: FuncSpacing.sm),
+                const SizedBox(width: ParfaitSpacing.sm),
                 dot(_zoomColor),
               ],
             ),

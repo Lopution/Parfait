@@ -215,6 +215,21 @@ class LiftableBar extends StatefulWidget {
     ),
   );
 
+  static bool _containsBackdropFilter(Layer? root) {
+    if (root == null) return false;
+    if (root is BackdropFilterLayer) return true;
+    if (root is ContainerLayer) {
+      for (
+        var child = root.firstChild;
+        child != null;
+        child = child.nextSibling
+      ) {
+        if (_containsBackdropFilter(child)) return true;
+      }
+    }
+    return false;
+  }
+
   static ({Rect rect, ui.Image image})? captureFloatingIn(
     List<Route<dynamic>> routes,
     Rect band,
@@ -231,6 +246,10 @@ class LiftableBar extends StatefulWidget {
         // ignore: invalid_use_of_protected_member
         final layer = ro.layer;
         if (layer is! OffsetLayer) continue;
+        // Isolated RepaintBoundary capture of an active BackdropFilterLayer
+        // has no backdrop behind it and would paint black edges; fall back to
+        // the composited screen-band capture in _LiftedBars instead.
+        if (_containsBackdropFilter(layer)) continue;
         try {
           final image = layer.toImageSync(
             Offset.zero & ro.size,

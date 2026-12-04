@@ -9,7 +9,10 @@ import 'package:flutter/gestures.dart'
         kPrimaryButton,
         kTouchSlop;
 import 'package:flutter/rendering.dart' show SelectedContent;
-import 'package:material_ui/material_ui.dart';
+import 'package:flutter/widgets.dart';
+
+import '../../app/ui/controls/parfait_selection_area.dart';
+import '../../app/ui/theme/parfait_theme_data.dart';
 
 import '../../core/novel/novel_entity.dart';
 import 'novel_illustration.dart';
@@ -297,7 +300,7 @@ class _NovelRichSliceState extends State<_NovelRichSlice> {
     _disposeRecognizers();
     final text = widget.text;
     final resolvedBase = DefaultTextStyle.of(context).style.merge(widget.style);
-    final linkColor = Theme.of(context).colorScheme.primary;
+    final linkColor = ParfaitTheme.colorsOf(context).accentText;
     final linkStyle = TextStyle(color: linkColor);
     final rubyStyle = novelRubyTextStyle(resolvedBase);
     final textDirection = Directionality.of(context);
@@ -605,7 +608,7 @@ class _NovelReaderTapSurfaceState extends State<NovelReaderTapSurface> {
 
   @override
   Widget build(BuildContext context) {
-    return SelectionArea(
+    return ParfaitSelectionArea(
       focusNode: widget.selectionFocusNode,
       onSelectionChanged: _onSelectionChanged,
       child: Listener(

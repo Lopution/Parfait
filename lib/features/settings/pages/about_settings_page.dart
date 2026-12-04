@@ -1,11 +1,10 @@
 import 'dart:async';
-import '../../../app/ui/chrome/parfait_scaffold.dart';
 import 'dart:io';
 
 import 'package:file_selector/file_selector.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter/widgets.dart';
 import 'package:flutter_displaymode/flutter_displaymode.dart';
-import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:package_info_plus/package_info_plus.dart';
 import 'package:url_launcher/url_launcher.dart';
@@ -13,6 +12,7 @@ import 'package:url_launcher/url_launcher.dart';
 import '../../../app/motion/app_overlays.dart';
 import '../../../app/motion/reveal.dart';
 import '../../../app/theme/func_semantic_tokens.dart';
+import '../../../app/ui/ui.dart';
 import '../../../app/widgets/app_dialog.dart';
 import '../../../app/widgets/app_progress_bar.dart';
 import '../../../app/widgets/app_snack_bar.dart';
@@ -170,8 +170,8 @@ class _AboutSettingsPageState extends ConsumerState<AboutSettingsPage> {
                   onTap: _openSourceRepository,
                   trailing: EdgeIconButtons(
                     children: [
-                      IconButton(
-                        icon: const Icon(AppIcons.copy),
+                      ParfaitButton.iconCircle(
+                        icon: AppIcons.copy,
                         tooltip: context.l10n.copy,
                         onPressed: _copySourceUrl,
                       ),
@@ -350,7 +350,8 @@ class _AboutUpdateSectionState extends ConsumerState<_AboutUpdateSection> {
         }
         if (capability.storeManaged ||
             capability.flavor == UpdateFlavor.fdroid) {
-          final android = Theme.of(context).platform == TargetPlatform.android;
+          final android =
+              ParfaitTheme.of(context).platform == TargetPlatform.android;
           return SettingsActionTile(
             icon: android ? AppIcons.store : UiIcons.warning,
             title: Text(context.l10n.aboutCheckUpdate),
@@ -444,7 +445,7 @@ class _AboutUpdateSectionState extends ConsumerState<_AboutUpdateSection> {
               : SettingsGroupContent(child: Text(applyText)),
         ),
         SettingsGroupContent(
-          child: FilledButton.icon(
+          child: ParfaitButton.primary(
             onPressed: _checking
                 ? null
                 : _applying
@@ -452,14 +453,12 @@ class _AboutUpdateSectionState extends ConsumerState<_AboutUpdateSection> {
                 : release == null
                 ? _check
                 : () => _confirmAndApply(context, release),
-            icon: Icon(
-              _applying
-                  ? UiIcons.close
-                  : release == null
-                  ? UiIcons.refresh
-                  : AppIcons.download,
-            ),
-            label: Text(
+            icon: _applying
+                ? UiIcons.close
+                : release == null
+                ? UiIcons.refresh
+                : AppIcons.download,
+            child: Text(
               _applying
                   ? context.l10n.cancel
                   : release == null
@@ -521,11 +520,11 @@ class _AboutUpdateSectionState extends ConsumerState<_AboutUpdateSection> {
         title: Text(context.l10n.aboutUpdateConfirmTitle),
         content: Text(context.l10n.aboutUpdateConfirmDetail),
         actions: [
-          TextButton(
+          ParfaitButton.quiet(
             onPressed: () => Navigator.pop(context, false),
             child: Text(context.l10n.cancel),
           ),
-          FilledButton(
+          ParfaitButton.primary(
             onPressed: () => Navigator.pop(context, true),
             child: Text(context.l10n.confirm),
           ),

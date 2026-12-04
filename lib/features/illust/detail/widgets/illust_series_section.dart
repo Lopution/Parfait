@@ -1,7 +1,9 @@
 import 'dart:async';
 
-import 'package:material_ui/material_ui.dart';
+import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+import '../../../../app/ui/ui.dart';
 
 import '../detail_page_activity.dart';
 import '../../../../app/navigation/route_facade.dart';
@@ -91,7 +93,7 @@ class _SeriesCardView extends ConsumerWidget {
 
   @override
   Widget build(BuildContext buildContext, WidgetRef ref) {
-    final theme = Theme.of(buildContext);
+    final parfait = ParfaitTheme.of(buildContext);
     final cover = detail.coverUrl;
     void openNeighbour(int? illustId) {
       if (illustId == null) return;
@@ -104,22 +106,20 @@ class _SeriesCardView extends ConsumerWidget {
       );
     }
 
-    final colors = theme.colorScheme;
+    final colors = parfait.colors;
     final tokens = FuncSemanticTokens.of(buildContext);
-    final dark = theme.brightness == Brightness.dark;
     return Padding(
       padding: const EdgeInsets.symmetric(
         horizontal: FuncSpacing.lg,
         vertical: FuncSpacing.sm,
       ),
-      child: Material(
-        color: dark ? colors.surfaceContainer : colors.surfaceContainerLowest,
-        shape: RoundedSuperellipseBorder(
+      child: ParfaitSurface(
+        color: parfait.isDark ? colors.surfaces.inset : colors.surfaces.group,
+        borderRadius: FuncShape.panel,
+        borderSide: BorderSide(color: tokens.neutralHairline),
+        clipContent: true,
+        child: ParfaitTappable(
           borderRadius: FuncShape.panel,
-          side: BorderSide(color: tokens.neutralHairline),
-        ),
-        clipBehavior: Clip.antiAlias,
-        child: InkWell(
           onTap: () => openIllustSeries(buildContext, detail.id),
           child: Padding(
             padding: const EdgeInsetsDirectional.fromSTEB(
@@ -147,31 +147,35 @@ class _SeriesCardView extends ConsumerWidget {
                     children: [
                       Text(
                         detail.title,
-                        style: theme.textTheme.titleSmall,
+                        style: parfait.typography.titleSmall.copyWith(
+                          color: colors.textPrimary,
+                        ),
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                       ),
                       const SizedBox(height: FuncSpacing.xxs),
                       Text(
                         _episode(buildContext.l10n),
-                        style: theme.textTheme.bodySmall,
+                        style: parfait.typography.bodySmall.copyWith(
+                          color: colors.textSecondary,
+                        ),
                       ),
                     ],
                   ),
                 ),
-                IconButton(
+                ParfaitButton.iconCircle(
                   tooltip: buildContext.l10n.seriesPrevious,
                   onPressed: context.prevIllustId == null
                       ? null
                       : () => openNeighbour(context.prevIllustId),
-                  icon: const Icon(UiIcons.chevronLeft),
+                  icon: UiIcons.chevronLeft,
                 ),
-                IconButton(
+                ParfaitButton.iconCircle(
                   tooltip: buildContext.l10n.seriesNext,
                   onPressed: context.nextIllustId == null
                       ? null
                       : () => openNeighbour(context.nextIllustId),
-                  icon: const Icon(UiIcons.chevronRight),
+                  icon: UiIcons.chevronRight,
                 ),
               ],
             ),

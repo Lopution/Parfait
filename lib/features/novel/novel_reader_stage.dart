@@ -2,7 +2,7 @@ import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:flutter/services.dart';
-import 'package:material_ui/material_ui.dart';
+import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_riverpod/misc.dart' show ProviderListenable;
 
@@ -245,12 +245,12 @@ class _NovelStatusScaffoldState extends ConsumerState<NovelStatusScaffold>
 
   @override
   Widget build(BuildContext context) {
-    final ownsBack = _desktopCommandBarOwnsBack(context);
+    final galleryBg = ParfaitTheme.colorsOf(context).surfaces.pageGallery;
     return Column(
       children: [
-        if (!ownsBack)
+        if (!_desktopCommandBarOwnsBack(context))
           AppTopBar(
-            backgroundColor: Theme.of(context).scaffoldBackgroundColor,
+            backgroundColor: galleryBg,
             automaticallyImplyLeading: false,
             leading: ParfaitBackButton(
               onPressed: () => Navigator.of(context).maybePop(),
@@ -539,20 +539,17 @@ class _NovelReaderStageState extends ConsumerState<NovelReaderStage>
       );
     }
     final baseParfait = ParfaitTheme.of(context);
-    final readerTheme = novelReaderThemeData(
-      Theme.of(context),
+    final readerParfait = novelReaderParfaitTheme(
+      baseParfait,
       palette,
       hintAlpha: novelReaderHintAlpha,
-      baseParfait: baseParfait,
     );
-    final readerParfait =
-        readerTheme.extension<ParfaitThemeExtension>()?.data ?? baseParfait;
     final stageForeground =
-        palette.foreground ?? readerTheme.colorScheme.onSurface;
+        palette.foreground ?? readerParfait.colors.textPrimary;
     return FuncSystemBars(
-      background: palette.brightness ?? Theme.of(context).brightness,
-      child: ParfaitThemeScope(
-        materialTheme: readerTheme,
+      background: palette.brightness ?? baseParfait.brightness,
+      child: ParfaitThemeScope.customSurface(
+        context: context,
         parfaitTheme: readerParfait,
         child: DefaultTextStyle.merge(
           style: TextStyle(color: stageForeground),
@@ -584,8 +581,7 @@ class _NovelReaderStageState extends ConsumerState<NovelReaderStage>
     final isPointer = windowSpec.inputModality == InputModality.pointer;
     final cueFg = stageForeground.withValues(alpha: novelReaderHintAlpha);
     final cueBg =
-        (palette.background ??
-                Theme.of(context).colorScheme.surfaceContainerHigh)
+        (palette.background ?? ParfaitTheme.colorsOf(context).surfaces.floating)
             .withValues(alpha: 0.82);
     if (!_chromeHidden) {
       _topBar = _buildTopBar(context, palette);
@@ -597,7 +593,7 @@ class _NovelReaderStageState extends ConsumerState<NovelReaderStage>
       // Android/desktop still dismiss chrome first on back/Esc.
       canPop:
           !_chromeVisible ||
-          Theme.of(context).platform == TargetPlatform.iOS ||
+          ParfaitTheme.of(context).platform == TargetPlatform.iOS ||
           pinsImmersiveChromeForAccessibility(context),
       onPopInvokedWithResult: (didPop, _) {
         if (didPop) {
@@ -617,7 +613,8 @@ class _NovelReaderStageState extends ConsumerState<NovelReaderStage>
         onKeyEvent: _onKeyEvent,
         child: ColoredBox(
           color:
-              palette.background ?? Theme.of(context).scaffoldBackgroundColor,
+              palette.background ??
+              ParfaitTheme.colorsOf(context).surfaces.pageGallery,
           child: LayoutBuilder(
             builder: (context, stageConstraints) {
               final hintStyle = _hintStyle(context, palette);
@@ -723,10 +720,11 @@ class _NovelReaderStageState extends ConsumerState<NovelReaderStage>
   /// The hint's text style, shared by the rendered `Text` and the
   /// [TextPainter] that sizes the reserved band — the two must never
   /// diverge or the reserve stops matching the painted glyph height.
-  TextStyle? _hintStyle(BuildContext context, NovelReaderPalette palette) =>
-      Theme.of(context).textTheme.bodySmall?.copyWith(
-        color: (palette.foreground ?? Theme.of(context).colorScheme.onSurface)
-            .withValues(alpha: novelReaderHintAlpha),
+  TextStyle _hintStyle(BuildContext context, NovelReaderPalette palette) =>
+      ParfaitTheme.of(context).typography.bodySmall.copyWith(
+        color:
+            (palette.foreground ?? ParfaitTheme.colorsOf(context).textPrimary)
+                .withValues(alpha: novelReaderHintAlpha),
       );
 
   Widget _buildStage(
@@ -782,10 +780,10 @@ class _NovelReaderStageState extends ConsumerState<NovelReaderStage>
           textColor: palette.foreground,
           translations: translations,
           titleBlock: widget.spec.titleBlock,
-          scrollTopPadding: kToolbarHeight + FuncSpacing.sm,
+          scrollTopPadding: 56.0 + FuncSpacing.sm,
           scrollBottomPadding:
               (hasSeriesStrip ? novelSeriesBarHeight : 0.0) +
-              kMinInteractiveDimension +
+              ParfaitSpacing.touchMin +
               FuncSpacing.lg,
           handle: _readerHandle,
           onCenterTap: _toggleChrome,
@@ -835,44 +833,36 @@ class _NovelReaderStageState extends ConsumerState<NovelReaderStage>
   /// and text showing through a see-through bar read as a smudge behind
   /// the controls.
   Color _chromeBarColor(BuildContext context, NovelReaderPalette palette) =>
-      palette.background ?? Theme.of(context).colorScheme.surface;
+      palette.background ?? ParfaitTheme.colorsOf(context).surfaces.pageGallery;
 
   Widget _buildTopBar(BuildContext context, NovelReaderPalette palette) {
-    final foreground =
-        palette.foreground ?? Theme.of(context).colorScheme.onSurface;
+    final parfait = ParfaitTheme.of(context);
+    final foreground = palette.foreground ?? parfait.colors.textPrimary;
     final ownsBack = _desktopCommandBarOwnsBack(context);
     final hairline = foreground.withValues(alpha: 0.10);
     final titleText = Text(
       novel.title,
       maxLines: 1,
       overflow: TextOverflow.ellipsis,
-      style: Theme.of(
-        context,
-      ).textTheme.titleMedium?.copyWith(color: foreground),
+      style: parfait.typography.titleMedium.copyWith(color: foreground),
     );
-    return Material(
+    return ColoredBox(
       color: _chromeBarColor(context, palette),
       child: IconTheme.merge(
         data: IconThemeData(color: foreground),
-        // The Material paints through the status-bar inset; only the
-        // controls are padded below it.
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
             Padding(
               padding: _stableInsets.copyWith(bottom: 0),
-              // An AppBar's geometry: the back button in a toolbar-square
-              // slot, the title one middle spacing after it; when the
-              // desktop command bar already owns back navigation, skip the
-              // duplicate second arrow.
               child: SizedBox(
-                height: kToolbarHeight,
+                height: 56.0,
                 child: NavigationToolbar(
                   centerMiddle: false,
                   leading: ownsBack
                       ? null
                       : SizedBox(
-                          width: kToolbarHeight,
+                          width: 56.0,
                           child: ParfaitBackButton(
                             tooltip: context.l10n.backButtonTooltip,
                             color: foreground,
@@ -894,28 +884,29 @@ class _NovelReaderStageState extends ConsumerState<NovelReaderStage>
                     mainAxisSize: MainAxisSize.min,
                     children: [
                       ...widget.spec.topActions,
-                      IconButton(
+                      ParfaitButton.iconCircle(
                         tooltip: bilingual
                             ? context.l10n.translationHide
                             : context.l10n.novelTranslatePage,
-                        isSelected: bilingual,
+                        highlighted: bilingual,
                         onPressed: toggleBilingual,
-                        icon: const Icon(AppIcons.translate),
-                        selectedIcon: translatingPage
+                        foregroundColor: foreground,
+                        icon: bilingual && translatingPage
+                            ? null
+                            : AppIcons.translate,
+                        iconWidget: bilingual && translatingPage
                             ? AppSpinner(
                                 size: 20,
                                 strokeWidth: 2,
                                 color: foreground,
                               )
-                            : Icon(
-                                AppIcons.translate,
-                                color: Theme.of(context).colorScheme.primary,
-                              ),
+                            : null,
                       ),
-                      IconButton(
+                      ParfaitButton.iconCircle(
                         tooltip: widget.spec.infoTooltip,
                         onPressed: () => _showInfoSheet(context),
-                        icon: const Icon(AppIcons.info),
+                        foregroundColor: foreground,
+                        icon: AppIcons.info,
                       ),
                     ],
                   ),
@@ -941,7 +932,7 @@ class _NovelReaderStageState extends ConsumerState<NovelReaderStage>
         ? 100
         : ((_displayPage + 1) / _pageCount * 100);
     final foreground =
-        palette.foreground ?? Theme.of(context).colorScheme.onSurface;
+        palette.foreground ?? ParfaitTheme.colorsOf(context).textPrimary;
     return Padding(
       padding: EdgeInsets.fromLTRB(
         FuncSpacing.md,
@@ -976,15 +967,16 @@ class _NovelReaderStageState extends ConsumerState<NovelReaderStage>
               // The readout sits on the bar's centre line, whatever the
               // controls on either side.
               SizedBox(
-                height: kMinInteractiveDimension,
+                height: ParfaitSpacing.touchMin,
                 child: NavigationToolbar(
                   middleSpacing: 0,
-                  leading: IconButton(
+                  leading: ParfaitButton.iconCircle(
                     tooltip: l10n.novelDecreaseFont,
                     onPressed: () => _applySettings(
                       _settings.copyWith(fontSize: _settings.fontSize - 1),
                     ),
-                    icon: const Icon(AppIcons.textDecrease),
+                    foregroundColor: foreground,
+                    icon: AppIcons.textDecrease,
                   ),
                   middle: NovelReaderProgressPill(
                     label:
@@ -997,18 +989,20 @@ class _NovelReaderStageState extends ConsumerState<NovelReaderStage>
                   trailing: Row(
                     mainAxisSize: MainAxisSize.min,
                     children: [
-                      IconButton(
+                      ParfaitButton.iconCircle(
                         tooltip: l10n.novelIncreaseFont,
                         onPressed: () => _applySettings(
                           _settings.copyWith(fontSize: _settings.fontSize + 1),
                         ),
-                        icon: const Icon(AppIcons.textIncrease),
+                        foregroundColor: foreground,
+                        icon: AppIcons.textIncrease,
                       ),
                       Builder(
-                        builder: (anchorContext) => IconButton(
+                        builder: (anchorContext) => ParfaitButton.iconCircle(
                           tooltip: l10n.novelReaderSettings,
                           onPressed: () => _showReaderSettings(anchorContext),
-                          icon: const Icon(AppIcons.filter),
+                          foregroundColor: foreground,
+                          icon: AppIcons.filter,
                         ),
                       ),
                     ],
@@ -1038,7 +1032,7 @@ class _NovelReaderStageState extends ConsumerState<NovelReaderStage>
         isScrollControlled: isScrollControlled,
         showDragHandle: !wide,
         builder: (sheetContext) => FuncSystemBars(
-          background: Theme.of(sheetContext).brightness,
+          background: ParfaitTheme.of(sheetContext).brightness,
           child: builder(sheetContext),
         ),
       ).whenComplete(() {
@@ -1064,7 +1058,7 @@ class _NovelReaderStageState extends ConsumerState<NovelReaderStage>
         maxHeight: 520,
         showDragHandle: true,
         builder: (sheetContext) => FuncSystemBars(
-          background: Theme.of(sheetContext).brightness,
+          background: ParfaitTheme.of(sheetContext).brightness,
           child: builder(sheetContext),
         ),
       ),

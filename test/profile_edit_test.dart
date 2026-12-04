@@ -7,6 +7,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import 'package:parfait/app/ui/ui.dart';
 import 'package:parfait/core/auth/account.dart';
 import 'package:parfait/core/auth/account_store.dart';
 import 'package:parfait/core/auth/credential.dart';
@@ -19,7 +20,6 @@ import 'package:parfait/core/reverse_image/image_input.dart';
 import 'package:parfait/core/reverse_image/reverse_image_platform.dart';
 import 'package:parfait/core/user/user_entity.dart';
 import 'package:parfait/core/user/user_store.dart';
-import 'package:parfait/app/ui/ui.dart';
 import 'package:parfait/features/profile/profile_edit_page.dart';
 
 import 'helpers/api_responses.dart';
@@ -471,14 +471,13 @@ void main() {
 
     testWidgets('save waits for a picked image to be read', (tester) async {
       await pumpEditor(tester);
-      bool saveEnabled() => tester
-          .widget<ButtonStyleButton>(
-            find.ancestor(
-              of: find.text('Save profile'),
-              matching: find.byWidgetPredicate((w) => w is ButtonStyleButton),
-            ),
-          )
-          .enabled;
+      bool saveEnabled() =>
+          tester
+              .widget<ParfaitButton>(
+                find.widgetWithText(ParfaitButton, 'Save profile'),
+              )
+              .onPressed !=
+          null;
       expect(saveEnabled(), isTrue);
 
       platform.copy = Completer<String>();

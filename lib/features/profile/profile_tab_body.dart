@@ -196,7 +196,7 @@ class _WorksTotal extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
+    final theme = ParfaitTheme.of(context);
     return Padding(
       padding: const EdgeInsets.fromLTRB(
         FuncSpacing.lg,
@@ -208,8 +208,8 @@ class _WorksTotal extends StatelessWidget {
         alignment: AlignmentDirectional.centerStart,
         child: Text(
           context.l10n.profileWorksTotal(AppFormat.count(context, count)),
-          style: theme.textTheme.bodyMedium?.copyWith(
-            color: theme.colorScheme.onSurfaceVariant,
+          style: theme.typography.bodyMedium.copyWith(
+            color: theme.colors.textSecondary,
           ),
         ),
       ),

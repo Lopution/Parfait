@@ -193,7 +193,7 @@ void main() {
     expect(find.text('当前图片不满足该引擎的输入限制'), findsOneWidget);
     expect(
       tester
-          .widget<FilledButton>(find.widgetWithText(FilledButton, '开始反向搜图'))
+          .widget<ParfaitButton>(find.widgetWithText(ParfaitButton, '开始反向搜图'))
           .onPressed,
       isNull,
     );

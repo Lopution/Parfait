@@ -1,7 +1,6 @@
 import 'dart:async';
-import '../../app/ui/chrome/parfait_scaffold.dart';
 
-import 'package:material_ui/material_ui.dart';
+import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../app/format/app_format.dart';
@@ -11,6 +10,7 @@ import '../../app/motion/removal.dart';
 import '../../app/navigation/route_facade.dart';
 import '../../app/pull_to_refresh.dart';
 import '../../app/pixiv_image.dart';
+import '../../app/ui/ui.dart';
 import '../../app/widgets/app_tab_bar.dart';
 import '../../app/widgets/app_top_bar.dart';
 import '../../app/widgets/edge_icon_buttons.dart';
@@ -34,7 +34,6 @@ import '../../app/theme/func_semantic_tokens.dart';
 import '../../app/widgets/feed/load_more_listener.dart';
 import '../../app/icons/app_icons.dart';
 import '../../app/icons/ui_icons.dart';
-import '../../app/ui/containers/parfait_row.dart';
 
 /// 追更列表: manga and novel series segments (`/v1/watchlist/*`).
 /// A tile shows a "new content" badge while its `latest_content_id` is
@@ -243,7 +242,7 @@ class _WatchlistEntryTile extends ConsumerWidget {
                 PixivImage.feed(entry.coverUrl!, layoutWidth: _coverSize.width)
               else
                 ColoredBox(
-                  color: Theme.of(context).colorScheme.surfaceContainer,
+                  color: ParfaitTheme.of(context).colors.surfaces.inset,
                 ),
               if (count != null)
                 PositionedDirectional(
@@ -260,7 +259,7 @@ class _WatchlistEntryTile extends ConsumerWidget {
         ),
       ),
       title: entry.title,
-      titleStyle: Theme.of(context).textTheme.titleMedium,
+      titleStyle: ParfaitTheme.of(context).typography.titleMedium,
       subtitle: entry.userName,
       meta: published == null ? null : AppFormat.date(context, published),
       badge: hasNew
@@ -273,8 +272,8 @@ class _WatchlistEntryTile extends ConsumerWidget {
       ].join(', '),
       onTap: () => unawaited(_viewLatest(context, ref)),
       trailing: Builder(
-        builder: (buttonContext) => IconButton(
-          icon: const Icon(UiIcons.more),
+        builder: (buttonContext) => ParfaitButton.iconCircle(
+          icon: UiIcons.more,
           tooltip: buttonContext.l10n.showMenuTooltip,
           onPressed: () => _openActions(buttonContext, ref),
         ),

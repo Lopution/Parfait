@@ -2,7 +2,7 @@ import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:flutter/rendering.dart' show RenderAbstractViewport;
-import 'package:material_ui/material_ui.dart';
+import 'package:flutter/widgets.dart';
 import 'package:visibility_detector/visibility_detector.dart';
 
 import '../../../app/layout/app_breakpoints.dart';
@@ -10,6 +10,8 @@ import '../../../app/motion/motion_tokens.dart';
 import '../../../app/navigation/home_shell_metrics.dart';
 import '../../../core/entity/illust_entity.dart';
 import 'widgets/page_image.dart';
+
+const double _kDetailToolbarHeight = 56.0;
 
 /// A short first illustration on a narrow screen, alone or opening a set,
 /// sits where centering it in this share of the viewport puts it: a very
@@ -76,7 +78,7 @@ class IllustFirstImageLayout {
     // multi-page set never remounts page 1, but collapse sub-toolbar bands:
     // a band smaller than `kToolbarHeight` leaves the top edge inside the
     // top chrome and horizontally bisects the back/more icons.
-    final band = rawBand >= kToolbarHeight ? rawBand : 0.0;
+    final band = rawBand >= _kDetailToolbarHeight ? rawBand : 0.0;
     return IllustFirstImageLayout._(
       useTwoPane: useTwoPane,
       statusInset: embeddedInspector || useTwoPane
@@ -84,7 +86,7 @@ class IllustFirstImageLayout {
           : MediaQuery.paddingOf(context).top,
       topChrome: embeddedInspector
           ? 0
-          : MediaQuery.paddingOf(context).top + kToolbarHeight,
+          : MediaQuery.paddingOf(context).top + _kDetailToolbarHeight,
       collapsible: collapsible,
       shownPages: collapsible && !expanded ? 1 : entity.pageCount,
       natural: natural,
@@ -112,7 +114,9 @@ class IllustFirstImageLayout {
 
   double get immersionStart => math.max(
     0,
-    (artworkUnderBar ? statusInset + extent : top) - topChrome - kToolbarHeight,
+    (artworkUnderBar ? statusInset + extent : top) -
+        topChrome -
+        _kDetailToolbarHeight,
   );
 
   double get firstPageEnd => math.max(0, statusInset + alone - topChrome);
@@ -198,7 +202,8 @@ class IllustDetailScrollController {
 
   void updateImmersion() {
     if (!narrowScroll.hasClients) return;
-    final drawn = (narrowScroll.offset - immersionStart) / kToolbarHeight;
+    final drawn =
+        (narrowScroll.offset - immersionStart) / _kDetailToolbarHeight;
     immersion.value = drawn.clamp(0.0, 1.0).toDouble();
   }
 

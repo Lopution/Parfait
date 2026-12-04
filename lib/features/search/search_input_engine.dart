@@ -1,7 +1,8 @@
 import 'dart:async';
 
+import 'package:flutter/services.dart' show TextInputAction;
+import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:material_ui/material_ui.dart';
 
 import '../../app/haptics/app_haptics.dart';
 import '../../app/motion/app_overlays.dart';
@@ -275,12 +276,12 @@ class SearchInputEngineState extends ConsumerState<SearchInputEngine>
       valueListenable: _textController,
       builder: (context, value, _) {
         if (value.text.isEmpty) return const SizedBox.shrink();
-        final iconColor = Theme.of(context).colorScheme.onSurfaceVariant;
-        return IconButton(
+        final iconColor = ParfaitTheme.of(context).colors.textSecondary;
+        return ParfaitButton.iconCircle(
           tooltip: context.l10n.searchClear,
-          style: IconButton.styleFrom(foregroundColor: iconColor),
+          foregroundColor: iconColor,
           onPressed: _clear,
-          icon: Icon(UiIcons.close, color: iconColor),
+          icon: UiIcons.close,
         );
       },
     );
@@ -636,7 +637,7 @@ class _SearchStart extends ConsumerWidget {
             child: Text(
               l10n.searchHint,
               textAlign: TextAlign.center,
-              style: Theme.of(context).textTheme.bodyLarge,
+              style: ParfaitTheme.of(context).typography.bodyLarge,
             ),
           ),
         ),
@@ -655,7 +656,7 @@ class _SearchStart extends ConsumerWidget {
         if (history.isNotEmpty) ...[
           SearchSectionHeader(
             title: l10n.searchHistoryTitle,
-            trailing: TextButton(
+            trailing: ParfaitButton.quiet(
               onPressed: () => unawaited(_confirmClear(context, ref)),
               child: Text(l10n.searchHistoryClear),
             ),
@@ -750,11 +751,11 @@ class _SearchStart extends ConsumerWidget {
       builder: (context) => AppAlertDialog(
         content: Text(l10n.searchHistoryClearConfirm),
         actions: [
-          TextButton(
+          ParfaitButton.quiet(
             onPressed: () => Navigator.of(context).pop(false),
             child: Text(l10n.cancel),
           ),
-          TextButton(
+          ParfaitButton.quiet(
             onPressed: () => Navigator.of(context).pop(true),
             child: Text(l10n.searchHistoryClear),
           ),

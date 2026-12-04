@@ -6,6 +6,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:parfait/app/icons/app_icons.dart';
+import 'package:parfait/app/ui/ui.dart';
 import 'package:parfait/app/widgets/settings/settings_control.dart';
 import 'package:parfait/core/download/download_destination.dart';
 import 'package:parfait/core/download/naming_rule.dart';
@@ -125,7 +126,7 @@ void main() {
       final saving = Completer<void>();
       preferences.writeGate = saving.future;
       final writes = preferences.writes;
-      await tester.tap(find.widgetWithText(FilledButton, '保存').first);
+      await tester.tap(find.widgetWithText(ParfaitButton, '保存').first);
       await tester.pump();
       final reason = '${page.runtimeType}';
       // The save is held: its write started and has not landed.
@@ -190,7 +191,7 @@ void main() {
       // Clearing the custom album field enables Save and restores builtin default.
       await tester.enterText(find.byType(TextField), '');
       await tester.pump();
-      await tester.tap(find.widgetWithText(FilledButton, '保存'));
+      await tester.tap(find.widgetWithText(ParfaitButton, '保存'));
       await tester.pumpAndSettle();
       expect(
         (await storedSettings().load()).downloadDestination,

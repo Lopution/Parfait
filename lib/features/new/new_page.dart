@@ -1,5 +1,6 @@
-import 'package:material_ui/material_ui.dart';
-import '../../app/ui/chrome/parfait_scaffold.dart';
+import 'package:flutter/widgets.dart';
+
+import '../../app/ui/ui.dart';
 
 import '../../app/layout/deferred_cache_scroll_view.dart';
 import '../../app/theme/func_semantic_tokens.dart';
@@ -229,10 +230,10 @@ class _NewPageState extends State<NewPage> with SingleTickerProviderStateMixin {
           actions: [
             if (isIllust) const DesktopGalleryControls(),
             if (isIllust)
-              IconButton(
+              ParfaitButton.iconCircle(
                 tooltip: context.l10n.newNovels,
                 onPressed: () => openNewNovels(context),
-                icon: const Icon(AppIcons.novel),
+                icon: AppIcons.novel,
               ),
             const HeaderRefresh(),
             HeaderSearch(

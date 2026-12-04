@@ -2,8 +2,8 @@ import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:flutter/services.dart';
+import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:material_ui/material_ui.dart';
 
 import '../../../core/bookmark/bookmark_actions.dart';
 import '../../../core/bookmark/bookmark_models.dart';
@@ -21,6 +21,7 @@ import '../../navigation/route_facade.dart';
 import '../../pull_to_refresh.dart';
 import '../../theme/func_semantic_tokens.dart';
 import '../../window/desktop_command_bar_scope.dart';
+import '../../ui/controls/parfait_button.dart';
 import '../../ui/primitives/parfait_surface.dart';
 import '../../ui/theme/parfait_theme_data.dart';
 import '../../ui/tokens/parfait_elevation.dart';
@@ -346,7 +347,7 @@ class _SelectableFeedHostState extends State<SelectableFeedHost> {
 
   @override
   Widget build(BuildContext context) {
-    final platform = Theme.of(context).platform;
+    final platform = ParfaitTheme.of(context).platform;
     final isApple =
         platform == TargetPlatform.macOS || platform == TargetPlatform.iOS;
     return LayoutBuilder(
@@ -484,22 +485,24 @@ class FeedBatchActionBar extends ConsumerWidget {
           return const SizedBox.shrink(key: ValueKey('feed-batch-empty'));
         }
         final l10n = context.l10n;
-        final theme = Theme.of(context);
-        final colors = theme.colorScheme;
-        final tokens = theme.extension<FuncSemanticTokens>();
+        final parfait = ParfaitTheme.of(context);
+        final pColors = parfait.colors;
         final actions = <Widget>[
-          TextButton.icon(
+          ParfaitButton.quiet(
+            compact: true,
             onPressed: controller.selectAll,
-            icon: const Icon(UiIcons.selectAll, size: 18),
-            label: Text(l10n.selectAll),
+            icon: UiIcons.selectAll,
+            child: Text(l10n.selectAll),
           ),
-          TextButton.icon(
+          ParfaitButton.quiet(
+            compact: true,
             onPressed: () =>
                 unawaited(_downloadSelected(context, ref, controller)),
-            icon: const Icon(AppIcons.download, size: 18),
-            label: Text(l10n.batchDownloadOriginal),
+            icon: AppIcons.download,
+            child: Text(l10n.batchDownloadOriginal),
           ),
-          TextButton.icon(
+          ParfaitButton.quiet(
+            compact: true,
             onPressed: () => unawaited(
               _bookmarkSelected(
                 context,
@@ -508,10 +511,11 @@ class FeedBatchActionBar extends ConsumerWidget {
                 BookmarkRestrict.public,
               ),
             ),
-            icon: const Icon(AppIcons.heart, size: 18),
-            label: Text(l10n.batchBookmarkPublic),
+            icon: AppIcons.heart,
+            child: Text(l10n.batchBookmarkPublic),
           ),
-          TextButton.icon(
+          ParfaitButton.quiet(
+            compact: true,
             onPressed: () => unawaited(
               _bookmarkSelected(
                 context,
@@ -520,66 +524,57 @@ class FeedBatchActionBar extends ConsumerWidget {
                 BookmarkRestrict.private,
               ),
             ),
-            icon: const Icon(AppIcons.lock, size: 18),
-            label: Text(l10n.batchBookmarkPrivate),
+            icon: AppIcons.lock,
+            child: Text(l10n.batchBookmarkPrivate),
           ),
-          IconButton(
+          ParfaitButton.iconCircle(
             onPressed: controller.clearSelection,
-            icon: const Icon(UiIcons.close, size: 18),
+            icon: UiIcons.close,
+            iconSize: 18,
             tooltip: l10n.batchClearSelection,
           ),
         ];
 
         if (inlineTop) {
-          return Material(
+          final accent = pColors.accentGraphic;
+          return Container(
             key: const Key('feed-batch-action-bar'),
-            color: colors.surfaceContainerLow,
-            child: DecoratedBox(
-              decoration: BoxDecoration(
-                border: Border(
-                  bottom: BorderSide(
-                    color: tokens?.neutralHairline ?? colors.outlineVariant,
+            padding: const EdgeInsets.symmetric(
+              horizontal: FuncSpacing.lg - FuncSpacing.xxs,
+              vertical: FuncSpacing.xxs,
+            ),
+            decoration: BoxDecoration(
+              color: pColors.surfaces.pageGrouped,
+              border: Border(bottom: BorderSide(color: pColors.divider)),
+            ),
+            child: Row(
+              children: [
+                Icon(UiIcons.checkCircle, size: 18, color: accent),
+                const SizedBox(width: FuncSpacing.sm),
+                Text(
+                  l10n.selectedCount(controller.selectedCount),
+                  style: parfait.typography.labelLarge.copyWith(
+                    color: pColors.accentText,
                   ),
                 ),
-              ),
-              child: Padding(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: FuncSpacing.lg - FuncSpacing.xxs,
-                  vertical: FuncSpacing.xxs,
-                ),
-                child: Row(
-                  children: [
-                    Icon(UiIcons.checkCircle, size: 18, color: colors.primary),
-                    const SizedBox(width: FuncSpacing.sm),
-                    Text(
-                      l10n.selectedCount(controller.selectedCount),
-                      style: theme.textTheme.labelLarge?.copyWith(
-                        color: colors.primary,
-                        fontWeight: FontWeight.w600,
+                const SizedBox(width: FuncSpacing.md),
+                Expanded(
+                  child: Align(
+                    alignment: AlignmentDirectional.centerEnd,
+                    child: SingleChildScrollView(
+                      scrollDirection: Axis.horizontal,
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: actions,
                       ),
                     ),
-                    const SizedBox(width: FuncSpacing.md),
-                    Expanded(
-                      child: Align(
-                        alignment: AlignmentDirectional.centerEnd,
-                        child: SingleChildScrollView(
-                          scrollDirection: Axis.horizontal,
-                          child: Row(
-                            mainAxisSize: MainAxisSize.min,
-                            children: actions,
-                          ),
-                        ),
-                      ),
-                    ),
-                  ],
+                  ),
                 ),
-              ),
+              ],
             ),
           );
         }
 
-        final parfait = ParfaitTheme.of(context);
-        final pColors = parfait.colors;
         return ParfaitSurface(
           key: const Key('feed-batch-action-bar'),
           color: pColors.surfaces.floating,
@@ -729,10 +724,11 @@ class _FeedSelectableCardDecoratorState
   Widget build(BuildContext context) {
     final controller = FeedSelectionScope.maybeOf(context);
     if (controller == null) return widget.child;
+    final parfait = ParfaitTheme.of(context);
     final modality =
         InputModalityScope.maybeOf(context) ??
-        defaultInputModalityFor(Theme.of(context).platform);
-    final colors = Theme.of(context).colorScheme;
+        defaultInputModalityFor(parfait.platform);
+    final colors = parfait.colors;
     return ScrollAwareHoverRegion(
       onHover: (hovered) {
         if (_hovered != hovered) setState(() => _hovered = hovered);
@@ -760,9 +756,12 @@ class _FeedSelectableCardDecoratorState
                   child: IgnorePointer(
                     child: DecoratedBox(
                       decoration: BoxDecoration(
-                        color: colors.primary.withValues(alpha: 0.06),
+                        color: colors.accentGraphic.withValues(alpha: 0.06),
                         borderRadius: FuncShape.panel,
-                        border: Border.all(color: colors.primary, width: 2),
+                        border: Border.all(
+                          color: colors.accentGraphic,
+                          width: 2,
+                        ),
                       ),
                     ),
                   ),
@@ -787,8 +786,10 @@ class _FeedSelectableCardDecoratorState
                           decoration: BoxDecoration(
                             shape: BoxShape.circle,
                             color: selected
-                                ? colors.primary
-                                : colors.surface.withValues(alpha: 0.85),
+                                ? colors.accentFill
+                                : colors.surfaces.pageGallery.withValues(
+                                    alpha: 0.85,
+                                  ),
                           ),
                           child: Padding(
                             padding: const EdgeInsets.all(FuncSpacing.xxs),
@@ -798,8 +799,8 @@ class _FeedSelectableCardDecoratorState
                                   : UiIcons.circleUnchecked,
                               size: 20,
                               color: selected
-                                  ? colors.onPrimary
-                                  : colors.onSurface,
+                                  ? colors.onAccent
+                                  : colors.textPrimary,
                             ),
                           ),
                         ),

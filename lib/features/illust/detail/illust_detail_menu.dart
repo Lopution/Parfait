@@ -1,7 +1,9 @@
 import 'dart:async';
 
+import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:material_ui/material_ui.dart';
+
+import '../../../app/ui/ui.dart';
 
 import '../../../app/format/app_format.dart';
 import '../../../app/icons/app_icons.dart';
@@ -159,18 +161,24 @@ class DetailPagesToggleButton extends StatelessWidget {
     return MergeSemantics(
       child: Semantics(
         expanded: expanded,
-        child: TextButton.icon(
+        child: ParfaitButton.quiet(
           key: Key(expanded ? 'illust-collapse-pages' : 'illust-expand-pages'),
-          style: TextButton.styleFrom(
-            minimumSize: const Size.fromHeight(kMinInteractiveDimension),
-          ),
+          minSize: const Size.fromHeight(ParfaitSpacing.touchMin),
           onPressed: onPressed,
-          icon: Icon(expanded ? UiIcons.expandLess : UiIcons.expandMore),
-          iconAlignment: IconAlignment.end,
-          label: Text(
-            expanded
-                ? context.l10n.detailCollapsePages
-                : context.l10n.detailExpandPages(count),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text(
+                expanded
+                    ? context.l10n.detailCollapsePages
+                    : context.l10n.detailExpandPages(count),
+              ),
+              const SizedBox(width: FuncSpacing.xs),
+              Icon(
+                expanded ? UiIcons.expandLess : UiIcons.expandMore,
+                size: 18,
+              ),
+            ],
           ),
         ),
       ),
@@ -196,7 +204,7 @@ class DetailSelectionScope extends StatelessWidget {
   Widget build(BuildContext context) =>
       !forceSelectionArea && SwipePagerScope.maybeOf(context) != null
       ? child
-      : SelectionArea(child: child);
+      : ParfaitSelectionArea(child: child);
 }
 
 /// Two-pane secondary inspector header: author card + compact action row.
@@ -262,7 +270,7 @@ class DetailEmbeddedInspectorHeader extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final l10n = context.l10n;
-    final colors = Theme.of(context).colorScheme;
+    final colors = ParfaitTheme.colorsOf(context);
     final ownUserId = ref.watch(
       accountStoreProvider.select(
         (async) => async.value?.usableCurrent?.userId,
@@ -292,7 +300,9 @@ class DetailEmbeddedInspectorHeader extends ConsumerWidget {
                     account: handle.isEmpty ? null : '@$handle',
                     imageUrl: author.profileImageUrl,
                     avatarRadius: 18,
-                    avatarRingColor: colors.primary.withValues(alpha: 0.45),
+                    avatarRingColor: colors.accentGraphic.withValues(
+                      alpha: 0.45,
+                    ),
                     padding: const EdgeInsets.symmetric(
                       horizontal: FuncSpacing.xs,
                       vertical: FuncSpacing.xxs,
@@ -314,17 +324,19 @@ class DetailEmbeddedInspectorHeader extends ConsumerWidget {
                 ),
               ],
               if (onOpenFullStage != null)
-                IconButton(
+                ParfaitButton.iconCircle(
                   key: const ValueKey('desktop-inspector-expand'),
                   tooltip: l10n.viewerOpenDetail,
-                  icon: const Icon(AppIcons.expand, size: 18),
+                  icon: AppIcons.expand,
+                  iconSize: 18,
                   onPressed: () => onOpenFullStage!(entity),
                 ),
               if (onCloseInspector != null)
-                IconButton(
+                ParfaitButton.iconCircle(
                   key: const ValueKey('desktop-inspector-close'),
                   tooltip: l10n.profileShareClose,
-                  icon: const Icon(UiIcons.close, size: 19),
+                  icon: UiIcons.close,
+                  iconSize: 19,
                   onPressed: onCloseInspector,
                 ),
             ],
@@ -353,7 +365,7 @@ class DetailInspectorActionRow extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final colors = Theme.of(context).colorScheme;
+    final colors = ParfaitTheme.colorsOf(context);
     final tokens = FuncSemanticTokens.of(context);
     return Row(
       children: [
@@ -376,7 +388,7 @@ class DetailInspectorActionRow extends ConsumerWidget {
                   AppFormat.count(context, entity.totalBookmarks),
                   style: tokens.numeric.copyWith(
                     fontWeight: FontWeight.w600,
-                    color: colors.primary,
+                    color: colors.accentText,
                   ),
                 ),
               ],
@@ -386,7 +398,7 @@ class DetailInspectorActionRow extends ConsumerWidget {
         const SizedBox(width: FuncSpacing.sm),
         DecoratedBox(
           decoration: BoxDecoration(
-            color: colors.surfaceContainerLow,
+            color: colors.surfaces.pageGrouped,
             borderRadius: FuncShape.pill,
             border: Border.all(color: tokens.neutralHairline),
           ),
@@ -398,9 +410,9 @@ class DetailInspectorActionRow extends ConsumerWidget {
         ),
         const Spacer(),
         Builder(
-          builder: (buttonContext) => IconButton(
+          builder: (buttonContext) => ParfaitButton.iconCircle(
             tooltip: context.l10n.cardActionShare,
-            icon: const Icon(AppIcons.share),
+            icon: AppIcons.share,
             onPressed: () => unawaited(shareIllust(buttonContext, ref, entity)),
           ),
         ),

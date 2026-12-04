@@ -2,10 +2,11 @@ import 'dart:async';
 import 'dart:collection';
 import 'dart:math' as math;
 
-import 'package:material_ui/material_ui.dart';
 import 'package:flutter/rendering.dart';
+import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:octo_image/octo_image.dart';
+import 'ui/ui.dart';
 
 import 'motion/motion_tokens.dart';
 import 'image_tier_cache.dart';
@@ -21,7 +22,7 @@ import '../core/image/lane_permit_gate.dart';
 import '../core/image/worker_image_provider.dart';
 import '../core/log.dart';
 import '../core/network/network_restore_signal.dart';
-import '../l10n/app_localizations.dart';
+import '../l10n/context.dart';
 import 'widgets/image_load_progress.dart';
 import 'icons/app_icons.dart';
 import 'icons/ui_icons.dart';
@@ -959,20 +960,17 @@ class _PixivImageState extends ConsumerState<PixivImage> with TickerModeWatch {
     ImageWorker worker, {
     required double? blurPerWidth,
   }) {
-    const broken = Icon(AppIcons.illustBroken);
     return LayoutBuilder(
       builder: (context, constraints) {
         if (constraints.maxWidth < _retryButtonMinSize ||
             constraints.maxHeight < _retryButtonMinSize) {
-          return broken;
+          return const Icon(AppIcons.illustBroken);
         }
+        final tip = context.maybeL10n?.imageRetry ?? 'Retry';
         return Center(
-          child: IconButton(
-            icon: const Icon(UiIcons.refresh),
-            tooltip: Localizations.of<AppLocalizations>(
-              context,
-              AppLocalizations,
-            )?.imageRetry,
+          child: ParfaitButton.iconCircle(
+            icon: UiIcons.refresh,
+            tooltip: tip,
             onPressed: () => _reload(
               entry,
               worker,
@@ -1152,7 +1150,7 @@ class _PixivImageState extends ConsumerState<PixivImage> with TickerModeWatch {
     _lastShownUrl = imageUrl;
     final placeholderColor =
         widget.placeholderColor ??
-        Theme.of(context).colorScheme.surfaceContainer;
+        ParfaitTheme.colorsOf(context).surfaces.inset;
     // OctoImage stacks the placeholder over the image. Glide keeps the
     // placeholder under an image fading in; over an opaque image, the image
     // painted at once beneath a placeholder dissolving off it is the same

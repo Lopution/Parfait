@@ -1,4 +1,6 @@
-import 'package:material_ui/material_ui.dart';
+import 'package:flutter/widgets.dart';
+
+import '../../ui/controls/parfait_button.dart';
 
 import '../../../core/download/download_recovery.dart' show DownloadFailureKind;
 import '../../../core/errors/error_category.dart';
@@ -113,14 +115,14 @@ class CopyDiagnosticsButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final l10n = context.l10n;
-    return TextButton.icon(
+    return ParfaitButton.quiet(
       onPressed: () => copyToClipboard(
         context,
         diagnosticText(error),
         message: l10n.diagnosticsCopied,
       ),
-      icon: const Icon(AppIcons.copy, size: 18),
-      label: Text(l10n.copyDiagnostics),
+      icon: AppIcons.copy,
+      child: Text(l10n.copyDiagnostics),
     );
   }
 }

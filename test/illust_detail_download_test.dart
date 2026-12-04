@@ -10,7 +10,9 @@ import 'package:parfait/core/download/download_providers.dart';
 import 'package:parfait/core/download/download_sink.dart';
 import 'package:parfait/core/download/download_task.dart';
 import 'package:parfait/core/entity/illust_store.dart';
+import 'package:parfait/app/icons/app_icons.dart';
 import 'package:parfait/app/motion/motion_tokens.dart';
+import 'package:parfait/app/ui/ui.dart';
 import 'package:parfait/app/motion/state_icon_switcher.dart';
 import 'package:parfait/features/illust/detail/illust_detail_page.dart';
 import 'package:parfait/features/illust/detail/widgets/detail_action_bar.dart';
@@ -95,13 +97,15 @@ void main() {
         expect(find.byTooltip('Cancel'), findsOneWidget);
         expect(
           tester
-              .widget<IconButton>(
-                find.ancestor(
-                  of: downloadSelectedButton,
-                  matching: find.byType(IconButton),
-                ),
+              .widget<ParfaitTappable>(
+                find
+                    .ancestor(
+                      of: downloadSelectedButton,
+                      matching: find.byType(ParfaitTappable),
+                    )
+                    .first,
               )
-              .onPressed,
+              .onTap,
           isNull,
         );
         // Every shown page carries the unselected hollow circle.
@@ -253,7 +257,7 @@ void main() {
         expect(
           find.descendant(
             of: find.byType(UgoiraViewer),
-            matching: find.byType(IconButton),
+            matching: find.byIcon(AppIcons.download),
           ),
           findsOneWidget,
         );

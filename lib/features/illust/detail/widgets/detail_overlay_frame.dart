@@ -7,7 +7,7 @@ import '../../../../app/layout/app_breakpoints.dart';
 import '../../../../app/motion/page_transitions.dart' show TurnCurve;
 import '../../../../app/navigation/home_shell_metrics.dart';
 import '../../../../app/navigation/route_animation.dart';
-import '../../../../app/theme/func_semantic_tokens.dart';
+import '../../../../app/ui/ui.dart';
 
 /// Frames wide flat detail routes (`>= 960x600`) inside a scrimmed modal card
 /// over the live feed while keeping [child]'s state anchored across resizes
@@ -149,23 +149,21 @@ class _DetailOverlayFrameState extends State<DetailOverlayFrame> {
     }
     if (!bounded) return content;
 
-    final tokens = FuncSemanticTokens.of(context);
+    final theme = ParfaitTheme.of(context);
     final outerChrome = HomeShellChrome.maybeOf(context);
     final outerMedia = MediaQuery.of(context);
-    // Compute the bounded card size directly from MediaQuery instead of a
-    // LayoutBuilder so crossing the 960x600 threshold never reparents
-    // `_childKey` across build and layout scopes or runs child
-    // `didChangeDependencies` during performLayout.
+    // Compute the stage size directly from MediaQuery so crossing the 960x600
+    // threshold never reparents `_childKey` across build and layout scopes.
     final cardWidth = math.min(
-      1680.0,
+      1760.0,
       math.max(
         0.0,
-        outerSize.width - outerMedia.padding.horizontal - FuncSpacing.lg * 2,
+        outerSize.width - outerMedia.padding.horizontal - ParfaitSpacing.md * 2,
       ),
     );
     final cardHeight = math.max(
       0.0,
-      outerSize.height - outerMedia.padding.vertical - FuncSpacing.md * 2,
+      outerSize.height - outerMedia.padding.vertical - ParfaitSpacing.sm * 2,
     );
     final cardSize = Size(cardWidth, cardHeight);
     final framedChild = MediaQuery(
@@ -219,24 +217,21 @@ class _DetailOverlayFrameState extends State<DetailOverlayFrame> {
     final cardLayer = SafeArea(
       child: Padding(
         padding: const EdgeInsets.symmetric(
-          horizontal: FuncSpacing.lg,
-          vertical: FuncSpacing.md,
+          horizontal: ParfaitSpacing.md,
+          vertical: ParfaitSpacing.sm,
         ),
         child: Center(
           child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 1680),
+            constraints: const BoxConstraints(maxWidth: 1760),
             child: SizedBox.expand(
               child: DecoratedBox(
                 key: const ValueKey('detail-overlay-card'),
                 decoration: ShapeDecoration(
-                  shape: RoundedSuperellipseBorder(
-                    borderRadius: FuncShape.dialog,
-                    side: BorderSide(color: tokens.neutralHairline),
-                  ),
-                  shadows: tokens.layerLift,
+                  shape: ParfaitShape.superellipse(ParfaitShape.dialog),
+                  shadows: ParfaitElevation.dialogFor(theme.brightness),
                 ),
                 child: ClipRSuperellipse(
-                  borderRadius: FuncShape.dialog,
+                  borderRadius: ParfaitShape.dialog,
                   child: framedChild,
                 ),
               ),

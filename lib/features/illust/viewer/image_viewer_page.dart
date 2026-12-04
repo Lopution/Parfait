@@ -4,9 +4,9 @@ import 'dart:math' as math;
 import 'package:flutter/foundation.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
-import 'package:material_ui/material_ui.dart';
 
 import '../../../app/accessibility/immersive_chrome_policy.dart';
 import '../../../app/format/app_format.dart';
@@ -39,7 +39,6 @@ import '../../../core/image/image_worker_providers.dart';
 import 'image_viewer_actions.dart';
 import '../../../app/system_ui.dart';
 import '../../../app/theme/func_tokens.dart';
-import '../../../app/theme/replica_theme.dart';
 import '../../../l10n/lookup.dart';
 import '../../../app/widgets/artwork_controls.dart';
 import '../../../app/widgets/entity_row.dart' show EntityBadge;
@@ -467,7 +466,7 @@ class _ImageViewerPageState extends ConsumerState<ImageViewerPage>
     }
     final size = _stageSize();
     final padding = MediaQuery.paddingOf(context);
-    final topHotzone = padding.top + kToolbarHeight + 24;
+    final topHotzone = padding.top + 56.0 + 24;
     final bottomHotzone = size.height - padding.bottom - 96;
     final dy = event.localPosition.dy;
     final inHotzone =
@@ -679,12 +678,15 @@ class _ImageViewerPageState extends ConsumerState<ImageViewerPage>
       setState(() => _infoPanelOpen = !_infoPanelOpen);
       return;
     }
-    final darkTheme = darkReplicaThemeOf(context);
+    final darkParfait = ParfaitThemeData.resolve(
+      brightness: Brightness.dark,
+      platform: ParfaitTheme.of(context).platform,
+    );
     unawaited(
       showAppAdaptiveSideSheet<void>(
         context: context,
         width: 380,
-        backgroundColor: darkTheme.colorScheme.surfaceContainerLow,
+        backgroundColor: darkParfait.colors.surfaces.pageGrouped,
         builder: (sheetContext) {
           final l10n = context.l10n;
           // Same date treatment as the detail page's InfoBlock: the ISO
@@ -713,8 +715,9 @@ class _ImageViewerPageState extends ConsumerState<ImageViewerPage>
                           width: 32,
                           height: 4,
                           decoration: BoxDecoration(
-                            color: darkTheme.colorScheme.onSurfaceVariant
-                                .withValues(alpha: 0.4),
+                            color: darkParfait.colors.textSecondary.withValues(
+                              alpha: 0.4,
+                            ),
                             borderRadius: FuncShape.pill,
                           ),
                         ),
@@ -814,7 +817,7 @@ class _ImageViewerPageState extends ConsumerState<ImageViewerPage>
   /// The stage is black whatever the app's theme: under a light one, a
   /// status view takes the dark theme to stay readable.
   static Widget _onStage(BuildContext context, Widget child) =>
-      Theme.of(context).brightness == Brightness.dark
+      ParfaitTheme.of(context).isDark
       ? child
       : ParfaitThemeScope.dark(context: context, child: child);
 
@@ -875,7 +878,7 @@ class _ImageViewerPageState extends ConsumerState<ImageViewerPage>
                   // primary: false — the media fills the whole screen edge to
                   // edge; each chrome bar SafeAreas its own controls.
                   primary: false,
-                  backgroundColor: Colors.black,
+                  backgroundColor: const Color(0xFF000000),
                   body: Row(
                     children: [
                       Expanded(
@@ -948,7 +951,7 @@ class _ImageViewerPageState extends ConsumerState<ImageViewerPage>
                               if (_pageCount > 1 &&
                                   (InputModalityScope.maybeOf(context) ??
                                           defaultInputModalityFor(
-                                            Theme.of(context).platform,
+                                            ParfaitTheme.of(context).platform,
                                           )) ==
                                       InputModality.pointer) ...[
                                 _ViewerPageNavButton(
@@ -1253,50 +1256,50 @@ class _ImageViewerPageState extends ConsumerState<ImageViewerPage>
   Widget _buildTopBar(BuildContext context) {
     final leadingInset =
         DesktopChromeMetrics.maybeOf(context)?.leadingInset ?? 0;
-    return Material(
-      color: FuncTokens.transparent,
-      child: SafeArea(
-        bottom: false,
-        child: Padding(
-          padding: EdgeInsetsDirectional.only(
-            start: leadingInset > 0 ? 0 : FuncSpacing.sm,
-            end: FuncSpacing.sm,
-          ),
-          child: Row(
-            children: [
-              if (leadingInset > 0) SizedBox(width: leadingInset),
-              // Imperative pop: explicit exits never route through the
-              // system-back intercept chain (W1 split).
-              ArtworkControls.pill(
-                context: context,
-                darkSurface: true,
-                child: ParfaitBackButton(
-                  color: FuncTokens.white,
-                  onPressed: _imperativePop,
+    return SafeArea(
+      bottom: false,
+      child: Padding(
+        padding: EdgeInsetsDirectional.only(
+          start: leadingInset > 0 ? 0 : FuncSpacing.sm,
+          end: FuncSpacing.sm,
+        ),
+        child: Row(
+          children: [
+            if (leadingInset > 0) SizedBox(width: leadingInset),
+            // Imperative pop: explicit exits never route through the
+            // system-back intercept chain (W1 split).
+            ArtworkControls.pill(
+              context: context,
+              darkSurface: true,
+              child: ParfaitBackButton(
+                color: FuncTokens.white,
+                onPressed: _imperativePop,
+              ),
+            ),
+            const Spacer(),
+            // Empty state honesty: no misleading "1 / 0" counter.
+            if (_pageCount > 0)
+              ParfaitTappable(
+                key: const Key('viewer-page-counter'),
+                borderRadius: ParfaitShape.pill,
+                minSize: const Size.square(ParfaitSpacing.touchMin),
+                onTap: _openPageSheet,
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: FuncSpacing.sm,
+                  ),
+                  child: Center(
+                    child: ParfaitTooltip(
+                      message: context.l10n.viewerJumpToPage,
+                      child: PageCountPill(
+                        page: _activePage,
+                        count: _pageCount,
+                      ),
+                    ),
+                  ),
                 ),
               ),
-              const Spacer(),
-              // Empty state honesty: no misleading "1 / 0" counter.
-              if (_pageCount > 0)
-                TextButton(
-                  key: const Key('viewer-page-counter'),
-                  style: TextButton.styleFrom(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: FuncSpacing.sm,
-                    ),
-                    minimumSize: const Size.square(kMinInteractiveDimension),
-                  ),
-                  onPressed: _openPageSheet,
-                  // Inside the button, so its one node carries both the
-                  // count and what tapping it does. The detail page's pill,
-                  // so the position reads the same on both sides of the Hero.
-                  child: ParfaitTooltip(
-                    message: context.l10n.viewerJumpToPage,
-                    child: PageCountPill(page: _activePage, count: _pageCount),
-                  ),
-                ),
-            ],
-          ),
+          ],
         ),
       ),
     );
@@ -1309,113 +1312,108 @@ class _ImageViewerPageState extends ConsumerState<ImageViewerPage>
     final hasPages = _pageCount > 0;
     final modality =
         InputModalityScope.maybeOf(context) ??
-        defaultInputModalityFor(Theme.of(context).platform);
+        defaultInputModalityFor(ParfaitTheme.of(context).platform);
     final showScrubber =
         _pageCount >= 4 ||
         (modality == InputModality.pointer && _pageCount >= 2);
-    return Material(
-      color: FuncTokens.transparent,
-      child: SafeArea(
-        top: false,
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            if (showScrubber)
-              Listener(
-                onPointerDown: (event) => _scrubPointer = event.pointer,
-                child: _PageScrubber(
-                  key: const Key('viewer-page-scrubber'),
-                  count: _pageCount,
-                  current: _activePage,
-                  value: _scrubPage ?? _activePage,
-                  dragging: _scrubPage != null,
-                  onChanged: _onScrubChanged,
-                  onChangeEnd: _onScrubEnd,
-                  onHoverPageChanged: _onScrubberHoverChanged,
-                  pageLabel: (page) =>
-                      context.l10n.viewerPageLabel(page + 1, _pageCount),
-                  thumbnailUrl: (page) => widget.entity?.squareUrlAt(page),
-                ),
+    return SafeArea(
+      top: false,
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          if (showScrubber)
+            Listener(
+              onPointerDown: (event) => _scrubPointer = event.pointer,
+              child: _PageScrubber(
+                key: const Key('viewer-page-scrubber'),
+                count: _pageCount,
+                current: _activePage,
+                value: _scrubPage ?? _activePage,
+                dragging: _scrubPage != null,
+                onChanged: _onScrubChanged,
+                onChangeEnd: _onScrubEnd,
+                onHoverPageChanged: _onScrubberHoverChanged,
+                pageLabel: (page) =>
+                    context.l10n.viewerPageLabel(page + 1, _pageCount),
+                thumbnailUrl: (page) => widget.entity?.squareUrlAt(page),
               ),
-            Padding(
-              padding: const EdgeInsets.fromLTRB(
-                FuncSpacing.sm,
-                0,
-                FuncSpacing.sm,
-                FuncSpacing.sm,
-              ),
-              child: Align(
-                alignment: AlignmentDirectional.centerEnd,
-                child: ArtworkControls.pill(
-                  context: context,
-                  darkSurface: true,
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: FuncSpacing.xs,
-                  ),
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      IconButton(
-                        tooltip: l10n.viewerFitScreen,
-                        onPressed: hasPages ? _resetZoom : null,
-                        icon: const Icon(AppIcons.fitScreen),
+            ),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(
+              FuncSpacing.sm,
+              0,
+              FuncSpacing.sm,
+              FuncSpacing.sm,
+            ),
+            child: Align(
+              alignment: AlignmentDirectional.centerEnd,
+              child: ArtworkControls.pill(
+                context: context,
+                darkSurface: true,
+                padding: const EdgeInsets.symmetric(horizontal: FuncSpacing.xs),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    ParfaitButton.iconCircle(
+                      tooltip: l10n.viewerFitScreen,
+                      foregroundColor: FuncTokens.onImageControl,
+                      onPressed: hasPages ? _resetZoom : null,
+                      icon: AppIcons.fitScreen,
+                    ),
+                    if (entity != null) ...[
+                      BookmarkSwitchButton(
+                        key: const Key('viewer-bookmark-button'),
+                        illustId: entity.id,
+                        title: entity.title,
+                        isButton: true,
                       ),
-                      if (entity != null) ...[
-                        BookmarkSwitchButton(
-                          key: const Key('viewer-bookmark-button'),
-                          illustId: entity.id,
-                          title: entity.title,
-                          isButton: true,
+                      ParfaitButton.iconCircle(
+                        tooltip: l10n.viewerSavePage,
+                        foregroundColor: FuncTokens.onImageControl,
+                        onPressed:
+                            !hasPages ||
+                                saveState == IllustPageSaveState.downloading ||
+                                saveState == IllustPageSaveState.exist
+                            ? null
+                            : () => unawaited(_saveActivePage(entity)),
+                        icon: saveState == IllustPageSaveState.downloading
+                            ? null
+                            : switch (saveState) {
+                                IllustPageSaveState.exist =>
+                                  UiIcons.checkCircle,
+                                IllustPageSaveState.error =>
+                                  UiIcons.errorOutline,
+                                _ => AppIcons.download,
+                              },
+                        iconWidget: saveState == IllustPageSaveState.downloading
+                            ? const AppSpinner(size: 20, strokeWidth: 2)
+                            : null,
+                      ),
+                      Builder(
+                        builder: (c) => ParfaitButton.iconCircle(
+                          tooltip: l10n.cardActionShare,
+                          foregroundColor: FuncTokens.onImageControl,
+                          onPressed: hasPages
+                              ? () => unawaited(_share(entity, anchor: c))
+                              : null,
+                          icon: AppIcons.share,
                         ),
-                        IconButton(
-                          tooltip: l10n.viewerSavePage,
-                          onPressed:
-                              !hasPages ||
-                                  saveState ==
-                                      IllustPageSaveState.downloading ||
-                                  saveState == IllustPageSaveState.exist
-                              ? null
-                              : () => unawaited(_saveActivePage(entity)),
-                          icon: switch (saveState) {
-                            IllustPageSaveState.downloading => const AppSpinner(
-                              size: 20,
-                              strokeWidth: 2,
-                            ),
-                            IllustPageSaveState.exist => const Icon(
-                              UiIcons.checkCircle,
-                            ),
-                            IllustPageSaveState.error => const Icon(
-                              UiIcons.errorOutline,
-                            ),
-                            _ => const Icon(AppIcons.download),
-                          },
-                        ),
-                        Builder(
-                          builder: (c) => IconButton(
-                            tooltip: l10n.cardActionShare,
-                            onPressed: hasPages
-                                ? () => unawaited(_share(entity, anchor: c))
-                                : null,
-                            icon: const Icon(AppIcons.share),
-                          ),
-                        ),
-                        IconButton(
-                          tooltip: l10n.viewerInfo,
-                          onPressed: hasPages ? () => _showInfo(entity) : null,
-                          icon: Icon(
-                            _wideInfoPanelOpen(context)
-                                ? AppIcons.infoFilled
-                                : AppIcons.info,
-                          ),
-                        ),
-                      ],
+                      ),
+                      ParfaitButton.iconCircle(
+                        tooltip: l10n.viewerInfo,
+                        foregroundColor: FuncTokens.onImageControl,
+                        onPressed: hasPages ? () => _showInfo(entity) : null,
+                        icon: _wideInfoPanelOpen(context)
+                            ? AppIcons.infoFilled
+                            : AppIcons.info,
+                      ),
                     ],
-                  ),
+                  ],
                 ),
               ),
             ),
-          ],
-        ),
+          ),
+        ],
       ),
     );
   }

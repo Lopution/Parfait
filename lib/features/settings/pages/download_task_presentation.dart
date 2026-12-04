@@ -1,6 +1,7 @@
-import 'package:material_ui/material_ui.dart';
+import 'package:flutter/widgets.dart';
 
 import '../../../app/theme/func_semantic_tokens.dart';
+import '../../../app/ui/tokens/parfait_color_engine.dart';
 import '../../../core/download/download_task.dart';
 import '../../../core/format/byte_size.dart';
 import '../../../l10n/app_localizations.dart';
@@ -90,17 +91,17 @@ IconData downloadVisualIcon(DownloadVisualState state) => switch (state) {
 
 /// Only the icon picks up the status color (R3). Tinted status *text* fell
 /// below 4.5:1 on the page surface in both themes (PRD measurement), so the
-/// text stays on `onSurfaceVariant`.
+/// text stays on `textSecondary`.
 Color downloadVisualIconColor(
-  ColorScheme colorScheme,
+  ParfaitColorTokens colors,
   FuncSemanticTokens tokens,
   DownloadVisualState state,
 ) => switch (state) {
-  DownloadVisualState.running => colorScheme.primary,
+  DownloadVisualState.running => colors.accentGraphic,
   DownloadVisualState.succeeded => tokens.success,
   DownloadVisualState.paused || DownloadVisualState.retryable => tokens.warning,
   DownloadVisualState.failed => tokens.danger,
-  _ => colorScheme.onSurfaceVariant,
+  _ => colors.textSecondary,
 };
 
 /// A progress bar renders only while the state is unfinished (R2) —

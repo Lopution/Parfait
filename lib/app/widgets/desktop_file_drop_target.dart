@@ -1,7 +1,9 @@
 import 'dart:async';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:material_ui/material_ui.dart';
+import 'package:flutter/widgets.dart';
+
+import '../ui/theme/parfait_theme_data.dart';
 
 import '../../core/platform/desktop_file_drop.dart';
 import '../../core/platform/platform_caps.dart';
@@ -97,7 +99,7 @@ class _DesktopFileDropTargetState extends ConsumerState<DesktopFileDropTarget> {
     }
 
     final tokens = FuncSemanticTokens.of(context);
-    final colors = Theme.of(context).colorScheme;
+    final colors = ParfaitTheme.colorsOf(context);
     final duration = MotionTokens.resolve(context, MotionTokens.stateFade);
     return Stack(
       fit: StackFit.passthrough,
@@ -121,7 +123,9 @@ class _DesktopFileDropTargetState extends ConsumerState<DesktopFileDropTarget> {
                             ? const ValueKey('desktop-file-drop-overlay')
                             : null,
                         decoration: ShapeDecoration(
-                          color: colors.surface.withValues(alpha: 0.92),
+                          color: colors.surfaces.pageGallery.withValues(
+                            alpha: 0.92,
+                          ),
                           shape: RoundedSuperellipseBorder(
                             borderRadius: FuncShape.panel,
                             side: BorderSide(color: tokens.brand, width: 2),

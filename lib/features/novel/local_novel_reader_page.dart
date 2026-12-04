@@ -2,8 +2,10 @@ import 'dart:io';
 import '../../app/ui/chrome/parfait_scaffold.dart';
 import 'dart:typed_data';
 
-import 'package:material_ui/material_ui.dart';
+import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+import '../../app/ui/theme/parfait_theme_data.dart';
 
 import '../../app/format/app_format.dart';
 import '../../app/motion/app_overlays.dart';
@@ -164,7 +166,12 @@ class _LocalNovelInfoSheet extends StatelessWidget {
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text(novel.title, style: Theme.of(context).textTheme.titleLarge),
+            Text(
+              novel.title,
+              style: ParfaitTheme.of(context).typography.titleLarge.copyWith(
+                color: ParfaitTheme.colorsOf(context).textPrimary,
+              ),
+            ),
             // No author row when the import recorded none — local TXT
             // imports never carry one today, so the row is conditional.
             if (novel.author != null) ...[

@@ -8,7 +8,8 @@ import 'package:flutter_test/flutter_test.dart';
 
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
-import 'package:parfait/app/theme/replica_theme.dart';
+import 'package:parfait/app/ui/primitives/parfait_tappable.dart';
+import 'package:parfait/app/ui/theme/material_host_adapter.dart';
 import 'package:parfait/core/auth/account.dart';
 import 'package:parfait/core/auth/account_store.dart';
 import 'package:parfait/core/novel/novel_store.dart';
@@ -403,18 +404,18 @@ void main() {
     expect(find.text('series five'), findsOneWidget);
     expect(
       tester
-          .widget<IconButton>(
-            find.widgetWithIcon(IconButton, UiIcons.chevronLeft),
+          .widget<ParfaitTappable>(
+            find.widgetWithIcon(ParfaitTappable, UiIcons.chevronLeft),
           )
-          .onPressed,
+          .onTap,
       isNull,
     );
     expect(
       tester
-          .widget<IconButton>(
-            find.widgetWithIcon(IconButton, UiIcons.chevronRight),
+          .widget<ParfaitTappable>(
+            find.widgetWithIcon(ParfaitTappable, UiIcons.chevronRight),
           )
-          .onPressed,
+          .onTap,
       isNull,
     );
 
@@ -519,18 +520,18 @@ void main() {
     expect(requests.length, 2);
     expect(
       tester
-          .widget<IconButton>(
-            find.widgetWithIcon(IconButton, UiIcons.chevronLeft),
+          .widget<ParfaitTappable>(
+            find.widgetWithIcon(ParfaitTappable, UiIcons.chevronLeft),
           )
-          .onPressed,
+          .onTap,
       isNotNull,
     );
     expect(
       tester
-          .widget<IconButton>(
-            find.widgetWithIcon(IconButton, UiIcons.chevronRight),
+          .widget<ParfaitTappable>(
+            find.widgetWithIcon(ParfaitTappable, UiIcons.chevronRight),
           )
-          .onPressed,
+          .onTap,
       isNotNull,
     );
     final cursor = await container
@@ -551,18 +552,18 @@ void main() {
     expect(find.text('重试'), findsOneWidget);
     expect(
       tester
-          .widget<IconButton>(
-            find.widgetWithIcon(IconButton, UiIcons.chevronLeft),
+          .widget<ParfaitTappable>(
+            find.widgetWithIcon(ParfaitTappable, UiIcons.chevronLeft),
           )
-          .onPressed,
+          .onTap,
       isNotNull,
     );
     expect(
       tester
-          .widget<IconButton>(
-            find.widgetWithIcon(IconButton, UiIcons.chevronRight),
+          .widget<ParfaitTappable>(
+            find.widgetWithIcon(ParfaitTappable, UiIcons.chevronRight),
           )
-          .onPressed,
+          .onTap,
       isNotNull,
     );
   });

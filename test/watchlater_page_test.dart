@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:parfait/app/layout/input_modality.dart';
+import 'package:parfait/app/ui/ui.dart';
 import 'package:parfait/app/widgets/feed/illust_card.dart';
 import 'package:parfait/app/widgets/selectable_tile.dart';
 import 'package:parfait/core/auth/account_store.dart';
@@ -18,7 +19,6 @@ import 'helpers/illust_fixtures.dart';
 import 'helpers/prompt_host.dart';
 import 'helpers/localized_app.dart';
 import 'package:parfait/app/icons/ui_icons.dart';
-import 'package:parfait/app/ui/ui.dart';
 
 Widget _app(ProviderContainer container, {InputModality? inputModality}) {
   final page = inputModality == null
@@ -72,7 +72,7 @@ void main() {
   }
 
   Future<void> enterManaging(WidgetTester tester) async {
-    await tester.tap(find.widgetWithText(TextButton, '管理'));
+    await tester.tap(find.widgetWithText(ParfaitButton, '管理'));
     await tester.pump();
   }
 
@@ -97,7 +97,7 @@ void main() {
     expect(await _ids(repository), [2]);
     expect(find.byType(IllustCard), findsOneWidget);
     // Removing leaves selection mode; no confirmation came first.
-    expect(find.widgetWithText(TextButton, '管理'), findsOneWidget);
+    expect(find.widgetWithText(ParfaitButton, '管理'), findsOneWidget);
     expect(find.text('已从稍后再看移除'), findsOneWidget);
 
     await tester.tap(promptAction('撤销'));
@@ -145,15 +145,17 @@ void main() {
     await pumpPage(tester);
     await enterManaging(tester);
 
-    final remove = find.ancestor(
-      of: find.byIcon(UiIcons.removeCircle),
-      matching: find.byType(IconButton),
-    );
-    expect(tester.widget<IconButton>(remove).onPressed, isNull);
+    final remove = find
+        .ancestor(
+          of: find.byIcon(UiIcons.removeCircle),
+          matching: find.byType(ParfaitTappable),
+        )
+        .first;
+    expect(tester.widget<ParfaitTappable>(remove).onTap, isNull);
     await tester.tap(find.byTooltip('全选'));
     await tester.pump();
     expect(find.text('3'), findsOneWidget);
-    expect(tester.widget<IconButton>(remove).onPressed, isNotNull);
+    expect(tester.widget<ParfaitTappable>(remove).onTap, isNotNull);
   });
 
   testWidgets('long press opens the sheet, or selects while managing', (
@@ -178,7 +180,7 @@ void main() {
     (tester) async {
       await pumpPage(tester, inputModality: InputModality.pointer);
       await tester.tap(
-        find.widgetWithText(TextButton, '管理'),
+        find.widgetWithText(ParfaitButton, '管理'),
         kind: PointerDeviceKind.mouse,
       );
       await _settle(tester);
@@ -203,7 +205,7 @@ void main() {
       );
       await _settle(tester);
       await tester.tap(
-        find.widgetWithText(TextButton, '管理'),
+        find.widgetWithText(ParfaitButton, '管理'),
         kind: PointerDeviceKind.mouse,
       );
       await _settle(tester);
@@ -226,7 +228,7 @@ void main() {
       );
       await _settle(tester);
       await tester.tap(
-        find.widgetWithText(TextButton, '管理'),
+        find.widgetWithText(ParfaitButton, '管理'),
         kind: PointerDeviceKind.mouse,
       );
       await _settle(tester);

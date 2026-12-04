@@ -3,7 +3,7 @@ import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/gestures.dart' show PointerDeviceKind;
-import 'package:material_ui/material_ui.dart';
+import 'package:flutter/widgets.dart';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -838,10 +838,7 @@ class _UserPageState extends ConsumerState<UserPage>
     required VoidCallback? onToggleMute,
   }) {
     final l10n = context.l10n;
-    final theme = Theme.of(context);
-    final tokens = theme.extension<FuncSemanticTokens>();
-    final hairline =
-        tokens?.neutralHairline ?? theme.colorScheme.outlineVariant;
+    final hairline = FuncSemanticTokens.of(context).neutralHairline;
     final useDesktopChrome = DesktopCommandBarScope.isActiveOf(context);
     final bio = user.comment?.trim();
     final stats = _headerStats(user);
@@ -865,22 +862,19 @@ class _UserPageState extends ConsumerState<UserPage>
     final hasEditAction = widget.isMe && widget.onEditProfile != null;
     final hasFollowAction = !widget.isMe;
     final shareButton = Builder(
-      builder: (buttonContext) => IconButton(
+      builder: (buttonContext) => ParfaitButton.iconCircle(
         tooltip: l10n.profileShare,
         onPressed: () => unawaited(_shareProfile(buttonContext, ref, user)),
-        icon: const Icon(AppIcons.share),
+        icon: AppIcons.share,
       ),
     );
     final Widget? primaryAction = hasEditAction
-        ? FilledButton.tonal(
-            style: FilledButton.styleFrom(
-              padding: const EdgeInsets.symmetric(
-                horizontal: FuncSpacing.md,
-                vertical: FuncSpacing.xs,
-              ),
-              minimumSize: const Size(0, 42),
-              tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+        ? ParfaitButton.tonal(
+            padding: const EdgeInsets.symmetric(
+              horizontal: FuncSpacing.md,
+              vertical: FuncSpacing.xs,
             ),
+            minSize: const Size(0, 42),
             onPressed: widget.onEditProfile,
             child: Text(l10n.profileEditTitle, textAlign: TextAlign.center),
           )

@@ -9,6 +9,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'helpers/image_network.dart';
+import 'package:parfait/app/icons/app_icons.dart';
 import 'package:parfait/core/download/download_providers.dart';
 import 'package:parfait/core/download/download_recovery.dart';
 import 'package:parfait/core/download/download_sink.dart';
@@ -27,7 +28,6 @@ import 'helpers/parfait_finders.dart';
 import 'helpers/localized_app.dart';
 import 'helpers/prompt_host.dart';
 import 'helpers/waits.dart';
-import 'package:parfait/app/icons/app_icons.dart';
 
 void main() {
   VisibilityDetectorController.instance.updateInterval = Duration.zero;
@@ -60,12 +60,12 @@ void main() {
 
       expect(find.byType(UgoiraViewer), findsOneWidget);
       expect(find.byIcon(AppIcons.playCircle), findsOneWidget);
-      // The export entry stays rendered (a disabled IconButton while the
+      // The export entry stays rendered (a disabled icon button while the
       // asset has not loaded yet).
       expect(
         find.descendant(
           of: find.byType(UgoiraViewer),
-          matching: find.byType(IconButton),
+          matching: find.byIcon(AppIcons.download),
         ),
         findsOneWidget,
       );

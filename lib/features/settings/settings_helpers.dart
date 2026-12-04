@@ -1,8 +1,7 @@
 import 'dart:async';
-import '../../app/ui/chrome/parfait_scaffold.dart';
 
 import 'package:flutter/scheduler.dart' show SchedulerBinding, SchedulerPhase;
-import 'package:material_ui/material_ui.dart';
+import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
@@ -11,10 +10,10 @@ import '../../app/motion/app_overlays.dart';
 import '../../app/motion/motion_tokens.dart';
 import '../../app/navigation/func_page.dart';
 import '../../app/theme/func_semantic_tokens.dart';
+import '../../app/ui/ui.dart';
 import '../../app/widgets/app_dialog.dart';
 import '../../app/widgets/app_top_bar.dart';
 import '../../app/widgets/feed/feed_states.dart';
-import '../../app/ui/theme/surface_scope.dart';
 import '../../app/widgets/scroll_edge_fade.dart';
 import '../../app/widgets/settings_load_error.dart';
 import '../../core/download/download_destination.dart';
@@ -32,10 +31,8 @@ export '../../app/widgets/settings/persist_settings.dart';
 /// cleanly while gallery canvases stay on `#FAFAFA`. Returns `null` in dark
 /// mode to inherit the dark or OLED pure-black scaffold background.
 Color? settingsPageSurface(BuildContext context) {
-  final theme = Theme.of(context);
-  return theme.brightness == Brightness.light
-      ? theme.colorScheme.surfaceContainerLow
-      : null;
+  final theme = ParfaitTheme.of(context);
+  return theme.isDark ? null : theme.colors.surfaces.pageGrouped;
 }
 
 /// The settings column cap (D1): centered at [ContentWidths.settings] on
@@ -242,11 +239,11 @@ Future<bool> confirmDiscardDraft(BuildContext context) async {
       title: Text(context.l10n.profileEditLeaveTitle),
       content: Text(context.l10n.profileEditLeaveDetail),
       actions: [
-        TextButton(
+        ParfaitButton.quiet(
           onPressed: () => Navigator.pop(dialogContext, false),
           child: Text(context.l10n.cancel),
         ),
-        FilledButton(
+        ParfaitButton.primary(
           onPressed: () => Navigator.pop(dialogContext, true),
           child: Text(context.l10n.profileEditLeaveConfirm),
         ),
@@ -442,7 +439,7 @@ String downloadDestinationLabel(
   BuildContext context,
   DownloadDestination destination,
 ) {
-  final platform = Theme.of(context).platform;
+  final platform = ParfaitTheme.of(context).platform;
   final isDesktop =
       platform == TargetPlatform.windows ||
       platform == TargetPlatform.macOS ||
@@ -481,7 +478,7 @@ String novelExportDefaultLabel(
   BuildContext context, {
   required DownloadDestination globalDestination,
 }) {
-  final platform = Theme.of(context).platform;
+  final platform = ParfaitTheme.of(context).platform;
   final isDesktop =
       platform == TargetPlatform.windows ||
       platform == TargetPlatform.macOS ||
@@ -503,7 +500,7 @@ Route<void> buildSettingsDetailRoute(
   required Widget page,
   bool instant = false,
 }) {
-  if (Theme.of(context).platform == TargetPlatform.iOS) {
+  if (ParfaitTheme.of(context).platform == TargetPlatform.iOS) {
     return (instant
             ? FuncPage<void>(
                 name: location,

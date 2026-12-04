@@ -1,6 +1,6 @@
 import 'package:flutter/services.dart'
     show FilteringTextInputFormatter, LengthLimitingTextInputFormatter;
-import 'package:material_ui/material_ui.dart';
+import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../app/format/app_format.dart';
@@ -202,11 +202,12 @@ class _SearchFilterSheetState extends ConsumerState<_SearchFilterSheet> {
     final scrollController = wide
         ? _scrollController
         : (PrimaryScrollController.maybeOf(context) ?? _scrollController);
-    final theme = Theme.of(context);
+    final theme = ParfaitTheme.of(context);
     final tokens = FuncSemanticTokens.of(context);
-    final footerColor =
-        theme.bottomSheetTheme.backgroundColor ??
-        theme.colorScheme.surfaceContainerLow;
+    final footerColor = SurfaceScope.resolveSurface(
+      context,
+      level: SurfaceLevel.floating,
+    );
     final header = Padding(
       padding: EdgeInsets.fromLTRB(
         FuncSpacing.xl,
@@ -219,15 +220,18 @@ class _SearchFilterSheetState extends ConsumerState<_SearchFilterSheet> {
           Expanded(
             child: Text(
               context.l10n.searchFilters,
-              style: theme.textTheme.titleLarge,
+              style: theme.typography.titleLarge,
             ),
           ),
-          TextButton(onPressed: _reset, child: Text(context.l10n.searchReset)),
+          ParfaitButton.quiet(
+            onPressed: _reset,
+            child: Text(context.l10n.searchReset),
+          ),
           if (wide)
-            IconButton(
+            ParfaitButton.iconCircle(
               tooltip: context.l10n.closeButtonTooltip,
               onPressed: () => Navigator.of(context).maybePop(),
-              icon: const Icon(UiIcons.close),
+              icon: UiIcons.close,
             ),
         ],
       ),
@@ -267,7 +271,7 @@ class _SearchFilterSheetState extends ConsumerState<_SearchFilterSheet> {
                 : FuncSpacing.md,
           ),
           child: _ActionBar(
-            apply: FilledButton(
+            apply: ParfaitButton.primary(
               onPressed: _canApply ? () => _pop(makeDefault: false) : null,
               child: Text(context.l10n.searchApply),
             ),
@@ -360,8 +364,8 @@ class _SearchFilterSheetState extends ConsumerState<_SearchFilterSheet> {
               padding: const EdgeInsets.only(top: FuncSpacing.xs),
               child: Text(
                 context.l10n.searchPopularPreviewHint,
-                style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                  color: Theme.of(context).colorScheme.onSurfaceVariant,
+                style: ParfaitTheme.of(context).typography.bodySmall.copyWith(
+                  color: ParfaitTheme.of(context).colors.textSecondary,
                 ),
               ),
             )
@@ -602,7 +606,7 @@ class _ActionBar extends StatelessWidget {
           setDefaultLabel,
           LabelFit.paintedStyle(
             context,
-            Theme.of(context).textTheme.labelLarge!,
+            ParfaitTheme.of(context).typography.labelLarge,
           ),
           MediaQuery.textScalerOf(context),
           Directionality.of(context),
@@ -730,7 +734,7 @@ class _SectionTitle extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Padding(
     padding: const EdgeInsets.only(bottom: FuncSpacing.sm),
-    child: Text(text, style: Theme.of(context).textTheme.titleSmall),
+    child: Text(text, style: ParfaitTheme.of(context).typography.titleSmall),
   );
 }
 
@@ -831,7 +835,7 @@ class _BoundRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
+    final theme = ParfaitTheme.of(context);
     final label = this.label;
     final errorText = this.errorText;
     final fields = Row(
@@ -869,8 +873,8 @@ class _BoundRow extends StatelessWidget {
                     liveRegion: true,
                     child: Text(
                       errorText,
-                      style: theme.textTheme.bodySmall?.copyWith(
-                        color: theme.colorScheme.error,
+                      style: theme.typography.bodySmall.copyWith(
+                        color: theme.colors.danger,
                       ),
                     ),
                   ),

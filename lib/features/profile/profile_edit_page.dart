@@ -1,7 +1,7 @@
 import 'dart:async';
 import 'dart:io';
 
-import 'package:material_ui/material_ui.dart';
+import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../app/layout/content_widths.dart';
@@ -168,11 +168,11 @@ class _ProfileEditPageState extends ConsumerState<ProfileEditPage> {
         title: Text(context.l10n.profileEditLeaveTitle),
         content: Text(context.l10n.profileEditLeaveDetail),
         actions: [
-          TextButton(
+          ParfaitButton.quiet(
             onPressed: () => Navigator.pop(context, false),
             child: Text(context.l10n.cancel),
           ),
-          FilledButton(
+          ParfaitButton.primary(
             onPressed: () => Navigator.pop(context, true),
             child: Text(context.l10n.profileEditLeaveConfirm),
           ),
@@ -265,31 +265,34 @@ class _ProfileEditPageState extends ConsumerState<ProfileEditPage> {
                     // edge — it does not float above the keyboard, so the bar
                     // must lift itself by viewInsets to keep save reachable.
                     child: Padding(
-                      padding: EdgeInsets.only(
-                        bottom: MediaQuery.viewInsetsOf(context).bottom,
+                      padding: EdgeInsets.fromLTRB(
+                        FuncSpacing.lg,
+                        FuncSpacing.sm,
+                        FuncSpacing.lg,
+                        FuncSpacing.lg +
+                            MediaQuery.viewInsetsOf(context).bottom,
                       ),
-                      child: Padding(
-                        padding: const EdgeInsets.fromLTRB(
-                          FuncSpacing.lg,
-                          FuncSpacing.sm,
-                          FuncSpacing.lg,
-                          FuncSpacing.lg,
-                        ),
-                        child: SizedBox(
-                          width: double.infinity,
-                          child: FilledButton.icon(
-                            onPressed: editingEnabled && !_preparingImage
-                                ? () {
-                                    final bodyState = _bodyKey.currentState;
-                                    if (bodyState != null) {
-                                      unawaited(bodyState._submit());
-                                    }
+                      child: SizedBox(
+                        width: double.infinity,
+                        child: ParfaitButton.primary(
+                          onPressed: editingEnabled && !_preparingImage
+                              ? () {
+                                  final bodyState = _bodyKey.currentState;
+                                  if (bodyState != null) {
+                                    unawaited(bodyState._submit());
                                   }
-                                : null,
-                            icon: isSubmitting
-                                ? const AppSpinner(size: 18, strokeWidth: 2)
-                                : const Icon(AppIcons.save),
-                            label: Text(context.l10n.profileEditSave),
+                                }
+                              : null,
+                          icon: isSubmitting ? null : AppIcons.save,
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              if (isSubmitting) ...[
+                                const AppSpinner(size: 18, strokeWidth: 2),
+                                const SizedBox(width: FuncSpacing.sm),
+                              ],
+                              Text(context.l10n.profileEditSave),
+                            ],
                           ),
                         ),
                       ),
@@ -321,9 +324,9 @@ class _ProfileEditBody extends ConsumerStatefulWidget {
 }
 
 class _ProfileEditBodyState extends ConsumerState<_ProfileEditBody> {
-  late final TextEditingController _displayName;
-  late final TextEditingController _comment;
-  late final TextEditingController _webpage;
+  final _displayName = TextEditingController();
+  final _comment = TextEditingController();
+  final _webpage = TextEditingController();
   bool _textInitialized = false;
 
   ProfileEditController get _controller =>
@@ -332,9 +335,6 @@ class _ProfileEditBodyState extends ConsumerState<_ProfileEditBody> {
   @override
   void initState() {
     super.initState();
-    _displayName = TextEditingController();
-    _comment = TextEditingController();
-    _webpage = TextEditingController();
     ref.listenManual(
       profileEditControllerProvider(
         widget.session,
@@ -564,7 +564,7 @@ class _ImageField extends StatelessWidget {
               children: [
                 _tappable(
                   label: l10n.profileChangeAvatar,
-                  shape: const CircleBorder(),
+                  borderRadius: ParfaitShape.pill,
                   badgeInset: 0,
                   child: _avatarPreview(context),
                 ),
@@ -579,9 +579,7 @@ class _ImageField extends StatelessWidget {
                   aspectRatio: 3.2,
                   child: _tappable(
                     label: l10n.profileChangeBackground,
-                    shape: const RoundedSuperellipseBorder(
-                      borderRadius: FuncShape.cover,
-                    ),
+                    borderRadius: FuncShape.cover,
                     badgeInset: FuncSpacing.sm,
                     child: ClipRSuperellipse(
                       key: const ValueKey('profile-edit-background-preview'),
@@ -603,7 +601,7 @@ class _ImageField extends StatelessWidget {
   /// notice (editing unavailable for now).
   Widget _tappable({
     required String label,
-    required ShapeBorder shape,
+    required BorderRadius borderRadius,
     required double badgeInset,
     required Widget child,
   }) {
@@ -616,11 +614,13 @@ class _ImageField extends StatelessWidget {
         fit: StackFit.passthrough,
         children: [
           child,
-          // Above the image, or the image would hide the ink.
+          // Above the image, or the image would hide the press overlay.
           Positioned.fill(
-            child: Material(
-              type: MaterialType.transparency,
-              child: InkWell(customBorder: shape, onTap: onPick),
+            child: ParfaitTappable(
+              borderRadius: borderRadius,
+              onTap: onPick,
+              semanticButton: false,
+              child: const SizedBox.expand(),
             ),
           ),
           Positioned(
@@ -644,6 +644,7 @@ class _ImageField extends StatelessWidget {
         ring: true,
       );
     }
+    final surfaces = ParfaitTheme.of(context).colors.surfaces;
     return Container(
       key: const ValueKey('profile-edit-avatar-preview'),
       width: radius * 2,
@@ -651,14 +652,14 @@ class _ImageField extends StatelessWidget {
       padding: const EdgeInsets.all(FuncSpacing.xxs),
       decoration: BoxDecoration(
         shape: BoxShape.circle,
-        color: Theme.of(context).colorScheme.surface,
+        color: surfaces.pageGallery,
       ),
       child: ClipOval(
         child: Image.file(
           File(image.path),
           fit: BoxFit.cover,
           errorBuilder: (_, _, _) => ColoredBox(
-            color: Theme.of(context).colorScheme.surfaceContainer,
+            color: surfaces.inset,
             child: const Icon(AppIcons.illust, size: 42),
           ),
         ),
@@ -685,7 +686,7 @@ class _ImageField extends StatelessWidget {
   }
 
   Widget _emptyImagePreview(BuildContext context) => ColoredBox(
-    color: Theme.of(context).colorScheme.surfaceContainer,
+    color: ParfaitTheme.of(context).colors.surfaces.inset,
     child: const Center(child: Icon(AppIcons.illust, size: 42)),
   );
 
@@ -693,9 +694,9 @@ class _ImageField extends StatelessWidget {
     crossAxisAlignment: CrossAxisAlignment.start,
     mainAxisSize: MainAxisSize.min,
     children: [
-      Text(title, style: Theme.of(context).textTheme.titleMedium),
+      Text(title, style: ParfaitTheme.of(context).typography.titleMedium),
       const SizedBox(height: FuncSpacing.xs),
-      Text(subtitle, style: Theme.of(context).textTheme.bodySmall),
+      Text(subtitle, style: ParfaitTheme.of(context).typography.bodySmall),
     ],
   );
 }
@@ -708,15 +709,15 @@ class _EditBadge extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
+    final colors = ParfaitTheme.of(context).colors;
     return Container(
       width: _size,
       height: _size,
       decoration: BoxDecoration(
         shape: BoxShape.circle,
-        color: scheme.primaryContainer,
+        color: colors.accentSoft,
       ),
-      child: Icon(AppIcons.edit, size: 14, color: scheme.onPrimaryContainer),
+      child: Icon(AppIcons.edit, size: 14, color: colors.accentText),
     );
   }
 }

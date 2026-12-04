@@ -1,4 +1,6 @@
-import 'package:material_ui/material_ui.dart';
+import 'package:flutter/widgets.dart';
+
+import '../../../../app/ui/ui.dart';
 
 import '../../../../app/motion/motion_tokens.dart';
 import '../../../../app/motion/reveal.dart';
@@ -186,18 +188,38 @@ class _CollapsePill extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return TextButton.icon(
+    return ParfaitTappable(
       key: const Key('illust-collapse-pages-floating'),
-      style: TextButton.styleFrom(
-        backgroundColor: FuncTokens.imageControl,
-        foregroundColor: FuncTokens.onImageControl,
-        minimumSize: const Size(0, 32),
-        padding: const EdgeInsets.symmetric(horizontal: FuncSpacing.md),
-        textStyle: Theme.of(context).textTheme.labelMedium,
+      onTap: onPressed,
+      borderRadius: ParfaitShape.pill,
+      child: DecoratedBox(
+        decoration: const ShapeDecoration(
+          color: FuncTokens.imageControl,
+          shape: StadiumBorder(),
+        ),
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(minHeight: 32),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: FuncSpacing.md),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                const Icon(
+                  UiIcons.expandLess,
+                  size: 18,
+                  color: FuncTokens.onImageControl,
+                ),
+                const SizedBox(width: FuncSpacing.xs),
+                Text(
+                  context.l10n.detailCollapsePages,
+                  style: ParfaitTheme.of(context).typography.labelMedium
+                      .copyWith(color: FuncTokens.onImageControl),
+                ),
+              ],
+            ),
+          ),
+        ),
       ),
-      onPressed: onPressed,
-      icon: const Icon(UiIcons.expandLess, size: 18),
-      label: Text(context.l10n.detailCollapsePages),
     );
   }
 }
@@ -228,7 +250,7 @@ class PageCountPill extends StatelessWidget {
           '${page + 1} / $count',
           // Tabular figures keep the pill width stable while the page
           // digits change during a scroll.
-          style: Theme.of(context).textTheme.labelMedium?.copyWith(
+          style: ParfaitTheme.of(context).typography.labelMedium.copyWith(
             color: FuncTokens.onImageControl,
             fontFeatures: const [FontFeature.tabularFigures()],
           ),

@@ -1,11 +1,10 @@
 import 'dart:async';
-import '../../app/ui/chrome/parfait_scaffold.dart';
 import 'dart:ui' show Codec, ImmutableBuffer;
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/gestures.dart';
+import 'package:flutter/widgets.dart';
 import 'package:http/http.dart' as http;
-import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:octo_image/octo_image.dart';
 
@@ -14,6 +13,7 @@ import '../../app/layout/content_widths.dart';
 import '../../app/motion/spring_size.dart';
 import '../../app/navigation/route_facade.dart';
 import '../../app/pixiv_image.dart';
+import '../../app/ui/ui.dart';
 import '../../app/widgets/app_snack_bar.dart';
 import '../../app/widgets/app_top_bar.dart';
 import '../../app/widgets/author_row.dart';
@@ -132,8 +132,8 @@ class _SpotlightArticlePageState extends ConsumerState<SpotlightArticlePage> {
         ),
         actions: [
           Builder(
-            builder: (buttonContext) => IconButton(
-              icon: const Icon(AppIcons.share),
+            builder: (buttonContext) => ParfaitButton.iconCircle(
+              icon: AppIcons.share,
               tooltip: context.l10n.share,
               onPressed: validArticleUri == null
                   ? null
@@ -142,8 +142,8 @@ class _SpotlightArticlePageState extends ConsumerState<SpotlightArticlePage> {
                     ),
             ),
           ),
-          IconButton(
-            icon: const Icon(AppIcons.externalLink),
+          ParfaitButton.iconCircle(
+            icon: AppIcons.externalLink,
             tooltip: context.l10n.openInBrowser,
             onPressed: validArticleUri == null
                 ? null
@@ -206,7 +206,7 @@ class _SpotlightArticlePageState extends ConsumerState<SpotlightArticlePage> {
           // One selection region for the whole article: text is plain Text,
           // so no paragraph owns a Scrollable the app-wide bouncing physics
           // could leak into, and a selection can span paragraphs.
-          child: SelectionArea(
+          child: ParfaitSelectionArea(
             child: SmoothWheelScroll(
               builder: (context, controller, physics) => ListView(
                 key: PageStorageKey('spotlight-article-${widget.articleId}'),
@@ -224,7 +224,7 @@ class _SpotlightArticlePageState extends ConsumerState<SpotlightArticlePage> {
                       padding: const EdgeInsets.only(bottom: FuncSpacing.sm),
                       child: Text(
                         body.title,
-                        style: Theme.of(context).textTheme.headlineSmall,
+                        style: ParfaitTheme.of(context).typography.displayLarge,
                       ),
                     ),
                   if (body.description != null)
@@ -232,7 +232,7 @@ class _SpotlightArticlePageState extends ConsumerState<SpotlightArticlePage> {
                       padding: const EdgeInsets.only(bottom: FuncSpacing.md),
                       child: Text(
                         body.description!,
-                        style: Theme.of(context).textTheme.bodySmall,
+                        style: ParfaitTheme.of(context).typography.bodySmall,
                       ),
                     ),
                   for (final block in body.blocks)
@@ -291,7 +291,7 @@ class _SpotlightBlockViewState extends State<_SpotlightBlockView> {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
+    final theme = ParfaitTheme.of(context);
     return switch (widget.block) {
       SpotlightHeading(:final text, :final level) => Padding(
         padding: const EdgeInsets.only(
@@ -301,9 +301,9 @@ class _SpotlightBlockViewState extends State<_SpotlightBlockView> {
         child: Text(
           text,
           style: switch (level) {
-            2 => theme.textTheme.titleLarge,
-            3 => theme.textTheme.titleMedium,
-            _ => theme.textTheme.titleSmall,
+            2 => theme.typography.titleLarge,
+            3 => theme.typography.titleMedium,
+            _ => theme.typography.titleSmall,
           },
         ),
       ),
@@ -311,7 +311,7 @@ class _SpotlightBlockViewState extends State<_SpotlightBlockView> {
         padding: const EdgeInsets.symmetric(vertical: FuncSpacing.xs),
         child: Text.rich(
           TextSpan(
-            style: theme.textTheme.bodyMedium,
+            style: theme.typography.bodyMedium,
             children: _linkSpans(context, segments, theme),
           ),
         ),
@@ -337,7 +337,7 @@ class _SpotlightBlockViewState extends State<_SpotlightBlockView> {
   List<InlineSpan> _linkSpans(
     BuildContext context,
     List<({String text, String? href})> segments,
-    ThemeData theme,
+    ParfaitThemeData theme,
   ) {
     for (final r in _recognizers) {
       r.dispose();
@@ -356,8 +356,8 @@ class _SpotlightBlockViewState extends State<_SpotlightBlockView> {
       spans.add(
         TextSpan(
           text: segment.text,
-          style: theme.textTheme.bodyMedium?.copyWith(
-            color: theme.colorScheme.primary,
+          style: theme.typography.bodyMedium.copyWith(
+            color: theme.colors.accentText,
           ),
           recognizer: recognizer,
         ),
@@ -393,7 +393,7 @@ class _ArticleImage extends ConsumerWidget {
     final placeholder = AspectRatio(
       aspectRatio: 1,
       child: ColoredBox(
-        color: Theme.of(context).colorScheme.surfaceContainerHighest,
+        color: ParfaitTheme.of(context).colors.surfaces.insetDeep,
       ),
     );
     final host = Uri.tryParse(url)?.host ?? '';
@@ -492,7 +492,7 @@ class _SpotlightIllustCardView extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
+    final typography = ParfaitTheme.of(context).typography;
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: FuncSpacing.md),
       child: Column(
@@ -509,14 +509,14 @@ class _SpotlightIllustCardView extends StatelessWidget {
               ),
             ),
           const SizedBox(height: FuncSpacing.sm),
-          InkWell(
+          ParfaitTappable(
             borderRadius: FuncShape.badge,
             onTap: () => openIllust(context, card.illustId),
             child: Padding(
               padding: const EdgeInsets.symmetric(vertical: FuncSpacing.xxs),
               child: Text(
                 card.title,
-                style: theme.textTheme.titleSmall,
+                style: typography.titleSmall,
                 maxLines: 2,
                 overflow: TextOverflow.ellipsis,
               ),
@@ -532,7 +532,7 @@ class _SpotlightIllustCardView extends StatelessWidget {
             else
               Text(
                 userName,
-                style: theme.textTheme.bodySmall,
+                style: typography.bodySmall,
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
               ),
@@ -566,9 +566,10 @@ class _WorkImage extends StatelessWidget {
             children: [
               _ArticleImage(url: url),
               Positioned.fill(
-                child: Material(
-                  type: MaterialType.transparency,
-                  child: InkWell(onTap: onTap),
+                child: ParfaitTappable(
+                  onTap: onTap,
+                  semanticButton: false,
+                  child: const SizedBox.expand(),
                 ),
               ),
             ],

@@ -59,7 +59,7 @@ void main() {
         find.descendant(of: find.byType(DetailActionBar), matching: finder);
 
     Rect toolbarRect(WidgetTester tester) =>
-        tester.getRect(inBar(find.byType(Material)).first);
+        tester.getRect(inBar(find.byType(LiquidGlassSurface)).first);
 
     testWidgets('slides away reading down, returns reading up, and stays '
         'while TalkBack explores', (tester) async {
@@ -231,8 +231,8 @@ void main() {
         await tester.tap(
           find
               .descendant(
-                of: find.byType(CommentComposer),
-                matching: find.byType(InkResponse),
+                of: find.byType(GridView),
+                matching: find.byType(ParfaitTappable),
               )
               .first,
         );

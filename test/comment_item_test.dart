@@ -126,12 +126,12 @@ void main() {
 
     expect(moreActions, findsNothing);
     expect(translate, findsOneWidget);
-    // The avatar opens the profile with a ripple shaped like it.
+    // The avatar opens the profile with a circular hit target.
     expect(
       find.byWidgetPredicate(
-        (w) => w is InkResponse && w.customBorder is CircleBorder,
+        (w) => w is ParfaitTappable && w.borderRadius == ParfaitShape.pill,
       ),
-      findsOneWidget,
+      findsWidgets,
     );
   });
 

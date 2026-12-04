@@ -1,11 +1,11 @@
 import 'dart:async';
-import '../../app/ui/chrome/parfait_scaffold.dart';
 
+import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:material_ui/material_ui.dart';
 
 import '../../app/icons/app_icons.dart';
 import '../../app/navigation/route_facade.dart';
+import '../../app/ui/ui.dart';
 import '../../app/widgets/app_top_bar.dart';
 import '../../app/widgets/feed/desktop_inspectable_gallery.dart';
 import '../../app/widgets/feed/feed_states.dart';
@@ -108,7 +108,7 @@ class _MeBookmarksPaneState extends ConsumerState<MeBookmarksPane> {
       appBar: AppTopBar(
         title: Text(l10n.profileBookmarked),
         actions: [
-          TextButton(
+          ParfaitButton.quiet(
             onPressed: () => unawaited(
               openBookmarkTags(context, kind: _kind, restrict: _restrict),
             ),

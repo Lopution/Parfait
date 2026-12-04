@@ -1,3 +1,5 @@
+import 'dart:ui' as ui;
+
 import 'package:flutter/rendering.dart' show RenderViewport, ScrollCacheExtent;
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
@@ -9,9 +11,9 @@ import 'package:parfait/app/layout/deferred_cache_scroll_view.dart';
 import 'package:parfait/app/layout/keyboard_inset_hold.dart';
 import 'package:parfait/app/layout/window_layout_spec.dart';
 import 'package:parfait/app/motion/app_overlays.dart';
+import 'package:parfait/app/motion/liftable_chrome.dart';
 import 'package:parfait/app/navigation/route_animation.dart';
 import 'package:parfait/app/scroll_behavior.dart';
-import 'package:parfait/app/theme/replica_theme.dart';
 import 'package:parfait/app/ui/theme/material_host_adapter.dart';
 import 'package:parfait/app/ui/ui.dart';
 import 'package:parfait/app/widgets/app_snack_bar.dart';
@@ -601,6 +603,221 @@ void main() {
       await tester.pumpWidget(buildScene(300));
       await tester.pump();
       expect(observedInset, 0.0);
+    },
+  );
+
+  testWidgets(
+    'LiquidGlassSurface honors none/standard/ultra tiers, LayerCensus budgets, reduceMotion, suppression, and compiles shader',
+    (tester) async {
+      // Verify the clean-room GLSL fragment shader compiles & bundles cleanly.
+      final program = await ui.FragmentProgram.fromAsset(
+        'shaders/liquid_glass.frag',
+      );
+      expect(program, isNotNull);
+
+      Widget harness({
+        required GlassMaterialMode mode,
+        bool reduceMotion = false,
+        bool suppressed = false,
+      }) => MediaQuery(
+        data: MediaQueryData(
+          size: const Size(390, 844),
+          disableAnimations: reduceMotion,
+        ),
+        child: localizedApp(
+          theme: replicaTheme(Brightness.light),
+          home: GlassScope(
+            mode: mode,
+            child: LiquidGlassHost(
+              child: LiquidGlassSuppressionScope(
+                suppressed: suppressed,
+                child: const Center(
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      LiquidGlassSurface(
+                        borderRadius: ParfaitShape.pill,
+                        child: SizedBox(width: 240, height: 56),
+                      ),
+                      SizedBox(height: 16),
+                      LiquidGlassSurface(
+                        borderRadius: ParfaitShape.pill,
+                        child: SizedBox(width: 120, height: 48),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+
+      LayerCensus readCensus() =>
+          LayerCensus.ofLayer(tester.binding.renderViews.first.debugLayer!);
+
+      // Default `none`: zero BackdropFilterLayer, zero saveLayerClip.
+      await tester.pumpWidget(harness(mode: GlassMaterialMode.none));
+      await tester.pump();
+      final noneCensus = readCensus();
+      expect(noneCensus.offscreen['backdrop'] ?? 0, 0);
+      expect(noneCensus.offscreen['saveLayerClip'] ?? 0, 0);
+
+      // `standard`: grouped BackdropFilter, <= 3 backdrop layers, zero saveLayerClip.
+      await tester.pumpWidget(harness(mode: GlassMaterialMode.standard));
+      await tester.pump();
+      final stdCensus = readCensus();
+      expect(stdCensus.offscreen['backdrop'] ?? 0, inInclusiveRange(1, 3));
+      expect(stdCensus.offscreen['saveLayerClip'] ?? 0, 0);
+
+      // `ultra` on test Skia backend falls back cleanly to `standard` (never throws).
+      await tester.pumpWidget(harness(mode: GlassMaterialMode.ultra));
+      await tester.pump();
+      final ultraFallbackCensus = readCensus();
+      expect(
+        ultraFallbackCensus.offscreen['backdrop'] ?? 0,
+        inInclusiveRange(1, 3),
+      );
+      expect(ultraFallbackCensus.offscreen['saveLayerClip'] ?? 0, 0);
+
+      // `reduceMotion` forces `none` -> zero backdrop layers.
+      await tester.pumpWidget(
+        harness(mode: GlassMaterialMode.standard, reduceMotion: true),
+      );
+      await tester.pump();
+      final reducedCensus = readCensus();
+      expect(reducedCensus.offscreen['backdrop'] ?? 0, 0);
+
+      // `LiquidGlassSuppressionScope` (SnapshotWidget) forces `none`.
+      await tester.pumpWidget(
+        harness(mode: GlassMaterialMode.standard, suppressed: true),
+      );
+      await tester.pump();
+      final suppressedCensus = readCensus();
+      expect(suppressedCensus.offscreen['backdrop'] ?? 0, 0);
+    },
+  );
+
+  testWidgets(
+    'LiftableBar.captureFloatingIn skips isolated BackdropFilterLayer capture under active glass',
+    (tester) async {
+      late BuildContext barContext;
+      Widget buildHarness(GlassMaterialMode mode) => localizedApp(
+        home: ParfaitTheme(
+          data: ParfaitThemeData.resolve(brightness: Brightness.light),
+          child: GlassScope(
+            mode: mode,
+            child: LiquidGlassHost(
+              child: Align(
+                alignment: Alignment.bottomCenter,
+                child: LiftableBar(
+                  floating: true,
+                  child: Builder(
+                    builder: (context) {
+                      barContext = context;
+                      return const SizedBox(
+                        width: 240,
+                        height: 56,
+                        child: LiquidGlassSurface(
+                          borderRadius: ParfaitShape.pill,
+                          child: SizedBox.expand(),
+                        ),
+                      );
+                    },
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+
+      // Default `none`: isolated floating RepaintBoundary captures cleanly.
+      await tester.pumpWidget(buildHarness(GlassMaterialMode.none));
+      await tester.pump();
+      final noneRoute = ModalRoute.of(barContext)!;
+      final noneCapture = LiftableBar.captureFloatingIn(
+        [noneRoute],
+        const Rect.fromLTWH(0, 500, 800, 100),
+        1.0,
+      );
+      expect(noneCapture, isNotNull);
+      noneCapture?.image.dispose();
+
+      // Active `standard` glass: isolated capture returns null so Hero flights
+      // fall back to composited screen bands with zero black-edge artifacts.
+      await tester.pumpWidget(buildHarness(GlassMaterialMode.standard));
+      await tester.pump();
+      final glassRoute = ModalRoute.of(barContext)!;
+      final glassCapture = LiftableBar.captureFloatingIn(
+        [glassRoute],
+        const Rect.fromLTWH(0, 500, 800, 100),
+        1.0,
+      );
+      expect(glassCapture, isNull);
+    },
+  );
+
+  test(
+    'DesktopTranslucencyPolicy guards focus loss, reduceTransparency, OS support, and Windows maximize corners',
+    () {
+      final macActive = DesktopTranslucencyPolicy.resolve(
+        platform: TargetPlatform.macOS,
+        isActive: true,
+        isMaximized: false,
+        reduceTransparency: false,
+      );
+      expect(macActive.useNativeTranslucency, isTrue);
+      expect(macActive.useRoundedWindowCorners, isFalse);
+
+      // Focus loss & reduceTransparency force opaque fallback.
+      expect(
+        DesktopTranslucencyPolicy.resolve(
+          platform: TargetPlatform.macOS,
+          isActive: false,
+          isMaximized: false,
+          reduceTransparency: false,
+        ).useNativeTranslucency,
+        isFalse,
+      );
+      expect(
+        DesktopTranslucencyPolicy.resolve(
+          platform: TargetPlatform.windows,
+          isActive: true,
+          isMaximized: false,
+          reduceTransparency: true,
+        ).useNativeTranslucency,
+        isFalse,
+      );
+      // Linux stays opaque.
+      expect(
+        DesktopTranslucencyPolicy.resolve(
+          platform: TargetPlatform.linux,
+          isActive: true,
+          isMaximized: false,
+          reduceTransparency: false,
+        ).useNativeTranslucency,
+        isFalse,
+      );
+      // Windows 11 toggles rounded corners off when maximized and restores them.
+      expect(
+        DesktopTranslucencyPolicy.resolve(
+          platform: TargetPlatform.windows,
+          isActive: true,
+          isMaximized: false,
+          reduceTransparency: false,
+        ).useRoundedWindowCorners,
+        isTrue,
+      );
+      expect(
+        DesktopTranslucencyPolicy.resolve(
+          platform: TargetPlatform.windows,
+          isActive: true,
+          isMaximized: true,
+          reduceTransparency: false,
+        ).useRoundedWindowCorners,
+        isFalse,
+      );
     },
   );
 }

@@ -1,4 +1,8 @@
-import 'package:material_ui/material_ui.dart';
+import 'package:flutter/widgets.dart';
+
+import '../ui/primitives/parfait_tappable.dart';
+import '../ui/theme/parfait_theme_data.dart';
+import '../ui/tokens/parfait_shape.dart';
 
 import '../format/content_locale.dart';
 import '../person_avatar.dart';
@@ -45,7 +49,7 @@ class AuthorSummary extends StatelessWidget {
     required String name,
     String? account,
   }) {
-    final inherited = Theme.of(context).textTheme.bodyMedium!;
+    final inherited = ParfaitTheme.of(context).typography.bodyMedium;
     final tokens = FuncSemanticTokens.of(context);
     return [
       warmLine(context, name, tokens.title, inherited: inherited),
@@ -125,9 +129,12 @@ class AuthorSummary extends StatelessWidget {
     if (onTap == null) {
       return Padding(padding: padding, child: content);
     }
-    return InkWell(
+    final colors = ParfaitTheme.colorsOf(context);
+    return ParfaitTappable(
       onTap: onTap,
-      borderRadius: FuncShape.control,
+      borderRadius: ParfaitShape.control,
+      hoverColor: colors.hoverOverlay,
+      highlightColor: colors.pressOverlay,
       child: Padding(padding: padding, child: content),
     );
   }

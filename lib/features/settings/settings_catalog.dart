@@ -123,6 +123,20 @@ enum Setting implements SettingsEntry {
       'themeColorStyleMonochrome',
     ],
   ),
+  glassMaterial(
+    SettingsPageRef.theme,
+    'themeGlassMaterial',
+    optionKeys: ['themeGlassNone', 'themeGlassStandard', 'themeGlassUltra'],
+  ),
+  tabTransition(
+    SettingsPageRef.theme,
+    'themeTabTransition',
+    optionKeys: [
+      'themeTabTransitionSlide',
+      'themeTabTransitionFade',
+      'themeTabTransitionNone',
+    ],
+  ),
   followSystemColors(SettingsPageRef.theme, 'followSystemColors'),
   pureBlackDarkMode(SettingsPageRef.theme, 'pureBlackDarkMode'),
   floatingBottomBar(SettingsPageRef.theme, 'floatingBottomBar'),

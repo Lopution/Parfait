@@ -1,15 +1,13 @@
-import 'package:material_ui/material_ui.dart';
+import 'package:flutter/widgets.dart';
 
 import '../../l10n/context.dart';
-import 'app_top_bar.dart';
 import '../icons/ui_icons.dart';
+import '../ui/controls/parfait_button.dart';
+import '../ui/theme/parfait_theme_data.dart';
+import 'app_top_bar.dart';
 
 /// The top bar of a list in selection mode: close on the leading edge,
 /// the selection count as the title, batch actions at the end.
-///
-/// The title is the bare number: next to three actions, an "N selected"
-/// sentence does not fit a 320dp screen at large text in every language.
-/// Screen readers still hear the full sentence.
 AppTopBar selectionAppBar(
   BuildContext context, {
   required int count,
@@ -17,13 +15,14 @@ AppTopBar selectionAppBar(
   required List<Widget> actions,
   double? contentWidth,
 }) {
-  final colors = Theme.of(context).colorScheme;
+  final colors = ParfaitTheme.colorsOf(context);
   return AppTopBar(
-    backgroundColor: colors.primaryContainer,
-    foregroundColor: colors.onPrimaryContainer,
-    leading: IconButton(
+    backgroundColor: colors.accentSoft,
+    foregroundColor: colors.accentText,
+    leading: ParfaitButton.iconCircle(
       tooltip: context.l10n.cancel,
-      icon: const Icon(UiIcons.close),
+      icon: UiIcons.close,
+      foregroundColor: colors.accentText,
       onPressed: onClose,
     ),
     title: Text('$count', semanticsLabel: context.l10n.selectedCount(count)),

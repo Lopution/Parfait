@@ -3,7 +3,7 @@ import 'dart:math' as math;
 import 'dart:ui' as ui;
 
 import 'package:flutter/services.dart';
-import 'package:material_ui/material_ui.dart';
+import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:visibility_detector/visibility_detector.dart';
 
@@ -248,7 +248,7 @@ class _UgoiraViewerState extends ConsumerState<UgoiraViewer>
                 decoration: BoxDecoration(
                   border: _focused
                       ? Border.all(
-                          color: Theme.of(context).colorScheme.primary,
+                          color: ParfaitTheme.colorsOf(context).focusRing,
                           width: 2,
                         )
                       : null,
@@ -302,7 +302,7 @@ class _UgoiraViewerState extends ConsumerState<UgoiraViewer>
                             child: SizedBox(
                               height: 3,
                               child: ColoredBox(
-                                color: Colors.black38,
+                                color: const Color(0x61000000),
                                 child: Align(
                                   alignment: AlignmentDirectional.centerStart,
                                   child: FractionallySizedBox(
@@ -312,9 +312,9 @@ class _UgoiraViewerState extends ConsumerState<UgoiraViewer>
                                     ),
                                     heightFactor: 1,
                                     child: ColoredBox(
-                                      color: Theme.of(
+                                      color: ParfaitTheme.colorsOf(
                                         context,
-                                      ).colorScheme.primary,
+                                      ).accentGraphic,
                                     ),
                                   ),
                                 ),
@@ -907,7 +907,7 @@ class _ErrorOverlay extends StatelessWidget {
                     FailureReport(action: failure.message, error: error),
                   ],
                   const SizedBox(height: FuncSpacing.sm),
-                  TextButton(
+                  ParfaitButton.quiet(
                     onPressed: onRetry,
                     child: Text(context.l10n.retry),
                   ),
@@ -944,9 +944,10 @@ class _ExportButton extends StatelessWidget {
       final tooltip = phase == UgoiraExportPhase.preparing
           ? l10n.ugoiraPreparingExport
           : l10n.ugoiraExporting(((progress ?? 0) * 100).round());
-      return Material(
-        color: Theme.of(context).colorScheme.surface,
-        shape: const StadiumBorder(),
+      final colors = ParfaitTheme.colorsOf(context);
+      return ParfaitSurface(
+        color: colors.surfaces.pageGallery,
+        borderRadius: ParfaitShape.pill,
         child: Row(
           mainAxisSize: MainAxisSize.min,
           children: [
@@ -964,35 +965,33 @@ class _ExportButton extends StatelessWidget {
                 ),
               ),
             ),
-            IconButton(
+            ParfaitButton.iconCircle(
               tooltip: l10n.cancel,
               onPressed: onCancel,
-              icon: const Icon(UiIcons.close, size: 18),
+              icon: UiIcons.close,
+              iconSize: 18,
             ),
           ],
         ),
       );
     }
 
-    final (tooltip, icon) = switch (phase) {
-      UgoiraExportPhase.failed => (
-        l10n.retry,
-        Icon(UiIcons.errorOutline, color: Theme.of(context).colorScheme.error),
+    final colors = ParfaitTheme.colorsOf(context);
+    final failed = phase == UgoiraExportPhase.failed;
+    final succeeded = phase == UgoiraExportPhase.succeeded;
+    return ParfaitSurface(
+      color: colors.surfaces.pageGallery,
+      borderRadius: ParfaitShape.pill,
+      child: ParfaitButton.iconCircle(
+        tooltip: failed ? l10n.retry : l10n.ugoiraSaveGif,
+        onPressed: onExport,
+        icon: failed
+            ? UiIcons.errorOutline
+            : (succeeded ? AppIcons.downloadDone : AppIcons.download),
+        foregroundColor: failed
+            ? colors.danger
+            : (succeeded ? colors.accentGraphic : colors.textPrimary),
       ),
-      UgoiraExportPhase.succeeded => (
-        l10n.ugoiraSaveGif,
-        Icon(
-          AppIcons.downloadDone,
-          color: Theme.of(context).colorScheme.primary,
-        ),
-      ),
-      _ => (l10n.ugoiraSaveGif, const Icon(AppIcons.download)),
-    };
-
-    return Material(
-      color: Theme.of(context).colorScheme.surface,
-      shape: const CircleBorder(),
-      child: IconButton(tooltip: tooltip, onPressed: onExport, icon: icon),
     );
   }
 }

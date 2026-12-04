@@ -1,6 +1,8 @@
 import 'dart:math' as math;
 
-import 'package:material_ui/material_ui.dart';
+import 'package:flutter/widgets.dart';
+
+import '../../ui/tokens/parfait_spacing.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/settings/settings_controller.dart';
@@ -47,7 +49,7 @@ class IllustGridSkeleton extends ConsumerWidget {
     final windowSpec = WindowLayoutSpec.of(context);
     final footerMinHeight = FormFactor.of(context) == FormFactor.pc
         ? 40.0
-        : kMinInteractiveDimension;
+        : ParfaitSpacing.touchMin;
     return FuncSkeleton(
       label: label,
       child: LayoutBuilder(

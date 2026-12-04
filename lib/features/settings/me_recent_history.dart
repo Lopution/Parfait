@@ -2,8 +2,8 @@ import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart' show ValueListenable, listEquals;
+import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:material_ui/material_ui.dart';
 
 import '../../app/icons/app_icons.dart';
 import '../../app/icons/ui_icons.dart';
@@ -12,6 +12,7 @@ import '../../app/motion/motion_tokens.dart';
 import '../../app/navigation/route_facade.dart';
 import '../../app/pixiv_image.dart';
 import '../../app/theme/func_semantic_tokens.dart';
+import '../../app/ui/ui.dart';
 import '../../app/widgets/entity_row.dart' show EntityBadge;
 import '../../app/widgets/feed/illust_pager_source.dart'
     show IllustPagerAnchor, IllustPagerScope, IllustPagerSource;
@@ -250,35 +251,29 @@ class _MeRecentHistoryState extends ConsumerState<MeRecentHistory>
         .toList();
     if (records != null && showing && !_covered) _adopt(records);
     final shown = _shown;
-    final theme = Theme.of(context);
+    final theme = ParfaitTheme.of(context);
     if (shown.isEmpty) {
       if (!widget.showEmptyCard) return const SizedBox.shrink();
       return SettingsGroup(
         title: Text(context.l10n.historySettings),
         children: [
-          InkWell(
+          ParfaitTappable(
             onTap: () => unawaited(openHistory(context)),
             child: Padding(
               padding: const EdgeInsets.all(FuncSpacing.lg),
               child: Row(
                 children: [
-                  Icon(
-                    AppIcons.history,
-                    color: theme.colorScheme.onSurfaceVariant,
-                  ),
+                  Icon(AppIcons.history, color: theme.colors.textSecondary),
                   const SizedBox(width: FuncSpacing.md),
                   Expanded(
                     child: Text(
                       context.l10n.historyEmpty,
-                      style: theme.textTheme.bodyMedium?.copyWith(
-                        color: theme.colorScheme.onSurfaceVariant,
+                      style: theme.typography.bodyMedium.copyWith(
+                        color: theme.colors.textSecondary,
                       ),
                     ),
                   ),
-                  Icon(
-                    UiIcons.chevronRight,
-                    color: theme.colorScheme.onSurfaceVariant,
-                  ),
+                  Icon(UiIcons.chevronRight, color: theme.colors.textSecondary),
                 ],
               ),
             ),
@@ -294,7 +289,7 @@ class _MeRecentHistoryState extends ConsumerState<MeRecentHistory>
         children: [
           Padding(
             // A group heading's inset: the group's and the title's own.
-            // End aligns the TextButton's label with the 16dp content edge
+            // End aligns the quiet button's label with the 16dp content edge
             // (LAYOUT-15). Bottom is 0 to offset the cover row's lift headroom.
             padding: const EdgeInsetsDirectional.fromSTEB(
               FuncSpacing.lg + FuncSpacing.lg,
@@ -309,14 +304,14 @@ class _MeRecentHistoryState extends ConsumerState<MeRecentHistory>
                     header: true,
                     child: Text(
                       context.l10n.historySettings,
-                      style: theme.textTheme.titleSmall?.copyWith(
-                        color: theme.colorScheme.onSurfaceVariant,
+                      style: theme.typography.titleSmall.copyWith(
+                        color: theme.colors.textSecondary,
                         fontWeight: FontWeight.w600,
                       ),
                     ),
                   ),
                 ),
-                TextButton(
+                ParfaitButton.quiet(
                   onPressed: () => unawaited(openHistory(context)),
                   child: Text(context.l10n.detailViewAll),
                 ),
@@ -570,8 +565,9 @@ class _RecentCover extends StatelessWidget {
         );
       }
     }
-    final content = InkWell(
+    final content = ParfaitTappable(
       onTap: onTap,
+      semanticButton: false,
       child: Stack(
         fit: StackFit.expand,
         children: [
@@ -585,13 +581,25 @@ class _RecentCover extends StatelessWidget {
         ],
       ),
     );
-    final scheme = Theme.of(context).colorScheme;
-    Widget buildCard(double elevation, Widget? child) => Material(
-      color: scheme.surfaceContainer,
-      elevation: elevation,
-      shadowColor: scheme.shadow,
-      shape: const RoundedSuperellipseBorder(borderRadius: FuncShape.card),
-      clipBehavior: Clip.antiAlias,
+    final theme = ParfaitTheme.of(context);
+    final shadowBase = theme.isDark
+        ? ParfaitElevation.floatingDark
+        : ParfaitElevation.floatingLight;
+    Widget buildCard(double liftFraction, Widget? child) => ParfaitSurface(
+      color: theme.colors.surfaces.inset,
+      borderRadius: FuncShape.card,
+      clipContent: true,
+      shadows: liftFraction <= 0.01
+          ? const []
+          : [
+              for (final s in shadowBase)
+                BoxShadow(
+                  color: s.color.withValues(alpha: s.color.a * liftFraction),
+                  blurRadius: s.blurRadius,
+                  spreadRadius: s.spreadRadius,
+                  offset: s.offset,
+                ),
+            ],
       child: child,
     );
     final lift = _SlotLift.of(context);
@@ -609,10 +617,10 @@ class _RecentCover extends StatelessWidget {
                 valueListenable: lift,
                 child: content,
                 builder: (_, scale, child) {
-                  final elevation = ((scale - 1.0) / 0.04).clamp(0.0, 1.0) * 4;
+                  final liftFraction = ((scale - 1.0) / 0.04).clamp(0.0, 1.0);
                   return Transform.scale(
                     scale: scale,
-                    child: buildCard(elevation, child),
+                    child: buildCard(liftFraction, child),
                   );
                 },
               ),

@@ -1,5 +1,8 @@
+import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:material_ui/material_ui.dart';
+
+import '../../app/ui/controls/parfait_button.dart';
+import '../../app/ui/theme/parfait_theme_data.dart';
 
 import '../../app/pixiv_image.dart';
 import '../../app/theme/func_semantic_tokens.dart';
@@ -63,7 +66,7 @@ class NovelIllustration extends ConsumerWidget {
         null => _notice(
           context,
           context.l10n.illustDetailLoadFailed,
-          action: TextButton(
+          action: ParfaitButton.quiet(
             onPressed: () => ref
                 .read(illustDetailControllerProvider(illustId).notifier)
                 .reload(),
@@ -121,9 +124,9 @@ class NovelIllustration extends ConsumerWidget {
           Text(
             text,
             textAlign: TextAlign.center,
-            style: Theme.of(
+            style: ParfaitTheme.of(
               context,
-            ).textTheme.bodyMedium?.copyWith(color: faint),
+            ).typography.bodyMedium.copyWith(color: faint),
           ),
           ?action,
         ],

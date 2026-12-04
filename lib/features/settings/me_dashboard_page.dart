@@ -1,8 +1,8 @@
 import 'dart:async';
 
+import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
-import 'package:material_ui/material_ui.dart';
 
 import '../../app/format/app_format.dart';
 import '../../app/icons/app_icons.dart';
@@ -212,9 +212,9 @@ class _MeDashboardPageState extends ConsumerState<MeDashboardPage> {
                         largeTitle: true,
                         title: Text(context.l10n.homeMe),
                         actions: [
-                          IconButton(
+                          ParfaitButton.iconCircle(
                             tooltip: context.l10n.settingsTitle,
-                            icon: const Icon(AppIcons.settings),
+                            icon: AppIcons.settings,
                             onPressed: () =>
                                 openSettingsPage(context, settingsIndexPath),
                           ),
@@ -656,7 +656,7 @@ Future<void> _showOfflineQueueActions(
       title: Text(l10n.offlineQueueTitle),
       content: Text(l10n.offlineQueuePendingCount(pendingCount)),
       actions: [
-        TextButton(
+        ParfaitButton.quiet(
           onPressed: () => Navigator.pop(dialogContext),
           child: Text(l10n.cancel),
         ),
@@ -664,7 +664,7 @@ Future<void> _showOfflineQueueActions(
           onPressed: () => Navigator.pop(dialogContext, 'clear'),
           child: Text(l10n.offlineQueueClear),
         ),
-        FilledButton(
+        ParfaitButton.primary(
           onPressed: () => Navigator.pop(dialogContext, 'retry'),
           child: Text(l10n.retry),
         ),

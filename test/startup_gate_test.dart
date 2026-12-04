@@ -4,6 +4,7 @@ import 'package:flutter_inappwebview/flutter_inappwebview.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 
+import 'package:parfait/app/ui/ui.dart';
 import 'package:parfait/core/auth/account.dart';
 import 'package:parfait/core/auth/account_repository.dart';
 import 'package:parfait/core/auth/account_store.dart';
@@ -302,7 +303,18 @@ void main() {
     expect(find.text('重试'), findsOneWidget);
     // Retry is the error page's primary action — a filled button, not a
     // low-emphasis text button.
-    expect(find.widgetWithText(FilledButton, '重试'), findsOneWidget);
+    expect(
+      find.byWidgetPredicate(
+        (w) =>
+            w is ParfaitButton &&
+            w.variant == ParfaitButtonVariant.primary &&
+            find
+                .descendant(of: find.byWidget(w), matching: find.text('重试'))
+                .evaluate()
+                .isNotEmpty,
+      ),
+      findsOneWidget,
+    );
     expect(find.byType(LoginPage), findsNothing);
     expect(find.byType(HomePage), findsNothing);
   });

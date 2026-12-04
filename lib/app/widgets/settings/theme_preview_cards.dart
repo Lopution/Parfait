@@ -1,20 +1,18 @@
 import 'dart:ui' as ui;
 
-import 'package:material_ui/material_ui.dart';
+import 'package:flutter/widgets.dart';
 
 import '../../../core/settings/app_settings.dart';
 import '../../../l10n/context.dart';
 import '../../haptics/app_haptics.dart';
 import '../../motion/motion_tokens.dart';
-import '../../motion/press_scale.dart';
-import '../../theme/func_semantic_tokens.dart';
-import '../../theme/func_tokens.dart';
 import '../../theme/replica_theme.dart';
+import '../../ui/ui.dart';
+
+export 'theme_studio_preview.dart' show ThemeStudioPhonePreview;
 
 /// Interactive three-card visual theme selector (`System`, `Light`, `Dark`)
-/// rendering live miniature Parfait gallery screens that respond immediately to
-/// [pureBlackDarkMode], [floatingBottomBar], and dynamic system accent colors
-/// ([lightAccent] / [darkAccent]).
+/// rendering live miniature Parfait gallery screens (`0` `material_ui`).
 class ThemeModePreviewPicker extends StatelessWidget {
   const ThemeModePreviewPicker({
     super.key,
@@ -41,9 +39,7 @@ class ThemeModePreviewPicker extends StatelessWidget {
       (AppSettings.lightTheme, l10n.light, _PreviewAppearance.light),
       (AppSettings.darkTheme, l10n.dark, _PreviewAppearance.dark),
     ];
-    final theme = Theme.of(context);
-    final labelBase =
-        theme.textTheme.labelMedium ?? const TextStyle(fontSize: 12);
+    final theme = ParfaitTheme.of(context);
     final resolvedLightAccent =
         lightAccent ?? replicaAccentFor(Brightness.light);
     final resolvedDarkAccent =
@@ -51,12 +47,12 @@ class ThemeModePreviewPicker extends StatelessWidget {
         replicaAccentFor(Brightness.dark, pureBlack: pureBlackDarkMode);
 
     return Padding(
-      padding: const EdgeInsets.all(FuncSpacing.md),
+      padding: const EdgeInsets.all(ParfaitSpacing.md),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           for (var i = 0; i < items.length; i++) ...[
-            if (i > 0) const SizedBox(width: FuncSpacing.sm),
+            if (i > 0) const SizedBox(width: ParfaitSpacing.sm),
             Expanded(
               child: _ThemePreviewCard(
                 key: ValueKey('theme-preview-${items[i].$1}'),
@@ -67,7 +63,7 @@ class ThemeModePreviewPicker extends StatelessWidget {
                 floatingBottomBar: floatingBottomBar,
                 lightAccent: resolvedLightAccent,
                 darkAccent: resolvedDarkAccent,
-                labelBase: labelBase,
+                labelBase: theme.typography.labelMedium,
                 onTap: () {
                   if (selectedThemeCode != items[i].$1) {
                     AppHaptics.select();
@@ -111,75 +107,134 @@ class _ThemePreviewCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final colors = Theme.of(context).colorScheme;
-    final tokens = FuncSemanticTokens.of(context);
+    final colors = ParfaitTheme.colorsOf(context);
     final duration = MotionTokens.resolve(context, MotionTokens.stateFade);
     final borderSide = selected
-        ? BorderSide(color: colors.primary, width: 2)
-        : BorderSide(color: tokens.neutralHairline);
-    final labelColor = selected ? colors.primary : colors.onSurfaceVariant;
+        ? BorderSide(color: colors.accentGraphic, width: 2)
+        : BorderSide(color: colors.divider);
+    final labelColor = selected ? colors.accentText : colors.textSecondary;
     final labelStyle = labelBase.copyWith(
       color: labelColor,
       fontWeight: selected ? FontWeight.w600 : FontWeight.w500,
     );
 
-    return MergeSemantics(
-      child: Semantics(
-        button: true,
-        selected: selected,
-        child: PressScale(
-          scale: MotionTokens.pillPressScale,
-          child: Material(
-            color: FuncTokens.transparent,
-            child: InkWell(
-              onTap: onTap,
-              overlayColor: pressScaleInkOverlay,
-              customBorder: const RoundedSuperellipseBorder(
-                borderRadius: FuncShape.card,
-              ),
-              child: Padding(
-                padding: const EdgeInsets.only(bottom: FuncSpacing.xs),
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    ConstrainedBox(
-                      constraints: const BoxConstraints(maxWidth: 112),
-                      child: AnimatedContainer(
-                        duration: duration,
-                        curve: MotionTokens.stateFadeCurve,
-                        decoration: ShapeDecoration(
-                          shape: RoundedSuperellipseBorder(
-                            borderRadius: FuncShape.card,
-                            side: borderSide,
-                          ),
-                        ),
-                        padding: const EdgeInsets.all(FuncSpacing.xxs),
-                        child: ClipRSuperellipse(
-                          borderRadius: FuncShape.control,
-                          child: ExcludeSemantics(
-                            child: AspectRatio(
-                              aspectRatio: 0.78,
-                              child: CustomPaint(
-                                painter: _MiniGalleryPainter(
-                                  appearance: appearance,
-                                  pureBlackDarkMode: pureBlackDarkMode,
-                                  floatingBottomBar: floatingBottomBar,
-                                  lightAccent: lightAccent,
-                                  darkAccent: darkAccent,
-                                ),
-                              ),
-                            ),
-                          ),
+    return ParfaitTappable(
+      onTap: onTap,
+      selected: selected,
+      scaleOnPress: true,
+      borderRadius: ParfaitShape.card,
+      hoverColor: colors.hoverOverlay,
+      highlightColor: colors.pressOverlay,
+      focusRingColor: colors.focusRing,
+      child: Padding(
+        padding: const EdgeInsets.only(bottom: ParfaitSpacing.xs),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 112),
+              child: AnimatedContainer(
+                duration: duration,
+                curve: MotionTokens.stateFadeCurve,
+                decoration: ShapeDecoration(
+                  shape: ParfaitShape.superellipse(
+                    ParfaitShape.card,
+                    side: borderSide,
+                  ),
+                ),
+                padding: const EdgeInsets.all(ParfaitSpacing.xxs),
+                child: ClipRSuperellipse(
+                  borderRadius: ParfaitShape.control,
+                  child: ExcludeSemantics(
+                    child: AspectRatio(
+                      aspectRatio: 0.78,
+                      child: CustomPaint(
+                        painter: _MiniGalleryPainter(
+                          appearance: appearance,
+                          pureBlackDarkMode: pureBlackDarkMode,
+                          floatingBottomBar: floatingBottomBar,
+                          lightAccent: lightAccent,
+                          darkAccent: darkAccent,
                         ),
                       ),
                     ),
-                    const SizedBox(height: FuncSpacing.sm),
-                    Text(label, textAlign: TextAlign.center, style: labelStyle),
-                  ],
+                  ),
                 ),
               ),
             ),
-          ),
+            const SizedBox(height: ParfaitSpacing.sm),
+            Text(label, textAlign: TextAlign.center, style: labelStyle),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// Compact miniature option preview card used inside Theme Studio rows
+/// (color style, glass tier, tab transition) so users can compare options
+/// visually before tapping.
+class MiniScreenThumb extends StatelessWidget {
+  const MiniScreenThumb({
+    super.key,
+    required this.label,
+    required this.selected,
+    required this.onTap,
+    required this.preview,
+  });
+
+  final String label;
+  final bool selected;
+  final VoidCallback onTap;
+  final Widget preview;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = ParfaitTheme.of(context);
+    final colors = theme.colors;
+    return ParfaitTappable(
+      onTap: onTap,
+      selected: selected,
+      scaleOnPress: true,
+      borderRadius: ParfaitShape.control,
+      hoverColor: colors.hoverOverlay,
+      highlightColor: colors.pressOverlay,
+      focusRingColor: colors.focusRing,
+      child: Padding(
+        padding: const EdgeInsets.all(ParfaitSpacing.xs),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            DecoratedBox(
+              decoration: ShapeDecoration(
+                shape: ParfaitShape.superellipse(
+                  ParfaitShape.control,
+                  side: selected
+                      ? BorderSide(color: colors.accentGraphic, width: 2)
+                      : BorderSide(color: colors.divider),
+                ),
+              ),
+              child: Padding(
+                padding: const EdgeInsets.all(ParfaitSpacing.xxs),
+                child: ClipRSuperellipse(
+                  borderRadius: ParfaitShape.chip,
+                  child: ExcludeSemantics(
+                    child: SizedBox(width: 56, height: 36, child: preview),
+                  ),
+                ),
+              ),
+            ),
+            const SizedBox(height: ParfaitSpacing.xs),
+            Text(
+              label,
+              maxLines: 2,
+              textAlign: TextAlign.center,
+              style: theme.typography.labelSmall.copyWith(
+                color: selected ? colors.accentText : colors.textSecondary,
+                fontWeight: selected ? FontWeight.w600 : FontWeight.w500,
+              ),
+            ),
+          ],
         ),
       ),
     );
@@ -196,7 +251,6 @@ class _MiniPalette {
     required this.cardTopAlt,
     required this.cardBottomAlt,
     required this.dockFill,
-    required this.dockRim,
     required this.dockLens,
     required this.dockIconMuted,
     required this.hairline,
@@ -210,44 +264,38 @@ class _MiniPalette {
   final Color cardTopAlt;
   final Color cardBottomAlt;
   final Color dockFill;
-  final Color dockRim;
   final Color dockLens;
   final Color dockIconMuted;
   final Color hairline;
 
-  factory _MiniPalette.light({required Color accent}) {
-    return _MiniPalette(
-      canvas: const Color(0xFFFFFFFF),
-      tabMuted: const Color(0xFF9E9E9E),
-      accent: accent,
-      cardTop: const Color(0xFFD5A9D3),
-      cardBottom: const Color(0xFF88AD9F),
-      cardTopAlt: const Color(0xFF9AB8DE),
-      cardBottomAlt: const Color(0xFF7FA3B8),
-      dockFill: const Color(0xFFFFFFFF),
-      dockRim: const Color(0x1F000000),
-      dockLens: const Color(0x14000000),
-      dockIconMuted: const Color(0xFF6E6E6E),
-      hairline: const Color(0x1F000000),
-    );
-  }
+  factory _MiniPalette.light({required Color accent}) => _MiniPalette(
+    canvas: const Color(0xFFFFFFFF),
+    tabMuted: const Color(0xFF9E9E9E),
+    accent: accent,
+    cardTop: const Color(0xFFD5A9D3),
+    cardBottom: const Color(0xFF88AD9F),
+    cardTopAlt: const Color(0xFF9AB8DE),
+    cardBottomAlt: const Color(0xFF7FA3B8),
+    dockFill: const Color(0xFFFFFFFF),
+    dockLens: const Color(0x14000000),
+    dockIconMuted: const Color(0xFF6E6E6E),
+    hairline: const Color(0x1F000000),
+  );
 
-  factory _MiniPalette.dark({required bool pureBlack, required Color accent}) {
-    return _MiniPalette(
-      canvas: pureBlack ? const Color(0xFF000000) : const Color(0xFF121212),
-      tabMuted: const Color(0xFF8C8C8C),
-      accent: accent,
-      cardTop: const Color(0xFF8F5C8E),
-      cardBottom: const Color(0xFF476A61),
-      cardTopAlt: const Color(0xFF4F6B94),
-      cardBottomAlt: const Color(0xFF3E5E73),
-      dockFill: pureBlack ? const Color(0xFF181818) : const Color(0xFF202020),
-      dockRim: const Color(0x26FFFFFF),
-      dockLens: const Color(0x1FFFFFFF),
-      dockIconMuted: const Color(0xFFA0A0A0),
-      hairline: const Color(0x26FFFFFF),
-    );
-  }
+  factory _MiniPalette.dark({required bool pureBlack, required Color accent}) =>
+      _MiniPalette(
+        canvas: pureBlack ? const Color(0xFF000000) : const Color(0xFF121212),
+        tabMuted: const Color(0xFF8C8C8C),
+        accent: accent,
+        cardTop: const Color(0xFF8F5C8E),
+        cardBottom: const Color(0xFF476A61),
+        cardTopAlt: const Color(0xFF4F6B94),
+        cardBottomAlt: const Color(0xFF3E5E73),
+        dockFill: pureBlack ? const Color(0xFF181818) : const Color(0xFF202020),
+        dockLens: const Color(0x1FFFFFFF),
+        dockIconMuted: const Color(0xFFA0A0A0),
+        hairline: const Color(0x26FFFFFF),
+      );
 }
 
 class _MiniGalleryPainter extends CustomPainter {
@@ -306,10 +354,8 @@ class _MiniGalleryPainter extends CustomPainter {
     final pad = w * 0.08;
     final gap = w * 0.06;
 
-    // Pure neutral canvas.
     canvas.drawRect(Offset.zero & size, Paint()..color = p.canvas);
 
-    // Top tab strip skeleton + active sakura indicator.
     final tabY = h * 0.11;
     final tabW = (w - pad * 2 - gap * 2) / 3;
     for (var i = 0; i < 3; i++) {
@@ -340,7 +386,6 @@ class _MiniGalleryPainter extends CustomPainter {
       }
     }
 
-    // 2x2 miniature gallery artwork cards.
     final gridTop = h * 0.21;
     final cardW = (w - pad * 2 - gap) * 0.5;
     final cardH = h * 0.27;
@@ -360,7 +405,6 @@ class _MiniGalleryPainter extends CustomPainter {
       }
     }
 
-    // Miniature bottom dock reflecting floatingBottomBar.
     final dockH = h * 0.145;
     final dockRect = floatingBottomBar
         ? Rect.fromLTWH(pad, h - dockH - h * 0.06, w - pad * 2, dockH)
@@ -387,7 +431,6 @@ class _MiniGalleryPainter extends CustomPainter {
       );
     }
 
-    // Active neutral sliding lens + 4 destination dots inside the mini dock.
     final innerInset = dockH * 0.14;
     final slotW = (dockRect.width - innerInset * 2) / 4;
     final lensRect = Rect.fromLTWH(

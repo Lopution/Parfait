@@ -1,7 +1,7 @@
 import 'dart:async';
 import 'dart:math' as math;
 
-import 'package:material_ui/material_ui.dart';
+import 'package:flutter/widgets.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/gestures.dart' show PointerDeviceKind;
 import 'package:flutter/rendering.dart';
@@ -14,13 +14,13 @@ import '../../app/pixiv_image.dart';
 import '../../app/motion/hero_transition.dart' show LiftableBar;
 import '../../app/system_ui.dart';
 import '../../app/theme/func_semantic_tokens.dart';
+import '../../app/ui/ui.dart';
 import '../../app/window/desktop_command_bar_scope.dart';
 import '../../core/user/follow_models.dart';
 import '../../core/user/user_entity.dart';
 import '../../app/widgets/ambient_wash.dart';
 import '../../app/widgets/app_menu_button.dart';
 import '../../app/widgets/app_tab_bar.dart';
-import '../../app/widgets/app_top_bar.dart';
 import '../../app/widgets/artwork_controls.dart';
 import '../../app/widgets/follow_switch_button.dart';
 import '../../core/log.dart';
@@ -172,8 +172,10 @@ class ReplicaProfileHeaderDelegate extends SliverPersistentHeaderDelegate {
   final ValueChanged<double> onExpandedExtentMeasured;
   final double topInset;
 
+  static const double _toolbarHeight = 56.0;
+
   @override
-  double get minExtent => kToolbarHeight + topInset;
+  double get minExtent => _toolbarHeight + topInset;
 
   @override
   double get maxExtent => math.max(
@@ -189,10 +191,10 @@ class ReplicaProfileHeaderDelegate extends SliverPersistentHeaderDelegate {
       primary: true,
       onSelected: onShare,
       buildInline: (context) => Builder(
-        builder: (buttonContext) => IconButton(
+        builder: (buttonContext) => ParfaitButton.iconCircle(
           tooltip: context.l10n.profileShare,
           onPressed: () => onShare(buttonContext),
-          icon: const Icon(AppIcons.share),
+          icon: AppIcons.share,
         ),
       ),
     ),
@@ -205,15 +207,12 @@ class ReplicaProfileHeaderDelegate extends SliverPersistentHeaderDelegate {
         onSelected: (_) => onEditProfile!(),
         // Text sits on the page surface now, so the neutral tonal style is
         // enough — no filled pink or on-artwork white variant.
-        buildInline: (context) => FilledButton.tonal(
-          style: FilledButton.styleFrom(
-            padding: const EdgeInsets.symmetric(
-              horizontal: FuncSpacing.md,
-              vertical: FuncSpacing.xs,
-            ),
-            minimumSize: const Size(0, 42),
-            tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+        buildInline: (context) => ParfaitButton.tonal(
+          padding: const EdgeInsets.symmetric(
+            horizontal: FuncSpacing.md,
+            vertical: FuncSpacing.xs,
           ),
+          minSize: const Size(0, 42),
           onPressed: onEditProfile,
           child: Text(
             context.l10n.profileEditTitle,
@@ -308,10 +307,10 @@ class ReplicaProfileHeaderDelegate extends SliverPersistentHeaderDelegate {
         MediaQuery.sizeOf(context),
       ),
     );
-    final colors = Theme.of(context).colorScheme;
+    final colors = ParfaitTheme.of(context).colors;
     final actions = _actions(context);
     final hasCover = user.backgroundImageUrl != null;
-    final bannerHeight = topInset + kToolbarHeight + geometry.bannerBelow;
+    final bannerHeight = topInset + _toolbarHeight + geometry.bannerBelow;
     // Layered header, bottom to top: banner → identity (clipped below the
     // toolbar) → fading toolbar surface → collapsed title → persistent
     // back/overflow controls.
@@ -335,8 +334,8 @@ class ReplicaProfileHeaderDelegate extends SliverPersistentHeaderDelegate {
           // First frame only: the delegate still holds the estimate extent
           // while the real identity height is being measured.
           opacity: expandedExtent == null ? 0 : 1,
-          child: Material(
-            color: colors.surface,
+          child: ColoredBox(
+            color: colors.surfaces.pageGallery,
             child: LayoutBuilder(
               builder: (context, constraints) {
                 return Stack(
@@ -399,7 +398,7 @@ class ReplicaProfileHeaderDelegate extends SliverPersistentHeaderDelegate {
                       child: IgnorePointer(
                         child: Opacity(
                           opacity: geometry.toolbarOpacity,
-                          child: ColoredBox(color: colors.surface),
+                          child: ColoredBox(color: colors.surfaces.pageGallery),
                         ),
                       ),
                     ),
@@ -416,7 +415,7 @@ class ReplicaProfileHeaderDelegate extends SliverPersistentHeaderDelegate {
                           child: Padding(
                             padding: EdgeInsets.only(top: topInset),
                             child: SizedBox(
-                              height: kToolbarHeight,
+                              height: _toolbarHeight,
                               child: _CollapsedProfile(user: user),
                             ),
                           ),
@@ -576,7 +575,7 @@ class _CoverSystemBarsState extends State<_CoverSystemBars> {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
+    final theme = ParfaitTheme.of(context);
     final sample = _sample;
     // One tree shape in every state, so the header below never remounts.
     return LayoutBuilder(
@@ -587,7 +586,7 @@ class _CoverSystemBarsState extends State<_CoverSystemBars> {
                 box: Size(constraints.maxWidth, widget.bannerHeight),
                 top: widget.statusBarTop,
                 bottom: widget.statusBarBottom,
-                underlay: theme.colorScheme.surface,
+                underlay: theme.colors.surfaces.pageGallery,
               ),
         child: widget.child,
       ),
@@ -621,7 +620,7 @@ class _ProfileBackground extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final colors = Theme.of(context).colorScheme;
+    final surfaces = ParfaitTheme.of(context).colors.surfaces;
     return Stack(
       fit: StackFit.expand,
       children: [
@@ -642,7 +641,7 @@ class _ProfileBackground extends StatelessWidget {
           ),
           // Nothing to light the band: a lighter opaque container
           // separates it from the page colour (THEME-07, THEME-19).
-          (null, null) => ColoredBox(color: colors.surfaceContainerHigh),
+          (null, null) => ColoredBox(color: surfaces.inset),
         },
         Positioned(
           key: const ValueKey('profile-banner-fade'),
@@ -656,7 +655,10 @@ class _ProfileBackground extends StatelessWidget {
                 gradient: LinearGradient(
                   begin: Alignment.topCenter,
                   end: Alignment.bottomCenter,
-                  colors: [colors.surface.withValues(alpha: 0), colors.surface],
+                  colors: [
+                    surfaces.pageGallery.withValues(alpha: 0),
+                    surfaces.pageGallery,
+                  ],
                 ),
               ),
             ),
@@ -697,7 +699,7 @@ class _ExpandedIdentity extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
+    final theme = ParfaitTheme.of(context);
     _ProfileHeaderAction? share;
     _ProfileHeaderAction? main;
     for (final action in actions) {
@@ -751,7 +753,7 @@ class _ExpandedIdentity extends StatelessWidget {
     final taken =
         2 * ReplicaProfileHeaderGeometry.shortAvatarRadius +
         FuncSpacing.md +
-        (share ? kMinInteractiveDimension : 0) +
+        (share ? ParfaitSpacing.touchMin : 0) +
         (main ? FuncSpacing.xs + rowWidth * mainActionMaxShare : 0) +
         FuncSpacing.sm;
     return ProfileStatRow.widthOf(context, stats) <=
@@ -760,7 +762,7 @@ class _ExpandedIdentity extends StatelessWidget {
 
   Widget _build(
     BuildContext context, {
-    required ThemeData theme,
+    required ParfaitThemeData theme,
     required double rowWidth,
     required Widget avatar,
     required double avatarRadius,
@@ -784,7 +786,7 @@ class _ExpandedIdentity extends StatelessWidget {
         Text(
           key: const ValueKey('profile-expanded-name'),
           user.name,
-          style: theme.textTheme.titleLarge?.copyWith(
+          style: theme.typography.titleLarge.copyWith(
             fontWeight: FontWeight.w700,
           ),
           maxLines: 1,
@@ -793,8 +795,8 @@ class _ExpandedIdentity extends StatelessWidget {
         if (user.account.isNotEmpty)
           Text(
             '@${user.account}',
-            style: theme.textTheme.bodyMedium?.copyWith(
-              color: theme.colorScheme.onSurfaceVariant,
+            style: theme.typography.bodyMedium.copyWith(
+              color: theme.colors.textSecondary,
             ),
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
@@ -973,9 +975,10 @@ class _ProfileHeaderMoreButton extends StatelessWidget {
       // Only the anchor stands on artwork; the menu keeps the theme's look.
       anchorBuilder: overArtwork
           ? (context, toggle) => ArtworkControls(
-              child: IconButton(
+              child: ParfaitButton.iconCircle(
+                floating: true,
                 tooltip: context.l10n.showMenuTooltip,
-                icon: const Icon(UiIcons.more),
+                icon: UiIcons.more,
                 onPressed: toggle,
               ),
             )
@@ -1010,10 +1013,9 @@ class _CollapsedProfile extends StatelessWidget {
             textAlign: TextAlign.center,
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
-            style:
-                (Theme.of(context).appBarTheme.titleTextStyle ??
-                        Theme.of(context).textTheme.titleMedium)
-                    ?.copyWith(fontWeight: FontWeight.w600),
+            style: ParfaitTheme.of(
+              context,
+            ).typography.titleMedium.copyWith(fontWeight: FontWeight.w600),
           ),
         ),
         const SizedBox(width: 48, height: 48),
@@ -1100,8 +1102,10 @@ class ReplicaProfileTabsDelegate extends SliverPersistentHeaderDelegate {
   /// the page's top edge then, and casts the top bar's shadow.
   final bool scrolled;
 
+  static const double _toolbarHeight = 56.0;
+
   @override
-  double get minExtent => kToolbarHeight;
+  double get minExtent => _toolbarHeight;
 
   @override
   double get maxExtent => minExtent;
@@ -1112,8 +1116,8 @@ class ReplicaProfileTabsDelegate extends SliverPersistentHeaderDelegate {
     double shrinkOffset,
     bool overlapsContent,
   ) {
-    final theme = Theme.of(context);
-    final tokens = theme.extension<FuncSemanticTokens>();
+    final colors = ParfaitTheme.of(context).colors;
+    final tokens = FuncSemanticTokens.of(context);
     final scrollBehavior = ScrollConfiguration.of(context);
     final tabDragBehavior = scrollBehavior.copyWith(
       dragDevices: {
@@ -1126,24 +1130,20 @@ class ReplicaProfileTabsDelegate extends SliverPersistentHeaderDelegate {
     return LiftableBar(
       child: ScrollEdgeShadow(
         visible: scrolled,
-        child: Material(
+        child: ColoredBox(
           key: const ValueKey('profile-tabs'),
-          color: theme.scaffoldBackgroundColor,
+          color: colors.surfaces.pageGallery,
           child: DecoratedBox(
             decoration: BoxDecoration(
               border: scrolled
                   ? null
-                  : Border(
-                      bottom: BorderSide(
-                        color: tokens?.neutralHairline ?? theme.dividerColor,
-                      ),
-                    ),
+                  : Border(bottom: BorderSide(color: tokens.neutralHairline)),
             ),
             child: SafeArea(
               top: false,
               bottom: false,
               child: SizedBox(
-                height: kToolbarHeight,
+                height: _toolbarHeight,
                 child: ScrollConfiguration(
                   behavior: tabDragBehavior,
                   child: AppTabBar(

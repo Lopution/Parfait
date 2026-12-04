@@ -1,8 +1,9 @@
 import 'dart:async';
-import '../../../app/ui/chrome/parfait_scaffold.dart';
 
-import 'package:material_ui/material_ui.dart';
+import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+import '../../../app/ui/ui.dart';
 
 import '../../../app/widgets/danger_filled_button.dart';
 import '../../../app/motion/app_overlays.dart';
@@ -34,7 +35,6 @@ import '../settings_catalog.dart';
 import '../../../app/layout/content_widths.dart';
 import '../../../app/icons/app_icons.dart';
 import '../../../app/icons/ui_icons.dart';
-import '../../../app/ui/containers/parfait_row.dart';
 
 String _accountSubtitle(BuildContext context, Account account) =>
     context.l10n.labelValue(context.l10n.accountId, account.id);
@@ -105,9 +105,9 @@ class _AccountSettingsPageState extends ConsumerState<AccountSettingsPage> {
         contentWidth: ContentWidths.settings,
         title: Text(context.l10n.accountManagement),
         actions: [
-          IconButton(
+          ParfaitButton.iconCircle(
             tooltip: context.l10n.addAccount,
-            icon: const Icon(UiIcons.add),
+            icon: UiIcons.add,
             onPressed: () => openLogin(context),
           ),
         ],
@@ -169,16 +169,16 @@ class _AccountSettingsPageState extends ConsumerState<AccountSettingsPage> {
                                     else if (state.currentId == account.id)
                                       Icon(
                                         UiIcons.check,
-                                        color: Theme.of(
+                                        color: ParfaitTheme.of(
                                           context,
-                                        ).colorScheme.primary,
+                                        ).colors.accentGraphic,
                                       ),
-                                    IconButton(
+                                    ParfaitButton.iconCircle(
                                       tooltip: context.l10n.removeAccount,
-                                      color: Theme.of(
+                                      foregroundColor: ParfaitTheme.of(
                                         context,
-                                      ).colorScheme.error,
-                                      icon: const Icon(AppIcons.trash),
+                                      ).colors.danger,
+                                      icon: AppIcons.trash,
                                       onPressed: _switchingTo == null
                                           ? () => _confirmRemove(account)
                                           : null,
@@ -224,7 +224,7 @@ class _AccountSettingsPageState extends ConsumerState<AccountSettingsPage> {
         title: Text(context.l10n.removeAccount),
         content: Text(context.l10n.removeAccountConfirm),
         actions: [
-          TextButton(
+          ParfaitButton.quiet(
             onPressed: () => Navigator.pop(context, false),
             child: Text(context.l10n.cancel),
           ),
@@ -264,15 +264,15 @@ class _AccountSettingsPageState extends ConsumerState<AccountSettingsPage> {
         title: Text(l10n.accountTransferExportTitle),
         content: Text(l10n.accountTransferWarning),
         actions: [
-          TextButton(
+          ParfaitButton.quiet(
             onPressed: () => Navigator.pop(context),
             child: Text(l10n.cancel),
           ),
-          TextButton(
+          ParfaitButton.quiet(
             onPressed: () => Navigator.pop(context, 'token'),
             child: Text(l10n.accountTransferExportToken),
           ),
-          FilledButton(
+          ParfaitButton.primary(
             onPressed: () => Navigator.pop(context, 'envelope'),
             child: Text(l10n.confirm),
           ),
@@ -382,7 +382,7 @@ class _ServerDisplaySection extends ConsumerWidget {
                 ),
               ],
             ),
-            trailing: TextButton(
+            trailing: ParfaitButton.quiet(
               onPressed: () => ref.invalidate(serverDisplaySettingsProvider),
               child: Text(context.l10n.retry),
             ),

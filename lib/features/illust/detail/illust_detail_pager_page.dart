@@ -2,8 +2,10 @@ import 'dart:async';
 import 'dart:collection';
 import 'dart:math' as math;
 
-import 'package:material_ui/material_ui.dart';
+import 'package:flutter/widgets.dart';
 import 'package:flutter/foundation.dart' show ValueListenable;
+
+import '../../../app/ui/ui.dart';
 import 'package:flutter/gestures.dart'
     show
         Drag,
@@ -406,7 +408,7 @@ class _IllustDetailPagerPageState extends ConsumerState<IllustDetailPagerPage>
     final ids = widget.source.ids;
     final pointerMode =
         (InputModalityScope.maybeOf(context) ??
-            defaultInputModalityFor(Theme.of(context).platform)) ==
+            defaultInputModalityFor(ParfaitTheme.of(context).platform)) ==
         InputModality.pointer;
     final scrollBehavior = ScrollConfiguration.of(context);
     final pagerPhysics = const PageSnapPhysics().applyTo(
@@ -466,7 +468,7 @@ class _IllustDetailPagerPageState extends ConsumerState<IllustDetailPagerPage>
         // gesture arena before SelectableRegion's hardcoded 18px horizontal drag
         // recognizer (same pattern as NovelReader), while mouse drags select
         // text across the whole detail body.
-        child: SelectionArea(
+        child: ParfaitSelectionArea(
           focusNode: _selectionFocusNode,
           // A two-pane page's image pager takes a swipe at its first or
           // last image and hands it on to the next or previous work (B7).
@@ -578,12 +580,13 @@ class _PagerEdgeNavButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final visible = enabled && hovered;
-    final colors = Theme.of(context).colorScheme;
+    final parfait = ParfaitTheme.of(context);
+    final colors = parfait.colors;
     return Positioned.directional(
       textDirection: Directionality.of(context),
       start: isStart ? 0 : null,
       end: isStart ? null : FuncSpacing.lg,
-      top: kToolbarHeight + 48,
+      top: 56.0 + 48,
       bottom: 88,
       width: 52,
       child: MouseRegion(
@@ -603,17 +606,12 @@ class _PagerEdgeNavButton extends StatelessWidget {
               child: AnimatedOpacity(
                 opacity: visible ? 1 : 0,
                 duration: MotionTokens.resolve(context, MotionTokens.chrome),
-                child: Material(
-                  color: colors.surfaceContainerHigh.withValues(alpha: 0.9),
-                  shape: const CircleBorder(),
-                  elevation: 2,
-                  clipBehavior: Clip.antiAlias,
-                  child: IconButton(
-                    color: colors.onSurface,
-                    tooltip: tooltip,
-                    onPressed: onPressed,
-                    icon: Icon(icon),
-                  ),
+                child: ParfaitButton.iconCircle(
+                  floating: true,
+                  foregroundColor: colors.textPrimary,
+                  tooltip: tooltip,
+                  onPressed: onPressed,
+                  icon: icon,
                 ),
               ),
             ),
@@ -848,7 +846,7 @@ class _SlotStandIn extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final background = Theme.of(context).scaffoldBackgroundColor;
+    final background = ParfaitTheme.colorsOf(context).surfaces.pageGallery;
     final entity = ref.read(illustStoreProvider).get(illustId);
     final twoPane = AppBreakpoints.useTwoPaneDetailOf(
       context,
@@ -864,7 +862,7 @@ class _SlotStandIn extends ConsumerWidget {
             fit: BoxFit.cover,
           );
     if (twoPane) {
-      final stage = Theme.of(context).colorScheme.surfaceContainerLow;
+      final stage = ParfaitTheme.colorsOf(context).surfaces.pageGrouped;
       final metrics = detailTwoPaneMetrics(context);
       return AdaptiveTwoPane(
         secondaryFraction: metrics.secondaryFraction,

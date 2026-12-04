@@ -2,7 +2,7 @@ import 'dart:async';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
-import 'package:material_ui/material_ui.dart';
+import 'package:flutter/widgets.dart';
 
 import '../../core/logging/crash_log.dart';
 import '../../core/translation/translation_service.dart';
@@ -13,8 +13,10 @@ import '../motion/state_fade.dart';
 import '../theme/func_semantic_tokens.dart';
 import '../icons/app_icons.dart';
 import '../icons/ui_icons.dart';
+import '../ui/controls/parfait_button.dart';
 import '../ui/controls/parfait_selection_area.dart';
 import '../ui/primitives/parfait_divider.dart';
+import '../ui/theme/parfait_theme_data.dart';
 import '../ui/tokens/parfait_spacing.dart';
 import 'app_spinner.dart';
 
@@ -89,14 +91,12 @@ class TranslateIconButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final l10n = context.l10n;
-    return IconButton(
+    final colors = ParfaitTheme.colorsOf(context);
+    return ParfaitButton.iconCircle(
       tooltip: shown ? l10n.translationHide : l10n.translateAction,
-      isSelected: shown,
-      icon: const Icon(AppIcons.translate),
-      selectedIcon: Icon(
-        AppIcons.translate,
-        color: Theme.of(context).colorScheme.primary,
-      ),
+      highlighted: shown,
+      icon: AppIcons.translate,
+      foregroundColor: shown ? colors.accentGraphic : null,
       onPressed: translating ? null : onPressed,
     );
   }
@@ -152,13 +152,14 @@ class TranslationPanel extends StatelessWidget {
   }
 
   Widget _result(BuildContext context, List<String> translations) {
-    final theme = Theme.of(context);
+    final theme = ParfaitTheme.of(context);
+    final colors = theme.colors;
     final joined = translations.join('\n');
     return Container(
       margin: const EdgeInsets.only(top: FuncSpacing.xs),
       padding: const EdgeInsets.all(FuncSpacing.sm),
       decoration: BoxDecoration(
-        color: theme.colorScheme.surfaceContainer,
+        color: colors.surfaces.inset,
         borderRadius: FuncShape.control,
       ),
       child: Column(
@@ -169,13 +170,14 @@ class TranslationPanel extends StatelessWidget {
               Expanded(
                 child: Text(
                   context.l10n.translationResult,
-                  style: TextStyle(color: theme.colorScheme.primary),
+                  style: TextStyle(color: colors.accentText),
                 ),
               ),
               if (copyable)
-                IconButton(
+                ParfaitButton.iconCircle(
                   tooltip: context.l10n.tagActionCopyTranslation,
-                  icon: const Icon(AppIcons.copy, size: 20),
+                  icon: AppIcons.copy,
+                  iconSize: 20,
                   onPressed: () => unawaited(
                     copyToClipboard(
                       context,
@@ -196,14 +198,14 @@ class TranslationPanel extends StatelessWidget {
               Text(
                 text,
                 style: emphasizeFirst && index == 0
-                    ? theme.textTheme.titleSmall
+                    ? theme.typography.titleSmall
                     : null,
               )
             else
               ParfaitSelectableText(
                 text,
                 style: emphasizeFirst && index == 0
-                    ? theme.textTheme.titleSmall
+                    ? theme.typography.titleSmall
                     : null,
               ),
           ],
@@ -213,8 +215,6 @@ class TranslationPanel extends StatelessWidget {
   }
 }
 
-/// A failed translation: what went wrong, and the way to the translation
-/// settings when the engine is off or not set up.
 class _TranslationFailure extends StatelessWidget {
   const _TranslationFailure({required this.kind});
 
@@ -224,34 +224,31 @@ class _TranslationFailure extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
+    final colors = ParfaitTheme.colorsOf(context);
     return Padding(
       padding: const EdgeInsets.only(top: FuncSpacing.xs),
       child: Row(
         children: [
-          // THEME-08: the status color is the icon's; the text stays
-          // neutral. Translation that is off or not set up is a state, not
-          // an error.
           translationNotSetUp(kind)
               ? Icon(
                   AppIcons.info,
                   size: _iconSize,
-                  color: scheme.onSurfaceVariant,
+                  color: colors.textSecondary,
                 )
               : Icon(
                   UiIcons.errorOutline,
                   size: _iconSize,
-                  color: scheme.error,
+                  color: colors.danger,
                 ),
           const SizedBox(width: FuncSpacing.sm),
           Expanded(
             child: Text(
               translationFailureText(context, kind),
-              style: TextStyle(color: scheme.onSurfaceVariant),
+              style: TextStyle(color: colors.textSecondary),
             ),
           ),
           if (translationNeedsSettings(kind))
-            TextButton(
+            ParfaitButton.quiet(
               onPressed: () => openTranslationSettings(context),
               child: Text(context.l10n.translationOpenSettings),
             ),

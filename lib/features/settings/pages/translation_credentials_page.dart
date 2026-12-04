@@ -1,6 +1,6 @@
 import 'dart:async';
 
-import 'package:material_ui/material_ui.dart';
+import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../app/widgets/danger_filled_button.dart';
@@ -216,7 +216,7 @@ class _TranslationCredentialsPageState
         title: Text(context.l10n.translateCredentialsClear),
         content: Text(context.l10n.translateCredentialsClearConfirm),
         actions: [
-          TextButton(
+          ParfaitButton.quiet(
             onPressed: () => Navigator.pop(dialogContext, false),
             child: Text(context.l10n.cancel),
           ),
@@ -323,21 +323,28 @@ class _TranslationCredentialsPageState
                         ),
                         Align(
                           alignment: AlignmentDirectional.centerEnd,
-                          child: FilledButton.icon(
+                          child: ParfaitButton.primary(
                             onPressed: _busy ? null : _save,
-                            style: FilledButton.styleFrom(
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: FuncSpacing.lg,
-                                vertical: FuncSpacing.md,
-                              ),
-                              minimumSize: const Size(0, 44),
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: FuncSpacing.lg,
+                              vertical: FuncSpacing.md,
                             ),
-                            icon: _busy && !_clearing
-                                ? const _BusyIndicator()
-                                : const Icon(AppIcons.save),
-                            label: Text(
-                              context.l10n.translateCredentialsSave,
-                              textAlign: TextAlign.center,
+                            minSize: const Size(0, 44),
+                            icon: _busy && !_clearing ? null : AppIcons.save,
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                if (_busy && !_clearing) ...[
+                                  const _BusyIndicator(),
+                                  const SizedBox(width: FuncSpacing.sm),
+                                ],
+                                Flexible(
+                                  child: Text(
+                                    context.l10n.translateCredentialsSave,
+                                    textAlign: TextAlign.center,
+                                  ),
+                                ),
+                              ],
                             ),
                           ),
                         ),
@@ -436,7 +443,7 @@ class _StatusLine extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
+    final colors = ParfaitTheme.of(context).colors;
     return Padding(
       padding: const EdgeInsets.only(bottom: FuncSpacing.md),
       child: Row(
@@ -444,11 +451,11 @@ class _StatusLine extends StatelessWidget {
           Icon(
             isError ? UiIcons.errorOutline : UiIcons.checkCircle,
             size: 18,
-            color: isError ? scheme.error : scheme.primary,
+            color: isError ? colors.danger : colors.accentGraphic,
           ),
           const SizedBox(width: FuncSpacing.sm),
           Expanded(
-            child: Text(text, style: TextStyle(color: scheme.onSurfaceVariant)),
+            child: Text(text, style: TextStyle(color: colors.textSecondary)),
           ),
         ],
       ),

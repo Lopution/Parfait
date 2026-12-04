@@ -1,9 +1,10 @@
-import 'package:material_ui/material_ui.dart';
+import 'package:flutter/widgets.dart';
 
 import '../../app/layout/app_breakpoints.dart';
 import '../../app/layout/content_widths.dart';
 import '../../app/navigation/home_shell_metrics.dart';
 import '../../app/theme/func_semantic_tokens.dart';
+import '../../app/ui/ui.dart';
 import '../../app/widgets/app_top_bar.dart';
 import '../../app/widgets/edge_icon_buttons.dart';
 import '../../app/widgets/skeleton/func_skeleton.dart';
@@ -34,8 +35,9 @@ class ProfileSkeleton extends StatelessWidget {
 
   static const _wideBannerHeight = 164.0;
   static const _wideAvatarDiameter = 88.0;
+  static const _toolbarHeight = 56.0;
 
-  Widget _wideStatBones(TextTheme textTheme) {
+  Widget _wideStatBones(ParfaitTypography typography) {
     return ConstrainedBox(
       constraints: const BoxConstraints(minHeight: 36),
       child: Row(
@@ -46,7 +48,7 @@ class ProfileSkeleton extends StatelessWidget {
               padding: const EdgeInsetsDirectional.only(end: FuncSpacing.md),
               child: SkeletonBone.text(
                 width: width,
-                style: textTheme.titleMedium?.copyWith(
+                style: typography.titleMedium.copyWith(
                   fontWeight: FontWeight.w700,
                 ),
               ),
@@ -56,7 +58,7 @@ class ProfileSkeleton extends StatelessWidget {
     );
   }
 
-  Widget _narrowStatBones(TextTheme textTheme) {
+  Widget _narrowStatBones(ParfaitTypography typography) {
     return Row(
       mainAxisSize: MainAxisSize.min,
       children: [
@@ -65,7 +67,7 @@ class ProfileSkeleton extends StatelessWidget {
             padding: const EdgeInsetsDirectional.only(end: FuncSpacing.lg),
             child: ConstrainedBox(
               constraints: const BoxConstraints(
-                minHeight: kMinInteractiveDimension,
+                minHeight: ParfaitSpacing.touchMin,
               ),
               child: Padding(
                 padding: const EdgeInsets.symmetric(vertical: FuncSpacing.xxs),
@@ -75,13 +77,13 @@ class ProfileSkeleton extends StatelessWidget {
                   children: [
                     SkeletonBone.text(
                       width: pair.$1,
-                      style: textTheme.titleLarge?.copyWith(
+                      style: typography.titleLarge.copyWith(
                         fontWeight: FontWeight.w700,
                       ),
                     ),
                     SkeletonBone.text(
                       width: pair.$2,
-                      style: textTheme.labelMedium,
+                      style: typography.labelMedium,
                     ),
                   ],
                 ),
@@ -93,11 +95,10 @@ class ProfileSkeleton extends StatelessWidget {
   }
 
   Widget _buildWideSkeleton(BuildContext context) {
-    final theme = Theme.of(context);
-    final colorScheme = theme.colorScheme;
-    final textTheme = theme.textTheme;
-    final tokens = theme.extension<FuncSemanticTokens>();
-    final hairline = tokens?.neutralHairline ?? colorScheme.outlineVariant;
+    final theme = ParfaitTheme.of(context);
+    final colors = theme.colors;
+    final typography = theme.typography;
+    final hairline = FuncSemanticTokens.of(context).neutralHairline;
     final useDesktopChrome = DesktopCommandBarScope.isActiveOf(context);
     final loadingLabel = context.l10n.profileLoading;
 
@@ -120,9 +121,7 @@ class ProfileSkeleton extends StatelessWidget {
                         children: [
                           SizedBox(
                             height: _wideBannerHeight,
-                            child: ColoredBox(
-                              color: colorScheme.surfaceContainerHigh,
-                            ),
+                            child: ColoredBox(color: colors.surfaces.inset),
                           ),
                           Padding(
                             padding: const EdgeInsets.only(
@@ -162,8 +161,8 @@ class ProfileSkeleton extends StatelessWidget {
                                                   'profile-skeleton-name',
                                                 ),
                                                 width: 180,
-                                                style: textTheme.headlineSmall
-                                                    ?.copyWith(
+                                                style: typography.displayLarge
+                                                    .copyWith(
                                                       fontWeight:
                                                           FontWeight.w700,
                                                     ),
@@ -173,7 +172,7 @@ class ProfileSkeleton extends StatelessWidget {
                                               ),
                                               SkeletonBone.text(
                                                 width: 112,
-                                                style: textTheme.bodyMedium,
+                                                style: typography.bodyMedium,
                                               ),
                                             ],
                                           ),
@@ -186,7 +185,7 @@ class ProfileSkeleton extends StatelessWidget {
                                         ),
                                         const SizedBox(width: FuncSpacing.xs),
                                         const SizedBox.square(
-                                          dimension: kMinInteractiveDimension,
+                                          dimension: ParfaitSpacing.touchMin,
                                           child: Center(
                                             child: SkeletonBone.circle(
                                               diameter: 24,
@@ -215,13 +214,13 @@ class ProfileSkeleton extends StatelessWidget {
                                           const SizedBox(
                                             height: FuncSpacing.xs,
                                           ),
-                                          _wideStatBones(textTheme),
+                                          _wideStatBones(typography),
                                           const SizedBox(
                                             height: FuncSpacing.xs,
                                           ),
                                           SkeletonBone.text(
                                             width: 340,
-                                            style: textTheme.bodyMedium,
+                                            style: typography.bodyMedium,
                                           ),
                                         ],
                                       ),
@@ -245,7 +244,7 @@ class ProfileSkeleton extends StatelessWidget {
                   ),
                   DecoratedBox(
                     decoration: BoxDecoration(
-                      color: theme.scaffoldBackgroundColor,
+                      color: colors.surfaces.pageGallery,
                       border: Border(bottom: BorderSide(color: hairline)),
                     ),
                     child: SizedBox(
@@ -253,7 +252,7 @@ class ProfileSkeleton extends StatelessWidget {
                       width: double.infinity,
                       height: useDesktopChrome
                           ? kDesktopPageHeaderHeight
-                          : kToolbarHeight,
+                          : _toolbarHeight,
                     ),
                   ),
                   Expanded(
@@ -294,18 +293,17 @@ class ProfileSkeleton extends StatelessWidget {
     );
     final bannerHeight =
         topInset +
-        kToolbarHeight +
+        _toolbarHeight +
         (short ? 0 : ReplicaProfileHeaderGeometry.bannerBelowToolbar);
-    final theme = Theme.of(context);
-    final colorScheme = theme.colorScheme;
-    final textTheme = theme.textTheme;
-    final tokens = theme.extension<FuncSemanticTokens>();
-    final hairline = tokens?.neutralHairline ?? colorScheme.outlineVariant;
+    final theme = ParfaitTheme.of(context);
+    final colors = theme.colors;
+    final typography = theme.typography;
+    final hairline = FuncSemanticTokens.of(context).neutralHairline;
     final canPop = Navigator.maybeOf(context)?.canPop() ?? false;
     final suppressDesktopBack =
         DesktopCommandBarScope.isActiveOf(context) &&
         !EmbeddedHeaderScope.isActiveOf(context);
-    final statBones = _narrowStatBones(textTheme);
+    final statBones = _narrowStatBones(typography);
 
     return Stack(
       children: [
@@ -314,7 +312,7 @@ class ProfileSkeleton extends StatelessWidget {
           left: 0,
           right: 0,
           height: bannerHeight,
-          child: ColoredBox(color: colorScheme.surfaceContainerHigh),
+          child: ColoredBox(color: colors.surfaces.inset),
         ),
         Positioned.fill(
           child: FuncSkeleton(
@@ -356,7 +354,7 @@ class ProfileSkeleton extends StatelessWidget {
                                     ),
                                     widthFactor: 0.45,
                                     child: SkeletonBone.text(
-                                      style: textTheme.titleLarge?.copyWith(
+                                      style: typography.titleLarge.copyWith(
                                         fontWeight: FontWeight.w700,
                                       ),
                                     ),
@@ -364,7 +362,7 @@ class ProfileSkeleton extends StatelessWidget {
                                   FractionallySizedBox(
                                     widthFactor: 0.3,
                                     child: SkeletonBone.text(
-                                      style: textTheme.bodyMedium,
+                                      style: typography.bodyMedium,
                                     ),
                                   ),
                                 ],
@@ -374,7 +372,7 @@ class ProfileSkeleton extends StatelessWidget {
                             // The share button's slot sets the row's
                             // minimum height, as in the real header.
                             const SizedBox.square(
-                              dimension: kMinInteractiveDimension,
+                              dimension: ParfaitSpacing.touchMin,
                             ),
                           ],
                         ),
@@ -394,12 +392,12 @@ class ProfileSkeleton extends StatelessWidget {
                       // captions would read as content, not placeholder.
                       DecoratedBox(
                         decoration: BoxDecoration(
-                          color: theme.scaffoldBackgroundColor,
+                          color: colors.surfaces.pageGallery,
                           border: Border(bottom: BorderSide(color: hairline)),
                         ),
                         child: const SizedBox(
                           key: ValueKey('profile-skeleton-tabs'),
-                          height: kToolbarHeight,
+                          height: _toolbarHeight,
                         ),
                       ),
                       // Unbounded here, so the grid paints three cards per

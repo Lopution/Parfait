@@ -1,11 +1,12 @@
-import 'package:material_ui/material_ui.dart';
+import 'package:flutter/widgets.dart';
+
+import '../ui/ui.dart';
 
 import '../layout/app_breakpoints.dart';
 import '../layout/window_layout_spec.dart';
 import '../navigation/home_shell_metrics.dart';
 import '../theme/func_semantic_tokens.dart';
 import '../window/desktop_command_bar_scope.dart' show DesktopCommandBarScope;
-import 'app_top_bar.dart' show EmbeddedHeaderScope, ParfaitBackButton;
 import 'scroll_edge_fade.dart';
 
 /// Marks the left navigation index pane of a [MasterDetailWorkspace] so
@@ -73,30 +74,32 @@ class MasterDetailWorkspace extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final colors = theme.colorScheme;
+    final theme = ParfaitTheme.of(context);
+    final colors = theme.colors;
     final tokens = FuncSemanticTokens.of(context);
     final desktopOwned = DesktopCommandBarScope.isActiveOf(context);
     final effectiveBack =
         showMasterBack ??
         (!desktopOwned &&
             (ModalRoute.of(context)?.impliesAppBarDismissal ?? false));
-    final titleStyle = (theme.textTheme.titleLarge ?? const TextStyle())
-        .copyWith(fontWeight: FontWeight.w700, color: colors.onSurface);
+    final titleStyle = theme.typography.titleLarge.copyWith(
+      fontWeight: FontWeight.w700,
+      color: colors.textPrimary,
+    );
 
     final bookSplit = _bookSplitOf(context);
     final effectiveMasterWidth = bookSplit?.leftWidth ?? masterWidth;
     final hingeGap = bookSplit?.hingeGap ?? 0.0;
 
-    return Material(
-      color: colors.surface,
+    return ColoredBox(
+      color: colors.surfaces.pageGallery,
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           SizedBox(
             width: effectiveMasterWidth,
-            child: Material(
-              color: colors.surfaceContainerLow,
+            child: ColoredBox(
+              color: colors.surfaces.pageGrouped,
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [

@@ -206,18 +206,19 @@ class _ViewerInfoPanel extends StatelessWidget {
       elevated: true,
       child: Builder(
         builder: (context) {
-          final colorScheme = Theme.of(context).colorScheme;
-          final textTheme = Theme.of(context).textTheme;
+          final parfait = ParfaitTheme.of(context);
+          final colors = parfait.colors;
+          final typography = parfait.typography;
           final tokens = FuncSemanticTokens.of(context);
           final showCaptionDivider =
               DesktopChromeMetrics.maybeOf(context)?.showCustomButtons ?? false;
           final infoList = ListView(
             padding: const EdgeInsets.symmetric(vertical: FuncSpacing.md),
             children: [
-              pad(Text(entity.title, style: textTheme.titleMedium)),
+              pad(Text(entity.title, style: typography.titleMedium)),
               const SizedBox(height: FuncSpacing.sm),
               pad(
-                InkWell(
+                ParfaitTappable(
                   borderRadius: FuncShape.control,
                   onTap: entity.user.id > 0 ? onOpenAuthor : null,
                   child: Padding(
@@ -236,8 +237,8 @@ class _ViewerInfoPanel extends StatelessWidget {
                         Expanded(
                           child: Text(
                             entity.user.name,
-                            style: textTheme.bodyMedium?.copyWith(
-                              color: colorScheme.primary,
+                            style: typography.bodyMedium.copyWith(
+                              color: colors.accentText,
                             ),
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
@@ -252,8 +253,8 @@ class _ViewerInfoPanel extends StatelessWidget {
               pad(
                 Text(
                   metaParts.join(' · '),
-                  style: textTheme.bodySmall?.copyWith(
-                    color: colorScheme.onSurfaceVariant,
+                  style: typography.bodySmall.copyWith(
+                    color: colors.textSecondary,
                   ),
                 ),
               ),
@@ -275,61 +276,59 @@ class _ViewerInfoPanel extends StatelessWidget {
               ],
               if (plainCaption.isNotEmpty) ...[
                 const SizedBox(height: FuncSpacing.md),
-                pad(Text(plainCaption, style: textTheme.bodySmall)),
+                pad(Text(plainCaption, style: typography.bodySmall)),
               ],
             ],
           );
           return SizedBox(
             key: const Key('viewer-info-panel'),
             width: width,
-            child: Material(
-              color: colorScheme.surfaceContainerLow,
-              child: DecoratedBox(
-                decoration: BoxDecoration(
-                  border: Border(
-                    left: BorderSide(color: tokens.neutralHairline),
-                  ),
-                ),
-                child: SafeArea(
-                  left: false,
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      if (showCaptionDivider)
-                        ParfaitDivider(color: tokens.neutralHairline),
-                      Padding(
-                        padding: const EdgeInsetsDirectional.fromSTEB(
-                          FuncSpacing.md,
-                          FuncSpacing.sm,
-                          FuncSpacing.xs,
-                          FuncSpacing.xs,
-                        ),
-                        child: Row(
-                          children: [
-                            Expanded(
-                              child: Text(
-                                l10n.viewerInfo,
-                                style: textTheme.titleSmall,
+            child: DecoratedBox(
+              decoration: BoxDecoration(
+                color: colors.surfaces.pageGrouped,
+                border: Border(left: BorderSide(color: tokens.neutralHairline)),
+              ),
+              child: SafeArea(
+                left: false,
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    if (showCaptionDivider)
+                      ParfaitDivider(color: tokens.neutralHairline),
+                    Padding(
+                      padding: const EdgeInsetsDirectional.fromSTEB(
+                        FuncSpacing.md,
+                        FuncSpacing.sm,
+                        FuncSpacing.xs,
+                        FuncSpacing.xs,
+                      ),
+                      child: Row(
+                        children: [
+                          Expanded(
+                            child: Text(
+                              l10n.viewerInfo,
+                              style: typography.titleSmall.copyWith(
+                                color: colors.textPrimary,
                               ),
                             ),
-                            IconButton(
-                              tooltip: context.l10n.closeButtonTooltip,
-                              onPressed: onClose,
-                              icon: const Icon(UiIcons.chevronRight),
-                            ),
-                          ],
-                        ),
+                          ),
+                          ParfaitButton.iconCircle(
+                            tooltip: context.l10n.closeButtonTooltip,
+                            onPressed: onClose,
+                            icon: UiIcons.chevronRight,
+                          ),
+                        ],
                       ),
-                      ParfaitDivider(color: tokens.neutralHairline),
-                      Expanded(child: ParfaitSelectionArea(child: infoList)),
-                      ParfaitDivider(color: tokens.neutralHairline),
-                      ViewerInfoPanelActions(
-                        entity: entity,
-                        onSaveAll: onSaveAll,
-                        onOpenDetail: onOpenDetail,
-                      ),
-                    ],
-                  ),
+                    ),
+                    ParfaitDivider(color: tokens.neutralHairline),
+                    Expanded(child: ParfaitSelectionArea(child: infoList)),
+                    ParfaitDivider(color: tokens.neutralHairline),
+                    ViewerInfoPanelActions(
+                      entity: entity,
+                      onSaveAll: onSaveAll,
+                      onOpenDetail: onOpenDetail,
+                    ),
+                  ],
                 ),
               ),
             ),
@@ -490,7 +489,7 @@ class _ChromeEdgeBarState extends State<_ChromeEdgeBar>
               // The stage is always black, whatever the theme.
               child: ArtworkControls(
                 glyph: FuncTokens.onImageControl,
-                halo: Colors.black,
+                halo: const Color(0xFF000000),
                 child: widget.child,
               ),
             ),
@@ -536,15 +535,15 @@ class _ViewerPageNavButton extends StatelessWidget {
               child: AnimatedOpacity(
                 opacity: visible ? 1 : 0,
                 duration: MotionTokens.resolve(context, MotionTokens.chrome),
-                child: Material(
-                  color: Colors.black54,
-                  shape: const CircleBorder(),
-                  clipBehavior: Clip.antiAlias,
-                  child: IconButton(
-                    color: FuncTokens.white,
+                child: ParfaitSurface(
+                  color: const Color(0x8A000000),
+                  borderRadius: ParfaitShape.pill,
+                  clipContent: true,
+                  child: ParfaitButton.iconCircle(
+                    foregroundColor: FuncTokens.white,
                     tooltip: tooltip,
                     onPressed: onPressed,
-                    icon: Icon(icon),
+                    icon: icon,
                   ),
                 ),
               ),
@@ -690,9 +689,11 @@ class _PageThumbnail extends StatelessWidget {
               bottom: _badgeInset,
               child: EntityBadge(label: '${page + 1}'),
             ),
-            Material(
-              type: MaterialType.transparency,
-              child: InkWell(onTap: onTap),
+            ParfaitTappable(
+              semanticButton: false,
+              borderRadius: FuncShape.control,
+              onTap: onTap,
+              child: const SizedBox.expand(),
             ),
             if (current)
               IgnorePointer(

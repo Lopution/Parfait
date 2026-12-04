@@ -2,8 +2,11 @@ import 'package:flutter/gestures.dart' show kPrimaryButton;
 import 'package:flutter/rendering.dart'
     show BoxHitTestEntry, BoxHitTestResult, HitTestEntry, RenderProxyBox;
 import 'package:flutter/services.dart' show HardwareKeyboard;
+import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:material_ui/material_ui.dart';
+
+import '../../app/ui/primitives/parfait_tappable.dart';
+import '../../app/ui/theme/parfait_theme_data.dart';
 
 import '../../app/format/app_format.dart';
 import '../../app/icons/app_icons.dart';
@@ -72,7 +75,7 @@ class HistoryEntry extends ConsumerWidget {
         if (managing) return false;
         final modality =
             InputModalityScope.maybeOf(context) ??
-            defaultInputModalityFor(Theme.of(context).platform);
+            defaultInputModalityFor(ParfaitTheme.of(context).platform);
         if (modality != InputModality.pointer) return false;
         final kbd = HardwareKeyboard.instance;
         return kbd.isControlPressed || kbd.isMetaPressed;
@@ -193,7 +196,7 @@ class _IllustHistoryEntry extends StatelessWidget {
     return _HistoryCardFrame(
       lastViewedAt: record.lastViewedAt,
       child: PressScale(
-        child: InkWell(
+        child: ParfaitTappable(
           borderRadius: FuncShape.card,
           onTap: () =>
               openIllust(context, record.contentId, heroScope: _heroScope),
@@ -212,7 +215,7 @@ class _NovelHistoryEntry extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final colorScheme = Theme.of(context).colorScheme;
+    final pColors = ParfaitTheme.colorsOf(context);
     final tokens = FuncSemanticTokens.of(context);
     final title = entity?.title ?? record.snapshot.title;
     final author = entity?.user.name ?? record.snapshot.authorName;
@@ -244,7 +247,7 @@ class _NovelHistoryEntry extends StatelessWidget {
                         borderRadius: FuncShape.card,
                         child: coverUrl == null
                             ? ColoredBox(
-                                color: colorScheme.surfaceContainer,
+                                color: pColors.surfaces.inset,
                                 child: const Icon(AppIcons.novel, size: 42),
                               )
                             : LayoutBuilder(
@@ -374,7 +377,7 @@ class _SnapshotCover extends StatelessWidget {
         borderRadius: FuncShape.card,
         child: record.snapshot.coverUrl == null
             ? ColoredBox(
-                color: Theme.of(context).colorScheme.surfaceContainer,
+                color: ParfaitTheme.colorsOf(context).surfaces.inset,
                 child: Icon(icon, size: 42),
               )
             : LayoutBuilder(

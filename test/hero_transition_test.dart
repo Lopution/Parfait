@@ -9,7 +9,7 @@ import 'package:parfait/app/navigation/func_page.dart';
 import 'package:parfait/app/navigation/route_extras.dart';
 import 'package:parfait/app/pixiv_image.dart';
 import 'package:parfait/app/theme/func_semantic_tokens.dart';
-import 'package:parfait/app/theme/replica_theme.dart';
+import 'package:parfait/app/ui/theme/material_host_adapter.dart';
 import 'package:parfait/app/widgets/app_top_bar.dart';
 import 'package:parfait/core/debug/hero_anomaly_log.dart';
 import 'package:parfait/core/entity/illust_store.dart';

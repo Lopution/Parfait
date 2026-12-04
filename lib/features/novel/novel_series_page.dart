@@ -1,7 +1,7 @@
 import 'dart:async';
 
+import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:material_ui/material_ui.dart';
 
 import '../../app/layout/card_columns.dart';
 import '../../app/layout/content_widths.dart';
@@ -286,7 +286,7 @@ class _RestrictedRow extends StatelessWidget {
           width: 68,
           height: 88,
           child: ColoredBox(
-            color: Theme.of(context).colorScheme.surfaceContainer,
+            color: ParfaitTheme.colorsOf(context).surfaces.inset,
             child: const Icon(AppIcons.lock),
           ),
         ),
@@ -316,7 +316,7 @@ class _SeriesHeaderState extends ConsumerState<_SeriesHeader> {
   @override
   Widget build(BuildContext context) {
     final l10n = context.l10n;
-    final theme = Theme.of(context);
+    final parfait = ParfaitTheme.of(context);
     final tokens = FuncSemanticTokens.of(context);
     final series = widget.series;
     final detail = series.detail!;
@@ -371,7 +371,9 @@ class _SeriesHeaderState extends ConsumerState<_SeriesHeader> {
                   if (series.title case final title?)
                     Text(
                       title,
-                      style: theme.textTheme.titleLarge,
+                      style: parfait.typography.titleLarge.copyWith(
+                        color: parfait.colors.textPrimary,
+                      ),
                       maxLines: 2,
                       overflow: TextOverflow.ellipsis,
                     ),
@@ -382,7 +384,12 @@ class _SeriesHeaderState extends ConsumerState<_SeriesHeader> {
                       avatarUrl: user.profileImageUrl,
                     ),
                   if (facts.isNotEmpty)
-                    Text(facts, style: theme.textTheme.bodySmall),
+                    Text(
+                      facts,
+                      style: parfait.typography.bodySmall.copyWith(
+                        color: parfait.colors.textSecondary,
+                      ),
+                    ),
                   const SizedBox(height: FuncSpacing.md),
                   _SeriesActions(series: series, info: widget.info),
                   if (detail.caption.isNotEmpty) ...[
@@ -390,7 +397,9 @@ class _SeriesHeaderState extends ConsumerState<_SeriesHeader> {
                     ExpandableText(
                       TextSpan(text: detail.caption),
                       maxLines: 3,
-                      style: theme.textTheme.bodySmall,
+                      style: parfait.typography.bodySmall.copyWith(
+                        color: parfait.colors.textSecondary,
+                      ),
                     ),
                   ],
                 ],
@@ -430,22 +439,22 @@ class _SeriesActions extends ConsumerWidget {
     final lastOrder = info.entries[last]?.contentOrder;
     final latestOrder = info.entries[latest]?.contentOrder;
     final Widget? primary = last != null
-        ? FilledButton.icon(
+        ? ParfaitButton.primary(
             key: const ValueKey('novel-series-read'),
             onPressed: () => open(last),
-            icon: const Icon(UiIcons.play),
-            label: Text(
+            icon: UiIcons.play,
+            child: Text(
               lastOrder == null
                   ? l10n.seriesContinue
                   : l10n.seriesContinueEpisode(lastOrder),
             ),
           )
         : first != null
-        ? FilledButton.icon(
+        ? ParfaitButton.primary(
             key: const ValueKey('novel-series-read'),
             onPressed: () => open(first),
-            icon: const Icon(UiIcons.play),
-            label: Text(l10n.seriesStartReading),
+            icon: UiIcons.play,
+            child: Text(l10n.seriesStartReading),
           )
         : null;
     return Column(
@@ -468,15 +477,13 @@ class _SeriesActions extends ConsumerWidget {
           spacing: FuncSpacing.sm,
           children: [
             if (last != null && first != null)
-              TextButton(
-                style: startEdgeTextButtonStyle(),
+              startEdgeTextButton(
                 onPressed: () => open(first),
                 child: Text(l10n.seriesStartFromFirst),
               ),
             if (latest != null)
-              TextButton(
+              startEdgeTextButton(
                 key: const ValueKey('novel-series-latest'),
-                style: startEdgeTextButtonStyle(),
                 onPressed: () => open(latest),
                 child: Text(
                   latestOrder == null
@@ -484,9 +491,8 @@ class _SeriesActions extends ConsumerWidget {
                       : l10n.novelSeriesReadLatestEpisode(latestOrder),
                 ),
               ),
-            TextButton.icon(
+            startEdgeTextButton(
               key: const ValueKey('novel-series-save-offline'),
-              style: startEdgeTextButtonStyle(),
               onPressed: () => unawaited(
                 savePixivNovelSeriesOfflineAction(
                   context,
@@ -494,8 +500,8 @@ class _SeriesActions extends ConsumerWidget {
                   series.seriesId,
                 ),
               ),
-              icon: const Icon(AppIcons.localNovel),
-              label: Text(l10n.novelSeriesSaveOffline),
+              icon: AppIcons.localNovel,
+              child: Text(l10n.novelSeriesSaveOffline),
             ),
             AppMenuButton<bool>(
               entries: [
@@ -518,12 +524,11 @@ class _SeriesActions extends ConsumerWidget {
                   merged: merged,
                 ),
               ),
-              anchorBuilder: (anchorContext, toggle) => TextButton.icon(
+              anchorBuilder: (anchorContext, toggle) => startEdgeTextButton(
                 key: const ValueKey('novel-series-export-txt'),
-                style: startEdgeTextButtonStyle(),
                 onPressed: toggle,
-                icon: const Icon(AppIcons.download),
-                label: Text(l10n.novelSeriesExportTxt),
+                icon: AppIcons.download,
+                child: Text(l10n.novelSeriesExportTxt),
               ),
             ),
           ],

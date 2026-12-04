@@ -1,5 +1,7 @@
+import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:material_ui/material_ui.dart';
+
+import '../../../app/ui/ui.dart';
 
 import '../../../app/format/app_format.dart';
 import '../../../app/navigation/route_facade.dart';
@@ -110,8 +112,8 @@ class _ClosedComments extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final muted = theme.colorScheme.onSurfaceVariant;
+    final parfait = ParfaitTheme.of(context);
+    final muted = parfait.colors.textSecondary;
     return Column(
       key: const Key('illust-comments-closed'),
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -126,7 +128,7 @@ class _ClosedComments extends StatelessWidget {
               Expanded(
                 child: Text(
                   context.l10n.commentsClosed,
-                  style: theme.textTheme.bodyMedium?.copyWith(color: muted),
+                  style: parfait.typography.bodyMedium.copyWith(color: muted),
                 ),
               ),
             ],
@@ -204,8 +206,8 @@ class _PreviewBody extends ConsumerWidget {
           ),
           _PreviewKind.error => _NoteRow(
             text: l10n.commentLoadFailed,
-            style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-              color: Theme.of(context).colorScheme.onSurfaceVariant,
+            style: ParfaitTheme.of(context).typography.bodyMedium.copyWith(
+              color: ParfaitTheme.colorsOf(context).textSecondary,
             ),
             actionLabel: l10n.retry,
             onAction: () =>
@@ -245,18 +247,19 @@ class _CommentEntry extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final theme = Theme.of(context);
+    final parfait = ParfaitTheme.of(context);
+    final colors = parfait.colors;
     final avatarUrl = ref.watch(
       accountStoreProvider.select(
         (async) => async.value?.usableCurrent?.profileImageUrl,
       ),
     );
-    return Material(
+    return ParfaitSurface(
       key: const Key('illust-comment-entry'),
       // A step above the page ground, so the pill reads as a control.
-      color: theme.colorScheme.surfaceContainerHigh,
-      shape: const StadiumBorder(),
-      clipBehavior: Clip.antiAlias,
+      color: colors.surfaces.inset,
+      borderRadius: ParfaitShape.pill,
+      clipContent: true,
       child: Row(
         children: [
           Expanded(
@@ -264,7 +267,9 @@ class _CommentEntry extends ConsumerWidget {
               button: true,
               label: context.l10n.commentInput,
               excludeSemantics: true,
-              child: InkWell(
+              child: ParfaitTappable(
+                semanticButton: false,
+                borderRadius: ParfaitShape.pill,
                 onTap: () => onCompose(CommentComposerInputState.keyboard),
                 // At least [height]; taller when large text wraps the hint.
                 child: ConstrainedBox(
@@ -284,8 +289,8 @@ class _CommentEntry extends ConsumerWidget {
                           // language; the pill grows with it.
                           child: Text(
                             hint,
-                            style: theme.textTheme.bodyMedium?.copyWith(
-                              color: theme.colorScheme.onSurfaceVariant,
+                            style: parfait.typography.bodyMedium.copyWith(
+                              color: colors.textSecondary,
                             ),
                           ),
                         ),
@@ -296,10 +301,10 @@ class _CommentEntry extends ConsumerWidget {
               ),
             ),
           ),
-          IconButton(
+          ParfaitButton.iconCircle(
             tooltip: context.l10n.commentStamps,
             onPressed: () => onCompose(CommentComposerInputState.stamp),
-            icon: const Icon(AppIcons.illust),
+            icon: AppIcons.illust,
           ),
         ],
       ),
@@ -324,7 +329,7 @@ class _PreviewTile extends StatelessWidget {
   final VoidCallback onTap;
 
   @override
-  Widget build(BuildContext context) => InkWell(
+  Widget build(BuildContext context) => ParfaitTappable(
     onTap: onTap,
     borderRadius: FuncShape.control,
     child: Padding(
@@ -334,7 +339,7 @@ class _PreviewTile extends StatelessWidget {
   );
 
   Widget _content(BuildContext context) {
-    final textTheme = Theme.of(context).textTheme;
+    final typography = ParfaitTheme.of(context).typography;
     final stampUrl = comment.stampUrl;
     return Row(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -352,7 +357,7 @@ class _PreviewTile extends StatelessWidget {
                       commentAuthorDisplayName(context, comment.user),
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
-                      style: textTheme.labelLarge,
+                      style: typography.labelLarge,
                     ),
                   ),
                   if (byAuthor) ...[
@@ -375,7 +380,7 @@ class _PreviewTile extends StatelessWidget {
                 CommentText(
                   comment.content,
                   maxLines: 2,
-                  style: textTheme.bodyMedium,
+                  style: typography.bodyMedium,
                 ),
             ],
           ),
@@ -390,7 +395,7 @@ class _PreviewBones extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final textTheme = Theme.of(context).textTheme;
+    final typography = ParfaitTheme.of(context).typography;
     Widget row() => Row(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -402,10 +407,10 @@ class _PreviewBones extends StatelessWidget {
             children: [
               SizedBox(
                 width: 96,
-                child: SkeletonBone.text(style: textTheme.labelLarge),
+                child: SkeletonBone.text(style: typography.labelLarge),
               ),
               const SizedBox(height: FuncSpacing.xxs),
-              SkeletonBone.text(style: textTheme.bodyMedium),
+              SkeletonBone.text(style: typography.bodyMedium),
             ],
           ),
         ),
@@ -441,7 +446,7 @@ class _NoteRow extends StatelessWidget {
   Widget build(BuildContext context) => Row(
     children: [
       Expanded(child: Text(text, style: style)),
-      TextButton(onPressed: onAction, child: Text(actionLabel)),
+      ParfaitButton.quiet(onPressed: onAction, child: Text(actionLabel)),
     ],
   );
 }
