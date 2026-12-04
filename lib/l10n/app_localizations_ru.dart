@@ -3928,4 +3928,47 @@ class AppLocalizationsRu extends AppLocalizations {
 
   @override
   String get themeColorStyleMonochrome => 'Моно';
+
+  @override
+  String get backButtonTooltip => 'Назад';
+
+  @override
+  String get closeButtonTooltip => 'Закрыть';
+
+  @override
+  String get showMenuTooltip => 'Показать меню';
+
+  @override
+  String get modalBarrierDismissLabel => 'Закрыть';
+
+  @override
+  String get previousMonthTooltip => 'Предыдущий месяц';
+
+  @override
+  String get nextMonthTooltip => 'Следующий месяц';
+
+  @override
+  String get expandedIconTapHint => 'Свернуть';
+
+  @override
+  String get collapsedIconTapHint => 'Развернуть';
+
+  @override
+  String get licensesPageTitle => 'Лицензии';
+
+  @override
+  String licensesPackageDetailText(int count) {
+    return '$count лиц.';
+  }
+
+  @override
+  String tabLabel(int tabIndex, int tabCount) {
+    return 'Вкладка $tabIndex из $tabCount';
+  }
+
+  @override
+  String get pageSearchHint => 'Поиск на странице…';
+
+  @override
+  String get clearSearchTooltip => 'Очистить поиск';
 }

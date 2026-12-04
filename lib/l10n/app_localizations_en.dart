@@ -3936,4 +3936,53 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get themeColorStyleMonochrome => 'Mono';
+
+  @override
+  String get backButtonTooltip => 'Back';
+
+  @override
+  String get closeButtonTooltip => 'Close';
+
+  @override
+  String get showMenuTooltip => 'Show menu';
+
+  @override
+  String get modalBarrierDismissLabel => 'Dismiss';
+
+  @override
+  String get previousMonthTooltip => 'Previous month';
+
+  @override
+  String get nextMonthTooltip => 'Next month';
+
+  @override
+  String get expandedIconTapHint => 'Collapse';
+
+  @override
+  String get collapsedIconTapHint => 'Expand';
+
+  @override
+  String get licensesPageTitle => 'Licenses';
+
+  @override
+  String licensesPackageDetailText(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count licenses',
+      one: '1 license',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String tabLabel(int tabIndex, int tabCount) {
+    return 'Tab $tabIndex of $tabCount';
+  }
+
+  @override
+  String get pageSearchHint => 'Search this page…';
+
+  @override
+  String get clearSearchTooltip => 'Clear search';
 }

@@ -1679,5 +1679,18 @@
   "themeColorStyleVivid": "Яркий",
   "themeColorStyleTinted": "Оттенок",
   "themeColorStyleSoft": "Мягкий",
-  "themeColorStyleMonochrome": "Моно"
+  "themeColorStyleMonochrome": "Моно",
+  "backButtonTooltip": "Назад",
+  "closeButtonTooltip": "Закрыть",
+  "showMenuTooltip": "Показать меню",
+  "modalBarrierDismissLabel": "Закрыть",
+  "previousMonthTooltip": "Предыдущий месяц",
+  "nextMonthTooltip": "Следующий месяц",
+  "expandedIconTapHint": "Свернуть",
+  "collapsedIconTapHint": "Развернуть",
+  "licensesPageTitle": "Лицензии",
+  "licensesPackageDetailText": "{count} лиц.",
+  "tabLabel": "Вкладка {tabIndex} из {tabCount}",
+  "pageSearchHint": "Поиск на странице…",
+  "clearSearchTooltip": "Очистить поиск"
 }

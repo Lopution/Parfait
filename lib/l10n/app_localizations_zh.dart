@@ -3804,4 +3804,47 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get themeColorStyleMonochrome => '纯灰';
+
+  @override
+  String get backButtonTooltip => '返回';
+
+  @override
+  String get closeButtonTooltip => '关闭';
+
+  @override
+  String get showMenuTooltip => '显示菜单';
+
+  @override
+  String get modalBarrierDismissLabel => '关闭';
+
+  @override
+  String get previousMonthTooltip => '上个月';
+
+  @override
+  String get nextMonthTooltip => '下个月';
+
+  @override
+  String get expandedIconTapHint => '收起';
+
+  @override
+  String get collapsedIconTapHint => '展开';
+
+  @override
+  String get licensesPageTitle => '开源许可';
+
+  @override
+  String licensesPackageDetailText(int count) {
+    return '$count 项许可';
+  }
+
+  @override
+  String tabLabel(int tabIndex, int tabCount) {
+    return '第 $tabIndex 个标签页，共 $tabCount 个';
+  }
+
+  @override
+  String get pageSearchHint => '搜索本页…';
+
+  @override
+  String get clearSearchTooltip => '清除搜索';
 }

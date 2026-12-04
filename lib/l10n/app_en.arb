@@ -1686,5 +1686,18 @@
   "themeColorStyleVivid": "Vivid",
   "themeColorStyleTinted": "Tinted",
   "themeColorStyleSoft": "Soft",
-  "themeColorStyleMonochrome": "Mono"
+  "themeColorStyleMonochrome": "Mono",
+  "backButtonTooltip": "Back",
+  "closeButtonTooltip": "Close",
+  "showMenuTooltip": "Show menu",
+  "modalBarrierDismissLabel": "Dismiss",
+  "previousMonthTooltip": "Previous month",
+  "nextMonthTooltip": "Next month",
+  "expandedIconTapHint": "Collapse",
+  "collapsedIconTapHint": "Expand",
+  "licensesPageTitle": "Licenses",
+  "licensesPackageDetailText": "{count, plural, =1{1 license} other{{count} licenses}}",
+  "tabLabel": "Tab {tabIndex} of {tabCount}",
+  "pageSearchHint": "Search this page…",
+  "clearSearchTooltip": "Clear search"
 }

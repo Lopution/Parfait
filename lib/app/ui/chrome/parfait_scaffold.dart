@@ -1,0 +1,394 @@
+import 'dart:async';
+
+import 'package:flutter/widgets.dart';
+
+import '../../layout/form_factor.dart';
+import '../../motion/motion_tokens.dart';
+import '../theme/parfait_theme_data.dart';
+import '../theme/surface_scope.dart';
+import '../tokens/parfait_spacing.dart';
+import 'parfait_fade_scrim.dart';
+
+/// Optional interface implemented by top bars ([ParfaitTopBar], [AppTopBar])
+/// so [ParfaitScaffoldScope] can report the bar's bottom extension (tabs,
+/// filter row, search row) without coupling to a concrete bar class.
+abstract interface class ParfaitTopBarMetrics {
+  /// Height of any extension below the primary toolbar row (`0` when absent or
+  /// placed inline beside the title).
+  double get topBarExtensionHeight;
+
+  /// Resolved height of the bar excluding the status bar inset, if it differs
+  /// from [PreferredSizeWidget.preferredSize].
+  double resolvedBarHeight(BuildContext context);
+}
+
+/// Extra bottom clearance advertised to descendant scrollables when floating
+/// bottom chrome (such as [ParfaitPageSearchBar]) sits over the viewport.
+class BottomInsetScope extends InheritedWidget {
+  const BottomInsetScope({
+    super.key,
+    required this.extraBottom,
+    required super.child,
+  });
+
+  final double extraBottom;
+
+  static double of(BuildContext context) =>
+      context
+          .dependOnInheritedWidgetOfExactType<BottomInsetScope>()
+          ?.extraBottom ??
+      0.0;
+
+  @override
+  bool updateShouldNotify(BottomInsetScope oldWidget) =>
+      extraBottom != oldWidget.extraBottom;
+}
+
+/// Metrics of the enclosing [ParfaitScaffold] exposed to descendants such as
+/// `FeedEmpty` / `FeedError` (`_StatusCenter`) for exact optical centering.
+class ParfaitScaffoldScope extends InheritedWidget {
+  const ParfaitScaffoldScope({
+    super.key,
+    required this.topBarHeight,
+    required this.topBarExtension,
+    required super.child,
+  });
+
+  final double topBarHeight;
+  final double topBarExtension;
+
+  /// Bottom extension height of the enclosing scaffold's top bar (`0` outside
+  /// a [ParfaitScaffold] or when the bar carries no stacked bottom extension).
+  static double topBarExtensionOf(BuildContext context) =>
+      context
+          .dependOnInheritedWidgetOfExactType<ParfaitScaffoldScope>()
+          ?.topBarExtension ??
+      0.0;
+
+  /// Non-subscribing read of the enclosing scaffold's top bar extension height
+  /// (safe inside `RenderObject` layout callbacks).
+  static double readTopBarExtensionOf(BuildContext context) =>
+      context
+          .getInheritedWidgetOfExactType<ParfaitScaffoldScope>()
+          ?.topBarExtension ??
+      0.0;
+
+  static double topBarHeightOf(BuildContext context) =>
+      context
+          .dependOnInheritedWidgetOfExactType<ParfaitScaffoldScope>()
+          ?.topBarHeight ??
+      0.0;
+
+  @override
+  bool updateShouldNotify(ParfaitScaffoldScope oldWidget) =>
+      topBarHeight != oldWidget.topBarHeight ||
+      topBarExtension != oldWidget.topBarExtension;
+}
+
+/// Pure-widgets non-Material page scaffold (`0` `material_ui` imports).
+///
+/// Preserves every structural contract Parfait relies on:
+/// - Ambient [ScrollNotificationObserver] for top-bar scroll state and
+///   `announceTabScroll`.
+/// - [ParfaitScaffoldScope.topBarExtensionOf] for optical empty/error
+///   centering.
+/// - iOS status-bar tap-to-scroll-top driving `PrimaryScrollController`.
+/// - Zero-`saveLayer` [ParfaitTopFadeScrim] behind floating top chrome when
+///   [extendBodyBehindAppBar] and [topFadeScrim] are active.
+/// - Keyboard inset handling honoring [resizeToAvoidBottomInset] (`LAYOUT-10`).
+class ParfaitScaffold extends StatefulWidget {
+  const ParfaitScaffold({
+    super.key,
+    this.appBar,
+    this.body,
+    this.bottomNavigationBar,
+    this.floatingActionButton,
+    this.floatingSearchBar,
+    this.floatingSearchBarHeight = 64.0,
+    this.backgroundColor,
+    this.extendBody = false,
+    this.extendBodyBehindAppBar = false,
+    this.resizeToAvoidBottomInset = true,
+    this.primary = true,
+    this.topFadeScrim = false,
+  });
+
+  final PreferredSizeWidget? appBar;
+  final Widget? body;
+  final Widget? bottomNavigationBar;
+  final Widget? floatingActionButton;
+
+  /// Optional bottom-docked floating search bar (mobile secondary pages).
+  /// Floats above safe bottom + keyboard without resizing [body] and injects
+  /// [BottomInsetScope] so scrollable content travels cleanly underneath.
+  final Widget? floatingSearchBar;
+
+  /// Height reserved in [BottomInsetScope] when [floatingSearchBar] is set.
+  final double floatingSearchBarHeight;
+
+  final Color? backgroundColor;
+  final bool extendBody;
+  final bool extendBodyBehindAppBar;
+  final bool resizeToAvoidBottomInset;
+  final bool primary;
+
+  /// When true alongside [extendBodyBehindAppBar], paints a zero-`saveLayer`
+  /// [ParfaitTopFadeScrim] behind [appBar] as the body scrolls past 0.
+  final bool topFadeScrim;
+
+  /// Optional host surface wrapper registered by `material_host_adapter.dart`
+  /// so legacy Material children (`IconButton`, `InkWell`, `TextField`)
+  /// mounted inside [ParfaitScaffold] inherit a transparent Material canvas
+  /// without [ParfaitScaffold] importing `material_ui`.
+  static Widget Function(Widget child)? hostSurfaceBridge;
+
+  @override
+  State<ParfaitScaffold> createState() => _ParfaitScaffoldState();
+}
+
+class _ParfaitScaffoldState extends State<ParfaitScaffold> {
+  final _scrollFadeProgress = ValueNotifier<double>(0.0);
+
+  @override
+  void dispose() {
+    _scrollFadeProgress.dispose();
+    super.dispose();
+  }
+
+  void _handleStatusBarTap() {
+    final controller = PrimaryScrollController.maybeOf(context);
+    if (controller == null || !controller.hasClients) return;
+    final position = controller.position;
+    if (position.pixels <= position.minScrollExtent) return;
+    final duration = MotionTokens.resolve(context, MotionTokens.spatial);
+    if (duration == Duration.zero) {
+      controller.jumpTo(position.minScrollExtent);
+      return;
+    }
+    unawaited(
+      controller.animateTo(
+        position.minScrollExtent,
+        duration: duration,
+        curve: Curves.easeOutCubic,
+      ),
+    );
+  }
+
+  bool _onScrollNotification(ScrollNotification notification) {
+    if (!widget.topFadeScrim || !widget.extendBodyBehindAppBar) return false;
+    if (notification.depth != 0) return false;
+    if (notification.metrics.axis != Axis.vertical) return false;
+    final next = (notification.metrics.extentBefore / 28.0).clamp(0.0, 1.0);
+    if ((next - _scrollFadeProgress.value).abs() > 0.01) {
+      _scrollFadeProgress.value = next;
+    }
+    return false;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = ParfaitTheme.of(context);
+    final mq = MediaQuery.of(context);
+    final bg =
+        widget.backgroundColor ??
+        SurfaceScope.resolveSurface(context, level: SurfaceLevel.page);
+    final appBar = widget.appBar;
+    final topPadding = widget.primary ? mq.padding.top : 0.0;
+    final barContentHeight = switch (appBar) {
+      final ParfaitTopBarMetrics m => m.resolvedBarHeight(context),
+      final PreferredSizeWidget w => w.preferredSize.height,
+      null => 0.0,
+    };
+    final barTotalHeight = appBar == null ? 0.0 : topPadding + barContentHeight;
+    final barExtension = switch (appBar) {
+      final ParfaitTopBarMetrics m => m.topBarExtensionHeight,
+      _ => 0.0,
+    };
+    final keyboardInset = widget.resizeToAvoidBottomInset
+        ? mq.viewInsets.bottom
+        : 0.0;
+    final extraBottom = widget.floatingSearchBar != null
+        ? widget.floatingSearchBarHeight + ParfaitSpacing.sm
+        : 0.0;
+
+    Widget? body = widget.body;
+    if (body != null) {
+      if (extraBottom > 0) {
+        body = BottomInsetScope(
+          extraBottom: BottomInsetScope.of(context) + extraBottom,
+          child: body,
+        );
+      }
+      final removeTop = appBar != null && !widget.extendBodyBehindAppBar;
+      final removeBottom =
+          widget.bottomNavigationBar != null && !widget.extendBody;
+      if (removeTop || removeBottom || keyboardInset > 0) {
+        body = MediaQuery(
+          data: mq.copyWith(
+            padding: mq.padding.copyWith(
+              top: removeTop ? 0.0 : null,
+              bottom: removeBottom ? 0.0 : null,
+            ),
+            viewPadding: mq.viewPadding.copyWith(
+              top: removeTop ? 0.0 : null,
+              bottom: removeBottom ? 0.0 : null,
+            ),
+            viewInsets: keyboardInset > 0
+                ? mq.viewInsets.copyWith(bottom: 0.0)
+                : null,
+          ),
+          child: body,
+        );
+      }
+    }
+
+    Widget content;
+    if (widget.extendBodyBehindAppBar || widget.extendBody) {
+      content = Stack(
+        fit: StackFit.expand,
+        children: [
+          Positioned.fill(
+            top: widget.extendBodyBehindAppBar ? 0.0 : barTotalHeight,
+            bottom: keyboardInset,
+            child: body ?? const SizedBox.shrink(),
+          ),
+          if (appBar != null &&
+              widget.extendBodyBehindAppBar &&
+              widget.topFadeScrim)
+            Positioned(
+              top: 0,
+              left: 0,
+              right: 0,
+              child: ValueListenableBuilder<double>(
+                valueListenable: _scrollFadeProgress,
+                builder: (context, progress, _) => ParfaitTopFadeScrim(
+                  height: barTotalHeight + 20.0,
+                  progress: progress,
+                  color: bg,
+                ),
+              ),
+            ),
+          if (appBar != null)
+            Positioned(
+              top: 0,
+              left: 0,
+              right: 0,
+              child: MediaQuery(
+                data: mq.copyWith(
+                  padding: mq.padding.copyWith(bottom: 0.0),
+                  viewInsets: EdgeInsets.zero,
+                ),
+                child: appBar,
+              ),
+            ),
+          if (widget.bottomNavigationBar case final bottomBar?)
+            Positioned(
+              left: 0,
+              right: 0,
+              bottom: keyboardInset,
+              child: MediaQuery(
+                data: mq.copyWith(
+                  padding: mq.padding.copyWith(top: 0.0),
+                  viewInsets: EdgeInsets.zero,
+                ),
+                child: bottomBar,
+              ),
+            ),
+        ],
+      );
+    } else {
+      content = Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          if (appBar != null)
+            MediaQuery(
+              data: mq.copyWith(
+                padding: mq.padding.copyWith(bottom: 0.0),
+                viewInsets: EdgeInsets.zero,
+              ),
+              child: appBar,
+            ),
+          Expanded(
+            child: Padding(
+              padding: EdgeInsets.only(bottom: keyboardInset),
+              child: body ?? const SizedBox.shrink(),
+            ),
+          ),
+          if (widget.bottomNavigationBar case final bottomBar?)
+            MediaQuery(
+              data: mq.copyWith(
+                padding: mq.padding.copyWith(top: 0.0),
+                viewInsets: EdgeInsets.zero,
+              ),
+              child: bottomBar,
+            ),
+        ],
+      );
+    }
+
+    final showIosStatusTap =
+        FormFactor.targetPlatformOf(context) == TargetPlatform.iOS &&
+        topPadding > 0;
+    final fab = widget.floatingActionButton;
+    final searchBar = widget.floatingSearchBar;
+
+    final Widget scaffoldContent = ParfaitScaffoldScope(
+      topBarHeight: barTotalHeight,
+      topBarExtension: barExtension,
+      child: ScrollNotificationObserver(
+        child: NotificationListener<ScrollNotification>(
+          onNotification: _onScrollNotification,
+          child: Stack(
+            fit: StackFit.expand,
+            children: [
+              content,
+              if (fab != null)
+                PositionedDirectional(
+                  end: ParfaitSpacing.lg,
+                  bottom:
+                      (widget.bottomNavigationBar == null
+                          ? mq.padding.bottom
+                          : 0.0) +
+                      keyboardInset +
+                      ParfaitSpacing.lg,
+                  child: fab,
+                ),
+              if (searchBar != null)
+                Positioned(
+                  left: 0,
+                  right: 0,
+                  bottom: mq.viewInsets.bottom > 0
+                      ? mq.viewInsets.bottom + ParfaitSpacing.sm
+                      : mq.padding.bottom + ParfaitSpacing.sm,
+                  child: searchBar,
+                ),
+              if (showIosStatusTap)
+                Positioned(
+                  top: 0,
+                  left: 0,
+                  right: 0,
+                  height: topPadding,
+                  child: GestureDetector(
+                    behavior: HitTestBehavior.translucent,
+                    excludeFromSemantics: true,
+                    onTap: _handleStatusBarTap,
+                  ),
+                ),
+            ],
+          ),
+        ),
+      ),
+    );
+    return DefaultTextStyle(
+      style: theme.typography.bodyMedium.copyWith(
+        color: theme.colors.textPrimary,
+      ),
+      child: ColoredBox(
+        color: bg,
+        child:
+            ParfaitScaffold.hostSurfaceBridge?.call(scaffoldContent) ??
+            scaffoldContent,
+      ),
+    );
+  }
+}

@@ -1,3 +1,8 @@
+export 'chrome/parfait_fade_scrim.dart';
+export 'chrome/parfait_page_search_bar.dart';
+export 'chrome/parfait_scaffold.dart';
+export 'chrome/parfait_tab_bar.dart';
+export 'chrome/parfait_top_bar.dart';
 export 'containers/parfait_choice_row.dart';
 export 'containers/parfait_group.dart';
 export 'containers/parfait_row.dart';
@@ -19,6 +24,7 @@ export 'overlays/parfait_context_menu_bar.dart';
 export 'overlays/parfait_dialog.dart';
 export 'primitives/parfait_divider.dart';
 export 'primitives/parfait_scrollbar.dart';
+export 'primitives/parfait_status_badge.dart';
 export 'primitives/parfait_surface.dart';
 export 'primitives/parfait_tappable.dart';
 export 'primitives/parfait_tooltip.dart';

@@ -3838,4 +3838,47 @@ class AppLocalizationsJa extends AppLocalizations {
 
   @override
   String get themeColorStyleMonochrome => 'モノ';
+
+  @override
+  String get backButtonTooltip => '戻る';
+
+  @override
+  String get closeButtonTooltip => '閉じる';
+
+  @override
+  String get showMenuTooltip => 'メニューを表示';
+
+  @override
+  String get modalBarrierDismissLabel => '閉じる';
+
+  @override
+  String get previousMonthTooltip => '前月';
+
+  @override
+  String get nextMonthTooltip => '翌月';
+
+  @override
+  String get expandedIconTapHint => '折りたたむ';
+
+  @override
+  String get collapsedIconTapHint => '展開';
+
+  @override
+  String get licensesPageTitle => 'ライセンス';
+
+  @override
+  String licensesPackageDetailText(int count) {
+    return '$count 件のライセンス';
+  }
+
+  @override
+  String tabLabel(int tabIndex, int tabCount) {
+    return 'タブ $tabIndex/$tabCount';
+  }
+
+  @override
+  String get pageSearchHint => 'このページを検索…';
+
+  @override
+  String get clearSearchTooltip => '検索をクリア';
 }
