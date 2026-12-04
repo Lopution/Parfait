@@ -17,6 +17,7 @@ import '../../app/navigation/home_shell_metrics.dart';
 import '../../app/navigation/route_facade.dart';
 import '../../app/widgets/feed/desktop_inspectable_gallery.dart';
 import '../../app/pull_to_refresh.dart';
+import '../../app/ui/ui.dart';
 import '../../app/icons/app_icons.dart';
 import '../../app/widgets/app_snack_bar.dart';
 import '../../app/widgets/app_top_bar.dart';
@@ -678,19 +679,20 @@ class _UserPageState extends ConsumerState<UserPage>
     final staleBanner = Reveal(
       child: staleError == null || !_staleBannerVisible
           ? null
-          : MaterialBanner(
+          : ParfaitInlineBanner(
               content: Text(context.l10n.profileLoadFailed),
               actions: [
-                TextButton(
+                ParfaitButton.quiet(
                   key: const ValueKey('profile-stale-error-retry'),
+                  compact: true,
                   onPressed: _reloadProfile,
                   child: Text(context.l10n.profileRetry),
                 ),
-                IconButton(
+                ParfaitButton.iconCircle(
                   key: const ValueKey('profile-stale-error-dismiss'),
                   tooltip: MaterialLocalizations.of(context).closeButtonTooltip,
                   onPressed: () => setState(() => _staleBannerVisible = false),
-                  icon: const Icon(UiIcons.close),
+                  icon: UiIcons.close,
                 ),
               ],
             ),

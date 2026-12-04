@@ -1,15 +1,10 @@
-import 'package:material_ui/material_ui.dart';
+import 'package:flutter/widgets.dart';
 
 import '../haptics/app_haptics.dart';
+import '../ui/controls/parfait_chip.dart';
 
-/// The app's only [ChoiceChip] / [FilterChip], with haptics built in.
-/// Press feedback comes from the chip's own ink (MOTION-06).
-///
-/// - [AppChoiceChip.new]: one option of a single-choice group. [onSelected]
-///   runs only when an unselected chip is tapped (re-picking the current
-///   option is not a change) and plays the select haptic.
-/// - [AppChoiceChip.toggle]: an independent on/off chip, rendered as a
-///   [FilterChip]; plays toggleOn / toggleOff by the new state.
+/// Choice/filter chip backed by pure-widgets [ParfaitChip] with haptics built in
+/// (`0` `material_ui`).
 class AppChoiceChip extends StatelessWidget {
   const AppChoiceChip({
     super.key,
@@ -42,16 +37,16 @@ class AppChoiceChip extends StatelessWidget {
   final bool _toggle;
 
   @override
-  Widget build(BuildContext context) => _chip();
-
-  Widget _chip() {
+  Widget build(BuildContext context) {
     if (_toggle) {
       final onToggled = _onToggled;
-      return FilterChip(
+      return ParfaitChip(
         label: label,
         selected: selected,
         avatar: avatar,
         tooltip: tooltip,
+        showCheckmark: true,
+        emitHaptics: false,
         onSelected: onToggled == null
             ? null
             : (value) {
@@ -61,11 +56,12 @@ class AppChoiceChip extends StatelessWidget {
       );
     }
     final onSelected = _onSelected;
-    return ChoiceChip(
+    return ParfaitChip(
       label: label,
       selected: selected,
       avatar: avatar,
       tooltip: tooltip,
+      emitHaptics: false,
       onSelected: onSelected == null
           ? null
           : (_) {

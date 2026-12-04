@@ -9,6 +9,7 @@ import '../../app/layout/deferred_cache_scroll_view.dart';
 import '../../app/navigation/route_facade.dart';
 import '../../app/pull_to_refresh.dart';
 import '../../app/theme/func_semantic_tokens.dart';
+import '../../app/ui/ui.dart';
 import '../../app/widgets/app_top_bar.dart';
 import '../../app/widgets/author_row.dart';
 import '../../app/widgets/edge_icon_buttons.dart';
@@ -399,7 +400,7 @@ class _SeriesHeaderState extends ConsumerState<_SeriesHeader> {
         ),
         Padding(
           padding: const EdgeInsets.symmetric(horizontal: FuncSpacing.lg),
-          child: Divider(height: 1, color: tokens.divider),
+          child: ParfaitDivider(color: tokens.divider),
         ),
       ],
     );

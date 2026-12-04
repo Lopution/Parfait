@@ -1,10 +1,11 @@
 import 'dart:async';
 
-import 'package:material_ui/material_ui.dart';
+import 'package:flutter/widgets.dart';
 
 import '../../app/icons/app_icons.dart';
 import '../../app/icons/ui_icons.dart';
 import '../../app/theme/func_semantic_tokens.dart';
+import '../../app/ui/ui.dart';
 import '../../app/widgets/display_actions.dart';
 import '../../l10n/context.dart';
 
@@ -34,16 +35,16 @@ class SearchOperatorBar extends StatelessWidget {
         spacing: FuncSpacing.sm,
         runSpacing: FuncSpacing.xs,
         children: [
-          ActionChip(
+          ParfaitChip(
             key: const ValueKey('search-operator-or'),
             label: Text(l10n.searchInsertOr),
-            onPressed: onInsertOr,
+            onTap: onInsertOr,
           ),
-          ActionChip(
+          ParfaitChip(
             key: const ValueKey('search-operator-exclude'),
             avatar: const Icon(UiIcons.removeCircle, size: 16),
             label: Text(l10n.searchExcludeTag),
-            onPressed: onInsertExclude,
+            onTap: onInsertExclude,
           ),
         ],
       ),
@@ -109,15 +110,13 @@ class SearchHistoryChip extends StatelessWidget {
             ],
           ),
         ),
-        child: Tooltip(
-          message: pinned ? l10n.searchHistoryUnpin : keyword,
-          child: InputChip(
-            avatar: Icon(pinned ? UiIcons.pin : AppIcons.history),
-            label: Text(keyword),
-            onPressed: onTap,
-            onDeleted: onDeleted,
-            deleteButtonTooltipMessage: l10n.searchHistoryRemove,
-          ),
+        child: ParfaitChip(
+          avatar: Icon(pinned ? UiIcons.pin : AppIcons.history),
+          label: Text(keyword),
+          onTap: onTap,
+          onDeleted: onDeleted,
+          deleteTooltip: l10n.searchHistoryRemove,
+          tooltip: pinned ? l10n.searchHistoryUnpin : keyword,
         ),
       ),
     );

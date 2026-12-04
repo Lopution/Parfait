@@ -5,7 +5,7 @@ applies_to:
   - lib/app/icons/**
   - lib/app/widgets/**
   - lib/app/app.dart
-reviewed: 2026-11-28
+reviewed: 2026-12-04
 ---
 
 # Theme, color and type
@@ -21,10 +21,10 @@ reviewed: 2026-11-28
 ## Sources
 
 ### THEME-01 One theme, read from context
-- **Rule:** `replicaTheme` builds the sole light and dark `ThemeData` (`NoSplash.splashFactory` with visible `onSurface` highlight/hover/focus layers; tinted pills place their fill on the outer `Material`, not inside `InkWell.child`). Feature code reads `Theme.of(context)` instead of building local palettes, and custom UI primitives live under `lib/app/ui/` with zero `package:forui` dependencies.
-- **Why:** Local palettes broke dark mode and system colors; transparent `highlightColor` under `NoSplash` left controls without press feedback; removing `package:forui` unifies custom surfaces and controls.
-- **Check:** `test/replica_theme_test.dart` "replicaTheme preserves neutral hairlines and platform typography without bundled fonts", `test/architecture/ui_conventions_test.dart` "package:forui is completely removed from lib/, test/, and pubspec"
-- **Code:** `lib/app/theme/replica_theme.dart`, `lib/l10n/app_localizations_delegates.dart`, `lib/app/app.dart`, `lib/app/ui/primitives/parfait_surface.dart`
+- **Rule:** `ParfaitTheme` (`ParfaitThemeScope` + `SurfaceScope`) and its Material host bridge (`replicaTheme` / `material_host_adapter.dart`, `NoSplash.splashFactory` with visible `onSurface` highlight/hover/focus layers) provide the sole light and dark themes. Custom UI primitives and controls live under `lib/app/ui/` with zero `package:forui` dependencies, and `package:material_ui` imports are confined to a strictly shrinking ratchet toward the 5 terminal host/input files.
+- **Why:** Local palettes broke dark mode and system colors; unifying surfaces, tokens, and controls under `lib/app/ui/` removes Material/forui drift and prevents accidental Material widget regressions.
+- **Check:** `test/replica_theme_test.dart` "replicaTheme preserves neutral hairlines and platform typography without bundled fonts", `test/architecture/ui_conventions_test.dart` "package:forui is completely removed from lib/, test/, and pubspec" "material_ui imports stay strictly inside the shrinking ratchet" "retired Material widgets stay banned outside lib/app/ui/"
+- **Code:** `lib/app/theme/replica_theme.dart`, `lib/l10n/app_localizations_delegates.dart`, `lib/app/app.dart`, `lib/app/ui/primitives/parfait_surface.dart`, `lib/app/ui/theme/parfait_theme_data.dart`, `lib/app/ui/theme/surface_scope.dart`
 
 ### THEME-02 No bundled font
 - **Rule:** Never bundle CJK or Latin UI font assets. Android, iOS, and macOS leave `fontFamilyFallback` null to preserve the user's ROM / PingFang / SF Pro platform typography and engine fallback chain; Windows and Linux resolve a locale-aware system CJK fallback chain via `platformFontFamilyFallback` (overridable by the layout test harness). `replicaTheme` copies overridden text roles from `baseTextTheme` to retain platform family/metrics.
@@ -53,10 +53,10 @@ reviewed: 2026-11-28
 - **Code:** `lib/app/theme/system_colors.dart`
 
 ### THEME-06 Text and accents keep 4.5:1 on every neutral surface tier
-- **Rule:** The six pure-neutral container tiers (`FuncTokens.lightContainerLowest..Highest`, `darkContainerLowest..Highest`, and optional OLED `darkPureBlackBackground` / `darkPureBlackContainerLowest..Highest` via `AppSettings.pureBlackDarkMode`) stay monotonic and distinguishable; `onSurface`, `onSurfaceVariant`, and `primary` keep >= 4.5:1 on every tier in both themes (selected meta text uses `onPrimaryContainer` at 0.8 alpha). Selection and SnackBar text/actions keep >= 4.5:1, enabled OFF `FSwitch` thumbs use opaque `onSurfaceVariant` (`>= 4.5:1` on `surfaceContainerHighest`), and `ThemeSettingsPage` presents `Setting.themeMode` via three interactive live miniature gallery preview cards (`ThemeModePreviewPicker`) that reflect `pureBlackDarkMode`, `floatingBottomBar`, and `followSystemColors` (`replicaAccentFor`) in real time.
-- **Why:** Neutralizing the ladder and tightening light `primary` to `#A83B68` eliminated the old 4.14:1 highest-tier shortfall and low-contrast OFF switch thumbs while letting OLED displays run true pure-black backgrounds and giving users immediate visual feedback on theme and glass choices.
-- **Check:** `test/replica_theme_test.dart` "text stays >= 4.5:1 on every surface tier in both themes" "the accent reads at 4.5:1 on every surface tier in both themes" "pure black dark mode uses pitch black canvas with >= 4.5:1 contrast across tiers" "selection and the snackbar action read at 4.5:1 in both themes"; `test/settings_test.dart` "ThemeSettingsPage preview cards select theme mode and react to OLED and floating-bar toggles"
-- **Code:** `lib/app/theme/func_tokens.dart`, `lib/app/theme/replica_theme.dart`, `lib/app/widgets/entity_row.dart`, `lib/features/settings/pages/theme_settings_page.dart`, `lib/app/widgets/settings/theme_preview_cards.dart`
+- **Rule:** `ParfaitColorEngine` resolves curated `AccentPalette` presets (`sakura` default, `azure`, `amber`, `emerald`, `iris`, `monochrome`, `custom`, plus Android `followSystemColors`) and 4 `ThemeColorStyle` modes (`vivid` pure achromatic neutral surfaces by default, `tinted` strictly capped at quantized sRGB `HCT C <= 8`, `soft`, `monochrome`) across monotonic surface tiers (including optional OLED pure-black dark mode and dark modal `+1` elevation via `SurfaceScope`). Solver-enforced margins keep text/fill `>= 4.6:1` and graphic `>= 3.1:1` on every surface tier (`>= 4.5:1` WCAG AA), `ParfaitSwitch` keeps high-contrast off/on thumbs in both themes, and `ThemeSettingsPage` reflects mode, OLED, floating-bar, palette, and color-style updates live.
+- **Why:** Neutralizing the ladder and solver-clamping palette tokens eliminated contrast shortfalls across all palettes and dark modals while letting OLED displays run true pure-black backgrounds with immediate visual feedback.
+- **Check:** `test/replica_theme_test.dart` "text stays >= 4.5:1 on every surface tier in both themes" "the accent reads at 4.5:1 on every surface tier in both themes" "pure black dark mode uses pitch black canvas with >= 4.5:1 contrast across tiers" "selection and the snackbar action read at 4.5:1 in both themes"; `test/parfait_ui_foundation_test.dart` "ParfaitColorEngine enforces WCAG AA & tinted chroma cap across full matrix"; `test/settings_test.dart` "ThemeSettingsPage preview cards select theme mode and react to OLED and floating-bar toggles"
+- **Code:** `lib/app/theme/func_tokens.dart`, `lib/app/theme/replica_theme.dart`, `lib/app/ui/tokens/parfait_color_engine.dart`, `lib/app/ui/controls/parfait_switch.dart`, `lib/app/widgets/entity_row.dart`, `lib/features/settings/pages/theme_settings_page.dart`, `lib/app/widgets/settings/theme_preview_cards.dart`
 
 ### THEME-07 Pink is for actions, selection and indicators
 - **Rule:** `primary` marks actions, selection, and indicators only (`secondary*` are neutrals; group titles use `onSurfaceVariant`; Settings/Me entries use monochrome `AppIcons` with no color discs, SET-08; tag chips stay neutral except focus rings; structural borders/dividers/tracks use `neutralHairline`; disabled controls use M3 disabled alpha even when on). Bookmarked hearts stay `FuncTokens.bookmarked` (#FF4060); count badges use brand fill; irreversible confirms use `DangerFilledButton` (`error`/`onError`).
@@ -87,10 +87,10 @@ reviewed: 2026-11-28
 - **Code:** `lib/app/icons/app_icons.dart`, `lib/app/icons/ui_icons.dart`, `tool/build_icons.py`, `lib/app/widgets/card_actions/illust_card_actions.dart`, `lib/app/widgets/watchlist_toggle.dart`
 
 ### THEME-17 Every icon button names its action
-- **Rule:** Every `IconButton` sets a localized `tooltip` (also serving as its screen-reader label); buttons self-labelled via `Semantics` (like the bookmark heart) are pinned in the scan.
+- **Rule:** Every `IconButton` and `ParfaitButton.iconCircle` sets a non-empty localized `tooltip` (also serving as its screen-reader label); buttons self-labelled via `Semantics` (like the bookmark heart) are pinned in the scan.
 - **Why:** Prevents unlabelled "button" announcements and guesswork.
-- **Check:** `test/architecture/ui_conventions_test.dart` "every icon button has a tooltip"
-- **Code:** `lib/app/widgets/bookmark_switch_button.dart`
+- **Check:** `test/architecture/ui_conventions_test.dart` "every icon button has a tooltip" "ParfaitButton.iconCircle calls supply a non-empty tooltip"
+- **Code:** `lib/app/widgets/bookmark_switch_button.dart`, `lib/app/ui/controls/parfait_button.dart`
 
 ## Expression
 

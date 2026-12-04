@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../../../app/icons/ui_icons.dart';
 import '../../../../app/theme/func_semantic_tokens.dart';
 import '../../../../app/theme/func_tokens.dart';
+import '../../../../app/ui/ui.dart';
 import '../../../../l10n/context.dart';
 
 /// Playback-speed menu button overlaid on `UgoiraViewer` with localized
@@ -36,7 +37,7 @@ class UgoiraSpeedButton extends StatelessWidget {
       builder: (context, controller, child) {
         final label = context.l10n.ugoiraPlaybackSpeed;
         final text = _format(speed);
-        return Tooltip(
+        return ParfaitTooltip(
           message: label,
           child: Semantics(
             button: true,

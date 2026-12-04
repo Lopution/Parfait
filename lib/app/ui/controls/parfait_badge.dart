@@ -64,3 +64,41 @@ class ParfaitBadge extends StatelessWidget {
     );
   }
 }
+
+/// Pure-widgets overlay corner badge anchoring a compact [ParfaitBadge] onto
+/// the trailing-top corner of an icon or control (`0` `material_ui`).
+class ParfaitBadgeOverlay extends StatelessWidget {
+  const ParfaitBadgeOverlay({
+    super.key,
+    required this.label,
+    required this.child,
+    this.tone = ParfaitBadgeTone.accent,
+    this.visible = true,
+    this.excludeSemantics = true,
+  });
+
+  final String label;
+  final Widget child;
+  final ParfaitBadgeTone tone;
+  final bool visible;
+  final bool excludeSemantics;
+
+  @override
+  Widget build(BuildContext context) {
+    if (!visible || label.isEmpty) return child;
+    final badge = IgnorePointer(
+      child: ParfaitBadge(label: label, tone: tone),
+    );
+    return Stack(
+      clipBehavior: Clip.none,
+      children: [
+        child,
+        PositionedDirectional(
+          top: -6,
+          end: -8,
+          child: excludeSemantics ? ExcludeSemantics(child: badge) : badge,
+        ),
+      ],
+    );
+  }
+}

@@ -33,6 +33,7 @@ import '../../core/watchlist/watchlist_store.dart';
 import '../../app/widgets/watchlist_toggle.dart';
 import '../../l10n/context.dart';
 import '../../app/theme/func_semantic_tokens.dart';
+import '../../app/ui/ui.dart';
 import '../../app/layout/card_columns.dart';
 import '../../app/layout/content_widths.dart';
 import '../../app/widgets/feed/load_more_listener.dart';
@@ -440,7 +441,7 @@ class _SeriesHeader extends ConsumerWidget {
         ),
         Padding(
           padding: const EdgeInsets.symmetric(horizontal: FuncSpacing.lg),
-          child: Divider(height: 1, color: tokens.divider),
+          child: ParfaitDivider(color: tokens.divider),
         ),
       ],
     );

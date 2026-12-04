@@ -43,6 +43,7 @@ class ParfaitTextField extends StatefulWidget {
     this.initialValue,
     this.labelText,
     this.hintText,
+    this.hintMaxLines,
     this.helperText,
     this.errorText,
     this.prefix,
@@ -72,6 +73,7 @@ class ParfaitTextField extends StatefulWidget {
     this.contentPadding,
     this.borderRadius = ParfaitShape.control,
     this.dense = false,
+    this.borderless = false,
     this.fillColor,
   });
 
@@ -80,6 +82,7 @@ class ParfaitTextField extends StatefulWidget {
   final String? initialValue;
   final String? labelText;
   final String? hintText;
+  final int? hintMaxLines;
   final String? helperText;
   final String? errorText;
   final Widget? prefix;
@@ -109,6 +112,7 @@ class ParfaitTextField extends StatefulWidget {
   final EdgeInsetsGeometry? contentPadding;
   final BorderRadiusGeometry borderRadius;
   final bool dense;
+  final bool borderless;
   final Color? fillColor;
 
   @override
@@ -211,6 +215,7 @@ class _ParfaitTextFieldState extends State<ParfaitTextField> {
       filled: false,
       contentPadding: innerPadding,
       hintText: widget.hintText,
+      hintMaxLines: widget.hintMaxLines,
       hintStyle: hintStyle,
       counterText: '',
       errorStyle: const TextStyle(height: 0.01, fontSize: 0.01),
@@ -219,7 +224,9 @@ class _ParfaitTextFieldState extends State<ParfaitTextField> {
     Widget buildField(FormFieldState<String>? fieldState) {
       final effectiveError = widget.errorText ?? fieldState?.errorText;
       final showError = effectiveError != null && effectiveError.isNotEmpty;
-      final effectiveBorder = showError
+      final effectiveBorder = widget.borderless
+          ? BorderSide.none
+          : showError
           ? BorderSide(color: colors.danger, width: 1.5)
           : borderSide;
 

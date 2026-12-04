@@ -17,6 +17,10 @@ import 'inline_translation.dart';
 import 'unmute_undo.dart';
 import '../icons/app_icons.dart';
 import '../icons/ui_icons.dart';
+import '../ui/containers/parfait_row.dart';
+import '../ui/controls/parfait_button.dart';
+import '../ui/controls/parfait_selection_area.dart';
+import '../ui/theme/parfait_theme_data.dart';
 
 /// Direct tag action menu (R3), opened by a long press on a tag: search,
 /// copy, translate — always offered, a Pixiv translation may be missing or
@@ -187,32 +191,28 @@ class _TagActionsState extends ConsumerState<_TagActions>
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            ListTile(
+            ParfaitRow(
               leading: const Icon(AppIcons.search),
               title: Text(l10n.tagActionSearch),
               onTap: _closing(widget.onSearch),
             ),
             if (widget.onOpenInNewTab case final openInNewTab?)
-              ListTile(
+              ParfaitRow(
                 leading: const Icon(AppIcons.externalLink),
                 title: Text(l10n.openInNewTab),
                 onTap: _closing(openInNewTab),
               ),
-            ListTile(
+            ParfaitRow(
               leading: const Icon(AppIcons.copy),
               title: Text(l10n.tagActionCopy),
               onTap: _closing(widget.onCopy),
             ),
-            // A failure is this row's state: the reason as its subtitle, the
-            // error color on its icon only for an error — translation that
-            // is off or not set up is not one (THEME-08). The row hides a
-            // translation; after a failure it asks again.
-            ListTile(
+            ParfaitRow(
               leading: Icon(
                 AppIcons.translate,
                 color: failure == null || translationNotSetUp(failure)
                     ? null
-                    : Theme.of(context).colorScheme.error,
+                    : ParfaitTheme.colorsOf(context).danger,
               ),
               title: Text(
                 translations != null
@@ -223,7 +223,8 @@ class _TagActionsState extends ConsumerState<_TagActions>
                   ? null
                   : Text(translationFailureText(context, failure)),
               trailing: failure != null && translationNeedsSettings(failure)
-                  ? TextButton(
+                  ? ParfaitButton.quiet(
+                      compact: true,
                       onPressed: () => openTranslationSettings(context),
                       child: Text(l10n.translationOpenSettings),
                     )
@@ -237,18 +238,17 @@ class _TagActionsState extends ConsumerState<_TagActions>
             ),
             Padding(
               padding: const EdgeInsets.symmetric(horizontal: FuncSpacing.lg),
-              child: SelectionArea(
+              child: ParfaitSelectionArea(
                 child: TranslationPanel(
                   translating: translating,
                   translations: translations,
-                  // Shown on the row above.
                   failure: null,
                   copyable: true,
                 ),
               ),
             ),
             if (onToggleMute != null)
-              ListTile(
+              ParfaitRow(
                 leading: Icon(widget.muted ? AppIcons.eye : AppIcons.eyeOff),
                 title: Text(
                   widget.muted ? l10n.tagActionUnmute : l10n.tagActionMute,
@@ -256,7 +256,7 @@ class _TagActionsState extends ConsumerState<_TagActions>
                 onTap: _closing(onToggleMute),
               ),
             if (onMuteMode != null)
-              ListTile(
+              ParfaitRow(
                 leading: const Icon(UiIcons.checklist),
                 title: Text(l10n.tagActionMuteMode),
                 onTap: _closing(onMuteMode),

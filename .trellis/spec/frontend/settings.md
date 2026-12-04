@@ -3,7 +3,7 @@ prefix: SET
 applies_to:
   - lib/app/widgets/settings/**
   - lib/features/settings/**
-reviewed: 2026-11-28
+reviewed: 2026-12-04
 ---
 
 # Settings pages and the Me tab
@@ -18,33 +18,35 @@ reviewed: 2026-11-28
 
 ### SET-01 Rows sit in a unified SettingsGroup card, never Divider
 - **Rule:** Settings rows go inside `SettingsGroup`, which wraps non-empty
-  children inside one unified `SettingsCard` (`RoundedSuperellipseBorder` at
-  `FuncShape.panel`: borderless `surfaceContainerLowest` over the light
-  `SettingsPaperScope` `surfaceContainerLow` canvas, `surfaceContainer` in dark
-  mode, and hairline-outlined `surfaceContainerLowest` outside
-  `SettingsPaperScope`) and separates
+  children inside one unified `SettingsCard` (`ParfaitSurface` backed by
+  `RoundedSuperellipseBorder` at `FuncShape.panel`: borderless group surface
+  over the light `SurfaceScope(canvas: SurfaceCanvas.grouped)` canvas,
+  `SurfaceLevel.group` in dark mode, and hairline-outlined outside grouped
+  canvases; `SettingsPaperScope` is retired) and separates
   adjacent active rows with an animated `1dp` inset `neutralHairline`
-  (`EdgeInsetsDirectional.only(start: FuncSpacing.lg)`), never a `Divider` and
-  never a hand-built group container (`BottomBarSettingsPage`'s reorderable list
-  still draws one `SettingsCard` per draggable item `SettingsGroup.rowGap`
-  apart). Inside a wide `MasterDetailWorkspace` left index pane
-  (`MasterDetailIndexScope`), `SettingsGroup` flattens into cardless sidebar
-  sections (no `SettingsCard` border/fill or inset row dividers) and
+  (`EdgeInsetsDirectional.only(start: FuncSpacing.lg)`), never a Material
+  `Divider` and never a hand-built group container (`BottomBarSettingsPage`'s
+  reorderable list still draws one `SettingsCard` per draggable item
+  `SettingsGroup.rowGap` apart). Inside a wide `MasterDetailWorkspace` left
+  index pane (`MasterDetailIndexScope`), `SettingsGroup` flattens into cardless
+  sidebar sections (no `SettingsCard` border/fill or inset row dividers) and
   `SettingsTile` renders compact rounded (`FuncShape.control`) navigation rows
-  with neutral/elevated selected backgrounds and `primary` active text/icon. A note on one row is that row's subtitle; a note on the whole group,
+  with neutral/elevated selected backgrounds and accent active text/icon. A note
+  on one row is that row's subtitle; a note on the whole group,
   or on content without a subtitle (a slider, a form), is the group `footer`.
   So is an empty group's line saying it is empty: never a card of its own.
   Notes on how to use a setting are not written (PAGE-20). On one page either
   every group has a title or none does. A leaving `Removable` row stops
   counting from the exit's first frame so its hairline closes smoothly.
-  `SettingsChoiceTile` exposes the chosen option through `ListTile.selected`
-  so screen readers announce selection without deprecated radios.
+  `SettingsChoiceTile` exposes the chosen option through `ParfaitRow`
+  selection semantics (`hasSelectedState: true`) so screen readers announce
+  selection without deprecated radios.
 - **Why:** One inset grouped card with 1dp hairlines keeps settings and the Me
   dashboard calm across desktop and mobile without stacked thick card slabs.
   Notes set apart from their row and a page with one titled group read as
   unrelated. An empty group's note on a card read as a row to press.
-- **Check:** `test/architecture/ui_conventions_test.dart` "SettingsSection is gone from lib/"; `test/muted_items_page_test.dart` "an empty group says it is empty, off the cards"; `test/settings_test.dart` "SettingsChoiceTile exposes ListTile.selected semantics to screen readers"
-- **Code:** `lib/app/widgets/settings/settings_group.dart`, `lib/app/widgets/settings/settings_choice_tile.dart`
+- **Check:** `test/architecture/ui_conventions_test.dart` "SettingsSection is gone from lib/" "SettingsPaperScope is retired in favor of SurfaceScope"; `test/muted_items_page_test.dart` "an empty group says it is empty, off the cards"; `test/settings_test.dart` "SettingsChoiceTile exposes ListTile.selected semantics to screen readers"
+- **Code:** `lib/app/widgets/settings/settings_group.dart`, `lib/app/widgets/settings/settings_choice_tile.dart`, `lib/app/ui/containers/parfait_row.dart`, `lib/app/ui/theme/surface_scope.dart`
 
 ### SET-08 Page entries use monochrome icons without color discs
 - **Rule:** A row that opens a settings page from the index (`SettingsTile.topLevel`)
@@ -76,14 +78,16 @@ reviewed: 2026-11-28
 - **Check:** `test/translation_credentials_page_test.dart` "typing while the store reads or writes stays a draft" "a dirty draft asks before leaving, a clean one pops"; `test/download_settings_page_test.dart` "DownloadDestinationPage clears album to default, offers reset row, and exposes copy button & right-click menu"
 - **Code:** `lib/features/settings/pages/translation_credentials_page.dart`, `lib/features/settings/pages/download_destination_page.dart`, `lib/features/settings/network_settings_page.dart`
 
-### SET-03 Hand-written ListTiles only for content rows
-- **Rule:** A hand-written `ListTile` is allowed only for data entries
-  (muted items, accounts, diagnostic results). Adding one extends the
-  architecture test's per-file whitelist with a reason.
-- **Why:** Hand-built settings rows drifted from the shared look and
-  haptics.
-- **Check:** `test/architecture/ui_conventions_test.dart` "hand-written ListTile rows match the design whitelist"
-- **Code:** `lib/app/widgets/settings`
+### SET-03 No raw Material ListTile rows in settings
+- **Rule:** Material `ListTile` is retired across `lib/`. Settings screens use
+  the shared `SettingsTile` / `SettingsChoiceTile` / `SettingsActionTile` /
+  `SettingsControl` / `SettingsMenuTile` components (all backed by `ParfaitRow`),
+  and custom content rows (muted items, accounts, diagnostic results) use
+  `ParfaitRow` directly.
+- **Why:** Hand-built Material `ListTile` rows drifted from the shared look,
+  surface hierarchy, and haptics.
+- **Check:** `test/architecture/ui_conventions_test.dart` "hand-written ListTile rows match the design whitelist" "retired Material widgets stay banned outside lib/app/ui/"
+- **Code:** `lib/app/widgets/settings`, `lib/app/ui/containers/parfait_row.dart`
 
 ### SET-04 A setting needs a real consumer
 - **Rule:** Every setting names the product behaviour it changes, and that
@@ -163,7 +167,7 @@ reviewed: 2026-11-28
   empty-history `暂无浏览历史` entry card without a `"see all"` button when
   empty), followed by monochrome grouped `SettingsGroup` /
   `SettingsTile.topLevel` sections (`showChevron: true`, 22dp `AppIcons`,
-  `SET-08`, live `trailingText` counts when non-zero, `Badge` on downloads,
+  `SET-08`, live `trailingText` counts when non-zero, `ParfaitBadge` on downloads,
   subtitle on `设置` / `关于`). Illustration covers open the detail pager in row
   order and fly via Hero (`'me-history'`, TRANS-07) when in `IllustStore`;
   `HistoryVisibility` settled-route gating plus root-to-leaf `Navigator`

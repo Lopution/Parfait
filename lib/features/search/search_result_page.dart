@@ -43,6 +43,7 @@ import 'search_text.dart';
 import '../../l10n/context.dart';
 import '../../app/widgets/smooth_wheel_scroll.dart';
 import '../../app/theme/func_semantic_tokens.dart';
+import '../../app/ui/ui.dart';
 import '../../app/layout/card_columns.dart';
 import '../../app/widgets/feed/load_more_listener.dart';
 import '../../app/icons/app_icons.dart';
@@ -851,13 +852,13 @@ class _FilterSummaryBar extends StatelessWidget {
           child: Row(
             children: [
               for (final label in labels) ...[
-                ActionChip(label: Text(label), onPressed: onEdit),
+                ParfaitChip(label: Text(label), onTap: onEdit),
                 const SizedBox(width: FuncSpacing.sm),
               ],
-              ActionChip(
+              ParfaitChip(
                 avatar: const Icon(AppIcons.filterOff, size: 16),
                 label: Text(context.l10n.searchReset),
-                onPressed: onClear,
+                onTap: onClear,
               ),
             ],
           ),

@@ -8,6 +8,7 @@ import '../../app/motion/app_overlays.dart';
 import '../../app/navigation/route_search_facade.dart';
 import '../../app/theme/func_semantic_tokens.dart';
 import '../../app/theme/func_tokens.dart';
+import '../../app/ui/ui.dart';
 import '../../app/widgets/app_dialog.dart';
 import '../../app/widgets/app_snack_bar.dart';
 import '../../app/widgets/app_tab_bar.dart';
@@ -463,7 +464,7 @@ class _SearchInputBody extends ConsumerWidget {
           bottom: FuncSpacing.sm + bottomInset,
         ),
         children: [
-          ListTile(
+          ParfaitRow(
             leading: const Icon(AppIcons.externalLink),
             title: Text(_shortcutLabel(context, shortcut)),
             onTap: () {
@@ -568,7 +569,7 @@ class _SearchInputBody extends ConsumerWidget {
           final suggestion = suggestions[index];
           return Semantics(
             onLongPressHint: context.l10n.searchSuggestionFill,
-            child: ListTile(
+            child: ParfaitRow(
               leading: const Icon(AppIcons.search),
               title: Text(suggestion.displayName),
               subtitle: suggestion.translatedName == null
@@ -583,16 +584,16 @@ class _SearchInputBody extends ConsumerWidget {
               },
               trailing: EdgeIconButtons(
                 children: [
-                  IconButton(
+                  ParfaitButton.iconCircle(
                     tooltip: context.l10n.searchExcludeTag,
                     onPressed: () =>
                         complete(suggestion.keyword, exclude: true),
-                    icon: const Icon(UiIcons.removeCircle),
+                    icon: UiIcons.removeCircle,
                   ),
-                  IconButton(
+                  ParfaitButton.iconCircle(
                     tooltip: context.l10n.searchSuggestionFill,
                     onPressed: () => complete(suggestion.keyword),
-                    icon: const Icon(UiIcons.fillSuggestion),
+                    icon: UiIcons.fillSuggestion,
                   ),
                 ],
               ),

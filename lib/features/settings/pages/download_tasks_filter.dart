@@ -1,14 +1,15 @@
-import 'package:material_ui/material_ui.dart';
+import 'package:flutter/widgets.dart';
 
-import '../../../core/download/download_manager.dart';
-import '../../../core/download/download_task.dart';
-import '../../../l10n/context.dart';
 import '../../../app/icons/app_icons.dart';
 import '../../../app/icons/ui_icons.dart';
-import '../../../app/theme/func_semantic_tokens.dart';
+import '../../../app/ui/controls/parfait_button.dart';
+import '../../../app/ui/tokens/parfait_spacing.dart';
 import '../../../app/widgets/app_menu_button.dart';
 import '../../../app/widgets/feed/feed_states.dart';
 import '../../../app/widgets/filter_menu_button.dart';
+import '../../../core/download/download_manager.dart';
+import '../../../core/download/download_task.dart';
+import '../../../l10n/context.dart';
 
 enum DownloadTaskFilter { all, active, failed, completed }
 
@@ -95,14 +96,14 @@ class DownloadTasksFilterFrame extends StatelessWidget {
       children: [
         Padding(
           padding: const EdgeInsets.fromLTRB(
-            FuncSpacing.lg,
-            FuncSpacing.sm,
-            FuncSpacing.lg,
-            FuncSpacing.xs,
+            ParfaitSpacing.lg,
+            ParfaitSpacing.sm,
+            ParfaitSpacing.lg,
+            ParfaitSpacing.xs,
           ),
           child: Wrap(
-            spacing: FuncSpacing.sm,
-            runSpacing: FuncSpacing.xs,
+            spacing: ParfaitSpacing.sm,
+            runSpacing: ParfaitSpacing.xs,
             crossAxisAlignment: WrapCrossAlignment.center,
             children: [
               FilterMenuButton<DownloadTaskFilter>(
@@ -118,10 +119,11 @@ class DownloadTasksFilterFrame extends StatelessWidget {
                 ],
               ),
               if (failedCount > 0)
-                OutlinedButton.icon(
-                  icon: const Icon(UiIcons.refresh, size: 18),
-                  label: Text(context.l10n.downloadRetryAllFailed),
+                ParfaitButton.tonal(
+                  icon: UiIcons.refresh,
+                  compact: true,
                   onPressed: onRetryAllFailed,
+                  child: Text(context.l10n.downloadRetryAllFailed),
                 ),
             ],
           ),

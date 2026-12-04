@@ -13,6 +13,7 @@ import '../icons/app_icons.dart';
 import '../icons/ui_icons.dart';
 import '../motion/motion_tokens.dart';
 import '../theme/func_semantic_tokens.dart';
+import '../ui/primitives/parfait_tooltip.dart';
 import '../theme/func_tokens.dart';
 
 /// Height of [DesktopWorkspaceTabStrip] when 2 or more tabs are open.
@@ -489,7 +490,7 @@ class _WorkspaceTabPillState extends State<_WorkspaceTabPill> {
                     ),
                     if (widget.closable) ...[
                       const SizedBox(width: FuncSpacing.xs),
-                      Tooltip(
+                      ParfaitTooltip(
                         message: widget.closeTooltip,
                         child: InkResponse(
                           key: Key('${widget.key}-close'),

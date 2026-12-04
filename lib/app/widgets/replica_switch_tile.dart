@@ -1,10 +1,11 @@
-import 'package:material_ui/material_ui.dart';
-import '../theme/func_semantic_tokens.dart';
+import 'package:flutter/widgets.dart';
+
 import '../haptics/app_haptics.dart';
+import '../ui/containers/parfait_row.dart';
+import '../ui/tokens/parfait_spacing.dart';
 import 'app_switch.dart';
 
-/// Whole-row switch. Owns the toggle haptic for both the row and the
-/// switch itself.
+/// Whole-row switch owning the toggle haptic for both row and switch (`0` `material_ui`).
 class ReplicaSwitchTile extends StatelessWidget {
   const ReplicaSwitchTile({
     super.key,
@@ -12,8 +13,8 @@ class ReplicaSwitchTile extends StatelessWidget {
     required this.title,
     required this.onTap,
     this.contentPadding = const EdgeInsets.symmetric(
-      horizontal: FuncSpacing.lg,
-      vertical: FuncSpacing.sm,
+      horizontal: ParfaitSpacing.lg,
+      vertical: ParfaitSpacing.sm,
     ),
   });
 
@@ -33,19 +34,13 @@ class ReplicaSwitchTile extends StatelessWidget {
       child: Semantics(
         toggled: value,
         enabled: true,
-        child: InkWell(
+        child: ParfaitRow(
+          contentPadding: contentPadding,
+          title: title,
           onTap: _toggle,
-          child: Padding(
-            padding: contentPadding,
-            child: Row(
-              children: [
-                Expanded(child: title),
-                ExcludeSemantics(
-                  child: ExcludeFocus(
-                    child: AppSwitch(value: value, onChanged: (_) => _toggle()),
-                  ),
-                ),
-              ],
+          trailing: ExcludeSemantics(
+            child: ExcludeFocus(
+              child: AppSwitch(value: value, onChanged: (_) => _toggle()),
             ),
           ),
         ),

@@ -1,5 +1,6 @@
 import 'package:flutter/widgets.dart';
 
+import '../theme/surface_scope.dart';
 import '../tokens/parfait_shape.dart';
 
 /// Non-Material continuous superellipse surface primitive.
@@ -16,16 +17,18 @@ import '../tokens/parfait_shape.dart';
 class ParfaitSurface extends StatelessWidget {
   const ParfaitSurface({
     super.key,
-    required this.color,
+    this.color,
+    this.level,
     this.borderRadius = ParfaitShape.card,
     this.borderSide = BorderSide.none,
     this.shadows = const <BoxShadow>[],
     this.clipContent = false,
     this.padding,
     this.child,
-  });
+  }) : assert(color != null || level != null);
 
-  final Color color;
+  final Color? color;
+  final SurfaceLevel? level;
   final BorderRadiusGeometry borderRadius;
   final BorderSide borderSide;
   final List<BoxShadow> shadows;
@@ -35,6 +38,8 @@ class ParfaitSurface extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final resolvedColor =
+        color ?? SurfaceScope.resolveSurface(context, level: level!);
     Widget? content = child;
     if (content != null && padding != null) {
       content = Padding(padding: padding!, child: content);
@@ -48,7 +53,7 @@ class ParfaitSurface extends StatelessWidget {
     }
     Widget surface = DecoratedBox(
       decoration: ShapeDecoration(
-        color: color,
+        color: resolvedColor,
         shape: ParfaitShape.superellipse(borderRadius, side: borderSide),
       ),
       child: content,

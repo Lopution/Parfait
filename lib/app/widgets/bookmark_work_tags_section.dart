@@ -1,12 +1,17 @@
+import 'package:flutter/services.dart' show TextInputAction;
+import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:material_ui/material_ui.dart';
 
 import '../../core/bookmark/bookmark_models.dart';
 import '../../core/entity/illust_store.dart';
 import '../../core/novel/novel_store.dart';
 import '../../l10n/context.dart';
 import '../haptics/app_haptics.dart';
-import '../theme/func_semantic_tokens.dart';
+import '../ui/controls/parfait_chip.dart';
+import '../ui/controls/parfait_text_field.dart';
+import '../ui/theme/parfait_theme_data.dart';
+import '../ui/tokens/parfait_shape.dart';
+import '../ui/tokens/parfait_spacing.dart';
 import 'app_choice_chip.dart';
 import 'tag_chips.dart';
 
@@ -70,7 +75,10 @@ class BookmarkTagEditorBody extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final l10n = context.l10n;
-    final tokens = FuncSemanticTokens.of(context);
+    final theme = ParfaitTheme.of(context);
+    final captionStyle = theme.typography.bodySmall.copyWith(
+      color: theme.colors.textSecondary,
+    );
     final atLimit = selectedTags.length >= kMaxBookmarkTags;
     final availableWorkTags = [
       for (final tag in workTags)
@@ -88,41 +96,45 @@ class BookmarkTagEditorBody extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        if (selectedTags.isNotEmpty)
+        if (selectedTags.isNotEmpty) ...[
           Wrap(
-            spacing: FuncSpacing.sm,
-            runSpacing: FuncSpacing.xs,
+            spacing: ParfaitSpacing.sm,
+            runSpacing: ParfaitSpacing.xs,
             children: [
               for (final tag in selectedTags)
-                InputChip(label: Text(tag), onDeleted: () => onRemoveTag(tag)),
+                ParfaitChip(
+                  label: Text(tag),
+                  selected: true,
+                  onSelected: null,
+                  onDeleted: () => onRemoveTag(tag),
+                ),
             ],
           ),
-        TextField(
+          const SizedBox(height: ParfaitSpacing.sm),
+        ],
+        ParfaitTextField(
           controller: tagInput,
           enabled: !atLimit,
-          decoration: InputDecoration(
-            hintText: atLimit
-                ? l10n.bookmarkTagLimitReached
-                : l10n.bookmarkTagNewHint,
-            hintMaxLines: 2,
-            isDense: true,
-          ),
+          dense: true,
+          hintText: atLimit
+              ? l10n.bookmarkTagLimitReached
+              : l10n.bookmarkTagNewHint,
           textInputAction: TextInputAction.done,
           onSubmitted: onAddTag,
         ),
         if (availableWorkTags.isNotEmpty && !atLimit) ...[
-          const SizedBox(height: FuncSpacing.md),
-          Text(l10n.bookmarkWorkTags, style: tokens.caption),
-          const SizedBox(height: FuncSpacing.xs),
+          const SizedBox(height: ParfaitSpacing.md),
+          Text(l10n.bookmarkWorkTags, style: captionStyle),
+          const SizedBox(height: ParfaitSpacing.xs),
           Transform.translate(
-            offset: Offset(isRtl ? FuncSpacing.xs : -FuncSpacing.xs, 0),
+            offset: Offset(isRtl ? ParfaitSpacing.xs : -ParfaitSpacing.xs, 0),
             child: Wrap(
               children: [
                 for (final tag in availableWorkTags)
                   TagChip(
                     label: tag.name,
                     translated: tag.translated,
-                    borderRadius: FuncShape.control,
+                    borderRadius: ParfaitShape.control,
                     onTap: () {
                       AppHaptics.toggleOn();
                       onAddTag(tag.name);
@@ -133,12 +145,12 @@ class BookmarkTagEditorBody extends StatelessWidget {
           ),
         ],
         if (availableSuggestions.isNotEmpty && !atLimit) ...[
-          const SizedBox(height: FuncSpacing.md),
-          Text(l10n.bookmarkTagSuggestions, style: tokens.caption),
-          const SizedBox(height: FuncSpacing.xs),
+          const SizedBox(height: ParfaitSpacing.md),
+          Text(l10n.bookmarkTagSuggestions, style: captionStyle),
+          const SizedBox(height: ParfaitSpacing.xs),
           Wrap(
-            spacing: FuncSpacing.sm,
-            runSpacing: FuncSpacing.xs,
+            spacing: ParfaitSpacing.sm,
+            runSpacing: ParfaitSpacing.xs,
             children: [
               for (final suggestion in availableSuggestions)
                 AppChoiceChip.toggle(

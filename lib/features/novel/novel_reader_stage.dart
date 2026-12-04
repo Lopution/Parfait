@@ -35,12 +35,13 @@ import 'novel_bilingual.dart';
 import 'novel_layout.dart';
 import 'novel_reader.dart';
 import 'novel_reader_footer.dart';
+import 'novel_reader_progress_pill.dart';
 import 'novel_reader_series_nav.dart';
 import 'novel_reader_shortcuts.dart';
 import 'novel_reader_theme.dart';
 import '../../app/theme/func_semantic_tokens.dart';
 import '../../app/ui/theme/material_host_adapter.dart';
-import '../../app/ui/theme/parfait_theme_data.dart';
+import '../../app/ui/ui.dart';
 import '../../app/widgets/app_choice_chip.dart';
 import '../../app/widgets/app_slider.dart';
 import '../../app/icons/app_icons.dart';
@@ -991,27 +992,13 @@ class _NovelReaderStageState extends ConsumerState<NovelReaderStage>
                       // A pill with an expand glyph: it opens the progress
                       // sheet. The readout keeps its a11y label so screen
                       // readers announce the progress control, not a number.
-                      middle: OutlinedButton.icon(
-                        onPressed: () => _showProgressSheet(context),
-                        iconAlignment: IconAlignment.end,
-                        icon: const Icon(UiIcons.expandLess),
-                        label: Text(
-                          '${_displayPage + 1}/$_pageCount · ${percent.round()}%',
-                          semanticsLabel: l10n.novelReadingProgress,
-                          maxLines: 1,
-                          style: Theme.of(
-                            context,
-                          ).textTheme.bodyMedium?.tabular,
-                        ),
-                        style: OutlinedButton.styleFrom(
-                          foregroundColor: foreground,
-                          side: BorderSide(
-                            color: foreground.withValues(
-                              alpha: novelReaderPillOutlineAlpha,
-                            ),
-                          ),
-                          visualDensity: VisualDensity.compact,
-                        ),
+                      middle: NovelReaderProgressPill(
+                        label:
+                            '${_displayPage + 1}/$_pageCount · ${percent.round()}%',
+                        semanticsLabel: l10n.novelReadingProgress,
+                        foreground: foreground,
+                        outlineAlpha: novelReaderPillOutlineAlpha,
+                        onTap: () => _showProgressSheet(context),
                       ),
                       trailing: Row(
                         mainAxisSize: MainAxisSize.min,
@@ -1120,7 +1107,7 @@ class _NovelReaderStageState extends ConsumerState<NovelReaderStage>
                   onClose: () => Navigator.of(sheetContext).pop(),
                 ),
               ),
-              const Divider(height: 1),
+              const ParfaitDivider(),
               Expanded(
                 child: MediaQuery.removePadding(
                   context: sheetContext,

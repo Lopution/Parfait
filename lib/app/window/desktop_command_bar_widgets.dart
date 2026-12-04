@@ -14,6 +14,9 @@ import '../navigation/forward_history.dart';
 import '../navigation/route_facade.dart';
 import '../person_avatar.dart';
 import '../theme/func_semantic_tokens.dart';
+import '../ui/containers/parfait_row.dart';
+import '../ui/primitives/parfait_divider.dart';
+import '../ui/primitives/parfait_tooltip.dart';
 import '../widgets/replica_switch_tile.dart';
 import '../widgets/settings/persist_settings.dart';
 import 'desktop_drag_region.dart';
@@ -204,7 +207,7 @@ class DesktopCommandFilterPopover extends ConsumerWidget {
               ),
             ),
           ),
-          const Divider(height: 1),
+          const ParfaitDivider(),
           ConstrainedBox(
             constraints: const BoxConstraints(minHeight: 40),
             child: ReplicaSwitchTile(
@@ -268,7 +271,7 @@ class DesktopCommandAccountPopover extends ConsumerWidget {
           )
         else
           for (final account in accounts)
-            ListTile(
+            ParfaitRow(
               key: Key('desktop-command-account-${account.id}'),
               dense: true,
               leading: PersonAvatar(
@@ -302,8 +305,8 @@ class DesktopCommandAccountPopover extends ConsumerWidget {
                 }
               },
             ),
-        const Divider(height: 1),
-        ListTile(
+        const ParfaitDivider(),
+        ParfaitRow(
           key: const Key('desktop-command-account-settings'),
           dense: true,
           leading: const Icon(AppIcons.accountManage),
@@ -361,7 +364,7 @@ Widget maybeWrapCommandTooltip(
   required Widget child,
 }) {
   if (Overlay.maybeOf(context) != null) {
-    return Tooltip(
+    return ParfaitTooltip(
       message: message,
       excludeFromSemantics: excludeFromSemantics,
       child: child,

@@ -16,7 +16,7 @@ applies_to:
   - lib/app/widgets/watchlist_toggle.dart
   - lib/app/widgets/comment_composer.dart
   - lib/app/widgets/feed/desktop_gallery_controls.dart
-reviewed: 2026-11-28
+reviewed: 2026-12-04
 ---
 
 # Menus, overlays, prompts, undo and haptics
@@ -77,14 +77,18 @@ reviewed: 2026-11-28
 
 ### FB-04 Every prompt goes through PromptHost
 - **Rule:** Transient messages use `showAppSnackBar` (errors:
-  `showErrorSnackBar`). `SnackBar`, `SnackBarAction`, `showSnackBar` and
-  `ScaffoldMessenger` do not appear in `lib/`; direct `PromptHost` access is
-  pinned to a few files. Feedback that lands after an await takes its
-  host first through `deferAppSnackBar` (errors: `deferErrorSnackBar`).
+  `showErrorSnackBar`), rendered by `PromptHost` via pure-widgets
+  `ParfaitBannerCard` (and top-right `ParfaitBannerStack` when `stack: true` on
+  desktop), while inline page banners use `ParfaitInlineBanner`. `SnackBar`,
+  `SnackBarAction`, `showSnackBar`, `ScaffoldMessenger`, and `MaterialBanner`
+  do not appear in `lib/`; direct `PromptHost` access is pinned to a few files.
+  Feedback that lands after an await takes its host first through
+  `deferAppSnackBar` (errors: `deferErrorSnackBar`).
 - **Why:** The Scaffold path anchored to geometry the floating shell bar
-  does not have and read the polluted accessibility flag.
-- **Check:** `test/architecture/ui_conventions_test.dart` "prompts have exactly one host"
-- **Code:** `lib/app/widgets/prompt_host.dart`, `lib/app/widgets/app_snack_bar.dart`
+  does not have and read the polluted accessibility flag; pure-widgets banners
+  keep notification chrome unified off Material.
+- **Check:** `test/architecture/ui_conventions_test.dart` "prompts have exactly one host" "retired Material widgets stay banned outside lib/app/ui/"
+- **Code:** `lib/app/widgets/prompt_host.dart`, `lib/app/widgets/app_snack_bar.dart`, `lib/app/ui/overlays/parfait_banner.dart`
 
 ### FB-05 Prompt lifetime, dwell and placement
 - **Rule:** A prompt belongs to the host and survives push, pop and branch

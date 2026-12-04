@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../app/theme/func_semantic_tokens.dart';
+import '../../../app/ui/ui.dart';
 import '../../../app/widgets/app_menu_button.dart';
 import '../../../app/widgets/app_snack_bar.dart';
 import '../../../app/widgets/app_top_bar.dart';
@@ -293,32 +294,30 @@ class _DownloadSettingsPageState extends ConsumerState<DownloadSettingsPage> {
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.stretch,
                         children: [
-                          TextField(
+                          ParfaitTextField(
                             controller: _templateController,
                             focusNode: _templateFocusNode,
-                            decoration: InputDecoration(
-                              labelText: context.l10n.namingTemplate,
-                              // The hint is the template syntax itself: the
-                              // parameterized getter can't go through the
-                              // key-based `settingsText` lookup (it would
-                              // return the raw key).
-                              hintText: context.l10n.namingTemplateHint(
-                                '{artist}',
-                                '{title}',
-                                '{id}',
-                                '{page}',
-                                '{ext}',
-                              ),
-                              // One unbroken token: on narrow screens with
-                              // large text it needs a second line.
-                              hintMaxLines: 2,
-                              errorText:
-                                  !NamingRule.isValidTemplate(
-                                    _templateController.text,
-                                  )
-                                  ? context.l10n.namingTemplateInvalid
-                                  : null,
+                            labelText: context.l10n.namingTemplate,
+                            // The hint is the template syntax itself: the
+                            // parameterized getter can't go through the
+                            // key-based `settingsText` lookup (it would
+                            // return the raw key).
+                            hintText: context.l10n.namingTemplateHint(
+                              '{artist}',
+                              '{title}',
+                              '{id}',
+                              '{page}',
+                              '{ext}',
                             ),
+                            // One unbroken token: on narrow screens with
+                            // large text it needs a second line.
+                            hintMaxLines: 2,
+                            errorText:
+                                !NamingRule.isValidTemplate(
+                                  _templateController.text,
+                                )
+                                ? context.l10n.namingTemplateInvalid
+                                : null,
                             maxLength: _templateMaxLength,
                             onChanged: (_) =>
                                 setState(() => _templateDirty = true),
@@ -376,12 +375,12 @@ class _DownloadSettingsPageState extends ConsumerState<DownloadSettingsPage> {
         runSpacing: FuncSpacing.sm,
         children: [
           for (final name in _variableOrder)
-            ActionChip(
+            ParfaitChip(
               label: Text(
                 _variableLabel(l10n, name),
                 semanticsLabel: '${_variableLabel(l10n, name)}, {$name}',
               ),
-              onPressed: () => _insertVariable(name),
+              onTap: () => _insertVariable(name),
             ),
         ],
       ),

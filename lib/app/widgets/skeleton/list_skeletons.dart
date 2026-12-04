@@ -1,10 +1,14 @@
 import 'dart:math' as math;
 
-import 'package:material_ui/material_ui.dart';
+import 'package:flutter/widgets.dart';
 
 import '../../layout/card_columns.dart';
 import '../../layout/content_widths.dart';
-import '../../theme/func_semantic_tokens.dart';
+import '../../ui/primitives/parfait_surface.dart';
+import '../../ui/theme/parfait_theme_data.dart';
+import '../../ui/theme/surface_scope.dart';
+import '../../ui/tokens/parfait_shape.dart';
+import '../../ui/tokens/parfait_spacing.dart';
 import '../feed/illust_card.dart';
 import 'func_skeleton.dart';
 
@@ -71,17 +75,17 @@ class EpisodeListSkeleton extends StatelessWidget {
 }
 
 EdgeInsets _spreadPadding(EdgeInsets padding) => EdgeInsets.fromLTRB(
-  math.min(padding.left, FuncSpacing.md),
+  math.min(padding.left, ParfaitSpacing.md),
   padding.top,
-  math.min(padding.right, FuncSpacing.md),
+  math.min(padding.right, ParfaitSpacing.md),
   padding.bottom,
 );
 
 /// Episode row cover and padding, shared with the series page's rows.
 const episodeCoverSize = Size(72, 96);
 const episodeRowPadding = EdgeInsets.symmetric(
-  horizontal: FuncSpacing.lg,
-  vertical: FuncSpacing.sm,
+  horizontal: ParfaitSpacing.lg,
+  vertical: ParfaitSpacing.sm,
 );
 
 class UserListSkeleton extends StatelessWidget {
@@ -115,29 +119,28 @@ class SpotlightListSkeleton extends StatelessWidget {
     label: label,
     child: LayoutBuilder(
       builder: (context, constraints) {
-        final theme = Theme.of(context);
+        final typo = ParfaitTheme.typographyOf(context);
         final width = constraints.maxWidth;
         final columnWidth = math.min(ContentWidths.article, width);
-        final cardWidth = math.max(0.0, columnWidth - 2 * FuncSpacing.lg);
+        final cardWidth = math.max(0.0, columnWidth - 2 * ParfaitSpacing.lg);
         final side = (width - cardWidth) / 2;
         final titleHeight =
-            (theme.textTheme.titleSmall?.fontSize ?? 14) *
-            (theme.textTheme.titleSmall?.height ?? 1.4);
+            (typo.titleSmall.fontSize ?? 14) * (typo.titleSmall.height ?? 1.4);
         final dateHeight =
-            (theme.textTheme.bodySmall?.fontSize ?? 12) *
-            (theme.textTheme.bodySmall?.height ?? 1.3);
+            (typo.bodySmall.fontSize ?? 12) * (typo.bodySmall.height ?? 1.3);
         final itemExtent =
             cardWidth * 9 / 16 +
-            FuncSpacing.xs +
+            ParfaitSpacing.xs +
             2 * titleHeight +
-            FuncSpacing.xs +
+            ParfaitSpacing.xs +
             dateHeight +
-            FuncSpacing.sm +
-            FuncSpacing.md;
+            ParfaitSpacing.sm +
+            ParfaitSpacing.md;
         final rows = constraints.hasBoundedHeight
             ? math.max(
                 1,
-                ((constraints.maxHeight - FuncSpacing.md) / itemExtent).ceil(),
+                ((constraints.maxHeight - ParfaitSpacing.md) / itemExtent)
+                    .ceil(),
               )
             : _unboundedRows;
         return ClipRect(
@@ -145,13 +148,13 @@ class SpotlightListSkeleton extends StatelessWidget {
             alignment: Alignment.topCenter,
             maxHeight: double.infinity,
             child: Padding(
-              padding: EdgeInsets.fromLTRB(side, FuncSpacing.md, side, 0),
+              padding: EdgeInsets.fromLTRB(side, ParfaitSpacing.md, side, 0),
               child: Column(
                 mainAxisSize: MainAxisSize.min,
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
                   for (var i = 0; i < rows; i++) ...[
-                    if (i > 0) const SizedBox(height: FuncSpacing.md),
+                    if (i > 0) const SizedBox(height: ParfaitSpacing.md),
                     const _SpotlightArticleBones(),
                   ],
                 ],
@@ -169,7 +172,7 @@ class _SpotlightArticleBones extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final textTheme = Theme.of(context).textTheme;
+    final typo = ParfaitTheme.typographyOf(context);
     return Column(
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -178,31 +181,31 @@ class _SpotlightArticleBones extends StatelessWidget {
           aspectRatio: 16 / 9,
           child: SkeletonBone(
             height: double.infinity,
-            borderRadius: FuncShape.card,
+            borderRadius: ParfaitShape.card,
           ),
         ),
         Padding(
           padding: const EdgeInsets.fromLTRB(
             IllustCard.textIndent,
-            FuncSpacing.xs,
+            ParfaitSpacing.xs,
             IllustCard.textIndent,
-            FuncSpacing.sm,
+            ParfaitSpacing.sm,
           ),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               FractionallySizedBox(
                 widthFactor: 0.85,
-                child: SkeletonBone.text(style: textTheme.titleSmall),
+                child: SkeletonBone.text(style: typo.titleSmall),
               ),
               FractionallySizedBox(
                 widthFactor: 0.55,
-                child: SkeletonBone.text(style: textTheme.titleSmall),
+                child: SkeletonBone.text(style: typo.titleSmall),
               ),
-              const SizedBox(height: FuncSpacing.xs),
+              const SizedBox(height: ParfaitSpacing.xs),
               FractionallySizedBox(
                 widthFactor: 0.32,
-                child: SkeletonBone.text(style: textTheme.bodySmall),
+                child: SkeletonBone.text(style: typo.bodySmall),
               ),
             ],
           ),
@@ -214,14 +217,14 @@ class _SpotlightArticleBones extends StatelessWidget {
 
 /// The card margin every list row uses.
 const _cardMargin = EdgeInsets.symmetric(
-  horizontal: FuncSpacing.md,
-  vertical: FuncSpacing.sm,
+  horizontal: ParfaitSpacing.md,
+  vertical: ParfaitSpacing.sm,
 );
 
 /// Outer margin matching wide `EntityRow` spread cards.
 const _spreadCardMargin = EdgeInsets.symmetric(
-  horizontal: FuncSpacing.sm,
-  vertical: FuncSpacing.xs,
+  horizontal: ParfaitSpacing.sm,
+  vertical: ParfaitSpacing.xs,
 );
 
 const _novelCoverWidth = 68.0;
@@ -229,22 +232,22 @@ const _novelCoverHeight = 88.0;
 
 /// Novel row padding, as `NovelEntry` sets it.
 const _novelRowPadding = EdgeInsets.symmetric(
-  horizontal: FuncSpacing.lg,
-  vertical: FuncSpacing.md,
+  horizontal: ParfaitSpacing.lg,
+  vertical: ParfaitSpacing.md,
 );
 
 /// Novel row height: the cover plus the row padding.
-const _novelRowExtent = _novelCoverHeight + 2 * FuncSpacing.md;
+const _novelRowExtent = _novelCoverHeight + 2 * ParfaitSpacing.md;
 
 /// User row height in a card column [width] wide: the header, the row of
 /// three square works and the padding, plus the card margin.
 double _userRowExtent(double width) {
-  final inner = width - _cardMargin.horizontal - 2 * FuncSpacing.md;
-  final work = (inner - 2 * FuncSpacing.xs) / 3;
+  final inner = width - _cardMargin.horizontal - 2 * ParfaitSpacing.md;
+  final work = (inner - 2 * ParfaitSpacing.xs) / 3;
   return _avatarDiameter +
-      FuncSpacing.md +
+      ParfaitSpacing.md +
       work +
-      2 * FuncSpacing.md +
+      2 * ParfaitSpacing.md +
       _cardMargin.vertical;
 }
 
@@ -287,20 +290,28 @@ class _SkeletonList extends StatelessWidget {
       final rows = constraints.hasBoundedHeight
           ? math.max(1, (constraints.maxHeight / extent).ceil())
           : _unboundedRows;
-      final spreadColor = Theme.of(context).colorScheme.surfaceContainerLow;
+      final spreadColor = SurfaceScope.resolveSurface(
+        context,
+        level: SurfaceLevel.group,
+      );
       Widget cell(BuildContext context) {
         final child = row(context, spread: spread);
-        if (carded) return Card(margin: _cardMargin, child: child);
+        if (carded) {
+          return Padding(
+            padding: _cardMargin,
+            child: ParfaitSurface(
+              color: spreadColor,
+              borderRadius: ParfaitShape.card,
+              child: child,
+            ),
+          );
+        }
         if (spread) {
           return Padding(
             padding: _spreadCardMargin,
-            child: DecoratedBox(
-              decoration: ShapeDecoration(
-                color: spreadColor,
-                shape: const RoundedSuperellipseBorder(
-                  borderRadius: FuncShape.card,
-                ),
-              ),
+            child: ParfaitSurface(
+              color: spreadColor,
+              borderRadius: ParfaitShape.card,
               child: child,
             ),
           );
@@ -357,7 +368,7 @@ class _CoverRowBones extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final tokens = FuncSemanticTokens.of(context);
+    final typo = ParfaitTheme.typographyOf(context);
     final titleStyle = DefaultTextStyle.of(
       context,
     ).style.copyWith(fontWeight: FontWeight.w600);
@@ -369,9 +380,9 @@ class _CoverRowBones extends StatelessWidget {
           SkeletonBone(
             width: coverWidth,
             height: coverHeight,
-            borderRadius: FuncShape.cover,
+            borderRadius: ParfaitShape.chip,
           ),
-          const SizedBox(width: FuncSpacing.md),
+          const SizedBox(width: ParfaitSpacing.md),
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -379,18 +390,16 @@ class _CoverRowBones extends StatelessWidget {
                 if (overline) ...[
                   FractionallySizedBox(
                     widthFactor: _overlineWidth,
-                    child: SkeletonBone.text(
-                      style: Theme.of(context).textTheme.labelMedium,
-                    ),
+                    child: SkeletonBone.text(style: typo.labelMedium),
                   ),
-                  const SizedBox(height: FuncSpacing.xxs),
+                  const SizedBox(height: ParfaitSpacing.xxs),
                 ],
                 SkeletonBone.text(style: titleStyle),
                 for (final width in captionWidths) ...[
-                  const SizedBox(height: FuncSpacing.xs),
+                  const SizedBox(height: ParfaitSpacing.xs),
                   FractionallySizedBox(
                     widthFactor: width,
-                    child: SkeletonBone.text(style: tokens.caption),
+                    child: SkeletonBone.text(style: typo.bodySmall),
                   ),
                 ],
               ],
@@ -407,49 +416,49 @@ class _UserRowBones extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final tokens = FuncSemanticTokens.of(context);
+    final typo = ParfaitTheme.typographyOf(context);
     return Padding(
-      padding: const EdgeInsets.all(FuncSpacing.md),
+      padding: ParfaitSpacing.allMd,
       child: Column(
         children: [
           Row(
             children: [
               const SkeletonBone.circle(diameter: _avatarDiameter),
-              const SizedBox(width: FuncSpacing.lg + FuncSpacing.xs),
+              const SizedBox(width: ParfaitSpacing.lg + ParfaitSpacing.xs),
               Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     FractionallySizedBox(
                       widthFactor: 0.56,
-                      child: SkeletonBone.text(style: tokens.title),
+                      child: SkeletonBone.text(style: typo.titleMedium),
                     ),
                     FractionallySizedBox(
                       widthFactor: 0.38,
-                      child: SkeletonBone.text(style: tokens.caption),
+                      child: SkeletonBone.text(style: typo.bodySmall),
                     ),
                   ],
                 ),
               ),
-              const SizedBox(width: FuncSpacing.sm),
+              const SizedBox(width: ParfaitSpacing.sm),
               const SkeletonBone(
                 width: _followButtonWidth,
                 height: _followButtonHeight,
-                borderRadius: FuncShape.pill,
+                borderRadius: ParfaitShape.pill,
               ),
             ],
           ),
-          const SizedBox(height: FuncSpacing.md),
+          const SizedBox(height: ParfaitSpacing.md),
           Row(
             children: [
               for (var i = 0; i < 3; i++) ...[
-                if (i > 0) const SizedBox(width: FuncSpacing.xs),
+                if (i > 0) const SizedBox(width: ParfaitSpacing.xs),
                 const Expanded(
                   child: AspectRatio(
                     aspectRatio: 1,
                     child: SkeletonBone(
                       height: double.infinity,
-                      borderRadius: FuncShape.cover,
+                      borderRadius: ParfaitShape.chip,
                     ),
                   ),
                 ),

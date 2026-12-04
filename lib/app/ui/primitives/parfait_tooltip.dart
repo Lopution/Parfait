@@ -76,6 +76,12 @@ class _ParfaitTooltipState extends State<ParfaitTooltip> {
   @override
   Widget build(BuildContext context) {
     if (widget.message.isEmpty) return widget.child;
+    if (Overlay.maybeOf(context) == null) {
+      return Semantics(
+        tooltip: widget.excludeFromSemantics ? null : widget.message,
+        child: widget.child,
+      );
+    }
 
     return Semantics(
       tooltip: widget.excludeFromSemantics ? null : widget.message,
@@ -135,6 +141,7 @@ class _ParfaitTooltipState extends State<ParfaitTooltip> {
             onExit: (_) => _hideNow(),
             child: GestureDetector(
               behavior: HitTestBehavior.translucent,
+              excludeFromSemantics: true,
               onLongPress: _showNowTransient,
               child: widget.child,
             ),

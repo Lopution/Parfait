@@ -19,6 +19,7 @@ import 'fit_label.dart';
 import 'settings/persist_settings.dart';
 import '../icons/app_icons.dart';
 import '../icons/ui_icons.dart';
+import '../ui/ui.dart';
 
 /// What a ranking page puts in its category sheet besides the categories.
 /// Each row closes the sheet before it acts.
@@ -224,7 +225,7 @@ class _RankingCategorySheetState<M extends RankingCategory>
               ),
             ),
             if (_editing) ...[
-              Divider(height: 1, thickness: 1, color: tokens.neutralHairline),
+              ParfaitDivider(thickness: 1, color: tokens.neutralHairline),
               ColoredBox(
                 color: footerColor,
                 child: SafeArea(
@@ -274,18 +275,20 @@ class _RankingCategorySheetState<M extends RankingCategory>
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        ListTile(
+        ParfaitRow(
           contentPadding: const EdgeInsets.symmetric(
             horizontal: FuncSpacing.xl,
+            vertical: FuncSpacing.md,
           ),
           leading: Icon(page.switchIcon),
           title: Text(page.switchLabel),
           trailing: const Icon(UiIcons.chevronRight),
           onTap: () => _closeThen(page.onSwitch),
         ),
-        ListTile(
+        ParfaitRow(
           contentPadding: const EdgeInsets.symmetric(
             horizontal: FuncSpacing.xl,
+            vertical: FuncSpacing.md,
           ),
           leading: const Icon(AppIcons.calendar),
           title: Text(l10n.rankingPickDate),
@@ -850,55 +853,46 @@ class _ShownTile<M extends RankingCategory> extends StatelessWidget {
             CustomSemanticsAction(label: l10n.rankingMoveLater): () =>
                 onMove(arrangement.reorder(index, index + 1)),
         },
-        child: Material(
+        child: ParfaitSurface(
           color: Theme.of(context).brightness == Brightness.dark
               ? scheme.surfaceContainerHighest
               : scheme.surfaceContainerHigh,
-          shape: RoundedSuperellipseBorder(
-            borderRadius: FuncShape.control,
-            side: BorderSide(
-              color: FuncSemanticTokens.of(context).neutralHairline,
-            ),
+          borderRadius: FuncShape.control,
+          borderSide: BorderSide(
+            color: FuncSemanticTokens.of(context).neutralHairline,
           ),
-          clipBehavior: Clip.antiAlias,
-          child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: FuncSpacing.xxs),
-            child: Row(
-              children: [
-                handle,
-                Expanded(
-                  child: Padding(
-                    padding: const EdgeInsets.symmetric(
-                      vertical: FuncSpacing.sm,
-                    ),
-                    child: Text(
-                      label,
-                      textAlign: TextAlign.center,
-                      textScaler: scaler,
-                      style: rawStyle?.copyWith(color: foreground),
+          clipContent: true,
+          padding: const EdgeInsets.symmetric(horizontal: FuncSpacing.xxs),
+          child: Row(
+            children: [
+              handle,
+              Expanded(
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(vertical: FuncSpacing.sm),
+                  child: Text(
+                    label,
+                    textAlign: TextAlign.center,
+                    textScaler: scaler,
+                    style: rawStyle?.copyWith(color: foreground),
+                  ),
+                ),
+              ),
+              if (onHide != null)
+                ParfaitTappable(
+                  semanticLabel: l10n.rankingHideCategory,
+                  borderRadius: FuncShape.pill,
+                  onTap: onHide,
+                  child: SizedBox(
+                    width: 32,
+                    height: 44,
+                    child: Icon(
+                      UiIcons.close,
+                      size: _CategoryTile._shownIconSize,
+                      color: foreground,
                     ),
                   ),
                 ),
-                if (onHide != null)
-                  Semantics(
-                    button: true,
-                    label: l10n.rankingHideCategory,
-                    child: InkWell(
-                      borderRadius: FuncShape.pill,
-                      onTap: onHide,
-                      child: SizedBox(
-                        width: 32,
-                        height: 44,
-                        child: Icon(
-                          UiIcons.close,
-                          size: _CategoryTile._shownIconSize,
-                          color: foreground,
-                        ),
-                      ),
-                    ),
-                  ),
-              ],
-            ),
+            ],
           ),
         ),
       ),

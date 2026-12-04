@@ -7,6 +7,7 @@ import '../../../app/icons/app_icons.dart';
 import '../../../app/motion/app_overlays.dart';
 import '../../../app/motion/reveal.dart';
 import '../../../app/theme/func_semantic_tokens.dart';
+import '../../../app/ui/ui.dart';
 import '../../../app/widgets/app_dialog.dart';
 import '../../../app/widgets/app_snack_bar.dart';
 import '../../../app/widgets/app_spinner.dart';
@@ -277,17 +278,13 @@ class _AboutUpdateSourceDialogState
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
-                        TextField(
+                        ParfaitTextField(
                           controller: _customController,
                           focusNode: _customFocusNode,
                           keyboardType: TextInputType.url,
-                          decoration: InputDecoration(
-                            labelText: l10n.aboutUpdateSourceCustom,
-                            helperText: l10n.aboutUpdateSourceCustomHint,
-                            helperMaxLines: 2,
-                            errorText: _customError,
-                            errorMaxLines: 2,
-                          ),
+                          labelText: l10n.aboutUpdateSourceCustom,
+                          helperText: l10n.aboutUpdateSourceCustomHint,
+                          errorText: _customError,
                           onChanged: (_) => setState(() {
                             _customDirty = true;
                             if (_customError != null) _customError = null;

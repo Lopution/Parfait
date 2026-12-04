@@ -23,6 +23,7 @@ class ParfaitTappable extends StatefulWidget {
     this.scaleOnPress = false,
     this.minSize,
     this.semanticLabel,
+    this.onTapHint,
     this.semanticButton = true,
     this.selected,
     this.expanded,
@@ -40,6 +41,7 @@ class ParfaitTappable extends StatefulWidget {
   final bool scaleOnPress;
   final Size? minSize;
   final String? semanticLabel;
+  final String? onTapHint;
   final bool semanticButton;
   final bool? selected;
   final bool? expanded;
@@ -116,36 +118,41 @@ class _ParfaitTappableState extends State<ParfaitTappable> {
       );
     }
 
-    return Semantics(
-      button: widget.semanticButton,
+    return FocusableActionDetector(
       enabled: interactive,
-      selected: widget.selected,
-      expanded: widget.expanded,
-      label: widget.semanticLabel,
-      onTap: widget.onTap != null && interactive ? _activate : null,
-      child: FocusableActionDetector(
+      mouseCursor: interactive ? SystemMouseCursors.click : MouseCursor.defer,
+      onShowHoverHighlight: (hovered) {
+        if (_hovered != hovered) setState(() => _hovered = hovered);
+      },
+      onShowFocusHighlight: (focused) {
+        if (_focused != focused) setState(() => _focused = focused);
+      },
+      shortcuts: const <ShortcutActivator, Intent>{
+        SingleActivator(LogicalKeyboardKey.enter): ActivateIntent(),
+        SingleActivator(LogicalKeyboardKey.space): ActivateIntent(),
+      },
+      actions: <Type, Action<Intent>>{
+        ActivateIntent: CallbackAction<ActivateIntent>(
+          onInvoke: (_) {
+            _activate();
+            return null;
+          },
+        ),
+      },
+      child: Semantics(
+        button: widget.semanticButton,
         enabled: interactive,
-        mouseCursor: interactive ? SystemMouseCursors.click : MouseCursor.defer,
-        onShowHoverHighlight: (hovered) {
-          if (_hovered != hovered) setState(() => _hovered = hovered);
-        },
-        onShowFocusHighlight: (focused) {
-          if (_focused != focused) setState(() => _focused = focused);
-        },
-        shortcuts: const <ShortcutActivator, Intent>{
-          SingleActivator(LogicalKeyboardKey.enter): ActivateIntent(),
-          SingleActivator(LogicalKeyboardKey.space): ActivateIntent(),
-        },
-        actions: <Type, Action<Intent>>{
-          ActivateIntent: CallbackAction<ActivateIntent>(
-            onInvoke: (_) {
-              _activate();
-              return null;
-            },
-          ),
-        },
+        selected: widget.selected,
+        expanded: widget.expanded,
+        label: widget.semanticLabel,
+        onTapHint: widget.onTapHint,
+        onTap: widget.onTap != null && interactive ? _activate : null,
+        onLongPress: widget.onLongPress != null && interactive
+            ? widget.onLongPress
+            : null,
         child: GestureDetector(
           behavior: HitTestBehavior.opaque,
+          excludeFromSemantics: true,
           onTap: interactive ? widget.onTap : null,
           onLongPress: interactive ? widget.onLongPress : null,
           onSecondaryTapDown: interactive ? widget.onSecondaryTapDown : null,

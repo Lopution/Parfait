@@ -1,9 +1,10 @@
 import 'dart:math' as math;
 
-import 'package:material_ui/material_ui.dart';
+import 'package:flutter/widgets.dart';
 
 import '../../app/format/app_format.dart';
 import '../../app/theme/func_semantic_tokens.dart';
+import '../../app/ui/ui.dart';
 import '../../app/widgets/fit_label.dart';
 
 @immutable
@@ -39,14 +40,19 @@ class ProfileStatistic extends StatelessWidget {
       label: '${statistic.label}, ${AppFormat.count(context, statistic.value)}',
       onTap: statistic.onTap,
       child: ExcludeSemantics(
-        child: ListTile(
+        child: ParfaitRow(
           dense: true,
           // Icon and value sit on the content edges like the entries
           // above.
           contentPadding: EdgeInsets.zero,
           leading: Icon(statistic.icon, size: 18),
           title: Text(statistic.label),
-          trailing: Text(AppFormat.count(context, statistic.value)),
+          trailing: Text(
+            AppFormat.count(context, statistic.value),
+            style: ParfaitTypography.tabular(
+              ParfaitTheme.typographyOf(context).bodyMedium,
+            ),
+          ),
           onTap: statistic.onTap,
         ),
       ),
@@ -82,7 +88,7 @@ class ProfileStatRow extends StatelessWidget {
 
   /// The width [stats] take on one line under [context].
   static double widthOf(BuildContext context, List<ProfileHeaderStat> stats) {
-    final theme = Theme.of(context);
+    final theme = ParfaitTheme.of(context);
     final ambient = DefaultTextStyle.of(context).style;
     double measure(String text, TextStyle? style) => LabelFit.measureLabel(
       text,
@@ -118,15 +124,17 @@ class _ProfileStatBlock extends StatelessWidget {
 
   final ProfileHeaderStat stat;
 
-  static TextStyle? figureStyle(ThemeData theme) =>
-      theme.textTheme.titleLarge?.copyWith(fontWeight: FontWeight.w700).tabular;
+  static TextStyle figureStyle(ParfaitThemeData theme) =>
+      ParfaitTypography.tabular(
+        theme.typography.titleLarge.copyWith(fontWeight: FontWeight.w700),
+      );
 
-  static TextStyle? labelStyle(ThemeData theme) => theme.textTheme.labelMedium
-      ?.copyWith(color: theme.colorScheme.onSurfaceVariant);
+  static TextStyle labelStyle(ParfaitThemeData theme) =>
+      theme.typography.labelMedium.copyWith(color: theme.colors.textSecondary);
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
+    final theme = ParfaitTheme.of(context);
     final figure = AppFormat.count(context, stat.value);
     return Semantics(
       key: ValueKey('profile-stat-${stat.id}-header'),
@@ -135,13 +143,11 @@ class _ProfileStatBlock extends StatelessWidget {
       label: '${stat.label}, $figure',
       onTap: stat.onTap,
       child: ExcludeSemantics(
-        child: InkWell(
+        child: ParfaitTappable(
           borderRadius: FuncShape.control,
           onTap: stat.onTap,
           child: ConstrainedBox(
-            constraints: const BoxConstraints(
-              minHeight: kMinInteractiveDimension,
-            ),
+            constraints: const BoxConstraints(minHeight: 48),
             child: Padding(
               padding: const EdgeInsets.symmetric(
                 horizontal: FuncSpacing.xs,

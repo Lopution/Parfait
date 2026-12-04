@@ -27,6 +27,7 @@ import '../../app/widgets/comment_text.dart';
 import '../../app/widgets/app_snack_bar.dart';
 import '../../l10n/context.dart';
 import '../../app/theme/func_semantic_tokens.dart';
+import '../../app/ui/ui.dart';
 import '../../app/layout/content_widths.dart';
 import '../../app/widgets/feed/load_more_listener.dart';
 import '../../app/icons/app_icons.dart';
@@ -81,7 +82,7 @@ class _CommentsPageState extends ConsumerState<CommentsPage> {
         child: Column(
           children: [
             Expanded(
-              child: SelectionArea(
+              child: ParfaitSelectionArea(
                 child: RemovalScope(
                   controller: _removals,
                   child: _CommentFeedView(
@@ -248,7 +249,7 @@ class _CommentRepliesPageState extends ConsumerState<CommentRepliesPage> {
         child: Column(
           children: [
             Expanded(
-              child: SelectionArea(
+              child: ParfaitSelectionArea(
                 child: RemovalScope(
                   controller: _removals,
                   child: _CommentFeedView(
@@ -267,7 +268,7 @@ class _CommentRepliesPageState extends ConsumerState<CommentRepliesPage> {
                                 onReply: () => _replyTo(root),
                                 onDelete: () => _deleteComment(root),
                               ),
-                              const Divider(height: 1),
+                              const ParfaitDivider(),
                             ],
                           ),
                     onReply: _replyTo,

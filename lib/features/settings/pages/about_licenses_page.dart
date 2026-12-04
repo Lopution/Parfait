@@ -6,6 +6,7 @@ import 'package:package_info_plus/package_info_plus.dart';
 
 import '../../../app/layout/content_widths.dart';
 import '../../../app/theme/func_semantic_tokens.dart';
+import '../../../app/ui/ui.dart';
 import '../../../app/widgets/app_spinner.dart';
 import '../../../app/widgets/app_top_bar.dart';
 import '../../../app/widgets/settings/settings_group.dart';
@@ -221,7 +222,7 @@ class _PackageLicensesPage extends StatelessWidget {
               children: [
                 for (final block in blocks)
                   SettingsGroupContent(
-                    child: SelectableText(
+                    child: ParfaitSelectableText(
                       block,
                       style: Theme.of(context).textTheme.bodyMedium,
                     ),

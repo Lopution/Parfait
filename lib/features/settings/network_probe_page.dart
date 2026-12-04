@@ -28,6 +28,10 @@ import '../../app/clipboard.dart';
 import '../../app/layout/content_widths.dart';
 import '../../app/icons/app_icons.dart';
 import '../../app/icons/ui_icons.dart';
+import '../../app/ui/controls/parfait_button.dart';
+import '../../app/ui/primitives/parfait_surface.dart';
+import '../../app/ui/theme/surface_scope.dart';
+import '../../app/ui/tokens/parfait_shape.dart';
 
 String _probeText(BuildContext context, String key) {
   return l10nLookup(context.l10n, key);
@@ -368,13 +372,11 @@ class NetworkProbeOverview extends ConsumerWidget {
         worst != null &&
         worst.conclusion == NetworkProbeConclusion.dnsPolluted &&
         !dohEnabled;
-    final dark = theme.brightness == Brightness.dark;
-    return Card(
-      color: dark
-          ? theme.colorScheme.surfaceContainer
-          : theme.colorScheme.surfaceContainerLowest,
-      margin: const EdgeInsets.only(bottom: FuncSpacing.md),
-      child: Padding(
+    return Padding(
+      padding: const EdgeInsets.only(bottom: FuncSpacing.md),
+      child: ParfaitSurface(
+        color: SurfaceScope.resolveSurface(context, level: SurfaceLevel.group),
+        borderRadius: ParfaitShape.card,
         padding: const EdgeInsets.all(FuncSpacing.lg),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
@@ -434,13 +436,8 @@ class NetworkProbeOverview extends ConsumerWidget {
               ),
               if (suggestCompat || suggestDoh) ...[
                 const SizedBox(height: FuncSpacing.sm),
-                OutlinedButton.icon(
-                  icon: const Icon(AppIcons.network, size: 18),
-                  label: Text(
-                    suggestCompat
-                        ? context.l10n.networkProbeApplyCompat
-                        : context.l10n.networkProbeEnableDoh,
-                  ),
+                ParfaitButton.tonal(
+                  icon: AppIcons.network,
                   onPressed: () async {
                     final saved = await persistSettings(
                       context,
@@ -456,6 +453,11 @@ class NetworkProbeOverview extends ConsumerWidget {
                       showAppSnackBar(context, context.l10n.saved);
                     }
                   },
+                  child: Text(
+                    suggestCompat
+                        ? context.l10n.networkProbeApplyCompat
+                        : context.l10n.networkProbeEnableDoh,
+                  ),
                 ),
               ],
             ],
@@ -484,13 +486,11 @@ class NetworkProbeHostPanel extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final body = report;
-    final dark = theme.brightness == Brightness.dark;
-    return Card(
-      color: dark
-          ? theme.colorScheme.surfaceContainer
-          : theme.colorScheme.surfaceContainerLowest,
-      margin: const EdgeInsets.only(bottom: FuncSpacing.md),
-      child: Padding(
+    return Padding(
+      padding: const EdgeInsets.only(bottom: FuncSpacing.md),
+      child: ParfaitSurface(
+        color: SurfaceScope.resolveSurface(context, level: SurfaceLevel.group),
+        borderRadius: ParfaitShape.card,
         padding: const EdgeInsets.all(FuncSpacing.lg),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,

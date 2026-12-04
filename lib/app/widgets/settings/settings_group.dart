@@ -1,25 +1,19 @@
 import 'dart:math' as math;
 
-import 'package:material_ui/material_ui.dart';
+import 'package:flutter/widgets.dart';
 
 import '../../motion/motion_tokens.dart';
 import '../../motion/removal.dart';
-import '../../theme/func_semantic_tokens.dart';
+import '../../ui/primitives/parfait_surface.dart';
+import '../../ui/theme/parfait_theme_data.dart';
+import '../../ui/theme/surface_scope.dart';
+import '../../ui/tokens/parfait_shape.dart';
+import '../../ui/tokens/parfait_spacing.dart';
 import '../master_detail_workspace.dart';
 import 'settings_anchor.dart';
 
 /// Inset settings group: optional header, one grouped card of rows, and an
-/// optional footnote below.
-///
-/// Non-empty rows sit inside a single [SettingsCard] separated by 1dp inset
-/// hairlines so stacked controls read as one calm list rather than isolated
-/// slabs. A composite control (a slider block) remains a single child row. The
-/// group's bottom padding ([FuncSpacing.xl]) separates groups.
-///
-/// Under a [RemovalScope], a [Removable] row whose exit is playing no
-/// longer counts: the hairline above it closes as the exit starts, animated on
-/// the same spring as the row's collapse, so nothing jumps when the data
-/// drops the row.
+/// optional footnote below (`0` `material_ui`).
 class SettingsGroup extends StatelessWidget {
   const SettingsGroup({
     super.key,
@@ -29,30 +23,18 @@ class SettingsGroup extends StatelessWidget {
     required this.children,
   });
 
-  /// The catalog entry this group is the place of (settings search): a
-  /// choice group, or a block whose rows only exist in some states. When
-  /// the search reveals it, every row takes the mark.
   final SettingsEntry? setting;
 
-  /// Space between two rows of one group.
-  static const double rowGap = FuncSpacing.sm;
+  static const double rowGap = ParfaitSpacing.sm;
 
-  /// Section heading, rendered as a semantics header in onSurfaceVariant.
-  /// A whole row (title + action button) is allowed — only its text picks up
-  /// the heading style.
   final Widget? title;
-
-  /// Explanatory text below the rows ("先看行，再看说明").
   final Widget? footer;
-
-  /// The group's rows. An empty list skips the container — title and footer
-  /// still render (an empty mute section reads as its heading only).
   final List<Widget> children;
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final colorScheme = theme.colorScheme;
+    final theme = ParfaitTheme.of(context);
+    final colors = theme.colors;
     final inMasterIndex = MasterDetailIndexScope.isActiveOf(context);
     final title = this.title;
     final footer = this.footer;
@@ -60,16 +42,16 @@ class SettingsGroup extends StatelessWidget {
     final group = Padding(
       padding: inMasterIndex
           ? const EdgeInsets.fromLTRB(
-              FuncSpacing.sm + FuncSpacing.xxs,
+              ParfaitSpacing.sm + ParfaitSpacing.xxs,
               0,
-              FuncSpacing.sm + FuncSpacing.xxs,
-              FuncSpacing.lg,
+              ParfaitSpacing.sm + ParfaitSpacing.xxs,
+              ParfaitSpacing.lg,
             )
           : const EdgeInsets.fromLTRB(
-              FuncSpacing.lg,
+              ParfaitSpacing.lg,
               0,
-              FuncSpacing.lg,
-              FuncSpacing.xl,
+              ParfaitSpacing.lg,
+              ParfaitSpacing.xl,
             ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -78,24 +60,24 @@ class SettingsGroup extends StatelessWidget {
             Padding(
               padding: inMasterIndex
                   ? const EdgeInsets.fromLTRB(
-                      FuncSpacing.md,
-                      FuncSpacing.xs,
-                      FuncSpacing.md,
-                      FuncSpacing.xs,
+                      ParfaitSpacing.md,
+                      ParfaitSpacing.xs,
+                      ParfaitSpacing.md,
+                      ParfaitSpacing.xs,
                     )
                   : const EdgeInsets.fromLTRB(
-                      FuncSpacing.lg,
+                      ParfaitSpacing.lg,
                       0,
-                      FuncSpacing.lg,
-                      FuncSpacing.sm,
+                      ParfaitSpacing.lg,
+                      ParfaitSpacing.sm,
                     ),
               child: DefaultTextStyle.merge(
                 style:
                     (inMasterIndex
-                            ? theme.textTheme.labelMedium
-                            : theme.textTheme.titleSmall)
-                        ?.copyWith(
-                          color: colorScheme.onSurfaceVariant,
+                            ? theme.typography.labelMedium
+                            : theme.typography.titleSmall)
+                        .copyWith(
+                          color: colors.textSecondary,
                           fontWeight: FontWeight.w600,
                         ),
                 child: Semantics(header: true, child: title),
@@ -105,14 +87,14 @@ class SettingsGroup extends StatelessWidget {
           if (footer != null)
             Padding(
               padding: EdgeInsets.fromLTRB(
-                inMasterIndex ? FuncSpacing.md : FuncSpacing.lg,
-                FuncSpacing.sm,
-                inMasterIndex ? FuncSpacing.md : FuncSpacing.lg,
+                inMasterIndex ? ParfaitSpacing.md : ParfaitSpacing.lg,
+                ParfaitSpacing.sm,
+                inMasterIndex ? ParfaitSpacing.md : ParfaitSpacing.lg,
                 0,
               ),
               child: DefaultTextStyle.merge(
-                style: theme.textTheme.bodySmall?.copyWith(
-                  color: colorScheme.onSurfaceVariant,
+                style: theme.typography.bodySmall.copyWith(
+                  color: colors.textSecondary,
                 ),
                 child: footer,
               ),
@@ -147,7 +129,7 @@ class SettingsGroup extends StatelessWidget {
       for (final child in children) {
         final isLeaving = child is Removable && leaving.contains(child.id);
         if (!isLeaving && position > 0) {
-          rows.add(const SizedBox(height: FuncSpacing.xxs));
+          rows.add(const SizedBox(height: ParfaitSpacing.xxs));
         }
         rows.add(child);
         if (!isLeaving) position++;
@@ -162,7 +144,6 @@ class SettingsGroup extends StatelessWidget {
     var position = 0;
     for (final child in children) {
       final key = child is Removable ? ValueKey(child.id) : null;
-      // A leaving row's hairline closes with it as it collapses.
       final isLeaving = child is Removable && leaving.contains(child.id);
       rows.add(
         _Row(
@@ -183,8 +164,6 @@ class SettingsGroup extends StatelessWidget {
   }
 }
 
-/// One row of a [SettingsGroup] and the inset 1dp hairline above it. The
-/// separator animates on [motion] when the group reshapes.
 class _Row extends StatelessWidget {
   const _Row({
     super.key,
@@ -208,16 +187,17 @@ class _Row extends StatelessWidget {
           tween: Tween<double>(end: showDivider ? 1.0 : 0.0),
           duration: duration,
           curve: curve,
-          // The spring curve can land a hair past its end: clamp below zero.
           builder: (context, factor, _) {
             final height = math.max(factor, 0.0);
             if (height == 0) return const SizedBox.shrink();
             return Padding(
-              padding: const EdgeInsetsDirectional.only(start: FuncSpacing.lg),
+              padding: const EdgeInsetsDirectional.only(
+                start: ParfaitSpacing.lg,
+              ),
               child: SizedBox(
                 height: height,
                 child: ColoredBox(
-                  color: FuncSemanticTokens.of(context).neutralHairline,
+                  color: ParfaitTheme.colorsOf(context).divider,
                 ),
               ),
             );
@@ -227,19 +207,6 @@ class _Row extends StatelessWidget {
       ],
     );
   }
-}
-
-/// Marks a settings or Me page surface whose light-mode canvas sits on
-/// `surfaceContainerLow` so [SettingsCard] renders as a borderless pure-white
-/// superellipse card (`SET-01`) rather than a hairline-outlined card.
-class SettingsPaperScope extends InheritedWidget {
-  const SettingsPaperScope({super.key, required super.child});
-
-  static bool isActiveOf(BuildContext context) =>
-      context.dependOnInheritedWidgetOfExactType<SettingsPaperScope>() != null;
-
-  @override
-  bool updateShouldNotify(SettingsPaperScope oldWidget) => false;
 }
 
 /// The rounded superellipse card container for a [SettingsGroup] (or an
@@ -252,28 +219,27 @@ class SettingsCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final mark = SettingHighlight.maybeOf(context);
-    final theme = Theme.of(context);
-    final colors = theme.colorScheme;
-    final dark = theme.brightness == Brightness.dark;
-    final onPaper = SettingsPaperScope.isActiveOf(context);
-    final hairline = FuncSemanticTokens.of(context).neutralHairline;
-    final surfaceColor = dark
-        ? colors.surfaceContainer
-        : colors.surfaceContainerLowest;
-    final side = dark || onPaper
+    final theme = ParfaitTheme.of(context);
+    final colors = theme.colors;
+    final onPaper = SurfaceScope.canvasOf(context) == SurfaceCanvas.grouped;
+    final surfaceColor = SurfaceScope.resolveSurface(
+      context,
+      level: SurfaceLevel.group,
+    );
+    final side = theme.isDark || onPaper
         ? BorderSide.none
-        : BorderSide(color: hairline);
-    return Material(
-      color: surfaceColor,
-      shape: RoundedSuperellipseBorder(
-        borderRadius: FuncShape.panel,
-        side: side,
+        : BorderSide(color: colors.divider);
+    return SurfaceScope(
+      level: SurfaceLevel.group,
+      child: ParfaitSurface(
+        color: surfaceColor,
+        borderRadius: ParfaitShape.group,
+        borderSide: side,
+        clipContent: true,
+        child: mark == null
+            ? child
+            : SettingMarkOverlay(mark: mark, child: child),
       ),
-      // Ink stays inside its own card.
-      clipBehavior: Clip.antiAlias,
-      child: mark == null
-          ? child
-          : SettingMarkOverlay(mark: mark, child: child),
     );
   }
 }

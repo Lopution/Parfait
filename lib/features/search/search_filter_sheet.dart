@@ -13,6 +13,7 @@ import 'search_bookmark_filter_section.dart';
 import 'search_text.dart';
 import '../../l10n/context.dart';
 import '../../app/theme/func_semantic_tokens.dart';
+import '../../app/ui/ui.dart';
 import '../../app/widgets/app_choice_chip.dart';
 import '../../app/widgets/fit_label.dart';
 import '../../app/icons/ui_icons.dart';
@@ -271,7 +272,7 @@ class _SearchFilterSheetState extends ConsumerState<_SearchFilterSheet> {
               child: Text(context.l10n.searchApply),
             ),
             setDefault: widget.offerSetDefault
-                ? OutlinedButton(
+                ? ParfaitButton.tonal(
                     onPressed: _canApply ? () => _pop(makeDefault: true) : null,
                     child: Text(context.l10n.searchSetDefault),
                   )
@@ -281,11 +282,7 @@ class _SearchFilterSheetState extends ConsumerState<_SearchFilterSheet> {
         ),
       ),
     );
-    final divider = Divider(
-      height: 1,
-      thickness: 1,
-      color: tokens.neutralHairline,
-    );
+    final divider = ParfaitDivider(thickness: 1, color: tokens.neutralHairline);
     final scale = MediaQuery.textScalerOf(context).scale(1.0);
     final compactThreshold = 240 * (scale < 1.0 ? 1.0 : scale);
     return Padding(
@@ -811,16 +808,17 @@ class _NumberField extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return TextField(
+    return ParfaitTextField(
       controller: controller,
       keyboardType: TextInputType.number,
+      dense: true,
+      hintText: hint,
       // A pasted "-5" or "1.5" keeps only its digits, in sight: the field
       // never holds text that is quietly dropped.
       inputFormatters: [
         FilteringTextInputFormatter.digitsOnly,
         LengthLimitingTextInputFormatter(_maxBoundDigits),
       ],
-      decoration: InputDecoration(hintText: hint, isDense: true),
       onChanged: onChanged,
     );
   }

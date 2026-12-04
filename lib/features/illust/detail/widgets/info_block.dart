@@ -10,6 +10,7 @@ import '../../../../app/layout/input_modality.dart';
 import '../../../../app/navigation/route_facade.dart';
 import '../../../../app/theme/func_semantic_tokens.dart';
 import '../../../../app/theme/func_tokens.dart';
+import '../../../../app/ui/ui.dart';
 import '../../../../app/widgets/author_summary.dart';
 import '../../../../app/widgets/edge_icon_buttons.dart';
 import '../../../../app/widgets/feed/feed_text_warmup.dart';
@@ -222,9 +223,7 @@ class DetailAuthorCard extends ConsumerWidget {
           child: PersonCard(
             key: const Key('illust-author-row'),
             color: FuncTokens.transparent,
-            shape: const RoundedSuperellipseBorder(
-              borderRadius: FuncShape.panel,
-            ),
+            borderRadius: FuncShape.panel,
             onTap: () => openUser(context, author.id),
             tapHint: context.l10n.openAuthorProfile,
             trailing: author.id == ownUserId
@@ -624,7 +623,7 @@ class _CopyableId extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final l10n = context.l10n;
-    return Tooltip(
+    return ParfaitTooltip(
       message: l10n.copyArtworkId,
       child: InkWell(
         key: const Key('illust-detail-id'),

@@ -234,3 +234,49 @@ class ParfaitBannerStack extends StatelessWidget {
     );
   }
 }
+
+/// Inline status banner replacing Material `MaterialBanner` (`0` `material_ui`).
+class ParfaitInlineBanner extends StatelessWidget {
+  const ParfaitInlineBanner({
+    super.key,
+    this.leading,
+    required this.content,
+    this.actions = const <Widget>[],
+  });
+
+  final Widget? leading;
+  final Widget content;
+  final List<Widget> actions;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = ParfaitTheme.colorsOf(context);
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        color: colors.surfaces.group,
+        border: Border(bottom: BorderSide(color: colors.divider)),
+      ),
+      child: Padding(
+        padding: const EdgeInsetsDirectional.fromSTEB(
+          ParfaitSpacing.lg,
+          ParfaitSpacing.xs,
+          ParfaitSpacing.xs,
+          ParfaitSpacing.xs,
+        ),
+        child: Row(
+          children: [
+            if (leading != null) ...[
+              IconTheme.merge(
+                data: IconThemeData(color: colors.textSecondary, size: 20),
+                child: leading!,
+              ),
+              const SizedBox(width: ParfaitSpacing.md),
+            ],
+            Expanded(child: content),
+            ...actions,
+          ],
+        ),
+      ),
+    );
+  }
+}

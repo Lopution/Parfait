@@ -1,15 +1,11 @@
-import 'package:material_ui/material_ui.dart';
+import 'package:flutter/widgets.dart';
 
 import '../haptics/app_haptics.dart';
 import '../icons/ui_icons.dart';
-import '../theme/func_semantic_tokens.dart';
+import '../ui/controls/parfait_filter_button.dart';
 import 'app_menu_button.dart';
 
-/// A list filter (D3): an outlined "current value ▾" button over the list
-/// that opens a menu of the values, the current one checked. Picking
-/// another value plays the select haptic; picking the current one changes
-/// nothing. An optional last entry ([moreLabel] / [onMore]) leaves the menu
-/// for a fuller picker when the values do not fit a menu.
+/// List filter backed by borderless tonal [ParfaitFilterButton] (`0` `material_ui`).
 class FilterMenuButton<T> extends StatelessWidget {
   const FilterMenuButton({
     super.key,
@@ -21,13 +17,8 @@ class FilterMenuButton<T> extends StatelessWidget {
     this.onMore,
   }) : assert((moreLabel == null) == (onMore == null));
 
-  /// The button text: the current value, with the filter's name when the
-  /// value alone would be unclear ("Tag: All").
   final String label;
   final T value;
-
-  /// The values. Their `checked` is ignored: the option matching [value]
-  /// is checked.
   final List<AppMenuEntry<T>> options;
   final ValueChanged<T> onChanged;
   final String? moreLabel;
@@ -37,7 +28,6 @@ class FilterMenuButton<T> extends StatelessWidget {
   Widget build(BuildContext context) {
     final moreLabel = this.moreLabel;
     return AppMenuButton<_FilterPick<T>>(
-      // Filters sit at the start of the row above the list.
       edge: AppMenuEdge.start,
       entries: [
         for (final option in options)
@@ -66,25 +56,8 @@ class FilterMenuButton<T> extends StatelessWidget {
             break;
         }
       },
-      anchorBuilder: (context, toggle) => OutlinedButton(
-        onPressed: toggle,
-        // A neutral anchor: the accent is for actions and states, and the
-        // pick is a setting shown in its label.
-        style: OutlinedButton.styleFrom(
-          padding: const EdgeInsetsDirectional.only(start: 16, end: 8),
-          foregroundColor: Theme.of(context).colorScheme.onSurface,
-        ),
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Flexible(
-              child: Text(label, maxLines: 1, overflow: TextOverflow.ellipsis),
-            ),
-            const SizedBox(width: FuncSpacing.xs),
-            const Icon(UiIcons.dropdown, size: 16),
-          ],
-        ),
-      ),
+      anchorBuilder: (context, toggle) =>
+          ParfaitFilterButton(label: label, onPressed: toggle),
     );
   }
 }

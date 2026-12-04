@@ -6,6 +6,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../../app/clipboard.dart';
 import '../../../app/icons/app_icons.dart';
 import '../../../app/icons/ui_icons.dart';
+import '../../../app/ui/ui.dart';
 import '../../../app/widgets/bookmark_switch_button.dart';
 import '../../../app/widgets/display_actions.dart';
 import '../../../core/bookmark/bookmark_models.dart';
@@ -143,26 +144,26 @@ class ViewerInfoPanelActions extends ConsumerWidget {
     return Column(
       mainAxisSize: MainAxisSize.min,
       children: [
-        ListTile(
+        ParfaitRow(
           leading: Icon(bookmarked ? AppIcons.heartFilled : AppIcons.heart),
           title: Text(bookmarked ? l10n.bookmarkRemove : l10n.bookmarkIllust),
-          trailing: IconButton(
+          trailing: ParfaitButton.iconCircle(
             tooltip: l10n.bookmarkEditTitle,
             onPressed: unsettled
                 ? null
                 : () => unawaited(
                     showBookmarkEditSheet(context, key, title: entity.title),
                   ),
-            icon: const Icon(AppIcons.edit),
+            icon: AppIcons.edit,
           ),
           onTap: () => unawaited(toggleBookmark(context, key)),
         ),
-        ListTile(
+        ParfaitRow(
           leading: const Icon(AppIcons.download),
           title: Text(l10n.downloadAll),
           onTap: onSaveAll,
         ),
-        ListTile(
+        ParfaitRow(
           leading: const Icon(AppIcons.externalLink),
           title: Text(l10n.viewerOpenDetail),
           onTap: onOpenDetail,

@@ -70,19 +70,14 @@ class _TaskHeader extends StatelessWidget {
     final spec = ReverseImageEngineSpecs.all[state.engine]!;
     final failed = state.engineFailures.containsKey(state.engine);
     final input = state.input;
-    Widget chip({Widget? trailing}) => Chip(
-      avatar: failed ? const Icon(UiIcons.errorOutline, size: 16) : null,
-      label: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Text(spec.displayName),
-          if (trailing != null) ...[
-            const SizedBox(width: FuncSpacing.xxs),
-            trailing,
-          ],
-        ],
-      ),
-    );
+    Widget chip({Widget? trailing, VoidCallback? onTap, String? tooltip}) =>
+        ParfaitChip(
+          avatar: failed ? const Icon(UiIcons.errorOutline, size: 16) : null,
+          label: Text(spec.displayName),
+          trailing: trailing,
+          tooltip: tooltip,
+          onTap: onTap,
+        );
     if (!engineSwitchable) return chip();
     return AppMenuButton<ReverseImageEngine>(
       onSelected: (_, engine) => onSelectEngine(engine),
@@ -98,15 +93,10 @@ class _TaskHeader extends StatelessWidget {
             checked: s.engine == state.engine,
           ),
       ],
-      anchorBuilder: (context, toggle) => Tooltip(
-        message: context.l10n.searchReverseEngineSwitch,
-        child: InkWell(
-          onTap: toggle,
-          customBorder: const RoundedSuperellipseBorder(
-            borderRadius: FuncShape.control,
-          ),
-          child: chip(trailing: const Icon(UiIcons.dropdown, size: 16)),
-        ),
+      anchorBuilder: (context, toggle) => chip(
+        trailing: const Icon(UiIcons.dropdown, size: 16),
+        tooltip: context.l10n.searchReverseEngineSwitch,
+        onTap: toggle,
       ),
     );
   }
@@ -404,7 +394,7 @@ class _UploadInAppWebViewState extends State<_UploadInAppWebView> {
         Reveal(
           child: !_showUploadHint
               ? null
-              : MaterialBanner(
+              : ParfaitInlineBanner(
                   leading: const Icon(AppIcons.fileImport),
                   content: Text(
                     widget.upload.armedUri == null
@@ -412,12 +402,12 @@ class _UploadInAppWebViewState extends State<_UploadInAppWebView> {
                         : context.l10n.searchReverseUploadTapHint,
                   ),
                   actions: [
-                    IconButton(
+                    ParfaitButton.iconCircle(
                       tooltip: MaterialLocalizations.of(
                         context,
                       ).closeButtonTooltip,
                       onPressed: () => setState(() => _showUploadHint = false),
-                      icon: const Icon(UiIcons.close),
+                      icon: UiIcons.close,
                     ),
                   ],
                 ),

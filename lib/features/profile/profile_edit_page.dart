@@ -9,6 +9,7 @@ import '../../app/motion/app_overlays.dart';
 import '../../app/motion/reveal.dart';
 import '../../app/person_avatar.dart';
 import '../../app/pixiv_image.dart';
+import '../../app/ui/ui.dart';
 import '../../app/widgets/app_dialog.dart';
 import '../../app/widgets/app_top_bar.dart';
 import '../../app/widgets/app_spinner.dart';
@@ -430,53 +431,41 @@ class _ProfileEditBodyState extends ConsumerState<_ProfileEditBody> {
                   )
                 : null,
           ),
-          TextFormField(
+          _field(
+            context,
             controller: _displayName,
+            labelKey: 'profileEditDisplayName',
+            field: ProfileField.displayName,
+            state: state,
             enabled:
                 editingEnabled &&
                 capabilities.supports(ProfileField.displayName),
             maxLength: ProfileTextLimits.maxDisplayNameLength,
-            decoration: _decoration(
-              context,
-              'profileEditDisplayName',
-              ProfileField.displayName,
-              state,
-            ),
-            onChanged: (value) =>
-                _controller.updateText(ProfileField.displayName, value),
           ),
           const SizedBox(height: FuncSpacing.sm),
-          TextFormField(
+          _field(
+            context,
             controller: _comment,
+            labelKey: 'profileEditComment',
+            field: ProfileField.comment,
+            state: state,
             enabled:
                 editingEnabled && capabilities.supports(ProfileField.comment),
             minLines: 3,
             maxLines: 6,
             maxLength: ProfileTextLimits.maxCommentLength,
-            decoration: _decoration(
-              context,
-              'profileEditComment',
-              ProfileField.comment,
-              state,
-            ),
-            onChanged: (value) =>
-                _controller.updateText(ProfileField.comment, value),
           ),
           const SizedBox(height: FuncSpacing.sm),
-          TextFormField(
+          _field(
+            context,
             controller: _webpage,
+            labelKey: 'profileEditWebpage',
+            field: ProfileField.webpage,
+            state: state,
             enabled:
                 editingEnabled && capabilities.supports(ProfileField.webpage),
             keyboardType: TextInputType.url,
             maxLength: ProfileTextLimits.maxWebpageLength,
-            decoration: _decoration(
-              context,
-              'profileEditWebpage',
-              ProfileField.webpage,
-              state,
-            ),
-            onChanged: (value) =>
-                _controller.updateText(ProfileField.webpage, value),
           ),
           const SizedBox(height: FuncSpacing.sm),
           _ImageField(
@@ -509,21 +498,33 @@ class _ProfileEditBodyState extends ConsumerState<_ProfileEditBody> {
     );
   }
 
-  InputDecoration _decoration(
-    BuildContext context,
-    String labelKey,
-    ProfileField field,
-    ProfileEditState state,
-  ) {
+  Widget _field(
+    BuildContext context, {
+    required TextEditingController controller,
+    required String labelKey,
+    required ProfileField field,
+    required ProfileEditState state,
+    required bool enabled,
+    int? minLines,
+    int? maxLines = 1,
+    int? maxLength,
+    TextInputType? keyboardType,
+  }) {
     final draft = ref
         .watch(profileEditControllerProvider(widget.session))
         .draft;
     final unsupported = !draft!.capabilities.supports(field);
-    return InputDecoration(
+    return ParfaitTextField(
+      controller: controller,
+      enabled: enabled,
+      minLines: minLines,
+      maxLines: maxLines,
+      maxLength: maxLength,
+      keyboardType: keyboardType,
       labelText: _profileEditText(context, labelKey),
       errorText: state.fieldErrors[field],
       helperText: unsupported ? context.l10n.profileEditFieldUnsupported : null,
-      alignLabelWithHint: field == ProfileField.comment,
+      onChanged: (value) => _controller.updateText(field, value),
     );
   }
 }
@@ -555,46 +556,45 @@ class _ImageField extends StatelessWidget {
         : selection == null
         ? l10n.profileEditImageChoose
         : '${selection!.width} × ${selection!.height}';
-    return Card(
-      margin: EdgeInsets.zero,
-      child: Padding(
-        padding: const EdgeInsets.all(FuncSpacing.md),
-        child: avatar
-            ? Row(
-                children: [
-                  _tappable(
-                    label: l10n.profileChangeAvatar,
-                    shape: const CircleBorder(),
-                    badgeInset: 0,
-                    child: _avatarPreview(context),
-                  ),
-                  const SizedBox(width: FuncSpacing.lg),
-                  Expanded(child: _details(context, subtitle)),
-                ],
-              )
-            : Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  AspectRatio(
-                    aspectRatio: 3.2,
-                    child: _tappable(
-                      label: l10n.profileChangeBackground,
-                      shape: const RoundedSuperellipseBorder(
-                        borderRadius: FuncShape.cover,
-                      ),
-                      badgeInset: FuncSpacing.sm,
-                      child: ClipRRect(
-                        key: const ValueKey('profile-edit-background-preview'),
-                        borderRadius: FuncShape.cover,
-                        child: _backgroundPreview(context),
-                      ),
+    return ParfaitSurface(
+      level: SurfaceLevel.group,
+      borderRadius: ParfaitShape.card,
+      padding: const EdgeInsets.all(FuncSpacing.md),
+      child: avatar
+          ? Row(
+              children: [
+                _tappable(
+                  label: l10n.profileChangeAvatar,
+                  shape: const CircleBorder(),
+                  badgeInset: 0,
+                  child: _avatarPreview(context),
+                ),
+                const SizedBox(width: FuncSpacing.lg),
+                Expanded(child: _details(context, subtitle)),
+              ],
+            )
+          : Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                AspectRatio(
+                  aspectRatio: 3.2,
+                  child: _tappable(
+                    label: l10n.profileChangeBackground,
+                    shape: const RoundedSuperellipseBorder(
+                      borderRadius: FuncShape.cover,
+                    ),
+                    badgeInset: FuncSpacing.sm,
+                    child: ClipRRect(
+                      key: const ValueKey('profile-edit-background-preview'),
+                      borderRadius: FuncShape.cover,
+                      child: _backgroundPreview(context),
                     ),
                   ),
-                  const SizedBox(height: FuncSpacing.md),
-                  _details(context, subtitle),
-                ],
-              ),
-      ),
+                ),
+                const SizedBox(height: FuncSpacing.md),
+                _details(context, subtitle),
+              ],
+            ),
     );
   }
 
@@ -733,18 +733,17 @@ class _Notice extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Card(
-      color: Theme.of(context).colorScheme.surfaceContainer,
-      child: Padding(
-        padding: const EdgeInsets.all(FuncSpacing.md),
-        child: Row(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Icon(icon),
-            const SizedBox(width: FuncSpacing.sm),
-            Expanded(child: Text(text)),
-          ],
-        ),
+    return ParfaitSurface(
+      level: SurfaceLevel.group,
+      borderRadius: ParfaitShape.card,
+      padding: const EdgeInsets.all(FuncSpacing.md),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Icon(icon),
+          const SizedBox(width: FuncSpacing.sm),
+          Expanded(child: Text(text)),
+        ],
       ),
     );
   }

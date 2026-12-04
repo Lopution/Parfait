@@ -4,8 +4,10 @@ import '../../haptics/app_haptics.dart';
 import '../../icons/ui_icons.dart';
 import '../primitives/parfait_surface.dart';
 import '../primitives/parfait_tappable.dart';
+import '../primitives/parfait_tooltip.dart';
 import '../theme/parfait_theme_data.dart';
 import '../theme/surface_scope.dart';
+import '../tokens/parfait_color_engine.dart';
 import '../tokens/parfait_shape.dart';
 import '../tokens/parfait_spacing.dart';
 
@@ -14,29 +16,37 @@ class ParfaitChip extends StatelessWidget {
   const ParfaitChip({
     super.key,
     required this.label,
-    required this.selected,
-    required this.onSelected,
+    this.selected = false,
+    this.onSelected,
+    this.onTap,
     this.avatar,
+    this.trailing,
     this.showCheckmark = false,
     this.onDeleted,
     this.deleteTooltip,
+    this.tooltip,
+    this.emitHaptics = true,
     this.pill = false,
   });
 
   final Widget label;
   final bool selected;
   final ValueChanged<bool>? onSelected;
+  final VoidCallback? onTap;
   final Widget? avatar;
+  final Widget? trailing;
   final bool showCheckmark;
   final VoidCallback? onDeleted;
   final String? deleteTooltip;
+  final String? tooltip;
+  final bool emitHaptics;
   final bool pill;
 
   @override
   Widget build(BuildContext context) {
     final theme = ParfaitTheme.of(context);
     final colors = theme.colors;
-    final enabled = onSelected != null;
+    final enabled = onSelected != null || onTap != null;
     final radius = pill ? ParfaitShape.pill : ParfaitShape.chip;
     final elevated = SurfaceScope.isElevatedOf(context);
     final bg = selected
@@ -52,7 +62,7 @@ class ParfaitChip extends StatelessWidget {
         ? colors.accentText
         : colors.textPrimary;
 
-    return ConstrainedBox(
+    final chip = ConstrainedBox(
       constraints: const BoxConstraints(minHeight: ParfaitSpacing.touchMin),
       child: Center(
         widthFactor: 1,
@@ -78,8 +88,12 @@ class ParfaitChip extends StatelessWidget {
                   onTap: !enabled
                       ? null
                       : () {
-                          AppHaptics.select();
-                          onSelected!(!selected);
+                          if (emitHaptics) AppHaptics.select();
+                          if (onSelected != null) {
+                            onSelected!(!selected);
+                          } else {
+                            onTap?.call();
+                          }
                         },
                   child: Padding(
                     padding: EdgeInsetsDirectional.only(
@@ -114,28 +128,46 @@ class ParfaitChip extends StatelessWidget {
                             child: label,
                           ),
                         ),
+                        if (trailing != null) ...[
+                          const SizedBox(width: ParfaitSpacing.xs),
+                          IconTheme.merge(
+                            data: IconThemeData(color: fg, size: 16),
+                            child: trailing!,
+                          ),
+                        ],
                       ],
                     ),
                   ),
                 ),
               ),
-              if (onDeleted != null)
-                ParfaitTappable(
-                  onTap: onDeleted,
-                  semanticLabel: deleteTooltip,
-                  borderRadius: ParfaitShape.pill,
-                  hoverColor: colors.hoverOverlay,
-                  highlightColor: colors.pressOverlay,
-                  focusRingColor: colors.focusRing,
-                  child: Padding(
-                    padding: ParfaitSpacing.allSm,
-                    child: Icon(UiIcons.close, size: 14, color: fg),
-                  ),
-                ),
+              if (onDeleted != null) _buildDeleteButton(colors, fg),
             ],
           ),
         ),
       ),
     );
+    if (tooltip case final tip? when tip.isNotEmpty) {
+      return ParfaitTooltip(message: tip, child: chip);
+    }
+    return chip;
+  }
+
+  Widget _buildDeleteButton(ParfaitColorTokens colors, Color fg) {
+    final button = ParfaitTappable(
+      onTap: onDeleted,
+      semanticLabel: deleteTooltip,
+      borderRadius: ParfaitShape.pill,
+      hoverColor: colors.hoverOverlay,
+      highlightColor: colors.pressOverlay,
+      focusRingColor: colors.focusRing,
+      child: Padding(
+        padding: ParfaitSpacing.allSm,
+        child: Icon(UiIcons.close, size: 14, color: fg),
+      ),
+    );
+    if (deleteTooltip case final tip? when tip.isNotEmpty) {
+      return ParfaitTooltip(message: tip, child: button);
+    }
+    return button;
   }
 }

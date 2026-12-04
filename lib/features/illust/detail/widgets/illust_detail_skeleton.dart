@@ -6,6 +6,7 @@ import '../../../../app/layout/two_pane.dart';
 import '../../../../app/layout/window_layout_spec.dart';
 import '../../../../app/navigation/home_shell_metrics.dart';
 import '../../../../app/theme/func_semantic_tokens.dart';
+import '../../../../app/ui/ui.dart';
 import '../../../../app/widgets/skeleton/func_skeleton.dart';
 import '../../../../l10n/context.dart';
 import '../illust_detail_shells.dart' show detailTwoPaneMetrics;
@@ -95,7 +96,7 @@ class IllustDetailSkeleton extends StatelessWidget {
                         ],
                       ),
                     ),
-                    Divider(height: 1, color: tokens.neutralHairline),
+                    ParfaitDivider(color: tokens.neutralHairline),
                     Expanded(
                       child: Padding(
                         padding: EdgeInsetsDirectional.only(

@@ -8,6 +8,7 @@ import 'package:go_router/go_router.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../../app/motion/app_overlays.dart';
+import '../../app/ui/ui.dart';
 import '../../app/widgets/app_dialog.dart';
 import '../../app/widgets/app_progress_bar.dart';
 import '../../app/widgets/app_snack_bar.dart';
@@ -468,16 +469,14 @@ class _LoginWebViewPageState extends ConsumerState<LoginWebViewPage>
       context: context,
       builder: (dialogContext) => AppAlertDialog(
         title: Text(context.l10n.loginPasteCallback),
-        content: TextField(
+        content: ParfaitTextField(
           controller: _callbackController,
           autofocus: true,
-          decoration: InputDecoration(
-            hintText: context.l10n.loginCallbackHint,
-            suffixIcon: IconButton(
-              icon: const Icon(AppIcons.paste),
-              tooltip: context.l10n.loginPasteCallback,
-              onPressed: _pasteFromClipboard,
-            ),
+          hintText: context.l10n.loginCallbackHint,
+          suffix: ParfaitButton.iconCircle(
+            icon: AppIcons.paste,
+            tooltip: context.l10n.loginPasteCallback,
+            onPressed: _pasteFromClipboard,
           ),
           onSubmitted: (value) => Navigator.of(dialogContext).pop(value),
         ),
@@ -571,17 +570,17 @@ class _LoginWebViewPageState extends ConsumerState<LoginWebViewPage>
               ),
             ),
             const SizedBox(height: FuncSpacing.sm),
-            OutlinedButton.icon(
-              icon: const Icon(AppIcons.externalLink),
-              label: Text(context.l10n.openInBrowser),
+            ParfaitButton.tonal(
+              icon: AppIcons.externalLink,
               onPressed: _openExternalBrowser,
+              child: Text(context.l10n.openInBrowser),
             ),
             if (!widget.create) ...[
               const SizedBox(height: FuncSpacing.sm),
-              OutlinedButton.icon(
-                icon: const Icon(AppIcons.paste),
-                label: Text(context.l10n.loginPasteCallback),
+              ParfaitButton.tonal(
+                icon: AppIcons.paste,
                 onPressed: () => unawaited(_showManualCallbackDialog(context)),
+                child: Text(context.l10n.loginPasteCallback),
               ),
             ],
             const SizedBox(height: FuncSpacing.sm),
@@ -625,27 +624,24 @@ class _LoginWebViewPageState extends ConsumerState<LoginWebViewPage>
               ),
               if (widget.create) ...[
                 const SizedBox(height: FuncSpacing.md),
-                OutlinedButton(
+                ParfaitButton.tonal(
                   onPressed: () => context.pushReplacement('/login/web'),
                   child: Text(l10n.login),
                 ),
               ] else ...[
                 const SizedBox(height: FuncSpacing.xl),
-                TextField(
+                ParfaitTextField(
                   controller: _callbackController,
-                  decoration: InputDecoration(
-                    hintText: l10n.loginCallbackHint,
-                    border: const OutlineInputBorder(),
-                    suffixIcon: IconButton(
-                      icon: const Icon(AppIcons.paste),
-                      tooltip: l10n.loginPasteCallback,
-                      onPressed: _pasteFromClipboard,
-                    ),
+                  hintText: l10n.loginCallbackHint,
+                  suffix: ParfaitButton.iconCircle(
+                    icon: AppIcons.paste,
+                    tooltip: l10n.loginPasteCallback,
+                    onPressed: _pasteFromClipboard,
                   ),
                   onSubmitted: _submitManualCallback,
                 ),
                 const SizedBox(height: FuncSpacing.md),
-                OutlinedButton(
+                ParfaitButton.tonal(
                   onPressed: _exchanging
                       ? null
                       : () => _submitManualCallback(_callbackController.text),

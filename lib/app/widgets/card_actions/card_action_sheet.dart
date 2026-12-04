@@ -20,6 +20,8 @@ import 'illust_card_actions.dart';
 import 'ios_card_context_menu.dart';
 import '../../icons/app_icons.dart';
 import '../../icons/ui_icons.dart';
+import '../../ui/containers/parfait_row.dart';
+import '../../ui/primitives/parfait_divider.dart';
 
 /// The card's secondary click on a pointer: the registered [CardAction]s as a
 /// context menu beside the pointer (R11). On touch or stylus the same call
@@ -116,15 +118,14 @@ Future<void> showCardActionSheet(BuildContext context, IllustEntity entity) {
                       : null,
                 ),
                 if (wide)
-                  Divider(
-                    height: 1,
+                  ParfaitDivider(
                     color: FuncSemanticTokens.of(sheetContext).divider,
                   ),
                 if (canSelect)
                   Semantics(
                     button: true,
                     label: l10n.cardActionSelect,
-                    child: ListTile(
+                    child: ParfaitRow(
                       leading: const Icon(UiIcons.checklist),
                       title: Text(l10n.cardActionSelect),
                       onTap: () {
@@ -137,7 +138,7 @@ Future<void> showCardActionSheet(BuildContext context, IllustEntity entity) {
                   Semantics(
                     button: true,
                     label: action.labelFor(state, entity, l10n),
-                    child: ListTile(
+                    child: ParfaitRow(
                       leading: Icon(action.iconFor(state, entity)),
                       title: Text(action.labelFor(state, entity, l10n)),
                       onTap: () {
