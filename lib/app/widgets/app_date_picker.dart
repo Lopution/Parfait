@@ -1,13 +1,12 @@
-import 'package:forui/forui.dart';
 import 'package:material_ui/material_ui.dart';
 
-import '../theme/forui_theme_bridge.dart';
 import '../theme/func_semantic_tokens.dart';
+import '../ui/controls/parfait_calendar.dart';
+import '../ui/tokens/parfait_spacing.dart';
 
-/// Shared Forui calendar dialog returned by `showAppDatePicker`.
+/// Shared native calendar dialog returned by `showAppDatePicker`.
 ///
-/// Dates are normalized to UTC calendar days internally to satisfy
-/// [FCalendarController]'s UTC invariant while returning a local calendar date.
+/// Operates on local calendar dates and returns a non-UTC local [DateTime].
 class AppDatePickerDialog extends StatefulWidget {
   const AppDatePickerDialog({
     super.key,
@@ -25,77 +24,82 @@ class AppDatePickerDialog extends StatefulWidget {
 }
 
 class _AppDatePickerDialogState extends State<AppDatePickerDialog> {
-  late final DateTime _startUtc = _toUtcDay(widget.firstDate);
-  late final DateTime _endUtc = _toUtcDay(widget.lastDate);
-  late final DateTime _todayUtc = _clampUtc(_toUtcDay(DateTime.now()));
-  late DateTime _selectedUtc = _clampUtc(_toUtcDay(widget.initialDate));
+  late final DateTime _first = _dayOnly(widget.firstDate);
+  late final DateTime _last = _dayOnly(widget.lastDate);
+  late final DateTime _today = _clamp(_dayOnly(DateTime.now()));
+  late DateTime _selected = _clamp(_dayOnly(widget.initialDate));
 
-  static DateTime _toUtcDay(DateTime date) =>
-      DateTime.utc(date.year, date.month, date.day);
+  static DateTime _dayOnly(DateTime date) =>
+      DateTime(date.year, date.month, date.day);
 
-  DateTime _clampUtc(DateTime day) {
-    if (day.isBefore(_startUtc)) return _startUtc;
-    if (day.isAfter(_endUtc)) return _endUtc;
+  DateTime _clamp(DateTime day) {
+    if (day.isBefore(_first)) return _first;
+    if (day.isAfter(_last)) return _last;
     return day;
   }
 
   @override
   Widget build(BuildContext context) {
     final l10n = MaterialLocalizations.of(context);
-    return ForuiThemeHost.ensure(
-      context,
-      Material(
-        type: MaterialType.transparency,
-        child: SingleChildScrollView(
-          child: Padding(
-            padding: const EdgeInsets.all(FuncSpacing.lg),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Center(
-                  child: FCalendar.grid(
-                    control: FGridCalendarControl(
-                      start: _startUtc,
-                      end: _endUtc,
-                      initial: _selectedUtc,
-                      today: _todayUtc,
-                    ),
-                    selectionControl: FDateSelectionControl.liftedSingle(
-                      value: _selectedUtc,
-                      toggleable: false,
-                      onChange: (picked) {
-                        if (picked != null) {
-                          setState(() => _selectedUtc = picked);
-                        }
-                      },
-                    ),
+    final theme = Theme.of(context);
+    final tokens = FuncSemanticTokens.of(context);
+    final scheme = theme.colorScheme;
+    final dark = theme.brightness == Brightness.dark;
+    final hoverColor = tokens.contentPrimary.withValues(
+      alpha: dark ? 0.08 : 0.05,
+    );
+    final highlightColor = tokens.contentPrimary.withValues(
+      alpha: dark ? 0.14 : 0.09,
+    );
+
+    return Material(
+      type: MaterialType.transparency,
+      child: SingleChildScrollView(
+        child: Padding(
+          padding: ParfaitSpacing.allLg,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              ParfaitCalendar(
+                firstDate: _first,
+                lastDate: _last,
+                selectedDate: _selected,
+                today: _today,
+                accentColor: scheme.primary,
+                onAccentColor: scheme.onPrimary,
+                textPrimary: tokens.contentPrimary,
+                textSecondary: tokens.contentSecondary,
+                textDisabled: tokens.contentTertiary,
+                hoverColor: hoverColor,
+                highlightColor: highlightColor,
+                headerStyle: (theme.textTheme.titleSmall ?? tokens.title)
+                    .copyWith(fontWeight: FontWeight.w600),
+                weekdayStyle: theme.textTheme.labelSmall ?? tokens.caption,
+                dayStyle: theme.textTheme.bodyMedium ?? tokens.body,
+                previousMonthLabel: l10n.previousMonthTooltip,
+                nextMonthLabel: l10n.nextMonthTooltip,
+                onSelected: (picked) => setState(() => _selected = picked),
+              ),
+              const SizedBox(height: ParfaitSpacing.md),
+              OverflowBar(
+                alignment: MainAxisAlignment.end,
+                spacing: ParfaitSpacing.sm,
+                overflowSpacing: ParfaitSpacing.sm,
+                children: [
+                  TextButton(
+                    onPressed: () => Navigator.of(context).pop(),
+                    child: Text(l10n.cancelButtonLabel),
                   ),
-                ),
-                const SizedBox(height: FuncSpacing.md),
-                OverflowBar(
-                  alignment: MainAxisAlignment.end,
-                  spacing: FuncSpacing.sm,
-                  overflowSpacing: FuncSpacing.sm,
-                  children: [
-                    TextButton(
-                      onPressed: () => Navigator.of(context).pop(),
-                      child: Text(l10n.cancelButtonLabel),
+                  FilledButton(
+                    onPressed: () => Navigator.of(context).pop(
+                      DateTime(_selected.year, _selected.month, _selected.day),
                     ),
-                    FilledButton(
-                      onPressed: () => Navigator.of(context).pop(
-                        DateTime(
-                          _selectedUtc.year,
-                          _selectedUtc.month,
-                          _selectedUtc.day,
-                        ),
-                      ),
-                      child: Text(l10n.okButtonLabel),
-                    ),
-                  ],
-                ),
-              ],
-            ),
+                    child: Text(l10n.okButtonLabel),
+                  ),
+                ],
+              ),
+            ],
           ),
         ),
       ),
