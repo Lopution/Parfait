@@ -5,8 +5,6 @@ library;
 
 import 'dart:ui';
 
-import 'package:material_ui/material_ui.dart';
-
 import '../bookmark/bookmark_models.dart';
 import '../download/download_destination.dart';
 import '../download/naming_rule.dart';
@@ -534,10 +532,10 @@ class AppSettings {
     return Locale(parts.first, parts.length > 1 ? parts[1] : null);
   }
 
-  ThemeMode get themeMode => switch (themeCode) {
-    darkTheme => ThemeMode.dark,
-    lightTheme => ThemeMode.light,
-    _ => ThemeMode.system,
+  AppThemeMode get appThemeMode => switch (themeCode) {
+    darkTheme => AppThemeMode.dark,
+    lightTheme => AppThemeMode.light,
+    _ => AppThemeMode.system,
   };
 
   /// `fromHost` misses only for a persisted custom prefix — fromJson has

@@ -570,11 +570,11 @@ class _HomeBranchStackState extends ConsumerState<HomeBranchStack>
     required bool desktopOwned,
     required DesktopRailSection railSection,
   }) {
-    final themeMode = ref.watch(themeModeProvider);
+    final themeMode = ref.watch(appThemeModeProvider);
     final nextThemeCode = switch (themeMode) {
-      ThemeMode.light => AppSettings.darkTheme,
-      ThemeMode.dark => AppSettings.systemTheme,
-      ThemeMode.system => AppSettings.lightTheme,
+      AppThemeMode.light => AppSettings.darkTheme,
+      AppThemeMode.dark => AppSettings.systemTheme,
+      AppThemeMode.system => AppSettings.lightTheme,
     };
     return ShellRail(
       destinations: homeDestinations(context, shown),

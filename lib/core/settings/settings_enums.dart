@@ -259,6 +259,9 @@ class SecretSettingRef {
   String toString() => 'SecretSettingRef(credentialKey: $credentialKey)';
 }
 
+/// Pure-Dart theme brightness preference persisted by [AppSettings].
+enum AppThemeMode { system, light, dark }
+
 /// Typed subfolder organization preset for downloaded artworks.
 enum DownloadSubfolderMode {
   none,

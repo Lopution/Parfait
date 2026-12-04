@@ -3,7 +3,7 @@
 /// owned by the app routes facade. See `guides/architecture.md`.
 library;
 
-import 'package:material_ui/material_ui.dart';
+import 'package:flutter/widgets.dart';
 
 /// Shared observer for route-scoped foreground work such as history timing.
 /// Tests may use a plain MaterialApp; history still starts on the current

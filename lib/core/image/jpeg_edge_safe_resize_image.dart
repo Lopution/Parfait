@@ -1,6 +1,6 @@
 import 'dart:ui' as ui;
 
-import 'package:material_ui/material_ui.dart';
+import 'package:flutter/widgets.dart';
 
 /// A [ResizeImage] for JPEG files that never leaves a stray column on the
 /// right edge.
