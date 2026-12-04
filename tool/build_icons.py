@@ -40,6 +40,12 @@ RTL_MIRROR_ICONS = frozenset({
     'send',
     'sidebar_collapse',
     'sidebar_expand',
+    'ui_arrow_back',
+    'ui_arrow_forward',
+    'ui_chevron_left',
+    'ui_chevron_right',
+    'ui_fill_suggestion',
+    'ui_first_page',
     'undo',
 })
 
@@ -184,7 +190,7 @@ def build_font(svg_files: list[Path]) -> tuple[bytes, str]:
       '// GENERATED CODE - DO NOT EDIT BY HAND.',
       '// Source: tool/icons/svg/*.svg -> python3 tool/build_icons.py',
       '',
-      "import 'package:material_ui/material_ui.dart';",
+      "import 'package:flutter/widgets.dart';",
       '',
       '/// Custom unified SVG icon font bundled as `assets/icon.ttf`.',
       'abstract final class AppIcons {',

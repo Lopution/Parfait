@@ -1,7 +1,7 @@
 // GENERATED CODE - DO NOT EDIT BY HAND.
 // Source: tool/icons/svg/*.svg -> python3 tool/build_icons.py
 
-import 'package:material_ui/material_ui.dart';
+import 'package:flutter/widgets.dart';
 
 /// Custom unified SVG icon font bundled as `assets/icon.ttf`.
 abstract final class AppIcons {
@@ -217,34 +217,136 @@ abstract final class AppIcons {
   static const trash = IconData(0xe959, fontFamily: _fontFamily);
   // ugoira
   static const ugoira = IconData(0xe95a, fontFamily: _fontFamily);
+  // ui_add
+  static const uiAdd = IconData(0xe95b, fontFamily: _fontFamily);
+  // ui_arrow_back
+  static const uiArrowBack = IconData(
+    0xe95c,
+    fontFamily: _fontFamily,
+    matchTextDirection: true,
+  );
+  // ui_arrow_forward
+  static const uiArrowForward = IconData(
+    0xe95d,
+    fontFamily: _fontFamily,
+    matchTextDirection: true,
+  );
+  // ui_cancel_circle
+  static const uiCancelCircle = IconData(0xe95e, fontFamily: _fontFamily);
+  // ui_check
+  static const uiCheck = IconData(0xe95f, fontFamily: _fontFamily);
+  // ui_check_circle
+  static const uiCheckCircle = IconData(0xe960, fontFamily: _fontFamily);
+  // ui_checklist
+  static const uiChecklist = IconData(0xe961, fontFamily: _fontFamily);
+  // ui_chevron_left
+  static const uiChevronLeft = IconData(
+    0xe962,
+    fontFamily: _fontFamily,
+    matchTextDirection: true,
+  );
+  // ui_chevron_right
+  static const uiChevronRight = IconData(
+    0xe963,
+    fontFamily: _fontFamily,
+    matchTextDirection: true,
+  );
+  // ui_circle_unchecked
+  static const uiCircleUnchecked = IconData(0xe964, fontFamily: _fontFamily);
+  // ui_clock
+  static const uiClock = IconData(0xe965, fontFamily: _fontFamily);
+  // ui_close
+  static const uiClose = IconData(0xe966, fontFamily: _fontFamily);
+  // ui_columns
+  static const uiColumns = IconData(0xe967, fontFamily: _fontFamily);
+  // ui_devices
+  static const uiDevices = IconData(0xe968, fontFamily: _fontFamily);
+  // ui_display_settings
+  static const uiDisplaySettings = IconData(0xe969, fontFamily: _fontFamily);
+  // ui_drag_handle
+  static const uiDragHandle = IconData(0xe96a, fontFamily: _fontFamily);
+  // ui_dropdown
+  static const uiDropdown = IconData(0xe96b, fontFamily: _fontFamily);
+  // ui_error_fatal
+  static const uiErrorFatal = IconData(0xe96c, fontFamily: _fontFamily);
+  // ui_error_outline
+  static const uiErrorOutline = IconData(0xe96d, fontFamily: _fontFamily);
+  // ui_expand_less
+  static const uiExpandLess = IconData(0xe96e, fontFamily: _fontFamily);
+  // ui_expand_more
+  static const uiExpandMore = IconData(0xe96f, fontFamily: _fontFamily);
+  // ui_fill_suggestion
+  static const uiFillSuggestion = IconData(
+    0xe970,
+    fontFamily: _fontFamily,
+    matchTextDirection: true,
+  );
+  // ui_first_page
+  static const uiFirstPage = IconData(
+    0xe971,
+    fontFamily: _fontFamily,
+    matchTextDirection: true,
+  );
+  // ui_hourglass
+  static const uiHourglass = IconData(0xe972, fontFamily: _fontFamily);
+  // ui_inbox
+  static const uiInbox = IconData(0xe973, fontFamily: _fontFamily);
+  // ui_more
+  static const uiMore = IconData(0xe974, fontFamily: _fontFamily);
+  // ui_pause
+  static const uiPause = IconData(0xe975, fontFamily: _fontFamily);
+  // ui_pause_circle
+  static const uiPauseCircle = IconData(0xe976, fontFamily: _fontFamily);
+  // ui_pin
+  static const uiPin = IconData(0xe977, fontFamily: _fontFamily);
+  // ui_pin_off
+  static const uiPinOff = IconData(0xe978, fontFamily: _fontFamily);
+  // ui_play
+  static const uiPlay = IconData(0xe979, fontFamily: _fontFamily);
+  // ui_pointer
+  static const uiPointer = IconData(0xe97a, fontFamily: _fontFamily);
+  // ui_record_dot
+  static const uiRecordDot = IconData(0xe97b, fontFamily: _fontFamily);
+  // ui_refresh
+  static const uiRefresh = IconData(0xe97c, fontFamily: _fontFamily);
+  // ui_remove_circle
+  static const uiRemoveCircle = IconData(0xe97d, fontFamily: _fontFamily);
+  // ui_reset
+  static const uiReset = IconData(0xe97e, fontFamily: _fontFamily);
+  // ui_select_all
+  static const uiSelectAll = IconData(0xe97f, fontFamily: _fontFamily);
+  // ui_touch
+  static const uiTouch = IconData(0xe980, fontFamily: _fontFamily);
+  // ui_warning
+  static const uiWarning = IconData(0xe981, fontFamily: _fontFamily);
   // update
-  static const update = IconData(0xe95b, fontFamily: _fontFamily);
+  static const update = IconData(0xe982, fontFamily: _fontFamily);
   // user
-  static const user = IconData(0xe95c, fontFamily: _fontFamily);
+  static const user = IconData(0xe983, fontFamily: _fontFamily);
   // user_filled
-  static const userFilled = IconData(0xe95d, fontFamily: _fontFamily);
+  static const userFilled = IconData(0xe984, fontFamily: _fontFamily);
   // user_off
-  static const userOff = IconData(0xe95e, fontFamily: _fontFamily);
+  static const userOff = IconData(0xe985, fontFamily: _fontFamily);
   // user_off_filled
-  static const userOffFilled = IconData(0xe95f, fontFamily: _fontFamily);
+  static const userOffFilled = IconData(0xe986, fontFamily: _fontFamily);
   // users
-  static const users = IconData(0xe960, fontFamily: _fontFamily);
+  static const users = IconData(0xe987, fontFamily: _fontFamily);
   // watch_later
-  static const watchLater = IconData(0xe961, fontFamily: _fontFamily);
+  static const watchLater = IconData(0xe988, fontFamily: _fontFamily);
   // watch_later_add
-  static const watchLaterAdd = IconData(0xe962, fontFamily: _fontFamily);
+  static const watchLaterAdd = IconData(0xe989, fontFamily: _fontFamily);
   // watch_later_filled
-  static const watchLaterFilled = IconData(0xe963, fontFamily: _fontFamily);
+  static const watchLaterFilled = IconData(0xe98a, fontFamily: _fontFamily);
   // watch_later_remove
-  static const watchLaterRemove = IconData(0xe964, fontFamily: _fontFamily);
+  static const watchLaterRemove = IconData(0xe98b, fontFamily: _fontFamily);
   // watchlist
-  static const watchlist = IconData(0xe965, fontFamily: _fontFamily);
+  static const watchlist = IconData(0xe98c, fontFamily: _fontFamily);
   // watchlist_add
-  static const watchlistAdd = IconData(0xe966, fontFamily: _fontFamily);
+  static const watchlistAdd = IconData(0xe98d, fontFamily: _fontFamily);
   // watchlist_added
-  static const watchlistAdded = IconData(0xe967, fontFamily: _fontFamily);
+  static const watchlistAdded = IconData(0xe98e, fontFamily: _fontFamily);
   // zoom_in
-  static const zoomIn = IconData(0xe968, fontFamily: _fontFamily);
+  static const zoomIn = IconData(0xe98f, fontFamily: _fontFamily);
 
   /// Legacy alias for [newWorks].
   static const IconData n = newWorks;
