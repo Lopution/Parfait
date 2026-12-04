@@ -64,14 +64,26 @@ final recommendationMixerProvider = Provider<RecommendationMixer>((ref) {
     repository: ref.watch(recommendationRepositoryProvider),
     tagFold: ref.watch(recommendationTagFoldProvider),
   );
-  ref.listen<String?>(
-    accountStoreProvider.select((async) => async.value?.usableCurrent?.id),
-    (previous, next) {
-      if (previous != null && previous != next) {
-        mixer.resetSessions(previous);
+  ref.listen<AsyncValue<AccountState>>(accountStoreProvider, (previous, next) {
+    final prevState = previous?.value;
+    final nextState = next.value;
+    if (prevState == null || nextState == null) return;
+    final idsToReset = <String>{};
+    final prevCurrent = prevState.usableCurrent?.id;
+    final nextCurrent = nextState.usableCurrent?.id;
+    if (prevCurrent != null && prevCurrent != nextCurrent) {
+      idsToReset.add(prevCurrent);
+    }
+    final remainingIds = {for (final a in nextState.accounts) a.id};
+    for (final a in prevState.accounts) {
+      if (!remainingIds.contains(a.id)) {
+        idsToReset.add(a.id);
       }
-    },
-  );
+    }
+    for (final id in idsToReset) {
+      mixer.resetSessions(id);
+    }
+  });
   ref.onDispose(mixer.dispose);
   return mixer;
 });
