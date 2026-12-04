@@ -105,6 +105,7 @@ class FuncBottomNav extends StatelessWidget {
     required this.destinations,
     required this.selectedIndex,
     required this.onSelected,
+    this.onLensScrub,
   });
 
   final List<FuncBottomNavDestination> destinations;
@@ -112,6 +113,7 @@ class FuncBottomNav extends StatelessWidget {
   /// Null while the page on screen belongs to a destination off the bar.
   final int? selectedIndex;
   final ValueChanged<int> onSelected;
+  final ValueChanged<double?>? onLensScrub;
 
   static const double _height = 62;
   static const double _floatBottomMargin = FuncSpacing.sm;
@@ -243,6 +245,7 @@ class FuncBottomNav extends StatelessWidget {
               count: destinations.length,
               selectedIndex: selectedIndex,
               onSelected: onSelected,
+              onLensScrub: onLensScrub,
               itemBuilder: (i, highlighted, lensFocus, onSemanticTap) => item(
                 i,
                 highlighted: highlighted,
@@ -306,6 +309,7 @@ class FuncShellBottomNav extends ConsumerStatefulWidget {
     required this.onSelected,
     required this.scrollVisibility,
     required this.visibleExtent,
+    this.onLensScrub,
   });
 
   /// The destinations on the bar, in the user's order.
@@ -318,6 +322,10 @@ class FuncShellBottomNav extends ConsumerStatefulWidget {
   /// [HomeBranchStack] decides between a same-branch root reset and a
   /// branch switch.
   final ValueChanged<int> onSelected;
+
+  /// Fractional slot-scrub callback forwarded from [FuncBottomNavDock] so
+  /// [HomeBranchStack] can track dock-lens drags in real time.
+  final ValueChanged<double?>? onLensScrub;
 
   /// 1 = fully shown, 0 = slid entirely below the screen edge. Owned by
   /// [HomeBranchStack], which drives it from the current branch root's
@@ -398,6 +406,7 @@ class _FuncShellBottomNavState extends ConsumerState<FuncShellBottomNav> {
           ),
           onSelected: (index) =>
               widget.onSelected(widget.destinations[index].branchIndex),
+          onLensScrub: widget.onLensScrub,
         ),
       );
     }

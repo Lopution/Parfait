@@ -2,6 +2,7 @@
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:parfait/app/ui/ui.dart' show ParfaitMenuRow;
 import 'package:parfait/core/bookmark/bookmark_models.dart';
 import 'package:parfait/features/profile/profile_novel_feed.dart';
 import 'package:parfait/features/profile/user_page.dart';
@@ -37,7 +38,7 @@ void main() {
     await tester.tap(find.byKey(const ValueKey('profile-filter-tag')));
     await tester.pumpAndSettle();
     Finder menuItem(String label) => find.descendant(
-      of: find.byType(MenuItemButton),
+      of: find.byType(ParfaitMenuRow),
       matching: find.text(label),
     );
     expect(menuItem('tag 9'), findsOneWidget);

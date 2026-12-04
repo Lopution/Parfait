@@ -110,59 +110,62 @@ class ParfaitBannerCard extends StatelessWidget {
             ),
           );
 
-    final surface = ParfaitSurface(
-      color: backgroundColor,
-      borderRadius: ParfaitShape.card,
-      borderSide: BorderSide(
-        color: tint != null
-            ? tint.withValues(alpha: dark ? 0.35 : 0.45)
-            : (dark ? colors.specularBorder : const Color(0x22FFFFFF)),
-      ),
-      shadows: dark
-          ? ParfaitElevation.floatingDark
-          : ParfaitElevation.floatingLight,
-      child: Padding(
-        padding: EdgeInsetsDirectional.only(
-          start: _horizontalPadding,
-          end: button == null ? _horizontalPadding : ParfaitSpacing.xs,
+    final surface = DefaultTextStyle(
+      style: contentTextStyle,
+      child: ParfaitSurface(
+        color: backgroundColor,
+        borderRadius: ParfaitShape.card,
+        borderSide: BorderSide(
+          color: tint != null
+              ? tint.withValues(alpha: dark ? 0.35 : 0.45)
+              : (dark ? colors.specularBorder : const Color(0x22FFFFFF)),
         ),
-        child: button == null
-            ? messageWidget
-            : LayoutBuilder(
-                builder: (context, constraints) =>
-                    _actionOverflows(
-                      context,
-                      actionLabel!,
-                      constraints.maxWidth,
-                    )
-                    ? Column(
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Padding(
-                            padding: const EdgeInsetsDirectional.only(
-                              end: _horizontalPadding,
-                            ),
-                            child: messageWidget,
-                          ),
-                          Padding(
-                            padding: const EdgeInsets.only(
-                              bottom: _actionMargin,
-                            ),
-                            child: Align(
-                              alignment: AlignmentDirectional.centerEnd,
-                              child: button,
-                            ),
-                          ),
-                        ],
+        shadows: dark
+            ? ParfaitElevation.floatingDark
+            : ParfaitElevation.floatingLight,
+        child: Padding(
+          padding: EdgeInsetsDirectional.only(
+            start: _horizontalPadding,
+            end: button == null ? _horizontalPadding : ParfaitSpacing.xs,
+          ),
+          child: button == null
+              ? messageWidget
+              : LayoutBuilder(
+                  builder: (context, constraints) =>
+                      _actionOverflows(
+                        context,
+                        actionLabel!,
+                        constraints.maxWidth,
                       )
-                    : Row(
-                        children: [
-                          Expanded(child: messageWidget),
-                          button,
-                        ],
-                      ),
-              ),
+                      ? Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Padding(
+                              padding: const EdgeInsetsDirectional.only(
+                                end: _horizontalPadding,
+                              ),
+                              child: messageWidget,
+                            ),
+                            Padding(
+                              padding: const EdgeInsets.only(
+                                bottom: _actionMargin,
+                              ),
+                              child: Align(
+                                alignment: AlignmentDirectional.centerEnd,
+                                child: button,
+                              ),
+                            ),
+                          ],
+                        )
+                      : Row(
+                          children: [
+                            Expanded(child: messageWidget),
+                            button,
+                          ],
+                        ),
+                ),
+        ),
       ),
     );
 

@@ -5,13 +5,13 @@ import 'dart:ui' as ui show DisplayFeatureState, DisplayFeatureType;
 import 'package:flutter/foundation.dart' show defaultTargetPlatform;
 import 'package:flutter/gestures.dart' show HitTestResult, PointerUpEvent;
 import 'package:material_ui/material_ui.dart';
-import 'package:smooth_sheets/smooth_sheets.dart';
 
 import '../../core/debug/frame_probe.dart';
 import '../layout/app_breakpoints.dart';
 import '../layout/form_factor.dart';
 import '../layout/input_modality.dart';
 import '../theme/func_semantic_tokens.dart';
+import '../ui/overlays/parfait_menu.dart';
 import '../widgets/app_date_picker.dart';
 import '../widgets/prompt_host.dart';
 import '../window/desktop_command_bar_scope.dart'
@@ -20,6 +20,7 @@ import '../window/desktop_title_bar.dart' show DesktopChromeMetrics;
 import 'app_bottom_sheet.dart';
 import 'motion_tokens.dart';
 import 'overlay_transitions.dart';
+import 'page_transitions.dart' show TurnCurve;
 
 export 'app_bottom_sheet.dart' show AppBottomSheet;
 
@@ -507,22 +508,21 @@ Future<T?> showAppAdaptiveSideSheet<T>({
 /// width cap applied by the caller.
 ///
 /// This one keeps Material's own popup route: its barrier closes on an
-/// outside tap and Esc, not on the release-to-dismiss gesture of
-/// [showAppBottomSheet] and [showAppPanel] (FB-02). QUAL-05's scene comes
-/// from the caller's rows (see `showDisplayActions`), since the popup
-/// route's class is private to Material.
+/// Pointer-anchored context menu backed by [showParfaitMenu] (`FB-02`).
 Future<T?> showAppContextMenu<T>({
   required BuildContext context,
-  required RelativeRect position,
-  required List<PopupMenuEntry<T>> items,
-  BoxConstraints? constraints,
-}) => showMenu<T>(
+  required Rect anchorRect,
+  required List<ParfaitMenuItem<T>> items,
+  double minWidth = 200,
+  double maxWidth = kParfaitMenuMaxWidth,
+}) => showParfaitMenu<T>(
   context: context,
-  position: position,
+  anchorRect: anchorRect,
   items: items,
+  edge: ParfaitMenuEdge.start,
+  minWidth: minWidth,
+  maxWidth: maxWidth,
   useRootNavigator: true,
-  constraints:
-      constraints ?? const BoxConstraints(minWidth: 200, maxWidth: 360),
 );
 
 /// Alert/confirm dialog counterpart of [showAppBottomSheet]: one entry so
@@ -703,8 +703,7 @@ class _AppDialogRoute<T> extends DialogRoute<T> {
       : buildDialogSpringTransition(context, animation, child);
 }
 
-class _AppBottomSheetRoute<T> extends PopupRoute<T>
-    with ModalSheetRouteMixin<T> {
+class _AppBottomSheetRoute<T> extends PopupRoute<T> {
   _AppBottomSheetRoute({
     required this.builder,
     required this.capturedThemes,
@@ -737,60 +736,43 @@ class _AppBottomSheetRoute<T> extends PopupRoute<T>
   final Curve enterCurve;
 
   @override
-  Curve get transitionCurve =>
-      transitionDuration == Duration.zero ? Curves.linear : enterCurve;
-
-  @override
   bool get barrierDismissible => true;
 
   @override
   Color get barrierColor => modalBarrierColor ?? Colors.black54;
 
   @override
-  bool get swipeDismissible => true;
-
-  @override
-  SwipeDismissSensitivity get swipeDismissSensitivity =>
-      const SwipeDismissSensitivity(
-        minFlingVelocityRatio: 1.5,
-        dismissalOffset: SheetOffset(0.5),
-      );
-
-  @override
-  ModalSheetBarrierBuilder<T>? get barrierBuilder => null;
-
-  @override
-  Widget buildViewport(BuildContext context, Widget child) {
-    final viewPadding = MediaQuery.viewPaddingOf(context);
-    final topInset = useSafeArea ? viewPadding.top : 0.0;
-    final floating = backgroundColor == null || backgroundColor!.a != 0;
-    final keyboardInset = MediaQuery.viewInsetsOf(context).bottom;
-    final bottomInset = floating
-        ? (keyboardInset > 0
-              ? FuncSpacing.sm
-              : math.max(viewPadding.bottom, FuncSpacing.sm))
-        : 0.0;
-    final sideInset = floating ? FuncSpacing.sm : 0.0;
+  Widget buildPage(
+    BuildContext context,
+    Animation<double> animation,
+    Animation<double> secondaryAnimation,
+  ) {
     return capturedThemes.wrap(
-      SheetViewport(
-        padding: EdgeInsets.fromLTRB(
-          sideInset,
-          topInset,
-          sideInset,
-          bottomInset,
-        ),
-        child: child,
+      AppBottomSheet(
+        builder: builder,
+        backgroundColor: backgroundColor,
+        isScrollControlled: isScrollControlled,
+        useSafeArea: useSafeArea,
+        showDragHandle: showDragHandle,
       ),
     );
   }
 
   @override
-  Widget buildSheet(BuildContext context) => AppBottomSheet(
-    builder: builder,
-    backgroundColor: backgroundColor,
-    isScrollControlled: isScrollControlled,
-    showDragHandle: showDragHandle,
-  );
+  Widget buildTransitions(
+    BuildContext context,
+    Animation<double> animation,
+    Animation<double> secondaryAnimation,
+    Widget child,
+  ) {
+    if (transitionDuration == Duration.zero) return child;
+    final position = TurnCurve.drive(
+      animation,
+      curve: enterCurve,
+      reverseCurve: Curves.easeInCubic,
+    ).drive(Tween<Offset>(begin: const Offset(0, 1), end: Offset.zero));
+    return SlideTransition(position: position, child: child);
+  }
 
   @override
   Widget buildModalBarrier() => PromptCover(

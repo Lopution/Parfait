@@ -103,9 +103,9 @@ class ParfaitDialog extends StatelessWidget {
       ],
     );
 
-    bodyColumn = Padding(
-      padding: ParfaitSpacing.dialogPadding,
-      child: bodyColumn,
+    bodyColumn = DefaultTextStyle(
+      style: resolvedBodyStyle,
+      child: Padding(padding: ParfaitSpacing.dialogPadding, child: bodyColumn),
     );
     if (contentWrapper != null) {
       bodyColumn = contentWrapper!(context, bodyColumn);

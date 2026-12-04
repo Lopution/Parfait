@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/foundation.dart'
     show TargetPlatform, clampDouble, defaultTargetPlatform;
 import 'package:flutter/gestures.dart';
@@ -390,21 +392,19 @@ class FuncScrollPhysics extends BouncingScrollPhysics {
   }
 }
 
-/// [parent] without two drag habits of [BouncingScrollPhysics] that
-/// Android lists do not have; everything else is the parent's. Bouncing
-/// physics declares both, so this wrapper on top drops them:
+/// [parent] calibrated for Android touch lists:
 ///
-/// * The drag dead zone: iOS holds a drag for 3.5 more pixels past the
-///   touch slop, at its start and again after every pause, which reads as
-///   sticky on a slow drag. Android follows the finger once the slop is
-///   crossed.
-/// * The momentum carry: a fling started while the list coasts the same
-///   way adds a velocity that grows with the square of the coasting one,
-///   past it above about 1560 px/s and past the fling cap, so a few small
-///   flicks in a row shot the list off (11-05). Android's RecyclerView and
-///   Compose lists stop the fling on touch and start the next one afresh.
+/// * Zero drag dead zone (`dragStartDistanceMotionThreshold => null`): Android
+///   follows the finger immediately once touch slop is crossed, avoiding the
+///   3.5px sticky hold of iOS `BouncingScrollPhysics`.
+/// * Bounded linear momentum carry: keeps rapid consecutive swipes smooth and
+///   responsive while capping carry at `1800 px/s` (eliminating the quadratic
+///   fling explosion of stock `BouncingScrollPhysics`, 11-05).
 class AndroidDragPhysics extends ScrollPhysics {
   const AndroidDragPhysics({required ScrollPhysics super.parent});
+
+  static const double _carryFactor = 0.35;
+  static const double _maxCarryVelocity = 1800.0;
 
   @override
   AndroidDragPhysics applyTo(ScrollPhysics? ancestor) =>
@@ -414,7 +414,11 @@ class AndroidDragPhysics extends ScrollPhysics {
   double? get dragStartDistanceMotionThreshold => null;
 
   @override
-  double carriedMomentum(double existingVelocity) => 0;
+  double carriedMomentum(double existingVelocity) {
+    if (existingVelocity == 0.0) return 0.0;
+    return existingVelocity.sign *
+        math.min(existingVelocity.abs() * _carryFactor, _maxCarryVelocity);
+  }
 }
 
 /// A pager's snap to its page on Material's default spatial spring

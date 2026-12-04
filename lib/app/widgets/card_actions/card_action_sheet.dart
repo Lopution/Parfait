@@ -1,16 +1,23 @@
 import 'dart:async';
 
 import 'package:flutter/gestures.dart' show PointerDeviceKind;
-import 'package:material_ui/material_ui.dart';
+import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/entity/illust_entity.dart';
 import '../../../core/mute/mute_predicate.dart';
 import '../../../core/mute/mute_store.dart';
 import '../../../l10n/context.dart';
+import '../../icons/app_icons.dart';
+import '../../icons/ui_icons.dart';
+import '../../layout/form_factor.dart';
 import '../../motion/app_overlays.dart';
 import '../../pixiv_image.dart';
 import '../../theme/func_semantic_tokens.dart';
+import '../../ui/containers/parfait_row.dart';
+import '../../ui/controls/parfait_button.dart';
+import '../../ui/primitives/parfait_divider.dart';
+import '../../ui/theme/parfait_theme_data.dart';
 import '../../window/desktop_workspace_tabs.dart';
 import '../display_actions.dart';
 import '../feed/feed_selection.dart';
@@ -18,10 +25,6 @@ import '../feed/muted_cover.dart';
 import 'card_action.dart';
 import 'illust_card_actions.dart';
 import 'ios_card_context_menu.dart';
-import '../../icons/app_icons.dart';
-import '../../icons/ui_icons.dart';
-import '../../ui/containers/parfait_row.dart';
-import '../../ui/primitives/parfait_divider.dart';
 
 /// The card's secondary click on a pointer: the registered [CardAction]s as a
 /// context menu beside the pointer (R11). On touch or stylus the same call
@@ -67,13 +70,16 @@ Future<void> showCardActionsMenu(
   );
 }
 
-/// Card long-press menu: names the work at the top, then renders the
-/// registered [CardAction]s as a frosted preview context menu on iOS, or an
-/// adaptive overlay (dialog/popover on wide pointer viewports, bottom sheet on
-/// touch/narrow) elsewhere.
+/// Card long-press menu: on mobile touch viewports (both Android and iOS),
+/// opens the static-blur preview context menu; on wide/desktop viewports, opens
+/// a bounded adaptive dialog alongside pointer right-click menus (`PAGE-18`).
 Future<void> showCardActionSheet(BuildContext context, IllustEntity entity) {
-  if (Theme.of(context).platform == TargetPlatform.iOS) {
-    return showIosCardContextMenu(context, entity);
+  final platform = FormFactor.targetPlatformOf(context);
+  final usePreviewMenu =
+      (platform == TargetPlatform.iOS || platform == TargetPlatform.android) &&
+      !useWideOverlay(context);
+  if (usePreviewMenu) {
+    return showParfaitCardContextMenu(context, entity);
   }
   // The actions run on the card's context. A refresh landing under the
   // open sheet can take the card away: they run on its Navigator's then,
@@ -174,7 +180,7 @@ class _SheetHeader extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final colors = Theme.of(context).colorScheme;
+    final colors = ParfaitTheme.colorsOf(context);
     final tokens = FuncSemanticTokens.of(context);
     final muted =
         ref.watch(
@@ -200,10 +206,10 @@ class _SheetHeader extends ConsumerWidget {
               dimension: thumbnailSize,
               child: muted || url == null
                   ? ColoredBox(
-                      color: colors.surfaceContainerHighest,
+                      color: colors.surfaces.inset,
                       child: Icon(
                         muted ? AppIcons.eyeOff : AppIcons.illust,
-                        color: colors.onSurfaceVariant,
+                        color: colors.textSecondary,
                       ),
                     )
                   : PixivImage.feed(url, layoutWidth: thumbnailSize),
@@ -237,12 +243,10 @@ class _SheetHeader extends ConsumerWidget {
           ),
           if (onClose != null) ...[
             const SizedBox(width: FuncSpacing.xs),
-            IconButton(
-              tooltip:
-                  (context.maybeL10n?.closeButtonTooltip ??
-                  'closeButtonTooltip'),
+            ParfaitButton.iconCircle(
+              tooltip: context.maybeL10n?.closeButtonTooltip ?? 'Close',
               onPressed: onClose,
-              icon: const Icon(UiIcons.close),
+              icon: UiIcons.close,
             ),
           ],
         ],

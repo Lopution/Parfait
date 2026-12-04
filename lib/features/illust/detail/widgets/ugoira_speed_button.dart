@@ -1,6 +1,5 @@
-import 'package:material_ui/material_ui.dart';
+import 'package:flutter/widgets.dart';
 
-import '../../../../app/icons/ui_icons.dart';
 import '../../../../app/theme/func_semantic_tokens.dart';
 import '../../../../app/theme/func_tokens.dart';
 import '../../../../app/ui/ui.dart';
@@ -23,65 +22,56 @@ class UgoiraSpeedButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return MenuAnchor(
-      menuChildren: [
+    final label = context.l10n.ugoiraPlaybackSpeed;
+    final text = _format(speed);
+    return ParfaitMenuAnchor<double>(
+      edge: ParfaitMenuEdge.end,
+      minWidth: 112.0,
+      items: [
         for (final option in const [0.5, 1.0, 1.5, 2.0])
-          MenuItemButton(
-            onPressed: () => onSelected(option),
-            leadingIcon: option == speed
-                ? const Icon(UiIcons.check, size: 18)
-                : const SizedBox(width: 18),
-            child: Text(_format(option)),
+          ParfaitMenuItem<double>(
+            value: option,
+            label: _format(option),
+            checked: option == speed,
           ),
       ],
-      builder: (context, controller, child) {
-        final label = context.l10n.ugoiraPlaybackSpeed;
-        final text = _format(speed);
-        return ParfaitTooltip(
-          message: label,
-          child: Semantics(
-            button: true,
-            label: '$label: $text',
-            child: InkWell(
-              customBorder: const RoundedSuperellipseBorder(
-                borderRadius: FuncShape.control,
-              ),
-              onTap: () =>
-                  controller.isOpen ? controller.close() : controller.open(),
-              child: ConstrainedBox(
-                constraints: const BoxConstraints(
-                  minWidth: kMinInteractiveDimension,
-                  minHeight: kMinInteractiveDimension,
+      onSelected: (_, value) => onSelected(value),
+      builder: (context, open, _) => ParfaitTooltip(
+        message: label,
+        child: ParfaitTappable(
+          onTap: open,
+          semanticLabel: '$label: $text',
+          borderRadius: FuncShape.control,
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
+            child: Center(
+              widthFactor: 1,
+              child: DecoratedBox(
+                decoration: const ShapeDecoration(
+                  color: FuncTokens.imageControl,
+                  shape: RoundedSuperellipseBorder(
+                    borderRadius: FuncShape.control,
+                  ),
                 ),
-                child: Center(
-                  widthFactor: 1,
-                  child: DecoratedBox(
-                    decoration: const ShapeDecoration(
-                      color: FuncTokens.imageControl,
-                      shape: RoundedSuperellipseBorder(
-                        borderRadius: FuncShape.control,
-                      ),
-                    ),
-                    child: Padding(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: FuncSpacing.sm,
-                        vertical: FuncSpacing.xs,
-                      ),
-                      child: ExcludeSemantics(
-                        child: Text(
-                          text,
-                          style: Theme.of(context).textTheme.labelMedium
-                              ?.copyWith(color: FuncTokens.white),
-                        ),
-                      ),
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: FuncSpacing.sm,
+                    vertical: FuncSpacing.xs,
+                  ),
+                  child: ExcludeSemantics(
+                    child: Text(
+                      text,
+                      style: ParfaitTheme.typographyOf(
+                        context,
+                      ).labelMedium.copyWith(color: FuncTokens.white),
                     ),
                   ),
                 ),
               ),
             ),
           ),
-        );
-      },
+        ),
+      ),
     );
   }
 }

@@ -1,19 +1,20 @@
 import 'dart:math' as math;
 import 'dart:ui' as ui show lerpDouble;
 
-import 'package:cupertino_ui/cupertino_ui.dart' show CupertinoPageTransition;
 import 'package:flutter/foundation.dart' show ValueListenable;
 import 'package:flutter/gestures.dart';
 import 'package:flutter/scheduler.dart';
 import 'package:flutter/widgets.dart';
-import 'package:material_ui/material_ui.dart' show Theme;
 
 import '../layout/app_breakpoints.dart';
+import '../layout/form_factor.dart';
+import '../layout/keyboard_inset_hold.dart';
 import '../motion/hero_transition.dart'
     show HeroBarsCover, HeroLiftHole, HeroPageCover;
 import '../motion/motion_tokens.dart';
 import '../motion/page_transitions.dart';
 import '../theme/func_semantic_tokens.dart' show FuncShape;
+import '../ui/theme/parfait_theme_data.dart';
 import 'frozen_while_hidden.dart';
 import 'home_shell_metrics.dart';
 import 'route_animation.dart';
@@ -120,17 +121,17 @@ class _FuncPageRoute<T> extends PageRoute<T> {
   bool get _backdrop => _page.sharedElement && _page.sharedElementBackdrop;
 
   /// The slide in and out and the slide aside under a page pushed on top,
-  /// on `CupertinoPageTransition`'s curves turning where they are
-  /// ([TurnCurve]); the transition takes them as they are
-  /// (`linearTransition`).
+  /// using Parfait's high-velocity critically-damped `0.30s` spring
+  /// ([MotionTokens.routeSpringCurve], `v0 = 9.0`) turning cleanly where it is
+  /// ([TurnCurve]).
   late final Animation<double> _slideIn = TurnCurve.drive(
     animation!,
-    curve: Curves.fastEaseInToSlowEaseOut,
+    curve: MotionTokens.routeSpringCurve,
   );
   late final Animation<double> _slideAside = TurnCurve.drive(
     secondaryAnimation!,
-    curve: Curves.linearToEaseOut,
-    reverseCurve: Curves.easeInToLinear,
+    curve: MotionTokens.routeSpringCurve,
+    reverseCurve: MotionTokens.routeSpringCurve,
   );
   late final Animation<double> _desktopMotion = TurnCurve.drive(
     animation!,
@@ -154,6 +155,9 @@ class _FuncPageRoute<T> extends PageRoute<T> {
   final ValueNotifier<double> _canvasBackdropFactor = ValueNotifier<double>(
     1.0,
   );
+  final ValueNotifier<double> _canvasProgressNotifier = ValueNotifier<double>(
+    0.0,
+  );
   _IosBackGestureController<T>? _activePopGesture;
   _IosCanvasDismissController<T>? _activeCanvasDismiss;
   bool _routeDisposed = false;
@@ -162,8 +166,17 @@ class _FuncPageRoute<T> extends PageRoute<T> {
   bool get _popGestureInProgress =>
       _activePopGesture != null || _activeCanvasDismiss != null;
 
+  static bool _isDesktopPlatform(TargetPlatform platform) => switch (platform) {
+    TargetPlatform.windows ||
+    TargetPlatform.macOS ||
+    TargetPlatform.linux => true,
+    TargetPlatform.android ||
+    TargetPlatform.iOS ||
+    TargetPlatform.fuchsia => false,
+  };
+
   bool _supportsCanvasDismiss(BuildContext context) =>
-      Theme.of(context).platform == TargetPlatform.iOS &&
+      !_isDesktopPlatform(FormFactor.targetPlatformOf(context)) &&
       _page.sharedElement &&
       _backdrop &&
       !_isBoundedOverlay(context);
@@ -205,6 +218,7 @@ class _FuncPageRoute<T> extends PageRoute<T> {
     if (_routeDisposed) return;
     _canvasDrag.value = state;
     _canvasBackdropFactor.value = backdropFactor;
+    _canvasProgressNotifier.value = state.progress;
     _syncRouteOpacity();
   }
 
@@ -300,6 +314,7 @@ class _FuncPageRoute<T> extends PageRoute<T> {
     _popGestureNotifier.dispose();
     _canvasDrag.dispose();
     _canvasBackdropFactor.dispose();
+    _canvasProgressNotifier.dispose();
     _uncover();
     // A page removed without a pop never finished leaving: left behind, its
     // entry would hold the page below still for good.
@@ -393,7 +408,10 @@ class _FuncPageRoute<T> extends PageRoute<T> {
       child: Semantics(
         scopesRoute: true,
         explicitChildNodes: true,
-        child: FrozenWhileHidden(child: _page.child),
+        child: KeyboardInsetHold(
+          secondaryAnimation: secondaryAnimation,
+          child: FrozenWhileHidden(child: _page.child),
+        ),
       ),
     );
     if (_supportsCanvasDismiss(context)) {
@@ -458,15 +476,8 @@ class _FuncPageRoute<T> extends PageRoute<T> {
         );
     final still = underSharedElement(this) || underBounded;
     final secondary = still ? kAlwaysDismissedAnimation : secondaryAnimation;
-    final platform = Theme.of(context).platform;
-    final isDesktop = switch (platform) {
-      TargetPlatform.windows ||
-      TargetPlatform.macOS ||
-      TargetPlatform.linux => true,
-      TargetPlatform.android ||
-      TargetPlatform.iOS ||
-      TargetPlatform.fuchsia => false,
-    };
+    final platform = FormFactor.targetPlatformOf(context);
+    final isDesktop = _isDesktopPlatform(platform);
 
     if (isDesktop) {
       if (shared) {
@@ -514,91 +525,61 @@ class _FuncPageRoute<T> extends PageRoute<T> {
       );
     }
 
-    if (platform == TargetPlatform.iOS) {
-      final canvasDismiss = _supportsCanvasDismiss(context);
-      return FuncTransitionGuard(
-        animation: animation,
-        secondaryAnimation: secondary,
-        transition: (guardedChild) => ValueListenableBuilder<bool>(
-          valueListenable: _popGestureNotifier,
-          child: guardedChild,
-          builder: (context, popGestureInProgress, builtChild) {
-            final content = shared
-                ? _sharedElementStage(
-                    context,
-                    builtChild!,
-                    popGestureInProgress: popGestureInProgress,
-                    supportsCanvasDismiss: canvasDismiss,
-                  )
-                : boundedOverlay
-                ? FadeTransition(
-                    opacity: popGestureInProgress
-                        ? kAlwaysCompleteAnimation
-                        : _desktopMotion,
-                    child: builtChild!,
-                  )
-                : builtChild!;
-            return IgnorePointer(
-              // Leaving, nothing of the page takes a touch, so the page below
-              // answers at once: while the image flies home, and where the
-              // sliding page still is. Opening, a shared-element page takes
-              // none until its content has shown.
-              ignoring:
-                  animation.status == AnimationStatus.reverse ||
-                  shared && !popGestureInProgress && stageFade.value < 1,
-              // On iOS we attach our own edge-back/canvas-dismiss detector inside
-              // CupertinoPageTransition (instead of CupertinoPageTransitionsBuilder)
-              // so horizontal drags inside DetailImagePager/PageView stay intact.
-              // Wide bounded overlays keep the outer page stationary so
-              // DetailOverlayFrame can fade its scrim in place while sliding
-              // only the foreground card.
-              child: CupertinoPageTransition(
-                primaryRouteAnimation:
-                    boundedOverlay ||
-                        (shared && (canvasDismiss || !popGestureInProgress))
-                    ? kAlwaysCompleteAnimation
-                    : _linearSlideIn,
-                secondaryRouteAnimation: still
-                    ? kAlwaysDismissedAnimation
-                    : _linearSlideAside,
-                linearTransition: true,
-                child: _IosEdgeBackDetector<T>(
-                  route: this,
-                  supportsCanvasDismiss: canvasDismiss,
-                  child: content,
-                ),
-              ),
-            );
-          },
-        ),
-        child: child,
-      );
-    }
-
+    final canvasDismiss = _supportsCanvasDismiss(context);
+    final reduceMotion = !MotionTokens.enabled(context);
+    final aboveCanvasProgress = above != null && above._page.sharedElement
+        ? above._canvasProgressNotifier
+        : null;
     return FuncTransitionGuard(
       animation: animation,
       secondaryAnimation: secondary,
-      transition: (child) {
-        if (!shared && boundedOverlay) {
+      transition: (guardedChild) => ValueListenableBuilder<bool>(
+        valueListenable: _popGestureNotifier,
+        child: guardedChild,
+        builder: (context, popGestureInProgress, builtChild) {
+          final content = shared
+              ? _sharedElementStage(
+                  context,
+                  builtChild!,
+                  popGestureInProgress: popGestureInProgress,
+                  supportsCanvasDismiss: canvasDismiss,
+                )
+              : boundedOverlay
+              ? FadeTransition(
+                  opacity: popGestureInProgress
+                      ? kAlwaysCompleteAnimation
+                      : _desktopMotion,
+                  child: builtChild!,
+                )
+              : builtChild!;
           return IgnorePointer(
-            ignoring: animation.status == AnimationStatus.reverse,
-            child: FadeTransition(opacity: _desktopMotion, child: child),
+            // Leaving, nothing of the page takes a touch, so the page below
+            // answers at once: while the image flies home, and where the
+            // sliding page still is. Opening, a shared-element page takes
+            // none until its content has shown.
+            ignoring:
+                animation.status == AnimationStatus.reverse ||
+                shared && !popGestureInProgress && stageFade.value < 1,
+            child: ParfaitMobileRouteTransition(
+              primaryRouteAnimation:
+                  boundedOverlay ||
+                      (shared && (canvasDismiss || !popGestureInProgress))
+                  ? kAlwaysCompleteAnimation
+                  : _linearSlideIn,
+              secondaryRouteAnimation: still
+                  ? kAlwaysDismissedAnimation
+                  : _linearSlideAside,
+              aboveCanvasProgress: aboveCanvasProgress,
+              reduceMotion: reduceMotion,
+              child: _IosEdgeBackDetector<T>(
+                route: this,
+                supportsCanvasDismiss: canvasDismiss,
+                child: content,
+              ),
+            ),
           );
-        }
-        return IgnorePointer(
-          ignoring:
-              animation.status == AnimationStatus.reverse ||
-              shared && stageFade.value < 1,
-          child: CupertinoPageTransition(
-            primaryRouteAnimation: shared ? kAlwaysCompleteAnimation : _slideIn,
-            secondaryRouteAnimation: still
-                ? kAlwaysDismissedAnimation
-                : _slideAside,
-            linearTransition: true,
-            child: shared ? _sharedElementStage(context, child) : child,
-          ),
-        );
-      },
+        },
+      ),
       child: child,
     );
   }
@@ -619,6 +600,7 @@ class _FuncPageRoute<T> extends PageRoute<T> {
       child: HeroLiftHole(animation: controller!, child: child),
     );
     if (!_backdrop || boundedOverlay) return content;
+    final pageColor = ParfaitTheme.colorsOf(context).surfaces.pageGallery;
     return Stack(
       fit: StackFit.passthrough,
       children: [
@@ -627,14 +609,11 @@ class _FuncPageRoute<T> extends PageRoute<T> {
             opacity: !supportsCanvasDismiss && popGestureInProgress
                 ? kAlwaysCompleteAnimation
                 : _interactiveBackdropFade,
-            child: ColoredBox(color: Theme.of(context).scaffoldBackgroundColor),
+            child: ColoredBox(color: pageColor),
           ),
         ),
         Positioned.fill(
-          child: HeroBarsCover(
-            route: this,
-            color: Theme.of(context).scaffoldBackgroundColor,
-          ),
+          child: HeroBarsCover(route: this, color: pageColor),
         ),
         content,
       ],
@@ -809,7 +788,9 @@ class _IosEdgeBackDetectorState<T> extends State<_IosEdgeBackDetector<T>>
 
   bool get _enabled {
     final route = widget.route;
-    if (Theme.of(context).platform != TargetPlatform.iOS) return false;
+    final platform = FormFactor.targetPlatformOf(context);
+    final allowEdgeBack = platform == TargetPlatform.iOS;
+    if (!allowEdgeBack && !widget.supportsCanvasDismiss) return false;
     if (route.fullscreenDialog || !route.isCurrent || !route.isActive) {
       return false;
     }
@@ -1086,9 +1067,14 @@ class _InwardHorizontalDragGestureRecognizer
     if (!_decided && _startPosition != null && event is PointerMoveEvent) {
       final delta = event.position - _startPosition!;
       final dx = delta.dx * inwardSign;
-      final absDy = delta.dy.abs();
+      final dy = delta.dy;
       final slop = gestureSettings?.touchSlop ?? kTouchSlop;
-      if (dx < -slop * 0.5 || (absDy > slop * 0.5 && dx < absDy * 1.1)) {
+      // 22-degree right-downward tolerance cone: allow natural inward +
+      // downward-tilted thumb arcs while rejecting upward or outward swipes.
+      const tan22 = 0.404026;
+      final tooUpward = dy < -slop * 0.5 && dx < dy.abs() / tan22;
+      final tooSteepDown = dy > slop * 0.5 && dx < dy * tan22;
+      if (dx < -slop * 0.5 || tooUpward || tooSteepDown) {
         _decided = true;
         resolve(GestureDisposition.rejected);
         return;
@@ -1123,9 +1109,15 @@ class _DownwardVerticalDragGestureRecognizer
     if (!_decided && _startPosition != null && event is PointerMoveEvent) {
       final delta = event.position - _startPosition!;
       final dy = delta.dy;
-      final absDx = delta.dx.abs();
+      final dx = delta.dx;
       final slop = gestureSettings?.touchSlop ?? kTouchSlop;
-      if (dy < -slop * 0.5 || (absDx > slop * 0.5 && dy < absDx * 1.35)) {
+      // Accept straight downward pulls plus a 22-degree right-downward
+      // diagonal tolerance cone while rejecting upward scrolls and horizontal
+      // pager swipes.
+      const tan22 = 0.404026;
+      final tooFarLeft = dx < -slop * 0.5 && dy < dx.abs() / tan22;
+      final tooFlatRight = dx > slop * 0.5 && dy < dx * tan22;
+      if (dy < -slop * 0.5 || tooFarLeft || tooFlatRight) {
         _decided = true;
         resolve(GestureDisposition.rejected);
         return;

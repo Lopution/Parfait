@@ -2,6 +2,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:parfait/app/pixiv_image.dart';
 
+import 'package:parfait/app/ui/ui.dart' show ParfaitMenuRow;
 import 'review_support.dart';
 import 'package:parfait/app/icons/app_icons.dart';
 import 'package:parfait/app/icons/ui_icons.dart';
@@ -69,7 +70,7 @@ void main() {
       await film.tap(find.text('预览质量'));
       await film.tap(
         find.descendant(
-          of: find.byType(MenuItemButton),
+          of: find.byType(ParfaitMenuRow),
           matching: find.text('大图'),
         ),
       );

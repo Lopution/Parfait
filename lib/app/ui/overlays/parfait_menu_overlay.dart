@@ -1,0 +1,665 @@
+import 'dart:math' as math;
+
+import 'package:flutter/gestures.dart' show PointerDeviceKind;
+import 'package:flutter/services.dart'
+    show KeyDownEvent, KeyEvent, KeyRepeatEvent, LogicalKeyboardKey;
+import 'package:flutter/widgets.dart';
+
+import '../../../core/debug/frame_probe.dart';
+import '../../haptics/app_haptics.dart';
+import '../../icons/ui_icons.dart';
+import '../../layout/form_factor.dart';
+import '../theme/parfait_theme_data.dart';
+import '../theme/surface_scope.dart';
+import '../tokens/parfait_elevation.dart';
+import '../tokens/parfait_shape.dart';
+import '../tokens/parfait_spacing.dart';
+import 'parfait_menu.dart' show ParfaitMenuEdge, ParfaitMenuItem;
+
+/// Live touch press-and-slide bridge between `ParfaitMenuAnchor` and its open
+/// menu route so a single press-drag-release gesture highlights rows with
+/// haptic ticks and commits after the droplet retracts.
+class ParfaitMenuSlideBridge {
+  void Function(Offset globalPosition)? onPointerMove;
+  void Function(Offset globalPosition)? onPointerUp;
+  VoidCallback? onPointerCancel;
+}
+
+/// Public row marker widget so widget tests can target droplet menu rows
+/// cleanly without importing Material `PopupMenuItem`.
+class ParfaitMenuRow extends StatelessWidget {
+  const ParfaitMenuRow({super.key, required this.enabled, required this.child});
+
+  final bool enabled;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => child;
+}
+
+/// Internal popup route driving the spring droplet expansion and retract.
+class ParfaitMenuRoute<T> extends PopupRoute<T> {
+  ParfaitMenuRoute({
+    required this.anchorRect,
+    required this.items,
+    required this.edge,
+    required this.minWidth,
+    required this.maxWidth,
+    required this.themes,
+    required this.textDirection,
+    required this.enterDuration,
+    required this.exitDuration,
+    required this.enterCurve,
+    required this.reduceMotion,
+    required String barrierLabel,
+    this.slideBridge,
+  }) : _barrierLabel = barrierLabel;
+
+  final Rect anchorRect;
+  final List<ParfaitMenuItem<T>> items;
+  final ParfaitMenuEdge edge;
+  final double minWidth;
+  final double maxWidth;
+  final CapturedThemes themes;
+  final TextDirection textDirection;
+  final Duration enterDuration;
+  final Duration exitDuration;
+  final Curve enterCurve;
+  final bool reduceMotion;
+  final String _barrierLabel;
+  final ParfaitMenuSlideBridge? slideBridge;
+
+  @override
+  Color? get barrierColor => null;
+
+  @override
+  bool get barrierDismissible => false;
+
+  @override
+  String? get barrierLabel => _barrierLabel;
+
+  @override
+  Duration get transitionDuration => enterDuration;
+
+  @override
+  Duration get reverseTransitionDuration => exitDuration;
+
+  @override
+  Widget buildPage(
+    BuildContext context,
+    Animation<double> animation,
+    Animation<double> secondaryAnimation,
+  ) {
+    return themes.wrap(
+      Directionality(
+        textDirection: textDirection,
+        child: ProbeScene(
+          scene: 'menu',
+          child: _ParfaitMenuSurface<T>(
+            route: this,
+            anchorRect: anchorRect,
+            items: items,
+            edge: edge,
+            minWidth: minWidth,
+            maxWidth: maxWidth,
+            animation: animation,
+            enterCurve: enterCurve,
+            reduceMotion: reduceMotion,
+            barrierLabel: _barrierLabel,
+            slideBridge: slideBridge,
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Overlay-entry surface for contexts mounted above a [Navigator] (e.g.
+/// `DevShellHost` inside `MaterialApp.builder`).
+class ParfaitOverlayMenuSurface<T> extends StatelessWidget {
+  const ParfaitOverlayMenuSurface({
+    super.key,
+    required this.anchorRect,
+    required this.items,
+    required this.edge,
+    required this.minWidth,
+    required this.maxWidth,
+    required this.barrierLabel,
+    required this.onDismiss,
+    required this.onSelected,
+  });
+
+  final Rect anchorRect;
+  final List<ParfaitMenuItem<T>> items;
+  final ParfaitMenuEdge edge;
+  final double minWidth;
+  final double maxWidth;
+  final String barrierLabel;
+  final VoidCallback onDismiss;
+  final ValueChanged<T> onSelected;
+
+  @override
+  Widget build(BuildContext context) {
+    return _ParfaitMenuSurface<T>(
+      route: null,
+      anchorRect: anchorRect,
+      items: items,
+      edge: edge,
+      minWidth: minWidth,
+      maxWidth: maxWidth,
+      animation: kAlwaysCompleteAnimation,
+      enterCurve: Curves.linear,
+      reduceMotion: true,
+      barrierLabel: barrierLabel,
+      onOverlayDismiss: onDismiss,
+      onOverlaySelected: onSelected,
+    );
+  }
+}
+
+class _ParfaitMenuSurface<T> extends StatefulWidget {
+  const _ParfaitMenuSurface({
+    required this.route,
+    required this.anchorRect,
+    required this.items,
+    required this.edge,
+    required this.minWidth,
+    required this.maxWidth,
+    required this.animation,
+    required this.enterCurve,
+    required this.reduceMotion,
+    required this.barrierLabel,
+    this.slideBridge,
+    this.onOverlayDismiss,
+    this.onOverlaySelected,
+  });
+
+  final ParfaitMenuRoute<T>? route;
+  final Rect anchorRect;
+  final List<ParfaitMenuItem<T>> items;
+  final ParfaitMenuEdge edge;
+  final double minWidth;
+  final double maxWidth;
+  final Animation<double> animation;
+  final Curve enterCurve;
+  final bool reduceMotion;
+  final String barrierLabel;
+  final ParfaitMenuSlideBridge? slideBridge;
+  final VoidCallback? onOverlayDismiss;
+  final ValueChanged<T>? onOverlaySelected;
+
+  @override
+  State<_ParfaitMenuSurface<T>> createState() => _ParfaitMenuSurfaceState<T>();
+}
+
+class _ParfaitMenuSurfaceState<T> extends State<_ParfaitMenuSurface<T>> {
+  final _focusNode = FocusNode(debugLabel: 'ParfaitMenu');
+  final _cardKey = GlobalKey();
+  late final List<GlobalKey> _rowKeys = List.generate(
+    widget.items.length,
+    (_) => GlobalKey(),
+  );
+  int? _highlightedIndex;
+  bool _closing = false;
+
+  @override
+  void initState() {
+    super.initState();
+    final bridge = widget.slideBridge;
+    if (bridge != null) {
+      bridge
+        ..onPointerMove = _handleSlideMove
+        ..onPointerUp = _handleSlideUp
+        ..onPointerCancel = _dismiss;
+    }
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) _focusNode.requestFocus();
+    });
+  }
+
+  @override
+  void dispose() {
+    final bridge = widget.slideBridge;
+    if (bridge != null) {
+      bridge
+        ..onPointerMove = null
+        ..onPointerUp = null
+        ..onPointerCancel = null;
+    }
+    _focusNode.dispose();
+    super.dispose();
+  }
+
+  void _dismiss() {
+    if (_closing || !mounted) return;
+    final route = widget.route;
+    if (route == null) {
+      _closing = true;
+      widget.onOverlayDismiss?.call();
+      return;
+    }
+    if (!route.isCurrent) return;
+    _closing = true;
+    Navigator.of(context).pop();
+  }
+
+  void _selectIndex(int index) {
+    if (_closing || !mounted) return;
+    if (index < 0 || index >= widget.items.length) return;
+    final item = widget.items[index];
+    if (!item.enabled) return;
+    final route = widget.route;
+    if (route == null) {
+      _closing = true;
+      widget.onOverlaySelected?.call(item.value);
+      return;
+    }
+    if (!route.isCurrent) return;
+    _closing = true;
+    Navigator.of(context).pop<T>(item.value);
+  }
+
+  int? _hitRowAt(Offset globalPosition) {
+    for (var i = 0; i < _rowKeys.length; i++) {
+      final ctx = _rowKeys[i].currentContext;
+      if (ctx == null) continue;
+      final box = ctx.findRenderObject();
+      if (box is! RenderBox || !box.hasSize) continue;
+      final local = box.globalToLocal(globalPosition);
+      if (Offset.zero <= local &&
+          local.dx <= box.size.width &&
+          local.dy <= box.size.height) {
+        return widget.items[i].enabled ? i : null;
+      }
+    }
+    return null;
+  }
+
+  void _setHighlight(int? next, {bool haptic = false}) {
+    if (_highlightedIndex == next) return;
+    if (haptic && next != null) {
+      AppHaptics.select();
+    }
+    setState(() => _highlightedIndex = next);
+  }
+
+  void _handleSlideMove(Offset globalPosition) {
+    final hit = _hitRowAt(globalPosition);
+    _setHighlight(hit, haptic: true);
+  }
+
+  void _handleSlideUp(Offset globalPosition) {
+    final hit = _hitRowAt(globalPosition) ?? _highlightedIndex;
+    if (hit != null) {
+      _selectIndex(hit);
+    }
+  }
+
+  void _moveHighlight(int delta) {
+    final enabledIndices = [
+      for (var i = 0; i < widget.items.length; i++)
+        if (widget.items[i].enabled) i,
+    ];
+    if (enabledIndices.isEmpty) return;
+    final current = _highlightedIndex;
+    if (current == null) {
+      _setHighlight(delta > 0 ? enabledIndices.first : enabledIndices.last);
+      return;
+    }
+    final pos = enabledIndices.indexOf(current);
+    final nextPos = (pos + delta) % enabledIndices.length;
+    _setHighlight(
+      enabledIndices[nextPos < 0 ? nextPos + enabledIndices.length : nextPos],
+    );
+  }
+
+  KeyEventResult _handleKeyEvent(FocusNode node, KeyEvent event) {
+    if (event is! KeyDownEvent && event is! KeyRepeatEvent) {
+      return KeyEventResult.ignored;
+    }
+    final key = event.logicalKey;
+    if (key == LogicalKeyboardKey.escape) {
+      _dismiss();
+      return KeyEventResult.handled;
+    }
+    if (key == LogicalKeyboardKey.arrowDown) {
+      _moveHighlight(1);
+      return KeyEventResult.handled;
+    }
+    if (key == LogicalKeyboardKey.arrowUp) {
+      _moveHighlight(-1);
+      return KeyEventResult.handled;
+    }
+    if (key == LogicalKeyboardKey.home) {
+      final first = widget.items.indexWhere((item) => item.enabled);
+      if (first >= 0) _setHighlight(first);
+      return KeyEventResult.handled;
+    }
+    if (key == LogicalKeyboardKey.end) {
+      final last = widget.items.lastIndexWhere((item) => item.enabled);
+      if (last >= 0) _setHighlight(last);
+      return KeyEventResult.handled;
+    }
+    if (key == LogicalKeyboardKey.enter ||
+        key == LogicalKeyboardKey.numpadEnter ||
+        key == LogicalKeyboardKey.space) {
+      if (_highlightedIndex case final idx?) {
+        _selectIndex(idx);
+        return KeyEventResult.handled;
+      }
+    }
+    return KeyEventResult.ignored;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = ParfaitTheme.of(context);
+    final colors = theme.colors;
+    final isDark = theme.isDark;
+    final mq = MediaQuery.of(context);
+    final viewport = mq.size;
+    final safe = mq.padding;
+    final rtl = Directionality.of(context) == TextDirection.rtl;
+    final isPc = FormFactor.of(context) == FormFactor.pc;
+    final rowMinHeight = isPc ? 36.0 : 48.0;
+
+    final alignRight = switch (widget.edge) {
+      ParfaitMenuEdge.start => rtl,
+      ParfaitMenuEdge.end => !rtl,
+    };
+
+    final openAbove =
+        widget.anchorRect.bottom +
+            math.min(widget.items.length * rowMinHeight + 16.0, 260.0) >
+        viewport.height - safe.bottom - ParfaitSpacing.sm;
+
+    final originAlignment = Alignment(
+      alignRight ? 1.0 : -1.0,
+      openAbove ? 1.0 : -1.0,
+    );
+
+    final menuCard = SurfaceScope(
+      elevated: true,
+      child: Builder(
+        builder: (elevatedContext) {
+          final bg = SurfaceScope.resolveSurface(
+            elevatedContext,
+            level: SurfaceLevel.floating,
+          );
+          return ConstrainedBox(
+            constraints: BoxConstraints(
+              minWidth: widget.minWidth,
+              maxWidth: math.min(
+                widget.maxWidth,
+                math.max(widget.minWidth, viewport.width - ParfaitSpacing.lg),
+              ),
+              maxHeight: math.max(
+                140.0,
+                viewport.height - safe.vertical - ParfaitSpacing.xl,
+              ),
+            ),
+            child: DecoratedBox(
+              key: _cardKey,
+              decoration: ShapeDecoration(
+                color: bg,
+                shape: ParfaitShape.superellipse(
+                  ParfaitShape.menu,
+                  side: BorderSide(color: colors.specularBorder),
+                ),
+                shadows: isDark
+                    ? ParfaitElevation.floatingDark
+                    : ParfaitElevation.floatingLight,
+              ),
+              child: ClipRSuperellipse(
+                borderRadius: ParfaitShape.menu,
+                child: DefaultTextStyle(
+                  style: theme.typography.labelLarge.copyWith(
+                    color: colors.textPrimary,
+                  ),
+                  child: SingleChildScrollView(
+                    primary: false,
+                    padding: const EdgeInsets.all(ParfaitSpacing.xs),
+                    child: IntrinsicWidth(
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          for (var i = 0; i < widget.items.length; i++)
+                            _buildRow(
+                              context,
+                              index: i,
+                              item: widget.items[i],
+                              rowMinHeight: rowMinHeight,
+                              theme: theme,
+                            ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          );
+        },
+      ),
+    );
+
+    return Focus(
+      focusNode: _focusNode,
+      onKeyEvent: _handleKeyEvent,
+      child: Stack(
+        fit: StackFit.expand,
+        children: [
+          Positioned.fill(
+            child: Semantics(
+              button: true,
+              label: widget.barrierLabel,
+              onTap: _dismiss,
+              child: Listener(
+                behavior: HitTestBehavior.opaque,
+                onPointerDown: (_) => _dismiss(),
+                child: const SizedBox.expand(),
+              ),
+            ),
+          ),
+          CustomSingleChildLayout(
+            delegate: _ParfaitMenuPositionDelegate(
+              anchorRect: widget.anchorRect,
+              alignRight: alignRight,
+              openAbove: openAbove,
+              safePadding: safe,
+              margin: ParfaitSpacing.sm,
+            ),
+            child: Listener(
+              behavior: HitTestBehavior.translucent,
+              onPointerMove: (e) {
+                if (e.kind == PointerDeviceKind.touch ||
+                    e.kind == PointerDeviceKind.stylus) {
+                  _handleSlideMove(e.position);
+                }
+              },
+              onPointerUp: (e) {
+                if ((e.kind == PointerDeviceKind.touch ||
+                        e.kind == PointerDeviceKind.stylus) &&
+                    _highlightedIndex != null) {
+                  _handleSlideUp(e.position);
+                }
+              },
+              child: AnimatedBuilder(
+                animation: widget.animation,
+                child: menuCard,
+                builder: (context, child) {
+                  if (widget.reduceMotion) return child!;
+                  final raw = widget.animation.value.clamp(0.0, 1.0);
+                  final isForward =
+                      widget.animation.status != AnimationStatus.reverse;
+                  final curved = isForward
+                      ? widget.enterCurve.transform(raw)
+                      : Curves.easeInCubic.transform(raw);
+                  final scale = 0.86 + 0.14 * curved;
+                  final opacity = (raw * 1.4).clamp(0.0, 1.0);
+                  return Opacity(
+                    opacity: opacity,
+                    child: Transform.scale(
+                      scale: scale,
+                      alignment: originAlignment,
+                      child: child,
+                    ),
+                  );
+                },
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildRow(
+    BuildContext context, {
+    required int index,
+    required ParfaitMenuItem<T> item,
+    required double rowMinHeight,
+    required ParfaitThemeData theme,
+  }) {
+    final colors = theme.colors;
+    final isChecked = item.checked == true;
+    final highlighted = _highlightedIndex == index && item.enabled;
+    final dangerColor = item.destructive ? colors.danger : null;
+    final foreground = !item.enabled
+        ? colors.textTertiary
+        : dangerColor ?? (isChecked ? colors.accentText : colors.textPrimary);
+    final iconColor = !item.enabled
+        ? colors.textTertiary
+        : dangerColor ??
+              (isChecked ? colors.accentGraphic : colors.textSecondary);
+    final rowBg = highlighted
+        ? colors.hoverOverlay
+        : isChecked
+        ? colors.accentSoft
+        : const Color(0x00000000);
+
+    return ParfaitMenuRow(
+      key: _rowKeys[index],
+      enabled: item.enabled,
+      child: Semantics(
+        button: true,
+        enabled: item.enabled,
+        checked: item.checked,
+        label: item.label,
+        excludeSemantics: true,
+        onTap: item.enabled ? () => _selectIndex(index) : null,
+        child: MouseRegion(
+          cursor: item.enabled
+              ? SystemMouseCursors.click
+              : SystemMouseCursors.basic,
+          onEnter: (_) {
+            if (item.enabled) _setHighlight(index);
+          },
+          onExit: (_) {
+            if (_highlightedIndex == index) _setHighlight(null);
+          },
+          child: GestureDetector(
+            behavior: HitTestBehavior.opaque,
+            onTap: item.enabled ? () => _selectIndex(index) : null,
+            child: DecoratedBox(
+              decoration: ShapeDecoration(
+                color: rowBg,
+                shape: ParfaitShape.superellipse(ParfaitShape.chip),
+              ),
+              child: ConstrainedBox(
+                constraints: BoxConstraints(minHeight: rowMinHeight),
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: ParfaitSpacing.md,
+                    vertical: ParfaitSpacing.xs,
+                  ),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      if (item.icon case final icon?) ...[
+                        Icon(icon, size: 18, color: iconColor),
+                        const SizedBox(width: ParfaitSpacing.md),
+                      ],
+                      Flexible(
+                        child: Text(
+                          item.label,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: theme.typography.labelLarge.copyWith(
+                            color: foreground,
+                          ),
+                        ),
+                      ),
+                      if (item.checked != null) ...[
+                        const SizedBox(width: ParfaitSpacing.md),
+                        SizedBox(
+                          width: 18,
+                          child: isChecked
+                              ? Icon(UiIcons.check, size: 18, color: iconColor)
+                              : null,
+                        ),
+                      ],
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _ParfaitMenuPositionDelegate extends SingleChildLayoutDelegate {
+  const _ParfaitMenuPositionDelegate({
+    required this.anchorRect,
+    required this.alignRight,
+    required this.openAbove,
+    required this.safePadding,
+    required this.margin,
+  });
+
+  final Rect anchorRect;
+  final bool alignRight;
+  final bool openAbove;
+  final EdgeInsets safePadding;
+  final double margin;
+
+  @override
+  BoxConstraints getConstraintsForChild(BoxConstraints constraints) =>
+      constraints.loosen();
+
+  @override
+  Offset getPositionForChild(Size size, Size childSize) {
+    final minX = safePadding.left + margin;
+    final maxX = math.max(
+      minX,
+      size.width - safePadding.right - margin - childSize.width,
+    );
+    final desiredX = alignRight
+        ? anchorRect.right - childSize.width
+        : anchorRect.left;
+    final x = desiredX.clamp(minX, maxX).toDouble();
+
+    final minY = safePadding.top + margin;
+    final maxY = math.max(
+      minY,
+      size.height - safePadding.bottom - margin - childSize.height,
+    );
+    final desiredY = openAbove
+        ? anchorRect.top - childSize.height - ParfaitSpacing.xs
+        : anchorRect.bottom + ParfaitSpacing.xs;
+    final y = desiredY.clamp(minY, maxY).toDouble();
+    return Offset(x, y);
+  }
+
+  @override
+  bool shouldRelayout(_ParfaitMenuPositionDelegate oldDelegate) =>
+      anchorRect != oldDelegate.anchorRect ||
+      alignRight != oldDelegate.alignRight ||
+      openAbove != oldDelegate.openAbove ||
+      safePadding != oldDelegate.safePadding ||
+      margin != oldDelegate.margin;
+}

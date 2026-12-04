@@ -4,12 +4,15 @@ import 'dart:ui' as ui;
 import 'package:flutter/gestures.dart';
 import 'package:flutter/physics.dart';
 import 'package:flutter/scheduler.dart';
-import 'package:material_ui/material_ui.dart';
+import 'package:flutter/widgets.dart';
 
 import '../haptics/app_haptics.dart';
 import '../motion/motion_tokens.dart';
 import '../theme/func_semantic_tokens.dart';
 import '../theme/func_tokens.dart';
+import '../ui/theme/parfait_theme_data.dart';
+import '../ui/tokens/parfait_elevation.dart';
+import '../ui/tokens/parfait_shape.dart';
 import 'func_bottom_nav_lens.dart';
 
 export 'func_bottom_nav_item.dart';
@@ -115,7 +118,7 @@ double _saturate(double value) => 1 - 2 / (math.exp(2 * value) + 1);
 /// Opaque, zero-lag elevated neutral surface for [FuncBottomNav] across
 /// Android and iOS: renders either a floating stadium capsule (`floating: true`)
 /// or a full-width docked bar (`floating: false`), with zero `BackdropFilter`
-/// overhead so 120Hz scrolling and Hero flights stay silky smooth.
+/// overhead so native-refresh-rate scrolling and Hero flights stay smooth.
 class FuncBottomNavSurface extends StatelessWidget {
   const FuncBottomNavSurface({
     super.key,
@@ -128,22 +131,19 @@ class FuncBottomNavSurface extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final colors = theme.colorScheme;
-    final tokens = FuncSemanticTokens.of(context);
-    final dark = theme.brightness == Brightness.dark;
-    final fill = dark
-        ? colors.surfaceContainerHigh
-        : colors.surfaceContainerLowest;
+    final theme = ParfaitTheme.of(context);
+    final colors = theme.colors;
+    final dark = theme.isDark;
+    final fill = colors.surfaces.floating;
 
     if (!floating) {
       return RepaintBoundary(
         child: DecoratedBox(
           decoration: BoxDecoration(
             color: fill,
-            border: Border(top: BorderSide(color: tokens.neutralHairline)),
+            border: Border(top: BorderSide(color: colors.divider)),
           ),
-          child: Material(color: FuncTokens.transparent, child: child),
+          child: child,
         ),
       );
     }
@@ -152,14 +152,12 @@ class FuncBottomNavSurface extends StatelessWidget {
       child: DecoratedBox(
         decoration: ShapeDecoration(
           color: fill,
-          shape: StadiumBorder(side: BorderSide(color: tokens.neutralHairline)),
-          shadows: tokens.layerLift,
+          shape: StadiumBorder(side: BorderSide(color: colors.specularBorder)),
+          shadows: dark
+              ? ParfaitElevation.floatingDark
+              : ParfaitElevation.floatingLight,
         ),
-        child: Material(
-          color: FuncTokens.transparent,
-          shape: const StadiumBorder(),
-          child: child,
-        ),
+        child: child,
       ),
     );
   }
@@ -172,21 +170,19 @@ ShapeDecoration navLensDecoration(
   double lift = 0,
   double opacity = 1,
 }) {
-  final theme = Theme.of(context);
-  final colors = theme.colorScheme;
-  final dark = theme.brightness == Brightness.dark;
+  final theme = ParfaitTheme.of(context);
+  final colors = theme.colors;
+  final dark = theme.isDark;
   final t = lift.clamp(0.0, 1.0);
   final alpha = opacity.clamp(0.0, 1.0);
 
-  final restingFill = dark
-      ? colors.surfaceContainerHighest
-      : colors.surfaceContainerHigh;
+  final restingFill = colors.surfaces.inset;
   final liftedFill = dark
       ? Color.alphaBlend(
           const Color.from(alpha: 0.14, red: 1, green: 1, blue: 1),
           restingFill,
         )
-      : colors.surfaceContainerLowest;
+      : colors.surfaces.floating;
   final rawFill = Color.lerp(restingFill, liftedFill, t)!;
   final fill = alpha >= 1
       ? rawFill
@@ -204,9 +200,9 @@ ShapeDecoration navLensDecoration(
   final shadows = t > 0.01 && alpha > 0.01
       ? [
           BoxShadow(
-            color: colors.shadow.withValues(
-              alpha: (dark ? 0.32 : 0.12) * t * alpha,
-            ),
+            color: const Color(
+              0xFF000000,
+            ).withValues(alpha: (dark ? 0.32 : 0.12) * t * alpha),
             blurRadius: 10 * t,
             offset: Offset(0, 2 * t),
           ),
@@ -242,6 +238,7 @@ class FuncBottomNavDock extends StatefulWidget {
     required this.selectedIndex,
     required this.onSelected,
     required this.itemBuilder,
+    this.onLensScrub,
   });
 
   final bool floating;
@@ -249,6 +246,11 @@ class FuncBottomNavDock extends StatefulWidget {
   final int count;
   final int? selectedIndex;
   final ValueChanged<int> onSelected;
+
+  /// Streams continuous fractional slot position while horizontally scrubbing
+  /// the dock lens (null when scrub ends), letting [HomeBranchStack] drive its
+  /// `_swipe` notifier directly without per-frame Riverpod writes.
+  final ValueChanged<double?>? onLensScrub;
   final Widget Function(
     int index,
     bool highlighted,
@@ -437,6 +439,7 @@ class _FuncBottomNavDockState extends State<FuncBottomNavDock>
     final direction = Directionality.of(context);
     final pos = _slotPositionForDx(event.localPosition.dx, direction);
     _lens.springTo(pos, MotionTokens.spring(context, MotionSpring.spatialFast));
+    widget.onLensScrub?.call(pos.clamp(0.0, _lastIndex.toDouble()));
 
     if (widget.floating && _dockWidth > 0) {
       final overshoot =
@@ -483,6 +486,7 @@ class _FuncBottomNavDockState extends State<FuncBottomNavDock>
     final finalIndex = commit
         ? targetIndex
         : (widget.selectedIndex ?? targetIndex);
+    final wasDragging = _dragging;
     _pressedIndex = null;
     _dragging = false;
     _dropping = true;
@@ -502,6 +506,9 @@ class _FuncBottomNavDockState extends State<FuncBottomNavDock>
     _maybeDropLift();
     setState(() {});
 
+    if (wasDragging) {
+      widget.onLensScrub?.call(null);
+    }
     if (commit) {
       widget.onSelected(finalIndex);
     }
@@ -512,7 +519,8 @@ class _FuncBottomNavDockState extends State<FuncBottomNavDock>
     final direction = Directionality.of(context);
     final activeIndex = _pointer != null ? _pressedIndex : widget.selectedIndex;
     final showLens = activeIndex != null && widget.count > 0;
-    final dark = Theme.of(context).brightness == Brightness.dark;
+    final theme = ParfaitTheme.of(context);
+    final dark = theme.isDark;
 
     final dockCore = LayoutBuilder(
       builder: (context, constraints) {
@@ -535,10 +543,10 @@ class _FuncBottomNavDockState extends State<FuncBottomNavDock>
                 Positioned.fill(
                   child: ExcludeSemantics(
                     child: IgnorePointer(
-                      child: ClipPath(
-                        clipper: widget.floating
-                            ? const ShapeBorderClipper(shape: StadiumBorder())
-                            : null,
+                      child: ClipRSuperellipse(
+                        borderRadius: widget.floating
+                            ? ParfaitShape.pill
+                            : BorderRadius.zero,
                         child: AnimatedBuilder(
                           animation: _glowMotion,
                           builder: (context, _) {
@@ -586,11 +594,7 @@ class _FuncBottomNavDockState extends State<FuncBottomNavDock>
                         width: slotWidth * scaleX,
                         height: trackHeight * scaleY,
                       );
-                      final activeColor =
-                          NavigationBarTheme.of(context).iconTheme?.resolve(
-                            const {WidgetState.selected},
-                          )?.color ??
-                          Theme.of(context).colorScheme.primary;
+                      final activeColor = theme.colors.accentGraphic;
 
                       return Stack(
                         clipBehavior: Clip.none,
@@ -640,9 +644,27 @@ class _FuncBottomNavDockState extends State<FuncBottomNavDock>
           ),
         );
 
-        final surface = FuncBottomNavSurface(
-          floating: widget.floating,
-          child: widget.floating ? track : SafeArea(top: false, child: track),
+        final surface = MouseRegion(
+          onEnter: (_) {
+            if (widget.floating && _pointer == null) {
+              _swell.springTo(
+                0.35,
+                MotionTokens.spring(context, MotionSpring.effectsFast),
+              );
+            }
+          },
+          onExit: (_) {
+            if (widget.floating && _pointer == null) {
+              _swell.springTo(
+                0,
+                MotionTokens.spring(context, MotionSpring.effectsFast),
+              );
+            }
+          },
+          child: FuncBottomNavSurface(
+            floating: widget.floating,
+            child: widget.floating ? track : SafeArea(top: false, child: track),
+          ),
         );
 
         if (!widget.floating) return surface;

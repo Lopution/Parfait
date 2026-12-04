@@ -22,6 +22,8 @@ export 'controls/parfait_text_field.dart';
 export 'overlays/parfait_banner.dart';
 export 'overlays/parfait_context_menu_bar.dart';
 export 'overlays/parfait_dialog.dart';
+export 'overlays/parfait_menu.dart';
+export 'overlays/parfait_sheet.dart';
 export 'primitives/parfait_divider.dart';
 export 'primitives/parfait_scrollbar.dart';
 export 'primitives/parfait_status_badge.dart';

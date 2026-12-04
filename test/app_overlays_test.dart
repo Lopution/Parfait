@@ -4,14 +4,11 @@ import 'package:flutter_test/flutter_test.dart';
 
 import 'package:parfait/app/motion/app_overlays.dart';
 import 'package:parfait/app/scroll_behavior.dart';
-import 'package:parfait/app/ui/controls/parfait_calendar.dart';
-import 'package:parfait/app/ui/overlays/parfait_dialog.dart';
-import 'package:parfait/app/ui/primitives/parfait_surface.dart';
+import 'package:parfait/app/ui/ui.dart';
 import 'package:parfait/app/widgets/app_accordion.dart';
 import 'package:parfait/app/widgets/app_date_picker.dart';
 import 'package:parfait/app/widgets/app_dialog.dart';
 import 'package:parfait/app/widgets/app_progress_bar.dart';
-import 'package:smooth_sheets/smooth_sheets.dart';
 import 'helpers/localized_app.dart';
 import 'helpers/view_size.dart';
 
@@ -217,77 +214,86 @@ void main() {
     },
   );
 
-  testWidgets('smooth_sheets handles scroll handoff and reduced motion', (
-    tester,
-  ) async {
-    setViewSize(tester, _page);
-    Future<void> pumpSheetHost({
-      required Widget child,
-      bool isScrollControlled = false,
-      bool disableAnimations = false,
-    }) => tester.pumpWidget(
-      MediaQuery(
-        data: MediaQueryData(size: _page, disableAnimations: disableAnimations),
-        child: MaterialApp(
-          scrollBehavior: const FuncScrollBehavior(),
-          home: Builder(
-            builder: (context) => TextButton(
-              onPressed: () => showAppBottomSheet<void>(
-                context: context,
-                isScrollControlled: isScrollControlled,
-                builder: (_) => child,
+  testWidgets(
+    'ParfaitSheet handles scroll handoff, detents and reduced motion',
+    (tester) async {
+      setViewSize(tester, _page);
+      Future<void> pumpSheetHost({
+        required Widget child,
+        bool isScrollControlled = false,
+        bool disableAnimations = false,
+      }) => tester.pumpWidget(
+        MediaQuery(
+          data: MediaQueryData(
+            size: _page,
+            disableAnimations: disableAnimations,
+          ),
+          child: MaterialApp(
+            scrollBehavior: const FuncScrollBehavior(),
+            home: Builder(
+              builder: (context) => TextButton(
+                onPressed: () => showAppBottomSheet<void>(
+                  context: context,
+                  isScrollControlled: isScrollControlled,
+                  builder: (_) => child,
+                ),
+                child: const Text('open-sheet'),
               ),
-              child: const Text('open-sheet'),
             ),
           ),
         ),
-      ),
-    );
+      );
 
-    // Scroll down, return to top, then drag downward to close the sheet.
-    await pumpSheetHost(
-      child: ListView.builder(
-        itemCount: 30,
-        itemBuilder: (_, i) => ListTile(title: Text('item $i')),
-      ),
-    );
-    await tester.tap(find.text('open-sheet'));
-    await tester.pumpAndSettle();
-    await tester.drag(find.text('item 1'), const Offset(0, -180));
-    await tester.pumpAndSettle();
-    expect(find.byType(AppBottomSheet), findsOneWidget);
-    await tester.drag(find.text('item 4'), const Offset(0, 600));
-    await tester.pumpAndSettle();
-    if (find.byType(AppBottomSheet).evaluate().isNotEmpty) {
-      await tester.drag(find.text('item 1'), const Offset(0, 350));
+      // Scroll down, return to top, then drag downward to close the sheet.
+      await pumpSheetHost(
+        child: ListView.builder(
+          itemCount: 30,
+          itemBuilder: (_, i) => ListTile(title: Text('item $i')),
+        ),
+      );
+      await tester.tap(find.text('open-sheet'));
       await tester.pumpAndSettle();
-    }
-    expect(find.byType(AppBottomSheet), findsNothing);
+      await tester.drag(find.text('item 1'), const Offset(0, -180));
+      await tester.pumpAndSettle();
+      expect(find.byType(AppBottomSheet), findsOneWidget);
+      await tester.drag(find.text('item 4'), const Offset(0, 600));
+      await tester.pumpAndSettle();
+      if (find.byType(AppBottomSheet).evaluate().isNotEmpty) {
+        await tester.drag(find.text('item 1'), const Offset(0, 350));
+        await tester.pumpAndSettle();
+      }
+      expect(find.byType(AppBottomSheet), findsNothing);
 
-    // Reduced motion uses ClampingSheetPhysics & opens immediately.
-    await pumpSheetHost(
-      isScrollControlled: true,
-      disableAnimations: true,
-      child: const SizedBox(height: 160, child: Text('reduced-sheet')),
-    );
-    await tester.tap(find.text('open-sheet'));
-    await tester.pump();
-    expect(find.text('reduced-sheet'), findsOneWidget);
-    expect(
-      tester.widget<Sheet>(find.byType(Sheet)).physics,
-      isA<ClampingSheetPhysics>(),
-    );
-    final viewport = tester.widget<SheetViewport>(find.byType(SheetViewport));
-    final resolvedPadding = viewport.padding.resolve(TextDirection.ltr);
-    expect(resolvedPadding.left, greaterThan(0));
-    expect(resolvedPadding.right, greaterThan(0));
-    expect(resolvedPadding.bottom, greaterThan(0));
-    final sheet = tester.widget<Sheet>(find.byType(Sheet));
-    expect(
-      (sheet.decoration as MaterialSheetDecoration).shape,
-      isA<RoundedSuperellipseBorder>(),
-    );
-  });
+      // Reduced motion opens immediately with floating superellipse chrome.
+      await pumpSheetHost(
+        isScrollControlled: true,
+        disableAnimations: true,
+        child: const SizedBox(height: 160, child: Text('reduced-sheet')),
+      );
+      await tester.tap(find.text('open-sheet'));
+      await tester.pump();
+      expect(find.text('reduced-sheet'), findsOneWidget);
+      expect(find.byType(ParfaitSheet), findsOneWidget);
+      expect(
+        find.descendant(
+          of: find.byType(ParfaitSheet),
+          matching: find.byType(ClipRSuperellipse),
+        ),
+        findsWidgets,
+      );
+      final sheetRect = tester.getRect(
+        find
+            .descendant(
+              of: find.byType(ParfaitSheet),
+              matching: find.byType(ClipRSuperellipse),
+            )
+            .first,
+      );
+      expect(sheetRect.left, greaterThan(0));
+      expect(sheetRect.right, lessThan(_page.width));
+      expect(sheetRect.bottom, lessThan(_page.height));
+    },
+  );
 
   testWidgets(
     'ParfaitSurface, ParfaitCalendar, AppAccordion, and AppProgressBar work without forui',

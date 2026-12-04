@@ -58,7 +58,7 @@ class _RenderDockLensComposite extends RenderProxyBox {
   static const double _maxMagnification = 0.16;
 
   final _outsideClip = LayerHandle<ClipPathLayer>();
-  final _insideClip = LayerHandle<ClipPathLayer>();
+  final _insideClip = LayerHandle<ClipRRectLayer>();
   final _magnify = LayerHandle<TransformLayer>();
   final _tint = LayerHandle<ColorFilterLayer>();
 
@@ -143,10 +143,9 @@ class _RenderDockLensComposite extends RenderProxyBox {
       oldLayer: _outsideClip.layer,
     );
 
-    final insidePath = Path()..addRRect(lensRRect);
     final zoom = 1.0 + _maxMagnification * _lift.clamp(0.0, 1.0);
 
-    _insideClip.layer = context.pushClipPath(true, offset, lens, insidePath, (
+    _insideClip.layer = context.pushClipRRect(true, offset, lens, lensRRect, (
       ctx,
       off,
     ) {

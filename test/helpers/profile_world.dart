@@ -4,7 +4,8 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
-import 'package:material_ui/material_ui.dart' show MenuItemButton, ValueKey;
+import 'package:flutter/foundation.dart' show ValueKey;
+import 'package:parfait/app/ui/ui.dart' show ParfaitMenuRow;
 import 'package:parfait/core/auth/account.dart';
 import 'package:parfait/core/platform/android_intent_channel.dart';
 import 'package:parfait/core/paging/feed_snapshot_store.dart';
@@ -253,7 +254,7 @@ Future<void> pickFilterMenu(
   await tester.pumpAndSettle();
   await tester.tap(
     find.descendant(
-      of: find.byType(MenuItemButton),
+      of: find.byType(ParfaitMenuRow),
       matching: find.text(label),
     ),
   );

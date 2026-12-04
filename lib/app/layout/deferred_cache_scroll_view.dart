@@ -2,6 +2,8 @@ import 'package:flutter/rendering.dart'
     show ScrollCacheExtent, SliverPaintOrder, ViewportOffset;
 import 'package:flutter/widgets.dart';
 
+import '../navigation/route_animation.dart';
+
 /// A scroll view whose first frame builds only what is on screen: its
 /// [ScrollView.scrollCacheExtent] applies from the frame after it mounts.
 ///
@@ -98,13 +100,48 @@ class _DeferredCacheViewportState extends State<_DeferredCacheViewport> {
   static const _onScreen = ScrollCacheExtent.pixels(0);
 
   bool _deferred = true;
+  Animation<double>? _routeAnimation;
+  bool _scheduled = false;
 
   @override
-  void initState() {
-    super.initState();
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (!_deferred) return;
+    final next = RouteAnimationScope.of(context);
+    if (!identical(next, _routeAnimation)) {
+      _routeAnimation?.removeStatusListener(_onRouteStatus);
+      _routeAnimation = next;
+      if (next != null && next.status == AnimationStatus.forward) {
+        next.addStatusListener(_onRouteStatus);
+        return;
+      }
+    }
+    if (_routeAnimation == null ||
+        _routeAnimation!.status != AnimationStatus.forward) {
+      _scheduleExpand();
+    }
+  }
+
+  void _onRouteStatus(AnimationStatus status) {
+    if (status == AnimationStatus.completed ||
+        status == AnimationStatus.dismissed) {
+      _routeAnimation?.removeStatusListener(_onRouteStatus);
+      _scheduleExpand();
+    }
+  }
+
+  void _scheduleExpand() {
+    if (_scheduled || !_deferred) return;
+    _scheduled = true;
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted) setState(() => _deferred = false);
+      if (mounted && _deferred) setState(() => _deferred = false);
     });
+  }
+
+  @override
+  void dispose() {
+    _routeAnimation?.removeStatusListener(_onRouteStatus);
+    super.dispose();
   }
 
   @override
