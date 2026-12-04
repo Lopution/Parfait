@@ -427,7 +427,7 @@ class ProfileSkeleton extends StatelessWidget {
           PositionedDirectional(
             top: topInset + FuncSpacing.xs,
             start: FuncSpacing.sm,
-            child: const BackButton(),
+            child: const ParfaitBackButton(),
           ),
       ],
     );

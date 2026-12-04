@@ -1,4 +1,5 @@
 import 'dart:async';
+import '../../../app/ui/chrome/parfait_scaffold.dart';
 import 'dart:io';
 
 import 'package:file_selector/file_selector.dart';
@@ -118,7 +119,7 @@ class _AboutSettingsPageState extends ConsumerState<AboutSettingsPage> {
     final appName = 'Parfait';
     final updateService = ref.watch(updateServiceProvider);
     final paperSurface = settingsPageSurface(context);
-    return Scaffold(
+    return ParfaitScaffold(
       backgroundColor: paperSurface,
       appBar: AppTopBar(
         backgroundColor: paperSurface,

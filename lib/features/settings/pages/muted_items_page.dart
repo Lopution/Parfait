@@ -1,4 +1,5 @@
 import 'dart:async';
+import '../../../app/ui/chrome/parfait_scaffold.dart';
 
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -135,11 +136,12 @@ class _MutedItemsPageState extends ConsumerState<MutedItemsPage> {
     // Works muted before titles were kept fall back to a loaded copy.
     final illusts = ref.watch(illustStoreProvider);
     final paperSurface = settingsPageSurface(context);
-    return Scaffold(
+    return ParfaitScaffold(
       backgroundColor: paperSurface,
       appBar: AppTopBar(
         backgroundColor: paperSurface,
         contentWidth: ContentWidths.settings,
+        largeTitle: true,
         title: Text(l10n.mutedItemsSettings),
       ),
       body: RemovalScope(
@@ -299,7 +301,7 @@ class _MutedThumbnail extends StatelessWidget {
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
     final url = this.url;
-    return ClipRRect(
+    return ClipRSuperellipse(
       borderRadius: FuncShape.cover,
       child: SizedBox.square(
         dimension: _size,

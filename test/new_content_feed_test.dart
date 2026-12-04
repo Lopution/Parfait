@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'package:parfait/app/ui/ui.dart';
 
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -309,13 +310,16 @@ void main() {
       const NewFeedKey(scope: NewFeedScope.following, type: NewFeedType.novel),
     );
 
-    await tester.tap(find.byType(BackButton));
+    await tester.tap(find.byType(ParfaitBackButton));
     await tester.pumpAndSettle();
     expect(router.state.uri.path, '/new');
     expect(router.state.uri.queryParameters, {'scope': 'everyone'});
     expect(illustController.offset, 400);
     expect(
-      tester.widget<TabBar>(find.byType(TabBar)).controller!.index,
+      tester
+          .widget<ParfaitTabBar>(find.byType(ParfaitTabBar))
+          .controller!
+          .index,
       NewFeedScope.values.indexOf(NewFeedScope.everyone),
     );
   });

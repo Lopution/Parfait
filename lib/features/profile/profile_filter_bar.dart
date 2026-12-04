@@ -1,8 +1,8 @@
+import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:material_ui/material_ui.dart';
 
 import '../../app/navigation/route_facade.dart';
-import '../../app/theme/func_semantic_tokens.dart';
+import '../../app/ui/tokens/parfait_spacing.dart';
 import '../../app/widgets/app_menu_button.dart';
 import '../../app/widgets/filter_menu_button.dart';
 import '../../core/bookmark/bookmark_models.dart';
@@ -50,16 +50,16 @@ class ProfileFilterBar extends StatelessWidget {
     final onTagChanged = this.onTagChanged;
     return Padding(
       padding: const EdgeInsets.fromLTRB(
-        FuncSpacing.lg,
-        FuncSpacing.sm,
-        FuncSpacing.lg,
+        ParfaitSpacing.lg,
+        ParfaitSpacing.sm,
+        ParfaitSpacing.lg,
         0,
       ),
       child: Align(
         alignment: AlignmentDirectional.centerStart,
         child: Wrap(
-          spacing: FuncSpacing.sm,
-          runSpacing: FuncSpacing.sm,
+          spacing: ParfaitSpacing.sm,
+          runSpacing: ParfaitSpacing.sm,
           children: [
             if (onKindChanged != null)
               FilterMenuButton<BookmarkEntityType>(

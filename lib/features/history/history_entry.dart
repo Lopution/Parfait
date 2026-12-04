@@ -240,7 +240,7 @@ class _NovelHistoryEntry extends StatelessWidget {
                   children: [
                     AspectRatio(
                       aspectRatio: 1,
-                      child: ClipRRect(
+                      child: ClipRSuperellipse(
                         borderRadius: FuncShape.card,
                         child: coverUrl == null
                             ? ColoredBox(
@@ -370,7 +370,7 @@ class _SnapshotCover extends StatelessWidget {
   Widget build(BuildContext context) {
     return AspectRatio(
       aspectRatio: 1,
-      child: ClipRRect(
+      child: ClipRSuperellipse(
         borderRadius: FuncShape.card,
         child: record.snapshot.coverUrl == null
             ? ColoredBox(

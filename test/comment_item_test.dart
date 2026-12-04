@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'package:parfait/app/ui/ui.dart';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
@@ -80,7 +81,7 @@ void main() {
   }
 
   final moreActions = find.byTooltip('更多操作');
-  final translate = find.widgetWithText(TextButton, '翻译');
+  final translate = find.widgetWithText(ParfaitButton, '翻译');
 
   Finder menuItem(String label) => find.widgetWithText(MenuItemButton, label);
 
@@ -145,12 +146,12 @@ void main() {
     // Not pumpAndSettle: the running translation keeps its spinner turning.
     await tester.pump();
     expect(transport.calls, 1);
-    expect(tester.widget<TextButton>(translate).onPressed, isNull);
+    expect(tester.widget<ParfaitButton>(translate).onPressed, isNull);
 
     transport.completer.complete('你好');
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 500));
     expect(find.text('你好'), findsOneWidget);
-    expect(find.widgetWithText(TextButton, '收起翻译'), findsOneWidget);
+    expect(find.widgetWithText(ParfaitButton, '收起翻译'), findsOneWidget);
   });
 }

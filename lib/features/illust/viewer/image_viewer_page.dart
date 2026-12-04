@@ -871,7 +871,7 @@ class _ImageViewerPageState extends ConsumerState<ImageViewerPage>
               // style on pop).
               child: FuncSystemBars(
                 background: Brightness.dark,
-                child: Scaffold(
+                child: ParfaitScaffold(
                   // primary: false — the media fills the whole screen edge to
                   // edge; each chrome bar SafeAreas its own controls.
                   primary: false,
@@ -956,9 +956,7 @@ class _ImageViewerPageState extends ConsumerState<ImageViewerPage>
                                   visible: _chromeVisible && _activePage > 0,
                                   alignment: AlignmentDirectional.centerStart,
                                   icon: UiIcons.chevronLeft,
-                                  tooltip: MaterialLocalizations.of(
-                                    context,
-                                  ).previousPageTooltip,
+                                  tooltip: context.l10n.viewerPreviousPage,
                                   onPressed: _pageBackward,
                                 ),
                                 _ViewerPageNavButton(
@@ -968,9 +966,7 @@ class _ImageViewerPageState extends ConsumerState<ImageViewerPage>
                                       _activePage + 1 < _pageCount,
                                   alignment: AlignmentDirectional.centerEnd,
                                   icon: UiIcons.chevronRight,
-                                  tooltip: MaterialLocalizations.of(
-                                    context,
-                                  ).nextPageTooltip,
+                                  tooltip: context.l10n.viewerNextPage,
                                   onPressed: _pageForward,
                                 ),
                               ],
@@ -1271,7 +1267,14 @@ class _ImageViewerPageState extends ConsumerState<ImageViewerPage>
               if (leadingInset > 0) SizedBox(width: leadingInset),
               // Imperative pop: explicit exits never route through the
               // system-back intercept chain (W1 split).
-              BackButton(onPressed: _imperativePop),
+              ArtworkControls.pill(
+                context: context,
+                darkSurface: true,
+                child: ParfaitBackButton(
+                  color: FuncTokens.white,
+                  onPressed: _imperativePop,
+                ),
+              ),
               const Spacer(),
               // Empty state honesty: no misleading "1 / 0" counter.
               if (_pageCount > 0)
@@ -1299,10 +1302,7 @@ class _ImageViewerPageState extends ConsumerState<ImageViewerPage>
     );
   }
 
-  /// Bottom chrome: fit / save / share / info at the end. A single tap on
-  /// the artwork (or F) hides the chrome, so there is no fullscreen button.
-  /// Entity-bound actions render only when the route resolved an entity
-  /// (deep-link snapshot case skips them).
+  /// Bottom chrome: fit / save / share / info in a floating dark capsule.
   Widget _buildBottomBar(BuildContext context, IllustPageSaveState? saveState) {
     final entity = widget.entity;
     final l10n = context.l10n;
@@ -1338,65 +1338,80 @@ class _ImageViewerPageState extends ConsumerState<ImageViewerPage>
                 ),
               ),
             Padding(
-              padding: const EdgeInsets.symmetric(horizontal: FuncSpacing.sm),
-              child: Row(
-                children: [
-                  const Spacer(),
-                  IconButton(
-                    tooltip: l10n.viewerFitScreen,
-                    onPressed: hasPages ? _resetZoom : null,
-                    icon: const Icon(AppIcons.fitScreen),
+              padding: const EdgeInsets.fromLTRB(
+                FuncSpacing.sm,
+                0,
+                FuncSpacing.sm,
+                FuncSpacing.sm,
+              ),
+              child: Align(
+                alignment: AlignmentDirectional.centerEnd,
+                child: ArtworkControls.pill(
+                  context: context,
+                  darkSurface: true,
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: FuncSpacing.xs,
                   ),
-                  if (entity != null) ...[
-                    BookmarkSwitchButton(
-                      key: const Key('viewer-bookmark-button'),
-                      illustId: entity.id,
-                      title: entity.title,
-                      isButton: true,
-                    ),
-                    IconButton(
-                      tooltip: l10n.viewerSavePage,
-                      onPressed: !hasPages
-                          ? null
-                          : switch (saveState) {
-                              IllustPageSaveState.downloading ||
-                              IllustPageSaveState.exist => null,
-                              _ => () => unawaited(_saveActivePage(entity)),
-                            },
-                      icon: switch (saveState) {
-                        IllustPageSaveState.downloading => const AppSpinner(
-                          size: 20,
-                          strokeWidth: 2,
-                        ),
-                        IllustPageSaveState.exist => const Icon(
-                          UiIcons.checkCircle,
-                        ),
-                        IllustPageSaveState.error => const Icon(
-                          UiIcons.errorOutline,
-                        ),
-                        _ => const Icon(AppIcons.download),
-                      },
-                    ),
-                    Builder(
-                      builder: (c) => IconButton(
-                        tooltip: l10n.cardActionShare,
-                        onPressed: hasPages
-                            ? () => unawaited(_share(entity, anchor: c))
-                            : null,
-                        icon: const Icon(AppIcons.share),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      IconButton(
+                        tooltip: l10n.viewerFitScreen,
+                        onPressed: hasPages ? _resetZoom : null,
+                        icon: const Icon(AppIcons.fitScreen),
                       ),
-                    ),
-                    IconButton(
-                      tooltip: l10n.viewerInfo,
-                      onPressed: hasPages ? () => _showInfo(entity) : null,
-                      icon: Icon(
-                        _wideInfoPanelOpen(context)
-                            ? AppIcons.infoFilled
-                            : AppIcons.info,
-                      ),
-                    ),
-                  ],
-                ],
+                      if (entity != null) ...[
+                        BookmarkSwitchButton(
+                          key: const Key('viewer-bookmark-button'),
+                          illustId: entity.id,
+                          title: entity.title,
+                          isButton: true,
+                        ),
+                        IconButton(
+                          tooltip: l10n.viewerSavePage,
+                          onPressed:
+                              !hasPages ||
+                                  saveState ==
+                                      IllustPageSaveState.downloading ||
+                                  saveState == IllustPageSaveState.exist
+                              ? null
+                              : () => unawaited(_saveActivePage(entity)),
+                          icon: switch (saveState) {
+                            IllustPageSaveState.downloading => const AppSpinner(
+                              size: 20,
+                              strokeWidth: 2,
+                            ),
+                            IllustPageSaveState.exist => const Icon(
+                              UiIcons.checkCircle,
+                            ),
+                            IllustPageSaveState.error => const Icon(
+                              UiIcons.errorOutline,
+                            ),
+                            _ => const Icon(AppIcons.download),
+                          },
+                        ),
+                        Builder(
+                          builder: (c) => IconButton(
+                            tooltip: l10n.cardActionShare,
+                            onPressed: hasPages
+                                ? () => unawaited(_share(entity, anchor: c))
+                                : null,
+                            icon: const Icon(AppIcons.share),
+                          ),
+                        ),
+                        IconButton(
+                          tooltip: l10n.viewerInfo,
+                          onPressed: hasPages ? () => _showInfo(entity) : null,
+                          icon: Icon(
+                            _wideInfoPanelOpen(context)
+                                ? AppIcons.infoFilled
+                                : AppIcons.info,
+                          ),
+                        ),
+                      ],
+                    ],
+                  ),
+                ),
               ),
             ),
           ],

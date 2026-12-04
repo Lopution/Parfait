@@ -1,11 +1,13 @@
-import 'package:material_ui/material_ui.dart';
+import 'package:flutter/widgets.dart';
 
-import '../theme/func_semantic_tokens.dart';
+import '../ui/chrome/parfait_fade_scrim.dart';
+import '../ui/tokens/parfait_spacing.dart';
 
-/// Fades whichever end of a scrollable in [child] has content past it, so an
-/// item cut at the edge reads as "more this way" rather than a clipped word or
-/// card (H3). A mask, not a painted gradient: tab rows and master panes sit on
-/// surfaces whose own backdrop shows through.
+/// Zero-`saveLayer` directional edge fade for horizontal or vertical scrollables
+/// (`0` `ShaderMask`, `0` `material_ui`).
+///
+/// Tracks the enclosed scrollable's `extentBefore` / `extentAfter` and paints
+/// `IgnorePointer` surface-color gradient scrims only at overflowing edges.
 class ScrollEdgeFade extends StatefulWidget {
   const ScrollEdgeFade({
     super.key,
@@ -14,6 +16,7 @@ class ScrollEdgeFade extends StatefulWidget {
     this.fadeExtent,
     this.initialBefore = false,
     this.initialAfter = false,
+    this.fadeColor,
   });
 
   final Widget child;
@@ -21,16 +24,14 @@ class ScrollEdgeFade extends StatefulWidget {
   final double? fadeExtent;
   final bool initialBefore;
   final bool initialAfter;
+  final Color? fadeColor;
 
-  /// Twice the 24dp gap between tab labels: a narrower fade spent itself
-  /// on the sliver of a cut label and read as a hard cut, not a fade.
-  static const _defaultFadeExtent = FuncSpacing.xxxl;
+  static const _defaultFadeExtent = ParfaitSpacing.xxxl;
 
   @override
   State<ScrollEdgeFade> createState() => ScrollEdgeFadeState();
 }
 
-/// Below this the row counts as resting on its edge.
 const _edgeSlop = 0.5;
 
 class ScrollEdgeFadeState extends State<ScrollEdgeFade> {
@@ -131,14 +132,8 @@ class ScrollEdgeFadeState extends State<ScrollEdgeFade> {
   Widget build(BuildContext context) {
     final horizontal = widget.axis == Axis.horizontal;
     final (startFade, endFade) = horizontal
-        ? switch (Directionality.of(context)) {
-            TextDirection.rtl => (_after, _before),
-            TextDirection.ltr => (_before, _after),
-          }
+        ? (_before, _after)
         : (_verticalReversed ? (_after, _before) : (_before, _after));
-    final (begin, end) = horizontal
-        ? (Alignment.centerLeft, Alignment.centerRight)
-        : (Alignment.topCenter, Alignment.bottomCenter);
     final fadeExtent = widget.fadeExtent ?? ScrollEdgeFade._defaultFadeExtent;
     return NotificationListener<ScrollMetricsNotification>(
       onNotification: (notification) =>
@@ -146,27 +141,12 @@ class ScrollEdgeFadeState extends State<ScrollEdgeFade> {
       child: NotificationListener<ScrollUpdateNotification>(
         onNotification: (notification) =>
             _onMetrics(notification.metrics, notification.depth),
-        child: ShaderMask(
-          blendMode: BlendMode.dstIn,
-          shaderCallback: (bounds) {
-            final span = horizontal ? bounds.width : bounds.height;
-            final fade = span <= 0 || fadeExtent <= 0
-                ? 0.0
-                : (fadeExtent / span).clamp(0.0, 0.5);
-            const shown = Color(0xFF000000);
-            const hidden = Color(0x00000000);
-            return LinearGradient(
-              begin: begin,
-              end: end,
-              colors: [
-                startFade ? hidden : shown,
-                shown,
-                shown,
-                endFade ? hidden : shown,
-              ],
-              stops: [0.0, fade, 1.0 - fade, 1.0],
-            ).createShader(bounds);
-          },
+        child: ParfaitEdgeFadeOverlay(
+          axis: widget.axis,
+          fadeStart: startFade,
+          fadeEnd: endFade,
+          fadeExtent: fadeExtent,
+          color: widget.fadeColor,
           child: widget.child,
         ),
       ),

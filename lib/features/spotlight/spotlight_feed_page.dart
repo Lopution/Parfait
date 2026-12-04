@@ -1,6 +1,7 @@
 import 'dart:math' as math;
+import '../../app/ui/chrome/parfait_scaffold.dart';
 
-import 'package:material_ui/material_ui.dart';
+import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../app/pull_to_refresh.dart';
@@ -39,7 +40,7 @@ class _SpotlightFeedPageState extends State<SpotlightFeedPage>
     with SingleTickerProviderStateMixin {
   static const _categories = SpotlightCategory.values;
 
-  late final TabController _tabController;
+  late final ParfaitTabController _tabController;
   final _scrollControllers = <SpotlightCategory, ScrollController>{};
   final _loaded = <SpotlightCategory>{SpotlightCategory.all};
 
@@ -52,8 +53,10 @@ class _SpotlightFeedPageState extends State<SpotlightFeedPage>
   @override
   void initState() {
     super.initState();
-    _tabController = TabController(length: _categories.length, vsync: this)
-      ..addListener(_onTabChanged);
+    _tabController = ParfaitTabController(
+      length: _categories.length,
+      vsync: this,
+    )..addListener(_onTabChanged);
   }
 
   @override
@@ -100,7 +103,7 @@ class _SpotlightFeedPageState extends State<SpotlightFeedPage>
   Widget build(BuildContext context) {
     return bindPrimaryScroll(
       controller: _scrollControllerFor(_active),
-      child: Scaffold(
+      child: ParfaitScaffold(
         appBar: AppTopBar(
           contentWidth: ContentWidths.article,
           title: Text(context.l10n.spotlightTitle),

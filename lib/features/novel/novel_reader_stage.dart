@@ -252,7 +252,7 @@ class _NovelStatusScaffoldState extends ConsumerState<NovelStatusScaffold>
           AppTopBar(
             backgroundColor: Theme.of(context).scaffoldBackgroundColor,
             automaticallyImplyLeading: false,
-            leading: BackButton(
+            leading: ParfaitBackButton(
               onPressed: () => Navigator.of(context).maybePop(),
             ),
           ),
@@ -873,15 +873,13 @@ class _NovelReaderStageState extends ConsumerState<NovelReaderStage>
                       ? null
                       : SizedBox(
                           width: kToolbarHeight,
-                          child: IconButton(
-                            tooltip: MaterialLocalizations.of(
-                              context,
-                            ).backButtonTooltip,
+                          child: ParfaitBackButton(
+                            tooltip: context.l10n.backButtonTooltip,
+                            color: foreground,
                             // Imperative pop: the PopScope only intercepts the
                             // system back gesture (chrome-first); this control
                             // always leaves.
                             onPressed: () => Navigator.of(context).pop(),
-                            icon: const BackButtonIcon(),
                           ),
                         ),
                   middle: ownsBack
@@ -944,90 +942,81 @@ class _NovelReaderStageState extends ConsumerState<NovelReaderStage>
         : ((_displayPage + 1) / _pageCount * 100);
     final foreground =
         palette.foreground ?? Theme.of(context).colorScheme.onSurface;
-    final hairline = foreground.withValues(alpha: 0.10);
-    return Material(
-      color: _chromeBarColor(context, palette),
-      child: IconTheme.merge(
-        data: IconThemeData(color: foreground),
-        // The Material paints through the gesture-strip inset; only the
-        // controls are padded above it.
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            ColoredBox(
-              color: hairline,
-              child: const SizedBox(width: double.infinity, height: 1),
-            ),
-            Padding(
-              padding: _stableInsets.copyWith(top: 0),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  if (novel.seriesId != null)
-                    NovelSeriesBar(
-                      seriesId: novel.seriesId!,
-                      novelId: novel.id,
-                      fallbackPrevId: novel.seriesPrevId,
-                      fallbackNextId: novel.seriesNextId,
-                    )
-                  else if (novel.seriesPrevId != null ||
-                      novel.seriesNextId != null)
-                    NovelAdjacentBar(
-                      prevId: novel.seriesPrevId,
-                      nextId: novel.seriesNextId,
+    return Padding(
+      padding: EdgeInsets.fromLTRB(
+        FuncSpacing.md,
+        0,
+        FuncSpacing.md,
+        _stableInsets.bottom + FuncSpacing.sm,
+      ),
+      child: ParfaitSurface(
+        color: _chromeBarColor(context, palette),
+        borderRadius: ParfaitShape.card,
+        borderSide: BorderSide(color: foreground.withValues(alpha: 0.12)),
+        shadows: ParfaitTheme.of(context).isDark
+            ? ParfaitElevation.floatingDark
+            : ParfaitElevation.floatingLight,
+        child: IconTheme.merge(
+          data: IconThemeData(color: foreground),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              if (novel.seriesId != null)
+                NovelSeriesBar(
+                  seriesId: novel.seriesId!,
+                  novelId: novel.id,
+                  fallbackPrevId: novel.seriesPrevId,
+                  fallbackNextId: novel.seriesNextId,
+                )
+              else if (novel.seriesPrevId != null || novel.seriesNextId != null)
+                NovelAdjacentBar(
+                  prevId: novel.seriesPrevId,
+                  nextId: novel.seriesNextId,
+                ),
+              // The readout sits on the bar's centre line, whatever the
+              // controls on either side.
+              SizedBox(
+                height: kMinInteractiveDimension,
+                child: NavigationToolbar(
+                  middleSpacing: 0,
+                  leading: IconButton(
+                    tooltip: l10n.novelDecreaseFont,
+                    onPressed: () => _applySettings(
+                      _settings.copyWith(fontSize: _settings.fontSize - 1),
                     ),
-                  // The readout sits on the bar's centre line, whatever the
-                  // controls on either side.
-                  SizedBox(
-                    height: kMinInteractiveDimension,
-                    child: NavigationToolbar(
-                      middleSpacing: 0,
-                      leading: IconButton(
-                        tooltip: l10n.novelDecreaseFont,
-                        onPressed: () => _applySettings(
-                          _settings.copyWith(fontSize: _settings.fontSize - 1),
-                        ),
-                        icon: const Icon(AppIcons.textDecrease),
-                      ),
-                      // A pill with an expand glyph: it opens the progress
-                      // sheet. The readout keeps its a11y label so screen
-                      // readers announce the progress control, not a number.
-                      middle: NovelReaderProgressPill(
-                        label:
-                            '${_displayPage + 1}/$_pageCount · ${percent.round()}%',
-                        semanticsLabel: l10n.novelReadingProgress,
-                        foreground: foreground,
-                        outlineAlpha: novelReaderPillOutlineAlpha,
-                        onTap: () => _showProgressSheet(context),
-                      ),
-                      trailing: Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          IconButton(
-                            tooltip: l10n.novelIncreaseFont,
-                            onPressed: () => _applySettings(
-                              _settings.copyWith(
-                                fontSize: _settings.fontSize + 1,
-                              ),
-                            ),
-                            icon: const Icon(AppIcons.textIncrease),
-                          ),
-                          Builder(
-                            builder: (anchorContext) => IconButton(
-                              tooltip: l10n.novelReaderSettings,
-                              onPressed: () =>
-                                  _showReaderSettings(anchorContext),
-                              icon: const Icon(AppIcons.filter),
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
+                    icon: const Icon(AppIcons.textDecrease),
                   ),
-                ],
+                  middle: NovelReaderProgressPill(
+                    label:
+                        '${_displayPage + 1}/$_pageCount · ${percent.round()}%',
+                    semanticsLabel: l10n.novelReadingProgress,
+                    foreground: foreground,
+                    outlineAlpha: novelReaderPillOutlineAlpha,
+                    onTap: () => _showProgressSheet(context),
+                  ),
+                  trailing: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      IconButton(
+                        tooltip: l10n.novelIncreaseFont,
+                        onPressed: () => _applySettings(
+                          _settings.copyWith(fontSize: _settings.fontSize + 1),
+                        ),
+                        icon: const Icon(AppIcons.textIncrease),
+                      ),
+                      Builder(
+                        builder: (anchorContext) => IconButton(
+                          tooltip: l10n.novelReaderSettings,
+                          onPressed: () => _showReaderSettings(anchorContext),
+                          icon: const Icon(AppIcons.filter),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
               ),
-            ),
-          ],
+            ],
+          ),
         ),
       ),
     );

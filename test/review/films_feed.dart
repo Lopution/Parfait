@@ -1,4 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:parfait/app/ui/ui.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'review_support.dart';
@@ -149,7 +150,7 @@ void main() {
         'bar selects Search.',
     script: (film, router) async {
       await film.swipe(
-        find.byType(Scaffold).first,
+        find.byType(ParfaitScaffold).first,
         const Offset(300, 0),
         count: 20,
         hold: 6,

@@ -1,4 +1,5 @@
 import 'package:flutter/gestures.dart' show kPressTimeout;
+import 'package:parfait/app/ui/ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
@@ -6,7 +7,6 @@ import 'package:material_ui/material_ui.dart';
 
 import 'package:parfait/app/motion/press_scale.dart';
 import 'package:parfait/app/pixiv_image.dart';
-import 'package:parfait/app/ui/primitives/parfait_tappable.dart';
 import 'package:parfait/app/widgets/app_choice_chip.dart';
 import 'package:parfait/app/widgets/feed/spotlight_article_card.dart';
 import 'package:parfait/app/widgets/skeleton/list_skeletons.dart';
@@ -180,10 +180,10 @@ void main() {
       });
 
       // Category tabs drive independent family feeds.
-      await tester.tap(find.widgetWithText(Tab, '插画'));
+      await tester.tap(find.widgetWithText(ParfaitTab, '插画'));
       await tester.pumpAndSettle();
       expect(fixture.requests.last.queryParameters['category'], 'illust');
-      await tester.tap(find.widgetWithText(Tab, '全部'));
+      await tester.tap(find.widgetWithText(ParfaitTab, '全部'));
       await tester.pumpAndSettle();
 
       // A card opens the in-app article route with its pixivision URL.
@@ -213,7 +213,7 @@ void main() {
       final before = fixture.requests.length;
 
       fixture.failRequests = true;
-      await tester.tap(find.widgetWithText(Tab, '全部'));
+      await tester.tap(find.widgetWithText(ParfaitTab, '全部'));
       await tester.pumpAndSettle();
       expect(fixture.requests.length, before + 1);
       expect(find.textContaining('刷新失败'), findsOneWidget);

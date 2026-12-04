@@ -1,4 +1,5 @@
 import 'dart:async';
+import '../../../app/ui/chrome/parfait_scaffold.dart';
 import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart' show ValueListenable;
@@ -422,7 +423,7 @@ class _DownloadTasksPageState extends ConsumerState<DownloadTasksPage> {
       onPopInvokedWithResult: (didPop, _) {
         if (!didPop) _exitManaging();
       },
-      child: Scaffold(
+      child: ParfaitScaffold(
         backgroundColor: paperSurface,
         appBar: _managing
             ? selectionAppBar(
@@ -455,6 +456,7 @@ class _DownloadTasksPageState extends ConsumerState<DownloadTasksPage> {
             : AppTopBar(
                 backgroundColor: paperSurface,
                 contentWidth: ContentWidths.management,
+                largeTitle: true,
                 title: Text(context.l10n.downloaderSettings),
                 actions: [
                   if (tasks.isNotEmpty) ...[

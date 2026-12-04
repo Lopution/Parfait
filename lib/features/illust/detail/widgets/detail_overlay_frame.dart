@@ -1,7 +1,7 @@
 import 'dart:async';
 import 'dart:math' as math;
 
-import 'package:material_ui/material_ui.dart';
+import 'package:flutter/widgets.dart';
 
 import '../../../../app/layout/app_breakpoints.dart';
 import '../../../../app/motion/page_transitions.dart' show TurnCurve;

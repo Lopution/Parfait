@@ -213,17 +213,16 @@ class _ProfileEditPageState extends ConsumerState<ProfileEditPage> {
       onPopInvokedWithResult: (didPop, _) {
         if (!didPop) unawaited(_attemptPop());
       },
-      child: Scaffold(
+      child: ParfaitScaffold(
         appBar: AppTopBar(
           contentWidth: ContentWidths.form,
           title: Text(context.l10n.profileEditTitle),
           automaticallyImplyLeading: false,
           leading: suppressBack
               ? null
-              : IconButton(
-                  tooltip: MaterialLocalizations.of(context).backButtonTooltip,
+              : ParfaitBackButton(
+                  tooltip: context.l10n.backButtonTooltip,
                   onPressed: _attemptPop,
-                  icon: const BackButtonIcon(),
                 ),
         ),
         body: Center(
@@ -584,7 +583,7 @@ class _ImageField extends StatelessWidget {
                       borderRadius: FuncShape.cover,
                     ),
                     badgeInset: FuncSpacing.sm,
-                    child: ClipRRect(
+                    child: ClipRSuperellipse(
                       key: const ValueKey('profile-edit-background-preview'),
                       borderRadius: FuncShape.cover,
                       child: _backgroundPreview(context),

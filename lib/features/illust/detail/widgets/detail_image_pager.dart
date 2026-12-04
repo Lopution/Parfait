@@ -1,4 +1,5 @@
 import 'package:flutter/gestures.dart';
+import '../../../../l10n/context.dart';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -229,7 +230,7 @@ class _DetailImagePagerState extends State<DetailImagePager>
   Widget build(BuildContext context) {
     final count = _count;
     final ltr = Directionality.of(context) == TextDirection.ltr;
-    final localizations = MaterialLocalizations.of(context);
+    final l10n = context.l10n;
     final showButtons = count >= 2 && !widget.downloadMode;
     final showFilmstrip =
         showButtons && MediaQuery.sizeOf(context).height >= 420;
@@ -311,14 +312,14 @@ class _DetailImagePagerState extends State<DetailImagePager>
           _pagerArrowButton(
             context,
             isNext: false,
-            tooltip: localizations.previousPageTooltip,
+            tooltip: l10n.viewerPreviousPage,
             onPressed: () => turnPage(context, _controller, _page - 1),
           ),
         if (showButtons && _page < count - 1)
           _pagerArrowButton(
             context,
             isNext: true,
-            tooltip: localizations.nextPageTooltip,
+            tooltip: l10n.viewerNextPage,
             onPressed: () => turnPage(context, _controller, _page + 1),
           ),
       ],
@@ -500,7 +501,7 @@ class _FilmstripThumb extends StatelessWidget {
               ),
               child: Padding(
                 padding: const EdgeInsets.all(FuncSpacing.xxs),
-                child: ClipRRect(
+                child: ClipRSuperellipse(
                   borderRadius: FuncShape.coverCompact,
                   child: SizedBox.square(
                     dimension: _DetailFilmstrip._thumbExtent,

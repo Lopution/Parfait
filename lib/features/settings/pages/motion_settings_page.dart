@@ -1,7 +1,8 @@
 import 'dart:async';
+import '../../../app/ui/chrome/parfait_scaffold.dart';
 
 import 'package:flutter/foundation.dart';
-import 'package:material_ui/material_ui.dart';
+import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../app/haptics/app_haptics.dart';
@@ -37,7 +38,7 @@ class MotionSettingsPage extends ConsumerWidget {
       );
     }
     final paperSurface = settingsPageSurface(context);
-    return Scaffold(
+    return ParfaitScaffold(
       backgroundColor: paperSurface,
       appBar: AppTopBar(
         backgroundColor: paperSurface,

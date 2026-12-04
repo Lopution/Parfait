@@ -194,7 +194,7 @@ class _SheetHeader extends ConsumerWidget {
       ),
       child: Row(
         children: [
-          ClipRRect(
+          ClipRSuperellipse(
             borderRadius: FuncShape.cover,
             child: SizedBox.square(
               dimension: thumbnailSize,
@@ -238,7 +238,9 @@ class _SheetHeader extends ConsumerWidget {
           if (onClose != null) ...[
             const SizedBox(width: FuncSpacing.xs),
             IconButton(
-              tooltip: MaterialLocalizations.of(context).closeButtonTooltip,
+              tooltip:
+                  (context.maybeL10n?.closeButtonTooltip ??
+                  'closeButtonTooltip'),
               onPressed: onClose,
               icon: const Icon(UiIcons.close),
             ),

@@ -1,4 +1,5 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../../../app/ui/chrome/parfait_scaffold.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../app/haptics/app_haptics.dart';
@@ -37,7 +38,7 @@ class BottomBarSettingsPage extends ConsumerWidget {
       );
     }
     final paperSurface = settingsPageSurface(context);
-    return Scaffold(
+    return ParfaitScaffold(
       backgroundColor: paperSurface,
       appBar: AppTopBar(
         backgroundColor: paperSurface,

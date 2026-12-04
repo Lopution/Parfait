@@ -1,4 +1,5 @@
 import 'dart:async';
+import '../../app/ui/chrome/parfait_scaffold.dart';
 
 import 'package:http/http.dart' as http;
 import 'package:material_ui/material_ui.dart';
@@ -47,9 +48,13 @@ String _networkText(BuildContext context, String key) {
   return l10nLookup(context.l10n, key);
 }
 
-Scaffold _networkScaffold(BuildContext context, String title, Widget body) {
+ParfaitScaffold _networkScaffold(
+  BuildContext context,
+  String title,
+  Widget body,
+) {
   final paperSurface = settingsPageSurface(context);
-  return Scaffold(
+  return ParfaitScaffold(
     backgroundColor: paperSurface,
     appBar: AppTopBar(
       backgroundColor: paperSurface,

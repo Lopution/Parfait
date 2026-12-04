@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:parfait/app/ui/ui.dart';
 import 'package:parfait/app/widgets/app_tab_bar.dart';
 import 'package:parfait/core/debug/trace_marks.dart';
 
@@ -42,10 +43,10 @@ void main() {
   ) async {
     await tester.pumpWidget(
       localizedApp(
-        home: DefaultTabController(
+        home: const DefaultParfaitTabController(
           length: 2,
-          child: Scaffold(
-            appBar: AppBar(bottom: const AppTabBar(labels: ['A', 'B'])),
+          child: ParfaitScaffold(
+            appBar: ParfaitTopBar(bottom: AppTabBar(labels: ['A', 'B'])),
           ),
         ),
       ),

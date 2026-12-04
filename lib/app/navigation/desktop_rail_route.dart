@@ -1,5 +1,5 @@
 import 'package:go_router/go_router.dart';
-import 'package:material_ui/material_ui.dart';
+import 'package:flutter/widgets.dart';
 
 /// Sub-destinations hosted inside branch 4 (`/settings`) that appear as
 /// dedicated entries on the desktop [ShellRail] (`NAV-20`).

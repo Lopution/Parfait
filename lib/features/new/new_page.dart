@@ -1,4 +1,5 @@
 import 'package:material_ui/material_ui.dart';
+import '../../app/ui/chrome/parfait_scaffold.dart';
 
 import '../../app/layout/deferred_cache_scroll_view.dart';
 import '../../app/theme/func_semantic_tokens.dart';
@@ -61,7 +62,7 @@ class NewPage extends StatefulWidget {
 }
 
 class _NewPageState extends State<NewPage> with SingleTickerProviderStateMixin {
-  late final TabController _tabController;
+  late final ParfaitTabController _tabController;
   final _loadedKeys = <NewFeedKey>{};
   final _scrollControllers = <NewFeedKey, ScrollController>{};
 
@@ -88,7 +89,7 @@ class _NewPageState extends State<NewPage> with SingleTickerProviderStateMixin {
     super.initState();
     _selectedIndex = _scopes.indexOf(widget.initialScope);
     _loadedKeys.add(_activeKey);
-    _tabController = TabController(
+    _tabController = ParfaitTabController(
       length: _scopes.length,
       vsync: this,
       initialIndex: _selectedIndex,
@@ -206,7 +207,7 @@ class _NewPageState extends State<NewPage> with SingleTickerProviderStateMixin {
     final isIllust = widget.type == NewFeedType.illust;
     return bindPrimaryScroll(
       controller: _scrollControllerFor(_activeKey),
-      child: Scaffold(
+      child: ParfaitScaffold(
         // Root pages own no inline composer: leaving the default `true`
         // would subscribe this whole subtree to per-frame viewInsets churn
         // every time the IME animates (e.g. the push that hides the search

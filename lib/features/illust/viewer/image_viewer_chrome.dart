@@ -118,7 +118,7 @@ class _PageScrubberState extends State<_PageScrubber> {
                               mainAxisSize: MainAxisSize.min,
                               children: [
                                 if (thumbnail != null)
-                                  ClipRRect(
+                                  ClipRSuperellipse(
                                     borderRadius: FuncShape.badge,
                                     child: SizedBox.square(
                                       dimension: _PageScrubber.thumbnailExtent,
@@ -313,9 +313,7 @@ class _ViewerInfoPanel extends StatelessWidget {
                               ),
                             ),
                             IconButton(
-                              tooltip: MaterialLocalizations.of(
-                                context,
-                              ).closeButtonTooltip,
+                              tooltip: context.l10n.closeButtonTooltip,
                               onPressed: onClose,
                               icon: const Icon(UiIcons.chevronRight),
                             ),
@@ -681,7 +679,7 @@ class _PageThumbnail extends StatelessWidget {
       label: context.l10n.viewerPageLabel(page + 1, count),
       onTap: onTap,
       excludeSemantics: true,
-      child: ClipRRect(
+      child: ClipRSuperellipse(
         borderRadius: FuncShape.control,
         child: Stack(
           fit: StackFit.expand,

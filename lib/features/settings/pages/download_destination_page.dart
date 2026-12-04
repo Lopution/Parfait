@@ -1,4 +1,5 @@
 import 'dart:async';
+import '../../../app/ui/chrome/parfait_scaffold.dart';
 
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -134,7 +135,7 @@ class _DownloadDestinationPageState
     final paperSurface = settingsPageSurface(context);
     return guardDraft(
       dirty: _albumDirty,
-      child: Scaffold(
+      child: ParfaitScaffold(
         backgroundColor: paperSurface,
         appBar: AppTopBar(
           backgroundColor: paperSurface,
@@ -290,7 +291,7 @@ class NovelDestinationPage extends ConsumerWidget {
     }
 
     final paperSurface = settingsPageSurface(context);
-    return Scaffold(
+    return ParfaitScaffold(
       backgroundColor: paperSurface,
       appBar: AppTopBar(
         backgroundColor: paperSurface,

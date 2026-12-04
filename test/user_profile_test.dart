@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'package:parfait/app/ui/ui.dart';
 
 import 'package:easy_refresh/easy_refresh.dart';
 import 'package:flutter/services.dart';
@@ -7,7 +8,6 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'package:parfait/app/icons/ui_icons.dart';
-import 'package:parfait/app/ui/overlays/parfait_banner.dart';
 import 'package:parfait/app/widgets/feed/feed_states.dart';
 import 'package:parfait/core/auth/account_store.dart';
 import 'package:parfait/core/network/api_error.dart';
@@ -82,13 +82,11 @@ Future<void> _pumpProfile(
   await tester.pumpAndSettle();
 }
 
-List<String> _tabLabels(WidgetTester tester) => [
-  for (final tab in tester.widget<TabBar>(find.byType(TabBar)).tabs)
-    ((tab as Tab).child! as Text).data!,
-];
+List<String> _tabLabels(WidgetTester tester) =>
+    tester.widget<ParfaitTabBar>(find.byType(ParfaitTabBar)).labels;
 
 int _selectedTabIndex(WidgetTester tester) =>
-    tester.widget<TabBar>(find.byType(TabBar)).controller!.index;
+    tester.widget<ParfaitTabBar>(find.byType(ParfaitTabBar)).controller!.index;
 
 void main() {
   test('detail and preview payloads normalize without losing profile data', () {
@@ -268,14 +266,14 @@ void main() {
     );
     await tester.tap(find.text('open'));
     await tester.pumpAndSettle();
-    expect(find.byType(BackButtonIcon), findsOneWidget);
+    expect(find.byType(ParfaitBackButton), findsOneWidget);
 
     tester.state<NavigatorState>(find.byType(Navigator)).pop();
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 100));
-    expect(find.byType(BackButtonIcon), findsOneWidget);
+    expect(find.byType(ParfaitBackButton), findsOneWidget);
     await tester.pumpAndSettle();
-    expect(find.byType(BackButtonIcon), findsNothing);
+    expect(find.byType(ParfaitBackButton), findsNothing);
   });
 
   testWidgets(
@@ -433,9 +431,9 @@ void main() {
       expect(find.byType(ProfileSkeleton), findsOneWidget);
       expect(find.byType(FeedEmpty), findsNothing);
       expect(find.byType(FeedLoading), findsNothing);
-      expect(find.byType(BackButton), findsOneWidget);
+      expect(find.byType(ParfaitBackButton), findsOneWidget);
 
-      await tester.tap(find.byType(BackButton));
+      await tester.tap(find.byType(ParfaitBackButton));
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 500));
       expect(find.byType(UserPage), findsNothing);
@@ -472,7 +470,10 @@ void main() {
     );
     await _pumpProfile(tester, container);
     await tester.tap(
-      find.descendant(of: find.byType(TabBar), matching: find.text('关于')),
+      find.descendant(
+        of: find.byType(ParfaitTabBar),
+        matching: find.text('关于'),
+      ),
     );
     await tester.pumpAndSettle();
 

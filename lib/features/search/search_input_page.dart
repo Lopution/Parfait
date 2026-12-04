@@ -1,4 +1,5 @@
 import 'dart:async';
+import '../../app/ui/chrome/parfait_scaffold.dart';
 
 import 'package:material_ui/material_ui.dart';
 
@@ -54,18 +55,17 @@ class SearchInputPage extends StatelessWidget {
         };
         final Widget? leading = isModal
             ? IconButton(
-                tooltip: MaterialLocalizations.of(context).closeButtonTooltip,
+                tooltip: context.l10n.closeButtonTooltip,
                 onPressed: () => Navigator.of(context).maybePop(),
                 icon: const Icon(UiIcons.close),
               )
             : workspaceMode
             ? null
-            : IconButton(
+            : ParfaitBackButton(
                 tooltip: context.l10n.searchCancel,
                 onPressed: () => Navigator.of(context).maybePop(),
-                icon: const BackButtonIcon(),
               );
-        return Scaffold(
+        return ParfaitScaffold(
           // The keyboard overlays the page instead of squeezing the body into
           // the strip above it; the suggestion list below gets a viewInsets
           // bottom pad so its tail can still scroll clear of the IME.

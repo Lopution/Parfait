@@ -1,9 +1,10 @@
 import 'dart:async';
+import '../../app/ui/chrome/parfait_scaffold.dart';
 
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
-import 'package:material_ui/material_ui.dart';
+import 'package:flutter/widgets.dart';
 
 import '../../app/navigation/forward_history.dart';
 import '../../app/widgets/app_snack_bar.dart';
@@ -148,7 +149,7 @@ class _HomePageState extends ConsumerState<HomePage>
           _backAtStart();
         }
       },
-      child: Scaffold(
+      child: ParfaitScaffold(
         // Keyboard overlay, not resize: this Scaffold's body is the branch
         // navigator — resizing it compresses every pushed route regardless
         // of the leaf page's own resizeToAvoidBottomInset.

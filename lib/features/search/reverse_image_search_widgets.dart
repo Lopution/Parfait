@@ -112,7 +112,7 @@ class _TaskHeader extends StatelessWidget {
       ),
       child: Row(
         children: [
-          ClipRRect(
+          ClipRSuperellipse(
             borderRadius: FuncShape.cover,
             child: SizedBox.square(
               dimension: 44,
@@ -403,9 +403,7 @@ class _UploadInAppWebViewState extends State<_UploadInAppWebView> {
                   ),
                   actions: [
                     ParfaitButton.iconCircle(
-                      tooltip: MaterialLocalizations.of(
-                        context,
-                      ).closeButtonTooltip,
+                      tooltip: context.l10n.closeButtonTooltip,
                       onPressed: () => setState(() => _showUploadHint = false),
                       icon: UiIcons.close,
                     ),

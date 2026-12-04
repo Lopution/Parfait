@@ -4,7 +4,7 @@ import 'package:flutter/rendering.dart'
         ContainerBoxParentData,
         ContainerRenderObjectMixin,
         RenderBoxContainerDefaultsMixin;
-import 'package:material_ui/material_ui.dart';
+import 'package:flutter/widgets.dart';
 
 class MeHistoryCoverSlotData extends ContainerBoxParentData<RenderBox> {
   int paintPriority = 1;

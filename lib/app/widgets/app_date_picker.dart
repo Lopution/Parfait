@@ -1,4 +1,5 @@
-import 'package:material_ui/material_ui.dart';
+import 'package:flutter/widgets.dart';
+import '../../l10n/context.dart';
 
 import '../ui/controls/parfait_button.dart';
 import '../ui/controls/parfait_calendar.dart';
@@ -42,7 +43,7 @@ class _AppDatePickerDialogState extends State<AppDatePickerDialog> {
 
   @override
   Widget build(BuildContext context) {
-    final l10n = MaterialLocalizations.of(context);
+    final l10n = context.l10n;
     final theme = ParfaitTheme.of(context);
     final colors = theme.colors;
 
@@ -86,14 +87,14 @@ class _AppDatePickerDialogState extends State<AppDatePickerDialog> {
                   ParfaitButton.quiet(
                     compact: true,
                     onPressed: () => Navigator.of(context).pop(),
-                    child: Text(l10n.cancelButtonLabel),
+                    child: Text(l10n.cancel),
                   ),
                   ParfaitButton.primary(
                     compact: true,
                     onPressed: () => Navigator.of(context).pop(
                       DateTime(_selected.year, _selected.month, _selected.day),
                     ),
-                    child: Text(l10n.okButtonLabel),
+                    child: Text(l10n.confirm),
                   ),
                 ],
               ),

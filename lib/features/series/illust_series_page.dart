@@ -101,7 +101,7 @@ class _IllustSeriesPageState extends ConsumerState<IllustSeriesPage> {
       maxLines: 1,
       overflow: TextOverflow.ellipsis,
     );
-    return Scaffold(
+    return ParfaitScaffold(
       appBar: AppTopBar(
         title: !hasHeaderTitle
             ? titleText
@@ -280,7 +280,7 @@ class _EpisodeRow extends StatelessWidget {
       key: ValueKey('series-episode-${entity.id}'),
       padding: episodeRowPadding,
       selected: selected,
-      leading: ClipRRect(
+      leading: ClipRSuperellipse(
         borderRadius: FuncShape.cover,
         child: SizedBox.fromSize(
           size: episodeCoverSize,
@@ -385,7 +385,7 @@ class _SeriesHeader extends ConsumerWidget {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       if (cover != null)
-                        ClipRRect(
+                        ClipRSuperellipse(
                           borderRadius: FuncShape.cover,
                           child: PixivImage(
                             url: cover,

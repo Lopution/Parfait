@@ -1,7 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:material_ui/material_ui.dart';
+import 'package:flutter/widgets.dart';
 
 import '../../../app/clipboard.dart';
 import '../../../app/icons/app_icons.dart';
@@ -113,7 +113,7 @@ List<DisplayAction> buildImageViewerContextActions(
     ),
     DisplayAction(
       icon: UiIcons.arrowBack,
-      label: MaterialLocalizations.of(context).backButtonTooltip,
+      label: context.l10n.backButtonTooltip,
       onSelected: onBack,
     ),
   ];

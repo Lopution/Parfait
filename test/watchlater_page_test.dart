@@ -240,10 +240,12 @@ void main() {
       expect(exclude.excluding, isTrue);
       final tileNode = Focus.of(
         tester.element(
-          find.descendant(
-            of: _tile(3).first,
-            matching: find.byType(GestureDetector).first,
-          ),
+          find
+              .descendant(
+                of: _tile(3).first,
+                matching: find.byType(GestureDetector),
+              )
+              .first,
         ),
       );
       tileNode.requestFocus();

@@ -1,5 +1,5 @@
 import 'package:flutter/gestures.dart' show kMiddleMouseButton;
-import 'package:material_ui/material_ui.dart';
+import 'package:flutter/widgets.dart';
 
 /// Fires [onMiddleClick] when a pointer presses and releases
 /// [kMiddleMouseButton] within this widget's bounds.

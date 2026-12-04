@@ -1,4 +1,5 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../../../app/ui/chrome/parfait_scaffold.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../app/icons/app_icons.dart';
@@ -77,7 +78,7 @@ class _RecommendedHomePageState extends ConsumerState<RecommendedHomePage>
     with SingleTickerProviderStateMixin {
   static const _types = RecommendedContentType.values;
 
-  late final TabController _tabController;
+  late final ParfaitTabController _tabController;
   late RecommendedContentType _type;
   final _loaded = <RecommendedContentType>{};
   final _scrollControllers = <RecommendedContentType, ScrollController>{};
@@ -98,7 +99,7 @@ class _RecommendedHomePageState extends ConsumerState<RecommendedHomePage>
     super.initState();
     _type = widget.initialType;
     _loaded.add(_type);
-    _tabController = TabController(
+    _tabController = ParfaitTabController(
       length: _types.length,
       vsync: this,
       initialIndex: _types.indexOf(_type),
@@ -234,7 +235,7 @@ class _RecommendedHomePageState extends ConsumerState<RecommendedHomePage>
 
     return bindPrimaryScroll(
       controller: _scrollControllerFor(_type),
-      child: Scaffold(
+      child: ParfaitScaffold(
         resizeToAvoidBottomInset: false,
         appBar: AppTopBar(
           titleSpacing: 0,

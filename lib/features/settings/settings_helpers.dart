@@ -1,4 +1,5 @@
 import 'dart:async';
+import '../../app/ui/chrome/parfait_scaffold.dart';
 
 import 'package:flutter/scheduler.dart' show SchedulerBinding, SchedulerPhase;
 import 'package:material_ui/material_ui.dart';
@@ -262,7 +263,7 @@ Widget settingsUnavailable(
   required String titleKey,
 }) {
   final paperSurface = settingsPageSurface(context);
-  return Scaffold(
+  return ParfaitScaffold(
     backgroundColor: paperSurface,
     appBar: AppTopBar(
       backgroundColor: paperSurface,

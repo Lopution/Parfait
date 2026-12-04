@@ -187,12 +187,12 @@ class IllustDetailTwoPaneShell extends StatelessWidget {
                 top: FuncSpacing.md + safePadding.top,
                 start: FuncSpacing.md + startSafe,
                 child: HeroChrome(
-                  child: ArtworkControls(
-                    glyph: isDark ? FuncTokens.white : null,
-                    halo: isDark ? const Color(0xCC000000) : null,
+                  child: ArtworkControls.pill(
+                    context: context,
+                    darkSurface: isDark,
                     child: Builder(
                       builder: (context) {
-                        final localizations = MaterialLocalizations.of(context);
+                        final localizations = context.l10n;
                         return IconButton(
                           key: const ValueKey('two-pane-primary-back'),
                           tooltip: isModalOverlay
@@ -200,12 +200,11 @@ class IllustDetailTwoPaneShell extends StatelessWidget {
                               : localizations.backButtonTooltip,
                           onPressed: () =>
                               unawaited(Navigator.maybePop(context)),
-                          icon: isModalOverlay
-                              ? const Icon(UiIcons.close, size: 20)
-                              : IconTheme.merge(
-                                  data: const IconThemeData(size: 20),
-                                  child: const BackButtonIcon(),
-                                ),
+                          icon: Icon(
+                            isModalOverlay ? UiIcons.close : UiIcons.arrowBack,
+                            size: 20,
+                            color: isDark ? FuncTokens.white : null,
+                          ),
                         );
                       },
                     ),

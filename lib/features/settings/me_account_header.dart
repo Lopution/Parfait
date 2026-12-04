@@ -121,39 +121,54 @@ class MeAccountHeader extends StatelessWidget {
           ),
         ),
         if (value != null && detail != null)
-          DecoratedBox(
-            decoration: BoxDecoration(
-              border: Border(top: BorderSide(color: tokens.neutralHairline)),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(
+              FuncSpacing.sm,
+              0,
+              FuncSpacing.sm,
+              FuncSpacing.sm,
             ),
-            child: Row(
-              children: [
-                Expanded(
-                  child: _HeaderStatCell(
-                    label: l10n.profileBookmarked,
-                    value: AppFormat.count(
-                      context,
-                      detail.totalIllustBookmarksPublic,
+            child: DecoratedBox(
+              decoration: ShapeDecoration(
+                color: SurfaceScope.resolveSurface(
+                  context,
+                  level: SurfaceLevel.inset,
+                ).withValues(alpha: 0.55),
+                shape: RoundedSuperellipseBorder(
+                  borderRadius: FuncShape.control,
+                ),
+              ),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: _HeaderStatCell(
+                      label: l10n.profileBookmarked,
+                      value: AppFormat.count(
+                        context,
+                        detail.totalIllustBookmarksPublic,
+                      ),
+                      onTap: () =>
+                          unawaited(openMe(context, tab: MeTab.bookmarks)),
                     ),
-                    onTap: () =>
-                        unawaited(openMe(context, tab: MeTab.bookmarks)),
                   ),
-                ),
-                Expanded(
-                  child: _HeaderStatCell(
-                    label: l10n.profileFollowing,
-                    value: AppFormat.count(context, detail.totalFollowUsers),
-                    onTap: () =>
-                        unawaited(openMe(context, tab: MeTab.following)),
+                  Expanded(
+                    child: _HeaderStatCell(
+                      label: l10n.profileFollowing,
+                      value: AppFormat.count(context, detail.totalFollowUsers),
+                      onTap: () =>
+                          unawaited(openMe(context, tab: MeTab.following)),
+                    ),
                   ),
-                ),
-                Expanded(
-                  child: _HeaderStatCell(
-                    label: l10n.profileMyPixiv,
-                    value: AppFormat.count(context, detail.totalMyPixivUsers),
-                    onTap: () => unawaited(openMe(context, tab: MeTab.myPixiv)),
+                  Expanded(
+                    child: _HeaderStatCell(
+                      label: l10n.profileMyPixiv,
+                      value: AppFormat.count(context, detail.totalMyPixivUsers),
+                      onTap: () =>
+                          unawaited(openMe(context, tab: MeTab.myPixiv)),
+                    ),
                   ),
-                ),
-              ],
+                ],
+              ),
             ),
           ),
       ],

@@ -4,6 +4,7 @@ import 'dart:io';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:parfait/app/ui/theme/material_host_adapter.dart';
 
 import 'review_device.dart';
 
@@ -11,6 +12,7 @@ import 'review_device.dart';
 /// FlutterTest's 1em squares.
 Future<void> testExecutable(FutureOr<void> Function() testMain) async {
   TestWidgetsFlutterBinding.ensureInitialized();
+  ensureParfaitMaterialFallbackRegistered();
   await loadReviewFonts();
   // The test bundle has no package licenses, so the license page would
   // render empty; two stand-in entries give its list something to lay out.

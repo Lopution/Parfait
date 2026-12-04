@@ -100,7 +100,7 @@ class DownloadRowThumbnail extends StatelessWidget {
   Widget build(BuildContext context) {
     final colorScheme = Theme.of(context).colorScheme;
     final url = this.url;
-    return ClipRRect(
+    return ClipRSuperellipse(
       borderRadius: FuncShape.cover,
       child: SizedBox.square(
         dimension: size,

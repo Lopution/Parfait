@@ -4,7 +4,7 @@ import 'package:flutter/rendering.dart'
     show RenderAbstractViewport, ScrollCacheExtent;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
-import 'package:material_ui/material_ui.dart';
+import 'package:flutter/widgets.dart';
 
 import '../../app/layout/content_widths.dart';
 import '../../app/layout/deferred_cache_scroll_view.dart';
@@ -17,6 +17,7 @@ import '../../app/widgets/settings/settings_group.dart';
 import '../../app/widgets/settings/settings_tile.dart';
 import '../../app/widgets/settings_load_error.dart';
 import '../../app/widgets/smooth_wheel_scroll.dart';
+import '../../app/ui/ui.dart';
 import '../../app/theme/func_semantic_tokens.dart';
 import '../../core/auth/account_store.dart';
 import '../../core/translation/translation_service.dart';
@@ -49,7 +50,6 @@ import 'pages/translation_credentials_page.dart';
 import 'settings_catalog.dart';
 import 'settings_helpers.dart';
 import '../../app/icons/app_icons.dart';
-import '../../app/icons/ui_icons.dart';
 
 export 'pages/about_settings_page.dart';
 export 'pages/account_settings_page.dart';
@@ -105,6 +105,7 @@ class SettingsPage extends ConsumerStatefulWidget {
 
 class _SettingsPageState extends ConsumerState<SettingsPage> {
   final _query = TextEditingController();
+  final _searchFocus = FocusNode();
   final _indexBodyKey = GlobalKey(debugLabel: 'settings-index-body');
   final _selectedTileKey = GlobalKey(debugLabel: 'settings-selected-tile');
   final _detailNavigatorKey = GlobalKey<NavigatorState>(
@@ -180,6 +181,7 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
     }
     _draftRegistry.dispose();
     _query.dispose();
+    _searchFocus.dispose();
     super.dispose();
   }
 
@@ -412,31 +414,20 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
   }
 
   Widget _buildSearchField(
-    BuildContext context,
-    String query, {
+    BuildContext context, {
     required EdgeInsetsGeometry padding,
-    bool compact = false,
+    bool dockTopRight = false,
   }) {
     return Padding(
       padding: padding,
-      child: SearchBar(
+      child: ParfaitPageSearchBar(
         controller: _query,
-        constraints: BoxConstraints(
-          minHeight: compact ? 40 : 48,
-          maxHeight: compact ? 40 : double.infinity,
-        ),
+        focusNode: _searchFocus,
         hintText: context.l10n.settingsSearchHint,
-        leading: Icon(AppIcons.search, size: compact ? 19 : null),
-        trailing: [
-          if (query.isNotEmpty)
-            IconButton(
-              tooltip: context.l10n.searchClear,
-              icon: Icon(UiIcons.close, size: compact ? 18 : null),
-              onPressed: () => setState(_query.clear),
-            ),
-        ],
+        dockTopRight: dockTopRight,
+        maxWidth: double.infinity,
         onChanged: (_) => setState(() {}),
-        textInputAction: TextInputAction.search,
+        onClear: () => setState(() {}),
       ),
     );
   }
@@ -465,63 +456,67 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
           selectedTileKey: masterDetail ? _selectedTileKey : null,
           showChevron: !masterDetail,
           onSelectLocation: masterDetail ? _openInDetailPane : null,
-          header: masterDetail
-              ? null
-              : _buildSearchField(
-                  context,
-                  query,
-                  padding: const EdgeInsets.fromLTRB(
-                    FuncSpacing.lg,
-                    0,
-                    FuncSpacing.lg,
-                    FuncSpacing.sm,
-                  ),
-                ),
+          header: null,
         ),
       ),
     );
 
     if (!masterDetail) {
       final paperSurface = settingsPageSurface(context);
-      return Scaffold(
-        backgroundColor: paperSurface,
-        appBar: AppTopBar(
+      return ParfaitPageSearchBar.shortcutHost(
+        context: context,
+        focusNode: _searchFocus,
+        controller: _query,
+        child: ParfaitScaffold(
           backgroundColor: paperSurface,
-          contentWidth: ContentWidths.settings,
-          title: Text(context.l10n.settingsTitle),
+          resizeToAvoidBottomInset: false,
+          appBar: AppTopBar(
+            backgroundColor: paperSurface,
+            contentWidth: ContentWidths.settings,
+            largeTitle: true,
+            title: Text(context.l10n.settingsTitle),
+          ),
+          floatingSearchBar: _buildSearchField(
+            context,
+            padding: EdgeInsets.zero,
+          ),
+          body: body,
         ),
-        body: body,
       );
     }
 
-    return settingsMasterPopScope(
-      draftRegistry: _draftRegistry,
-      detailCanPop: _detailCanPop,
-      detailNavigatorKey: _detailNavigatorKey,
-      child: MasterDetailWorkspace(
-        title: Text(context.l10n.settingsTitle),
-        masterTop: _buildSearchField(
-          context,
-          query,
-          compact: true,
-          padding: const EdgeInsets.fromLTRB(
-            FuncSpacing.md,
-            FuncSpacing.sm,
-            FuncSpacing.md,
-            FuncSpacing.xs,
+    return ParfaitPageSearchBar.shortcutHost(
+      context: context,
+      focusNode: _searchFocus,
+      controller: _query,
+      child: settingsMasterPopScope(
+        draftRegistry: _draftRegistry,
+        detailCanPop: _detailCanPop,
+        detailNavigatorKey: _detailNavigatorKey,
+        child: MasterDetailWorkspace(
+          title: Text(context.l10n.settingsTitle),
+          masterTop: _buildSearchField(
+            context,
+            dockTopRight: true,
+            padding: const EdgeInsets.fromLTRB(
+              FuncSpacing.md,
+              FuncSpacing.sm,
+              FuncSpacing.md,
+              FuncSpacing.xs,
+            ),
           ),
-        ),
-        masterBody: body,
-        detail: SettingsDetailScope(
-          onPush: _pushInDetailPane,
-          draftRegistry: _draftRegistry,
-          child: Navigator(
-            key: _detailNavigatorKey,
-            observers: [_detailObserver],
-            onGenerateInitialRoutes: (navigator, initialRoute) =>
-                _buildInitialDetailRoutes(),
-            onGenerateRoute: (routeSettings) => _buildDetailRoute(
-              routeSettings.name ?? SettingsPageRef.account.path,
+          masterBody: body,
+          detail: SettingsDetailScope(
+            onPush: _pushInDetailPane,
+            draftRegistry: _draftRegistry,
+            child: Navigator(
+              key: _detailNavigatorKey,
+              observers: [_detailObserver],
+              onGenerateInitialRoutes: (navigator, initialRoute) =>
+                  _buildInitialDetailRoutes(),
+              onGenerateRoute: (routeSettings) => _buildDetailRoute(
+                routeSettings.name ?? SettingsPageRef.account.path,
+              ),
             ),
           ),
         ),
@@ -652,9 +647,9 @@ class _SettingsIndexList extends ConsumerWidget {
             // A bounded ~15-tile list: prebuilding it, from the second frame,
             // keeps maxScrollExtent stable during a fling.
             scrollCacheExtent: const ScrollCacheExtent.pixels(2000),
-            padding: const EdgeInsets.only(
+            padding: EdgeInsets.only(
               top: FuncSpacing.xs,
-              bottom: FuncSpacing.xl,
+              bottom: FuncSpacing.xl + BottomInsetScope.of(context),
             ),
             children: [?header, ...items],
           ),

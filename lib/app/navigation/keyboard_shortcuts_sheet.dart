@@ -115,7 +115,8 @@ class _KeyboardShortcutsDialog extends StatelessWidget {
                   TextButton(
                     onPressed: () => Navigator.of(context).pop(),
                     child: Text(
-                      MaterialLocalizations.of(context).closeButtonTooltip,
+                      (context.maybeL10n?.closeButtonTooltip ??
+                          'closeButtonTooltip'),
                     ),
                   ),
                 ],

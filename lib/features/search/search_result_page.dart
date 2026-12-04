@@ -75,7 +75,7 @@ class SearchResultPage extends ConsumerStatefulWidget {
 
 class _SearchResultPageState extends ConsumerState<SearchResultPage>
     with TickerProviderStateMixin {
-  late final TabController _tabController;
+  late final ParfaitTabController _tabController;
   late final AnimationController _filterSummaryController;
   late SearchResultType _selectedType;
   final _scrollControllers = <SearchResultType, ScrollController>{};
@@ -140,7 +140,7 @@ class _SearchResultPageState extends ConsumerState<SearchResultPage>
     _acceptQueryFilters(widget.query);
     _selectedType = widget.query.type;
     _loadedTypes.add(_selectedType);
-    _tabController = TabController(
+    _tabController = ParfaitTabController(
       length: SearchResultType.values.length,
       vsync: this,
       initialIndex: _selectedType.index,
@@ -391,7 +391,7 @@ class _SearchResultPageState extends ConsumerState<SearchResultPage>
           : null,
       child: bindPrimaryScroll(
         controller: _scrollControllerFor(_selectedType),
-        child: Scaffold(
+        child: ParfaitScaffold(
           // No inline composer: a `true` here would subscribe this page (and
           // every live branch page) to per-frame viewInsets churn while the
           // IME hides during the push transition — the constant-low-FPS

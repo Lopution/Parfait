@@ -1,8 +1,8 @@
 import 'dart:math' as math;
 
-import 'package:material_ui/material_ui.dart';
+import 'package:flutter/widgets.dart';
 
-import '../../app/theme/func_semantic_tokens.dart';
+import '../../app/ui/tokens/parfait_spacing.dart';
 
 /// Adaptive editorial showcase for the top three ranking works (`#01`, `#02`,
 /// `#03`), rendered ahead of the masonry feed while sharing the grid's pager,
@@ -21,7 +21,7 @@ class RankingPodiumSliver extends StatelessWidget {
   });
 
   static const double _wideBreakpoint = 680.0;
-  static const double _gap = FuncSpacing.md;
+  static const double _gap = ParfaitSpacing.md;
 
   /// Approximate height of an [IllustCard] footer (`4dp` gap + `48dp` bookmark
   /// hit target), used to balance the `#01` hero height against `#02` + `#03`.

@@ -359,7 +359,7 @@ class NovelEntry extends ConsumerWidget {
   /// so compact 56×72 covers never clip overlays.
   Widget _cover(BuildContext context, {required bool muted}) {
     final colorScheme = Theme.of(context).colorScheme;
-    return ClipRRect(
+    return ClipRSuperellipse(
       borderRadius: _coverBorderRadius,
       child: SizedBox(
         width: _coverWidth,

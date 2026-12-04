@@ -103,7 +103,7 @@ class IllustHeroCardFrame extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) =>
-      ClipRRect(borderRadius: borderRadius, child: child);
+      ClipRSuperellipse(borderRadius: borderRadius, child: child);
 }
 
 /// Chrome drawn over a Hero image: a card's badges, the detail page's top
@@ -517,7 +517,7 @@ Widget illustHeroFlightShuttleBuilder(
           );
         }
         if (radius != null) {
-          shaped = ClipRRect(borderRadius: radius, child: shaped);
+          shaped = ClipRSuperellipse(borderRadius: radius, child: shaped);
         } else if (cropAspect != null) {
           shaped = ClipRect(child: shaped);
         }

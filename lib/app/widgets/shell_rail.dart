@@ -650,9 +650,9 @@ class ShellRail extends StatelessWidget {
                     children: [
                       entry(i, i == activeIndex),
                       Semantics(
-                        label: MaterialLocalizations.of(context).tabLabel(
-                          tabIndex: i + 1,
-                          tabCount: destinations.length,
+                        label: context.l10n.tabLabel(
+                          i + 1,
+                          destinations.length,
                         ),
                       ),
                     ],

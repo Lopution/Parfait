@@ -558,7 +558,7 @@ void main() {
             reason: '$platform HomePage state identity while viewer open',
           );
 
-          await tester.tap(find.byType(BackButton).last);
+          await tester.tap(find.byType(ParfaitBackButton).last);
           await tester.pumpAndSettle();
           expect(find.byType(ImageViewerPage), findsNothing);
           expect(find.byKey(const Key('desktop-command-bar')), findsOneWidget);
@@ -755,8 +755,8 @@ void main() {
       unawaited(preHomeRouter.push('/login'));
       await tester.pumpAndSettle();
       expect(find.byKey(const Key('desktop-command-back')), findsNothing);
-      expect(find.byType(BackButton), findsOneWidget);
-      await tester.tap(find.byType(BackButton));
+      expect(find.byType(ParfaitBackButton), findsOneWidget);
+      await tester.tap(find.byType(ParfaitBackButton));
       await tester.pumpAndSettle();
       expect(find.text('agreement-body'), findsOneWidget);
     },

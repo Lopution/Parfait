@@ -175,7 +175,9 @@ class _RankingCategorySheetState<M extends RankingCategory>
           if (showHeaderClose) ...[
             const SizedBox(width: FuncSpacing.xs),
             IconButton(
-              tooltip: MaterialLocalizations.of(context).closeButtonTooltip,
+              tooltip:
+                  (context.maybeL10n?.closeButtonTooltip ??
+                  'closeButtonTooltip'),
               onPressed: () => Navigator.of(context).maybePop(),
               icon: const Icon(UiIcons.close),
             ),
@@ -412,26 +414,14 @@ class _SheetBottomScrollFadeState extends State<_SheetBottomScrollFade> {
         onNotification: (n) => _onMetrics(n.metrics),
         child: NotificationListener<ScrollMetricsNotification>(
           onNotification: (n) => _onMetrics(n.metrics),
-          child: ShaderMask(
-            blendMode: BlendMode.dstIn,
-            shaderCallback: (bounds) {
-              final stop = bounds.height <= 0
-                  ? 0.0
-                  : (1.0 - _SheetBottomScrollFade._fadeHeight / bounds.height)
-                        .clamp(0.5, 1.0);
-              return LinearGradient(
-                begin: Alignment.topCenter,
-                end: Alignment.bottomCenter,
-                colors: [
-                  const Color(0xFF000000),
-                  const Color(0xFF000000),
-                  _hasMoreBelow
-                      ? const Color(0x00000000)
-                      : const Color(0xFF000000),
-                ],
-                stops: [0.0, stop, 1.0],
-              ).createShader(bounds);
-            },
+          child: ParfaitEdgeFadeOverlay(
+            axis: Axis.vertical,
+            fadeEnd: _hasMoreBelow,
+            fadeExtent: _SheetBottomScrollFade._fadeHeight,
+            color: SurfaceScope.resolveSurface(
+              context,
+              level: SurfaceLevel.floating,
+            ),
             child: widget.child,
           ),
         ),

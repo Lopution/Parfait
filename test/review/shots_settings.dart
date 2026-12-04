@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'package:parfait/app/ui/ui.dart';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
@@ -50,14 +51,14 @@ void main() {
     location: '/settings/all',
     variants: {ShotVariant.dark, ShotVariant.largeText},
     before: (tester, router) async {
-      await tester.enterText(find.byType(SearchBar), '图');
+      await tester.enterText(find.byType(ParfaitPageSearchBar), '图');
     },
   );
   // Recommended and search off the bar: the bar, the editor and the way
   // back to them from Me.
   Future<void> rearrange(WidgetTester tester, GoRouter router) async {
     final container = ProviderScope.containerOf(
-      tester.element(find.byType(Scaffold).first),
+      tester.element(find.byType(ParfaitScaffold).first),
     );
     await tester.runAsync(
       () => saveHomeArrangement(
@@ -96,7 +97,7 @@ void main() {
     ),
     before: (tester, router) async {
       final container = ProviderScope.containerOf(
-        tester.element(find.byType(Scaffold).first),
+        tester.element(find.byType(ParfaitScaffold).first),
       );
       // The container lives in the real zone: its futures resolve there.
       await tester.runAsync(() async {

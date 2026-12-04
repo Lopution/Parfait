@@ -102,7 +102,7 @@ class MePage extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final accounts = ref.watch(accountStoreProvider);
     return accounts.when(
-      loading: () => const Scaffold(body: ProfileSkeleton()),
+      loading: () => const ParfaitScaffold(body: ProfileSkeleton()),
       error: (error, _) => _ProfileStatusPage(
         icon: AppIcons.cloudOff,
         title: context.l10n.profileLoadFailed,
@@ -161,7 +161,7 @@ class _UserPageState extends ConsumerState<UserPage>
 
   /// Built with the first loaded profile and rebuilt whenever the visible
   /// tabs change (a refresh that adds or drops a work type).
-  TabController? _tabController;
+  ParfaitTabController? _tabController;
   List<_ProfileTab> _tabs = const [];
   final _bodyKeys = <_ProfileTab, GlobalKey<_ProfileTabBodyState>>{};
   UserRestrict _restrict = UserRestrict.public;
@@ -244,7 +244,7 @@ class _UserPageState extends ConsumerState<UserPage>
 
   /// Keeps the tab controller in step with [tabs]. The selected tab stays
   /// selected when it survives the change; otherwise the first tab is.
-  TabController _syncTabs(List<_ProfileTab> tabs) {
+  ParfaitTabController _syncTabs(List<_ProfileTab> tabs) {
     final current = _tabController;
     if (current != null && listEquals(tabs, _tabs)) return current;
     final kept =
@@ -263,7 +263,7 @@ class _UserPageState extends ConsumerState<UserPage>
     }
     _tabs = tabs;
     _selectedIndex = index;
-    return _tabController = TabController(
+    return _tabController = ParfaitTabController(
       length: tabs.length,
       initialIndex: index,
       vsync: this,
@@ -582,7 +582,7 @@ class _UserPageState extends ConsumerState<UserPage>
     return PrimaryScrollController(
       controller: _outerScrollController,
       automaticallyInheritForPlatforms: const {},
-      child: Scaffold(
+      child: ParfaitScaffold(
         body: StateFade(kind: body is ProfileSkeleton, child: body),
       ),
     );
@@ -690,7 +690,7 @@ class _UserPageState extends ConsumerState<UserPage>
                 ),
                 ParfaitButton.iconCircle(
                   key: const ValueKey('profile-stale-error-dismiss'),
-                  tooltip: MaterialLocalizations.of(context).closeButtonTooltip,
+                  tooltip: context.l10n.closeButtonTooltip,
                   onPressed: () => setState(() => _staleBannerVisible = false),
                   icon: UiIcons.close,
                 ),
@@ -788,7 +788,7 @@ class _UserPageState extends ConsumerState<UserPage>
                   ),
                 ),
               ],
-              body: TabBarView(
+              body: ParfaitTabBarView(
                 controller: tabController,
                 children: [
                   for (final (index, tab) in _tabs.indexed)
@@ -826,7 +826,7 @@ class _UserPageState extends ConsumerState<UserPage>
   Widget _buildWideProfile(
     BuildContext context, {
     required UserEntity user,
-    required TabController tabController,
+    required ParfaitTabController tabController,
     required List<ProfileStatisticData> statistics,
     required bool followed,
     required FollowRestrict? followRestrict,
@@ -967,7 +967,7 @@ class _UserPageState extends ConsumerState<UserPage>
                     ),
                   ),
                 ],
-                body: TabBarView(
+                body: ParfaitTabBarView(
                   controller: tabController,
                   children: [
                     for (final (index, tab) in _tabs.indexed)

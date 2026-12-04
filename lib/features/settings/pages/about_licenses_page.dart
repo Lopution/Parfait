@@ -116,11 +116,11 @@ class _LicensesSettingsPageState extends State<LicensesSettingsPage> {
 
   @override
   Widget build(BuildContext context) {
-    final materialL10n = MaterialLocalizations.of(context);
+    final materialL10n = context.l10n;
     final embedded = SettingsDetailScope.maybeOf(context) != null;
     final contentWidth = embedded ? 780.0 : ContentWidths.settings;
     final paperSurface = settingsPageSurface(context);
-    return Scaffold(
+    return ParfaitScaffold(
       backgroundColor: paperSurface,
       appBar: AppTopBar(
         backgroundColor: paperSurface,
@@ -204,7 +204,7 @@ class _PackageLicensesPage extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final paperSurface = settingsPageSurface(context);
-    return Scaffold(
+    return ParfaitScaffold(
       backgroundColor: paperSurface,
       appBar: AppTopBar(
         backgroundColor: paperSurface,

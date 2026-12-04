@@ -1,15 +1,17 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter/rendering.dart';
-import 'package:material_ui/material_ui.dart';
+import 'package:flutter/widgets.dart';
 
-import '../theme/func_semantic_tokens.dart';
 import '../../core/search/search_keywords.dart';
+import '../ui/theme/parfait_theme_data.dart';
+import '../ui/theme/surface_scope.dart';
+import '../ui/tokens/parfait_spacing.dart';
 
 /// A pill's padding beside its keyword.
-const double _pillInset = FuncSpacing.xs + FuncSpacing.xxs;
+const double _pillInset = ParfaitSpacing.xs + ParfaitSpacing.xxs;
 
 /// A pill's padding above and below its keyword's line.
-const double _pillOutset = FuncSpacing.xxs;
+const double _pillOutset = ParfaitSpacing.xxs;
 
 /// Spacing added to a half-width space so it holds both neighbours'
 /// padding and a gap: the space itself is about a quarter em. A full-width
@@ -89,21 +91,21 @@ class SearchKeywordPills extends SingleChildRenderObjectWidget {
 
   @override
   RenderObject createRenderObject(BuildContext context) {
-    final tokens = FuncSemanticTokens.of(context);
+    final colors = ParfaitTheme.colorsOf(context);
     return _RenderKeywordPills(
       ranges: _ranges,
-      fill: tokens.surface,
-      outline: tokens.neutralHairline,
+      fill: SurfaceScope.resolveSurface(context, level: SurfaceLevel.group),
+      outline: colors.divider,
     );
   }
 
   @override
   void updateRenderObject(BuildContext context, RenderObject renderObject) {
-    final tokens = FuncSemanticTokens.of(context);
+    final colors = ParfaitTheme.colorsOf(context);
     (renderObject as _RenderKeywordPills)
       ..ranges = _ranges
-      ..fill = tokens.surface
-      ..outline = tokens.neutralHairline;
+      ..fill = SurfaceScope.resolveSurface(context, level: SurfaceLevel.group)
+      ..outline = colors.divider;
   }
 }
 

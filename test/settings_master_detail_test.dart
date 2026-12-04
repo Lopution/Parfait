@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'package:parfait/app/ui/ui.dart';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_riverpod/misc.dart' show Override;
@@ -73,7 +74,7 @@ void main() {
       expect(
         find.descendant(
           of: find.byType(AccountSettingsPage),
-          matching: find.byType(BackButton),
+          matching: find.byType(ParfaitBackButton),
         ),
         findsNothing,
       );
@@ -114,7 +115,7 @@ void main() {
       expect(find.byType(NetworkAdvancedSettingsPage), findsOneWidget);
       final nestedBack = find.descendant(
         of: find.byType(NetworkAdvancedSettingsPage),
-        matching: find.byType(BackButton),
+        matching: find.byType(ParfaitBackButton),
       );
       expect(nestedBack, findsOneWidget);
 

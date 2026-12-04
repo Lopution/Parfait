@@ -2,7 +2,7 @@ import 'dart:math' as math;
 import 'dart:ui' as ui;
 
 import 'package:flutter/scheduler.dart';
-import 'package:material_ui/material_ui.dart';
+import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/navigation/home_destination.dart';
@@ -15,6 +15,7 @@ import '../layout/app_breakpoints.dart';
 import '../navigation/frozen_while_hidden.dart';
 import '../navigation/home_shell_metrics.dart';
 import '../theme/func_semantic_tokens.dart';
+import '../ui/theme/parfait_theme_data.dart';
 import 'fit_label.dart';
 import 'func_bottom_nav_surface.dart';
 import 'prompt_anchor.dart';
@@ -146,7 +147,9 @@ class FuncBottomNav extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final navTheme = NavigationBarTheme.of(context);
+    final navLabelStyle = ParfaitTheme.of(
+      context,
+    ).typography.labelSmall.copyWith(fontWeight: FontWeight.w600);
     final floating = BottomBarStyleScope.floatingOf(context);
     final body = MediaQuery.withClampedTextScaling(
       maxScaleFactor: 1.3,
@@ -157,9 +160,7 @@ class FuncBottomNav extends StatelessWidget {
         child: LayoutBuilder(
           builder: (context, constraints) {
             final ambient = DefaultTextStyle.of(context).style;
-            final measureStyle = ambient.merge(
-              navTheme.labelTextStyle?.resolve(const {WidgetState.selected}),
-            );
+            final measureStyle = ambient.merge(navLabelStyle);
             final innerWidth = math.max(
               0.0,
               constraints.maxWidth - 2 * FuncSpacing.xs,

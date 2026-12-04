@@ -197,7 +197,7 @@ class _MeDashboardPageState extends ConsumerState<MeDashboardPage> {
                 detail: detail,
                 desktopOwned: desktopOwned,
               )
-            : Scaffold(
+            : ParfaitScaffold(
                 // Root pages own no inline composer: leaving the default `true`
                 // would subscribe this whole subtree to per-frame viewInsets
                 // churn every time the IME animates — a relayout storm across
@@ -209,6 +209,7 @@ class _MeDashboardPageState extends ConsumerState<MeDashboardPage> {
                     : AppTopBar(
                         backgroundColor: settingsPageSurface(context),
                         contentWidth: ContentWidths.settings,
+                        largeTitle: true,
                         title: Text(context.l10n.homeMe),
                         actions: [
                           IconButton(
@@ -276,7 +277,7 @@ class _MeDashboardPageState extends ConsumerState<MeDashboardPage> {
     void reload() => ref.read(accountStoreProvider.notifier).reload();
     final paperSurface = settingsPageSurface(context);
     if (accounts.hasError) {
-      return Scaffold(
+      return ParfaitScaffold(
         backgroundColor: paperSurface,
         appBar: desktopOwned
             ? null
@@ -293,7 +294,7 @@ class _MeDashboardPageState extends ConsumerState<MeDashboardPage> {
       );
     }
     if (accounts.isLoading && !accounts.hasValue) {
-      return Scaffold(
+      return ParfaitScaffold(
         backgroundColor: paperSurface,
         appBar: desktopOwned
             ? null
@@ -307,7 +308,7 @@ class _MeDashboardPageState extends ConsumerState<MeDashboardPage> {
     }
     final state = accounts.value;
     if (state?.status == AccountStatus.failure) {
-      return Scaffold(
+      return ParfaitScaffold(
         backgroundColor: paperSurface,
         appBar: desktopOwned
             ? null

@@ -1,4 +1,5 @@
 import 'dart:async';
+import '../../app/ui/chrome/parfait_scaffold.dart';
 
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -43,21 +44,21 @@ class WatchlistPage extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return DefaultTabController(
+    return DefaultParfaitTabController(
       length: 2,
-      child: Scaffold(
+      child: ParfaitScaffold(
         appBar: AppTopBar(
           contentWidth: ContentWidths.management,
           title: Text(context.l10n.watchlistTitle),
           tabsBesideTitle: PageHeader.isWide(context),
-          // The feeds sit one Scrollable deep inside the TabBarView's
+          // The feeds sit one Scrollable deep inside the ParfaitTabBarView's
           // PageView, so their notifications arrive at depth 1.
           notificationPredicate: (notification) => notification.depth == 1,
           bottom: AppTabBar(
             labels: [context.l10n.watchlistManga, context.l10n.watchlistNovel],
           ),
         ),
-        body: const TabBarView(
+        body: const ParfaitTabBarView(
           children: [
             _WatchlistFeedBody(type: WatchlistType.manga),
             _WatchlistFeedBody(type: WatchlistType.novel),
@@ -231,7 +232,7 @@ class _WatchlistEntryTile extends ConsumerWidget {
         FuncSpacing.lg - EdgeIconButtons.glyphInset,
         FuncSpacing.sm,
       ),
-      leading: ClipRRect(
+      leading: ClipRSuperellipse(
         borderRadius: FuncShape.cover,
         child: SizedBox.fromSize(
           size: _coverSize,
@@ -274,7 +275,7 @@ class _WatchlistEntryTile extends ConsumerWidget {
       trailing: Builder(
         builder: (buttonContext) => IconButton(
           icon: const Icon(UiIcons.more),
-          tooltip: MaterialLocalizations.of(buttonContext).showMenuTooltip,
+          tooltip: buttonContext.l10n.showMenuTooltip,
           onPressed: () => _openActions(buttonContext, ref),
         ),
       ),

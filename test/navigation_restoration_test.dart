@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'package:parfait/app/ui/ui.dart';
 import 'dart:convert';
 
 import 'package:flutter_test/flutter_test.dart';
@@ -160,9 +161,9 @@ void main() {
     );
     // The search entry at the bar's end narrows the tab row: the last
     // visible tab is partly clipped, so bring it into view first.
-    await tester.ensureVisible(find.byType(Tab).at(9));
+    await tester.ensureVisible(find.byType(ParfaitTab).at(9));
     await tester.pumpAndSettle();
-    await tester.tap(find.byType(Tab).at(9));
+    await tester.tap(find.byType(ParfaitTab).at(9));
     await tester.pumpAndSettle();
 
     expect(router.state.uri.path, '/ranking');
@@ -501,7 +502,7 @@ void main() {
     Finder inViewer(Finder finder) =>
         find.descendant(of: find.byType(ImageViewerPage), matching: finder);
     expect(inViewer(find.text('作品加载失败')), findsOneWidget);
-    expect(inViewer(find.byType(BackButton)), findsOneWidget);
+    expect(inViewer(find.byType(ParfaitBackButton)), findsOneWidget);
 
     detailStatus = 200;
     await tester.tap(inViewer(find.text('重试')));

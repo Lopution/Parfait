@@ -134,7 +134,7 @@ class _FrameProbePageState extends ConsumerState<FrameProbePage> {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final paperSurface = settingsPageSurface(context);
-    return Scaffold(
+    return ParfaitScaffold(
       backgroundColor: paperSurface,
       appBar: AppTopBar(
         backgroundColor: paperSurface,

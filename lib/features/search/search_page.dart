@@ -60,7 +60,7 @@ class _SearchHomePageState extends ConsumerState<SearchHomePage>
     with SingleTickerProviderStateMixin {
   static const _types = [SearchResultType.illust, SearchResultType.novel];
 
-  late final TabController _tabController;
+  late final ParfaitTabController _tabController;
   final _scrollControllers = <SearchResultType, ScrollController>{};
   final _scrollKeys = <SearchResultType, GlobalKey>{};
   final _loaded = <SearchResultType>{};
@@ -76,7 +76,7 @@ class _SearchHomePageState extends ConsumerState<SearchHomePage>
   void initState() {
     super.initState();
     final initial = _types.indexOf(ref.read(trendingKindProvider));
-    _tabController = TabController(
+    _tabController = ParfaitTabController(
       length: _types.length,
       vsync: this,
       initialIndex: math.max(0, initial),
@@ -176,7 +176,7 @@ class _SearchHomePageState extends ConsumerState<SearchHomePage>
     final hasCommandBar = DesktopCommandBarScope.isActiveOf(context);
     return bindPrimaryScroll(
       controller: _scrollControllerFor(_active),
-      child: Scaffold(
+      child: ParfaitScaffold(
         resizeToAvoidBottomInset: false,
         appBar: wide
             ? AppTopBar(
@@ -527,7 +527,7 @@ class _SpotlightStripSkeleton extends StatelessWidget {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    ClipRRect(
+                    ClipRSuperellipse(
                       borderRadius: FuncShape.card,
                       child: const AspectRatio(
                         aspectRatio: SpotlightArticleCard.imageAspectRatio,
