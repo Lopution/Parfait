@@ -375,6 +375,7 @@ class _ParfaitTopBarState extends State<ParfaitTopBar> {
         return _buildChrome(
           context,
           drawn,
+          maxWidth: constraints.maxWidth,
           startInset: startInset,
           endInset: endInset,
           embedded: embedded,
@@ -386,6 +387,7 @@ class _ParfaitTopBarState extends State<ParfaitTopBar> {
   Widget _buildChrome(
     BuildContext context,
     double drawn, {
+    required double maxWidth,
     required double startInset,
     required double endInset,
     required bool embedded,
@@ -422,15 +424,20 @@ class _ParfaitTopBarState extends State<ParfaitTopBar> {
         floating: widget.floatingActions,
       );
     }
-    final inlineLargeTitle = showLargeTitle && leading == null;
-    final twoRowLargeTitle = showLargeTitle && leading != null;
+    final rawActions = widget.actions;
+    final hasActions = rawActions != null && rawActions.isNotEmpty;
+    final compactInlineBlocked =
+        hasActions &&
+        (maxWidth < 360 || MediaQuery.textScalerOf(context).scale(22) > 26);
+    final inlineLargeTitle =
+        showLargeTitle && leading == null && !compactInlineBlocked;
+    final twoRowLargeTitle = showLargeTitle && !inlineLargeTitle;
     final effectiveToolbarHeight = inlineLargeTitle
         ? ParfaitTopBar._largeSingleRowHeight
         : toolbarHeight;
 
-    final rawActions = widget.actions;
     Widget? trailingWidget;
-    if (rawActions != null && rawActions.isNotEmpty) {
+    if (hasActions) {
       if (widget.floatingActions && rawActions.length >= 2) {
         trailingWidget = ParfaitTonalButtonGroup(
           floating: true,
@@ -513,7 +520,6 @@ class _ParfaitTopBarState extends State<ParfaitTopBar> {
         : embedded
         ? (widget.titleSpacing ?? ParfaitSpacing.xl)
         : (widget.titleSpacing ?? ParfaitSpacing.lg);
-    final hasActions = rawActions != null && rawActions.isNotEmpty;
     final endPadding = endInset > 0
         ? endInset
         : (hasActions && !widget.floatingActions
@@ -523,8 +529,8 @@ class _ParfaitTopBarState extends State<ParfaitTopBar> {
         ? startInset
         : (leading != null ? ParfaitSpacing.xs : 0.0);
 
-    final toolbarRow = SizedBox(
-      height: effectiveToolbarHeight,
+    final toolbarRow = ConstrainedBox(
+      constraints: BoxConstraints(minHeight: effectiveToolbarHeight),
       child: Padding(
         padding: EdgeInsetsDirectional.only(
           start: startPadding,
@@ -596,8 +602,15 @@ class _ParfaitTopBarState extends State<ParfaitTopBar> {
                 largeTitleStyle.copyWith(fontSize: 20),
                 collapse,
               )!;
+              final scaledLargeHeight =
+                  MediaQuery.textScalerOf(context).scale(24) * 1.25 +
+                  ParfaitSpacing.xs;
+              final largeRowHeight =
+                  scaledLargeHeight > ParfaitTopBar._largeTitleExtraHeight
+                  ? scaledLargeHeight
+                  : ParfaitTopBar._largeTitleExtraHeight;
               return SizedBox(
-                height: ParfaitTopBar._largeTitleExtraHeight,
+                height: largeRowHeight,
                 child: Padding(
                   padding: EdgeInsetsDirectional.only(
                     start:
