@@ -1,7 +1,7 @@
 import 'dart:ui' as ui;
 
 import 'package:flutter/rendering.dart';
-import 'package:material_ui/material_ui.dart';
+import 'package:flutter/widgets.dart';
 
 import '../../core/settings/app_settings.dart' show AppThemeMode;
 import '../../l10n/context.dart';
@@ -9,9 +9,8 @@ import '../icons/app_icons.dart';
 import '../icons/ui_icons.dart';
 import '../layout/form_factor.dart';
 import '../motion/motion_tokens.dart';
-import '../theme/func_semantic_tokens.dart';
-import '../ui/primitives/parfait_divider.dart';
 import '../theme/func_tokens.dart';
+import '../ui/ui.dart';
 import '../window/desktop_command_bar_scope.dart';
 import '../window/desktop_title_bar.dart';
 import 'download_count_pill.dart';
@@ -73,55 +72,46 @@ class ShellRail extends StatelessWidget {
 
   static const double _headerHeight = 44;
   static const double _itemWidth = 68;
-  static const double _compactHorizontalPadding = FuncSpacing.xxs;
+  static const double _compactHorizontalPadding = ParfaitSpacing.xxs;
   static const double _itemMinHeight = 52;
-  static const double _rowHeight = kMinInteractiveDimension;
+  static const double _rowHeight = ParfaitSpacing.touchMin;
   static const double _ruleWidth = 36;
   static const double _iconSize = 20;
   static const _itemShape = RoundedSuperellipseBorder(
-    borderRadius: FuncShape.control,
+    borderRadius: ParfaitShape.control,
   );
   static const double _panelHorizontalPadding =
-      FuncSpacing.sm + FuncSpacing.xxs;
-  static const double _rowStartPadding = FuncSpacing.md + FuncSpacing.xxs;
-  static const double _rowEndPadding = FuncSpacing.md;
+      ParfaitSpacing.sm + ParfaitSpacing.xxs;
+  static const double _rowStartPadding = ParfaitSpacing.md + ParfaitSpacing.xxs;
+  static const double _rowEndPadding = ParfaitSpacing.md;
   static const double _panelSlotWidth =
       expandedWidth -
       2 * _panelHorizontalPadding -
       _rowStartPadding -
       _rowEndPadding -
       _iconSize -
-      FuncSpacing.md;
+      ParfaitSpacing.md;
 
   @override
   Widget build(BuildContext context) {
-    final colors = Theme.of(context).colorScheme;
-    final tokens = FuncSemanticTokens.of(context);
     final textDirection = Directionality.of(context);
     final rtl = textDirection == TextDirection.rtl;
-    final hairline = BorderSide(color: tokens.neutralHairline);
-    return DecoratedBox(
-      decoration: BoxDecoration(
-        color: colors.surfaceContainerLow,
-        border: BorderDirectional(end: hairline),
-      ),
+    final chrome = DesktopChromeMetrics.maybeOf(context);
+    return ParfaitDesktopSidebarSurface(
+      isWindowActive: chrome?.isActive ?? true,
+      isWindowMaximized: chrome?.isMaximized ?? false,
       child: ClipRect(
         child: SafeArea(
           left: !rtl,
           right: rtl,
-          minimum:
-              DesktopChromeMetrics.maybeOf(context)?.topSafePadding ??
-              EdgeInsets.zero,
+          minimum: chrome?.topSafePadding ?? EdgeInsets.zero,
           // The labels stop growing past the bottom bar's 1.3 ceiling.
           child: MediaQuery.withClampedTextScaling(
             maxScaleFactor: 1.3,
-            // Keep SingleChildScrollView sized to the rail's live width so its
-            // scrollbar stays inside the visible 74dp/204dp edge instead of
-            // being clipped off at 204dp when collapsed.
             child: LayoutBuilder(
               builder: (context, constraints) {
                 final innerMinHeight =
-                    (constraints.maxHeight - FuncSpacing.sm * 2).clamp(
+                    (constraints.maxHeight - ParfaitSpacing.sm * 2).clamp(
                       0.0,
                       double.infinity,
                     );
@@ -131,9 +121,6 @@ class ShellRail extends StatelessWidget {
                       minWidth: constraints.maxWidth,
                       minHeight: constraints.maxHeight,
                     ),
-                    // The column and the panel cross-fade while the rail's
-                    // width animates; each form lays out at its natural width
-                    // inside [_RailWidthBox] and clips to the moving rail edge.
                     child: ClipRect(
                       child: AnimatedSwitcher(
                         duration: MotionTokens.resolve(
@@ -159,7 +146,7 @@ class ShellRail extends StatelessWidget {
                                 horizontal: expanded
                                     ? _panelHorizontalPadding
                                     : 0,
-                                vertical: FuncSpacing.sm,
+                                vertical: ParfaitSpacing.sm,
                               ),
                               child: expanded
                                   ? _panel(context, minHeight: innerMinHeight)
@@ -181,16 +168,18 @@ class ShellRail extends StatelessWidget {
 
   /// The label style of an entry, selected or not, over the ambient one so
   /// the app's font carries through.
-  TextStyle _labelStyle(BuildContext context, {required bool selected}) =>
-      DefaultTextStyle.of(context).style.merge(
-        NavigationBarTheme.of(
-          context,
-        ).labelTextStyle?.resolve({if (selected) WidgetState.selected}),
-      );
+  TextStyle _labelStyle(BuildContext context, {required bool selected}) {
+    final theme = ParfaitTheme.of(context);
+    final colors = theme.colors;
+    return theme.typography.labelMedium.copyWith(
+      color: selected ? colors.accentText : colors.textSecondary,
+      fontWeight: selected ? FontWeight.w600 : FontWeight.w500,
+    );
+  }
 
   TextStyle _compactLabelStyle(BuildContext context, {required bool selected}) {
     final base = _labelStyle(context, selected: selected);
-    final compactSize = Theme.of(context).textTheme.labelSmall?.fontSize;
+    final compactSize = ParfaitTheme.of(context).typography.labelSmall.fontSize;
     if (compactSize == null) return base;
     final baseSize = base.fontSize;
     return base.copyWith(
@@ -201,22 +190,21 @@ class ShellRail extends StatelessWidget {
   }
 
   TextStyle _panelLabelStyle(BuildContext context, {required bool selected}) =>
-      _labelStyle(
-        context,
-        selected: selected,
-      ).copyWith(fontSize: Theme.of(context).textTheme.labelLarge?.fontSize);
+      _labelStyle(context, selected: selected).copyWith(
+        fontSize: ParfaitTheme.of(context).typography.labelLarge.fontSize,
+      );
 
-  Color? _iconColor(BuildContext context, {required bool selected}) =>
-      NavigationBarTheme.of(
-        context,
-      ).iconTheme?.resolve({if (selected) WidgetState.selected})?.color;
+  Color _iconColor(BuildContext context, {required bool selected}) {
+    final colors = ParfaitTheme.colorsOf(context);
+    return selected ? colors.accentGraphic : colors.textSecondary;
+  }
 
   ({IconData icon, String label}) _themeToggleInfo(BuildContext context) {
     final l10n = context.l10n;
     final resolved =
         themeMode ??
         (isDarkMode == null
-            ? (Theme.of(context).brightness == Brightness.dark
+            ? (ParfaitTheme.of(context).brightness == Brightness.dark
                   ? AppThemeMode.dark
                   : AppThemeMode.light)
             : (isDarkMode! ? AppThemeMode.dark : AppThemeMode.light));
@@ -230,7 +218,7 @@ class ShellRail extends StatelessWidget {
 
   Widget _column(BuildContext context, {required double minHeight}) {
     final l10n = context.l10n;
-    final tokens = FuncSemanticTokens.of(context);
+    final colors = ParfaitTheme.colorsOf(context);
     // One label size for every entry, shrunk until the widest fits.
     final fit = LabelFit.group(
       labels: [
@@ -263,7 +251,7 @@ class ShellRail extends StatelessWidget {
           constraints: const BoxConstraints(minHeight: _itemMinHeight),
           child: Padding(
             padding: const EdgeInsets.symmetric(
-              vertical: FuncSpacing.sm,
+              vertical: ParfaitSpacing.sm,
               horizontal: _compactHorizontalPadding,
             ),
             child: Column(
@@ -277,7 +265,7 @@ class ShellRail extends StatelessWidget {
                     color: _iconColor(context, selected: selected),
                   ),
                 ),
-                const SizedBox(height: FuncSpacing.xs),
+                const SizedBox(height: ParfaitSpacing.xs),
                 FitLabel(
                   label,
                   fit: fit,
@@ -295,34 +283,31 @@ class ShellRail extends StatelessWidget {
         canToggle ?? form.canToggleRail(size.width, height: size.height);
     final hideHeader = DesktopCommandBarScope.isActiveOf(context);
     final themeInfo = _themeToggleInfo(context);
-    final theme = Theme.of(context);
-    final colors = theme.colorScheme;
-    final dark = theme.brightness == Brightness.dark;
     final rule = Container(
       width: _ruleWidth,
       height: 1,
-      margin: const EdgeInsets.symmetric(vertical: FuncSpacing.md),
-      color: tokens.neutralHairline,
+      margin: const EdgeInsets.symmetric(vertical: ParfaitSpacing.md),
+      color: colors.divider,
     );
     final top = Column(
       mainAxisSize: MainAxisSize.min,
       children: [
         if (hideHeader)
-          const SizedBox(height: FuncSpacing.sm)
+          const SizedBox(height: ParfaitSpacing.sm)
         else ...[
           SizedBox(
             height: _headerHeight,
             child: Center(
               child: toggleable
-                  ? IconButton(
+                  ? ParfaitButton.iconCircle(
                       onPressed: onToggle,
                       tooltip: l10n.railExpand,
-                      icon: const Icon(AppIcons.sidebarExpand),
+                      icon: AppIcons.sidebarExpand,
                     )
-                  : _appIcon(FuncSpacing.xxl),
+                  : _appIcon(ParfaitSpacing.xxl),
             ),
           ),
-          const SizedBox(height: FuncSpacing.xl),
+          const SizedBox(height: ParfaitSpacing.xl),
         ],
         _destinations(
           (i, selected) => item(
@@ -333,7 +318,7 @@ class ShellRail extends StatelessWidget {
             selected: selected,
             onTap: () => onSelected(i),
           ),
-          gap: FuncSpacing.sm,
+          gap: ParfaitSpacing.sm,
         ),
         if (onBookmarks != null || onDownloads != null) ...[
           rule,
@@ -345,7 +330,7 @@ class ShellRail extends StatelessWidget {
               onTap: onBookmarks!,
             ),
           if (onDownloads != null) ...[
-            const SizedBox(height: FuncSpacing.sm),
+            const SizedBox(height: ParfaitSpacing.sm),
             item(
               icon: AppIcons.downloading,
               label: l10n.railDownloads,
@@ -371,44 +356,28 @@ class ShellRail extends StatelessWidget {
             children: [
               rule,
               if (onToggleTheme != null)
-                IconButton(
+                ParfaitButton.iconCircle(
                   key: const Key('rail-theme-toggle'),
                   tooltip: themeInfo.label,
                   onPressed: onToggleTheme,
-                  icon: Icon(themeInfo.icon, size: _iconSize),
+                  icon: themeInfo.icon,
+                  iconSize: _iconSize,
                 ),
               if (onSettings != null) ...[
                 if (onToggleTheme != null)
-                  const SizedBox(height: FuncSpacing.xxs),
-                IconButton(
+                  const SizedBox(height: ParfaitSpacing.xxs),
+                ParfaitButton.iconCircle(
                   key: const Key('rail-settings'),
-                  isSelected: settingsSelected,
                   tooltip: l10n.settingsTitle,
-                  style: settingsSelected
-                      ? IconButton.styleFrom(
-                          backgroundColor: form == FormFactor.pc
-                              ? (dark
-                                    ? colors.surfaceContainerHigh
-                                    : colors.surfaceContainerLowest)
-                              : tokens.brandTint,
-                          side: BorderSide(
-                            color: form == FormFactor.pc
-                                ? tokens.neutralHairline
-                                : tokens.brandTintStroke,
-                          ),
-                          shape: _itemShape,
-                        )
-                      : null,
+                  highlighted: settingsSelected,
                   onPressed: onSettings,
-                  icon: Icon(
-                    settingsSelected
-                        ? AppIcons.settingsFilled
-                        : AppIcons.settings,
-                    size: _iconSize,
-                    color: settingsSelected
-                        ? _iconColor(context, selected: true)
-                        : null,
-                  ),
+                  icon: settingsSelected
+                      ? AppIcons.settingsFilled
+                      : AppIcons.settings,
+                  iconSize: _iconSize,
+                  foregroundColor: settingsSelected
+                      ? _iconColor(context, selected: true)
+                      : null,
                 ),
               ],
             ],
@@ -479,7 +448,7 @@ class ShellRail extends StatelessWidget {
                 size: _iconSize,
                 color: _iconColor(context, selected: selected),
               ),
-              const SizedBox(width: FuncSpacing.md),
+              const SizedBox(width: ParfaitSpacing.md),
               Expanded(
                 child: FitLabel(
                   label,
@@ -495,45 +464,47 @@ class ShellRail extends StatelessWidget {
       ),
     );
     final panelRule = Padding(
-      padding: const EdgeInsets.symmetric(vertical: FuncSpacing.md),
-      child: ParfaitDivider(indent: FuncSpacing.sm, endIndent: FuncSpacing.sm),
+      padding: const EdgeInsets.symmetric(vertical: ParfaitSpacing.md),
+      child: ParfaitDivider(
+        indent: ParfaitSpacing.sm,
+        endIndent: ParfaitSpacing.sm,
+      ),
     );
     final top = Column(
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         if (hideHeader)
-          const SizedBox(height: FuncSpacing.sm)
+          const SizedBox(height: ParfaitSpacing.sm)
         else ...[
           SizedBox(
             height: _headerHeight,
             child: Row(
               children: [
                 if (toggleable) ...[
-                  IconButton(
+                  ParfaitButton.iconCircle(
                     onPressed: onToggle,
                     tooltip: l10n.railCollapse,
-                    icon: const Icon(AppIcons.sidebarCollapse),
+                    icon: AppIcons.sidebarCollapse,
                   ),
-                  const SizedBox(width: FuncSpacing.xs),
+                  const SizedBox(width: ParfaitSpacing.xs),
                 ] else
-                  const SizedBox(width: FuncSpacing.sm),
-                _appIcon(FuncSpacing.xl + FuncSpacing.xs),
-                const SizedBox(width: FuncSpacing.md),
+                  const SizedBox(width: ParfaitSpacing.sm),
+                _appIcon(ParfaitSpacing.xl + ParfaitSpacing.xs),
+                const SizedBox(width: ParfaitSpacing.md),
                 Expanded(
                   child: Text(
                     'Parfait',
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
-                    style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                      fontWeight: FontWeight.w700,
-                    ),
+                    style: ParfaitTheme.of(context).typography.titleMedium
+                        .copyWith(fontWeight: FontWeight.w700),
                   ),
                 ),
               ],
             ),
           ),
-          const SizedBox(height: FuncSpacing.xl),
+          const SizedBox(height: ParfaitSpacing.xl),
         ],
         _destinations(
           (i, selected) => row(
@@ -544,7 +515,7 @@ class ShellRail extends StatelessWidget {
             selected: selected,
             onTap: () => onSelected(i),
           ),
-          gap: FuncSpacing.xs,
+          gap: ParfaitSpacing.xs,
           stretch: true,
         ),
         if (onBookmarks != null || onDownloads != null) ...[
@@ -559,7 +530,7 @@ class ShellRail extends StatelessWidget {
               onTap: onBookmarks!,
             ),
           if (onDownloads != null) ...[
-            const SizedBox(height: FuncSpacing.xs),
+            const SizedBox(height: ParfaitSpacing.xs),
             row(
               key: const Key('rail-downloads'),
               icon: AppIcons.downloading,
@@ -600,7 +571,7 @@ class ShellRail extends StatelessWidget {
                 ),
               if (onSettings != null) ...[
                 if (onToggleTheme != null)
-                  const SizedBox(height: FuncSpacing.xxs),
+                  const SizedBox(height: ParfaitSpacing.xxs),
                 row(
                   key: const Key('rail-settings'),
                   icon: settingsSelected
@@ -753,8 +724,8 @@ class _RenderRailWidthBox extends RenderAligningShiftedBox {
   }
 }
 
-/// One rail entry: platform-native selection on desktop panels and tinted fill
-/// on compact/touch rails, with press and hover ink clipped to [shape].
+/// Unified rail entry across tablet and desktop: neutral floating selection
+/// platter with a slim leading accent bar (`M4`, zero pink tint border box).
 class _RailEntry extends StatelessWidget {
   const _RailEntry({
     super.key,
@@ -775,66 +746,47 @@ class _RailEntry extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final colors = theme.colorScheme;
-    final tokens = FuncSemanticTokens.of(context);
-    final dark = theme.brightness == Brightness.dark;
-    final (selectedBg, border, showBar) = switch ((
-      panelForm == FormFactor.pc,
-      theme.platform,
-    )) {
-      (false, _) => (tokens.brandTint, tokens.brandTintStroke, false),
-      (true, TargetPlatform.linux) => (
-        colors.surfaceContainerHigh,
-        null,
-        false,
-      ),
-      (true, TargetPlatform.macOS) => (
-        dark ? colors.surfaceContainerHigh : colors.surfaceContainerLowest,
-        tokens.neutralHairline,
-        false,
-      ),
-      (true, _) => (
-        dark ? colors.surfaceContainerHigh : colors.surfaceContainerLowest,
-        tokens.neutralHairline,
-        true,
-      ),
-    };
-    final effectiveShape = shape.copyWith(
-      side: selected && border != null
-          ? BorderSide(color: border)
-          : BorderSide.none,
-    );
-    return Semantics(
-      button: true,
-      selected: selectedSemantics,
-      child: Material(
+    final theme = ParfaitTheme.of(context);
+    final colors = theme.colors;
+    final selectedBg = theme.isDark
+        ? colors.surfaces.inset
+        : colors.surfaces.floating;
+    final content = selected
+        ? Stack(
+            alignment: AlignmentDirectional.centerStart,
+            children: [
+              child,
+              PositionedDirectional(
+                start: 4,
+                top: 8,
+                bottom: 8,
+                width: 3,
+                child: DecoratedBox(
+                  decoration: BoxDecoration(
+                    color: colors.accentGraphic,
+                    borderRadius: ParfaitShape.pill,
+                  ),
+                ),
+              ),
+            ],
+          )
+        : child;
+    return DecoratedBox(
+      decoration: ShapeDecoration(
         color: selected ? selectedBg : FuncTokens.transparent,
-        shape: effectiveShape,
-        child: InkWell(
-          customBorder: effectiveShape,
-          onTap: onTap,
-          child: showBar && selected
-              ? Stack(
-                  alignment: AlignmentDirectional.centerStart,
-                  children: [
-                    child,
-                    PositionedDirectional(
-                      start: 4,
-                      top: 8,
-                      bottom: 8,
-                      width: 3,
-                      child: DecoratedBox(
-                        decoration: BoxDecoration(
-                          color: colors.primary,
-                          borderRadius: FuncShape.pill,
-                        ),
-                      ),
-                    ),
-                  ],
-                )
-              : child,
-        ),
+        shape: shape,
+        shadows: selected && !theme.isDark
+            ? ParfaitElevation.groupLight
+            : ParfaitElevation.none,
+      ),
+      child: ParfaitTappable(
+        onTap: onTap,
+        selected: selectedSemantics,
+        borderRadius: ParfaitShape.control,
+        hoverColor: colors.hoverOverlay,
+        highlightColor: colors.pressOverlay,
+        focusRingColor: colors.focusRing,
+        child: content,
       ),
     );
   }

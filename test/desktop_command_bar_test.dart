@@ -918,10 +918,10 @@ void main() {
         find.byKey(const Key('desktop-command-bar-modal-scrim')),
         findsOneWidget,
       );
-      final refreshBtn = tester.widget<IconButton>(
+      final refreshBtn = tester.widget<ParfaitTappable>(
         find.byKey(const Key('desktop-command-refresh')),
       );
-      expect(refreshBtn.onPressed, isNull);
+      expect(refreshBtn.onTap, isNull);
 
       var closeCount = 0;
       final l10n = AppLocalizations.of(navContext);
@@ -975,10 +975,10 @@ void main() {
         debugDefaultTargetPlatformOverride = null;
       }
 
-      for (final (platform, expectFluentBar, expectBorder) in const [
-        (TargetPlatform.windows, true, true),
-        (TargetPlatform.macOS, false, true),
-        (TargetPlatform.linux, false, false),
+      for (final platform in const [
+        TargetPlatform.windows,
+        TargetPlatform.macOS,
+        TargetPlatform.linux,
       ]) {
         await tester.pumpWidget(
           localizedApp(
@@ -1014,41 +1014,31 @@ void main() {
                     )
                     .decoration
                 as BoxDecoration;
-        final scheme = Theme.of(
+        final parfaitColors = ParfaitTheme.colorsOf(
           tester.element(find.byType(ShellRail)),
-        ).colorScheme;
-        expect(railDecor.color, scheme.surfaceContainerLow);
+        );
+        expect(railDecor.color, parfaitColors.surfaces.pageGrouped);
 
-        // Windows Fluent selection paints the 3dp vertical accent bar; macOS & Linux omit it.
-        final fluentBar = find.descendant(
+        // Unified M4 selection paints a neutral floating platter + slim 3dp
+        // leading accent bar across platforms with zero Material widgets.
+        final accentBar = find.descendant(
           of: find.byType(ShellRail),
           matching: find.byWidgetPredicate(
             (w) => w is PositionedDirectional && w.width == 3,
           ),
         );
         expect(
-          fluentBar,
-          expectFluentBar ? findsOneWidget : findsNothing,
-          reason: 'Fluent bar on $platform',
+          accentBar,
+          findsOneWidget,
+          reason: 'Leading accent bar on $platform',
         );
-
-        // Selected rail Material border matches platform (Linux Libadwaita omits border).
-        final selectedMaterial = tester.widget<Material>(
-          find
-              .descendant(
-                of: find.byType(ShellRail),
-                matching: find.byWidgetPredicate(
-                  (w) => w is Material && w.color != Colors.transparent,
-                ),
-              )
-              .first,
-        );
-        final side =
-            (selectedMaterial.shape! as RoundedSuperellipseBorder).side;
         expect(
-          side != BorderSide.none,
-          expectBorder,
-          reason: 'Selected border on $platform',
+          find.descendant(
+            of: find.byType(ShellRail),
+            matching: find.byType(Material),
+          ),
+          findsNothing,
+          reason: 'Zero Material widgets inside ShellRail on $platform',
         );
       }
     },

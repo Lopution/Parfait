@@ -1,5 +1,7 @@
 import 'package:flutter/gestures.dart';
-import 'package:material_ui/material_ui.dart';
+import 'package:flutter/widgets.dart';
+
+import '../ui/theme/parfait_theme_data.dart';
 
 /// Draggable desktop title-bar strip supporting window dragging and
 /// double-click zoom/restore.
@@ -99,7 +101,8 @@ class _DesktopDragRegionState extends State<DesktopDragRegion> {
 
   @override
   Widget build(BuildContext context) {
-    final platform = widget.platformOverride ?? Theme.of(context).platform;
+    final platform =
+        widget.platformOverride ?? ParfaitTheme.platformOf(context);
     if (platform == TargetPlatform.macOS) {
       return Listener(
         behavior: widget.behavior,

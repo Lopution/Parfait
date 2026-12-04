@@ -2,9 +2,9 @@ import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:flutter/scheduler.dart';
+import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
-import 'package:material_ui/material_ui.dart';
 
 import '../../core/auth/account_store.dart';
 import '../../core/platform/desktop_window_channel.dart';
@@ -21,7 +21,7 @@ import '../navigation/route_query_codecs.dart';
 import '../navigation/route_search_facade.dart';
 import '../person_avatar.dart';
 import '../pull_to_refresh.dart';
-import '../theme/func_semantic_tokens.dart';
+import '../ui/ui.dart';
 import 'desktop_command_bar_scope.dart';
 import 'desktop_command_bar_widgets.dart';
 import 'desktop_title_bar.dart';
@@ -262,7 +262,7 @@ class _DesktopCommandBarState extends ConsumerState<DesktopCommandBar> {
           },
           child: SingleChildScrollView(
             primary: false,
-            padding: const EdgeInsets.symmetric(vertical: FuncSpacing.xs),
+            padding: const EdgeInsets.symmetric(vertical: ParfaitSpacing.xs),
             child: builder(popoverContext),
           ),
         );
@@ -323,10 +323,9 @@ class _DesktopCommandBarState extends ConsumerState<DesktopCommandBar> {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final colors = theme.colorScheme;
+    final theme = ParfaitTheme.of(context);
+    final colors = theme.colors;
     final l10n = context.l10n;
-    final tokens = FuncSemanticTokens.of(context);
     final chrome = DesktopChromeMetrics.maybeOf(context);
     final actions =
         chrome?.actions ?? DesktopWindowScope.maybeOf(context)?.actions;
@@ -359,7 +358,7 @@ class _DesktopCommandBarState extends ConsumerState<DesktopCommandBar> {
     final showBrandWordmark = windowSize.width >= 600;
     final showBrandPill = !usesSystemTitleBar && windowSize.width >= 500;
     final compactWindow = windowSize.width < 500;
-    final leadingGap = compactWindow ? FuncSpacing.sm : FuncSpacing.md;
+    final leadingGap = compactWindow ? ParfaitSpacing.sm : ParfaitSpacing.md;
     final estimatedLeft =
         leadingInset +
         leadingGap +
@@ -368,10 +367,10 @@ class _DesktopCommandBarState extends ConsumerState<DesktopCommandBar> {
     final estimatedRight =
         (contextAction != null ? 44.0 : 0.0) +
         68.0 +
-        (showCustomButtons ? 146.0 : FuncSpacing.md);
+        (showCustomButtons ? 146.0 : ParfaitSpacing.md);
     final freeMiddle = math.max(
       0.0,
-      windowSize.width - estimatedLeft - estimatedRight - FuncSpacing.sm,
+      windowSize.width - estimatedLeft - estimatedRight - ParfaitSpacing.sm,
     );
     final reservedDrag = usesSystemTitleBar ? 0.0 : 48.0;
     final availableForSearch = math.max(0.0, freeMiddle - reservedDrag);
@@ -379,20 +378,21 @@ class _DesktopCommandBarState extends ConsumerState<DesktopCommandBar> {
     final effectiveSearchWidth = math.min(searchWidth, availableForSearch);
 
     const iconConstraints = BoxConstraints(minWidth: 30, minHeight: 30);
-    const iconPadding = EdgeInsets.all(FuncSpacing.xs);
+    const iconPadding = EdgeInsets.all(ParfaitSpacing.xs);
 
     Widget guardModal(bool blocked, Widget child) => AbsorbPointer(
       absorbing: blocked,
       child: ExcludeSemantics(excluding: blocked, child: child),
     );
 
-    return Material(
+    return DecoratedBox(
       key: const Key('desktop-command-bar'),
-      color: colors.surfaceContainerLow,
-      child: DecoratedBox(
-        decoration: BoxDecoration(
-          border: Border(bottom: BorderSide(color: tokens.neutralHairline)),
-        ),
+      decoration: BoxDecoration(
+        color: colors.surfaces.pageGrouped,
+        border: Border(bottom: BorderSide(color: colors.divider)),
+      ),
+      child: DefaultTextStyle(
+        style: theme.typography.bodyMedium.copyWith(color: colors.textPrimary),
         child: SizedBox(
           height: barHeight,
           child: ValueListenableBuilder<ForwardHistoryState>(
@@ -425,9 +425,9 @@ class _DesktopCommandBarState extends ConsumerState<DesktopCommandBar> {
                                 Padding(
                                   padding: EdgeInsets.symmetric(
                                     horizontal: showBrandWordmark
-                                        ? FuncSpacing.xs
-                                        : FuncSpacing.xxs,
-                                    vertical: FuncSpacing.xs,
+                                        ? ParfaitSpacing.xs
+                                        : ParfaitSpacing.xxs,
+                                    vertical: ParfaitSpacing.xs,
                                   ),
                                   child: Row(
                                     mainAxisSize: MainAxisSize.min,
@@ -439,12 +439,14 @@ class _DesktopCommandBarState extends ConsumerState<DesktopCommandBar> {
                                         excludeFromSemantics: true,
                                       ),
                                       if (showBrandWordmark) ...[
-                                        const SizedBox(width: FuncSpacing.sm),
+                                        const SizedBox(
+                                          width: ParfaitSpacing.sm,
+                                        ),
                                         Text(
                                           'Parfait',
-                                          style: theme.textTheme.labelLarge
-                                              ?.copyWith(
-                                                color: colors.onSurface,
+                                          style: theme.typography.labelLarge
+                                              .copyWith(
+                                                color: colors.textPrimary,
                                                 fontWeight: FontWeight.w700,
                                                 letterSpacing: -0.2,
                                               ),
@@ -453,7 +455,7 @@ class _DesktopCommandBarState extends ConsumerState<DesktopCommandBar> {
                                     ],
                                   ),
                                 ),
-                                const SizedBox(width: FuncSpacing.sm),
+                                const SizedBox(width: ParfaitSpacing.sm),
                               ],
                               Builder(
                                 builder: (barContext) {
@@ -644,7 +646,7 @@ class _DesktopCommandBarState extends ConsumerState<DesktopCommandBar> {
                             children: [
                               if (contextAction != null) ...[
                                 contextAction,
-                                const SizedBox(width: FuncSpacing.xxs),
+                                const SizedBox(width: ParfaitSpacing.xxs),
                               ],
                               TapRegion(
                                 groupId: _filterMenuGroup,
@@ -664,52 +666,48 @@ class _DesktopCommandBarState extends ConsumerState<DesktopCommandBar> {
                                   ),
                                 ),
                               ),
-                              const SizedBox(width: FuncSpacing.xs),
+                              const SizedBox(width: ParfaitSpacing.xs),
                               TapRegion(
                                 groupId: _accountMenuGroup,
                                 child: KeyedSubtree(
                                   key: _accountButtonKey,
-                                  child: Semantics(
-                                    container: true,
-                                    button: true,
-                                    label: l10n.commandSwitchAccount,
-                                    excludeSemantics: true,
-                                    child: maybeWrapCommandTooltip(
-                                      context,
-                                      message: l10n.commandSwitchAccount,
-                                      excludeFromSemantics: true,
-                                      child: InkWell(
-                                        key: const Key(
-                                          'desktop-command-account',
-                                        ),
-                                        customBorder: const CircleBorder(),
-                                        onTap: hasBlockingModal
-                                            ? null
-                                            : () => unawaited(
-                                                _openAccountPopover(),
-                                              ),
-                                        child: Padding(
-                                          padding: const EdgeInsets.all(
-                                            FuncSpacing.xxs,
-                                          ),
-                                          child: DecoratedBox(
-                                            decoration: BoxDecoration(
-                                              shape: BoxShape.circle,
-                                              border: Border.all(
-                                                color: colors.primary
-                                                    .withValues(alpha: 0.48),
-                                                width: 1.5,
-                                              ),
+                                  child: maybeWrapCommandTooltip(
+                                    context,
+                                    message: l10n.commandSwitchAccount,
+                                    excludeFromSemantics: true,
+                                    child: ParfaitTappable(
+                                      key: const Key('desktop-command-account'),
+                                      semanticLabel: l10n.commandSwitchAccount,
+                                      borderRadius: ParfaitShape.pill,
+                                      hoverColor: colors.hoverOverlay,
+                                      highlightColor: colors.pressOverlay,
+                                      focusRingColor: colors.focusRing,
+                                      onTap: hasBlockingModal
+                                          ? null
+                                          : () => unawaited(
+                                              _openAccountPopover(),
                                             ),
-                                            child: Padding(
-                                              padding: const EdgeInsets.all(
-                                                FuncSpacing.xxs,
-                                              ),
-                                              child: PersonAvatar(
-                                                imageUrl: currentAccount
-                                                    ?.profileImageUrl,
-                                                radius: 12,
-                                              ),
+                                      child: Padding(
+                                        padding: const EdgeInsets.all(
+                                          ParfaitSpacing.xxs,
+                                        ),
+                                        child: DecoratedBox(
+                                          decoration: BoxDecoration(
+                                            shape: BoxShape.circle,
+                                            border: Border.all(
+                                              color: colors.accentGraphic
+                                                  .withValues(alpha: 0.48),
+                                              width: 1.5,
+                                            ),
+                                          ),
+                                          child: Padding(
+                                            padding: const EdgeInsets.all(
+                                              ParfaitSpacing.xxs,
+                                            ),
+                                            child: PersonAvatar(
+                                              imageUrl: currentAccount
+                                                  ?.profileImageUrl,
+                                              radius: 12,
                                             ),
                                           ),
                                         ),
@@ -722,7 +720,9 @@ class _DesktopCommandBarState extends ConsumerState<DesktopCommandBar> {
                           ),
                         ),
                       SizedBox(
-                        width: showCustomButtons ? 138.0 + 8.0 : FuncSpacing.md,
+                        width: showCustomButtons
+                            ? 138.0 + 8.0
+                            : ParfaitSpacing.md,
                       ),
                     ],
                   ),
@@ -731,7 +731,7 @@ class _DesktopCommandBarState extends ConsumerState<DesktopCommandBar> {
                       child: IgnorePointer(
                         child: ColoredBox(
                           key: Key('desktop-command-bar-modal-scrim'),
-                          color: Colors.black54,
+                          color: Color(0x8A000000),
                         ),
                       ),
                     ),

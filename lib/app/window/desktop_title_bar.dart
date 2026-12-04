@@ -2,13 +2,13 @@ import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
-import 'package:material_ui/material_ui.dart';
+import 'package:flutter/widgets.dart';
 
 import '../../core/platform/desktop_window_channel.dart';
 import '../layout/window_layout_spec.dart';
 import '../motion/motion_tokens.dart';
 import '../system_ui.dart';
-import '../theme/func_semantic_tokens.dart';
+import '../ui/ui.dart';
 import 'desktop_caption_buttons.dart';
 import 'desktop_drag_region.dart';
 import 'desktop_fallback_chrome_stack.dart';
@@ -217,8 +217,8 @@ class DesktopChromeMetrics extends InheritedWidget {
           : _macFallbackTrafficLightWidth;
       final lightHeight = hostMetrics.trafficLightHeight > 0
           ? hostMetrics.trafficLightHeight
-          : FuncSpacing.xxl;
-      final barHeight = math.max(FuncSpacing.xxl, lightHeight);
+          : ParfaitSpacing.xxl;
+      final barHeight = math.max(ParfaitSpacing.xxl, lightHeight);
       return DesktopChromeMetrics(
         titleBarHeight: barHeight,
         leadingInset: lightWidth,
@@ -230,7 +230,7 @@ class DesktopChromeMetrics extends InheritedWidget {
       );
     }
     return DesktopChromeMetrics(
-      titleBarHeight: FuncSpacing.xxl,
+      titleBarHeight: ParfaitSpacing.xxl,
       trailingInset: _windowsControlsWidth,
       isMaximized: hostMetrics.isMaximized,
       isActive: hostMetrics.isActive,
@@ -377,7 +377,7 @@ class _DesktopWindowFrameState extends State<DesktopWindowFrame> {
     ValueListenable<Brightness>? brightnessListenable,
     bool showSimulatedTrafficLights,
   ) {
-    final platform = Theme.of(context).platform;
+    final platform = ParfaitTheme.platformOf(context);
     final resolved = DesktopChromeMetrics.resolveData(
       platform: platform,
       hostMetrics: hostMetrics,
@@ -613,7 +613,8 @@ class _FullscreenHoverOverlay extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final duration = MotionTokens.resolve(context, MotionTokens.chrome);
-    final surface = Theme.of(context).colorScheme.surface;
+    final theme = ParfaitTheme.of(context);
+    final surface = theme.colors.surfaces.floating;
     return Positioned(
       top: 0,
       left: 0,
@@ -622,7 +623,7 @@ class _FullscreenHoverOverlay extends StatelessWidget {
         onEnter: (_) => onHoverChanged(true),
         onExit: (_) => onHoverChanged(false),
         child: SizedBox(
-          height: revealed ? FuncSpacing.xxl : FuncSpacing.sm,
+          height: revealed ? ParfaitSpacing.xxl : ParfaitSpacing.sm,
           child: IgnorePointer(
             ignoring: !revealed,
             child: AnimatedOpacity(
@@ -631,11 +632,15 @@ class _FullscreenHoverOverlay extends StatelessWidget {
               curve: MotionTokens.chromeCurve,
               child: Align(
                 alignment: Alignment.topRight,
-                child: Material(
-                  color: surface.withValues(alpha: 0.92),
-                  elevation: 2,
+                child: DecoratedBox(
+                  decoration: BoxDecoration(
+                    color: surface.withValues(alpha: 0.92),
+                    boxShadow: theme.isDark
+                        ? ParfaitElevation.floatingDark
+                        : ParfaitElevation.groupLight,
+                  ),
                   child: DesktopWindowCaptionButtons(
-                    height: FuncSpacing.xxl,
+                    height: ParfaitSpacing.xxl,
                     isMaximized: true,
                     isActive: hostMetrics.isActive,
                     nativeHoveredButton: '',
@@ -764,7 +769,7 @@ class _DesktopFallbackWindowChromeState
       );
     }
     _scheduleRegionPublish(chrome);
-    final platform = Theme.of(context).platform;
+    final platform = ParfaitTheme.platformOf(context);
     return DesktopFallbackChromeStack(
       hasDragZone: true,
       children: [

@@ -2,8 +2,8 @@ import 'dart:async';
 
 import 'package:flutter/gestures.dart'
     show PointerScrollEvent, PointerSignalEvent, kMiddleMouseButton;
+import 'package:flutter/widgets.dart';
 import 'package:go_router/go_router.dart';
-import 'package:material_ui/material_ui.dart';
 
 import '../../core/entity/illust_entity.dart';
 import '../../core/novel/novel_entity.dart';
@@ -12,9 +12,8 @@ import '../../l10n/context.dart';
 import '../icons/app_icons.dart';
 import '../icons/ui_icons.dart';
 import '../motion/motion_tokens.dart';
-import '../theme/func_semantic_tokens.dart';
-import '../ui/primitives/parfait_tooltip.dart';
 import '../theme/func_tokens.dart';
+import '../ui/ui.dart';
 
 /// Height of [DesktopWorkspaceTabStrip] when 2 or more tabs are open.
 const double kDesktopWorkspaceTabStripHeight = 36;
@@ -348,49 +347,45 @@ class _DesktopWorkspaceTabStripState extends State<DesktopWorkspaceTabStrip> {
   }
 
   Widget _buildBar(BuildContext context) {
-    final theme = Theme.of(context);
-    final colors = theme.colorScheme;
-    final tokens = FuncSemanticTokens.of(context);
+    final colors = ParfaitTheme.colorsOf(context);
     final l10n = context.l10n;
     final controller = widget.controller;
     final secondary = controller.secondaryTabs;
-    return Material(
-      color: colors.surfaceContainerLow,
-      child: DecoratedBox(
-        decoration: BoxDecoration(
-          border: Border(bottom: BorderSide(color: tokens.divider)),
-        ),
-        child: Listener(
-          onPointerSignal: _onPointerSignal,
-          child: ListView.separated(
-            controller: _scrollController,
-            scrollDirection: Axis.horizontal,
-            padding: const EdgeInsets.symmetric(
-              horizontal: FuncSpacing.sm,
-              vertical: FuncSpacing.xs,
-            ),
-            itemCount: 1 + secondary.length,
-            separatorBuilder: (_, _) => const SizedBox(width: FuncSpacing.xs),
-            itemBuilder: (context, index) {
-              final isRoot = index == 0;
-              final tab = isRoot ? null : secondary[index - 1];
-              final active = controller.activeIndex == index;
-              return _WorkspaceTabPill(
-                key: Key(
-                  isRoot
-                      ? 'desktop-workspace-tab-root'
-                      : 'desktop-workspace-tab-${tab!.id}',
-                ),
-                title: isRoot ? l10n.workspaceRootTab : tab!.title,
-                icon: isRoot ? AppIcons.home : tab!.icon,
-                active: active,
-                closable: !isRoot,
-                closeTooltip: l10n.closeTabTooltip,
-                onSelect: () => controller.selectTab(index),
-                onClose: isRoot ? null : () => controller.closeTabAt(index),
-              );
-            },
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        color: colors.surfaces.pageGrouped,
+        border: Border(bottom: BorderSide(color: colors.divider)),
+      ),
+      child: Listener(
+        onPointerSignal: _onPointerSignal,
+        child: ListView.separated(
+          controller: _scrollController,
+          scrollDirection: Axis.horizontal,
+          padding: const EdgeInsets.symmetric(
+            horizontal: ParfaitSpacing.sm,
+            vertical: ParfaitSpacing.xs,
           ),
+          itemCount: 1 + secondary.length,
+          separatorBuilder: (_, _) => const SizedBox(width: ParfaitSpacing.xs),
+          itemBuilder: (context, index) {
+            final isRoot = index == 0;
+            final tab = isRoot ? null : secondary[index - 1];
+            final active = controller.activeIndex == index;
+            return _WorkspaceTabPill(
+              key: Key(
+                isRoot
+                    ? 'desktop-workspace-tab-root'
+                    : 'desktop-workspace-tab-${tab!.id}',
+              ),
+              title: isRoot ? l10n.workspaceRootTab : tab!.title,
+              icon: isRoot ? AppIcons.home : tab!.icon,
+              active: active,
+              closable: !isRoot,
+              closeTooltip: l10n.closeTabTooltip,
+              onSelect: () => controller.selectTab(index),
+              onClose: isRoot ? null : () => controller.closeTabAt(index),
+            );
+          },
         ),
       ),
     );
@@ -427,15 +422,14 @@ class _WorkspaceTabPillState extends State<_WorkspaceTabPill> {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final colors = theme.colorScheme;
-    final tokens = FuncSemanticTokens.of(context);
+    final theme = ParfaitTheme.of(context);
+    final colors = theme.colors;
     final bg = widget.active
-        ? colors.surface
+        ? colors.surfaces.floating
         : _hovered
-        ? colors.surfaceContainerHighest
+        ? colors.surfaces.inset
         : FuncTokens.transparent;
-    final fg = widget.active ? colors.onSurface : colors.onSurfaceVariant;
+    final fg = widget.active ? colors.textPrimary : colors.textSecondary;
     return MouseRegion(
       cursor: SystemMouseCursors.click,
       onEnter: (_) => setState(() => _hovered = true),
@@ -461,26 +455,28 @@ class _WorkspaceTabPillState extends State<_WorkspaceTabPill> {
           child: ConstrainedBox(
             constraints: const BoxConstraints(maxWidth: 220, minWidth: 80),
             child: DecoratedBox(
-              decoration: BoxDecoration(
+              decoration: ShapeDecoration(
                 color: bg,
-                borderRadius: FuncShape.control,
-                border: widget.active
-                    ? Border.all(color: tokens.divider)
-                    : null,
+                shape: ParfaitShape.superellipse(ParfaitShape.control),
+                shadows: widget.active && !theme.isDark
+                    ? ParfaitElevation.groupLight
+                    : ParfaitElevation.none,
               ),
               child: Padding(
-                padding: const EdgeInsets.symmetric(horizontal: FuncSpacing.sm),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: ParfaitSpacing.sm,
+                ),
                 child: Row(
                   mainAxisSize: MainAxisSize.min,
                   children: [
                     Icon(widget.icon, size: 14, color: fg),
-                    const SizedBox(width: FuncSpacing.xs),
+                    const SizedBox(width: ParfaitSpacing.xs),
                     Flexible(
                       child: Text(
                         widget.title,
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
-                        style: theme.textTheme.labelMedium?.copyWith(
+                        style: theme.typography.labelMedium.copyWith(
                           color: fg,
                           fontWeight: widget.active
                               ? FontWeight.w600
@@ -489,15 +485,17 @@ class _WorkspaceTabPillState extends State<_WorkspaceTabPill> {
                       ),
                     ),
                     if (widget.closable) ...[
-                      const SizedBox(width: FuncSpacing.xs),
+                      const SizedBox(width: ParfaitSpacing.xs),
                       ParfaitTooltip(
                         message: widget.closeTooltip,
-                        child: InkResponse(
+                        child: ParfaitTappable(
                           key: Key('${widget.key}-close'),
                           onTap: widget.onClose,
-                          radius: 12,
+                          borderRadius: ParfaitShape.pill,
+                          hoverColor: colors.hoverOverlay,
+                          highlightColor: colors.pressOverlay,
                           child: Padding(
-                            padding: const EdgeInsets.all(FuncSpacing.xxs),
+                            padding: const EdgeInsets.all(ParfaitSpacing.xxs),
                             child: Icon(UiIcons.close, size: 12, color: fg),
                           ),
                         ),

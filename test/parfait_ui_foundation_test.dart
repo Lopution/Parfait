@@ -697,4 +697,67 @@ void main() {
       expect(suppressedCensus.offscreen['backdrop'] ?? 0, 0);
     },
   );
+
+  test(
+    'DesktopTranslucencyPolicy guards focus loss, reduceTransparency, OS support, and Windows maximize corners',
+    () {
+      final macActive = DesktopTranslucencyPolicy.resolve(
+        platform: TargetPlatform.macOS,
+        isActive: true,
+        isMaximized: false,
+        reduceTransparency: false,
+      );
+      expect(macActive.useNativeTranslucency, isTrue);
+      expect(macActive.useRoundedWindowCorners, isFalse);
+
+      // Focus loss & reduceTransparency force opaque fallback.
+      expect(
+        DesktopTranslucencyPolicy.resolve(
+          platform: TargetPlatform.macOS,
+          isActive: false,
+          isMaximized: false,
+          reduceTransparency: false,
+        ).useNativeTranslucency,
+        isFalse,
+      );
+      expect(
+        DesktopTranslucencyPolicy.resolve(
+          platform: TargetPlatform.windows,
+          isActive: true,
+          isMaximized: false,
+          reduceTransparency: true,
+        ).useNativeTranslucency,
+        isFalse,
+      );
+      // Linux stays opaque.
+      expect(
+        DesktopTranslucencyPolicy.resolve(
+          platform: TargetPlatform.linux,
+          isActive: true,
+          isMaximized: false,
+          reduceTransparency: false,
+        ).useNativeTranslucency,
+        isFalse,
+      );
+      // Windows 11 toggles rounded corners off when maximized and restores them.
+      expect(
+        DesktopTranslucencyPolicy.resolve(
+          platform: TargetPlatform.windows,
+          isActive: true,
+          isMaximized: false,
+          reduceTransparency: false,
+        ).useRoundedWindowCorners,
+        isTrue,
+      );
+      expect(
+        DesktopTranslucencyPolicy.resolve(
+          platform: TargetPlatform.windows,
+          isActive: true,
+          isMaximized: true,
+          reduceTransparency: false,
+        ).useRoundedWindowCorners,
+        isFalse,
+      );
+    },
+  );
 }
