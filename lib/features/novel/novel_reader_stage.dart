@@ -39,6 +39,8 @@ import 'novel_reader_series_nav.dart';
 import 'novel_reader_shortcuts.dart';
 import 'novel_reader_theme.dart';
 import '../../app/theme/func_semantic_tokens.dart';
+import '../../app/ui/theme/material_host_adapter.dart';
+import '../../app/ui/theme/parfait_theme_data.dart';
 import '../../app/widgets/app_choice_chip.dart';
 import '../../app/widgets/app_slider.dart';
 import '../../app/icons/app_icons.dart';
@@ -535,17 +537,22 @@ class _NovelReaderStageState extends ConsumerState<NovelReaderStage>
         novelSeriesNavProvider((seriesId: seriesId, novelId: novel.id)),
       );
     }
+    final baseParfait = ParfaitTheme.of(context);
     final readerTheme = novelReaderThemeData(
       Theme.of(context),
       palette,
       hintAlpha: novelReaderHintAlpha,
+      baseParfait: baseParfait,
     );
+    final readerParfait =
+        readerTheme.extension<ParfaitThemeExtension>()?.data ?? baseParfait;
     final stageForeground =
         palette.foreground ?? readerTheme.colorScheme.onSurface;
     return FuncSystemBars(
       background: palette.brightness ?? Theme.of(context).brightness,
-      child: Theme(
-        data: readerTheme,
+      child: ParfaitThemeScope(
+        materialTheme: readerTheme,
+        parfaitTheme: readerParfait,
         child: DefaultTextStyle.merge(
           style: TextStyle(color: stageForeground),
           child: Builder(

@@ -1,6 +1,10 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../../core/settings/theme_appearance_settings.dart';
 import '../system_ui.dart';
+import '../ui/theme/material_host_adapter.dart';
+import '../ui/theme/parfait_theme_data.dart';
+import '../ui/tokens/parfait_color_engine.dart';
 import 'func_semantic_tokens.dart';
 import 'func_tokens.dart';
 
@@ -92,26 +96,40 @@ List<String>? platformFontFamilyFallback(
 }
 
 /// Resolves the contrast-guarded text/indicator accent for [brightness] and
-/// optional [systemColors], falling back to Parfait's default sakura accents.
+/// optional [systemColors] / [systemAccent] / [appearance], falling back to
+/// Parfait's default sakura accents.
 Color replicaAccentFor(
   Brightness brightness, {
   ColorScheme? systemColors,
+  Color? systemAccent,
   bool pureBlack = false,
+  ThemeAppearanceSettings appearance = ThemeAppearanceSettings.defaults,
 }) {
   final dark = brightness == Brightness.dark;
-  if (systemColors == null) {
+  final seed = systemAccent ?? systemColors?.primary;
+  if (seed == null &&
+      appearance.accentPalette == AccentPalette.sakura &&
+      appearance.colorStyle == ThemeColorStyle.vivid) {
     return dark ? FuncTokens.darkAccent : FuncTokens.lightAccent;
   }
-  final containerHighest = dark && pureBlack
-      ? FuncTokens.darkPureBlackContainerHighest
-      : (dark
-            ? FuncTokens.darkContainerHighest
-            : FuncTokens.lightContainerHighest);
-  return _ensureReadableAccent(
-    systemColors.primary,
-    containerHighest,
-    goLighter: dark,
-  );
+  if (seed != null &&
+      appearance.accentPalette == AccentPalette.sakura &&
+      appearance.colorStyle == ThemeColorStyle.vivid) {
+    final containerHighest = dark && pureBlack
+        ? FuncTokens.darkPureBlackContainerHighest
+        : (dark
+              ? FuncTokens.darkContainerHighest
+              : FuncTokens.lightContainerHighest);
+    return _ensureReadableAccent(seed, containerHighest, goLighter: dark);
+  }
+  return ParfaitThemeData.resolve(
+    brightness: brightness,
+    pureBlack: pureBlack,
+    accentPalette: appearance.accentPalette,
+    customAccentArgb: appearance.customAccentArgb,
+    colorStyle: appearance.colorStyle,
+    systemAccentSeed: seed,
+  ).colors.accentText;
 }
 
 /// Builds Parfait's sole light or dark [ThemeData] (THEME-01).
@@ -138,11 +156,15 @@ Color replicaAccentFor(
 ThemeData replicaTheme(
   Brightness brightness, {
   ColorScheme? systemColors,
+  Color? systemAccent,
   bool pureBlack = false,
   List<String>? fontFamilyFallback,
   Locale? locale,
   TargetPlatform? platform,
+  ThemeAppearanceSettings appearance = ThemeAppearanceSettings.defaults,
+  ParfaitThemeData? parfaitData,
 }) {
+  ensureParfaitMaterialFallbackRegistered();
   final baseTheme = ThemeData(brightness: brightness, platform: platform);
   final resolvedPlatform = baseTheme.platform;
   final effectiveFallback =
@@ -150,28 +172,61 @@ ThemeData replicaTheme(
       platformFontFamilyFallback(resolvedPlatform, locale: locale);
   final dark = brightness == Brightness.dark;
   final oled = dark && pureBlack;
-  final background = oled
-      ? FuncTokens.darkPureBlackBackground
-      : (dark ? FuncTokens.darkBackground : FuncTokens.lightBackground);
-  final containerLowest = oled
-      ? FuncTokens.darkPureBlackContainerLowest
-      : (dark
-            ? FuncTokens.darkContainerLowest
-            : FuncTokens.lightContainerLowest);
-  final containerLow = oled
-      ? FuncTokens.darkPureBlackContainerLow
-      : (dark ? FuncTokens.darkContainerLow : FuncTokens.lightContainerLow);
-  final container = oled
-      ? FuncTokens.darkPureBlackContainer
-      : (dark ? FuncTokens.darkContainer : FuncTokens.lightContainer);
-  final containerHigh = oled
-      ? FuncTokens.darkPureBlackContainerHigh
-      : (dark ? FuncTokens.darkContainerHigh : FuncTokens.lightContainerHigh);
-  final containerHighest = oled
-      ? FuncTokens.darkPureBlackContainerHighest
-      : (dark
-            ? FuncTokens.darkContainerHighest
-            : FuncTokens.lightContainerHighest);
+  final customAppearance =
+      appearance.accentPalette != AccentPalette.sakura ||
+      appearance.colorStyle != ThemeColorStyle.vivid;
+  final resolvedParfait =
+      parfaitData ??
+      ParfaitThemeData.resolve(
+        brightness: brightness,
+        platform: resolvedPlatform,
+        pureBlack: pureBlack,
+        accentPalette: appearance.accentPalette,
+        customAccentArgb: appearance.customAccentArgb,
+        colorStyle: appearance.colorStyle,
+        systemAccentSeed: systemAccent ?? systemColors?.primary,
+        locale: locale,
+        fontFamilyFallback: effectiveFallback,
+      );
+  final tintedSurfaces = appearance.colorStyle == ThemeColorStyle.tinted;
+  final background = tintedSurfaces
+      ? resolvedParfait.colors.surfaces.pageGallery
+      : (oled
+            ? FuncTokens.darkPureBlackBackground
+            : (dark ? FuncTokens.darkBackground : FuncTokens.lightBackground));
+  final containerLowest = tintedSurfaces
+      ? resolvedParfait.colors.surfaces.group
+      : (oled
+            ? FuncTokens.darkPureBlackContainerLowest
+            : (dark
+                  ? FuncTokens.darkContainerLowest
+                  : FuncTokens.lightContainerLowest));
+  final containerLow = tintedSurfaces
+      ? resolvedParfait.colors.surfaces.pageGrouped
+      : (oled
+            ? FuncTokens.darkPureBlackContainerLow
+            : (dark
+                  ? FuncTokens.darkContainerLow
+                  : FuncTokens.lightContainerLow));
+  final container = tintedSurfaces
+      ? resolvedParfait.colors.surfaces.inset
+      : (oled
+            ? FuncTokens.darkPureBlackContainer
+            : (dark ? FuncTokens.darkContainer : FuncTokens.lightContainer));
+  final containerHigh = tintedSurfaces
+      ? resolvedParfait.colors.surfaces.floating
+      : (oled
+            ? FuncTokens.darkPureBlackContainerHigh
+            : (dark
+                  ? FuncTokens.darkContainerHigh
+                  : FuncTokens.lightContainerHigh));
+  final containerHighest = tintedSurfaces
+      ? resolvedParfait.colors.surfaces.insetDeep
+      : (oled
+            ? FuncTokens.darkPureBlackContainerHighest
+            : (dark
+                  ? FuncTokens.darkContainerHighest
+                  : FuncTokens.lightContainerHighest));
   final inverseSurface = dark
       ? FuncTokens.darkInverseSurface
       : FuncTokens.lightInverseSurface;
@@ -184,16 +239,26 @@ ThemeData replicaTheme(
       ? FuncTokens.darkTextSecondary
       : FuncTokens.lightTextSecondary;
 
+  final effectiveSystemSeed = systemAccent ?? systemColors?.primary;
   final accent = replicaAccentFor(
     brightness,
     systemColors: systemColors,
+    systemAccent: systemAccent,
     pureBlack: pureBlack,
+    appearance: appearance,
   );
-  final brand = systemColors?.primary ?? FuncTokens.primary;
-  final onBrand = systemColors?.onPrimary ?? FuncTokens.white;
-  final inversePrimary = systemColors != null
+  final brand = customAppearance
+      ? resolvedParfait.colors.accentFill
+      : (effectiveSystemSeed ?? FuncTokens.primary);
+  final onBrand = customAppearance
+      ? resolvedParfait.colors.onAccent
+      : (systemColors?.onPrimary ??
+            (effectiveSystemSeed != null
+                ? resolvedParfait.colors.onAccent
+                : FuncTokens.white));
+  final inversePrimary = customAppearance || effectiveSystemSeed != null
       ? _ensureReadableAccent(
-          systemColors.inversePrimary,
+          systemColors?.inversePrimary ?? resolvedParfait.colors.accentGraphic,
           inverseSurface,
           goLighter: !dark,
         )
@@ -205,7 +270,9 @@ ThemeData replicaTheme(
   );
 
   final seeded = ColorScheme.fromSeed(
-    seedColor: systemColors?.primary ?? FuncTokens.primary,
+    seedColor: customAppearance
+        ? resolvedParfait.colors.accentGraphic
+        : (effectiveSystemSeed ?? FuncTokens.primary),
     brightness: brightness,
   );
   final colorScheme = seeded.copyWith(
@@ -339,7 +406,7 @@ ThemeData replicaTheme(
     // elsewhere (THEME-02).
     fontFamilyFallback: effectiveFallback,
     primaryColor: colorScheme.primary,
-    extensions: [semanticTokens],
+    extensions: [semanticTokens, ParfaitThemeExtension(resolvedParfait)],
     // The prompt card (PromptHost) takes its surface, shape, elevation and
     // action color from here; placement and motion are the host's.
     snackBarTheme:
@@ -611,14 +678,6 @@ ThemeData darkReplicaThemeOf(BuildContext context) {
   );
 }
 
-double _wcagContrastRatio(Color a, Color b) {
-  final l1 = a.computeLuminance();
-  final l2 = b.computeLuminance();
-  final hi = l1 > l2 ? l1 : l2;
-  final lo = l1 > l2 ? l2 : l1;
-  return (hi + 0.05) / (lo + 0.05);
-}
-
 /// Adjusts [foreground] HSL lightness toward darker (light theme) or lighter
 /// (dark theme) until WCAG contrast against [background] reaches [minRatio],
 /// preserving colors that already pass untouched.
@@ -628,7 +687,7 @@ Color _ensureReadableAccent(
   required bool goLighter,
   double minRatio = 4.5,
 }) {
-  if (_wcagContrastRatio(foreground, background) >= minRatio) {
+  if (ParfaitColorEngine.contrastRatio(foreground, background) >= minRatio) {
     return foreground;
   }
   final hsl = HSLColor.fromColor(foreground);
@@ -637,7 +696,9 @@ Color _ensureReadableAccent(
   for (var i = 0; i < 45; i++) {
     lightness = (lightness + (goLighter ? 0.02 : -0.02)).clamp(0.0, 1.0);
     adjusted = hsl.withLightness(lightness).toColor();
-    if (_wcagContrastRatio(adjusted, background) >= minRatio) return adjusted;
+    if (ParfaitColorEngine.contrastRatio(adjusted, background) >= minRatio) {
+      return adjusted;
+    }
     if (lightness <= 0.0 || lightness >= 1.0) break;
   }
   return adjusted;

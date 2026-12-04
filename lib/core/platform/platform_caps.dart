@@ -1,5 +1,6 @@
 import 'dart:io' show Platform;
 
+import 'package:flutter/foundation.dart' show TargetPlatform;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:meta/meta.dart';
 
@@ -79,6 +80,15 @@ class PlatformCaps {
   /// APK side-load self-update (github flavor). Other platforms are
   /// store/asset managed — the updater reports storeManaged instead.
   bool get supportsSelfUpdater => isAndroid;
+
+  /// Maps detected host capabilities to Flutter's [TargetPlatform].
+  TargetPlatform get targetPlatform {
+    if (isIOS) return TargetPlatform.iOS;
+    if (isMacOS) return TargetPlatform.macOS;
+    if (isWindows) return TargetPlatform.windows;
+    if (isLinux) return TargetPlatform.linux;
+    return TargetPlatform.android;
+  }
 
   /// Inbound deep-link / share routing across all five platforms.
   bool get supportsInboundIntents =>

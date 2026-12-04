@@ -1,0 +1,191 @@
+import 'package:flutter/widgets.dart';
+
+import '../../../core/platform/platform_caps.dart';
+import '../../../core/settings/theme_appearance_settings.dart';
+import '../tokens/parfait_color_engine.dart';
+import '../tokens/parfait_typography.dart';
+
+/// Fine-grained subscription aspects for [ParfaitTheme] so color-only or
+/// chrome-only changes avoid rebuilding unrelated subtrees.
+enum ParfaitThemeAspect { colors, typography, chrome }
+
+/// Complete immutable Parfait design-system theme (zero `material_ui` import).
+@immutable
+class ParfaitThemeData {
+  const ParfaitThemeData({
+    required this.brightness,
+    required this.platform,
+    required this.colors,
+    required this.typography,
+    required this.accentPalette,
+    required this.colorStyle,
+    this.pureBlack = false,
+  });
+
+  factory ParfaitThemeData.resolve({
+    required Brightness brightness,
+    TargetPlatform? platform,
+    bool pureBlack = false,
+    AccentPalette accentPalette = AccentPalette.sakura,
+    int? customAccentArgb,
+    ThemeColorStyle colorStyle = ThemeColorStyle.vivid,
+    Color? systemAccentSeed,
+    Locale? locale,
+    List<String>? fontFamilyFallback,
+  }) {
+    final resolvedPlatform = platform ?? PlatformCaps.system().targetPlatform;
+    final colors = ParfaitColorEngine.resolve(
+      brightness: brightness,
+      pureBlack: pureBlack,
+      accentPalette: accentPalette,
+      customAccentArgb: customAccentArgb,
+      colorStyle: colorStyle,
+      systemAccentSeed: systemAccentSeed,
+    );
+    final typography = ParfaitTypography.resolve(
+      textPrimary: colors.textPrimary,
+      textSecondary: colors.textSecondary,
+      platform: resolvedPlatform,
+      locale: locale,
+      fontFamilyFallback: fontFamilyFallback,
+    );
+    return ParfaitThemeData(
+      brightness: brightness,
+      platform: resolvedPlatform,
+      colors: colors,
+      typography: typography,
+      accentPalette: accentPalette,
+      colorStyle: colorStyle,
+      pureBlack: brightness == Brightness.dark && pureBlack,
+    );
+  }
+
+  final Brightness brightness;
+  final TargetPlatform platform;
+  final ParfaitColorTokens colors;
+  final ParfaitTypography typography;
+  final AccentPalette accentPalette;
+  final ThemeColorStyle colorStyle;
+  final bool pureBlack;
+
+  bool get isDark => brightness == Brightness.dark;
+
+  ParfaitThemeData copyWith({
+    Brightness? brightness,
+    TargetPlatform? platform,
+    ParfaitColorTokens? colors,
+    ParfaitTypography? typography,
+    AccentPalette? accentPalette,
+    ThemeColorStyle? colorStyle,
+    bool? pureBlack,
+  }) {
+    return ParfaitThemeData(
+      brightness: brightness ?? this.brightness,
+      platform: platform ?? this.platform,
+      colors: colors ?? this.colors,
+      typography: typography ?? this.typography,
+      accentPalette: accentPalette ?? this.accentPalette,
+      colorStyle: colorStyle ?? this.colorStyle,
+      pureBlack: pureBlack ?? this.pureBlack,
+    );
+  }
+
+  @override
+  bool operator ==(Object other) {
+    if (identical(this, other)) return true;
+    return other is ParfaitThemeData &&
+        other.brightness == brightness &&
+        other.platform == platform &&
+        other.colors == colors &&
+        other.typography == typography &&
+        other.accentPalette == accentPalette &&
+        other.colorStyle == colorStyle &&
+        other.pureBlack == pureBlack;
+  }
+
+  @override
+  int get hashCode => Object.hash(
+    brightness,
+    platform,
+    colors,
+    typography,
+    accentPalette,
+    colorStyle,
+    pureBlack,
+  );
+}
+
+typedef ParfaitThemeFallbackLookup =
+    ParfaitThemeData? Function(BuildContext context);
+
+/// Root & scoped [InheritedModel] exposing [ParfaitThemeData] with zero
+/// per-frame lerp overhead (discrete switches cross-fade via `ThemeCrossFade`).
+class ParfaitTheme extends InheritedModel<ParfaitThemeAspect> {
+  const ParfaitTheme({super.key, required this.data, required super.child});
+
+  final ParfaitThemeData data;
+
+  /// Optional adapter registered by `material_host_adapter.dart` so legacy
+  /// bare `MaterialApp(theme: replicaTheme(...))` widget tests resolve the
+  /// exact brightness/palette without importing `material_ui` here.
+  static ParfaitThemeFallbackLookup? fallbackLookup;
+
+  static ParfaitThemeData? maybeOf(
+    BuildContext context, {
+    ParfaitThemeAspect? aspect,
+  }) {
+    final model = InheritedModel.inheritFrom<ParfaitTheme>(
+      context,
+      aspect: aspect,
+    );
+    if (model != null) return model.data;
+    return fallbackLookup?.call(context);
+  }
+
+  static ParfaitThemeData of(
+    BuildContext context, {
+    ParfaitThemeAspect? aspect,
+  }) {
+    final resolved = maybeOf(context, aspect: aspect);
+    if (resolved != null) return resolved;
+    final brightness =
+        MediaQuery.maybePlatformBrightnessOf(context) ?? Brightness.light;
+    return ParfaitThemeData.resolve(brightness: brightness);
+  }
+
+  static ParfaitColorTokens colorsOf(BuildContext context) =>
+      of(context, aspect: ParfaitThemeAspect.colors).colors;
+
+  static ParfaitTypography typographyOf(BuildContext context) =>
+      of(context, aspect: ParfaitThemeAspect.typography).typography;
+
+  static TargetPlatform platformOf(BuildContext context) =>
+      of(context, aspect: ParfaitThemeAspect.chrome).platform;
+
+  @override
+  bool updateShouldNotify(ParfaitTheme oldWidget) => oldWidget.data != data;
+
+  @override
+  bool updateShouldNotifyDependent(
+    ParfaitTheme oldWidget,
+    Set<ParfaitThemeAspect> dependencies,
+  ) {
+    if (dependencies.contains(ParfaitThemeAspect.colors) &&
+        oldWidget.data.colors != data.colors) {
+      return true;
+    }
+    if (dependencies.contains(ParfaitThemeAspect.typography) &&
+        oldWidget.data.typography != data.typography) {
+      return true;
+    }
+    if (dependencies.contains(ParfaitThemeAspect.chrome) &&
+        (oldWidget.data.platform != data.platform ||
+            oldWidget.data.brightness != data.brightness ||
+            oldWidget.data.pureBlack != data.pureBlack ||
+            oldWidget.data.accentPalette != data.accentPalette ||
+            oldWidget.data.colorStyle != data.colorStyle)) {
+      return true;
+    }
+    return false;
+  }
+}

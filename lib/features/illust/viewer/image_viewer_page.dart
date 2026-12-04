@@ -50,6 +50,7 @@ import '../../../app/window/desktop_command_bar_scope.dart';
 import '../../../app/window/desktop_title_bar.dart';
 import '../../../l10n/context.dart';
 import '../../../app/theme/func_semantic_tokens.dart';
+import '../../../app/ui/theme/material_host_adapter.dart';
 import '../detail/widgets/detail_page_counter.dart' show PageCountPill;
 import '../../../app/icons/app_icons.dart';
 import '../../../app/icons/ui_icons.dart';
@@ -692,8 +693,9 @@ class _ImageViewerPageState extends ConsumerState<ImageViewerPage>
           final dateText = createDate == null
               ? null
               : AppFormat.date(context, createDate);
-          return Theme(
-            data: darkTheme,
+          return ParfaitThemeScope.dark(
+            context: sheetContext,
+            elevated: true,
             child: SafeArea(
               child: Column(
                 mainAxisSize: MainAxisSize.min,
@@ -813,7 +815,7 @@ class _ImageViewerPageState extends ConsumerState<ImageViewerPage>
   static Widget _onStage(BuildContext context, Widget child) =>
       Theme.of(context).brightness == Brightness.dark
       ? child
-      : Theme(data: darkReplicaThemeOf(context), child: child);
+      : ParfaitThemeScope.dark(context: context, child: child);
 
   @override
   Widget build(BuildContext context) {

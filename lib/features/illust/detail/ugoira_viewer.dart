@@ -31,6 +31,7 @@ import '../../../core/ugoira/ugoira_zip.dart';
 import '../../../app/widgets/app_snack_bar.dart';
 import '../../../l10n/context.dart';
 import '../../../app/theme/func_semantic_tokens.dart';
+import '../../../app/ui/theme/material_host_adapter.dart';
 import '../../../app/icons/app_icons.dart';
 import '../../../app/icons/ui_icons.dart';
 import 'widgets/ugoira_speed_button.dart';
@@ -882,10 +883,8 @@ class _ErrorOverlay extends StatelessWidget {
           // The scrim is dark regardless of the app theme, so the overlay
           // pins a dark scheme — otherwise the retry button would take
           // light-surface colors and disappear.
-          child: Theme(
-            data: Theme.of(
-              context,
-            ).copyWith(colorScheme: const ColorScheme.dark()),
+          child: ParfaitThemeScope.dark(
+            context: context,
             child: Builder(
               builder: (context) => Column(
                 mainAxisSize: MainAxisSize.min,

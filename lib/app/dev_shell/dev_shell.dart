@@ -13,6 +13,8 @@ import '../../core/platform/platform_caps.dart';
 import '../layout/input_modality.dart';
 import '../layout/window_layout_spec.dart';
 import '../theme/func_semantic_tokens.dart';
+import '../ui/theme/material_host_adapter.dart';
+import '../ui/theme/parfait_theme_data.dart';
 import '../widgets/app_menu_button.dart';
 import '../window/desktop_title_bar.dart';
 import '../icons/app_icons.dart';
@@ -413,8 +415,11 @@ class DevShellHostState extends State<DevShellHost> {
 
         Widget frame = MediaQuery(
           data: simulatedMedia,
-          child: Theme(
-            data: Theme.of(context).copyWith(platform: targetPlatform),
+          child: ParfaitThemeScope(
+            materialTheme: Theme.of(context).copyWith(platform: targetPlatform),
+            parfaitTheme: ParfaitTheme.of(
+              context,
+            ).copyWith(platform: targetPlatform),
             child: WindowEnvironmentOverride(
               displaySize: preset.logicalSize,
               targetPlatform: targetPlatform,
