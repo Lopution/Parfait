@@ -6,13 +6,14 @@ import 'dart:async';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../auth/account_store.dart';
 import '../bookmark/bookmark_models.dart';
 import '../entity/illust_store.dart';
 import '../history/history_repository.dart';
 import '../log.dart';
 import '../network/api_error.dart';
-import '../network/next_page_parser.dart';
 import '../network/pixiv_http_client.dart';
+import '../network/request_account.dart';
 import '../settings/settings_controller.dart';
 import '../user/user_repository.dart';
 import '../watchlater/watch_later_store.dart';
@@ -44,16 +45,36 @@ class RecommendationWarmupCoordinator {
   final DateTime Function() _now;
 
   bool _disposed = false;
+  final Set<String> _warmupStarting = {};
   final Map<String, Future<void>> _warmupInFlight = {};
   final Map<String, DateTime> _warmupFailureUntil = {};
-  final List<CancelToken> _activeTokens = [];
+  final Map<String, Set<CancelToken>> _activeTokensByAccount = {};
+
+  bool _isAccountActive(String accountId) =>
+      !_disposed &&
+      _ref.read(accountStoreProvider).value?.usableCurrent?.id == accountId;
+
+  void cancelAccount([String? accountId]) {
+    if (accountId == null) {
+      for (final tokens in _activeTokensByAccount.values) {
+        for (final token in tokens) {
+          token.cancel();
+        }
+      }
+      _activeTokensByAccount.clear();
+      return;
+    }
+    final tokens = _activeTokensByAccount.remove(accountId);
+    if (tokens != null) {
+      for (final token in tokens) {
+        token.cancel();
+      }
+    }
+  }
 
   void dispose() {
     _disposed = true;
-    for (final token in _activeTokens) {
-      token.cancel();
-    }
-    _activeTokens.clear();
+    cancelAccount();
   }
 
   /// Runs a fast one-time local SQLite bootstrap from `history.db` and
@@ -92,48 +113,64 @@ class RecommendationWarmupCoordinator {
     required String accountId,
     required int userId,
   }) async {
-    if (_disposed || userId <= 0) return;
-    if (_warmupInFlight.containsKey(accountId)) return;
+    if (_disposed || userId <= 0 || !_isAccountActive(accountId)) return;
+    if (_warmupInFlight.containsKey(accountId) ||
+        _warmupStarting.contains(accountId)) {
+      return;
+    }
 
     final now = _now();
     final backoffUntil = _warmupFailureUntil[accountId];
     if (backoffUntil != null && now.isBefore(backoffUntil)) return;
 
-    final existing = await _repository.loadRecentSignals(
-      accountId: accountId,
-      limit: 60,
-    );
-    var bookmarkSignals = 0;
-    for (final signal in existing) {
-      if (signal.signalKind == RecommendationSignalKind.bookmark ||
-          signal.signalKind == RecommendationSignalKind.bookmarkWarmup) {
-        bookmarkSignals++;
-      }
-    }
-    if (bookmarkSignals >= 5) return;
-
-    final meta = await _repository.readAccountMeta(accountId);
-    if (meta.bookmarkWarmupAt != null &&
-        now.toUtc().difference(meta.bookmarkWarmupAt!) < warmupCooldown) {
-      return;
-    }
-
-    final token = CancelToken();
-    _activeTokens.add(token);
-    final future = _runBookmarkWarmup(
-      accountId: accountId,
-      userId: userId,
-      cancelToken: token,
-    );
-    _warmupInFlight[accountId] = future;
-    unawaited(
-      future.whenComplete(() {
-        _activeTokens.remove(token);
-        if (identical(_warmupInFlight[accountId], future)) {
-          unawaited(_warmupInFlight.remove(accountId));
+    _warmupStarting.add(accountId);
+    try {
+      final existing = await _repository.loadRecentSignals(
+        accountId: accountId,
+        limit: 60,
+      );
+      if (!_isAccountActive(accountId)) return;
+      var bookmarkSignals = 0;
+      for (final signal in existing) {
+        if (signal.signalKind == RecommendationSignalKind.bookmark ||
+            signal.signalKind == RecommendationSignalKind.bookmarkWarmup) {
+          bookmarkSignals++;
         }
-      }),
-    );
+      }
+      if (bookmarkSignals >= 5) return;
+
+      final meta = await _repository.readAccountMeta(accountId);
+      if (!_isAccountActive(accountId)) return;
+      if (meta.bookmarkWarmupAt != null &&
+          now.toUtc().difference(meta.bookmarkWarmupAt!) < warmupCooldown) {
+        return;
+      }
+
+      final token = CancelToken();
+      _activeTokensByAccount
+          .putIfAbsent(accountId, () => <CancelToken>{})
+          .add(token);
+      final future = _runBookmarkWarmup(
+        accountId: accountId,
+        userId: userId,
+        cancelToken: token,
+      );
+      _warmupInFlight[accountId] = future;
+      unawaited(
+        future.whenComplete(() {
+          final tokens = _activeTokensByAccount[accountId];
+          tokens?.remove(token);
+          if (tokens != null && tokens.isEmpty) {
+            _activeTokensByAccount.remove(accountId);
+          }
+          if (identical(_warmupInFlight[accountId], future)) {
+            unawaited(_warmupInFlight.remove(accountId));
+          }
+        }),
+      );
+    } finally {
+      _warmupStarting.remove(accountId);
+    }
   }
 
   Future<void> _runBookmarkWarmup({
@@ -152,21 +189,23 @@ class RecommendationWarmupCoordinator {
 
     try {
       for (var pageIdx = 0; pageIdx < maxWarmupPages; pageIdx++) {
-        if (_disposed || cancelToken.isCancelled) return;
-        final page = await userRepo
-            .fetchBookmarks(
-              userId,
-              restrict: restrict,
-              cursor: cursor,
-              cancelToken: cancelToken,
-            )
-            .timeout(warmupPageTimeout);
-        if (_disposed || cancelToken.isCancelled) return;
+        if (!_isAccountActive(accountId) || cancelToken.isCancelled) return;
+        late UserIllustPage page;
+        await runAsAccount(accountId, () async {
+          page = await userRepo
+              .fetchBookmarks(
+                userId,
+                restrict: restrict,
+                cursor: cursor,
+                cancelToken: cancelToken,
+              )
+              .timeout(warmupPageTimeout);
+        });
+        if (!_isAccountActive(accountId) || cancelToken.isCancelled) return;
         _tagFold.observeEntities(page.illusts);
         final now = _now();
-        for (final entity in page.illusts) {
-          if (_disposed) return;
-          await _repository.recordSignal(
+        await _repository.recordSignalsBatch([
+          for (final entity in page.illusts)
             RecommendationSignal(
               accountId: accountId,
               contentType: RecommendationContentType.illust,
@@ -179,24 +218,29 @@ class RecommendationWarmupCoordinator {
               tags: [for (final t in entity.tags) t.name],
               occurredAt: now,
             ),
-          );
-        }
+        ]);
+        if (!_isAccountActive(accountId) || cancelToken.isCancelled) return;
         succeededPages++;
         // Persist 7-day cooldown as soon as page 1 succeeds.
-        if (succeededPages == 1 && !_disposed) {
+        if (succeededPages == 1 && _isAccountActive(accountId)) {
           await _repository.markBookmarkWarmup(accountId);
         }
         final next = page.nextUrl;
         if (next == null || next.isEmpty) break;
-        if (NextPageParser.parse(next) == null || !seenCursors.add(next)) {
+        if (!userRepo.validateBookmarksCursor(
+              userId,
+              restrict: restrict,
+              cursor: next,
+            ) ||
+            !seenCursors.add(next)) {
           break;
         }
         cursor = next;
       }
     } on ApiCancelled {
-      // Cancelled on dispose; do not mark backoff.
+      // Cancelled on dispose or account switch; do not mark backoff.
     } on Object catch (error) {
-      if (!_disposed && succeededPages == 0) {
+      if (_isAccountActive(accountId) && succeededPages == 0) {
         _warmupFailureUntil[accountId] = _now().add(warmupFailureBackoff);
         log('recommendation cold-start bookmark warmup skipped: $error');
       }

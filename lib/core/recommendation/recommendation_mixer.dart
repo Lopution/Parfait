@@ -6,6 +6,7 @@
 library;
 
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:clock/clock.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -47,7 +48,7 @@ MixerCursor? parseMixerCursor(String? raw) {
   if (match == null) return null;
   final generation = int.tryParse(match.group(1)!);
   final seq = int.tryParse(match.group(2)!);
-  if (generation == null || seq == null || generation < 1 || seq < 1) {
+  if (generation == null || seq == null || generation < 0 || seq < 1) {
     return null;
   }
   return (generation: generation, seq: seq);
@@ -111,8 +112,10 @@ class RecommendationMixer {
     _sessions.clear();
   }
 
-  /// Drops in-memory sessions for [accountId] (or all when omitted).
+  /// Drops in-memory sessions and cancels in-flight warm-ups for [accountId]
+  /// (or all when omitted).
   void resetSessions([String? accountId]) {
+    _warmup.cancelAccount(accountId);
     if (accountId == null) {
       _sessions.clear();
     } else {
@@ -255,6 +258,7 @@ class RecommendationMixer {
         entities: officialPage.illusts,
         source: CandidateSource.officialRecommended,
         fromLocalCache: false,
+        fetchRevision: revision,
         blockR18: blockR18,
         blockAI: blockAI,
         hideMutes: hideMutes,
@@ -271,6 +275,7 @@ class RecommendationMixer {
           ),
           source: CandidateSource.inNetworkFollow,
           fromLocalCache: false,
+          fetchRevision: revision,
           blockR18: blockR18,
           blockAI: blockAI,
           hideMutes: hideMutes,
@@ -286,6 +291,7 @@ class RecommendationMixer {
           ),
           source: CandidateSource.relatedSeed,
           fromLocalCache: false,
+          fetchRevision: revision,
           blockR18: blockR18,
           blockAI: blockAI,
           hideMutes: hideMutes,
@@ -294,10 +300,12 @@ class RecommendationMixer {
         );
       }
 
-      // Bounded refill hops when local filtering thinned the candidate pool.
+      // Bounded refill hops on initial/refresh only; loadMore refills go
+      // through PagedFeedController's PAGING-07-paced refill loop.
       for (
         var hop = 0;
-        filteredOut > 0 &&
+        context.cursor == null &&
+            filteredOut > 0 &&
             session.candidatePool.length < minVisibleTarget &&
             !session.officialExhausted &&
             !context.cancelToken.isCancelled &&
@@ -305,6 +313,7 @@ class RecommendationMixer {
         hop++
       ) {
         try {
+          final refillRevision = illustStore.revisionNow();
           final refillPage = await _ref
               .read(recommendedIllustRepositoryProvider)
               .fetchPage(
@@ -319,6 +328,7 @@ class RecommendationMixer {
             entities: refillPage.illusts,
             source: CandidateSource.officialRecommended,
             fromLocalCache: false,
+            fetchRevision: refillRevision,
             blockR18: blockR18,
             blockAI: blockAI,
             hideMutes: hideMutes,
@@ -331,6 +341,10 @@ class RecommendationMixer {
           break;
         }
       }
+    }
+
+    if (context.cancelToken.isCancelled) {
+      throw const ApiCancelled();
     }
 
     // Read live FollowStore state (STORE-02).
@@ -357,50 +371,53 @@ class RecommendationMixer {
 
     final pickedIds = <int>[];
     final pickedEntities = <IllustEntity>[];
-    final freshToCommit = <IllustEntity>[];
+    final freshByRevision = <IllustSnapshotRevision, List<IllustEntity>>{};
     final cachedToCommit = <IllustEntity>[];
     final incomingMap = <int, IllustEntity>{};
 
     for (final item in ranked.selected) {
-      final entity = item.candidate.entity;
+      final candidate = item.candidate;
+      final entity = candidate.entity;
       pickedIds.add(entity.id);
       pickedEntities.add(entity);
       incomingMap[entity.id] = entity;
-      session.emittedIds.add(entity.id);
-      session.candidatePool.remove(entity.id);
-      if (item.candidate.fromLocalCache) {
+      if (candidate.fromLocalCache || candidate.fetchRevision == null) {
         cachedToCommit.add(entity);
       } else {
-        freshToCommit.add(entity);
+        freshByRevision
+            .putIfAbsent(candidate.fetchRevision!, () => <IllustEntity>[])
+            .add(entity);
       }
     }
 
-    // Retain top remaining candidates so unselected strong works compete on
-    // the next page without letting the pool grow unbounded.
-    if (session.candidatePool.length > maxRemainingPoolSize) {
-      final keptIds = {
-        for (final item in ranked.remaining.take(maxRemainingPoolSize))
-          item.candidate.entity.id,
-      };
-      session.candidatePool.removeWhere((id, _) => !keptIds.contains(id));
-    }
-
-    final hasMore =
-        !session.officialExhausted || session.candidatePool.isNotEmpty;
-    final nextCursor = hasMore
-        ? 'rec:${context.generation}:${++session.cursorSeq}'
-        : null;
+    final remainingCount = session.candidatePool.length - pickedIds.length;
+    final hasMore = !session.officialExhausted || remainingCount > 0;
+    final nextSeq = session.cursorSeq + 1;
+    final nextCursor = hasMore ? 'rec:${context.generation}:$nextSeq' : null;
 
     return FeedPage(
       ids: pickedIds,
       nextCursor: nextCursor,
       incomingIllusts: incomingMap,
       commit: (_) {
-        // Fresh network entities carry snapshotRevision; cached seed entities
-        // merge with fromLocalCache: true so stale snapshots never overwrite
-        // live bookmark/follow or fresh detail state (STORE-03, STORE-05).
-        if (freshToCommit.isNotEmpty) {
-          illustStore.mergeAll(freshToCommit, snapshotRevision: revision);
+        if (hasMore) {
+          session.cursorSeq = math.max(session.cursorSeq, nextSeq);
+        }
+        for (final id in pickedIds) {
+          session.emittedIds.add(id);
+          session.candidatePool.remove(id);
+        }
+        if (session.candidatePool.length > maxRemainingPoolSize) {
+          final keptIds = {
+            for (final item in ranked.remaining.take(maxRemainingPoolSize))
+              item.candidate.entity.id,
+          };
+          session.candidatePool.removeWhere((id, _) => !keptIds.contains(id));
+        }
+        // Fresh network entities commit under their original fetch-time
+        // revision; cached entities merge with fromLocalCache: true (STORE-05).
+        for (final entry in freshByRevision.entries) {
+          illustStore.mergeAll(entry.value, snapshotRevision: entry.key);
         }
         if (cachedToCommit.isNotEmpty) {
           illustStore.mergeAll(cachedToCommit, fromLocalCache: true);
@@ -421,13 +438,18 @@ class RecommendationMixer {
       _sessions[sessionKey] = fresh;
       return fresh;
     }
+    final parsed = parseMixerCursor(context.cursor);
     final existing = _sessions[sessionKey];
     if (existing != null && existing.generation == context.generation) {
+      if (parsed != null &&
+          parsed.generation == context.generation &&
+          parsed.seq > existing.cursorSeq) {
+        existing.cursorSeq = parsed.seq;
+      }
       return existing;
     }
     // Cold-start snapshot restore + failed refresh: seed cursorSeq from the
     // incoming cursor so the next emitted cursor never collides (PAGING-04).
-    final parsed = parseMixerCursor(context.cursor);
     final resumed = _MixerSession(
       generation: context.generation,
       cursorSeq: parsed?.seq ?? 1,
@@ -443,7 +465,14 @@ class RecommendationMixer {
       return;
     }
     // Validate every Pixiv cursor against NextPageParser allowlist (PAGING-04).
-    final parsed = NextPageParser.parse(rawNextUrl);
+    final NextPageRequest? parsed;
+    try {
+      parsed = NextPageParser.parse(rawNextUrl);
+    } on NextPageParseError {
+      session.officialNextCursor = null;
+      session.officialExhausted = true;
+      return;
+    }
     if (parsed == null || session.seenOfficialCursors.contains(rawNextUrl)) {
       session.officialNextCursor = null;
       session.officialExhausted = true;
@@ -638,6 +667,7 @@ class RecommendationMixer {
     required Iterable<IllustEntity> entities,
     required CandidateSource source,
     required bool fromLocalCache,
+    IllustSnapshotRevision? fetchRevision,
     required bool blockR18,
     required bool blockAI,
     required MuteFilterSnapshot? hideMutes,
@@ -681,6 +711,9 @@ class RecommendationMixer {
           source: mergedSource,
           fromLocalCache: existing.fromLocalCache && fromLocalCache,
           relatedHitCount: hitCount,
+          fetchRevision: useIncomingEntity
+              ? fetchRevision
+              : existing.fetchRevision,
         );
         continue;
       }
@@ -691,6 +724,7 @@ class RecommendationMixer {
         fromLocalCache: fromLocalCache,
         seedWorkId: seedWorkId,
         relatedHitCount: hitCount,
+        fetchRevision: fromLocalCache ? null : fetchRevision,
       );
     }
     return filteredOut;

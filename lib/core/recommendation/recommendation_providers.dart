@@ -64,6 +64,14 @@ final recommendationMixerProvider = Provider<RecommendationMixer>((ref) {
     repository: ref.watch(recommendationRepositoryProvider),
     tagFold: ref.watch(recommendationTagFoldProvider),
   );
+  ref.listen<String?>(
+    accountStoreProvider.select((async) => async.value?.usableCurrent?.id),
+    (previous, next) {
+      if (previous != null && previous != next) {
+        mixer.resetSessions(previous);
+      }
+    },
+  );
   ref.onDispose(mixer.dispose);
   return mixer;
 });
@@ -73,12 +81,14 @@ final recommendationMixerProvider = Provider<RecommendationMixer>((ref) {
 /// can reflect idempotent toggle state synchronously.
 class DislikedWorkIdsNotifier extends Notifier<Set<int>> {
   StreamSubscription<String>? _sub;
+  String? _accountId;
 
   @override
   Set<int> build() {
     final accountId = ref.watch(
       accountStoreProvider.select((async) => async.value?.usableCurrent?.id),
     );
+    _accountId = accountId;
     final repository = ref.watch(recommendationRepositoryProvider);
     unawaited(_sub?.cancel());
     _sub = null;
@@ -105,17 +115,19 @@ class DislikedWorkIdsNotifier extends Notifier<Set<int>> {
   ) async {
     try {
       final ids = await repository.loadDislikedWorkIds(accountId: accountId);
-      if (claim.holds) state = ids;
+      if (claim.holds && _accountId == accountId) state = ids;
     } on Object {
       // Non-fatal; feed still loads cleanly and retries on next change.
     }
   }
 
-  void markDisliked(int workId) {
+  void markDisliked(String accountId, int workId) {
+    if (_accountId != accountId) return;
     if (!state.contains(workId)) state = {...state, workId};
   }
 
-  void unmarkDisliked(int workId) {
+  void unmarkDisliked(String accountId, int workId) {
+    if (_accountId != accountId) return;
     if (state.contains(workId)) {
       state = {
         for (final id in state)

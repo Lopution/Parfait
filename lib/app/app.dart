@@ -122,9 +122,11 @@ class _ParfaitAppState extends ConsumerState<ParfaitApp>
     // account listener, which drains each account's queued mutations as it
     // becomes current; the resumed hook below repeats it on foreground.
     ref.read(actionQueuePumpProvider);
-    // Boot the non-blocking local recommendation signal bridge so foreground
-    // dwell time accumulates even while browsing in official mode (STORE-13).
+    // Boot the non-blocking local recommendation signal bridge and pre-warm
+    // soft-disliked IDs so cold-start personalized snapshots stay filtered
+    // and dwell time accumulates even in official mode (STORE-13).
     ref.read(recommendationSignalBridgeProvider);
+    ref.read(dislikedWorkIdsProvider);
     final queue = ref.read(actionQueueProvider);
     _actionQueue = queue;
     queue.addPermanentFailureListener(_onQueuedActionFailed);

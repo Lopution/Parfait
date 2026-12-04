@@ -42,6 +42,7 @@ import '../../../core/network/api_error.dart';
 import '../../../core/novel/novel_store.dart';
 import '../../../core/paging/paged_feed_controller.dart';
 import '../../../core/recommendation/recommendation_models.dart';
+import '../../../core/recommendation/recommendation_providers.dart';
 import '../../../core/settings/settings_controller.dart';
 import '../../../core/user/user_store.dart';
 import '../../../l10n/context.dart';
@@ -450,7 +451,19 @@ class _RecommendedFeedBody extends ConsumerWidget {
     List<Widget> tail,
   ) {
     final store = ref.watch(illustStoreProvider);
-    final entities = store.getAll(feed.ids);
+    final personalized =
+        ref.watch(recommendationModeProvider) ==
+        RecommendationMode.personalized;
+    final disliked = personalized
+        ? ref.watch(dislikedWorkIdsProvider)
+        : const <int>{};
+    final visibleIds = disliked.isEmpty
+        ? feed.ids
+        : [
+            for (final id in feed.ids)
+              if (!disliked.contains(id)) id,
+          ];
+    final entities = store.getAll(visibleIds);
     final heroScope = 'recommended:${type.name}';
     return [
       IllustFeedGrid(

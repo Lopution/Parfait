@@ -112,7 +112,7 @@ class RecommendationSignalBridge {
     );
   }
 
-  /// Removes a bookmark signal after an explicit unbookmark.
+  /// Removes live and warmed-up bookmark signals after an explicit unbookmark.
   void recordBookmarkRemoved({
     required String accountId,
     required int illustId,
@@ -121,11 +121,14 @@ class RecommendationSignalBridge {
     unawaited(
       _safeWrite(
         'bookmark-remove',
-        () => _repository.removeSignal(
+        () => _repository.removeSignalsForWork(
           accountId: accountId,
           contentType: RecommendationContentType.illust,
           workId: illustId,
-          signalKind: RecommendationSignalKind.bookmark,
+          signalKinds: const [
+            RecommendationSignalKind.bookmark,
+            RecommendationSignalKind.bookmarkWarmup,
+          ],
         ),
       ),
     );

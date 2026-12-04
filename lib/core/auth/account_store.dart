@@ -311,9 +311,12 @@ class AccountStore extends AsyncNotifier<AccountState> {
       () => ref.read(historyRepositoryProvider).clearOutbox(accountId),
       () => ref.read(actionStoreProvider).clearAccount(accountId),
       () => ref.read(feedSnapshotStoreProvider).clearAccount(accountId),
-      () => ref
-          .read(recommendationRepositoryProvider)
-          .clearEphemeralCaches(accountId),
+      () async {
+        ref.read(recommendationMixerProvider).resetSessions(accountId);
+        await ref
+            .read(recommendationRepositoryProvider)
+            .clearEphemeralCaches(accountId);
+      },
     ]) {
       try {
         await cleanup();

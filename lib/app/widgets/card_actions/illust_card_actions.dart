@@ -274,9 +274,12 @@ class _NotInterestedAction extends CardAction {
         );
         container
             .read(dislikedWorkIdsProvider.notifier)
-            .unmarkDisliked(entity.id);
+            .unmarkDisliked(accountId, entity.id);
         container.read(recommendationMixerProvider).resetSessions(accountId);
-        if (removed != null) {
+        final sameAccount =
+            container.read(accountStoreProvider).value?.usableCurrent?.id ==
+            accountId;
+        if (removed != null && sameAccount) {
           showUndo(
             onUndo: (undoContainer) async {
               await undoContainer
@@ -284,7 +287,7 @@ class _NotInterestedAction extends CardAction {
                   .upsertSoftDislike(accountId: accountId, entry: removed);
               undoContainer
                   .read(dislikedWorkIdsProvider.notifier)
-                  .markDisliked(entity.id);
+                  .markDisliked(accountId, entity.id);
               undoContainer
                   .read(recommendationMixerProvider)
                   .resetSessions(accountId);
@@ -299,7 +302,14 @@ class _NotInterestedAction extends CardAction {
         entity: entity,
         tagFold: container.read(recommendationTagFoldProvider),
       );
-      container.read(dislikedWorkIdsProvider.notifier).markDisliked(entity.id);
+      container
+          .read(dislikedWorkIdsProvider.notifier)
+          .markDisliked(accountId, entity.id);
+
+      final sameAccount =
+          container.read(accountStoreProvider).value?.usableCurrent?.id ==
+          accountId;
+      if (!sameAccount) return;
 
       RecommendedRemovalToken? feedRemoval;
       if (container.read(recommendedFeedProvider(feedKey).exists)) {
@@ -320,7 +330,7 @@ class _NotInterestedAction extends CardAction {
               .undoSoftDislike(token);
           undoContainer
               .read(dislikedWorkIdsProvider.notifier)
-              .unmarkDisliked(entity.id);
+              .unmarkDisliked(accountId, entity.id);
           if (feedRemoval != null &&
               undoContainer.read(recommendedFeedProvider(feedKey).exists)) {
             undoContainer
