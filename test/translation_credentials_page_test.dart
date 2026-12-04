@@ -5,7 +5,6 @@ import 'package:flutter_test/flutter_test.dart';
 
 import 'package:parfait/app/ui/ui.dart';
 import 'package:parfait/core/translation/translation_service.dart';
-import 'package:parfait/app/ui/ui.dart';
 import 'package:parfait/core/translation/translation_credentials.dart';
 import 'package:parfait/features/settings/pages/translation_credentials_page.dart';
 

@@ -11,7 +11,6 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:parfait/app/haptics/haptics_driver.dart';
 import 'package:parfait/app/motion/app_overlays.dart';
 import 'package:parfait/app/ui/ui.dart';
-import 'package:parfait/app/ui/ui.dart' show ParfaitMenuRow;
 import 'package:parfait/app/widgets/app_dialog.dart';
 import 'package:parfait/core/localnovel/local_novel_database.dart';
 import 'package:parfait/core/localnovel/local_novel_repository.dart';

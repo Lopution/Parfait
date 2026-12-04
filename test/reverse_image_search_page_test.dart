@@ -7,7 +7,6 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:flutter_inappwebview/flutter_inappwebview.dart';
 import 'package:parfait/app/ui/ui.dart';
-import 'package:parfait/app/ui/ui.dart';
 import 'package:parfait/core/platform/app_storage_paths.dart';
 import 'package:parfait/core/platform/desktop_file_drop.dart';
 import 'package:parfait/core/platform/image_clipboard.dart';

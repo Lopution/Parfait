@@ -28,7 +28,6 @@ import 'helpers/parfait_finders.dart';
 import 'helpers/localized_app.dart';
 import 'helpers/prompt_host.dart';
 import 'helpers/waits.dart';
-import 'package:parfait/app/icons/app_icons.dart';
 
 void main() {
   VisibilityDetectorController.instance.updateInterval = Duration.zero;

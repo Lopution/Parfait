@@ -5,7 +5,6 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_riverpod/misc.dart' show Override;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:parfait/app/ui/ui.dart';
 import 'package:parfait/app/widgets/master_detail_workspace.dart'
     show MasterDetailIndexScope;
 import 'package:parfait/app/widgets/settings/settings_group.dart'

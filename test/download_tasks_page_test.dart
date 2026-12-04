@@ -7,7 +7,6 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:parfait/app/haptics/haptics_driver.dart';
 import 'package:parfait/app/motion/state_icon_switcher.dart';
 import 'package:parfait/app/ui/ui.dart';
-import 'package:parfait/app/ui/ui.dart' show ParfaitMenuRow;
 import 'package:parfait/core/download/download_destination.dart';
 import 'package:parfait/core/download/download_manager.dart';
 import 'package:parfait/core/download/download_providers.dart';

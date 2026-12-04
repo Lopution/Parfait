@@ -5,7 +5,6 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:parfait/app/format/app_format.dart';
 import 'package:parfait/app/theme/func_semantic_tokens.dart';
-import 'package:parfait/app/ui/ui.dart';
 import 'package:parfait/core/auth/account_store.dart';
 import 'package:parfait/core/translation/translation_service.dart';
 import 'package:parfait/core/entity/comment_entity.dart';

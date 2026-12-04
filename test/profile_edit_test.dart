@@ -20,7 +20,6 @@ import 'package:parfait/core/reverse_image/image_input.dart';
 import 'package:parfait/core/reverse_image/reverse_image_platform.dart';
 import 'package:parfait/core/user/user_entity.dart';
 import 'package:parfait/core/user/user_store.dart';
-import 'package:parfait/app/ui/ui.dart';
 import 'package:parfait/features/profile/profile_edit_page.dart';
 
 import 'helpers/api_responses.dart';

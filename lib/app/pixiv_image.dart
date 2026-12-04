@@ -22,7 +22,7 @@ import '../core/image/lane_permit_gate.dart';
 import '../core/image/worker_image_provider.dart';
 import '../core/log.dart';
 import '../core/network/network_restore_signal.dart';
-import '../l10n/app_localizations.dart';
+import '../l10n/context.dart';
 import 'widgets/image_load_progress.dart';
 import 'icons/app_icons.dart';
 import 'icons/ui_icons.dart';
@@ -966,7 +966,7 @@ class _PixivImageState extends ConsumerState<PixivImage> with TickerModeWatch {
             constraints.maxHeight < _retryButtonMinSize) {
           return const Icon(AppIcons.illustBroken);
         }
-        final tip = AppLocalizations.of(context)?.imageRetry ?? 'Retry';
+        final tip = context.maybeL10n?.imageRetry ?? 'Retry';
         return Center(
           child: ParfaitButton.iconCircle(
             icon: UiIcons.refresh,

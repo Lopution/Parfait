@@ -18,7 +18,6 @@ import 'helpers/prompt_host.dart';
 import 'helpers/view_size.dart';
 
 import 'package:parfait/app/icons/ui_icons.dart';
-import 'package:parfait/app/ui/ui.dart' show ParfaitMenuRow;
 
 Widget _app(ProviderContainer container) => localizedApp(
   container: container,

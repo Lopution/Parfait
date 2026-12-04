@@ -19,7 +19,6 @@ import 'helpers/illust_fixtures.dart';
 import 'helpers/prompt_host.dart';
 import 'helpers/localized_app.dart';
 import 'package:parfait/app/icons/ui_icons.dart';
-import 'package:parfait/app/ui/ui.dart';
 
 Widget _app(ProviderContainer container, {InputModality? inputModality}) {
   final page = inputModality == null
