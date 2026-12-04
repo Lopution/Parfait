@@ -2,6 +2,7 @@ import 'dart:convert';
 
 import '../history/history_models.dart';
 import '../mute/mute_models.dart';
+import '../recommendation/recommendation_models.dart';
 
 /// How imported data is combined with the current account's state.
 enum BackupImportStrategy {
@@ -56,6 +57,7 @@ class BackupEnvelope {
     this.muteUsers = const [],
     this.muteWorks = const {},
     this.history = const [],
+    this.recommendation,
   });
 
   static const schema = 'pixivfunc.backup.v1';
@@ -78,6 +80,11 @@ class BackupEnvelope {
   /// Keyed by illust id.
   final Map<int, MutedWork> muteWorks;
   final List<HistoryRecord> history;
+
+  /// Optional recommendation preferences (soft dislikes & suppressions).
+  /// `null` when absent from a legacy backup file (never wipes local data on
+  /// overwrite).
+  final RecommendationBackupData? recommendation;
 
   static String fileName(DateTime now) {
     String two(int value) => value.toString().padLeft(2, '0');
@@ -107,6 +114,7 @@ class BackupEnvelope {
       ],
     },
     'history': [for (final record in history) record.toColumns()],
+    if (recommendation != null) 'recommendation': recommendation!.toJson(),
   };
 
   /// Parses a file body. Every structural failure maps to one public
@@ -186,6 +194,10 @@ class BackupEnvelope {
       );
     }
 
+    final recommendation = decoded.containsKey('recommendation')
+        ? _readRecommendation(decoded['recommendation'])
+        : null;
+
     return BackupEnvelope(
       exportedAt: exportedAt,
       accountId: accountId as String?,
@@ -196,6 +208,7 @@ class BackupEnvelope {
           ? _readWorks(mutesMap['works'], 'works')
           : _readWorks(mutesMap['workIds'], 'workIds'),
       history: _readHistory(historyRaw as List? ?? const []),
+      recommendation: recommendation,
     );
   }
 
@@ -266,6 +279,104 @@ class BackupEnvelope {
       throw BackupImportException(
         BackupImportErrorCode.malformedField,
         'history entry is malformed',
+        cause: error,
+      );
+    }
+  }
+
+  static RecommendationBackupData? _readRecommendation(Object? raw) {
+    if (raw == null) return null;
+    if (raw is! Map<String, dynamic>) {
+      throw _field('recommendation must be an object');
+    }
+    final dislikesRaw = raw['softDislikes'];
+    if (dislikesRaw != null && dislikesRaw is! List) {
+      throw _field('recommendation.softDislikes must be a list');
+    }
+    final suppressionsRaw = raw['suppressions'];
+    if (suppressionsRaw != null && suppressionsRaw is! List) {
+      throw _field('recommendation.suppressions must be a list');
+    }
+    final dislikes = <SoftDislikeEntry>[];
+    for (final entry in (dislikesRaw as List? ?? const [])) {
+      if (entry is! Map<String, dynamic>) {
+        throw _field('recommendation.softDislikes entries must be objects');
+      }
+      dislikes.add(_readSoftDislike(entry));
+    }
+    final suppressions = <ProfileSuppression>[];
+    for (final entry in (suppressionsRaw as List? ?? const [])) {
+      if (entry is! Map<String, dynamic>) {
+        throw _field('recommendation.suppressions entries must be objects');
+      }
+      suppressions.add(_readSuppression(entry));
+    }
+    return RecommendationBackupData(
+      softDislikes: dislikes,
+      suppressions: suppressions,
+    );
+  }
+
+  static SoftDislikeEntry _readSoftDislike(Map<String, dynamic> row) {
+    try {
+      final key = row['targetKey'];
+      final label = row['displayLabel'];
+      final penalty = row['penalty'];
+      final createdRaw = row['createdAt'];
+      final createdAt = createdRaw is String
+          ? DateTime.tryParse(createdRaw)
+          : null;
+      if (key is! String ||
+          key.isEmpty ||
+          label is! String ||
+          penalty is! num ||
+          !penalty.isFinite ||
+          penalty <= 0 ||
+          createdAt == null) {
+        throw const FormatException('invalid softDislike fields');
+      }
+      return SoftDislikeEntry(
+        contentType: RecommendationContentType.fromStorage(row['contentType']),
+        targetKind: SoftDislikeTargetKind.fromStorage(row['targetKind']),
+        targetKey: key,
+        displayLabel: label,
+        penalty: penalty.toDouble(),
+        createdAt: createdAt.toUtc(),
+      );
+    } on Object catch (error) {
+      throw BackupImportException(
+        BackupImportErrorCode.malformedField,
+        'recommendation softDislike entry is malformed',
+        cause: error,
+      );
+    }
+  }
+
+  static ProfileSuppression _readSuppression(Map<String, dynamic> row) {
+    try {
+      final key = row['targetKey'];
+      final label = row['displayLabel'];
+      final createdRaw = row['createdAt'];
+      final createdAt = createdRaw is String
+          ? DateTime.tryParse(createdRaw)
+          : null;
+      if (key is! String ||
+          key.isEmpty ||
+          label is! String ||
+          createdAt == null) {
+        throw const FormatException('invalid suppression fields');
+      }
+      return ProfileSuppression(
+        contentType: RecommendationContentType.fromStorage(row['contentType']),
+        targetKind: ProfileSuppressionKind.fromStorage(row['targetKind']),
+        targetKey: key,
+        displayLabel: label,
+        createdAt: createdAt.toUtc(),
+      );
+    } on Object catch (error) {
+      throw BackupImportException(
+        BackupImportErrorCode.malformedField,
+        'recommendation suppression entry is malformed',
         cause: error,
       );
     }

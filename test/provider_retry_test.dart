@@ -4,6 +4,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:parfait/core/bookmark/bookmark_tags_controller.dart';
 import 'package:parfait/core/errors/no_retry.dart';
 import 'package:parfait/core/localnovel/local_novel_store.dart';
+import 'package:parfait/core/recommendation/recommendation_providers.dart';
 import 'package:parfait/core/search/search_trending_controller.dart';
 import 'package:parfait/core/settings/server_display_settings.dart';
 import 'package:parfait/core/settings/settings_controller.dart';
@@ -24,6 +25,7 @@ void main() {
       'watchLaterStore': watchLaterStoreProvider.retry,
       'localNovelStore': localNovelStoreProvider.retry,
       'spotlightArticleBody': spotlightArticleBodyProvider.retry,
+      'recommendationProfile': recommendationProfileProvider.retry,
     };
     for (final MapEntry(:key, :value) in retries.entries) {
       expect(value, same(noRetry), reason: key);

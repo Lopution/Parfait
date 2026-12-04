@@ -13,6 +13,8 @@ import '../mute/mute_store.dart';
 import '../platform/app_storage_paths.dart';
 import '../platform/platform_caps.dart';
 import '../platform/saf_tree.dart';
+import '../recommendation/recommendation_providers.dart';
+import '../recommendation/recommendation_repository.dart';
 import '../settings/app_settings.dart';
 import '../settings/settings_controller.dart';
 import 'backup_envelope.dart';
@@ -92,6 +94,7 @@ class BackupService {
     required SafTreePicker treePicker,
     required SafDocumentSinkFactory sinkFactory,
     required String? Function() currentAccountId,
+    RecommendationRepository? recommendationRepository,
     BackupShareExporter? shareExporter,
     Future<Directory> Function()? tempDirResolver,
     DateTime Function()? now,
@@ -100,6 +103,7 @@ class BackupService {
        _muteStore = muteStore,
        _readMuteState = muteStateReader,
        _history = historyRepository,
+       _recommendation = recommendationRepository,
        _treePicker = treePicker,
        _sinkFactory = sinkFactory,
        _currentAccountId = currentAccountId,
@@ -113,6 +117,7 @@ class BackupService {
   final MuteStore _muteStore;
   final MuteState Function() _readMuteState;
   final HistoryRepository _history;
+  final RecommendationRepository? _recommendation;
   final SafTreePicker _treePicker;
   final SafDocumentSinkFactory _sinkFactory;
   final String? Function() _currentAccountId;
@@ -222,6 +227,9 @@ class BackupService {
       history: accountId == null
           ? const []
           : await _history.all(accountId: accountId),
+      recommendation: accountId == null || _recommendation == null
+          ? null
+          : await _recommendation.exportBackup(accountId),
     );
   }
 
@@ -267,6 +275,24 @@ class BackupService {
         envelope,
       ),
     };
+
+    // Legacy backups omitting `recommendation` leave local recommendation
+    // state intact even under `overwrite`.
+    final recommendationData = envelope.recommendation;
+    if (_recommendation != null && recommendationData != null) {
+      switch (strategy) {
+        case BackupImportStrategy.merge:
+          await _recommendation.mergeBackup(
+            accountId: accountId,
+            data: recommendationData,
+          );
+        case BackupImportStrategy.overwrite:
+          await _recommendation.replaceBackup(
+            accountId: accountId,
+            data: recommendationData,
+          );
+      }
+    }
 
     return BackupImportResult(
       tagsChanged: muteChanges.tagsChanged,
@@ -345,6 +371,7 @@ final backupServiceProvider = Provider<BackupService>((ref) {
     muteStore: ref.read(muteStoreProvider.notifier),
     muteStateReader: () => ref.read(muteStoreProvider),
     historyRepository: ref.watch(historyRepositoryProvider),
+    recommendationRepository: ref.watch(recommendationRepositoryProvider),
     treePicker: ref.watch(safTreePickerProvider),
     sinkFactory: ref.watch(safDocumentSinkFactoryProvider),
     currentAccountId: () =>

@@ -15,6 +15,7 @@ import '../core/actionqueue/action_queue.dart';
 import '../core/auth/account_store.dart';
 import '../core/auth/account_transfer_service.dart';
 import '../core/navigation/home_destination.dart';
+import '../core/recommendation/recommendation_providers.dart';
 import '../core/settings/app_settings.dart';
 import '../core/settings/appearance_providers.dart';
 import '../core/settings/settings_controller.dart';
@@ -121,6 +122,9 @@ class _ParfaitAppState extends ConsumerState<ParfaitApp>
     // account listener, which drains each account's queued mutations as it
     // becomes current; the resumed hook below repeats it on foreground.
     ref.read(actionQueuePumpProvider);
+    // Boot the non-blocking local recommendation signal bridge so foreground
+    // dwell time accumulates even while browsing in official mode (STORE-13).
+    ref.read(recommendationSignalBridgeProvider);
     final queue = ref.read(actionQueueProvider);
     _actionQueue = queue;
     queue.addPermanentFailureListener(_onQueuedActionFailed);

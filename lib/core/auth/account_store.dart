@@ -17,6 +17,7 @@ import '../history/history_repository.dart';
 import '../network/compat/network_contracts.dart';
 import '../network/compat/network_providers.dart';
 import '../profile/web_profile_session.dart';
+import '../recommendation/recommendation_providers.dart';
 
 /// Lifecycle status of the account domain.
 enum AccountStatus { ready, failure }
@@ -310,6 +311,9 @@ class AccountStore extends AsyncNotifier<AccountState> {
       () => ref.read(historyRepositoryProvider).clearOutbox(accountId),
       () => ref.read(actionStoreProvider).clearAccount(accountId),
       () => ref.read(feedSnapshotStoreProvider).clearAccount(accountId),
+      () => ref
+          .read(recommendationRepositoryProvider)
+          .clearEphemeralCaches(accountId),
     ]) {
       try {
         await cleanup();

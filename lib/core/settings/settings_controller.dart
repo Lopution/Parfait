@@ -197,6 +197,12 @@ class SettingsController extends AsyncNotifier<AppSettings> {
   Future<void> setHideMuted(bool enabled) =>
       _update((settings) => settings.copyWith(hideMuted: enabled));
 
+  Future<void> setRecommendationMode(RecommendationMode mode) =>
+      _update((settings) => settings.copyWith(recommendationMode: mode));
+
+  Future<void> setRecommendationExploration(ExplorationTilt tilt) =>
+      _update((settings) => settings.copyWith(recommendationExploration: tilt));
+
   Future<void> setReduceMotion(bool enabled) =>
       _update((settings) => settings.copyWith(reduceMotion: enabled));
 
@@ -720,5 +726,24 @@ final updateSourceProvider = Provider<String>((ref) {
 final customUpdateSourceProvider = Provider<String?>((ref) {
   return ref.watch(
     settingsProvider.select((async) => async.value?.customUpdateSource),
+  );
+});
+
+/// Home recommended feed mode (official vs on-device personalized).
+final recommendationModeProvider = Provider<RecommendationMode>((ref) {
+  return ref.watch(
+    settingsProvider.select(
+      (async) => async.value?.recommendationMode ?? RecommendationMode.official,
+    ),
+  );
+});
+
+/// Personalized feed balance between deep preference match and discovery.
+final recommendationExplorationProvider = Provider<ExplorationTilt>((ref) {
+  return ref.watch(
+    settingsProvider.select(
+      (async) =>
+          async.value?.recommendationExploration ?? ExplorationTilt.balanced,
+    ),
   );
 });
