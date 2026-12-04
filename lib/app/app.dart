@@ -40,7 +40,6 @@ import 'navigation/forward_history.dart';
 import 'navigation/keyboard_back.dart';
 import 'navigation/routes.dart';
 import 'startup_gate.dart';
-import 'theme/forui_theme_bridge.dart';
 import 'theme/replica_theme.dart';
 import 'theme/system_colors.dart';
 import 'window/desktop_command_bar.dart';
@@ -315,7 +314,11 @@ class _ParfaitAppState extends ConsumerState<ParfaitApp>
         );
       }),
     );
-    final themeMode = ref.watch(themeModeProvider);
+    final themeMode = switch (ref.watch(appThemeModeProvider)) {
+      AppThemeMode.light => ThemeMode.light,
+      AppThemeMode.dark => ThemeMode.dark,
+      AppThemeMode.system => ThemeMode.system,
+    };
     // §5.6: AppHaptics is the sole haptic entry. The reader re-reads the
     // latest persisted setting on each trigger, so the settings toggle
     // applies immediately without a restart.
@@ -723,12 +726,10 @@ class _AppChromeState extends ConsumerState<AppChrome> {
                 // them this theme until they move to material_ui.
                 // ignore: deprecated_member_use
                 child: MaterialUiCompatibilityBridge(
-                  child: ForuiThemeHost(
-                    child: TouchExplorationScope(
-                      child: Builder(
-                        builder: (scopeContext) =>
-                            _buildScopedChrome(scopeContext, platform),
-                      ),
+                  child: TouchExplorationScope(
+                    child: Builder(
+                      builder: (scopeContext) =>
+                          _buildScopedChrome(scopeContext, platform),
                     ),
                   ),
                 ),

@@ -1,14 +1,13 @@
-import 'package:forui/forui.dart';
 import 'package:material_ui/material_ui.dart';
 
-import '../theme/forui_theme_bridge.dart';
 import '../theme/func_semantic_tokens.dart';
+import '../ui/overlays/parfait_dialog.dart';
 
-/// Shared alert/confirmation dialog backed by Forui's [FDialog].
+/// Shared alert/confirmation dialog backed by [ParfaitDialog].
 ///
 /// Renders [title], [content], and [actions] inside an inner transparent
-/// [Material] so inputs and Material buttons keep ink, text styles, and focus
-/// semantics while inheriting Parfait's `FDialogStyle`.
+/// [Material] during the M1 transition so legacy inputs and buttons keep ink,
+/// text styles, and focus semantics.
 class AppAlertDialog extends StatelessWidget {
   const AppAlertDialog({
     super.key,
@@ -25,72 +24,36 @@ class AppAlertDialog extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final baseTextStyle = Theme.of(context).textTheme.bodyMedium;
-    final hasActions = actions != null && actions!.isNotEmpty;
-    return ForuiThemeHost.ensure(
-      context,
-      FDialog(
-        clipBehavior: Clip.antiAlias,
-        constraints: const BoxConstraints(minWidth: 280, maxWidth: 480),
-        builder: (context, style) {
-          final styledTitle = title == null
-              ? null
-              : DefaultTextStyle.merge(
-                  style: style.titleTextStyle,
-                  child: title!,
-                );
-          final styledContent = content == null
-              ? null
-              : DefaultTextStyle.merge(
-                  style: style.bodyTextStyle,
-                  child: content!,
-                );
-          final bodyColumn = Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              if (scrollable)
-                Flexible(
-                  child: SingleChildScrollView(
-                    child: Column(
-                      mainAxisSize: MainAxisSize.min,
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: [
-                        ?styledTitle,
-                        if (styledTitle != null && styledContent != null)
-                          const SizedBox(height: FuncSpacing.sm),
-                        ?styledContent,
-                      ],
-                    ),
-                  ),
-                )
-              else ...[
-                ?styledTitle,
-                if (styledTitle != null && styledContent != null)
-                  const SizedBox(height: FuncSpacing.sm),
-                if (styledContent != null)
-                  Flexible(child: SingleChildScrollView(child: styledContent)),
-              ],
-              if (hasActions) ...[
-                const SizedBox(height: FuncSpacing.lg),
-                OverflowBar(
-                  alignment: MainAxisAlignment.end,
-                  spacing: FuncSpacing.sm,
-                  overflowSpacing: FuncSpacing.sm,
-                  children: actions!,
-                ),
-              ],
-            ],
-          );
-          return Material(
-            type: MaterialType.transparency,
-            textStyle: baseTextStyle,
-            child: Padding(
-              padding: const EdgeInsets.all(FuncSpacing.xl),
-              child: bodyColumn,
-            ),
-          );
-        },
+    final theme = Theme.of(context);
+    final tokens = FuncSemanticTokens.of(context);
+    final dark = theme.brightness == Brightness.dark;
+    final background = dark
+        ? theme.colorScheme.surfaceContainerHigh
+        : theme.colorScheme.surfaceContainerLowest;
+    final titleStyle = (theme.textTheme.titleMedium ?? tokens.title).copyWith(
+      color: tokens.contentPrimary,
+      fontWeight: FontWeight.w600,
+    );
+    final bodyStyle = (theme.textTheme.bodyMedium ?? tokens.body).copyWith(
+      color: tokens.contentSecondary,
+    );
+
+    return ParfaitDialog(
+      backgroundColor: background,
+      brightness: theme.brightness,
+      borderSide: dark
+          ? BorderSide(color: tokens.neutralHairline)
+          : BorderSide.none,
+      titleStyle: titleStyle,
+      bodyStyle: bodyStyle,
+      title: title,
+      content: content,
+      actions: actions,
+      scrollable: scrollable,
+      contentWrapper: (_, child) => Material(
+        type: MaterialType.transparency,
+        textStyle: bodyStyle,
+        child: child,
       ),
     );
   }

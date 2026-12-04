@@ -10,6 +10,8 @@
 //   - No segmented buttons (NAV-17)
 //   - Page top bars go through AppTopBar (NAV-18)
 
+import 'dart:io';
+
 import 'package:flutter_test/flutter_test.dart';
 
 import '_source_cache.dart';
@@ -600,7 +602,10 @@ void main() {
       libNoComments,
       ['lib/app', 'lib/features'],
     )) {
-      if (file.startsWith('lib/app/theme/')) continue;
+      if (file.startsWith('lib/app/theme/') ||
+          file.startsWith('lib/app/ui/tokens/')) {
+        continue;
+      }
       var hits = 0;
       for (final m in _spacingCall.allMatches(src)) {
         if (_violatesSpacing(src, m.end)) {
@@ -698,12 +703,40 @@ void main() {
     );
   });
 
-  test('feature code never imports package:forui directly', () {
+  test('package:forui is completely removed from lib/, test/, and pubspec', () {
     final pattern = RegExp(r'''import\s+['"]package:forui/''');
+    final hits = [
+      for (final MapEntry(key: file, value: src) in {
+        ...libNoComments,
+        ...ArchSourceCache.testRaw(),
+      }.entries)
+        if (file != 'test/architecture/ui_conventions_test.dart' &&
+            pattern.hasMatch(src))
+          file,
+    ];
+    final pubspec = File('pubspec.yaml').readAsStringSync();
+    expect(
+      RegExp(r'^\s*forui:', multiLine: true).hasMatch(pubspec),
+      isFalse,
+      reason: 'Remove forui from pubspec.yaml — UI lives in lib/app/ui/',
+    );
+    expect(
+      hits,
+      isEmpty,
+      reason:
+          'package:forui/ has been removed — use lib/app/ui/ primitives:\n'
+          '${hits.join('\n')}',
+    );
+  });
+
+  test('lib/core and lib/app/icons never import Material packages', () {
+    final pattern = RegExp(
+      r'''import\s+['"]package:(?:material_ui|flutter/material)''',
+    );
     final hits = [
       for (final MapEntry(key: file, value: src) in ArchSourceCache.under(
         libNoComments,
-        ['lib/features'],
+        ['lib/core', 'lib/app/icons'],
       ))
         if (pattern.hasMatch(src)) file,
     ];
@@ -711,10 +744,30 @@ void main() {
       hits,
       isEmpty,
       reason:
-          'Wrap Forui primitives under lib/app/widgets/ instead of importing '
-          'package:forui/ in features:\n${hits.join('\n')}',
+          'Keep lib/core/ and lib/app/icons/ free of Material imports:\n'
+          '${hits.join('\n')}',
     );
   });
+
+  test(
+    'superellipse clipping uses ClipRSuperellipse, not ShapeBorderClipper',
+    () {
+      final pattern = RegExp(
+        r'ShapeBorderClipper\([\s\S]{0,160}RoundedSuperellipseBorder',
+      );
+      final hits = [
+        for (final MapEntry(key: file, value: src) in libNoComments.entries)
+          if (pattern.hasMatch(src)) file,
+      ];
+      expect(
+        hits,
+        isEmpty,
+        reason:
+            'Use hardware ClipRSuperellipse instead of ClipPath(ShapeBorderClipper('
+            'RoundedSuperellipseBorder)):\n${hits.join('\n')}',
+      );
+    },
+  );
 
   test(
     'build() never constructs FutureBuilder(future: PackageInfo.fromPlatform())',

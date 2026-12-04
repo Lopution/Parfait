@@ -491,7 +491,7 @@ void main() {
       final rail = find.byType(ShellRail);
       final container = ProviderScope.containerOf(tester.element(rail));
       expect(tester.getSize(rail).width, ShellRail.expandedWidth);
-      expect(container.read(themeModeProvider), ThemeMode.system);
+      expect(container.read(appThemeModeProvider), AppThemeMode.system);
       expect(
         find.descendant(
           of: find.byKey(const Key('rail-theme-toggle')),
@@ -512,7 +512,7 @@ void main() {
           .scale;
       await tester.tap(find.byKey(const Key('rail-theme-toggle')));
       await tester.pumpAndSettle();
-      expect(container.read(themeModeProvider), ThemeMode.light);
+      expect(container.read(appThemeModeProvider), AppThemeMode.light);
       expect(
         tester
             .widget<FitLabel>(
@@ -535,7 +535,7 @@ void main() {
 
       await tester.tap(find.byKey(const Key('rail-theme-toggle')));
       await tester.pumpAndSettle();
-      expect(container.read(themeModeProvider), ThemeMode.dark);
+      expect(container.read(appThemeModeProvider), AppThemeMode.dark);
       expect(
         find.descendant(
           of: find.byKey(const Key('rail-theme-toggle')),
@@ -546,7 +546,7 @@ void main() {
 
       await tester.tap(find.byKey(const Key('rail-theme-toggle')));
       await tester.pumpAndSettle();
-      expect(container.read(themeModeProvider), ThemeMode.system);
+      expect(container.read(appThemeModeProvider), AppThemeMode.system);
 
       // NAV-03 parity: Back is disabled on start branch root, enabled on non-start branch root.
       final history = ForwardHistoryStack.ofRouter(router);

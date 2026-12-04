@@ -1,6 +1,5 @@
 import 'dart:async';
 
-import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'shared_preferences.dart';
@@ -391,10 +390,10 @@ final settingsProvider = AsyncNotifierProvider<SettingsController, AppSettings>(
 
 // Fine-grained typed providers are the only dependency surface consumers
 // need. During startup they expose the same safe defaults as AppSettings.
-final themeModeProvider = Provider<ThemeMode>((ref) {
+final appThemeModeProvider = Provider<AppThemeMode>((ref) {
   return ref.watch(
     settingsProvider.select(
-      (async) => async.value?.themeMode ?? ThemeMode.system,
+      (async) => async.value?.appThemeMode ?? AppThemeMode.system,
     ),
   );
 });

@@ -60,9 +60,58 @@ abstract final class AppFormat {
     return format.format(value);
   }
 
+  /// Localized month & year header: zh「2026年10月」, en "October 2026".
+  static String monthYear(BuildContext context, DateTime value) {
+    final locale = Localizations.localeOf(context).toLanguageTag();
+    final format = _monthYears[locale] ??= DateFormat.yMMMM(locale);
+    return format.format(DateTime(value.year, value.month));
+  }
+
+  /// Localized 4-digit year label.
+  static String year(BuildContext context, int year) {
+    final locale = Localizations.localeOf(context).toLanguageTag();
+    final format = _years[locale] ??= DateFormat.y(locale);
+    return format.format(DateTime(year));
+  }
+
+  /// Localized abbreviated month label (`month` in 1..12).
+  static String shortMonth(BuildContext context, int month) {
+    final locale = Localizations.localeOf(context).toLanguageTag();
+    final format = _shortMonths[locale] ??= DateFormat.MMM(locale);
+    return format.format(DateTime(2000, month));
+  }
+
+  /// Narrow weekday labels ordered from the locale's first day of the week
+  /// (`firstDayOfWeek`: 0 = Sunday, 1 = Monday, ..., 6 = Saturday).
+  static ({List<String> labels, int firstDayOfWeek}) weekdayHeaders(
+    BuildContext context,
+  ) {
+    final locale = Localizations.localeOf(context).toLanguageTag();
+    return _weekdayHeaders[locale] ??= _buildWeekdayHeaders(locale);
+  }
+
+  static ({List<String> labels, int firstDayOfWeek}) _buildWeekdayHeaders(
+    String locale,
+  ) {
+    final symbols = DateFormat.E(locale).dateSymbols;
+    // intl's FIRSTDAYOFWEEK uses 0 = Monday .. 6 = Sunday; convert to
+    // Dart-friendly 0 = Sunday .. 6 = Saturday so weekday % 7 maps directly.
+    final firstDayOfWeek = (symbols.FIRSTDAYOFWEEK + 1) % 7;
+    final narrow = symbols.STANDALONENARROWWEEKDAYS;
+    final labels = [
+      for (var i = 0; i < 7; i++) narrow[(firstDayOfWeek + i) % 7],
+    ];
+    return (labels: labels, firstDayOfWeek: firstDayOfWeek);
+  }
+
   // Formats by locale: building one parses the locale's patterns, and
   // feed rows format counts in every build.
   static final _dates = <(String, bool), DateFormat>{};
   static final _counts = <String, NumberFormat>{};
   static final _decimals = <String, NumberFormat>{};
+  static final _monthYears = <String, DateFormat>{};
+  static final _years = <String, DateFormat>{};
+  static final _shortMonths = <String, DateFormat>{};
+  static final _weekdayHeaders =
+      <String, ({List<String> labels, int firstDayOfWeek})>{};
 }

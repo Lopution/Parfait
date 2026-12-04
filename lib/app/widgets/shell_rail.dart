@@ -3,6 +3,7 @@ import 'dart:ui' as ui;
 import 'package:flutter/rendering.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../core/settings/app_settings.dart' show AppThemeMode;
 import '../../l10n/context.dart';
 import '../icons/app_icons.dart';
 import '../icons/ui_icons.dart';
@@ -62,7 +63,7 @@ class ShellRail extends StatelessWidget {
   final bool downloadsSelected;
   final bool settingsSelected;
   final VoidCallback? onToggleTheme;
-  final ThemeMode? themeMode;
+  final AppThemeMode? themeMode;
   final bool? isDarkMode;
   final bool? canToggle;
 
@@ -215,13 +216,13 @@ class ShellRail extends StatelessWidget {
         themeMode ??
         (isDarkMode == null
             ? (Theme.of(context).brightness == Brightness.dark
-                  ? ThemeMode.dark
-                  : ThemeMode.light)
-            : (isDarkMode! ? ThemeMode.dark : ThemeMode.light));
+                  ? AppThemeMode.dark
+                  : AppThemeMode.light)
+            : (isDarkMode! ? AppThemeMode.dark : AppThemeMode.light));
     final (icon, modeName) = switch (resolved) {
-      ThemeMode.light => (AppIcons.sun, l10n.light),
-      ThemeMode.dark => (AppIcons.moon, l10n.dark),
-      ThemeMode.system => (UiIcons.devices, l10n.system),
+      AppThemeMode.light => (AppIcons.sun, l10n.light),
+      AppThemeMode.dark => (AppIcons.moon, l10n.dark),
+      AppThemeMode.system => (UiIcons.devices, l10n.system),
     };
     return (icon: icon, label: l10n.labelValue(l10n.themeSettings, modeName));
   }

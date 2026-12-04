@@ -1,10 +1,9 @@
-import 'package:forui/forui.dart';
 import 'package:material_ui/material_ui.dart';
 
-import '../theme/forui_theme_bridge.dart';
+import '../theme/func_semantic_tokens.dart';
+import '../ui/controls/parfait_progress.dart';
 
-/// Shared linear progress bar backed by Forui's [FDeterminateProgress] when
-/// [value] is provided and [FProgress] when indeterminate.
+/// Shared linear progress bar backed by [ParfaitProgressBar].
 class AppProgressBar extends StatelessWidget {
   const AppProgressBar({
     super.key,
@@ -19,26 +18,14 @@ class AppProgressBar extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final height = minHeight;
-    final current = value;
-    final bar = current != null
-        ? FDeterminateProgress(
-            value: current.clamp(0.0, 1.0),
-            semanticsLabel: semanticsLabel,
-            style: height == null
-                ? const FDeterminateProgressStyleDelta.context()
-                : FDeterminateProgressStyleDelta.delta(
-                    constraints: BoxConstraints.tightFor(height: height),
-                  ),
-          )
-        : FProgress(
-            semanticsLabel: semanticsLabel,
-            style: height == null
-                ? const FProgressStyleDelta.context()
-                : FProgressStyleDelta.delta(
-                    constraints: BoxConstraints.tightFor(height: height),
-                  ),
-          );
-    return ForuiThemeHost.ensure(context, bar);
+    final theme = Theme.of(context);
+    final tokens = FuncSemanticTokens.of(context);
+    return ParfaitProgressBar(
+      value: value,
+      height: minHeight ?? 4,
+      semanticsLabel: semanticsLabel,
+      trackColor: tokens.surfaceRaised,
+      fillColor: theme.colorScheme.primary,
+    );
   }
 }
