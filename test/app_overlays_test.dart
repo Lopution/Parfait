@@ -1,11 +1,16 @@
-import 'package:forui/forui.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/semantics.dart' show SemanticsAction;
 import 'package:flutter_test/flutter_test.dart';
 
 import 'package:parfait/app/motion/app_overlays.dart';
 import 'package:parfait/app/scroll_behavior.dart';
+import 'package:parfait/app/ui/controls/parfait_calendar.dart';
+import 'package:parfait/app/ui/overlays/parfait_dialog.dart';
+import 'package:parfait/app/ui/primitives/parfait_surface.dart';
+import 'package:parfait/app/widgets/app_accordion.dart';
+import 'package:parfait/app/widgets/app_date_picker.dart';
 import 'package:parfait/app/widgets/app_dialog.dart';
+import 'package:parfait/app/widgets/app_progress_bar.dart';
 import 'package:smooth_sheets/smooth_sheets.dart';
 import 'helpers/localized_app.dart';
 import 'helpers/view_size.dart';
@@ -179,7 +184,7 @@ void main() {
 
       await tester.tap(find.text('Pick'));
       await tester.pumpAndSettle();
-      expect(find.byType(FCalendar), findsOneWidget);
+      expect(find.byType(ParfaitCalendar), findsOneWidget);
 
       await tester.tap(find.text(okLabel));
       await tester.pumpAndSettle();
@@ -189,7 +194,7 @@ void main() {
   );
 
   testWidgets(
-    'AppAlertDialog mounts FDialog with inner Material for TextField',
+    'AppAlertDialog mounts ParfaitDialog with inner Material for TextField',
     (tester) async {
       await tester.pumpWidget(
         localizedApp(
@@ -201,10 +206,10 @@ void main() {
         ),
       );
 
-      expect(find.byType(FDialog), findsOneWidget);
+      expect(find.byType(ParfaitDialog), findsOneWidget);
       expect(
         find.descendant(
-          of: find.byType(FDialog),
+          of: find.byType(ParfaitDialog),
           matching: find.byType(Material),
         ),
         findsWidgets,
@@ -283,4 +288,83 @@ void main() {
       isA<RoundedSuperellipseBorder>(),
     );
   });
+
+  testWidgets(
+    'ParfaitSurface, ParfaitCalendar, AppAccordion, and AppProgressBar work without forui',
+    (tester) async {
+      await tester.pumpWidget(
+        localizedApp(
+          body: SingleChildScrollView(
+            child: Column(
+              children: [
+                const ParfaitSurface(
+                  color: Color(0xFFFFFFFF),
+                  child: Text('unclipped'),
+                ),
+                const ParfaitSurface(
+                  color: Color(0xFFFFFFFF),
+                  clipContent: true,
+                  child: Text('clipped'),
+                ),
+                const AppAccordion(
+                  items: [
+                    AppAccordionItem(
+                      title: Text('Section A'),
+                      child: Text('Hidden body'),
+                    ),
+                  ],
+                ),
+                const AppProgressBar(value: 0.5, semanticsLabel: 'Half'),
+                AppDatePickerDialog(
+                  firstDate: DateTime(2025, 1, 10),
+                  lastDate: DateTime(2026, 3, 20),
+                  initialDate: DateTime(2026, 3, 15),
+                ),
+              ],
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      // ParfaitSurface only inserts ClipRSuperellipse when clipContent is true
+      // (plus 1 inside AppProgressBar).
+      expect(find.byType(ClipRSuperellipse), findsNWidgets(2));
+
+      // AppAccordion toggles body visibility cleanly.
+      expect(find.text('Hidden body'), findsNothing);
+      await tester.tap(find.text('Section A'));
+      await tester.pumpAndSettle();
+      expect(find.text('Hidden body'), findsOneWidget);
+
+      // ParfaitCalendar switches to year/month picker and jumps months cleanly.
+      await tester.tap(find.text('16'));
+      await tester.pump();
+      await tester.tap(find.text('2026年3月'));
+      await tester.pump();
+      expect(find.text('2026年'), findsOneWidget);
+      await tester.tap(find.text('2月'));
+      await tester.pump();
+      expect(find.text('2026年2月'), findsOneWidget);
+
+      // Indeterminate progress bar animates normally and stays static under
+      // reduced motion.
+      await tester.pumpWidget(
+        localizedApp(body: const AppProgressBar(semanticsLabel: 'Loading')),
+      );
+      await tester.pump(const Duration(milliseconds: 100));
+      expect(find.byType(AppProgressBar), findsOneWidget);
+
+      await tester.pumpWidget(
+        MediaQuery(
+          data: const MediaQueryData(disableAnimations: true),
+          child: localizedApp(
+            body: const AppProgressBar(semanticsLabel: 'Static'),
+          ),
+        ),
+      );
+      await tester.pump();
+      expect(find.byType(AppProgressBar), findsOneWidget);
+    },
+  );
 }

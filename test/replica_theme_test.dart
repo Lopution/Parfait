@@ -3,15 +3,14 @@ import 'dart:typed_data';
 import 'package:dynamic_color/dynamic_color.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:forui/forui.dart';
 import 'package:material_ui/material_ui.dart';
 
-import 'package:parfait/app/theme/forui_theme_bridge.dart';
 import 'package:parfait/app/theme/func_semantic_tokens.dart';
 import 'package:parfait/app/theme/func_tokens.dart';
 import 'package:parfait/app/theme/replica_theme.dart';
 import 'package:parfait/app/theme/system_colors.dart';
 import 'package:parfait/app/widgets/ambient_wash.dart';
+import 'package:parfait/app/widgets/app_switch.dart';
 import 'support/contrast.dart';
 
 List<double> _applyAmbient(List<double> matrix, List<double> rgb) => [
@@ -258,20 +257,28 @@ void main() {
     },
   );
 
-  test('a disabled switch that is on takes no accent', () {
-    final lockedOn = {FSwitchVariant.selected, FSwitchVariant.disabled};
+  testWidgets('a disabled switch that is on takes no accent', (tester) async {
     for (final brightness in Brightness.values) {
       final theme = replicaTheme(brightness);
-      final forui = foruiThemeFrom(theme, touch: false);
-      expect(
-        forui.switchStyle.trackColor.resolve(lockedOn),
-        isNot(theme.colorScheme.primary),
+      final tokens = theme.extension<FuncSemanticTokens>()!;
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: theme,
+          home: const Center(child: AppSwitch(value: true, onChanged: null)),
+        ),
       );
-      // Enabled OFF thumb keeps >= 4.5:1 contrast against the OFF track.
-      final offThumb = forui.switchStyle.thumbColor.resolve({});
-      final offTrack = forui.switchStyle.trackColor.resolve({});
-      expect(offThumb, theme.colorScheme.onSurfaceVariant);
-      expect(contrastRatio(offThumb, offTrack), greaterThanOrEqualTo(4.5));
+      final track = tester.widget<DecoratedBox>(
+        find
+            .descendant(
+              of: find.byType(AppSwitch),
+              matching: find.byType(DecoratedBox),
+            )
+            .first,
+      );
+      final color = (track.decoration as ShapeDecoration).color!;
+      expect(color, isNot(theme.colorScheme.primary));
+      expect(color, isNot(tokens.brand));
+      expect(color.a, lessThan(0.6));
     }
   });
 
@@ -417,9 +424,9 @@ void main() {
     );
   });
 
-  group('Forui theme bridge', () {
+  group('Platform typography and token consistency', () {
     test(
-      'foruiThemeFrom bridges colors, hairlines, haptics, and keeps platform font',
+      'replicaTheme preserves neutral hairlines and platform typography without bundled fonts',
       () {
         final dynamicScheme = ColorScheme.fromSeed(
           seedColor: const Color(0xFF006D77),
@@ -431,41 +438,16 @@ void main() {
           (Brightness.light, dynamicScheme),
         ]) {
           final material = replicaTheme(brightness, systemColors: scheme);
-          final fTheme = foruiThemeFrom(material, touch: true);
           final tokens = material.extension<FuncSemanticTokens>()!;
 
-          expect(fTheme.colors.brightness, brightness);
-          expect(fTheme.colors.primary, material.colorScheme.primary);
-          expect(fTheme.colors.border, tokens.neutralHairline);
-          expect(fTheme.hapticFeedback, const FHapticFeedback.none());
-
-          final expectedFamily = material.textTheme.bodyMedium?.fontFamily;
-          expect(fTheme.typography.body.fontFamily, isNot('system-ui'));
-          expect(fTheme.typography.display.fontFamily, isNot('system-ui'));
-          for (final face in [
-            fTheme.typography.display,
-            fTheme.typography.body,
-          ]) {
-            for (final style in [
-              face.xs3,
-              face.xs2,
-              face.xs,
-              face.sm,
-              face.md,
-              face.lg,
-              face.xl,
-              face.xl2,
-              face.xl3,
-              face.xl4,
-              face.xl5,
-              face.xl6,
-              face.xl7,
-              face.xl8,
-            ]) {
-              expect(style.fontFamily, expectedFamily);
-              expect(style.fontFamily, isNot('packages/forui/Inter'));
-            }
-          }
+          expect(material.brightness, brightness);
+          expect(material.splashFactory, NoSplash.splashFactory);
+          expect(tokens.neutralHairline.a, greaterThan(0));
+          expect(material.textTheme.bodyMedium?.fontFamily, isNot('system-ui'));
+          expect(
+            material.textTheme.bodyMedium?.fontFamily,
+            isNot('packages/forui/Inter'),
+          );
         }
       },
     );
@@ -540,11 +522,6 @@ void main() {
         expect(tokens.body.fontFamilyFallback, winZh);
         expect(tokens.title.fontFamily, 'Segoe UI');
 
-        final winForui = foruiThemeFrom(winTheme, touch: false);
-        expect(winForui.typography.body.fontFamily, 'Segoe UI');
-        expect(winForui.typography.body.fontFamilyFallback, winZh);
-        expect(winForui.typography.body.sm.fontFamilyFallback, winZh);
-
         // Explicit fallback override (e.g. layout test harness) always wins.
         const custom = ['TestFallback'];
         final overridden = replicaTheme(
@@ -554,16 +531,6 @@ void main() {
           fontFamilyFallback: custom,
         );
         expect(overridden.textTheme.bodyMedium?.fontFamilyFallback, custom);
-
-        // Even a ThemeData with a null bodyMedium fontFamily never emits CSS
-        // 'system-ui' through the Forui bridge.
-        final bareTheme = ThemeData(
-          platform: TargetPlatform.linux,
-          textTheme: const TextTheme(bodyMedium: TextStyle(fontSize: 14)),
-        );
-        final bareForui = foruiThemeFrom(bareTheme, touch: false);
-        expect(bareForui.typography.body.fontFamily, isNot('system-ui'));
-        expect(bareForui.typography.body.fontFamily, isNotEmpty);
       },
     );
     test(

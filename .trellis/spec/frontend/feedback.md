@@ -50,14 +50,14 @@ reviewed: 2026-11-28
   adaptive overlays (`showAppAdaptiveDialog`, `showAppAdaptiveSideSheet`,
   `showAppAdaptivePopover`) decouple wide containers (`useWideOverlay`) from
   pointer anchoring (`usePointerOverlay`). `showAppDatePicker` presents
-  `AppDatePickerDialog` backed by `FCalendar.grid` with UTC day clamping, and
-  dialogs use `AppAlertDialog` backed by `FDialog` (with inner `Material` for
-  `TextField`s). `showAppPanel` hosts docked panels (NAV-25) and
-  `showAppContextMenu` opens root-navigator pointer menus (PAGE-18).
+  `AppDatePickerDialog` backed by `ParfaitCalendar` with local day clamping,
+  and dialogs use `AppAlertDialog` backed by `ParfaitDialog` (with inner
+  `Material` for `TextField`s). `showAppPanel` hosts docked panels (NAV-25)
+  and `showAppContextMenu` opens root-navigator pointer menus (PAGE-18).
 - **Why:** Keeps overlay barriers, touch blocking, assistive dismiss actions,
   date clamping, and dialog text-field rendering consistent across platforms.
-- **Check:** `test/architecture/ui_conventions_test.dart` "app modal overlays funnel through app_overlays.dart", `test/app_overlays_test.dart` "a drag outside closes it on release, one layer only" "the page below never sees a touch on the scrim" "AppDatePickerDialog clamps out-of-range today and returns a local DateTime" "AppAlertDialog mounts FDialog with inner Material for TextField" "smooth_sheets handles scroll handoff and reduced motion"
-- **Code:** `lib/app/motion/app_overlays.dart`, `lib/app/widgets/app_dialog.dart`, `lib/app/widgets/app_date_picker.dart`
+- **Check:** `test/architecture/ui_conventions_test.dart` "app modal overlays funnel through app_overlays.dart", `test/app_overlays_test.dart` "a drag outside closes it on release, one layer only" "the page below never sees a touch on the scrim" "AppDatePickerDialog clamps out-of-range today and returns a local DateTime" "AppAlertDialog mounts ParfaitDialog with inner Material for TextField" "smooth_sheets handles scroll handoff and reduced motion"
+- **Code:** `lib/app/motion/app_overlays.dart`, `lib/app/widgets/app_dialog.dart`, `lib/app/widgets/app_date_picker.dart`, `lib/app/ui/overlays/parfait_dialog.dart`, `lib/app/ui/controls/parfait_calendar.dart`
 
 ### FB-03 Each action appears once at a time
 - **Rule:** A menu or sheet lists only actions not already on screen. A
