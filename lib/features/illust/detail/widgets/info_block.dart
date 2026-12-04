@@ -1,6 +1,6 @@
 import 'dart:async';
 
-import 'package:material_ui/material_ui.dart';
+import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../../app/clipboard.dart';
@@ -199,14 +199,13 @@ class DetailAuthorCard extends ConsumerWidget {
     final author = entity.user;
     // The author is an object of its own on the page: its card rests on a
     // faint lift (THEME-20).
-    final theme = Theme.of(context);
-    final colors = theme.colorScheme;
+    final parfait = ParfaitTheme.of(context);
+    final colors = parfait.colors;
     final tokens = FuncSemanticTokens.of(context);
-    final dark = theme.brightness == Brightness.dark;
     return LayoutBuilder(
       builder: (context, constraints) => DecoratedBox(
         decoration: ShapeDecoration(
-          color: dark ? colors.surfaceContainer : colors.surfaceContainerLowest,
+          color: parfait.isDark ? colors.surfaces.inset : colors.surfaces.group,
           shape: RoundedSuperellipseBorder(
             borderRadius: FuncShape.panel,
             side: BorderSide(color: tokens.neutralHairline),
@@ -246,7 +245,7 @@ class DetailAuthorCard extends ConsumerWidget {
               account: _handle(author),
               imageUrl: author.profileImageUrl,
               avatarRadius: 20,
-              avatarRingColor: colors.primary.withValues(alpha: 0.45),
+              avatarRingColor: colors.accentGraphic.withValues(alpha: 0.45),
             ),
           ),
         ),
@@ -343,7 +342,7 @@ class _TagsSectionState extends ConsumerState<_TagsSection> {
           : context.l10n.detailSectionTags,
       horizontalInset: FuncSpacing.lg - FuncSpacing.xs,
       action: blockMode
-          ? TextButton(
+          ? ParfaitButton.quiet(
               onPressed: widget.onToggleBlockMode,
               child: Text(context.l10n.tagMuteModeDone),
             )
@@ -476,8 +475,8 @@ class _Mark extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final accent = theme.colorScheme.primary;
+    final parfait = ParfaitTheme.of(context);
+    final accent = parfait.colors.accentText;
     return DecoratedBox(
       decoration: BoxDecoration(
         color: accent.withValues(alpha: _groundAlpha),
@@ -490,7 +489,7 @@ class _Mark extends StatelessWidget {
         ),
         child: Text(
           label,
-          style: theme.textTheme.labelMedium?.copyWith(
+          style: parfait.typography.labelMedium.copyWith(
             color: accent,
             fontWeight: FontWeight.w600,
           ),
@@ -625,7 +624,7 @@ class _CopyableId extends StatelessWidget {
     final l10n = context.l10n;
     return ParfaitTooltip(
       message: l10n.copyArtworkId,
-      child: InkWell(
+      child: ParfaitTappable(
         key: const Key('illust-detail-id'),
         borderRadius: FuncShape.badge,
         onTap: () => unawaited(

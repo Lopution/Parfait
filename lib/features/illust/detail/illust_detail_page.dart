@@ -1,8 +1,9 @@
 import 'dart:async';
 import '../../../app/ui/chrome/parfait_scaffold.dart';
 
+import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:material_ui/material_ui.dart';
+import '../../../app/ui/controls/parfait_button.dart';
 
 import '../../../app/accessibility/immersive_chrome_policy.dart';
 import '../../../app/haptics/app_haptics.dart';
@@ -598,9 +599,9 @@ class _IllustDetailPageState extends ConsumerState<IllustDetailPage>
             includeInfoJump: !twoPane,
           ),
         if (isModalOverlay && (!twoPane || !rendersContent))
-          IconButton(
+          ParfaitButton.iconCircle(
             tooltip: context.l10n.closeButtonTooltip,
-            icon: const Icon(UiIcons.close),
+            icon: UiIcons.close,
             onPressed: () => unawaited(Navigator.maybePop(context)),
           ),
       ],

@@ -1,7 +1,9 @@
 import 'package:flutter/gestures.dart';
 import '../../../../l10n/context.dart';
 import 'package:flutter/services.dart';
-import 'package:material_ui/material_ui.dart';
+import 'package:flutter/widgets.dart';
+
+import '../../../../app/ui/ui.dart';
 
 import '../../../../app/motion/hero_transition.dart';
 import '../../../../app/motion/motion_tokens.dart';
@@ -367,7 +369,7 @@ class _DetailImagePagerState extends State<DetailImagePager>
     required VoidCallback onPressed,
   }) {
     final icon = isNext ? UiIcons.chevronRight : UiIcons.chevronLeft;
-    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final isDark = ParfaitTheme.of(context).isDark;
     return PositionedDirectional(
       start: isNext ? null : FuncSpacing.sm,
       end: isNext ? FuncSpacing.sm : null,
@@ -381,11 +383,12 @@ class _DetailImagePagerState extends State<DetailImagePager>
           child: ArtworkControls(
             glyph: isDark ? FuncTokens.white : null,
             halo: isDark ? const Color(0xCC000000) : null,
-            child: IconButton(
+            child: ParfaitButton.iconCircle(
               key: Key(isNext ? 'detail-pager-next' : 'detail-pager-prev'),
               tooltip: tooltip,
               onPressed: onPressed,
-              icon: Icon(icon, size: 28),
+              icon: icon,
+              iconSize: 28,
             ),
           ),
         ),
@@ -421,24 +424,21 @@ class _DetailFilmstrip extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final colors = theme.colorScheme;
+    final parfait = ParfaitTheme.of(context);
+    final colors = parfait.colors;
     final tokens = FuncSemanticTokens.of(context);
-    final dark = theme.brightness == Brightness.dark;
-    final stripBg = dark
-        ? colors.surfaceContainerLow.withValues(alpha: 0.88)
-        : colors.surfaceContainerLowest.withValues(alpha: 0.92);
+    final stripBg = parfait.isDark
+        ? colors.surfaces.pageGrouped.withValues(alpha: 0.88)
+        : colors.surfaces.group.withValues(alpha: 0.92);
     return Center(
       child: ConstrainedBox(
         constraints: const BoxConstraints(maxHeight: _thumbExtent + 12),
-        child: Material(
+        child: ParfaitSurface(
           key: const Key('detail-stage-filmstrip'),
           color: stripBg,
-          shape: RoundedSuperellipseBorder(
-            borderRadius: FuncShape.card,
-            side: BorderSide(color: tokens.neutralHairline),
-          ),
-          clipBehavior: Clip.antiAlias,
+          borderRadius: FuncShape.card,
+          borderSide: BorderSide(color: tokens.neutralHairline),
+          clipContent: true,
           child: SingleChildScrollView(
             scrollDirection: Axis.horizontal,
             padding: const EdgeInsets.all(FuncSpacing.xs),
@@ -478,7 +478,7 @@ class _FilmstripThumb extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final colors = Theme.of(context).colorScheme;
+    final colors = ParfaitTheme.colorsOf(context);
     final tokens = FuncSemanticTokens.of(context);
     return Semantics(
       button: true,
@@ -495,7 +495,7 @@ class _FilmstripThumb extends StatelessWidget {
               decoration: BoxDecoration(
                 borderRadius: FuncShape.badge,
                 border: Border.all(
-                  color: active ? colors.primary : tokens.neutralHairline,
+                  color: active ? colors.accentGraphic : tokens.neutralHairline,
                   width: active ? 1.5 : 1,
                 ),
               ),

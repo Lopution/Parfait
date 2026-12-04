@@ -1,5 +1,7 @@
+import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:material_ui/material_ui.dart';
+
+import '../../../app/ui/ui.dart';
 
 import '../../../app/navigation/route_facade.dart';
 import '../../../app/pixiv_image.dart';
@@ -98,9 +100,9 @@ class _StripBody extends ConsumerWidget {
       _ => _StripKind.works,
     };
     final l10n = context.l10n;
-    final theme = Theme.of(context);
-    final muted = theme.textTheme.bodyMedium?.copyWith(
-      color: theme.colorScheme.onSurfaceVariant,
+    final parfait = ParfaitTheme.of(context);
+    final muted = parfait.typography.bodyMedium.copyWith(
+      color: parfait.colors.textSecondary,
     );
     Widget note(String text, {Widget? action}) => Padding(
       padding: EdgeInsetsDirectional.only(
@@ -125,7 +127,7 @@ class _StripBody extends ConsumerWidget {
         ),
         _StripKind.error => note(
           l10n.detailAuthorWorksLoadFailed,
-          action: TextButton(
+          action: ParfaitButton.quiet(
             onPressed: () => ref.read(feed.notifier).retryInitial(),
             child: Text(l10n.retry),
           ),
@@ -159,10 +161,11 @@ class _WorkTile extends StatelessWidget {
       button: true,
       label: work.title,
       excludeSemantics: true,
-      child: Material(
+      child: ClipRSuperellipse(
         borderRadius: FuncShape.card,
-        clipBehavior: Clip.antiAlias,
-        child: InkWell(
+        child: ParfaitTappable(
+          borderRadius: FuncShape.card,
+          semanticButton: false,
           onTap: () => openIllust(context, work.id, initialEntity: work),
           child: PixivImage.feed(
             work.imageUrls.squareMedium,

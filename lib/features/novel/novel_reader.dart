@@ -12,7 +12,9 @@ import 'package:flutter/rendering.dart'
         ScrollCacheExtent,
         ShaderMaskLayer;
 import 'package:flutter/foundation.dart' show listEquals;
-import 'package:material_ui/material_ui.dart';
+import 'package:flutter/widgets.dart';
+
+import '../../app/ui/theme/parfait_theme_data.dart';
 
 import '../../app/layout/window_layout_spec.dart';
 import '../../core/network/api_error.dart';
@@ -505,7 +507,7 @@ class _NovelReaderState extends State<NovelReader> with WidgetsBindingObserver {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
+    final parfait = ParfaitTheme.of(context);
     final windowSpec = WindowLayoutSpec.of(context);
     return LayoutBuilder(
       builder: (context, constraints) {
@@ -537,7 +539,7 @@ class _NovelReaderState extends State<NovelReader> with WidgetsBindingObserver {
         _scheduleLayout(
           viewport: viewport,
           spread: spread,
-          brightness: theme.brightness,
+          brightness: parfait.brightness,
           direction: Directionality.of(context),
           textScaler: textScaler,
         );
@@ -554,7 +556,7 @@ class _NovelReaderState extends State<NovelReader> with WidgetsBindingObserver {
         if (layout == null) {
           return NovelPageSkeleton(style: _style);
         }
-        final color = widget.textColor ?? theme.colorScheme.onSurface;
+        final color = widget.textColor ?? parfait.colors.textPrimary;
         if (_scrolls) return _scrollBody(layout, color);
         return NovelReaderTapSurface(
           selectionFocusNode: _selectionFocusNode,
@@ -965,7 +967,7 @@ class _NovelReaderState extends State<NovelReader> with WidgetsBindingObserver {
     _warmup.clear();
     final pages = _layout?.pages;
     if (pages == null) return;
-    final color = widget.textColor ?? Theme.of(context).colorScheme.onSurface;
+    final color = widget.textColor ?? ParfaitTheme.colorsOf(context).textPrimary;
     final page = _reader.currentPage;
     final indices = _spread
         ? [
@@ -1043,7 +1045,8 @@ class _NovelReaderState extends State<NovelReader> with WidgetsBindingObserver {
     final viewport = _requestedViewport;
     if (viewport == null || viewport.isEmpty) return;
     final spread = _requestedSpread ?? false;
-    final brightness = _requestedBrightness ?? Theme.of(context).brightness;
+    final brightness =
+        _requestedBrightness ?? ParfaitTheme.of(context).brightness;
     final direction = _requestedDirection ?? Directionality.of(context);
     final document =
         widget.novel.markup ??
@@ -1164,7 +1167,8 @@ class _NovelReaderState extends State<NovelReader> with WidgetsBindingObserver {
         contentVersion: widget.novel.contentVersion,
         viewport: viewport,
         style: _style,
-        textColor: widget.textColor ?? Theme.of(context).colorScheme.onSurface,
+        textColor:
+            widget.textColor ?? ParfaitTheme.colorsOf(context).textPrimary,
         brightness: brightness,
         textDirection: direction,
         textScaler: _requestedTextScaler ?? TextScaler.noScaling,

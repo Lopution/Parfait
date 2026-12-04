@@ -64,21 +64,19 @@ extension _NovelReaderStageSheets on _NovelReaderStageState {
                         Text(
                           '${preview + 1}/$pageCount · $percent%',
                           textAlign: TextAlign.end,
-                          style: Theme.of(
-                            context,
-                          ).textTheme.bodyMedium?.tabular,
+                          style: ParfaitTheme.of(context).typography.bodyMedium.tabular,
                         ),
                       ],
                     ),
                     Row(
                       mainAxisAlignment: MainAxisAlignment.end,
                       children: [
-                        TextButton(
+                        ParfaitButton.quiet(
                           onPressed: () => Navigator.of(sheetContext).pop(),
                           child: Text(l10n.cancel),
                         ),
                         const SizedBox(width: FuncSpacing.sm),
-                        FilledButton(
+                        ParfaitButton.primary(
                           onPressed: () => jumpTo(preview),
                           child: Text(l10n.confirm),
                         ),
@@ -103,7 +101,7 @@ extension _NovelReaderStageSheets on _NovelReaderStageState {
                               const SizedBox(height: FuncSpacing.sm),
                               Text(
                                 l10n.novelChapters,
-                                style: Theme.of(context).textTheme.titleSmall,
+                                style: ParfaitTheme.of(context).typography.titleSmall,
                               ),
                               const SizedBox(height: FuncSpacing.xs),
                               _chapterList(context, chapters, onTap: jumpTo),
@@ -199,7 +197,7 @@ extension _NovelReaderStageSheets on _NovelReaderStageState {
             // The sheet is at most 9/16 of the screen: on a turned phone
             // the settings scroll inside it.
             final desktop = useWideOverlay(context);
-            final theme = Theme.of(context);
+            final parfait = ParfaitTheme.of(context);
             return SingleChildScrollView(
               padding: MediaQuery.of(context).padding,
               child: Padding(
@@ -272,7 +270,9 @@ extension _NovelReaderStageSheets on _NovelReaderStageState {
                     const SizedBox(height: FuncSpacing.sm),
                     Text(
                       l10n.novelSpreadMode,
-                      style: theme.textTheme.bodyMedium,
+                      style: parfait.typography.bodyMedium.copyWith(
+                        color: parfait.colors.textPrimary,
+                      ),
                     ),
                     const SizedBox(height: FuncSpacing.xs),
                     Wrap(
@@ -348,21 +348,24 @@ class _ReaderSheetHeader extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final parfait = ParfaitTheme.of(context);
     final titleWidget = Text(
       title,
       maxLines: 1,
       overflow: TextOverflow.ellipsis,
-      style: Theme.of(context).textTheme.titleMedium,
+      style: parfait.typography.titleMedium.copyWith(
+        color: parfait.colors.textPrimary,
+      ),
     );
     if (!showClose) return titleWidget;
     return Row(
       children: [
         Expanded(child: titleWidget),
-        IconButton(
+        ParfaitButton.iconCircle(
           tooltip: context.l10n.closeButtonTooltip,
           onPressed: onClose,
-          visualDensity: VisualDensity.compact,
-          icon: const Icon(UiIcons.close),
+          icon: UiIcons.close,
+          diameter: 36,
         ),
       ],
     );
@@ -392,7 +395,7 @@ class _SettingsSliderRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
+    final parfait = ParfaitTheme.of(context);
     final valueText = value.toStringAsFixed(
       value == value.roundToDouble() ? 0 : 1,
     );
@@ -402,12 +405,21 @@ class _SettingsSliderRow extends StatelessWidget {
       children: [
         Row(
           children: [
-            Expanded(child: Text(label, style: theme.textTheme.bodyMedium)),
+            Expanded(
+              child: Text(
+                label,
+                style: parfait.typography.bodyMedium.copyWith(
+                  color: parfait.colors.textPrimary,
+                ),
+              ),
+            ),
             const SizedBox(width: FuncSpacing.sm),
             Text(
               valueText,
               textAlign: TextAlign.end,
-              style: theme.textTheme.bodySmall?.tabular,
+              style: parfait.typography.bodySmall
+                  .copyWith(color: parfait.colors.textSecondary)
+                  .tabular,
             ),
           ],
         ),
@@ -541,7 +553,9 @@ class _NovelChapterListState extends State<_NovelChapterList> {
             ),
             trailing: Text(
               '${chapter.pageIndex + 1}',
-              style: Theme.of(context).textTheme.bodySmall?.tabular,
+              style: ParfaitTheme.of(context).typography.bodySmall
+                  .copyWith(color: ParfaitTheme.colorsOf(context).textSecondary)
+                  .tabular,
             ),
             onTap: () => widget.onTap(chapter.pageIndex),
           );
@@ -617,25 +631,29 @@ class _NovelMarkerSection extends ConsumerWidget {
             trailing: EdgeIconButtons(
               children: [
                 if (page != current)
-                  TextButton(
+                  ParfaitButton.quiet(
                     onPressed: pending ? null : () => unawaited(write(current)),
                     child: Text(l10n.novelMarkerMove),
                   ),
                 if (screenPage != null)
                   Text(
                     '${screenPage + 1}',
-                    style: Theme.of(context).textTheme.bodySmall?.tabular,
+                    style: ParfaitTheme.of(context).typography.bodySmall
+                        .copyWith(
+                          color: ParfaitTheme.colorsOf(context).textSecondary,
+                        )
+                        .tabular,
                   ),
                 if (pending)
                   const SizedBox.square(
-                    dimension: kMinInteractiveDimension,
+                    dimension: ParfaitSpacing.touchMin,
                     child: Center(child: progress),
                   )
                 else
-                  IconButton(
+                  ParfaitButton.iconCircle(
                     tooltip: l10n.novelMarkerDelete,
                     onPressed: () => unawaited(write(null)),
-                    icon: const Icon(AppIcons.watchLaterRemove),
+                    icon: AppIcons.watchLaterRemove,
                   ),
               ],
             ),

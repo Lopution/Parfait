@@ -2,8 +2,10 @@ import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:flutter/gestures.dart';
-import 'package:material_ui/material_ui.dart';
+import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+import '../../../../app/ui/ui.dart';
 
 import '../../../../app/haptics/app_haptics.dart';
 import '../../../../app/layout/input_modality.dart';
@@ -383,9 +385,9 @@ class _DetailPageImageState extends ConsumerState<DetailPageImage> {
                                 widget.index,
                               ),
                               child: ColoredBox(
-                                color: Theme.of(
+                                color: ParfaitTheme.colorsOf(
                                   context,
-                                ).colorScheme.surfaceContainer,
+                                ).surfaces.inset,
                               ),
                             ),
                           ),
@@ -415,7 +417,9 @@ class _DetailPageImageState extends ConsumerState<DetailPageImage> {
                 !isPagePlaceholder &&
                 _hovered &&
                 (InputModalityScope.maybeOf(context) ??
-                        defaultInputModalityFor(Theme.of(context).platform)) ==
+                        defaultInputModalityFor(
+                          ParfaitTheme.of(context).platform,
+                        )) ==
                     InputModality.pointer)
               Positioned(
                 bottom: 16,
@@ -613,7 +617,7 @@ class _AmbientBandState extends State<_AmbientBand>
         final imageHeight = width / widget.aspectRatio;
         final band = constraints.maxHeight - imageHeight;
         if (band <= 0) return const SizedBox.shrink();
-        final page = Theme.of(context).colorScheme.surface;
+        final page = ParfaitTheme.colorsOf(context).surfaces.pageGallery;
         return Align(
           alignment: Alignment.topCenter,
           child: SizedBox(
@@ -904,14 +908,14 @@ class _EdgeAwareDragRecognizer extends HorizontalDragGestureRecognizer {
 class _DetailImageFallback extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
-    final colors = Theme.of(context).colorScheme;
+    final colors = ParfaitTheme.colorsOf(context);
     return ColoredBox(
-      color: colors.surfaceContainer,
+      color: colors.surfaces.inset,
       child: Center(
         child: Icon(
           AppIcons.illust,
           size: 36,
-          color: colors.onSurfaceVariant.withValues(alpha: 0.55),
+          color: colors.textSecondary.withValues(alpha: 0.55),
         ),
       ),
     );
@@ -932,41 +936,44 @@ class _HoverQuickActionsBadge extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final l10n = context.l10n;
-    final colors = Theme.of(context).colorScheme;
+    final parfait = ParfaitTheme.of(context);
+    final colors = parfait.colors;
     final busy = state == IllustPageSaveState.downloading;
     final done = state == IllustPageSaveState.exist;
-    return Material(
-      color: colors.surfaceContainerHigh.withValues(alpha: 0.92),
-      shape: const StadiumBorder(),
-      elevation: 2,
-      clipBehavior: Clip.antiAlias,
+    return ParfaitSurface(
+      color: colors.surfaces.floating.withValues(alpha: 0.92),
+      borderRadius: ParfaitShape.pill,
+      shadows: parfait.isDark
+          ? ParfaitElevation.floatingDark
+          : ParfaitElevation.groupLight,
+      clipContent: true,
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
-          IconButton(
+          ParfaitButton.iconCircle(
             tooltip: l10n.viewerSavePage,
             onPressed: busy || done ? null : onSave,
-            icon: switch (state) {
-              IllustPageSaveState.downloading => const AppSpinner(
-                size: 18,
-                strokeWidth: 2,
-              ),
-              IllustPageSaveState.exist => Icon(
-                UiIcons.checkCircle,
-                color: colors.primary,
-              ),
-              IllustPageSaveState.error => Icon(
-                UiIcons.errorOutline,
-                color: colors.error,
-              ),
-              IllustPageSaveState.none => const Icon(AppIcons.download),
+            icon: busy
+                ? null
+                : switch (state) {
+                    IllustPageSaveState.exist => UiIcons.checkCircle,
+                    IllustPageSaveState.error => UiIcons.errorOutline,
+                    _ => AppIcons.download,
+                  },
+            foregroundColor: switch (state) {
+              IllustPageSaveState.exist => colors.accentGraphic,
+              IllustPageSaveState.error => colors.danger,
+              _ => null,
             },
+            iconWidget: busy
+                ? const AppSpinner(size: 18, strokeWidth: 2)
+                : null,
           ),
           if (onSelectPages case final selectPages?)
-            IconButton(
+            ParfaitButton.iconCircle(
               tooltip: l10n.downloadSelectPages,
               onPressed: selectPages,
-              icon: const Icon(UiIcons.checklist),
+              icon: UiIcons.checklist,
             ),
         ],
       ),
@@ -994,27 +1001,27 @@ class _DownloadBadge extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
+    final colors = ParfaitTheme.colorsOf(context);
     final child = switch ((state, selected)) {
       (IllustPageSaveState.downloading, _) => const AppSpinner(size: 30),
       (_, true) => Icon(
         UiIcons.checkCircle,
-        color: theme.colorScheme.primary,
+        color: colors.accentGraphic,
         size: 30,
       ),
       (IllustPageSaveState.error, false) => Icon(
         UiIcons.errorOutline,
-        color: theme.colorScheme.error,
+        color: colors.danger,
         size: 30,
       ),
       (IllustPageSaveState.exist, false) => Icon(
         UiIcons.check,
-        color: theme.colorScheme.primary,
+        color: colors.accentGraphic,
         size: 30,
       ),
       _ => Icon(
         UiIcons.circleUnchecked,
-        color: theme.colorScheme.onSurfaceVariant,
+        color: colors.textSecondary,
         size: 30,
       ),
     };
@@ -1030,7 +1037,7 @@ class _DownloadBadge extends StatelessWidget {
           child: Container(
             padding: const EdgeInsets.all(FuncSpacing.sm),
             decoration: BoxDecoration(
-              color: theme.colorScheme.surface,
+              color: colors.surfaces.pageGallery,
               borderRadius: FuncShape.dialog,
             ),
             child: StateIconSwitcher(

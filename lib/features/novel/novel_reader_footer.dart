@@ -1,9 +1,13 @@
 import 'dart:math' as math;
 
-import 'package:material_ui/material_ui.dart';
+import 'package:flutter/widgets.dart';
 
 import '../../app/icons/ui_icons.dart';
 import '../../app/theme/func_semantic_tokens.dart';
+import '../../app/ui/primitives/parfait_tappable.dart';
+import '../../app/ui/theme/parfait_theme_data.dart';
+import '../../app/ui/tokens/parfait_shape.dart';
+import '../../app/ui/tokens/parfait_spacing.dart';
 import 'novel_layout.dart';
 
 const double _footerBottomOffset = FuncSpacing.xs;
@@ -30,13 +34,16 @@ double novelReaderFooterReserve(
 
   if (isPointer) {
     final cuePainter = TextPainter(
-      text: TextSpan(text: '0', style: Theme.of(context).textTheme.labelMedium),
+      text: TextSpan(
+        text: '0',
+        style: ParfaitTheme.of(context).typography.labelMedium,
+      ),
       textScaler: textScaler,
       textDirection: textDirection,
       maxLines: 1,
     )..layout();
     final cueHeight = math.max(
-      kMinInteractiveDimension,
+      ParfaitSpacing.touchMin,
       math.max(_cueIconSize, cuePainter.height) + FuncSpacing.xxs * 2,
     );
     cuePainter.dispose();
@@ -200,49 +207,44 @@ class NovelReaderFooterStrip extends StatelessWidget {
                     ),
                   ),
                   const SizedBox(width: FuncSpacing.sm),
-                  Material(
-                    type: MaterialType.transparency,
-                    child: InkWell(
-                      key: const ValueKey('novel-pointer-cue'),
-                      customBorder: const StadiumBorder(),
-                      onTap: onShowChrome,
-                      child: ConstrainedBox(
-                        constraints: const BoxConstraints(
-                          minWidth: kMinInteractiveDimension,
-                          minHeight: kMinInteractiveDimension,
+                  ParfaitTappable(
+                    key: const ValueKey('novel-pointer-cue'),
+                    borderRadius: ParfaitShape.pill,
+                    onTap: onShowChrome,
+                    minSize: const Size(
+                      ParfaitSpacing.touchMin,
+                      ParfaitSpacing.touchMin,
+                    ),
+                    child: Center(
+                      widthFactor: 1,
+                      child: DecoratedBox(
+                        decoration: ShapeDecoration(
+                          color: cueBackground,
+                          shape: const StadiumBorder(),
                         ),
-                        child: Center(
-                          widthFactor: 1,
-                          child: DecoratedBox(
-                            decoration: ShapeDecoration(
-                              color: cueBackground,
-                              shape: const StadiumBorder(),
-                            ),
-                            child: Padding(
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: FuncSpacing.sm,
-                                vertical: FuncSpacing.xxs,
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: FuncSpacing.sm,
+                            vertical: FuncSpacing.xxs,
+                          ),
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Icon(
+                                UiIcons.more,
+                                size: _cueIconSize,
+                                color: cueForeground,
                               ),
-                              child: Row(
-                                mainAxisSize: MainAxisSize.min,
-                                children: [
-                                  Icon(
-                                    UiIcons.more,
-                                    size: _cueIconSize,
-                                    color: cueForeground,
-                                  ),
-                                  const SizedBox(width: FuncSpacing.xs),
-                                  Text(
-                                    showToolbarLabel,
-                                    maxLines: 1,
-                                    style: Theme.of(context)
-                                        .textTheme
-                                        .labelMedium
-                                        ?.copyWith(color: cueForeground),
-                                  ),
-                                ],
+                              const SizedBox(width: FuncSpacing.xs),
+                              Text(
+                                showToolbarLabel,
+                                maxLines: 1,
+                                style: ParfaitTheme.of(context)
+                                    .typography
+                                    .labelMedium
+                                    .copyWith(color: cueForeground),
                               ),
-                            ),
+                            ],
                           ),
                         ),
                       ),

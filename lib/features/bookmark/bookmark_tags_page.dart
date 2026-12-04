@@ -1,6 +1,9 @@
-import 'package:material_ui/material_ui.dart';
-import '../../app/ui/chrome/parfait_scaffold.dart';
+import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+import '../../app/ui/chrome/parfait_scaffold.dart';
+import '../../app/ui/controls/parfait_button.dart';
+import '../../app/ui/theme/parfait_theme_data.dart';
 
 import '../../app/navigation/route_facade.dart';
 import '../../app/pull_to_refresh.dart';
@@ -272,7 +275,7 @@ class _TagList extends ConsumerWidget {
               if (state.loadMoreError != null) {
                 return ParfaitRow(
                   title: Text(l10n.profileLoadMoreFailed),
-                  trailing: TextButton(
+                  trailing: ParfaitButton.quiet(
                     onPressed: () => ref
                         .read(userBookmarkTagsProvider(query).notifier)
                         .loadMore(),
@@ -286,7 +289,10 @@ class _TagList extends ConsumerWidget {
                   child: Center(
                     child: Text(
                       l10n.bookmarkTagsEnd,
-                      style: Theme.of(context).textTheme.bodySmall,
+                      style: ParfaitTheme.of(context).typography.bodySmall
+                          .copyWith(
+                            color: ParfaitTheme.colorsOf(context).textSecondary,
+                          ),
                     ),
                   ),
                 );

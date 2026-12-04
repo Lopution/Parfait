@@ -96,7 +96,7 @@ const _grandfatheredFileLineCaps = <String, int>{
   'lib/features/illust/viewer/image_viewer_page.dart': 1531,
   'lib/features/novel/novel_layout.dart': 1756,
   'lib/features/novel/novel_reader.dart': 1224,
-  'lib/features/novel/novel_reader_stage.dart': 1130,
+  'lib/features/novel/novel_reader_stage.dart': 1127,
   'lib/features/profile/profile_header_delegate.dart': 1187,
   'lib/features/profile/user_page.dart': 1087,
   'lib/features/search/search_filter_sheet.dart': 902,

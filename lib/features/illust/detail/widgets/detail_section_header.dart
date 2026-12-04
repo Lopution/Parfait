@@ -1,6 +1,7 @@
-import 'package:material_ui/material_ui.dart';
+import 'package:flutter/widgets.dart';
 
 import '../../../../app/theme/func_semantic_tokens.dart';
+import '../../../../app/ui/ui.dart';
 import '../../../../app/widgets/edge_icon_buttons.dart';
 
 /// A detail-page section's title, marked as a heading for screen readers,
@@ -37,7 +38,7 @@ class DetailSectionHeader extends StatelessWidget {
       child: ConstrainedBox(
         // The row keeps the action's height with or without one, so a
         // section never shifts when its action appears.
-        constraints: const BoxConstraints(minHeight: kMinInteractiveDimension),
+        constraints: const BoxConstraints(minHeight: ParfaitSpacing.touchMin),
         child: Row(
           children: [
             Expanded(
@@ -47,20 +48,18 @@ class DetailSectionHeader extends StatelessWidget {
                 // the title leads the page.
                 child: Text(
                   title,
-                  style: Theme.of(context).textTheme.titleSmall?.copyWith(
-                    fontWeight: FontWeight.w600,
-                    color: Theme.of(context).colorScheme.onSurfaceVariant,
-                  ),
+                  style: ParfaitTheme.of(context).typography.titleSmall
+                      .copyWith(
+                        fontWeight: FontWeight.w600,
+                        color: ParfaitTheme.colorsOf(context).textSecondary,
+                      ),
                 ),
               ),
             ),
             if (actionLabel != null)
-              TextButton(
-                // Narrower than the default 64dp: a short label would
-                // centre away from the margin.
-                style: TextButton.styleFrom(
-                  minimumSize: const Size(kMinInteractiveDimension, 40),
-                ),
+              ParfaitButton.quiet(
+                compact: true,
+                minSize: const Size(ParfaitSpacing.touchMin, 40),
                 onPressed: onAction,
                 child: Text(actionLabel),
               ),

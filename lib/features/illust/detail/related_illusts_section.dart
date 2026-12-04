@@ -1,4 +1,6 @@
-import 'package:material_ui/material_ui.dart';
+import 'package:flutter/widgets.dart';
+
+import '../../../app/ui/controls/parfait_button.dart';
 
 import '../../../app/widgets/feed/feed_grid.dart';
 import '../../../app/widgets/feed/feed_states.dart';
@@ -187,7 +189,7 @@ class _RelatedIllustsSliversState extends ConsumerState<RelatedIllustsSlivers> {
                     children: [
                       Expanded(child: Text(l10n.feedAllHidden)),
                       const SizedBox(width: FuncSpacing.md),
-                      TextButton(
+                      ParfaitButton.quiet(
                         onPressed: onLoadMore,
                         child: Text(l10n.feedContinueLoading),
                       ),
@@ -224,7 +226,10 @@ class _RelatedIllustsSliversState extends ConsumerState<RelatedIllustsSlivers> {
                   ),
           ),
           const SizedBox(width: FuncSpacing.md),
-          TextButton(onPressed: onRetry, child: Text(context.l10n.retry)),
+          ParfaitButton.quiet(
+            onPressed: onRetry,
+            child: Text(context.l10n.retry),
+          ),
         ],
       ),
     );
@@ -273,7 +278,7 @@ class _LoadMoreFooter extends ConsumerWidget {
         child: Padding(
           padding: const EdgeInsets.symmetric(vertical: FuncSpacing.sm),
           child: Center(
-            child: TextButton(
+            child: ParfaitButton.quiet(
               onPressed: onLoadMore,
               child: Text(context.l10n.retry),
             ),

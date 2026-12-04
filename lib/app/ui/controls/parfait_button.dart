@@ -323,12 +323,10 @@ class _ParfaitIconCircleButton extends StatelessWidget {
 
     return ParfaitTooltip(
       message: tooltip,
-      excludeFromSemantics: true,
       child: ParfaitTappable(
         onTap: onPressed,
         enabled: enabled,
         scaleOnPress: true,
-        semanticLabel: tooltip,
         borderRadius: ParfaitShape.pill,
         hoverColor: colors.hoverOverlay,
         highlightColor: colors.pressOverlay,

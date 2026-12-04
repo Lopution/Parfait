@@ -1,4 +1,4 @@
-import 'package:material_ui/material_ui.dart';
+import 'package:flutter/widgets.dart';
 
 import '../../../../app/layout/app_breakpoints.dart';
 import '../../../../app/layout/content_widths.dart';
@@ -28,7 +28,7 @@ class IllustDetailSkeleton extends StatelessWidget {
     );
     final metrics = wide ? detailTwoPaneMetrics(context) : null;
     final tokens = FuncSemanticTokens.of(context);
-    final colors = Theme.of(context).colorScheme;
+    final colors = ParfaitTheme.colorsOf(context);
     final isModalOverlay = DetailOverlayFrame.isActiveOf(context);
     final safePadding = isModalOverlay
         ? EdgeInsets.zero
@@ -58,7 +58,7 @@ class IllustDetailSkeleton extends StatelessWidget {
               ),
               secondary: DecoratedBox(
                 decoration: BoxDecoration(
-                  color: colors.surface,
+                  color: colors.surfaces.pageGallery,
                   border: isTabletop
                       ? Border(top: BorderSide(color: tokens.neutralHairline))
                       : BorderDirectional(
@@ -82,7 +82,7 @@ class IllustDetailSkeleton extends StatelessWidget {
                           _AuthorCardBone(),
                           SizedBox(height: FuncSpacing.sm),
                           SizedBox(
-                            height: kMinInteractiveDimension,
+                            height: ParfaitSpacing.touchMin,
                             child: Row(
                               children: [
                                 SkeletonBone.circle(diameter: 28),
@@ -158,13 +158,12 @@ class _AuthorCardBone extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final colors = theme.colorScheme;
+    final parfait = ParfaitTheme.of(context);
+    final colors = parfait.colors;
     final tokens = FuncSemanticTokens.of(context);
-    final dark = theme.brightness == Brightness.dark;
     return DecoratedBox(
       decoration: ShapeDecoration(
-        color: dark ? colors.surfaceContainer : colors.surfaceContainerLowest,
+        color: parfait.isDark ? colors.surfaces.inset : colors.surfaces.group,
         shape: RoundedSuperellipseBorder(
           borderRadius: FuncShape.panel,
           side: BorderSide(color: tokens.neutralHairline),
@@ -213,7 +212,7 @@ class _MetaBones extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final textTheme = Theme.of(context).textTheme;
+    final typography = ParfaitTheme.of(context).typography;
     final tokens = FuncSemanticTokens.of(context);
     return Padding(
       padding: EdgeInsets.fromLTRB(
@@ -236,12 +235,12 @@ class _MetaBones extends StatelessWidget {
           SizedBox(height: wide ? FuncSpacing.sm : FuncSpacing.md),
           FractionallySizedBox(
             widthFactor: 0.56,
-            child: SkeletonBone.text(style: textTheme.bodySmall),
+            child: SkeletonBone.text(style: typography.bodySmall),
           ),
           const SizedBox(height: FuncSpacing.lg),
           FractionallySizedBox(
             widthFactor: 0.24,
-            child: SkeletonBone.text(style: textTheme.titleSmall),
+            child: SkeletonBone.text(style: typography.titleSmall),
           ),
           const SizedBox(height: FuncSpacing.sm),
           const Row(

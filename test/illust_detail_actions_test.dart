@@ -231,8 +231,8 @@ void main() {
         await tester.tap(
           find
               .descendant(
-                of: find.byType(CommentComposer),
-                matching: find.byType(InkResponse),
+                of: find.byType(GridView),
+                matching: find.byType(ParfaitTappable),
               )
               .first,
         );

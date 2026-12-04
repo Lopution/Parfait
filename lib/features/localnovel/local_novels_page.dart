@@ -1,9 +1,9 @@
 import 'dart:async';
-import '../../app/ui/chrome/parfait_scaffold.dart';
-
-import 'package:material_ui/material_ui.dart';
+import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:path/path.dart' as p;
+
+import '../../app/ui/ui.dart';
 
 import '../../app/widgets/danger_filled_button.dart';
 import '../../app/widgets/desktop_file_drop_target.dart';
@@ -58,10 +58,10 @@ class _LocalNovelsPageState extends ConsumerState<LocalNovelsPage> {
         contentWidth: ContentWidths.management,
         title: Text(context.l10n.localNovelsTitle),
         actions: [
-          IconButton(
+          ParfaitButton.iconCircle(
             tooltip: context.l10n.localNovelsImport,
             onPressed: () => _import(context, ref),
-            icon: const Icon(AppIcons.folderOpen),
+            icon: AppIcons.folderOpen,
           ),
         ],
       ),
@@ -230,7 +230,7 @@ class _LocalNovelTile extends ConsumerWidget {
         width: 48,
         height: 48,
         decoration: BoxDecoration(
-          color: Theme.of(context).colorScheme.surfaceContainer,
+          color: ParfaitTheme.colorsOf(context).surfaces.inset,
           borderRadius: FuncShape.cover,
         ),
         child: const Icon(AppIcons.localNovel),
@@ -278,7 +278,7 @@ class _LocalNovelTile extends ConsumerWidget {
         title: Text(context.l10n.localNovelsDelete),
         content: Text(context.l10n.localNovelsDeleteConfirm(novel.title)),
         actions: [
-          TextButton(
+          ParfaitButton.quiet(
             onPressed: () => Navigator.of(dialogContext).pop(false),
             child: Text(context.l10n.cancel),
           ),

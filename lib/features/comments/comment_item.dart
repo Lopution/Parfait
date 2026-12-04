@@ -1,6 +1,6 @@
 import 'dart:async';
 
-import 'package:material_ui/material_ui.dart';
+import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../app/format/app_format.dart';
@@ -48,7 +48,8 @@ class _CommentItemState extends ConsumerState<CommentItem>
     with InlineTranslation {
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
+    final parfait = ParfaitTheme.of(context);
+    final colors = parfait.colors;
     final account = ref.watch(accountStoreProvider).value?.usableCurrent;
     final canDelete =
         widget.comment.user.id > 0 &&
@@ -90,7 +91,9 @@ class _CommentItemState extends ConsumerState<CommentItem>
                                   ),
                                   maxLines: 1,
                                   overflow: TextOverflow.ellipsis,
-                                  style: theme.textTheme.labelLarge,
+                                  style: parfait.typography.labelLarge.copyWith(
+                                    color: colors.textPrimary,
+                                  ),
                                 ),
                               ),
                               if (byAuthor) ...[
@@ -103,8 +106,8 @@ class _CommentItemState extends ConsumerState<CommentItem>
                         const SizedBox(width: FuncSpacing.sm),
                         Text(
                           AppFormat.relative(context, widget.comment.createdAt),
-                          style: theme.textTheme.bodySmall?.copyWith(
-                            color: theme.colorScheme.onSurfaceVariant,
+                          style: parfait.typography.bodySmall.copyWith(
+                            color: colors.textSecondary,
                           ),
                         ),
                       ],
@@ -167,12 +170,11 @@ class _Avatar extends StatelessWidget {
   Widget build(BuildContext context) {
     // A circular ripple the size of the avatar: the press shows on the
     // shape that is tapped (MOTION-06).
-    return InkResponse(
+    return ParfaitTappable(
       onTap: comment.user.id > 0
           ? () => openUser(context, comment.user.id)
           : null,
-      customBorder: const CircleBorder(),
-      radius: _avatarRadius,
+      borderRadius: ParfaitShape.pill,
       // Keep comment/profile avatars on the same placeholder, cache and ring
       // contract as every other user surface.
       child: PersonAvatar(

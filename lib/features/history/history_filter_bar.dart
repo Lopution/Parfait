@@ -1,4 +1,5 @@
-import 'package:material_ui/material_ui.dart';
+import 'package:flutter/services.dart' show TextInputAction;
+import 'package:flutter/widgets.dart';
 
 import '../../app/icons/app_icons.dart';
 import '../../app/icons/ui_icons.dart';
@@ -139,11 +140,11 @@ class HistoryFilterBar extends StatelessWidget {
           if (!narrowSearching)
             SearchShortcutAnchor(
               onTrigger: onOpenNarrowSearch,
-              child: IconButton(
+              child: ParfaitButton.iconCircle(
                 key: const ValueKey('history-search-button'),
                 tooltip: l10n.searchTitle,
                 onPressed: onOpenNarrowSearch,
-                icon: const Icon(AppIcons.search),
+                icon: AppIcons.search,
               ),
             ),
         ],
@@ -165,11 +166,11 @@ AppTopBar historySearchTopBar(
   final l10n = context.l10n;
   return AppTopBar(
     automaticallyImplyLeading: false,
-    leading: IconButton(
+    leading: ParfaitButton.iconCircle(
       key: const ValueKey('history-search-back'),
       tooltip: context.l10n.backButtonTooltip,
       onPressed: onExit,
-      icon: const Icon(UiIcons.arrowBack),
+      icon: UiIcons.arrowBack,
     ),
     titleSpacing: 0,
     title: ParfaitTextField(
@@ -192,11 +193,11 @@ AppTopBar historySearchTopBar(
         valueListenable: controller,
         builder: (context, value, _) => value.text.isEmpty
             ? const SizedBox.shrink()
-            : IconButton(
+            : ParfaitButton.iconCircle(
                 key: const ValueKey('history-search-clear'),
                 tooltip: l10n.searchClear,
                 onPressed: onClear,
-                icon: const Icon(UiIcons.close),
+                icon: UiIcons.close,
               ),
       ),
     ],

@@ -5,8 +5,10 @@ import 'dart:math' as math;
 import 'package:flutter/foundation.dart' show ValueListenable;
 import 'package:flutter/services.dart'
     show HardwareKeyboard, KeyDownEvent, KeyEvent, LogicalKeyboardKey;
+import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:material_ui/material_ui.dart';
+
+import '../../app/ui/controls/parfait_button.dart';
 
 import '../../app/haptics/app_haptics.dart';
 import '../../app/icons/app_icons.dart';
@@ -356,19 +358,19 @@ class _HistoryPageState extends ConsumerState<HistoryPage> {
                     count: _selected.length,
                     onClose: _exitManaging,
                     actions: [
-                      IconButton(
+                      ParfaitButton.iconCircle(
                         tooltip: context.l10n.selectAll,
                         onPressed: activeQuery == null
                             ? null
                             : () => _selectAll(activeQuery),
-                        icon: const Icon(UiIcons.selectAll),
+                        icon: UiIcons.selectAll,
                       ),
-                      IconButton(
+                      ParfaitButton.iconCircle(
                         tooltip: context.l10n.historyDelete,
                         onPressed: _selected.isEmpty || activeQuery == null
                             ? null
                             : () => _deleteSelected(activeQuery),
-                        icon: const Icon(AppIcons.trash),
+                        icon: AppIcons.trash,
                       ),
                     ],
                   )
@@ -392,7 +394,7 @@ class _HistoryPageState extends ConsumerState<HistoryPage> {
                       // Spelled out like every list's manage entry: an icon
                       // alone did not read as "manage".
                       if (accountId != null)
-                        TextButton(
+                        ParfaitButton.quiet(
                           // Nothing to manage in an empty list (L1).
                           onPressed: hasVisibleRecords ? _enterManaging : null,
                           child: Text(context.l10n.manage),
@@ -608,7 +610,7 @@ Future<bool?> _confirmDelete(BuildContext context, {required String title}) {
       title: Text(title),
       content: Text(context.l10n.historyDeleteHint),
       actions: [
-        TextButton(
+        ParfaitButton.quiet(
           onPressed: () => Navigator.of(dialogContext).pop(false),
           child: Text(context.l10n.cancel),
         ),

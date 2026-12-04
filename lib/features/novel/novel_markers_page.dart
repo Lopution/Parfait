@@ -1,8 +1,11 @@
 import 'dart:async';
 import '../../app/ui/chrome/parfait_scaffold.dart';
 
+import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:material_ui/material_ui.dart';
+
+import '../../app/ui/controls/parfait_button.dart';
+import '../../app/ui/tokens/parfait_spacing.dart';
 
 import '../../app/layout/card_columns.dart';
 import '../../app/layout/deferred_cache_scroll_view.dart';
@@ -154,16 +157,17 @@ class _MarkedNovelRow extends ConsumerWidget {
 
     final Widget toggle = pending
         ? const SizedBox.square(
-            dimension: kMinInteractiveDimension,
+            dimension: ParfaitSpacing.touchMin,
             child: Center(child: AppSpinner(size: 18, strokeWidth: 2)),
           )
-        : IconButton(
+        : ParfaitButton.iconCircle(
             tooltip: current == null
                 ? l10n.novelMarkerRestore
                 : l10n.novelMarkerDelete,
-            isSelected: current != null,
-            icon: const Icon(AppIcons.watchLater),
-            selectedIcon: const Icon(AppIcons.watchLaterFilled),
+            highlighted: current != null,
+            icon: current != null
+                ? AppIcons.watchLaterFilled
+                : AppIcons.watchLater,
             onPressed: page == null
                 ? null
                 : () => unawaited(write(current == null ? page : null)),
