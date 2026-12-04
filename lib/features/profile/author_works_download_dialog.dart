@@ -1,8 +1,9 @@
 import 'dart:async';
 
-import 'package:material_ui/material_ui.dart';
+import 'package:flutter/widgets.dart';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../../app/ui/ui.dart';
 import '../../app/widgets/app_dialog.dart';
 import '../../app/widgets/app_spinner.dart';
 import '../../app/widgets/errors/error_details.dart';
@@ -166,7 +167,9 @@ class _AuthorWorksDownloadDialogState
             Flexible(child: Text(l10n.downloadAuthorEnumerating(_scanned))),
           ],
         ),
-        actions: [TextButton(onPressed: _cancel, child: Text(l10n.cancel))],
+        actions: [
+          ParfaitButton.quiet(onPressed: _cancel, child: Text(l10n.cancel)),
+        ],
       ),
       _Phase.confirming => AppAlertDialog(
         title: Text(l10n.downloadAuthorWorksTitle),
@@ -181,7 +184,7 @@ class _AuthorWorksDownloadDialogState
             final showArtistSubfolder =
                 ref.watch(downloadSubfolderModeProvider) ==
                     DownloadSubfolderMode.none &&
-                Theme.of(context).platform != TargetPlatform.iOS;
+                ParfaitTheme.of(context).platform != TargetPlatform.iOS;
             return Column(
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -235,11 +238,11 @@ class _AuthorWorksDownloadDialogState
         // The submission cannot be taken back once sent: both actions
         // wait for it.
         actions: [
-          TextButton(
+          ParfaitButton.quiet(
             onPressed: _submitting ? null : _cancel,
             child: Text(l10n.cancel),
           ),
-          FilledButton(
+          ParfaitButton.primary(
             onPressed:
                 _submitting || (_result!.works.isEmpty && !_includeUgoira)
                 ? null
@@ -269,12 +272,12 @@ class _AuthorWorksDownloadDialogState
                 ],
               ),
         actions: [
-          TextButton(
+          ParfaitButton.quiet(
             onPressed: () => Navigator.of(context).pop(),
             child: Text(l10n.dismiss),
           ),
           if (_error != null)
-            FilledButton(onPressed: _retry, child: Text(l10n.retry)),
+            ParfaitButton.primary(onPressed: _retry, child: Text(l10n.retry)),
         ],
       ),
     };

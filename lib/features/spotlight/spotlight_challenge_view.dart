@@ -1,10 +1,11 @@
 import 'dart:async';
 
+import 'package:flutter/widgets.dart';
 import 'package:flutter_inappwebview/flutter_inappwebview.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:material_ui/material_ui.dart';
 
 import '../../app/theme/func_semantic_tokens.dart';
+import '../../app/ui/ui.dart';
 import '../../app/widgets/feed/feed_states.dart';
 import '../../app/widgets/edge_icon_buttons.dart';
 import '../../app/widgets/web_navigation_guard.dart';
@@ -266,7 +267,7 @@ class _SpotlightChallengeViewState
           child: Text(
             context.l10n.spotlightChallengeVerifying,
             textAlign: TextAlign.center,
-            style: Theme.of(context).textTheme.bodySmall,
+            style: ParfaitTheme.of(context).typography.bodySmall,
           ),
         ),
       ),
@@ -276,13 +277,16 @@ class _SpotlightChallengeViewState
   Widget _interactive(BuildContext context) {
     final l10n = context.l10n;
     final actions = [
-      TextButton(onPressed: _openInBrowser, child: Text(l10n.openInBrowser)),
-      TextButton(onPressed: _fail, child: Text(l10n.cancel)),
+      ParfaitButton.quiet(
+        onPressed: _openInBrowser,
+        child: Text(l10n.openInBrowser),
+      ),
+      ParfaitButton.quiet(onPressed: _fail, child: Text(l10n.cancel)),
     ];
     return Column(
       children: [
-        Material(
-          color: Theme.of(context).colorScheme.surfaceContainer,
+        ColoredBox(
+          color: ParfaitTheme.of(context).colors.surfaces.group,
           child: Padding(
             // The last label, not its padding, ends on the margin.
             padding: const EdgeInsetsDirectional.fromSTEB(
@@ -347,16 +351,16 @@ class _SpotlightChallengeViewState
               Icon(
                 AppIcons.globeOff,
                 size: 48,
-                color: Theme.of(context).colorScheme.onSurfaceVariant,
+                color: ParfaitTheme.of(context).colors.textSecondary,
               ),
               const SizedBox(height: FuncSpacing.md),
               Text(l10n.spotlightChallengeFailed, textAlign: TextAlign.center),
               const SizedBox(height: FuncSpacing.md),
               StateActionButton(label: l10n.retry, onPressed: _retry),
-              TextButton.icon(
-                icon: const Icon(AppIcons.externalLink),
-                label: Text(l10n.openInBrowser),
+              ParfaitButton.quiet(
+                icon: AppIcons.externalLink,
                 onPressed: _openInBrowser,
+                child: Text(l10n.openInBrowser),
               ),
             ],
           ),
@@ -377,7 +381,7 @@ class _SpotlightChallengeViewState
               Icon(
                 AppIcons.externalLink,
                 size: 48,
-                color: Theme.of(context).colorScheme.onSurfaceVariant,
+                color: ParfaitTheme.of(context).colors.textSecondary,
               ),
               const SizedBox(height: FuncSpacing.md),
               Text(
@@ -385,10 +389,10 @@ class _SpotlightChallengeViewState
                 textAlign: TextAlign.center,
               ),
               const SizedBox(height: FuncSpacing.lg),
-              FilledButton.icon(
-                icon: const Icon(AppIcons.externalLink),
-                label: Text(l10n.openInBrowser),
+              ParfaitButton.primary(
+                icon: AppIcons.externalLink,
                 onPressed: _openInBrowser,
+                child: Text(l10n.openInBrowser),
               ),
             ],
           ),

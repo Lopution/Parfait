@@ -1,5 +1,7 @@
-import 'package:material_ui/material_ui.dart';
+import 'package:flutter/widgets.dart';
 import 'package:go_router/go_router.dart';
+
+import '../../app/ui/ui.dart';
 
 import '../../app/widgets/replica_button.dart';
 import '../../app/widgets/scrollable_form_shell.dart';
@@ -19,7 +21,7 @@ class WelcomePage extends StatelessWidget {
       Localizations.localeOf(context).toLanguageTag(),
     );
     String text(String key) => l10nLookupFor(locale, key);
-    final theme = Theme.of(context);
+    final theme = ParfaitTheme.of(context);
     return ScrollableFormShell(
       brandGlow: true,
       primaryActionMaxWidth: 320,
@@ -38,14 +40,14 @@ class WelcomePage extends StatelessWidget {
           Text(
             text('welcome1'),
             textAlign: TextAlign.center,
-            style: theme.textTheme.headlineMedium,
+            style: theme.typography.displayLarge,
           ),
           const SizedBox(height: FuncSpacing.sm),
           Text(
             text('welcome2'),
             textAlign: TextAlign.center,
-            style: theme.textTheme.bodyLarge?.copyWith(
-              color: theme.colorScheme.onSurfaceVariant,
+            style: theme.typography.bodyLarge.copyWith(
+              color: theme.colors.textSecondary,
             ),
           ),
         ],

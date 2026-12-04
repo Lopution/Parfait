@@ -1,8 +1,8 @@
 import 'dart:async';
 
 import 'package:flutter/services.dart';
+import 'package:flutter/widgets.dart';
 import 'package:flutter_inappwebview/flutter_inappwebview.dart';
-import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:url_launcher/url_launcher.dart';
@@ -481,11 +481,11 @@ class _LoginWebViewPageState extends ConsumerState<LoginWebViewPage>
           onSubmitted: (value) => Navigator.of(dialogContext).pop(value),
         ),
         actions: [
-          TextButton(
+          ParfaitButton.quiet(
             onPressed: () => Navigator.of(dialogContext).pop(),
             child: Text(context.l10n.cancel),
           ),
-          FilledButton(
+          ParfaitButton.primary(
             onPressed: () =>
                 Navigator.of(dialogContext).pop(_callbackController.text),
             child: Text(context.l10n.loginCompleteButton),
@@ -534,10 +534,10 @@ class _LoginWebViewPageState extends ConsumerState<LoginWebViewPage>
           ),
         ),
         const SizedBox(height: FuncSpacing.lg),
-        FilledButton.icon(
+        ParfaitButton.primary(
           onPressed: _openExternalBrowser,
-          icon: const Icon(AppIcons.externalLink),
-          label: Text(context.l10n.openInBrowser),
+          icon: AppIcons.externalLink,
+          child: Text(context.l10n.openInBrowser),
         ),
       ],
     ),
@@ -559,15 +559,15 @@ class _LoginWebViewPageState extends ConsumerState<LoginWebViewPage>
               textAlign: TextAlign.center,
             ),
             const SizedBox(height: FuncSpacing.lg),
-            FilledButton.icon(
-              icon: const Icon(AppIcons.externalLink),
-              label: Text(context.l10n.loginInstallWebView2),
+            ParfaitButton.primary(
+              icon: AppIcons.externalLink,
               onPressed: () => unawaited(
                 launchUrl(
                   _webView2InstallUri,
                   mode: LaunchMode.externalApplication,
                 ),
               ),
+              child: Text(context.l10n.loginInstallWebView2),
             ),
             const SizedBox(height: FuncSpacing.sm),
             ParfaitButton.tonal(
@@ -584,10 +584,10 @@ class _LoginWebViewPageState extends ConsumerState<LoginWebViewPage>
               ),
             ],
             const SizedBox(height: FuncSpacing.sm),
-            TextButton.icon(
-              icon: const Icon(UiIcons.refresh),
-              label: Text(context.l10n.retry),
+            ParfaitButton.quiet(
+              icon: UiIcons.refresh,
               onPressed: () => unawaited(_probeWebView2()),
+              child: Text(context.l10n.retry),
             ),
           ],
         ),
@@ -596,7 +596,7 @@ class _LoginWebViewPageState extends ConsumerState<LoginWebViewPage>
   );
 
   Widget _externalBrowserView(BuildContext context) {
-    final theme = Theme.of(context);
+    final theme = ParfaitTheme.of(context);
     final l10n = context.l10n;
     return Center(
       child: SingleChildScrollView(
@@ -611,16 +611,16 @@ class _LoginWebViewPageState extends ConsumerState<LoginWebViewPage>
               const SizedBox(height: FuncSpacing.md),
               Text(
                 l10n.loginExternalTitle,
-                style: theme.textTheme.titleLarge,
+                style: theme.typography.titleLarge,
                 textAlign: TextAlign.center,
               ),
               const SizedBox(height: FuncSpacing.sm),
               Text(l10n.loginExternalDescription, textAlign: TextAlign.center),
               const SizedBox(height: FuncSpacing.lg),
-              FilledButton.icon(
+              ParfaitButton.primary(
                 onPressed: _openExternalBrowser,
-                icon: const Icon(AppIcons.externalLink),
-                label: Text(l10n.openInBrowser),
+                icon: AppIcons.externalLink,
+                child: Text(l10n.openInBrowser),
               ),
               if (widget.create) ...[
                 const SizedBox(height: FuncSpacing.md),
@@ -664,19 +664,19 @@ class _LoginWebViewPageState extends ConsumerState<LoginWebViewPage>
       appBar: AppTopBar(
         title: Text(widget.title),
         actions: [
-          IconButton(
-            icon: const Icon(AppIcons.externalLink),
+          ParfaitButton.iconCircle(
+            icon: AppIcons.externalLink,
             tooltip: context.l10n.openInBrowser,
             onPressed: _openExternalBrowser,
           ),
           if (supportsWebView && !widget.create)
-            IconButton(
-              icon: const Icon(AppIcons.paste),
+            ParfaitButton.iconCircle(
+              icon: AppIcons.paste,
               tooltip: context.l10n.loginPasteCallback,
               onPressed: () => unawaited(_showManualCallbackDialog(context)),
             ),
-          IconButton(
-            icon: const Icon(UiIcons.close),
+          ParfaitButton.iconCircle(
+            icon: UiIcons.close,
             tooltip: context.l10n.closeButtonTooltip,
             onPressed: () => Navigator.of(context).pop(false),
           ),
@@ -702,7 +702,7 @@ class _LoginWebViewPageState extends ConsumerState<LoginWebViewPage>
             // This opaque black scrim is a deliberate replica loading
             // surface, independent of the app theme brightness.
             const ColoredBox(
-              color: Colors.black38,
+              color: Color(0x61000000),
               child: Center(child: AppSpinner()),
             ),
           // Shared error surface — the card owns the action-set contract:

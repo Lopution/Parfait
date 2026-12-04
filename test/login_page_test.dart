@@ -6,6 +6,7 @@ import 'package:go_router/go_router.dart';
 import 'package:http/testing.dart';
 
 import 'package:parfait/app/navigation/routes.dart';
+import 'package:parfait/app/ui/ui.dart';
 import 'package:parfait/app/widgets/app_dialog.dart';
 import 'package:parfait/app/widgets/app_spinner.dart';
 import 'package:parfait/app/widgets/replica_button.dart';
@@ -111,7 +112,7 @@ void main() {
         ],
       );
 
-      final button = find.widgetWithText(TextButton, '使用剪贴板数据登录');
+      final button = find.widgetWithText(ParfaitButton, '使用剪贴板数据登录');
       await tester.ensureVisible(button);
       await tester.pumpAndSettle();
 
@@ -120,7 +121,7 @@ void main() {
       expect(service.importCalls, 1);
       // Busy: progress indicator in the label area and the action disabled.
       expect(find.byType(AppSpinner), findsOneWidget);
-      expect(tester.widget<TextButton>(button).onPressed, isNull);
+      expect(tester.widget<ParfaitButton>(button).onPressed, isNull);
 
       // A second tap during the import must not start another one.
       await tester.tap(button, warnIfMissed: false);
@@ -135,7 +136,7 @@ void main() {
       );
       await tester.pumpAndSettle();
       expect(find.byType(AppSpinner), findsNothing);
-      expect(tester.widget<TextButton>(button).onPressed, isNotNull);
+      expect(tester.widget<ParfaitButton>(button).onPressed, isNotNull);
     });
 
     testWidgets(
@@ -264,7 +265,7 @@ void main() {
         await tester.pumpAndSettle();
         expect(find.byType(LoginPage), findsOneWidget);
 
-        await tester.tap(find.widgetWithText(TextButton, '使用剪贴板数据登录'));
+        await tester.tap(find.widgetWithText(ParfaitButton, '使用剪贴板数据登录'));
         await tester.pump();
         service.completer.complete(
           const TransferImportResult(
@@ -423,11 +424,16 @@ void main() {
     ) async {
       await pumpLogin(tester, size: const Size(390, 1000));
       final agreementSize = tester.getSize(
-        find.widgetWithText(TextButton, '《Parfait 用户使用协议》'),
+        find.widgetWithText(ParfaitButton, '《Parfait 用户使用协议》'),
       );
       expect(agreementSize.height, greaterThanOrEqualTo(48));
       final helpSize = tester.getSize(
-        find.widgetWithIcon(IconButton, AppIcons.info),
+        find
+            .ancestor(
+              of: find.byIcon(AppIcons.info),
+              matching: find.byType(ParfaitTappable),
+            )
+            .first,
       );
       expect(helpSize.width, greaterThanOrEqualTo(48));
       expect(helpSize.height, greaterThanOrEqualTo(48));

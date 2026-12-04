@@ -111,10 +111,10 @@ class _DownloadRowLayout extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final textTheme = theme.textTheme;
-    final secondary = theme.colorScheme.onSurfaceVariant;
-    final captionStyle = textTheme.bodySmall?.copyWith(color: secondary);
+    final theme = ParfaitTheme.of(context);
+    final typography = theme.typography;
+    final secondary = theme.colors.textSecondary;
+    final captionStyle = typography.bodySmall.copyWith(color: secondary);
     return LayoutBuilder(
       builder: (context, constraints) {
         final compact = constraints.maxWidth < 420;
@@ -126,7 +126,7 @@ class _DownloadRowLayout extends StatelessWidget {
             2 * horizontalPadding -
             thumbnailSize -
             FuncSpacing.md -
-            buttons * kMinInteractiveDimension;
+            buttons * ParfaitSpacing.touchMin;
         final wraps = actions.isNotEmpty && textWidth < _minInlineTextWidth;
         final textColumn = Column(
           crossAxisAlignment: CrossAxisAlignment.start,
@@ -138,7 +138,7 @@ class _DownloadRowLayout extends StatelessWidget {
                     title,
                     maxLines: titleWraps ? null : (compact ? 2 : 1),
                     overflow: titleWraps ? null : TextOverflow.ellipsis,
-                    style: textTheme.titleMedium,
+                    style: typography.titleMedium,
                   ),
                 ),
                 if (titleNote != null) ...[
@@ -265,7 +265,7 @@ class _DownloadTaskRow extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final l10n = context.l10n;
-    final colorScheme = Theme.of(context).colorScheme;
+    final theme = ParfaitTheme.of(context);
     final caps = ref.watch(platformCapsProvider);
     final localFilePath =
         caps.isDesktop && task.status == DownloadStatus.succeeded
@@ -282,77 +282,72 @@ class _DownloadTaskRow extends ConsumerWidget {
       container: true,
       button: true,
       onTapHint: managing ? null : l10n.downloadOpenWork,
-      child: Material(
-        type: MaterialType.transparency,
-        child: InkWell(
-          onTap: managing
-              ? onToggle
-              : () {
-                  final modality =
-                      InputModalityScope.maybeOf(context) ??
-                      defaultInputModalityFor(Theme.of(context).platform);
-                  final kbd = HardwareKeyboard.instance;
-                  if (modality == InputModality.pointer &&
-                      (kbd.isControlPressed || kbd.isMetaPressed)) {
-                    onEnterManaging();
-                    return;
-                  }
-                  unawaited(openIllust(context, task.illustId));
-                },
-          onLongPress: managing ? null : onEnterManaging,
-          onSecondaryTapUp: managing
-              ? null
-              : (details) => unawaited(
-                  showDisplayActions(
-                    context,
-                    position: details.globalPosition,
-                    onLongPress: onEnterManaging,
-                    actions: [
-                      ...buildDesktopDownloadDisplayActions(
-                        context,
-                        ref,
-                        task: task,
-                        localFilePath: localFilePath,
-                      ),
-                      DisplayAction(
-                        icon: UiIcons.checklist,
-                        label: l10n.manage,
-                        onSelected: onEnterManaging,
-                      ),
-                    ],
-                  ),
-                ),
-          // Entering management plays AppHaptics.confirm and toggles play
-          // select; the ink response's own vibration would double them.
-          enableFeedback: false,
-          child: _DownloadRowLayout(
-            thumbnailUrl: task.submission?.request.thumbnailUrl,
-            thumbnailSize: dense ? 40 : 56,
-            horizontalPadding: dense ? FuncSpacing.lg : 0,
-            title: downloadTaskTitle(task),
-            titleNote: downloadTaskPageLabel(l10n, task),
-            subtitle: downloadTaskSubtitle(task),
-            status: DownloadRowStatusLine(state: state, text: statusText),
-            progress: downloadVisualShowsProgress(state)
-                ? AppProgressBar(
-                    value: downloadProgressValue(state, task.progress),
-                  )
-                : null,
-            detail: _failureReason(context, task),
-            titleAction: managing
-                ? StateIconSwitcher(
-                    value: selected,
-                    child: Icon(
-                      key: ValueKey('download-select-${task.id}'),
-                      selected ? UiIcons.checkCircle : UiIcons.circleUnchecked,
-                      color: selected ? colorScheme.primary : null,
+      child: ParfaitTappable(
+        semanticButton: false,
+        onTap: managing
+            ? onToggle
+            : () {
+                final modality =
+                    InputModalityScope.maybeOf(context) ??
+                    defaultInputModalityFor(theme.platform);
+                final kbd = HardwareKeyboard.instance;
+                if (modality == InputModality.pointer &&
+                    (kbd.isControlPressed || kbd.isMetaPressed)) {
+                  onEnterManaging();
+                  return;
+                }
+                unawaited(openIllust(context, task.illustId));
+              },
+        onLongPress: managing ? null : onEnterManaging,
+        onSecondaryTapDown: managing
+            ? null
+            : (details) => unawaited(
+                showDisplayActions(
+                  context,
+                  position: details.globalPosition,
+                  onLongPress: onEnterManaging,
+                  actions: [
+                    ...buildDesktopDownloadDisplayActions(
+                      context,
+                      ref,
+                      task: task,
+                      localFilePath: localFilePath,
                     ),
-                  )
-                : null,
-            actions: managing
-                ? const []
-                : _taskActions(context, ref, localFilePath: localFilePath),
-          ),
+                    DisplayAction(
+                      icon: UiIcons.checklist,
+                      label: l10n.manage,
+                      onSelected: onEnterManaging,
+                    ),
+                  ],
+                ),
+              ),
+        child: _DownloadRowLayout(
+          thumbnailUrl: task.submission?.request.thumbnailUrl,
+          thumbnailSize: dense ? 40 : 56,
+          horizontalPadding: dense ? FuncSpacing.lg : 0,
+          title: downloadTaskTitle(task),
+          titleNote: downloadTaskPageLabel(l10n, task),
+          subtitle: downloadTaskSubtitle(task),
+          status: DownloadRowStatusLine(state: state, text: statusText),
+          progress: downloadVisualShowsProgress(state)
+              ? AppProgressBar(
+                  value: downloadProgressValue(state, task.progress),
+                )
+              : null,
+          detail: _failureReason(context, task),
+          titleAction: managing
+              ? StateIconSwitcher(
+                  value: selected,
+                  child: Icon(
+                    key: ValueKey('download-select-${task.id}'),
+                    selected ? UiIcons.checkCircle : UiIcons.circleUnchecked,
+                    color: selected ? theme.colors.accentGraphic : null,
+                  ),
+                )
+              : null,
+          actions: managing
+              ? const []
+              : _taskActions(context, ref, localFilePath: localFilePath),
         ),
       ),
     );
@@ -503,7 +498,7 @@ class _DownloadGroupHeader extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final l10n = context.l10n;
-    final colorScheme = Theme.of(context).colorScheme;
+    final colors = ParfaitTheme.of(context).colors;
     final state = visualStateOfGroup(
       group,
       everyRetryablePaused: _everyRetryablePaused,
@@ -514,32 +509,30 @@ class _DownloadGroupHeader extends StatelessWidget {
       onTapHint: expanded
           ? l10n.expandedIconTapHint
           : l10n.collapsedIconTapHint,
-      child: Material(
-        type: MaterialType.transparency,
-        child: InkWell(
-          onTap: onToggleExpanded,
-          child: _DownloadRowLayout(
-            thumbnailUrl: children.isEmpty
-                ? null
-                : children.first.submission?.request.thumbnailUrl,
-            title: downloadGroupRowTitle(l10n, children, group.childCount),
-            titleWraps: true,
-            subtitle: downloadGroupSubtitle(children),
-            status: DownloadRowStatusLine(
-              state: state,
-              text: downloadGroupStatusLine(l10n, state, group),
-            ),
-            progress: downloadVisualShowsProgress(state)
-                ? AppProgressBar(
-                    value: downloadProgressValue(state, group.progress),
-                  )
-                : null,
-            titleAction: Icon(
-              expanded ? UiIcons.expandLess : UiIcons.expandMore,
-              color: colorScheme.onSurfaceVariant,
-            ),
-            actions: _groupActions(context, children),
+      child: ParfaitTappable(
+        semanticButton: false,
+        onTap: onToggleExpanded,
+        child: _DownloadRowLayout(
+          thumbnailUrl: children.isEmpty
+              ? null
+              : children.first.submission?.request.thumbnailUrl,
+          title: downloadGroupRowTitle(l10n, children, group.childCount),
+          titleWraps: true,
+          subtitle: downloadGroupSubtitle(children),
+          status: DownloadRowStatusLine(
+            state: state,
+            text: downloadGroupStatusLine(l10n, state, group),
           ),
+          progress: downloadVisualShowsProgress(state)
+              ? AppProgressBar(
+                  value: downloadProgressValue(state, group.progress),
+                )
+              : null,
+          titleAction: Icon(
+            expanded ? UiIcons.expandLess : UiIcons.expandMore,
+            color: colors.textSecondary,
+          ),
+          actions: _groupActions(context, children),
         ),
       ),
     );
@@ -672,9 +665,9 @@ class _DownloadActionStrip extends StatelessWidget {
     );
   }
 
-  Widget _button(_DownloadAction action) => IconButton(
+  Widget _button(_DownloadAction action) => ParfaitButton.iconCircle(
     tooltip: action.label,
     onPressed: action.onPressed,
-    icon: Icon(action.icon),
+    icon: action.icon,
   );
 }

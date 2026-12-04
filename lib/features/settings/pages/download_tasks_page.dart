@@ -1,12 +1,13 @@
 import 'dart:async';
-import '../../../app/ui/chrome/parfait_scaffold.dart';
 import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart' show ValueListenable;
 import 'package:flutter/services.dart'
     show HardwareKeyboard, KeyDownEvent, KeyEvent, LogicalKeyboardKey;
-import 'package:material_ui/material_ui.dart';
+import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+import '../../../app/ui/ui.dart';
 
 import '../../../app/widgets/danger_filled_button.dart';
 import '../../../app/haptics/app_haptics.dart';
@@ -307,7 +308,7 @@ class _DownloadTasksPageState extends ConsumerState<DownloadTasksPage> {
         title: Text(title),
         content: Text(body),
         actions: [
-          TextButton(
+          ParfaitButton.quiet(
             onPressed: () => Navigator.of(dialogContext).pop(false),
             child: Text(context.l10n.cancel),
           ),
@@ -401,10 +402,7 @@ class _DownloadTasksPageState extends ConsumerState<DownloadTasksPage> {
         if (_selected.contains(task.id) && isTerminal(task.status)) task,
     ];
     final paperSurface = settingsPageSurface(context);
-    final colors = Theme.of(context).colorScheme;
-    final cardSurface = Theme.of(context).brightness == Brightness.dark
-        ? colors.surfaceContainer
-        : colors.surfaceContainerLowest;
+    final cardSurface = ParfaitTheme.of(context).colors.surfaces.group;
     final groupedPad = FuncSpacing.sm + FuncSpacing.xs;
     final bottomSafe = MediaQuery.paddingOf(context).bottom;
     final listPadding = entries.isEmpty
@@ -432,24 +430,24 @@ class _DownloadTasksPageState extends ConsumerState<DownloadTasksPage> {
                 onClose: _exitManaging,
                 contentWidth: ContentWidths.management,
                 actions: [
-                  IconButton(
+                  ParfaitButton.iconCircle(
                     tooltip: context.l10n.selectAll,
                     onPressed: _selectAll,
-                    icon: const Icon(UiIcons.selectAll),
+                    icon: UiIcons.selectAll,
                   ),
-                  IconButton(
+                  ParfaitButton.iconCircle(
                     tooltip: context.l10n.cancelDownload,
                     onPressed: selectedNonTerminal.isEmpty
                         ? null
                         : _cancelSelected,
-                    icon: const Icon(UiIcons.cancelCircle),
+                    icon: UiIcons.cancelCircle,
                   ),
-                  IconButton(
+                  ParfaitButton.iconCircle(
                     tooltip: context.l10n.downloadRemoveRecord,
                     onPressed: selectedTerminal.isEmpty
                         ? null
                         : _dismissSelected,
-                    icon: const Icon(UiIcons.removeCircle),
+                    icon: UiIcons.removeCircle,
                   ),
                 ],
               )
@@ -460,7 +458,7 @@ class _DownloadTasksPageState extends ConsumerState<DownloadTasksPage> {
                 title: Text(context.l10n.downloaderSettings),
                 actions: [
                   if (tasks.isNotEmpty) ...[
-                    TextButton(
+                    ParfaitButton.quiet(
                       onPressed: _enterManaging,
                       child: Text(context.l10n.manage),
                     ),

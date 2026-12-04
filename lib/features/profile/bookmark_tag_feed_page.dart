@@ -1,4 +1,4 @@
-import 'package:material_ui/material_ui.dart';
+import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../app/widgets/feed/desktop_inspectable_gallery.dart';
@@ -79,9 +79,8 @@ class _BookmarkTagFeedPageState extends ConsumerState<BookmarkTagFeedPage> {
                         ? l10n.restrictPrivate
                         : l10n.restrictPublic,
                   ].join(' · '),
-                  style: Theme.of(titleContext).textTheme.bodySmall?.copyWith(
-                    color: titleColor?.withValues(alpha: 0.82),
-                  ),
+                  style: ParfaitTheme.of(titleContext).typography.bodySmall
+                      .copyWith(color: titleColor?.withValues(alpha: 0.82)),
                 ),
               ],
             );

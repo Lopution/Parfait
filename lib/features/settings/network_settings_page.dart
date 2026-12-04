@@ -1,13 +1,13 @@
 import 'dart:async';
-import '../../app/ui/chrome/parfait_scaffold.dart';
 
+import 'package:flutter/widgets.dart';
 import 'package:http/http.dart' as http;
-import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../app/format/app_format.dart';
 import '../../app/motion/app_overlays.dart';
 import '../../app/theme/func_semantic_tokens.dart';
+import '../../app/ui/ui.dart';
 import '../../app/widgets/app_dialog.dart';
 import '../../app/widgets/app_top_bar.dart';
 import '../../app/widgets/edge_icon_buttons.dart';
@@ -41,8 +41,6 @@ import 'settings_catalog.dart';
 import '../../app/layout/content_widths.dart';
 import '../../app/icons/app_icons.dart';
 import '../../app/icons/ui_icons.dart';
-import '../../app/ui/containers/parfait_row.dart';
-import '../../app/ui/controls/parfait_text_field.dart';
 
 String _networkText(BuildContext context, String key) {
   return l10nLookup(context.l10n, key);
@@ -74,8 +72,9 @@ Widget _refreshTitle(
     Expanded(child: Text(title)),
     EdgeIconButtons(
       children: [
-        IconButton(
-          icon: const Icon(UiIcons.refresh, size: 20),
+        ParfaitButton.iconCircle(
+          icon: UiIcons.refresh,
+          iconSize: 20,
           tooltip: context.l10n.refresh,
           onPressed: onRefresh,
         ),
@@ -191,8 +190,8 @@ class _ImageSourceSection extends ConsumerStatefulWidget {
 }
 
 class _ImageSourceSectionState extends ConsumerState<_ImageSourceSection> {
-  late final TextEditingController _customController;
-  late final FocusNode _customFocusNode;
+  final _customController = TextEditingController();
+  final _customFocusNode = FocusNode();
   bool _customDirty = false;
   bool _testingMirror = false;
 
@@ -203,13 +202,6 @@ class _ImageSourceSectionState extends ConsumerState<_ImageSourceSection> {
     ImageSourceMode.pixivRe,
     ImageSourceMode.pixivNl,
   ];
-
-  @override
-  void initState() {
-    super.initState();
-    _customController = TextEditingController();
-    _customFocusNode = FocusNode();
-  }
 
   @override
   void dispose() {
@@ -363,16 +355,23 @@ class _ImageSourceSectionState extends ConsumerState<_ImageSourceSection> {
                     spacing: 8,
                     runSpacing: 8,
                     children: [
-                      FilledButton(
+                      ParfaitButton.primary(
                         onPressed: _testingMirror ? null : _saveCustomSource,
                         child: Text(context.l10n.save),
                       ),
-                      FilledButton.tonalIcon(
+                      ParfaitButton.tonal(
                         onPressed: _testingMirror ? null : _testMirror,
-                        icon: _testingMirror
-                            ? const AppSpinner(size: 16, strokeWidth: 2)
-                            : const Icon(AppIcons.network, size: 18),
-                        label: Text(context.l10n.imageSourceApplyAndTest),
+                        icon: _testingMirror ? null : AppIcons.network,
+                        child: _testingMirror
+                            ? Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  const AppSpinner(size: 16, strokeWidth: 2),
+                                  const SizedBox(width: FuncSpacing.xs),
+                                  Text(context.l10n.imageSourceApplyAndTest),
+                                ],
+                              )
+                            : Text(context.l10n.imageSourceApplyAndTest),
                       ),
                     ],
                   ),
@@ -425,21 +424,12 @@ class NetworkAdvancedSettingsPage extends ConsumerStatefulWidget {
 
 class _NetworkAdvancedSettingsPageState
     extends ConsumerState<NetworkAdvancedSettingsPage> {
-  late final TextEditingController _dohController;
-  late final FocusNode _dohFocusNode;
+  final _dohController = TextEditingController();
+  final _dohFocusNode = FocusNode();
   bool _dohDirty = false;
-  late final TextEditingController _echHostController;
-  late final FocusNode _echHostFocusNode;
+  final _echHostController = TextEditingController();
+  final _echHostFocusNode = FocusNode();
   bool _echHostDirty = false;
-
-  @override
-  void initState() {
-    super.initState();
-    _dohController = TextEditingController();
-    _dohFocusNode = FocusNode();
-    _echHostController = TextEditingController();
-    _echHostFocusNode = FocusNode();
-  }
 
   @override
   void dispose() {
@@ -502,11 +492,11 @@ class _NetworkAdvancedSettingsPageState
         title: Text(context.l10n.networkAdvancedReset),
         content: Text(context.l10n.networkAdvancedResetConfirm),
         actions: [
-          TextButton(
+          ParfaitButton.quiet(
             onPressed: () => Navigator.pop(dialogContext, false),
             child: Text(context.l10n.cancel),
           ),
-          FilledButton(
+          ParfaitButton.primary(
             onPressed: () => Navigator.pop(dialogContext, true),
             child: Text(context.l10n.networkAdvancedReset),
           ),
@@ -612,7 +602,7 @@ class _NetworkAdvancedSettingsPageState
                           ),
                         ),
                         const SizedBox(height: FuncSpacing.md),
-                        FilledButton(
+                        ParfaitButton.primary(
                           onPressed: _dirty ? _saveAll : null,
                           child: Text(context.l10n.save),
                         ),
@@ -706,7 +696,7 @@ class _EffectiveRoutesSectionState
     subtitle: subtitle == null ? null : Text(subtitle),
     trailing: trailing == null
         ? null
-        : Text(trailing, style: Theme.of(context).textTheme.bodySmall),
+        : Text(trailing, style: ParfaitTheme.of(context).typography.bodySmall),
   );
 
   Widget _routeTile(
@@ -829,6 +819,7 @@ class _ThirdPartyReachabilitySectionState
 
   @override
   Widget build(BuildContext context) {
+    final theme = ParfaitTheme.of(context);
     return SettingsGroup(
       setting: Setting.networkThirdParty,
       title: _refreshTitle(context, context.l10n.networkThirdParty, _check),
@@ -841,18 +832,18 @@ class _ThirdPartyReachabilitySectionState
             trailing: switch (_status[entry.key]) {
               _Reachability.checking || null => Text(
                 context.l10n.networkChecking,
-                style: Theme.of(context).textTheme.bodySmall,
+                style: theme.typography.bodySmall,
               ),
               _Reachability.reachable => Text(
                 context.l10n.networkReachable,
-                style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                  color: Theme.of(context).colorScheme.primary,
+                style: theme.typography.bodySmall.copyWith(
+                  color: theme.colors.accentText,
                 ),
               ),
               _Reachability.unreachable => Text(
                 context.l10n.networkUnreachable,
-                style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                  color: Theme.of(context).colorScheme.error,
+                style: theme.typography.bodySmall.copyWith(
+                  color: theme.colors.danger,
                 ),
               ),
             },

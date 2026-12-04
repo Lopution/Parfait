@@ -1,10 +1,11 @@
 import 'dart:async';
 
 import 'package:flutter/services.dart' show LogicalKeyboardKey;
+import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:material_ui/material_ui.dart';
 
 import '../../app/icons/app_icons.dart';
+import '../../app/ui/ui.dart';
 import '../../app/widgets/app_snack_bar.dart';
 import '../../app/widgets/desktop_file_drop_target.dart';
 import '../../app/widgets/errors/error_details.dart';
@@ -29,7 +30,7 @@ Widget wrapReverseImageDesktopInputs(
     child: child,
   );
   if (isDesktop) {
-    final isMac = Theme.of(context).platform == TargetPlatform.macOS;
+    final isMac = ParfaitTheme.of(context).platform == TargetPlatform.macOS;
     wrapped = CallbackShortcuts(
       bindings: <ShortcutActivator, VoidCallback>{
         SingleActivator(

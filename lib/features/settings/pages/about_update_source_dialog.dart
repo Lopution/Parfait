@@ -1,7 +1,7 @@
 import 'dart:async';
 
+import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:material_ui/material_ui.dart';
 
 import '../../../app/icons/app_icons.dart';
 import '../../../app/motion/app_overlays.dart';
@@ -148,7 +148,7 @@ class _AboutUpdateSourceDialogState
   }
 
   Widget? _probeStatusSubtitle(BuildContext context, String target) {
-    final colorScheme = Theme.of(context).colorScheme;
+    final colors = ParfaitTheme.of(context).colors;
     if (_probingTargets.contains(target)) {
       return Text(context.l10n.aboutUpdateSourceTesting);
     }
@@ -158,14 +158,14 @@ class _AboutUpdateSourceDialogState
       return Text(
         context.l10n.aboutUpdateSourceReachable(result.latencyMs!),
         style: TextStyle(
-          color: colorScheme.primary,
+          color: colors.accentText,
           fontFeatures: const [FontFeature.tabularFigures()],
         ),
       );
     }
     return Text(
       context.l10n.aboutUpdateSourceUnreachable,
-      style: TextStyle(color: colorScheme.error),
+      style: TextStyle(color: colors.danger),
     );
   }
 
@@ -190,7 +190,7 @@ class _AboutUpdateSourceDialogState
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
+    final theme = ParfaitTheme.of(context);
     final l10n = context.l10n;
     final activeSource = ref.watch(updateSourceProvider);
     final savedCustom = ref.watch(customUpdateSourceProvider);
@@ -204,15 +204,23 @@ class _AboutUpdateSourceDialogState
       title: Row(
         children: [
           Expanded(child: Text(l10n.aboutUpdateSource)),
-          TextButton.icon(
+          ParfaitButton.quiet(
+            compact: true,
             onPressed: _probing ? null : _runProbe,
-            icon: _probing
-                ? const AppSpinner(size: 16, strokeWidth: 2)
-                : const Icon(AppIcons.network, size: 18),
-            label: Text(
-              _probing
-                  ? l10n.aboutUpdateSourceTesting
-                  : l10n.aboutUpdateSourceTest,
+            icon: _probing ? null : AppIcons.network,
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                if (_probing) ...[
+                  const AppSpinner(size: 16, strokeWidth: 2),
+                  const SizedBox(width: FuncSpacing.xs),
+                ],
+                Text(
+                  _probing
+                      ? l10n.aboutUpdateSourceTesting
+                      : l10n.aboutUpdateSourceTest,
+                ),
+              ],
             ),
           ),
         ],
@@ -223,8 +231,8 @@ class _AboutUpdateSourceDialogState
         children: [
           Text(
             l10n.aboutUpdateSourceNotice,
-            style: theme.textTheme.bodySmall?.copyWith(
-              color: theme.colorScheme.onSurfaceVariant,
+            style: theme.typography.bodySmall.copyWith(
+              color: theme.colors.textSecondary,
             ),
           ),
           const SizedBox(height: FuncSpacing.sm),
@@ -294,7 +302,7 @@ class _AboutUpdateSourceDialogState
                         const SizedBox(height: FuncSpacing.sm),
                         Align(
                           alignment: Alignment.centerRight,
-                          child: FilledButton(
+                          child: ParfaitButton.primary(
                             onPressed: _saveCustom,
                             child: Text(l10n.save),
                           ),
@@ -307,7 +315,7 @@ class _AboutUpdateSourceDialogState
         ],
       ),
       actions: [
-        TextButton(
+        ParfaitButton.quiet(
           onPressed: () => Navigator.pop(context),
           child: Text(context.l10n.closeButtonTooltip),
         ),

@@ -39,7 +39,8 @@ class _TaskHeader extends StatelessWidget {
   }
 
   Widget _phaseIndicator(BuildContext context) {
-    final style = Theme.of(context).textTheme.titleSmall;
+    final theme = ParfaitTheme.of(context);
+    final style = theme.typography.titleSmall;
     final Widget? icon = switch (state.status) {
       ReverseImageFlowStatus.searching => const AppSpinner(
         size: 14,
@@ -48,12 +49,12 @@ class _TaskHeader extends StatelessWidget {
       ReverseImageFlowStatus.failure => Icon(
         UiIcons.errorOutline,
         size: 16,
-        color: Theme.of(context).colorScheme.error,
+        color: theme.colors.danger,
       ),
       ReverseImageFlowStatus.success => Icon(
         UiIcons.checkCircle,
         size: 16,
-        color: Theme.of(context).colorScheme.primary,
+        color: theme.colors.accentGraphic,
       ),
       _ => null,
     };
@@ -104,7 +105,8 @@ class _TaskHeader extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final input = this.input;
-    final scheme = Theme.of(context).colorScheme;
+    final theme = ParfaitTheme.of(context);
+    final colors = theme.colors;
     final inner = Padding(
       padding: const EdgeInsets.symmetric(
         horizontal: FuncSpacing.lg,
@@ -117,14 +119,14 @@ class _TaskHeader extends StatelessWidget {
             child: SizedBox.square(
               dimension: 44,
               child: input == null
-                  ? Icon(AppIcons.illust, color: scheme.onSurfaceVariant)
+                  ? Icon(AppIcons.illust, color: colors.textSecondary)
                   : Image.file(
                       File(input.path),
                       fit: BoxFit.cover,
                       cacheWidth: 128,
                       errorBuilder: (_, _, _) => Icon(
                         AppIcons.illustBroken,
-                        color: scheme.onSurfaceVariant,
+                        color: colors.textSecondary,
                       ),
                     ),
             ),
@@ -139,7 +141,7 @@ class _TaskHeader extends StatelessWidget {
                 if (input != null)
                   Text(
                     '${input.width} × ${input.height} · ${formatByteSize(input.sizeBytes)}',
-                    style: Theme.of(context).textTheme.bodySmall,
+                    style: theme.typography.bodySmall,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                   ),
@@ -151,8 +153,8 @@ class _TaskHeader extends StatelessWidget {
         ],
       ),
     );
-    return Material(
-      color: scheme.surfaceContainer,
+    return ColoredBox(
+      color: colors.surfaces.group,
       child: fullWidth
           ? inner
           : ContentWidthCap(maxWidth: ContentWidths.form, child: inner),
@@ -495,15 +497,15 @@ class _ExternalWebFallback extends StatelessWidget {
             Icon(
               AppIcons.externalLink,
               size: 48,
-              color: Theme.of(context).colorScheme.onSurfaceVariant,
+              color: ParfaitTheme.of(context).colors.textSecondary,
             ),
             const SizedBox(height: FuncSpacing.md),
             Text(message, textAlign: TextAlign.center),
             const SizedBox(height: FuncSpacing.lg),
-            FilledButton.icon(
+            ParfaitButton.primary(
               onPressed: onOpen,
-              icon: const Icon(AppIcons.externalLink),
-              label: Text(buttonLabel),
+              icon: AppIcons.externalLink,
+              child: Text(buttonLabel),
             ),
           ],
         ),
@@ -531,7 +533,7 @@ Widget _webViewErrorBody(BuildContext context, String error) => Center(
         const SizedBox(height: FuncSpacing.sm),
         Text(
           errorCategoryText(context, ErrorCategory.network),
-          style: Theme.of(context).textTheme.bodySmall,
+          style: ParfaitTheme.of(context).typography.bodySmall,
           textAlign: TextAlign.center,
         ),
         FailureReport(

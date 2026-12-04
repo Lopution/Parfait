@@ -450,7 +450,7 @@ void main() {
       // disables the button and shows the error text.
       expect(
         tester
-            .widget<FilledButton>(find.widgetWithText(FilledButton, '保存'))
+            .widget<ParfaitButton>(find.widgetWithText(ParfaitButton, '保存'))
             .onPressed,
         isNotNull,
       );
@@ -459,7 +459,7 @@ void main() {
       expect(find.text('模板包含不支持的变量或非法字符'), findsOneWidget);
       expect(
         tester
-            .widget<FilledButton>(find.widgetWithText(FilledButton, '保存'))
+            .widget<ParfaitButton>(find.widgetWithText(ParfaitButton, '保存'))
             .onPressed,
         isNull,
       );

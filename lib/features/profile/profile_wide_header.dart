@@ -1,5 +1,5 @@
 import 'package:flutter/foundation.dart';
-import 'package:material_ui/material_ui.dart';
+import 'package:flutter/widgets.dart';
 
 import '../../app/format/app_format.dart';
 import '../../app/icons/app_icons.dart';
@@ -7,6 +7,7 @@ import '../../app/layout/content_widths.dart';
 import '../../app/motion/hero_transition.dart' show LiftableBar;
 import '../../app/person_avatar.dart';
 import '../../app/theme/func_semantic_tokens.dart';
+import '../../app/ui/ui.dart';
 import '../../app/widgets/app_menu_button.dart';
 import '../../app/widgets/app_tab_bar.dart';
 import '../../app/widgets/app_top_bar.dart';
@@ -137,7 +138,7 @@ class WideProfileBannerHeader extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
+    final theme = ParfaitTheme.of(context);
     final isRtl = Directionality.of(context) == TextDirection.rtl;
     return Stack(
       clipBehavior: Clip.none,
@@ -179,8 +180,9 @@ class WideProfileBannerHeader extends StatelessWidget {
                                 Text(
                                   key: const ValueKey('profile-expanded-name'),
                                   user.name,
-                                  style: theme.textTheme.headlineSmall
-                                      ?.copyWith(fontWeight: FontWeight.w700),
+                                  style: theme.typography.displayLarge.copyWith(
+                                    fontWeight: FontWeight.w700,
+                                  ),
                                   maxLines: 1,
                                   overflow: TextOverflow.ellipsis,
                                 ),
@@ -188,8 +190,8 @@ class WideProfileBannerHeader extends StatelessWidget {
                                   const SizedBox(height: FuncSpacing.xxs),
                                   Text(
                                     '@${user.account}',
-                                    style: theme.textTheme.bodyMedium?.copyWith(
-                                      color: theme.colorScheme.onSurfaceVariant,
+                                    style: theme.typography.bodyMedium.copyWith(
+                                      color: theme.colors.textSecondary,
                                     ),
                                     maxLines: 1,
                                     overflow: TextOverflow.ellipsis,
@@ -249,7 +251,7 @@ class WideProfileBannerHeader extends StatelessWidget {
                                     TextSpan(text: bio!),
                                     key: const ValueKey('profile-wide-bio'),
                                     maxLines: 3,
-                                    style: theme.textTheme.bodyMedium?.copyWith(
+                                    style: theme.typography.bodyMedium.copyWith(
                                       height: 1.45,
                                     ),
                                   ),
@@ -290,13 +292,12 @@ class _WideProfileInlineStats extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final colors = theme.colorScheme;
-    final figureStyle = theme.textTheme.titleMedium
-        ?.copyWith(fontWeight: FontWeight.w700)
+    final theme = ParfaitTheme.of(context);
+    final figureStyle = theme.typography.titleMedium
+        .copyWith(fontWeight: FontWeight.w700)
         .tabular;
-    final labelStyle = theme.textTheme.bodyMedium?.copyWith(
-      color: colors.onSurfaceVariant,
+    final labelStyle = theme.typography.bodyMedium.copyWith(
+      color: theme.colors.textSecondary,
     );
 
     return Wrap(
@@ -314,9 +315,10 @@ class _WideProfileInlineStats extends StatelessWidget {
                 label: '${stat.label}, $figure',
                 onTap: stat.onTap,
                 child: ExcludeSemantics(
-                  child: InkWell(
+                  child: ParfaitTappable(
                     borderRadius: FuncShape.control,
                     onTap: stat.onTap,
+                    semanticButton: false,
                     child: ConstrainedBox(
                       constraints: const BoxConstraints(minHeight: 36),
                       child: Padding(
@@ -384,7 +386,7 @@ class WideProfileTabsDelegate extends SliverPersistentHeaderDelegate {
 
   @override
   double get minExtent =>
-      useDesktopChrome ? kDesktopPageHeaderHeight : kToolbarHeight;
+      useDesktopChrome ? kDesktopPageHeaderHeight : 56.0;
 
   @override
   double get maxExtent => minExtent;
@@ -395,13 +397,13 @@ class WideProfileTabsDelegate extends SliverPersistentHeaderDelegate {
     double shrinkOffset,
     bool overlapsContent,
   ) {
-    final theme = Theme.of(context);
+    final theme = ParfaitTheme.of(context);
     return LiftableBar(
       child: ScrollEdgeShadow(
         visible: scrolled,
-        child: Material(
+        child: ColoredBox(
           key: const ValueKey('profile-tabs'),
-          color: theme.scaffoldBackgroundColor,
+          color: theme.colors.surfaces.pageGallery,
           child: DecoratedBox(
             decoration: BoxDecoration(
               border: scrolled
@@ -436,7 +438,7 @@ class WideProfileTabsDelegate extends SliverPersistentHeaderDelegate {
                                 user.name,
                                 maxLines: 1,
                                 overflow: TextOverflow.ellipsis,
-                                style: theme.textTheme.titleSmall?.copyWith(
+                                style: theme.typography.titleSmall.copyWith(
                                   fontWeight: FontWeight.w600,
                                 ),
                               ),

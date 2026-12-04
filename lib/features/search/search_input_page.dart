@@ -1,11 +1,11 @@
 import 'dart:async';
-import '../../app/ui/chrome/parfait_scaffold.dart';
 
-import 'package:material_ui/material_ui.dart';
+import 'package:flutter/widgets.dart';
 
 import '../../app/layout/content_widths.dart';
 import '../../app/navigation/route_search_facade.dart';
 import '../../app/theme/func_semantic_tokens.dart';
+import '../../app/ui/ui.dart';
 import '../../app/widgets/app_top_bar.dart';
 import '../../app/window/desktop_command_bar_scope.dart';
 import '../../core/search/search_models.dart';
@@ -54,10 +54,10 @@ class SearchInputPage extends StatelessWidget {
           _ => true,
         };
         final Widget? leading = isModal
-            ? IconButton(
+            ? ParfaitButton.iconCircle(
                 tooltip: context.l10n.closeButtonTooltip,
                 onPressed: () => Navigator.of(context).maybePop(),
-                icon: const Icon(UiIcons.close),
+                icon: UiIcons.close,
               )
             : workspaceMode
             ? null
@@ -90,7 +90,7 @@ class SearchInputPage extends StatelessWidget {
                   actions: [
                     showFilters
                         ? parts.filterButton
-                        : const SizedBox(width: kMinInteractiveDimension),
+                        : const SizedBox(width: ParfaitSpacing.touchMin),
                   ],
                   bottom: PreferredSize(
                     preferredSize: parts.tabs.preferredSize,

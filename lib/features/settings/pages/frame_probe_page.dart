@@ -2,9 +2,9 @@ import 'dart:async';
 
 import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/services.dart';
+import 'package:flutter/widgets.dart';
 import 'package:flutter_displaymode/flutter_displaymode.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:material_ui/material_ui.dart';
 
 import '../../../app/widgets/app_top_bar.dart';
 import '../../../core/debug/frame_probe.dart';
@@ -132,7 +132,7 @@ class _FrameProbePageState extends ConsumerState<FrameProbePage> {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
+    final theme = ParfaitTheme.of(context);
     final paperSurface = settingsPageSurface(context);
     return ParfaitScaffold(
       backgroundColor: paperSurface,
@@ -145,7 +145,7 @@ class _FrameProbePageState extends ConsumerState<FrameProbePage> {
         ListView(
           padding: const EdgeInsets.all(FuncSpacing.lg),
           children: [
-            Text(context.l10n.frameProbeHint, style: theme.textTheme.bodySmall),
+            Text(context.l10n.frameProbeHint, style: theme.typography.bodySmall),
             const SizedBox(height: FuncSpacing.md),
             if (_recording)
               ParfaitSurface(
@@ -160,7 +160,7 @@ class _FrameProbePageState extends ConsumerState<FrameProbePage> {
                     Icon(
                       UiIcons.recordDot,
                       size: 16,
-                      color: theme.colorScheme.error,
+                      color: theme.colors.danger,
                     ),
                     const SizedBox(width: FuncSpacing.sm),
                     Expanded(
@@ -171,20 +171,20 @@ class _FrameProbePageState extends ConsumerState<FrameProbePage> {
                             '${context.l10n.frameProbeRecording} · '
                             '${FrameProbe.instance.frameCount} frames',
                             style: ParfaitTypography.tabular(
-                              theme.textTheme.bodyMedium ?? const TextStyle(),
+                              theme.typography.bodyMedium,
                             ),
                           ),
                           if (FrameProbe.instance.isFull)
                             Text(
                               context.l10n.frameProbeCapHint,
-                              style: theme.textTheme.bodySmall?.copyWith(
-                                color: theme.colorScheme.error,
+                              style: theme.typography.bodySmall.copyWith(
+                                color: theme.colors.danger,
                               ),
                             ),
                         ],
                       ),
                     ),
-                    TextButton(
+                    ParfaitButton.quiet(
                       onPressed: _stop,
                       child: Text(context.l10n.frameProbeStop),
                     ),
@@ -192,10 +192,10 @@ class _FrameProbePageState extends ConsumerState<FrameProbePage> {
                 ),
               )
             else
-              FilledButton.icon(
+              ParfaitButton.primary(
                 onPressed: _start,
-                icon: const Icon(UiIcons.recordDot),
-                label: Text(context.l10n.frameProbeStart),
+                icon: UiIcons.recordDot,
+                child: Text(context.l10n.frameProbeStart),
               ),
             if (_worker case final worker?) ...[
               const SizedBox(height: FuncSpacing.md),
@@ -204,15 +204,15 @@ class _FrameProbePageState extends ConsumerState<FrameProbePage> {
                   Expanded(
                     child: Text(
                       worker.trimRight(),
-                      style: theme.textTheme.bodySmall?.copyWith(
+                      style: theme.typography.bodySmall.copyWith(
                         fontFamily: 'monospace',
                       ),
                     ),
                   ),
-                  IconButton(
+                  ParfaitButton.iconCircle(
                     onPressed: _refreshWorker,
                     tooltip: context.l10n.refresh,
-                    icon: const Icon(UiIcons.refresh),
+                    icon: UiIcons.refresh,
                   ),
                 ],
               ),
@@ -221,20 +221,21 @@ class _FrameProbePageState extends ConsumerState<FrameProbePage> {
             if (_report case final report?) ...[
               ParfaitSelectableText(
                 report,
-                style: theme.textTheme.bodySmall?.copyWith(
+                style: theme.typography.bodySmall.copyWith(
                   fontFamily: 'monospace',
                 ),
               ),
               Align(
                 alignment: Alignment.centerRight,
-                child: TextButton.icon(
+                child: ParfaitButton.quiet(
+                  compact: true,
                   onPressed: () => copyToClipboard(
                     context,
                     report,
                     message: context.l10n.networkProbeCopied,
                   ),
-                  icon: const Icon(AppIcons.copy, size: 16),
-                  label: Text(context.l10n.copy),
+                  icon: AppIcons.copy,
+                  child: Text(context.l10n.copy),
                 ),
               ),
             ],
@@ -247,36 +248,37 @@ class _FrameProbePageState extends ConsumerState<FrameProbePage> {
   }
 
   List<Widget> _buildAnomalies(BuildContext context) {
-    final theme = Theme.of(context);
+    final typography = ParfaitTheme.of(context).typography;
     final anomalies = _anomalies;
     final text = anomalies?.join('\n\n');
     return [
-      Text(context.l10n.heroAnomalyTitle, style: theme.textTheme.titleSmall),
+      Text(context.l10n.heroAnomalyTitle, style: typography.titleSmall),
       const SizedBox(height: FuncSpacing.xs),
-      Text(context.l10n.heroAnomalyHint, style: theme.textTheme.bodySmall),
+      Text(context.l10n.heroAnomalyHint, style: typography.bodySmall),
       const SizedBox(height: FuncSpacing.md),
       if (anomalies != null && anomalies.isEmpty)
-        Text(context.l10n.heroAnomalyEmpty, style: theme.textTheme.bodyMedium)
+        Text(context.l10n.heroAnomalyEmpty, style: typography.bodyMedium)
       else if (text != null) ...[
         ParfaitSelectableText(
           text,
-          style: theme.textTheme.bodySmall?.copyWith(fontFamily: 'monospace'),
+          style: typography.bodySmall.copyWith(fontFamily: 'monospace'),
         ),
         Row(
           mainAxisAlignment: MainAxisAlignment.end,
           children: [
-            TextButton(
+            ParfaitButton.quiet(
               onPressed: _clearAnomalies,
               child: Text(context.l10n.heroAnomalyClear),
             ),
-            TextButton.icon(
+            ParfaitButton.quiet(
+              compact: true,
               onPressed: () => copyToClipboard(
                 context,
                 text,
                 message: context.l10n.networkProbeCopied,
               ),
-              icon: const Icon(AppIcons.copy, size: 16),
-              label: Text(context.l10n.copy),
+              icon: AppIcons.copy,
+              child: Text(context.l10n.copy),
             ),
           ],
         ),

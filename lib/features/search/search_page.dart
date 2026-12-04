@@ -1,8 +1,8 @@
 import 'dart:async';
 import 'dart:math' as math;
 
+import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:material_ui/material_ui.dart';
 
 import '../../app/haptics/app_haptics.dart';
 import '../../app/layout/sliver_width_builder.dart';
@@ -166,10 +166,10 @@ class _SearchHomePageState extends ConsumerState<SearchHomePage>
       onTap: _onTabTap,
       labels: [for (final type in _types) searchText(context, type.labelKey)],
     );
-    final camera = IconButton(
+    final camera = ParfaitButton.iconCircle(
       tooltip: l10n.searchReverseImage,
       onPressed: () => openReverseImageSearch(context),
-      icon: const Icon(AppIcons.imageSearch),
+      icon: AppIcons.imageSearch,
     );
     // Wide header puts kind tabs on the title row; phone keeps field over tabs.
     final wide = PageHeader.isWide(context);
@@ -491,7 +491,7 @@ class _SpotlightSection extends ConsumerWidget {
         child: Row(
           children: [
             Expanded(child: Text(l10n.spotlightLoadFailed)),
-            TextButton(onPressed: retry, child: Text(l10n.retry)),
+            ParfaitButton.quiet(onPressed: retry, child: Text(l10n.retry)),
           ],
         ),
       ),
@@ -508,7 +508,7 @@ class _SpotlightStripSkeleton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
+    final typography = ParfaitTheme.of(context).typography;
     final cards = innerWidth >= 840 ? 4 : 3;
     final cardWidth = _SpotlightSection._resolvedCardWidth(innerWidth, cards);
     return FuncSkeleton(
@@ -544,18 +544,18 @@ class _SpotlightStripSkeleton extends StatelessWidget {
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          SkeletonBone.text(style: theme.textTheme.titleSmall),
+                          SkeletonBone.text(style: typography.titleSmall),
                           FractionallySizedBox(
                             widthFactor: 0.6,
                             child: SkeletonBone.text(
-                              style: theme.textTheme.titleSmall,
+                              style: typography.titleSmall,
                             ),
                           ),
                           const SizedBox(height: FuncSpacing.xs),
                           FractionallySizedBox(
                             widthFactor: 0.4,
                             child: SkeletonBone.text(
-                              style: theme.textTheme.bodySmall,
+                              style: typography.bodySmall,
                             ),
                           ),
                         ],
@@ -709,16 +709,16 @@ class _TrendingTagTile extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final theme = Theme.of(context);
-    final scheme = theme.colorScheme;
+    final theme = ParfaitTheme.of(context);
+    final colors = theme.colors;
     final representative = tag.representative;
     final label = Text(
       '#${tag.displayName}',
       maxLines: 1,
       overflow: TextOverflow.ellipsis,
       textAlign: representative == null ? TextAlign.center : TextAlign.start,
-      style: theme.textTheme.labelMedium?.copyWith(
-        color: representative == null ? scheme.onSurface : FuncTokens.white,
+      style: theme.typography.labelMedium.copyWith(
+        color: representative == null ? colors.textPrimary : FuncTokens.white,
         fontWeight: FontWeight.w600,
       ),
     );
@@ -760,16 +760,13 @@ class _TrendingTagTile extends ConsumerWidget {
                     ],
                   ),
                 ),
-          child: Material(
-            color: scheme.surfaceContainer,
+          child: ParfaitSurface(
+            color: colors.surfaces.inset,
             borderRadius: FuncShape.card,
-            clipBehavior: Clip.antiAlias,
-            child: InkWell(
+            clipContent: true,
+            child: ParfaitTappable(
               borderRadius: FuncShape.card,
-              enableFeedback: false,
-              splashFactory: NoSplash.splashFactory,
-              overlayColor: pressScaleInkOverlay,
-              mouseCursor: SystemMouseCursors.click,
+              semanticButton: false,
               onTap: searchTag,
               onLongPress: openWork,
               child: representative == null

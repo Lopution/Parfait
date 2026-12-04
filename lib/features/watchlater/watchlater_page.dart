@@ -1,15 +1,15 @@
 import 'dart:math' as math;
-import '../../app/ui/chrome/parfait_scaffold.dart';
 
 import 'package:flutter/foundation.dart' show ValueListenable;
 import 'package:flutter/services.dart';
-import 'package:material_ui/material_ui.dart';
+import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../app/haptics/app_haptics.dart';
 import '../../app/layout/deferred_cache_scroll_view.dart';
 import '../../app/layout/input_modality.dart';
 import '../../app/motion/removal.dart';
+import '../../app/ui/ui.dart';
 import '../../app/widgets/feed/desktop_inspectable_gallery.dart';
 import '../../app/pull_to_refresh.dart';
 import '../../app/widgets/app_top_bar.dart';
@@ -226,15 +226,15 @@ class _WatchLaterPageState extends ConsumerState<WatchLaterPage> {
                 count: _selected.length,
                 onClose: _exitManaging,
                 actions: [
-                  IconButton(
+                  ParfaitButton.iconCircle(
                     tooltip: l10n.selectAll,
                     onPressed: () => _selectAll(list),
-                    icon: const Icon(UiIcons.selectAll),
+                    icon: UiIcons.selectAll,
                   ),
-                  IconButton(
+                  ParfaitButton.iconCircle(
                     tooltip: l10n.cardActionRemoveWatchLater,
                     onPressed: _selected.isEmpty ? null : _removeSelected,
-                    icon: const Icon(UiIcons.removeCircle),
+                    icon: UiIcons.removeCircle,
                   ),
                 ],
               )
@@ -247,7 +247,7 @@ class _WatchLaterPageState extends ConsumerState<WatchLaterPage> {
                   ),
                   // Spelled out like every list's manage entry.
                   if (list.isNotEmpty)
-                    TextButton(
+                    ParfaitButton.quiet(
                       onPressed: _enterManaging,
                       child: Text(l10n.manage),
                     ),

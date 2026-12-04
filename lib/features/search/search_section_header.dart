@@ -1,6 +1,7 @@
-import 'package:material_ui/material_ui.dart';
+import 'package:flutter/widgets.dart';
 
 import '../../app/theme/func_semantic_tokens.dart';
+import '../../app/ui/ui.dart';
 import '../../app/icons/ui_icons.dart';
 
 /// A section title on search surfaces. With [onTap] the whole row is one
@@ -22,10 +23,10 @@ class SearchSectionHeader extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
+    final theme = ParfaitTheme.of(context);
     final action = this.action;
     final row = ConstrainedBox(
-      constraints: const BoxConstraints(minHeight: kMinInteractiveDimension),
+      constraints: const BoxConstraints(minHeight: ParfaitSpacing.touchMin),
       child: Padding(
         padding: EdgeInsetsDirectional.only(
           start: FuncSpacing.lg,
@@ -39,17 +40,17 @@ class SearchSectionHeader extends StatelessWidget {
                 // Two lines: large text and long locales next to an action.
                 maxLines: 2,
                 overflow: TextOverflow.ellipsis,
-                style: theme.textTheme.titleMedium,
+                style: theme.typography.titleMedium,
               ),
             ),
             if (action != null) ...[
               Text(
                 action,
-                style: theme.textTheme.labelLarge?.copyWith(
-                  color: theme.colorScheme.primary,
+                style: theme.typography.labelLarge.copyWith(
+                  color: theme.colors.accentText,
                 ),
               ),
-              Icon(UiIcons.chevronRight, color: theme.colorScheme.primary),
+              Icon(UiIcons.chevronRight, color: theme.colors.accentText),
             ],
             ?trailing,
           ],
@@ -64,7 +65,11 @@ class SearchSectionHeader extends StatelessWidget {
               child: Semantics(
                 header: true,
                 button: true,
-                child: InkWell(onTap: onTap, child: row),
+                child: ParfaitTappable(
+                  onTap: onTap,
+                  semanticButton: false,
+                  child: row,
+                ),
               ),
             ),
     );

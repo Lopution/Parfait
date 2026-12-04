@@ -197,10 +197,10 @@ void main() {
     });
 
     test('icon and icon color follow the state table', () {
-      final scheme = light.colorScheme;
+      final colors = light.extension<ParfaitThemeExtension>()!.data.colors;
       final tokens = lightTokens;
       Color iconColor(DownloadVisualState state) =>
-          downloadVisualIconColor(scheme, tokens, state);
+          downloadVisualIconColor(colors, tokens, state);
 
       expect(downloadVisualIcon(DownloadVisualState.queued), UiIcons.clock);
       expect(
@@ -236,7 +236,7 @@ void main() {
         AppIcons.banFilled,
       );
 
-      expect(iconColor(DownloadVisualState.running), scheme.primary);
+      expect(iconColor(DownloadVisualState.running), colors.accentGraphic);
       expect(iconColor(DownloadVisualState.succeeded), tokens.success);
       expect(iconColor(DownloadVisualState.paused), tokens.warning);
       expect(iconColor(DownloadVisualState.retryable), tokens.warning);
@@ -249,7 +249,7 @@ void main() {
       ]) {
         expect(
           iconColor(state),
-          scheme.onSurfaceVariant,
+          colors.textSecondary,
           reason: '$state icon stays on the secondary color',
         );
       }

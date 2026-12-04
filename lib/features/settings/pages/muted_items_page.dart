@@ -1,7 +1,6 @@
 import 'dart:async';
-import '../../../app/ui/chrome/parfait_scaffold.dart';
 
-import 'package:material_ui/material_ui.dart';
+import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../app/motion/removal.dart';
@@ -10,6 +9,7 @@ import '../../../app/navigation/route_facade.dart';
 import '../../../app/person_avatar.dart';
 import '../../../app/pixiv_image.dart';
 import '../../../app/theme/func_semantic_tokens.dart';
+import '../../../app/ui/ui.dart';
 import '../../../app/widgets/app_top_bar.dart';
 import '../../../app/widgets/errors/error_details.dart';
 import '../../../app/widgets/app_spinner.dart';
@@ -26,8 +26,6 @@ import '../settings_catalog.dart';
 import '../../../app/layout/content_widths.dart';
 import '../../../app/icons/app_icons.dart';
 import '../../../app/icons/ui_icons.dart';
-import '../../../app/ui/containers/parfait_row.dart';
-import '../../../app/ui/controls/parfait_text_field.dart';
 
 /// Muted items management: tags, users and works are all persisted locally per
 /// account. Removing an entry plays its exit animation, persists the update
@@ -117,7 +115,7 @@ class _MutedItemsPageState extends ConsumerState<MutedItemsPage> {
         child: Center(child: AppSpinner(size: 18, strokeWidth: 2)),
       );
     }
-    return TextButton(
+    return ParfaitButton.quiet(
       onPressed: onPressed,
       child: Text(context.l10n.unmuteTag, semanticsLabel: semanticsLabel),
     );
@@ -161,9 +159,9 @@ class _MutedItemsPageState extends ConsumerState<MutedItemsPage> {
                     child: ParfaitTextField(
                       controller: _controller,
                       labelText: l10n.muteTagInputHint,
-                      suffix: IconButton(
+                      suffix: ParfaitButton.iconCircle(
                         tooltip: l10n.add,
-                        icon: const Icon(UiIcons.add),
+                        icon: UiIcons.add,
                         onPressed: () => _addTag(_controller.text),
                       ),
                       onSubmitted: _addTag,
@@ -299,7 +297,7 @@ class _MutedThumbnail extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
+    final colors = ParfaitTheme.of(context).colors;
     final url = this.url;
     return ClipRSuperellipse(
       borderRadius: FuncShape.cover,
@@ -307,8 +305,8 @@ class _MutedThumbnail extends StatelessWidget {
         dimension: _size,
         child: url == null
             ? ColoredBox(
-                color: scheme.surfaceContainerHighest,
-                child: Icon(AppIcons.illust, color: scheme.onSurfaceVariant),
+                color: colors.surfaces.insetDeep,
+                child: Icon(AppIcons.illust, color: colors.textSecondary),
               )
             : PixivImage(
                 url: url,

@@ -1,6 +1,6 @@
 import 'dart:async';
 
-import 'package:material_ui/material_ui.dart';
+import 'package:flutter/widgets.dart';
 
 import '../../app/layout/deferred_cache_scroll_view.dart';
 import '../../app/widgets/app_top_bar.dart';
@@ -435,7 +435,7 @@ class _SearchResultPageState extends ConsumerState<SearchResultPage>
                 else if (!wide)
                   // Reserve the trailing 48dp slot on compact headers so the
                   // stadium query pill keeps its exact width across tab switches.
-                  const SizedBox(width: kMinInteractiveDimension),
+                  const SizedBox(width: ParfaitSpacing.touchMin),
             ],
           ),
           body: DesktopInspectableGallery(
@@ -831,11 +831,11 @@ class _FilterSummaryBar extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
+    final surfaces = ParfaitTheme.of(context).colors.surfaces;
     final tokens = FuncSemanticTokens.of(context);
     return DecoratedBox(
       decoration: BoxDecoration(
-        color: scheme.surfaceContainerLow,
+        color: surfaces.pageGrouped,
         border: Border(bottom: BorderSide(color: tokens.neutralHairline)),
       ),
       child: ConstrainedBox(

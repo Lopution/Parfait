@@ -1,9 +1,9 @@
 import 'dart:async';
 import 'dart:io';
 
+import 'package:flutter/widgets.dart';
 import 'package:flutter_inappwebview/flutter_inappwebview.dart';
 import 'package:http/http.dart' as http;
-import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../app/widgets/app_top_bar.dart';
@@ -310,10 +310,10 @@ class _ReverseImageSearchPageState
 
   Widget _idle(BuildContext context, ReverseImageFlowState state) {
     final caps = ref.watch(platformCapsProvider);
-    final pickButton = FilledButton.icon(
+    final pickButton = ParfaitButton.primary(
       onPressed: _controller.pick,
-      icon: const Icon(AppIcons.multiPage),
-      label: Text(context.l10n.searchReversePick),
+      icon: AppIcons.multiPage,
+      child: Text(context.l10n.searchReversePick),
     );
     final pasteButton = ParfaitButton.tonal(
       onPressed: () => unawaited(_pasteFromClipboard()),
@@ -379,10 +379,10 @@ class _ReverseImageSearchPageState
       input,
     );
     return _WithBottomAction(
-      action: FilledButton.icon(
+      action: ParfaitButton.primary(
         onPressed: supported ? _search : null,
-        icon: const Icon(AppIcons.search),
-        label: Text(context.l10n.searchReverseUse),
+        icon: AppIcons.search,
+        child: Text(context.l10n.searchReverseUse),
       ),
       child: SingleChildScrollView(
         padding: const EdgeInsets.all(FuncSpacing.xl),
@@ -398,16 +398,16 @@ class _ReverseImageSearchPageState
             // Size and engine are in the header above.
             const SizedBox(height: FuncSpacing.sm),
             Center(
-              child: TextButton.icon(
+              child: ParfaitButton.quiet(
                 onPressed: _controller.pick,
-                icon: const Icon(AppIcons.multiPage, size: 18),
-                label: Text(context.l10n.searchReverseRetry),
+                icon: AppIcons.multiPage,
+                child: Text(context.l10n.searchReverseRetry),
               ),
             ),
             if (!supported)
               Text(
                 context.l10n.searchReverseEngineUnsupported,
-                style: TextStyle(color: Theme.of(context).colorScheme.error),
+                style: TextStyle(color: ParfaitTheme.of(context).colors.danger),
                 textAlign: TextAlign.center,
               ),
           ],
@@ -426,21 +426,21 @@ class _ReverseImageSearchPageState
       icon: UiIcons.errorOutline,
       message: _failureText(context, failure, state.engine),
       primary: challenged
-          ? FilledButton.icon(
+          ? ParfaitButton.primary(
               onPressed: _controller.searchInBrowser,
-              icon: const Icon(AppIcons.externalLink),
-              label: Text(context.l10n.searchReverseOpenInBrowser),
+              icon: AppIcons.externalLink,
+              child: Text(context.l10n.searchReverseOpenInBrowser),
             )
           : held
-          ? FilledButton.icon(
+          ? ParfaitButton.primary(
               onPressed: _search,
-              icon: const Icon(UiIcons.refresh),
-              label: Text(context.l10n.searchReverseRetrySameEngine),
+              icon: UiIcons.refresh,
+              child: Text(context.l10n.searchReverseRetrySameEngine),
             )
-          : FilledButton.icon(
+          : ParfaitButton.primary(
               onPressed: _controller.pick,
-              icon: const Icon(AppIcons.multiPage),
-              label: Text(context.l10n.searchReverseRetry),
+              icon: AppIcons.multiPage,
+              child: Text(context.l10n.searchReverseRetry),
             ),
       secondary: [
         if (next != null)
@@ -449,7 +449,7 @@ class _ReverseImageSearchPageState
             child: Text(context.l10n.searchReverseTryEngine(_nameOf(next))),
           ),
         if (held)
-          TextButton(
+          ParfaitButton.quiet(
             onPressed: _controller.pick,
             child: Text(context.l10n.searchReverseRetry),
           ),
@@ -467,12 +467,12 @@ class _ReverseImageSearchPageState
           ? context.l10n.searchReverseAllEnginesTried
           : context.l10n.searchReverseNoResults,
       primary: next == null
-          ? FilledButton.icon(
+          ? ParfaitButton.primary(
               onPressed: _controller.pick,
-              icon: const Icon(AppIcons.multiPage),
-              label: Text(context.l10n.searchReverseRetry),
+              icon: AppIcons.multiPage,
+              child: Text(context.l10n.searchReverseRetry),
             )
-          : FilledButton(
+          : ParfaitButton.primary(
               onPressed: _controller.searchNextEngine,
               child: Text(context.l10n.searchReverseTryEngine(_nameOf(next))),
             ),

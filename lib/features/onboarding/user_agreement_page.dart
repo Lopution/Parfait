@@ -1,6 +1,7 @@
-import 'package:material_ui/material_ui.dart';
+import 'package:flutter/widgets.dart';
 
 import '../../app/layout/content_widths.dart';
+import '../../app/ui/ui.dart';
 import '../../app/widgets/replica_scaffold.dart';
 import '../../l10n/context.dart';
 import '../../app/theme/func_semantic_tokens.dart';
@@ -29,7 +30,7 @@ class UserAgreementPage extends StatelessWidget {
           // plain Text, so none of them owns a Scrollable the app-wide
           // bouncing physics could leak into, and a selection can span
           // paragraphs.
-          child: SelectionArea(
+          child: ParfaitSelectionArea(
             child: ListView(
               padding: const EdgeInsets.fromLTRB(
                 FuncSpacing.xl,
@@ -40,7 +41,7 @@ class UserAgreementPage extends StatelessWidget {
               children: [
                 Text(
                   l10n.agreementIntro,
-                  style: Theme.of(context).textTheme.bodyLarge,
+                  style: ParfaitTheme.of(context).typography.bodyLarge,
                 ),
                 const SizedBox(height: FuncSpacing.xl),
                 for (final (title, body) in [
@@ -49,7 +50,7 @@ class UserAgreementPage extends StatelessWidget {
                     l10n.agreementAccountTitle,
                     _accountAgreementBody(
                       l10n.agreementAccountBody,
-                      Theme.of(context).platform,
+                      ParfaitTheme.of(context).platform,
                     ),
                   ),
                   (l10n.agreementUsageTitle, l10n.agreementUsageBody),
@@ -78,6 +79,7 @@ class _AgreementSection extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final typography = ParfaitTheme.of(context).typography;
     return Padding(
       padding: const EdgeInsets.only(bottom: FuncSpacing.lg),
       child: Column(
@@ -85,12 +87,10 @@ class _AgreementSection extends StatelessWidget {
         children: [
           Text(
             title,
-            style: Theme.of(
-              context,
-            ).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w600),
+            style: typography.titleMedium.copyWith(fontWeight: FontWeight.w600),
           ),
           const SizedBox(height: FuncSpacing.sm),
-          Text(body, style: Theme.of(context).textTheme.bodyMedium),
+          Text(body, style: typography.bodyMedium),
         ],
       ),
     );
