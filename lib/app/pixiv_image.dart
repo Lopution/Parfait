@@ -960,21 +960,17 @@ class _PixivImageState extends ConsumerState<PixivImage> with TickerModeWatch {
     ImageWorker worker, {
     required double? blurPerWidth,
   }) {
-    const broken = Icon(AppIcons.illustBroken);
     return LayoutBuilder(
       builder: (context, constraints) {
         if (constraints.maxWidth < _retryButtonMinSize ||
             constraints.maxHeight < _retryButtonMinSize) {
-          return broken;
+          return const Icon(AppIcons.illustBroken);
         }
-        final l10n = Localizations.of<AppLocalizations>(
-          context,
-          AppLocalizations,
-        );
+        final tip = AppLocalizations.of(context)?.imageRetry ?? 'Retry';
         return Center(
           child: ParfaitButton.iconCircle(
             icon: UiIcons.refresh,
-            tooltip: l10n?.imageRetry ?? 'Retry',
+            tooltip: tip,
             onPressed: () => _reload(
               entry,
               worker,

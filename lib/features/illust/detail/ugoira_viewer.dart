@@ -977,28 +977,20 @@ class _ExportButton extends StatelessWidget {
     }
 
     final colors = ParfaitTheme.colorsOf(context);
-    final (tooltip, iconData, iconColor) = switch (phase) {
-      UgoiraExportPhase.failed => (
-        l10n.retry,
-        UiIcons.errorOutline,
-        colors.danger,
-      ),
-      UgoiraExportPhase.succeeded => (
-        l10n.ugoiraSaveGif,
-        AppIcons.downloadDone,
-        colors.accentGraphic,
-      ),
-      _ => (l10n.ugoiraSaveGif, AppIcons.download, colors.textPrimary),
-    };
-
+    final failed = phase == UgoiraExportPhase.failed;
+    final succeeded = phase == UgoiraExportPhase.succeeded;
     return ParfaitSurface(
       color: colors.surfaces.pageGallery,
       borderRadius: ParfaitShape.pill,
       child: ParfaitButton.iconCircle(
-        tooltip: tooltip,
+        tooltip: failed ? l10n.retry : l10n.ugoiraSaveGif,
         onPressed: onExport,
-        icon: iconData,
-        foregroundColor: iconColor,
+        icon: failed
+            ? UiIcons.errorOutline
+            : (succeeded ? AppIcons.downloadDone : AppIcons.download),
+        foregroundColor: failed
+            ? colors.danger
+            : (succeeded ? colors.accentGraphic : colors.textPrimary),
       ),
     );
   }

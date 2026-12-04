@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:parfait/app/ui/ui.dart';
 import 'package:parfait/app/widgets/app_progress_bar.dart';
 import 'package:parfait/core/updater/update_download.dart';
 import 'package:parfait/core/updater/update_providers.dart';
@@ -52,7 +53,7 @@ void main() {
       await pumpAbout(tester);
 
       expect(find.text('此构建由 F-Droid 管理更新。'), findsOneWidget);
-      expect(find.widgetWithText(FilledButton, '检查更新'), findsNothing);
+      expect(find.widgetWithText(ParfaitButton, '检查更新'), findsNothing);
     },
   );
 
@@ -87,11 +88,11 @@ void main() {
         ),
       );
 
-      await tester.tap(find.widgetWithText(FilledButton, '检查更新'));
+      await tester.tap(find.widgetWithText(ParfaitButton, '检查更新'));
       await tester.pumpAndSettle();
-      await tester.tap(find.widgetWithText(FilledButton, '下载并安装'));
+      await tester.tap(find.widgetWithText(ParfaitButton, '下载并安装'));
       await tester.pumpAndSettle();
-      await tester.tap(find.widgetWithText(FilledButton, '确定'));
+      await tester.tap(find.widgetWithText(ParfaitButton, '确定'));
       await tester.pumpAndSettle();
 
       expect(find.text(shown), findsOneWidget);
@@ -110,9 +111,9 @@ void main() {
         _HangingUpdateDownloader(),
       );
       await pumpAbout(tester, service: service);
-      await tester.tap(find.widgetWithText(FilledButton, '下载并安装'));
+      await tester.tap(find.widgetWithText(ParfaitButton, '下载并安装'));
       await tester.pumpAndSettle();
-      await tester.tap(find.widgetWithText(FilledButton, '确定'));
+      await tester.tap(find.widgetWithText(ParfaitButton, '确定'));
       await tester.pump();
       await tester.pump();
       expect(find.text('正在下载并验证…'), findsOneWidget);
@@ -123,13 +124,13 @@ void main() {
       await pumpAbout(tester, service: service, settle: false);
       expect(find.text('正在下载并验证…'), findsOneWidget);
       expect(find.byType(AppProgressBar), findsOneWidget);
-      expect(find.widgetWithText(FilledButton, '取消'), findsOneWidget);
-      expect(find.widgetWithText(FilledButton, '下载并安装'), findsNothing);
+      expect(find.widgetWithText(ParfaitButton, '取消'), findsOneWidget);
+      expect(find.widgetWithText(ParfaitButton, '下载并安装'), findsNothing);
 
-      await tester.tap(find.widgetWithText(FilledButton, '取消'));
+      await tester.tap(find.widgetWithText(ParfaitButton, '取消'));
       await tester.pumpAndSettle();
       expect(find.text('已取消更新安装'), findsOneWidget);
-      expect(find.widgetWithText(FilledButton, '下载并安装'), findsOneWidget);
+      expect(find.widgetWithText(ParfaitButton, '下载并安装'), findsOneWidget);
     },
   );
 

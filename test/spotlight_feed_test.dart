@@ -123,7 +123,15 @@ void main() {
       expect(find.text('spotlight 102'), findsOneWidget);
       final card = find.widgetWithText(SpotlightArticleCard, 'spotlight 101');
       expect(
-        find.descendant(of: card, matching: find.byType(PressScale)),
+        find.descendant(
+          of: card,
+          matching: find.byWidgetPredicate(
+            (w) =>
+                w is ParfaitTappable &&
+                w.scaleOnPress &&
+                w.highlightColor == const Color(0x00000000),
+          ),
+        ),
         findsOneWidget,
       );
       expect(
@@ -149,20 +157,16 @@ void main() {
         closeTo(SpotlightArticleCard.imageAspectRatio, 0.01),
       );
       // A held press scales the card and spreads no ink around the title.
-      // Material paints its ink in one saved layer, then the card.
       final press = await tester.startGesture(tester.getCenter(title));
       await tester.pump(kPressTimeout);
-      var depth = 0;
-      var inInk = true;
       expect(
-        Material.of(tester.element(title)) as RenderObject,
-        paints..everything((method, args) {
-          if (!inInk) return true;
-          if (method == #save) depth++;
-          if (method == #restore && --depth == 0) inInk = false;
-          return args.whereType<Paint>().every((p) => p.color.a == 0);
-        }),
+        find.descendant(of: card, matching: find.byType(InkWell)),
+        findsNothing,
       );
+      final scale = tester.widget<AnimatedScale>(
+        find.descendant(of: card, matching: find.byType(AnimatedScale)).first,
+      );
+      expect(scale.scale, lessThan(1.0));
       await press.cancel();
       await tester.pumpAndSettle();
       expect(find.text('label 101'), findsNothing);

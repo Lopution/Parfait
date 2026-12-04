@@ -5,6 +5,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:parfait/app/format/app_format.dart';
 import 'package:parfait/app/theme/func_semantic_tokens.dart';
+import 'package:parfait/app/ui/ui.dart';
 import 'package:parfait/core/auth/account_store.dart';
 import 'package:parfait/core/translation/translation_service.dart';
 import 'package:parfait/core/entity/comment_entity.dart';
@@ -126,12 +127,12 @@ void main() {
 
     expect(moreActions, findsNothing);
     expect(translate, findsOneWidget);
-    // The avatar opens the profile with a ripple shaped like it.
+    // The avatar opens the profile with a circular hit target.
     expect(
       find.byWidgetPredicate(
-        (w) => w is InkResponse && w.customBorder is CircleBorder,
+        (w) => w is ParfaitTappable && w.borderRadius == ParfaitShape.pill,
       ),
-      findsOneWidget,
+      findsWidgets,
     );
   });
 

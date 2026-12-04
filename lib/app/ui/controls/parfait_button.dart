@@ -187,7 +187,14 @@ class ParfaitButton extends StatelessWidget {
         : fg;
     final innerPadding =
         padding ??
-        (compact
+        (variant == ParfaitButtonVariant.quiet
+            ? EdgeInsets.symmetric(
+                horizontal: compact
+                    ? ParfaitSpacing.xs + ParfaitSpacing.xxs
+                    : ParfaitSpacing.sm,
+                vertical: compact ? ParfaitSpacing.xs : ParfaitSpacing.sm,
+              )
+            : compact
             ? const EdgeInsets.symmetric(
                 horizontal: ParfaitSpacing.md,
                 vertical: ParfaitSpacing.xs + ParfaitSpacing.xxs,
@@ -323,18 +330,24 @@ class _ParfaitIconCircleButton extends StatelessWidget {
             child: iconContent,
           );
 
-    return ParfaitTooltip(
-      message: tooltip,
-      child: ParfaitTappable(
-        onTap: onPressed,
-        enabled: enabled,
-        scaleOnPress: true,
-        borderRadius: ParfaitShape.pill,
-        hoverColor: colors.hoverOverlay,
-        highlightColor: colors.pressOverlay,
-        focusRingColor: colors.focusRing,
-        minSize: const Size(ParfaitSpacing.touchMin, ParfaitSpacing.touchMin),
-        child: Center(widthFactor: 1, heightFactor: 1, child: circle),
+    return ParfaitTappable(
+      onTap: onPressed,
+      enabled: enabled,
+      scaleOnPress: true,
+      borderRadius: ParfaitShape.pill,
+      hoverColor: colors.hoverOverlay,
+      highlightColor: colors.pressOverlay,
+      focusRingColor: colors.focusRing,
+      minSize: const Size(ParfaitSpacing.touchMin, ParfaitSpacing.touchMin),
+      child: ParfaitTooltip(
+        message: tooltip,
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(
+            minWidth: ParfaitSpacing.touchMin,
+            minHeight: ParfaitSpacing.touchMin,
+          ),
+          child: Center(widthFactor: 1, heightFactor: 1, child: circle),
+        ),
       ),
     );
   }

@@ -245,14 +245,12 @@ class _NovelStatusScaffoldState extends ConsumerState<NovelStatusScaffold>
 
   @override
   Widget build(BuildContext context) {
-    final ownsBack = _desktopCommandBarOwnsBack(context);
+    final galleryBg = ParfaitTheme.colorsOf(context).surfaces.pageGallery;
     return Column(
       children: [
-        if (!ownsBack)
+        if (!_desktopCommandBarOwnsBack(context))
           AppTopBar(
-            backgroundColor: ParfaitTheme.colorsOf(
-              context,
-            ).surfaces.pageGallery,
+            backgroundColor: galleryBg,
             automaticallyImplyLeading: false,
             leading: ParfaitBackButton(
               onPressed: () => Navigator.of(context).maybePop(),

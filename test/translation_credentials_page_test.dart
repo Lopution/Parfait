@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import 'package:parfait/app/ui/ui.dart';
 import 'package:parfait/core/translation/translation_service.dart';
 import 'package:parfait/app/ui/ui.dart';
 import 'package:parfait/core/translation/translation_credentials.dart';
@@ -76,7 +77,7 @@ Future<void> _tapClear(WidgetTester tester, {bool confirm = true}) async {
   await tester.pump();
   await tester.pump();
   if (confirm) {
-    await tester.tap(find.widgetWithText(FilledButton, 'Clear credentials'));
+    await tester.tap(find.widgetWithText(ParfaitButton, 'Clear credentials'));
   } else {
     await tester.tap(find.text('Cancel'));
   }
@@ -127,10 +128,10 @@ void main() {
       // The error colour is the icon's (THEME-08).
       expect(find.text('Secure storage operation failed'), findsOneWidget);
       final icon = tester.widget<Icon>(find.byIcon(UiIcons.errorOutline));
-      final scheme = Theme.of(
+      final colors = ParfaitTheme.colorsOf(
         tester.element(find.byIcon(UiIcons.errorOutline)),
-      ).colorScheme;
-      expect(icon.color, scheme.error);
+      );
+      expect(icon.color, colors.danger);
     },
   );
 

@@ -93,20 +93,26 @@ class ParfaitBackButton extends StatelessWidget {
     }
     final colors = ParfaitTheme.colorsOf(context);
     final fg = color ?? IconTheme.of(context).color ?? colors.textPrimary;
-    return ParfaitTooltip(
-      message: tip,
-      child: ParfaitTappable(
-        onTap: handler,
-        semanticLabel: tip,
-        borderRadius: ParfaitShape.pill,
-        hoverColor: colors.hoverOverlay,
-        highlightColor: colors.pressOverlay,
-        focusRingColor: colors.focusRing,
-        minSize: const Size(ParfaitSpacing.touchMin, ParfaitSpacing.touchMin),
-        child: Center(
-          widthFactor: 1,
-          heightFactor: 1,
-          child: Icon(UiIcons.arrowBack, size: 22, color: fg),
+    return ParfaitTappable(
+      onTap: handler,
+      semanticLabel: tip,
+      borderRadius: ParfaitShape.pill,
+      hoverColor: colors.hoverOverlay,
+      highlightColor: colors.pressOverlay,
+      focusRingColor: colors.focusRing,
+      minSize: const Size(ParfaitSpacing.touchMin, ParfaitSpacing.touchMin),
+      child: ParfaitTooltip(
+        message: tip,
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(
+            minWidth: ParfaitSpacing.touchMin,
+            minHeight: ParfaitSpacing.touchMin,
+          ),
+          child: Center(
+            widthFactor: 1,
+            heightFactor: 1,
+            child: Icon(UiIcons.arrowBack, size: 22, color: fg),
+          ),
         ),
       ),
     );
@@ -449,7 +455,9 @@ class _ParfaitTopBarState extends State<ParfaitTopBar> {
             color: foreground,
           );
     final largeTitleStyle = theme.typography.displayLarge.copyWith(
-      fontSize: 24,
+      fontSize: inlineLargeTitle && rawActions != null && rawActions.isNotEmpty
+          ? 22
+          : 24,
       fontWeight: FontWeight.w700,
       color: foreground,
     );

@@ -338,9 +338,11 @@ class _TranslationCredentialsPageState
                                   const _BusyIndicator(),
                                   const SizedBox(width: FuncSpacing.sm),
                                 ],
-                                Text(
-                                  context.l10n.translateCredentialsSave,
-                                  textAlign: TextAlign.center,
+                                Flexible(
+                                  child: Text(
+                                    context.l10n.translateCredentialsSave,
+                                    textAlign: TextAlign.center,
+                                  ),
                                 ),
                               ],
                             ),

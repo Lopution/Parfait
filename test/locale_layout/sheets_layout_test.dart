@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:parfait/app/ui/controls/parfait_button.dart';
 import 'package:parfait/app/widgets/bookmark_switch_button.dart';
 import 'package:parfait/app/widgets/feed/illust_card.dart';
 import 'package:parfait/app/widgets/follow_switch_button.dart';
@@ -95,7 +96,15 @@ void main() {
       longPress: true,
     );
     // The sheet is up and its confirm row is on screen.
-    expect(find.byType(FilledButton).hitTestable(), findsOneWidget);
+    expect(
+      find
+          .byWidgetPredicate(
+            (w) =>
+                w is ParfaitButton && w.variant == ParfaitButtonVariant.primary,
+          )
+          .hitTestable(),
+      findsOneWidget,
+    );
   });
 
   localeLayoutMatrix('sheets: follow', (tester, locale, profile) async {

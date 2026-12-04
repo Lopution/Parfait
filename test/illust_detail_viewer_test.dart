@@ -8,6 +8,7 @@ import 'package:parfait/app/icons/app_icons.dart';
 import 'package:parfait/app/icons/ui_icons.dart';
 import 'package:parfait/app/navigation/viewer_session.dart';
 import 'package:parfait/app/pixiv_image.dart';
+import 'package:parfait/app/ui/ui.dart';
 import 'package:parfait/app/widgets/feed/feed_states.dart';
 import 'package:parfait/core/download/download_providers.dart';
 import 'package:parfait/core/download/download_task.dart';
@@ -178,13 +179,15 @@ void main() {
       expect(find.byIcon(UiIcons.checkCircle), findsOneWidget);
       expect(
         tester
-            .widget<IconButton>(
-              find.ancestor(
-                of: find.byIcon(UiIcons.checkCircle),
-                matching: find.byType(IconButton),
-              ),
+            .widget<ParfaitTappable>(
+              find
+                  .ancestor(
+                    of: find.byIcon(UiIcons.checkCircle),
+                    matching: find.byType(ParfaitTappable),
+                  )
+                  .first,
             )
-            .onPressed,
+            .onTap,
         isNull,
       );
     });

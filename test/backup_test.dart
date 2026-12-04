@@ -10,6 +10,7 @@ import 'package:path/path.dart' as p;
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
+import 'package:parfait/app/ui/ui.dart';
 import 'package:parfait/core/auth/account.dart';
 import 'package:parfait/core/auth/account_store.dart';
 import 'package:parfait/core/auth/credential.dart';
@@ -862,7 +863,7 @@ void main() {
       expect(find.textContaining('导出账号：other'), findsOneWidget);
       expect(
         tester
-            .widget<FilledButton>(find.widgetWithText(FilledButton, '继续'))
+            .widget<ParfaitButton>(find.widgetWithText(ParfaitButton, '继续'))
             .onPressed,
         isNull,
       );
@@ -870,12 +871,12 @@ void main() {
 
       await tester.tap(find.text('合并'));
       await tester.pumpAndSettle();
-      await tester.tap(find.widgetWithText(FilledButton, '继续'));
+      await tester.tap(find.widgetWithText(ParfaitButton, '继续'));
       await tester.pumpAndSettle();
 
       // Step 2 restates the merge consequence in the title.
       expect(find.textContaining('将添加 2 个屏蔽标签'), findsOneWidget);
-      await tester.tap(find.widgetWithText(FilledButton, '确定'));
+      await tester.tap(find.widgetWithText(ParfaitButton, '确定'));
       await tester.pumpAndSettle();
 
       expect(service.lastStrategy, BackupImportStrategy.merge);
@@ -896,14 +897,14 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(find.text('覆盖'));
       await tester.pumpAndSettle();
-      await tester.tap(find.widgetWithText(FilledButton, '继续'));
+      await tester.tap(find.widgetWithText(ParfaitButton, '继续'));
       await tester.pumpAndSettle();
 
       // The overwrite consequence names history, full local mute list and settings.
       expect(find.textContaining('将清空本地历史'), findsOneWidget);
       expect(find.textContaining('替换全部本地屏蔽列表'), findsOneWidget);
 
-      await tester.tap(find.widgetWithText(FilledButton, '确定'));
+      await tester.tap(find.widgetWithText(ParfaitButton, '确定'));
       await tester.pumpAndSettle();
 
       expect(service.lastStrategy, BackupImportStrategy.overwrite);
@@ -919,7 +920,7 @@ void main() {
       // Step 1 cancel.
       await tester.tap(find.text('导入备份'));
       await tester.pumpAndSettle();
-      await tester.tap(find.widgetWithText(TextButton, '取消'));
+      await tester.tap(find.widgetWithText(ParfaitButton, '取消'));
       await tester.pumpAndSettle();
       expect(service.lastEnvelope, isNull);
       expect(find.text('选择导入方式'), findsNothing);
@@ -929,9 +930,9 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(find.text('合并'));
       await tester.pumpAndSettle();
-      await tester.tap(find.widgetWithText(FilledButton, '继续'));
+      await tester.tap(find.widgetWithText(ParfaitButton, '继续'));
       await tester.pumpAndSettle();
-      await tester.tap(find.widgetWithText(TextButton, '取消'));
+      await tester.tap(find.widgetWithText(ParfaitButton, '取消'));
       await tester.pumpAndSettle();
       expect(service.lastEnvelope, isNull);
     });
@@ -960,9 +961,9 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(find.text('合并'));
       await tester.pumpAndSettle();
-      await tester.tap(find.widgetWithText(FilledButton, '继续'));
+      await tester.tap(find.widgetWithText(ParfaitButton, '继续'));
       await tester.pumpAndSettle();
-      await tester.tap(find.widgetWithText(FilledButton, '确定'));
+      await tester.tap(find.widgetWithText(ParfaitButton, '确定'));
       await tester.pumpAndSettle();
 
       expect(find.textContaining('导入失败'), findsOneWidget);

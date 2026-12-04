@@ -7,6 +7,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:flutter_inappwebview/flutter_inappwebview.dart';
 import 'package:parfait/app/ui/ui.dart';
+import 'package:parfait/app/ui/ui.dart';
 import 'package:parfait/core/platform/app_storage_paths.dart';
 import 'package:parfait/core/platform/desktop_file_drop.dart';
 import 'package:parfait/core/platform/image_clipboard.dart';
@@ -193,7 +194,7 @@ void main() {
     expect(find.text('当前图片不满足该引擎的输入限制'), findsOneWidget);
     expect(
       tester
-          .widget<FilledButton>(find.widgetWithText(FilledButton, '开始反向搜图'))
+          .widget<ParfaitButton>(find.widgetWithText(ParfaitButton, '开始反向搜图'))
           .onPressed,
       isNull,
     );

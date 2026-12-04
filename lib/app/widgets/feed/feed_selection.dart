@@ -536,47 +536,41 @@ class FeedBatchActionBar extends ConsumerWidget {
         ];
 
         if (inlineTop) {
-          return DecoratedBox(
+          final accent = pColors.accentGraphic;
+          return Container(
             key: const Key('feed-batch-action-bar'),
+            padding: const EdgeInsets.symmetric(
+              horizontal: FuncSpacing.lg - FuncSpacing.xxs,
+              vertical: FuncSpacing.xxs,
+            ),
             decoration: BoxDecoration(
               color: pColors.surfaces.pageGrouped,
               border: Border(bottom: BorderSide(color: pColors.divider)),
             ),
-            child: Padding(
-              padding: const EdgeInsets.symmetric(
-                horizontal: FuncSpacing.lg - FuncSpacing.xxs,
-                vertical: FuncSpacing.xxs,
-              ),
-              child: Row(
-                children: [
-                  Icon(
-                    UiIcons.checkCircle,
-                    size: 18,
-                    color: pColors.accentGraphic,
+            child: Row(
+              children: [
+                Icon(UiIcons.checkCircle, size: 18, color: accent),
+                const SizedBox(width: FuncSpacing.sm),
+                Text(
+                  l10n.selectedCount(controller.selectedCount),
+                  style: parfait.typography.labelLarge.copyWith(
+                    color: pColors.accentText,
                   ),
-                  const SizedBox(width: FuncSpacing.sm),
-                  Text(
-                    l10n.selectedCount(controller.selectedCount),
-                    style: parfait.typography.labelLarge.copyWith(
-                      color: pColors.accentText,
-                      fontWeight: FontWeight.w600,
-                    ),
-                  ),
-                  const SizedBox(width: FuncSpacing.md),
-                  Expanded(
-                    child: Align(
-                      alignment: AlignmentDirectional.centerEnd,
-                      child: SingleChildScrollView(
-                        scrollDirection: Axis.horizontal,
-                        child: Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: actions,
-                        ),
+                ),
+                const SizedBox(width: FuncSpacing.md),
+                Expanded(
+                  child: Align(
+                    alignment: AlignmentDirectional.centerEnd,
+                    child: SingleChildScrollView(
+                      scrollDirection: Axis.horizontal,
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: actions,
                       ),
                     ),
                   ),
-                ],
-              ),
+                ),
+              ],
             ),
           );
         }

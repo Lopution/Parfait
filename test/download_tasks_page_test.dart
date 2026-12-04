@@ -6,6 +6,7 @@ import 'package:flutter_test/flutter_test.dart';
 
 import 'package:parfait/app/haptics/haptics_driver.dart';
 import 'package:parfait/app/motion/state_icon_switcher.dart';
+import 'package:parfait/app/ui/ui.dart';
 import 'package:parfait/app/ui/ui.dart' show ParfaitMenuRow;
 import 'package:parfait/core/download/download_destination.dart';
 import 'package:parfait/core/download/download_manager.dart';
@@ -335,12 +336,12 @@ void main() {
 
       // The manage entry spells itself out as a text button (R5) — the
       // bare checklist icon is gone.
-      expect(find.widgetWithText(TextButton, '管理'), findsOneWidget);
+      expect(find.widgetWithText(ParfaitButton, '管理'), findsOneWidget);
       expect(find.byIcon(UiIcons.checklist), findsNothing);
 
       // Entering selection mode fires the explicit vibration; the AppBar
       // swaps to the count surface.
-      await tester.tap(find.widgetWithText(TextButton, '管理'));
+      await tester.tap(find.widgetWithText(ParfaitButton, '管理'));
       await tester.pump();
       expect(_selectionTitle('已选 0 项'), findsOneWidget);
       expect(haptics.roles, [HapticRole.confirm]);
@@ -393,7 +394,7 @@ void main() {
       final running = manager.tasks.firstWhere(
         (t) => t.status == DownloadStatus.running,
       );
-      await tester.tap(find.widgetWithText(TextButton, '管理'));
+      await tester.tap(find.widgetWithText(ParfaitButton, '管理'));
       await tester.pump();
       await tester.tap(find.byIcon(UiIcons.selectAll));
       await tester.pump();
@@ -401,7 +402,7 @@ void main() {
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 300));
       expect(find.byType(AppAlertDialog), findsOneWidget);
-      await tester.tap(find.widgetWithText(FilledButton, '取消'));
+      await tester.tap(find.widgetWithText(ParfaitButton, '取消').last);
       gate.complete();
       await pumpUntil(
         tester,
@@ -424,13 +425,13 @@ void main() {
     );
     manager.submit(downloadRequest(1));
     await _pumpPage(tester, container);
-    await tester.tap(find.widgetWithText(TextButton, '管理'));
+    await tester.tap(find.widgetWithText(ParfaitButton, '管理'));
     await tester.pump();
     await tester.tap(find.byIcon(UiIcons.selectAll));
     await tester.pump();
     await tester.tap(find.byIcon(UiIcons.cancelCircle));
     await tester.pump(const Duration(milliseconds: 300));
-    await tester.tap(find.widgetWithText(FilledButton, '取消'));
+    await tester.tap(find.widgetWithText(ParfaitButton, '取消').last);
     await tester.pump();
     expect(manager.waiting, 1, reason: 'the batch waits on its cancel');
 

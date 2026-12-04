@@ -5,6 +5,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:http/testing.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:parfait/app/motion/removal.dart';
+import 'package:parfait/app/ui/ui.dart';
 import 'package:parfait/app/widgets/app_dialog.dart';
 import 'package:parfait/app/widgets/settings/settings_group.dart';
 import 'package:parfait/core/mute/mute_store.dart';
@@ -60,7 +61,7 @@ Future<void> _settle(WidgetTester tester) async {
 void main() {
   Finder row() =>
       find.ancestor(of: find.text('bad-tag'), matching: find.byType(Removable));
-  final unmute = find.widgetWithText(TextButton, '解除屏蔽');
+  final unmute = find.widgetWithText(ParfaitButton, '解除屏蔽');
 
   testWidgets('unmuting plays the row exit before persisting the removal', (
     tester,

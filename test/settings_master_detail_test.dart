@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_riverpod/misc.dart' show Override;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:parfait/app/ui/ui.dart';
 import 'package:parfait/app/widgets/master_detail_workspace.dart'
     show MasterDetailIndexScope;
 import 'package:parfait/app/widgets/settings/settings_group.dart'
@@ -225,7 +226,7 @@ void main() {
       await tester.tap(find.text(SettingsPageRef.about.title(zh)));
       await tester.pumpAndSettle();
       expect(find.text('放弃未保存的修改？'), findsOneWidget);
-      await tester.tap(find.widgetWithText(TextButton, '取消'));
+      await tester.tap(find.widgetWithText(ParfaitButton, '取消'));
       await tester.pumpAndSettle();
       expect(find.byType(DownloadSettingsPage), findsOneWidget);
 
@@ -233,14 +234,14 @@ void main() {
       await tester.binding.handlePopRoute();
       await tester.pumpAndSettle();
       expect(find.text('放弃未保存的修改？'), findsOneWidget);
-      await tester.tap(find.widgetWithText(TextButton, '取消'));
+      await tester.tap(find.widgetWithText(ParfaitButton, '取消'));
       await tester.pumpAndSettle();
       expect(find.byType(SettingsPage), findsOneWidget);
 
       // Confirm category switch transitions cleanly to About.
       await tester.tap(find.text(SettingsPageRef.about.title(zh)));
       await tester.pumpAndSettle();
-      await tester.tap(find.widgetWithText(FilledButton, '放弃修改'));
+      await tester.tap(find.widgetWithText(ParfaitButton, '放弃修改'));
       await tester.pumpAndSettle();
       expect(find.byType(AboutSettingsPage), findsOneWidget);
 
@@ -265,7 +266,7 @@ void main() {
       await tester.tap(find.text(SettingsPageRef.about.title(zh)));
       await tester.pumpAndSettle();
       expect(find.text('放弃未保存的修改？'), findsOneWidget);
-      await tester.tap(find.widgetWithText(FilledButton, '放弃修改'));
+      await tester.tap(find.widgetWithText(ParfaitButton, '放弃修改'));
       await tester.pumpAndSettle();
       expect(find.byType(AboutSettingsPage), findsOneWidget);
     },
@@ -299,7 +300,7 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
-      await tester.tap(find.widgetWithText(TextButton, zh.manage));
+      await tester.tap(find.widgetWithText(ParfaitButton, zh.manage));
       await tester.pumpAndSettle();
       expect(find.byTooltip(zh.selectAll), findsOneWidget);
 
