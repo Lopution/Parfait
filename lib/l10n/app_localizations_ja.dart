@@ -3881,4 +3881,58 @@ class AppLocalizationsJa extends AppLocalizations {
 
   @override
   String get clearSearchTooltip => '検索をクリア';
+
+  @override
+  String get themeGlassMaterial => 'リキッドグラス';
+
+  @override
+  String get themeGlassMaterialHint => 'フローティングバーにのみ適用されます（既定はオフ）';
+
+  @override
+  String get themeGlassNone => 'オフ';
+
+  @override
+  String get themeGlassStandard => '標準';
+
+  @override
+  String get themeGlassUltra => 'ウルトラ';
+
+  @override
+  String get themeTabTransition => 'タブ切替効果';
+
+  @override
+  String get themeTabTransitionSlide => 'スライド';
+
+  @override
+  String get themeTabTransitionFade => 'フェード';
+
+  @override
+  String get themeTabTransitionNone => 'なし';
+
+  @override
+  String get themeCustomColorTitle => 'カスタムカラー';
+
+  @override
+  String get themeCustomColorGrid => 'パレット';
+
+  @override
+  String get themeCustomColorSpectrum => 'スペクトル';
+
+  @override
+  String get themeCustomColorSliders => 'スライダー';
+
+  @override
+  String get themeCustomColorHexLabel => 'HEX カラー';
+
+  @override
+  String get themeCustomColorReset => 'リセット';
+
+  @override
+  String get themeStudioPreviewLabel => 'ライブプレビュー';
+
+  @override
+  String get themeStudioTabGallery => 'ギャラリー';
+
+  @override
+  String get themeStudioTabSettings => '設定';
 }

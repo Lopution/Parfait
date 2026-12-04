@@ -7306,6 +7306,114 @@ abstract class AppLocalizations {
   /// In zh, this message translates to:
   /// **'清除搜索'**
   String get clearSearchTooltip;
+
+  /// No description provided for @themeGlassMaterial.
+  ///
+  /// In zh, this message translates to:
+  /// **'液态玻璃'**
+  String get themeGlassMaterial;
+
+  /// No description provided for @themeGlassMaterialHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'仅用于底部悬浮胶囊与浮起操作栏，默认关闭以保持画作高对比度'**
+  String get themeGlassMaterialHint;
+
+  /// No description provided for @themeGlassNone.
+  ///
+  /// In zh, this message translates to:
+  /// **'关闭'**
+  String get themeGlassNone;
+
+  /// No description provided for @themeGlassStandard.
+  ///
+  /// In zh, this message translates to:
+  /// **'标准'**
+  String get themeGlassStandard;
+
+  /// No description provided for @themeGlassUltra.
+  ///
+  /// In zh, this message translates to:
+  /// **'折射'**
+  String get themeGlassUltra;
+
+  /// No description provided for @themeTabTransition.
+  ///
+  /// In zh, this message translates to:
+  /// **'标签切换动效'**
+  String get themeTabTransition;
+
+  /// No description provided for @themeTabTransitionSlide.
+  ///
+  /// In zh, this message translates to:
+  /// **'滑动'**
+  String get themeTabTransitionSlide;
+
+  /// No description provided for @themeTabTransitionFade.
+  ///
+  /// In zh, this message translates to:
+  /// **'淡入'**
+  String get themeTabTransitionFade;
+
+  /// No description provided for @themeTabTransitionNone.
+  ///
+  /// In zh, this message translates to:
+  /// **'无'**
+  String get themeTabTransitionNone;
+
+  /// No description provided for @themeCustomColorTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'自定义主题色'**
+  String get themeCustomColorTitle;
+
+  /// No description provided for @themeCustomColorGrid.
+  ///
+  /// In zh, this message translates to:
+  /// **'色板'**
+  String get themeCustomColorGrid;
+
+  /// No description provided for @themeCustomColorSpectrum.
+  ///
+  /// In zh, this message translates to:
+  /// **'光谱'**
+  String get themeCustomColorSpectrum;
+
+  /// No description provided for @themeCustomColorSliders.
+  ///
+  /// In zh, this message translates to:
+  /// **'滑块'**
+  String get themeCustomColorSliders;
+
+  /// No description provided for @themeCustomColorHexLabel.
+  ///
+  /// In zh, this message translates to:
+  /// **'HEX 颜色'**
+  String get themeCustomColorHexLabel;
+
+  /// No description provided for @themeCustomColorReset.
+  ///
+  /// In zh, this message translates to:
+  /// **'恢复默认'**
+  String get themeCustomColorReset;
+
+  /// No description provided for @themeStudioPreviewLabel.
+  ///
+  /// In zh, this message translates to:
+  /// **'实时交互预览'**
+  String get themeStudioPreviewLabel;
+
+  /// No description provided for @themeStudioTabGallery.
+  ///
+  /// In zh, this message translates to:
+  /// **'画廊'**
+  String get themeStudioTabGallery;
+
+  /// No description provided for @themeStudioTabSettings.
+  ///
+  /// In zh, this message translates to:
+  /// **'设置'**
+  String get themeStudioTabSettings;
 }
 
 class _AppLocalizationsDelegate

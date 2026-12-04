@@ -53,7 +53,6 @@ const materialImportAllowList = <String>{
   'lib/app/widgets/scrollable_form_shell.dart',
   'lib/app/widgets/selection_app_bar.dart',
   'lib/app/widgets/settings/settings_anchor.dart',
-  'lib/app/widgets/settings/theme_preview_cards.dart',
   'lib/app/widgets/settings_load_error.dart',
   'lib/app/widgets/shell_rail.dart',
   'lib/app/widgets/skeleton/illust_grid_skeleton.dart',

@@ -2440,5 +2440,23 @@
     }
   },
   "pageSearchHint": "搜索本页…",
-  "clearSearchTooltip": "清除搜索"
+  "clearSearchTooltip": "清除搜索",
+  "themeGlassMaterial": "液态玻璃",
+  "themeGlassMaterialHint": "仅用于底部悬浮胶囊与浮起操作栏，默认关闭以保持画作高对比度",
+  "themeGlassNone": "关闭",
+  "themeGlassStandard": "标准",
+  "themeGlassUltra": "折射",
+  "themeTabTransition": "标签切换动效",
+  "themeTabTransitionSlide": "滑动",
+  "themeTabTransitionFade": "淡入",
+  "themeTabTransitionNone": "无",
+  "themeCustomColorTitle": "自定义主题色",
+  "themeCustomColorGrid": "色板",
+  "themeCustomColorSpectrum": "光谱",
+  "themeCustomColorSliders": "滑块",
+  "themeCustomColorHexLabel": "HEX 颜色",
+  "themeCustomColorReset": "恢复默认",
+  "themeStudioPreviewLabel": "实时交互预览",
+  "themeStudioTabGallery": "画廊",
+  "themeStudioTabSettings": "设置"
 }

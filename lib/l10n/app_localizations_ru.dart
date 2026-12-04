@@ -3971,4 +3971,59 @@ class AppLocalizationsRu extends AppLocalizations {
 
   @override
   String get clearSearchTooltip => 'Очистить поиск';
+
+  @override
+  String get themeGlassMaterial => 'Стекло';
+
+  @override
+  String get themeGlassMaterialHint =>
+      'Только для плавающих панелей; по умолчанию выключено';
+
+  @override
+  String get themeGlassNone => 'Выкл.';
+
+  @override
+  String get themeGlassStandard => 'Станд.';
+
+  @override
+  String get themeGlassUltra => 'Ультра';
+
+  @override
+  String get themeTabTransition => 'Переход вкладок';
+
+  @override
+  String get themeTabTransitionSlide => 'Сдвиг';
+
+  @override
+  String get themeTabTransitionFade => 'Затух.';
+
+  @override
+  String get themeTabTransitionNone => 'Нет';
+
+  @override
+  String get themeCustomColorTitle => 'Свой акцент';
+
+  @override
+  String get themeCustomColorGrid => 'Сетка';
+
+  @override
+  String get themeCustomColorSpectrum => 'Спектр';
+
+  @override
+  String get themeCustomColorSliders => 'Ползунки';
+
+  @override
+  String get themeCustomColorHexLabel => 'Цвет HEX';
+
+  @override
+  String get themeCustomColorReset => 'Сброс';
+
+  @override
+  String get themeStudioPreviewLabel => 'Предпросмотр';
+
+  @override
+  String get themeStudioTabGallery => 'Галерея';
+
+  @override
+  String get themeStudioTabSettings => 'Настройки';
 }
