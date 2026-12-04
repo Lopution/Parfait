@@ -1,9 +1,10 @@
 import 'dart:async';
 import 'dart:math' as math;
-import 'dart:ui' as ui show ImageFilter, lerpDouble;
+import 'dart:ui' as ui show Image, ImageFilter, lerpDouble;
 
+import 'package:flutter/rendering.dart' show RenderRepaintBoundary;
+import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:material_ui/material_ui.dart';
 
 import '../../../core/entity/illust_entity.dart';
 import '../../../core/mute/mute_predicate.dart';
@@ -11,23 +12,38 @@ import '../../../core/mute/mute_store.dart';
 import '../../../core/settings/settings_controller.dart';
 import '../../../core/share/share_service.dart';
 import '../../../l10n/context.dart';
+import '../../icons/app_icons.dart';
+import '../../icons/ui_icons.dart';
 import '../../motion/motion_tokens.dart';
 import '../../pixiv_image.dart';
 import '../../theme/func_semantic_tokens.dart';
+import '../../ui/containers/parfait_row.dart';
+import '../../ui/primitives/parfait_divider.dart';
+import '../../ui/theme/parfait_theme_data.dart';
+import '../../ui/theme/surface_scope.dart';
+import '../../ui/tokens/parfait_elevation.dart';
+import '../../ui/tokens/parfait_shape.dart';
+import '../../ui/tokens/parfait_spacing.dart';
 import '../feed/feed_selection.dart';
 import '../feed/illust_card_layout.dart';
 import '../feed/muted_cover.dart';
 import 'card_action.dart';
 import 'illust_card_actions.dart';
-import '../../icons/app_icons.dart';
-import '../../icons/ui_icons.dart';
-import '../../ui/primitives/parfait_divider.dart';
 
-/// Presents iOS long-press card actions as a full-screen frosted backdrop with
-/// a spring-lifted card preview and a compact action menu docked beside it,
-/// replacing the Material bottom sheet while preserving live reactive state and
-/// accessible button semantics.
-Future<void> showIosCardContextMenu(BuildContext context, IllustEntity entity) {
+/// Presents touch long-press card actions (both Android and iOS) as a
+/// single-shot static-blur backdrop with a spring-lifted card preview and a
+/// compact elevated action menu docked beside it (`0` live `BackdropFilter`s).
+///
+/// Captures the background once at `0.25×` DPR (`1/16` GPU pixels) via
+/// [RenderRepaintBoundary.toImageSync], caches it behind a single
+/// `ImageFiltered(blur: 4)` inside a [RepaintBoundary], and animates open/close
+/// strictly with opacity + spring scale. Under reduced motion or when a live
+/// layer cannot be snapshotted (e.g. PlatformView pages), falls back to a clean
+/// opaque scrim.
+Future<void> showParfaitCardContextMenu(
+  BuildContext context,
+  IllustEntity entity,
+) {
   final rootNavigator = Navigator.of(context, rootNavigator: true);
   final fallbackNavigator = Navigator.of(context).context;
   final selection = FeedSelectionScope.maybeOf(context);
@@ -37,6 +53,11 @@ Future<void> showIosCardContextMenu(BuildContext context, IllustEntity entity) {
       : null;
   final anchorRect = _globalRectOf(context);
   final reduceMotion = !MotionTokens.enabled(context);
+  final backdropImage = _captureStaticBackdrop(
+    context,
+    rootNavigator: rootNavigator,
+    reduceMotion: reduceMotion,
+  );
   final (enterDuration, springCurve) = MotionTokens.springCurve(
     context,
     MotionSpring.spatialFast,
@@ -44,21 +65,52 @@ Future<void> showIosCardContextMenu(BuildContext context, IllustEntity entity) {
   final exitDuration = MotionTokens.resolve(context, MotionTokens.stateFade);
 
   return rootNavigator.push(
-    _IosCardContextMenuRoute<void>(
+    _ParfaitCardContextMenuRoute<void>(
       entity: entity,
       anchorRect: anchorRect,
       fallbackNavigator: fallbackNavigator,
       onSelect: onSelect,
+      backdropImage: backdropImage,
       themes: InheritedTheme.capture(from: context, to: rootNavigator.context),
       enterDuration: enterDuration,
       exitDuration: exitDuration,
       springCurve: springCurve,
       reduceMotion: reduceMotion,
-      barrierLabel:
-          (context.maybeL10n?.modalBarrierDismissLabel ??
-          'modalBarrierDismissLabel'),
+      barrierLabel: context.maybeL10n?.modalBarrierDismissLabel ?? 'Dismiss',
     ),
   );
+}
+
+/// Compatibility alias for callers referencing the previous iOS-only name.
+Future<void> showIosCardContextMenu(
+  BuildContext context,
+  IllustEntity entity,
+) => showParfaitCardContextMenu(context, entity);
+
+ui.Image? _captureStaticBackdrop(
+  BuildContext context, {
+  required NavigatorState rootNavigator,
+  required bool reduceMotion,
+}) {
+  if (reduceMotion) return null;
+  try {
+    RenderObject? current = rootNavigator.context.findRenderObject();
+    RenderRepaintBoundary? boundary;
+    while (current != null) {
+      if (current is RenderRepaintBoundary) {
+        boundary = current;
+      }
+      current = current.parent;
+    }
+    if (boundary == null || !boundary.attached || !boundary.hasSize) {
+      return null;
+    }
+    final dpr = View.maybeOf(context)?.devicePixelRatio ?? 1.0;
+    final captureRatio = (dpr * 0.25).clamp(0.15, 0.75);
+    return boundary.toImageSync(pixelRatio: captureRatio);
+  } on Object {
+    return null;
+  }
 }
 
 Rect? _globalRectOf(BuildContext context) {
@@ -69,24 +121,27 @@ Rect? _globalRectOf(BuildContext context) {
   return origin & box.size;
 }
 
-class _IosCardContextMenuRoute<T> extends PopupRoute<T> {
-  _IosCardContextMenuRoute({
+class _ParfaitCardContextMenuRoute<T> extends PopupRoute<T> {
+  _ParfaitCardContextMenuRoute({
     required this.entity,
     required this.anchorRect,
     required this.fallbackNavigator,
     required this.onSelect,
+    required ui.Image? backdropImage,
     required this.themes,
     required this.enterDuration,
     required this.exitDuration,
     required this.springCurve,
     required this.reduceMotion,
     required String barrierLabel,
-  }) : _barrierLabel = barrierLabel;
+  }) : _backdropImage = backdropImage,
+       _barrierLabel = barrierLabel;
 
   final IllustEntity entity;
   final Rect? anchorRect;
   final BuildContext fallbackNavigator;
   final VoidCallback? onSelect;
+  ui.Image? _backdropImage;
   final CapturedThemes themes;
   final Duration enterDuration;
   final Duration exitDuration;
@@ -110,17 +165,25 @@ class _IosCardContextMenuRoute<T> extends PopupRoute<T> {
   Duration get reverseTransitionDuration => exitDuration;
 
   @override
+  void dispose() {
+    _backdropImage?.dispose();
+    _backdropImage = null;
+    super.dispose();
+  }
+
+  @override
   Widget buildPage(
     BuildContext context,
     Animation<double> animation,
     Animation<double> secondaryAnimation,
   ) {
     return themes.wrap(
-      _IosCardContextMenuOverlay(
+      ParfaitCardContextMenu(
         entity: entity,
         anchorRect: anchorRect,
         fallbackNavigator: fallbackNavigator,
         onSelect: onSelect,
+        backdropImage: _backdropImage,
         animation: animation,
         springCurve: springCurve,
         reduceMotion: reduceMotion,
@@ -129,12 +192,16 @@ class _IosCardContextMenuRoute<T> extends PopupRoute<T> {
   }
 }
 
-class _IosCardContextMenuOverlay extends ConsumerWidget {
-  const _IosCardContextMenuOverlay({
+/// Overlay body of the card long-press preview menu. Exposed for tests
+/// verifying zero-`BackdropFilter` layer budgets.
+class ParfaitCardContextMenu extends ConsumerWidget {
+  const ParfaitCardContextMenu({
+    super.key,
     required this.entity,
     required this.anchorRect,
     required this.fallbackNavigator,
     required this.onSelect,
+    required this.backdropImage,
     required this.animation,
     required this.springCurve,
     required this.reduceMotion,
@@ -144,11 +211,12 @@ class _IosCardContextMenuOverlay extends ConsumerWidget {
   final Rect? anchorRect;
   final BuildContext fallbackNavigator;
   final VoidCallback? onSelect;
+  final ui.Image? backdropImage;
   final Animation<double> animation;
   final Curve springCurve;
   final bool reduceMotion;
 
-  static const double _maxMenuWidth = 256;
+  static const double _maxMenuWidth = 288;
   static const double _minMenuWidth = 216;
   static const double _maxPreviewHeight = 240;
   static const double _minPreviewHeight = 120;
@@ -160,9 +228,9 @@ class _IosCardContextMenuOverlay extends ConsumerWidget {
     final state = CardActionState.ofRef(ref);
     final providers = ProviderScope.containerOf(context);
     final l10n = context.l10n;
-    final tokens = FuncSemanticTokens.of(context);
-    final colors = Theme.of(context).colorScheme;
-    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final theme = ParfaitTheme.of(context);
+    final colors = theme.colors;
+    final isDark = theme.isDark;
     final mediaPadding = MediaQuery.paddingOf(context);
     final viewport = MediaQuery.sizeOf(context);
 
@@ -175,15 +243,15 @@ class _IosCardContextMenuOverlay extends ConsumerWidget {
           revealedMuteIdsProvider.select((ids) => ids.contains(entity.id)),
         );
 
-    final safeLeft = mediaPadding.left + FuncSpacing.lg;
-    final safeTop = mediaPadding.top + FuncSpacing.md;
+    final safeLeft = mediaPadding.left + ParfaitSpacing.lg;
+    final safeTop = mediaPadding.top + ParfaitSpacing.md;
     final safeRight = math.max(
       safeLeft + _minMenuWidth,
-      viewport.width - mediaPadding.right - FuncSpacing.lg,
+      viewport.width - mediaPadding.right - ParfaitSpacing.lg,
     );
     final safeBottom = math.max(
       safeTop + _minPreviewHeight,
-      viewport.height - mediaPadding.bottom - FuncSpacing.md,
+      viewport.height - mediaPadding.bottom - ParfaitSpacing.md,
     );
     final safeWidth = safeRight - safeLeft;
     final safeHeight = safeBottom - safeTop;
@@ -214,7 +282,7 @@ class _IosCardContextMenuOverlay extends ConsumerWidget {
     final maxAllowedPreview = math.max(
       _minPreviewHeight,
       safeHeight -
-          FuncSpacing.sm -
+          ParfaitSpacing.sm -
           math.min(desiredMenuHeight, safeHeight * 0.48),
     );
     final previewHeight = (previewWidth / aspect + 48.0)
@@ -225,11 +293,11 @@ class _IosCardContextMenuOverlay extends ConsumerWidget {
         .toDouble();
     final menuMaxHeight = math.max(
       88.0,
-      safeHeight - previewHeight - FuncSpacing.sm,
+      safeHeight - previewHeight - ParfaitSpacing.sm,
     );
     final totalHeight =
         previewHeight +
-        FuncSpacing.sm +
+        ParfaitSpacing.sm +
         math.min(desiredMenuHeight, menuMaxHeight);
 
     final desiredLeft =
@@ -247,6 +315,122 @@ class _IosCardContextMenuOverlay extends ConsumerWidget {
         .clamp(safeTop, math.max(safeTop, safeBottom - totalHeight))
         .toDouble();
 
+    // Static 0.25x blurred image cached once inside a RepaintBoundary so the
+    // animation only updates a cheap opacity/transform with 0 live BackdropFilters.
+    final staticBlurredBackdrop = (!reduceMotion && backdropImage != null)
+        ? RepaintBoundary(
+            child: ImageFiltered(
+              imageFilter: ui.ImageFilter.blur(
+                sigmaX: 4.0,
+                sigmaY: 4.0,
+                tileMode: TileMode.clamp,
+              ),
+              child: RawImage(
+                image: backdropImage,
+                fit: BoxFit.cover,
+                filterQuality: FilterQuality.low,
+              ),
+            ),
+          )
+        : null;
+
+    final menuCard = SurfaceScope(
+      elevated: true,
+      child: Builder(
+        builder: (elevatedContext) {
+          final menuSurface = SurfaceScope.resolveSurface(
+            elevatedContext,
+            level: SurfaceLevel.floating,
+          );
+          return Semantics(
+            container: true,
+            explicitChildNodes: true,
+            label: entity.title,
+            child: DecoratedBox(
+              key: const Key('ios-card-context-menu'),
+              decoration: ShapeDecoration(
+                color: menuSurface,
+                shape: ParfaitShape.superellipse(
+                  ParfaitShape.card,
+                  side: BorderSide(color: colors.specularBorder),
+                ),
+                shadows: isDark
+                    ? ParfaitElevation.floatingDark
+                    : ParfaitElevation.floatingLight,
+              ),
+              child: ClipRSuperellipse(
+                borderRadius: ParfaitShape.card,
+                child: SingleChildScrollView(
+                  primary: false,
+                  physics: const ClampingScrollPhysics(),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      if (onSelect != null) ...[
+                        _ContextActionRow(
+                          icon: UiIcons.checklist,
+                          label: l10n.cardActionSelect,
+                          onTap: () {
+                            Navigator.of(context).pop();
+                            onSelect!();
+                          },
+                        ),
+                        if (actions.isNotEmpty)
+                          ParfaitDivider(thickness: 0.5, color: colors.divider),
+                      ],
+                      for (var i = 0; i < actions.length; i++) ...[
+                        if (i > 0)
+                          ParfaitDivider(thickness: 0.5, color: colors.divider),
+                        _ContextActionRow(
+                          icon: actions[i].iconFor(state, entity),
+                          label: actions[i].labelFor(state, entity, l10n),
+                          onTap: () {
+                            final action = actions[i];
+                            final targetContext = fallbackNavigator.mounted
+                                ? fallbackNavigator
+                                : context;
+                            final origin = anchorRect ?? shareOriginOf(context);
+                            Navigator.of(context).pop();
+                            if (action is ShareIllustAction) {
+                              unawaited(
+                                action.run(
+                                  targetContext,
+                                  providers,
+                                  entity,
+                                  sharePositionOrigin: origin,
+                                ),
+                              );
+                              return;
+                            }
+                            unawaited(
+                              action.run(targetContext, providers, entity),
+                            );
+                          },
+                        ),
+                      ],
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          );
+        },
+      ),
+    );
+
+    final previewCard = _PreviewCard(
+      entity: entity,
+      preview: preview,
+      decodeWidth: decodeWidth,
+      muted: muted,
+      width: previewWidth,
+    );
+
+    final scrimTint = Color.alphaBlend(
+      colors.surfaces.pageGallery.withValues(alpha: isDark ? 0.52 : 0.40),
+      const Color(0xFF000000).withValues(alpha: 0.28),
+    );
+
     return AnimatedBuilder(
       animation: animation,
       builder: (context, _) {
@@ -258,32 +442,30 @@ class _IosCardContextMenuOverlay extends ConsumerWidget {
         final menuScale = reduceMotion
             ? 1.0
             : ui.lerpDouble(0.88, 1.0, Curves.easeOutCubic.transform(rawT))!;
-        final sigma = 16.0 * rawT;
 
-        Widget scrim = GestureDetector(
+        final scrim = GestureDetector(
           behavior: HitTestBehavior.opaque,
           onTap: () => Navigator.of(context).pop(),
           child: Semantics(
             button: true,
-            label:
-                (context.maybeL10n?.modalBarrierDismissLabel ??
-                'modalBarrierDismissLabel'),
-            child: ColoredBox(
+            label: context.maybeL10n?.modalBarrierDismissLabel ?? 'Dismiss',
+            child: Stack(
               key: const Key('ios-card-context-backdrop'),
-              color: Color.alphaBlend(
-                colors.surface.withValues(alpha: (isDark ? 0.56 : 0.44) * rawT),
-                Colors.black.withValues(alpha: 0.24 * rawT),
-              ),
-              child: const SizedBox.expand(),
+              fit: StackFit.expand,
+              children: [
+                if (staticBlurredBackdrop != null)
+                  FadeTransition(
+                    opacity: animation,
+                    child: staticBlurredBackdrop,
+                  ),
+                ColoredBox(
+                  color: scrimTint.withValues(alpha: scrimTint.a * rawT),
+                  child: const SizedBox.expand(),
+                ),
+              ],
             ),
           ),
         );
-        if (sigma > 0.05) {
-          scrim = BackdropFilter(
-            filter: ui.ImageFilter.blur(sigmaX: sigma, sigmaY: sigma),
-            child: scrim,
-          );
-        }
 
         return Stack(
           children: [
@@ -298,19 +480,13 @@ class _IosCardContextMenuOverlay extends ConsumerWidget {
                 alignment: Alignment.center,
                 child: FadeTransition(
                   opacity: reduceMotion ? kAlwaysCompleteAnimation : animation,
-                  child: _PreviewCard(
-                    entity: entity,
-                    preview: preview,
-                    decodeWidth: decodeWidth,
-                    muted: muted,
-                    width: previewWidth,
-                  ),
+                  child: previewCard,
                 ),
               ),
             ),
             Positioned(
               left: menuLeft,
-              top: blockTop + previewHeight + FuncSpacing.sm,
+              top: blockTop + previewHeight + ParfaitSpacing.sm,
               width: menuWidth,
               child: ConstrainedBox(
                 constraints: BoxConstraints(maxHeight: menuMaxHeight),
@@ -321,121 +497,7 @@ class _IosCardContextMenuOverlay extends ConsumerWidget {
                     opacity: reduceMotion
                         ? kAlwaysCompleteAnimation
                         : animation,
-                    child: Semantics(
-                      container: true,
-                      explicitChildNodes: true,
-                      label: entity.title,
-                      child: DecoratedBox(
-                        key: const Key('ios-card-context-menu'),
-                        decoration: ShapeDecoration(
-                          shape: const RoundedSuperellipseBorder(
-                            borderRadius: FuncShape.card,
-                          ),
-                          shadows: tokens.layerLift,
-                        ),
-                        child: DecoratedBox(
-                          position: DecorationPosition.foreground,
-                          decoration: ShapeDecoration(
-                            shape: RoundedSuperellipseBorder(
-                              borderRadius: FuncShape.card,
-                              side: BorderSide(color: tokens.neutralHairline),
-                            ),
-                          ),
-                          child: ClipRSuperellipse(
-                            borderRadius: FuncShape.card,
-                            child: BackdropFilter(
-                              filter: ui.ImageFilter.blur(
-                                sigmaX: 20,
-                                sigmaY: 20,
-                              ),
-                              child: ColoredBox(
-                                color: colors.surfaceContainerHigh.withValues(
-                                  alpha: isDark ? 0.88 : 0.92,
-                                ),
-                                child: Material(
-                                  type: MaterialType.transparency,
-                                  child: SingleChildScrollView(
-                                    primary: false,
-                                    physics: const ClampingScrollPhysics(),
-                                    child: Column(
-                                      mainAxisSize: MainAxisSize.min,
-                                      children: [
-                                        if (onSelect != null) ...[
-                                          _ContextActionRow(
-                                            icon: UiIcons.checklist,
-                                            label: l10n.cardActionSelect,
-                                            onTap: () {
-                                              Navigator.of(context).pop();
-                                              onSelect!();
-                                            },
-                                          ),
-                                          if (actions.isNotEmpty)
-                                            ParfaitDivider(
-                                              thickness: 0.5,
-                                              color: tokens.neutralHairline,
-                                            ),
-                                        ],
-                                        for (
-                                          var i = 0;
-                                          i < actions.length;
-                                          i++
-                                        ) ...[
-                                          if (i > 0)
-                                            ParfaitDivider(
-                                              thickness: 0.5,
-                                              color: tokens.neutralHairline,
-                                            ),
-                                          _ContextActionRow(
-                                            icon: actions[i].iconFor(
-                                              state,
-                                              entity,
-                                            ),
-                                            label: actions[i].labelFor(
-                                              state,
-                                              entity,
-                                              l10n,
-                                            ),
-                                            onTap: () {
-                                              final action = actions[i];
-                                              final targetContext =
-                                                  fallbackNavigator.mounted
-                                                  ? fallbackNavigator
-                                                  : context;
-                                              final origin =
-                                                  anchorRect ??
-                                                  shareOriginOf(context);
-                                              Navigator.of(context).pop();
-                                              if (action is ShareIllustAction) {
-                                                unawaited(
-                                                  action.run(
-                                                    targetContext,
-                                                    providers,
-                                                    entity,
-                                                    sharePositionOrigin: origin,
-                                                  ),
-                                                );
-                                                return;
-                                              }
-                                              unawaited(
-                                                action.run(
-                                                  targetContext,
-                                                  providers,
-                                                  entity,
-                                                ),
-                                              );
-                                            },
-                                          ),
-                                        ],
-                                      ],
-                                    ),
-                                  ),
-                                ),
-                              ),
-                            ),
-                          ),
-                        ),
-                      ),
-                    ),
+                    child: menuCard,
                   ),
                 ),
               ),
@@ -464,30 +526,33 @@ class _PreviewCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final theme = ParfaitTheme.of(context);
+    final colors = theme.colors;
     final tokens = FuncSemanticTokens.of(context);
-    final colors = Theme.of(context).colorScheme;
     final url = preview.url;
     final tier = preview.tier;
     return DecoratedBox(
       key: const Key('ios-card-context-preview'),
       decoration: ShapeDecoration(
-        color: tokens.surfaceRaised,
-        shape: const RoundedSuperellipseBorder(borderRadius: FuncShape.card),
-        shadows: tokens.cardLift,
+        color: colors.surfaces.floating,
+        shape: ParfaitShape.superellipse(ParfaitShape.card),
+        shadows: theme.isDark
+            ? ParfaitElevation.floatingDark
+            : ParfaitElevation.groupLight,
       ),
       child: ClipRSuperellipse(
-        borderRadius: FuncShape.card,
+        borderRadius: ParfaitShape.card,
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             Expanded(
               child: muted || url.isEmpty
                   ? ColoredBox(
-                      color: colors.surfaceContainerHighest,
+                      color: colors.surfaces.inset,
                       child: Center(
                         child: Icon(
                           muted ? AppIcons.eyeOff : AppIcons.illust,
-                          color: colors.onSurfaceVariant,
+                          color: colors.textSecondary,
                         ),
                       ),
                     )
@@ -506,8 +571,8 @@ class _PreviewCard extends StatelessWidget {
             ),
             Padding(
               padding: const EdgeInsets.symmetric(
-                horizontal: FuncSpacing.md,
-                vertical: FuncSpacing.sm,
+                horizontal: ParfaitSpacing.md,
+                vertical: ParfaitSpacing.sm,
               ),
               child: MergeSemantics(
                 child: Semantics(
@@ -553,33 +618,16 @@ class _ContextActionRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final tokens = FuncSemanticTokens.of(context);
+    final colors = ParfaitTheme.colorsOf(context);
     return Semantics(
       button: true,
       label: label,
       excludeSemantics: true,
-      child: InkWell(
+      child: ParfaitRow(
+        dense: true,
+        title: Text(label, maxLines: 2, overflow: TextOverflow.ellipsis),
+        trailing: Icon(icon, size: 18, color: colors.textPrimary),
         onTap: onTap,
-        child: Padding(
-          padding: const EdgeInsets.symmetric(
-            horizontal: FuncSpacing.lg,
-            vertical: FuncSpacing.md,
-          ),
-          child: Row(
-            children: [
-              Expanded(
-                child: Text(
-                  label,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: tokens.body,
-                ),
-              ),
-              const SizedBox(width: FuncSpacing.md),
-              Icon(icon, size: 18, color: tokens.contentPrimary),
-            ],
-          ),
-        ),
       ),
     );
   }

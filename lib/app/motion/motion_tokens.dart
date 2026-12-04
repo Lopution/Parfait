@@ -11,8 +11,16 @@ import '../../core/settings/app_settings.dart';
 /// here. Read every duration through [resolve] so the animation speed and
 /// the reduced-motion gate apply.
 abstract final class MotionTokens {
-  /// The page slide (`CupertinoPageRoute`'s duration), both ways.
-  static const pageTransition = Duration(milliseconds: 500);
+  /// The mobile page push/pop transition: a critically-damped `0.30s` spring
+  /// with high initial launch velocity (`v0 = 9.0`), both ways.
+  static const pageTransition = Duration(milliseconds: 300);
+
+  /// Critically-damped `0.30s` spring curve with `v0 = 9.0` initial launch
+  /// velocity for mobile route push/pop transitions.
+  static final routeSpringCurve = SpringCurve(
+    SpringDescription.withDampingRatio(mass: 1, stiffness: 400, ratio: 1.0),
+    initialVelocity: 9.0,
+  );
 
   /// Lightweight desktop page transition (fade + subtle horizontal slide).
   static const desktopPageTransition = Duration(milliseconds: 150);
@@ -272,6 +280,10 @@ enum MotionSpring {
   /// Elastic dock press & overdrag bounce (whole-dock swell and settle).
   dockPress(0.6, 360),
 
+  /// Critically-damped mobile route push/pop spring (`v0 = 9.0` via
+  /// [MotionTokens.routeSpringCurve]).
+  routePush(1.0, 400),
+
   /// Soft underdamped jelly wobble coupled to sliding-lens velocity & braking.
   dockJelly(0.42, 140);
 
@@ -281,17 +293,17 @@ enum MotionSpring {
   final double stiffness;
 }
 
-/// A 0 → 1 spring at rest velocity, normalised onto [0, 1] time: t = 1 is
-/// the settle time, the earliest moment the spring is within 0.001 of 1 and
-/// nearly still. `transform(1)` is exactly 1 (the [Curve] contract), so an
-/// animation ending on this curve never stops a pixel short.
+/// A 0 → 1 spring normalised onto [0, 1] time: t = 1 is the settle time,
+/// the earliest moment the spring is within 0.001 of 1 and nearly still.
+/// `transform(1)` is exactly 1 (the [Curve] contract), so an animation ending
+/// on this curve never stops a pixel short.
 class SpringCurve extends Curve {
-  SpringCurve(SpringDescription description)
+  SpringCurve(SpringDescription description, {double initialVelocity = 0})
     : _simulation = SpringSimulation(
         description,
         0,
         1,
-        0,
+        initialVelocity,
         // Velocity tolerance in units of the natural frequency: a spring
         // stretched in time by f then settles exactly f times later.
         tolerance: Tolerance(

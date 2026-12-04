@@ -15,6 +15,7 @@ import 'package:parfait/features/comments/comment_item.dart';
 
 import 'helpers/comment_world.dart';
 import 'helpers/localized_app.dart';
+import 'helpers/parfait_finders.dart';
 
 /// The Google transport stands in for the network; the rest of the
 /// translation service runs as shipped.
@@ -80,10 +81,10 @@ void main() {
     await tester.pump();
   }
 
-  final moreActions = find.byTooltip('更多操作');
+  final moreActions = findTooltip('更多操作');
   final translate = find.widgetWithText(ParfaitButton, '翻译');
 
-  Finder menuItem(String label) => find.widgetWithText(MenuItemButton, label);
+  Finder menuItem(String label) => find.widgetWithText(ParfaitMenuRow, label);
 
   testWidgets('own comment: the ⋮ only deletes, in danger color', (
     tester,
@@ -109,8 +110,9 @@ void main() {
       find.descendant(of: delete, matching: find.text('删除评论')),
     );
     expect(
-      DefaultTextStyle.of(tester.element(find.byWidget(label))).style.color,
-      FuncSemanticTokens.of(tester.element(item)).danger,
+      label.style?.color ??
+          DefaultTextStyle.of(tester.element(find.byWidget(label))).style.color,
+      ParfaitTheme.colorsOf(tester.element(item)).danger,
     );
 
     // The page confirms before deleting; the item only reports the choice.

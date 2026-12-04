@@ -159,7 +159,9 @@ final _retiredMaterialWidgets = RegExp(
   r'SelectableText|SliderTheme|SliderThemeData|Tooltip|Scrollbar|'
   r'MaterialBanner|Switch|SwitchListTile|Slider|LinearProgressIndicator|'
   r'Scaffold|AppBar|SliverAppBar|TabBar|DefaultTabController|TabBarView|'
-  r'SearchBar|BackButton|BackButtonIcon|ClipRRect'
+  r'SearchBar|BackButton|BackButtonIcon|ClipRRect|'
+  r'MenuAnchor|MenuItemButton|PopupMenuButton|PopupMenuItem|showMenu|'
+  r'ReorderableListView|MaterialPageRoute'
   r')(?:\.[A-Za-z0-9_]+)?\s*\(',
 );
 
@@ -829,6 +831,9 @@ void main() {
       }
       if (RegExp(r'(?<![A-Za-z0-9_])TabController\b').hasMatch(src)) {
         violations.add('$file: TabController');
+      }
+      if (src.contains('package:smooth_sheets')) {
+        violations.add('$file: package:smooth_sheets');
       }
     }
     expect(

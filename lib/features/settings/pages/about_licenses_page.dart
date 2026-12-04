@@ -1,7 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/foundation.dart' show LicenseEntry, LicenseRegistry;
-import 'package:material_ui/material_ui.dart';
+import 'package:flutter/widgets.dart';
 import 'package:package_info_plus/package_info_plus.dart';
 
 import '../../../app/layout/content_widths.dart';
@@ -31,7 +31,7 @@ class AboutAppHeader extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
+    final theme = ParfaitTheme.of(context);
     return Padding(
       // A group's margin and its rows' inset: where the titles start.
       padding: const EdgeInsets.fromLTRB(
@@ -54,11 +54,11 @@ class AboutAppHeader extends StatelessWidget {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(name, style: theme.textTheme.titleLarge),
+                Text(name, style: theme.typography.titleLarge),
                 const SizedBox(height: FuncSpacing.xxs),
                 DefaultTextStyle.merge(
-                  style: theme.textTheme.bodyMedium?.copyWith(
-                    color: theme.colorScheme.onSurfaceVariant,
+                  style: theme.typography.bodyMedium.copyWith(
+                    color: theme.colors.textSecondary,
                   ),
                   child: attribution,
                 ),
@@ -162,12 +162,13 @@ class _LicensesSettingsPageState extends State<LicensesSettingsPage> {
                         ),
                         onTap: () => unawaited(
                           Navigator.of(context).push(
-                            MaterialPageRoute<void>(
-                              builder: (_) => _PackageLicensesPage(
-                                packageName: entry.key,
-                                blocks: entry.value,
-                                contentWidth: contentWidth,
-                              ),
+                            PageRouteBuilder<void>(
+                              pageBuilder: (context, animation, secondary) =>
+                                  _PackageLicensesPage(
+                                    packageName: entry.key,
+                                    blocks: entry.value,
+                                    contentWidth: contentWidth,
+                                  ),
                             ),
                           ),
                         ),
@@ -224,7 +225,7 @@ class _PackageLicensesPage extends StatelessWidget {
                   SettingsGroupContent(
                     child: ParfaitSelectableText(
                       block,
-                      style: Theme.of(context).textTheme.bodyMedium,
+                      style: ParfaitTheme.typographyOf(context).bodyMedium,
                     ),
                   ),
               ],

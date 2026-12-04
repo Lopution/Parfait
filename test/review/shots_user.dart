@@ -1,6 +1,7 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
+import 'package:parfait/app/ui/ui.dart' show ParfaitMenuRow;
 import 'review_support.dart';
 import 'package:parfait/app/icons/app_icons.dart';
 
@@ -48,7 +49,7 @@ void main() {
     }
     await tester.tap(
       find.descendant(
-        of: find.byType(MenuItemButton),
+        of: find.byType(ParfaitMenuRow),
         matching: find.byIcon(AppIcons.novel),
       ),
     );

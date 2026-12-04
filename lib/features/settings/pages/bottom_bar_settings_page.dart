@@ -1,10 +1,17 @@
+import 'dart:async';
+
+import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import '../../../app/ui/chrome/parfait_scaffold.dart';
-import 'package:material_ui/material_ui.dart';
 
 import '../../../app/haptics/app_haptics.dart';
+import '../../../app/icons/app_icons.dart';
+import '../../../app/icons/ui_icons.dart';
+import '../../../app/layout/content_widths.dart';
 import '../../../app/motion/reveal.dart';
 import '../../../app/theme/func_semantic_tokens.dart';
+import '../../../app/ui/chrome/parfait_scaffold.dart';
+import '../../../app/ui/controls/parfait_button.dart';
+import '../../../app/ui/theme/parfait_theme_data.dart';
 import '../../../app/widgets/app_top_bar.dart';
 import '../../../app/widgets/func_bottom_nav.dart';
 import '../../../app/widgets/settings/settings_control.dart';
@@ -16,9 +23,6 @@ import '../../../core/settings/arrangement.dart';
 import '../../../core/settings/settings_controller.dart';
 import '../../../l10n/context.dart';
 import '../settings_helpers.dart';
-import '../../../app/layout/content_widths.dart';
-import '../../../app/icons/app_icons.dart';
-import '../../../app/icons/ui_icons.dart';
 
 /// Which destinations sit on the bottom bar, in what order. Those on the
 /// bar come first and move by their handle (screen readers get move
@@ -86,72 +90,83 @@ class _BottomBarEditorState extends ConsumerState<_BottomBarEditor> {
   Widget build(BuildContext context) {
     final l10n = context.l10n;
     final draft = _draft;
-    return ReorderableListView(
-      padding: const EdgeInsets.only(
-        top: FuncSpacing.sm,
-        bottom: FuncSpacing.xl,
-      ),
-      buildDefaultDragHandles: false,
-      onReorderStart: (_) => AppHaptics.longPress(),
-      onReorderItem: (from, to) => _save(draft.reorder(from, to)),
-      proxyDecorator: _lifted,
-      footer: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          const SizedBox(height: FuncSpacing.xl),
-          Reveal(
-            child: draft.hidden.isEmpty
-                ? null
-                : SettingsGroup(
-                    title: Text(l10n.arrangementHidden),
-                    children: [
-                      for (final destination in draft.hidden)
-                        Row(
+    return CustomScrollView(
+      slivers: [
+        SliverPadding(
+          padding: const EdgeInsets.only(top: FuncSpacing.sm),
+          sliver: SliverReorderableList(
+            itemCount: draft.shown.length,
+            onReorderStart: (_) => AppHaptics.longPress(),
+            onReorderItem: (from, to) =>
+                unawaited(_save(draft.reorder(from, to))),
+            proxyDecorator: _lifted,
+            itemBuilder: (context, index) {
+              final destination = draft.shown[index];
+              return Padding(
+                key: ValueKey(destination),
+                padding: _rowPadding(index),
+                child: _ShownRow(
+                  index: index,
+                  destination: destination,
+                  onHide: draft.canHideDestination(destination)
+                      ? () => _save(draft.hide(destination))
+                      : null,
+                ),
+              );
+            },
+          ),
+        ),
+        SliverPadding(
+          padding: const EdgeInsets.only(bottom: FuncSpacing.xl),
+          sliver: SliverToBoxAdapter(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                const SizedBox(height: FuncSpacing.xl),
+                Reveal(
+                  child: draft.hidden.isEmpty
+                      ? null
+                      : SettingsGroup(
+                          title: Text(l10n.arrangementHidden),
                           children: [
-                            Expanded(
-                              child: _DestinationSwitch(
-                                destination: destination,
-                                shown: false,
-                                onChanged: (_) =>
-                                    _save(draft.show(destination)),
+                            for (final destination in draft.hidden)
+                              Row(
+                                children: [
+                                  Expanded(
+                                    child: _DestinationSwitch(
+                                      destination: destination,
+                                      shown: false,
+                                      onChanged: (_) =>
+                                          _save(draft.show(destination)),
+                                    ),
+                                  ),
+                                  // Where a handle sits on the bar, so both columns of
+                                  // switches line up.
+                                  const SizedBox(width: _ShownRow.handleExtent),
+                                ],
                               ),
-                            ),
-                            // Where a handle sits on the bar, so both columns of
-                            // switches line up.
-                            const SizedBox(width: _ShownRow.handleExtent),
                           ],
                         ),
-                    ],
+                ),
+                Padding(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: FuncSpacing.md,
                   ),
-          ),
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: FuncSpacing.md),
-            child: Align(
-              alignment: AlignmentDirectional.centerStart,
-              child: TextButton.icon(
-                onPressed: draft == HomeDestination.defaultArrangement
-                    ? null
-                    : () => _save(HomeDestination.defaultArrangement),
-                icon: const Icon(UiIcons.reset),
-                label: Text(l10n.restoreDefault),
-              ),
+                  child: Align(
+                    alignment: AlignmentDirectional.centerStart,
+                    child: ParfaitButton.quiet(
+                      onPressed: draft == HomeDestination.defaultArrangement
+                          ? null
+                          : () => _save(HomeDestination.defaultArrangement),
+                      icon: UiIcons.reset,
+                      child: Text(l10n.restoreDefault),
+                    ),
+                  ),
+                ),
+              ],
             ),
           ),
-        ],
-      ),
-      children: [
-        for (final (index, destination) in draft.shown.indexed)
-          Padding(
-            key: ValueKey(destination),
-            padding: _rowPadding(index),
-            child: _ShownRow(
-              index: index,
-              destination: destination,
-              onHide: draft.canHideDestination(destination)
-                  ? () => _save(draft.hide(destination))
-                  : null,
-            ),
-          ),
+        ),
       ],
     );
   }
@@ -163,30 +178,27 @@ class _BottomBarEditorState extends ConsumerState<_BottomBarEditor> {
         animation: animation,
         builder: (context, child) {
           final tokens = FuncSemanticTokens.of(context);
-          return Material(
-            type: MaterialType.transparency,
-            child: Stack(
-              children: [
-                Positioned.fill(
-                  child: Padding(
-                    padding: _rowPadding(index),
-                    child: DecoratedBox(
-                      decoration: ShapeDecoration(
-                        shape: const RoundedSuperellipseBorder(
-                          borderRadius: FuncShape.panel,
-                        ),
-                        shadows: BoxShadow.lerpList(
-                          const [],
-                          tokens.layerLift,
-                          Curves.easeInOut.transform(animation.value),
-                        ),
+          return Stack(
+            children: [
+              Positioned.fill(
+                child: Padding(
+                  padding: _rowPadding(index),
+                  child: DecoratedBox(
+                    decoration: ShapeDecoration(
+                      shape: const RoundedSuperellipseBorder(
+                        borderRadius: FuncShape.panel,
+                      ),
+                      shadows: BoxShadow.lerpList(
+                        const [],
+                        tokens.layerLift,
+                        Curves.easeInOut.transform(animation.value),
                       ),
                     ),
                   ),
                 ),
-                child!,
-              ],
-            ),
+              ),
+              child!,
+            ],
           );
         },
         child: child,
@@ -228,7 +240,7 @@ class _ShownRow extends StatelessWidget {
               dimension: handleExtent,
               child: Icon(
                 UiIcons.dragHandle,
-                color: Theme.of(context).colorScheme.onSurfaceVariant,
+                color: ParfaitTheme.colorsOf(context).textSecondary,
               ),
             ),
           ),

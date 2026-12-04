@@ -7,7 +7,11 @@ abstract final class ParfaitShape {
   static const BorderRadius chip = BorderRadius.all(Radius.circular(12));
   static const BorderRadius control = BorderRadius.all(Radius.circular(14));
   static const BorderRadius card = BorderRadius.all(Radius.circular(16));
+  static const BorderRadius menu = BorderRadius.all(Radius.circular(22));
   static const BorderRadius group = BorderRadius.all(Radius.circular(24));
+  static const BorderRadius sheetDocked = BorderRadius.vertical(
+    top: Radius.circular(28),
+  );
   static const BorderRadius dialog = BorderRadius.all(Radius.circular(32));
   static const BorderRadius sheetFloating = BorderRadius.all(
     Radius.circular(34),

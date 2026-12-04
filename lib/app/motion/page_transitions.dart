@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter/foundation.dart' show ValueListenable;
 import 'package:flutter/widgets.dart';
 
 import '../../core/debug/frame_probe.dart';
@@ -394,6 +395,117 @@ class _RoutePopSnapshotState extends State<RoutePopSnapshot> {
         controller: _controller,
         child: RepaintBoundary(child: widget.child),
       ),
+    );
+  }
+}
+
+/// Mobile route push/pop transition shared by both Android and iOS (`0`
+/// `cupertino_ui` / `material_ui` dependencies):
+///
+/// * Entering/exiting route slides across `[+1.0W, 0]` on the caller's
+///   high-velocity critically-damped spring (switching to linear 1:1 tracking
+///   while an interactive drag runs).
+/// * Covered route underneath translates `-0.30W` with a pure `ColoredBox`
+///   `15%` dim veil (zero `BackdropFilter` / `saveLayer`).
+/// * When a shared-element detail/viewer route above is dragged to dismiss
+///   ([aboveCanvasProgress]), the revealed background scales smoothly up by
+///   `8.6%` (`0.914 -> 1.0`) while lifting its `15%` dim scrim.
+class ParfaitMobileRouteTransition extends StatelessWidget {
+  const ParfaitMobileRouteTransition({
+    super.key,
+    required this.primaryRouteAnimation,
+    required this.secondaryRouteAnimation,
+    this.aboveCanvasProgress,
+    this.reduceMotion = false,
+    required this.child,
+  });
+
+  final Animation<double> primaryRouteAnimation;
+  final Animation<double> secondaryRouteAnimation;
+  final ValueListenable<double>? aboveCanvasProgress;
+  final bool reduceMotion;
+  final Widget child;
+
+  static const double _parallaxFraction = 0.30;
+  static const double _maxDimOpacity = 0.15;
+  static const double _canvasBgRestScale = 0.914;
+  static const double _canvasBgScaleDelta = 0.086;
+
+  @override
+  Widget build(BuildContext context) {
+    final rtl = Directionality.maybeOf(context) == TextDirection.rtl;
+    final primaryOffset = Tween<Offset>(
+      begin: Offset(rtl ? -1.0 : 1.0, 0.0),
+      end: Offset.zero,
+    );
+    final secondaryOffset = Tween<Offset>(
+      begin: Offset.zero,
+      end: Offset(rtl ? _parallaxFraction : -_parallaxFraction, 0.0),
+    );
+
+    Widget inner = child;
+    final canvasProgress = aboveCanvasProgress;
+    if (canvasProgress != null && !reduceMotion) {
+      inner = ValueListenableBuilder<double>(
+        valueListenable: canvasProgress,
+        child: inner,
+        builder: (context, progress, body) {
+          final p = progress.clamp(0.0, 1.0);
+          if (p <= 0.001) return body!;
+          final scale = _canvasBgRestScale + _canvasBgScaleDelta * p;
+          final dimAlpha = _maxDimOpacity * (1.0 - p);
+          return Transform.scale(
+            scale: scale,
+            alignment: Alignment.center,
+            child: Stack(
+              fit: StackFit.passthrough,
+              children: [
+                body!,
+                if (dimAlpha > 0.002)
+                  Positioned.fill(
+                    child: IgnorePointer(
+                      child: ColoredBox(
+                        color: Color.fromRGBO(0, 0, 0, dimAlpha),
+                      ),
+                    ),
+                  ),
+              ],
+            ),
+          );
+        },
+      );
+    }
+
+    // Secondary parallax + 15% dim scrim while covered by a pushed route.
+    final secondaryLayered = AnimatedBuilder(
+      animation: secondaryRouteAnimation,
+      child: inner,
+      builder: (context, body) {
+        final t = secondaryRouteAnimation.value.clamp(0.0, 1.0);
+        if (t <= 0.001) return body!;
+        return FractionalTranslation(
+          translation: secondaryOffset.transform(t),
+          transformHitTests: false,
+          child: Stack(
+            fit: StackFit.passthrough,
+            children: [
+              body!,
+              Positioned.fill(
+                child: IgnorePointer(
+                  child: ColoredBox(
+                    color: Color.fromRGBO(0, 0, 0, _maxDimOpacity * t),
+                  ),
+                ),
+              ),
+            ],
+          ),
+        );
+      },
+    );
+
+    return SlideTransition(
+      position: primaryRouteAnimation.drive(primaryOffset),
+      child: secondaryLayered,
     );
   }
 }

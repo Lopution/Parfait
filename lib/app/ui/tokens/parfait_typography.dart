@@ -33,7 +33,14 @@ class ParfaitTypography {
     final fallback =
         fontFamilyFallback ??
         platformFontFamilyFallback(platform, locale: locale);
-    final family = platform == TargetPlatform.windows ? 'Segoe UI' : null;
+    final family = switch (platform) {
+      TargetPlatform.windows => 'Segoe UI',
+      TargetPlatform.iOS => 'CupertinoSystemText',
+      TargetPlatform.macOS => '.AppleSystemUIFont',
+      TargetPlatform.android ||
+      TargetPlatform.fuchsia ||
+      TargetPlatform.linux => 'Roboto',
+    };
 
     TextStyle style(
       double size,
@@ -50,6 +57,7 @@ class ParfaitTypography {
       height: height,
       letterSpacing: letterSpacing,
       color: color,
+      decoration: TextDecoration.none,
       fontFeatures: tabular ? const [FontFeature.tabularFigures()] : null,
     );
 

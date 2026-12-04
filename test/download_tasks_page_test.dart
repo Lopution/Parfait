@@ -6,6 +6,7 @@ import 'package:flutter_test/flutter_test.dart';
 
 import 'package:parfait/app/haptics/haptics_driver.dart';
 import 'package:parfait/app/motion/state_icon_switcher.dart';
+import 'package:parfait/app/ui/ui.dart' show ParfaitMenuRow;
 import 'package:parfait/core/download/download_destination.dart';
 import 'package:parfait/core/download/download_manager.dart';
 import 'package:parfait/core/download/download_providers.dart';
@@ -465,7 +466,7 @@ void main() {
         manager.submit(downloadRequest(id));
       }
       // A named entry in the overflow, not a bare icon.
-      final clear = find.widgetWithText(MenuItemButton, '清除已完成');
+      final clear = find.widgetWithText(ParfaitMenuRow, '清除已完成');
       Future<void> toggleMenu() async {
         await tester.tap(find.byIcon(UiIcons.more));
         await tester.pump();
@@ -482,15 +483,16 @@ void main() {
 
       await toggleMenu();
       await tester.tap(clear);
-      // The menu closes, then the rows play their exit.
-      for (var i = 0; i < 3; i++) {
+      // The droplet menu retracts before firing onSelected, then the rows play
+      // their exit animation.
+      for (var i = 0; i < 4; i++) {
         await tester.pump(const Duration(milliseconds: 300));
       }
       expect(manager.tasks.single.status, DownloadStatus.failed);
       expect(find.text('已移除 2 条记录'), findsOneWidget);
       // Only failures left: nothing to clear.
       await toggleMenu();
-      expect(tester.widget<MenuItemButton>(clear).onPressed, isNull);
+      expect(tester.widget<ParfaitMenuRow>(clear).enabled, isFalse);
       await toggleMenu();
 
       await _tapUndo(tester);

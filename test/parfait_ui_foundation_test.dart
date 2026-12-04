@@ -1,20 +1,31 @@
+import 'package:flutter/rendering.dart' show RenderViewport, ScrollCacheExtent;
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_color_utilities/material_color_utilities.dart'
     show Hct;
 
+import 'package:parfait/app/layout/deferred_cache_scroll_view.dart';
+import 'package:parfait/app/layout/keyboard_inset_hold.dart';
 import 'package:parfait/app/layout/window_layout_spec.dart';
+import 'package:parfait/app/motion/app_overlays.dart';
+import 'package:parfait/app/navigation/route_animation.dart';
+import 'package:parfait/app/scroll_behavior.dart';
 import 'package:parfait/app/theme/replica_theme.dart';
 import 'package:parfait/app/ui/theme/material_host_adapter.dart';
 import 'package:parfait/app/ui/ui.dart';
 import 'package:parfait/app/widgets/app_snack_bar.dart';
+import 'package:parfait/app/widgets/card_actions/card_action_sheet.dart';
+import 'package:parfait/app/widgets/card_actions/ios_card_context_menu.dart';
 import 'package:parfait/app/widgets/scroll_edge_fade.dart';
 import 'package:parfait/core/debug/frame_probe.dart';
 import 'package:parfait/core/settings/app_settings.dart';
 
+import 'helpers/card_world.dart';
+import 'helpers/illust_fixtures.dart';
 import 'helpers/localized_app.dart';
 import 'helpers/prompt_host.dart';
+import 'helpers/view_size.dart';
 
 void main() {
   test(
@@ -378,6 +389,218 @@ void main() {
       expect(focus.hasFocus, isTrue);
       expect(controller.selection.baseOffset, 0);
       expect(controller.selection.extentOffset, 'sakura'.length);
+    },
+  );
+
+  test('AndroidDragPhysics keeps zero dead-zone and bounded linear carry', () {
+    const physics = AndroidDragPhysics(parent: FuncScrollPhysics());
+    expect(physics.dragStartDistanceMotionThreshold, isNull);
+    expect(physics.carriedMomentum(0), 0);
+    expect(physics.carriedMomentum(1000), closeTo(350, 0.01));
+    expect(physics.carriedMomentum(10000), 1800);
+    expect(physics.carriedMomentum(-10000), -1800);
+  });
+
+  testWidgets(
+    'ParfaitCardContextMenu opens on Android with zero live BackdropFilter layers',
+    (tester) async {
+      setViewSize(tester, const Size(360, 780));
+      final (container, _, _) = await makeCardWorld();
+      final entity = parseIllust(illustJson(42));
+      await tester.pumpWidget(
+        WindowEnvironmentOverride(
+          targetPlatform: TargetPlatform.android,
+          child: localizedApp(
+            container: container,
+            theme: replicaTheme(Brightness.light),
+            body: Builder(
+              builder: (context) => ParfaitButton.primary(
+                onPressed: () => showCardActionSheet(context, entity),
+                child: const Text('OpenPreview'),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.tap(find.text('OpenPreview'));
+      await tester.pumpAndSettle();
+
+      expect(find.byType(ParfaitCardContextMenu), findsOneWidget);
+      final rootLayer = tester.binding.renderViews.first.debugLayer!;
+      final census = LayerCensus.ofLayer(rootLayer);
+      expect(census.offscreen['backdrop'] ?? 0, 0);
+      expect(census.offscreen['saveLayerClip'] ?? 0, 0);
+    },
+  );
+
+  testWidgets(
+    'ParfaitSheet morphs between floating island and edge-docked detent',
+    (tester) async {
+      setViewSize(tester, const Size(390, 844));
+      await tester.pumpWidget(
+        localizedApp(
+          theme: replicaTheme(Brightness.dark),
+          body: Builder(
+            builder: (context) => ParfaitButton.primary(
+              onPressed: () => showAppBottomSheet<void>(
+                context: context,
+                showDragHandle: true,
+                builder: (_) => ListView.builder(
+                  itemCount: 30,
+                  itemBuilder: (_, i) =>
+                      SizedBox(height: 48, child: Text('Sheet item $i')),
+                ),
+              ),
+              child: const Text('OpenSheet'),
+            ),
+          ),
+        ),
+      );
+      await tester.tap(find.text('OpenSheet'));
+      await tester.pumpAndSettle();
+
+      final sheetState = tester.state<ParfaitSheetState>(
+        find.byType(ParfaitSheet),
+      );
+      expect(sheetState.expandProgress, 0.0);
+      final floatingRect = tester.getRect(
+        find
+            .descendant(
+              of: find.byType(ParfaitSheet),
+              matching: find.byType(ClipRSuperellipse),
+            )
+            .first,
+      );
+      expect(floatingRect.left, greaterThan(0));
+      expect(floatingRect.right, lessThan(390));
+
+      sheetState.setExpanded(true);
+      await tester.pumpAndSettle();
+      expect(sheetState.expandProgress, closeTo(1.0, 0.01));
+      final dockedRect = tester.getRect(
+        find
+            .descendant(
+              of: find.byType(ParfaitSheet),
+              matching: find.byType(ClipRSuperellipse),
+            )
+            .first,
+      );
+      expect(dockedRect.left, closeTo(0, 0.5));
+      expect(dockedRect.right, closeTo(390, 0.5));
+    },
+  );
+
+  testWidgets(
+    'ParfaitMenu supports keyboard selection and fires callback after retract settles',
+    (tester) async {
+      String? chosen;
+      var menuVisibleOnCallback = false;
+      await tester.pumpWidget(
+        localizedApp(
+          theme: replicaTheme(Brightness.light),
+          body: Center(
+            child: ParfaitMenuAnchor<String>(
+              items: const [
+                ParfaitMenuItem(value: 'first', label: 'First'),
+                ParfaitMenuItem(value: 'second', label: 'Second'),
+              ],
+              onSelected: (_, value) {
+                menuVisibleOnCallback = find
+                    .text('Second')
+                    .evaluate()
+                    .isNotEmpty;
+                chosen = value;
+              },
+              builder: (_, open, _) => ParfaitButton.primary(
+                onPressed: open,
+                child: const Text('MenuTrigger'),
+              ),
+            ),
+          ),
+        ),
+      );
+
+      await tester.tap(find.text('MenuTrigger'));
+      await tester.pumpAndSettle();
+      expect(find.text('First'), findsOneWidget);
+      expect(find.text('Second'), findsOneWidget);
+
+      await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
+      await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
+      await tester.pump();
+      await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+      // Immediately after Enter while retract runs, callback has not fired yet.
+      await tester.pump();
+      expect(chosen, isNull);
+      await tester.pumpAndSettle();
+      expect(chosen, 'second');
+      expect(menuVisibleOnCallback, isFalse);
+    },
+  );
+
+  testWidgets(
+    'DeferredCacheExtent waits for RouteAnimationScope settlement and KeyboardInsetHold freezes covered viewInsets',
+    (tester) async {
+      final routeAnim = AnimationController(
+        vsync: tester,
+        duration: const Duration(milliseconds: 300),
+      );
+      final coverAnim = AnimationController(
+        vsync: tester,
+        duration: const Duration(milliseconds: 300),
+      );
+      addTearDown(routeAnim.dispose);
+      addTearDown(coverAnim.dispose);
+
+      var observedInset = -1.0;
+      Widget buildScene(double keyboardInset) => MediaQuery(
+        data: MediaQueryData(
+          size: const Size(390, 844),
+          viewInsets: EdgeInsets.only(bottom: keyboardInset),
+        ),
+        child: localizedApp(
+          theme: replicaTheme(Brightness.light),
+          home: RouteAnimationScope(
+            animation: routeAnim,
+            child: KeyboardInsetHold(
+              secondaryAnimation: coverAnim,
+              child: Builder(
+                builder: (context) {
+                  observedInset = MediaQuery.viewInsetsOf(context).bottom;
+                  return DeferredCacheScrollView(
+                    scrollCacheExtent: const ScrollCacheExtent.pixels(500),
+                    slivers: [
+                      SliverList.builder(
+                        itemCount: 20,
+                        itemBuilder: (_, i) =>
+                            SizedBox(height: 80, child: Text('Row $i')),
+                      ),
+                    ],
+                  );
+                },
+              ),
+            ),
+          ),
+        ),
+      );
+
+      routeAnim.forward();
+      await tester.pumpWidget(buildScene(0));
+      await tester.pump(const Duration(milliseconds: 50));
+      final viewport = tester.renderObject<RenderViewport>(
+        find.byType(Viewport),
+      );
+      expect(viewport.scrollCacheExtent, const ScrollCacheExtent.pixels(0));
+
+      // Once the route push settles, cacheExtent expands to 500px.
+      await tester.pumpAndSettle();
+      expect(viewport.scrollCacheExtent, const ScrollCacheExtent.pixels(500));
+
+      // Covering the route freezes viewInsets when IME opens on foreground.
+      coverAnim.value = 1.0;
+      await tester.pumpWidget(buildScene(300));
+      await tester.pump();
+      expect(observedInset, 0.0);
     },
   );
 }

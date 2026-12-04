@@ -222,9 +222,10 @@ class _HomeBranchStackState extends ConsumerState<HomeBranchStack>
       scheduleMicrotask(() => mounted ? widget.shell.goBranch(target) : null);
       return;
     }
-    if (nextSection != DesktopRailSection.none) {
+    final desktopOwned = DesktopCommandBarScope.isActiveOf(context);
+    if (desktopOwned && nextSection != DesktopRailSection.none) {
       _branch4LeftOnDedicatedSection = true;
-    } else if (meTopPath == '/settings') {
+    } else if (!desktopOwned || meTopPath == '/settings') {
       _branch4LeftOnDedicatedSection = false;
     }
     if (nextSection == prevSection) return;
@@ -365,6 +366,7 @@ class _HomeBranchStackState extends ConsumerState<HomeBranchStack>
     final shell = widget.shell;
     final meBranch = HomeDestination.me.branchIndex;
     if (index == meBranch &&
+        DesktopCommandBarScope.isActiveOf(context) &&
         (_branch4LeftOnDedicatedSection ||
             (shell.currentIndex == meBranch &&
                 _lastRailSection != DesktopRailSection.none))) {
@@ -458,6 +460,18 @@ class _HomeBranchStackState extends ConsumerState<HomeBranchStack>
     // The bar shows where the swipe went.
     slideChrome(context, _navVisibility, hidden: false);
     widget.shell.goBranch(target);
+  }
+
+  void _onLensScrub(double? position) {
+    if (position == null) {
+      if (_swipe.value != null || _swipePeer != null) {
+        _swipe.value = null;
+        setState(() => _swipePeer = null);
+      }
+      return;
+    }
+    if (!_swipeAllowed() || _barBranches.length <= 1) return;
+    showPagePosition(position);
   }
 
   /// Slides branch [i] by the swipe, by its place on the bar against the
@@ -785,6 +799,7 @@ class _HomeBranchStackState extends ConsumerState<HomeBranchStack>
               onSelected: _select,
               scrollVisibility: _navVisibility,
               visibleExtent: _navBarVisibleExtent,
+              onLensScrub: _onLensScrub,
             ),
           ),
       ],

@@ -18,6 +18,7 @@ import 'package:parfait/app/motion/swipe_paging.dart'
     show SwipePagingRecognizer;
 import 'package:parfait/app/navigation/forward_history.dart';
 import 'package:parfait/app/navigation/keyboard_back.dart';
+import 'package:parfait/app/ui/ui.dart';
 import 'package:parfait/app/navigation/route_extras.dart' show IllustRouteExtra;
 import 'package:parfait/app/theme/func_semantic_tokens.dart' show FuncSpacing;
 import 'package:parfait/app/widgets/app_top_bar.dart';
@@ -615,10 +616,8 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('Copy'), findsOneWidget);
       expect(
-        tester
-            .widget<PopupMenuItem<void>>(find.byType(PopupMenuItem<void>))
-            .height,
-        36,
+        tester.getSize(find.byType(ParfaitMenuRow).first).height,
+        greaterThanOrEqualTo(36),
       );
       expect(history.hasOpenModal, isTrue);
       expect(

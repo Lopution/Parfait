@@ -10,6 +10,7 @@ import 'package:flutter_test/flutter_test.dart';
 
 import 'package:parfait/app/haptics/haptics_driver.dart';
 import 'package:parfait/app/motion/app_overlays.dart';
+import 'package:parfait/app/ui/ui.dart' show ParfaitMenuRow;
 import 'package:parfait/app/widgets/app_dialog.dart';
 import 'package:parfait/core/localnovel/local_novel_database.dart';
 import 'package:parfait/core/localnovel/local_novel_repository.dart';
@@ -363,14 +364,14 @@ void main() {
     await tester.pumpAndSettle();
     // A row-anchored menu with the one action, not a bottom sheet.
     expect(find.byType(AppBottomSheet), findsNothing);
-    expect(find.widgetWithIcon(MenuItemButton, AppIcons.trash), findsOneWidget);
+    expect(find.widgetWithIcon(ParfaitMenuRow, AppIcons.trash), findsOneWidget);
 
     await tester.tap(find.byIcon(AppIcons.trash));
     await tester.pumpAndSettle();
     // The menu closed and the shared confirm dialog (showAppDialog →
     // AppAlertDialog) is up — its opening fired the explicit vibration;
     // the neutral overflow menu itself stayed silent.
-    expect(find.byType(MenuItemButton), findsNothing);
+    expect(find.byType(ParfaitMenuRow), findsNothing);
     expect(find.byType(AppAlertDialog), findsOneWidget);
     expect(haptics.roles, [HapticRole.confirm]);
     expect(

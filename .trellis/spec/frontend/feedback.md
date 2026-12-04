@@ -43,8 +43,8 @@ reviewed: 2026-12-04
 
 ### FB-02 Dialogs and sheets go through app_overlays.dart
 - **Rule:** Dialogs and bottom sheets open through `showAppDialog` /
-  `showAppBottomSheet` (`smooth_sheets` `PopupRoute + ModalSheetRouteMixin`
-  hosting a floating `RoundedSuperellipseBorder` `AppBottomSheet` with
+  `showAppBottomSheet` (`PopupRoute` hosting a 2-detent floating-to-docked
+  `RoundedSuperellipseBorder` `ParfaitSheet` / `AppBottomSheet` with
   `FuncShape.sheetFloating` corners, horizontal/bottom viewport insets,
   `PromptCover`, and a release-to-dismiss barrier);
   adaptive overlays (`showAppAdaptiveDialog`, `showAppAdaptiveSideSheet`,
@@ -56,7 +56,7 @@ reviewed: 2026-12-04
   and `showAppContextMenu` opens root-navigator pointer menus (PAGE-18).
 - **Why:** Keeps overlay barriers, touch blocking, assistive dismiss actions,
   date clamping, and dialog text-field rendering consistent across platforms.
-- **Check:** `test/architecture/ui_conventions_test.dart` "app modal overlays funnel through app_overlays.dart", `test/app_overlays_test.dart` "a drag outside closes it on release, one layer only" "the page below never sees a touch on the scrim" "AppDatePickerDialog clamps out-of-range today and returns a local DateTime" "AppAlertDialog mounts ParfaitDialog with inner Material for TextField" "smooth_sheets handles scroll handoff and reduced motion"
+- **Check:** `test/architecture/ui_conventions_test.dart` "app modal overlays funnel through app_overlays.dart", `test/app_overlays_test.dart` "a drag outside closes it on release, one layer only" "the page below never sees a touch on the scrim" "AppDatePickerDialog clamps out-of-range today and returns a local DateTime" "AppAlertDialog mounts ParfaitDialog with inner Material for TextField" "ParfaitSheet handles scroll handoff, detents and reduced motion"
 - **Code:** `lib/app/motion/app_overlays.dart`, `lib/app/widgets/app_dialog.dart`, `lib/app/widgets/app_date_picker.dart`, `lib/app/ui/overlays/parfait_dialog.dart`, `lib/app/ui/controls/parfait_calendar.dart`
 
 ### FB-03 Each action appears once at a time

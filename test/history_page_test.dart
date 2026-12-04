@@ -17,6 +17,7 @@ import 'helpers/prompt_host.dart';
 import 'helpers/view_size.dart';
 
 import 'package:parfait/app/icons/ui_icons.dart';
+import 'package:parfait/app/ui/ui.dart' show ParfaitMenuRow;
 
 Widget _app(ProviderContainer container) => localizedApp(
   container: container,
@@ -266,7 +267,7 @@ void main() {
 
     await tester.tap(find.byIcon(UiIcons.more));
     await tester.pumpAndSettle();
-    await tester.tap(find.widgetWithText(MenuItemButton, '删除全部历史记录'));
+    await tester.tap(find.widgetWithText(ParfaitMenuRow, '删除全部历史记录'));
     await tester.pumpAndSettle();
     await tester.tap(find.widgetWithText(FilledButton, '确定'));
     await settleHistory(tester, container.read(historyRepositoryProvider));
@@ -280,11 +281,11 @@ void main() {
     await tester.pumpAndSettle();
     expect(
       tester
-          .widget<MenuItemButton>(
-            find.widgetWithText(MenuItemButton, '删除全部历史记录'),
+          .widget<ParfaitMenuRow>(
+            find.widgetWithText(ParfaitMenuRow, '删除全部历史记录'),
           )
-          .onPressed,
-      isNull,
+          .enabled,
+      isFalse,
     );
     expect(
       await tester.runAsync(

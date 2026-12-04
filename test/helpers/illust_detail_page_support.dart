@@ -12,6 +12,7 @@ import 'package:parfait/features/illust/detail/illust_detail_page.dart';
 import 'illust_fixtures.dart';
 import 'package:parfait/l10n/app_localizations_delegates.dart';
 import 'prompt_host.dart';
+import 'parfait_finders.dart';
 import 'view_size.dart';
 
 export 'recording_share_service.dart';
@@ -41,7 +42,7 @@ Future<void> openDetailMenu(
   WidgetTester tester, {
   String tooltip = 'Show menu',
 }) async {
-  await tester.tap(find.byTooltip(tooltip));
+  await tester.tap(findTooltip(tooltip));
   await tester.pumpAndSettle();
 }
 

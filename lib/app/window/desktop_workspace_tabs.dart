@@ -550,8 +550,11 @@ class DesktopWorkspaceTabHost extends StatelessWidget {
                     boundRouter,
                     Navigator(
                       key: secondary[i].navigatorKey,
-                      onGenerateRoute: (_) => MaterialPageRoute<void>(
-                        builder: secondary[i].builder,
+                      onGenerateRoute: (_) => PageRouteBuilder<void>(
+                        transitionDuration: Duration.zero,
+                        reverseTransitionDuration: Duration.zero,
+                        pageBuilder: (context, _, _) =>
+                            secondary[i].builder(context),
                       ),
                     ),
                   ),
