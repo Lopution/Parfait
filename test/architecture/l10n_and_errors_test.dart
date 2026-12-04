@@ -25,6 +25,7 @@ const _dataDateFormats = <String>{
 const _primaryOwners = <String>{
   'lib/app/theme/func_tokens.dart',
   'lib/app/theme/replica_theme.dart',
+  'lib/app/ui/theme/material_host_adapter.dart',
 };
 
 final _dateFormat = RegExp(r'\bDateFormat\b');

@@ -68,7 +68,7 @@ reviewed: 2026-12-04
 - **Code:** `lib/app/widgets/settings/settings_tile.dart`, `lib/features/settings/settings_page.dart`, `lib/features/settings/me_dashboard_page.dart`, `lib/features/settings/pages/account_settings_page.dart`
 
 ### SET-09 A form is one card with its save at the end
-- **Rule:** A form's fields and its `FilledButton` save sit in one
+- **Rule:** A form's fields and its `ParfaitButton.primary` save sit in one
   `SettingsGroupContent` card, the save at the card's bottom end. Clearing an
   optional override field (such as a custom download album name) saves back to
   default, and reset/clear actions sit as `SettingsActionTile` rows in a group

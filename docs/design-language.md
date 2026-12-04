@@ -15,7 +15,7 @@
 5. 每次操作立刻有回应，动画随时能被打断。
 6. 弹一下、振一下，只留给用户刚改变的状态。
 7. 一个区域只有一个最强的操作，同一个动作只出现一次。
-8. 选择控件按场景选，不用分段按钮。
+8. 选择控件按场景选，禁用原始 Material 分段按钮，仅 2～4 项紧凑设置可用无描边 `ParfaitSegmented`。
 9. 四种语言、大字号、读屏和鼠标下都能顺畅使用。
 10. 跟随系统的字体、颜色和返回方式，不另起一套。
 
@@ -96,18 +96,18 @@ Parfait 是天天用的看图工具，不是展示型应用。用户一天在信
 
 落地：THEME-07、THEME-13、DETAIL-09、FB-03、FB-06（[theme](../.trellis/spec/frontend/theme.md)、[artwork-detail](../.trellis/spec/frontend/artwork-detail.md)、[feedback](../.trellis/spec/frontend/feedback.md)）
 
-### 8. 选择控件按场景选，不用分段按钮
+### 8. 选择控件按场景选，禁用原始 Material 分段按钮
 
 | 场景 | 控件 |
 |---|---|
-| 平级的几个视图 | 标签页 |
-| 有 2～4 个值的设置 | 菜单行（行尾显示当前值） |
+| 平级的几个视图 | 标签页（`AppTabBar`） |
+| 有 2～4 个值的设置 | 菜单行（行尾显示当前值）或紧凑无描边 `ParfaitSegmented` 胶囊选择 |
 | 值更多的设置 | 选项列表，选中项打勾 |
-| 开或关 | 开关 |
+| 开或关 | 开关（`ParfaitSwitch`） |
 | 几个不同的动作 | 每个动作一个按钮 |
 | 列表筛选、桌面画廊密度与详情模式 | "当前值 ▾"加菜单 |
 
-胶囊式分段按钮已经从整个应用移除，不再使用。
+原始带描边的 Material `SegmentedButton` 与以分段按钮替代页级标签的做法已全面禁止；仅在 2～4 项紧凑内联设置选择（如主题色彩风格）中允许使用无描边 `ParfaitSegmented`。
 
 落地：NAV-17、SET-02（[navigation](../.trellis/spec/frontend/navigation.md)、[settings](../.trellis/spec/frontend/settings.md)）
 
@@ -132,11 +132,10 @@ Parfait 是天天用的看图工具，不是展示型应用。用户一天在信
 
 ## 三、设计依据
 
-- **Google Material 3 与 Material 3 Expressive**：组件、动效（弹簧令牌）、形状和排版。Flutter 侧以官方 `material_ui` 包为准。官方还没实现的 M3 Expressive 组件，先沿用 Parfait 现有的做法，等官方版本出来再换，不引入第三方仿制库。
-- **Android 平台规范**：预测性返回、触感反馈原则、大屏布局、无障碍。
-- **Flutter 官方示范**：Wonderous（共享元素与动效）、Now in Android（设计系统的组织方式）、flutter/samples 和 `animations` 包。
-- **其它客户端和应用**只作对照：看它们解决了什么问题，再用 Parfait 自己的令牌、配色和形状来实现，不照搬外观。
-- **不参考国产定制 ROM 的设计风格。** 兼容是另一回事：触感、动效要在各家 ROM 上表现一致。
+- **Parfait 自主非 Material UI 基座（`lib/app/ui/`）**：全部组件、表面层级（`SurfaceScope`）、色板引擎（`ParfaitColorEngine`）、排版（`ParfaitTypography`）、弹层与动效均自研并归口于 `lib/app/ui/`；彻底移除 `forui`、`smooth_sheets`、`uses-material-design` 与 `MaterialIcons-Regular.otf`，`package:material_ui` 导入严格锁死在 5 个终端宿主/文本输入文件（`lib/features/` 与 `lib/core/` 零导入）。
+- **Android / Apple / 桌面平台规范**：预测性返回、触感反馈原则、大屏自适应双栏与桌面原生窗体（Windows/macOS/Linux）、无障碍。
+- **其它优秀客户端与应用**只作对照：学习其解决问题的交互范式与层级节奏，再用 Parfait 自己的令牌、配色和超椭圆形状做洁净室原创实现，不照搬外观。
+- **不参考国产定制 ROM 的设计风格。** 兼容是另一回事：触感、动效与刷新率要在各家 ROM 上按设备原生最高刷新率顺滑表现。
 
 ### M3 Expressive 用到什么程度
 
@@ -155,8 +154,8 @@ Google 的研究发现，有表现力的设计能让人更快找到关键元素�
 | 方案 | 结论 |
 |---|---|
 | 详情页改成 M3 浮动工具栏加独立的收藏 FAB | 试过后否决，保留居中胶囊 |
-| 胶囊式分段按钮 | 全应用移除 |
-| 底栏换成 Material 粉色图标胶囊的原生 `NavigationBar` | 否决；移动端统一为不透明零卡顿悬浮/贴底栏配全格中性滑动透镜与完整弹性触摸物理，不给图标套粉色块，也不使用耗性能的实时液态玻璃模糊 |
+| 原始 Material 描边分段按钮 | 全应用禁用（仅 2～4 项紧凑设置允许无描边 `ParfaitSegmented`） |
+| 底栏换成 Material 粉色图标胶囊的原生 `NavigationBar` | 否决；移动端统一为悬浮/贴底中性胶囊栏（默认不透明零卡顿，支持用户显式开启 GPU 原生 `LiquidGlassSurface` 着色器玻璃）配全格滑动透镜与完整弹性触摸物理，不给图标套粉色块，零 `BackdropFilter` |
 | 惯性滚动改成很快停下的原生手感 | 保留现在的长尾回弹 |
 | 共享轴、缩放、fade-through 页面转场 | 移除，移动端用滑动、桌面端用轻量淡入微移 |
 | 作品上的控件加圆盘底或渐变遮罩 | 否决，会遮挡作品 |
@@ -167,13 +166,13 @@ Google 的研究发现，有表现力的设计能让人更快找到关键元素�
 
 这里只讲用途，具体数值以代码为准。
 
-- **颜色**（`lib/app/theme/func_tokens.dart`、`lib/app/theme/replica_theme.dart`）：一个强调色（默认未花樱粉），加纯中性六级表面（可选深色纯黑 OLED 基底）与 `neutralHairline` 结构描边；设置与「我的」入口图标统一为单色线性图标（`SET-08`），不再使用彩色圆盘底。界面只有一套主题，各处都从主题读取颜色。状态色画在图标上，不画在文字上；提示条用反色表面。
-- **文字**：一套字阶，用主题的文字角色，不在局部另定字号。
-- **间距与圆角**（`FuncSpacing`、`FuncShape`）：只用令牌，不手填数值；核心卡片、悬浮底板、弹窗与菜单统一采用连续超椭圆（`RoundedSuperellipseBorder`）。列表、卡片和设置页的水平边距 16dp，作品网格 8dp。
-- **层次**：浅色设置页与「我的」页采用柔和中性灰纸面托起无边框纯白超椭圆卡片；深色与一般页面靠中性表面色阶与 `1dp` `neutralHairline` 区分。移动端底部栏与详情页居中操作胶囊统一采用不透明中性浮层（`layerLift` + `neutralHairline`，零 `BackdropFilter` 开销，保证 120Hz 滚动与 Hero 飞行流畅）。作品卡片与缩略图不加阴影、不加静态描边，保持纯净圆角裁切。
-- **图标**：操作和目的地用线性图标，实心图标只表示状态（已开启、已加入）。一个图形只对应一个含义。
-- **动效与交互控件**（`lib/app/motion/motion_tokens.dart`）：时长令牌按"动的是什么"命名；弹簧分两类，位移类管位置和大小，效果类管透明度和颜色，不能混用。切主题走 `ThemeCrossFade` 单帧快照淡出；弹层与菜单从锚点弹簧展开；开关采用弹性拉长 `AppSwitch`（支持直接滑动切换、无水波纹光圈），默认滑块采用断点轨道 `AppSlider`（竖条滑块 + 浮动数值气泡），不确定加载态（`>= 18dp`）采用连续几何变形 `AppSpinner`，底栏滑动透镜通过单树双通道 `DockLensComposite` 实现逐像素实时变色与光学放大。
-- **布局**（`lib/app/layout/`）：五端顶栏统一使用纯净画布基底；600dp 起触控平板将底栏换成可折叠侧栏（在「我的」和「设置」自动收起），PC 桌面端则保持 204dp 侧栏常驻展开并集成顶部命令栏与各平台原生窗口控制（Windows 自定义非客户区与 Snap、macOS 11+ `.unified` 工具栏红绿灯与优雅退出、Linux 原生标题栏），宽屏「我」与「设置」共享左目录右详情双栏工作区。横向空间足够时详情页分成图片和信息两栏，桌面端还可在弹窗舞台与右侧常驻完整详情分栏之间切换；大窗阅读页子页遵循正文栏宽并与顶栏操作对齐。作品瀑布流按可用宽度自动加列；小说、用户等卡片列表每 400dp 一列，最多三列；纯文字列表限制最大宽度。
+- **颜色与主题工作室**（`lib/app/ui/tokens/parfait_color_engine.dart`、`lib/features/settings/pages/theme_settings_page.dart`）：6 组精选强调色（默认重新标定的未花樱粉）+ 自定义取色器（网格/光谱/HSV + `#HEX` + 深浅色对比预览）+ 跟随系统颜色，配合 4 种色彩风格（`vivid` 纯中性零偏色基底、`tinted` 严格限制 `HCT C <= 8`、`soft`、`monochrome`）与可选深色纯黑 OLED 基底，全部经求解器强制满足 WCAG AA 对比度，并在主题页顶部提供 9:17 实时交互手机预览（画廊/详情/设置三态实时切换）。设置与「我的」入口图标统一为单色线性图标（`SET-08`），不再使用彩色圆盘底。状态色画在图标上，不画在文字上；提示条用反色表面。
+- **文字**：一套自主字阶（`ParfaitTypography`），用主题文字角色，不在局部另定字号，不内置字体。
+- **间距与圆角**（`FuncSpacing` / `ParfaitSpacing`、`FuncShape` / `ParfaitShape`）：只用令牌，不手填数值；核心卡片、悬浮底板、弹窗、菜单与作品缩略图统一采用硬件 `ClipRSuperellipse` / `RoundedSuperellipseBorder` 连续超椭圆。列表、卡片和设置页的水平边距 16dp，作品网格 8dp。
+- **层次与玻璃**：浅色设置页与「我的」页采用柔和中性灰纸面托起无边框纯白超椭圆卡片；深色与一般页面靠中性表面色阶与 `1dp` `neutralHairline` 区分，深色弹层自动 `+1` 提阶（`SurfaceScope(elevated: true)`）。移动端底部栏与详情页居中操作胶囊默认采用不透明中性浮层，用户开启「玻璃效果」后启用自研 GPU 着色器级 `LiquidGlassSurface`（零 `BackdropFilter` 与 `ShaderMask` 额外离屏层开销，紧跟设备原生最高屏幕刷新率，无障碍与 Hero 飞行期间自动降级抑制）。作品卡片与缩略图不加阴影、不加静态描边，保持纯净圆角裁切。
+- **图标**：全部图标统一由 `assets/icon.ttf`（`AppIcons` / `UiIcons`）承载，操作和目的地用线性图标，实心图标只表示状态（已开启、已加入），一个图形只对应一个含义。
+- **动效与交互控件**（`lib/app/motion/motion_tokens.dart`、`lib/app/ui/`）：时长令牌按"动的是什么"命名；弹簧分两类，位移类管位置和大小，效果类管透明度和颜色，不能混用。高初速弹簧路由转场（Android/iOS 对等画布跟手侧滑返回与静态虚化长按菜单）、两段悬浮→吸顶 `ParfaitSheet`、液滴展开 `ParfaitMenu`、弹性拉长 `ParfaitSwitch`、断点轨道 `ParfaitSlider`、连续几何变形 `AppSpinner`，以及单树双通道 `DockLensComposite` 滑动透镜。
+- **桌面端与大屏布局**（`lib/app/ui/chrome/parfait_desktop_shell.dart`、`lib/app/layout/`）：五端顶栏统一使用纯净画布基底；600dp 起触控平板将底栏换成可折叠侧栏（在「我的」和「设置」自动收起），PC 桌面端由统一的 `ParfaitDesktopSidebarSurface`（`DesktopTranslucencyPolicy`）承载常驻 204dp 侧栏、顶部命令栏与各平台原生窗口控制（Windows 自定义非客户区与 Snap、macOS 11+ `.unified` 工具栏红绿灯与优雅退出、Linux 原生标题栏），宽屏「我」与「设置」共享左目录右详情无边框双栏工作区。横向空间足够时详情页分成图片和信息两栏，桌面端还可在弹窗舞台与右侧常驻完整详情分栏之间切换；大窗阅读页子页遵循正文栏宽并与顶栏操作对齐。作品瀑布流按可用宽度自动加列；小说、用户等卡片列表每 400dp 一列，最多三列；纯文字列表限制最大宽度。
 
 ## 六、文案
 

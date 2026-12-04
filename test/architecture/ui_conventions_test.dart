@@ -152,7 +152,9 @@ const _listTileAllowList = <String, int>{};
 /// Retired Material widgets forbidden across `lib/` outside `lib/app/ui/`.
 final _retiredMaterialWidgets = RegExp(
   r'(?<![A-Za-z0-9_])(?:'
-  r'ListTile|OutlinedButton|Card|ChoiceChip|FilterChip|ActionChip|InputChip|'
+  r'Material|IconButton|TextButton|FilledButton|ElevatedButton|OutlinedButton|'
+  r'InkWell|InkResponse|AlertDialog|DialogRoute|CircularProgressIndicator|'
+  r'ListTile|Card|ChoiceChip|FilterChip|ActionChip|InputChip|'
   r'Chip|RawChip|Badge|CircleAvatar|VerticalDivider|Divider|InputDecoration|'
   r'SelectableText|SliderTheme|SliderThemeData|Tooltip|Scrollbar|'
   r'MaterialBanner|Switch|SwitchListTile|Slider|LinearProgressIndicator|'
@@ -794,6 +796,20 @@ void main() {
       for (final MapEntry(key: file, value: src) in libNoComments.entries)
         if (pattern.hasMatch(src)) file,
     };
+    expect(
+      materialImportAllowList.length,
+      5,
+      reason:
+          'Level-2 de-Materialization is closed at exactly 5 terminal '
+          'host/input files in lib/',
+    );
+    expect(
+      actual.where(
+        (f) => f.startsWith('lib/features/') || f.startsWith('lib/core/'),
+      ),
+      isEmpty,
+      reason: 'lib/features/ and lib/core/ must have 0 Material imports',
+    );
     final added = actual.difference(materialImportAllowList);
     final stale = materialImportAllowList.difference(actual);
     expect(
@@ -812,6 +828,30 @@ void main() {
     );
   });
 
+  test(
+    'uses-material-design and MaterialIcons font are removed from app & review harness',
+    () {
+      final pubspec = File('pubspec.yaml').readAsStringSync();
+      expect(
+        pubspec.contains('uses-material-design'),
+        isFalse,
+        reason:
+            'Remove uses-material-design from pubspec.yaml — all icons come '
+            'from assets/icon.ttf (AppIcons / UiIcons)',
+      );
+      final reviewConfig = File(
+        'test/review/flutter_test_config.dart',
+      ).readAsStringSync();
+      expect(
+        reviewConfig.contains('MaterialIcons'),
+        isFalse,
+        reason:
+            'Remove MaterialIcons-Regular.otf loading from '
+            'test/review/flutter_test_config.dart',
+      );
+    },
+  );
+
   test('retired Material widgets stay banned outside lib/app/ui/', () {
     final violations = <String>[];
     for (final MapEntry(key: file, value: src) in libNoComments.entries) {
@@ -822,6 +862,9 @@ void main() {
           .toSet();
       if (matches.isNotEmpty) {
         violations.add('$file: ${matches.join(', ')}');
+      }
+      if (RegExp(r'(?<![A-Za-z0-9_])Colors\.').hasMatch(src)) {
+        violations.add('$file: Colors.');
       }
       if (!file.startsWith('lib/l10n/app_localizations') &&
           src.contains('MaterialLocalizations')) {
