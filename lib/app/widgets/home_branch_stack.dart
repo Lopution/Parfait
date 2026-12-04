@@ -1,16 +1,19 @@
 import 'dart:async';
 
 import 'package:flutter/scheduler.dart';
+import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
-import 'package:material_ui/material_ui.dart';
 
 import '../../core/debug/frame_probe.dart';
 import '../../core/platform/app_root_pipeline_owner.dart';
 import '../../core/log.dart';
 import '../../core/navigation/home_destination.dart';
 import '../../core/settings/app_settings.dart';
+import '../../core/settings/appearance_providers.dart';
 import '../../core/settings/settings_controller.dart';
+import '../ui/glass/liquid_glass_surface.dart';
+import '../ui/theme/glass_scope.dart';
 import '../layout/app_breakpoints.dart';
 import '../layout/form_factor.dart';
 import '../motion/motion_tokens.dart';
@@ -69,19 +72,13 @@ class _HomeBranchStackState extends ConsumerState<HomeBranchStack>
   );
   late final AnimationController _navVisibility;
 
-  /// Freezes the outgoing branch into one texture while it slides away:
-  /// one draw per frame instead of re-rendering the page. The incoming
-  /// branch stays live — its ticker, entrances and image fades keep
-  /// running so the switch never lands on a frozen page.
+  /// Freezes the outgoing branch into one texture while it slides away.
   final SnapshotController _switchSnapshot = SnapshotController();
 
-  /// Never armed: assigned to every branch that is not sliding out, so the
-  /// `SnapshotWidget` stays in the tree without remounting branches and
-  /// only the outgoing one becomes a texture.
+  /// Never armed: keeps `SnapshotWidget` in the tree for non-outgoing branches.
   final SnapshotController _idleSnapshot = SnapshotController();
 
-  /// Bumped per switch, so an interrupted switch's completion leaves the
-  /// newer one alone.
+  /// Bumped per switch so an interrupted switch leaves the newer one alone.
   int _switchGeneration = 0;
   final ReTapChannel _reTap = ReTapChannel();
   final ValueNotifier<double> _navBarVisibleExtent = ValueNotifier(0);
@@ -90,42 +87,23 @@ class _HomeBranchStackState extends ConsumerState<HomeBranchStack>
   final ValueNotifier<double> _railExtent = ValueNotifier(0);
   final HomeShellModalScrim _modalScrim = HomeShellModalScrim();
 
-  /// The rail's open progress: 0 collapsed, 1 expanded. The width it takes
-  /// from the branches and the panel it shows follow it every frame.
+  /// The rail's open progress: 0 collapsed, 1 expanded.
   late final AnimationController _railOpen = AnimationController(vsync: this);
   double _railOpenTarget = 0;
   bool _railOpenInitialized = false;
   int _current = 0;
   int? _outgoing;
 
-  /// Branches mounted so far.
   final _mounted = <int>{};
-
-  /// The branches on the bar, in its order, as of the last build.
   List<int> _barBranches = const [];
   final _scrollHide = ScrollHideTracker();
-
-  /// How far the bottom bar slides to hide, as of the last build; none on
-  /// the rail.
   double _bottomBarExtent = 0;
-
-  /// Where the branches under a swipe are, in places on the bar; null
-  /// while no swipe moves them.
   final _swipe = ValueNotifier<double?>(null);
-
-  /// The branch beside the current one that a swipe shows.
   int? _swipePeer;
-
-  /// Whether the last build laid the destinations out on a rail.
   bool _rail = false;
-
-  /// `accessibleNavigation` below TouchExplorationScope: TalkBack is
-  /// exploring, not merely some assistive service reading nodes.
   bool _touchExploration = false;
 
-  /// Router delegate listener so desktop rail selection (`收藏`, `下载`, `设置`)
-  /// tracks branch 4's active sub-destination without changing `shell.currentIndex`,
-  /// and pressing Back from one returns to the originating branch (`NAV-20`).
+  /// Tracks desktop rail sub-sections on branch 4 (`NAV-20`).
   GoRouter? _watchedRouter;
   DesktopRailSection _lastRailSection = DesktopRailSection.none;
   int? _returnBranch;
@@ -174,11 +152,15 @@ class _HomeBranchStackState extends ConsumerState<HomeBranchStack>
     );
   }
 
-  Duration _switchDuration(BuildContext context, {required bool rail}) =>
-      MotionTokens.resolve(
-        context,
-        rail ? MotionTokens.desktopPageTransition : MotionTokens.branchSwitch,
-      );
+  Duration _switchDuration(BuildContext context, {required bool rail}) {
+    if (ref.read(tabTransitionStyleProvider) == TabTransitionStyle.none) {
+      return Duration.zero;
+    }
+    return MotionTokens.resolve(
+      context,
+      rail ? MotionTokens.desktopPageTransition : MotionTokens.branchSwitch,
+    );
+  }
 
   DesktopRailSection _computeRailSection(GoRouter? router) {
     if (router == null) return DesktopRailSection.none;
@@ -399,7 +381,7 @@ class _HomeBranchStackState extends ConsumerState<HomeBranchStack>
         _touchExploration ||
         _outgoing != null ||
         _barPlace < 0 ||
-        Theme.of(context).platform == TargetPlatform.iOS) {
+        FormFactor.targetPlatformOf(context) == TargetPlatform.iOS) {
       return false;
     }
     final navigator =
@@ -518,9 +500,12 @@ class _HomeBranchStackState extends ConsumerState<HomeBranchStack>
     int i, {
     required bool rail,
     required List<HomeDestination> order,
+    required TabTransitionStyle transition,
   }) {
     final outgoing = _outgoing;
-    if (outgoing == null || (i != _current && i != outgoing)) {
+    if (transition != TabTransitionStyle.slide ||
+        outgoing == null ||
+        (i != _current && i != outgoing)) {
       return _still;
     }
     int position(int branch) => order.indexOf(HomeDestination.ofBranch(branch));
@@ -537,9 +522,14 @@ class _HomeBranchStackState extends ConsumerState<HomeBranchStack>
     );
   }
 
-  Animation<double> _fadeOf(int i, {required bool rail}) {
+  Animation<double> _fadeOf(
+    int i, {
+    required bool rail,
+    required TabTransitionStyle transition,
+  }) {
     final outgoing = _outgoing;
-    if (!rail || outgoing == null || (i != _current && i != outgoing)) {
+    final useFade = rail || transition == TabTransitionStyle.fade;
+    if (!useFade || outgoing == null || (i != _current && i != outgoing)) {
       return kAlwaysCompleteAnimation;
     }
     final tween = i == _current
@@ -644,56 +634,49 @@ class _HomeBranchStackState extends ConsumerState<HomeBranchStack>
     );
   }
 
-  /// Branch [i] in the stack: on screen while current, sliding out, or
-  /// shown beside the current one by a swipe.
   Widget _buildBranch(
     int i, {
     required bool rail,
     required List<HomeDestination> order,
+    required TabTransitionStyle transition,
   }) {
     return _swipeSlide(
       i,
       Offstage(
         offstage: i != _current && i != _outgoing && i != _swipePeer,
-        // Only the leaving branch freezes: its texture slides in a
-        // single draw while the incoming branch runs live — entrances,
-        // image fades and press feedback keep animating through the
-        // switch instead of jumping at the end.
         child: TickerMode(
           enabled: i == _current || i == _swipePeer,
-          // A route on the root navigator (the viewer) pairs its Hero
-          // with every branch's top page; only the branch on screen
-          // may answer, or an image flew to the same work's card in a
-          // branch out of sight (TRANS-07).
           child: HeroMode(
             enabled: i == _current,
             child: FadeTransition(
-              opacity: _fadeOf(i, rail: rail),
+              opacity: _fadeOf(i, rail: rail, transition: transition),
               child: IgnorePointer(
                 ignoring: i != _current,
-                // A branch mounting off screen pushes its first route, which
-                // would take the focus from the text field on screen.
                 child: ExcludeFocus(
                   excluding: i != _current,
                   child: ExcludeSemantics(
                     excluding: i != _current,
                     child: SlideTransition(
-                      position: _slideOf(i, rail: rail, order: order),
-                      // Always in the tree, so starting a switch never
-                      // remounts a branch; only the outgoing branch paints
-                      // from a texture.
-                      child: SnapshotWidget(
-                        // A branch showing a platform view paints live.
-                        mode: SnapshotMode.permissive,
-                        controller: i == _outgoing
-                            ? _switchSnapshot
-                            : _idleSnapshot,
-                        child: _mounted.contains(i)
-                            ? HomeShellBranchScope(
-                                branchIndex: i,
-                                child: widget.children[i],
-                              )
-                            : const SizedBox.shrink(),
+                      position: _slideOf(
+                        i,
+                        rail: rail,
+                        order: order,
+                        transition: transition,
+                      ),
+                      child: LiquidGlassSuppressionScope(
+                        suppressed: i == _outgoing,
+                        child: SnapshotWidget(
+                          mode: SnapshotMode.permissive,
+                          controller: i == _outgoing
+                              ? _switchSnapshot
+                              : _idleSnapshot,
+                          child: _mounted.contains(i)
+                              ? HomeShellBranchScope(
+                                  branchIndex: i,
+                                  child: widget.children[i],
+                                )
+                              : const SizedBox.shrink(),
+                        ),
                       ),
                     ),
                   ),
@@ -773,7 +756,9 @@ class _HomeBranchStackState extends ConsumerState<HomeBranchStack>
     final bottomBarExtent = _bottomBarExtent = rail
         ? 0.0
         : FuncBottomNav.restingExtentOf(context);
-    final branches = Stack(
+    final tabTransition = ref.watch(tabTransitionStyleProvider);
+    final glassActive = GlassScope.of(context) != GlassMaterialMode.none;
+    final Widget rawBranches = Stack(
       fit: StackFit.expand,
       clipBehavior: Clip.hardEdge,
       children: [
@@ -785,7 +770,12 @@ class _HomeBranchStackState extends ConsumerState<HomeBranchStack>
               fit: StackFit.expand,
               children: [
                 for (var i = 0; i < widget.children.length; i++)
-                  _buildBranch(i, rail: rail, order: order),
+                  _buildBranch(
+                    i,
+                    rail: rail,
+                    order: order,
+                    transition: tabTransition,
+                  ),
               ],
             ),
           ),
@@ -804,6 +794,9 @@ class _HomeBranchStackState extends ConsumerState<HomeBranchStack>
           ),
       ],
     );
+    final branches = glassActive
+        ? LiquidGlassHost(child: rawBranches)
+        : rawBranches;
     final strip = NotificationListener<ScrollNotification>(
       onNotification: trackStillScroll,
       child: branches,

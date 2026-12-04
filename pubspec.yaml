@@ -88,6 +88,9 @@ flutter:
     - assets/branding/
     - assets/emojis/
 
+  shaders:
+    - shaders/liquid_glass.frag
+
   fonts:
     - family: iconFont
       fonts:

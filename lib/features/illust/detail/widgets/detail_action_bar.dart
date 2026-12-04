@@ -1,23 +1,22 @@
 import 'dart:async';
 import 'dart:math' as math;
 
+import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:material_ui/material_ui.dart';
 
+import '../../../../app/icons/app_icons.dart';
+import '../../../../app/icons/ui_icons.dart';
 import '../../../../app/motion/scroll_hide.dart';
 import '../../../../app/motion/state_icon_switcher.dart';
-import '../../../../app/theme/func_semantic_tokens.dart';
 import '../../../../app/ui/ui.dart';
+import '../../../../app/widgets/app_spinner.dart';
 import '../../../../app/widgets/bookmark_switch_button.dart';
 import '../../../../app/widgets/prompt_anchor.dart';
 import '../../../../core/download/download_providers.dart';
 import '../../../../core/entity/illust_entity.dart';
-import '../../../../app/widgets/app_spinner.dart';
 import '../../../../core/illust/illust_download_controller.dart';
 import '../../../../core/ugoira/ugoira_providers.dart';
 import '../../../../l10n/context.dart';
-import '../../../../app/icons/app_icons.dart';
-import '../../../../app/icons/ui_icons.dart';
 
 /// The detail page's compact floating actions in thumb reach, centered at the
 /// bottom edge: download and bookmark on an opaque lifted capsule
@@ -35,7 +34,7 @@ class DetailActionBar extends StatefulWidget {
   static const double height = 56;
 
   /// Gap between the capsule and the bottom safe edge.
-  static const double margin = FuncSpacing.sm;
+  static const double margin = ParfaitSpacing.sm;
 
   /// What the bar covers at the screen bottom while shown; the page pads
   /// its scroll end by this so the last content can clear it.
@@ -78,7 +77,8 @@ class _DetailActionBarState extends State<DetailActionBar> {
   }
 
   void _publish() => _visibleExtent.value =
-      math.max(0.0, _restingExtent - FuncSpacing.sm) * widget.visibility.value;
+      math.max(0.0, _restingExtent - ParfaitSpacing.sm) *
+      widget.visibility.value;
 
   @override
   Widget build(BuildContext context) {
@@ -86,28 +86,22 @@ class _DetailActionBarState extends State<DetailActionBar> {
     final bottomInset = MediaQuery.paddingOf(context).bottom;
     // Written during build: the anchor only relayouts on it.
     _publish();
-    final tokens = FuncSemanticTokens.of(context);
-    final capsule = DecoratedBox(
-      decoration: ShapeDecoration(
-        shape: const StadiumBorder(),
-        shadows: tokens.layerLift,
-      ),
-      child: _toolbar(tokens),
-    );
-    return _host(context, bottomInset, capsule);
+    return _host(context, bottomInset, _toolbar(context));
   }
 
-  Widget _toolbar(FuncSemanticTokens tokens) {
-    final theme = Theme.of(context);
-    final colors = theme.colorScheme;
-    final dark = theme.brightness == Brightness.dark;
-    return Material(
-      color: dark ? colors.surfaceContainerHigh : colors.surfaceContainerLowest,
-      shape: StadiumBorder(side: BorderSide(color: tokens.neutralHairline)),
+  Widget _toolbar(BuildContext context) {
+    final theme = ParfaitTheme.of(context);
+    final colors = theme.colors;
+    return LiquidGlassSurface(
+      borderRadius: ParfaitShape.pill,
+      opaqueColor: colors.surfaces.floating,
+      shadows: theme.isDark
+          ? ParfaitElevation.floatingDark
+          : ParfaitElevation.floatingLight,
       child: Padding(
         padding: const EdgeInsets.symmetric(
-          horizontal: FuncSpacing.sm,
-          vertical: FuncSpacing.xs,
+          horizontal: ParfaitSpacing.sm,
+          vertical: ParfaitSpacing.xs,
         ),
         child: Row(
           mainAxisSize: MainAxisSize.min,
@@ -117,11 +111,11 @@ class _DetailActionBarState extends State<DetailActionBar> {
               onPressed: widget.onDownload,
             ),
             SizedBox(
-              height: FuncSpacing.xl,
+              height: ParfaitSpacing.xl,
               child: ParfaitDivider.vertical(
-                width: FuncSpacing.sm,
+                width: ParfaitSpacing.sm,
                 thickness: 1,
-                color: tokens.neutralHairline,
+                color: colors.divider,
               ),
             ),
             BookmarkSwitchButton(
@@ -164,7 +158,9 @@ class _DetailActionBarState extends State<DetailActionBar> {
               alignment: Alignment.bottomCenter,
               heightFactor: 1,
               child: Padding(
-                padding: const EdgeInsets.symmetric(horizontal: FuncSpacing.lg),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: ParfaitSpacing.lg,
+                ),
                 child: toolbar,
               ),
             ),
@@ -213,7 +209,7 @@ class _DetailDownloadButtonState extends ConsumerState<DetailDownloadButton> {
 
   @override
   Widget build(BuildContext context) {
-    final colors = Theme.of(context).colorScheme;
+    final colors = ParfaitTheme.colorsOf(context);
     final l10n = context.l10n;
     if (widget.entity.isUgoira) {
       final exportState = ref.watch(
@@ -270,16 +266,17 @@ class _DetailDownloadButtonState extends ConsumerState<DetailDownloadButton> {
   }
 
   Widget _buildButton({
-    required ColorScheme colors,
+    required ParfaitColorTokens colors,
     required IllustPageSaveState state,
     required double? progress,
     required String tooltip,
     required VoidCallback? onPressed,
   }) {
-    return IconButton(
+    return ParfaitButton.iconCircle(
       tooltip: tooltip,
       onPressed: onPressed,
-      icon: StateIconSwitcher(
+      iconSize: 24,
+      iconWidget: StateIconSwitcher(
         value: state,
         child: switch (state) {
           IllustPageSaveState.downloading => AppSpinner(
@@ -290,11 +287,11 @@ class _DetailDownloadButtonState extends ConsumerState<DetailDownloadButton> {
           ),
           IllustPageSaveState.exist => Icon(
             AppIcons.downloadDone,
-            color: colors.primary,
+            color: colors.accentGraphic,
           ),
           IllustPageSaveState.error => Icon(
             UiIcons.errorOutline,
-            color: colors.error,
+            color: colors.danger,
           ),
           IllustPageSaveState.none => const Icon(AppIcons.download),
         },

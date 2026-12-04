@@ -1,5 +1,6 @@
 import 'package:flutter/widgets.dart';
 
+import '../glass/liquid_glass_surface.dart';
 import '../primitives/parfait_surface.dart';
 import '../primitives/parfait_tappable.dart';
 import '../primitives/parfait_tooltip.dart';
@@ -290,30 +291,35 @@ class _ParfaitIconCircleButton extends StatelessWidget {
         ? colors.accentText
         : colors.textPrimary;
 
-    final circle = ParfaitSurface(
-      color: bg,
-      borderRadius: ParfaitShape.pill,
-      borderSide: floating
-          ? BorderSide(color: colors.specularBorder)
-          : BorderSide.none,
-      shadows: floating
-          ? (theme.isDark
-                ? ParfaitElevation.floatingDark
-                : ParfaitElevation.groupLight)
-          : ParfaitElevation.none,
-      child: SizedBox(
-        width: diameter,
-        height: diameter,
-        child: Center(
-          child: iconWidget != null
-              ? IconTheme.merge(
-                  data: IconThemeData(size: iconSize, color: fg),
-                  child: iconWidget!,
-                )
-              : Icon(icon, size: iconSize, color: fg),
-        ),
+    final iconContent = SizedBox(
+      width: diameter,
+      height: diameter,
+      child: Center(
+        child: iconWidget != null
+            ? IconTheme.merge(
+                data: IconThemeData(size: iconSize, color: fg),
+                child: iconWidget!,
+              )
+            : Icon(icon, size: iconSize, color: fg),
       ),
     );
+
+    final circle = floating
+        ? LiquidGlassSurface(
+            borderRadius: ParfaitShape.pill,
+            opaqueColor: bg,
+            shadows: theme.isDark
+                ? ParfaitElevation.floatingDark
+                : ParfaitElevation.groupLight,
+            child: iconContent,
+          )
+        : ParfaitSurface(
+            color: bg,
+            borderRadius: ParfaitShape.pill,
+            borderSide: BorderSide.none,
+            shadows: ParfaitElevation.none,
+            child: iconContent,
+          );
 
     return ParfaitTooltip(
       message: tooltip,
@@ -351,21 +357,27 @@ class ParfaitTonalButtonGroup extends StatelessWidget {
     if (children.isEmpty) return const SizedBox.shrink();
     final theme = ParfaitTheme.of(context);
     final colors = theme.colors;
+    final row = Padding(
+      padding: const EdgeInsets.symmetric(horizontal: ParfaitSpacing.xs),
+      child: Row(mainAxisSize: MainAxisSize.min, children: children),
+    );
     return RepaintBoundary(
-      child: ParfaitSurface(
-        color: floating ? colors.surfaces.floating : colors.surfaces.inset,
-        borderRadius: ParfaitShape.pill,
-        borderSide: floating
-            ? BorderSide(color: colors.specularBorder)
-            : BorderSide.none,
-        shadows: floating
-            ? (theme.isDark
+      child: floating
+          ? LiquidGlassSurface(
+              borderRadius: ParfaitShape.pill,
+              opaqueColor: colors.surfaces.floating,
+              shadows: theme.isDark
                   ? ParfaitElevation.floatingDark
-                  : ParfaitElevation.groupLight)
-            : ParfaitElevation.none,
-        padding: const EdgeInsets.symmetric(horizontal: ParfaitSpacing.xs),
-        child: Row(mainAxisSize: MainAxisSize.min, children: children),
-      ),
+                  : ParfaitElevation.groupLight,
+              child: row,
+            )
+          : ParfaitSurface(
+              color: colors.surfaces.inset,
+              borderRadius: ParfaitShape.pill,
+              borderSide: BorderSide.none,
+              shadows: ParfaitElevation.none,
+              child: row,
+            ),
     );
   }
 }

@@ -5,6 +5,8 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/widgets.dart';
 
+import '../ui/glass/liquid_glass_surface.dart';
+
 Rect? _screenRect(BuildContext context) {
   if (!context.mounted) return null;
   final box = context.findRenderObject();
@@ -281,9 +283,17 @@ class _LiftableBarState extends State<LiftableBar> {
 
   @override
   Widget build(BuildContext context) {
+    final guardedChild = ValueListenableBuilder<Map<Route<dynamic>, int>>(
+      valueListenable: LiftableShadow._lifted,
+      builder: (context, _, child) => LiquidGlassSuppressionScope(
+        suppressed: LiftableShadow.heldOff(_route, floating: widget.floating),
+        child: child!,
+      ),
+      child: widget.child,
+    );
     final child = widget.floating
-        ? RepaintBoundary(key: _boundaryKey, child: widget.child)
-        : widget.child;
+        ? RepaintBoundary(key: _boundaryKey, child: guardedChild)
+        : guardedChild;
     return _LiftableBarBox(
       route: _route,
       floating: widget.floating,

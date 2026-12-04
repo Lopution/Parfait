@@ -1,3 +1,5 @@
+import 'dart:ui' as ui;
+
 import 'package:flutter/rendering.dart' show RenderViewport, ScrollCacheExtent;
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
@@ -601,6 +603,98 @@ void main() {
       await tester.pumpWidget(buildScene(300));
       await tester.pump();
       expect(observedInset, 0.0);
+    },
+  );
+
+  testWidgets(
+    'LiquidGlassSurface honors none/standard/ultra tiers, LayerCensus budgets, reduceMotion, suppression, and compiles shader',
+    (tester) async {
+      // Verify the clean-room GLSL fragment shader compiles & bundles cleanly.
+      final program = await ui.FragmentProgram.fromAsset(
+        'shaders/liquid_glass.frag',
+      );
+      expect(program, isNotNull);
+
+      Widget harness({
+        required GlassMaterialMode mode,
+        bool reduceMotion = false,
+        bool suppressed = false,
+      }) => MediaQuery(
+        data: MediaQueryData(
+          size: const Size(390, 844),
+          disableAnimations: reduceMotion,
+        ),
+        child: localizedApp(
+          theme: replicaTheme(Brightness.light),
+          home: GlassScope(
+            mode: mode,
+            child: LiquidGlassHost(
+              child: LiquidGlassSuppressionScope(
+                suppressed: suppressed,
+                child: const Center(
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      LiquidGlassSurface(
+                        borderRadius: ParfaitShape.pill,
+                        child: SizedBox(width: 240, height: 56),
+                      ),
+                      SizedBox(height: 16),
+                      LiquidGlassSurface(
+                        borderRadius: ParfaitShape.pill,
+                        child: SizedBox(width: 120, height: 48),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+
+      LayerCensus readCensus() =>
+          LayerCensus.ofLayer(tester.binding.renderViews.first.debugLayer!);
+
+      // Default `none`: zero BackdropFilterLayer, zero saveLayerClip.
+      await tester.pumpWidget(harness(mode: GlassMaterialMode.none));
+      await tester.pump();
+      final noneCensus = readCensus();
+      expect(noneCensus.offscreen['backdrop'] ?? 0, 0);
+      expect(noneCensus.offscreen['saveLayerClip'] ?? 0, 0);
+
+      // `standard`: grouped BackdropFilter, <= 3 backdrop layers, zero saveLayerClip.
+      await tester.pumpWidget(harness(mode: GlassMaterialMode.standard));
+      await tester.pump();
+      final stdCensus = readCensus();
+      expect(stdCensus.offscreen['backdrop'] ?? 0, inInclusiveRange(1, 3));
+      expect(stdCensus.offscreen['saveLayerClip'] ?? 0, 0);
+
+      // `ultra` on test Skia backend falls back cleanly to `standard` (never throws).
+      await tester.pumpWidget(harness(mode: GlassMaterialMode.ultra));
+      await tester.pump();
+      final ultraFallbackCensus = readCensus();
+      expect(
+        ultraFallbackCensus.offscreen['backdrop'] ?? 0,
+        inInclusiveRange(1, 3),
+      );
+      expect(ultraFallbackCensus.offscreen['saveLayerClip'] ?? 0, 0);
+
+      // `reduceMotion` forces `none` -> zero backdrop layers.
+      await tester.pumpWidget(
+        harness(mode: GlassMaterialMode.standard, reduceMotion: true),
+      );
+      await tester.pump();
+      final reducedCensus = readCensus();
+      expect(reducedCensus.offscreen['backdrop'] ?? 0, 0);
+
+      // `LiquidGlassSuppressionScope` (SnapshotWidget / Hero flight) forces `none`.
+      await tester.pumpWidget(
+        harness(mode: GlassMaterialMode.standard, suppressed: true),
+      );
+      await tester.pump();
+      final suppressedCensus = readCensus();
+      expect(suppressedCensus.offscreen['backdrop'] ?? 0, 0);
     },
   );
 }

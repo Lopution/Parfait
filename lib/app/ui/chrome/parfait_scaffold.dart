@@ -2,8 +2,11 @@ import 'dart:async';
 
 import 'package:flutter/widgets.dart';
 
+import '../../../core/settings/theme_appearance_settings.dart';
 import '../../layout/form_factor.dart';
 import '../../motion/motion_tokens.dart';
+import '../glass/liquid_glass_surface.dart';
+import '../theme/glass_scope.dart';
 import '../theme/parfait_theme_data.dart';
 import '../theme/surface_scope.dart';
 import '../tokens/parfait_spacing.dart';
@@ -332,50 +335,53 @@ class _ParfaitScaffoldState extends State<ParfaitScaffold> {
     final fab = widget.floatingActionButton;
     final searchBar = widget.floatingSearchBar;
 
+    final Widget stackWidget = Stack(
+      fit: StackFit.expand,
+      children: [
+        content,
+        if (fab != null)
+          PositionedDirectional(
+            end: ParfaitSpacing.lg,
+            bottom:
+                (widget.bottomNavigationBar == null ? mq.padding.bottom : 0.0) +
+                keyboardInset +
+                ParfaitSpacing.lg,
+            child: fab,
+          ),
+        if (searchBar != null)
+          Positioned(
+            left: 0,
+            right: 0,
+            bottom: mq.viewInsets.bottom > 0
+                ? mq.viewInsets.bottom + ParfaitSpacing.sm
+                : mq.padding.bottom + ParfaitSpacing.sm,
+            child: searchBar,
+          ),
+        if (showIosStatusTap)
+          Positioned(
+            top: 0,
+            left: 0,
+            right: 0,
+            height: topPadding,
+            child: GestureDetector(
+              behavior: HitTestBehavior.translucent,
+              excludeFromSemantics: true,
+              onTap: _handleStatusBarTap,
+            ),
+          ),
+      ],
+    );
+
+    final glassActive = GlassScope.of(context) != GlassMaterialMode.none;
     final Widget scaffoldContent = ParfaitScaffoldScope(
       topBarHeight: barTotalHeight,
       topBarExtension: barExtension,
       child: ScrollNotificationObserver(
         child: NotificationListener<ScrollNotification>(
           onNotification: _onScrollNotification,
-          child: Stack(
-            fit: StackFit.expand,
-            children: [
-              content,
-              if (fab != null)
-                PositionedDirectional(
-                  end: ParfaitSpacing.lg,
-                  bottom:
-                      (widget.bottomNavigationBar == null
-                          ? mq.padding.bottom
-                          : 0.0) +
-                      keyboardInset +
-                      ParfaitSpacing.lg,
-                  child: fab,
-                ),
-              if (searchBar != null)
-                Positioned(
-                  left: 0,
-                  right: 0,
-                  bottom: mq.viewInsets.bottom > 0
-                      ? mq.viewInsets.bottom + ParfaitSpacing.sm
-                      : mq.padding.bottom + ParfaitSpacing.sm,
-                  child: searchBar,
-                ),
-              if (showIosStatusTap)
-                Positioned(
-                  top: 0,
-                  left: 0,
-                  right: 0,
-                  height: topPadding,
-                  child: GestureDetector(
-                    behavior: HitTestBehavior.translucent,
-                    excludeFromSemantics: true,
-                    onTap: _handleStatusBarTap,
-                  ),
-                ),
-            ],
-          ),
+          child: glassActive
+              ? LiquidGlassHost(child: stackWidget)
+              : stackWidget,
         ),
       ),
     );
