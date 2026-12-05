@@ -2,13 +2,15 @@
 """Checks .trellis/spec against the format rules in .trellis/spec/index.md.
 
 Usage:
-  python3 tool/check_spec.py                  check every spec file (CI)
-  python3 tool/check_spec.py --for PATH..     list the spec files covering PATHs
-  python3 tool/check_spec.py --by-test PATH.. list spec rules anchored on test PATHs
-  python3 tool/check_spec.py --diff [BASE]    spec files for this branch's changes
-  python3 tool/check_spec.py --audit-diff [B] audit deleted tests/rules since BASE
-  python3 tool/check_spec.py --tasks          task context files name real paths
-  python3 tool/check_spec.py --self-test      run the checker's own tests
+  python3 tool/check_spec.py                            check every spec file (CI)
+  python3 tool/check_spec.py --for PATH.. [--rules-brief [--no-why]]
+                                                        list/print specs covering PATHs
+  python3 tool/check_spec.py --by-test PATH..           list spec rules anchored on test PATHs
+  python3 tool/check_spec.py --diff [BASE] [--rules-brief [--no-why]]
+                                                        spec files/rules for branch changes
+  python3 tool/check_spec.py --audit-diff [BASE]        audit deleted tests/rules & assertion deltas
+  python3 tool/check_spec.py --tasks                    task context files name real paths
+  python3 tool/check_spec.py --self-test                run the checker's own tests
 
 Exit status is 1 when an error is reported; warnings never fail.
 """
@@ -30,7 +32,8 @@ SPEC_DIR = Path('.trellis/spec')
 
 SOFT_LINE_LIMIT = 300
 HARD_LINE_LIMIT = 400
-SOFT_RULE_WORD_LIMIT = 300
+SOFT_BYTE_LIMIT = 18_000
+SOFT_RULE_WORD_LIMIT = 160
 CONTENTS_THRESHOLD = 100
 MAX_EXAMPLE_LINES = 10
 REVIEW_MAX_AGE_DAYS = 90
@@ -92,6 +95,11 @@ FORBIDDEN = (
 PRIVATE_SYMBOL_RE = re.compile(
     r'^_[A-Za-z][A-Za-z0-9_]*(?:\.[A-Za-z_][A-Za-z0-9_]*)*(?:\(\))?$'
 )
+DART_ASSERTION_CALL_RE = re.compile(
+    r'\b(?:expect|expectLater|verify|verifyNever|throwsA|'
+    r'expectPageLayoutIntact)\s*\('
+)
+DART_LOOSE_MATCHER_RE = re.compile(r'\b(?:anything|isNotNull)\b')
 ADJ_SINGLE_STR_RE = re.compile(r"(?<!\\)'(?:\s*//[^\n]*)*\s*'")
 ADJ_DOUBLE_STR_RE = re.compile(r'(?<!\\)"(?:\s*//[^\n]*)*\s*"')
 
@@ -689,6 +697,14 @@ def check_size_and_contents(spec: SpecFile, report: Report) -> None:
         report.error(where, f'{count} lines (hard limit {HARD_LINE_LIMIT})')
     elif count > SOFT_LINE_LIMIT:
         report.warn(where, f'{count} lines (aim for {SOFT_LINE_LIMIT})')
+    if not spec.is_index:
+        byte_size = len('\n'.join(spec.lines).encode('utf-8'))
+        if byte_size > SOFT_BYTE_LIMIT:
+            report.warn(
+                where,
+                f'{byte_size / 1024:.1f} KB '
+                f'(aim for <= {SOFT_BYTE_LIMIT / 1024:.0f} KB; consider splitting)',
+            )
     if count <= CONTENTS_THRESHOLD:
         return
     sections = [(n, line[3:]) for n, line, fenced in body_lines(spec)
@@ -873,7 +889,8 @@ def check_indexes(specs: list[SpecFile], report: Report) -> None:
                              f'lists {f.path.name} without a summary')
 
 
-def check_rule_refs(specs: list[SpecFile], prefixes: dict[str, str],
+def check_rule_refs(specs: list[SpecFile],
+                    prefixes: dict[str, tuple[str, str]],
                     seen_ids: dict[str, str], report: Report) -> None:
     """Reject inline references to non-existent rule IDs of known prefixes."""
     known_prefixes = set(prefixes)
@@ -896,7 +913,7 @@ def check_all(repo: Repo, today: dt.date) -> tuple[Report, dict[str, int]]:
     report = Report()
     specs = load_spec(repo, report)
     seen_ids: dict[str, str] = {}
-    prefixes: dict[str, str] = {}
+    prefixes: dict[str, tuple[str, str]] = {}
     stats = {'files': len(specs), 'lines': 0, 'rules': 0, 'tested': 0}
     for spec in specs:
         stats['lines'] += len(spec.lines)
@@ -907,10 +924,14 @@ def check_all(repo: Repo, today: dt.date) -> tuple[Report, dict[str, int]]:
             continue
         prefix = spec.meta.get('prefix')
         if isinstance(prefix, str):
-            if prefix in prefixes:
-                report.error(str(spec.path), f'prefix {prefix} is already '
-                             f'used by {prefixes[prefix]}')
-            prefixes[prefix] = str(spec.path)
+            if prefix in prefixes and prefixes[prefix][0] != spec.layer:
+                report.error(
+                    str(spec.path),
+                    f'prefix {prefix} is already used in layer '
+                    f'"{prefixes[prefix][0]}" by {prefixes[prefix][1]}',
+                )
+            elif prefix not in prefixes:
+                prefixes[prefix] = (spec.layer, str(spec.path))
         stats['rules'] += check_rules(spec, repo, report, seen_ids)
         stats['tested'] += sum(
             1 for line in spec.lines
@@ -1041,13 +1062,78 @@ def parse_spec_from_text(path: str, text: str) -> SpecFile | None:
     return SpecFile(Path(path), lines, meta, start)
 
 
+def count_dart_assertions(text: str) -> tuple[int, int]:
+    """Counts assertion calls and loose matchers in non-comment Dart code."""
+    _, code_only = _mask_dart_comments_and_strings(text)
+    return (
+        len(DART_ASSERTION_CALL_RE.findall(code_only)),
+        len(DART_LOOSE_MATCHER_RE.findall(code_only)),
+    )
+
+
+def extract_spec_rules_brief(
+    spec: SpecFile, include_why: bool = True,
+) -> list[str]:
+    """Formats every rule in [spec] without Check:/Code: boilerplate."""
+    out: list[str] = []
+    cur_heading: str | None = None
+    cur_body: list[str] = []
+
+    def flush() -> None:
+        nonlocal cur_heading, cur_body
+        if not cur_heading:
+            return
+        fields: dict[str, str] = {}
+        active: str | None = None
+        for line in cur_body:
+            match = FIELD_RE.match(line)
+            if match and match.group(1) in RULE_FIELDS:
+                active = match.group(1)
+                fields[active] = line[match.end():].strip()
+            elif active and line.startswith('  '):
+                fields[active] = (fields[active] + ' ' + line.strip()).strip()
+            else:
+                active = None
+        check_raw = fields.get('Check', '').strip()
+        items = CHECK_ITEM_RE.findall(check_raw)
+        if items:
+            test_count = sum(
+                max(1, len(QUOTED_RE.findall(q))) for _, q in items
+            )
+            tag = f'[{test_count} check(s)]'
+        elif check_raw.startswith('manual'):
+            tag = '[manual]'
+        else:
+            tag = ''
+        out.append(f'{cur_heading} {tag}'.rstrip())
+        if fields.get('Rule'):
+            out.append(f'- **Rule:** {fields["Rule"]}')
+        if include_why and fields.get('Why'):
+            out.append(f'- **Why:** {fields["Why"]}')
+        cur_heading = None
+        cur_body = []
+
+    for _, line, fenced in body_lines(spec):
+        if fenced:
+            continue
+        if line.startswith('### '):
+            flush()
+            cur_heading = line.strip()
+        elif line.startswith('## '):
+            flush()
+        elif cur_heading is not None:
+            cur_body.append(line)
+    flush()
+    return out
+
+
 def audit_deletions(
     base_files: dict[str, str],
     current_files: dict[str, str],
     current_specs: list[SpecFile],
     base_specs: list[SpecFile],
 ) -> dict[str, object]:
-    """Computes deleted test files, removed test cases, and removed rules."""
+    """Computes deleted test files/cases, assertion deltas, and removed rules."""
     current_rule_checks: dict[str, tuple[str, set[str]]] = {}
     for spec in current_specs:
         if spec.is_index:
@@ -1082,12 +1168,21 @@ def audit_deletions(
         deleted_test_files.append((test_path, base_case_count, rule_statuses))
 
     deleted_test_cases: list[tuple[str, list[str]]] = []
+    assertion_deltas: list[tuple[str, int, int, int, int]] = []
     for path in sorted(base_files):
         if path not in current_files or base_files[path] == current_files[path]:
             continue
         if path.startswith('test/') and path.endswith('_test.dart'):
             base_cases = extract_dart_test_cases(base_files[path])
             cur_cases = set(extract_dart_test_cases(current_files[path]))
+            b_asserts, b_loose = count_dart_assertions(base_files[path])
+            c_asserts, c_loose = count_dart_assertions(current_files[path])
+            if c_asserts < b_asserts or (
+                c_loose > b_loose and c_asserts <= b_asserts
+            ):
+                assertion_deltas.append(
+                    (path, b_asserts, c_asserts, b_loose, c_loose)
+                )
         elif path == OS_E2E_FLOWS_PATH:
             base_cases = extract_os_e2e_assertion_ids(base_files[path])
             cur_cases = set(extract_os_e2e_assertion_ids(current_files[path]))
@@ -1098,30 +1193,32 @@ def audit_deletions(
             deleted_test_cases.append((path, removed))
 
     deleted_spec_rules: list[tuple[str, str, str]] = []
-    cur_rules_by_path: dict[str, dict[str, str]] = {
-        str(s.path): extract_rule_headings(s)
-        for s in current_specs if not s.is_index
-    }
+    all_cur_rule_ids: set[str] = set()
+    for s in current_specs:
+        if not s.is_index:
+            all_cur_rule_ids.update(extract_rule_headings(s))
     for spec in base_specs:
         if spec.is_index:
             continue
         spec_path = str(spec.path)
         if spec_path not in base_files:
             continue
-        cur_rules = cur_rules_by_path.get(spec_path, {})
         for rule_id, title in extract_rule_headings(spec).items():
-            if rule_id not in cur_rules:
+            if rule_id not in all_cur_rule_ids:
                 deleted_spec_rules.append((rule_id, spec_path, title))
 
     return {
         'deleted_test_files': deleted_test_files,
         'deleted_test_cases': deleted_test_cases,
         'deleted_spec_rules': deleted_spec_rules,
+        'assertion_deltas': assertion_deltas,
     }
 
 
-def specs_for(repo: Repo, paths: list[str]) -> list[tuple[str, str]]:
-    """Rule files whose applies_to covers one of [paths], with summaries."""
+def specs_for_detailed(
+    repo: Repo, paths: list[str],
+) -> list[tuple[SpecFile, str]]:
+    """Rule SpecFile objects whose applies_to covers one of [paths], with summaries."""
     report = Report()
     specs = load_spec(repo, report)
     summaries = {}
@@ -1131,15 +1228,20 @@ def specs_for(repo: Repo, paths: list[str]) -> list[tuple[str, str]]:
                 for match in INDEX_ENTRY_RE.finditer(line):
                     name = str(spec.path.parent / match.group(1))
                     summaries[name] = match.group(2).strip(' |—-')
-    hits = []
+    hits: list[tuple[SpecFile, str]] = []
     for spec in specs:
         globs = spec.meta.get('applies_to')
         if spec.is_index or not isinstance(globs, list):
             continue
         patterns = [glob_regex(g) for g in globs]
         if any(p.fullmatch(path) for p in patterns for path in paths):
-            hits.append((str(spec.path), summaries.get(str(spec.path), '')))
+            hits.append((spec, summaries.get(str(spec.path), '')))
     return hits
+
+
+def specs_for(repo: Repo, paths: list[str]) -> list[tuple[str, str]]:
+    """Rule files whose applies_to covers one of [paths], with summaries."""
+    return [(str(s.path), summary) for s, summary in specs_for_detailed(repo, paths)]
 
 
 def run_git(*args: str) -> str:
@@ -1214,10 +1316,32 @@ def main_check() -> int:
     return status
 
 
-def main_for(paths: list[str]) -> int:
+def _spec_footprint(spec: SpecFile) -> str:
+    kb = len('\n'.join(spec.lines).encode('utf-8')) / 1024
+    rule_cnt = len(extract_rule_headings(spec))
+    return f'({kb:.1f} KB, {rule_cnt} rules)'
+
+
+def _print_rules_brief(
+    hits: list[tuple[SpecFile, str]], include_why: bool,
+) -> None:
+    for spec, summary in hits:
+        print(f'## {spec.path} {_spec_footprint(spec)} — {summary}'.rstrip(' —'))
+        for line in extract_spec_rules_brief(spec, include_why=include_why):
+            print(line)
+        print()
+
+
+def main_for(
+    paths: list[str], rules_brief: bool = False, include_why: bool = True,
+) -> int:
     repo = Repo(REPO, git_files(REPO))
-    for path, summary in specs_for(repo, paths):
-        print(f'{path}  {summary}')
+    hits = specs_for_detailed(repo, paths)
+    if rules_brief:
+        _print_rules_brief(hits, include_why=include_why)
+        return 0
+    for spec, summary in hits:
+        print(f'{spec.path} {_spec_footprint(spec)}  {summary}')
     return 0
 
 
@@ -1295,10 +1419,12 @@ def main_audit_diff(base: str) -> int:
     del_files = audit['deleted_test_files']
     del_cases = audit['deleted_test_cases']
     del_rules = audit['deleted_spec_rules']
+    assertion_deltas = audit['assertion_deltas']
     case_total = sum(len(cases) for _, cases in del_cases)
     print(
         f'{len(del_files)} deleted test files, {case_total} deleted test cases, '
-        f'{len(del_rules)} deleted spec rules'
+        f'{len(del_rules)} deleted spec rules, '
+        f'{len(assertion_deltas)} assertion-delta warning(s)'
     )
     if del_files:
         print('Deleted test files (--by-test impact vs base):')
@@ -1318,24 +1444,39 @@ def main_audit_diff(base: str) -> int:
                 print(f'    - "{name}"')
             if len(cases) > 20:
                 print(f'    ... +{len(cases) - 20} more')
+    if assertion_deltas:
+        print('[ASSERTION-DELTA] Modified Dart test files with reduced assertions '
+              'or added loose matchers:')
+        for path, b_a, c_a, b_l, c_l in assertion_deltas:
+            loose_note = (
+                f', loose(anything/isNotNull): {b_l} -> {c_l}'
+                if c_l != b_l else ''
+            )
+            print(f'  {path}: assertions {b_a} -> {c_a} ({c_a - b_a:+d}){loose_note}')
     if del_rules:
         print('Deleted spec rules:')
         for rule_id, spec_path, title in del_rules:
             print(f'  {rule_id} ({spec_path}) {title}')
-    if del_files or del_cases or del_rules:
+    if del_files or del_cases or del_rules or assertion_deltas:
         print('note: document replacement coverage or removed behaviour for '
-              'each deletion (TEST-04 / TEST-13)')
+              'each deletion/weakening (TEST-04 / TEST-13)')
     return 0
 
 
-def main_diff(base: str) -> int:
+def main_diff(
+    base: str, rules_brief: bool = False, include_why: bool = True,
+) -> int:
     repo = Repo(REPO, git_files(REPO))
     paths = [p for p in changed_paths(base)
              if not p.startswith('.trellis/')]
-    needed = specs_for(repo, paths)
+    needed_detailed = specs_for_detailed(repo, paths)
     print(f'{len(paths)} changed paths since {base}; spec files to read:')
-    for path, summary in needed:
-        print(f'  {path}  {summary}')
+    if rules_brief:
+        _print_rules_brief(needed_detailed, include_why=include_why)
+        return 0
+    for spec, summary in needed_detailed:
+        print(f'  {spec.path} {_spec_footprint(spec)}  {summary}')
+    needed = [(str(s.path), summary) for s, summary in needed_detailed]
     task = current_task()
     if task is None:
         print('no current Trellis task; context files not compared')
@@ -1642,6 +1783,76 @@ def self_test() -> int:
                  )
              ).warnings
          )),
+        ('same-layer shared prefix is allowed when rule IDs stay unique',
+         not self_test_case(lambda files: files.update({
+             f'{SPEC_DIR}/frontend/nav_extra.md': files[nav].replace(
+                 'NAV-01 Back goes home', 'NAV-02 Second rule',
+             ),
+             f'{SPEC_DIR}/frontend/index.md':
+                 files[f'{SPEC_DIR}/frontend/index.md']
+                 + '- [nav_extra.md](./nav_extra.md) — extra nav rules.\n',
+         })).errors),
+        ('cross-layer shared prefix is rejected',
+         any(
+             'already used in layer' in e
+             for e in self_test_case(lambda files: files.update({
+                 f'{SPEC_DIR}/index.md':
+                     files[f'{SPEC_DIR}/index.md']
+                     + '- [backend](./backend/index.md)\n',
+                 f'{SPEC_DIR}/backend/index.md':
+                     f'---\nreviewed: {today}\n---\n# Backend\n'
+                     '- [bnav.md](./bnav.md) — bad cross-layer prefix.\n',
+                 f'{SPEC_DIR}/backend/bnav.md': files[nav].replace(
+                     'NAV-01 Back goes home', 'NAV-02 Cross layer',
+                 ),
+             })).errors
+         )),
+        ('oversized spec file emits soft byte-limit warning',
+         any(
+             'consider splitting' in w
+             for w in self_test_case(
+                 replace(
+                     'Back at a branch root returns to the first branch.',
+                     'x' * (SOFT_BYTE_LIMIT + 100),
+                 )
+             ).warnings
+         )),
+        ('rules-brief strips Check/Code while preserving Rule/Why and test count',
+         (
+             any('[1 check(s)]' in ln for ln in extract_spec_rules_brief(base_spec))
+             and any('- **Rule:**' in ln for ln in extract_spec_rules_brief(base_spec))
+             and any('- **Why:**' in ln for ln in extract_spec_rules_brief(base_spec))
+             and not any('- **Why:**' in ln for ln in extract_spec_rules_brief(base_spec, include_why=False))
+             and not any('Check:' in ln or 'Code:' in ln for ln in extract_spec_rules_brief(base_spec))
+         )),
+        ('audit detects reduced assertions & loose matcher downgrade ignoring comments',
+         audit_deletions(
+             base_files={
+                 'test/nav_test.dart': (
+                     "test('a', () { expect(x, 1); expect(y, 2); // expect(z, 3);\n});"
+                 ),
+             },
+             current_files={
+                 'test/nav_test.dart': (
+                     "test('a', () { expect(x, isNotNull); // expect(y, 2);\n});"
+                 ),
+             },
+             current_specs=[base_spec],
+             base_specs=[base_spec],
+         )['assertion_deltas'] == [('test/nav_test.dart', 2, 1, 0, 1)]),
+        ('moving a rule to a split spec file is not reported as deleted',
+         audit_deletions(
+             base_files={nav: base_nav},
+             current_files={
+                 nav: base_nav.split('### NAV-01')[0],
+                 f'{SPEC_DIR}/frontend/nav_extra.md': base_nav,
+             },
+             current_specs=[
+                 parse_spec_from_text(nav, base_nav.split('### NAV-01')[0]),
+                 parse_spec_from_text(f'{SPEC_DIR}/frontend/nav_extra.md', base_nav),
+             ],
+             base_specs=[base_spec],
+         )['deleted_spec_rules'] == []),
     ])
     for name, ok in extra_checks:
         if not ok:
@@ -1664,15 +1875,31 @@ def main() -> int:
                        const='main', metavar='BASE')
     group.add_argument('--tasks', action='store_true')
     group.add_argument('--self-test', action='store_true')
+    parser.add_argument(
+        '--rules-brief', action='store_true',
+        help='With --for or --diff: print every applicable rule without Check:/Code:.',
+    )
+    parser.add_argument(
+        '--no-why', action='store_true',
+        help='With --rules-brief: omit Why: lines for compact review.',
+    )
     args = parser.parse_args()
     if args.self_test:
         return self_test()
     if args.paths:
-        return main_for(args.paths)
+        return main_for(
+            args.paths,
+            rules_brief=args.rules_brief,
+            include_why=not args.no_why,
+        )
     if args.test_paths:
         return main_by_test(args.test_paths)
     if args.diff:
-        return main_diff(args.diff)
+        return main_diff(
+            args.diff,
+            rules_brief=args.rules_brief,
+            include_why=not args.no_why,
+        )
     if args.audit_base:
         return main_audit_diff(args.audit_base)
     if args.tasks:
