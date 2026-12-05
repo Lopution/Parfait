@@ -295,6 +295,84 @@ void main() {
       );
     },
   );
+
+  test(
+    'illustHeroRectTween matches MaterialRectCenterArcTween circular arc math',
+    () {
+      // Case 1: deltaX < deltaY (tall diagonal: circle center horizontally
+      // aligned with end, sweep <= 90 degrees).
+      final card = Rect.fromCenter(
+        center: const Offset(100, 600),
+        width: 170,
+        height: 220,
+      );
+      final detail = Rect.fromCenter(
+        center: const Offset(195, 260),
+        width: 390,
+        height: 500,
+      );
+      final tallArc = illustHeroRectTween(card, detail);
+      expect(tallArc.lerp(0.0), card);
+      expect(tallArc.lerp(1.0), detail);
+      final d = detail.center - card.center;
+      final expectedRadius = d.distance * d.distance / (2.0 * d.dx.abs());
+      final expectedCircleCenter = Offset(
+        detail.center.dx - expectedRadius,
+        detail.center.dy,
+      );
+      for (final t in const [0.0, 0.25, 0.5, 0.75, 1.0]) {
+        final r = tallArc.lerp(t)!;
+        expect(
+          (r.center - expectedCircleCenter).distance,
+          closeTo(expectedRadius, 1e-6),
+        );
+        expect(r.width, closeTo(170 + (390 - 170) * t, 1e-6));
+        expect(r.height, closeTo(220 + (500 - 220) * t, 1e-6));
+      }
+
+      // Case 2: deltaX >= deltaY (wide diagonal: circle center vertically
+      // aligned with begin).
+      final wideA = Rect.fromCenter(
+        center: const Offset(60, 200),
+        width: 120,
+        height: 120,
+      );
+      final wideB = Rect.fromCenter(
+        center: const Offset(360, 320),
+        width: 240,
+        height: 240,
+      );
+      final wideArc = illustHeroRectTween(wideA, wideB);
+      final wd = wideB.center - wideA.center;
+      final wideRadius = wd.distance * wd.distance / (2.0 * wd.dy.abs());
+      final wideCircleCenter = Offset(
+        wideA.center.dx,
+        wideA.center.dy + wideRadius,
+      );
+      for (final t in const [0.0, 0.25, 0.5, 0.75, 1.0]) {
+        final r = wideArc.lerp(t)!;
+        expect(
+          (r.center - wideCircleCenter).distance,
+          closeTo(wideRadius, 1e-6),
+        );
+      }
+
+      // Case 3: Pure vertical motion stays linear (within 2dp on-axis threshold).
+      final vertical = illustHeroRectTween(
+        Rect.fromCenter(
+          center: const Offset(200, 600),
+          width: 100,
+          height: 100,
+        ),
+        Rect.fromCenter(
+          center: const Offset(200, 200),
+          width: 300,
+          height: 300,
+        ),
+      );
+      expect(vertical.lerp(0.5)!.center, const Offset(200, 400));
+    },
+  );
 }
 
 /// In-memory preferences whose first `setStringList` fails, as on a full

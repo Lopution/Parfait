@@ -10,7 +10,7 @@ import '../tokens/parfait_spacing.dart';
 /// Pure-widgets grouped container (`0` `material_ui` imports).
 ///
 /// Renders optional header, continuous-superellipse card housing [children]
-/// separated by inset 1dp [ParfaitDivider]s, and optional footnote below.
+/// separated by symmetrically inset [ParfaitDivider]s, and optional footnote below.
 /// Light cards sitting on [SurfaceCanvas.grouped] render borderless pure white;
 /// cards on [SurfaceCanvas.gallery] add a subtle hairline border.
 class ParfaitGroup extends StatelessWidget {
@@ -88,7 +88,10 @@ class ParfaitGroup extends StatelessWidget {
                   children: [
                     for (var i = 0; i < children.length; i++) ...[
                       if (showDividers && i > 0)
-                        ParfaitDivider(indent: dividerIndent),
+                        ParfaitDivider(
+                          indent: dividerIndent,
+                          endIndent: dividerIndent,
+                        ),
                       children[i],
                     ],
                   ],

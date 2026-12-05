@@ -12,6 +12,7 @@ import '../../../../app/ui/ui.dart';
 import '../../../../app/widgets/app_spinner.dart';
 import '../../../../app/widgets/bookmark_switch_button.dart';
 import '../../../../app/widgets/prompt_anchor.dart';
+import '../../../../core/download/download_task.dart' show DownloadEvent;
 import '../../../../core/download/download_providers.dart';
 import '../../../../core/entity/illust_entity.dart';
 import '../../../../core/illust/illust_download_controller.dart';
@@ -191,13 +192,15 @@ class DetailDownloadButton extends ConsumerStatefulWidget {
 }
 
 class _DetailDownloadButtonState extends ConsumerState<DetailDownloadButton> {
-  StreamSubscription<void>? _changes;
+  StreamSubscription<DownloadEvent>? _changes;
 
   @override
   void initState() {
     super.initState();
-    _changes = ref.read(downloadManagerProvider).changes.listen((_) {
-      if (mounted) setState(() {});
+    _changes = ref.read(downloadManagerProvider).events.listen((event) {
+      if (mounted && event.snapshot.illustId == widget.entity.id) {
+        setState(() {});
+      }
     });
   }
 

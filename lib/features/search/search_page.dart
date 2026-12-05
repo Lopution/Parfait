@@ -454,23 +454,20 @@ class _SpotlightSection extends ConsumerWidget {
       SingleChildScrollView(
         scrollDirection: Axis.horizontal,
         padding: const EdgeInsets.symmetric(horizontal: FuncSpacing.lg),
-        // Equal card heights whatever the title length.
-        child: IntrinsicHeight(
-          child: Row(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              for (final (index, article) in articles.indexed) ...[
-                if (index > 0) const SizedBox(width: _spacing),
-                SizedBox(
-                  width: cardWidth,
-                  child: SpotlightArticleCard(
-                    article: article,
-                    imageWidth: cardWidth,
-                  ),
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            for (final (index, article) in articles.indexed) ...[
+              if (index > 0) const SizedBox(width: _spacing),
+              SizedBox(
+                width: cardWidth,
+                child: SpotlightArticleCard(
+                  article: article,
+                  imageWidth: cardWidth,
                 ),
-              ],
+              ),
             ],
-          ),
+          ],
         ),
       );
 

@@ -1100,32 +1100,52 @@ void main() {
   ) async {
     final haptics = recordHaptics();
     var value = 1.0;
+    double? ended;
     await tester.pumpWidget(
       _wrap(
         StatefulBuilder(
-          builder: (context, setState) => Center(
-            child: SizedBox(
-              width: 240,
-              child: AppSlider(
-                value: value,
-                min: 1,
-                max: 5,
-                divisions: 4,
-                label: '${value.round()}',
-                onChanged: (next) => setState(() => value = next),
+          builder: (context, setState) => Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              SizedBox(
+                width: 240,
+                child: AppSlider(
+                  key: const Key('labeled-slider'),
+                  value: value,
+                  min: 1,
+                  max: 5,
+                  divisions: 4,
+                  label: '${value.round()}',
+                  onChanged: (next) => setState(() => value = next),
+                  onChangeEnd: (v) => ended = v,
+                ),
               ),
-            ),
+              SingleChildScrollView(
+                scrollDirection: Axis.horizontal,
+                child: AppSlider(value: 0.5, onChanged: (_) {}),
+              ),
+            ],
           ),
         ),
       ),
     );
-    final rect = tester.getRect(find.byType(AppSlider));
-    await tester.dragFrom(
-      Offset(rect.left + 16, rect.center.dy),
-      Offset(rect.width - 32, 0),
+    final rect = tester.getRect(find.byKey(const Key('labeled-slider')));
+    final g = await tester.startGesture(Offset(rect.left + 16, rect.center.dy));
+    await tester.pump(const Duration(milliseconds: 50));
+    await g.moveBy(Offset(rect.width - 32, 0));
+    await tester.pump(const Duration(milliseconds: 50));
+    // Bubble stays compact pill-sized and visible across horizontal drag.
+    final bubble = find.descendant(
+      of: find.byType(CompositedTransformFollower),
+      matching: find.byType(DecoratedBox),
     );
+    expect(bubble, findsOneWidget);
+    expect(tester.getSize(bubble).width, lessThan(120));
+    expect(tester.getSize(bubble).height, lessThan(60));
+    await g.up();
     await tester.pumpAndSettle();
     expect(value, 5.0);
+    expect(ended, 5.0);
     expect(haptics.roles, contains(HapticRole.tick));
   });
 
@@ -1279,6 +1299,21 @@ void main() {
         step(0, 0, c: ctxB);
         step(340, -60, d: drag);
         expect(vis.value, closeTo(60 / travel, 1e-6));
+
+        // 6. Live dragDetails still reveals even after context switch/reset
+        // without a fresh UserScrollNotification, and ScrollEnd settles mid-way.
+        tracker.reset();
+        vis.value = 0;
+        step(360, -40, d: drag, c: ctxB);
+        expect(vis.value, closeTo(40 / travel, 1e-6));
+        expect(
+          tracker.update(
+            ScrollEndNotification(metrics: metrics(360), context: ctxB),
+            vis,
+            travel: travel,
+          ),
+          isTrue,
+        );
       },
     );
   });

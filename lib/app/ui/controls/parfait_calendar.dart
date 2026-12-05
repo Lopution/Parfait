@@ -110,8 +110,11 @@ class _ParfaitCalendarState extends State<ParfaitCalendar> {
       _last.year,
     );
     if (nextYear == _displayedMonth.year) return;
+    final minMonth = nextYear == _first.year ? _first.month : 1;
+    final maxMonth = nextYear == _last.year ? _last.month : 12;
+    final nextMonth = _displayedMonth.month.clamp(minMonth, maxMonth);
     setState(() {
-      _displayedMonth = DateTime(nextYear, _displayedMonth.month);
+      _displayedMonth = DateTime(nextYear, nextMonth);
     });
   }
 
@@ -150,51 +153,56 @@ class _ParfaitCalendarState extends State<ParfaitCalendar> {
       children: [
         Row(
           children: [
-            Flexible(
-              child: ParfaitTappable(
-                onTap: () => setState(() {
-                  _view = _view == _CalendarView.days
-                      ? _CalendarView.yearMonth
-                      : _CalendarView.days;
-                }),
-                borderRadius: ParfaitShape.control,
-                hoverColor: widget.hoverColor,
-                highlightColor: widget.highlightColor,
-                focusRingColor: widget.accentColor,
-                scaleOnPress: true,
-                minSize: const Size(0, ParfaitSpacing.touchMin),
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: ParfaitSpacing.sm,
-                  ),
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Flexible(
-                        child: Text(
-                          headerLabel,
-                          style: widget.headerStyle.copyWith(
-                            color: widget.textPrimary,
-                            fontFeatures: const [FontFeature.tabularFigures()],
+            Expanded(
+              child: Align(
+                alignment: AlignmentDirectional.centerStart,
+                child: ParfaitTappable(
+                  onTap: () => setState(() {
+                    _view = _view == _CalendarView.days
+                        ? _CalendarView.yearMonth
+                        : _CalendarView.days;
+                  }),
+                  borderRadius: ParfaitShape.control,
+                  hoverColor: widget.hoverColor,
+                  highlightColor: widget.highlightColor,
+                  focusRingColor: widget.accentColor,
+                  scaleOnPress: true,
+                  minSize: const Size(0, ParfaitSpacing.touchMin),
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: ParfaitSpacing.sm,
+                    ),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Flexible(
+                          child: Text(
+                            headerLabel,
+                            style: widget.headerStyle.copyWith(
+                              color: widget.textPrimary,
+                              fontFeatures: const [
+                                FontFeature.tabularFigures(),
+                              ],
+                            ),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
                           ),
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
                         ),
-                      ),
-                      const SizedBox(width: ParfaitSpacing.xs),
-                      Icon(
-                        _view == _CalendarView.days
-                            ? UiIcons.expandMore
-                            : UiIcons.expandLess,
-                        size: 16,
-                        color: widget.textSecondary,
-                      ),
-                    ],
+                        const SizedBox(width: ParfaitSpacing.xs),
+                        Icon(
+                          _view == _CalendarView.days
+                              ? UiIcons.expandMore
+                              : UiIcons.expandLess,
+                          size: 16,
+                          color: widget.textSecondary,
+                        ),
+                      ],
+                    ),
                   ),
                 ),
               ),
             ),
-            const Spacer(),
+            const SizedBox(width: ParfaitSpacing.xs),
             _NavIconButton(
               icon: UiIcons.chevronLeft,
               label: widget.previousMonthLabel,

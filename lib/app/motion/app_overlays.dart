@@ -987,12 +987,11 @@ class _AppAdaptiveSideSheetRoute<T> extends PopupRoute<T> {
         ? const Offset(-1, 0)
         : const Offset(1, 0);
     return SlideTransition(
-      position: animation.drive(
-        Tween<Offset>(
-          begin: begin,
-          end: Offset.zero,
-        ).chain(CurveTween(curve: curve)),
-      ),
+      position: TurnCurve.drive(
+        animation,
+        curve: curve,
+        reverseCurve: Curves.easeInCubic,
+      ).drive(Tween<Offset>(begin: begin, end: Offset.zero)),
       child: child,
     );
   }

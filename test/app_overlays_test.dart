@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter/semantics.dart' show SemanticsAction;
 import 'package:flutter_test/flutter_test.dart';
 
+import 'package:parfait/app/icons/ui_icons.dart';
 import 'package:parfait/app/motion/app_overlays.dart';
 import 'package:parfait/app/scroll_behavior.dart';
 import 'package:parfait/app/ui/ui.dart';
@@ -214,86 +215,122 @@ void main() {
     },
   );
 
-  testWidgets(
-    'ParfaitSheet handles scroll handoff, detents and reduced motion',
-    (tester) async {
-      setViewSize(tester, _page);
-      Future<void> pumpSheetHost({
-        required Widget child,
-        bool isScrollControlled = false,
-        bool disableAnimations = false,
-      }) => tester.pumpWidget(
-        MediaQuery(
-          data: MediaQueryData(
-            size: _page,
-            disableAnimations: disableAnimations,
-          ),
-          child: MaterialApp(
-            scrollBehavior: const FuncScrollBehavior(),
-            home: Builder(
-              builder: (context) => TextButton(
-                onPressed: () => showAppBottomSheet<void>(
-                  context: context,
-                  isScrollControlled: isScrollControlled,
-                  builder: (_) => child,
-                ),
-                child: const Text('open-sheet'),
+  testWidgets('ParfaitSheet handles scroll handoff, detents and reduced motion', (
+    tester,
+  ) async {
+    setViewSize(tester, _page);
+    Future<void> pumpSheetHost({
+      required Widget child,
+      bool isScrollControlled = false,
+      bool disableAnimations = false,
+      bool showDragHandle = false,
+      double bottomSafe = 0,
+    }) => tester.pumpWidget(
+      MediaQuery(
+        data: MediaQueryData(
+          size: _page,
+          disableAnimations: disableAnimations,
+          viewPadding: EdgeInsets.only(bottom: bottomSafe),
+          padding: EdgeInsets.only(bottom: bottomSafe),
+        ),
+        child: MaterialApp(
+          scrollBehavior: const FuncScrollBehavior(),
+          home: Builder(
+            builder: (context) => TextButton(
+              onPressed: () => showAppBottomSheet<void>(
+                context: context,
+                isScrollControlled: isScrollControlled,
+                showDragHandle: showDragHandle,
+                builder: (_) => child,
               ),
+              child: const Text('open-sheet'),
             ),
           ),
         ),
-      );
+      ),
+    );
 
-      // Scroll down, return to top, then drag downward to close the sheet.
-      await pumpSheetHost(
-        child: ListView.builder(
-          itemCount: 30,
-          itemBuilder: (_, i) => ListTile(title: Text('item $i')),
-        ),
-      );
-      await tester.tap(find.text('open-sheet'));
+    // Scroll down, return to top, then drag downward to close the sheet.
+    await pumpSheetHost(
+      child: ListView.builder(
+        itemCount: 30,
+        itemBuilder: (_, i) => ListTile(title: Text('item $i')),
+      ),
+    );
+    await tester.tap(find.text('open-sheet'));
+    await tester.pumpAndSettle();
+    await tester.drag(find.text('item 1'), const Offset(0, -180));
+    await tester.pumpAndSettle();
+    expect(find.byType(AppBottomSheet), findsOneWidget);
+    await tester.drag(find.text('item 4'), const Offset(0, 600));
+    await tester.pumpAndSettle();
+    if (find.byType(AppBottomSheet).evaluate().isNotEmpty) {
+      await tester.drag(find.text('item 1'), const Offset(0, 350));
       await tester.pumpAndSettle();
-      await tester.drag(find.text('item 1'), const Offset(0, -180));
-      await tester.pumpAndSettle();
-      expect(find.byType(AppBottomSheet), findsOneWidget);
-      await tester.drag(find.text('item 4'), const Offset(0, 600));
-      await tester.pumpAndSettle();
-      if (find.byType(AppBottomSheet).evaluate().isNotEmpty) {
-        await tester.drag(find.text('item 1'), const Offset(0, 350));
-        await tester.pumpAndSettle();
-      }
-      expect(find.byType(AppBottomSheet), findsNothing);
+    }
+    expect(find.byType(AppBottomSheet), findsNothing);
 
-      // Reduced motion opens immediately with floating superellipse chrome.
-      await pumpSheetHost(
-        isScrollControlled: true,
-        disableAnimations: true,
-        child: const SizedBox(height: 160, child: Text('reduced-sheet')),
-      );
-      await tester.tap(find.text('open-sheet'));
-      await tester.pump();
-      expect(find.text('reduced-sheet'), findsOneWidget);
-      expect(find.byType(ParfaitSheet), findsOneWidget);
-      expect(
-        find.descendant(
-          of: find.byType(ParfaitSheet),
-          matching: find.byType(ClipRSuperellipse),
+    // Reduced motion opens immediately with floating superellipse chrome.
+    await pumpSheetHost(
+      isScrollControlled: true,
+      disableAnimations: true,
+      child: const SizedBox(height: 160, child: Text('reduced-sheet')),
+    );
+    await tester.tap(find.text('open-sheet'));
+    await tester.pump();
+    expect(find.text('reduced-sheet'), findsOneWidget);
+    expect(find.byType(ParfaitSheet), findsOneWidget);
+    expect(
+      find.descendant(
+        of: find.byType(ParfaitSheet),
+        matching: find.byType(ClipRSuperellipse),
+      ),
+      findsWidgets,
+    );
+    final sheetRect = tester.getRect(
+      find
+          .descendant(
+            of: find.byType(ParfaitSheet),
+            matching: find.byType(ClipRSuperellipse),
+          )
+          .first,
+    );
+    expect(sheetRect.left, greaterThan(0));
+    expect(sheetRect.right, lessThan(_page.width));
+    expect(sheetRect.bottom, lessThan(_page.height));
+    Navigator.of(tester.element(find.text('reduced-sheet'))).pop();
+    await tester.pumpAndSettle();
+
+    // Safe-area drag-handle expansion preserves child state and vetoed pop recovers.
+    var mounts = 0;
+    await pumpSheetHost(
+      showDragHandle: true,
+      bottomSafe: 34,
+      child: PopScope(
+        canPop: false,
+        child: StatefulBuilder(
+          builder: (context, _) {
+            mounts++;
+            return const SizedBox(height: 600, child: Text('safe-sheet'));
+          },
         ),
-        findsWidgets,
-      );
-      final sheetRect = tester.getRect(
-        find
-            .descendant(
-              of: find.byType(ParfaitSheet),
-              matching: find.byType(ClipRSuperellipse),
-            )
-            .first,
-      );
-      expect(sheetRect.left, greaterThan(0));
-      expect(sheetRect.right, lessThan(_page.width));
-      expect(sheetRect.bottom, lessThan(_page.height));
-    },
-  );
+      ),
+    );
+    await tester.tap(find.text('open-sheet'));
+    await tester.pumpAndSettle();
+    final startTop = tester.getTopLeft(find.text('safe-sheet')).dy;
+    await tester.drag(find.text('safe-sheet'), const Offset(0, -220));
+    await tester.pumpAndSettle();
+    expect(mounts, 1);
+    expect(tester.getTopLeft(find.text('safe-sheet')).dy, lessThan(startTop));
+    await tester.drag(find.text('safe-sheet'), const Offset(0, 600));
+    await tester.pumpAndSettle();
+    expect(find.text('safe-sheet'), findsOneWidget);
+    final afterVeto = tester.getTopLeft(find.text('safe-sheet')).dy;
+    await tester.drag(find.text('safe-sheet'), const Offset(0, -220));
+    await tester.pumpAndSettle();
+    expect(tester.getTopLeft(find.text('safe-sheet')).dy, lessThan(afterVeto));
+  });
 
   testWidgets(
     'ParfaitSurface, ParfaitCalendar, AppAccordion, and AppProgressBar work without forui',
@@ -322,7 +359,7 @@ void main() {
                 ),
                 const AppProgressBar(value: 0.5, semanticsLabel: 'Half'),
                 AppDatePickerDialog(
-                  firstDate: DateTime(2025, 1, 10),
+                  firstDate: DateTime(2025, 6, 10),
                   lastDate: DateTime(2026, 3, 20),
                   initialDate: DateTime(2026, 3, 15),
                 ),
@@ -343,12 +380,22 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('Hidden body'), findsOneWidget);
 
-      // ParfaitCalendar switches to year/month picker and jumps months cleanly.
+      // ParfaitCalendar switches to year/month picker, clamps year-step into range, and jumps cleanly.
       await tester.tap(find.text('16'));
       await tester.pump();
       await tester.tap(find.text('2026年3月'));
       await tester.pump();
       expect(find.text('2026年'), findsOneWidget);
+      await tester.tap(find.byIcon(UiIcons.chevronLeft));
+      await tester.pump();
+      expect(find.text('2025年'), findsOneWidget);
+      await tester.tap(find.text('2025年'));
+      await tester.pump();
+      expect(find.text('2025年6月'), findsOneWidget);
+      await tester.tap(find.text('2025年6月'));
+      await tester.pump();
+      await tester.tap(find.byIcon(UiIcons.chevronRight));
+      await tester.pump();
       await tester.tap(find.text('2月'));
       await tester.pump();
       expect(find.text('2026年2月'), findsOneWidget);

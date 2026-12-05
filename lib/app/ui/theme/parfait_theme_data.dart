@@ -19,7 +19,10 @@ class ParfaitThemeData {
     required this.typography,
     required this.accentPalette,
     required this.colorStyle,
+    this.customAccentArgb,
+    this.systemAccentSeed,
     this.pureBlack = false,
+    this.preferPureBlackDark = false,
   });
 
   factory ParfaitThemeData.resolve({
@@ -56,7 +59,10 @@ class ParfaitThemeData {
       typography: typography,
       accentPalette: accentPalette,
       colorStyle: colorStyle,
+      customAccentArgb: customAccentArgb,
+      systemAccentSeed: systemAccentSeed,
       pureBlack: brightness == Brightness.dark && pureBlack,
+      preferPureBlackDark: pureBlack,
     );
   }
 
@@ -66,7 +72,10 @@ class ParfaitThemeData {
   final ParfaitTypography typography;
   final AccentPalette accentPalette;
   final ThemeColorStyle colorStyle;
+  final int? customAccentArgb;
+  final Color? systemAccentSeed;
   final bool pureBlack;
+  final bool preferPureBlackDark;
 
   bool get isDark => brightness == Brightness.dark;
 
@@ -77,7 +86,10 @@ class ParfaitThemeData {
     ParfaitTypography? typography,
     AccentPalette? accentPalette,
     ThemeColorStyle? colorStyle,
+    int? customAccentArgb,
+    Color? systemAccentSeed,
     bool? pureBlack,
+    bool? preferPureBlackDark,
   }) {
     return ParfaitThemeData(
       brightness: brightness ?? this.brightness,
@@ -86,7 +98,10 @@ class ParfaitThemeData {
       typography: typography ?? this.typography,
       accentPalette: accentPalette ?? this.accentPalette,
       colorStyle: colorStyle ?? this.colorStyle,
+      customAccentArgb: customAccentArgb ?? this.customAccentArgb,
+      systemAccentSeed: systemAccentSeed ?? this.systemAccentSeed,
       pureBlack: pureBlack ?? this.pureBlack,
+      preferPureBlackDark: preferPureBlackDark ?? this.preferPureBlackDark,
     );
   }
 
@@ -100,7 +115,10 @@ class ParfaitThemeData {
         other.typography == typography &&
         other.accentPalette == accentPalette &&
         other.colorStyle == colorStyle &&
-        other.pureBlack == pureBlack;
+        other.customAccentArgb == customAccentArgb &&
+        other.systemAccentSeed == systemAccentSeed &&
+        other.pureBlack == pureBlack &&
+        other.preferPureBlackDark == preferPureBlackDark;
   }
 
   @override
@@ -111,7 +129,10 @@ class ParfaitThemeData {
     typography,
     accentPalette,
     colorStyle,
+    customAccentArgb,
+    systemAccentSeed,
     pureBlack,
+    preferPureBlackDark,
   );
 }
 
@@ -182,7 +203,10 @@ class ParfaitTheme extends InheritedModel<ParfaitThemeAspect> {
         (oldWidget.data.platform != data.platform ||
             oldWidget.data.brightness != data.brightness ||
             oldWidget.data.pureBlack != data.pureBlack ||
+            oldWidget.data.preferPureBlackDark != data.preferPureBlackDark ||
             oldWidget.data.accentPalette != data.accentPalette ||
+            oldWidget.data.customAccentArgb != data.customAccentArgb ||
+            oldWidget.data.systemAccentSeed != data.systemAccentSeed ||
             oldWidget.data.colorStyle != data.colorStyle)) {
       return true;
     }

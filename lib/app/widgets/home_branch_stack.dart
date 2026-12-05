@@ -13,7 +13,6 @@ import '../../core/settings/app_settings.dart';
 import '../../core/settings/appearance_providers.dart';
 import '../../core/settings/settings_controller.dart';
 import '../ui/glass/liquid_glass_surface.dart';
-import '../ui/theme/glass_scope.dart';
 import '../layout/app_breakpoints.dart';
 import '../layout/form_factor.dart';
 import '../motion/motion_tokens.dart';
@@ -71,46 +70,31 @@ class _HomeBranchStackState extends ConsumerState<HomeBranchStack>
     value: 1,
   );
   late final AnimationController _navVisibility;
-
-  /// Freezes the outgoing branch into one texture while it slides away.
   final SnapshotController _switchSnapshot = SnapshotController();
-
-  /// Never armed: keeps `SnapshotWidget` in the tree for non-outgoing branches.
   final SnapshotController _idleSnapshot = SnapshotController();
-
-  /// Bumped per switch so an interrupted switch leaves the newer one alone.
   int _switchGeneration = 0;
   final ReTapChannel _reTap = ReTapChannel();
   final ValueNotifier<double> _navBarVisibleExtent = ValueNotifier(0);
-
-  /// The rail's width, for prompts to centre beside it.
   final ValueNotifier<double> _railExtent = ValueNotifier(0);
   final HomeShellModalScrim _modalScrim = HomeShellModalScrim();
-
-  /// The rail's open progress: 0 collapsed, 1 expanded.
   late final AnimationController _railOpen = AnimationController(vsync: this);
   double _railOpenTarget = 0;
   bool _railOpenInitialized = false;
   int _current = 0;
   int? _outgoing;
-
   final _mounted = <int>{};
   List<int> _barBranches = const [];
   final _scrollHide = ScrollHideTracker();
   double _bottomBarExtent = 0;
   final _swipe = ValueNotifier<double?>(null);
-  int? _swipePeer;
+  int? _swipeLo, _swipeHi;
   bool _rail = false;
   bool _touchExploration = false;
-
-  /// Tracks desktop rail sub-sections on branch 4 (`NAV-20`).
   GoRouter? _watchedRouter;
   DesktopRailSection _lastRailSection = DesktopRailSection.none;
   int? _returnBranch;
   bool _branch4LeftOnDedicatedSection = false;
   bool _routerRebuildPending = false;
-
-  /// For the write in [dispose], where `ref` is gone.
   late final ProviderContainer _container;
 
   @override
@@ -128,12 +112,23 @@ class _HomeBranchStackState extends ConsumerState<HomeBranchStack>
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state == AppLifecycleState.hidden) _rememberDestination();
+    if (state == AppLifecycleState.hidden ||
+        state == AppLifecycleState.paused ||
+        state == AppLifecycleState.resumed) {
+      _scrollHide.reset();
+      if (_swipe.value != null || _swipeLo != null || _swipeHi != null) {
+        setState(_dropSwipe);
+      }
+    }
+    if (state == AppLifecycleState.resumed &&
+        mounted &&
+        !_rail &&
+        _navVisibility.value < 1.0) {
+      slideChrome(context, _navVisibility, hidden: false);
+    }
   }
 
-  /// Saves the destination on screen while the start page is the one used
-  /// last. Saved when the app leaves the screen or the shell closes, not
-  /// on each switch: a settings write rebuilds the app root. A lost write
-  /// only loses that landing: logged, not shown.
+  /// Saves the destination on screen while `homeStartLastUsed` is active.
   void _rememberDestination() {
     final name = HomeDestination.ofBranch(_current).name;
     final settings = _container.read(settingsProvider).value;
@@ -401,7 +396,7 @@ class _HomeBranchStackState extends ConsumerState<HomeBranchStack>
   void _dropSwipe() {
     stopPaging();
     _swipe.value = null;
-    _swipePeer = null;
+    _swipeLo = _swipeHi = null;
   }
 
   @override
@@ -413,19 +408,17 @@ class _HomeBranchStackState extends ConsumerState<HomeBranchStack>
   @override
   void showPagePosition(double position) {
     _swipe.value = position;
-    final place = _barPlace;
-    final side = position > place
-        ? place + 1
-        : position < place
-        ? place - 1
-        : -1;
-    final peer = side >= 0 && side < _barBranches.length
-        ? _barBranches[side]
-        : null;
-    if (peer == _swipePeer) return;
+    if (_barBranches.isEmpty) return;
+    final last = _barBranches.length - 1;
+    final lo = _barBranches[position.floor().clamp(0, last)];
+    final hi = _barBranches[position.ceil().clamp(0, last)];
+    if (lo == _swipeLo && hi == _swipeHi) return;
     setState(() {
-      _swipePeer = peer;
-      if (peer != null) _mounted.add(peer);
+      _swipeLo = lo;
+      _swipeHi = hi;
+      _mounted
+        ..add(lo)
+        ..add(hi);
     });
   }
 
@@ -434,30 +427,33 @@ class _HomeBranchStackState extends ConsumerState<HomeBranchStack>
     final target = _barBranches[page];
     _swipe.value = null;
     setState(() {
-      _swipePeer = null;
+      _swipeLo = _swipeHi = null;
       _current = target;
       _modalScrim.setActiveBranch(_current);
     });
     if (target == widget.shell.currentIndex) return;
-    // The bar shows where the swipe went.
     slideChrome(context, _navVisibility, hidden: false);
     widget.shell.goBranch(target);
   }
 
   void _onLensScrub(double? position) {
     if (position == null) {
-      if (_swipe.value != null || _swipePeer != null) {
-        _swipe.value = null;
-        setState(() => _swipePeer = null);
+      if (_swipe.value != null || _swipeLo != null || _swipeHi != null) {
+        setState(_dropSwipe);
       }
       return;
     }
     if (!_swipeAllowed() || _barBranches.length <= 1) return;
+    if (pageSettling) stopPaging();
     showPagePosition(position);
   }
 
-  /// Slides branch [i] by the swipe, by its place on the bar against the
-  /// swipe's position; mirrored for right-to-left bars.
+  bool _onLensScrubEnd(int? slot) {
+    if (_swipe.value == null || _barBranches.isEmpty) return false;
+    settlePagesTo((slot ?? _barPlace).clamp(0, _barBranches.length - 1));
+    return true;
+  }
+
   Widget _swipeSlide(int i, Widget child) {
     final place = _barBranches.indexOf(i);
     final sign = Directionality.of(context) == TextDirection.rtl ? -1.0 : 1.0;
@@ -492,10 +488,7 @@ class _HomeBranchStackState extends ConsumerState<HomeBranchStack>
     return false;
   }
 
-  /// Where branch [i] slides during a switch: the incoming one in from the
-  /// side of its destination on the bar ([order]: the bar's destinations,
-  /// then the hidden ones), the outgoing one out the other way. Along the
-  /// rail on wide layouts, mirrored for right-to-left bars.
+  /// Branch slide offset for switch animation (horizontal bar or vertical rail).
   Animation<Offset> _slideOf(
     int i, {
     required bool rail,
@@ -640,12 +633,13 @@ class _HomeBranchStackState extends ConsumerState<HomeBranchStack>
     required List<HomeDestination> order,
     required TabTransitionStyle transition,
   }) {
+    final swiping = i == _swipeLo || i == _swipeHi;
     return _swipeSlide(
       i,
       Offstage(
-        offstage: i != _current && i != _outgoing && i != _swipePeer,
+        offstage: i != _current && i != _outgoing && !swiping,
         child: TickerMode(
-          enabled: i == _current || i == _swipePeer,
+          enabled: i == _current || swiping,
           child: HeroMode(
             enabled: i == _current,
             child: FadeTransition(
@@ -757,7 +751,6 @@ class _HomeBranchStackState extends ConsumerState<HomeBranchStack>
         ? 0.0
         : FuncBottomNav.restingExtentOf(context);
     final tabTransition = ref.watch(tabTransitionStyleProvider);
-    final glassActive = GlassScope.of(context) != GlassMaterialMode.none;
     final Widget rawBranches = Stack(
       fit: StackFit.expand,
       clipBehavior: Clip.hardEdge,
@@ -790,13 +783,13 @@ class _HomeBranchStackState extends ConsumerState<HomeBranchStack>
               scrollVisibility: _navVisibility,
               visibleExtent: _navBarVisibleExtent,
               onLensScrub: _onLensScrub,
+              onLensScrubEnd: _onLensScrubEnd,
             ),
           ),
       ],
     );
-    final branches = glassActive
-        ? LiquidGlassHost(child: rawBranches)
-        : rawBranches;
+    // Always mount LiquidGlassHost so glass toggles never remount branches.
+    final branches = LiquidGlassHost(child: rawBranches);
     final strip = NotificationListener<ScrollNotification>(
       onNotification: trackStillScroll,
       child: branches,

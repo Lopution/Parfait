@@ -200,6 +200,8 @@ class _IllustFeedGridState extends ConsumerState<IllustFeedGrid> {
 
   final _warmup = FeedTextWindow();
   final _cards = FeedItemCache();
+  List<Object>? _lastSyncedItems;
+  FeedSelectionController? _lastSyncedSelection;
 
   @override
   void initState() {
@@ -237,10 +239,18 @@ class _IllustFeedGridState extends ConsumerState<IllustFeedGrid> {
     _cards.update(widget.items, widget.itemDeps);
     final selection = FeedSelectionScope.maybeOf(context);
     if (selection != null && widget.items != null) {
-      selection.syncItems([
-        for (final item in widget.items!)
-          if (item is IllustEntity) item,
-      ]);
+      if (!identical(widget.items, _lastSyncedItems) ||
+          !identical(selection, _lastSyncedSelection)) {
+        _lastSyncedItems = widget.items;
+        _lastSyncedSelection = selection;
+        selection.syncItems([
+          for (final item in widget.items!)
+            if (item is IllustEntity) item,
+        ]);
+      }
+    } else {
+      _lastSyncedItems = null;
+      _lastSyncedSelection = null;
     }
     final density = ref.watch(feedDensityProvider);
     final direction = Directionality.of(context);

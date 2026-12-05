@@ -20,6 +20,7 @@ import 'package:parfait/features/ranking/ranking_page.dart';
 import 'package:parfait/features/search/search_page.dart';
 import 'package:parfait/features/search/search_result_page.dart';
 import 'package:parfait/features/search/tag_search_page.dart';
+import 'package:parfait/features/settings/settings_catalog.dart';
 import 'package:parfait/features/settings/settings_page.dart';
 import 'package:parfait/app/widgets/func_bottom_nav.dart';
 import 'package:parfait/features/settings/me_dashboard_page.dart';
@@ -508,4 +509,20 @@ void main() {
       expect(router.state.uri.path, '/new', reason: 'where this run opened');
     });
   });
+
+  testWidgets(
+    'every SettingsPageRef path resolves in GoRouter, including novel destination',
+    (tester) async {
+      setViewSize(tester, const Size(390, 844));
+      final router = await pumpRouter(tester, '/settings/download');
+      for (final page in SettingsPageRef.values) {
+        final match = router.configuration.findMatch(Uri.parse(page.path));
+        expect(match.isNotEmpty, isTrue, reason: '${page.name}: ${page.path}');
+      }
+      unawaited(router.push('/settings/download/novel-destination'));
+      await tester.pumpAndSettle();
+      expect(find.byType(NovelDestinationPage), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    },
+  );
 }

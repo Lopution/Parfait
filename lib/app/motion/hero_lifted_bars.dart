@@ -78,25 +78,31 @@ class _LiftedBars {
     var liftedFloating = false;
     for (final (:rect, :up) in bands) {
       if (!up && LiftableBar.hasFloating(routes)) {
-        final floating = LiftableBar.captureFloatingIn(routes, rect, dpr);
+        liftedFloating = true;
+        final floating = LiftableBar.captureFloatingLifted(
+          routes: routes,
+          band: rect,
+          screenSize: size,
+          dpr: dpr,
+          captureScreenRect: (r) => source.layer.toImageSync(
+            source.toLayer(r),
+            pixelRatio: source.pixelRatio,
+          ),
+        );
         if (floating != null) {
-          liftedFloating = true;
           captured.add(
             _LiftedBar(
               floating.rect,
               floating.image,
               up: false,
-              shadows: const [],
+              shadows: floating.shadows,
               transparent: true,
+              clipBorderRadius: floating.clipBorderRadius,
+              slideDistance: floating.slideDistance,
             ),
           );
-          continue;
         }
-        // Floating bar holds active GPU glass (BackdropFilterLayer): capture
-        // the already-composited screen band so backdrop pixels stay intact
-        // with zero black edges, and still hide the live floating bar during
-        // the flight via repaint-only LiftableShadow.lift(floating: true).
-        liftedFloating = true;
+        continue;
       }
       captured.add(
         _LiftedBar(
@@ -209,6 +215,8 @@ class _LiftedBar {
     required this.up,
     required this.shadows,
     this.transparent = false,
+    this.clipBorderRadius,
+    this.slideDistance,
   });
 
   final Rect rect;
@@ -216,6 +224,8 @@ class _LiftedBar {
   final bool up;
   final List<BoxShadow> shadows;
   final bool transparent;
+  final BorderRadius? clipBorderRadius;
+  final double? slideDistance;
 }
 
 /// Paints [bars] [shown] of the way in from off the screen.
@@ -277,7 +287,8 @@ class _RenderLiftedBars extends RenderBox {
     final painted = <({Rect rect, double opacity, int shadows})>[];
     for (final bar in _bars.bars) {
       final alpha = bar.transparent ? shown * shown : shown;
-      final away = (1 - shown) * bar.rect.height * (bar.up ? -1 : 1);
+      final distance = bar.slideDistance ?? bar.rect.height;
+      final away = (1 - shown) * distance * (bar.up ? -1 : 1);
       final rect = bar.rect.translate(0, away);
       painted.add((rect: rect, opacity: alpha, shadows: bar.shadows.length));
       final local = rect.shift(toLocal);
@@ -291,6 +302,18 @@ class _RenderLiftedBars extends RenderBox {
         context.canvas.drawRect(local, background);
       }
       if (alpha <= 0) continue;
+      final clipRadius = bar.clipBorderRadius;
+      if (clipRadius != null) {
+        LiftableBar.paintClippedFloating(
+          context.canvas,
+          image: bar.image,
+          local: local,
+          clipRadius: clipRadius,
+          shadows: bar.shadows,
+          alpha: alpha,
+        );
+        continue;
+      }
       final image = bar.image;
       final paint = bar.transparent
           ? (Paint()
@@ -305,92 +328,6 @@ class _RenderLiftedBars extends RenderBox {
       );
     }
     _lastPainted = painted;
-  }
-}
-
-/// Paints over covered non-liftable bars while a card flight lifts them.
-class HeroBarsCover extends LeafRenderObjectWidget {
-  const HeroBarsCover({super.key, required this.route, required this.color});
-  final Route<dynamic> route;
-  final Color color;
-
-  static final _covered = ValueNotifier<Map<Route<dynamic>, List<Rect>>>(
-    const {},
-  );
-
-  static void _cover(Route<dynamic> route, List<Rect> rects) =>
-      _covered.value = {..._covered.value, route: rects};
-
-  static void _uncover(Route<dynamic> route) {
-    if (!_covered.value.containsKey(route)) return;
-    _covered.value = {
-      for (final MapEntry(:key, :value) in _covered.value.entries)
-        if (key != route) key: value,
-    };
-  }
-
-  @override
-  RenderObject createRenderObject(BuildContext context) =>
-      _RenderHeroBarsCover(route, color);
-
-  @override
-  void updateRenderObject(BuildContext context, RenderObject renderObject) {
-    (renderObject as _RenderHeroBarsCover)
-      ..route = route
-      ..color = color;
-  }
-}
-
-class _RenderHeroBarsCover extends RenderBox {
-  _RenderHeroBarsCover(this._route, this._color);
-
-  Route<dynamic> _route;
-  set route(Route<dynamic> value) {
-    if (identical(value, _route)) return;
-    _route = value;
-    markNeedsPaint();
-  }
-
-  Color _color;
-  set color(Color value) {
-    if (value == _color) return;
-    _color = value;
-    markNeedsPaint();
-  }
-
-  @visibleForTesting
-  List<Rect> get debugLastPaintedRects => _lastPainted;
-  List<Rect> _lastPainted = const [];
-
-  @override
-  void attach(PipelineOwner owner) {
-    super.attach(owner);
-    HeroBarsCover._covered.addListener(markNeedsPaint);
-  }
-
-  @override
-  void detach() {
-    HeroBarsCover._covered.removeListener(markNeedsPaint);
-    super.detach();
-  }
-
-  @override
-  bool get sizedByParent => true;
-
-  @override
-  Size computeDryLayout(covariant BoxConstraints constraints) =>
-      constraints.biggest;
-
-  @override
-  void paint(PaintingContext context, Offset offset) {
-    final rects = HeroBarsCover._covered.value[_route] ?? const <Rect>[];
-    _lastPainted = rects;
-    if (rects.isEmpty) return;
-    final toLocal = offset - localToGlobal(Offset.zero);
-    final paint = Paint()..color = _color;
-    for (final rect in rects) {
-      context.canvas.drawRect(rect.shift(toLocal), paint);
-    }
   }
 }
 

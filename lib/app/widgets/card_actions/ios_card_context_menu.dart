@@ -1,6 +1,6 @@
 import 'dart:async';
 import 'dart:math' as math;
-import 'dart:ui' as ui show Image, ImageFilter, lerpDouble;
+import 'dart:ui' as ui show Image, ImageFilter, PictureRecorder;
 
 import 'package:flutter/rendering.dart' show RenderRepaintBoundary;
 import 'package:flutter/widgets.dart';
@@ -107,7 +107,30 @@ ui.Image? _captureStaticBackdrop(
     }
     final dpr = View.maybeOf(context)?.devicePixelRatio ?? 1.0;
     final captureRatio = (dpr * 0.25).clamp(0.15, 0.75);
-    return boundary.toImageSync(pixelRatio: captureRatio);
+    final raw = boundary.toImageSync(pixelRatio: captureRatio);
+    // Pre-bake the blur once onto the 0.25x texture: Impeller has no
+    // RasterCache, so wrapping RawImage in ImageFiltered(blur) would recompute
+    // a full-screen Gaussian blur every frame at 120Hz during menu open/close.
+    final recorder = ui.PictureRecorder();
+    final canvas = Canvas(recorder);
+    canvas.drawImage(
+      raw,
+      Offset.zero,
+      Paint()
+        ..filterQuality = FilterQuality.low
+        ..imageFilter = ui.ImageFilter.blur(
+          sigmaX: 4.0,
+          sigmaY: 4.0,
+          tileMode: TileMode.clamp,
+        ),
+    );
+    final picture = recorder.endRecording();
+    try {
+      return picture.toImageSync(raw.width, raw.height);
+    } finally {
+      picture.dispose();
+      raw.dispose();
+    }
   } on Object {
     return null;
   }
@@ -315,22 +338,13 @@ class ParfaitCardContextMenu extends ConsumerWidget {
         .clamp(safeTop, math.max(safeTop, safeBottom - totalHeight))
         .toDouble();
 
-    // Static 0.25x blurred image cached once inside a RepaintBoundary so the
-    // animation only updates a cheap opacity/transform with 0 live BackdropFilters.
+    // Already pre-blurred at 0.25x capture time: painting a plain RawImage
+    // pays 0 per-frame GPU blur passes on Impeller during the 120Hz animation.
     final staticBlurredBackdrop = (!reduceMotion && backdropImage != null)
-        ? RepaintBoundary(
-            child: ImageFiltered(
-              imageFilter: ui.ImageFilter.blur(
-                sigmaX: 4.0,
-                sigmaY: 4.0,
-                tileMode: TileMode.clamp,
-              ),
-              child: RawImage(
-                image: backdropImage,
-                fit: BoxFit.cover,
-                filterQuality: FilterQuality.low,
-              ),
-            ),
+        ? RawImage(
+            image: backdropImage,
+            fit: BoxFit.cover,
+            filterQuality: FilterQuality.low,
           )
         : null;
 
@@ -348,67 +362,85 @@ class ParfaitCardContextMenu extends ConsumerWidget {
             label: entity.title,
             child: DecoratedBox(
               key: const Key('ios-card-context-menu'),
-              decoration: ShapeDecoration(
-                color: menuSurface,
-                shape: ParfaitShape.superellipse(
-                  ParfaitShape.card,
-                  side: BorderSide(color: colors.specularBorder),
-                ),
-                shadows: isDark
+              decoration: BoxDecoration(
+                borderRadius: ParfaitShape.card,
+                boxShadow: isDark
                     ? ParfaitElevation.floatingDark
                     : ParfaitElevation.floatingLight,
               ),
-              child: ClipRSuperellipse(
-                borderRadius: ParfaitShape.card,
-                child: SingleChildScrollView(
-                  primary: false,
-                  physics: const ClampingScrollPhysics(),
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      if (onSelect != null) ...[
-                        _ContextActionRow(
-                          icon: UiIcons.checklist,
-                          label: l10n.cardActionSelect,
-                          onTap: () {
-                            Navigator.of(context).pop();
-                            onSelect!();
-                          },
-                        ),
-                        if (actions.isNotEmpty)
-                          ParfaitDivider(thickness: 0.5, color: colors.divider),
-                      ],
-                      for (var i = 0; i < actions.length; i++) ...[
-                        if (i > 0)
-                          ParfaitDivider(thickness: 0.5, color: colors.divider),
-                        _ContextActionRow(
-                          icon: actions[i].iconFor(state, entity),
-                          label: actions[i].labelFor(state, entity, l10n),
-                          onTap: () {
-                            final action = actions[i];
-                            final targetContext = fallbackNavigator.mounted
-                                ? fallbackNavigator
-                                : context;
-                            final origin = anchorRect ?? shareOriginOf(context);
-                            Navigator.of(context).pop();
-                            if (action is ShareIllustAction) {
-                              unawaited(
-                                action.run(
-                                  targetContext,
-                                  providers,
-                                  entity,
-                                  sharePositionOrigin: origin,
-                                ),
-                              );
-                              return;
-                            }
-                            unawaited(
-                              action.run(targetContext, providers, entity),
-                            );
-                          },
-                        ),
-                      ],
-                    ],
+              child: DecoratedBox(
+                decoration: ShapeDecoration(
+                  color: menuSurface,
+                  shape: ParfaitShape.superellipse(ParfaitShape.card),
+                ),
+                child: DecoratedBox(
+                  position: DecorationPosition.foreground,
+                  decoration: ShapeDecoration(
+                    shape: ParfaitShape.superellipse(
+                      ParfaitShape.card,
+                      side: BorderSide(color: colors.specularBorder),
+                    ),
+                  ),
+                  child: ClipRSuperellipse(
+                    borderRadius: ParfaitShape.card,
+                    child: SingleChildScrollView(
+                      primary: false,
+                      physics: const ClampingScrollPhysics(),
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          if (onSelect != null) ...[
+                            _ContextActionRow(
+                              icon: UiIcons.checklist,
+                              label: l10n.cardActionSelect,
+                              onTap: () {
+                                Navigator.of(context).pop();
+                                onSelect!();
+                              },
+                            ),
+                            if (actions.isNotEmpty)
+                              ParfaitDivider(
+                                thickness: 0.5,
+                                color: colors.divider,
+                              ),
+                          ],
+                          for (var i = 0; i < actions.length; i++) ...[
+                            if (i > 0)
+                              ParfaitDivider(
+                                thickness: 0.5,
+                                color: colors.divider,
+                              ),
+                            _ContextActionRow(
+                              icon: actions[i].iconFor(state, entity),
+                              label: actions[i].labelFor(state, entity, l10n),
+                              onTap: () {
+                                final action = actions[i];
+                                final targetContext = fallbackNavigator.mounted
+                                    ? fallbackNavigator
+                                    : context;
+                                final origin =
+                                    anchorRect ?? shareOriginOf(context);
+                                Navigator.of(context).pop();
+                                if (action is ShareIllustAction) {
+                                  unawaited(
+                                    action.run(
+                                      targetContext,
+                                      providers,
+                                      entity,
+                                      sharePositionOrigin: origin,
+                                    ),
+                                  );
+                                  return;
+                                }
+                                unawaited(
+                                  action.run(targetContext, providers, entity),
+                                );
+                              },
+                            ),
+                          ],
+                        ],
+                      ),
+                    ),
                   ),
                 ),
               ),
@@ -431,80 +463,79 @@ class ParfaitCardContextMenu extends ConsumerWidget {
       const Color(0xFF000000).withValues(alpha: 0.28),
     );
 
-    return AnimatedBuilder(
-      animation: animation,
-      builder: (context, _) {
-        final rawT = reduceMotion ? 1.0 : animation.value.clamp(0.0, 1.0);
-        final springT = reduceMotion ? 1.0 : springCurve.transform(rawT);
-        final previewScale = reduceMotion
-            ? 1.0
-            : ui.lerpDouble(0.95, 1.03, springT)!;
-        final menuScale = reduceMotion
-            ? 1.0
-            : ui.lerpDouble(0.88, 1.0, Curves.easeOutCubic.transform(rawT))!;
+    final opacityAnim = reduceMotion ? kAlwaysCompleteAnimation : animation;
+    final previewScaleAnim = reduceMotion
+        ? kAlwaysCompleteAnimation
+        : animation.drive(
+            Tween<double>(
+              begin: 0.95,
+              end: 1.03,
+            ).chain(CurveTween(curve: springCurve)),
+          );
+    final menuScaleAnim = reduceMotion
+        ? kAlwaysCompleteAnimation
+        : animation.drive(
+            Tween<double>(
+              begin: 0.88,
+              end: 1.0,
+            ).chain(CurveTween(curve: Curves.easeOutCubic)),
+          );
 
-        final scrim = GestureDetector(
-          behavior: HitTestBehavior.opaque,
-          onTap: () => Navigator.of(context).pop(),
-          child: Semantics(
-            button: true,
-            label: context.maybeL10n?.modalBarrierDismissLabel ?? 'Dismiss',
-            child: Stack(
-              key: const Key('ios-card-context-backdrop'),
-              fit: StackFit.expand,
-              children: [
-                if (staticBlurredBackdrop != null)
-                  FadeTransition(
-                    opacity: animation,
-                    child: staticBlurredBackdrop,
-                  ),
-                ColoredBox(
-                  color: scrimTint.withValues(alpha: scrimTint.a * rawT),
-                  child: const SizedBox.expand(),
-                ),
-              ],
-            ),
-          ),
-        );
-
-        return Stack(
+    final scrim = GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      onTap: () => Navigator.of(context).pop(),
+      child: Semantics(
+        button: true,
+        label: context.maybeL10n?.modalBarrierDismissLabel ?? 'Dismiss',
+        child: Stack(
+          key: const Key('ios-card-context-backdrop'),
+          fit: StackFit.expand,
           children: [
-            Positioned.fill(child: scrim),
-            Positioned(
-              left: previewLeft,
-              top: blockTop,
-              width: previewWidth,
-              height: previewHeight,
-              child: Transform.scale(
-                scale: previewScale,
-                alignment: Alignment.center,
-                child: FadeTransition(
-                  opacity: reduceMotion ? kAlwaysCompleteAnimation : animation,
-                  child: previewCard,
-                ),
+            if (staticBlurredBackdrop != null)
+              FadeTransition(
+                opacity: opacityAnim,
+                child: staticBlurredBackdrop,
               ),
-            ),
-            Positioned(
-              left: menuLeft,
-              top: blockTop + previewHeight + ParfaitSpacing.sm,
-              width: menuWidth,
-              child: ConstrainedBox(
-                constraints: BoxConstraints(maxHeight: menuMaxHeight),
-                child: Transform.scale(
-                  scale: menuScale,
-                  alignment: Alignment.topLeft,
-                  child: FadeTransition(
-                    opacity: reduceMotion
-                        ? kAlwaysCompleteAnimation
-                        : animation,
-                    child: menuCard,
-                  ),
-                ),
+            FadeTransition(
+              opacity: opacityAnim,
+              child: ColoredBox(
+                color: scrimTint,
+                child: const SizedBox.expand(),
               ),
             ),
           ],
-        );
-      },
+        ),
+      ),
+    );
+
+    return Stack(
+      children: [
+        Positioned.fill(child: scrim),
+        Positioned(
+          left: previewLeft,
+          top: blockTop,
+          width: previewWidth,
+          height: previewHeight,
+          child: ScaleTransition(
+            scale: previewScaleAnim,
+            alignment: Alignment.center,
+            child: FadeTransition(opacity: opacityAnim, child: previewCard),
+          ),
+        ),
+        Positioned(
+          left: menuLeft,
+          top: blockTop + previewHeight + ParfaitSpacing.sm,
+          width: menuWidth,
+          child: ConstrainedBox(
+            constraints: BoxConstraints(maxHeight: menuMaxHeight),
+            child: ScaleTransition(
+              scale: menuScaleAnim,
+              alignment: Alignment.topLeft,
+              child: FadeTransition(opacity: opacityAnim, child: menuCard),
+            ),
+          ),
+        ),
+      ],
     );
   }
 }

@@ -2,11 +2,9 @@ import 'dart:async';
 
 import 'package:flutter/widgets.dart';
 
-import '../../../core/settings/theme_appearance_settings.dart';
 import '../../layout/form_factor.dart';
 import '../../motion/motion_tokens.dart';
 import '../glass/liquid_glass_surface.dart';
-import '../theme/glass_scope.dart';
 import '../theme/parfait_theme_data.dart';
 import '../theme/surface_scope.dart';
 import '../tokens/parfait_spacing.dart';
@@ -191,12 +189,16 @@ class _ParfaitScaffoldState extends State<ParfaitScaffold> {
   @override
   Widget build(BuildContext context) {
     final theme = ParfaitTheme.of(context);
-    final mq = MediaQuery.of(context);
+    final padding = MediaQuery.paddingOf(context);
+    final rawBottomInset =
+        (widget.resizeToAvoidBottomInset || widget.floatingSearchBar != null)
+        ? MediaQuery.viewInsetsOf(context).bottom
+        : 0.0;
     final bg =
         widget.backgroundColor ??
         SurfaceScope.resolveSurface(context, level: SurfaceLevel.page);
     final appBar = widget.appBar;
-    final topPadding = widget.primary ? mq.padding.top : 0.0;
+    final topPadding = widget.primary ? padding.top : 0.0;
     final barContentHeight = switch (appBar) {
       final ParfaitTopBarMetrics m => m.resolvedBarHeight(context),
       final PreferredSizeWidget w => w.preferredSize.height,
@@ -208,45 +210,75 @@ class _ParfaitScaffoldState extends State<ParfaitScaffold> {
       _ => 0.0,
     };
     final keyboardInset = widget.resizeToAvoidBottomInset
-        ? mq.viewInsets.bottom
+        ? rawBottomInset
         : 0.0;
     final extraBottom = widget.floatingSearchBar != null
-        ? widget.floatingSearchBarHeight + ParfaitSpacing.sm
+        ? widget.floatingSearchBarHeight +
+              ParfaitSpacing.sm +
+              (widget.resizeToAvoidBottomInset ? 0.0 : rawBottomInset)
         : 0.0;
 
     Widget? body = widget.body;
     if (body != null) {
-      if (extraBottom > 0) {
-        body = BottomInsetScope(
-          extraBottom: BottomInsetScope.of(context) + extraBottom,
-          child: body,
-        );
-      }
       final removeTop = appBar != null && !widget.extendBodyBehindAppBar;
       final removeBottom =
           widget.bottomNavigationBar != null && !widget.extendBody;
-      if (removeTop || removeBottom || keyboardInset > 0) {
-        body = MediaQuery(
-          data: mq.copyWith(
-            padding: mq.padding.copyWith(
-              top: removeTop ? 0.0 : null,
-              bottom: removeBottom ? 0.0 : null,
-            ),
-            viewPadding: mq.viewPadding.copyWith(
-              top: removeTop ? 0.0 : null,
-              bottom: removeBottom ? 0.0 : null,
-            ),
-            viewInsets: keyboardInset > 0
-                ? mq.viewInsets.copyWith(bottom: 0.0)
-                : null,
-          ),
+      final needsBodyMediaQuery =
+          removeTop || removeBottom || widget.resizeToAvoidBottomInset;
+      // Keep BottomInsetScope unconditionally mounted around `body` and wrap
+      // MediaQuery overrides inside an isolated leaf widget only when the
+      // scaffold's static chrome/resize config consumes edges, so scaffolds
+      // with `resizeToAvoidBottomInset: false` and no bars (e.g. HomePage)
+      // never subscribe to `MediaQuery.of` / keyboard `viewInsets`, and
+      // keyboard open/close never remounts `body`.
+      if (needsBodyMediaQuery) {
+        body = _ScaffoldMediaQueryOverride(
+          removeTopPadding: removeTop,
+          removeBottomPadding: removeBottom,
+          removeBottomViewInset: keyboardInset > 0,
           child: body,
         );
       }
+      body = BottomInsetScope(
+        extraBottom: BottomInsetScope.of(context) + extraBottom,
+        child: body,
+      );
     }
 
+    final Widget? wrappedAppBar = appBar == null
+        ? null
+        : _ScaffoldMediaQueryOverride(
+            removeBottomPadding: true,
+            zeroViewInsets: true,
+            keepViewPadding: true,
+            child: appBar,
+          );
+    final Widget? wrappedBottomBar = widget.bottomNavigationBar == null
+        ? null
+        : _ScaffoldMediaQueryOverride(
+            removeTopPadding: true,
+            removeBottomPadding: keyboardInset > 0,
+            zeroViewInsets: true,
+            keepViewPadding: true,
+            child: widget.bottomNavigationBar!,
+          );
+
+    Widget buildTopFadeScrim() => Positioned(
+      top: 0,
+      left: 0,
+      right: 0,
+      child: ValueListenableBuilder<double>(
+        valueListenable: _scrollFadeProgress,
+        builder: (context, progress, _) => ParfaitTopFadeScrim(
+          height: barTotalHeight + 20.0,
+          progress: progress,
+          color: bg,
+        ),
+      ),
+    );
+
     Widget content;
-    if (widget.extendBodyBehindAppBar || widget.extendBody) {
+    if (widget.extendBody) {
       content = Stack(
         fit: StackFit.expand,
         children: [
@@ -258,73 +290,45 @@ class _ParfaitScaffoldState extends State<ParfaitScaffold> {
           if (appBar != null &&
               widget.extendBodyBehindAppBar &&
               widget.topFadeScrim)
-            Positioned(
-              top: 0,
-              left: 0,
-              right: 0,
-              child: ValueListenableBuilder<double>(
-                valueListenable: _scrollFadeProgress,
-                builder: (context, progress, _) => ParfaitTopFadeScrim(
-                  height: barTotalHeight + 20.0,
-                  progress: progress,
-                  color: bg,
-                ),
-              ),
-            ),
-          if (appBar != null)
-            Positioned(
-              top: 0,
-              left: 0,
-              right: 0,
-              child: MediaQuery(
-                data: mq.copyWith(
-                  padding: mq.padding.copyWith(bottom: 0.0),
-                  viewInsets: EdgeInsets.zero,
-                ),
-                child: appBar,
-              ),
-            ),
-          if (widget.bottomNavigationBar case final bottomBar?)
+            buildTopFadeScrim(),
+          if (wrappedAppBar != null)
+            Positioned(top: 0, left: 0, right: 0, child: wrappedAppBar),
+          if (wrappedBottomBar != null)
             Positioned(
               left: 0,
               right: 0,
               bottom: keyboardInset,
-              child: MediaQuery(
-                data: mq.copyWith(
-                  padding: mq.padding.copyWith(top: 0.0),
-                  viewInsets: EdgeInsets.zero,
-                ),
-                child: bottomBar,
-              ),
+              child: wrappedBottomBar,
             ),
+        ],
+      );
+    } else if (widget.extendBodyBehindAppBar) {
+      content = Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Expanded(
+            child: Stack(
+              fit: StackFit.expand,
+              children: [
+                Positioned.fill(child: body ?? const SizedBox.shrink()),
+                if (appBar != null && widget.topFadeScrim) buildTopFadeScrim(),
+                if (wrappedAppBar != null)
+                  Positioned(top: 0, left: 0, right: 0, child: wrappedAppBar),
+              ],
+            ),
+          ),
+          ?wrappedBottomBar,
+          SizedBox(height: keyboardInset),
         ],
       );
     } else {
       content = Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          if (appBar != null)
-            MediaQuery(
-              data: mq.copyWith(
-                padding: mq.padding.copyWith(bottom: 0.0),
-                viewInsets: EdgeInsets.zero,
-              ),
-              child: appBar,
-            ),
-          Expanded(
-            child: Padding(
-              padding: EdgeInsets.only(bottom: keyboardInset),
-              child: body ?? const SizedBox.shrink(),
-            ),
-          ),
-          if (widget.bottomNavigationBar case final bottomBar?)
-            MediaQuery(
-              data: mq.copyWith(
-                padding: mq.padding.copyWith(top: 0.0),
-                viewInsets: EdgeInsets.zero,
-              ),
-              child: bottomBar,
-            ),
+          ?wrappedAppBar,
+          Expanded(child: body ?? const SizedBox.shrink()),
+          ?wrappedBottomBar,
+          SizedBox(height: keyboardInset),
         ],
       );
     }
@@ -343,7 +347,7 @@ class _ParfaitScaffoldState extends State<ParfaitScaffold> {
           PositionedDirectional(
             end: ParfaitSpacing.lg,
             bottom:
-                (widget.bottomNavigationBar == null ? mq.padding.bottom : 0.0) +
+                (widget.bottomNavigationBar == null ? padding.bottom : 0.0) +
                 keyboardInset +
                 ParfaitSpacing.lg,
             child: fab,
@@ -352,9 +356,9 @@ class _ParfaitScaffoldState extends State<ParfaitScaffold> {
           Positioned(
             left: 0,
             right: 0,
-            bottom: mq.viewInsets.bottom > 0
-                ? mq.viewInsets.bottom + ParfaitSpacing.sm
-                : mq.padding.bottom + ParfaitSpacing.sm,
+            bottom: rawBottomInset > 0
+                ? rawBottomInset + ParfaitSpacing.sm
+                : padding.bottom + ParfaitSpacing.sm,
             child: searchBar,
           ),
         if (showIosStatusTap)
@@ -372,16 +376,15 @@ class _ParfaitScaffoldState extends State<ParfaitScaffold> {
       ],
     );
 
-    final glassActive = GlassScope.of(context) != GlassMaterialMode.none;
     final Widget scaffoldContent = ParfaitScaffoldScope(
       topBarHeight: barTotalHeight,
       topBarExtension: barExtension,
       child: ScrollNotificationObserver(
         child: NotificationListener<ScrollNotification>(
           onNotification: _onScrollNotification,
-          child: glassActive
-              ? LiquidGlassHost(child: stackWidget)
-              : stackWidget,
+          // Keep LiquidGlassHost mounted unconditionally so toggling glass mode
+          // never unmounts/remounts the page body.
+          child: LiquidGlassHost(child: stackWidget),
         ),
       ),
     );
@@ -395,6 +398,55 @@ class _ParfaitScaffoldState extends State<ParfaitScaffold> {
             ParfaitScaffold.hostSurfaceBridge?.call(scaffoldContent) ??
             scaffoldContent,
       ),
+    );
+  }
+}
+
+/// Leaf wrapper isolating `MediaQuery.of` overrides so [ParfaitScaffold]
+/// itself subscribes only to narrow `MediaQuery.*Of` aspects and never
+/// rebuilds its scaffold chrome on unrelated `MediaQuery` / keyboard ticks.
+class _ScaffoldMediaQueryOverride extends StatelessWidget {
+  const _ScaffoldMediaQueryOverride({
+    this.removeTopPadding = false,
+    this.removeBottomPadding = false,
+    this.removeBottomViewInset = false,
+    this.zeroViewInsets = false,
+    this.keepViewPadding = false,
+    required this.child,
+  });
+
+  final bool removeTopPadding;
+  final bool removeBottomPadding;
+  final bool removeBottomViewInset;
+  final bool zeroViewInsets;
+  final bool keepViewPadding;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    final mq = MediaQuery.of(context);
+    return MediaQuery(
+      data: mq.copyWith(
+        padding: removeTopPadding || removeBottomPadding
+            ? mq.padding.copyWith(
+                top: removeTopPadding ? 0.0 : null,
+                bottom: removeBottomPadding ? 0.0 : null,
+              )
+            : null,
+        viewPadding:
+            !keepViewPadding && (removeTopPadding || removeBottomPadding)
+            ? mq.viewPadding.copyWith(
+                top: removeTopPadding ? 0.0 : null,
+                bottom: removeBottomPadding ? 0.0 : null,
+              )
+            : null,
+        viewInsets: zeroViewInsets
+            ? EdgeInsets.zero
+            : removeBottomViewInset
+            ? mq.viewInsets.copyWith(bottom: 0.0)
+            : null,
+      ),
+      child: child,
     );
   }
 }

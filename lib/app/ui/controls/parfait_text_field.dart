@@ -120,11 +120,23 @@ class ParfaitTextField extends StatefulWidget {
 }
 
 class _ParfaitTextFieldState extends State<ParfaitTextField> {
+  final GlobalKey _shellKey = GlobalKey();
   FocusNode? _ownFocusNode;
+  TextEditingController? _ownController;
   bool _focused = false;
 
   FocusNode get _focusNode =>
       widget.focusNode ?? (_ownFocusNode ??= FocusNode());
+
+  TextEditingController? get _effectiveController {
+    if (widget.controller != null) return widget.controller;
+    if (widget.initialValue != null) {
+      return _ownController ??= TextEditingController(
+        text: widget.initialValue,
+      );
+    }
+    return _ownController;
+  }
 
   @override
   void initState() {
@@ -145,6 +157,10 @@ class _ParfaitTextFieldState extends State<ParfaitTextField> {
       _focusNode.addListener(_onFocusChanged);
       _focused = _focusNode.hasFocus;
     }
+    if (widget.controller != null && _ownController != null) {
+      _ownController!.dispose();
+      _ownController = null;
+    }
   }
 
   void _onFocusChanged() {
@@ -158,6 +174,7 @@ class _ParfaitTextFieldState extends State<ParfaitTextField> {
   void dispose() {
     _focusNode.removeListener(_onFocusChanged);
     _ownFocusNode?.dispose();
+    _ownController?.dispose();
     super.dispose();
   }
 
@@ -183,7 +200,9 @@ class _ParfaitTextFieldState extends State<ParfaitTextField> {
     final hasError = widget.errorText != null && widget.errorText!.isNotEmpty;
     final surfaceColor =
         widget.fillColor ??
-        SurfaceScope.resolveSurface(context, level: SurfaceLevel.inset);
+        (widget.borderless
+            ? const Color(0x00000000)
+            : SurfaceScope.resolveSurface(context, level: SurfaceLevel.inset));
     final borderSide = hasError
         ? BorderSide(color: colors.danger, width: 1.5)
         : _focused
@@ -233,7 +252,7 @@ class _ParfaitTextFieldState extends State<ParfaitTextField> {
       final editable = Material(
         type: MaterialType.transparency,
         child: TextField(
-          controller: widget.controller,
+          controller: _effectiveController,
           focusNode: _focusNode,
           decoration: decoration,
           keyboardType: widget.keyboardType,
@@ -264,42 +283,45 @@ class _ParfaitTextFieldState extends State<ParfaitTextField> {
         ),
       );
 
-      final shell = AnimatedContainer(
-        duration: MotionTokens.resolve(context, MotionTokens.stateFade),
-        curve: MotionTokens.stateFadeCurve,
-        decoration: ShapeDecoration(
-          color: widget.enabled
-              ? surfaceColor
-              : surfaceColor.withValues(alpha: 0.55),
-          shape: ParfaitShape.superellipse(
-            widget.borderRadius,
-            side: effectiveBorder,
+      final shell = KeyedSubtree(
+        key: _shellKey,
+        child: AnimatedContainer(
+          duration: MotionTokens.resolve(context, MotionTokens.stateFade),
+          curve: MotionTokens.stateFadeCurve,
+          decoration: ShapeDecoration(
+            color: widget.enabled
+                ? surfaceColor
+                : surfaceColor.withValues(alpha: 0.55),
+            shape: ParfaitShape.superellipse(
+              widget.borderRadius,
+              side: effectiveBorder,
+            ),
           ),
-        ),
-        child: Row(
-          children: [
-            if (widget.prefix != null)
-              Padding(
-                padding: const EdgeInsetsDirectional.only(
-                  start: ParfaitSpacing.md,
+          child: Row(
+            children: [
+              if (widget.prefix != null)
+                Padding(
+                  padding: const EdgeInsetsDirectional.only(
+                    start: ParfaitSpacing.md,
+                  ),
+                  child: IconTheme.merge(
+                    data: IconThemeData(color: colors.textSecondary, size: 18),
+                    child: widget.prefix!,
+                  ),
                 ),
-                child: IconTheme.merge(
-                  data: IconThemeData(color: colors.textSecondary, size: 18),
-                  child: widget.prefix!,
+              Expanded(child: editable),
+              if (widget.suffix != null)
+                Padding(
+                  padding: const EdgeInsetsDirectional.only(
+                    end: ParfaitSpacing.sm,
+                  ),
+                  child: IconTheme.merge(
+                    data: IconThemeData(color: colors.textSecondary, size: 18),
+                    child: widget.suffix!,
+                  ),
                 ),
-              ),
-            Expanded(child: editable),
-            if (widget.suffix != null)
-              Padding(
-                padding: const EdgeInsetsDirectional.only(
-                  end: ParfaitSpacing.sm,
-                ),
-                child: IconTheme.merge(
-                  data: IconThemeData(color: colors.textSecondary, size: 18),
-                  child: widget.suffix!,
-                ),
-              ),
-          ],
+            ],
+          ),
         ),
       );
 

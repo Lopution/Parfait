@@ -725,94 +725,92 @@ class _FeedSelectableCardDecoratorState
     final controller = FeedSelectionScope.maybeOf(context);
     if (controller == null) return widget.child;
     final parfait = ParfaitTheme.of(context);
-    final modality =
-        InputModalityScope.maybeOf(context) ??
-        defaultInputModalityFor(parfait.platform);
+    final isPointer =
+        (InputModalityScope.maybeOf(context) ??
+            defaultInputModalityFor(parfait.platform)) ==
+        InputModality.pointer;
     final colors = parfait.colors;
+    final content = ListenableBuilder(
+      listenable: controller,
+      builder: (context, child) {
+        final enabled = controller.enabled;
+        final selected = controller.isSelected(widget.entityId);
+        final showBadge =
+            enabled &&
+            (selected || controller.hasSelection || (_hovered && isPointer));
+        return Stack(
+          clipBehavior: Clip.none,
+          children: [
+            FeedSelectionCornerScope(occupied: showBadge, child: child!),
+            if (selected)
+              Positioned(
+                left: -FuncSpacing.xs,
+                top: -FuncSpacing.xs,
+                right: -FuncSpacing.xs,
+                bottom: -(FuncSpacing.xs + FuncSpacing.xxs),
+                child: IgnorePointer(
+                  child: DecoratedBox(
+                    decoration: BoxDecoration(
+                      color: colors.accentGraphic.withValues(alpha: 0.06),
+                      borderRadius: FuncShape.panel,
+                      border: Border.all(color: colors.accentGraphic, width: 2),
+                    ),
+                  ),
+                ),
+              ),
+            if (showBadge)
+              PositionedDirectional(
+                top: FuncSpacing.xs + FuncSpacing.xxs,
+                start: FuncSpacing.xs + FuncSpacing.xxs,
+                child: Semantics(
+                  button: true,
+                  selected: selected,
+                  label: selected
+                      ? context.l10n.batchDeselectWork
+                      : context.l10n.batchSelectWork,
+                  child: GestureDetector(
+                    key: Key('feed-select-badge-${widget.entityId}'),
+                    behavior: HitTestBehavior.opaque,
+                    onTap: () => _onBadgeTap(controller),
+                    child: Padding(
+                      padding: const EdgeInsets.all(FuncSpacing.xxs),
+                      child: DecoratedBox(
+                        decoration: BoxDecoration(
+                          shape: BoxShape.circle,
+                          color: selected
+                              ? colors.accentFill
+                              : colors.surfaces.pageGallery.withValues(
+                                  alpha: 0.85,
+                                ),
+                        ),
+                        child: Padding(
+                          padding: const EdgeInsets.all(FuncSpacing.xxs),
+                          child: Icon(
+                            selected
+                                ? UiIcons.checkCircle
+                                : UiIcons.circleUnchecked,
+                            size: 20,
+                            color: selected
+                                ? colors.onAccent
+                                : colors.textPrimary,
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+          ],
+        );
+      },
+      child: widget.child,
+    );
+    if (!isPointer && !controller.enabled) return content;
     return ScrollAwareHoverRegion(
       onHover: (hovered) {
         if (_hovered != hovered) setState(() => _hovered = hovered);
       },
-      child: ListenableBuilder(
-        listenable: controller,
-        builder: (context, child) {
-          final enabled = controller.enabled;
-          final selected = controller.isSelected(widget.entityId);
-          final showBadge =
-              enabled &&
-              (selected ||
-                  controller.hasSelection ||
-                  (_hovered && modality == InputModality.pointer));
-          return Stack(
-            clipBehavior: Clip.none,
-            children: [
-              FeedSelectionCornerScope(occupied: showBadge, child: child!),
-              if (selected)
-                Positioned(
-                  left: -FuncSpacing.xs,
-                  top: -FuncSpacing.xs,
-                  right: -FuncSpacing.xs,
-                  bottom: -(FuncSpacing.xs + FuncSpacing.xxs),
-                  child: IgnorePointer(
-                    child: DecoratedBox(
-                      decoration: BoxDecoration(
-                        color: colors.accentGraphic.withValues(alpha: 0.06),
-                        borderRadius: FuncShape.panel,
-                        border: Border.all(
-                          color: colors.accentGraphic,
-                          width: 2,
-                        ),
-                      ),
-                    ),
-                  ),
-                ),
-              if (showBadge)
-                PositionedDirectional(
-                  top: FuncSpacing.xs + FuncSpacing.xxs,
-                  start: FuncSpacing.xs + FuncSpacing.xxs,
-                  child: Semantics(
-                    button: true,
-                    selected: selected,
-                    label: selected
-                        ? context.l10n.batchDeselectWork
-                        : context.l10n.batchSelectWork,
-                    child: GestureDetector(
-                      key: Key('feed-select-badge-${widget.entityId}'),
-                      behavior: HitTestBehavior.opaque,
-                      onTap: () => _onBadgeTap(controller),
-                      child: Padding(
-                        padding: const EdgeInsets.all(FuncSpacing.xxs),
-                        child: DecoratedBox(
-                          decoration: BoxDecoration(
-                            shape: BoxShape.circle,
-                            color: selected
-                                ? colors.accentFill
-                                : colors.surfaces.pageGallery.withValues(
-                                    alpha: 0.85,
-                                  ),
-                          ),
-                          child: Padding(
-                            padding: const EdgeInsets.all(FuncSpacing.xxs),
-                            child: Icon(
-                              selected
-                                  ? UiIcons.checkCircle
-                                  : UiIcons.circleUnchecked,
-                              size: 20,
-                              color: selected
-                                  ? colors.onAccent
-                                  : colors.textPrimary,
-                            ),
-                          ),
-                        ),
-                      ),
-                    ),
-                  ),
-                ),
-            ],
-          );
-        },
-        child: widget.child,
-      ),
+      child: content,
     );
   }
 }

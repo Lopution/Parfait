@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 
@@ -9,6 +11,10 @@ import '../tokens/parfait_shape.dart';
 ///
 /// Steady list rows and gallery cards leave [scaleOnPress] `false` (`MOTION-06`);
 /// floating controls and pills opt into elastic press scaling.
+///
+/// The highlight controller is allocated lazily on first hover/press/focus so
+/// idle feed cards, rows, chips, and tabs carry zero tickers and skip
+/// transparent `drawRSuperellipse` paint calls at rest.
 class ParfaitTappable extends StatefulWidget {
   const ParfaitTappable({
     super.key,
@@ -55,14 +61,141 @@ class ParfaitTappable extends StatefulWidget {
   State<ParfaitTappable> createState() => _ParfaitTappableState();
 }
 
-class _ParfaitTappableState extends State<ParfaitTappable> {
+class _ParfaitTappableState extends State<ParfaitTappable>
+    with SingleTickerProviderStateMixin {
+  static const _transparent = Color(0x00000000);
+
   bool _hovered = false;
   bool _pressed = false;
   bool _focused = false;
+  bool _deactivated = false;
+
+  Duration _fadeDuration = Duration.zero;
+  AnimationController? _fadeController;
+  Color _fromColor = _transparent;
+  Color _toColor = _transparent;
+  BorderSide _fromBorder = BorderSide.none;
+  BorderSide _toBorder = BorderSide.none;
+
+  void _onAnimationTick() {
+    if (mounted && !_deactivated) setState(() {});
+  }
+
+  Color _currentOverlayColor() {
+    final controller = _fadeController;
+    if (controller == null || controller.value >= 1.0) return _toColor;
+    final t = MotionTokens.stateFadeCurve.transform(controller.value);
+    return Color.lerp(_fromColor, _toColor, t) ?? _toColor;
+  }
+
+  BorderSide _currentBorderSide() {
+    final controller = _fadeController;
+    if (controller == null || controller.value >= 1.0) return _toBorder;
+    final t = MotionTokens.stateFadeCurve.transform(controller.value);
+    return BorderSide.lerp(_fromBorder, _toBorder, t);
+  }
+
+  Color _targetOverlayColor() {
+    if (!widget._interactive) return _transparent;
+    if (_pressed) return widget.highlightColor ?? const Color(0x16000000);
+    if (_hovered) return widget.hoverColor ?? const Color(0x0B000000);
+    return _transparent;
+  }
+
+  BorderSide _targetBorderSide() {
+    if (widget._interactive && _focused && widget.focusRingColor != null) {
+      return BorderSide(color: widget.focusRingColor!, width: 1.5);
+    }
+    return BorderSide.none;
+  }
+
+  void _syncVisualTargets({required bool animate}) {
+    final nextColor = _targetOverlayColor();
+    final nextBorder = _targetBorderSide();
+    if (nextColor == _toColor && nextBorder == _toBorder) return;
+    final duration = animate ? _fadeDuration : Duration.zero;
+    if (duration == Duration.zero) {
+      _fromColor = _toColor = nextColor;
+      _fromBorder = _toBorder = nextBorder;
+      _fadeController?.value = 1.0;
+    } else {
+      _fromColor = _currentOverlayColor();
+      _fromBorder = _currentBorderSide();
+      _toColor = nextColor;
+      _toBorder = nextBorder;
+      final controller = _fadeController ??= AnimationController(
+        vsync: this,
+        value: 1.0,
+      )..addListener(_onAnimationTick);
+      controller.duration = duration;
+      unawaited(controller.forward(from: 0.0));
+    }
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _deactivated = false;
+    _fadeDuration = MotionTokens.resolve(context, MotionTokens.stateFade);
+  }
+
+  @override
+  void activate() {
+    super.activate();
+    _deactivated = false;
+    _syncVisualTargets(animate: false);
+  }
+
+  @override
+  void deactivate() {
+    _deactivated = true;
+    super.deactivate();
+  }
+
+  @override
+  void didUpdateWidget(covariant ParfaitTappable oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (!widget._interactive && (_pressed || _hovered || _focused)) {
+      _pressed = false;
+      _hovered = false;
+      _focused = false;
+    }
+    if (widget._interactive != oldWidget._interactive ||
+        widget.highlightColor != oldWidget.highlightColor ||
+        widget.hoverColor != oldWidget.hoverColor ||
+        widget.focusRingColor != oldWidget.focusRingColor) {
+      _syncVisualTargets(animate: true);
+    }
+  }
+
+  @override
+  void dispose() {
+    _fadeController?.dispose();
+    super.dispose();
+  }
 
   void _setPressed(bool value) {
     if (_pressed == value) return;
-    setState(() => _pressed = value);
+    _pressed = value;
+    if (!mounted || _deactivated) return;
+    _syncVisualTargets(animate: true);
+    setState(() {});
+  }
+
+  void _setHovered(bool value) {
+    if (_hovered == value) return;
+    _hovered = value;
+    if (!mounted || _deactivated) return;
+    _syncVisualTargets(animate: true);
+    setState(() {});
+  }
+
+  void _setFocused(bool value) {
+    if (_focused == value) return;
+    _focused = value;
+    if (!mounted || _deactivated) return;
+    _syncVisualTargets(animate: true);
+    setState(() {});
   }
 
   void _activate() {
@@ -73,16 +206,9 @@ class _ParfaitTappableState extends State<ParfaitTappable> {
   @override
   Widget build(BuildContext context) {
     final interactive = widget._interactive;
-    final overlayColor = !interactive
-        ? const Color(0x00000000)
-        : _pressed
-        ? (widget.highlightColor ?? const Color(0x16000000))
-        : _hovered
-        ? (widget.hoverColor ?? const Color(0x0B000000))
-        : const Color(0x00000000);
-    final borderSide = interactive && _focused && widget.focusRingColor != null
-        ? BorderSide(color: widget.focusRingColor!, width: 1.5)
-        : BorderSide.none;
+    final overlayColor = _currentOverlayColor();
+    final borderSide = _currentBorderSide();
+    final hasOverlay = overlayColor.a > 0 || borderSide != BorderSide.none;
 
     Widget content = widget.child;
     if (widget.minSize case final minSize?) {
@@ -95,23 +221,26 @@ class _ParfaitTappableState extends State<ParfaitTappable> {
       );
     }
 
-    content = AnimatedContainer(
-      duration: MotionTokens.resolve(context, MotionTokens.stateFade),
-      curve: MotionTokens.stateFadeCurve,
-      decoration: ShapeDecoration(
-        color: overlayColor,
-        shape: ParfaitShape.superellipse(widget.borderRadius, side: borderSide),
-      ),
+    content = DecoratedBox(
+      decoration: hasOverlay
+          ? ShapeDecoration(
+              color: overlayColor,
+              shape: ParfaitShape.superellipse(
+                widget.borderRadius,
+                side: borderSide,
+              ),
+            )
+          : const BoxDecoration(),
       child: content,
     );
 
-    if (widget.scaleOnPress && interactive) {
+    if (widget.scaleOnPress) {
       final (duration, curve) = MotionTokens.springCurve(
         context,
         MotionSpring.spatialFast,
       );
       content = AnimatedScale(
-        scale: _pressed ? MotionTokens.pillPressScale : 1.0,
+        scale: interactive && _pressed ? MotionTokens.pillPressScale : 1.0,
         duration: duration,
         curve: curve,
         child: content,
@@ -121,12 +250,8 @@ class _ParfaitTappableState extends State<ParfaitTappable> {
     return FocusableActionDetector(
       enabled: interactive,
       mouseCursor: interactive ? SystemMouseCursors.click : MouseCursor.defer,
-      onShowHoverHighlight: (hovered) {
-        if (_hovered != hovered) setState(() => _hovered = hovered);
-      },
-      onShowFocusHighlight: (focused) {
-        if (_focused != focused) setState(() => _focused = focused);
-      },
+      onShowHoverHighlight: _setHovered,
+      onShowFocusHighlight: _setFocused,
       shortcuts: const <ShortcutActivator, Intent>{
         SingleActivator(LogicalKeyboardKey.enter): ActivateIntent(),
         SingleActivator(LogicalKeyboardKey.space): ActivateIntent(),

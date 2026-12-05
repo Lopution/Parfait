@@ -65,6 +65,8 @@ class AppMenuButton<T> extends StatelessWidget {
     this.icon = const Icon(UiIcons.more),
     this.anchorBuilder,
     this.edge = AppMenuEdge.end,
+    this.enabled = true,
+    this.enableDragOpen = true,
   });
 
   final List<AppMenuEntry<T>> entries;
@@ -86,6 +88,8 @@ class AppMenuButton<T> extends StatelessWidget {
   /// The anchor edge the menu lines up with; [AppMenuEdge.end] unless the
   /// anchor sits at the start of its row.
   final AppMenuEdge edge;
+  final bool enabled;
+  final bool enableDragOpen;
 
   @override
   Widget build(BuildContext context) {
@@ -97,6 +101,8 @@ class AppMenuButton<T> extends StatelessWidget {
       edge: menuEdge,
       minWidth: 152.0,
       maxWidth: kAppMenuMaxWidth,
+      enabled: enabled,
+      enableDragOpen: enableDragOpen,
       items: [
         for (final entry in entries)
           ParfaitMenuItem<T>(
@@ -120,12 +126,15 @@ class AppMenuButton<T> extends StatelessWidget {
           return ParfaitButton.iconCircle(
             tooltip: resolvedTooltip,
             icon: iconData,
-            onPressed: open,
+            onPressed: enabled ? open : null,
           );
         }
         return ParfaitTooltip(
           message: resolvedTooltip,
-          child: ParfaitButton.quiet(onPressed: open, child: icon),
+          child: ParfaitButton.quiet(
+            onPressed: enabled ? open : null,
+            child: icon,
+          ),
         );
       },
     );

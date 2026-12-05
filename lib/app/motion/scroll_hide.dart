@@ -20,6 +20,15 @@ class ScrollHideTracker {
   double _lastDelta = 0;
   BuildContext? _lastScrollable;
 
+  /// Clears gesture tracking state (e.g. across app lifecycle pauses) so the
+  /// next user scroll starts clean.
+  void reset() {
+    _userScroll = false;
+    _dragged = false;
+    _lastDelta = 0;
+    _lastScrollable = null;
+  }
+
   /// Slides [visibility] (1 shown, 0 hidden), which moves the chrome
   /// [travel] logical pixels end to end, by [notification]'s scroll.
   /// Returns where the chrome should settle once the user's scroll rests:
@@ -78,17 +87,21 @@ class ScrollHideTracker {
         if (!wasScrolling) return null;
         return _settle(visibility, metrics);
       case OverscrollNotification(:final overscroll, :final dragDetails)
-          when _userScroll &&
-              dragDetails != null &&
+          when dragDetails != null &&
               overscroll < 0 &&
               metrics.pixels <= metrics.minScrollExtent + 0.5 &&
               visibility.value < 1.0:
+        _userScroll = true;
+        _dragged = true;
         // Pulling down while already at the top edge reveals hidden chrome
         // under clamping scroll physics.
         return false;
       case ScrollUpdateNotification(:final scrollDelta?, :final dragDetails)
-          when _userScroll && travel > 0:
-        if (dragDetails != null) _dragged = true;
+          when (_userScroll || dragDetails != null) && travel > 0:
+        if (dragDetails != null) {
+          _userScroll = true;
+          _dragged = true;
+        }
         // Bouncing / non-clamping physics (mobile FuncScrollPhysics and
         // EasyRefresh) move pixels negative instead of dispatching
         // OverscrollNotification. Pulling down at or past the top edge
@@ -108,6 +121,9 @@ class ScrollHideTracker {
         final shown = (visibility.value - delta / travel).clamp(0.0, 1.0);
         if (shown != visibility.value) visibility.value = shown;
         return null;
+      case ScrollEndNotification() when _userScroll:
+        _userScroll = false;
+        return _settle(visibility, metrics);
       default:
         return null;
     }
@@ -121,9 +137,16 @@ class ScrollHideTracker {
   /// The end chrome settles at when the user's scroll rests: the nearer
   /// one after a drag (always shown if an upward scroll reached the top),
   /// the way it went after wheel ticks, each of which rests at once. None
-  /// if it did not move, or if something else has sent it on its way since.
+  /// if it is already settled at an end, or if something else has sent it on
+  /// its way since.
   bool? _settle(Animation<double> visibility, ScrollMetrics metrics) {
-    if (_lastDelta == 0 || visibility.isAnimating) return null;
+    if (visibility.isAnimating) return null;
+    if (_lastDelta == 0) {
+      if (visibility.value > 0.0 && visibility.value < 1.0) {
+        return visibility.value < 0.5;
+      }
+      return null;
+    }
     if (_lastDelta < 0 && metrics.pixels <= metrics.minScrollExtent + 0.5) {
       return false;
     }

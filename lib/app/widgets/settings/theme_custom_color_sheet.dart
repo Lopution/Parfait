@@ -277,25 +277,33 @@ class _CustomAccentColorSheetState extends State<_CustomAccentColorSheet> {
             ],
           ),
           const SizedBox(height: ParfaitSpacing.lg),
-          Row(
+          OverflowBar(
+            alignment: MainAxisAlignment.spaceBetween,
+            spacing: ParfaitSpacing.sm,
+            overflowSpacing: ParfaitSpacing.sm,
+            overflowAlignment: OverflowBarAlignment.end,
             children: [
               ParfaitButton.quiet(
                 onPressed: () =>
                     Navigator.of(context).pop(const CustomAccentReset()),
                 child: Text(l10n.themeCustomColorReset),
               ),
-              const Spacer(),
-              ParfaitButton.tonal(
-                onPressed: () => Navigator.of(context).pop(),
-                child: Text(l10n.cancel),
-              ),
-              const SizedBox(width: ParfaitSpacing.sm),
-              ParfaitButton.primary(
-                key: const ValueKey('custom-accent-confirm'),
-                onPressed: () => Navigator.of(
-                  context,
-                ).pop(CustomAccentPicked(_draft.value.toARGB32())),
-                child: Text(l10n.confirm),
+              Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  ParfaitButton.tonal(
+                    onPressed: () => Navigator.of(context).pop(),
+                    child: Text(l10n.cancel),
+                  ),
+                  const SizedBox(width: ParfaitSpacing.sm),
+                  ParfaitButton.primary(
+                    key: const ValueKey('custom-accent-confirm'),
+                    onPressed: () => Navigator.of(
+                      context,
+                    ).pop(CustomAccentPicked(_draft.value.toARGB32())),
+                    child: Text(l10n.confirm),
+                  ),
+                ],
               ),
             ],
           ),

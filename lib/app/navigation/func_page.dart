@@ -121,17 +121,15 @@ class _FuncPageRoute<T> extends PageRoute<T> {
   bool get _backdrop => _page.sharedElement && _page.sharedElementBackdrop;
 
   /// The slide in and out and the slide aside under a page pushed on top,
-  /// using Parfait's high-velocity critically-damped `0.30s` spring
-  /// ([MotionTokens.routeSpringCurve], `v0 = 9.0`) turning cleanly where it is
-  /// ([TurnCurve]).
+  /// using `Curves.fastEaseInToSlowEaseOut` over `MotionTokens.pageTransition`
+  /// (`500ms` at normal speed, turning cleanly where it is via [TurnCurve]).
   late final Animation<double> _slideIn = TurnCurve.drive(
     animation!,
-    curve: MotionTokens.routeSpringCurve,
+    curve: Curves.fastEaseInToSlowEaseOut,
   );
   late final Animation<double> _slideAside = TurnCurve.drive(
     secondaryAnimation!,
-    curve: MotionTokens.routeSpringCurve,
-    reverseCurve: MotionTokens.routeSpringCurve,
+    curve: Curves.fastEaseInToSlowEaseOut,
   );
   late final Animation<double> _desktopMotion = TurnCurve.drive(
     animation!,
@@ -329,13 +327,16 @@ class _FuncPageRoute<T> extends PageRoute<T> {
 
   AnimationController? get _routeController => controller;
 
-  /// The slide darkens the page below like `CupertinoPageRoute`; a
-  /// shared-element or bounded-overlay page leaves the page below as it is.
+  void _commitCanvasBackground() {
+    if (_routeDisposed) return;
+    _canvasProgressNotifier.value = 1.0;
+  }
+
+  /// The slide transition paints its own synchronized dim veil inside
+  /// [ParfaitMobileRouteTransition], so no separate linear modal barrier is
+  /// stacked over the route below.
   @override
-  Color? get barrierColor =>
-      !fullscreenDialog && !_page.sharedElement && !_boundedOverlayActive
-      ? _slideBarrierColor
-      : _page.barrierColor;
+  Color? get barrierColor => _page.barrierColor;
 
   @override
   String? get barrierLabel => _page.barrierLabel;
@@ -1211,12 +1212,12 @@ class _IosCanvasDismissController<T> {
                 _currentState.progress >= _kCanvasCommitProgress));
 
     if (shouldCommit) {
-      route._setCanvasDrag(
-        _currentState,
-        backdropFactor: _currentBackdropFactor,
-      );
+      route
+        .._setCanvasDrag(_currentState, backdropFactor: _currentBackdropFactor)
+        .._commitCanvasBackground();
       // End the user gesture before popping so HeroController.didChangeTop
-      // triggers the return flight from the dragged canvas rect.
+      // triggers the return flight from the dragged canvas rect onto the
+      // unscaled 1.0x destination card.
       _complete();
       navigator.pop();
       return;
@@ -1432,6 +1433,3 @@ class _Primed extends Curve {
   @override
   double transformInternal(double t) => math.max(curve.transform(t), _faintest);
 }
-
-/// `CupertinoPageRoute`'s barrier over the page below a slide.
-const _slideBarrierColor = Color(0x18000000);

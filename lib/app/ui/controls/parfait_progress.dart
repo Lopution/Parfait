@@ -92,25 +92,27 @@ class _ParfaitProgressBarState extends State<ParfaitProgressBar>
         ),
       );
     } else if (_controller case final controller? when controller.isAnimating) {
-      bar = AnimatedBuilder(
-        animation: controller,
-        builder: (context, child) {
-          final t = Curves.easeInOutCubic.transform(controller.value);
-          // Sweep a 38% capsule smoothly across the track.
-          return FractionalTranslation(
-            translation: Offset(-0.4 + t * 1.4, 0),
-            child: child,
-          );
-        },
-        child: Align(
-          alignment: AlignmentDirectional.centerStart,
-          child: FractionallySizedBox(
-            widthFactor: 0.38,
-            heightFactor: 1,
-            child: DecoratedBox(
-              decoration: BoxDecoration(
-                color: widget.fillColor,
-                borderRadius: ParfaitShape.pill,
+      bar = RepaintBoundary(
+        child: AnimatedBuilder(
+          animation: controller,
+          builder: (context, child) {
+            final t = Curves.easeInOutCubic.transform(controller.value);
+            // Sweep a 38% capsule smoothly across the track.
+            return FractionalTranslation(
+              translation: Offset(-0.4 + t * 1.4, 0),
+              child: child,
+            );
+          },
+          child: Align(
+            alignment: AlignmentDirectional.centerStart,
+            child: FractionallySizedBox(
+              widthFactor: 0.38,
+              heightFactor: 1,
+              child: DecoratedBox(
+                decoration: BoxDecoration(
+                  color: widget.fillColor,
+                  borderRadius: ParfaitShape.pill,
+                ),
               ),
             ),
           ),

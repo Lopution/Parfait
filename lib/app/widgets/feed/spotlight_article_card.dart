@@ -61,7 +61,11 @@ class SpotlightArticleCard extends StatelessWidget {
                         color: colors.textSecondary,
                       ),
                     )
-                  : PixivImage.feed(thumbnailUrl, layoutWidth: imageWidth),
+                  : PixivImage.feed(
+                      thumbnailUrl,
+                      layoutWidth: imageWidth,
+                      width: imageWidth,
+                    ),
             ),
           ),
           Padding(

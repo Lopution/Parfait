@@ -477,71 +477,156 @@ class SettingsSearchResult {
   final List<String> path;
 }
 
+final RegExp _whitespacePattern = RegExp(r'\s+');
+
+String? _cachedSearchLocale;
+List<_IndexedSettingPage>? _cachedSearchPages;
+List<_IndexedSettingItem>? _cachedSearchItems;
+
+class _IndexedSettingPage {
+  const _IndexedSettingPage({
+    required this.page,
+    required this.title,
+    required this.normalizedTitle,
+    required this.normalizedAliases,
+    required this.path,
+  });
+
+  final SettingsPageRef page;
+  final String title;
+  final String normalizedTitle;
+  final List<String> normalizedAliases;
+  final List<String> path;
+}
+
+class _IndexedSettingItem {
+  const _IndexedSettingItem({
+    required this.setting,
+    required this.title,
+    required this.normalizedTitle,
+    required this.others,
+    required this.path,
+  });
+
+  final Setting setting;
+  final String? title;
+  final String? normalizedTitle;
+  final List<(String label, String normalized)> others;
+  final List<String> path;
+}
+
+(List<_IndexedSettingPage>, List<_IndexedSettingItem>) _searchIndexFor(
+  AppLocalizations l10n,
+) {
+  if (_cachedSearchLocale == l10n.localeName &&
+      _cachedSearchPages != null &&
+      _cachedSearchItems != null) {
+    return (_cachedSearchPages!, _cachedSearchItems!);
+  }
+  List<String> pathOf(SettingsPageRef? page) => [
+    for (var p = page; p != null; p = p.parent) p.title(l10n),
+  ].reversed.toList(growable: false);
+
+  final pages = [
+    for (final page in SettingsPageRef.values)
+      if (page.indexed && page.available)
+        _IndexedSettingPage(
+          page: page,
+          title: page.title(l10n),
+          normalizedTitle: _normalize(page.title(l10n)),
+          normalizedAliases: [
+            for (final alias in page.searchAliases) _normalize(alias),
+          ],
+          path: pathOf(page.parent),
+        ),
+  ];
+  final items = [
+    for (final setting in Setting.values)
+      if (setting.available)
+        () {
+          final title = setting.title(l10n);
+          return _IndexedSettingItem(
+            setting: setting,
+            title: title,
+            normalizedTitle: title == null ? null : _normalize(title),
+            others: [
+              for (final text in [
+                ...setting.options(l10n),
+                ...setting.extras(l10n),
+              ])
+                (text, _normalize(text)),
+            ],
+            path: pathOf(setting.page),
+          );
+        }(),
+  ];
+  _cachedSearchLocale = l10n.localeName;
+  _cachedSearchPages = pages;
+  _cachedSearchItems = items;
+  return (pages, items);
+}
+
 /// Settings and pages whose text contains [query] in [l10n]'s language,
 /// case- and space-insensitively. Title hits come first, prefix hits
 /// before the rest; ties keep catalog order.
 List<SettingsSearchResult> searchSettings(AppLocalizations l10n, String query) {
   final needle = _normalize(query);
   if (needle.isEmpty) return const [];
+  final (pages, items) = _searchIndexFor(l10n);
   final ranked = <(int, SettingsSearchResult)>[];
 
-  int? titleRank(String text) {
-    final haystack = _normalize(text);
+  int? matchRank(String haystack) {
     if (haystack.startsWith(needle)) return 0;
     if (haystack.contains(needle)) return 1;
     return null;
   }
 
-  List<String> pathOf(SettingsPageRef? page) => [
-    for (var p = page; p != null; p = p.parent) p.title(l10n),
-  ].reversed.toList();
-
-  for (final page in SettingsPageRef.values) {
-    if (!page.indexed || !page.available) continue;
-    final title = page.title(l10n);
+  for (final entry in pages) {
     final rank =
-        titleRank(title) ??
-        page.searchAliases.map(titleRank).nonNulls.firstOrNull;
+        matchRank(entry.normalizedTitle) ??
+        entry.normalizedAliases.map(matchRank).nonNulls.firstOrNull;
     if (rank == null) continue;
     ranked.add((
       rank,
       SettingsSearchResult(
-        entry: page,
-        label: title,
-        location: page.path,
-        path: pathOf(page.parent),
+        entry: entry.page,
+        label: entry.title,
+        location: entry.page.path,
+        path: entry.path,
       ),
     ));
   }
 
-  for (final setting in Setting.values) {
-    if (!setting.available) continue;
-    final title = setting.title(l10n);
-    final rank = title == null ? null : titleRank(title);
+  for (final entry in items) {
+    final normTitle = entry.normalizedTitle;
+    final rank = normTitle == null ? null : matchRank(normTitle);
     if (rank != null) {
       ranked.add((
         rank,
         SettingsSearchResult(
-          entry: setting,
-          label: title!,
-          location: setting.location,
-          path: pathOf(setting.page),
+          entry: entry.setting,
+          label: entry.title!,
+          location: entry.setting.location,
+          path: entry.path,
         ),
       ));
       continue;
     }
-    final other = [
-      ...setting.options(l10n),
-      ...setting.extras(l10n),
-    ].where((text) => _normalize(text).contains(needle)).firstOrNull;
+    String? other;
+    for (final (label, normalized) in entry.others) {
+      if (normalized.contains(needle)) {
+        other = label;
+        break;
+      }
+    }
     if (other == null) continue;
     ranked.add((
       2,
       SettingsSearchResult(
-        entry: setting,
+        entry: entry.setting,
         label: other,
-        location: setting.location,
-        path: [...pathOf(setting.page), ?title],
+        location: entry.setting.location,
+        path: [...entry.path, ?entry.title],
       ),
     ));
   }
@@ -556,4 +641,4 @@ List<SettingsSearchResult> searchSettings(AppLocalizations l10n, String query) {
 }
 
 String _normalize(String text) =>
-    text.toLowerCase().replaceAll(RegExp(r'\s+'), '');
+    text.toLowerCase().replaceAll(_whitespacePattern, '');

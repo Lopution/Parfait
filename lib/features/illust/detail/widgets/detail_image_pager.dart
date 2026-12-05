@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/gestures.dart';
 import '../../../../l10n/context.dart';
 import 'package:flutter/services.dart';
@@ -439,22 +441,32 @@ class _DetailFilmstrip extends StatelessWidget {
           borderRadius: FuncShape.card,
           borderSide: BorderSide(color: tokens.neutralHairline),
           clipContent: true,
-          child: SingleChildScrollView(
-            scrollDirection: Axis.horizontal,
-            padding: const EdgeInsets.all(FuncSpacing.xs),
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                for (var i = 0; i < count; i++) ...[
-                  if (i > 0) const SizedBox(width: FuncSpacing.xs),
-                  _FilmstripThumb(
-                    url: _thumbUrl(i),
-                    active: i == currentPage,
-                    pageNumber: i + 1,
-                    onTap: () => onSelectPage(i),
-                  ),
-                ],
-              ],
+          child: ConstrainedBox(
+            constraints: BoxConstraints(
+              maxWidth:
+                  count *
+                      (_DetailFilmstrip._thumbExtent +
+                          FuncSpacing.xxs * 2 +
+                          3) +
+                  math.max(0, count - 1) * FuncSpacing.xs +
+                  FuncSpacing.xs * 2,
+              maxHeight:
+                  _DetailFilmstrip._thumbExtent +
+                  FuncSpacing.xxs * 2 +
+                  FuncSpacing.xs * 2 +
+                  3,
+            ),
+            child: ListView.separated(
+              scrollDirection: Axis.horizontal,
+              padding: const EdgeInsets.all(FuncSpacing.xs),
+              itemCount: count,
+              separatorBuilder: (_, _) => const SizedBox(width: FuncSpacing.xs),
+              itemBuilder: (_, i) => _FilmstripThumb(
+                url: _thumbUrl(i),
+                active: i == currentPage,
+                pageNumber: i + 1,
+                onTap: () => onSelectPage(i),
+              ),
             ),
           ),
         ),
@@ -488,23 +500,29 @@ class _FilmstripThumb extends StatelessWidget {
         cursor: SystemMouseCursors.click,
         child: GestureDetector(
           onTap: onTap,
-          child: AnimatedOpacity(
-            opacity: active ? 1.0 : 0.65,
-            duration: MotionTokens.resolve(context, MotionTokens.stateFade),
-            child: DecoratedBox(
-              decoration: BoxDecoration(
-                borderRadius: FuncShape.badge,
-                border: Border.all(
-                  color: active ? colors.accentGraphic : tokens.neutralHairline,
-                  width: active ? 1.5 : 1,
-                ),
+          child: DecoratedBox(
+            decoration: BoxDecoration(
+              borderRadius: FuncShape.badge,
+              border: Border.all(
+                color: active ? colors.accentGraphic : tokens.neutralHairline,
+                width: active ? 1.5 : 1,
               ),
-              child: Padding(
-                padding: const EdgeInsets.all(FuncSpacing.xxs),
-                child: ClipRSuperellipse(
-                  borderRadius: FuncShape.coverCompact,
-                  child: SizedBox.square(
-                    dimension: _DetailFilmstrip._thumbExtent,
+            ),
+            child: Padding(
+              padding: const EdgeInsets.all(FuncSpacing.xxs),
+              child: ClipRSuperellipse(
+                borderRadius: FuncShape.coverCompact,
+                child: SizedBox.square(
+                  dimension: _DetailFilmstrip._thumbExtent,
+                  child: DecoratedBox(
+                    position: DecorationPosition.foreground,
+                    decoration: active
+                        ? const BoxDecoration()
+                        : BoxDecoration(
+                            color: colors.surfaces.floating.withValues(
+                              alpha: 0.35,
+                            ),
+                          ),
                     child: PixivImage.avatar(
                       url,
                       size: _DetailFilmstrip._thumbExtent,

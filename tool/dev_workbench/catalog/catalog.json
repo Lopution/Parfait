@@ -3367,6 +3367,40 @@
       }
     },
     {
+      "id": "settings.novel_destination.view",
+      "module": "settings",
+      "route_template": "/settings/download/novel-destination",
+      "route": "/settings/download/novel-destination",
+      "direction": "one_way",
+      "states": [
+        "normal_seeded"
+      ],
+      "target": {
+        "kind": "viewport_ratio",
+        "x_ratio": 0.5,
+        "y_ratio": 0.5
+      },
+      "actions": [
+        {
+          "type": "scroll",
+          "dy": -160
+        },
+        {
+          "type": "wait_ms",
+          "ms": 300
+        }
+      ],
+      "format": "gif",
+      "platforms": {
+        "windows": "required",
+        "android_avd": "required",
+        "linux": "required",
+        "iphone": "not_applicable:ios_hides_novel_export_folder_picker",
+        "ipad": "not_applicable:ios_hides_novel_export_folder_picker",
+        "macos": "required"
+      }
+    },
+    {
       "id": "settings.muted.list_scroll",
       "module": "settings",
       "route_template": "/settings/muted",
