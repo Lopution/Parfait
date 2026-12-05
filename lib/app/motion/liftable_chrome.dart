@@ -388,6 +388,8 @@ class LiftableBar extends StatefulWidget {
           continue;
         }
         if (ro.size.width < 1 || ro.size.height < 1) continue;
+        // RenderRepaintBoundary.layer is @protected; read the already-composited
+        // layer directly so bar capture never triggers a repaint.
         // ignore: invalid_use_of_protected_member
         final layer = ro.layer;
         if (layer is! OffsetLayer) continue;

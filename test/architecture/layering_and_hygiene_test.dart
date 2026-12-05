@@ -1,5 +1,6 @@
 // Layering & test-hygiene static scans:
 //   - lib/ import graph & compile-graph decoupling rules R1–R8 (ARCH-01, ARCH-02)
+//   - suppression & store boundary scans (QUAL-01, STORE-04)
 //   - test/ hygiene guards (TEST-04, TEST-05, TEST-07, TEST-09, TEST-10, TEST-11):
 //     * file size <= 1500 lines
 //     * unique test doubles (by name & body), no app repository doubles
@@ -698,6 +699,79 @@ void main() {
       reason:
           'Remove cleaned files from _platformProbeAllowList so the ratchet '
           'tightens:\n${stale.join('\n')}',
+    );
+  });
+
+  test('QUAL-01 ignore suppressions carry a reason', () {
+    final ignoreLine = RegExp(r'^\s*//\s*ignore(?:_for_file)?:\s*(.+)$');
+    final ruleListOnly = RegExp(r'^[a-z0-9_]+(?:\s*,\s*[a-z0-9_]+)*$');
+    final missing = <String>[];
+    for (final MapEntry(key: path, value: src) in libSources.entries) {
+      if (_isGeneratedLibFile(path)) continue;
+      final lines = src.split('\n');
+      for (var i = 0; i < lines.length; i++) {
+        final match = ignoreLine.firstMatch(lines[i]);
+        if (match == null) continue;
+        final payload = match.group(1)!.trim();
+        if (!ruleListOnly.hasMatch(payload)) continue;
+        var hasAboveComment = false;
+        for (var j = i - 1; j >= 0; j--) {
+          final prev = lines[j].trim();
+          if (prev.startsWith('@')) continue;
+          if (prev.startsWith('//') && !ignoreLine.hasMatch(lines[j])) {
+            hasAboveComment = true;
+          }
+          break;
+        }
+        if (!hasAboveComment) {
+          missing.add('  $path:${i + 1}: ${lines[i].trim()}');
+        }
+      }
+    }
+    expect(
+      missing,
+      isEmpty,
+      reason:
+          'QUAL-01 every // ignore: in lib/ must state its reason on the same '
+          'line or in the comment directly above it:\n${missing.join('\n')}',
+    );
+  });
+
+  test('STORE-04 mutation stores never read or import entity stores', () {
+    const mutationStoreFiles = <String>{
+      'lib/core/bookmark/bookmark_store.dart',
+      'lib/core/user/follow_store.dart',
+    };
+    const entityStoreFiles = <String>{
+      'lib/core/entity/illust_store.dart',
+      'lib/core/novel/novel_store.dart',
+      'lib/core/user/user_store.dart',
+    };
+    final entityProviderRef = RegExp(
+      r'\b(?:illustStoreProvider|novelStoreProvider|userStoreProvider)\b',
+    );
+    final violations = <String>[];
+    for (final MapEntry(key: path, value: src) in libNoComments.entries) {
+      final isMutationStore =
+          mutationStoreFiles.contains(path) ||
+          path.startsWith('lib/core/mutation/');
+      if (!isMutationStore) continue;
+      for (final match in _importOrExportRegExp.allMatches(src)) {
+        final resolved = _resolveUri(path, match.group(1)!);
+        if (resolved != null && entityStoreFiles.contains(resolved)) {
+          violations.add('  $path imports entity store $resolved');
+        }
+      }
+      if (entityProviderRef.hasMatch(src)) {
+        violations.add('  $path references an entity store provider');
+      }
+    }
+    expect(
+      violations,
+      isEmpty,
+      reason:
+          'STORE-04 mutation stores must push updates via onConfirmed, never '
+          'import or read entity stores:\n${violations.join('\n')}',
     );
   });
 }

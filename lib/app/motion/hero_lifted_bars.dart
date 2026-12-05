@@ -173,6 +173,7 @@ class _LiftedBars {
       node = node.parent;
     }
     if (node is! RenderView) return null;
+    // RenderView exposes no public getter for its root composited layer.
     // ignore: invalid_use_of_protected_member
     final layer = node.layer;
     if (layer is! OffsetLayer) return null;
@@ -189,6 +190,8 @@ class _LiftedBars {
     BuildContext card,
     RenderRepaintBoundary page,
   ) {
+    // RenderRepaintBoundary.layer is @protected; read it directly to avoid
+    // triggering a repaint during Hero lift capture.
     // ignore: invalid_use_of_protected_member
     final layer = page.layer;
     if (layer is! OffsetLayer) return null;

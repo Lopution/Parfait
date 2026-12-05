@@ -2,27 +2,21 @@
 prefix: NAV
 applies_to:
   - lib/app/navigation/**
-  - lib/app/layout/form_factor.dart
-  - lib/app/window/**
   - lib/app/startup_gate.dart
   - lib/app/widgets/home_branch_stack.dart
-  - lib/app/widgets/shell_rail.dart
-  - lib/app/widgets/func_bottom_nav.dart
+  - lib/app/widgets/func_bottom_nav*.dart
   - lib/app/widgets/app_tab_bar.dart
   - lib/app/widgets/app_top_bar.dart
-  - lib/app/widgets/feed/desktop_gallery_controls.dart
   - lib/app/widgets/tab_swipe_switcher.dart
   - lib/app/widgets/replica_scaffold.dart
   - lib/app/motion/scroll_hide.dart
   - lib/app/touch_exploration_scope.dart
   - lib/features/home/**
-  - lib/features/search/docked_search.dart
-  - lib/features/search/search_input_engine.dart
   - lib/features/search/search_input_page.dart
   - lib/features/search/search_page.dart
   - lib/features/illust/detail/illust_detail_page.dart
   - lib/features/illust/detail/widgets/detail_overlay_frame.dart
-reviewed: 2026-12-04
+reviewed: 2026-12-05
 ---
 
 # Navigation, shell and tabs
@@ -33,7 +27,7 @@ reviewed: 2026-12-04
 - [Bottom bar](#bottom-bar)
 - [Branch switching and re-tap](#branch-switching-and-re-tap)
 - [Top bars, tabs and choices](#top-bars-tabs-and-choices)
-- [Wide windows](#wide-windows)
+- [Resize and keyboard back](#resize-and-keyboard-back)
 
 ## Routes and stacks
 
@@ -121,19 +115,7 @@ reviewed: 2026-12-04
 - **Check:** `test/architecture/ui_conventions_test.dart` "page top bars are AppTopBar"
 - **Code:** `lib/app/widgets/app_top_bar.dart`, `lib/app/widgets/replica_scaffold.dart`, `lib/app/widgets/master_detail_workspace.dart`
 
-## Wide windows
-
-### NAV-20 Three forms: a phone's bar, a touch rail, a PC rail
-- **Rule:** `FormFactorScope` resolves phone (`AppBreakpoints.isPhoneDisplay` -> always `FuncBottomNav` with `AppIcons.newWorks`), `touch` tablet, or `pc` desktop (`>= 600dp` mounts `ShellRail` painted on `surfaceContainerLow`: 74dp collapsed fitting all four locales, 204dp expanded; primary nav labels and bottom theme label use separate `LabelFit` groups so theme cycling never shifts nav label scale). On `FormFactor.pc`, `ShellRail` stays permanently expanded at 204dp whenever `hasRail` holds (`>= 600dp`) with 36dp row height, no collapse toggle (`canToggleRail == false`), and OS-native selected indicators (Windows Fluent 3dp vertical sakura pill + elevated neutral fill + `neutralHairline`, macOS AppKit elevated neutral fill without vertical pill, Linux Libadwaita flat `surfaceContainerHigh` fill without vertical pill or border); large touch screens (`>= 840x480`) keep 42dp rows, `brandTint` selection, the manual collapse/expand toggle, and auto-collapse to 74dp on Me/Settings. Under `DesktopCommandBarScope`, the rail hosts mutually exclusive `我的` (`/settings`), `收藏` (`/settings/me?tab=bookmarks`), `下载` (`/settings/downloads`), and `设置` (`/settings/all`) navigation (pressing Back from `收藏`/`下载`/`设置` returns to the originating branch when entered from branches 0..3 without pushing a stale `'settings'` forward entry, while explicit branch selection via shortcuts/menus/rail clears the pending return branch atomically through `ForwardHistoryStack.selectHomeDestination`) plus a 3-state theme cycle (`light -> dark -> system -> light`). `HomeBranchStack` paints `HomeRailModalScrim` over `ShellRail` behind bounded `DetailOverlayFrame`s without breaking `HeroController`. Immersive routes hide the rail post-frame.
-- **Why:** Keeps desktop navigation predictable without duplicate chrome, rail collapse jumps, theme-cycle label jitter, or Me/Bookmarks/Downloads/Settings loops while preserving compact rail density on tablets.
-- **Check:** `test/home_branch_stack_test.dart` "a turned phone keeps the bottom bar" "the interface form changes the shell at once and keeps the open page" "ShellRail dims behind bounded DetailOverlayFrame and dismisses on tap" "desktop rail cycles 3-state theme and keeps Me, Bookmarks, Downloads, and Settings mutually exclusive"; `test/locale_layout/compact_controls_test.dart` "compact ShellRail keeps every label untruncated across locales"; `test/novel_reader_stage_test.dart` "the current reader hides the shell rail, under its panels too"; `test/layout_breakpoints_test.dart` "a phone, a touch screen or a PC, by display and platform"
-- **Code:** `lib/app/layout/form_factor.dart`, `lib/app/navigation/desktop_rail_route.dart`, `lib/app/widgets/func_bottom_nav.dart`, `lib/app/widgets/shell_rail.dart`, `lib/app/widgets/home_branch_stack.dart`, `lib/app/navigation/home_shell_metrics.dart`, `lib/features/illust/detail/widgets/detail_overlay_frame.dart`
-
-### NAV-25 A wide shell docks the search input under its trigger
-- **Rule:** With a rail active (never on phones), `HeaderSearch` and result query fields open `SearchInputEngine` in a docked `showAppPanel` anchored under `PageHeader.anchorOf` (`>= 360dp`, re-anchoring on resize, closing before opening shortcuts/results, `Esc` leaving focus then closing). Editing a query from search results or the desktop command bar carries active session filters (`initialIllustFilters` / `initialNovelFilters`) into both `DockedSearchPanel` and `SearchInputPage`. Narrowing below the rail closes the panel (and any open filter sheet) and hands raw text + filter drafts to the full input page.
-- **Why:** Keeps desktop browsing context visible during search without losing drafts or session filters across edits and resizes.
-- **Check:** `test/docked_search_test.dart` "Esc leaves the field first, a second Esc closes the panel" "the scrim and the system back close the panel" "narrowing keeps the typed text and the filter drafts" "narrowing with the filter sheet open closes both layers"; `test/search_result_page_test.dart` "editing search query preserves session filters in both wide docked and narrow flows"
-- **Code:** `lib/features/search/docked_search.dart`, `lib/features/search/search_input_engine.dart`, `lib/app/widgets/page_header.dart`, `lib/app/navigation/routes.dart`
+## Resize and keyboard back
 
 ### NAV-21 A resize keeps every branch, its stack and its place
 - **Rule:** Resizing/folding reparents branch Navigators via stable `GlobalKey`s (preserving stacks and scroll offsets), preserves the on-screen image index across single-column <-> two-pane detail transitions (measured from laid-out pages, guarding narrow reveal against visibility overwrite and keeping `DetailImagePager` synced via `didUpdateWidget`), aligns skeleton/stand-in/stage two-pane split ratios via `detailTwoPaneMetrics`, and anchors `DetailOverlayFrame` with a persistent `GlobalKey` across the 960x600 threshold without wrapping it in `LayoutBuilder`.
@@ -146,21 +128,3 @@ reviewed: 2026-12-04
 - **Why:** Gives keyboard users parity with system back.
 - **Check:** `test/home_branch_stack_test.dart` "Esc goes back as the system back does, short of leaving"
 - **Code:** `lib/app/navigation/keyboard_back.dart`, `lib/app/app.dart`
-
-### NAV-26 Desktop command bar, window chrome, and per-branch forward history
-- **Rule:** On desktop `FormFactor.pc` (`InterfaceForm.touch` hides it while `DesktopWindowFrame` still publishes `'buttons'` and `titleBarHeight` for caption hit-testing), `AppChrome` mounts `DesktopCommandBar` inside `Overlay.wrap` (48dp custom titlebar on Windows/macOS with Win32 `GetDpiForWindow` hit-testing prioritizing caption buttons (`HTMAXBUTTON`/`HTCLIENT`) ahead of resize rims, skipping resize rims on Aero-Snapped work-area edges while keeping unsnapped edges and the 3dp non-corner Windows right resize rim unobstructed, macOS 11+ `.unified` `NSToolbar` centering native traffic lights, and `DesktopDragRegion` starting macOS drags after 3dp movement with `MainFlutterWindow` caching the primary mouse event while preserving double-click zoom; compact 40dp toolbar without duplicate brand/drag spacers when `usesSystemTitleBar` is true on Linux). `DesktopCommandBarScope` deactivates on pre-home routes (`/splash`, `/user-agreement`, `/welcome/*`, `/login/*`), scrims and disables controls while `ForwardHistoryStack.hasBlockingModal` is true (ignoring transparent popovers while keeping drag spacers and caption buttons live), progressively hides shortcut badge (`< 680dp`), wordmark (`< 600dp`), and search pill (`< 500dp`) while reserving `>= 48dp` drag space whenever `!usesSystemTitleBar`, routes Account settings to `/settings/account` (calling `syncSettingsDetail` when already there), isolates route `ModalBarrier` `BlockSemantics` from the bar, and keeps a persistent router `GlobalKey` so hiding the bar on `ImageViewerPage` never remounts `HomePage`. Fallback chrome omits disabled drag zones and yields to child controls; `DesktopWindowFrame` resets fullscreen hover-reveal on hide and keeps Linux `F11` fullscreen active even with `usesSystemTitleBar`. `ForwardHistoryStack` syncs live `homeBackDestination` (`NAV-03`), tracks per-branch forward history and modals by navigator bucket, and routes `KeyboardBack` `Ctrl/Cmd+1..5` through `selectHomeDestination` (`Ctrl/Cmd+B` opens bookmarks when `onToggleRail == null`), with Windows `WM_APPCOMMAND` filtering `FAPPCOMMAND_MOUSE` and 120 ms mouse side-button release debounce.
-- **Why:** Unifies desktop navigation chrome, Win32/macOS caption hit-testing, modal-safe toolbar scrims, and browser-grade per-branch forward history without duplicate bars or double-navigating mouse clicks.
-- **Check:** `test/desktop_command_bar_test.dart` "ForwardHistoryStack replays per-branch forward entries and debounces mouse back/forward" "AppChrome isolates Router BlockSemantics so DesktopCommandBar remains reachable in semantics" "wide AppChrome keeps HomePage element and state mounted across ImageViewerPage push and pop" "context menus open on the root navigator and offstage branch modals do not lock active branch forward history" "open root modals and text-editing focus suppress macOS menu actions" "pre-home routes deactivate DesktopCommandBarScope so pushed pages keep BackButton" "isDesktopPreHomePath classifies pre-home routes and buildDesktopPlatformMenus honors custom destination order" "Account settings menu entry opens AccountSettingsPage and re-targets wide SettingsPage" "DesktopCommandBar scrims and disables controls behind blocking modals while layered Cmd+W pops overlays first"; `test/desktop_window_test.dart` "DesktopWindowFrame publishes caption, maximize, and buttons regions with height"; `test/input_modality_shortcuts_test.dart` "mouse side button held past 120ms suppresses duplicate channel back while held and on release"; `tool/dev_workbench/catalog/os_e2e_flows.json` "os.desktop.window_resize_viewport_live" "os.desktop.window_zero_errors" "os.desktop.window_process_alive"
-- **Code:** `lib/app/app.dart`, `lib/app/window/desktop_command_bar.dart`, `lib/app/window/desktop_drag_region.dart`, `lib/app/window/desktop_title_bar.dart`, `lib/app/navigation/forward_history.dart`, `lib/app/navigation/keyboard_back.dart`, `lib/app/navigation/keyboard_shortcuts_sheet.dart`, `macos/Runner/MainFlutterWindow.swift`, `windows/runner/flutter_window.cpp`
-
-### NAV-27 Desktop workspace tabs and layered Cmd/Ctrl+W close
-- **Rule:** Directly beneath `DesktopCommandBar`, `DesktopWorkspaceTabStrip` auto-hides at `0dp` when only the permanent root workspace tab exists and expands to `36dp` once secondary tabs open (wheel-scrollable, middle-click closes secondary tabs, `Ctrl+Tab` / `Ctrl+Shift+Tab` cycle tabs), rendered inside a `Material` surface and passing the explicit `GoRouter` down to secondary tabs. `DesktopWorkspaceTabHost` freezes inactive tabs via `Offstage` + `TickerMode` + `HeroMode` and wraps each secondary tab's `Navigator` in `HeroControllerScope.none` (intentional UX tradeoff: secondary tabs are leaf detail/profile/search views, so disabling cross-route Hero flights inside secondary tabs prevents Flutter's shared `HeroController` assertion crash across sibling Navigators without disturbing root-tab `TRANS-07` flights). Layered `Cmd+W` (macOS) / `Ctrl+W` (Windows/Linux) scopes dismissal to the active workspace tab: active modals/overlays first, then active `DesktopInspectableGallery` side inspectors (`DesktopInspectorDismissRegistry`), then the active secondary tab (never popping offstage root overlays), and on the root tab hides/closes the window on macOS only (no-op on Windows/Linux).
-- **Why:** Prevents `GoRouter`/`Material`/`HeroController` crashes in real desktop shells and stops `Cmd/Ctrl+W` on a secondary tab from silently popping hidden overlays on the root tab.
-- **Check:** `test/e2e/desktop_workspace_e2e_test.dart` "DesktopWorkspaceTabStrip auto-hides at 1 tab, preserves scroll, cycles, inherits GoRouter, and closes on middle-click" "Middle-click opens background tabs while preserving muted safety and Ctrl+Click batch selection" "Layered Cmd+W and Ctrl+W dismiss overlays, inspector, secondary tab, then macOS window only" "Secondary tab switches unfocus root editor, isolate mouse back, skip hidden inspector, dedupe search filters, and focus root on GoRouter navigation"
-- **Code:** `lib/app/app.dart`, `lib/app/window/desktop_workspace_tabs.dart`, `lib/app/window/desktop_close_dispatcher.dart`
-
-### NAV-28 Desktop window geometry, macOS Dock residency, and native menu bar
-- **Rule:** `DesktopWindowSession` ignores minimized/off-screen Win32 sentinel geometry (`<= -30000` or `< 200x100`) on capture/save, keeps macOS Dock residency on non-forced close (exiting fullscreen before hiding while `applicationShouldTerminateAfterLastWindowClosed` returns `false`, and invoking native `terminate` on explicit quit), and handles macOS `applicationShouldTerminate` via `prepareForApplicationTerminate` (flushing `saveNow` and `onBeforeDestroy` with bounded timeouts while bypassing `closeToTray`, paired with AppKit's `.terminateLater` watchdog). On macOS, `DesktopMenuBar` includes standard AppKit menu items (`About`, `Services`, `Hide`, `Hide Others`, `Show All`, `Bring All to Front`, `Quit`, plus layered `File -> Close Tab` / `Close` `Cmd+W` switching dynamically with active secondary tabs), restores the native `MainMenu.xib` `Edit` menu via `MacosDesktopWindowBridge.restoreEditMenu`, omits dead PC rail-toggle controls, maps Navigate `Cmd+1..5` to `homeArrangementProvider.shown`, and guards nav/search/refresh/preferences shortcuts against open modals/root overlays and active text editing.
-- **Why:** Preserves valid window bounds across minimized/multi-monitor exits, delivers native macOS Dock residency and clean `Cmd+Q` termination, and avoids broken AppKit menu items or shortcut leaks during text input.
-- **Check:** `test/desktop_command_bar_test.dart` "DesktopMenuBar gates PlatformMenuBar to macOS and restores Edit menu" "buildDesktopPlatformMenus wires macOS menus, provided items, and shortcuts"; `test/desktop_window_test.dart` "saveNow still persists size and maximized when getPosition throws" "captureOrdinary and saveNow ignore Windows minimized sentinel bounds" "applicationShouldTerminate flushes saveNow and onBeforeDestroy bypassing closeToTray" "macOS close exits fullscreen and hides to Dock; forceQuit destroys" "DesktopWindowFrame publishes caption, maximize, and buttons regions with height"
-- **Code:** `lib/app/window/desktop_menu_bar.dart`, `lib/app/window/desktop_window.dart`, `lib/app/window/desktop_window_adapter.dart`, `lib/core/platform/desktop_window_channel.dart`, `macos/Runner/AppDelegate.swift`
