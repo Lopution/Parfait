@@ -5,7 +5,7 @@ applies_to:
   - tool/gen_app_icon.py
   - tool/build_readme_assets.py
   - tool/gen_l10n_lookup.py
-reviewed: 2026-11-21
+reviewed: 2026-12-06
 ---
 
 # Architecture and ownership
@@ -50,7 +50,7 @@ reviewed: 2026-11-21
   copy.
 - **Why:** Duplicated host and key constants were updated in one place and
   not the other.
-- **Check:** manual
+- **Check:** `test/architecture/layering_and_hygiene_test.dart` "ARCH-03 pixiv API/OAuth host literals live only in pixiv_client_identity.dart"
 - **Code:** `lib/core/network/pixiv_client_identity.dart`, `lib/core/settings/preference_keys.dart`, `lib/core/entity/json_read.dart`
 
 ### ARCH-04 Generated files are changed through their generator

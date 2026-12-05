@@ -3,7 +3,7 @@ prefix: QUAL
 applies_to:
   - lib/**
   - analysis_options.yaml
-reviewed: 2026-12-05
+reviewed: 2026-12-06
 ---
 
 # Code quality
@@ -43,7 +43,7 @@ reviewed: 2026-12-05
 - **Why:** While transient callbacks exist the scheduler re-queues an idle
   task in a tight loop; under fake async `flutter_tester` grew about
   160 MB/s until the host ran out of memory.
-- **Check:** manual
+- **Check:** `test/architecture/layering_and_hygiene_test.dart` "QUAL-04 no Priority.idle tasks in lib/"
 - **Code:** `lib/features/illust/detail/illust_detail_pager_page.dart`
 
 ### QUAL-05 Scenes worth timing go through FrameProbe

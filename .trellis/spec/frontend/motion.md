@@ -34,7 +34,7 @@ applies_to:
   - lib/app/navigation/route_animation.dart
   - lib/app/layout/sliver_width_builder.dart
   - lib/app/startup_gate.dart
-reviewed: 2026-12-05
+reviewed: 2026-12-06
 ---
 
 # Motion, press feedback and the rebuild budget
@@ -114,7 +114,7 @@ reviewed: 2026-12-05
 ### MOTION-10 Per-card widgets keep narrow dependencies
 - **Rule:** Repeated card/image widgets read `MediaQuery` only through aspect getters (`sizeOf`, `maybeDisableAnimationsOf`), mix in `TickerModeWatch` instead of `TickerMode.valuesOf`, and read route animations from `RouteAnimationScope.of` instead of `ModalRoute.of(context)?.animation`.
 - **Why:** Broad subscriptions rebuilt entire feeds on inset or `isCurrent` changes, saturating Android's main thread and accessibility services.
-- **Check:** manual — rebuilds are not asserted (TEST-12)
+- **Check:** `test/architecture/layering_and_hygiene_test.dart` "MOTION-10 per-card hot widgets avoid broad MediaQuery/TickerMode/ModalRoute subscriptions"
 - **Code:** `lib/app/motion/motion_tokens.dart`, `lib/app/motion/press_scale.dart`, `lib/app/pixiv_image.dart`, `lib/app/navigation/route_animation.dart`
 
 ### MOTION-11 Fades keep semantics; progress moves in steps

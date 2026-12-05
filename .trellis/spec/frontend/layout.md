@@ -5,7 +5,7 @@ applies_to:
   - lib/app/format/**
   - lib/features/**
   - lib/l10n/**
-reviewed: 2026-11-28
+reviewed: 2026-12-06
 ---
 
 # Layout across locales, text sizes and keyboards
@@ -185,8 +185,8 @@ reviewed: 2026-11-28
 
 ### LAYOUT-15 An inline icon button's glyph sits on the content edge
 - **Rule:** At the end of a row, the last icon button's glyph, not its
-  48dp target, lines up with the text above and below. In a `ListTile`
-  wrap the buttons in `EdgeIconButtons`, which moves them into the tile's
+  48dp target, lines up with the text above and below. In a padded row,
+  wrap the buttons in `EdgeIconButtons`, which moves them into the row's
   end padding. A custom row ends its padding
   `EdgeIconButtons.glyphInset` short of the margin instead, so the whole
   target stays inside the row. A text button that starts a line under
