@@ -319,30 +319,31 @@ void main() {
     expect(find.byType(HomePage), findsNothing);
   });
 
-  testWidgets('the warm-up runs offscreen layers and keeps the app mounted', (
-    tester,
-  ) async {
-    await tester.pumpWidget(
-      const MaterialApp(home: PipelineWarmup(child: _MountProbe())),
-    );
-    final probe = tester.state(find.byType(_MountProbe));
-    final warmups = find.descendant(
-      of: find.byType(PipelineWarmup),
-      matching: find.byType(Positioned),
-    );
-    final activeWarmups = tester.widgetList<Positioned>(warmups).toList();
-    expect(activeWarmups, isNotEmpty);
-    expect(
-      activeWarmups.every((w) => (w.left ?? 0) < 0 && (w.top ?? 0) < 0),
-      isTrue,
-    );
-    for (var frame = 0; frame < 4; frame++) {
-      await tester.pump();
-    }
+  testWidgets(
+    'the warm-up runs in-viewport behind the app and keeps it mounted',
+    (tester) async {
+      await tester.pumpWidget(
+        const MaterialApp(home: PipelineWarmup(child: _MountProbe())),
+      );
+      final probe = tester.state(find.byType(_MountProbe));
+      final warmups = find.descendant(
+        of: find.byType(PipelineWarmup),
+        matching: find.byType(Positioned),
+      );
+      final activeWarmups = tester.widgetList<Positioned>(warmups).toList();
+      expect(activeWarmups, isNotEmpty);
+      expect(
+        activeWarmups.every((w) => (w.left ?? -1) >= 0 && (w.top ?? -1) >= 0),
+        isTrue,
+      );
+      for (var frame = 0; frame < 4; frame++) {
+        await tester.pump();
+      }
 
-    expect(warmups, findsNothing);
-    expect(tester.state(find.byType(_MountProbe)), same(probe));
-  });
+      expect(warmups, findsNothing);
+      expect(tester.state(find.byType(_MountProbe)), same(probe));
+    },
+  );
 }
 
 class _MountProbe extends StatefulWidget {

@@ -863,12 +863,15 @@ class _PixivImageState extends ConsumerState<PixivImage> with TickerModeWatch {
     required double? blurPerWidth,
   }) {
     final notifier = widget.progress;
+    if (notifier == null && _progressNotifier == null) {
+      _progressKey = null;
+      return;
+    }
     final key = (notifier, entry, worker, _load, blurPerWidth);
     if (key == _progressKey) return;
     _progressKey = key;
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted || _progressKey != key) return;
-      // The old stream's last report must not linger on the new image.
       _progressNotifier?.value = const ImageLoadProgress.idle();
       _detachProgress();
       if (notifier != null) {
@@ -1179,59 +1182,41 @@ class _PixivImageState extends ConsumerState<PixivImage> with TickerModeWatch {
       _resetRetry();
       _reload(failure, worker, automatic: false, blurPerWidth: failureBlur);
     });
-    final image = LayoutBuilder(
-      builder: (context, constraints) {
-        // Under loose constraints (the detail page's unbounded-height
-        // Stack) an image without an explicit width sizes itself to the
-        // decoded pixel count — a hero hand-off decoded at the card's
-        // width lands as a small box with blank space beside it until the
-        // detail-tier decode "suddenly" re-sizes it. Pinning the box to
-        // the bounded max width makes every decode tier fill the slot;
-        // aspect ratio still sets the height from whatever decoded first.
-        final width =
-            widget.width ??
-            (constraints.hasBoundedWidth && !widget.sizeToImage
-                ? constraints.maxWidth
-                : null);
-        return OctoImage(
-          // A new key is a fresh resolve: how a retry reloads. Blurring or
-          // unblurring starts afresh too: gapless playback would hold the
-          // other one's frame meanwhile.
-          key: ValueKey((_load, blurPerWidth != null)),
-          image: PixivImage._imageProvider(
-            imageUrl,
-            effectiveWidth,
-            worker: worker,
-            blurPerWidth: blurPerWidth,
-          ),
-          imageBuilder: (_, child) {
-            PixivImage._recordFrame(current, widget.tierKey, effectiveTier);
-            // The pixels carry no meaning of their own: the surface around
-            // them names the work (the card, the viewer page). Left in, the
-            // decoded image added an unnamed "image" stop for screen
-            // readers (H2). The failure view, with its retry, stays.
-            return ExcludeSemantics(
-              child: widget.sizeToImage ? AspectFitBox(child: child) : child,
-            );
-          },
-          placeholderBuilder: placeholder,
-          errorBuilder: (context, error, _) => failed(context, error),
-          // Keeps the last frame while a different URL or tier resolves: a
-          // hand-off never flashes the placeholder.
-          gaplessPlayback: true,
-          width: width,
-          height: widget.height,
-          fit: widget.fit,
-          alignment: widget.alignment,
-          color: widget.filterColor,
-          colorBlendMode: widget.filterBlendMode,
-          filterQuality: widget.filterQuality,
-          fadeInDuration: Duration.zero,
-          fadeOutDuration: fadeOutDuration,
-          fadeOutCurve: MotionTokens.imageFadeCurve,
+    Widget buildOcto(double? resolvedWidth) => OctoImage(
+      key: ValueKey((_load, blurPerWidth != null)),
+      image: PixivImage._imageProvider(
+        imageUrl,
+        effectiveWidth,
+        worker: worker,
+        blurPerWidth: blurPerWidth,
+      ),
+      imageBuilder: (_, child) {
+        PixivImage._recordFrame(current, widget.tierKey, effectiveTier);
+        return ExcludeSemantics(
+          child: widget.sizeToImage ? AspectFitBox(child: child) : child,
         );
       },
+      placeholderBuilder: placeholder,
+      errorBuilder: (context, error, _) => failed(context, error),
+      gaplessPlayback: true,
+      width: resolvedWidth,
+      height: widget.height,
+      fit: widget.fit,
+      alignment: widget.alignment,
+      color: widget.filterColor,
+      colorBlendMode: widget.filterBlendMode,
+      filterQuality: widget.filterQuality,
+      fadeInDuration: Duration.zero,
+      fadeOutDuration: fadeOutDuration,
+      fadeOutCurve: MotionTokens.imageFadeCurve,
     );
+    final Widget image = (widget.width != null || widget.sizeToImage)
+        ? buildOcto(widget.width)
+        : LayoutBuilder(
+            builder: (context, constraints) => buildOcto(
+              constraints.hasBoundedWidth ? constraints.maxWidth : null,
+            ),
+          );
     // A running fade/loader repaint otherwise propagates to the nearest
     // ancestor boundary — usually the whole scroll viewport — and
     // re-records every visible image on each tick. Keep the blast radius
