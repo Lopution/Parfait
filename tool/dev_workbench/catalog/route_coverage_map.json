@@ -214,6 +214,9 @@
     "/settings/download/destination": {
       "catalog_ids": ["settings.download_destination.view"]
     },
+    "/settings/download/novel-destination": {
+      "catalog_ids": ["settings.novel_destination.view"]
+    },
     "/settings/muted": {
       "catalog_ids": ["settings.muted.list_scroll"]
     },
@@ -245,6 +248,7 @@
         "/recommended/local-novels",
         "/recommended/profile/:userId/edit",
         "/settings/download/destination",
+        "/settings/download/novel-destination",
         "/settings/backup"
       ],
       "reason": "Native OS file dialogs (Win32 IFileOpenDialog, Android SAF/DocumentTree, XDG Desktop Portal, PHPicker/UIDocumentPicker) run out-of-process under OS chrome and cannot be portably driven inside headless or sandboxed recorders."

@@ -4,7 +4,6 @@ import 'package:flutter/widgets.dart';
 import '../ui/chrome/parfait_scaffold.dart';
 import '../ui/chrome/parfait_top_bar.dart';
 import '../ui/theme/parfait_theme_data.dart';
-import '../window/desktop_command_bar_scope.dart' show DesktopCommandBarScope;
 import 'app_tab_bar.dart';
 import 'artwork_controls.dart';
 
@@ -77,19 +76,16 @@ class AppTopBar extends StatelessWidget
   /// Rendered chrome height of this bar in [context], excluding the status bar
   /// inset: desktop/embedded flat headers (`52dp`) or unified compact mobile
   /// bars (`48dp`), plus any large-title row or stacked [bottom] extension.
-  double resolvedHeight(BuildContext context) {
-    final flatWorkspace =
-        (EmbeddedHeaderScope.isActiveOf(context) ||
-            DesktopCommandBarScope.isActiveOf(context)) &&
-        immersion == null;
-    final toolbar = flatWorkspace
-        ? kDesktopPageHeaderHeight
-        : kParfaitToolbarHeight;
-    final largeExtra = largeTitle && !flatWorkspace && immersion == null
-        ? 44.0
-        : 0.0;
-    return toolbar + largeExtra + topBarExtensionHeight;
-  }
+  double resolvedHeight(BuildContext context) => ParfaitTopBar.computeBarHeight(
+    context,
+    largeTitle: largeTitle,
+    hasTitle: title != null,
+    hasLeadingWidget: leading != null,
+    automaticallyImplyLeading: automaticallyImplyLeading,
+    hasActions: actions != null && actions!.isNotEmpty,
+    hasImmersion: immersion != null,
+    extensionHeight: topBarExtensionHeight,
+  );
 
   @override
   Size get preferredSize => Size.fromHeight(

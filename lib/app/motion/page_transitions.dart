@@ -403,8 +403,8 @@ class _RoutePopSnapshotState extends State<RoutePopSnapshot> {
 /// `cupertino_ui` / `material_ui` dependencies):
 ///
 /// * Entering/exiting route slides across `[+1.0W, 0]` on the caller's
-///   high-velocity critically-damped spring (switching to linear 1:1 tracking
-///   while an interactive drag runs).
+///   decelerating route curve (switching to linear 1:1 tracking while an
+///   interactive drag runs).
 /// * Covered route underneath translates `-0.30W` with a pure `ColoredBox`
 ///   `15%` dim veil (zero `BackdropFilter` / `saveLayer`).
 /// * When a shared-element detail/viewer route above is dragged to dismiss
@@ -430,6 +430,7 @@ class ParfaitMobileRouteTransition extends StatelessWidget {
   static const double _maxDimOpacity = 0.15;
   static const double _canvasBgRestScale = 0.914;
   static const double _canvasBgScaleDelta = 0.086;
+  static const double _canvasBgScaleSettleProgress = 0.35;
 
   @override
   Widget build(BuildContext context) {
@@ -451,11 +452,24 @@ class ParfaitMobileRouteTransition extends StatelessWidget {
         child: inner,
         builder: (context, progress, body) {
           final p = progress.clamp(0.0, 1.0);
-          if (p <= 0.001) return body!;
-          final scale = _canvasBgRestScale + _canvasBgScaleDelta * p;
-          final dimAlpha = _maxDimOpacity * (1.0 - p);
+          final active = p > 0.001 && p < 0.999;
+          final double scale;
+          final double dimAlpha;
+          if (!active) {
+            scale = 1.0;
+            dimAlpha = 0.0;
+          } else {
+            final scaleT = Curves.easeOut.transform(
+              (p / _canvasBgScaleSettleProgress).clamp(0.0, 1.0),
+            );
+            scale = _canvasBgRestScale + _canvasBgScaleDelta * scaleT;
+            dimAlpha = _maxDimOpacity * (1.0 - p);
+          }
+          // Keep widget hierarchy invariant across all progress values so
+          // ModalRoute's GlobalKey subtree, RoutePopSnapshot, and
+          // _IosEdgeBackDetector are never reparented mid-drag.
           return Transform.scale(
-            scale: scale,
+            scale: (1.0 - scale).abs() > 0.0005 ? scale : 1.0,
             alignment: Alignment.center,
             child: Stack(
               fit: StackFit.passthrough,
@@ -477,26 +491,29 @@ class ParfaitMobileRouteTransition extends StatelessWidget {
     }
 
     // Secondary parallax + 15% dim scrim while covered by a pushed route.
+    // Keep FractionalTranslation + Stack structure invariant so frame 1 of
+    // push and the final frame of pop never reparent the underlying route.
     final secondaryLayered = AnimatedBuilder(
       animation: secondaryRouteAnimation,
       child: inner,
       builder: (context, body) {
         final t = secondaryRouteAnimation.value.clamp(0.0, 1.0);
-        if (t <= 0.001) return body!;
+        final active = t > 0.001;
         return FractionalTranslation(
-          translation: secondaryOffset.transform(t),
+          translation: active ? secondaryOffset.transform(t) : Offset.zero,
           transformHitTests: false,
           child: Stack(
             fit: StackFit.passthrough,
             children: [
               body!,
-              Positioned.fill(
-                child: IgnorePointer(
-                  child: ColoredBox(
-                    color: Color.fromRGBO(0, 0, 0, _maxDimOpacity * t),
+              if (active)
+                Positioned.fill(
+                  child: IgnorePointer(
+                    child: ColoredBox(
+                      color: Color.fromRGBO(0, 0, 0, _maxDimOpacity * t),
+                    ),
                   ),
                 ),
-              ),
             ],
           ),
         );

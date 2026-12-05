@@ -1,9 +1,12 @@
 import 'package:flutter/widgets.dart';
 
+import '../../../core/settings/theme_appearance_settings.dart'
+    show GlassMaterialMode;
 import '../glass/liquid_glass_surface.dart';
 import '../primitives/parfait_surface.dart';
 import '../primitives/parfait_tappable.dart';
 import '../primitives/parfait_tooltip.dart';
+import '../theme/glass_scope.dart';
 import '../theme/parfait_theme_data.dart';
 import '../theme/surface_scope.dart';
 import '../tokens/parfait_elevation.dart';
@@ -374,23 +377,25 @@ class ParfaitTonalButtonGroup extends StatelessWidget {
       padding: const EdgeInsets.symmetric(horizontal: ParfaitSpacing.xs),
       child: Row(mainAxisSize: MainAxisSize.min, children: children),
     );
-    return RepaintBoundary(
-      child: floating
-          ? LiquidGlassSurface(
-              borderRadius: ParfaitShape.pill,
-              opaqueColor: colors.surfaces.floating,
-              shadows: theme.isDark
-                  ? ParfaitElevation.floatingDark
-                  : ParfaitElevation.groupLight,
-              child: row,
-            )
-          : ParfaitSurface(
-              color: colors.surfaces.inset,
-              borderRadius: ParfaitShape.pill,
-              borderSide: BorderSide.none,
-              shadows: ParfaitElevation.none,
-              child: row,
-            ),
-    );
+    final pill = floating
+        ? LiquidGlassSurface(
+            borderRadius: ParfaitShape.pill,
+            opaqueColor: colors.surfaces.floating,
+            shadows: theme.isDark
+                ? ParfaitElevation.floatingDark
+                : ParfaitElevation.groupLight,
+            child: row,
+          )
+        : ParfaitSurface(
+            color: colors.surfaces.inset,
+            borderRadius: ParfaitShape.pill,
+            borderSide: BorderSide.none,
+            shadows: ParfaitElevation.none,
+            child: row,
+          );
+    if (floating && GlassScope.of(context) == GlassMaterialMode.ultra) {
+      return pill;
+    }
+    return RepaintBoundary(child: pill);
   }
 }

@@ -31,6 +31,7 @@ class _ParfaitTabBarViewState extends State<ParfaitTabBarView> {
   PageController? _pageController;
   int _currentIndex = 0;
   int _warpUnderwayCount = 0;
+  bool _syncingFromScroll = false;
 
   @override
   void didChangeDependencies() {
@@ -62,7 +63,7 @@ class _ParfaitTabBarViewState extends State<ParfaitTabBarView> {
     final controller = _controller;
     final pageController = _pageController;
     if (controller == null || pageController == null) return;
-    if (_warpUnderwayCount > 0) return;
+    if (_syncingFromScroll) return;
     if (controller.index == _currentIndex) return;
     _currentIndex = controller.index;
     if (!pageController.hasClients) return;
@@ -70,7 +71,7 @@ class _ParfaitTabBarViewState extends State<ParfaitTabBarView> {
     _warpUnderwayCount += 1;
     if (duration == Duration.zero) {
       pageController.jumpToPage(_currentIndex);
-      _warpUnderwayCount -= 1;
+      _warpUnderwayCount = math.max(0, _warpUnderwayCount - 1);
     } else {
       unawaited(
         pageController
@@ -99,9 +100,9 @@ class _ParfaitTabBarViewState extends State<ParfaitTabBarView> {
       final rounded = page.round().clamp(0, controller.length - 1);
       if (rounded != _currentIndex && !controller.indexIsChanging) {
         _currentIndex = rounded;
-        _warpUnderwayCount += 1;
+        _syncingFromScroll = true;
         controller.index = rounded;
-        _warpUnderwayCount -= 1;
+        _syncingFromScroll = false;
       }
       if (!controller.indexIsChanging) {
         controller.offset = (page - controller.index).clamp(-1.0, 1.0);
@@ -110,9 +111,9 @@ class _ParfaitTabBarViewState extends State<ParfaitTabBarView> {
       final page = pageController.page?.round().clamp(0, controller.length - 1);
       if (page != null && page != controller.index) {
         _currentIndex = page;
-        _warpUnderwayCount += 1;
+        _syncingFromScroll = true;
         controller.index = page;
-        _warpUnderwayCount -= 1;
+        _syncingFromScroll = false;
       }
       if (!controller.indexIsChanging && controller.offset != 0.0) {
         controller.offset = 0.0;

@@ -580,6 +580,10 @@ List<RouteBase> _settingsSubRoutes(
             const DownloadDestinationPage(),
           ),
         ),
+        GoRoute(
+          path: 'novel-destination',
+          pageBuilder: _adaptiveBuilder(observer, const NovelDestinationPage()),
+        ),
       ],
     ),
     GoRoute(

@@ -141,8 +141,7 @@ class IllustDetailScrollController {
   IllustDetailScrollController() {
     narrowScroll
       ..addListener(updateImmersion)
-      ..addListener(schedulePagesToggleCheck)
-      ..addListener(updateNarrowInfoStartOffset);
+      ..addListener(schedulePagesToggleCheck);
     metaScroll.addListener(_onMetaScrollChanged);
   }
 
@@ -222,6 +221,9 @@ class IllustDetailScrollController {
 
   void schedulePagesToggleCheck() {
     if (_pagesToggleCheckScheduled || _disposed) return;
+    if (pagesToggleKey.currentContext == null && !pagesToggleOnScreen.value) {
+      return;
+    }
     _pagesToggleCheckScheduled = true;
     WidgetsBinding.instance.addPostFrameCallback((_) {
       _pagesToggleCheckScheduled = false;

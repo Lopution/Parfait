@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:parfait/app/icons/ui_icons.dart';
 import 'package:parfait/app/ui/ui.dart';
 import 'package:parfait/app/widgets/app_progress_bar.dart';
 import 'package:parfait/core/updater/update_download.dart';
@@ -168,6 +169,30 @@ void main() {
 
       expect(find.text('180 ms'), findsOneWidget);
       expect(find.text('不可达'), findsWidgets);
+    },
+  );
+
+  testWidgets(
+    'GitHub About omits empty idle subtitle, shows source chevron, and keeps re-check on release',
+    (tester) async {
+      await pumpAbout(
+        tester,
+        service: _StubUpdateService(
+          checkResult: UpdateCheckResult(
+            status: UpdateCheckStatus.available,
+            release: fakeUpdateRelease(),
+          ),
+        ),
+      );
+
+      expect(find.text(''), findsNothing);
+      expect(find.byIcon(UiIcons.chevronRight), findsWidgets);
+
+      await tester.tap(find.widgetWithText(ParfaitButton, '检查更新'));
+      await tester.pumpAndSettle();
+      expect(find.text('v9.9.9'), findsOneWidget);
+      expect(find.widgetWithText(ParfaitButton, '下载并安装'), findsOneWidget);
+      expect(find.byTooltip('检查更新'), findsOneWidget);
     },
   );
 }

@@ -10,6 +10,29 @@ import '../ui/tokens/parfait_shape.dart';
 import 'fit_label.dart';
 import 'func_bottom_nav_surface.dart';
 
+/// Tells [FuncBottomNavItem] in dock mode whether the sliding lens is settled
+/// at rest, so the selected item can paint [ParfaitColorTokens.accentGraphic]
+/// directly without keeping [DockLensComposite]'s composited layers alive.
+class DockDirectTintScope extends InheritedWidget {
+  const DockDirectTintScope({
+    super.key,
+    required this.directTint,
+    required super.child,
+  });
+
+  final bool directTint;
+
+  static bool of(BuildContext context) =>
+      context
+          .dependOnInheritedWidgetOfExactType<DockDirectTintScope>()
+          ?.directTint ??
+      false;
+
+  @override
+  bool updateShouldNotify(DockDirectTintScope oldWidget) =>
+      directTint != oldWidget.directTint;
+}
+
 /// One destination cell inside `FuncBottomNav`: crisp filled/outlined icon and
 /// label tinted in `colorScheme.primary` when active, magnifying subtly when
 /// the lifted sliding lens passes directly over it.
@@ -60,11 +83,17 @@ class FuncBottomNavItem extends StatefulWidget {
 
 class _FuncBottomNavItemState extends State<FuncBottomNavItem>
     with SingleTickerProviderStateMixin {
-  late final AnimationController _selection = AnimationController(
-    vsync: this,
-    value: widget.selected ? 1 : 0,
-  );
+  AnimationController? _selection;
   Curve _curve = Curves.linear;
+  Duration _duration = Duration.zero;
+
+  AnimationController _ensureSelection() {
+    return _selection ??= AnimationController(
+      vsync: this,
+      duration: _duration,
+      value: widget.selected ? 1 : 0,
+    );
+  }
 
   @override
   void didChangeDependencies() {
@@ -73,28 +102,34 @@ class _FuncBottomNavItemState extends State<FuncBottomNavItem>
       context,
       MotionSpring.effectsFast,
     );
-    _selection.duration = duration;
+    _duration = duration;
     _curve = curve;
+    _selection?.duration = duration;
   }
 
   @override
   void didUpdateWidget(covariant FuncBottomNavItem oldWidget) {
     super.didUpdateWidget(oldWidget);
+    if (widget.rowLabelWidth == null) {
+      _selection?.stop();
+      return;
+    }
     if (widget.selected == oldWidget.selected) return;
+    final selection = _ensureSelection();
     if (MotionTokens.enabled(context)) {
       if (widget.selected) {
-        unawaited(_selection.forward());
+        unawaited(selection.forward());
       } else {
-        unawaited(_selection.reverse());
+        unawaited(selection.reverse());
       }
     } else {
-      _selection.value = widget.selected ? 1 : 0;
+      selection.value = widget.selected ? 1 : 0;
     }
   }
 
   @override
   void dispose() {
-    _selection.dispose();
+    _selection?.dispose();
     super.dispose();
   }
 
@@ -120,19 +155,24 @@ class _FuncBottomNavItemState extends State<FuncBottomNavItem>
       final resolvedIcon = widget.selected && activeIcon != null
           ? activeIcon
           : widget.icon;
+      final directActive = widget.selected && DockDirectTintScope.of(context);
+      final dockIconColor = directActive ? selectedIcon : idleIcon;
+      final dockLabelStyle = directActive
+          ? idleLabel.copyWith(color: selectedIcon)
+          : idleLabel;
       return SizedBox.expand(
         child: Center(
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              Icon(resolvedIcon, size: widget.iconSize, color: idleIcon),
+              Icon(resolvedIcon, size: widget.iconSize, color: dockIconColor),
               const SizedBox(height: FuncSpacing.xs / 2),
               Padding(
                 padding: EdgeInsets.symmetric(horizontal: widget.labelInset),
                 child: FitLabel(
                   widget.label,
                   fit: widget.labelFit,
-                  style: idleLabel,
+                  style: dockLabelStyle,
                 ),
               ),
             ],
@@ -141,10 +181,11 @@ class _FuncBottomNavItemState extends State<FuncBottomNavItem>
       );
     }
 
+    final selection = _ensureSelection();
     final content = AnimatedBuilder(
-      animation: _selection,
+      animation: selection,
       builder: (context, _) {
-        final t = _curve.transform(_selection.value);
+        final t = _curve.transform(selection.value);
         final activeIcon = widget.selectedIcon;
         final resolvedIcon = t >= 0.5 && activeIcon != null
             ? activeIcon
@@ -176,10 +217,13 @@ class _FuncBottomNavItemState extends State<FuncBottomNavItem>
             ],
           ),
         );
-        if (t <= 0.01) return rowChild;
         return DecoratedBox(
-          key: widget.selected ? const ValueKey('nav-sliding-lens') : null,
-          decoration: navLensDecoration(context, opacity: t),
+          key: widget.selected && t > 0.01
+              ? const ValueKey('nav-sliding-lens')
+              : null,
+          decoration: t <= 0.01
+              ? const BoxDecoration()
+              : navLensDecoration(context, opacity: t),
           child: rowChild,
         );
       },
@@ -192,6 +236,55 @@ class _FuncBottomNavItemState extends State<FuncBottomNavItem>
       highlightColor: colors.pressOverlay,
       focusRingColor: colors.focusRing,
       child: content,
+    );
+  }
+}
+
+/// Lightweight zero-ticker static bottom bar painted on a covered branch root
+/// during pushes so pushes never cold-mount a second interactive dock.
+class FuncBottomNavInert extends StatelessWidget {
+  const FuncBottomNavInert({
+    super.key,
+    required this.floating,
+    required this.height,
+    required this.count,
+    required this.selectedIndex,
+    required this.itemBuilder,
+  });
+
+  final bool floating;
+  final double height;
+  final int count;
+  final int? selectedIndex;
+  final Widget Function(int index, {required bool highlighted}) itemBuilder;
+
+  @override
+  Widget build(BuildContext context) {
+    final row = SizedBox(
+      height: height,
+      child: Padding(
+        padding: const EdgeInsets.all(FuncSpacing.xs),
+        child: DockDirectTintScope(
+          directTint: true,
+          child: Row(
+            children: [
+              for (var i = 0; i < count; i++)
+                Expanded(
+                  child: DecoratedBox(
+                    decoration: i == selectedIndex
+                        ? navLensDecoration(context)
+                        : const BoxDecoration(),
+                    child: itemBuilder(i, highlighted: i == selectedIndex),
+                  ),
+                ),
+            ],
+          ),
+        ),
+      ),
+    );
+    return FuncBottomNavSurface(
+      floating: floating,
+      child: floating ? row : SafeArea(top: false, child: row),
     );
   }
 }

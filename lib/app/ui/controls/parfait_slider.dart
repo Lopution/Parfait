@@ -76,6 +76,7 @@ class _ParfaitSliderState extends State<ParfaitSlider>
   bool _interacting = false;
   bool _focused = false;
   double _trackWidth = 1.0;
+  double? _lastEmitted;
 
   static const _pcHeight = 40.0;
   static const _touchHeight = 48.0;
@@ -104,6 +105,7 @@ class _ParfaitSliderState extends State<ParfaitSlider>
         ..skipTraversal = !_allowFocus;
     }
     if (widget.onChanged == null && _interacting) {
+      _lastEmitted = null;
       _setInteracting(false);
     }
   }
@@ -147,7 +149,9 @@ class _ParfaitSliderState extends State<ParfaitSlider>
     final onChanged = widget.onChanged;
     if (onChanged == null) return;
     final clamped = next.clamp(widget.min, widget.max);
-    if (_discrete && clamped != widget.value) {
+    final previous = _lastEmitted ?? widget.value;
+    _lastEmitted = clamped;
+    if (_discrete && clamped != previous) {
       AppHaptics.tick();
     }
     onChanged(clamped);
@@ -198,6 +202,7 @@ class _ParfaitSliderState extends State<ParfaitSlider>
     if (widget.onChanged == null) return;
     final next = _denormalize(_normalize(widget.value + direction * _step));
     _emit(next);
+    _lastEmitted = null;
     widget.onChangeEnd?.call(next);
   }
 
@@ -206,46 +211,55 @@ class _ParfaitSliderState extends State<ParfaitSlider>
     if (label == null) return const SizedBox.shrink();
     final theme = ParfaitTheme.of(context);
     final colors = theme.colors;
-    return CompositedTransformFollower(
-      link: _layerLink,
-      showWhenUnlinked: false,
-      targetAnchor: Alignment.topLeft,
-      followerAnchor: Alignment.bottomCenter,
-      offset: Offset(thumbX, -ParfaitSpacing.xs),
-      child: IgnorePointer(
-        child: AnimatedBuilder(
-          animation: _active,
-          builder: (context, child) {
-            final t = _active.value.clamp(0.0, 1.0);
-            return Opacity(
-              opacity: t,
-              child: Transform.scale(
-                scale: 0.85 + 0.15 * t,
-                alignment: Alignment.bottomCenter,
-                child: child,
+    // Wrap in Positioned so Overlay's _RenderTheater passes loose constraints
+    // rather than tight full-screen constraints to the follower pill.
+    return Positioned(
+      left: 0,
+      top: 0,
+      child: CompositedTransformFollower(
+        link: _layerLink,
+        showWhenUnlinked: false,
+        targetAnchor: Alignment.topLeft,
+        followerAnchor: Alignment.bottomCenter,
+        offset: Offset(thumbX, -ParfaitSpacing.xs),
+        child: IgnorePointer(
+          child: AnimatedBuilder(
+            animation: _active,
+            builder: (context, child) {
+              final t = _active.value.clamp(0.0, 1.0);
+              return Opacity(
+                opacity: t,
+                child: Transform.scale(
+                  scale: 0.85 + 0.15 * t,
+                  alignment: Alignment.bottomCenter,
+                  child: child,
+                ),
+              );
+            },
+            child: DecoratedBox(
+              decoration: ShapeDecoration(
+                color: colors.surfaces.floating,
+                shape: StadiumBorder(
+                  side: BorderSide(color: colors.specularBorder),
+                ),
+                shadows: theme.isDark
+                    ? ParfaitElevation.floatingDark
+                    : ParfaitElevation.groupLight,
               ),
-            );
-          },
-          child: DecoratedBox(
-            decoration: ShapeDecoration(
-              color: colors.surfaces.floating,
-              shape: StadiumBorder(
-                side: BorderSide(color: colors.specularBorder),
-              ),
-              shadows: theme.isDark
-                  ? ParfaitElevation.floatingDark
-                  : ParfaitElevation.groupLight,
-            ),
-            child: Padding(
-              padding: const EdgeInsets.symmetric(
-                horizontal: ParfaitSpacing.sm,
-                vertical: ParfaitSpacing.xs,
-              ),
-              child: Text(
-                label,
-                style: theme.typography.labelSmall.copyWith(
-                  color: colors.textPrimary,
-                  fontWeight: FontWeight.w600,
+              child: Padding(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: ParfaitSpacing.sm,
+                  vertical: ParfaitSpacing.xs,
+                ),
+                child: Text(
+                  label,
+                  maxLines: 1,
+                  softWrap: false,
+                  style: theme.typography.labelSmall.copyWith(
+                    color: colors.textPrimary,
+                    fontWeight: FontWeight.w600,
+                    fontFeatures: const [FontFeature.tabularFigures()],
+                  ),
                 ),
               ),
             ),
@@ -341,34 +355,20 @@ class _ParfaitSliderState extends State<ParfaitSlider>
                   child: GestureDetector(
                     behavior: HitTestBehavior.opaque,
                     dragStartBehavior: DragStartBehavior.down,
-                    onTapDown: enabled
-                        ? (details) {
-                            _setInteracting(true);
-                            _emit(
-                              _valueAtLocalDx(
-                                details.localPosition.dx,
-                                direction,
-                              ),
-                            );
-                          }
-                        : null,
                     onTapUp: enabled
-                        ? (_) {
+                        ? (details) {
+                            final next = _valueAtLocalDx(
+                              details.localPosition.dx,
+                              direction,
+                            );
+                            _emit(next);
+                            _lastEmitted = null;
                             _setInteracting(false);
-                            widget.onChangeEnd?.call(widget.value);
+                            widget.onChangeEnd?.call(next);
                           }
                         : null,
-                    onTapCancel: enabled ? () => _setInteracting(false) : null,
                     onHorizontalDragDown: enabled
-                        ? (details) {
-                            _setInteracting(true);
-                            _emit(
-                              _valueAtLocalDx(
-                                details.localPosition.dx,
-                                direction,
-                              ),
-                            );
-                          }
+                        ? (_) => _setInteracting(true)
                         : null,
                     onHorizontalDragStart: enabled
                         ? (details) {
@@ -393,12 +393,17 @@ class _ParfaitSliderState extends State<ParfaitSlider>
                         : null,
                     onHorizontalDragEnd: enabled
                         ? (_) {
+                            final committed = _lastEmitted ?? widget.value;
+                            _lastEmitted = null;
                             _setInteracting(false);
-                            widget.onChangeEnd?.call(widget.value);
+                            widget.onChangeEnd?.call(committed);
                           }
                         : null,
                     onHorizontalDragCancel: enabled
-                        ? () => _setInteracting(false)
+                        ? () {
+                            _lastEmitted = null;
+                            _setInteracting(false);
+                          }
                         : null,
                     child: SizedBox(
                       height: widget._scrubber
@@ -406,7 +411,7 @@ class _ParfaitSliderState extends State<ParfaitSlider>
                           : (FormFactor.of(context) == FormFactor.pc
                                 ? _pcHeight
                                 : _touchHeight),
-                      width: double.infinity,
+                      width: _trackWidth,
                       child: AnimatedBuilder(
                         animation: _active,
                         builder: (context, _) => CustomPaint(

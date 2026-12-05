@@ -139,6 +139,9 @@ class ParfaitSegmented<T> extends StatelessWidget {
                         ? activeThumb
                         : const Color(0x00000000),
                     borderRadius: ParfaitShape.chip,
+                    borderSide: option.value == selected && theme.isDark
+                        ? BorderSide(color: colors.specularBorder)
+                        : BorderSide.none,
                     shadows: option.value == selected && !theme.isDark
                         ? ParfaitElevation.groupLight
                         : ParfaitElevation.none,

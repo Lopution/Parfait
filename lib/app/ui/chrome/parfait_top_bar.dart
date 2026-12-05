@@ -161,32 +161,55 @@ class ScrollEdgeShadow extends StatelessWidget {
     );
     final colors = ParfaitTheme.colorsOf(context);
     final shadows = ParfaitTheme.of(context).isDark
-        ? ParfaitElevation.floatingDark
+        ? ParfaitElevation.scrollEdgeDark
         : ParfaitElevation.groupLight;
+    // Animate shadow & hairline alpha directly instead of AnimatedOpacity so
+    // the first scroll pixel never allocates an offscreen OpacityLayer.
     return Stack(
       fit: StackFit.passthrough,
       clipBehavior: Clip.none,
       children: [
         Positioned.fill(
           child: IgnorePointer(
-            child: AnimatedOpacity(
-              opacity: visible ? 1 : 0,
+            child: TweenAnimationBuilder<double>(
+              tween: Tween<double>(end: visible ? 1.0 : 0.0),
               duration: duration,
               curve: curve,
-              child: Stack(
-                fit: StackFit.expand,
-                clipBehavior: Clip.none,
-                children: [
-                  LiftableShadow(shadows: shadows, visible: visible),
-                  Positioned(
-                    left: 0,
-                    right: 0,
-                    bottom: -1,
-                    height: 1,
-                    child: ColoredBox(color: colors.divider),
-                  ),
-                ],
-              ),
+              builder: (context, t, _) {
+                final active = t > 0.001;
+                final scaledShadows = !active
+                    ? const <BoxShadow>[]
+                    : t >= 0.999
+                    ? shadows
+                    : [
+                        for (final s in shadows)
+                          s.copyWith(
+                            color: s.color.withValues(alpha: s.color.a * t),
+                          ),
+                      ];
+                return Stack(
+                  fit: StackFit.expand,
+                  clipBehavior: Clip.none,
+                  children: [
+                    LiftableShadow(
+                      shadows: scaledShadows,
+                      visible: visible && active,
+                    ),
+                    if (active)
+                      Positioned(
+                        left: 0,
+                        right: 0,
+                        bottom: -1,
+                        height: 1,
+                        child: ColoredBox(
+                          color: colors.divider.withValues(
+                            alpha: colors.divider.a * t,
+                          ),
+                        ),
+                      ),
+                  ],
+                );
+              },
             ),
           ),
         ),
@@ -262,6 +285,51 @@ class ParfaitTopBar extends StatefulWidget
   static const double _largeTitleExtraHeight = 44.0;
   static const double _largeSingleRowHeight = 56.0;
 
+  /// Computes the rendered chrome height (excluding status bar inset) matching
+  /// [_ParfaitTopBarState._buildChrome]'s inline vs two-row large-title layout.
+  static double computeBarHeight(
+    BuildContext context, {
+    required bool largeTitle,
+    required bool hasTitle,
+    required bool hasLeadingWidget,
+    required bool automaticallyImplyLeading,
+    required bool hasActions,
+    required bool hasImmersion,
+    required double extensionHeight,
+  }) {
+    final embedded = EmbeddedHeaderScope.isActiveOf(context);
+    final desktopOwned = DesktopCommandBarScope.isActiveOf(context);
+    final flatWorkspace = (embedded || desktopOwned) && !hasImmersion;
+    final showLargeTitle =
+        largeTitle && !flatWorkspace && !hasImmersion && hasTitle;
+    final implyBack = automaticallyImplyLeading && !(desktopOwned && !embedded);
+    final hasLeading =
+        hasLeadingWidget ||
+        (implyBack &&
+            (ModalRoute.of(context)?.impliesAppBarDismissal ?? false));
+    final width = MediaQuery.maybeWidthOf(context) ?? 400.0;
+    final textScaler =
+        MediaQuery.maybeTextScalerOf(context) ?? TextScaler.noScaling;
+    final compactInlineBlocked =
+        hasActions && (width < 360 || textScaler.scale(22) > 26);
+    final inlineLargeTitle =
+        showLargeTitle && !hasLeading && !compactInlineBlocked;
+    if (inlineLargeTitle) {
+      return _largeSingleRowHeight + extensionHeight;
+    }
+    final toolbar = flatWorkspace
+        ? kParfaitDesktopHeaderHeight
+        : kParfaitToolbarHeight;
+    if (!showLargeTitle) {
+      return toolbar + extensionHeight;
+    }
+    final scaledLargeHeight = textScaler.scale(24) * 1.25 + ParfaitSpacing.xs;
+    final largeRowHeight = scaledLargeHeight > _largeTitleExtraHeight
+        ? scaledLargeHeight
+        : _largeTitleExtraHeight;
+    return toolbar + largeRowHeight + extensionHeight;
+  }
+
   bool get occludesContent => (immersion?.value ?? 1) > 0;
 
   @override
@@ -269,19 +337,16 @@ class ParfaitTopBar extends StatefulWidget
       tabsBesideTitle ? 0.0 : (bottom?.preferredSize.height ?? 0.0);
 
   @override
-  double resolvedBarHeight(BuildContext context) {
-    final flatWorkspace =
-        (EmbeddedHeaderScope.isActiveOf(context) ||
-            DesktopCommandBarScope.isActiveOf(context)) &&
-        immersion == null;
-    final toolbar = flatWorkspace
-        ? kParfaitDesktopHeaderHeight
-        : kParfaitToolbarHeight;
-    final extra = largeTitle && !flatWorkspace && immersion == null
-        ? _largeTitleExtraHeight
-        : 0.0;
-    return toolbar + extra + topBarExtensionHeight;
-  }
+  double resolvedBarHeight(BuildContext context) => computeBarHeight(
+    context,
+    largeTitle: largeTitle,
+    hasTitle: title != null,
+    hasLeadingWidget: leading != null,
+    automaticallyImplyLeading: automaticallyImplyLeading,
+    hasActions: actions != null && actions!.isNotEmpty,
+    hasImmersion: immersion != null,
+    extensionHeight: topBarExtensionHeight,
+  );
 
   @override
   Size get preferredSize => Size.fromHeight(
@@ -344,25 +409,20 @@ class _ParfaitTopBarState extends State<ParfaitTopBar> {
 
   @override
   Widget build(BuildContext context) {
-    final immersion = widget.immersion;
-    final bar = immersion == null
-        ? _buildLayout(context, 1.0)
-        : ValueListenableBuilder<double>(
-            valueListenable: immersion,
-            builder: (context, value, _) =>
-                _buildLayout(context, value.clamp(0.0, 1.0)),
-          );
     return LiftableBar(
       child: AnimatedSwitcher(
         duration: MotionTokens.resolve(context, MotionTokens.chrome),
         switchInCurve: MotionTokens.chromeCurve,
         switchOutCurve: MotionTokens.chromeCurve,
-        child: KeyedSubtree(key: ValueKey(widget.backgroundColor), child: bar),
+        child: KeyedSubtree(
+          key: ValueKey(widget.backgroundColor),
+          child: _buildLayout(context),
+        ),
       ),
     );
   }
 
-  Widget _buildLayout(BuildContext context, double drawn) {
+  Widget _buildLayout(BuildContext context) {
     return LayoutBuilder(
       builder: (context, constraints) {
         final embedded = EmbeddedHeaderScope.isActiveOf(context);
@@ -374,7 +434,6 @@ class _ParfaitTopBarState extends State<ParfaitTopBar> {
         final endInset = embedded ? free : free / 2;
         return _buildChrome(
           context,
-          drawn,
           maxWidth: constraints.maxWidth,
           startInset: startInset,
           endInset: endInset,
@@ -385,8 +444,7 @@ class _ParfaitTopBarState extends State<ParfaitTopBar> {
   }
 
   Widget _buildChrome(
-    BuildContext context,
-    double drawn, {
+    BuildContext context, {
     required double maxWidth,
     required double startInset,
     required double endInset,
@@ -401,7 +459,6 @@ class _ParfaitTopBarState extends State<ParfaitTopBar> {
         widget.backgroundColor ??
         SurfaceScope.resolveSurface(context, level: SurfaceLevel.page);
     final foreground = widget.foregroundColor ?? colors.textPrimary;
-    final immersed = drawn < 1.0;
     final toolbarHeight = flatWorkspace
         ? kParfaitDesktopHeaderHeight
         : kParfaitToolbarHeight;
@@ -409,7 +466,7 @@ class _ParfaitTopBarState extends State<ParfaitTopBar> {
     final showLargeTitle =
         widget.largeTitle &&
         !flatWorkspace &&
-        !immersed &&
+        widget.immersion == null &&
         !widget.tabsBesideTitle &&
         widget.title != null;
 
@@ -571,8 +628,15 @@ class _ParfaitTopBarState extends State<ParfaitTopBar> {
                           )
                         : twoRowLargeTitle
                         ? const SizedBox.shrink()
-                        : immersed
-                        ? Opacity(opacity: drawn, child: headerTitle)
+                        : widget.immersion != null
+                        ? ValueListenableBuilder<double>(
+                            valueListenable: widget.immersion!,
+                            child: headerTitle,
+                            builder: (_, value, child) => Opacity(
+                              opacity: value.clamp(0.0, 1.0),
+                              child: child,
+                            ),
+                          )
                         : headerTitle,
                   ),
                 )
@@ -640,45 +704,59 @@ class _ParfaitTopBarState extends State<ParfaitTopBar> {
             },
           );
 
-    final bgColor = immersed
-        ? surface.withValues(alpha: surface.a * drawn)
-        : surface;
-
-    Widget barBody = DecoratedBox(
-      decoration: BoxDecoration(
-        color: bgColor,
-        border: flatWorkspace
-            ? Border(bottom: BorderSide(color: colors.divider))
-            : null,
-      ),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          SizedBox(height: topPadding),
-          toolbarRow,
-          ?largeRow,
-          if (!widget.tabsBesideTitle && widget.bottom != null) widget.bottom!,
-        ],
-      ),
+    final barColumn = Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        SizedBox(height: topPadding),
+        toolbarRow,
+        ?largeRow,
+        if (!widget.tabsBesideTitle && widget.bottom != null) widget.bottom!,
+      ],
     );
 
-    barBody = ValueListenableBuilder<bool>(
-      valueListenable: _scrolledUnder,
-      builder: (context, scrolledUnder, child) => ScrollEdgeShadow(
-        visible: scrolledUnder && !immersed && !flatWorkspace,
-        child: child!,
-      ),
-      child: barBody,
-    );
-
-    if (immersed || widget.backgroundColor != null) {
-      barBody = FuncSystemBars(
-        background: immersed ? theme.brightness : _estimateBrightness(surface),
-        navBarBackground: theme.brightness,
-        child: barBody,
+    Widget wrapBackdrop(double drawn, Widget content) {
+      final immersed = drawn < 1.0;
+      final bgColor = immersed
+          ? surface.withValues(alpha: surface.a * drawn)
+          : surface;
+      Widget body = DecoratedBox(
+        decoration: BoxDecoration(
+          color: bgColor,
+          border: flatWorkspace
+              ? Border(bottom: BorderSide(color: colors.divider))
+              : null,
+        ),
+        child: content,
       );
+      body = ValueListenableBuilder<bool>(
+        valueListenable: _scrolledUnder,
+        builder: (context, scrolledUnder, child) => ScrollEdgeShadow(
+          visible: scrolledUnder && !immersed && !flatWorkspace,
+          child: child!,
+        ),
+        child: body,
+      );
+      if (widget.immersion != null || widget.backgroundColor != null) {
+        body = FuncSystemBars(
+          background: immersed
+              ? theme.brightness
+              : _estimateBrightness(surface),
+          navBarBackground: theme.brightness,
+          child: body,
+        );
+      }
+      return body;
     }
+
+    final Widget barBody = widget.immersion == null
+        ? wrapBackdrop(1.0, barColumn)
+        : ValueListenableBuilder<double>(
+            valueListenable: widget.immersion!,
+            child: barColumn,
+            builder: (_, value, child) =>
+                wrapBackdrop(value.clamp(0.0, 1.0), child!),
+          );
 
     if (widget.entrance == null) return barBody;
     return HeroChrome(

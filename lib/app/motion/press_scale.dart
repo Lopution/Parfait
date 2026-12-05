@@ -58,11 +58,10 @@ class PressScale extends StatefulWidget {
 
 class _PressScaleState extends State<PressScale>
     with SingleTickerProviderStateMixin, TickerModeWatch {
-  /// The rendered scale; unbounded so the spring may pass its target.
-  late final AnimationController _scale = AnimationController.unbounded(
-    vsync: this,
-    value: 1,
-  );
+  /// Lazily allocated on first press so idle TagChips and feed cards hold zero
+  /// AnimationControllers; ScaleTransition stays mounted at rest via [_proxy].
+  final _proxy = ProxyAnimation(kAlwaysCompleteAnimation);
+  AnimationController? _scale;
   var _pressed = false;
   var _active = false;
   Offset? _downPosition;
@@ -70,19 +69,28 @@ class _PressScaleState extends State<PressScale>
   ScrollableState? _verticalScrollable;
   ScrollableState? _horizontalScrollable;
 
+  AnimationController _ensureScale() {
+    final existing = _scale;
+    if (existing != null) return existing;
+    final created = AnimationController.unbounded(vsync: this, value: 1);
+    _scale = created;
+    _proxy.parent = created;
+    return created;
+  }
+
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
     _verticalScrollable = Scrollable.maybeOf(context, axis: Axis.vertical);
     _horizontalScrollable = Scrollable.maybeOf(context, axis: Axis.horizontal);
     _syncActive();
-    _drive();
+    if (_pressed || (_scale?.value ?? 1.0) != 1.0) _drive();
   }
 
   /// Only a card off its rest scale has anything to drive.
   @override
   void didChangeTickerMode(bool enabled) {
-    if (_pressed || _scale.value != 1) _drive();
+    if (_pressed || (_scale?.value ?? 1.0) != 1.0) _drive();
   }
 
   @override
@@ -100,13 +108,14 @@ class _PressScaleState extends State<PressScale>
     _pressDelay?.cancel();
     _downPosition = null;
     _pressed = false;
-    _scale.value = 1;
+    _scale?.value = 1;
   }
 
   @override
   void dispose() {
     _pressDelay?.cancel();
-    _scale.dispose();
+    _proxy.parent = null;
+    _scale?.dispose();
     super.dispose();
   }
 
@@ -124,20 +133,22 @@ class _PressScaleState extends State<PressScale>
   void _drive() {
     if (!_active) return;
     final target = _pressed && tickersEnabled ? widget.scale : 1.0;
+    if (_scale == null && target == 1.0) return;
+    final controller = _ensureScale();
     final spring = tickersEnabled
         ? MotionTokens.spring(context, MotionSpring.spatialFast)
         : null;
     if (spring == null) {
-      _scale.value = target;
+      controller.value = target;
       return;
     }
     // Snap: a card left at 0.9998 keeps a non-identity transform.
-    _scale.animateWith(
+    controller.animateWith(
       SpringSimulation(
         spring,
-        _scale.value,
+        controller.value,
         target,
-        _scale.velocity,
+        controller.velocity,
         snapToEnd: true,
       ),
     );
@@ -205,7 +216,7 @@ class _PressScaleState extends State<PressScale>
       onPointerMove: _onPointerMove,
       onPointerUp: _onPointerEnd,
       onPointerCancel: _onPointerEnd,
-      child: ScaleTransition(scale: _scale, child: widget.child),
+      child: ScaleTransition(scale: _proxy, child: widget.child),
     );
   }
 }

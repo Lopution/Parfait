@@ -163,8 +163,16 @@ class ParfaitSheetState extends State<ParfaitSheet>
   bool _handleScrollNotification(ScrollNotification notification) {
     if (_popping || notification.metrics.axis != Axis.vertical) return false;
     // Only synchronize with scrollables attached to this sheet's primary
-    // controller (never hijack a nested non-primary editor scrollable).
-    if (!_scrollController.hasClients) return false;
+    // controller (never hijack a nested non-primary editor scrollable, and
+    // never call `_scrollController.position` when multiple positions attach).
+    ScrollPosition? matched;
+    for (final pos in _scrollController.positions) {
+      if (identical(pos.context.notificationContext, notification.context)) {
+        matched = pos;
+        break;
+      }
+    }
+    if (matched == null) return false;
 
     if (notification is OverscrollNotification &&
         notification.dragDetails != null) {
@@ -177,11 +185,14 @@ class ParfaitSheetState extends State<ParfaitSheet>
     } else if (notification is ScrollUpdateNotification &&
         notification.dragDetails != null) {
       final dy = notification.dragDetails!.delta.dy;
-      if (_dismissController.value > 0 && dy < 0) {
+      final canReExpand =
+          _scrollDraggingSheet && _canExpand && _expandController.value < 1.0;
+      if ((_dismissController.value > 0 || canReExpand) && dy < 0) {
         _scrollDraggingSheet = true;
         _applyDragDelta(dy);
-        if (_scrollController.position.pixels > 0) {
-          _scrollController.jumpTo(0.0);
+        if (matched.pixels > 0) {
+          // Keep DragScrollActivity alive (jumpTo calls goIdle and aborts drag).
+          matched.correctPixels(0.0);
         }
       }
     } else if (notification is ScrollEndNotification && _scrollDraggingSheet) {
@@ -192,14 +203,26 @@ class ParfaitSheetState extends State<ParfaitSheet>
     return false;
   }
 
-  void _settleAfterDrag(double velocityY) {
+  void _settleAfterDrag(double velocityY, {bool allowDismiss = true}) {
     final dismiss = _dismissController.value;
     final height = _sheetHeight;
     final shouldDismiss =
-        dismiss > height * 0.32 || (velocityY > 650.0 && dismiss > 12.0);
+        allowDismiss &&
+        (dismiss > height * 0.32 || (velocityY > 650.0 && dismiss > 12.0));
     if (shouldDismiss) {
       _popping = true;
-      unawaited(Navigator.of(context).maybePop());
+      final route = ModalRoute.of(context);
+      unawaited(
+        Navigator.of(context).maybePop().then((_) {
+          if (!mounted) return;
+          // `maybePop()` returns `true` even when a `PopScope(canPop: false)`
+          // vetoes dismissal; check whether this sheet's route is still active.
+          if (route == null || route.isCurrent) {
+            _popping = false;
+            _settleAfterDrag(0.0, allowDismiss: false);
+          }
+        }),
+      );
       return;
     }
 
@@ -263,10 +286,9 @@ class ParfaitSheetState extends State<ParfaitSheet>
     final theme = ParfaitTheme.of(context);
     final colors = theme.colors;
     final isDark = theme.isDark;
-    final mq = MediaQuery.of(context);
-    final viewport = mq.size;
-    final viewPadding = mq.viewPadding;
-    final keyboardInset = mq.viewInsets.bottom;
+    final viewport = MediaQuery.sizeOf(context);
+    final viewPadding = MediaQuery.viewPaddingOf(context);
+    final keyboardInset = MediaQuery.viewInsetsOf(context).bottom;
     final topSafe = widget.useSafeArea ? viewPadding.top : 0.0;
 
     final transparentHost =
@@ -316,11 +338,34 @@ class ParfaitSheetState extends State<ParfaitSheet>
           )
         : null;
 
+    Widget staticBody = MediaQuery.removeViewInsets(
+      context: context,
+      removeBottom: true,
+      child: builtChild,
+    );
+    if (!transparentHost) {
+      staticBody = MediaQuery.removePadding(
+        context: context,
+        removeBottom: true,
+        child: staticBody,
+      );
+    }
+    if (handle != null) {
+      staticBody = Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          handle,
+          Flexible(child: staticBody),
+        ],
+      );
+    }
+
     return AnimatedBuilder(
-      animation: Listenable.merge([_expandController, _dismissController]),
-      builder: (context, _) {
+      animation: _expandController,
+      child: staticBody,
+      builder: (context, child) {
         final expand = _expandController.value.clamp(0.0, 1.0);
-        final dismiss = math.max(0.0, _dismissController.value);
 
         final sideMargin = transparentHost
             ? 0.0
@@ -346,42 +391,18 @@ class ParfaitSheetState extends State<ParfaitSheet>
             ? math.max(0.0, viewport.height - topSafe - keyboardInset)
             : ui.lerpDouble(midMaxHeight, expandedMaxHeight, expand)!;
 
-        Widget body = MediaQuery.removeViewInsets(
-          context: context,
-          removeBottom: true,
-          child: builtChild,
-        );
-        if (!transparentHost) {
-          body = MediaQuery.removePadding(
-            context: context,
-            removeBottom: true,
-            child: body,
-          );
-        }
-        if (handle != null) {
-          body = Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              handle,
-              Flexible(child: body),
-            ],
-          );
-        }
-        if (internalBottomSafe > 0) {
-          body = Padding(
-            padding: EdgeInsets.only(bottom: internalBottomSafe),
-            child: body,
-          );
-        }
-
+        // Keep Padding mounted unconditionally so transitioning expand 0 <-> >0
+        // on devices with bottom safe insets never remounts `handle` or `body`.
         final constrainedBody = ConstrainedBox(
           key: _sheetKey,
           constraints: BoxConstraints(
             minWidth: double.infinity,
             maxHeight: math.max(120.0, maxHeight),
           ),
-          child: body,
+          child: Padding(
+            padding: EdgeInsets.only(bottom: internalBottomSafe),
+            child: child,
+          ),
         );
 
         final Widget surfaceContent;
@@ -397,27 +418,38 @@ class ParfaitSheetState extends State<ParfaitSheet>
                       level: SurfaceLevel.floating,
                     );
                 return DecoratedBox(
-                  decoration: ShapeDecoration(
-                    color: bg,
-                    shape: ParfaitShape.superellipse(
-                      borderRadius,
-                      side: BorderSide(color: colors.specularBorder),
-                    ),
-                    shadows: isDark
+                  decoration: BoxDecoration(
+                    borderRadius: borderRadius,
+                    boxShadow: isDark
                         ? ParfaitElevation.floatingDark
                         : ParfaitElevation.floatingLight,
                   ),
-                  child: ClipRSuperellipse(
-                    borderRadius: borderRadius,
-                    child: DefaultTextStyle(
-                      style: theme.typography.bodyMedium.copyWith(
-                        color: colors.textPrimary,
+                  child: DecoratedBox(
+                    decoration: ShapeDecoration(
+                      color: bg,
+                      shape: ParfaitShape.superellipse(borderRadius),
+                    ),
+                    child: DecoratedBox(
+                      position: DecorationPosition.foreground,
+                      decoration: ShapeDecoration(
+                        shape: ParfaitShape.superellipse(
+                          borderRadius,
+                          side: BorderSide(color: colors.specularBorder),
+                        ),
                       ),
-                      child:
-                          ParfaitScaffold.hostSurfaceBridge?.call(
-                            constrainedBody,
-                          ) ??
-                          constrainedBody,
+                      child: ClipRSuperellipse(
+                        borderRadius: borderRadius,
+                        child: DefaultTextStyle(
+                          style: theme.typography.bodyMedium.copyWith(
+                            color: colors.textPrimary,
+                          ),
+                          child:
+                              ParfaitScaffold.hostSurfaceBridge?.call(
+                                constrainedBody,
+                              ) ??
+                              constrainedBody,
+                        ),
+                      ),
                     ),
                   ),
                 );
@@ -430,6 +462,8 @@ class ParfaitSheetState extends State<ParfaitSheet>
               constrainedBody;
         }
 
+        // Isolate 120Hz dismiss drags to Transform.translate so sheet chrome,
+        // MediaQuery overrides, and ClipRSuperellipse do not rebuild per frame.
         return Align(
           alignment: Alignment.bottomCenter,
           child: Padding(
@@ -439,8 +473,8 @@ class ParfaitSheetState extends State<ParfaitSheet>
               sideMargin,
               keyboardInset + bottomMargin,
             ),
-            child: Transform.translate(
-              offset: Offset(0, dismiss),
+            child: AnimatedBuilder(
+              animation: _dismissController,
               child: GestureDetector(
                 // Opaque hit-test absorbs taps over empty regions of the sheet
                 // so they never leak to the modal barrier beneath, while still
@@ -454,6 +488,10 @@ class ParfaitSheetState extends State<ParfaitSheet>
                 onVerticalDragEnd: _handleDragEnd,
                 onVerticalDragCancel: _handleDragCancel,
                 child: surfaceContent,
+              ),
+              builder: (_, draggableSheet) => Transform.translate(
+                offset: Offset(0, math.max(0.0, _dismissController.value)),
+                child: draggableSheet,
               ),
             ),
           ),

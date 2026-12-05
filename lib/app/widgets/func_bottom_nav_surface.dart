@@ -6,14 +6,18 @@ import 'package:flutter/physics.dart';
 import 'package:flutter/scheduler.dart';
 import 'package:flutter/widgets.dart';
 
+import '../../core/settings/theme_appearance_settings.dart'
+    show GlassMaterialMode;
 import '../haptics/app_haptics.dart';
 import '../motion/motion_tokens.dart';
 import '../theme/func_semantic_tokens.dart';
 import '../theme/func_tokens.dart';
 import '../ui/glass/liquid_glass_surface.dart';
+import '../ui/theme/glass_scope.dart';
 import '../ui/theme/parfait_theme_data.dart';
 import '../ui/tokens/parfait_elevation.dart';
 import '../ui/tokens/parfait_shape.dart';
+import 'func_bottom_nav_item.dart' show DockDirectTintScope;
 import 'func_bottom_nav_lens.dart';
 
 export 'func_bottom_nav_item.dart';
@@ -149,17 +153,20 @@ class FuncBottomNavSurface extends StatelessWidget {
       );
     }
 
-    return RepaintBoundary(
-      child: LiquidGlassSurface(
-        borderRadius: ParfaitShape.pill,
-        opaqueColor: fill,
-        borderSide: BorderSide(color: colors.specularBorder),
-        shadows: dark
-            ? ParfaitElevation.floatingDark
-            : ParfaitElevation.floatingLight,
-        child: child,
-      ),
+    final glassSurface = LiquidGlassSurface(
+      borderRadius: ParfaitShape.pill,
+      opaqueColor: fill,
+      shadows: dark
+          ? ParfaitElevation.floatingDark
+          : ParfaitElevation.floatingLight,
+      child: child,
     );
+    // Ultra refraction reads global bounds per frame; an outer RepaintBoundary
+    // would freeze u_bounds during ScrollHiddenChrome slides and dock swell.
+    if (GlassScope.of(context) == GlassMaterialMode.ultra) {
+      return glassSurface;
+    }
+    return RepaintBoundary(child: glassSurface);
   }
 }
 
@@ -239,6 +246,7 @@ class FuncBottomNavDock extends StatefulWidget {
     required this.onSelected,
     required this.itemBuilder,
     this.onLensScrub,
+    this.onLensScrubEnd,
   });
 
   final bool floating;
@@ -251,6 +259,11 @@ class FuncBottomNavDock extends StatefulWidget {
   /// the dock lens (null when scrub ends), letting [HomeBranchStack] drive its
   /// `_swipe` notifier directly without per-frame Riverpod writes.
   final ValueChanged<double?>? onLensScrub;
+
+  /// Invoked when a continuous lens scrub finishes with the target slot index
+  /// (or null on cancel). Returns true when the host took over settling and
+  /// switching so the dock does not snap back or replay a full branch switch.
+  final bool Function(int? targetIndex)? onLensScrubEnd;
   final Widget Function(
     int index,
     bool highlighted,
@@ -264,7 +277,7 @@ class FuncBottomNavDock extends StatefulWidget {
 }
 
 class _FuncBottomNavDockState extends State<FuncBottomNavDock>
-    with TickerProviderStateMixin {
+    with TickerProviderStateMixin, WidgetsBindingObserver {
   static const double _overdragSlots = 0.32;
   static const double _pullLimitShare = 7 / 32;
   static const double _pullStretchFactor = 0.45;
@@ -289,9 +302,15 @@ class _FuncBottomNavDockState extends State<FuncBottomNavDock>
   late final _SpringDriver _jelly = _SpringDriver(this, 0);
   late final _SpringDriver _glow = _SpringDriver(this, 0);
   final ValueNotifier<Offset> _glowCenter = ValueNotifier<Offset>(Offset.zero);
+  final ValueNotifier<int> _touchSignal = ValueNotifier<int>(0);
 
   late final Listenable _barMotion = Listenable.merge([_swell, _stretch]);
-  late final Listenable _lensMotion = Listenable.merge([_lens, _lift, _jelly]);
+  late final Listenable _lensMotion = Listenable.merge([
+    _lens,
+    _lift,
+    _jelly,
+    _touchSignal,
+  ]);
   late final Listenable _glowMotion = Listenable.merge([_glow, _glowCenter]);
 
   int? _pointer;
@@ -307,10 +326,18 @@ class _FuncBottomNavDockState extends State<FuncBottomNavDock>
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     _lens
       ..addListener(_driveJelly)
       ..addListener(_maybeDropLift);
     _lift.addListener(_maybeDropLift);
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state != AppLifecycleState.resumed && _pointer != null) {
+      _finishPointer(commit: false);
+    }
   }
 
   @override
@@ -334,6 +361,7 @@ class _FuncBottomNavDockState extends State<FuncBottomNavDock>
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     _lens
       ..removeListener(_driveJelly)
       ..removeListener(_maybeDropLift)
@@ -346,6 +374,7 @@ class _FuncBottomNavDockState extends State<FuncBottomNavDock>
     _jelly.dispose();
     _glow.dispose();
     _glowCenter.dispose();
+    _touchSignal.dispose();
     super.dispose();
   }
 
@@ -356,7 +385,8 @@ class _FuncBottomNavDockState extends State<FuncBottomNavDock>
     final next =
         _jellyStretch * _saturate(v.abs() / _jellySpeed) -
         _jellySquash * _saturate(braking / _jellyBrake);
-    if ((next - _jelly.target).abs() > 0.004) {
+    if ((next == 0 && _jelly.target != 0) ||
+        (next - _jelly.target).abs() > 0.004) {
       _jelly.springTo(
         next,
         MotionTokens.spring(context, MotionSpring.dockJelly),
@@ -424,7 +454,7 @@ class _FuncBottomNavDockState extends State<FuncBottomNavDock>
     _lift.springTo(1, liftSpring);
     _glow.springTo(1, MotionTokens.spring(context, MotionSpring.effectsFast));
     _lens.springTo(index.toDouble(), travelSpring);
-    setState(() {});
+    _touchSignal.value++;
   }
 
   void _handlePointerMove(PointerMoveEvent event) {
@@ -461,10 +491,13 @@ class _FuncBottomNavDockState extends State<FuncBottomNavDock>
 
   void _handlePointerEnd(PointerEvent event) {
     if (event.pointer != _pointer) return;
+    _finishPointer(commit: event is PointerUpEvent);
+  }
+
+  void _finishPointer({required bool commit}) {
     _pointer = null;
     final tracker = _velocityTracker;
     _velocityTracker = null;
-    final commit = event is PointerUpEvent;
     var targetIndex = _pressedIndex ?? widget.selectedIndex ?? 0;
 
     if (commit && _dragging && tracker != null && widget.count > 1) {
@@ -504,12 +537,15 @@ class _FuncBottomNavDockState extends State<FuncBottomNavDock>
     );
     _lens.springTo(finalIndex.toDouble(), travelSpring);
     _maybeDropLift();
-    setState(() {});
+    _touchSignal.value++;
 
-    if (wasDragging) {
+    final scrubHandled = wasDragging
+        ? (widget.onLensScrubEnd?.call(commit ? finalIndex : null) ?? false)
+        : false;
+    if (wasDragging && !scrubHandled) {
       widget.onLensScrub?.call(null);
     }
-    if (commit) {
+    if (commit && !scrubHandled) {
       widget.onSelected(finalIndex);
     }
   }
@@ -517,8 +553,6 @@ class _FuncBottomNavDockState extends State<FuncBottomNavDock>
   @override
   Widget build(BuildContext context) {
     final direction = Directionality.of(context);
-    final activeIndex = _pointer != null ? _pressedIndex : widget.selectedIndex;
-    final showLens = activeIndex != null && widget.count > 0;
     final theme = ParfaitTheme.of(context);
     final dark = theme.isDark;
 
@@ -570,6 +604,10 @@ class _FuncBottomNavDockState extends State<FuncBottomNavDock>
                   child: AnimatedBuilder(
                     animation: _lensMotion,
                     builder: (context, itemsChild) {
+                      final activeIndex = _pointer != null
+                          ? _pressedIndex
+                          : widget.selectedIndex;
+                      final showLens = activeIndex != null && widget.count > 0;
                       final maxSlot = _lastIndex.toDouble();
                       final lensPos = _lens.value.clamp(
                         -_overdragSlots,
@@ -595,6 +633,16 @@ class _FuncBottomNavDockState extends State<FuncBottomNavDock>
                         height: trackHeight * scaleY,
                       );
                       final activeColor = theme.colors.accentGraphic;
+                      // When the lens is settled on the active tab, paint the
+                      // active tab's tint directly and disable DockLensComposite
+                      // so normal home scrolling pays 0 ClipPath/ColorFilter
+                      // compositor layers instead of 4.
+                      final lensSettled =
+                          showLens &&
+                          lift <= 0.001 &&
+                          jelly.abs() <= 0.001 &&
+                          widget.selectedIndex != null &&
+                          (lensPos - widget.selectedIndex!).abs() <= 0.001;
 
                       return Stack(
                         clipBehavior: Clip.none,
@@ -615,11 +663,14 @@ class _FuncBottomNavDockState extends State<FuncBottomNavDock>
                               ),
                             ),
                           DockLensComposite(
-                            showLens: showLens,
+                            showLens: showLens && !lensSettled,
                             lensRect: lensRect,
                             lift: lift,
                             activeColor: activeColor,
-                            child: itemsChild!,
+                            child: DockDirectTintScope(
+                              directTint: lensSettled,
+                              child: itemsChild!,
+                            ),
                           ),
                         ],
                       );
@@ -674,15 +725,23 @@ class _FuncBottomNavDockState extends State<FuncBottomNavDock>
           builder: (context, child) {
             final swell = _swell.value;
             final pullDx = _stretch.value;
-            if (swell.abs() < 0.0005 && pullDx.abs() < 0.05) return child!;
-            final baseScale = 1.0 + swell * _swellGrowth;
-            final width = math.max(1.0, _dockWidth);
-            final stretchX =
-                baseScale * (1.0 + pullDx.abs() / width * _pullStretchFactor);
+            final resting = swell.abs() < 0.0005 && pullDx.abs() < 0.05;
+            final Matrix4 matrix;
+            if (resting) {
+              matrix = Matrix4.identity();
+            } else {
+              final baseScale = 1.0 + swell * _swellGrowth;
+              final width = math.max(1.0, _dockWidth);
+              final stretchX =
+                  baseScale * (1.0 + pullDx.abs() / width * _pullStretchFactor);
+              matrix = Matrix4.diagonal3Values(stretchX, baseScale, 1.0)
+                ..setTranslationRaw(pullDx, 0, 0);
+            }
+            // Keep Transform permanently mounted so pressing/releasing never
+            // unmounts and recreates FuncBottomNavSurface / LiquidGlassSurface.
             return Transform(
               alignment: Alignment.center,
-              transform: Matrix4.diagonal3Values(stretchX, baseScale, 1.0)
-                ..setTranslationRaw(pullDx, 0, 0),
+              transform: matrix,
               child: child,
             );
           },

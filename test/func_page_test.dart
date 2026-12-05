@@ -491,4 +491,44 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('page b'), findsOneWidget);
   });
+
+  testWidgets(
+    'pop keeps primary slide and underlying parallax synchronized without double barrier',
+    (tester) async {
+      final route = await _pushSecondPage(
+        tester,
+        duration: MotionTokens.pageTransition,
+      );
+      expect(MotionTokens.pageTransition, const Duration(milliseconds: 500));
+      expect(route.barrierColor, isNull);
+      route.navigator!.pop();
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 250));
+
+      final topSlide = tester.widget<SlideTransition>(
+        find
+            .ancestor(
+              of: find.text('page b'),
+              matching: find.byType(SlideTransition),
+            )
+            .first,
+      );
+      final underParallax = tester.widget<FractionalTranslation>(
+        find
+            .ancestor(
+              of: find.text('page a'),
+              matching: find.byType(FractionalTranslation),
+            )
+            .first,
+      );
+      // At pop midpoint (250ms of 500ms), top has exited >90% and underlying
+      // parallax tracks in exact 1 : -0.30 lockstep.
+      final topDx = topSlide.position.value.dx;
+      final underDx = underParallax.translation.dx;
+      expect(topDx, greaterThan(0.90));
+      expect(underDx, closeTo(-0.30 * (1.0 - topDx), 0.01));
+      await tester.pumpAndSettle();
+    },
+    variant: TargetPlatformVariant.only(TargetPlatform.android),
+  );
 }

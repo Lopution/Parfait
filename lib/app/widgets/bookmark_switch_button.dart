@@ -96,43 +96,41 @@ class BookmarkSwitchButton extends ConsumerStatefulWidget {
 
 class _BookmarkSwitchButtonState extends ConsumerState<BookmarkSwitchButton>
     with TickerProviderStateMixin {
-  /// The heart's scale; unbounded so the pop may pass 1.
-  late final AnimationController _pop = AnimationController.unbounded(
-    vsync: this,
-    value: 1,
-  );
-
-  /// The particle burst; at rest (1) it paints nothing.
-  late final AnimationController _burst = AnimationController(
-    vsync: this,
-    value: 1,
-  );
+  /// Lazily allocated on first user toggle so scrolling feed cards carry zero
+  /// animation controllers, tickers, or particle painters at rest.
+  AnimationController? _pop;
+  AnimationController? _burst;
 
   BookmarkKey get _key => BookmarkKey(
     widget.isNovel ? BookmarkEntityType.novel : BookmarkEntityType.illust,
     widget.illustId,
   );
 
+  (AnimationController, AnimationController) _ensureControllers() {
+    final created = _pop == null || _burst == null;
+    final pop = _pop ??= AnimationController.unbounded(vsync: this, value: 1);
+    final burst = _burst ??= AnimationController(vsync: this, value: 1);
+    if (created && mounted) setState(() {});
+    return (pop, burst);
+  }
+
   @override
   void didUpdateWidget(BookmarkSwitchButton oldWidget) {
     super.didUpdateWidget(oldWidget);
-    // A recycled list slot now shows another work: drop the old pop.
     if (oldWidget.illustId != widget.illustId ||
         oldWidget.isNovel != widget.isNovel) {
-      _pop.value = 1;
-      _burst.value = 1;
+      _pop?.value = 1;
+      _burst?.value = 1;
     }
   }
 
   @override
   void dispose() {
-    _pop.dispose();
-    _burst.dispose();
+    _pop?.dispose();
+    _burst?.dispose();
     super.dispose();
   }
 
-  /// Pops the heart and bursts particles when [added] for the work still
-  /// shown.
   void _popIfAdded(bool added, BookmarkKey key) {
     if (!added || !mounted || key != _key) return;
     final spring = MotionTokens.spring(
@@ -140,7 +138,8 @@ class _BookmarkSwitchButtonState extends ConsumerState<BookmarkSwitchButton>
       MotionSpring.expressiveSpatialFast,
     );
     if (spring == null) return;
-    _pop.animateWith(
+    final (pop, burst) = _ensureControllers();
+    pop.animateWith(
       SpringSimulation(
         spring,
         1,
@@ -149,17 +148,17 @@ class _BookmarkSwitchButtonState extends ConsumerState<BookmarkSwitchButton>
         snapToEnd: true,
       ),
     );
-    _burst.duration = MotionTokens.resolve(context, MotionTokens.bookmarkBurst);
-    _burst.forward(from: 0);
+    burst
+      ..duration = MotionTokens.resolve(context, MotionTokens.bookmarkBurst)
+      ..forward(from: 0);
   }
 
-  /// Sinks the heart a little and lets it settle back on a removal: the
-  /// quiet counterpart of the add pop, with no burst and no overshoot.
   void _dip() {
     final spring = MotionTokens.spring(context, MotionSpring.spatialFast);
     if (spring == null) return;
-    _burst.value = 1;
-    _pop.animateWith(
+    final (pop, burst) = _ensureControllers();
+    burst.value = 1;
+    pop.animateWith(
       SpringSimulation(
         spring,
         1,
@@ -191,7 +190,6 @@ class _BookmarkSwitchButtonState extends ConsumerState<BookmarkSwitchButton>
   @override
   Widget build(BuildContext context) {
     if (widget.isPlaceholder) return const SizedBox.shrink();
-    final pColors = ParfaitTheme.colorsOf(context);
     final entry = ref.watch(bookmarkStoreProvider.select((s) => s[_key]));
     final bookmarked = entry?.shown ?? false;
     final unsettled = entry?.isUnsettled ?? false;
@@ -232,32 +230,33 @@ class _BookmarkSwitchButtonState extends ConsumerState<BookmarkSwitchButton>
       );
     }
 
-    final heart = Stack(
-      clipBehavior: Clip.none,
-      alignment: Alignment.center,
-      children: [
-        Positioned.fill(
-          child: IgnorePointer(
-            child: CustomPaint(
-              painter: _BurstPainter(
-                progress: _burst,
-                colors: [FuncTokens.bookmarked, pColors.accentGraphic],
+    final icon = bookmarked
+        ? Icon(AppIcons.heartFilled, color: FuncTokens.bookmarked, size: 24)
+        : const Icon(AppIcons.heart, size: 24);
+    final pop = _pop;
+    final burst = _burst;
+    final Widget heart = pop == null || burst == null
+        ? icon
+        : Stack(
+            clipBehavior: Clip.none,
+            alignment: Alignment.center,
+            children: [
+              Positioned.fill(
+                child: IgnorePointer(
+                  child: CustomPaint(
+                    painter: _BurstPainter(
+                      progress: burst,
+                      colors: [
+                        FuncTokens.bookmarked,
+                        ParfaitTheme.colorsOf(context).accentGraphic,
+                      ],
+                    ),
+                  ),
+                ),
               ),
-            ),
-          ),
-        ),
-        ScaleTransition(
-          scale: _pop,
-          child: bookmarked
-              ? Icon(
-                  AppIcons.heartFilled,
-                  color: FuncTokens.bookmarked,
-                  size: 24,
-                )
-              : const Icon(AppIcons.heart, size: 24),
-        ),
-      ],
-    );
+              ScaleTransition(scale: pop, child: icon),
+            ],
+          );
 
     if (widget.isButton) {
       return Semantics(

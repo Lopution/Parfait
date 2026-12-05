@@ -46,6 +46,8 @@ class SettingsMenuTile<T> extends StatelessWidget {
     return anchorSettingsRow(
       setting,
       AppMenuButton<T>(
+        enabled: onChanged != null,
+        enableDragOpen: false,
         entries: [
           for (final option in options)
             AppMenuEntry<T>(

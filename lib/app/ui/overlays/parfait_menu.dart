@@ -99,23 +99,29 @@ Future<T?> _showParfaitMenuInternal<T>({
       completer.complete(value);
     }
 
+    // Capture inherited themes and directionality eagerly so OverlayEntry
+    // rebuilds remain safe even if the caller's context later unmounts.
+    final capturedThemes = InheritedTheme.capture(
+      from: context,
+      to: overlay.context,
+    );
+    final textDirection = Directionality.of(context);
     entry = OverlayEntry(
-      builder: (_) =>
-          InheritedTheme.capture(from: context, to: overlay.context).wrap(
-            Directionality(
-              textDirection: Directionality.of(context),
-              child: ParfaitOverlayMenuSurface<T>(
-                anchorRect: anchorRect,
-                items: items,
-                edge: edge,
-                minWidth: minWidth,
-                maxWidth: maxWidth,
-                barrierLabel: barrierLabel,
-                onDismiss: () => close(),
-                onSelected: close,
-              ),
-            ),
+      builder: (_) => capturedThemes.wrap(
+        Directionality(
+          textDirection: textDirection,
+          child: ParfaitOverlayMenuSurface<T>(
+            anchorRect: anchorRect,
+            items: items,
+            edge: edge,
+            minWidth: minWidth,
+            maxWidth: maxWidth,
+            barrierLabel: barrierLabel,
+            onDismiss: () => close(),
+            onSelected: close,
           ),
+        ),
+      ),
     );
     overlay.insert(entry);
     return completer.future;
@@ -158,6 +164,8 @@ class ParfaitMenuAnchor<T> extends StatefulWidget {
     this.minWidth = 180.0,
     this.maxWidth = kParfaitMenuMaxWidth,
     this.useRootNavigator = true,
+    this.enabled = true,
+    this.enableDragOpen = true,
   });
 
   final List<ParfaitMenuItem<T>> items;
@@ -172,6 +180,11 @@ class ParfaitMenuAnchor<T> extends StatefulWidget {
   final double minWidth;
   final double maxWidth;
   final bool useRootNavigator;
+  final bool enabled;
+
+  /// Whether a short downward drag directly unfurls the menu. Disable for
+  /// full-width rows inside scrollable lists so vertical drags scroll the list.
+  final bool enableDragOpen;
 
   @override
   State<ParfaitMenuAnchor<T>> createState() => _ParfaitMenuAnchorState<T>();
@@ -214,7 +227,7 @@ class _ParfaitMenuAnchorState<T> extends State<ParfaitMenuAnchor<T>> {
   }
 
   Future<void> _openMenu({ParfaitMenuSlideBridge? slideBridge}) async {
-    if (_open || !mounted) return;
+    if (!widget.enabled || _open || !mounted) return;
     final rect = _anchorRectInOverlay();
     if (rect == null) return;
     setState(() => _open = true);
@@ -244,6 +257,7 @@ class _ParfaitMenuAnchorState<T> extends State<ParfaitMenuAnchor<T>> {
   }
 
   void _handlePointerDown(PointerDownEvent event) {
+    if (!widget.enabled) return;
     if (event.kind != PointerDeviceKind.touch &&
         event.kind != PointerDeviceKind.stylus) {
       return;
@@ -252,8 +266,14 @@ class _ParfaitMenuAnchorState<T> extends State<ParfaitMenuAnchor<T>> {
     _slidePointer = event.pointer;
     _downPosition = event.position;
     _pressHoldTimer?.cancel();
+    if (!widget.enableDragOpen) return;
     _pressHoldTimer = Timer(kPressTimeout * 2, () {
-      if (!mounted || _slidePointer != event.pointer || _open) return;
+      if (!mounted ||
+          !widget.enabled ||
+          _slidePointer != event.pointer ||
+          _open) {
+        return;
+      }
       final bridge = ParfaitMenuSlideBridge();
       _slideBridge = bridge;
       AppHaptics.select();
@@ -262,16 +282,22 @@ class _ParfaitMenuAnchorState<T> extends State<ParfaitMenuAnchor<T>> {
   }
 
   void _handlePointerMove(PointerMoveEvent event) {
-    if (event.pointer != _slidePointer) return;
+    if (!widget.enabled || event.pointer != _slidePointer) return;
     final bridge = _slideBridge;
     if (bridge != null) {
       bridge.onPointerMove?.call(event.position);
       return;
     }
-    // Dragging downward off the trigger button immediately unfurls the droplet
-    // for zero-wait press-and-slide selection.
     final down = _downPosition;
-    if (down != null && !_open && (event.position.dy - down.dy) > 14.0) {
+    if (down == null || _open) return;
+    final delta = event.position - down;
+    if (delta.distance > 10.0) {
+      _pressHoldTimer?.cancel();
+    }
+    if (!widget.enableDragOpen) return;
+    // Dragging downward off a toolbar trigger button immediately unfurls the
+    // droplet for zero-wait press-and-slide selection.
+    if (delta.dy > 14.0 && delta.dy >= delta.dx.abs()) {
       _pressHoldTimer?.cancel();
       final nextBridge = ParfaitMenuSlideBridge();
       _slideBridge = nextBridge;

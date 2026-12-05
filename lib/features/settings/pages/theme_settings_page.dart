@@ -44,17 +44,21 @@ class ThemeSettingsPage extends ConsumerWidget {
     if (!context.mounted || result == null) return;
     switch (result) {
       case CustomAccentPicked(:final argb):
-        await persistSettings(
-          context,
-          () => ref.read(settingsProvider.notifier).setCustomAccentArgb(argb),
-        );
+        await persistSettings(context, () async {
+          final notifier = ref.read(settingsProvider.notifier);
+          if (ref.read(settingsProvider).value?.followSystemColors ?? false) {
+            await notifier.setFollowSystemColors(false);
+          }
+          await notifier.setCustomAccentArgb(argb);
+        });
       case CustomAccentReset():
-        await persistSettings(
-          context,
-          () => ref
-              .read(settingsProvider.notifier)
-              .setAccentPalette(AccentPalette.sakura),
-        );
+        await persistSettings(context, () async {
+          final notifier = ref.read(settingsProvider.notifier);
+          if (ref.read(settingsProvider).value?.followSystemColors ?? false) {
+            await notifier.setFollowSystemColors(false);
+          }
+          await notifier.setAccentPalette(AccentPalette.sakura);
+        });
     }
   }
 
@@ -139,12 +143,13 @@ class ThemeSettingsPage extends ConsumerWidget {
                   _AccentPalettePicker(
                     selected: appearance.accentPalette,
                     customArgb: appearance.customAccentArgb,
-                    onSelected: (palette) => persistSettings(
-                      context,
-                      () => ref
-                          .read(settingsProvider.notifier)
-                          .setAccentPalette(palette),
-                    ),
+                    onSelected: (palette) => persistSettings(context, () async {
+                      final notifier = ref.read(settingsProvider.notifier);
+                      if (settings.followSystemColors) {
+                        await notifier.setFollowSystemColors(false);
+                      }
+                      await notifier.setAccentPalette(palette);
+                    }),
                     onPickCustom: () => unawaited(
                       _openCustomColorPicker(
                         context,
@@ -165,6 +170,10 @@ class ThemeSettingsPage extends ConsumerWidget {
                     palette: appearance.accentPalette,
                     customAccentArgb: appearance.customAccentArgb,
                     pureBlack: settings.pureBlackDarkMode,
+                    systemAccentSeed:
+                        ParfaitTheme.of(context).brightness == Brightness.dark
+                        ? systemColors?.dark.primary
+                        : systemColors?.light.primary,
                     onSelected: (style) => persistSettings(
                       context,
                       () => ref
@@ -299,6 +308,7 @@ class _ColorStyleThumbStrip extends StatelessWidget {
     required this.palette,
     required this.customAccentArgb,
     required this.pureBlack,
+    this.systemAccentSeed,
     required this.onSelected,
   });
 
@@ -306,6 +316,7 @@ class _ColorStyleThumbStrip extends StatelessWidget {
   final AccentPalette palette;
   final int? customAccentArgb;
   final bool pureBlack;
+  final Color? systemAccentSeed;
   final ValueChanged<ThemeColorStyle> onSelected;
 
   @override
@@ -340,6 +351,7 @@ class _ColorStyleThumbStrip extends StatelessWidget {
                     accentPalette: palette,
                     customAccentArgb: customAccentArgb,
                     colorStyle: style,
+                    systemAccentSeed: systemAccentSeed,
                   ),
                 ),
               ),

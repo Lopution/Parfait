@@ -519,7 +519,8 @@ final smokePages = <SmokeGroup, Map<String, SmokePage>>{
       'network/probe', 'network/advanced', 'frame-probe', 'browse',
       'browse/recommendation', 'motion',
       'navigation', 'navigation/bottom-bar', 'download',
-      'download/destination', 'backup', 'about', 'about/licenses',
+      'download/destination', 'download/novel-destination', 'backup', 'about',
+      'about/licenses',
     ])
       '/settings/$path': const SmokePage(),
     '/settings/translate/credentials/:provider': const SmokePage(
