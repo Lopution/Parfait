@@ -1,5 +1,5 @@
 ---
-reviewed: 2026-12-05
+reviewed: 2026-12-06
 ---
 
 # Spec
@@ -129,9 +129,6 @@ something:
    merged.
 4. Change a rule in the same PR as the code and tests it describes.
 5. Set `reviewed` on every spec file you edit.
-
-These rules replace the seven-section template of the `trellis-update-spec`
-skill for this repository.
 
 ## Glossary
 

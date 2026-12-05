@@ -6,7 +6,7 @@ applies_to:
   - lib/features/novel/**
   - lib/features/illust/viewer/**
   - lib/features/profile/profile_header_delegate.dart
-reviewed: 2026-11-28
+reviewed: 2026-12-06
 ---
 
 # System bars and immersive pages
@@ -61,7 +61,7 @@ reviewed: 2026-11-28
 
 ### SYS-05 SafeArea goes inside edge-to-edge chrome
 - **Rule:** Bars drawn to the screen edge (bottom bar, reader bars, card
-  sheet) paint their `Material` through the system inset and put
+  sheet) paint their background surface through the system inset and put
   `SafeArea` inside it to lift the controls.
 - **Why:** An outer `SafeArea` moved the reader chrome's background off the
   edge and left a bare strip.

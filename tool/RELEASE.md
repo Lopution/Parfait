@@ -1,4 +1,4 @@
-# Release keys & updater assets (09-01 release-blockers)
+# Release keys & updater assets
 
 This project signs two independent things:
 
@@ -53,7 +53,7 @@ debug-signed test APK is available only when the command explicitly adds
 `RELEASE_SIGNED_OFFICIALLY=false`. The CI release workflow fails when secrets
 are absent.
 
-`fdroid` flavor stays store-managed (D-5): no local release key; F-Droid's
+`fdroid` flavor stays store-managed: no local release key; F-Droid's
 build server signs its own builds.
 
 ### Updater manifest signing key
@@ -172,8 +172,8 @@ cannot run.
 
 ## Signature algorithm
 
-`SHA256withECDSA` (P-256) — the provider contract available since API 29
-(D-3). Ed25519 is **not** available on API 29-32 and must never be used.
+`SHA256withECDSA` (P-256) — the provider contract available since API 29.
+Ed25519 is **not** available on API 29-32 and must never be used.
 The manifest bytes signed are exactly the file bytes of
 `update-manifest.json` (UTF-8, no trailing newline, `json.dumps(separators=(",",":"))`
 ordering fixed by the script).

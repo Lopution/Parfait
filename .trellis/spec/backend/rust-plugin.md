@@ -3,7 +3,7 @@ prefix: RHTTP
 applies_to:
   - plugins/rhttp/**
   - tool/frb_check.sh
-reviewed: 2026-11-12
+reviewed: 2026-12-06
 ---
 
 # The rhttp fork
@@ -43,7 +43,7 @@ reviewed: 2026-11-12
   `org.jetbrains.kotlin.android` under the app's AGP 9.
 - **Why:** Applying the Kotlin plugin under AGP 9's built-in Kotlin broke
   the build.
-- **Check:** manual
+- **Check:** `tool/check_repo_invariants.py`
 - **Code:** `plugins/rhttp/rhttp/android/build.gradle.kts`
 
 ### RHTTP-05 reqwest `query` stays enabled
@@ -55,7 +55,7 @@ reviewed: 2026-11-12
   `cargo update -w` and `cargo test --locked`.
 - **Why:** Dropping `query` made every request fail while all Dart tests
   passed.
-- **Check:** manual
+- **Check:** `tool/check_repo_invariants.py`
 - **Code:** `plugins/rhttp/rhttp/rust/Cargo.toml`, `plugins/rhttp/rhttp/lib/src/client/io/io_request.dart`
 
 ### RHTTP-06 Release opt-level changes need a device gate
@@ -64,7 +64,7 @@ reviewed: 2026-11-12
   and a large download.
 - **Why:** `"s"` saves about 1.5 MB on arm64, which does not justify an
   unmeasured slowdown of every transfer.
-- **Check:** manual
+- **Check:** `tool/check_repo_invariants.py`
 - **Code:** `plugins/rhttp/rhttp/rust/Cargo.toml`
 
 ### RHTTP-07 Android verifies with webpki roots only
@@ -77,7 +77,7 @@ reviewed: 2026-11-12
   (R8 dropped them), so the AAR only cost a build dependency. From 0.7.1 it
   moved to a Maven repository on GitHub and its manifest would have set an
   app-wide network security config for CRL downloads.
-- **Check:** manual
+- **Check:** `test/architecture/layering_and_hygiene_test.dart` "RHTTP-07 lib never uses RootCertSource.platform"
 - **Code:** `plugins/rhttp/rhttp/android/build.gradle.kts`, `plugins/rhttp/rhttp/rust/src/api/client.rs`
 
 ### RHTTP-08 iOS builds need libc 0.2.191 or newer
@@ -87,5 +87,5 @@ reviewed: 2026-11-12
   macOS.
 - **Why:** The first iOS CI build stopped on four E0425 errors in
   `backtrace`; a patch-level `libc` update fixed it.
-- **Check:** manual — the ios-build job fails on an older libc.
+- **Check:** `tool/check_repo_invariants.py`
 - **Code:** `plugins/rhttp/rhttp/rust/Cargo.lock`

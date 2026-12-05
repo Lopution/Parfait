@@ -6,7 +6,7 @@ applies_to:
   - lib/core/network/next_page_parser.dart
   - lib/core/*/*_feed*.dart
   - lib/core/*/*_repository.dart
-reviewed: 2026-11-28
+reviewed: 2026-12-06
 ---
 
 # Paged feeds, commits and the data worker
@@ -19,16 +19,6 @@ reviewed: 2026-11-28
 - [Data worker](#data-worker)
 
 ## Feed controller
-
-### PAGING-01 One fetch hook per feed
-- **Rule:** A `PagedFeedController` subclass implements only
-  `fetchPageForContext(FeedRequestContext)`; cancellation comes from
-  `context.cancelToken`. No second fetch method, and no
-  `UnimplementedError` to disown one.
-- **Why:** Two fetch contracts let some feeds bypass cancellation and the
-  commit gate.
-- **Check:** manual — enforced by PagedFeedController's single abstract fetch hook contract
-- **Code:** `lib/core/paging/paged_feed_controller.dart`
 
 ### PAGING-02 Cancellation is idle, not an error
 - **Rule:** Initial, refresh and load-more phases are independent. A
@@ -44,7 +34,7 @@ reviewed: 2026-11-28
   it. Nullable fields use a sentinel, never `??`.
 - **Why:** `??` made an error impossible to clear, or cleared it on every
   copy.
-- **Check:** manual
+- **Check:** `test/paged_feed_refill_test.dart` "PagedFeedState.copyWith keeps errors when omitted and clears them on explicit null"
 - **Code:** `lib/core/paging/paged_feed_controller.dart`
 
 ### PAGING-04 Cursors pass an allowlist before they are stored
