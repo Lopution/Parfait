@@ -1,5 +1,6 @@
 import 'package:flutter/widgets.dart';
 
+import '../../motion/motion_tokens.dart';
 import '../primitives/parfait_surface.dart';
 import '../theme/parfait_theme_data.dart';
 import '../theme/surface_scope.dart';
@@ -111,21 +112,33 @@ class ParfaitDialog extends StatelessWidget {
       bodyColumn = contentWrapper!(context, bodyColumn);
     }
 
-    return Center(
-      child: Padding(
-        padding: ParfaitSpacing.allLg,
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(minWidth: 280, maxWidth: 460),
-          child: SurfaceScope(
-            level: SurfaceLevel.floating,
-            elevated: true,
-            child: ParfaitSurface(
-              color: resolvedBackground,
-              borderRadius: ParfaitShape.dialog,
-              borderSide: resolvedBorder,
-              shadows: ParfaitElevation.dialogFor(resolvedBrightness),
-              clipContent: true,
-              child: bodyColumn,
+    final keyboardInset = MediaQuery.viewInsetsOf(context).bottom;
+    return AnimatedPadding(
+      padding: EdgeInsets.only(bottom: keyboardInset),
+      duration: MotionTokens.resolve(context, MotionTokens.stateFade),
+      curve: MotionTokens.stateFadeCurve,
+      child: MediaQuery.removeViewInsets(
+        context: context,
+        removeBottom: true,
+        child: SafeArea(
+          child: Center(
+            child: Padding(
+              padding: ParfaitSpacing.allLg,
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(minWidth: 280, maxWidth: 460),
+                child: SurfaceScope(
+                  level: SurfaceLevel.floating,
+                  elevated: true,
+                  child: ParfaitSurface(
+                    color: resolvedBackground,
+                    borderRadius: ParfaitShape.dialog,
+                    borderSide: resolvedBorder,
+                    shadows: ParfaitElevation.dialogFor(resolvedBrightness),
+                    clipContent: true,
+                    child: bodyColumn,
+                  ),
+                ),
+              ),
             ),
           ),
         ),

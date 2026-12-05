@@ -188,11 +188,11 @@ class _Row extends StatelessWidget {
           duration: duration,
           curve: curve,
           builder: (context, factor, _) {
-            final height = math.max(factor, 0.0);
+            final height = math.max(factor, 0.0) * 0.75;
             if (height == 0) return const SizedBox.shrink();
             return Padding(
-              padding: const EdgeInsetsDirectional.only(
-                start: ParfaitSpacing.lg,
+              padding: const EdgeInsets.symmetric(
+                horizontal: ParfaitSpacing.lg,
               ),
               child: SizedBox(
                 height: height,

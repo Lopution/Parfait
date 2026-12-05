@@ -137,8 +137,18 @@ class _ParfaitSwitchState extends State<ParfaitSwitch>
     final next = vx.abs() > 120 ? vx > 0 : _dragPos >= 0.5;
     if (next != widget.value) {
       widget.onChanged?.call(next);
+      // Spring smoothly toward the dragged intent; if a controlled parent
+      // declines the update on the next frame, settle back to `widget.value`.
+      _springTo(_pos, next ? 1.0 : 0.0);
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted || _dragging) return;
+        if (widget.value != next) {
+          _springTo(_pos, widget.value ? 1.0 : 0.0);
+        }
+      });
+      return;
     }
-    _springTo(_pos, next ? 1.0 : 0.0);
+    _springTo(_pos, widget.value ? 1.0 : 0.0);
   }
 
   void _onDragCancel() {

@@ -5,6 +5,8 @@ import 'package:flutter/widgets.dart';
 import 'package:package_info_plus/package_info_plus.dart';
 
 import '../../../app/layout/content_widths.dart';
+import '../../../app/motion/motion_tokens.dart';
+import '../../../app/navigation/func_page.dart';
 import '../../../app/theme/func_semantic_tokens.dart';
 import '../../../app/ui/ui.dart';
 import '../../../app/widgets/app_spinner.dart';
@@ -160,18 +162,25 @@ class _LicensesSettingsPageState extends State<LicensesSettingsPage> {
                             entry.value.length,
                           ),
                         ),
-                        onTap: () => unawaited(
-                          Navigator.of(context).push(
-                            PageRouteBuilder<void>(
-                              pageBuilder: (context, animation, secondary) =>
-                                  _PackageLicensesPage(
-                                    packageName: entry.key,
-                                    blocks: entry.value,
-                                    contentWidth: contentWidth,
-                                  ),
+                        onTap: () {
+                          final duration = MotionTokens.resolve(
+                            context,
+                            MotionTokens.pageTransition,
+                          );
+                          unawaited(
+                            Navigator.of(context).push<void>(
+                              FuncPage<void>(
+                                transitionDuration: duration,
+                                reverseTransitionDuration: duration,
+                                child: _PackageLicensesPage(
+                                  packageName: entry.key,
+                                  blocks: entry.value,
+                                  contentWidth: contentWidth,
+                                ),
+                              ).createRoute(context),
                             ),
-                          ),
-                        ),
+                          );
+                        },
                       ),
                   ],
                 ),

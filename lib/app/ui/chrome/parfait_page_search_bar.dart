@@ -6,14 +6,15 @@ import '../../icons/app_icons.dart';
 import '../../icons/ui_icons.dart';
 import '../../layout/app_breakpoints.dart';
 import '../../layout/form_factor.dart';
-import '../../motion/motion_tokens.dart';
 import '../controls/parfait_button.dart';
 import '../controls/parfait_text_field.dart';
+import '../glass/liquid_glass_surface.dart';
 import '../primitives/parfait_surface.dart';
 import '../theme/parfait_theme_data.dart';
 import '../tokens/parfait_elevation.dart';
 import '../tokens/parfait_shape.dart';
 import '../tokens/parfait_spacing.dart';
+import 'parfait_top_bar.dart' show BarItemPresence;
 
 /// Intent triggered by `Ctrl+F` / `Cmd+F` on wide desktop layouts to focus the
 /// page's [ParfaitPageSearchBar] and select its existing query.
@@ -138,11 +139,11 @@ class _ParfaitPageSearchBarState extends State<ParfaitPageSearchBar> {
     if (mounted) setState(() {});
   }
 
-  void _handleClear() {
+  void _handleClear({bool keepFocus = false}) {
     widget.controller.clear();
     widget.onChanged?.call('');
     widget.onClear?.call();
-    _focusNode.unfocus();
+    if (!keepFocus) _focusNode.unfocus();
   }
 
   @override
@@ -153,11 +154,7 @@ class _ParfaitPageSearchBarState extends State<ParfaitPageSearchBar> {
     final hint = widget.hintText ?? l10n?.pageSearchHint ?? 'Search';
     final clearTip = l10n?.clearSearchTooltip ?? 'Clear search';
     final hasText = widget.controller.text.isNotEmpty;
-    final active = _focusNode.hasFocus || hasText;
-    final (springDuration, springCurve) = MotionTokens.springCurve(
-      context,
-      MotionSpring.spatialFast,
-    );
+    final focused = _focusNode.hasFocus;
 
     if (widget.dockTopRight) {
       return ConstrainedBox(
@@ -166,15 +163,19 @@ class _ParfaitPageSearchBarState extends State<ParfaitPageSearchBar> {
           color: colors.surfaces.inset,
           borderRadius: ParfaitShape.pill,
           borderSide: BorderSide(
-            color: _focusNode.hasFocus ? colors.focusRing : colors.divider,
+            color: focused ? colors.focusRing : colors.divider,
           ),
-          padding: const EdgeInsetsDirectional.only(
+          padding: EdgeInsetsDirectional.only(
             start: ParfaitSpacing.md,
-            end: ParfaitSpacing.xs,
+            end: hasText ? ParfaitSpacing.xs : ParfaitSpacing.md,
           ),
           child: Row(
             children: [
-              Icon(AppIcons.search, size: 18, color: colors.textTertiary),
+              Icon(
+                AppIcons.search,
+                size: 18,
+                color: focused ? colors.accentGraphic : colors.textTertiary,
+              ),
               const SizedBox(width: ParfaitSpacing.sm),
               Expanded(
                 child: ParfaitTextField(
@@ -182,47 +183,46 @@ class _ParfaitPageSearchBarState extends State<ParfaitPageSearchBar> {
                   focusNode: _focusNode,
                   hintText: hint,
                   borderless: true,
+                  dense: true,
+                  contentPadding: const EdgeInsets.symmetric(
+                    vertical: ParfaitSpacing.sm,
+                  ),
                   autofocus: widget.autofocus,
                   textInputAction: TextInputAction.search,
                   onChanged: widget.onChanged,
                   onSubmitted: widget.onSubmitted,
                 ),
               ),
-              if (hasText)
-                ParfaitButton.iconCircle(
+              BarItemPresence(
+                visible: hasText,
+                child: ParfaitButton.iconCircle(
                   icon: UiIcons.close,
                   tooltip: clearTip,
                   diameter: 32,
                   iconSize: 16,
-                  onPressed: _handleClear,
+                  onPressed: () => _handleClear(keepFocus: true),
                 ),
+              ),
             ],
           ),
         ),
       );
     }
 
-    final pill = ParfaitSurface(
-      color: widget.searchInBar
-          ? colors.surfaces.inset
-          : colors.surfaces.floating,
-      borderRadius: ParfaitShape.pill,
-      borderSide: BorderSide(
-        color: _focusNode.hasFocus
-            ? colors.focusRing
-            : (widget.searchInBar ? colors.divider : colors.specularBorder),
-      ),
-      shadows: widget.searchInBar
-          ? ParfaitElevation.none
-          : (theme.isDark
-                ? ParfaitElevation.floatingDark
-                : ParfaitElevation.floatingLight),
-      padding: const EdgeInsets.symmetric(horizontal: ParfaitSpacing.md),
-      child: SizedBox(
-        height: 48,
+    final pillContent = ConstrainedBox(
+      constraints: const BoxConstraints(minHeight: 48),
+      child: Padding(
+        padding: EdgeInsetsDirectional.only(
+          start: ParfaitSpacing.lg,
+          end: hasText ? ParfaitSpacing.xs : ParfaitSpacing.lg,
+        ),
         child: Row(
           children: [
-            Icon(AppIcons.search, size: 20, color: colors.textTertiary),
+            Icon(
+              AppIcons.search,
+              size: 19,
+              color: focused ? colors.accentGraphic : colors.textTertiary,
+            ),
             const SizedBox(width: ParfaitSpacing.sm),
             Expanded(
               child: ParfaitTextField(
@@ -230,16 +230,54 @@ class _ParfaitPageSearchBarState extends State<ParfaitPageSearchBar> {
                 focusNode: _focusNode,
                 hintText: hint,
                 borderless: true,
+                dense: true,
+                contentPadding: const EdgeInsets.symmetric(
+                  vertical: ParfaitSpacing.md,
+                ),
                 autofocus: widget.autofocus,
                 textInputAction: TextInputAction.search,
                 onChanged: widget.onChanged,
                 onSubmitted: widget.onSubmitted,
               ),
             ),
+            BarItemPresence(
+              visible: hasText,
+              child: ParfaitButton.iconCircle(
+                icon: UiIcons.close,
+                tooltip: clearTip,
+                diameter: 34,
+                iconSize: 16,
+                onPressed: () => _handleClear(keepFocus: true),
+              ),
+            ),
           ],
         ),
       ),
     );
+
+    final borderSide = BorderSide(
+      color: focused
+          ? colors.focusRing
+          : (widget.searchInBar ? colors.divider : colors.specularBorder),
+      width: focused ? 1.5 : 1.0,
+    );
+    final Widget pill = widget.searchInBar
+        ? ParfaitSurface(
+            color: colors.surfaces.inset,
+            borderRadius: ParfaitShape.pill,
+            borderSide: borderSide,
+            shadows: ParfaitElevation.none,
+            child: pillContent,
+          )
+        : LiquidGlassSurface(
+            borderRadius: ParfaitShape.pill,
+            opaqueColor: colors.surfaces.floating,
+            borderSide: borderSide,
+            shadows: theme.isDark
+                ? ParfaitElevation.floatingDark
+                : ParfaitElevation.floatingLight,
+            child: pillContent,
+          );
 
     return Padding(
       padding: EdgeInsets.symmetric(
@@ -249,29 +287,7 @@ class _ParfaitPageSearchBarState extends State<ParfaitPageSearchBar> {
         heightFactor: 1,
         child: ConstrainedBox(
           constraints: const BoxConstraints(maxWidth: 520),
-          child: Row(
-            children: [
-              Expanded(child: pill),
-              AnimatedSize(
-                duration: springDuration,
-                curve: springCurve,
-                alignment: AlignmentDirectional.centerEnd,
-                child: active
-                    ? Padding(
-                        padding: const EdgeInsetsDirectional.only(
-                          start: ParfaitSpacing.sm,
-                        ),
-                        child: ParfaitButton.iconCircle(
-                          icon: UiIcons.close,
-                          tooltip: clearTip,
-                          floating: !widget.searchInBar,
-                          onPressed: _handleClear,
-                        ),
-                      )
-                    : const SizedBox.shrink(),
-              ),
-            ],
-          ),
+          child: pill,
         ),
       ),
     );

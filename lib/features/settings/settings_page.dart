@@ -410,7 +410,7 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
       '/settings/backup' => const BackupSettingsPage(),
       '/settings/tasks' => const DownloadTasksPage(),
       '/settings/about' => const AboutSettingsPage(),
-      '/settings/about/licenses' => const LicensesSettingsPage(),
+      '/settings/about/licenses' => const _VersionedLicensesSettingsPage(),
       '/settings/frame-probe' => const FrameProbePage(),
       _ => const AccountSettingsPage(),
     };
@@ -637,7 +637,7 @@ class _SettingsIndexList extends ConsumerWidget {
 
     return NotificationListener<ScrollStartNotification>(
       onNotification: (notification) {
-        if (trimmedQuery.isNotEmpty && notification.dragDetails != null) {
+        if (notification.dragDetails != null) {
           FocusManager.instance.primaryFocus?.unfocus();
         }
         return false;
@@ -961,5 +961,17 @@ class _VersionSummary extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final version = ref.watch(packageInfoProvider).asData?.value.version;
     return Text(version ?? '—');
+  }
+}
+
+/// Hosts the licenses page inside wide master-detail with the resolved package
+/// version, matching the standalone `/settings/about/licenses` route.
+class _VersionedLicensesSettingsPage extends ConsumerWidget {
+  const _VersionedLicensesSettingsPage();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final version = ref.watch(packageInfoProvider).asData?.value.version;
+    return LicensesSettingsPage(applicationVersion: version);
   }
 }

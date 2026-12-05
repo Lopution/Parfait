@@ -1,5 +1,7 @@
+import 'dart:async';
 import 'dart:ui' as ui;
 
+import 'package:flutter/gestures.dart' show PointerDeviceKind;
 import 'package:flutter/rendering.dart' show RenderViewport, ScrollCacheExtent;
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
@@ -20,6 +22,7 @@ import 'package:parfait/app/widgets/app_snack_bar.dart';
 import 'package:parfait/app/widgets/card_actions/card_action_sheet.dart';
 import 'package:parfait/app/widgets/card_actions/ios_card_context_menu.dart';
 import 'package:parfait/app/widgets/scroll_edge_fade.dart';
+import 'package:parfait/app/widgets/settings/settings_group.dart';
 import 'package:parfait/core/debug/frame_probe.dart';
 import 'package:parfait/core/settings/app_settings.dart';
 
@@ -155,6 +158,39 @@ void main() {
     );
     expect(outerBrightness, Brightness.light);
     expect(innerBrightness, Brightness.dark);
+
+    // Light host with non-Sakura custom palette & pureBlack preference carries
+    // them into ParfaitThemeScope.dark instead of resetting to Sakura default.
+    ParfaitThemeData? customDark;
+    await tester.pumpWidget(
+      localizedApp(
+        theme: replicaTheme(
+          Brightness.light,
+          pureBlack: true,
+          appearance: const ThemeAppearanceSettings(
+            accentPalette: AccentPalette.custom,
+            customAccentArgb: 0xFF1E88E5,
+            colorStyle: ThemeColorStyle.tinted,
+          ),
+        ),
+        home: Builder(
+          builder: (context) => ParfaitThemeScope.dark(
+            context: context,
+            child: Builder(
+              builder: (innerContext) {
+                customDark = ParfaitTheme.of(innerContext);
+                return const SizedBox.shrink();
+              },
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(customDark!.accentPalette, AccentPalette.custom);
+    expect(customDark!.customAccentArgb, 0xFF1E88E5);
+    expect(customDark!.colorStyle, ThemeColorStyle.tinted);
+    expect(customDark!.pureBlack, isTrue);
   });
 
   testWidgets(
@@ -712,6 +748,8 @@ void main() {
                 alignment: Alignment.bottomCenter,
                 child: LiftableBar(
                   floating: true,
+                  floatingBorderRadius: ParfaitShape.pill,
+                  floatingShadows: ParfaitElevation.floatingLight,
                   child: Builder(
                     builder: (context) {
                       barContext = context;
@@ -732,7 +770,8 @@ void main() {
         ),
       );
 
-      // Default `none`: isolated floating RepaintBoundary captures cleanly.
+      // Default `none`: isolated floating RepaintBoundary captures cleanly
+      // including shadow outset so the capsule's top shadow is never clipped.
       await tester.pumpWidget(buildHarness(GlassMaterialMode.none));
       await tester.pump();
       final noneRoute = ModalRoute.of(barContext)!;
@@ -742,10 +781,13 @@ void main() {
         1.0,
       );
       expect(noneCapture, isNotNull);
-      noneCapture?.image.dispose();
+      expect(noneCapture!.rect.height, greaterThan(56));
+      noneCapture.image.dispose();
 
-      // Active `standard` glass: isolated capture returns null so Hero flights
-      // fall back to composited screen bands with zero black-edge artifacts.
+      // Active `standard` glass: isolated capture returns null while
+      // describeFloatingIn exposes exact capsule bounds, radius, and shadows
+      // so Hero flights clip only the rounded glass capsule instead of a
+      // full-width opaque strip.
       await tester.pumpWidget(buildHarness(GlassMaterialMode.standard));
       await tester.pump();
       final glassRoute = ModalRoute.of(barContext)!;
@@ -755,6 +797,11 @@ void main() {
         1.0,
       );
       expect(glassCapture, isNull);
+      final capsule = LiftableBar.describeFloatingIn([glassRoute]);
+      expect(capsule, isNotNull);
+      expect(capsule!.rect.size, const Size(240, 56));
+      expect(capsule.borderRadius, ParfaitShape.pill);
+      expect(capsule.shadows, ParfaitElevation.floatingLight);
     },
   );
 
@@ -820,4 +867,344 @@ void main() {
       );
     },
   );
+
+  testWidgets(
+    'ParfaitScaffold, TabBarView, Menu, Glass, TopBar, Tappable, TextField, and Switch handle regressions',
+    (tester) async {
+      setViewSize(tester, const Size(390, 844));
+      late BuildContext hostCtx;
+      Widget host(
+        Widget home, {
+        double kb = 0,
+        Size size = const Size(390, 844),
+      }) => MediaQuery(
+        data: MediaQueryData(
+          size: size,
+          viewInsets: EdgeInsets.only(bottom: kb),
+        ),
+        child: localizedApp(theme: replicaTheme(Brightness.light), home: home),
+      );
+
+      // 1. ParfaitScaffold: keyboard keeps body mounted & lifts bottomNavigationBar with no gap.
+      final mounts = [0, 0, 0, 0];
+      Widget counted(int i, Widget child) =>
+          _MountCounter(() => mounts[i]++, child);
+      Widget scaffold(double kb, {required bool extended}) => host(
+        ParfaitScaffold(
+          extendBodyBehindAppBar: extended,
+          appBar: extended ? null : const ParfaitTopBar(title: Text('T')),
+          body: counted(0, const SizedBox.expand(key: Key('sb'))),
+          bottomNavigationBar: extended
+              ? null
+              : const SizedBox(
+                  key: Key('sbar'),
+                  height: 56,
+                  child: Text('Save'),
+                ),
+        ),
+        kb: kb,
+      );
+      await tester.pumpWidget(scaffold(0, extended: true));
+      await tester.pumpWidget(scaffold(300, extended: true));
+      await tester.pumpWidget(scaffold(0, extended: true));
+      expect(mounts[0], 1);
+      await tester.pumpWidget(scaffold(300, extended: false));
+      final barRect = tester.getRect(find.byKey(const Key('sbar')));
+      expect(barRect.bottom, closeTo(544, 1));
+      expect(
+        barRect.top,
+        closeTo(tester.getRect(find.byKey(const Key('sb'))).bottom, 1),
+      );
+
+      // 2. ParfaitTabBarView reconciles rapid taps & ParfaitMenu touch-scroll ignores lift.
+      final tc = ParfaitTabController(length: 3, vsync: const TestVSync());
+      addTearDown(tc.dispose);
+      await tester.pumpWidget(
+        host(
+          ParfaitScaffold(
+            appBar: ParfaitTopBar(
+              bottom: ParfaitTabBar(
+                controller: tc,
+                labels: const ['A', 'B', 'C'],
+              ),
+            ),
+            body: Builder(
+              builder: (c) {
+                hostCtx = c;
+                return ParfaitTabBarView(
+                  controller: tc,
+                  children: const [Text('P0'), Text('P1'), Text('P2')],
+                );
+              },
+            ),
+          ),
+          size: const Size(360, 320),
+        ),
+      );
+      await tester.tap(find.text('C'));
+      await tester.pump(const Duration(milliseconds: 50));
+      await tester.tap(find.text('B'));
+      await tester.pumpAndSettle();
+      expect(tc.index, 1);
+      expect(find.text('P1'), findsOneWidget);
+      int? picked;
+      unawaited(
+        showParfaitMenu<int>(
+          context: hostCtx,
+          anchorRect: const Rect.fromLTWH(20, 20, 40, 40),
+          items: [
+            for (var i = 0; i < 12; i++)
+              ParfaitMenuItem<int>(value: i, label: 'Item $i'),
+          ],
+        ).then((v) => picked = v),
+      );
+      await tester.pumpAndSettle();
+      final g = await tester.startGesture(
+        tester.getCenter(find.byType(SingleChildScrollView)),
+        kind: PointerDeviceKind.touch,
+      );
+      await g.moveBy(const Offset(0, -120));
+      await tester.pump();
+      await g.up();
+      await tester.pumpAndSettle();
+      expect(picked, isNull);
+      Navigator.of(hostCtx).pop();
+      await tester.pumpAndSettle();
+
+      // 3. Glass/TopBar/Tappable child preservation, TextField initialValue, Switch veto.
+      final immersion = ValueNotifier<double>(0.5);
+      addTearDown(immersion.dispose);
+      Widget controls(GlassMaterialMode glass, bool enabled, String? err) =>
+          host(
+            GlassScope(
+              mode: glass,
+              child: ParfaitScaffold(
+                appBar: ParfaitTopBar(
+                  immersion: immersion,
+                  title: counted(1, const Text('Title')),
+                ),
+                body: Column(
+                  children: [
+                    LiquidGlassSurface(
+                      borderRadius: ParfaitShape.pill,
+                      child: counted(2, const SizedBox(width: 80, height: 32)),
+                    ),
+                    ParfaitTappable(
+                      enabled: enabled,
+                      scaleOnPress: true,
+                      onTap: enabled ? () {} : null,
+                      child: counted(3, const Text('Tap')),
+                    ),
+                    ParfaitTextField(initialValue: 'seeded', errorText: err),
+                    ParfaitSwitch(value: false, onChanged: (_) {}),
+                  ],
+                ),
+              ),
+            ),
+          );
+      await tester.pumpWidget(controls(GlassMaterialMode.none, true, null));
+      expect(find.text('seeded'), findsOneWidget);
+      immersion.value = 1.0;
+      await tester.pumpWidget(
+        controls(GlassMaterialMode.standard, false, 'bad'),
+      );
+      expect(mounts.sublist(1), [1, 1, 1]);
+      expect(find.text('seeded'), findsOneWidget);
+      await tester.drag(find.byType(ParfaitSwitch), const Offset(40, 0));
+      await tester.pumpAndSettle();
+      expect(
+        tester.widget<ParfaitSwitch>(find.byType(ParfaitSwitch)).value,
+        isFalse,
+      );
+    },
+  );
+
+  testWidgets(
+    'borderless text field is transparent, floating search syncs keyboard inset, and menu anchor respects scroll/disabled',
+    (tester) async {
+      // 1. Borderless ParfaitTextField defaults to transparent fill.
+      final searchCtrl = TextEditingController(text: 'abc');
+      final searchFocus = FocusNode();
+      addTearDown(searchCtrl.dispose);
+      addTearDown(searchFocus.dispose);
+      double? reportedInset;
+      double? inlineTopBarHeight;
+      await tester.pumpWidget(
+        localizedApp(
+          theme: replicaTheme(Brightness.light),
+          home: MediaQuery(
+            data: const MediaQueryData(
+              size: Size(390, 800),
+              viewInsets: EdgeInsets.only(bottom: 260),
+            ),
+            child: ParfaitScaffold(
+              resizeToAvoidBottomInset: false,
+              appBar: const ParfaitTopBar(
+                largeTitle: true,
+                automaticallyImplyLeading: false,
+                title: Text('Me'),
+              ),
+              floatingSearchBar: ParfaitPageSearchBar(
+                controller: searchCtrl,
+                focusNode: searchFocus,
+              ),
+              body: Builder(
+                builder: (context) {
+                  reportedInset = BottomInsetScope.of(context);
+                  inlineTopBarHeight = ParfaitScaffoldScope.topBarHeightOf(
+                    context,
+                  );
+                  return const SizedBox.expand();
+                },
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      // Keyboard inset (260) is forwarded into BottomInsetScope while
+      // resizeToAvoidBottomInset is false, and inline large title reports 56dp.
+      expect(reportedInset, greaterThanOrEqualTo(320));
+      expect(inlineTopBarHeight, 56.0);
+      final fieldShell = tester.widget<AnimatedContainer>(
+        find.descendant(
+          of: find.byType(ParfaitTextField),
+          matching: find.byType(AnimatedContainer),
+        ),
+      );
+      expect((fieldShell.decoration! as ShapeDecoration).color!.a, 0.0);
+      // Floating search bar relies on its own capsule shadow with no extra
+      // full-width LinearGradient scrim band above it.
+      final searchGradients = tester
+          .widgetList<DecoratedBox>(find.byType(DecoratedBox))
+          .where(
+            (box) =>
+                box.decoration is BoxDecoration &&
+                (box.decoration as BoxDecoration).gradient is LinearGradient,
+          );
+      expect(searchGradients, isEmpty);
+
+      // 1b. ParfaitGroup and SettingsGroup inset dividers symmetrically on both
+      // left and right, and LiquidGlassSurface clips in `none` mode too.
+      await tester.pumpWidget(
+        localizedApp(
+          theme: replicaTheme(Brightness.dark),
+          home: ParfaitScaffold(
+            body: ListView(
+              children: const [
+                ParfaitGroup(
+                  children: [
+                    ParfaitRow(title: Text('PG-1')),
+                    ParfaitRow(title: Text('PG-2')),
+                  ],
+                ),
+                SettingsGroup(
+                  children: [
+                    ParfaitRow(title: Text('SG-1')),
+                    ParfaitRow(title: Text('SG-2')),
+                  ],
+                ),
+                LiquidGlassSurface(
+                  borderRadius: ParfaitShape.pill,
+                  child: SizedBox(width: 120, height: 48),
+                ),
+              ],
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      final pgDivider = tester.widget<ParfaitDivider>(
+        find.descendant(
+          of: find.byType(ParfaitGroup),
+          matching: find.byType(ParfaitDivider),
+        ),
+      );
+      expect(pgDivider.indent, ParfaitSpacing.lg);
+      expect(pgDivider.endIndent, ParfaitSpacing.lg);
+      final sgCardRect = tester.getRect(find.byType(SettingsCard));
+      final sgDividerRect = tester.getRect(
+        find.descendant(
+          of: find.byType(SettingsGroup),
+          matching: find.byType(ColoredBox),
+        ),
+      );
+      expect(
+        sgDividerRect.left - sgCardRect.left,
+        closeTo(ParfaitSpacing.lg, 0.1),
+      );
+      expect(
+        sgCardRect.right - sgDividerRect.right,
+        closeTo(ParfaitSpacing.lg, 0.1),
+      );
+      expect(
+        find.descendant(
+          of: find.byType(LiquidGlassSurface),
+          matching: find.byType(ClipRSuperellipse),
+        ),
+        findsOneWidget,
+      );
+
+      // 2. Disabled / scroll-safe ParfaitMenuAnchor never opens on downward drag.
+      var opened = 0;
+      await tester.pumpWidget(
+        localizedApp(
+          theme: replicaTheme(Brightness.light),
+          home: ParfaitScaffold(
+            body: ListView(
+              children: [
+                ParfaitMenuAnchor<int>(
+                  enabled: true,
+                  enableDragOpen: false,
+                  items: const [ParfaitMenuItem(value: 1, label: 'One')],
+                  onSelected: (_, _) => opened++,
+                  builder: (_, open, _) => ParfaitRow(
+                    title: const Text('ScrollSafeRow'),
+                    onTap: open,
+                  ),
+                ),
+                ParfaitMenuAnchor<int>(
+                  enabled: false,
+                  items: const [ParfaitMenuItem(value: 2, label: 'Two')],
+                  onSelected: (_, _) => opened++,
+                  builder: (_, open, _) => ParfaitRow(
+                    enabled: false,
+                    title: const Text('DisabledRow'),
+                    onTap: open,
+                  ),
+                ),
+                const SizedBox(height: 1200),
+              ],
+            ),
+          ),
+        ),
+      );
+      await tester.drag(find.text('ScrollSafeRow'), const Offset(0, 40));
+      await tester.pumpAndSettle();
+      expect(find.text('One'), findsNothing);
+      await tester.drag(find.text('DisabledRow'), const Offset(0, 40));
+      await tester.pumpAndSettle();
+      expect(find.text('Two'), findsNothing);
+      expect(opened, 0);
+    },
+  );
+}
+
+class _MountCounter extends StatefulWidget {
+  const _MountCounter(this.onMount, this.child);
+  final VoidCallback onMount;
+  final Widget child;
+  @override
+  State<_MountCounter> createState() => _MountCounterState();
+}
+
+class _MountCounterState extends State<_MountCounter> {
+  @override
+  void initState() {
+    super.initState();
+    widget.onMount();
+  }
+
+  @override
+  Widget build(BuildContext context) => widget.child;
 }

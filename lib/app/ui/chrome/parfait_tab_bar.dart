@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:math' as math;
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/widgets.dart';
 
@@ -486,7 +487,7 @@ class _ParfaitTabBarState extends State<ParfaitTabBar> {
                   labelWidths[i].ceilToDouble() + 2.0 + labelPadding.horizontal,
             ];
 
-            Widget inner(double position) {
+            Widget buildStack() {
               return Stack(
                 alignment: Alignment.bottomLeft,
                 children: [
@@ -498,7 +499,8 @@ class _ParfaitTabBarState extends State<ParfaitTabBar> {
                           context: context,
                           index: i,
                           label: widget.labels[i],
-                          position: position,
+                          animation: anim,
+                          controller: controller,
                           width: fits ? null : slotWidths[i],
                           expanded: fits,
                           padding: labelPadding,
@@ -512,7 +514,8 @@ class _ParfaitTabBarState extends State<ParfaitTabBar> {
                     child: IgnorePointer(
                       child: CustomPaint(
                         painter: _TabIndicatorPainter(
-                          position: position,
+                          animation: anim,
+                          controller: controller,
                           slotWidths: slotWidths,
                           labelWidths: labelWidths,
                           color: colors.accentGraphic,
@@ -525,19 +528,15 @@ class _ParfaitTabBarState extends State<ParfaitTabBar> {
               );
             }
 
-            if (anim != null) {
-              return AnimatedBuilder(
-                animation: anim,
-                builder: (context, _) => inner(anim.value),
-              );
-            }
             if (controller != null) {
+              // Rebuild cells only on discrete index changes; 120Hz swipe
+              // updates run inside _TabIndicatorPainter and _TabLabelText.
               return ListenableBuilder(
                 listenable: controller,
-                builder: (context, _) => inner(controller.index.toDouble()),
+                builder: (_, _) => buildStack(),
               );
             }
-            return inner(0.0);
+            return buildStack();
           }
 
           if (!fits) {
@@ -589,7 +588,8 @@ class _ParfaitTabBarState extends State<ParfaitTabBar> {
     required BuildContext context,
     required int index,
     required String label,
-    required double position,
+    required Animation<double>? animation,
+    required ParfaitTabController? controller,
     required double? width,
     required bool expanded,
     required EdgeInsets padding,
@@ -597,18 +597,18 @@ class _ParfaitTabBarState extends State<ParfaitTabBar> {
     required TextStyle unselectedStyle,
     required ParfaitColorTokens colors,
   }) {
-    final proximity = (1.0 - (position - index).abs()).clamp(0.0, 1.0);
-    final selected = (_controller?.index ?? 0) == index;
-    final style = TextStyle.lerp(unselectedStyle, selectedStyle, proximity)!;
+    final selected = (controller?.index ?? 0) == index;
     final l10n = context.maybeL10n;
     final semanticLabel = l10n == null
         ? label
         : '$label, ${l10n.tabLabel(index + 1, widget.labels.length)}';
-    final text = Text(
-      label,
-      style: style,
-      softWrap: false,
-      overflow: TextOverflow.fade,
+    final text = _TabLabelText(
+      label: label,
+      index: index,
+      selected: selected,
+      animation: animation,
+      selectedStyle: selectedStyle,
+      unselectedStyle: unselectedStyle,
     );
     final wrapped = widget.labelWrapper?.call(index, text) ?? text;
     final cell = ParfaitTab(
@@ -635,6 +635,83 @@ class _ParfaitTabBarState extends State<ParfaitTabBar> {
   }
 }
 
+/// Interpolates a single tab's label style against [animation], skipping
+/// rebuilds on swipe frames where this tab's proximity remains `0`.
+class _TabLabelText extends StatefulWidget {
+  const _TabLabelText({
+    required this.label,
+    required this.index,
+    required this.selected,
+    required this.animation,
+    required this.selectedStyle,
+    required this.unselectedStyle,
+  });
+
+  final String label;
+  final int index;
+  final bool selected;
+  final Animation<double>? animation;
+  final TextStyle selectedStyle;
+  final TextStyle unselectedStyle;
+
+  @override
+  State<_TabLabelText> createState() => _TabLabelTextState();
+}
+
+class _TabLabelTextState extends State<_TabLabelText> {
+  double _proximity = 0.0;
+
+  double _computeProximity() => widget.animation == null
+      ? (widget.selected ? 1.0 : 0.0)
+      : (1.0 - (widget.animation!.value - widget.index).abs()).clamp(0.0, 1.0);
+
+  void _onTick() {
+    final next = _computeProximity();
+    if (next == _proximity) return;
+    _proximity = next;
+    if (mounted) setState(() {});
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    _proximity = _computeProximity();
+    widget.animation?.addListener(_onTick);
+  }
+
+  @override
+  void didUpdateWidget(covariant _TabLabelText oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (!identical(oldWidget.animation, widget.animation)) {
+      oldWidget.animation?.removeListener(_onTick);
+      widget.animation?.addListener(_onTick);
+    }
+    _proximity = _computeProximity();
+  }
+
+  @override
+  void dispose() {
+    widget.animation?.removeListener(_onTick);
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => Text(
+    widget.label,
+    style: _proximity <= 0.0
+        ? widget.unselectedStyle
+        : _proximity >= 1.0
+        ? widget.selectedStyle
+        : TextStyle.lerp(
+            widget.unselectedStyle,
+            widget.selectedStyle,
+            _proximity,
+          )!,
+    softWrap: false,
+    overflow: TextOverflow.fade,
+  );
+}
+
 /// One tab slot inside [ParfaitTabBar] (non-Material counterpart to `Tab`).
 class ParfaitTab extends StatelessWidget {
   const ParfaitTab({super.key, required this.child});
@@ -647,26 +724,32 @@ class ParfaitTab extends StatelessWidget {
 
 class _TabIndicatorPainter extends CustomPainter {
   _TabIndicatorPainter({
-    required this.position,
+    required this.animation,
+    required this.controller,
     required this.slotWidths,
     required this.labelWidths,
     required this.color,
     required this.rtl,
-  });
+  }) : super(repaint: animation ?? controller);
 
-  final double position;
+  final Animation<double>? animation;
+  final ParfaitTabController? controller;
   final List<double> slotWidths;
   final List<double> labelWidths;
   final Color color;
   final bool rtl;
+  final Paint _paint = Paint()..style = PaintingStyle.fill;
 
   static const _thickness = 3.0;
   static const _bottomInset = 4.0;
 
+  double get _position =>
+      animation?.value ?? controller?.index.toDouble() ?? 0.0;
+
   @override
   void paint(Canvas canvas, Size size) {
     if (slotWidths.isEmpty) return;
-    final clamped = position.clamp(0.0, (slotWidths.length - 1).toDouble());
+    final clamped = _position.clamp(0.0, (slotWidths.length - 1).toDouble());
     final lo = clamped.floor();
     final hi = clamped.ceil();
     final t = clamped - lo;
@@ -696,19 +779,21 @@ class _TabIndicatorPainter extends CustomPainter {
       width: width,
       height: _thickness,
     );
-    final paint = Paint()
-      ..color = color
-      ..style = PaintingStyle.fill;
+    _paint.color = color;
     canvas.drawRRect(
       RRect.fromRectAndRadius(rect, ParfaitShape.pill.topLeft),
-      paint,
+      _paint,
     );
   }
 
   @override
   bool shouldRepaint(_TabIndicatorPainter oldDelegate) =>
-      oldDelegate.position != position ||
+      !identical(oldDelegate.animation, animation) ||
+      !identical(oldDelegate.controller, controller) ||
       oldDelegate.color != color ||
       oldDelegate.rtl != rtl ||
-      oldDelegate.slotWidths.length != slotWidths.length;
+      (!identical(oldDelegate.slotWidths, slotWidths) &&
+          !listEquals(oldDelegate.slotWidths, slotWidths)) ||
+      (!identical(oldDelegate.labelWidths, labelWidths) &&
+          !listEquals(oldDelegate.labelWidths, labelWidths));
 }

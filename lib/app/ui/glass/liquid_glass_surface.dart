@@ -42,13 +42,24 @@ class LiquidGlassSuppressionScope extends InheritedWidget {
 /// Shared [BackdropGroup] host wrapping pages or shells that display floating
 /// chrome capsules (`FuncBottomNav`, `DetailActionBar`, floating top-bar
 /// clusters), batching sibling `standard` / `ultra` glass surfaces cleanly.
-class LiquidGlassHost extends StatelessWidget {
+///
+/// Holds one stable [BackdropKey] for its lifetime so parent rebuilds do not
+/// invalidate backdrop grouping.
+class LiquidGlassHost extends StatefulWidget {
   const LiquidGlassHost({super.key, required this.child});
 
   final Widget child;
 
   @override
-  Widget build(BuildContext context) => BackdropGroup(child: child);
+  State<LiquidGlassHost> createState() => _LiquidGlassHostState();
+}
+
+class _LiquidGlassHostState extends State<LiquidGlassHost> {
+  final BackdropKey _backdropKey = BackdropKey();
+
+  @override
+  Widget build(BuildContext context) =>
+      BackdropGroup(backdropKey: _backdropKey, child: widget.child);
 }
 
 /// Cached `shaders/liquid_glass.frag` program loader for `GlassMaterialMode.ultra`.
@@ -114,6 +125,13 @@ class LiquidGlassSurface extends StatefulWidget {
   final GlassMaterialMode? modeOverride;
   final Clip clipBehavior;
 
+  /// Pre-compiles `shaders/liquid_glass.frag` off the interaction path when
+  /// [GlassMaterialMode.ultra] is active.
+  static Future<void> warmUpShader() async {
+    if (!ui.ImageFilter.isShaderFilterSupported) return;
+    await _LiquidGlassShaderCache.ensureLoaded();
+  }
+
   /// Resolves the effective runtime tier after applying `reduceMotion`,
   /// [LiquidGlassSuppressionScope], and Impeller shader support checks.
   static GlassMaterialMode resolveEffectiveMode(
@@ -149,6 +167,7 @@ class _LiquidGlassSurfaceState extends State<LiquidGlassSurface> {
     bounded: true,
   );
 
+  final GlobalKey _childKey = GlobalKey();
   ui.FragmentProgram? _program = _LiquidGlassShaderCache.program;
   bool _loadingShader = false;
 
@@ -184,17 +203,44 @@ class _LiquidGlassSurfaceState extends State<LiquidGlassSurface> {
     );
     _maybeLoadShader(effectiveMode);
 
+    final keyedChild = KeyedSubtree(key: _childKey, child: widget.child);
+    final resolvedSide =
+        widget.borderSide ??
+        BorderSide(color: colors.specularBorder, width: 0.75);
     if (effectiveMode == GlassMaterialMode.none) {
-      final side =
-          widget.borderSide ?? BorderSide(color: colors.specularBorder);
-      return DecoratedBox(
+      final Widget clipped = widget.clipBehavior == Clip.none
+          ? keyedChild
+          : ClipRSuperellipse(
+              borderRadius: widget.borderRadius,
+              clipBehavior: widget.clipBehavior,
+              child: keyedChild,
+            );
+      Widget surface = DecoratedBox(
         decoration: ShapeDecoration(
           color: opaqueFill,
-          shape: ParfaitShape.superellipse(widget.borderRadius, side: side),
-          shadows: resolvedShadows,
+          shape: ParfaitShape.superellipse(widget.borderRadius),
         ),
-        child: widget.child,
+        child: DecoratedBox(
+          position: DecorationPosition.foreground,
+          decoration: ShapeDecoration(
+            shape: ParfaitShape.superellipse(
+              widget.borderRadius,
+              side: resolvedSide,
+            ),
+          ),
+          child: clipped,
+        ),
       );
+      if (resolvedShadows.isNotEmpty) {
+        surface = DecoratedBox(
+          decoration: BoxDecoration(
+            borderRadius: widget.borderRadius,
+            boxShadow: resolvedShadows,
+          ),
+          child: surface,
+        );
+      }
+      return surface;
     }
 
     // Adaptive contrast backing preserves WCAG readability over bright white
@@ -203,19 +249,22 @@ class _LiquidGlassSurfaceState extends State<LiquidGlassSurface> {
         ? (dark ? 0.74 : 0.72)
         : (dark ? 0.78 : 0.76);
     final glassFill = opaqueFill.withValues(alpha: glassFillAlpha);
-    final specularSide =
-        widget.borderSide ??
-        BorderSide(color: colors.specularBorder, width: 0.67);
 
     final innerContent = DecoratedBox(
       decoration: ShapeDecoration(
         color: glassFill,
-        shape: ParfaitShape.superellipse(
-          widget.borderRadius,
-          side: specularSide,
-        ),
+        shape: ParfaitShape.superellipse(widget.borderRadius),
       ),
-      child: widget.child,
+      child: DecoratedBox(
+        position: DecorationPosition.foreground,
+        decoration: ShapeDecoration(
+          shape: ParfaitShape.superellipse(
+            widget.borderRadius,
+            side: resolvedSide,
+          ),
+        ),
+        child: keyedChild,
+      ),
     );
 
     final Widget filtered;
@@ -243,16 +292,18 @@ class _LiquidGlassSurfaceState extends State<LiquidGlassSurface> {
       );
     }
 
+    final Widget clippedGlass = ClipRSuperellipse(
+      borderRadius: widget.borderRadius,
+      clipBehavior: widget.clipBehavior,
+      child: filtered,
+    );
+    if (resolvedShadows.isEmpty) return clippedGlass;
     return DecoratedBox(
-      decoration: ShapeDecoration(
-        shape: ParfaitShape.superellipse(widget.borderRadius),
-        shadows: resolvedShadows,
-      ),
-      child: ClipRSuperellipse(
+      decoration: BoxDecoration(
         borderRadius: widget.borderRadius,
-        clipBehavior: widget.clipBehavior,
-        child: filtered,
+        boxShadow: resolvedShadows,
       ),
+      child: clippedGlass,
     );
   }
 }
@@ -327,12 +378,16 @@ class _RenderLiquidGlassUltraBackdrop extends RenderProxyBox {
   double _devicePixelRatio;
   bool _isDark;
   BackdropKey? _backdropKey;
+  ui.ImageFilter? _cachedFilter;
+  (double, double, double, double, double, double, bool)? _cachedUniforms;
 
   set program(ui.FragmentProgram value) {
     if (identical(_program, value)) return;
     _program = value;
     _shader.dispose();
     _shader = value.fragmentShader();
+    _cachedFilter = null;
+    _cachedUniforms = null;
     markNeedsPaint();
   }
 
@@ -376,20 +431,34 @@ class _RenderLiquidGlassUltraBackdrop extends RenderProxyBox {
       math.min(physWidth, physHeight) * 0.5,
     );
 
-    // Indices 0..1 are u_size (populated by Impeller ImageFilter.shader).
-    _shader
-      ..setFloat(2, physLeft)
-      ..setFloat(3, physTop)
-      ..setFloat(4, physWidth)
-      ..setFloat(5, physHeight)
-      ..setFloat(6, physRadius)
-      ..setFloat(7, dpr)
-      ..setFloat(8, _isDark ? 1.0 : 0.0);
-
-    final composedFilter = ui.ImageFilter.compose(
-      outer: ui.ImageFilter.shader(_shader),
-      inner: _innerBlur,
+    final uniforms = (
+      physLeft,
+      physTop,
+      physWidth,
+      physHeight,
+      physRadius,
+      dpr,
+      _isDark,
     );
+    var composedFilter = _cachedFilter;
+    if (composedFilter == null || _cachedUniforms != uniforms) {
+      // Indices 0..1 are u_size (populated by Impeller ImageFilter.shader).
+      _shader
+        ..setFloat(2, physLeft)
+        ..setFloat(3, physTop)
+        ..setFloat(4, physWidth)
+        ..setFloat(5, physHeight)
+        ..setFloat(6, physRadius)
+        ..setFloat(7, dpr)
+        ..setFloat(8, _isDark ? 1.0 : 0.0);
+      composedFilter = ui.ImageFilter.compose(
+        outer: ui.ImageFilter.shader(_shader),
+        inner: _innerBlur,
+      );
+      _cachedFilter = composedFilter;
+      _cachedUniforms = uniforms;
+    }
+
     final existing = layer is BackdropFilterLayer
         ? layer! as BackdropFilterLayer
         : null;
@@ -404,6 +473,8 @@ class _RenderLiquidGlassUltraBackdrop extends RenderProxyBox {
 
   @override
   void dispose() {
+    _cachedFilter = null;
+    _cachedUniforms = null;
     _shader.dispose();
     super.dispose();
   }

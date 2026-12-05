@@ -194,6 +194,7 @@ class _ParfaitMenuSurface<T> extends StatefulWidget {
 
 class _ParfaitMenuSurfaceState<T> extends State<_ParfaitMenuSurface<T>> {
   final _focusNode = FocusNode(debugLabel: 'ParfaitMenu');
+  final _scrollController = ScrollController();
   final _cardKey = GlobalKey();
   late final List<GlobalKey> _rowKeys = List.generate(
     widget.items.length,
@@ -201,6 +202,11 @@ class _ParfaitMenuSurfaceState<T> extends State<_ParfaitMenuSurface<T>> {
   );
   int? _highlightedIndex;
   bool _closing = false;
+  bool _scrolledDuringTouch = false;
+
+  bool get _isScrollable =>
+      _scrollController.hasClients &&
+      _scrollController.position.maxScrollExtent > 0.5;
 
   @override
   void initState() {
@@ -227,6 +233,7 @@ class _ParfaitMenuSurfaceState<T> extends State<_ParfaitMenuSurface<T>> {
         ..onPointerCancel = null;
     }
     _focusNode.dispose();
+    _scrollController.dispose();
     super.dispose();
   }
 
@@ -289,7 +296,7 @@ class _ParfaitMenuSurfaceState<T> extends State<_ParfaitMenuSurface<T>> {
   }
 
   void _handleSlideUp(Offset globalPosition) {
-    final hit = _hitRowAt(globalPosition) ?? _highlightedIndex;
+    final hit = _hitRowAt(globalPosition);
     if (hit != null) {
       _selectIndex(hit);
     }
@@ -356,9 +363,8 @@ class _ParfaitMenuSurfaceState<T> extends State<_ParfaitMenuSurface<T>> {
     final theme = ParfaitTheme.of(context);
     final colors = theme.colors;
     final isDark = theme.isDark;
-    final mq = MediaQuery.of(context);
-    final viewport = mq.size;
-    final safe = mq.padding;
+    final viewport = MediaQuery.sizeOf(context);
+    final safe = MediaQuery.paddingOf(context);
     final rtl = Directionality.of(context) == TextDirection.rtl;
     final isPc = FormFactor.of(context) == FormFactor.pc;
     final rowMinHeight = isPc ? 36.0 : 48.0;
@@ -400,39 +406,64 @@ class _ParfaitMenuSurfaceState<T> extends State<_ParfaitMenuSurface<T>> {
             ),
             child: DecoratedBox(
               key: _cardKey,
-              decoration: ShapeDecoration(
-                color: bg,
-                shape: ParfaitShape.superellipse(
-                  ParfaitShape.menu,
-                  side: BorderSide(color: colors.specularBorder),
-                ),
-                shadows: isDark
+              decoration: BoxDecoration(
+                borderRadius: ParfaitShape.menu,
+                boxShadow: isDark
                     ? ParfaitElevation.floatingDark
                     : ParfaitElevation.floatingLight,
               ),
-              child: ClipRSuperellipse(
-                borderRadius: ParfaitShape.menu,
-                child: DefaultTextStyle(
-                  style: theme.typography.labelLarge.copyWith(
-                    color: colors.textPrimary,
+              child: DecoratedBox(
+                decoration: ShapeDecoration(
+                  color: bg,
+                  shape: ParfaitShape.superellipse(ParfaitShape.menu),
+                ),
+                child: DecoratedBox(
+                  position: DecorationPosition.foreground,
+                  decoration: ShapeDecoration(
+                    shape: ParfaitShape.superellipse(
+                      ParfaitShape.menu,
+                      side: BorderSide(color: colors.specularBorder),
+                    ),
                   ),
-                  child: SingleChildScrollView(
-                    primary: false,
-                    padding: const EdgeInsets.all(ParfaitSpacing.xs),
-                    child: IntrinsicWidth(
-                      child: Column(
-                        mainAxisSize: MainAxisSize.min,
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
-                        children: [
-                          for (var i = 0; i < widget.items.length; i++)
-                            _buildRow(
-                              context,
-                              index: i,
-                              item: widget.items[i],
-                              rowMinHeight: rowMinHeight,
-                              theme: theme,
+                  child: ClipRSuperellipse(
+                    borderRadius: ParfaitShape.menu,
+                    child: DefaultTextStyle(
+                      style: theme.typography.labelLarge.copyWith(
+                        color: colors.textPrimary,
+                      ),
+                      child: NotificationListener<ScrollNotification>(
+                        onNotification: (notification) {
+                          if (notification is ScrollStartNotification ||
+                              notification is OverscrollNotification ||
+                              (notification is ScrollUpdateNotification &&
+                                  (notification.scrollDelta ?? 0).abs() >
+                                      0.5)) {
+                            _scrolledDuringTouch = true;
+                            _setHighlight(null);
+                          }
+                          return false;
+                        },
+                        child: SingleChildScrollView(
+                          controller: _scrollController,
+                          primary: false,
+                          padding: const EdgeInsets.all(ParfaitSpacing.xs),
+                          child: IntrinsicWidth(
+                            child: Column(
+                              mainAxisSize: MainAxisSize.min,
+                              crossAxisAlignment: CrossAxisAlignment.stretch,
+                              children: [
+                                for (var i = 0; i < widget.items.length; i++)
+                                  _buildRow(
+                                    context,
+                                    index: i,
+                                    item: widget.items[i],
+                                    rowMinHeight: rowMinHeight,
+                                    theme: theme,
+                                  ),
+                              ],
                             ),
-                        ],
+                          ),
+                        ),
                       ),
                     ),
                   ),
@@ -472,42 +503,54 @@ class _ParfaitMenuSurfaceState<T> extends State<_ParfaitMenuSurface<T>> {
             ),
             child: Listener(
               behavior: HitTestBehavior.translucent,
-              onPointerMove: (e) {
+              onPointerDown: (e) {
                 if (e.kind == PointerDeviceKind.touch ||
                     e.kind == PointerDeviceKind.stylus) {
+                  _scrolledDuringTouch = false;
+                }
+              },
+              onPointerMove: (e) {
+                if (!_scrolledDuringTouch &&
+                    !_isScrollable &&
+                    (e.kind == PointerDeviceKind.touch ||
+                        e.kind == PointerDeviceKind.stylus)) {
                   _handleSlideMove(e.position);
                 }
               },
               onPointerUp: (e) {
-                if ((e.kind == PointerDeviceKind.touch ||
+                final scrolled = _scrolledDuringTouch || _isScrollable;
+                _scrolledDuringTouch = false;
+                if (!scrolled &&
+                    (e.kind == PointerDeviceKind.touch ||
                         e.kind == PointerDeviceKind.stylus) &&
                     _highlightedIndex != null) {
                   _handleSlideUp(e.position);
                 }
               },
-              child: AnimatedBuilder(
-                animation: widget.animation,
-                child: menuCard,
-                builder: (context, child) {
-                  if (widget.reduceMotion) return child!;
-                  final raw = widget.animation.value.clamp(0.0, 1.0);
-                  final isForward =
-                      widget.animation.status != AnimationStatus.reverse;
-                  final curved = isForward
-                      ? widget.enterCurve.transform(raw)
-                      : Curves.easeInCubic.transform(raw);
-                  final scale = 0.86 + 0.14 * curved;
-                  final opacity = (raw * 1.4).clamp(0.0, 1.0);
-                  return Opacity(
-                    opacity: opacity,
-                    child: Transform.scale(
-                      scale: scale,
-                      alignment: originAlignment,
-                      child: child,
+              onPointerCancel: (_) {
+                _scrolledDuringTouch = false;
+                _setHighlight(null);
+              },
+              child: widget.reduceMotion
+                  ? menuCard
+                  : FadeTransition(
+                      opacity: widget.animation.drive(
+                        Tween<double>(
+                          begin: 0.0,
+                          end: 1.0,
+                        ).chain(CurveTween(curve: const Interval(0.0, 0.72))),
+                      ),
+                      child: ScaleTransition(
+                        scale: widget.animation.drive(
+                          Tween<double>(
+                            begin: 0.86,
+                            end: 1.0,
+                          ).chain(CurveTween(curve: widget.enterCurve)),
+                        ),
+                        alignment: originAlignment,
+                        child: RepaintBoundary(child: menuCard),
+                      ),
                     ),
-                  );
-                },
-              ),
             ),
           ),
         ],

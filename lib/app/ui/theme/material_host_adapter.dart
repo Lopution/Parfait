@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart' show listEquals;
 import 'package:material_ui/material_ui.dart';
 
 import '../../../core/settings/theme_appearance_settings.dart';
@@ -29,6 +30,14 @@ class ParfaitThemeExtension extends ThemeExtension<ParfaitThemeExtension> {
   @override
   ParfaitThemeExtension lerp(ParfaitThemeExtension? other, double t) =>
       t < 0.5 || other == null ? this : other;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      (other is ParfaitThemeExtension && other.data == data);
+
+  @override
+  int get hashCode => data.hashCode;
 }
 
 bool _fallbackRegistered = false;
@@ -339,16 +348,68 @@ ThemeData replicaTheme(
   );
 }
 
-/// Returns a dark [ThemeData] preserving [context]'s ambient font fallback and
-/// platform, or `Theme.of(context)` directly when already dark.
+({
+  TargetPlatform platform,
+  List<String>? fallback,
+  bool pureBlack,
+  AccentPalette accentPalette,
+  int? customAccentArgb,
+  ThemeColorStyle colorStyle,
+  Color? systemAccentSeed,
+  ThemeData theme,
+})?
+_cachedDarkReplica;
+
+final List<({ParfaitThemeData parfait, VisualDensity density, ThemeData theme})>
+_customSurfaceThemeCache = [];
+
+/// Returns a dark [ThemeData] preserving [context]'s ambient font fallback,
+/// palette, custom/system accent, pureBlack preference, and platform, or
+/// `Theme.of(context)` directly when already dark.
 ThemeData darkReplicaThemeOf(BuildContext context) {
   final current = Theme.of(context);
   if (current.brightness == Brightness.dark) return current;
-  return replicaTheme(
+  final outer = ParfaitTheme.maybeOf(context);
+  final fallback = current.textTheme.bodyMedium?.fontFamilyFallback;
+  final pureBlack = outer?.preferPureBlackDark ?? false;
+  final accentPalette = outer?.accentPalette ?? AccentPalette.sakura;
+  final customAccentArgb = outer?.customAccentArgb;
+  final colorStyle = outer?.colorStyle ?? ThemeColorStyle.vivid;
+  final systemAccentSeed = outer?.systemAccentSeed;
+  final cached = _cachedDarkReplica;
+  if (cached != null &&
+      cached.platform == current.platform &&
+      cached.pureBlack == pureBlack &&
+      cached.accentPalette == accentPalette &&
+      cached.customAccentArgb == customAccentArgb &&
+      cached.colorStyle == colorStyle &&
+      cached.systemAccentSeed == systemAccentSeed &&
+      listEquals(cached.fallback, fallback)) {
+    return cached.theme;
+  }
+  final built = replicaTheme(
     Brightness.dark,
-    fontFamilyFallback: current.textTheme.bodyMedium?.fontFamilyFallback,
+    pureBlack: pureBlack,
+    systemAccent: systemAccentSeed,
+    fontFamilyFallback: fallback,
     platform: current.platform,
+    appearance: ThemeAppearanceSettings(
+      accentPalette: accentPalette,
+      customAccentArgb: customAccentArgb,
+      colorStyle: colorStyle,
+    ),
   );
+  _cachedDarkReplica = (
+    platform: current.platform,
+    fallback: fallback == null ? null : List<String>.of(fallback),
+    pureBlack: pureBlack,
+    accentPalette: accentPalette,
+    customAccentArgb: customAccentArgb,
+    colorStyle: colorStyle,
+    systemAccentSeed: systemAccentSeed,
+    theme: built,
+  );
+  return built;
 }
 
 /// Applies Parfait's non-Material visual defaults onto the invisible Material
@@ -408,9 +469,11 @@ class ParfaitThemeScope extends StatelessWidget {
         ParfaitThemeData.resolve(
           brightness: Brightness.dark,
           platform: outer.platform,
-          pureBlack: outer.pureBlack,
+          pureBlack: outer.preferPureBlackDark,
           accentPalette: outer.accentPalette,
+          customAccentArgb: outer.customAccentArgb,
           colorStyle: outer.colorStyle,
+          systemAccentSeed: outer.systemAccentSeed,
         );
     return ParfaitThemeScope(
       key: key,
@@ -447,36 +510,59 @@ class ParfaitThemeScope extends StatelessWidget {
     bool? elevated,
     required Widget child,
   }) {
-    final base = Theme.of(context);
-    final colors = parfaitTheme.colors;
-    final matched = replicaTheme(
-      parfaitTheme.brightness,
-      platform: parfaitTheme.platform,
-      fontFamilyFallback: parfaitTheme.typography.bodyMedium.fontFamilyFallback,
-      appearance: ThemeAppearanceSettings(
-        accentPalette: parfaitTheme.accentPalette,
-        colorStyle: parfaitTheme.colorStyle,
-      ),
-      parfaitData: parfaitTheme,
-    );
-    final scheme = matched.colorScheme.copyWith(
-      surface: colors.surfaces.pageGallery,
-      onSurface: colors.textPrimary,
-      onSurfaceVariant: colors.textSecondary,
-    );
-    final textTheme = matched.textTheme.apply(
-      bodyColor: colors.textPrimary,
-      displayColor: colors.textPrimary,
-    );
-    return ParfaitThemeScope(
-      key: key,
-      materialTheme: matched.copyWith(
-        visualDensity: base.visualDensity,
+    final density = Theme.of(context).visualDensity;
+    ThemeData? materialTheme;
+    for (var i = 0; i < _customSurfaceThemeCache.length; i++) {
+      final entry = _customSurfaceThemeCache[i];
+      if (entry.parfait == parfaitTheme && entry.density == density) {
+        materialTheme = entry.theme;
+        break;
+      }
+    }
+    if (materialTheme == null) {
+      final colors = parfaitTheme.colors;
+      final matched = replicaTheme(
+        parfaitTheme.brightness,
+        platform: parfaitTheme.platform,
+        pureBlack: parfaitTheme.preferPureBlackDark,
+        systemAccent: parfaitTheme.systemAccentSeed,
+        fontFamilyFallback:
+            parfaitTheme.typography.bodyMedium.fontFamilyFallback,
+        appearance: ThemeAppearanceSettings(
+          accentPalette: parfaitTheme.accentPalette,
+          customAccentArgb: parfaitTheme.customAccentArgb,
+          colorStyle: parfaitTheme.colorStyle,
+        ),
+        parfaitData: parfaitTheme,
+      );
+      final scheme = matched.colorScheme.copyWith(
+        surface: colors.surfaces.pageGallery,
+        onSurface: colors.textPrimary,
+        onSurfaceVariant: colors.textSecondary,
+      );
+      final textTheme = matched.textTheme.apply(
+        bodyColor: colors.textPrimary,
+        displayColor: colors.textPrimary,
+      );
+      materialTheme = matched.copyWith(
+        visualDensity: density,
         colorScheme: scheme,
         scaffoldBackgroundColor: colors.surfaces.pageGallery,
         textTheme: textTheme,
         iconTheme: matched.iconTheme.copyWith(color: colors.textPrimary),
-      ),
+      );
+      _customSurfaceThemeCache.add((
+        parfait: parfaitTheme,
+        density: density,
+        theme: materialTheme,
+      ));
+      if (_customSurfaceThemeCache.length > 6) {
+        _customSurfaceThemeCache.removeAt(0);
+      }
+    }
+    return ParfaitThemeScope(
+      key: key,
+      materialTheme: materialTheme,
       parfaitTheme: parfaitTheme,
       canvas: canvas,
       elevated: elevated,
@@ -486,12 +572,16 @@ class ParfaitThemeScope extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final extensions = Map<Object, ThemeExtension<dynamic>>.of(
-      materialTheme.extensions,
-    )..[ParfaitThemeExtension] = ParfaitThemeExtension(parfaitTheme);
-    final syncedMaterial = materialTheme.copyWith(
-      extensions: extensions.values,
-    );
+    final existingExt = materialTheme.extension<ParfaitThemeExtension>();
+    final ThemeData syncedMaterial;
+    if (existingExt != null && existingExt.data == parfaitTheme) {
+      syncedMaterial = materialTheme;
+    } else {
+      final extensions = Map<Object, ThemeExtension<dynamic>>.of(
+        materialTheme.extensions,
+      )..[ParfaitThemeExtension] = ParfaitThemeExtension(parfaitTheme);
+      syncedMaterial = materialTheme.copyWith(extensions: extensions.values);
+    }
     Widget scoped = Theme(
       data: syncedMaterial,
       child: ParfaitTheme(data: parfaitTheme, child: child),
@@ -520,8 +610,11 @@ ParfaitThemeData parfaitThemeForCustomSurface({
   final resolved = ParfaitThemeData.resolve(
     brightness: brightness,
     platform: base.platform,
+    pureBlack: base.preferPureBlackDark,
     accentPalette: base.accentPalette,
+    customAccentArgb: base.customAccentArgb,
     colorStyle: base.colorStyle,
+    systemAccentSeed: base.systemAccentSeed,
     fontFamilyFallback: base.typography.bodyMedium.fontFamilyFallback,
   );
   final c = resolved.colors;
@@ -576,6 +669,7 @@ ParfaitThemeData parfaitThemeForCustomSurface({
 class ParfaitAppThemeCache {
   Color? _lightSeed;
   Locale? _lightLocale;
+  bool? _lightPureBlack;
   ThemeAppearanceSettings? _lightAppearance;
   ThemeData? _lightTheme;
   ParfaitThemeData? _lightParfait;
@@ -590,6 +684,7 @@ class ParfaitAppThemeCache {
   ({ThemeData material, ParfaitThemeData parfait}) resolveLight({
     SystemAccentSeed? systemAccent,
     required Locale locale,
+    bool pureBlack = false,
     required ThemeAppearanceSettings appearance,
   }) {
     final seed = systemAccent?.primary;
@@ -597,15 +692,18 @@ class ParfaitAppThemeCache {
         _lightParfait != null &&
         _lightSeed == seed &&
         _lightLocale == locale &&
+        _lightPureBlack == pureBlack &&
         _lightAppearance == appearance) {
       return (material: _lightTheme!, parfait: _lightParfait!);
     }
     _lightSeed = seed;
     _lightLocale = locale;
+    _lightPureBlack = pureBlack;
     _lightAppearance = appearance;
     final material = buildParfaitMaterialHostTheme(
       brightness: Brightness.light,
       systemAccent: systemAccent,
+      pureBlack: pureBlack,
       locale: locale,
       appearance: appearance,
     );
