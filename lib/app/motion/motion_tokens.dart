@@ -11,16 +11,9 @@ import '../../core/settings/app_settings.dart';
 /// here. Read every duration through [resolve] so the animation speed and
 /// the reduced-motion gate apply.
 abstract final class MotionTokens {
-  /// The mobile page push/pop transition: a critically-damped `0.30s` spring
-  /// with high initial launch velocity (`v0 = 9.0`), both ways.
-  static const pageTransition = Duration(milliseconds: 300);
-
-  /// Critically-damped `0.30s` spring curve with `v0 = 9.0` initial launch
-  /// velocity for mobile route push/pop transitions.
-  static final routeSpringCurve = SpringCurve(
-    SpringDescription.withDampingRatio(mass: 1, stiffness: 400, ratio: 1.0),
-    initialVelocity: 9.0,
-  );
+  /// The mobile page push/pop transition (`500ms` at normal speed, scaled by
+  /// [AnimationSpeed] into three user-selectable tiers), both ways.
+  static const pageTransition = Duration(milliseconds: 500);
 
   /// Lightweight desktop page transition (fade + subtle horizontal slide).
   static const desktopPageTransition = Duration(milliseconds: 150);
@@ -279,10 +272,6 @@ enum MotionSpring {
 
   /// Elastic dock press & overdrag bounce (whole-dock swell and settle).
   dockPress(0.6, 360),
-
-  /// Critically-damped mobile route push/pop spring (`v0 = 9.0` via
-  /// [MotionTokens.routeSpringCurve]).
-  routePush(1.0, 400),
 
   /// Soft underdamped jelly wobble coupled to sliding-lens velocity & braking.
   dockJelly(0.42, 140);

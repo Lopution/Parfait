@@ -16,6 +16,8 @@ import '../navigation/frozen_while_hidden.dart';
 import '../navigation/home_shell_metrics.dart';
 import '../theme/func_semantic_tokens.dart';
 import '../ui/theme/parfait_theme_data.dart';
+import '../ui/tokens/parfait_elevation.dart';
+import '../ui/tokens/parfait_shape.dart';
 import 'fit_label.dart';
 import 'func_bottom_nav_surface.dart';
 import 'prompt_anchor.dart';
@@ -92,13 +94,9 @@ int? homeBarIndexOf(List<HomeDestination> destinations, int branch) {
   return index < 0 ? null : index;
 }
 
-/// Primary bottom navigation for narrow layouts, after Shaft's
-/// `BottomNavigationView`: a 56dp row on the page background, casting a
-/// shadow up over the content under it, every destination an icon over
-/// its label, the selected one tinted in the theme's selected colour. No
-/// indicator shape. From [AppBreakpoints.medium] wide (a turned phone) each
-/// destination puts its icon beside its label and the group sits in the
-/// middle, as Compose's `ShortNavigationBar` does in a medium window.
+/// Primary bottom navigation for narrow and medium layouts. Renders either a
+/// floating stadium capsule or a full-width docked bar; from
+/// [AppBreakpoints.medium] wide, icons sit beside labels in a centered row.
 class FuncBottomNav extends StatelessWidget {
   const FuncBottomNav({
     super.key,
@@ -106,6 +104,8 @@ class FuncBottomNav extends StatelessWidget {
     required this.selectedIndex,
     required this.onSelected,
     this.onLensScrub,
+    this.onLensScrubEnd,
+    this.inert = false,
   });
 
   final List<FuncBottomNavDestination> destinations;
@@ -114,6 +114,11 @@ class FuncBottomNav extends StatelessWidget {
   final int? selectedIndex;
   final ValueChanged<int> onSelected;
   final ValueChanged<double?>? onLensScrub;
+  final bool Function(int? targetIndex)? onLensScrubEnd;
+
+  /// True for the static visual copy painted on a covered branch root during a
+  /// push: skips interactive spring tickers, pointer listeners, and lens layers.
+  final bool inert;
 
   static const double _height = 62;
   static const double _floatBottomMargin = FuncSpacing.sm;
@@ -149,10 +154,14 @@ class FuncBottomNav extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final navLabelStyle = ParfaitTheme.of(
-      context,
-    ).typography.labelSmall.copyWith(fontWeight: FontWeight.w600);
+    final theme = ParfaitTheme.of(context);
+    final navLabelStyle = theme.typography.labelSmall.copyWith(
+      fontWeight: FontWeight.w600,
+    );
     final floating = BottomBarStyleScope.floatingOf(context);
+    final floatingShadows = theme.isDark
+        ? ParfaitElevation.floatingDark
+        : ParfaitElevation.floatingLight;
     final body = MediaQuery.withClampedTextScaling(
       maxScaleFactor: 1.3,
       child: Semantics(
@@ -177,10 +186,17 @@ class FuncBottomNav extends StatelessWidget {
               locale: Localizations.maybeLocaleOf(context),
             );
             var sideBySide = constraints.maxWidth >= AppBreakpoints.medium;
-            var labelSlot = _rowLabelSlot(itemWidth);
-            var fit = fitIn(labelSlot);
-            if (!sideBySide || fit.truncates) {
-              sideBySide = false;
+            late double labelSlot;
+            late LabelFit fit;
+            if (sideBySide) {
+              labelSlot = _rowLabelSlot(itemWidth);
+              fit = fitIn(labelSlot);
+              if (fit.truncates) {
+                sideBySide = false;
+                labelSlot = _labelSlot(itemWidth);
+                fit = fitIn(labelSlot);
+              }
+            } else {
               labelSlot = _labelSlot(itemWidth);
               fit = fitIn(labelSlot);
             }
@@ -236,44 +252,65 @@ class FuncBottomNav extends StatelessWidget {
                 );
               }
               return Center(
-                child: FuncBottomNavSurface(floating: true, child: track),
+                child: LiftableBar(
+                  floating: true,
+                  floatingBorderRadius: ParfaitShape.pill,
+                  floatingShadows: floatingShadows,
+                  child: FuncBottomNavSurface(floating: true, child: track),
+                ),
               );
             }
-            return FuncBottomNavDock(
-              floating: floating,
-              height: _height,
-              count: destinations.length,
-              selectedIndex: selectedIndex,
-              onSelected: onSelected,
-              onLensScrub: onLensScrub,
-              itemBuilder: (i, highlighted, lensFocus, onSemanticTap) => item(
-                i,
-                highlighted: highlighted,
-                lensFocus: lensFocus,
-                onSemanticTap: onSemanticTap,
-              ),
-            );
+            final Widget dock = inert
+                ? FuncBottomNavInert(
+                    floating: floating,
+                    height: _height,
+                    count: destinations.length,
+                    selectedIndex: selectedIndex,
+                    itemBuilder: item,
+                  )
+                : FuncBottomNavDock(
+                    floating: floating,
+                    height: _height,
+                    count: destinations.length,
+                    selectedIndex: selectedIndex,
+                    onSelected: onSelected,
+                    onLensScrub: onLensScrub,
+                    onLensScrubEnd: onLensScrubEnd,
+                    itemBuilder: (i, highlighted, lensFocus, onSemanticTap) =>
+                        item(
+                          i,
+                          highlighted: highlighted,
+                          lensFocus: lensFocus,
+                          onSemanticTap: onSemanticTap,
+                        ),
+                  );
+            return floating
+                ? LiftableBar(
+                    floating: true,
+                    floatingBorderRadius: ParfaitShape.pill,
+                    floatingShadows: floatingShadows,
+                    child: dock,
+                  )
+                : dock;
           },
         ),
       ),
     );
-    return LiftableBar(
-      floating: floating,
-      child: floating
-          ? SafeArea(
-              top: false,
-              child: Padding(
-                padding: const EdgeInsets.fromLTRB(
-                  FuncSpacing.lg,
-                  0,
-                  FuncSpacing.lg,
-                  _floatBottomMargin,
-                ),
-                child: body,
-              ),
-            )
-          : body,
-    );
+    if (floating) {
+      return SafeArea(
+        top: false,
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(
+            FuncSpacing.lg,
+            0,
+            FuncSpacing.lg,
+            _floatBottomMargin,
+          ),
+          child: body,
+        ),
+      );
+    }
+    return LiftableBar(child: body);
   }
 }
 
@@ -310,6 +347,7 @@ class FuncShellBottomNav extends ConsumerStatefulWidget {
     required this.scrollVisibility,
     required this.visibleExtent,
     this.onLensScrub,
+    this.onLensScrubEnd,
   });
 
   /// The destinations on the bar, in the user's order.
@@ -326,6 +364,7 @@ class FuncShellBottomNav extends ConsumerStatefulWidget {
   /// Fractional slot-scrub callback forwarded from [FuncBottomNavDock] so
   /// [HomeBranchStack] can track dock-lens drags in real time.
   final ValueChanged<double?>? onLensScrub;
+  final bool Function(int? targetIndex)? onLensScrubEnd;
 
   /// 1 = fully shown, 0 = slid entirely below the screen edge. Owned by
   /// [HomeBranchStack], which drives it from the current branch root's
@@ -407,6 +446,7 @@ class _FuncShellBottomNavState extends ConsumerState<FuncShellBottomNav> {
           onSelected: (index) =>
               widget.onSelected(widget.destinations[index].branchIndex),
           onLensScrub: widget.onLensScrub,
+          onLensScrubEnd: widget.onLensScrubEnd,
         ),
       );
     }
@@ -501,8 +541,23 @@ class _BranchRootScaffoldState extends ConsumerState<BranchRootScaffold>
   /// (removed or disposed mid-exit) are pruned cleanly instead of locking
   /// [_covered] true forever.
   final _leaving = <TransitionRoute<dynamic>, Animation<double>>{};
+  late final BranchStackCoveredNotifier _coveredNotifier;
   bool _covered = false;
   bool _syncScheduled = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _coveredNotifier = ref.read(branchStackCoveredProvider.notifier);
+  }
+
+  @override
+  void didUpdateWidget(covariant BranchRootScaffold oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.branchIndex != widget.branchIndex) {
+      _scheduleSync(defer: true);
+    }
+  }
 
   @override
   void didChangeDependencies() {
@@ -631,18 +686,27 @@ class _BranchRootScaffoldState extends ConsumerState<BranchRootScaffold>
   }
 
   void _setCovered(bool covered) {
-    try {
-      ref
-          .read(branchStackCoveredProvider.notifier)
-          .setCovered(this, widget.branchIndex, covered);
-    } on Object {
-      // The provider container can already be gone (test teardown).
-    }
+    _coveredNotifier.setCovered(this, widget.branchIndex, covered);
   }
 
   @override
   void dispose() {
-    _setCovered(false);
+    // Riverpod's `ref` is already disposed when State.dispose() runs and
+    // providers cannot mutate during tree finalization; release via the cached
+    // notifier after the frame (matching ShellRailHiddenNotifier).
+    final notifier = _coveredNotifier;
+    final branchIndex = widget.branchIndex;
+    final scheduler = SchedulerBinding.instance;
+    if (scheduler.schedulerPhase == SchedulerPhase.idle) {
+      notifier.setCovered(this, branchIndex, false);
+    } else {
+      scheduler.addPostFrameCallback(
+        (_) => notifier.setCovered(this, branchIndex, false),
+      );
+      if (scheduler.schedulerPhase != SchedulerPhase.persistentCallbacks) {
+        scheduler.ensureVisualUpdate();
+      }
+    }
     _unsubscribe();
     super.dispose();
   }
@@ -691,6 +755,7 @@ class _BranchRootScaffoldState extends ConsumerState<BranchRootScaffold>
                         widget.branchIndex,
                       ),
                       onSelected: _ignoreSelection,
+                      inert: true,
                     ),
                   ),
                 ),

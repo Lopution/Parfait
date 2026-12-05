@@ -288,11 +288,11 @@ class HomeShellChrome extends InheritedWidget {
 ///
 /// Reported by `BranchRootScaffold` from its route's state.
 final branchStackCoveredProvider =
-    NotifierProvider<_BranchStackCoveredNotifier, Set<int>>(
-      _BranchStackCoveredNotifier.new,
+    NotifierProvider<BranchStackCoveredNotifier, Set<int>>(
+      BranchStackCoveredNotifier.new,
     );
 
-class _BranchStackCoveredNotifier extends Notifier<Set<int>> {
+class BranchStackCoveredNotifier extends Notifier<Set<int>> {
   /// Covered scaffold → its branch. A branch can hold two root scaffolds
   /// for a moment (one leaving as its page is replaced); the branch is
   /// covered while either reports so.
@@ -305,6 +305,8 @@ class _BranchStackCoveredNotifier extends Notifier<Set<int>> {
   }
 
   void setCovered(Object owner, int branchIndex, bool covered) {
+    // A release deferred past the owner's dispose can outlive the scope.
+    if (!ref.mounted) return;
     if (covered) {
       _owners[owner] = branchIndex;
     } else {

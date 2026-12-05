@@ -18,6 +18,8 @@ import 'package:parfait/app/widgets/func_bottom_nav_surface.dart';
 import 'package:parfait/app/widgets/home_branch_stack.dart';
 import 'package:parfait/app/widgets/shell_rail.dart';
 import 'package:parfait/app/ui/chrome/parfait_tab_bar.dart';
+import 'package:parfait/app/ui/glass/liquid_glass_surface.dart';
+import 'package:parfait/app/ui/theme/glass_scope.dart';
 import 'package:parfait/app/widgets/tab_swipe_switcher.dart';
 import 'package:parfait/app/window/desktop_command_bar_scope.dart';
 import 'package:parfait/core/navigation/home_destination.dart';
@@ -789,5 +791,148 @@ void main() {
       );
       expect(revealed, 2);
     },
+  );
+
+  testWidgets(
+    'covered BranchRootScaffold dispose releases cover; resume reveals hidden bar and clears stuck dock pointer',
+    (tester) async {
+      // 1. Disposing a covered BranchRootScaffold releases branchStackCoveredProvider.
+      final container = ProviderContainer();
+      addTearDown(container.dispose);
+      final navKey = GlobalKey<NavigatorState>();
+      Widget mountCovered(bool show) => UncontrolledProviderScope(
+        container: container,
+        child: MaterialApp(
+          home: show
+              ? Navigator(
+                  key: navKey,
+                  onGenerateRoute: (_) => PageRouteBuilder<void>(
+                    pageBuilder: (_, _, _) => const BranchRootScaffold(
+                      branchIndex: 0,
+                      child: SizedBox.expand(),
+                    ),
+                  ),
+                )
+              : const SizedBox.shrink(),
+        ),
+      );
+      await tester.pumpWidget(mountCovered(true));
+      await tester.pump();
+      unawaited(
+        navKey.currentState!.push<void>(
+          PageRouteBuilder<void>(
+            pageBuilder: (_, _, _) => const SizedBox.expand(),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(container.read(branchStackCoveredProvider), contains(0));
+      await tester.pumpWidget(mountCovered(false));
+      await tester.pump();
+      expect(container.read(branchStackCoveredProvider), isEmpty);
+
+      // 2. Foreground resume reveals a scroll-hidden bottom bar.
+      await _pumpHome(tester, location: '/settings', height: _shortHeight);
+      final list = find.descendant(
+        of: find.byType(MeDashboardPage),
+        matching: find.byType(Scrollable),
+      );
+      await tester.drag(list.first, const Offset(0, -300));
+      await tester.pumpAndSettle();
+      final chrome = HomeShellChrome.maybeOf(
+        tester.element(find.byType(MeDashboardPage)),
+      )!;
+      expect(chrome.bottomBarVisibility.value, 0.0);
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.hidden);
+      await tester.pump();
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+      await tester.pumpAndSettle();
+      expect(chrome.bottomBarVisibility.value, 1.0);
+
+      // 3. Backgrounding clears a lingering FuncBottomNavDock pointer &
+      // LiquidGlassHost preserves its BackdropKey across parent rebuilds.
+      var selected = -1;
+      BackdropKey? key1;
+      BackdropKey? key2;
+      Widget buildDock(void Function(BackdropKey?) capture) => localizedApp(
+        home: GlassScope(
+          mode: GlassMaterialMode.standard,
+          child: LiquidGlassHost(
+            child: Builder(
+              builder: (c) {
+                capture(BackdropGroup.of(c)?.backdropKey);
+                return Align(
+                  alignment: Alignment.bottomCenter,
+                  child: FuncBottomNavDock(
+                    floating: true,
+                    height: 62,
+                    count: 3,
+                    selectedIndex: 0,
+                    onSelected: (i) => selected = i,
+                    itemBuilder: (i, _, _, _) => Center(child: Text('T$i')),
+                  ),
+                );
+              },
+            ),
+          ),
+        ),
+      );
+      await tester.pumpWidget(buildDock((k) => key1 = k));
+      await tester.pumpWidget(buildDock((k) => key2 = k));
+      expect(identical(key1, key2), isTrue);
+      final rect = tester.getRect(find.byType(FuncBottomNavDock));
+      final stuck = await tester.startGesture(
+        Offset(rect.left + 30, rect.center.dy),
+      );
+      await tester.pump();
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+      await tester.pump();
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+      await tester.pumpAndSettle();
+      await tester.tapAt(Offset(rect.right - 30, rect.center.dy));
+      await tester.pumpAndSettle();
+      await stuck.cancel();
+      expect(selected, 2);
+    },
+  );
+
+  testWidgets(
+    'continuous dock scrub across all 5 branches reveals middle pages and settles smoothly',
+    (tester) async {
+      final router = await _pumpHome(tester, location: '/recommended');
+      final navRect = tester.getRect(find.byType(FuncBottomNavDock));
+      final slotW = navRect.width / 5;
+      final gesture = await tester.startGesture(
+        Offset(navRect.left + slotW * 0.5, navRect.center.dy),
+      );
+      await tester.pump();
+
+      // Scrub past slot 1 into slot 2..3 — previously offstage/blank past ±1!
+      await gesture.moveTo(
+        Offset(navRect.left + slotW * 2.5, navRect.center.dy),
+      );
+      await tester.pump();
+      final offstagesMid = tester
+          .widgetList<Offstage>(
+            find.descendant(
+              of: find.byType(HomeBranchStack),
+              matching: find.byType(Offstage),
+            ),
+          )
+          .where((o) => !o.offstage)
+          .length;
+      // Starting branch 0 + straddling branches 2 and 3 are onstage mid-scrub.
+      expect(offstagesMid, greaterThanOrEqualTo(3));
+
+      // Continue continuously to slot 4 (/settings) and release.
+      await gesture.moveTo(
+        Offset(navRect.left + slotW * 4.5, navRect.center.dy),
+      );
+      await tester.pump();
+      await gesture.up();
+      await tester.pumpAndSettle();
+      expect(router.state.uri.path, '/settings');
+    },
+    variant: TargetPlatformVariant.only(TargetPlatform.android),
   );
 }

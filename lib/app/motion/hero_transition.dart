@@ -27,7 +27,8 @@ import 'liftable_chrome.dart';
 import 'motion_tokens.dart';
 import 'page_transitions.dart';
 
-export 'liftable_chrome.dart' show LiftableBar, LiftableShadow;
+export 'liftable_chrome.dart'
+    show HeroBarsCover, HeroChrome, LiftableBar, LiftableShadow;
 
 part 'hero_anomaly.dart';
 part 'hero_lifted_bars.dart';
@@ -106,114 +107,6 @@ class IllustHeroCardFrame extends StatelessWidget {
   @override
   Widget build(BuildContext context) =>
       ClipRSuperellipse(borderRadius: borderRadius, child: child);
-}
-
-/// Chrome drawn over a Hero image: a card's badges, the detail page's top
-/// bar, page counter and action bar. The flying image is painted above
-/// every page, so chrome over either end of a flight was covered as the
-/// flight set off and uncovered whole as it landed, and a card's badges
-/// floated over its empty slot. While a flight runs, the chrome its ends
-/// overlap is hidden; once the image has landed it fades in.
-class HeroChrome extends StatefulWidget {
-  const HeroChrome({super.key, this.holdable, required this.child});
-
-  final Widget child;
-
-  /// Whether the chrome steps aside for a flight starting now; null
-  /// always does. Chrome that hides what is under it (a drawn top bar)
-  /// stays, and the flight is clipped below it instead.
-  final bool Function()? holdable;
-
-  /// Each route's chrome, for the flights that start or land on it.
-  static final _byRoute = Expando<Set<_HeroChromeState>>();
-
-  static Iterable<_HeroChromeState> _on(Route<dynamic> route) =>
-      _byRoute[route] ?? const {};
-
-  @override
-  State<HeroChrome> createState() => _HeroChromeState();
-}
-
-class _HeroChromeState extends State<HeroChrome>
-    with SingleTickerProviderStateMixin {
-  late final AnimationController _shown = AnimationController(
-    vsync: this,
-    value: 1,
-  );
-  late final CurvedAnimation _opacity = CurvedAnimation(
-    parent: _shown,
-    curve: MotionTokens.stateFadeCurve,
-  );
-  Route<dynamic>? _route;
-
-  /// Flights holding the chrome hidden.
-  int _holds = 0;
-
-  @override
-  void didChangeDependencies() {
-    super.didChangeDependencies();
-    // Resolved here: a flight may land while this chrome's page goes.
-    _shown.duration = MotionTokens.resolve(context, MotionTokens.stateFade);
-    final route = ModalRoute.of(context);
-    if (route == _route) return;
-    _unregister();
-    _route = route;
-    _register();
-  }
-
-  // Only chrome in the tree is measured against a flight.
-  void _register() {
-    if (_route case final route?) (HeroChrome._byRoute[route] ??= {}).add(this);
-  }
-
-  void _unregister() {
-    if (_route case final route?) HeroChrome._byRoute[route]?.remove(this);
-  }
-
-  @override
-  void activate() {
-    super.activate();
-    _register();
-  }
-
-  @override
-  void deactivate() {
-    _unregister();
-    super.deactivate();
-  }
-
-  /// Whether the chrome overlaps [rect], in global coordinates.
-  bool _over(Rect rect) {
-    if (!mounted) return false;
-    final box = context.findRenderObject();
-    if (box is! RenderBox || !box.attached || !box.hasSize) return false;
-    return MatrixUtils.transformRect(
-      box.getTransformTo(null),
-      Offset.zero & box.size,
-    ).overlaps(rect);
-  }
-
-  void _hold() {
-    _holds++;
-    _shown.value = 0;
-  }
-
-  void _release() {
-    _holds--;
-    if (_holds == 0 && mounted) _shown.forward();
-  }
-
-  @override
-  void dispose() {
-    _unregister();
-    _opacity.dispose();
-    _shown.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) =>
-      FadeTransition(opacity: _opacity, child: widget.child);
 }
 
 /// How much the shared-element pages over a route cover it: a flight
@@ -409,6 +302,9 @@ Widget illustHeroFlightShuttleBuilder(
   final visibleExtent = homeContext == null
       ? null
       : HomeShellChrome.maybeOf(homeContext)?.bottomBarVisibleExtent;
+  final floatingBottom =
+      homeContext != null &&
+      LiftableBar.hasFloating(_LiftedBars._routesAround(homeContext));
   final measuredFrom = size.isEmpty
       ? null
       : _heroMeasuredViewport(
@@ -550,8 +446,8 @@ Widget illustHeroFlightShuttleBuilder(
             to: openTo ? Offset.zero & size : to,
             fallbackFrom: fallbackFrom,
             fallbackTo: fallbackTo,
-            fromHome: fromHome && !openFrom,
-            toHome: toHome && !openTo,
+            fromHome: fromHome && !openFrom && !floatingBottom,
+            toHome: toHome && !openTo && !floatingBottom,
             visibleExtent: visibleExtent,
           ),
           child: shaped,
@@ -612,7 +508,7 @@ class _LiftedEndpoints extends StatefulWidget {
 
 class _LiftedEndpointsState extends State<_LiftedEndpoints> {
   List<VoidCallback> _releases = const [];
-  final _held = <_HeroChromeState>{};
+  final _held = <Object>{};
 
   /// The elements above the card by distance, for [HeroPageCover].
   Map<Element, int> _cardAncestors = const {};
@@ -646,13 +542,13 @@ class _LiftedEndpointsState extends State<_LiftedEndpoints> {
     ];
     if ((_bars, ModalRoute.of(page)) case (final bars?, final route?)) {
       // The bars that leave themselves out need no cover.
-      HeroBarsCover._cover(
+      HeroBarsCover.cover(
         route,
         _uncoveredBands(bars.rects, [
           for (final route in bars.routes) ...LiftableBar.onRoute(route),
         ]),
       );
-      _releases = [..._releases, () => HeroBarsCover._uncover(route)];
+      _releases = [..._releases, () => HeroBarsCover.uncover(route)];
     }
     if (_bars case final bars?) {
       _releases = [..._releases, ?_unclipCard(widget.card, bars.bars)];
@@ -689,17 +585,9 @@ class _LiftedEndpointsState extends State<_LiftedEndpoints> {
   double? _cover() => HeroPageCover._of(_cardAncestors);
 
   void _holdOver(Route<dynamic>? route, Rect? rect) {
-    if (!mounted || route == null || rect == null) return;
-    for (final chrome in HeroChrome._on(route)) {
-      if (!chrome.mounted ||
-          _held.contains(chrome) ||
-          !(chrome.widget.holdable?.call() ?? true) ||
-          !chrome._over(rect)) {
-        continue;
-      }
-      chrome._hold();
-      _held.add(chrome);
-    }
+    if (!mounted) return;
+    final more = HeroChrome.holdOver(route, rect, _held);
+    if (more.isNotEmpty) _releases = [..._releases, ...more];
   }
 
   void _release() {
@@ -707,9 +595,6 @@ class _LiftedEndpointsState extends State<_LiftedEndpoints> {
       release();
     }
     _releases = const [];
-    for (final chrome in _held) {
-      chrome._release();
-    }
     _held.clear();
   }
 

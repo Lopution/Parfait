@@ -62,6 +62,12 @@ class _RenderDockLensComposite extends RenderProxyBox {
   final _magnify = LayerHandle<TransformLayer>();
   final _tint = LayerHandle<ColorFilterLayer>();
 
+  Size? _cachedSize;
+  Rect? _cachedLens;
+  Rect? _cachedOuterBounds;
+  RRect? _cachedLensRRect;
+  Path? _cachedOutsidePath;
+
   bool _showLens;
   set showLens(bool value) {
     if (value == _showLens) return;
@@ -119,20 +125,28 @@ class _RenderDockLensComposite extends RenderProxyBox {
     }
 
     final lens = _lensRect;
-    final radius = lens.height / 2;
-    final lensRRect = RRect.fromRectXY(lens, radius, radius);
-
-    // Inflated outer bounds keep overdragged or lifted edges unclipped.
-    final outerBounds = Rect.fromLTWH(
-      -size.width,
-      -size.height,
-      size.width * 3,
-      size.height * 3,
-    );
-    final outsidePath = Path()
-      ..fillType = PathFillType.evenOdd
-      ..addRect(outerBounds)
-      ..addRRect(lensRRect);
+    if (_cachedSize != size || _cachedLens != lens) {
+      _cachedSize = size;
+      _cachedLens = lens;
+      final radius = lens.height / 2;
+      final lensRRect = RRect.fromRectXY(lens, radius, radius);
+      // Inflated outer bounds keep overdragged or lifted edges unclipped.
+      final outerBounds = Rect.fromLTWH(
+        -size.width,
+        -size.height,
+        size.width * 3,
+        size.height * 3,
+      );
+      _cachedLensRRect = lensRRect;
+      _cachedOuterBounds = outerBounds;
+      _cachedOutsidePath = Path()
+        ..fillType = PathFillType.evenOdd
+        ..addRect(outerBounds)
+        ..addRRect(lensRRect);
+    }
+    final outerBounds = _cachedOuterBounds!;
+    final lensRRect = _cachedLensRRect!;
+    final outsidePath = _cachedOutsidePath!;
 
     _outsideClip.layer = context.pushClipPath(
       true,
@@ -144,11 +158,22 @@ class _RenderDockLensComposite extends RenderProxyBox {
     );
 
     final zoom = 1.0 + _maxMagnification * _lift.clamp(0.0, 1.0);
+    final filter = ColorFilter.mode(_activeColor, BlendMode.srcIn);
 
     _insideClip.layer = context.pushClipRRect(true, offset, lens, lensRRect, (
       ctx,
       off,
     ) {
+      if (zoom <= 1.0) {
+        _magnify.layer = null;
+        _tint.layer = ctx.pushColorFilter(
+          Offset.zero,
+          filter,
+          (ctx2, _) => super.paint(ctx2, off),
+          oldLayer: _tint.layer,
+        );
+        return;
+      }
       final cx = off.dx + lens.center.dx;
       final cy = off.dy + lens.center.dy;
       final matrix = Matrix4.identity()
@@ -158,7 +183,7 @@ class _RenderDockLensComposite extends RenderProxyBox {
       _magnify.layer = ctx.pushTransform(true, Offset.zero, matrix, (ctx2, _) {
         _tint.layer = ctx2.pushColorFilter(
           Offset.zero,
-          ColorFilter.mode(_activeColor, BlendMode.srcIn),
+          filter,
           (ctx3, _) => super.paint(ctx3, off),
           oldLayer: _tint.layer,
         );

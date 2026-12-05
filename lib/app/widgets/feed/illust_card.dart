@@ -232,24 +232,28 @@ class _IllustCardBody extends ConsumerWidget {
     final mutedHit = ref.watch(
       effectiveMutesProvider.select((s) => muteHitFor(entity, s)),
     );
-    final revealed = ref.watch(
-      revealedMuteIdsProvider.select((ids) => ids.contains(entity.id)),
-    );
+    final revealed =
+        mutedHit != null &&
+        ref.watch(
+          revealedMuteIdsProvider.select((ids) => ids.contains(entity.id)),
+        );
     final muted = mutedHit != null && !revealed;
     // The page of a top-square card shows the whole work at the feed's tier
     // under the square while its page image loads (TRANS-23).
     final standInUrl = preview.crop == IllustCardCrop.topSquare && hasHero
         ? entity.previewUrl(quality)
         : null;
-    void openDetail() {
+    void openDetail({bool preload = true}) {
       pressWarmup.stop();
-      _preloadTransitionImages(
-        context,
-        ref,
-        preview,
-        cardDecodeWidth,
-        standInUrl: standInUrl,
-      );
+      if (preload) {
+        _preloadTransitionImages(
+          context,
+          ref,
+          preview,
+          cardDecodeWidth,
+          standInUrl: standInUrl,
+        );
+      }
       if (hasHero) noteHeroCardOpened(context, heroTag);
       unawaited(
         openIllust(
@@ -259,8 +263,6 @@ class _IllustCardBody extends ConsumerWidget {
           heroScope: heroScope,
           heroImageUrl: hasHero ? preview.url : null,
           heroImageDecodeWidth: hasHero ? cardDecodeWidth : null,
-          // Inside a feed grid this carries the feed's work list — the
-          // detail route then opens as a work-to-work pager.
           pagerSource: IllustPagerScope.maybeOf(context),
         ),
       );
@@ -279,9 +281,8 @@ class _IllustCardBody extends ConsumerWidget {
       hasHero: hasHero,
       cropped: heightRatioOverride != null,
     );
-    void reveal() {
-      ref.read(revealedMuteIdsProvider.notifier).reveal(entity.id);
-    }
+    void reveal() =>
+        ref.read(revealedMuteIdsProvider.notifier).reveal(entity.id);
 
     final longPress =
         onLongPress ??
@@ -329,7 +330,7 @@ class _IllustCardBody extends ConsumerWidget {
             defaultInputModalityFor(ParfaitTheme.of(context).platform)) ==
         InputModality.pointer;
 
-    void primaryTap() {
+    void primaryTap([bool preload = true]) {
       final selection = FeedSelectionScope.maybeOf(context);
       if (selection != null &&
           selection.handleCardPrimaryTap(
@@ -342,13 +343,15 @@ class _IllustCardBody extends ConsumerWidget {
         reveal();
       } else if (inspector != null) {
         pressWarmup.stop();
-        _preloadTransitionImages(
-          context,
-          ref,
-          preview,
-          cardDecodeWidth,
-          standInUrl: standInUrl,
-        );
+        if (preload) {
+          _preloadTransitionImages(
+            context,
+            ref,
+            preview,
+            cardDecodeWidth,
+            standInUrl: standInUrl,
+          );
+        }
         inspector.onInspect(
           DesktopInspectorTarget(
             entity: entity,
@@ -359,7 +362,7 @@ class _IllustCardBody extends ConsumerWidget {
           ),
         );
       } else {
-        openDetail();
+        openDetail(preload: preload);
       }
     }
 
@@ -402,63 +405,17 @@ class _IllustCardBody extends ConsumerWidget {
                 pressWarmup.start(context, entity);
               },
         onTapCancel: muted ? null : pressWarmup.stop,
-        onTap: primaryTap,
+        onTap: () => primaryTap(false),
         onLongPress: isPointer ? null : longPress,
         onSecondaryTapUp: secondaryTap,
-        // No outer ClipRRect: the Hero child already clips the image to
-        // the same 12px radius and every badge sits 7px inside the
-        // bounds, so the extra clip only cost a saveLayer per card per
-        // frame while scrolling.
-        child: _HoverLayer(
+        child: _previewSurface(
+          context,
+          image,
           isPointer: isPointer,
-          muted: muted,
-          child: SizedBox(
-            width: cardWidth,
-            height: previewHeight,
-            child: muted
-                ? MutedCover(reasonLabel: mutedHit.label, child: image)
-                : Stack(
-                    fit: StackFit.expand,
-                    children: [
-                      if (standInUrl case final url?)
-                        _StandInPrefetch(url: url, child: image)
-                      else
-                        image,
-                      ExcludeSemantics(
-                        child: HeroChrome(
-                          child: Stack(
-                            fit: StackFit.expand,
-                            children: _buildBadges(context),
-                          ),
-                        ),
-                      ),
-                      if (inspector != null)
-                        ValueListenableBuilder<int?>(
-                          valueListenable: inspector.selectedId,
-                          builder: (context, selectedId, _) {
-                            if (selectedId != entity.id) {
-                              return const SizedBox.shrink();
-                            }
-                            return Positioned.fill(
-                              child: IgnorePointer(
-                                child: DecoratedBox(
-                                  decoration: BoxDecoration(
-                                    borderRadius: FuncShape.card,
-                                    border: Border.all(
-                                      color: ParfaitTheme.colorsOf(
-                                        context,
-                                      ).accentGraphic,
-                                      width: 2,
-                                    ),
-                                  ),
-                                ),
-                              ),
-                            );
-                          },
-                        ),
-                    ],
-                  ),
-          ),
+          mutedLabel: muted ? mutedHit.label : null,
+          size: Size(cardWidth, previewHeight),
+          standInUrl: standInUrl,
+          inspector: inspector,
         ),
       ),
     );
@@ -498,6 +455,7 @@ class _IllustCardBody extends ConsumerWidget {
       child: PixivImage.feed(
         preview.url,
         layoutWidth: width,
+        width: width,
         decodeWidth: decodeWidth,
         fit: cropped || preview.crop != IllustCardCrop.none
             ? BoxFit.cover
@@ -536,30 +494,92 @@ class _IllustCardBody extends ConsumerWidget {
     );
   }
 
+  Widget _previewSurface(
+    BuildContext context,
+    Widget image, {
+    required bool isPointer,
+    required String? mutedLabel,
+    required Size size,
+    required String? standInUrl,
+    required DesktopInspectorScope? inspector,
+  }) {
+    final Widget inner;
+    if (mutedLabel != null) {
+      inner = MutedCover(reasonLabel: mutedLabel, child: image);
+    } else {
+      final base = standInUrl != null
+          ? _StandInPrefetch(url: standInUrl, child: image)
+          : image;
+      final badges = _buildBadges(context);
+      inner = badges.isEmpty && inspector == null
+          ? base
+          : Stack(
+              fit: StackFit.expand,
+              children: [
+                base,
+                if (badges.isNotEmpty)
+                  ExcludeSemantics(
+                    child: HeroChrome(
+                      child: Stack(fit: StackFit.expand, children: badges),
+                    ),
+                  ),
+                if (inspector != null)
+                  ValueListenableBuilder<int?>(
+                    valueListenable: inspector.selectedId,
+                    builder: (context, selectedId, _) => selectedId != entity.id
+                        ? const SizedBox.shrink()
+                        : Positioned.fill(
+                            child: IgnorePointer(
+                              child: DecoratedBox(
+                                decoration: BoxDecoration(
+                                  borderRadius: FuncShape.card,
+                                  border: Border.all(
+                                    color: ParfaitTheme.colorsOf(
+                                      context,
+                                    ).accentGraphic,
+                                    width: 2,
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ),
+                  ),
+              ],
+            );
+    }
+    final box = SizedBox(width: size.width, height: size.height, child: inner);
+    return isPointer ? _HoverLayer(muted: mutedLabel != null, child: box) : box;
+  }
+
   List<Widget> _buildBadges(BuildContext context) {
     final l10n = context.l10n;
-    // Four fixed corner slots, 7dp inside the image. The ranking position
-    // is not a badge — it leads the title line.
+    final selectable = FeedSelectionScope.maybeOf(context)?.enabled ?? false;
     return [
       if (entity.isR18)
-        Builder(
-          builder: (context) {
-            final occupied = FeedSelectionCornerScope.topStartOccupiedOf(
-              context,
-            );
-            final (duration, curve) = MotionTokens.springCurve(
-              context,
-              MotionSpring.spatialFast,
-            );
-            return AnimatedPositionedDirectional(
-              start: occupied ? 38 : 7,
-              top: 7,
-              duration: duration,
-              curve: curve,
-              child: const EntityBadge(label: 'R-18'),
-            );
-          },
-        ),
+        selectable
+            ? Builder(
+                builder: (context) {
+                  final occupied = FeedSelectionCornerScope.topStartOccupiedOf(
+                    context,
+                  );
+                  final (d, c) = MotionTokens.springCurve(
+                    context,
+                    MotionSpring.spatialFast,
+                  );
+                  return AnimatedPositionedDirectional(
+                    start: occupied ? 38 : 7,
+                    top: 7,
+                    duration: d,
+                    curve: c,
+                    child: const EntityBadge(label: 'R-18'),
+                  );
+                },
+              )
+            : const PositionedDirectional(
+                start: 7,
+                top: 7,
+                child: EntityBadge(label: 'R-18'),
+              ),
       if (entity.isUgoira)
         PositionedDirectional(
           start: 7,
@@ -763,13 +783,8 @@ class _StandInPrefetchState extends ConsumerState<_StandInPrefetch> {
 /// never hovers, so on a phone this is an empty decoration and the card body
 /// never rebuilds for it.
 class _HoverLayer extends StatefulWidget {
-  const _HoverLayer({
-    required this.isPointer,
-    required this.muted,
-    required this.child,
-  });
+  const _HoverLayer({required this.muted, required this.child});
 
-  final bool isPointer;
   final bool muted;
   final Widget child;
 
@@ -786,21 +801,23 @@ class _HoverLayerState extends State<_HoverLayer> {
 
   @override
   Widget build(BuildContext context) {
-    final theme = ParfaitTheme.of(context);
-    final hoverBorder = theme.isDark
-        ? const Color(0xFFFFFFFF).withValues(alpha: 0.30)
-        : theme.colors.textPrimary.withValues(alpha: 0.24);
+    BoxDecoration decoration = const BoxDecoration();
+    if (_hovered && !widget.muted) {
+      final theme = ParfaitTheme.of(context);
+      final hoverBorder = theme.isDark
+          ? const Color(0xFFFFFFFF).withValues(alpha: 0.30)
+          : theme.colors.textPrimary.withValues(alpha: 0.24);
+      decoration = BoxDecoration(
+        border: Border.all(color: hoverBorder, width: 1.5),
+        borderRadius: FuncShape.card,
+      );
+    }
     return ScrollAwareHoverRegion(
       cursor: SystemMouseCursors.click,
       onHover: _setHovered,
       child: DecoratedBox(
         position: DecorationPosition.foreground,
-        decoration: _hovered && widget.isPointer && !widget.muted
-            ? BoxDecoration(
-                border: Border.all(color: hoverBorder, width: 1.5),
-                borderRadius: FuncShape.card,
-              )
-            : const BoxDecoration(),
+        decoration: decoration,
         child: widget.child,
       ),
     );
@@ -829,6 +846,20 @@ class _CardFocus extends StatefulWidget {
 
 class _CardFocusState extends State<_CardFocus> {
   var _focused = false;
+  late final Map<Type, Action<Intent>> _actions = <Type, Action<Intent>>{
+    ActivateIntent: CallbackAction<ActivateIntent>(
+      onInvoke: (_) {
+        widget.onActivate();
+        return null;
+      },
+    ),
+    _CardMenuIntent: CallbackAction<_CardMenuIntent>(
+      onInvoke: (_) {
+        widget.onMenu();
+        return null;
+      },
+    ),
+  };
 
   @override
   Widget build(BuildContext context) {
@@ -841,41 +872,19 @@ class _CardFocusState extends State<_CardFocus> {
         SingleActivator(LogicalKeyboardKey.contextMenu): _CardMenuIntent(),
         SingleActivator(LogicalKeyboardKey.f10, shift: true): _CardMenuIntent(),
       },
-      actions: <Type, Action<Intent>>{
-        ActivateIntent: CallbackAction<ActivateIntent>(
-          onInvoke: (_) {
-            widget.onActivate();
-            return null;
-          },
-        ),
-        _CardMenuIntent: CallbackAction<_CardMenuIntent>(
-          onInvoke: (_) {
-            widget.onMenu();
-            return null;
-          },
-        ),
-      },
-      // The ring is a background decoration above the preview: the hover
-      // layer owns the card's one foreground decoration.
-      child: Stack(
-        fit: StackFit.passthrough,
-        children: [
-          widget.child,
-          if (_focused)
-            Positioned.fill(
-              child: IgnorePointer(
-                child: DecoratedBox(
-                  decoration: BoxDecoration(
-                    border: Border.all(
-                      color: ParfaitTheme.colorsOf(context).focusRing,
-                      width: 2,
-                    ),
-                    borderRadius: FuncShape.card,
-                  ),
+      actions: _actions,
+      child: DecoratedBox(
+        position: DecorationPosition.foreground,
+        decoration: _focused
+            ? BoxDecoration(
+                border: Border.all(
+                  color: ParfaitTheme.colorsOf(context).focusRing,
+                  width: 2,
                 ),
-              ),
-            ),
-        ],
+                borderRadius: FuncShape.card,
+              )
+            : const BoxDecoration(),
+        child: widget.child,
       ),
     );
   }

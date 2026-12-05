@@ -72,8 +72,8 @@ int _lineCount(String src) {
 /// plus 20-line slack. New files must stay `<= 800` lines; entries must be
 /// removed as files are modularized below 800 lines.
 const _grandfatheredFileLineCaps = <String, int>{
-  'lib/app/motion/app_overlays.dart': 1019,
-  'lib/app/motion/hero_transition.dart': 1293,
+  'lib/app/motion/app_overlays.dart': 1018,
+  'lib/app/motion/hero_transition.dart': 1191,
   'lib/app/navigation/func_page.dart': 1454,
   'lib/app/navigation/route_branches.dart': 962,
   'lib/app/pixiv_image.dart': 1281,
@@ -109,7 +109,7 @@ const _grandfatheredFileLineCaps = <String, int>{
 /// Legacy `part`-based logical libraries above [_maxLibLogicalLibraryLines]
 /// pinned at their summed line count plus 20-line slack.
 const _grandfatheredLibraryLineCaps = <String, int>{
-  'lib/app/motion/hero_transition.dart': 1904,
+  'lib/app/motion/hero_transition.dart': 1746,
   'lib/app/navigation/routes.dart': 1350,
   'lib/core/download/download_manager.dart': 2009,
   'lib/core/network/compat/network_policy.dart': 2377,
