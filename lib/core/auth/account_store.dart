@@ -387,7 +387,7 @@ final accountMetadataRepositoryProvider = Provider<AccountMetadataRepository>((
 });
 
 final credentialStoreProvider = Provider<CredentialStore>((ref) {
-  return SecureCredentialStore();
+  return CachingCredentialStore(SecureCredentialStore());
 });
 
 final accountStoreProvider = AsyncNotifierProvider<AccountStore, AccountState>(

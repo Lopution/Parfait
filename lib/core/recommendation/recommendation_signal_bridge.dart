@@ -147,25 +147,57 @@ class RecommendationSignalBridge {
     );
   }
 
+  /// Records a batch of restored watch-later works in one SQLite transaction.
+  void recordWatchLaterAddedBatch({
+    required String accountId,
+    required Iterable<IllustEntity> entities,
+  }) {
+    if (_disposed) return;
+    final list = entities.toList(growable: false);
+    if (list.isEmpty) return;
+    _tagFold.observeEntities(list);
+    final now = _now();
+    final signals = [
+      for (final entity in list)
+        RecommendationSignal(
+          accountId: accountId,
+          contentType: RecommendationContentType.illust,
+          workSubtype: WorkSubtype.fromIllustType(entity.type),
+          workId: entity.id,
+          authorId: entity.user.id,
+          authorName: entity.user.name,
+          signalKind: RecommendationSignalKind.watchLater,
+          weight: RecommendationSignalKind.watchLater.baseWeight,
+          tags: [for (final t in entity.tags) t.name],
+          occurredAt: now,
+        ),
+    ];
+    unawaited(
+      _safeWrite(
+        'watch-later-restore',
+        () => _repository.recordSignalsBatch(signals),
+      ),
+    );
+  }
+
   /// Removes watch-later signals for [illustIds] under [accountId].
   void recordWatchLaterRemoved({
     required String accountId,
     required Iterable<int> illustIds,
   }) {
     if (_disposed) return;
-    final ids = illustIds.toList();
+    final ids = illustIds.toList(growable: false);
     if (ids.isEmpty) return;
     unawaited(
-      _safeWrite('watch-later-remove', () async {
-        for (final id in ids) {
-          await _repository.removeSignal(
-            accountId: accountId,
-            contentType: RecommendationContentType.illust,
-            workId: id,
-            signalKind: RecommendationSignalKind.watchLater,
-          );
-        }
-      }),
+      _safeWrite(
+        'watch-later-remove',
+        () => _repository.removeSignalsForWorks(
+          accountId: accountId,
+          contentType: RecommendationContentType.illust,
+          workIds: ids,
+          signalKind: RecommendationSignalKind.watchLater,
+        ),
+      ),
     );
   }
 

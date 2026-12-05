@@ -6,7 +6,7 @@ applies_to:
   - lib/core/auth/credential_store.dart
   - lib/core/translation/**
   - lib/core/auth/account_transfer*.dart
-reviewed: 2026-12-02
+reviewed: 2026-12-05
 ---
 
 # Settings persistence and secrets
@@ -51,12 +51,16 @@ reviewed: 2026-12-02
 ### PREF-03 Each secret family has its own store and never enters settings
 - **Rule:** Every secret family has its own secure-storage namespace and
   store class (account tokens, translation credentials); families never
-  share one. `AppSettings` serializes selectors only. Secrets are read from
-  the store per request, not cached in providers or widgets, so clearing
-  them takes effect on the next call. `toString` redacts the secret.
+  share one. `AppSettings` serializes selectors only. Secrets are read
+  through their store per request, not cached in providers or widgets; store-
+  layer write-through caching (`CachingCredentialStore`) fences concurrent
+  read/write/delete calls by version and invalidates immediately on delete or
+  overlap so clearing takes effect on the next call. `toString` redacts the
+  secret.
 - **Why:** A secret cached in a provider survived "clear"; a shared
-  namespace exported one family with another.
-- **Check:** `test/app_settings_test.dart` "plain settings JSON never contains translation credentials", `test/translation_service_test.dart` "never exposes secrets in toString", `test/account_store_test.dart` "credential toString is redacted"
+  namespace exported one family with another; unversioned write-through
+  caching could resurrect deleted credentials under concurrent mutations.
+- **Check:** `test/app_settings_test.dart` "plain settings JSON never contains translation credentials", `test/translation_service_test.dart` "never exposes secrets in toString", `test/account_store_test.dart` "credential toString is redacted" "CachingCredentialStore caches reads and fences concurrent read/write/delete races"
 - **Code:** `lib/core/auth/credential_store.dart`, `lib/core/translation/translation_credentials.dart`
 
 ### PREF-04 Remote credentials travel over HTTPS only

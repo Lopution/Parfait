@@ -6,7 +6,7 @@ applies_to:
   - lib/app/pixiv_image.dart
   - lib/app/image_tier_cache.dart
   - lib/app/widgets/image_load_progress.dart
-reviewed: 2026-11-28
+reviewed: 2026-12-05
 ---
 
 # Image pipeline and animated media
@@ -86,10 +86,10 @@ reviewed: 2026-11-28
 - **Code:** `lib/core/image/blurred_image.dart`, `lib/app/pixiv_image.dart`, `lib/app/widgets/feed/muted_cover.dart`
 
 ### IMG-04 A dead worker is replaced a bounded number of times
-- **Rule:** The isolate starts on the first fetch. A dead worker fails its
-  pending requests with `ImageWorkerUnavailable` and is replaced on the next
-  fetch, at most `maxStarts` per session; every death goes to the crash
-  log. Snapshots for diagnostics never start a worker.
+- **Rule:** The isolate starts on the first fetch or startup `warmUp()`. A
+  dead worker fails its pending requests with `ImageWorkerUnavailable` and is
+  replaced on the next fetch, at most `maxStarts` per session; every death
+  goes to the crash log. Snapshots for diagnostics never start a worker.
 - **Why:** An endless respawn loop burned the battery when the isolate
   crashed on start.
 - **Check:** `test/image_worker_test.dart` "a worker that dies is replaced on the next request" "failed starts are retried until the budget is spent" "a snapshot never starts a worker"
@@ -106,14 +106,18 @@ reviewed: 2026-11-28
 - **Rule:** Code in the image worker writes files through an awaited
   `RandomAccessFile` (`open`, `writeFrom`, `close`), never
   `File.openWrite`. `DiskImageCache.store` buffers small TLS chunks up to
-  256 KiB via `BytesBuilder(copy: false)` before each `writeFrom`,
-  recreates its directory before each write, and cancels the body when it
-  cannot write.
+  256 KiB via `BytesBuilder(copy: false)` before each `writeFrom`, recreates
+  its directory on demand when missing, cancels the body when it cannot
+  write, and registers active `.tmp` filenames so `openDeferred`/`finishScan`
+  sweeps only stale interrupted writes without deleting live writes or
+  double-counting concurrent `lookupEntry` hits.
 - **Why:** An IOSink whose file cannot be opened reports the error as
   uncaught and never completes its flush, killing the worker isolate;
   buffering small TLS chunks avoids hundreds of tiny syscalls per original
-  image while keeping explicit awaited writes.
-- **Check:** `test/disk_image_cache_test.dart` "a directory cleared while the app runs is recreated by the next write" "a write the cache cannot hold fails alone and lets go of the body" "buffered multi-chunk write (>256 KiB) commits exact bytes"
+  image while keeping explicit awaited writes, and tracking active `.tmp`
+  files prevents background cold-start scans from unlinking concurrent writes
+  on POSIX filesystems.
+- **Check:** `test/disk_image_cache_test.dart` "a directory cleared while the app runs is recreated by the next write" "a write the cache cannot hold fails alone and lets go of the body" "buffered multi-chunk write (>256 KiB) commits exact bytes" "openDeferred async scan keeps active store tmp files and avoids double-counting concurrent lookups"
 - **Code:** `lib/core/image/disk_image_cache.dart`
 
 ## Demand, lanes and retry

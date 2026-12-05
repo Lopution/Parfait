@@ -10,6 +10,7 @@ import 'package:sqflite/sqflite.dart';
 
 import '../entity/illust_entity.dart';
 import '../history/history_repository.dart';
+import '../network/data_worker.dart';
 import '../watchlater/watch_later_repository.dart';
 import 'recommendation_cache_store.dart';
 import 'recommendation_database.dart';
@@ -24,13 +25,17 @@ class RecommendationRepository {
   RecommendationRepository({
     required RecommendationDatabase database,
     DateTime Function()? now,
+    DataWorker worker = const InlineDataWorker(),
   }) : _database = database,
        _now = now ?? _defaultNow {
-    _cache = RecommendationCacheStore(database: database, now: _now);
+    _cache = RecommendationCacheStore(
+      database: database,
+      now: _now,
+      worker: worker,
+    );
   }
 
   static DateTime _defaultNow() => clock.now();
-
   static const int maxSignalsPerAccount = 2000;
   static const double maxSoftPenalty = 3.0;
   static const double workTagSoftPenalty = 0.8;
@@ -40,16 +45,27 @@ class RecommendationRepository {
   final DateTime Function() _now;
   late final RecommendationCacheStore _cache;
   final _changes = StreamController<String>.broadcast();
+  final _dislikeChanges = StreamController<String>.broadcast();
+  int _changeVersion = 0;
 
-  /// Emits the affected `accountId` after any write that changes durable
-  /// signals, soft dislikes, or suppressions.
+  /// Monotonic counter incremented on every durable state mutation.
+  int get changeVersion => _changeVersion;
+
+  /// Emits the affected `accountId` on durable writes; [dislikeChanges] fires
+  /// only when soft dislikes may have changed.
   Stream<String> get changes => _changes.stream;
+  Stream<String> get dislikeChanges => _dislikeChanges.stream;
 
-  void _emitChange(String accountId) {
+  void _emitChange(String accountId, {bool dislikes = false}) {
+    _changeVersion++;
     if (!_changes.isClosed) _changes.add(accountId);
+    if (dislikes && !_dislikeChanges.isClosed) _dislikeChanges.add(accountId);
   }
 
-  void dispose() => unawaited(_changes.close());
+  void dispose() {
+    unawaited(_changes.close());
+    unawaited(_dislikeChanges.close());
+  }
 
   /// Records or updates one positive interaction signal.
   ///
@@ -155,9 +171,10 @@ class RecommendationRepository {
     final db = await _database.database;
     final touched = <(String, RecommendationContentType)>{};
     await db.transaction((txn) async {
+      final batch = txn.batch();
       for (final signal in valid) {
         touched.add((signal.accountId, signal.contentType));
-        await txn.insert(RecommendationDatabase.signalsTable, {
+        batch.insert(RecommendationDatabase.signalsTable, {
           'account_id': signal.accountId,
           'content_type': signal.contentType.storageValue,
           'work_subtype': signal.workSubtype.storageValue,
@@ -170,6 +187,7 @@ class RecommendationRepository {
           'occurred_at': signal.occurredAt.toUtc().microsecondsSinceEpoch,
         }, conflictAlgorithm: ConflictAlgorithm.replace);
       }
+      await batch.commit(noResult: true);
       for (final (accountId, contentType) in touched) {
         await pruneRecommendationSignals(
           txn,
@@ -203,6 +221,25 @@ class RecommendationRepository {
       whereArgs: [accountId, contentType.storageValue, workId, ...kinds],
     );
     if (deleted > 0) _emitChange(accountId);
+  }
+
+  Future<void> removeSignalsForWorks({
+    required String accountId,
+    required RecommendationContentType contentType,
+    required Iterable<int> workIds,
+    required RecommendationSignalKind signalKind,
+  }) async {
+    _validateAccount(accountId);
+    if (await removeRecommendationSignalsForWorks(
+          db: await _database.database,
+          accountId: accountId,
+          contentType: contentType,
+          workIds: workIds,
+          signalKind: signalKind,
+        ) >
+        0) {
+      _emitChange(accountId);
+    }
   }
 
   Future<void> removeSignal({
@@ -345,7 +382,7 @@ class RecommendationRepository {
       }
     });
 
-    _emitChange(accountId);
+    _emitChange(accountId, dislikes: true);
     return SoftDislikeUndoToken(
       accountId: accountId,
       contentType: contentType,
@@ -380,7 +417,7 @@ class RecommendationRepository {
         );
       }
     });
-    _emitChange(token.accountId);
+    _emitChange(token.accountId, dislikes: true);
   }
 
   Future<SoftDislikeEntry?> removeSoftDislike({
@@ -419,7 +456,7 @@ class RecommendationRepository {
         ],
       );
     });
-    if (removed != null) _emitChange(accountId);
+    if (removed != null) _emitChange(accountId, dislikes: true);
     return removed;
   }
 
@@ -434,7 +471,7 @@ class RecommendationRepository {
       _softDislikeColumns(accountId, entry),
       conflictAlgorithm: ConflictAlgorithm.replace,
     );
-    _emitChange(accountId);
+    _emitChange(accountId, dislikes: true);
   }
 
   Future<List<SoftDislikeEntry>> loadSoftDislikes({
@@ -642,7 +679,7 @@ class RecommendationRepository {
       accountId: accountId,
       data: data,
     );
-    _emitChange(accountId);
+    _emitChange(accountId, dislikes: data.softDislikes.isNotEmpty);
   }
 
   Future<void> replaceBackup({
@@ -655,7 +692,7 @@ class RecommendationRepository {
       accountId: accountId,
       data: data,
     );
-    _emitChange(accountId);
+    _emitChange(accountId, dislikes: true);
   }
 
   Future<void> clearAccountData(String accountId) async {
@@ -691,7 +728,7 @@ class RecommendationRepository {
         [accountId, nowMicros, nowMicros],
       );
     });
-    _emitChange(accountId);
+    _emitChange(accountId, dislikes: true);
   }
 
   static void _validateAccount(String accountId) {
@@ -725,6 +762,9 @@ class RecommendationRepository {
     'created_at': item.createdAt.toUtc().microsecondsSinceEpoch,
   };
 
+  static DateTime _utcMicros(Object? raw) =>
+      DateTime.fromMicrosecondsSinceEpoch((raw as num).toInt(), isUtc: true);
+
   static RecommendationSignal _signalFromRow(Map<String, Object?> row) =>
       RecommendationSignal(
         accountId: row['account_id'] as String,
@@ -736,10 +776,7 @@ class RecommendationRepository {
         signalKind: RecommendationSignalKind.fromStorage(row['signal_kind']),
         weight: (row['weight'] as num).toDouble(),
         tags: splitRecommendationTags(row['tags_text'] as String?),
-        occurredAt: DateTime.fromMicrosecondsSinceEpoch(
-          (row['occurred_at'] as num).toInt(),
-          isUtc: true,
-        ),
+        occurredAt: _utcMicros(row['occurred_at']),
       );
 
   static SoftDislikeEntry _softDislikeFromRow(Map<String, Object?> row) =>
@@ -749,10 +786,7 @@ class RecommendationRepository {
         targetKey: row['target_key'] as String,
         displayLabel: (row['display_label'] as String?) ?? '',
         penalty: (row['penalty'] as num).toDouble(),
-        createdAt: DateTime.fromMicrosecondsSinceEpoch(
-          (row['created_at'] as num).toInt(),
-          isUtc: true,
-        ),
+        createdAt: _utcMicros(row['created_at']),
       );
 
   static ProfileSuppression _suppressionFromRow(Map<String, Object?> row) =>
@@ -761,9 +795,6 @@ class RecommendationRepository {
         targetKind: ProfileSuppressionKind.fromStorage(row['target_kind']),
         targetKey: row['target_key'] as String,
         displayLabel: (row['display_label'] as String?) ?? '',
-        createdAt: DateTime.fromMicrosecondsSinceEpoch(
-          (row['created_at'] as num).toInt(),
-          isUtc: true,
-        ),
+        createdAt: _utcMicros(row['created_at']),
       );
 }

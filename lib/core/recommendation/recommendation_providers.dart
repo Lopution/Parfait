@@ -11,6 +11,7 @@ import '../auth/account_store.dart';
 import '../errors/no_retry.dart';
 import '../history/history_repository.dart';
 import '../mute/mute_store.dart';
+import '../network/data_worker.dart';
 import '../platform/app_storage_paths.dart';
 import 'recommendation_database.dart';
 import 'recommendation_mixer.dart';
@@ -34,6 +35,7 @@ final recommendationRepositoryProvider = Provider<RecommendationRepository>((
 ) {
   final repository = RecommendationRepository(
     database: ref.watch(recommendationDatabaseProvider),
+    worker: ref.watch(dataWorkerProvider),
   );
   ref.onDispose(repository.dispose);
   return repository;
@@ -107,7 +109,7 @@ class DislikedWorkIdsNotifier extends Notifier<Set<int>> {
     if (accountId == null) return const {};
 
     final claim = AccountClaim(ref);
-    _sub = repository.changes.listen((changedAccount) {
+    _sub = repository.dislikeChanges.listen((changedAccount) {
       if (changedAccount == accountId && claim.holds) {
         unawaited(_hydrate(repository, accountId, claim));
       }
@@ -120,6 +122,9 @@ class DislikedWorkIdsNotifier extends Notifier<Set<int>> {
     return const {};
   }
 
+  static bool _intSetsEqual(Set<int> a, Set<int> b) =>
+      identical(a, b) || (a.length == b.length && a.containsAll(b));
+
   Future<void> _hydrate(
     RecommendationRepository repository,
     String accountId,
@@ -127,7 +132,11 @@ class DislikedWorkIdsNotifier extends Notifier<Set<int>> {
   ) async {
     try {
       final ids = await repository.loadDislikedWorkIds(accountId: accountId);
-      if (claim.holds && _accountId == accountId) state = ids;
+      if (claim.holds &&
+          _accountId == accountId &&
+          !_intSetsEqual(state, ids)) {
+        state = ids;
+      }
     } on Object {
       // Non-fatal; feed still loads cleanly and retries on next change.
     }

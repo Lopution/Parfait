@@ -1,16 +1,8 @@
 import 'dart:async';
 import 'dart:math' as math;
-import 'dart:ui' as ui;
 
 import 'package:flutter/gestures.dart' show PointerScrollEvent;
-import 'package:flutter/rendering.dart'
-    show
-        ClipRectLayer,
-        LayerHandle,
-        PipelineOwner,
-        RenderProxyBox,
-        ScrollCacheExtent,
-        ShaderMaskLayer;
+import 'package:flutter/rendering.dart' show ScrollCacheExtent;
 import 'package:flutter/foundation.dart' show listEquals;
 import 'package:flutter/widgets.dart';
 
@@ -32,6 +24,7 @@ import 'novel_layout.dart';
 import 'novel_reader_footer.dart' show initialNovelCleanBottom;
 import 'novel_reader_text_blocks.dart';
 import 'novel_reader_wheel_interceptor.dart';
+import 'novel_text_area_clip.dart';
 part 'novel_reader_handle.dart';
 part 'novel_reader_views.dart';
 
@@ -774,10 +767,11 @@ class _NovelReaderState extends State<NovelReader> with WidgetsBindingObserver {
       },
       child: NotificationListener<ScrollNotification>(
         onNotification: _onColumnScroll,
-        child: _TextAreaClip(
+        child: NovelTextAreaClip(
           bottomInset: bottomSafe,
           cleanBottom: cleanBottom,
           controller: _scrollController,
+          fadeColor: ParfaitTheme.colorsOf(context).surfaces.pageGallery,
           child: SmoothWheelScroll(
             controller: _scrollController,
             builder: (context, controller, physics) => ListView.builder(
@@ -850,7 +844,7 @@ class _NovelReaderState extends State<NovelReader> with WidgetsBindingObserver {
 
   double get _scrollBottomPadding =>
       widget.scrollBottomPadding ??
-      (_style.verticalPadding + _TextAreaClip.fadeHeight);
+      (_style.verticalPadding + NovelTextAreaClip.fadeHeight);
 
   double get _scrollLeadExtra =>
       math.max(0.0, _scrollTopPadding - _style.verticalPadding);

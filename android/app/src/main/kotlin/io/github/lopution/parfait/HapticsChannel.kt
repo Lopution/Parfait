@@ -13,6 +13,7 @@ import androidx.annotation.RequiresApi
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodCall
 import io.flutter.plugin.common.MethodChannel
+import java.util.concurrent.atomic.AtomicReference
 
 /** Device access behind the haptics channel; faked in JVM tests. */
 internal interface HapticsDevice {
@@ -36,9 +37,29 @@ internal interface HapticsDevice {
  * View haptic constants and replays the refused haptic that way.
  */
 internal class HapticsController(private val device: HapticsDevice) {
-    private var tier: HapticTier? = null
+    private val tier = AtomicReference<HapticTier?>(null)
 
-    private fun tier(): HapticTier = tier ?: device.probeTier().also { tier = it }
+    fun warmUpAsync(): Thread? {
+        if (tier.get() != null) return null
+        return Thread({
+            try {
+                if (tier.get() != null) return@Thread
+                val probed = device.probeTier()
+                tier.compareAndSet(null, probed)
+            } catch (_: RuntimeException) {
+                // Keep lazy fallback on main thread if a device rejects off-thread probe.
+            }
+        }, "parfait-haptics-probe").apply {
+            isDaemon = true
+            start()
+        }
+    }
+
+    private fun tier(): HapticTier {
+        tier.get()?.let { return it }
+        val probed = device.probeTier()
+        return if (tier.compareAndSet(null, probed)) probed else tier.get()!!
+    }
 
     fun capabilities(): Map<String, Any> =
         mapOf("tier" to tier().wire, "systemOff" to device.systemHapticsOff())
@@ -53,7 +74,7 @@ internal class HapticsController(private val device: HapticsDevice) {
                 try {
                     device.vibrate(plan)
                 } catch (_: SecurityException) {
-                    tier = HapticTier.SYSTEM
+                    tier.set(HapticTier.SYSTEM)
                     device.performViewHaptic(HapticPlanner.viewConstant(role, strength, device.sdkInt))
                 }
             }
@@ -95,6 +116,7 @@ internal object HapticsChannel {
         // performHapticFeedback needs the main thread; vibrate is a one-way
         // binder call, so the platform thread is the right place for both.
         val controller = HapticsController(AndroidHapticsDevice(activity))
+        controller.warmUpAsync()
         MethodChannel(engine.dartExecutor.binaryMessenger, CHANNEL)
             .setMethodCallHandler { call, result -> controller.handle(call, result) }
     }

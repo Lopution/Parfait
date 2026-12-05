@@ -10,7 +10,7 @@ applies_to:
   - lib/features/login/**
   - windows/runner/**
   - macos/Runner/**
-reviewed: 2026-11-28
+reviewed: 2026-12-05
 ---
 
 # Android channels and platform boundaries
@@ -76,12 +76,15 @@ reviewed: 2026-11-28
 
 ### DROID-06 Haptics degrade by tier and respect the system switch
 - **Rule:** The haptics tier (composition, predefined, system, none) is
-  probed once per engine; the system haptics switch is read on every call.
-  A `SecurityException` from the vibrator demotes to the `View` haptic
-  constants for the rest of the process. Dart's `play` never throws.
-- **Why:** Some ROMs refuse the vibrator; users with haptics off still felt
-  vibrator-based effects.
-- **Check:** `android/app/src/test/kotlin/io/github/lopution/parfait/HapticPlannerTest.kt` "a refused vibrator demotes to view constants and replays" "system touch feedback off silences the vibrator"
+  probed once per engine (`warmUpAsync` populates it off-thread with atomic
+  compare-and-set so a slow probe never overwrites a main-thread demotion);
+  the system haptics switch is read on every call. A `SecurityException` from
+  the vibrator demotes to the `View` haptic constants for the rest of the
+  process. Dart's `play` never throws.
+- **Why:** Some ROMs refuse the vibrator, cold binder probing stalled the
+  first tap on main, and users with haptics off still felt vibrator-based
+  effects.
+- **Check:** `android/app/src/test/kotlin/io/github/lopution/parfait/HapticPlannerTest.kt` "a refused vibrator demotes to view constants and replays" "system touch feedback off silences the vibrator" "slow warmUpAsync never overwrites a SecurityException demotion to system tier"
 - **Code:** `android/app/src/main/kotlin/io/github/lopution/parfait/HapticsChannel.kt`
 
 ### DROID-09 The transfer clipboard clears only its own content
