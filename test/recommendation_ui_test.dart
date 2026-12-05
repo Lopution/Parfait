@@ -51,7 +51,7 @@ Map<String, dynamic> _workJson(
 
 void main() {
   testWidgets(
-    'RecommendedHomePage mode switcher toggles official/personalized and hides on novel tab',
+    'RecommendedHomePage omits duplicate top-bar recommendation button while Me/Settings mode switches feed',
     (tester) async {
       await seedSettings(AppSettings.defaults());
       final api = PixivApi({
@@ -90,22 +90,20 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      final switcher = find.byIcon(UiIcons.displaySettings);
-      expect(switcher, findsOneWidget);
-      expect(find.byTooltip('推荐排序：官方推荐'), findsOneWidget);
+      // Recommendation preferences live solely in Me -> Recommendation Profile.
+      expect(find.byIcon(UiIcons.displaySettings), findsNothing);
 
-      await tester.tap(switcher);
-      await tester.pumpAndSettle();
-      await tester.tap(find.text('本地个性化'));
+      await container
+          .read(settingsProvider.notifier)
+          .setRecommendationMode(RecommendationMode.personalized);
       await tester.pumpAndSettle();
 
       expect(
         container.read(recommendationModeProvider),
         RecommendationMode.personalized,
       );
-      expect(find.byTooltip('推荐排序：本地个性化'), findsOneWidget);
+      expect(find.byIcon(UiIcons.displaySettings), findsNothing);
 
-      // Switch to Novel tab: switcher hides because only illust/manga personalize.
       await tester.tap(find.text('小说'));
       await tester.pumpAndSettle();
       expect(find.byIcon(UiIcons.displaySettings), findsNothing);

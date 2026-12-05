@@ -4037,13 +4037,6 @@ class AppLocalizationsRu extends AppLocalizations {
   String get recommendationModePersonalized => 'Персональный';
 
   @override
-  String get recommendationModeOfficialActive => 'Рекомендации: Официальный';
-
-  @override
-  String get recommendationModePersonalizedActive =>
-      'Рекомендации: Персональный';
-
-  @override
   String get recommendationExploration => 'Баланс поиска';
 
   @override
@@ -4057,9 +4050,6 @@ class AppLocalizationsRu extends AppLocalizations {
 
   @override
   String get recommendationProfileSettings => 'Профиль интересов';
-
-  @override
-  String get recommendationManagePreferences => 'Настроить интересы';
 
   @override
   String get cardActionNotInterested => 'Не интересно';

@@ -7433,18 +7433,6 @@ abstract class AppLocalizations {
   /// **'本地个性化'**
   String get recommendationModePersonalized;
 
-  /// No description provided for @recommendationModeOfficialActive.
-  ///
-  /// In zh, this message translates to:
-  /// **'推荐排序：官方推荐'**
-  String get recommendationModeOfficialActive;
-
-  /// No description provided for @recommendationModePersonalizedActive.
-  ///
-  /// In zh, this message translates to:
-  /// **'推荐排序：本地个性化'**
-  String get recommendationModePersonalizedActive;
-
   /// No description provided for @recommendationExploration.
   ///
   /// In zh, this message translates to:
@@ -7474,12 +7462,6 @@ abstract class AppLocalizations {
   /// In zh, this message translates to:
   /// **'推荐偏好画像'**
   String get recommendationProfileSettings;
-
-  /// No description provided for @recommendationManagePreferences.
-  ///
-  /// In zh, this message translates to:
-  /// **'管理推荐偏好'**
-  String get recommendationManagePreferences;
 
   /// No description provided for @cardActionNotInterested.
   ///

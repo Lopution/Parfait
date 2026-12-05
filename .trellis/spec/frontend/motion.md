@@ -10,7 +10,7 @@ applies_to:
   - lib/app/navigation/route_animation.dart
   - lib/app/layout/sliver_width_builder.dart
   - lib/app/startup_gate.dart
-reviewed: 2026-11-28
+reviewed: 2026-12-05
 ---
 
 # Motion, press feedback and the rebuild budget
@@ -106,15 +106,15 @@ reviewed: 2026-11-28
 - **Code:** `lib/core/platform/app_root_pipeline_owner.dart`, `lib/app/scroll_behavior.dart`, `lib/app/motion/page_transitions.dart`, `lib/app/widgets/home_branch_stack.dart`
 
 ### MOTION-12 Slow first channel calls are warmed up
-- **Rule:** Channels with heavy first-call main-thread latency warm sequentially in `androidChannelWarmupSteps`, each waiting for a 300 ms idle gap.
-- **Why:** Eliminated first-use jank without triggering during active interaction.
+- **Rule:** Channels with heavy first-call main-thread latency warm sequentially in `androidChannelWarmupSteps`, each waiting for a 300 ms idle gap (bounded by `maxWait` 1200 ms so looping shimmers cannot starve warmup); background workers (`dataWorker`, `imageWorker`), local SQLite databases, and active Ultra glass shaders pre-warm once settings hydrate.
+- **Why:** Eliminated first-use and first-tap jank without triggering during active interaction or letting skeleton shimmers defer warmup indefinitely.
 - **Check:** manual
-- **Code:** `lib/core/platform/native_warmup.dart`
+- **Code:** `lib/core/platform/native_warmup.dart`, `lib/app/app.dart`
 
 ### MOTION-17 GPU pipelines a first use would compile are warmed at start
-- **Rule:** `PipelineWarmup` paints offscreen clipped/transformed image and rounded-rect press-highlight layers during the first three frames while keeping `widget.child` mounted as its stable first `Stack` child.
-- **Why:** First Hero flights dropped frames on cold pipeline compilation, and unwrapping the `Stack` after warmup remounted the app.
-- **Check:** `test/startup_gate_test.dart` "the warm-up runs offscreen layers and keeps the app mounted"
+- **Rule:** `PipelineWarmup` paints tiny in-viewport clipped/transformed image, shadow, superellipse stroke, even-odd `ClipPath`, `ColorFilter`, and `ImageFilter.blur` layers behind a keyed `widget.child` during the first three frames so Impeller frustum culling never skips compilation while keeping `widget.child` mounted.
+- **Why:** First Hero flights, dock touches, shadows, and blur surfaces dropped frames on cold pipeline compilation; offscreen coordinates can be frustum-culled and unwrapping the `Stack` after warmup remounted the app.
+- **Check:** `test/startup_gate_test.dart` "the warm-up runs in-viewport behind the app and keeps it mounted"
 - **Code:** `lib/app/startup_gate.dart`
 
 ### MOTION-22 Raster threads run on every core of a chip without little cores

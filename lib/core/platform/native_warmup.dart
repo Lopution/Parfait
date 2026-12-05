@@ -20,23 +20,19 @@ List<WarmupStep> androidChannelWarmupSteps() => [
   () => const MethodChannelWebProfileSession().readSessionCookie(),
 ];
 
-/// Runs [steps] one by one, each only after the app has drawn no frame for
-/// [quietFor], so their main-thread stall falls on a still screen instead of
-/// a scroll or a route transition.
-///
-/// The pause is short on purpose. Launch holds the screen still for about a
-/// second while the first feed loads, and both steps fit in it. On a device
-/// trace a one-second threshold never fired: the user kept the screen moving
-/// from launch on, and both stalls landed mid-use, in a page push.
+/// Runs [steps] one by one after the app has drawn no frame for [quietFor] —
+/// or after [maxWait] so looping skeleton shimmers and staggered image fade-ins
+/// cannot starve native warmup until the user's first tap.
 Future<void> warmUpWhenQuiet(
   List<WarmupStep> steps, {
   SchedulerBinding? binding,
   Duration quietFor = const Duration(milliseconds: 300),
   Duration poll = const Duration(milliseconds: 100),
+  Duration maxWait = const Duration(milliseconds: 1200),
 }) async {
   final scheduler = binding ?? SchedulerBinding.instance;
   for (final step in steps) {
-    await _untilQuiet(scheduler, quietFor, poll);
+    await _untilQuiet(scheduler, quietFor, poll, maxWait);
     await step();
   }
 }
@@ -45,11 +41,14 @@ Future<void> _untilQuiet(
   SchedulerBinding binding,
   Duration quietFor,
   Duration poll,
+  Duration maxWait,
 ) async {
   var lastFrame = binding.currentSystemFrameTimeStamp;
   var quiet = Duration.zero;
-  while (quiet < quietFor) {
+  var waited = Duration.zero;
+  while (quiet < quietFor && waited < maxWait) {
     await Future<void>.delayed(poll);
+    waited += poll;
     final frame = binding.currentSystemFrameTimeStamp;
     if (binding.hasScheduledFrame || frame != lastFrame) {
       lastFrame = frame;

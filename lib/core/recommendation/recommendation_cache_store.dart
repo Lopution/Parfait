@@ -8,9 +8,33 @@ import 'dart:convert';
 import 'package:sqflite/sqflite.dart';
 
 import '../entity/illust_entity.dart';
+import '../network/data_worker.dart';
 import 'recommendation_database.dart';
 import 'recommendation_maintenance.dart';
 import 'recommendation_models.dart';
+
+List<IllustEntity>? _decodeSeedCacheJson(String payloadJson) {
+  try {
+    final decoded = jsonDecode(payloadJson);
+    if (decoded is! List) return null;
+    final entities = <IllustEntity>[];
+    for (final item in decoded) {
+      if (item is Map<String, dynamic>) {
+        try {
+          entities.add(IllustEntity.fromJson(item));
+        } on Object {
+          // Skip malformed cached entry without poisoning the whole cache.
+        }
+      }
+    }
+    return entities;
+  } on Object {
+    return null;
+  }
+}
+
+String _encodeSeedCacheJson(List<IllustEntity> items) =>
+    jsonEncode([for (final item in items) item.toJson()]);
 
 /// Owns the ephemeral cache tables in `recommendation.db` (`rec_impressions`,
 /// `rec_seed_cache`, `rec_account_meta`).
@@ -18,8 +42,10 @@ class RecommendationCacheStore {
   RecommendationCacheStore({
     required RecommendationDatabase database,
     required DateTime Function() now,
+    DataWorker worker = const InlineDataWorker(),
   }) : _database = database,
-       _now = now;
+       _now = now,
+       _worker = worker;
 
   static const int maxImpressionsPerAccount = 1500;
   static const int maxSeedCacheEntriesPerAccount = 24;
@@ -28,6 +54,7 @@ class RecommendationCacheStore {
 
   final RecommendationDatabase _database;
   final DateTime Function() _now;
+  final DataWorker _worker;
 
   /// Records shown work entities (ID, author, tags) in a bounded LRU table
   /// (`rec_impressions`) for both seen-repeat suppression and implicit CTR skip
@@ -46,11 +73,12 @@ class RecommendationCacheStore {
     final db = await _database.database;
     final nowMicros = _now().toUtc().microsecondsSinceEpoch;
     await db.transaction((txn) async {
+      final batch = txn.batch();
       for (final entity in items) {
         final tagsText = encodeRecommendationTags([
           for (final t in entity.tags) t.name,
         ]);
-        await txn.rawInsert(
+        batch.rawInsert(
           '''
           INSERT INTO ${RecommendationDatabase.impressionsTable}
             (account_id, content_type, work_id, author_id, tags_text, last_shown_at, show_count)
@@ -71,6 +99,7 @@ class RecommendationCacheStore {
           ],
         );
       }
+      await batch.commit(noResult: true);
       await _pruneImpressions(txn, accountId, contentType);
     });
   }
@@ -90,8 +119,9 @@ class RecommendationCacheStore {
     final db = await _database.database;
     final nowMicros = _now().toUtc().microsecondsSinceEpoch;
     await db.transaction((txn) async {
+      final batch = txn.batch();
       for (final id in ids) {
-        await txn.rawInsert(
+        batch.rawInsert(
           '''
           INSERT INTO ${RecommendationDatabase.impressionsTable}
             (account_id, content_type, work_id, last_shown_at, show_count)
@@ -103,6 +133,7 @@ class RecommendationCacheStore {
           [accountId, contentType.storageValue, id, nowMicros],
         );
       }
+      await batch.commit(noResult: true);
       await _pruneImpressions(txn, accountId, contentType);
     });
   }
@@ -115,21 +146,14 @@ class RecommendationCacheStore {
     await txn.rawDelete(
       '''
       DELETE FROM ${RecommendationDatabase.impressionsTable}
-      WHERE account_id = ? AND content_type = ?
-        AND work_id NOT IN (
-          SELECT work_id FROM ${RecommendationDatabase.impressionsTable}
-          WHERE account_id = ? AND content_type = ?
-          ORDER BY last_shown_at DESC
-          LIMIT ?
-        )
+      WHERE rowid IN (
+        SELECT rowid FROM ${RecommendationDatabase.impressionsTable}
+        WHERE account_id = ? AND content_type = ?
+        ORDER BY last_shown_at DESC
+        LIMIT -1 OFFSET ?
+      )
       ''',
-      [
-        accountId,
-        contentType.storageValue,
-        accountId,
-        contentType.storageValue,
-        maxImpressionsPerAccount,
-      ],
+      [accountId, contentType.storageValue, maxImpressionsPerAccount],
     );
   }
 
@@ -197,23 +221,11 @@ class RecommendationCacheStore {
     if (_now().toUtc().difference(fetchedAt) > seedCacheTtl) {
       return null;
     }
-    try {
-      final decoded = jsonDecode(rows.first['payload_json'] as String);
-      if (decoded is! List) return null;
-      final entities = <IllustEntity>[];
-      for (final item in decoded) {
-        if (item is Map<String, dynamic>) {
-          try {
-            entities.add(IllustEntity.fromJson(item));
-          } on Object {
-            // Skip malformed cached entry without poisoning the whole cache.
-          }
-        }
-      }
-      return entities;
-    } on Object {
-      return null;
-    }
+    return _worker.run(
+      _decodeSeedCacheJson,
+      rows.first['payload_json'] as String,
+      label: 'rec.seed_cache.decode',
+    );
   }
 
   /// Writes up to [maxItemsPerCachedSeed] raw related works for [seedWorkId],
@@ -226,9 +238,12 @@ class RecommendationCacheStore {
     _validateAccount(accountId);
     final db = await _database.database;
     final nowMicros = _now().toUtc().microsecondsSinceEpoch;
-    final encoded = jsonEncode([
-      for (final item in illusts.take(maxItemsPerCachedSeed)) item.toJson(),
-    ]);
+    final bounded = illusts.take(maxItemsPerCachedSeed).toList(growable: false);
+    final encoded = await _worker.run(
+      _encodeSeedCacheJson,
+      bounded,
+      label: 'rec.seed_cache.encode',
+    );
     await db.transaction((txn) async {
       await txn.insert(RecommendationDatabase.seedCacheTable, {
         'account_id': accountId,

@@ -13,6 +13,17 @@ import 'novel_layout.dart';
 const double _footerBottomOffset = FuncSpacing.xs;
 const double _cueIconSize = 16;
 
+(
+  TextStyle? hintStyle,
+  TextStyle? cueStyle,
+  TextScaler textScaler,
+  TextDirection textDirection,
+  bool isPointer,
+  double bottomInset,
+  double result,
+)?
+_cachedFooterReserve;
+
 /// Bottom padding that keeps the last body line clear of the passive footer
 /// strip (progress readout and, under pointer modality, the toolbar cue pill).
 double novelReaderFooterReserve(
@@ -23,6 +34,19 @@ double novelReaderFooterReserve(
 }) {
   final textScaler = MediaQuery.textScalerOf(context);
   final textDirection = Directionality.of(context);
+  final cueStyle = isPointer
+      ? ParfaitTheme.of(context).typography.labelMedium
+      : null;
+  final cached = _cachedFooterReserve;
+  if (cached != null &&
+      cached.$1 == hintStyle &&
+      cached.$2 == cueStyle &&
+      cached.$3 == textScaler &&
+      cached.$4 == textDirection &&
+      cached.$5 == isPointer &&
+      cached.$6 == stableInsets.bottom) {
+    return cached.$7;
+  }
   final hintPainter = TextPainter(
     text: TextSpan(text: '0', style: hintStyle),
     textScaler: textScaler,
@@ -34,10 +58,7 @@ double novelReaderFooterReserve(
 
   if (isPointer) {
     final cuePainter = TextPainter(
-      text: TextSpan(
-        text: '0',
-        style: ParfaitTheme.of(context).typography.labelMedium,
-      ),
+      text: TextSpan(text: '0', style: cueStyle),
       textScaler: textScaler,
       textDirection: textDirection,
       maxLines: 1,
@@ -52,8 +73,19 @@ double novelReaderFooterReserve(
 
   final hintBand =
       _footerBottomOffset + bandHeight + (isPointer ? FuncSpacing.xs : 0.0);
-  return stableInsets.bottom +
+  final result =
+      stableInsets.bottom +
       math.max(0.0, hintBand - const NovelLayoutStyle().verticalPadding);
+  _cachedFooterReserve = (
+    hintStyle,
+    cueStyle,
+    textScaler,
+    textDirection,
+    isPointer,
+    stableInsets.bottom,
+    result,
+  );
+  return result;
 }
 
 /// Computes a whole-line bottom clip boundary for scroll mode's opening

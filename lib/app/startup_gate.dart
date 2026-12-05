@@ -1,11 +1,14 @@
 import 'dart:convert';
-import '../app/ui/chrome/parfait_scaffold.dart';
 import 'dart:typed_data';
+import 'dart:ui' as ui;
 
 import 'package:flutter/widgets.dart';
 
+import 'ui/chrome/parfait_scaffold.dart';
 import 'ui/controls/parfait_button.dart';
 import 'ui/theme/parfait_theme_data.dart';
+import 'ui/tokens/parfait_elevation.dart';
+import 'ui/tokens/parfait_shape.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
@@ -107,6 +110,18 @@ class _StartupGateState extends ConsumerState<StartupGate> {
   /// the Router's own build, where rebuilding the gate would assert, so
   /// the gate looks again once the frame is done.
   void _onStackChanged() {
+    // Once onboarding & sign-in are settled on normal app routes, regular
+    // pushes/pops/tab switches need no root-level StartupGate rebuild.
+    if (!widget.settingsPending &&
+        widget.settings.guideCompleted &&
+        ref.read(accountStoreProvider).value?.usableCurrent != null) {
+      final path = StartupGate._currentPath(widget.router);
+      final base = StartupGate._basePath(widget.router);
+      if (!StartupGate._isAuthFlowPath(path) &&
+          !StartupGate._isAuthFlowPath(base)) {
+        return;
+      }
+    }
     WidgetsBinding.instance
       ..addPostFrameCallback((_) {
         if (mounted) setState(() {});
@@ -240,14 +255,38 @@ class PipelineWarmup extends StatefulWidget {
 }
 
 class _PipelineWarmupState extends State<PipelineWarmup> {
+  final GlobalKey _childKey = GlobalKey();
   int _framesLeft = 3;
   bool _ticking = false;
 
-  // 1x1 transparent PNG — enough to exercise the image pipeline variant
-  // without shipping an asset.
+  // 1x1 non-zero pixel PNG — exercises the image pipeline variant without
+  // shipping an asset or being culled as fully transparent.
   static final Uint8List _pixel = base64Decode(
     'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==',
   );
+
+  static const _identityMatrix = <double>[
+    1,
+    0,
+    0,
+    0,
+    0,
+    0,
+    1,
+    0,
+    0,
+    0,
+    0,
+    0,
+    1,
+    0,
+    0,
+    0,
+    0,
+    0,
+    1,
+    0,
+  ];
 
   @override
   void initState() {
@@ -270,55 +309,111 @@ class _PipelineWarmupState extends State<PipelineWarmup> {
 
   @override
   Widget build(BuildContext context) {
-    final highlight = ParfaitTheme.colorsOf(context).pressOverlay;
+    final colors = ParfaitTheme.colorsOf(context);
+    final highlight = colors.pressOverlay;
     return Stack(
-      // The content stays the first child, laid out as without the Stack:
-      // unwrapping it when the warm-up ends remounted the whole app.
+      // KeyedSubtree keeps the app subtree mounted when warmup nodes unmount.
       fit: StackFit.passthrough,
       children: [
-        widget.child,
-        // Exercises the ops the artwork Hero flights and flat press highlights
-        // composite — saveLayer, transform, rect clip, rounded-rect clip,
-        // translucent RRect fill, image — whose pipeline variants are compiled
-        // lazily and otherwise show up on first interaction. Painted offscreen
-        // (not zero-alpha: a fully transparent layer may be culled entirely
-        // and compile nothing).
-        if (_framesLeft > 0) ...[
+        // Painted inside the viewport at (0, 0) *behind* the opaque app child
+        // so Impeller frustum culling never skips compilation of first-use
+        // pipelines (Hero clips/transforms, analytical RRect shadows,
+        // superellipse strokes, even-odd ClipPath, ColorFilter srcIn/matrix,
+        // and ImageFilter.blur).
+        if (_framesLeft > 0)
           Positioned(
-            left: -64,
-            top: -64,
-            child: RepaintBoundary(
-              child: Transform.scale(
-                scale: 1.001,
-                child: DecoratedBox(
-                  decoration: BoxDecoration(
-                    color: highlight.a > 0
-                        ? highlight
-                        : const Color(0x14000000),
-                    borderRadius: FuncShape.card,
-                  ),
-                  child: ClipRSuperellipse(
-                    borderRadius: FuncShape.card,
-                    child: Image.memory(
-                      _pixel,
-                      width: 8,
-                      height: 8,
-                      fit: BoxFit.cover,
+            left: 0,
+            top: 0,
+            child: IgnorePointer(
+              child: ExcludeSemantics(
+                child: RepaintBoundary(
+                  child: SizedBox(
+                    width: 8,
+                    height: 8,
+                    child: Stack(
+                      children: [
+                        Transform.scale(
+                          scale: 1.001,
+                          child: DecoratedBox(
+                            decoration: BoxDecoration(
+                              color: highlight.a > 0
+                                  ? highlight
+                                  : const Color(0x14000000),
+                              borderRadius: FuncShape.card,
+                              boxShadow: ParfaitElevation.floatingDark,
+                            ),
+                            child: ClipRSuperellipse(
+                              borderRadius: FuncShape.card,
+                              child: Image.memory(
+                                _pixel,
+                                width: 8,
+                                height: 8,
+                                fit: BoxFit.cover,
+                              ),
+                            ),
+                          ),
+                        ),
+                        DecoratedBox(
+                          decoration: ShapeDecoration(
+                            shape: ParfaitShape.superellipse(
+                              ParfaitShape.pill,
+                              side: BorderSide(color: colors.specularBorder),
+                            ),
+                          ),
+                          child: const SizedBox(width: 8, height: 8),
+                        ),
+                        ClipPath(
+                          clipper: const _WarmupEvenOddClipper(),
+                          child: ColorFiltered(
+                            colorFilter: const ColorFilter.mode(
+                              Color(0x05000000),
+                              BlendMode.srcIn,
+                            ),
+                            child: ColorFiltered(
+                              colorFilter: const ColorFilter.matrix(
+                                _identityMatrix,
+                              ),
+                              child: ImageFiltered(
+                                imageFilter: ui.ImageFilter.blur(
+                                  sigmaX: 2,
+                                  sigmaY: 2,
+                                  tileMode: TileMode.clamp,
+                                ),
+                                child: ClipRect(
+                                  child: Image.memory(
+                                    _pixel,
+                                    width: 8,
+                                    height: 8,
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ),
+                        ),
+                      ],
                     ),
                   ),
                 ),
               ),
             ),
           ),
-          Positioned(
-            left: -96,
-            top: -96,
-            child: ClipRect(child: Image.memory(_pixel, width: 8, height: 8)),
-          ),
-        ],
+        KeyedSubtree(key: _childKey, child: widget.child),
       ],
     );
   }
+}
+
+class _WarmupEvenOddClipper extends CustomClipper<Path> {
+  const _WarmupEvenOddClipper();
+
+  @override
+  Path getClip(Size size) => Path()
+    ..fillType = PathFillType.evenOdd
+    ..addRect(Offset.zero & size)
+    ..addRect(Rect.fromLTWH(2, 2, size.width - 4, size.height - 4));
+
+  @override
+  bool shouldReclip(_WarmupEvenOddClipper oldClipper) => false;
 }
 
 /// Neutral cold-start surface and the router's initial location.

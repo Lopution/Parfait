@@ -81,6 +81,12 @@ class IsolateDataWorker implements DataWorker {
   var _nextId = 0;
   var _closed = false;
 
+  /// Pre-spawns the background isolate off the first-request critical path.
+  void warmUp() {
+    if (_closed || _port != null) return;
+    unawaited(_port = _spawn());
+  }
+
   @override
   Future<R> run<I, R>(
     R Function(I input) task,

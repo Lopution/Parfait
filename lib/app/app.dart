@@ -14,11 +14,16 @@ import '../core/actionqueue/action_models.dart';
 import '../core/actionqueue/action_queue.dart';
 import '../core/auth/account_store.dart';
 import '../core/auth/account_transfer_service.dart';
+import '../core/history/history_repository.dart';
+import '../core/image/image_worker_providers.dart';
 import '../core/navigation/home_destination.dart';
+import '../core/network/data_worker.dart';
 import '../core/recommendation/recommendation_providers.dart';
+import '../core/watchlater/watch_later_store.dart';
 import '../core/settings/app_settings.dart';
 import '../core/settings/appearance_providers.dart';
 import '../core/settings/settings_controller.dart';
+import '../core/settings/shared_preferences.dart';
 import '../core/log.dart';
 import '../core/translation/translation_service.dart';
 import '../core/translation/legacy_translation_cleanup.dart';
@@ -44,6 +49,7 @@ import 'navigation/keyboard_back.dart';
 import 'navigation/routes.dart';
 import 'startup_gate.dart';
 import 'theme/system_colors.dart';
+import 'ui/glass/liquid_glass_surface.dart';
 import 'ui/theme/glass_scope.dart';
 import 'ui/theme/material_host_adapter.dart';
 import 'ui/theme/parfait_theme_data.dart';
@@ -112,25 +118,9 @@ class _ParfaitAppState extends ConsumerState<ParfaitApp>
     // and after the first viewer visit (and the transparent nav bar only
     // means something edge-to-edge). Android 15+ enforces it anyway.
     unawaited(setSystemUiMode(SystemUiMode.edgeToEdge));
-    // C5: one lightweight recovery bootstrap at process start. Constructing
-    // the provider triggers the fireImmediately account listener, which
-    // scans durable download/ugoira recovery records and cleans only
-    // provably-owned pending output; nothing is auto-retried. The scan
-    // touches local storage / MediaStore only — no network request.
-    ref.read(downloadManagerProvider);
-    // Constructing the pump provider registers the replay handlers and its
-    // account listener, which drains each account's queued mutations as it
-    // becomes current; the resumed hook below repeats it on foreground.
-    ref.read(actionQueuePumpProvider);
-    // Boot the non-blocking local recommendation signal bridge and pre-warm
-    // soft-disliked IDs so cold-start personalized snapshots stay filtered
-    // and dwell time accumulates even in official mode (STORE-13).
-    ref.read(recommendationSignalBridgeProvider);
-    ref.read(dislikedWorkIdsProvider);
     final queue = ref.read(actionQueueProvider);
     _actionQueue = queue;
     queue.addPermanentFailureListener(_onQueuedActionFailed);
-    unawaited(_retireLegacyTranslationSession());
     _sweepExpiredTransferClipboard();
     // R2: one delayed background update check per throttle window.
     // Failure and no-update stay silent.
@@ -139,11 +129,16 @@ class _ParfaitAppState extends ConsumerState<ParfaitApp>
     );
   }
 
+  static const _legacyTranslationRetiredKey = 'legacy_translation_retired_v1';
+
   Future<void> _retireLegacyTranslationSession() async {
     try {
+      final prefs = ref.read(sharedPreferencesProvider);
+      if (await prefs.getBool(_legacyTranslationRetiredKey) == true) return;
       await retireLegacyTranslationData(
         ref.read(translationCredentialStoreProvider),
       );
+      await prefs.setBool(_legacyTranslationRetiredKey, true);
     } catch (error) {
       log('translation legacy credential cleanup failed: $error');
     }
@@ -338,6 +333,45 @@ class _ParfaitAppState extends ConsumerState<ParfaitApp>
       // on it, so beginning the secure-storage read now overlaps with the
       // first frame instead of serialising behind it.
       unawaited(ref.read(accountStoreProvider.future));
+      // Boot app-scoped background coordinators once settings have hydrated so
+      // DownloadManager never constructs and tears down a default-settings
+      // transport before real preferences arrive.
+      ref.read(downloadManagerProvider);
+      ref.read(actionQueuePumpProvider);
+      ref.read(recommendationSignalBridgeProvider);
+      ref.read(dislikedWorkIdsProvider);
+      // Warm background workers and local SQLite databases off the first-tap
+      // path so initial image fetches, first card tap, and first long-press
+      // never pay lazy Isolate.spawn or SQLite WAL setup mid-animation.
+      final dataWorker = ref.read(dataWorkerProvider);
+      if (dataWorker is IsolateDataWorker) dataWorker.warmUp();
+      unawaited(ref.read(imageWorkerProvider).warmUp());
+      unawaited(
+        ref
+            .read(historyDatabaseProvider)
+            .database
+            .then<void>(
+              (_) {},
+              onError: (Object e) => log('history db warmup skipped: $e'),
+            ),
+      );
+      unawaited(
+        ref
+            .read(watchLaterDatabaseProvider)
+            .database
+            .then<void>(
+              (_) {},
+              onError: (Object e) => log('watchlater db warmup skipped: $e'),
+            ),
+      );
+      if (value.appearance.glassMode == GlassMaterialMode.ultra) {
+        unawaited(LiquidGlassSurface.warmUpShader());
+      }
+      // Defer one-time legacy WebView cookie retirement until after the first
+      // frame so CookieManager never blocks Android cold start (~67 ms).
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) unawaited(_retireLegacyTranslationSession());
+      });
     }
     return _materialApp(
       settings: value,
@@ -361,6 +395,7 @@ class _ParfaitAppState extends ConsumerState<ParfaitApp>
     final lightBundle = _themeCache.resolveLight(
       systemAccent: systemColors?.light,
       locale: settings.locale,
+      pureBlack: settings.pureBlackDarkMode,
       appearance: settings.appearance,
     );
     final darkBundle = _themeCache.resolveDark(

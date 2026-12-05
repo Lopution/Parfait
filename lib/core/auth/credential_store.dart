@@ -119,3 +119,81 @@ class SecureCredentialStore implements CredentialStore {
     );
   }
 }
+
+/// Write-through in-memory cache over [CredentialStore] that eliminates
+/// repeated Keystore / Keychain IPC and JSON decoding on authenticated API
+/// requests while preserving persistent writes as the source of truth.
+class CachingCredentialStore implements CredentialStore {
+  CachingCredentialStore(this._inner);
+
+  final CredentialStore _inner;
+  final Map<String, Credential?> _cache = {};
+  final Map<String, _InFlightRead> _inFlight = {};
+  final Map<String, int> _versions = {};
+
+  int _bump(String accountId) {
+    final next = (_versions[accountId] ?? 0) + 1;
+    _versions[accountId] = next;
+    return next;
+  }
+
+  @override
+  Future<Credential?> read(String accountId) async {
+    if (_cache.containsKey(accountId)) return _cache[accountId];
+    final pending = _inFlight[accountId];
+    if (pending != null) return pending.future;
+    final version = _versions[accountId] ?? 0;
+    final entry = _InFlightRead(_inner.read(accountId));
+    _inFlight[accountId] = entry;
+    try {
+      final credential = await entry.future;
+      if ((_versions[accountId] ?? 0) == version) {
+        _cache[accountId] = credential;
+      }
+      return credential;
+    } finally {
+      if (identical(_inFlight[accountId], entry)) {
+        _inFlight.remove(accountId);
+      }
+    }
+  }
+
+  Future<void> _mutate(
+    String accountId,
+    Future<void> Function() op,
+    Credential? committedValue,
+  ) async {
+    final startVersion = _bump(accountId);
+    _inFlight.remove(accountId);
+    _cache.remove(accountId);
+    try {
+      await op();
+    } catch (_) {
+      _bump(accountId);
+      _inFlight.remove(accountId);
+      _cache.remove(accountId);
+      rethrow;
+    }
+    final unchanged = (_versions[accountId] ?? 0) == startVersion;
+    _bump(accountId);
+    _inFlight.remove(accountId);
+    if (unchanged) {
+      _cache[accountId] = committedValue;
+    } else {
+      _cache.remove(accountId);
+    }
+  }
+
+  @override
+  Future<void> write(String accountId, Credential credential) =>
+      _mutate(accountId, () => _inner.write(accountId, credential), credential);
+
+  @override
+  Future<void> delete(String accountId) =>
+      _mutate(accountId, () => _inner.delete(accountId), null);
+}
+
+class _InFlightRead {
+  _InFlightRead(this.future);
+  final Future<Credential?> future;
+}

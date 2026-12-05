@@ -8,6 +8,9 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicInteger
 
 class HapticPlannerTest {
     private val sdks = listOf(29, 30, 34)
@@ -207,20 +210,63 @@ class HapticsControllerTest {
         assertEquals("haptics_failed", result.errorCode)
     }
 
+    @Test
+    fun `warmUpAsync probes tier off-thread once`() {
+        val device = FakeDevice(tier = HapticTier.PREDEFINED)
+        val controller = HapticsController(device)
+        val worker = controller.warmUpAsync()
+        assertTrue(worker != null)
+        worker!!.join(5_000)
+        assertFalse(worker.isAlive)
+        assertEquals("predefined", controller.capabilities()["tier"])
+        assertEquals(1, device.probes)
+    }
+
+    @Test
+    fun `slow warmUpAsync never overwrites a SecurityException demotion to system tier`() {
+        val entered = CountDownLatch(1)
+        val release = CountDownLatch(1)
+        val device = FakeDevice(
+            tier = HapticTier.COMPOSITION,
+            refuse = true,
+            blockFirstProbeEntered = entered,
+            blockFirstProbeRelease = release,
+        )
+        val controller = HapticsController(device)
+        val worker = controller.warmUpAsync()!!
+        assertTrue(entered.await(5, TimeUnit.SECONDS))
+
+        // Main thread plays and demotes to SYSTEM while background probe is still running.
+        controller.play(HapticRole.SUCCESS, HapticStrength.STANDARD)
+        assertEquals("system", controller.capabilities()["tier"])
+
+        release.countDown()
+        worker.join(5_000)
+        assertFalse(worker.isAlive)
+        assertEquals("system", controller.capabilities()["tier"])
+    }
+
     private class FakeDevice(
         private val tier: HapticTier = HapticTier.COMPOSITION,
         private val systemOff: Boolean = false,
         var refuse: Boolean = false,
         private val probeError: RuntimeException? = null,
+        private val blockFirstProbeEntered: CountDownLatch? = null,
+        private val blockFirstProbeRelease: CountDownLatch? = null,
     ) : HapticsDevice {
         override val sdkInt = 34
-        var probes = 0
+        private val probeCount = AtomicInteger(0)
+        val probes: Int get() = probeCount.get()
         val vibrated = mutableListOf<HapticPlan>()
         val viewHaptics = mutableListOf<Int>()
 
         override fun probeTier(): HapticTier {
             probeError?.let { throw it }
-            probes++
+            val index = probeCount.incrementAndGet()
+            if (index == 1 && blockFirstProbeEntered != null) {
+                blockFirstProbeEntered.countDown()
+                blockFirstProbeRelease?.await(5, TimeUnit.SECONDS)
+            }
             return tier
         }
 

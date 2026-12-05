@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:io';
+import 'dart:typed_data';
 
 import '../pixiv_client_identity.dart';
 
@@ -181,7 +182,9 @@ class NetworkRoute {
     this.dnsSource = DnsSource.none,
     this.ttl,
     List<int>? echConfig,
-  }) : echConfig = echConfig == null ? null : List<int>.unmodifiable(echConfig);
+  }) : echConfig = echConfig == null
+           ? null
+           : Uint8List.fromList(echConfig).asUnmodifiableView();
 
   factory NetworkRoute.direct(NetworkRevision revision) =>
       NetworkRoute._(kind: NetworkRouteKind.direct, revision: revision);
@@ -208,7 +211,8 @@ class NetworkRoute {
     Duration? ttl,
   }) {
     if (echConfig.isEmpty ||
-        echConfig.any((value) => value < 0 || value > 255)) {
+        (echConfig is! Uint8List &&
+            echConfig.any((value) => value < 0 || value > 255))) {
       throw ArgumentError.value(echConfig, 'echConfig', 'must contain bytes');
     }
     return NetworkRoute._(
@@ -298,7 +302,7 @@ class NetworkRoute {
     NetworkRouteKind.noSni || NetworkRouteKind.bootstrapNoSni => false,
   };
 
-  String get key => [
+  late final String key = [
     revision.value,
     revision.networkIdentity,
     kind.name,

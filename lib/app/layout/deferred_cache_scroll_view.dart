@@ -1,5 +1,5 @@
 import 'package:flutter/rendering.dart'
-    show ScrollCacheExtent, SliverPaintOrder, ViewportOffset;
+    show CacheExtentStyle, ScrollCacheExtent, SliverPaintOrder, ViewportOffset;
 import 'package:flutter/widgets.dart';
 
 import '../navigation/route_animation.dart';
@@ -98,15 +98,38 @@ class _DeferredCacheViewport extends StatefulWidget {
 
 class _DeferredCacheViewportState extends State<_DeferredCacheViewport> {
   static const _onScreen = ScrollCacheExtent.pixels(0);
+  static const _rampSteps = <double>[250.0, 800.0];
 
-  bool _deferred = true;
+  int _stage = 0; // 0 = deferred (0px), 1..n = ramping, -1 = settled
   Animation<double>? _routeAnimation;
   bool _scheduled = false;
+
+  List<double> _stopsFor(ScrollCacheExtent? target) {
+    if (target == null || target.style != CacheExtentStyle.pixel) {
+      return const [];
+    }
+    final px = target.value;
+    if (px <= _rampSteps.first) return const [];
+    return [
+      for (final step in _rampSteps)
+        if (step < px) step,
+    ];
+  }
+
+  ScrollCacheExtent? _currentExtent() {
+    if (_stage < 0) return widget.scrollCacheExtent;
+    if (_stage == 0) return _onScreen;
+    final stops = _stopsFor(widget.scrollCacheExtent);
+    if (_stage - 1 < stops.length) {
+      return ScrollCacheExtent.pixels(stops[_stage - 1]);
+    }
+    return widget.scrollCacheExtent;
+  }
 
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    if (!_deferred) return;
+    if (_stage < 0) return;
     final next = RouteAnimationScope.of(context);
     if (!identical(next, _routeAnimation)) {
       _routeAnimation?.removeStatusListener(_onRouteStatus);
@@ -118,7 +141,7 @@ class _DeferredCacheViewportState extends State<_DeferredCacheViewport> {
     }
     if (_routeAnimation == null ||
         _routeAnimation!.status != AnimationStatus.forward) {
-      _scheduleExpand();
+      _scheduleStep();
     }
   }
 
@@ -126,15 +149,22 @@ class _DeferredCacheViewportState extends State<_DeferredCacheViewport> {
     if (status == AnimationStatus.completed ||
         status == AnimationStatus.dismissed) {
       _routeAnimation?.removeStatusListener(_onRouteStatus);
-      _scheduleExpand();
+      _scheduleStep();
     }
   }
 
-  void _scheduleExpand() {
-    if (_scheduled || !_deferred) return;
+  void _scheduleStep() {
+    if (_scheduled || _stage < 0) return;
     _scheduled = true;
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted && _deferred) setState(() => _deferred = false);
+      _scheduled = false;
+      if (!mounted || _stage < 0) return;
+      final stops = _stopsFor(widget.scrollCacheExtent);
+      final nextStage = _stage + 1;
+      setState(() {
+        _stage = nextStage > stops.length ? -1 : nextStage;
+      });
+      if (_stage >= 0) _scheduleStep();
     });
   }
 
@@ -149,7 +179,7 @@ class _DeferredCacheViewportState extends State<_DeferredCacheViewport> {
     axisDirection: widget.axisDirection,
     offset: widget.offset,
     slivers: widget.slivers,
-    scrollCacheExtent: _deferred ? _onScreen : widget.scrollCacheExtent,
+    scrollCacheExtent: _currentExtent(),
     center: widget.center,
     anchor: widget.anchor,
     paintOrder: widget.paintOrder,

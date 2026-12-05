@@ -24,7 +24,12 @@ class TagFoldTable {
         final raw = tag.name.trim();
         if (raw.isEmpty) continue;
         final canonical = normalizeTagKey(raw);
-        _canonicalDisplay.putIfAbsent(canonical, () => raw);
+        if (!_canonicalDisplay.containsKey(canonical)) {
+          if (_canonicalDisplay.length >= _maxEntries) {
+            _canonicalDisplay.remove(_canonicalDisplay.keys.first);
+          }
+          _canonicalDisplay[canonical] = raw;
+        }
         final translated = tag.translatedName?.trim();
         if (translated != null && translated.isNotEmpty) {
           final translatedKey = normalizeTagKey(translated);

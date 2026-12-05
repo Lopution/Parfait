@@ -172,7 +172,7 @@ class ImageWorkerHost {
     _inbox.listen(_handle);
     try {
       await _transportInit();
-      _cache = DiskImageCache.open(Directory(cacheDir), clock: _clock);
+      _cache = DiskImageCache.openDeferred(Directory(cacheDir), clock: _clock);
       _routeMemoryState = _buildMemory(config);
       _applyConfig(config, initial: true);
       _scheduler = ImageFetchScheduler<(File, int)>(
@@ -180,6 +180,7 @@ class ImageWorkerHost {
         abortable: _isOriginal,
       );
       _send(ReadyEvent(_inbox.sendPort));
+      unawaited(_cache.finishScan());
     } on Object catch (error) {
       // Explicit failure: the main isolate must see init fail, not wait
       // for a worker that never answers.
@@ -217,29 +218,35 @@ class ImageWorkerHost {
             }, images: _policy?.imageRouteStandings() ?? const []),
           );
         case StatusMessage(:final id):
-          _send(
-            StatusEvent(
-              id,
-              ImageWorkerStatus(
-                inFlight: _scheduler.inFlight,
-                queued: _scheduler.queued,
-                diskEntries: _cache.entryCount,
-                diskBytes: _cache.totalBytes,
-                diskMaxBytes: _cache.maxBytes,
-              ),
-            ),
-          );
+          unawaited(_sendStatus(id));
       }
     } on Object catch (error, stack) {
       _send(WorkerErrorEvent('$error', '$stack'));
     }
   }
 
+  Future<void> _sendStatus(int id) async {
+    await _cache.scanComplete;
+    if (_closed) return;
+    _send(
+      StatusEvent(
+        id,
+        ImageWorkerStatus(
+          inFlight: _scheduler.inFlight,
+          queued: _scheduler.queued,
+          diskEntries: _cache.entryCount,
+          diskBytes: _cache.totalBytes,
+          diskMaxBytes: _cache.maxBytes,
+        ),
+      ),
+    );
+  }
+
   /// Answers whether [url] is on disk; never fetches it.
   Future<void> _lookup(int id, String url) async {
     try {
-      final file = await _cache.lookup(url);
-      _send(CachedEvent(id, file?.path));
+      final entry = await _cache.lookupEntry(url, awaitMtime: false);
+      _send(CachedEvent(id, entry?.$1.path));
     } on Object catch (error, stack) {
       // An unreadable cache is a miss to the caller, and a crash-log line.
       _send(CachedEvent(id, null));
@@ -252,16 +259,16 @@ class ImageWorkerHost {
   Future<void> _serve(FetchRequest request) async {
     _lookingUp.add(request.id);
     try {
-      final cached = await _cache.lookup(request.url);
+      final cached = await _cache.lookupEntry(request.url, awaitMtime: false);
       // Cancelled during the lookup: a miss must not queue for nobody.
       if (!_lookingUp.remove(request.id)) return;
-      final (file, bytes) = cached != null
-          ? (cached, await cached.length())
-          : await _scheduler.submit(
-              request.id,
-              request.url,
-              priority: request.priority,
-            );
+      final (file, bytes) =
+          cached ??
+          await _scheduler.submit(
+            request.id,
+            request.url,
+            priority: request.priority,
+          );
       _send(ResultEvent(request.id, file.path, bytes));
     } on Object catch (error) {
       _lookingUp.remove(request.id);
