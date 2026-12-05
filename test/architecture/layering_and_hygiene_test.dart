@@ -1,6 +1,8 @@
 // Layering & test-hygiene static scans:
 //   - lib/ import graph & compile-graph decoupling rules R1–R8 (ARCH-01, ARCH-02)
-//   - suppression & store boundary scans (QUAL-01, STORE-04)
+//   - suppression, store, host-identity, Priority.idle, RootCertSource, and
+//     per-card subscription scans (QUAL-01, QUAL-04, ARCH-03, STORE-04,
+//     RHTTP-07, MOTION-10)
 //   - test/ hygiene guards (TEST-04, TEST-05, TEST-07, TEST-09, TEST-10, TEST-11):
 //     * file size <= 1500 lines
 //     * unique test doubles (by name & body), no app repository doubles
@@ -774,4 +776,59 @@ void main() {
           'import or read entity stores:\n${violations.join('\n')}',
     );
   });
+
+  void expectNoLibMatch(
+    RegExp pattern,
+    String reason, {
+    Set<String> exclude = const {},
+    Set<String>? only,
+  }) {
+    final hits = [
+      for (final MapEntry(key: path, value: src) in libNoComments.entries)
+        if (!exclude.contains(path) &&
+            (only == null || only.contains(path)) &&
+            pattern.hasMatch(src))
+          path,
+    ];
+    expect(hits, isEmpty, reason: '$reason:\n${hits.join('\n')}');
+  }
+
+  test(
+    'QUAL-04 no Priority.idle tasks in lib/',
+    () => expectNoLibMatch(
+      RegExp(r'\bPriority\.idle\b'),
+      'QUAL-04 re-check animations via bounded post-frame callbacks',
+    ),
+  );
+
+  test(
+    'ARCH-03 pixiv API/OAuth host literals live only in pixiv_client_identity.dart',
+    () => expectNoLibMatch(
+      RegExp(r'\b(?:app-api\.pixiv\.net|oauth\.secure\.pixiv\.net)\b'),
+      'ARCH-03 derive Pixiv API/OAuth hosts from PixivClientIdentity',
+      exclude: const {'lib/core/network/pixiv_client_identity.dart'},
+    ),
+  );
+
+  test(
+    'RHTTP-07 lib never uses RootCertSource.platform',
+    () => expectNoLibMatch(
+      RegExp(r'\bRootCertSource\.platform\b'),
+      'RHTTP-07 verify with bundled webpki roots only',
+    ),
+  );
+
+  test(
+    'MOTION-10 per-card hot widgets avoid broad MediaQuery/TickerMode/ModalRoute subscriptions',
+    () => expectNoLibMatch(
+      RegExp(r'\b(?:MediaQuery\.of|TickerMode\.valuesOf|ModalRoute\.of)\('),
+      'MOTION-10 use aspect getters, TickerModeWatch, RouteAnimationScope.of',
+      only: const {
+        'lib/app/widgets/feed/illust_card.dart',
+        'lib/app/pixiv_image.dart',
+        'lib/app/motion/press_scale.dart',
+        'lib/app/motion/motion_tokens.dart',
+      },
+    ),
+  );
 }

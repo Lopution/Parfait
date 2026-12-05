@@ -1,3 +1,5 @@
+import 'pixiv_client_identity.dart';
+
 /// Validates a `next_url` from a paginated Pixiv response into a request the
 /// client is allowed to issue.
 ///
@@ -171,7 +173,7 @@ abstract final class NextPageParser {
     if (uri.scheme != 'https') {
       throw NextPageParseError('next_url must be https');
     }
-    if (uri.host != 'app-api.pixiv.net') {
+    if (!PixivClientIdentity.apiHosts.contains(uri.host)) {
       throw NextPageParseError('unknown next_url host: ${uri.host}');
     }
     if (uri.userInfo.isNotEmpty || (uri.hasPort && uri.port != 443)) {
