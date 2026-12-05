@@ -194,6 +194,9 @@ class ImageWorker implements ImageFetcher {
     if (identical(client, _live)) client.applyConfig(config);
   }
 
+  /// Pre-spawns the worker isolate off the first-image critical path.
+  Future<void> warmUp() => _ready().then<void>((_) {}, onError: (_) {});
+
   Future<ImageWorkerClient> _ready() {
     if (_disposed) {
       return Future.error(const ImageWorkerUnavailable('disposed'));

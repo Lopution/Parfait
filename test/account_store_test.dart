@@ -31,14 +31,20 @@ class InMemoryCredentialStore implements CredentialStore {
   void breakAccount(String accountId) => _brokenAccounts.add(accountId);
   void failWritesFor(String accountId) => _failWrites.add(accountId);
 
-  /// Holds the next write until completed.
+  /// Holds the next read/write until completed.
+  Completer<void>? holdRead;
   Completer<void>? holdWrite;
+  int readCount = 0;
 
   @override
   Future<Credential?> read(String accountId) async {
+    readCount++;
     if (_brokenAccounts.contains(accountId)) {
       throw CredentialStoreException('read', accountId, 'keystore corrupted');
     }
+    final hold = holdRead;
+    holdRead = null;
+    await hold?.future;
     return _secrets[accountId];
   }
 
@@ -513,6 +519,48 @@ void main() {
       await store.removeAccount('100');
       expect(session.clearCount, 3);
       expect(session.cookie, isNull);
+    },
+  );
+
+  test(
+    'CachingCredentialStore caches reads and fences concurrent read/write/delete races',
+    () async {
+      final inner = InMemoryCredentialStore();
+      final cache = CachingCredentialStore(inner);
+      final cred1 = credential('1');
+      final cred2 = credential('2');
+
+      // Write-through populates cache; repeated reads skip inner store.
+      await cache.write('1', cred1);
+      expect(await cache.read('1'), cred1);
+      expect(inner.readCount, 0);
+
+      // Delete-through clears cache immediately.
+      await cache.delete('1');
+      expect(await cache.read('1'), isNull);
+      expect(inner.readCount, 0);
+
+      // Stale in-flight read must not repopulate cache after a concurrent delete.
+      await inner.write('1', cred1);
+      final staleCache = CachingCredentialStore(inner);
+      final holdRead = Completer<void>();
+      inner.holdRead = holdRead;
+      final readFuture = staleCache.read('1');
+      await staleCache.delete('1');
+      holdRead.complete();
+      await readFuture;
+      expect(await staleCache.read('1'), isNull);
+
+      // Overlapping write and delete must evict cache so next read re-syncs inner.
+      final holdWrite = Completer<void>();
+      inner.holdWrite = holdWrite;
+      final slowWrite = staleCache.write('1', cred2);
+      await staleCache.delete('1');
+      holdWrite.complete();
+      await slowWrite;
+      final readsBefore = inner.readCount;
+      expect(await staleCache.read('1'), await inner.read('1'));
+      expect(inner.readCount, greaterThan(readsBefore));
     },
   );
 }

@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'package:sqflite/sqflite.dart';
 
 import '../entity/illust_entity.dart';
+import '../network/data_worker.dart';
 import 'watch_later_database.dart';
 
 /// One locally-stashed illust. `payload` is the full [IllustEntity] JSON so
@@ -14,16 +15,29 @@ class WatchLaterEntry {
   final IllustEntity entity;
 }
 
+List<WatchLaterEntry> _decodeWatchLaterRows(List<(int, String)> rawRows) => [
+  for (final (addedAt, payload) in rawRows)
+    WatchLaterEntry(
+      addedAt: addedAt,
+      entity: IllustEntity.fromJson(
+        jsonDecode(payload) as Map<String, dynamic>,
+      ),
+    ),
+];
+
 /// CRUD over [WatchLaterDatabase]. Pure-local: no network, no remote sync —
 /// the whole point of the list is that it works without connectivity.
 class WatchLaterRepository {
   WatchLaterRepository({
     required WatchLaterDatabase database,
+    DataWorker worker = const InlineDataWorker(),
     DateTime Function()? now,
   }) : _database = database,
+       _worker = worker,
        _now = now ?? DateTime.now;
 
   final WatchLaterDatabase _database;
+  final DataWorker _worker;
   final DateTime Function() _now;
 
   Future<List<WatchLaterEntry>> list(String accountId) async {
@@ -37,26 +51,30 @@ class WatchLaterRepository {
       // the tiebreak so a re-stashed work still lands at the front.
       orderBy: 'added_at DESC, rowid DESC',
     );
-    return [
+    if (rows.isEmpty) return const <WatchLaterEntry>[];
+    final rawRows = [
       for (final row in rows)
-        WatchLaterEntry(
-          addedAt: row['added_at'] as int,
-          entity: IllustEntity.fromJson(
-            jsonDecode(row['payload'] as String) as Map<String, dynamic>,
-          ),
-        ),
+        (row['added_at'] as int, row['payload'] as String),
     ];
+    if (rawRows.length < 16) return _decodeWatchLaterRows(rawRows);
+    return _worker.run(
+      _decodeWatchLaterRows,
+      rawRows,
+      label: 'watchlater.decode',
+    );
   }
 
   /// Idempotent: re-adding an existing work refreshes `added_at` and the
-  /// stored payload instead of failing.
-  Future<void> add(String accountId, IllustEntity entity) async {
+  /// stored payload instead of failing. Returns the persisted `added_at`.
+  Future<int> add(String accountId, IllustEntity entity) async {
     final db = await _database.database;
+    final addedAt = _now().millisecondsSinceEpoch;
     await db.insert(
       WatchLaterDatabase.table,
-      _row(accountId, entity, _now().millisecondsSinceEpoch),
+      _row(accountId, entity, addedAt),
       conflictAlgorithm: ConflictAlgorithm.replace,
     );
+    return addedAt;
   }
 
   /// Puts [entries] back with their own `added_at` in one transaction, so

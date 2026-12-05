@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../auth/account_store.dart';
 import '../entity/illust_entity.dart';
 import '../errors/no_retry.dart';
+import '../network/data_worker.dart';
 import '../platform/app_storage_paths.dart';
 import '../recommendation/recommendation_providers.dart';
 import 'watch_later_database.dart';
@@ -22,7 +23,10 @@ final watchLaterDatabaseProvider = Provider<WatchLaterDatabase>((ref) {
 typedef WatchLaterRemoval = ({String accountId, List<WatchLaterEntry> entries});
 
 final watchLaterRepositoryProvider = Provider<WatchLaterRepository>((ref) {
-  return WatchLaterRepository(database: ref.watch(watchLaterDatabaseProvider));
+  return WatchLaterRepository(
+    database: ref.watch(watchLaterDatabaseProvider),
+    worker: ref.watch(dataWorkerProvider),
+  );
 });
 
 /// Account-scoped watch-later list, newest first. Pure-local: the store
@@ -47,11 +51,22 @@ class WatchLaterStore extends AsyncNotifier<List<WatchLaterEntry>> {
     final accountId = _accountId;
     if (accountId == null) return false;
     final repository = ref.read(watchLaterRepositoryProvider);
-    await repository.add(accountId, entity);
+    final addedAt = await repository.add(accountId, entity);
     ref
         .read(recommendationSignalBridgeProvider)
         .recordWatchLaterAdded(accountId: accountId, entity: entity);
-    ref.invalidateSelf();
+    if (_accountId == accountId) {
+      final current = state.value;
+      if (current != null) {
+        state = AsyncData([
+          WatchLaterEntry(addedAt: addedAt, entity: entity),
+          for (final entry in current)
+            if (entry.entity.id != entity.id) entry,
+        ]);
+      } else {
+        ref.invalidateSelf();
+      }
+    }
     return true;
   }
 
@@ -92,7 +107,15 @@ class WatchLaterStore extends AsyncNotifier<List<WatchLaterEntry>> {
           illustIds: [for (final entry in toRemove) entry.entity.id],
         );
     if (_accountId == targetAccountId) {
-      ref.invalidateSelf();
+      final current = state.value;
+      if (current != null) {
+        state = AsyncData([
+          for (final entry in current)
+            if (!ids.contains(entry.entity.id)) entry,
+        ]);
+      } else {
+        ref.invalidateSelf();
+      }
     }
     return (accountId: targetAccountId, entries: toRemove);
   }
@@ -106,14 +129,26 @@ class WatchLaterStore extends AsyncNotifier<List<WatchLaterEntry>> {
     await ref
         .read(watchLaterRepositoryProvider)
         .restoreAll(removal.accountId, removal.entries);
-    final bridge = ref.read(recommendationSignalBridgeProvider);
-    for (final entry in removal.entries) {
-      bridge.recordWatchLaterAdded(
-        accountId: removal.accountId,
-        entity: entry.entity,
-      );
+    ref
+        .read(recommendationSignalBridgeProvider)
+        .recordWatchLaterAddedBatch(
+          accountId: removal.accountId,
+          entities: [for (final entry in removal.entries) entry.entity],
+        );
+    if (_accountId == removal.accountId) {
+      final current = state.value;
+      if (current != null) {
+        final restoredIds = {for (final e in removal.entries) e.entity.id};
+        final merged = [
+          for (final entry in current)
+            if (!restoredIds.contains(entry.entity.id)) entry,
+          ...removal.entries,
+        ]..sort((a, b) => b.addedAt.compareTo(a.addedAt));
+        state = AsyncData(merged);
+      } else {
+        ref.invalidateSelf();
+      }
     }
-    ref.invalidateSelf();
     return true;
   }
 
@@ -124,7 +159,9 @@ class WatchLaterStore extends AsyncNotifier<List<WatchLaterEntry>> {
     ref
         .read(recommendationSignalBridgeProvider)
         .recordWatchLaterCleared(accountId);
-    ref.invalidateSelf();
+    if (_accountId == accountId) {
+      state = const AsyncData(<WatchLaterEntry>[]);
+    }
   }
 
   bool contains(int illustId) {

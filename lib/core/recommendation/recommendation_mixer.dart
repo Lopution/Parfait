@@ -112,15 +112,12 @@ class RecommendationMixer {
     _sessions.clear();
   }
 
-  /// Drops in-memory sessions and cancels in-flight warm-ups for [accountId]
-  /// (or all when omitted).
+  /// Drops in-memory sessions and cancels warm-ups for [accountId] (or all).
   void resetSessions([String? accountId]) {
     _warmup.cancelAccount(accountId);
-    if (accountId == null) {
-      _sessions.clear();
-    } else {
-      _sessions.removeWhere((key, _) => key.$1 == accountId);
-    }
+    accountId == null
+        ? _sessions.clear()
+        : _sessions.removeWhere((key, _) => key.$1 == accountId);
   }
 
   /// Fetches and ranks one personalized page for [contentType].
@@ -158,22 +155,14 @@ class RecommendationMixer {
     final hideMutes = hideMuted ? effectiveMutes : null;
     final blurMutes = hideMuted ? null : effectiveMutes;
 
-    final profile = account == null
-        ? TasteProfile.empty
-        : await _buildProfile(account.id, now: now, mutes: effectiveMutes);
-
-    final recentViewedIds = account == null
-        ? const <int>{}
-        : await _ref
-              .read(historyRepositoryProvider)
-              .recentContentIds(
-                accountId: account.id,
-                contentType: HistoryContentType.illust,
-                since: now.toUtc().subtract(const Duration(days: 30)),
-              );
-    final impressionDetails = account == null
-        ? const <ImpressionRecord>[]
-        : await _repository.loadRecentImpressionDetails(accountId: account.id);
+    final (profile, recentViewedIds, impressionDetails) = account == null
+        ? (TasteProfile.empty, const <int>{}, const <ImpressionRecord>[])
+        : await _loadAccountContext(
+            account.id,
+            session: session,
+            now: now,
+            mutes: effectiveMutes,
+          );
     final recentImpressions = {
       for (final item in impressionDetails) item.workId: item.showCount,
     };
@@ -197,21 +186,6 @@ class RecommendationMixer {
     // 3. Bounded official-only refill hops if local filters thinned the pool.
     if (session.candidatePool.length < poolTopUpThreshold &&
         !session.officialExhausted) {
-      int? networkSeedId;
-      if (account != null && tilt.relatedShare > 0) {
-        networkSeedId = await _prepareRelatedRecall(
-          accountId: account.id,
-          profile: profile,
-          subtype: subtype,
-          session: session,
-          now: now,
-          blockR18: blockR18,
-          blockAI: blockAI,
-          hideMutes: hideMutes,
-          dislikedWorkIds: profile.dislikedWorkIds,
-        );
-      }
-
       final officialFuture = _ref
           .read(recommendedIllustRepositoryProvider)
           .fetchPage(
@@ -232,18 +206,35 @@ class RecommendationMixer {
               now: now,
             )
           : Future<NewIllustPage?>.value(null);
-      final Future<List<IllustEntity>?> relatedFuture =
-          (account != null && networkSeedId != null)
-          ? _fetchRelatedSeedNetwork(
-              accountId: account.id,
-              seedWorkId: networkSeedId,
-              session: session,
-              cancelToken: context.cancelToken,
-              now: now,
-            )
-          : Future<List<IllustEntity>?>.value(null);
 
-      // Run official, In-Network follow, and related-seed recall concurrently.
+      int? networkSeedId;
+      final relatedFuture = (account != null && tilt.relatedShare > 0)
+          ? _prepareRelatedRecall(
+              accountId: account.id,
+              profile: profile,
+              subtype: subtype,
+              session: session,
+              now: now,
+              blockR18: blockR18,
+              blockAI: blockAI,
+              hideMutes: hideMutes,
+              dislikedWorkIds: profile.dislikedWorkIds,
+            ).then((seedId) {
+              networkSeedId = seedId;
+              return seedId == null
+                  ? Future<List<IllustEntity>?>.value(null)
+                  : _fetchRelatedSeedNetwork(
+                      accountId: account.id,
+                      seedWorkId: seedId,
+                      session: session,
+                      cancelToken: context.cancelToken,
+                      now: now,
+                    );
+            })
+          : Future<List<IllustEntity>?>.value(null);
+      officialFuture.ignore();
+      inNetworkFuture.ignore();
+      relatedFuture.ignore();
       final officialPage = await officialFuture;
       final inNetworkPage = await inNetworkFuture;
       final relatedIllusts = await relatedFuture;
@@ -423,7 +414,15 @@ class RecommendationMixer {
           illustStore.mergeAll(cachedToCommit, fromLocalCache: true);
         }
         if (account != null && pickedEntities.isNotEmpty) {
-          unawaited(_recordImpressionsQuietly(account.id, pickedEntities));
+          unawaited(
+            _runQuietly(
+              'impressions write',
+              () => _repository.recordEntityImpressions(
+                accountId: account.id,
+                entities: pickedEntities,
+              ),
+            ),
+          );
         }
       },
     );
@@ -434,9 +433,9 @@ class RecommendationMixer {
     required FeedRequestContext context,
   }) {
     if (context.cursor == null) {
-      final fresh = _MixerSession(generation: context.generation);
-      _sessions[sessionKey] = fresh;
-      return fresh;
+      return _sessions[sessionKey] = _MixerSession(
+        generation: context.generation,
+      );
     }
     final parsed = parseMixerCursor(context.cursor);
     final existing = _sessions[sessionKey];
@@ -448,52 +447,42 @@ class RecommendationMixer {
       }
       return existing;
     }
-    // Cold-start snapshot restore + failed refresh: seed cursorSeq from the
-    // incoming cursor so the next emitted cursor never collides (PAGING-04).
-    final resumed = _MixerSession(
+    return _sessions[sessionKey] = _MixerSession(
       generation: context.generation,
       cursorSeq: parsed?.seq ?? 1,
     );
-    _sessions[sessionKey] = resumed;
-    return resumed;
   }
 
   void _advanceOfficialCursor(_MixerSession session, String? rawNextUrl) {
-    if (rawNextUrl == null || rawNextUrl.isEmpty) {
-      session.officialNextCursor = null;
-      session.officialExhausted = true;
-      return;
-    }
-    // Validate every Pixiv cursor against NextPageParser allowlist (PAGING-04).
-    final NextPageRequest? parsed;
-    try {
-      parsed = NextPageParser.parse(rawNextUrl);
-    } on NextPageParseError {
-      session.officialNextCursor = null;
-      session.officialExhausted = true;
-      return;
+    NextPageRequest? parsed;
+    if (rawNextUrl != null && rawNextUrl.isNotEmpty) {
+      try {
+        parsed = NextPageParser.parse(rawNextUrl);
+      } on NextPageParseError {
+        parsed = null;
+      }
     }
     if (parsed == null || session.seenOfficialCursors.contains(rawNextUrl)) {
-      session.officialNextCursor = null;
-      session.officialExhausted = true;
+      session
+        ..officialNextCursor = null
+        ..officialExhausted = true;
       return;
     }
-    session.seenOfficialCursors.add(rawNextUrl);
+    session.seenOfficialCursors.add(rawNextUrl!);
     session.officialNextCursor = rawNextUrl;
   }
 
   void _advanceInNetworkCursor(_MixerSession session, String? rawNextUrl) {
-    if (rawNextUrl == null || rawNextUrl.isEmpty) {
-      session.inNetworkNextCursor = null;
-      session.inNetworkExhausted = true;
-      return;
-    }
-    final valid = _ref
-        .read(newFeedRepositoryProvider)
-        .validateIllustCursor(_inNetworkKey, cursor: rawNextUrl);
+    final valid =
+        rawNextUrl != null &&
+        rawNextUrl.isNotEmpty &&
+        _ref
+            .read(newFeedRepositoryProvider)
+            .validateIllustCursor(_inNetworkKey, cursor: rawNextUrl);
     if (!valid || session.seenInNetworkCursors.contains(rawNextUrl)) {
-      session.inNetworkNextCursor = null;
-      session.inNetworkExhausted = true;
+      session
+        ..inNetworkNextCursor = null
+        ..inNetworkExhausted = true;
       return;
     }
     session.seenInNetworkCursors.add(rawNextUrl);
@@ -534,21 +523,49 @@ class RecommendationMixer {
     }
   }
 
-  Future<TasteProfile> _buildProfile(
+  Future<(TasteProfile, Set<int>, List<ImpressionRecord>)> _loadAccountContext(
     String accountId, {
+    required _MixerSession session,
     required DateTime now,
     required MuteFilterSnapshot mutes,
   }) async {
-    final signals = await _repository.loadRecentSignals(accountId: accountId);
-    final dislikes = await _repository.loadSoftDislikes(
+    final repoVersion = _repository.changeVersion;
+    final cached =
+        session.cachedRepoVersion == repoVersion &&
+            identical(session.cachedMutes, mutes)
+        ? session.cachedProfile
+        : null;
+    final historyFuture = _ref
+        .read(historyRepositoryProvider)
+        .recentContentIds(
+          accountId: accountId,
+          contentType: HistoryContentType.illust,
+          since: now.toUtc().subtract(const Duration(days: 30)),
+        );
+    final impressionsFuture = _repository.loadRecentImpressionDetails(
       accountId: accountId,
-      contentType: RecommendationContentType.illust,
     );
-    final suppressions = await _repository.loadSuppressions(
-      accountId: accountId,
-      contentType: RecommendationContentType.illust,
-    );
-    return TasteProfileEngine.buildProfile(
+    if (cached != null) {
+      final (viewed, impressions) = await (
+        historyFuture,
+        impressionsFuture,
+      ).wait;
+      return (cached, viewed, impressions);
+    }
+    final (signals, dislikes, suppressions, viewed, impressions) = await (
+      _repository.loadRecentSignals(accountId: accountId),
+      _repository.loadSoftDislikes(
+        accountId: accountId,
+        contentType: RecommendationContentType.illust,
+      ),
+      _repository.loadSuppressions(
+        accountId: accountId,
+        contentType: RecommendationContentType.illust,
+      ),
+      historyFuture,
+      impressionsFuture,
+    ).wait;
+    final profile = TasteProfileEngine.buildProfile(
       signals: signals,
       softDislikes: dislikes,
       suppressions: suppressions,
@@ -556,6 +573,11 @@ class RecommendationMixer {
       tagFold: _tagFold,
       mutes: mutes,
     );
+    session
+      ..cachedProfile = profile
+      ..cachedMutes = mutes
+      ..cachedRepoVersion = repoVersion;
+    return (profile, viewed, impressions);
   }
 
   /// Ingests up to [maxCachedSeedsPerTopUp] unused diverse seeds already
@@ -641,7 +663,14 @@ class RecommendationMixer {
       // Cache raw response (including empty list) so sterile seeds do not
       // trigger repeated API calls on refresh.
       unawaited(
-        _writeSeedCacheQuietly(accountId, seedWorkId, relatedPage.illusts),
+        _runQuietly(
+          'seed cache write',
+          () => _repository.writeSeedCache(
+            accountId: accountId,
+            seedWorkId: seedWorkId,
+            illusts: relatedPage.illusts,
+          ),
+        ),
       );
       return relatedPage.illusts;
     } on ApiCancelled {
@@ -730,49 +759,18 @@ class RecommendationMixer {
     return filteredOut;
   }
 
-  bool _isCircuitOpen(String accountId, DateTime now) {
-    final until = _relatedCircuitUntil[accountId];
-    return until != null && now.isBefore(until);
-  }
+  bool _isCircuitOpen(String accountId, DateTime now) =>
+      _relatedCircuitUntil[accountId]?.isAfter(now) ?? false;
 
-  bool _isInNetworkCircuitOpen(String accountId, DateTime now) {
-    final until = _inNetworkCircuitUntil[accountId];
-    return until != null && now.isBefore(until);
-  }
+  bool _isInNetworkCircuitOpen(String accountId, DateTime now) =>
+      _inNetworkCircuitUntil[accountId]?.isAfter(now) ?? false;
 
-  Future<void> _recordImpressionsQuietly(
-    String accountId,
-    List<IllustEntity> entities,
-  ) async {
+  Future<void> _runQuietly(String label, Future<void> Function() op) async {
     if (_disposed) return;
     try {
-      await _repository.recordEntityImpressions(
-        accountId: accountId,
-        entities: entities,
-      );
+      await op();
     } on Object catch (error) {
-      if (!_disposed) {
-        log('recommendation impressions write failed: $error');
-      }
-    }
-  }
-
-  Future<void> _writeSeedCacheQuietly(
-    String accountId,
-    int seedWorkId,
-    List<IllustEntity> illusts,
-  ) async {
-    if (_disposed) return;
-    try {
-      await _repository.writeSeedCache(
-        accountId: accountId,
-        seedWorkId: seedWorkId,
-        illusts: illusts,
-      );
-    } on Object catch (error) {
-      if (!_disposed) {
-        log('recommendation seed cache write failed: $error');
-      }
+      if (!_disposed) log('recommendation $label failed: $error');
     }
   }
 }
@@ -794,4 +792,7 @@ class _MixerSession {
   final Set<int> emittedIds = {};
   final Map<int, Set<int>> relatedSeedHits = {};
   final Map<int, RecommendationCandidate> candidatePool = {};
+  TasteProfile? cachedProfile;
+  MuteFilterSnapshot? cachedMutes;
+  int cachedRepoVersion = -1;
 }

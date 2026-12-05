@@ -2,6 +2,8 @@
 /// module so [RecommendationRepository] stays concise and single-purpose.
 library;
 
+import 'dart:math' as math;
+
 import 'package:sqflite/sqflite.dart';
 
 import '../entity/illust_entity.dart';
@@ -224,22 +226,50 @@ Future<void> pruneRecommendationSignals(
   await txn.rawDelete(
     '''
     DELETE FROM ${RecommendationDatabase.signalsTable}
-    WHERE account_id = ? AND content_type = ?
-      AND id NOT IN (
-        SELECT id FROM ${RecommendationDatabase.signalsTable}
-        WHERE account_id = ? AND content_type = ?
-        ORDER BY occurred_at DESC, id DESC
-        LIMIT ?
-      )
+    WHERE id IN (
+      SELECT id FROM ${RecommendationDatabase.signalsTable}
+      WHERE account_id = ? AND content_type = ?
+      ORDER BY occurred_at DESC, id DESC
+      LIMIT -1 OFFSET ?
+    )
     ''',
-    [
-      accountId,
-      contentType.storageValue,
-      accountId,
-      contentType.storageValue,
-      maxSignalsPerAccount,
-    ],
+    [accountId, contentType.storageValue, maxSignalsPerAccount],
   );
+}
+
+Future<int> removeRecommendationSignalsForWorks({
+  required Database db,
+  required String accountId,
+  required RecommendationContentType contentType,
+  required Iterable<int> workIds,
+  required RecommendationSignalKind signalKind,
+}) async {
+  final ids = [
+    for (final id in workIds)
+      if (id > 0) id,
+  ];
+  if (ids.isEmpty) return 0;
+  var deleted = 0;
+  const chunkSize = 200;
+  await db.transaction((txn) async {
+    for (var i = 0; i < ids.length; i += chunkSize) {
+      final chunk = ids.sublist(i, math.min(i + chunkSize, ids.length));
+      final placeholders = List.filled(chunk.length, '?').join(', ');
+      deleted += await txn.delete(
+        RecommendationDatabase.signalsTable,
+        where:
+            'account_id = ? AND content_type = ? AND signal_kind = ? '
+            'AND work_id IN ($placeholders)',
+        whereArgs: [
+          accountId,
+          contentType.storageValue,
+          signalKind.storageValue,
+          ...chunk,
+        ],
+      );
+    }
+  });
+  return deleted;
 }
 
 String? encodeRecommendationTags(List<String> tags) {

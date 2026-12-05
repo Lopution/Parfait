@@ -19,13 +19,19 @@ class PolicyDownloadTransport
   PolicyDownloadTransport({
     required this.policy,
     this.imageMirror = ImageMirror.direct,
-  });
+    ImageMirror Function()? readImageMirror,
+  }) : _readImageMirror = readImageMirror;
+
+  static const _maxCachedTransports = 32;
 
   final NetworkAccessPolicy policy;
 
   /// Downloads follow the same image-source mirror as on-screen loading.
   final ImageMirror imageMirror;
+  final ImageMirror Function()? _readImageMirror;
   final Map<String, HttpDownloadTransport> _transports = {};
+
+  ImageMirror get _activeMirror => _readImageMirror?.call() ?? imageMirror;
 
   @override
   Future<DownloadResponse> open(
@@ -48,8 +54,9 @@ class PolicyDownloadTransport
     DownloadCancelToken cancelToken,
     ImageRoutePin? pin,
   ) async {
+    final mirror = _activeMirror;
     final destination = policy.registry.require(
-      imageMirror.rewrite(url),
+      mirror.rewrite(url),
       PixivDestinationPurpose.image,
     );
     return policy.runLadder<DownloadResponse>(
@@ -64,6 +71,7 @@ class PolicyDownloadTransport
           return await _transportFor(
             route,
             destination.canonicalHost,
+            mirror,
           ).open(routeUrl, headers: headers, cancelToken: cancelToken);
         } on DownloadTransportException catch (error, stackTrace) {
           // The ladder classifies what attempt throws; the transitive
@@ -85,29 +93,40 @@ class PolicyDownloadTransport
   HttpDownloadTransport _transportFor(
     NetworkRoute route,
     String canonicalHost,
+    ImageMirror mirror,
   ) {
+    // Reuse the policy-owned rhttp client.  Its identity includes the
+    // canonical host, route and purpose, so DNS overrides/ECH settings can
+    // never leak between i.pximg.net and s.pximg.net.
+    final client = policy.clientFor(
+      PixivDestinationPurpose.image,
+      route,
+      canonicalHost,
+    );
+    final mirrorKey = mirror.extraHosts.isEmpty
+        ? '-'
+        : mirror.extraHosts.join(',');
     final key =
-        '$canonicalHost|${route.key}|${PixivDestinationPurpose.image.name}';
-    return _transports.putIfAbsent(key, () {
-      // Reuse the policy-owned rhttp client.  Its identity includes the
-      // canonical host, route and purpose, so DNS overrides/ECH settings can
-      // never leak between i.pximg.net and s.pximg.net.
-      final client = policy.clientFor(
-        PixivDestinationPurpose.image,
-        route,
-        canonicalHost,
-      );
-      return HttpDownloadTransport(
-        httpClient: client,
-        // The active mirror's hosts are legal redirect/download targets
-        // alongside the canonical pximg pair.
-        allowedHosts: {
-          ...PixivClientIdentity.downloadHosts,
-          ...imageMirror.extraHosts,
-        },
-        requireHttps: true,
-      );
-    });
+        '$canonicalHost|${route.key}|${PixivDestinationPurpose.image.name}|$mirrorKey';
+    final existing = _transports.remove(key);
+    if (existing != null && identical(existing.httpClient, client)) {
+      return _transports[key] = existing;
+    }
+    final created = HttpDownloadTransport(
+      httpClient: client,
+      // The active mirror's hosts are legal redirect/download targets
+      // alongside the canonical pximg pair.
+      allowedHosts: {
+        ...PixivClientIdentity.downloadHosts,
+        ...mirror.extraHosts,
+      },
+      requireHttps: true,
+    );
+    _transports[key] = created;
+    while (_transports.length > _maxCachedTransports) {
+      _transports.remove(_transports.keys.first);
+    }
+    return created;
   }
 
   @override

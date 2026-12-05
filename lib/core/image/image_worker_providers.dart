@@ -29,8 +29,14 @@ final imageWorkerProvider = Provider<ImageWorker>((ref) {
   Future<ImageWorkerConfig> config() async {
     final policy = ref.read(networkAccessPolicyProvider);
     final identity = policy.revision.networkIdentity;
-    final learned = await fastRoutes.learned();
     final ech = policy.cachedEchConfig();
+    final (learned, kinds, scores, discovery, origins) = await (
+      fastRoutes.learned(),
+      routeKinds.kindsFor(identity),
+      routeScores.scoresFor(identity),
+      routeScores.discoveryFor(identity),
+      fastRoutes.provenOrigins(),
+    ).wait;
     return ImageWorkerConfig(
       imageSource:
           ref.read(settingsProvider).value?.imageSource ??
@@ -48,10 +54,10 @@ final imageWorkerProvider = Provider<ImageWorker>((ref) {
         for (final MapEntry(:key, :value) in learned.entries)
           key: value.address,
       },
-      routeKinds: await routeKinds.kindsFor(identity) ?? const {},
-      routeScores: await routeScores.scoresFor(identity),
-      routeDiscovery: await routeScores.discoveryFor(identity),
-      provenOrigins: await fastRoutes.provenOrigins(),
+      routeKinds: kinds ?? const {},
+      routeScores: scores,
+      routeDiscovery: discovery,
+      provenOrigins: origins,
       devLoopbackOrigin: ref
           .read(devTransportProvider)
           .activeLoopbackOriginString,

@@ -57,21 +57,26 @@ class DiskImageCache {
   /// URL keys in LRU order — oldest first. Entry order and file mtime both
   /// express last access; the order is the authority while running, mtime
   /// is how the next launch rebuilds it.
+  static const _mtimeTouchInterval = Duration(minutes: 10);
+
   final LinkedHashMap<String, _CacheEntry> _entries =
       LinkedHashMap<String, _CacheEntry>();
+  final Set<String> _removedDuringScan = <String>{};
+  final Set<String> _activeTmpNames = <String>{};
+  var _tmpNonce = 0;
   var _totalBytes = 0;
+  var _scanning = false;
+  Future<void>? _scanFuture;
 
   int get totalBytes => _totalBytes;
   int get entryCount => _entries.length;
+  Future<void> get scanComplete => _scanFuture ?? Future<void>.value();
 
   /// Opens the store over [dir] (created when missing), sweeping
-  /// interrupted writes and rebuilding the index. Throws when [dir] cannot
-  /// be created or listed — a store that cannot start must not pretend to
-  /// exist (the worker reports the init failure instead of silently
+  /// interrupted writes and rebuilding the index synchronously. Throws when
+  /// [dir] cannot be created or listed — a store that cannot start must not
+  /// pretend to exist (the worker reports the init failure instead of silently
   /// fetching without a cache).
-  ///
-  /// The scan is synchronous: it runs once in the worker isolate, where a
-  /// blocking stat per file is far cheaper than an IO-pool round trip each.
   static DiskImageCache open(
     Directory dir, {
     int maxBytes = defaultMaxBytes,
@@ -79,6 +84,27 @@ class DiskImageCache {
   }) {
     dir.createSync(recursive: true);
     return DiskImageCache._(dir, maxBytes: maxBytes, clock: clock).._scan();
+  }
+
+  /// Opens [dir] without blocking startup on a full directory stat scan.
+  /// Call [finishScan] once ready; until the scan completes, [lookupEntry]
+  /// falls back to direct content-addressed file probes so cached cold-start
+  /// images render immediately.
+  static DiskImageCache openDeferred(
+    Directory dir, {
+    int maxBytes = defaultMaxBytes,
+    DateTime Function()? clock,
+  }) {
+    dir.createSync(recursive: true);
+    return DiskImageCache._(dir, maxBytes: maxBytes, clock: clock)
+      .._scanning = true;
+  }
+
+  /// Asynchronously populates the LRU index and sweeps `.tmp` files after
+  /// [openDeferred] so the worker isolate can serve hits concurrently.
+  Future<void> finishScan() {
+    if (!_scanning) return _scanFuture ?? Future<void>.value();
+    return _scanFuture ??= _scanAsync();
   }
 
   /// Content-addressed file base for [url]: sha1 hex plus the URL's own
@@ -92,24 +118,89 @@ class DiskImageCache {
 
   /// The cached file for [url], or null on a miss (absent index entry or a
   /// file that vanished since the scan). A hit moves the entry to the LRU
-  /// tail and updates its mtime.
-  Future<File?> lookup(String url) async {
+  /// tail and updates its mtime once [_mtimeTouchInterval] has elapsed.
+  Future<File?> lookup(String url) async => (await lookupEntry(url))?.$1;
+
+  /// Like [lookup], returning the indexed byte size alongside [File] to avoid
+  /// a second `stat`/`length` syscall on every cache hit. Pass
+  /// [awaitMtime] `false` on scroll hot paths to avoid blocking hits on flash
+  /// inode updates.
+  Future<(File, int)?> lookupEntry(String url, {bool awaitMtime = true}) async {
     final key = keyFor(url);
-    final entry = _entries.remove(key);
-    if (entry == null) return null;
+    final now = _clock();
+    final entry = _entries[key];
     final file = File(_filePath(key));
+    if (entry == null) {
+      if (!_scanning || _removedDuringScan.contains(key)) return null;
+      final stat = await file.stat();
+      if (stat.type != FileSystemEntityType.file) return null;
+      // Re-check: a concurrent store, remove, or scan completion may have
+      // raced while awaiting stat().
+      if (_removedDuringScan.contains(key)) return null;
+      if (!_scanning) {
+        final current = _entries.remove(key);
+        if (current == null) return null;
+        final touch = now.difference(current.accessed) >= _mtimeTouchInterval;
+        _entries[key] = _CacheEntry(
+          current.size,
+          touch ? now : current.accessed,
+        );
+        if (touch) {
+          await _touchMtime(file, now, awaitMtime: awaitMtime);
+        }
+        return (file, current.size);
+      }
+      final existing = _entries.remove(key);
+      if (existing != null) {
+        _entries[key] = existing;
+        return (file, existing.size);
+      }
+      _entries[key] = _CacheEntry(stat.size, now);
+      _totalBytes += stat.size;
+      await _touchMtime(
+        file,
+        now,
+        previous: stat.modified,
+        awaitMtime: awaitMtime,
+      );
+      return (file, stat.size);
+    }
     if (!await file.exists()) {
-      _totalBytes -= entry.size;
+      if (identical(_entries[key], entry)) {
+        _entries.remove(key);
+        _totalBytes -= entry.size;
+      }
       return null;
     }
-    _entries[key] = _CacheEntry(entry.size, _clock());
+    final current = _entries.remove(key);
+    if (current == null) return null;
+    final touch = now.difference(current.accessed) >= _mtimeTouchInterval;
+    _entries[key] = _CacheEntry(current.size, touch ? now : current.accessed);
+    if (touch) {
+      await _touchMtime(file, now, awaitMtime: awaitMtime);
+    }
+    return (file, current.size);
+  }
+
+  Future<void> _touchMtime(
+    File file,
+    DateTime now, {
+    DateTime? previous,
+    required bool awaitMtime,
+  }) async {
+    if (previous != null && now.difference(previous) < _mtimeTouchInterval) {
+      return;
+    }
+    if (!awaitMtime) {
+      unawaited(file.setLastModified(now).catchError((Object _) => file));
+      return;
+    }
     try {
       // Persisted recency: the next launch rebuilds LRU order from mtimes.
-      await file.setLastModified(_clock());
+      await file.setLastModified(now);
     } on Object {
       // A read-only filesystem hit still counts as a hit.
     }
-    return file;
   }
 
   /// Buffers small TLS chunks (4–16 KiB) before writing through
@@ -127,65 +218,74 @@ class DiskImageCache {
     int? expectedLength,
   }) async {
     final key = keyFor(url);
-    final tmp = File(
-      '${_filePath(key)}.tmp-${_clock().microsecondsSinceEpoch}',
-    );
-    RandomAccessFile? file;
-    try {
-      // The system's "clear cache" can remove the directory while the app
-      // runs; recreate it rather than fail every write until the next
-      // launch.
-      await _dir.create(recursive: true);
-      // An explicit open with awaited writes, not an IOSink: a sink whose
-      // file cannot be opened reports the error as uncaught, which ends the
-      // worker isolate, and never completes its flush.
-      file = await tmp.open(mode: FileMode.write);
-    } on Object {
-      // Nothing was read: release the body and its connection.
-      await body.listen(null).cancel();
-      rethrow;
-    }
+    final tmpName =
+        '$key.tmp-${_clock().microsecondsSinceEpoch}-${++_tmpNonce}';
+    final tmp = File('${_dir.path}/$tmpName');
+    _activeTmpNames.add(tmpName);
     var written = 0;
-    final buffer = BytesBuilder(copy: false);
     try {
-      await for (final chunk in body) {
-        if (chunk.isEmpty) continue;
-        written += chunk.length;
-        if (buffer.isEmpty && chunk.length >= _writeBufferBytes) {
-          await file.writeFrom(chunk);
-        } else {
-          buffer.add(chunk);
-          if (buffer.length >= _writeBufferBytes) {
-            await file.writeFrom(buffer.takeBytes());
+      RandomAccessFile? file;
+      try {
+        // An explicit open with awaited writes, not an IOSink: a sink whose
+        // file cannot be opened reports the error as uncaught, which ends the
+        // worker isolate, and never completes its flush.
+        try {
+          file = await tmp.open(mode: FileMode.write);
+        } on FileSystemException {
+          // The system's "clear cache" can remove the directory while the app
+          // runs; recreate it on demand rather than calling mkdir on every
+          // write.
+          await _dir.create(recursive: true);
+          file = await tmp.open(mode: FileMode.write);
+        }
+      } on Object {
+        // Nothing was read: release the body and its connection.
+        await body.listen(null).cancel();
+        rethrow;
+      }
+      final buffer = BytesBuilder(copy: false);
+      try {
+        await for (final chunk in body) {
+          if (chunk.isEmpty) continue;
+          written += chunk.length;
+          if (buffer.isEmpty && chunk.length >= _writeBufferBytes) {
+            await file.writeFrom(chunk);
+          } else {
+            buffer.add(chunk);
+            if (buffer.length >= _writeBufferBytes) {
+              await file.writeFrom(buffer.takeBytes());
+            }
           }
         }
-      }
-      if (buffer.isNotEmpty) {
-        await file.writeFrom(buffer.takeBytes());
-      }
-      await file.close();
-      file = null;
-      if (expectedLength != null && expectedLength != written) {
-        await tmp.delete();
-        throw ImageCacheIncomplete(tmp.path, expectedLength, written);
-      }
-      await tmp.rename(_filePath(key));
-    } on Object {
-      if (file != null) {
-        try {
-          await file.close();
-        } on Object {
-          // Best-effort cleanup: the original error is the one that matters.
+        if (buffer.isNotEmpty) {
+          await file.writeFrom(buffer.takeBytes());
         }
-      }
-      if (await tmp.exists()) {
-        try {
+        await file.close();
+        file = null;
+        if (expectedLength != null && expectedLength != written) {
           await tmp.delete();
-        } on Object {
-          // Best-effort cleanup: the original error is the one that matters.
+          throw ImageCacheIncomplete(tmp.path, expectedLength, written);
         }
+        await tmp.rename(_filePath(key));
+      } on Object {
+        if (file != null) {
+          try {
+            await file.close();
+          } on Object {
+            // Best-effort cleanup: the original error is the one that matters.
+          }
+        }
+        if (await tmp.exists()) {
+          try {
+            await tmp.delete();
+          } on Object {
+            // Best-effort cleanup: the original error is the one that matters.
+          }
+        }
+        rethrow;
       }
-      rethrow;
+    } finally {
+      _activeTmpNames.remove(tmpName);
     }
     _track(key, written);
     return File(_filePath(key));
@@ -197,13 +297,63 @@ class DiskImageCache {
 
   Future<void> remove(String url) async {
     final key = keyFor(url);
+    if (_scanning) _removedDuringScan.add(key);
     final entry = _entries.remove(key);
-    if (entry == null) return;
-    _totalBytes -= entry.size;
+    if (entry != null) {
+      _totalBytes -= entry.size;
+    } else if (!_scanning) {
+      return;
+    }
     try {
       await File(_filePath(key)).delete();
     } on Object {
       // Already gone — the index stays authoritative.
+    }
+  }
+
+  Future<void> _scanAsync() async {
+    try {
+      final found = <(String key, _CacheEntry)>[];
+      try {
+        await for (final entity in _dir.list()) {
+          if (entity is! File) continue;
+          final name = entity.uri.pathSegments.last;
+          if (name.contains('.tmp')) {
+            if (_activeTmpNames.contains(name)) continue;
+            try {
+              await entity.delete();
+            } on FileSystemException {
+              // Already gone, or held by another writer; the next open retries.
+            }
+            continue;
+          }
+          if (!_keyPattern.hasMatch(name)) continue;
+          if (_entries.containsKey(name) || _removedDuringScan.contains(name)) {
+            continue;
+          }
+          final stat = await entity.stat();
+          if (stat.type != FileSystemEntityType.file) continue;
+          found.add((name, _CacheEntry(stat.size, stat.modified)));
+        }
+      } on FileSystemException {
+        // Directory cleared externally (OS cache wipe or test teardown).
+        return;
+      }
+      found.sort((a, b) => a.$2.accessed.compareTo(b.$2.accessed));
+      final recent = Map<String, _CacheEntry>.of(_entries);
+      _entries.clear();
+      for (final (key, entry) in found) {
+        if (recent.containsKey(key) || _removedDuringScan.contains(key)) {
+          continue;
+        }
+        _entries[key] = entry;
+        _totalBytes += entry.size;
+      }
+      _entries.addAll(recent);
+    } finally {
+      _scanning = false;
+      _removedDuringScan.clear();
+      _evictIfNeeded();
     }
   }
 
@@ -236,11 +386,12 @@ class DiskImageCache {
   }
 
   void _track(String key, int size) {
+    _removedDuringScan.remove(key);
     final existing = _entries.remove(key);
     if (existing != null) _totalBytes -= existing.size;
     _entries[key] = _CacheEntry(size, _clock());
     _totalBytes += size;
-    _evictIfNeeded();
+    if (!_scanning) _evictIfNeeded();
   }
 
   void _evictIfNeeded() {

@@ -34,7 +34,7 @@ import 'novel_txt_formatter.dart';
 final pixivMediaTransportProvider = Provider<DownloadTransport>((ref) {
   final transport = PolicyDownloadTransport(
     policy: ref.watch(networkAccessPolicyProvider),
-    imageMirror: ref.watch(imageMirrorProvider),
+    readImageMirror: () => ref.read(imageMirrorProvider),
   );
   ref.onDispose(() async => transport.dispose());
   return transport;
@@ -197,6 +197,7 @@ final downloadManagerProvider = Provider<DownloadManager>((ref) {
   }
 
   ref.listen<AsyncValue<AccountState>>(accountStoreProvider, (_, next) {
+    if (!next.hasValue) return;
     manager.invalidateStaleSubmissions();
     unawaited(recoverMedia());
   }, fireImmediately: true);

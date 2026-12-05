@@ -7,6 +7,8 @@ import 'package:parfait/core/image/disk_image_cache.dart';
 import 'package:parfait/core/image/legacy_image_cache.dart';
 import 'package:path/path.dart' as p;
 
+import 'helpers/waits.dart';
+
 Directory _freshDir() {
   final dir = Directory.systemTemp.createTempSync('parfait-dcache-');
   addTearDown(() async {
@@ -294,4 +296,55 @@ void main() {
     expect(await file.length(), expected.length);
     expect(await file.readAsBytes(), expected);
   });
+
+  test(
+    'openDeferred async scan keeps active store tmp files and avoids double-counting concurrent lookups',
+    () async {
+      final dir = _freshDir();
+      const urlA = 'https://i.pximg.net/deferred-a.jpg';
+      const urlB = 'https://i.pximg.net/deferred-b.jpg';
+      final bytesA = _bytes(3, 512);
+      final bytesB = _bytes(9, 768);
+
+      // Seed one committed file and one stale interrupted .tmp file on disk.
+      final seedCache = DiskImageCache.open(dir);
+      await seedCache.storeBytes(urlA, bytesA);
+      final staleTmp = File('${dir.path}/${DiskImageCache.keyFor(urlB)}.tmp-0');
+      await staleTmp.writeAsBytes(_bytes(1, 64));
+
+      final cache = DiskImageCache.openDeferred(dir);
+      final body = StreamController<List<int>>();
+      final storeFuture = cache.store(
+        urlB,
+        body.stream,
+        expectedLength: bytesB.length,
+      );
+      // Wait until store() actually opens its active .tmp file on disk before
+      // starting finishScan().
+      body.add(bytesB.sublist(0, 256));
+      await pollUntil(
+        () => dir.listSync().any(
+          (f) => f.path.contains('.tmp-') && f.path != staleTmp.path,
+        ),
+      );
+
+      // Concurrently probe urlA twice and run finishScan() while urlB is writing.
+      final (hit1, hit2, _) = await (
+        cache.lookupEntry(urlA),
+        cache.lookupEntry(urlA),
+        cache.finishScan(),
+      ).wait;
+      expect(hit1?.$2, bytesA.length);
+      expect(hit2?.$2, bytesA.length);
+      expect(await staleTmp.exists(), isFalse);
+
+      // Finish streaming urlB: its active .tmp file must survive the scan.
+      body.add(bytesB.sublist(256));
+      await body.close();
+      final storedB = await storeFuture;
+      expect(await storedB.readAsBytes(), bytesB);
+      expect(cache.entryCount, 2);
+      expect(cache.totalBytes, bytesA.length + bytesB.length);
+    },
+  );
 }

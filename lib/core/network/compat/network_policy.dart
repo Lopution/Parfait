@@ -400,22 +400,26 @@ class NetworkAccessPolicy {
             echConfig: route.echConfig,
           );
     final key = '${normalized.key}|$canonicalHost|${purpose.name}';
-    return _clients.putIfAbsent(
-      key,
-      () => purpose == PixivDestinationPurpose.image
-          ? _StreamIdleGuardClient(
-              _clientFactory(normalized, canonicalHost, purpose),
-              headersTimeout: _imageHeadersTimeout,
-              idleTimeout: _imageIdleTimeout,
-              headersStall: _imageHeadersStall,
-              bodyStall: _imageBodyStall,
-              observer:
-                  _routeGroupFor(purpose, canonicalHost) == _RouteGroup.image
-                  ? _CandidateObserver(this, canonicalHost, normalized)
-                  : null,
-            )
-          : _clientFactory(normalized, canonicalHost, purpose),
-    );
+    final existing = _clients.remove(key);
+    if (existing != null) return _clients[key] = existing;
+    final created = purpose == PixivDestinationPurpose.image
+        ? _StreamIdleGuardClient(
+            _clientFactory(normalized, canonicalHost, purpose),
+            headersTimeout: _imageHeadersTimeout,
+            idleTimeout: _imageIdleTimeout,
+            headersStall: _imageHeadersStall,
+            bodyStall: _imageBodyStall,
+            observer:
+                _routeGroupFor(purpose, canonicalHost) == _RouteGroup.image
+                ? _CandidateObserver(this, canonicalHost, normalized)
+                : null,
+          )
+        : _clientFactory(normalized, canonicalHost, purpose);
+    _clients[key] = created;
+    while (_clients.length > 32) {
+      _clients.remove(_clients.keys.first)?.close();
+    }
+    return created;
   }
 
   Future<ResolvedHost> resolve(
