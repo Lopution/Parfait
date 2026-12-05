@@ -4051,13 +4051,6 @@ class AppLocalizationsEn extends AppLocalizations {
   String get recommendationModePersonalized => 'Personalized';
 
   @override
-  String get recommendationModeOfficialActive => 'Recommendations: Official';
-
-  @override
-  String get recommendationModePersonalizedActive =>
-      'Recommendations: Personalized';
-
-  @override
   String get recommendationExploration => 'Exploration balance';
 
   @override
@@ -4071,9 +4064,6 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get recommendationProfileSettings => 'Taste profile';
-
-  @override
-  String get recommendationManagePreferences => 'Manage preferences';
 
   @override
   String get cardActionNotInterested => 'Not interested';

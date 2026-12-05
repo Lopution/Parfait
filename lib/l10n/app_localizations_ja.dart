@@ -3946,12 +3946,6 @@ class AppLocalizationsJa extends AppLocalizations {
   String get recommendationModePersonalized => 'ローカル最適化';
 
   @override
-  String get recommendationModeOfficialActive => 'おすすめ方式：公式おすすめ';
-
-  @override
-  String get recommendationModePersonalizedActive => 'おすすめ方式：ローカル最適化';
-
-  @override
   String get recommendationExploration => '探索バランス';
 
   @override
@@ -3965,9 +3959,6 @@ class AppLocalizationsJa extends AppLocalizations {
 
   @override
   String get recommendationProfileSettings => '好みのプロフィール';
-
-  @override
-  String get recommendationManagePreferences => '好みを管理';
 
   @override
   String get cardActionNotInterested => '興味なし';

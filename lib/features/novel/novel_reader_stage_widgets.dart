@@ -27,7 +27,7 @@ extension _NovelReaderStageSheets on _NovelReaderStageState {
 
             final desktop = useWideOverlay(context);
             return Padding(
-              padding: MediaQuery.of(context).padding,
+              padding: MediaQuery.paddingOf(context),
               child: Padding(
                 padding: EdgeInsets.fromLTRB(
                   FuncSpacing.xl,
@@ -203,7 +203,7 @@ extension _NovelReaderStageSheets on _NovelReaderStageState {
             final desktop = useWideOverlay(context);
             final parfait = ParfaitTheme.of(context);
             return SingleChildScrollView(
-              padding: MediaQuery.of(context).padding,
+              padding: MediaQuery.paddingOf(context),
               child: Padding(
                 padding: EdgeInsets.fromLTRB(
                   FuncSpacing.lg,

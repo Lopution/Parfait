@@ -3912,12 +3912,6 @@ class AppLocalizationsZh extends AppLocalizations {
   String get recommendationModePersonalized => '本地个性化';
 
   @override
-  String get recommendationModeOfficialActive => '推荐排序：官方推荐';
-
-  @override
-  String get recommendationModePersonalizedActive => '推荐排序：本地个性化';
-
-  @override
   String get recommendationExploration => '探索偏好';
 
   @override
@@ -3931,9 +3925,6 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get recommendationProfileSettings => '推荐偏好画像';
-
-  @override
-  String get recommendationManagePreferences => '管理推荐偏好';
 
   @override
   String get cardActionNotInterested => '不感兴趣';

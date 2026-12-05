@@ -795,13 +795,9 @@ String l10nLookup(AppLocalizations l10n, String key) => switch (key) {
   'recommendationExplorationBalanced' => l10n.recommendationExplorationBalanced,
   'recommendationExplorationExplore' => l10n.recommendationExplorationExplore,
   'recommendationExplorationFocused' => l10n.recommendationExplorationFocused,
-  'recommendationManagePreferences' => l10n.recommendationManagePreferences,
   'recommendationMode' => l10n.recommendationMode,
   'recommendationModeOfficial' => l10n.recommendationModeOfficial,
-  'recommendationModeOfficialActive' => l10n.recommendationModeOfficialActive,
   'recommendationModePersonalized' => l10n.recommendationModePersonalized,
-  'recommendationModePersonalizedActive' =>
-    l10n.recommendationModePersonalizedActive,
   'recommendationProfileAuthorsSection' =>
     l10n.recommendationProfileAuthorsSection,
   'recommendationProfileDislikesSection' =>
