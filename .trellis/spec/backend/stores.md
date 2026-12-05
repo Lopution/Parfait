@@ -13,7 +13,7 @@ applies_to:
   - lib/core/paging/**
   - lib/core/series/**
   - lib/core/novel/**
-reviewed: 2026-12-03
+reviewed: 2026-12-05
 ---
 
 # Stores, mutations and the account boundary
@@ -94,8 +94,8 @@ reviewed: 2026-12-03
   the entity store.
 - **Why:** The reverse read created a Riverpod circular dependency at
   runtime.
-- **Check:** manual
-- **Code:** `lib/core/user/user_store.dart`, `lib/core/bookmark`
+- **Check:** `test/architecture/layering_and_hygiene_test.dart` "STORE-04 mutation stores never read or import entity stores"
+- **Code:** `lib/core/user/user_store.dart`, `lib/core/user/follow_store.dart`, `lib/core/bookmark/bookmark_store.dart`, `lib/core/mutation`
 
 ### STORE-05 Detail controllers do not watch the store they write
 - **Rule:** A detail controller that merges into `UserStore` or

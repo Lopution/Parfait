@@ -3,7 +3,7 @@ prefix: QUAL
 applies_to:
   - lib/**
   - analysis_options.yaml
-reviewed: 2026-10-30
+reviewed: 2026-12-05
 ---
 
 # Code quality
@@ -13,7 +13,7 @@ reviewed: 2026-10-30
   reason on the same line or in the comment directly above it.
 - **Why:** Without a reason nobody can tell whether the ignore still
   applies after the analyzer or the code around it changes.
-- **Check:** manual
+- **Check:** `test/architecture/layering_and_hygiene_test.dart` "QUAL-01 ignore suppressions carry a reason"
 - **Code:** `analysis_options.yaml`
 
 ### QUAL-02 No second state machine beside the framework's
