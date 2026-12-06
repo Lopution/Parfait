@@ -88,6 +88,7 @@ class BlurredImage extends ImageProvider<BlurredImageKey> {
       },
       onError: (error, stack) {
         stream.removeListener(listener);
+        unawaited(imageProvider.evict());
         completer.completeError(error, stack);
       },
     );

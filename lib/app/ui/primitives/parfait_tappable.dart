@@ -70,6 +70,15 @@ class _ParfaitTappableState extends State<ParfaitTappable>
   bool _focused = false;
   bool _deactivated = false;
 
+  late final Map<Type, Action<Intent>> _actions = <Type, Action<Intent>>{
+    ActivateIntent: CallbackAction<ActivateIntent>(
+      onInvoke: (_) {
+        _activate();
+        return null;
+      },
+    ),
+  };
+
   Duration _fadeDuration = Duration.zero;
   AnimationController? _fadeController;
   Color _fromColor = _transparent;
@@ -256,14 +265,7 @@ class _ParfaitTappableState extends State<ParfaitTappable>
         SingleActivator(LogicalKeyboardKey.enter): ActivateIntent(),
         SingleActivator(LogicalKeyboardKey.space): ActivateIntent(),
       },
-      actions: <Type, Action<Intent>>{
-        ActivateIntent: CallbackAction<ActivateIntent>(
-          onInvoke: (_) {
-            _activate();
-            return null;
-          },
-        ),
-      },
+      actions: _actions,
       child: Semantics(
         button: widget.semanticButton,
         enabled: interactive,

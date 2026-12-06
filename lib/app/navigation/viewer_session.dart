@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/widgets.dart';
 
 import '../pixiv_image.dart';
@@ -8,12 +10,31 @@ import 'home_shell_metrics.dart';
 /// on a side, tens of megabytes decoded, and slow to decode on a swipe.
 const double viewerPreviewScale = 2.0;
 
+/// Ceiling on the viewer's initial preview decode width so wide 4K desktop
+/// windows do not allocate 80-150 MB preview textures before the user zooms
+/// (zooming past [viewerPreviewScale] promotes to the uncapped original).
+const int kMaxViewerPreviewDecodeWidth = 2560;
+
 /// The decode width of an image viewer page's preview; both `openImageViewer`
 /// and `ImageViewerPage` use this so the preloaded cache entry matches.
-int viewerPreviewDecodeWidth(BuildContext context) => PixivImage.decodeWidthFor(
-  HomeShellChrome.contentSizeOf(context).width * viewerPreviewScale,
-  devicePixelRatio: MediaQuery.devicePixelRatioOf(context),
-);
+int viewerPreviewDecodeWidth(BuildContext context, {bool listen = true}) {
+  final dpr = listen
+      ? MediaQuery.devicePixelRatioOf(context)
+      : (context
+                .getInheritedWidgetOfExactType<MediaQuery>()
+                ?.data
+                .devicePixelRatio ??
+            View.maybeOf(context)?.devicePixelRatio ??
+            1.0);
+  return math.min(
+    kMaxViewerPreviewDecodeWidth,
+    PixivImage.decodeWidthFor(
+      HomeShellChrome.contentSizeOf(context, listen: listen).width *
+          viewerPreviewScale,
+      devicePixelRatio: dpr,
+    ),
+  );
+}
 
 /// Whether the viewer chrome (top bar + bottom bar) is visible. This is
 /// session-level state: it deliberately survives page turns, keyboard turns,

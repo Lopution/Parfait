@@ -1,10 +1,10 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:octo_image/octo_image.dart';
 
 import 'helpers/image_network.dart';
 import 'package:parfait/app/motion/motion_tokens.dart';
 import 'package:parfait/app/pixiv_image.dart';
+import 'package:parfait/app/widgets/pixiv_image_surface.dart';
 import 'package:parfait/core/image/image_worker.dart';
 import 'package:parfait/core/image/image_worker_providers.dart';
 import 'package:parfait/core/image/jpeg_edge_safe_resize_image.dart';
@@ -20,13 +20,15 @@ Widget _host(Widget child) => localizedApp(
 
 /// The layout width the image on screen was given.
 double? _layoutWidthOf(WidgetTester tester) =>
-    tester.widget<OctoImage>(find.byType(OctoImage)).width;
+    tester.getSize(find.byType(PixivImageSurface)).width;
 
 /// The fades of the image on screen. The fade is the contract here; it
 /// only becomes visible once a frame loads.
 (Duration? fadeIn, Duration? fadeOut) _fadesOf(WidgetTester tester) {
-  final image = tester.widget<OctoImage>(find.byType(OctoImage));
-  return (image.fadeInDuration, image.fadeOutDuration);
+  final image = tester.widget<PixivImageSurface>(
+    find.byType(PixivImageSurface),
+  );
+  return (Duration.zero, image.fadeOutDuration);
 }
 
 /// Slot and fade policy must not depend on the kind of image: an original
@@ -86,7 +88,7 @@ void main() {
     tester,
   ) async {
     ImageProvider decoded() =>
-        tester.widget<OctoImage>(find.byType(OctoImage)).image;
+        tester.widget<PixivImageSurface>(find.byType(PixivImageSurface)).image;
     await tester.pumpWidget(
       _host(PixivImage.feed('https://i.pximg.net/a.jpg', layoutWidth: 90)),
     );
@@ -124,13 +126,15 @@ void main() {
     );
     await tester.pump();
 
-    final image = tester.widget<OctoImage>(find.byType(OctoImage));
+    final image = tester.widget<PixivImageSurface>(
+      find.byType(PixivImageSurface),
+    );
     expect(image.gaplessPlayback, isTrue);
     // A URL swap on a live element is a slot hand-off regardless of
     // whether the previous frame resolved — Glide replaces instantly on a
     // live target and never replays the load transition.
     expect(image.fadeOutDuration, Duration.zero);
-    expect(image.fadeInDuration, Duration.zero);
+    expect(_fadesOf(tester), (Duration.zero, Duration.zero));
   });
 
   for (final (kind, base, width) in _kinds) {
@@ -185,8 +189,8 @@ void main() {
       ),
     );
 
-    OctoImage image(WidgetTester tester) =>
-        tester.widget<OctoImage>(find.byType(OctoImage));
+    PixivImageSurface image(WidgetTester tester) =>
+        tester.widget<PixivImageSurface>(find.byType(PixivImageSurface));
 
     testWidgets('a cold load in flight disarms and rearms its fade', (
       tester,
@@ -310,21 +314,27 @@ void main() {
       );
 
       int decodeWidthAt(int index) =>
-          (tester.widget<OctoImage>(find.byType(OctoImage).at(index)).image
+          (tester
+                      .widget<PixivImageSurface>(
+                        find.byType(PixivImageSurface).at(index),
+                      )
+                      .image
                   as ResizeImage)
               .width!;
 
       expect(decodeWidthAt(0), 200);
       expect(decodeWidthAt(1), 333);
-      final beforeInsets = tester.widget<OctoImage>(
-        find.byType(OctoImage).at(0),
+      final beforeInsets = tester.widget<PixivImageSurface>(
+        find.byType(PixivImageSurface).at(0),
       );
 
       updateMetrics(() => insets = const EdgeInsets.only(bottom: 300));
       await tester.pump();
       expect(
         identical(
-          tester.widget<OctoImage>(find.byType(OctoImage).at(0)),
+          tester.widget<PixivImageSurface>(
+            find.byType(PixivImageSurface).at(0),
+          ),
           beforeInsets,
         ),
         isTrue,

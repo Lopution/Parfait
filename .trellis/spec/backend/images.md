@@ -4,9 +4,11 @@ applies_to:
   - lib/core/image/**
   - lib/core/ugoira/**
   - lib/app/pixiv_image.dart
+  - lib/app/widgets/pixiv_image_surface.dart
+  - lib/app/widgets/ambient_wash.dart
   - lib/app/image_tier_cache.dart
   - lib/app/widgets/image_load_progress.dart
-reviewed: 2026-12-05
+reviewed: 2026-12-06
 ---
 
 # Image pipeline and animated media
@@ -22,14 +24,19 @@ reviewed: 2026-12-05
 
 ### IMG-01 Every Pixiv image goes through PixivImage and the worker
 - **Rule:** Every Pixiv CDN image, originals included, is painted by
-  `PixivImage` or warmed by `PixivImage.preload`; both load through the
-  image worker isolate. Never paint `WorkerImageProvider` directly. There
+  `PixivImage` (via its native `PixivImageSurface` — zero permanent tickers,
+  `OpacityLayer`s, `LayoutBuilder`s, or inner `RepaintBoundary`s once settled)
+  or warmed by `PixivImage.preload`; both load through the image worker
+  isolate, with in-flight codec decodes bounded to 4 concurrent frames in
+  `WorkerImageProvider`. Never paint `WorkerImageProvider` directly. There
   is no fallback pipeline: `PixivImage` must sit under a `ProviderScope`.
 - **Why:** A surface painting the provider directly held no demand, so a
   prefetch queued for it was never promoted, and it skipped retry,
-  progress and the decode history.
-- **Check:** `test/pixiv_image_pipelines_test.dart` "a card frame stands in while the original loads" "a preload lands on the entry of the widget that will show it"
-- **Code:** `lib/app/pixiv_image.dart`, `lib/core/image/image_worker.dart`
+  progress and the decode history; `OctoImage` stacked permanent fade
+  controllers, `OpacityLayer`s, and `LayoutBuilder`s on every feed card;
+  unbounded concurrent decodes saturated the raster/IO threads on flings.
+- **Check:** `test/pixiv_image_pipelines_test.dart` "a card frame stands in while the original loads" "a preload lands on the entry of the widget that will show it" "settled PixivImage leaves zero FadeTransition and zero extra RepaintBoundary"
+- **Code:** `lib/app/pixiv_image.dart`, `lib/app/widgets/pixiv_image_surface.dart`, `lib/core/image/image_worker.dart`, `lib/core/image/worker_image_provider.dart`
 
 ### IMG-02 Progress is a subscription by URL
 - **Rule:** Load progress comes from `ImageWorker.watchProgress(url, …)`,
@@ -42,34 +49,43 @@ reviewed: 2026-12-05
 
 ### IMG-03 A decode is identified by URL and width
 - **Rule:** Decode identity is `(url, decode width)`. A stand-in (Hero
-  hand-off, tier underlay) paints only a decode that actually completed;
-  never a guessed width. A request whose own width has not decoded paints
-  the URL's uncapped decode or its last decode when that is at least as
-  wide. `PixivImage.feed` honors an explicit `decodeWidth`, and otherwise
-  resolves target physical width dynamically from the ambient `BuildContext`
-  DPR (`MediaQuery.maybeDevicePixelRatioOf` via `decodeWidthOf`, without
-  subscribing to `sizeOf` or `viewInsets`); callers inside the widget tree
-  resolve via `PixivImage.decodeWidthOf` / `PixivImage.screenDecodeWidthOf`
-  (passing `listen: false` in callbacks), while masonry feed cards (`IllustCard`)
-  use `PixivImage.feedDecodeWidthOf` (64px upward buckets above 64px) for both
-  the card decode and `heroImageDecodeWidth` so continuous desktop window
-  resizes reuse cached decodes while preserving exact Hero cache-key matches.
-- **Why:** A guessed width is another cache entry and fetched again; a
-  detail page returning from the viewer's wider preview dropped to its
-  placeholder, freezing constructor-time primary-view DPR missed display
-  changes or ignored explicit feed overrides, and exact per-pixel card decode
-  widths triggered full feed re-decodes on every desktop resize frame.
-- **Check:** `test/pixiv_image_pipelines_test.dart` "a card frame stands in while the original loads" "a wider decode paints a narrower request at once", `test/pixiv_image_variants_test.dart` "feed honors explicit decodeWidth and tracks ambient display DPR without viewInsets rebuilds" "feedDecodeWidthFor quantizes widths above 64px into 64px buckets"
-- **Code:** `lib/app/pixiv_image.dart`, `lib/app/image_tier_cache.dart`
+  hand-off, tier underlay) paints only a decode that actually completed and is
+  still live in `PaintingBinding.instance.imageCache` (`statusForKey` tracked
+  and not pending); never a guessed or evicted width. A request whose own width
+  has not decoded paints the URL's live uncapped decode or its last live decode
+  when that is at least as wide. `PixivImage.feed` honors an explicit
+  `decodeWidth`, and otherwise resolves target physical width dynamically from
+  the ambient `BuildContext` DPR (`MediaQuery.maybeDevicePixelRatioOf` via
+  `decodeWidthOf`, without subscribing to `sizeOf` or `viewInsets`); callers
+  inside the widget tree resolve via `PixivImage.decodeWidthOf` /
+  `PixivImage.screenDecodeWidthOf` (passing `listen: false` in callbacks),
+  while masonry feed cards (`IllustCard`) use `PixivImage.feedDecodeWidthOf`
+  (64px upward buckets above 64px) for both the card decode and
+  `heroImageDecodeWidth` so continuous desktop window resizes reuse cached
+  decodes while preserving exact Hero cache-key matches. Viewer preview decodes
+  (`viewerPreviewDecodeWidth`) cap at 2560px physical width.
+- **Why:** A guessed or evicted width forced full-resolution re-decodes when
+  returning to a feed card; a detail page returning from the viewer's wider
+  preview dropped to its placeholder; freezing constructor-time primary-view
+  DPR missed display changes or ignored explicit feed overrides; exact
+  per-pixel card decode widths triggered full feed re-decodes on every desktop
+  resize frame.
+- **Check:** `test/pixiv_image_pipelines_test.dart` "a card frame stands in while the original loads" "a wider decode paints a narrower request at once" "evicted wider decode does not force uncapped re-decode for a narrower request", `test/pixiv_image_variants_test.dart` "feed honors explicit decodeWidth and tracks ambient display DPR without viewInsets rebuilds" "feedDecodeWidthFor quantizes widths above 64px into 64px buckets"
+- **Code:** `lib/app/pixiv_image.dart`, `lib/app/image_tier_cache.dart`, `lib/app/navigation/viewer_session.dart`
 
-### IMG-13 A shrunk JPEG decodes at a width its blocks divide
+### IMG-13 A shrunk JPEG decodes clear of MCU edge padding without blowing up high-res originals
 - **Rule:** A capped JPEG decode (`JpegEdgeSafeResizeImage`, picked by the
-  URL's extension) raises the requested width to the nearest source width
-  × n/8 that is whole, the full width at worst. Painting scales it down.
+  URL's extension) computes `jpegEdgeSafeDecodeWidth(intrinsicWidth, targetWidth)`:
+  for thumbnail/medium JPEGs (`intrinsicWidth <= 1024`), it raises the target
+  to the smallest exact `intrinsicWidth * n / 8` multiple (full width at worst)
+  so MCU edge padding cannot bleed; for high-res JPEGs (`intrinsicWidth > 1024`),
+  it uses an exact `n/8` multiple only when within `1.25×` of `targetWidth` and
+  otherwise downsamples to `targetWidth` so odd-width 2000–4000px files never
+  blow up to full resolution.
 - **Why:** Decoders shrink a JPEG by n/8 inside its 8×8 blocks; with a
-  fractional result the last pixel spans the padding past the right edge,
-  which pixiv fills with zeros: a green column on the history covers
-  (88dp of a 382-wide file), and on feed cards under the old 1.5× cap.
+  fractional result on small thumbnails the last pixel spans zero-filled right
+  padding (a green column on 88dp of a 382-wide cover), whereas rounding
+  odd-width high-res originals to full width decoded 10–30 MiB bitmaps per card.
 - **Check:** `test/jpeg_edge_safe_resize_image_test.dart` "a shrunk JPEG keeps the padding past its edge out", `test/pixiv_image_variants_test.dart` "a shrunk JPEG decodes clear of its edge padding"
 - **Code:** `lib/core/image/jpeg_edge_safe_resize_image.dart`, `lib/app/pixiv_image.dart`
 
@@ -218,28 +234,35 @@ reviewed: 2026-12-05
 - **Rule:** Each ugoira load owns one temporary archive, one index, one
   bounded frame cache and one scheduler. The cache disposes every
   `ui.Image` it evicts or replaces; playback uses `loopAware: true` eviction
-  (retaining early loop frames rather than thrashing 0% on loop 2) with
-  display-width `targetWidth` decode (`jpegEdgeSafeDecodeWidth`, IMG-13) and
-  1-frame lookahead prefetch; the viewer stops the scheduler before
-  teardown. Playback (`UgoiraViewer`) and app-level GIF export
-  (`UgoiraExportController`) each load and dispose their own independent
+  with `pinnedKey` protecting the currently displayed frame (`peek` on render
+  paths so build never mutates LRU order), display-width `targetWidth` decode
+  (`jpegEdgeSafeDecodeWidth`, IMG-13), first-loop 1-frame lookahead prefetch,
+  a VSync `Ticker` driver (`UgoiraScheduler.startTick`), and isolated
+  `RepaintBoundary` + `ValueNotifier` frame/progress updates; the viewer stops
+  the scheduler before teardown. Playback (`UgoiraViewer`) and app-level GIF
+  export (`UgoiraExportController`) each load and dispose their own independent
   `UgoiraAsset` and temporary archive — an export never borrows the viewer's
   playback asset.
-- **Why:** Undisposed frames and temp files leaked across viewers, plain LRU
-  thrashed 0% on looping playback when frames exceeded the cache cap, full-res
-  decode wasted GPU memory, and borrowing the viewer's asset deleted the ZIP
-  mid-export when leaving the detail page.
-- **Check:** `test/ugoira_test.dart` "evicts the least recently used frame and disposes it" "loopAware cache retains prefix frames, worker reads ZIP, and octree encodes encoded frames" "UgoiraExportController owns its temp ZIP independently, deduplicates, cancels, and cleans up on every terminal state"
-- **Code:** `lib/core/ugoira`
+- **Why:** Undisposed frames and temp files leaked across viewers; plain LRU
+  thrashed 0% on looping playback when frames exceeded the cache cap; unpinned
+  `loopAware` prefetch evicted the live on-screen frame; missing first-loop
+  prefetch stalled every frame on loop 1; full-widget `setState` + unaligned
+  `Timer.periodic` caused per-frame jitter; borrowing the viewer's asset deleted
+  the ZIP mid-export when leaving the detail page.
+- **Check:** `test/ugoira_test.dart` "evicts the least recently used frame and disposes it" "loopAware prefetch preserves pinned on-screen frame and peek leaves LRU intact" "startTick driver advances deadlines and initialIndex starts on target frame" "loopAware cache retains prefix frames, worker reads ZIP, and octree encodes encoded frames" "UgoiraExportController owns its temp ZIP independently, deduplicates, cancels, and cleans up on every terminal state"
+- **Code:** `lib/core/ugoira`, `lib/features/illust/detail/ugoira_viewer.dart`
 
 ### IMG-15 A ugoira entry never inflates past its declared size
-- **Rule:** `SafeZipIndex` checks every entry against the metadata, its
-  local header and the compression-ratio limit, and inflates in 64 KiB chunks
-  inside a cancellable worker isolate (`UgoiraZipWorker` for file-backed
-  archives) into a sink that fails as soon as the output passes the declared
-  size; the size and CRC checks follow before returning `TransferableTypedData`.
-- **Why:** Inflating whole entries on the UI isolate both stalled playback
-  frames and let forged entries expand unboundedly before size checks ran.
+- **Rule:** `SafeZipIndex` opens and validates file-backed ZIP metadata/local
+  headers in a background isolate (`Isolate.run`), checks every entry against
+  the metadata, its local header and the compression-ratio limit, and inflates
+  in 64 KiB chunks inside a cancellable worker isolate (`UgoiraZipWorker` for
+  file-backed archives) into a sink that fails as soon as the output passes the
+  declared size; the size and CRC checks follow before returning
+  `TransferableTypedData`.
+- **Why:** Opening 100+ local headers or inflating whole entries on the UI
+  isolate stalled playback start and frames, and let forged entries expand
+  unboundedly before size checks ran.
 - **Check:** `test/ugoira_test.dart` "a forged entry fails once it inflates past its declared size" "rejects metadata count mismatch and forged local sizes"
 - **Code:** `lib/core/ugoira/ugoira_zip.dart`, `lib/core/ugoira/ugoira_zip_worker.dart`
 

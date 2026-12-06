@@ -285,7 +285,9 @@ class _IllustFeedGridState extends ConsumerState<IllustFeedGrid> {
           : (rawItem is IllustEntity ? rawItem.id : null);
       final id = entityId ?? index;
       Widget card = _cards.build(context, index, widget.itemBuilder);
-      if (selection != null && entityId != null) {
+      if (selection != null &&
+          windowSpec.windowSize.width >= AppBreakpoints.medium &&
+          entityId != null) {
         card = FeedSelectableCardDecorator(entityId: entityId, child: card);
       }
       return FeedItemExtent(

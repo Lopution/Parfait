@@ -266,4 +266,132 @@ void main() {
     expect(world.workerUrls, unorderedEquals([preview, detail, original]));
     await unmountPastReleaseGrace(tester);
   });
+
+  testWidgets('settled PixivImage leaves zero FadeTransition and zero extra '
+      'RepaintBoundary', (tester) async {
+    const url = 'https://i.pximg.net/img-master/steady_surface.jpg';
+    final world = _World();
+    await tester.pumpWidget(
+      world.host(const PixivImage(url: url, memCacheWidth: 200)),
+    );
+    await pumpIoUntil(tester, () => _painted(tester));
+    await tester.pumpAndSettle();
+
+    expect(
+      find.descendant(
+        of: find.byType(PixivImage),
+        matching: find.byType(FadeTransition),
+      ),
+      findsNothing,
+    );
+    expect(
+      find.descendant(
+        of: find.byType(PixivImage),
+        matching: find.byType(RepaintBoundary),
+      ),
+      findsNothing,
+    );
+    expect(
+      find.descendant(
+        of: find.byType(PixivImage),
+        matching: find.byType(Stack),
+      ),
+      findsNothing,
+    );
+    await unmountPastReleaseGrace(tester);
+  });
+
+  testWidgets('evicted wider decode does not force uncapped re-decode for a '
+      'narrower request', (tester) async {
+    const url = 'https://i.pximg.net/img-master/evicted_wider.jpg';
+    final world = _World();
+    await tester.pumpWidget(world.host(const PixivImage(url: url)));
+    await pumpIoUntil(tester, () => _painted(tester));
+
+    // Unmount and evict Flutter's imageCache while keeping decode history.
+    await unmountPastReleaseGrace(tester);
+    PaintingBinding.instance.imageCache
+      ..clear()
+      ..clearLiveImages();
+
+    await tester.pumpWidget(
+      world.host(
+        KeyedSubtree(
+          key: UniqueKey(),
+          child: const PixivImage(url: url, memCacheWidth: 200),
+        ),
+      ),
+    );
+    await pumpIoUntil(tester, () => _painted(tester));
+
+    // Only the narrower resized entry should be populated — not the evicted
+    // uncapped key.
+    final uncapped = WorkerImageProvider(world.worker, url);
+    expect(
+      PaintingBinding.instance.imageCache.statusForKey(uncapped).tracked,
+      isFalse,
+    );
+    await unmountPastReleaseGrace(tester);
+  });
+
+  testWidgets('clearing imageCache during pending decodes does not leak '
+      'decode-gate permits', (tester) async {
+    final gates = <Completer<http.Response>>[];
+    final worker = inProcessImageWorker(
+      () => MockClient((request) {
+        if (request.url.path.contains('/evict_')) {
+          final gate = Completer<http.Response>();
+          gates.add(gate);
+          return gate.future;
+        }
+        return Future.value(http.Response.bytes(onePixelPng, 200));
+      }),
+    );
+
+    Widget host(Widget child) => ProviderScope(
+      overrides: [imageWorkerProvider.overrideWithValue(worker)],
+      child: MaterialApp(home: Center(child: child)),
+    );
+
+    // Queue 6 pending decodes (> 4-slot decode gate), then clear imageCache
+    // while their completers are still pending before completing fetches.
+    await tester.pumpWidget(
+      host(
+        Row(
+          children: [
+            for (var i = 0; i < 6; i++)
+              SizedBox.square(
+                dimension: 20,
+                child: PixivImage(
+                  url: 'https://i.pximg.net/img-master/evict_$i.jpg',
+                ),
+              ),
+          ],
+        ),
+      ),
+    );
+    await pumpIoUntil(tester, () => gates.length == 6);
+    PaintingBinding.instance.imageCache
+      ..clear()
+      ..clearLiveImages();
+    for (final gate in gates) {
+      gate.complete(http.Response.bytes(onePixelPng, 200));
+    }
+    await tester.pump();
+
+    // A fresh image must still acquire a decode-gate slot and paint cleanly.
+    await tester.pumpWidget(
+      host(
+        const SizedBox.square(
+          dimension: 60,
+          child: PixivImage(
+            url: 'https://i.pximg.net/img-master/after_evict.jpg',
+          ),
+        ),
+      ),
+    );
+    await pumpIoUntil(tester, () => _painted(tester));
+    expect(_painted(tester), isTrue);
+    await unmountPastReleaseGrace(tester);
+  });
 }

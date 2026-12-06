@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:math' as math;
 import 'dart:ui' as ui;
 
+import 'package:flutter/scheduler.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -12,13 +13,10 @@ import '../../../app/navigation/route_animation.dart';
 import '../../../app/pixiv_image.dart';
 import '../../../app/motion/hero_transition.dart';
 import '../../../app/theme/func_tokens.dart';
-import '../../../app/widgets/app_spinner.dart';
 import '../../../app/widgets/display_actions.dart';
-import '../../../app/widgets/errors/error_details.dart';
 import '../../../app/widgets/feed/feed_states.dart';
 import '../../../core/entity/illust_entity.dart';
 import '../../../core/entity/illust_store.dart';
-import '../../../core/errors/error_category.dart';
 import '../../../core/network/api_error.dart';
 import '../../../core/network/pixiv_http_client.dart';
 import '../../../core/share/share_service.dart';
@@ -31,10 +29,10 @@ import '../../../core/ugoira/ugoira_zip.dart';
 import '../../../app/widgets/app_snack_bar.dart';
 import '../../../l10n/context.dart';
 import '../../../app/theme/func_semantic_tokens.dart';
-import '../../../app/ui/theme/material_host_adapter.dart';
 import '../../../app/ui/ui.dart';
 import '../../../app/icons/app_icons.dart';
 import '../../../app/icons/ui_icons.dart';
+import 'widgets/ugoira_overlays.dart';
 import 'widgets/ugoira_speed_button.dart';
 import 'ugoira_export_action.dart';
 
@@ -104,7 +102,7 @@ class UgoiraViewer extends ConsumerStatefulWidget {
 }
 
 class _UgoiraViewerState extends ConsumerState<UgoiraViewer>
-    with WidgetsBindingObserver {
+    with WidgetsBindingObserver, SingleTickerProviderStateMixin {
   UgoiraAsset? _asset;
   UgoiraFrameCache<ui.Image>? _cache;
   UgoiraScheduler? _scheduler;
@@ -112,13 +110,18 @@ class _UgoiraViewerState extends ConsumerState<UgoiraViewer>
   Future<void>? _loadFuture;
   Future<void>? _decodeFuture;
   int? _decodeIndex;
+  late final Ticker _ticker;
+  void Function(Duration delta)? _onTick;
+  Duration _lastTickElapsed = Duration.zero;
+  final ValueNotifier<int> _frameTick = ValueNotifier<int>(0);
+  List<double> _cumulativeProgress = const [];
 
   /// Frame indexes that failed decoding in the current archive.  A failed
   /// frame must not be retried on every scheduler tick: doing so used to
   /// produce a rapid pause/resume loop (and apparent frame corruption) while
   /// the ZIP was still being decoded.
   final Set<int> _failedFrames = <int>{};
-  _UgoiraFailure? _failure;
+  UgoiraFailure? _failure;
   var _loading = false;
   var _frameReady = false;
   var _playRequested = false;
@@ -138,12 +141,40 @@ class _UgoiraViewerState extends ConsumerState<UgoiraViewer>
   /// screen-width decode and the shuttle spends the flight on grey.
   bool _routeTransitionComplete = true;
   Animation<double>? _routeAnimation;
+  Route<dynamic>? _route;
 
   @override
   void initState() {
     super.initState();
+    _ticker = createTicker(_handleTicker);
     WidgetsBinding.instance.addObserver(this);
     HardwareKeyboard.instance.addHandler(_handleKeyEvent);
+  }
+
+  // Muted VSync tickers advance wall-clock elapsed while hidden; skip catch-up
+  // bursts longer than 250ms when the route returns.
+  static const _maxTickDeltaUs = 250000;
+
+  void _handleTicker(Duration elapsed) {
+    final delta = elapsed - _lastTickElapsed;
+    _lastTickElapsed = elapsed;
+    if (delta <= Duration.zero || delta.inMicroseconds > _maxTickDeltaUs) {
+      return;
+    }
+    _onTick?.call(delta);
+  }
+
+  UgoiraTickCancel _startVsyncTick(void Function(Duration delta) onTick) {
+    _onTick = onTick;
+    _lastTickElapsed = Duration.zero;
+    if (_ticker.isActive) _ticker.stop();
+    _ticker.start();
+    return () {
+      if (identical(_onTick, onTick)) {
+        _onTick = null;
+        if (_ticker.isActive) _ticker.stop();
+      }
+    };
   }
 
   bool _handleKeyEvent(KeyEvent event) {
@@ -155,8 +186,8 @@ class _UgoiraViewerState extends ConsumerState<UgoiraViewer>
     if (_disposed || !mounted || event is! KeyDownEvent || !isActivate) {
       return false;
     }
-    if (!TickerMode.valuesOf(context).enabled) return false;
-    final route = ModalRoute.of(context);
+    if (!TickerMode.getValuesNotifier(context).value.enabled) return false;
+    final route = _route;
     if (route != null && !route.isCurrent) return false;
     if (!_hovered && !_focusNode.hasFocus) return false;
     if (primaryFocus?.context?.findAncestorWidgetOfExactType<EditableText>() !=
@@ -170,6 +201,7 @@ class _UgoiraViewerState extends ConsumerState<UgoiraViewer>
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
+    _route = RouteAnimationScope.routeOf(context);
     final animation = RouteAnimationScope.of(context);
     if (identical(animation, _routeAnimation)) return;
     _routeAnimation?.removeStatusListener(_handleRouteAnimationStatus);
@@ -201,31 +233,31 @@ class _UgoiraViewerState extends ConsumerState<UgoiraViewer>
     }
   }
 
+  void _onVisibilityChanged(VisibilityInfo info) {
+    if (_disposed) return;
+    final activeScheduler = _scheduler;
+    _visible = info.visibleFraction > 0;
+    if (activeScheduler == null) return;
+    if (!_visible) {
+      activeScheduler.stop();
+    } else {
+      unawaited(_startPlaybackIfReady(activeScheduler));
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final exportState = ref.watch(
       ugoiraExportControllerProvider.select((m) => m[widget.illustId]),
     );
     final scheduler = _scheduler;
-    final cache = _cache;
-    final currentImage = _currentImage(scheduler, cache);
     final aspectRatio = widget.width > 0 && widget.height > 0
         ? widget.width / widget.height
         : 1.0;
 
     return VisibilityDetector(
       key: ValueKey('ugoira-${widget.illustId}'),
-      onVisibilityChanged: (info) {
-        if (_disposed) return;
-        final activeScheduler = _scheduler;
-        _visible = info.visibleFraction > 0;
-        if (activeScheduler == null) return;
-        if (!_visible) {
-          activeScheduler.stop();
-        } else {
-          unawaited(_startPlaybackIfReady(activeScheduler));
-        }
-      },
+      onVisibilityChanged: _onVisibilityChanged,
       child: MouseRegion(
         onEnter: (_) => _hovered = true,
         onExit: (_) => _hovered = false,
@@ -258,16 +290,16 @@ class _UgoiraViewerState extends ConsumerState<UgoiraViewer>
                   child: Stack(
                     fit: StackFit.expand,
                     children: [
-                      _buildCover(currentImage),
+                      _buildCover(),
                       if (_loading)
                         const FeedLoading()
                       else if (_failure case final failure?)
-                        _ErrorOverlay(
+                        UgoiraErrorOverlay(
                           failure: failure,
                           onRetry: _togglePlayback,
                         )
                       else if (scheduler == null || !scheduler.isPlaying)
-                        const _PlayOverlay(),
+                        const UgoiraPlayOverlay(),
                       PositionedDirectional(
                         start: 7,
                         bottom: 7,
@@ -298,23 +330,27 @@ class _UgoiraViewerState extends ConsumerState<UgoiraViewer>
                           left: 0,
                           right: 0,
                           bottom: 0,
-                          child: IgnorePointer(
-                            child: SizedBox(
-                              height: 3,
-                              child: ColoredBox(
-                                color: const Color(0x61000000),
-                                child: Align(
-                                  alignment: AlignmentDirectional.centerStart,
-                                  child: FractionallySizedBox(
-                                    widthFactor: _playbackProgress(
-                                      _asset,
-                                      scheduler,
-                                    ),
-                                    heightFactor: 1,
-                                    child: ColoredBox(
-                                      color: ParfaitTheme.colorsOf(
-                                        context,
-                                      ).accentGraphic,
+                          child: RepaintBoundary(
+                            child: IgnorePointer(
+                              child: SizedBox(
+                                height: 3,
+                                child: ColoredBox(
+                                  color: const Color(0x61000000),
+                                  child: Align(
+                                    alignment: AlignmentDirectional.centerStart,
+                                    child: ValueListenableBuilder<int>(
+                                      valueListenable: _frameTick,
+                                      builder: (context, _, child) =>
+                                          FractionallySizedBox(
+                                            widthFactor: _playbackProgress(),
+                                            heightFactor: 1,
+                                            child: child,
+                                          ),
+                                      child: ColoredBox(
+                                        color: ParfaitTheme.colorsOf(
+                                          context,
+                                        ).accentGraphic,
+                                      ),
                                     ),
                                   ),
                                 ),
@@ -328,7 +364,7 @@ class _UgoiraViewerState extends ConsumerState<UgoiraViewer>
                       Positioned(
                         right: 7,
                         bottom: 7,
-                        child: _ExportButton(
+                        child: UgoiraExportButton(
                           exportState: exportState,
                           onExport: _export,
                           onCancel: _cancelExport,
@@ -345,7 +381,7 @@ class _UgoiraViewerState extends ConsumerState<UgoiraViewer>
     );
   }
 
-  Widget _buildCover(ui.Image? currentImage) {
+  Widget _buildCover() {
     // Keep the network cover mounted even after a decoded GIF frame appears.
     // Apart from avoiding a blank frame when playback is starting/stopping,
     // this makes preview URL changes use the same gapless PixivImage path as
@@ -378,14 +414,22 @@ class _UgoiraViewerState extends ConsumerState<UgoiraViewer>
             decodeWidth: onHeroPhase ? widget.heroDecodeWidth : null,
           ),
         ),
-        if (currentImage != null)
-          Positioned.fill(
-            child: RawImage(
-              image: currentImage,
-              fit: BoxFit.fitWidth,
-              width: double.infinity,
+        Positioned.fill(
+          child: RepaintBoundary(
+            child: ValueListenableBuilder<int>(
+              valueListenable: _frameTick,
+              builder: (context, _, _) {
+                final frame = _currentImage(_scheduler, _cache);
+                if (frame == null) return const SizedBox.shrink();
+                return RawImage(
+                  image: frame,
+                  fit: BoxFit.fitWidth,
+                  width: double.infinity,
+                );
+              },
             ),
           ),
+        ),
       ],
     );
     final tag = widget.heroTag;
@@ -421,13 +465,14 @@ class _UgoiraViewerState extends ConsumerState<UgoiraViewer>
     UgoiraFrameCache<ui.Image>? cache,
   ) {
     if (scheduler == null || cache == null) return null;
-    final current = cache.get(scheduler.currentIndex);
+    final current = cache.peek(scheduler.currentIndex);
     if (current != null) {
       _lastFrameIndex = scheduler.currentIndex;
+      cache.pinnedKey = _lastFrameIndex;
       return current;
     }
     final previousIndex = _lastFrameIndex;
-    return previousIndex == null ? null : cache.get(previousIndex);
+    return previousIndex == null ? null : cache.peek(previousIndex);
   }
 
   void _togglePlayback() {
@@ -491,13 +536,14 @@ class _UgoiraViewerState extends ConsumerState<UgoiraViewer>
       );
       final scheduler = _buildScheduler(asset);
       _asset = asset;
+      _cumulativeProgress = _buildCumulativeProgress(asset);
       _cache = cache;
       _scheduler = scheduler;
       await _ensureFrame(0);
       if (!_disposed &&
           mounted &&
           identical(_scheduler, scheduler) &&
-          _cache?.get(0) != null) {
+          _cache?.peek(0) != null) {
         _frameReady = true;
         if (_playRequested) unawaited(_startPlaybackIfReady(scheduler));
       }
@@ -528,7 +574,6 @@ class _UgoiraViewerState extends ConsumerState<UgoiraViewer>
     if (_disposed) return;
     final scheduler = _scheduler;
     final cache = _cache;
-    final asset = _asset;
     if (scheduler != null && cache != null && cache.get(index) == null) {
       scheduler.suspend();
       unawaited(
@@ -538,13 +583,25 @@ class _UgoiraViewerState extends ConsumerState<UgoiraViewer>
           }
         }),
       );
-    } else if (scheduler != null &&
-        scheduler.isPlaying &&
-        asset != null &&
-        asset.frameCount > 1) {
-      unawaited(_ensureFrame((index + 1) % asset.frameCount));
+      return;
     }
-    if (mounted) setState(() {});
+    _lastFrameIndex = index;
+    if (cache != null) cache.pinnedKey = index;
+    _prefetchNext(index);
+    if (mounted) _frameTick.value++;
+  }
+
+  void _prefetchNext(int index) {
+    final asset = _asset;
+    final scheduler = _scheduler;
+    if (_disposed ||
+        asset == null ||
+        scheduler == null ||
+        !scheduler.isPlaying ||
+        asset.frameCount <= 1) {
+      return;
+    }
+    unawaited(_ensureFrame((index + 1) % asset.frameCount));
   }
 
   Future<void> _startPlaybackIfReady(UgoiraScheduler scheduler) async {
@@ -561,15 +618,12 @@ class _UgoiraViewerState extends ConsumerState<UgoiraViewer>
     if (cache == null) return;
     final index = scheduler.currentIndex;
     if (_failedFrames.contains(index)) {
-      // Keep the last successfully decoded frame visible and stop the
-      // scheduler.  Retrying a known-bad frame on every tick is what caused
-      // GIFs to jump/flash before the archive had finished loading.
       _playRequested = false;
       if (scheduler.isPlaying) scheduler.pause();
       if (mounted) setState(() {});
       return;
     }
-    if (cache.get(index) == null) {
+    if (cache.peek(index) == null) {
       scheduler.suspend();
       await _ensureFrame(index);
       if (_disposed ||
@@ -579,7 +633,7 @@ class _UgoiraViewerState extends ConsumerState<UgoiraViewer>
           !_playRequested ||
           !_visible ||
           !_appResumed ||
-          cache.get(index) == null ||
+          cache.peek(index) == null ||
           _failedFrames.contains(index)) {
         if (_failedFrames.contains(index)) {
           _playRequested = false;
@@ -589,19 +643,29 @@ class _UgoiraViewerState extends ConsumerState<UgoiraViewer>
         return;
       }
     }
-    if (!scheduler.isPlaying) {
+    final wasPlaying = scheduler.isPlaying;
+    cache.get(index);
+    _lastFrameIndex = index;
+    cache.pinnedKey = index;
+    if (!wasPlaying) {
       scheduler.play();
     } else {
       scheduler.start();
     }
-    if (mounted) setState(() {});
+    _prefetchNext(index);
+    if (!mounted) return;
+    if (!wasPlaying) {
+      setState(() {});
+    } else {
+      _frameTick.value++;
+    }
   }
 
   Future<void> _ensureFrame(int index) {
     final asset = _asset;
     final cache = _cache;
     if (asset == null || cache == null || _disposed) return Future.value();
-    if (cache.get(index) != null) return Future.value();
+    if (cache.peek(index) != null) return Future.value();
     if (_failedFrames.contains(index)) return Future.value();
     final active = _decodeFuture;
     if (active != null) {
@@ -630,6 +694,7 @@ class _UgoiraViewerState extends ConsumerState<UgoiraViewer>
     _scheduler = null;
     _cache = null;
     _asset = null;
+    _cumulativeProgress = const [];
     _frameReady = false;
     _lastFrameIndex = null;
     _failedFrames.clear();
@@ -654,9 +719,16 @@ class _UgoiraViewerState extends ConsumerState<UgoiraViewer>
     try {
       image = await asset.decodeFrame(index, targetWidth: _targetDecodeWidth());
       if (_disposed || !identical(_asset, asset)) return;
-      cache.put(index, image);
+      final current = _scheduler?.currentIndex;
+      cache.put(index, image, pinnedKey: _lastFrameIndex ?? current);
       image = null;
-      if (mounted) setState(() {});
+      if (mounted && (current == index || _lastFrameIndex == null)) {
+        if (current == index) {
+          _lastFrameIndex = index;
+          cache.pinnedKey = index;
+        }
+        _frameTick.value++;
+      }
     } catch (error) {
       if (!_disposed && identical(_asset, asset)) {
         _failedFrames.add(index);
@@ -688,24 +760,13 @@ class _UgoiraViewerState extends ConsumerState<UgoiraViewer>
       for (final frame in frames)
         Duration(milliseconds: math.max(16, (frame.delayMs / _speed).round())),
     ];
-    var initializing = startAt > 0;
-    final scheduler = UgoiraScheduler(
+    final clampedStart = startAt >= 0 && startAt < frames.length ? startAt : 0;
+    return UgoiraScheduler(
       delays: delays,
-      onFrame: (index) {
-        if (!initializing) _onFrame(index);
-      },
+      onFrame: _onFrame,
+      startTick: _startVsyncTick,
+      initialIndex: clampedStart,
     );
-    if (startAt > 0 && startAt < frames.length) {
-      final elapsed = delays
-          .take(startAt)
-          .fold<Duration>(Duration.zero, (sum, delay) => sum + delay);
-      scheduler
-        ..play()
-        ..advance(elapsed)
-        ..pause();
-    }
-    initializing = false;
-    return scheduler;
   }
 
   void _setSpeed(double speed) {
@@ -726,18 +787,30 @@ class _UgoiraViewerState extends ConsumerState<UgoiraViewer>
     if (wasPlaying) unawaited(_startPlaybackIfReady(next));
   }
 
-  double _playbackProgress(UgoiraAsset? asset, UgoiraScheduler? scheduler) {
-    if (asset == null || scheduler == null) return 0;
+  static List<double> _buildCumulativeProgress(UgoiraAsset asset) {
     final frames = asset.metadata.frames;
-    if (frames.isEmpty) return 0;
+    if (frames.isEmpty) return const [];
     final totalMs = frames.fold<int>(0, (sum, frame) => sum + frame.delayMs);
     if (totalMs <= 0) {
-      return ((scheduler.currentIndex + 1) / frames.length).clamp(0.0, 1.0);
+      return List<double>.generate(
+        frames.length,
+        (i) => ((i + 1) / frames.length).clamp(0.0, 1.0),
+        growable: false,
+      );
     }
-    final playedMs = frames
-        .take(scheduler.currentIndex + 1)
-        .fold<int>(0, (sum, frame) => sum + frame.delayMs);
-    return (playedMs / totalMs).clamp(0.0, 1.0);
+    var played = 0;
+    return List<double>.generate(frames.length, (i) {
+      played += frames[i].delayMs;
+      return (played / totalMs).clamp(0.0, 1.0);
+    }, growable: false);
+  }
+
+  double _playbackProgress() {
+    final scheduler = _scheduler;
+    final table = _cumulativeProgress;
+    if (scheduler == null || table.isEmpty) return 0;
+    final index = scheduler.currentIndex;
+    return index < table.length ? table[index] : 1.0;
   }
 
   void _openContextMenu(TapUpDetails details) {
@@ -821,6 +894,8 @@ class _UgoiraViewerState extends ConsumerState<UgoiraViewer>
     WidgetsBinding.instance.removeObserver(this);
     _loadCancelToken?.cancel();
     _scheduler?.dispose();
+    _ticker.dispose();
+    _frameTick.dispose();
     _cache?.clear();
     final asset = _asset;
     if (asset != null) unawaited(asset.dispose());
@@ -830,7 +905,7 @@ class _UgoiraViewerState extends ConsumerState<UgoiraViewer>
   /// Archive/decode failures get a specific localized headline; anything
   /// else gets the generic one plus its category sentence. Either way the
   /// raw error goes to the crash log.
-  _UgoiraFailure _friendlyError(BuildContext context, Object error) {
+  UgoiraFailure _friendlyError(BuildContext context, Object error) {
     return switch (error) {
       UgoiraArchiveException() => (
         message: context.l10n.ugoiraArchiveInvalid,
@@ -848,150 +923,5 @@ class _UgoiraViewerState extends ConsumerState<UgoiraViewer>
         categorized: true,
       ),
     };
-  }
-}
-
-class _PlayOverlay extends StatelessWidget {
-  const _PlayOverlay();
-
-  @override
-  Widget build(BuildContext context) {
-    return const Center(
-      child: Icon(AppIcons.playCircle, size: 70, color: FuncTokens.white),
-    );
-  }
-}
-
-/// A failure the overlay presents: [message] is the headline, [details] the
-/// raw error it records in the crash log, and [categorized] whether the headline
-/// is generic enough to need the category sentence under it.
-typedef _UgoiraFailure = ({String message, Object? details, bool categorized});
-
-class _ErrorOverlay extends StatelessWidget {
-  const _ErrorOverlay({required this.failure, required this.onRetry});
-
-  final _UgoiraFailure failure;
-  final VoidCallback onRetry;
-
-  @override
-  Widget build(BuildContext context) {
-    final error = failure.details;
-    return ColoredBox(
-      color: const Color(0x99000000),
-      child: Center(
-        child: Padding(
-          padding: const EdgeInsets.all(FuncSpacing.lg),
-          // The scrim is dark regardless of the app theme, so the overlay
-          // pins a dark scheme — otherwise the retry button would take
-          // light-surface colors and disappear.
-          child: ParfaitThemeScope.dark(
-            context: context,
-            child: Builder(
-              builder: (context) => Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Text(
-                    failure.message,
-                    style: TextStyle(color: FuncTokens.white),
-                  ),
-                  if (error != null) ...[
-                    const SizedBox(height: FuncSpacing.sm),
-                    if (failure.categorized)
-                      Text(
-                        errorCategoryText(context, categorizeError(error)),
-                        style: TextStyle(
-                          fontSize: 12,
-                          color: FuncTokens.white.withAlpha(204),
-                        ),
-                      ),
-                    FailureReport(action: failure.message, error: error),
-                  ],
-                  const SizedBox(height: FuncSpacing.sm),
-                  ParfaitButton.quiet(
-                    onPressed: onRetry,
-                    child: Text(context.l10n.retry),
-                  ),
-                ],
-              ),
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-/// Always-visible GIF export entry (R5). Unlocks on-demand archive fetch
-/// without requiring playback first; while exporting, expands into a compact
-/// progress + cancel capsule that stays synchronized across detail re-entries.
-class _ExportButton extends StatelessWidget {
-  const _ExportButton({
-    required this.exportState,
-    required this.onExport,
-    required this.onCancel,
-  });
-
-  final UgoiraExportTaskState? exportState;
-  final VoidCallback onExport;
-  final VoidCallback onCancel;
-
-  @override
-  Widget build(BuildContext context) {
-    final l10n = context.l10n;
-    final phase = exportState?.phase;
-    if (exportState?.isActive == true) {
-      final progress = exportState!.progress;
-      final tooltip = phase == UgoiraExportPhase.preparing
-          ? l10n.ugoiraPreparingExport
-          : l10n.ugoiraExporting(((progress ?? 0) * 100).round());
-      final colors = ParfaitTheme.colorsOf(context);
-      return ParfaitSurface(
-        color: colors.surfaces.pageGallery,
-        borderRadius: ParfaitShape.pill,
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            ParfaitTooltip(
-              message: tooltip,
-              child: Padding(
-                padding: const EdgeInsetsDirectional.only(
-                  start: FuncSpacing.md,
-                  end: FuncSpacing.xs,
-                ),
-                child: AppSpinner(
-                  size: 20,
-                  value: progress == null || progress == 0 ? null : progress,
-                  strokeWidth: 2,
-                ),
-              ),
-            ),
-            ParfaitButton.iconCircle(
-              tooltip: l10n.cancel,
-              onPressed: onCancel,
-              icon: UiIcons.close,
-              iconSize: 18,
-            ),
-          ],
-        ),
-      );
-    }
-
-    final colors = ParfaitTheme.colorsOf(context);
-    final failed = phase == UgoiraExportPhase.failed;
-    final succeeded = phase == UgoiraExportPhase.succeeded;
-    return ParfaitSurface(
-      color: colors.surfaces.pageGallery,
-      borderRadius: ParfaitShape.pill,
-      child: ParfaitButton.iconCircle(
-        tooltip: failed ? l10n.retry : l10n.ugoiraSaveGif,
-        onPressed: onExport,
-        icon: failed
-            ? UiIcons.errorOutline
-            : (succeeded ? AppIcons.downloadDone : AppIcons.download),
-        foregroundColor: failed
-            ? colors.danger
-            : (succeeded ? colors.accentGraphic : colors.textPrimary),
-      ),
-    );
   }
 }

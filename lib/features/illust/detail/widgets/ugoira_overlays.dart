@@ -1,0 +1,163 @@
+import 'package:flutter/widgets.dart';
+
+import '../../../../app/icons/app_icons.dart';
+import '../../../../app/icons/ui_icons.dart';
+import '../../../../app/theme/func_semantic_tokens.dart';
+import '../../../../app/theme/func_tokens.dart';
+import '../../../../app/ui/theme/material_host_adapter.dart';
+import '../../../../app/ui/ui.dart';
+import '../../../../app/widgets/app_spinner.dart';
+import '../../../../app/widgets/errors/error_details.dart';
+import '../../../../core/errors/error_category.dart';
+import '../../../../core/ugoira/ugoira_providers.dart';
+import '../../../../l10n/context.dart';
+
+/// Failure presented by [UgoiraErrorOverlay]: [message] is the headline,
+/// [details] the raw error recorded in the crash log, and [categorized]
+/// whether the headline needs the category sentence underneath.
+typedef UgoiraFailure = ({String message, Object? details, bool categorized});
+
+class UgoiraPlayOverlay extends StatelessWidget {
+  const UgoiraPlayOverlay({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    return const Center(
+      child: Icon(AppIcons.playCircle, size: 70, color: FuncTokens.white),
+    );
+  }
+}
+
+class UgoiraErrorOverlay extends StatelessWidget {
+  const UgoiraErrorOverlay({
+    super.key,
+    required this.failure,
+    required this.onRetry,
+  });
+
+  final UgoiraFailure failure;
+  final VoidCallback onRetry;
+
+  @override
+  Widget build(BuildContext context) {
+    final error = failure.details;
+    return ColoredBox(
+      color: const Color(0x99000000),
+      child: Center(
+        child: Padding(
+          padding: const EdgeInsets.all(FuncSpacing.lg),
+          // The scrim is dark regardless of the app theme, so the overlay
+          // pins a dark scheme — otherwise the retry button would take
+          // light-surface colors and disappear.
+          child: ParfaitThemeScope.dark(
+            context: context,
+            child: Builder(
+              builder: (context) => Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text(
+                    failure.message,
+                    style: TextStyle(color: FuncTokens.white),
+                  ),
+                  if (error != null) ...[
+                    const SizedBox(height: FuncSpacing.sm),
+                    if (failure.categorized)
+                      Text(
+                        errorCategoryText(context, categorizeError(error)),
+                        style: TextStyle(
+                          fontSize: 12,
+                          color: FuncTokens.white.withAlpha(204),
+                        ),
+                      ),
+                    FailureReport(action: failure.message, error: error),
+                  ],
+                  const SizedBox(height: FuncSpacing.sm),
+                  ParfaitButton.quiet(
+                    onPressed: onRetry,
+                    child: Text(context.l10n.retry),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Always-visible GIF export entry (R5). Unlocks on-demand archive fetch
+/// without requiring playback first; while exporting, expands into a compact
+/// progress + cancel capsule that stays synchronized across detail re-entries.
+class UgoiraExportButton extends StatelessWidget {
+  const UgoiraExportButton({
+    super.key,
+    required this.exportState,
+    required this.onExport,
+    required this.onCancel,
+  });
+
+  final UgoiraExportTaskState? exportState;
+  final VoidCallback onExport;
+  final VoidCallback onCancel;
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = context.l10n;
+    final phase = exportState?.phase;
+    if (exportState?.isActive == true) {
+      final progress = exportState!.progress;
+      final tooltip = phase == UgoiraExportPhase.preparing
+          ? l10n.ugoiraPreparingExport
+          : l10n.ugoiraExporting(((progress ?? 0) * 100).round());
+      final colors = ParfaitTheme.colorsOf(context);
+      return ParfaitSurface(
+        color: colors.surfaces.pageGallery,
+        borderRadius: ParfaitShape.pill,
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            ParfaitTooltip(
+              message: tooltip,
+              child: Padding(
+                padding: const EdgeInsetsDirectional.only(
+                  start: FuncSpacing.md,
+                  end: FuncSpacing.xs,
+                ),
+                child: AppSpinner(
+                  size: 20,
+                  value: progress == null || progress == 0 ? null : progress,
+                  strokeWidth: 2,
+                ),
+              ),
+            ),
+            ParfaitButton.iconCircle(
+              tooltip: l10n.cancel,
+              onPressed: onCancel,
+              icon: UiIcons.close,
+              iconSize: 18,
+            ),
+          ],
+        ),
+      );
+    }
+
+    final colors = ParfaitTheme.colorsOf(context);
+    final failed = phase == UgoiraExportPhase.failed;
+    final succeeded = phase == UgoiraExportPhase.succeeded;
+    return ParfaitSurface(
+      color: colors.surfaces.pageGallery,
+      borderRadius: ParfaitShape.pill,
+      child: ParfaitButton.iconCircle(
+        tooltip: failed ? l10n.retry : l10n.ugoiraSaveGif,
+        onPressed: onExport,
+        icon: failed
+            ? UiIcons.errorOutline
+            : (succeeded ? AppIcons.downloadDone : AppIcons.download),
+        foregroundColor: failed
+            ? colors.danger
+            : (succeeded ? colors.accentGraphic : colors.textPrimary),
+      ),
+    );
+  }
+}
