@@ -76,6 +76,7 @@ class WorkerImageProvider extends ImageProvider<WorkerImageProvider> {
         }
       }
     } on Object {
+      if (session.disposed) return Completer<ui.Codec>().future;
       _discard();
       rethrow;
     } finally {
@@ -194,12 +195,17 @@ class _GatedCodec implements ui.Codec {
         frame = await _codec.getNextFrame();
       }
     } on Object {
+      if (_disposed) return Completer<ui.FrameInfo>().future;
       _onFailure();
       rethrow;
     } finally {
       release();
     }
     if (frame == null) return Completer<ui.FrameInfo>().future;
+    if (_disposed) {
+      frame.image.dispose();
+      return Completer<ui.FrameInfo>().future;
+    }
     return frame;
   }
 

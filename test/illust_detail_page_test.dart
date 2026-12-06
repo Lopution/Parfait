@@ -337,6 +337,23 @@ void main() {
   });
 
   group('counter pass-through and tag block mode', () {
+    testWidgets(
+      'cold deep-linked multi-page work shows page counter without scrolling',
+      (tester) async {
+        final (container, _, _) = await makeWorld();
+        await pumpDetail(
+          tester,
+          container,
+          seedStore: false,
+          surface: const Size(500, 900),
+        );
+        await tester.pumpAndSettle();
+
+        expect(find.byType(DetailPageCounter), findsOneWidget);
+        expect(find.text('1 / 2'), findsOneWidget);
+      },
+    );
+
     testWidgets('tapping the pill spot reaches the artwork viewer', (
       tester,
     ) async {

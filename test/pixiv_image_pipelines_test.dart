@@ -1,4 +1,6 @@
 import 'dart:async';
+import 'dart:typed_data';
+import 'dart:ui' as ui;
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -394,4 +396,82 @@ void main() {
     expect(_painted(tester), isTrue);
     await unmountPastReleaseGrace(tester);
   });
+
+  test('disposing a gated codec mid-frame disposes the late ui.Image '
+      'and keeps the cached file on disk', () async {
+    TestWidgetsFlutterBinding.ensureInitialized();
+    for (final failOnDispose in [false, true]) {
+      final url =
+          'https://i.pximg.net/img-master/gated_dispose_$failOnDispose.png';
+      var fetches = 0;
+      final worker = inProcessImageWorker(
+        () => MockClient((request) {
+          fetches++;
+          return Future.value(http.Response.bytes(onePixelPng, 200));
+        }),
+      );
+      final frameGate = Completer<ui.FrameInfo>();
+      final codec = _DeferredFrameCodec(frameGate);
+      final provider = WorkerImageProvider(worker, url);
+      final stream = provider.loadImage(provider, (
+        buffer, {
+        getTargetSize,
+      }) async {
+        buffer.dispose();
+        return codec;
+      });
+      final listener = ImageStreamListener((_, _) {});
+      stream.addListener(listener);
+      await pollUntil(() => codec.requested);
+
+      // Evict / remove the last listener so _WorkerImageStreamCompleter disposes
+      // _GatedCodec while getNextFrame() is still in flight.
+      stream.removeListener(listener);
+      expect(codec.disposed, isTrue);
+
+      ui.Image? lateImage;
+      if (failOnDispose) {
+        frameGate.completeError(StateError('aborted on dispose'));
+      } else {
+        final realCodec = await ui.instantiateImageCodec(
+          Uint8List.fromList(onePixelPng),
+        );
+        final realFrame = await realCodec.getNextFrame();
+        realCodec.dispose();
+        lateImage = realFrame.image;
+        frameGate.complete(realFrame);
+      }
+      await pumpEventQueue();
+
+      if (lateImage != null) {
+        expect(lateImage.debugDisposed, isTrue);
+      }
+      // Cached file must still be served from disk without a second fetch.
+      await worker.fetch(url, priority: ImageFetchPriority.foreground);
+      expect(fetches, 1);
+    }
+  });
+}
+
+class _DeferredFrameCodec implements ui.Codec {
+  _DeferredFrameCodec(this._gate);
+
+  final Completer<ui.FrameInfo> _gate;
+  bool requested = false;
+  bool disposed = false;
+
+  @override
+  int get frameCount => 1;
+
+  @override
+  int get repetitionCount => 0;
+
+  @override
+  Future<ui.FrameInfo> getNextFrame() {
+    requested = true;
+    return _gate.future;
+  }
+
+  @override
+  void dispose() => disposed = true;
 }

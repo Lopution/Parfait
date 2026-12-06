@@ -720,8 +720,14 @@ class _UgoiraViewerState extends ConsumerState<UgoiraViewer>
       image = await asset.decodeFrame(index, targetWidth: _targetDecodeWidth());
       if (_disposed || !identical(_asset, asset)) return;
       final current = _scheduler?.currentIndex;
-      cache.put(index, image, pinnedKey: _lastFrameIndex ?? current);
+      final lastBefore = _lastFrameIndex;
+      final hadLast = lastBefore != null && cache.peek(lastBefore) != null;
+      cache.put(index, image, pinnedKey: lastBefore ?? current);
       image = null;
+      if (hadLast && cache.peek(lastBefore) == null) {
+        _lastFrameIndex = null;
+        if (cache.pinnedKey == lastBefore) cache.pinnedKey = null;
+      }
       if (mounted && (current == index || _lastFrameIndex == null)) {
         if (current == index) {
           _lastFrameIndex = index;

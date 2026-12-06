@@ -825,6 +825,7 @@ void main() {
       'MOTION-10 use aspect getters, TickerModeWatch, RouteAnimationScope.of',
       only: const {
         'lib/app/widgets/feed/illust_card.dart',
+        'lib/app/widgets/pixiv_image_surface.dart',
         'lib/app/pixiv_image.dart',
         'lib/app/motion/press_scale.dart',
         'lib/app/motion/motion_tokens.dart',
