@@ -337,71 +337,73 @@ class _BrandGlow extends StatelessWidget {
           size.width > 0 ? (center.dx / size.width) * 2 - 1 : 0.0,
           size.height > 0 ? (center.dy / size.height) * 2 - 1 : 0.0,
         );
-        return ClipRect(
-          child: Stack(
-            fit: StackFit.expand,
-            children: [
-              ColoredBox(
-                color: surface,
-                child: ImageFiltered(
-                  imageFilter: ui.ImageFilter.blur(
-                    sigmaX: 48,
-                    sigmaY: 48,
-                    tileMode: TileMode.clamp,
-                  ),
-                  child: ColorFiltered(
-                    colorFilter: AmbientTone.of(theme),
-                    child: Stack(
-                      children: [
-                        Positioned(
-                          left: center.dx - icon / 2,
-                          top: center.dy - icon / 2,
-                          width: icon,
-                          height: icon,
-                          child: Image.asset(
-                            'assets/branding/parfait_icon.png',
-                            excludeFromSemantics: true,
+        return RepaintBoundary(
+          child: ClipRect(
+            child: Stack(
+              fit: StackFit.expand,
+              children: [
+                ColoredBox(
+                  color: surface,
+                  child: ImageFiltered(
+                    imageFilter: ui.ImageFilter.blur(
+                      sigmaX: 48,
+                      sigmaY: 48,
+                      tileMode: TileMode.clamp,
+                    ),
+                    child: ColorFiltered(
+                      colorFilter: AmbientTone.of(theme),
+                      child: Stack(
+                        children: [
+                          Positioned(
+                            left: center.dx - icon / 2,
+                            top: center.dy - icon / 2,
+                            width: icon,
+                            height: icon,
+                            child: Image.asset(
+                              'assets/branding/parfait_icon.png',
+                              excludeFromSemantics: true,
+                            ),
                           ),
-                        ),
-                      ],
-                    ),
-                  ),
-                ),
-              ),
-              IgnorePointer(
-                child: DecoratedBox(
-                  decoration: BoxDecoration(
-                    gradient: RadialGradient(
-                      center: align,
-                      radius: 0.95,
-                      colors: [
-                        surface.withValues(alpha: 0.0),
-                        surface.withValues(alpha: 0.45),
-                        surface,
-                      ],
-                      stops: const [0.0, 0.5, 1.0],
-                    ),
-                  ),
-                ),
-              ),
-              Positioned(
-                top: 0,
-                left: 0,
-                right: 0,
-                height: _topFade,
-                child: IgnorePointer(
-                  child: DecoratedBox(
-                    decoration: BoxDecoration(
-                      gradient: LinearGradient(
-                        begin: Alignment.topCenter,
-                        end: Alignment.bottomCenter,
-                        colors: [surface, surface.withValues(alpha: 0.0)],
+                        ],
                       ),
                     ),
                   ),
                 ),
-              ),
-            ],
+                IgnorePointer(
+                  child: DecoratedBox(
+                    decoration: BoxDecoration(
+                      gradient: RadialGradient(
+                        center: align,
+                        radius: 0.95,
+                        colors: [
+                          surface.withValues(alpha: 0.0),
+                          surface.withValues(alpha: 0.45),
+                          surface,
+                        ],
+                        stops: const [0.0, 0.5, 1.0],
+                      ),
+                    ),
+                  ),
+                ),
+                Positioned(
+                  top: 0,
+                  left: 0,
+                  right: 0,
+                  height: _topFade,
+                  child: IgnorePointer(
+                    child: DecoratedBox(
+                      decoration: BoxDecoration(
+                        gradient: LinearGradient(
+                          begin: Alignment.topCenter,
+                          end: Alignment.bottomCenter,
+                          colors: [surface, surface.withValues(alpha: 0.0)],
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ],
+            ),
           ),
         );
       },

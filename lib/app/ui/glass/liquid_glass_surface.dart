@@ -422,14 +422,15 @@ class _RenderLiquidGlassUltraBackdrop extends RenderProxyBox {
   void paint(PaintingContext context, Offset offset) {
     final dpr = _devicePixelRatio > 0 ? _devicePixelRatio : 1.0;
     final globalTopLeft = localToGlobal(Offset.zero);
-    final physLeft = globalTopLeft.dx * dpr;
-    final physTop = globalTopLeft.dy * dpr;
-    final physWidth = math.max(1.0, size.width * dpr);
-    final physHeight = math.max(1.0, size.height * dpr);
-    final physRadius = math.min(
-      _cornerRadius * dpr,
-      math.min(physWidth, physHeight) * 0.5,
-    );
+    // Snap uniforms to whole physical pixels so sub-pixel layout jitter does
+    // not rebuild `ImageFilter.compose` on every frame.
+    final physLeft = (globalTopLeft.dx * dpr).roundToDouble();
+    final physTop = (globalTopLeft.dy * dpr).roundToDouble();
+    final physWidth = math.max(1.0, (size.width * dpr).roundToDouble());
+    final physHeight = math.max(1.0, (size.height * dpr).roundToDouble());
+    final physRadius = math
+        .min(_cornerRadius * dpr, math.min(physWidth, physHeight) * 0.5)
+        .roundToDouble();
 
     final uniforms = (
       physLeft,

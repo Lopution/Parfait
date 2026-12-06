@@ -180,26 +180,24 @@ extension _NovelReaderStageSheets on _NovelReaderStageState {
 
   void _showReaderSettings(BuildContext anchorContext) {
     final l10n = anchorContext.l10n;
+    var draft = _settings;
     _showReaderSettingsPopover(
       anchorContext: anchorContext,
       builder: (sheetContext) {
         return StatefulBuilder(
           builder: (context, setSheetState) {
             void preview(NovelReaderSettings next) {
-              if (next == _settings) return;
-              setSheetState(() {});
+              if (next == draft) return;
+              setSheetState(() => draft = next);
               _previewSettings(next);
             }
 
             void apply(NovelReaderSettings next) {
-              setSheetState(() {});
+              setSheetState(() => draft = next);
               _applySettings(next);
             }
 
             double quantizeLineHeight(double v) => (v * 10).round() / 10;
-
-            // The sheet is at most 9/16 of the screen: on a turned phone
-            // the settings scroll inside it.
             final desktop = useWideOverlay(context);
             final parfait = ParfaitTheme.of(context);
             return SingleChildScrollView(
@@ -224,34 +222,29 @@ extension _NovelReaderStageSheets on _NovelReaderStageState {
                     ],
                     _SettingsSliderRow(
                       label: l10n.novelFontSize,
-                      value: _settings.fontSize,
+                      value: draft.fontSize,
                       min: NovelReaderSettings.minFontSize,
                       max: NovelReaderSettings.maxFontSize,
                       divisions:
                           (NovelReaderSettings.maxFontSize -
                                   NovelReaderSettings.minFontSize)
                               .round(),
-                      onChanged: (v) => preview(
-                        _settings.copyWith(fontSize: v.roundToDouble()),
-                      ),
-                      onChangeEnd: (v) => apply(
-                        _settings.copyWith(fontSize: v.roundToDouble()),
-                      ),
+                      onChanged: (v) =>
+                          preview(draft.copyWith(fontSize: v.roundToDouble())),
+                      onChangeEnd: (v) =>
+                          apply(draft.copyWith(fontSize: v.roundToDouble())),
                     ),
-                    // Slider range == the model's clamp range (1.3–2.4):
-                    // the old 1.1–2.2 span was a dead zone at the bottom
-                    // and unreachable at the top.
                     _SettingsSliderRow(
                       label: l10n.novelLineHeight,
-                      value: _settings.lineHeight,
+                      value: draft.lineHeight,
                       min: NovelReaderSettings.minLineHeight,
                       max: NovelReaderSettings.maxLineHeight,
                       divisions: 11,
                       onChanged: (v) => preview(
-                        _settings.copyWith(lineHeight: quantizeLineHeight(v)),
+                        draft.copyWith(lineHeight: quantizeLineHeight(v)),
                       ),
                       onChangeEnd: (v) => apply(
-                        _settings.copyWith(lineHeight: quantizeLineHeight(v)),
+                        draft.copyWith(lineHeight: quantizeLineHeight(v)),
                       ),
                     ),
                     const SizedBox(height: FuncSpacing.md),
@@ -265,9 +258,9 @@ extension _NovelReaderStageSheets on _NovelReaderStageState {
                         ])
                           AppChoiceChip(
                             label: Text(label),
-                            selected: _settings.pageTurn == pageTurn,
+                            selected: draft.pageTurn == pageTurn,
                             onSelected: () =>
-                                apply(_settings.copyWith(pageTurn: pageTurn)),
+                                apply(draft.copyWith(pageTurn: pageTurn)),
                           ),
                       ],
                     ),
@@ -294,14 +287,13 @@ extension _NovelReaderStageSheets on _NovelReaderStageState {
                         ])
                           AppChoiceChip(
                             label: Text(label),
-                            selected: _settings.spreadMode == mode,
+                            selected: draft.spreadMode == mode,
                             onSelected: () => apply(
-                              _settings.copyWith(
+                              draft.copyWith(
                                 spreadMode: mode,
                                 pageTurn:
                                     mode != NovelSpreadMode.off &&
-                                        _settings.pageTurn ==
-                                            NovelPageTurn.scroll
+                                        draft.pageTurn == NovelPageTurn.scroll
                                     ? NovelPageTurn.pages
                                     : null,
                               ),
@@ -322,9 +314,9 @@ extension _NovelReaderStageSheets on _NovelReaderStageState {
                         ])
                           AppChoiceChip(
                             label: Text(label),
-                            selected: _settings.theme == themeOption,
+                            selected: draft.theme == themeOption,
                             onSelected: () =>
-                                apply(_settings.copyWith(theme: themeOption)),
+                                apply(draft.copyWith(theme: themeOption)),
                           ),
                       ],
                     ),

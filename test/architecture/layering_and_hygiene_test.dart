@@ -117,7 +117,7 @@ const _grandfatheredLibraryLineCaps = <String, int>{
   'lib/core/download/download_manager.dart': 2009,
   'lib/core/network/compat/network_policy.dart': 2377,
   'lib/features/illust/viewer/image_viewer_page.dart': 2248,
-  'lib/features/novel/novel_reader.dart': 1712,
+  'lib/features/novel/novel_reader.dart': 1710,
   'lib/features/novel/novel_reader_stage.dart': 1777,
   'lib/features/profile/user_page.dart': 1297,
   'lib/features/settings/pages/download_tasks_page.dart': 1280,

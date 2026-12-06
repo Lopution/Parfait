@@ -3,7 +3,6 @@ import 'dart:math' as math;
 
 import 'package:flutter/rendering.dart' show RenderAbstractViewport;
 import 'package:flutter/widgets.dart';
-import 'package:visibility_detector/visibility_detector.dart';
 
 import '../../../app/layout/app_breakpoints.dart';
 import '../../../app/motion/motion_tokens.dart';
@@ -157,7 +156,6 @@ class IllustDetailScrollController {
   final GlobalKey pagesToggleKey = GlobalKey();
   final GlobalKey infoAnchorKey = GlobalKey();
 
-  final Set<int> _visiblePages = <int>{};
   final ValueNotifier<int?> topVisiblePage = ValueNotifier<int?>(null);
   final ValueNotifier<bool> pagesToggleOnScreen = ValueNotifier<bool>(false);
   final ValueNotifier<double> immersion = ValueNotifier<double>(0);
@@ -165,6 +163,7 @@ class IllustDetailScrollController {
   /// The image the reader is on, shared by narrow & two-pane layouts (NAV-21).
   int imageIndex = 0;
   bool? lastTwoPane;
+  bool trackVisiblePages = false;
   double topChromeExtent = 0;
   double immersionStart = 0;
   double lastMetaOffset = 0;
@@ -206,8 +205,9 @@ class IllustDetailScrollController {
     immersion.value = drawn.clamp(0.0, 1.0).toDouble();
   }
 
-  /// Coalesced post-frame check for both immersion and pages-toggle visibility
-  /// after a layout change (e.g. expanding pages or resolving aspect ratios).
+  /// Coalesced post-frame check for immersion, visible page counter, and
+  /// pages-toggle visibility after a layout change (e.g. expanding pages or
+  /// resolving aspect ratios).
   void schedulePostLayoutSync() {
     if (_metricsSyncScheduled || _disposed) return;
     _metricsSyncScheduled = true;
@@ -216,18 +216,23 @@ class IllustDetailScrollController {
       if (_disposed) return;
       updateImmersion();
       updatePagesToggleOnScreen();
+      updateTopVisiblePage();
     });
   }
 
   void schedulePagesToggleCheck() {
     if (_pagesToggleCheckScheduled || _disposed) return;
-    if (pagesToggleKey.currentContext == null && !pagesToggleOnScreen.value) {
+    if (pagesToggleKey.currentContext == null &&
+        !pagesToggleOnScreen.value &&
+        (!trackVisiblePages || pageKeys.isEmpty)) {
       return;
     }
     _pagesToggleCheckScheduled = true;
     WidgetsBinding.instance.addPostFrameCallback((_) {
       _pagesToggleCheckScheduled = false;
-      if (!_disposed) updatePagesToggleOnScreen();
+      if (_disposed) return;
+      updatePagesToggleOnScreen();
+      updateTopVisiblePage();
     });
   }
 
@@ -254,19 +259,36 @@ class IllustDetailScrollController {
     pagesToggleOnScreen.value = shown >= height / 2;
   }
 
-  void onPageVisibility(int index, VisibilityInfo info) {
-    if (_disposed) return;
-    final bounds = info.visibleBounds;
-    final behindTopChrome = bounds.top > 0 && bounds.height <= topChromeExtent;
-    if (info.visibleFraction > 0 && !behindTopChrome) {
-      _visiblePages.add(index);
-    } else {
-      _visiblePages.remove(index);
+  /// Computes the topmost visible artwork page in viewport-local coordinates
+  /// directly from laid-out [pageKeys] boxes instead of attaching a
+  /// `VisibilityDetector` timer per manga page.
+  void updateTopVisiblePage() {
+    if (_disposed || !trackVisiblePages || pageKeys.isEmpty) return;
+    RenderBox? viewport;
+    if (narrowScroll.hasClients) {
+      final ro = narrowScroll.position.context.notificationContext
+          ?.findRenderObject();
+      if (ro is RenderBox && ro.attached && ro.hasSize) viewport = ro;
     }
-    topVisiblePage.value = _visiblePages.isEmpty
-        ? null
-        : _visiblePages.reduce(math.min);
-    final top = topVisiblePage.value;
+    int? top;
+    for (final entry in pageKeys.entries) {
+      final box = entry.value.currentContext?.findRenderObject();
+      if (box is! RenderBox || !box.attached || !box.hasSize) continue;
+      if (viewport == null) {
+        final Object? found = RenderAbstractViewport.maybeOf(box);
+        if (found is RenderBox && found.attached && found.hasSize) {
+          viewport = found;
+        }
+      }
+      if (viewport == null) continue;
+      final pageTop = box.localToGlobal(Offset.zero, ancestor: viewport).dy;
+      final pageBottom = pageTop + box.size.height;
+      if (pageBottom <= topChromeExtent || pageTop >= viewport.size.height) {
+        continue;
+      }
+      if (top == null || entry.key < top) top = entry.key;
+    }
+    topVisiblePage.value = top;
     if (top != null && !_revealingNarrow) imageIndex = top;
   }
 

@@ -641,27 +641,11 @@ class _IllustDetailPageState extends ConsumerState<IllustDetailPage>
     );
     // Keep metrics aligned on initial first-content build (when no dependency
     // change occurred yet after snapshot/data arrival).
+    _scroll.trackVisiblePages = !entity.isUgoira && entity.pageCount > 1;
     _scroll.topChromeExtent = layout.useTwoPane ? 0 : layout.topChrome;
     _scroll.immersionStart = layout.immersionStart;
     _scroll.lastTwoPane ??= layout.useTwoPane;
 
-    final imageSlivers = buildIllustDetailImageSlivers(
-      entity: entity,
-      layout: layout,
-      scroll: _scroll,
-      heroScope: widget.heroScope,
-      heroImageUrl: widget.heroImageUrl,
-      heroImageDecodeWidth: widget.heroImageDecodeWidth,
-      detailReady: detailReady,
-      detailUrlFor: detailUrlFor,
-      downloadMode: _downloadMode,
-      selectedPages: _selectedPages,
-      pagesExpanded: _pagesExpanded,
-      onTogglePageSelected: _togglePageSelected,
-      onEnterDownloadMode: _enterDownloadMode,
-      onCollapsePages: () => _collapsePages(layout.firstPageEnd),
-      onExpandPages: () => _expandPagesFromSlot(layout.alone - layout.natural),
-    );
     final metaSlivers = buildIllustDetailMetaSlivers(
       context,
       illustId: widget.illustId,
@@ -714,6 +698,24 @@ class _IllustDetailPageState extends ConsumerState<IllustDetailPage>
         composerLayer: composerLayer,
       );
     } else {
+      final imageSlivers = buildIllustDetailImageSlivers(
+        entity: entity,
+        layout: layout,
+        scroll: _scroll,
+        heroScope: widget.heroScope,
+        heroImageUrl: widget.heroImageUrl,
+        heroImageDecodeWidth: widget.heroImageDecodeWidth,
+        detailReady: detailReady,
+        detailUrlFor: detailUrlFor,
+        downloadMode: _downloadMode,
+        selectedPages: _selectedPages,
+        pagesExpanded: _pagesExpanded,
+        onTogglePageSelected: _togglePageSelected,
+        onEnterDownloadMode: _enterDownloadMode,
+        onCollapsePages: () => _collapsePages(layout.firstPageEnd),
+        onExpandPages: () =>
+            _expandPagesFromSlot(layout.alone - layout.natural),
+      );
       final singleColumn = IllustDetailSingleColumnScroll(
         entity: entity,
         scrollController: _scroll.narrowScroll,
@@ -727,33 +729,31 @@ class _IllustDetailPageState extends ConsumerState<IllustDetailPage>
         canCollapseFromPill: layout.collapsible && _pagesExpanded,
         onCollapsePages: () => _collapsePages(layout.firstPageEnd),
       );
-      if (widget.embeddedInspector) {
-        layoutBody = IllustDetailEmbeddedInspectorShell(
-          downloadMode: _downloadMode,
-          header: DetailEmbeddedInspectorHeader(
-            entity: entity,
-            moreMenu: _buildMoreMenu(
-              entity,
-              rendersContent: true,
-              includeShare: false,
-              includeInfoJump: true,
-            ),
-            onOpenFullStage: widget.onOpenFullStage,
-            onCloseInspector: widget.onCloseInspector,
-          ),
-          body: singleColumn,
-          composerLayer: composerLayer,
-        );
-      } else {
-        layoutBody = IllustDetailNarrowShell(
-          entity: entity,
-          body: singleColumn,
-          barVisibility: _barVisibility,
-          onDownloadAll: () =>
-              unawaited(downloadAllIllustPages(context, ref, entity)),
-          composerLayer: composerLayer,
-        );
-      }
+      layoutBody = widget.embeddedInspector
+          ? IllustDetailEmbeddedInspectorShell(
+              downloadMode: _downloadMode,
+              header: DetailEmbeddedInspectorHeader(
+                entity: entity,
+                moreMenu: _buildMoreMenu(
+                  entity,
+                  rendersContent: true,
+                  includeShare: false,
+                  includeInfoJump: true,
+                ),
+                onOpenFullStage: widget.onOpenFullStage,
+                onCloseInspector: widget.onCloseInspector,
+              ),
+              body: singleColumn,
+              composerLayer: composerLayer,
+            )
+          : IllustDetailNarrowShell(
+              entity: entity,
+              body: singleColumn,
+              barVisibility: _barVisibility,
+              onDownloadAll: () =>
+                  unawaited(downloadAllIllustPages(context, ref, entity)),
+              composerLayer: composerLayer,
+            );
     }
 
     final page = FadeTransition(

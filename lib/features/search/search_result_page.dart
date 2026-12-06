@@ -131,10 +131,7 @@ class _SearchResultPageState extends ConsumerState<SearchResultPage>
   @override
   void initState() {
     super.initState();
-    _filterSummaryController = AnimationController(vsync: this)
-      ..addListener(() {
-        if (mounted) setState(() {});
-      });
+    _filterSummaryController = AnimationController(vsync: this);
     _illustFilters = ref.read(searchIllustFiltersProvider);
     _novelFilters = ref.read(searchNovelFiltersProvider);
     _acceptQueryFilters(widget.query);
@@ -335,31 +332,41 @@ class _SearchResultPageState extends ConsumerState<SearchResultPage>
     // One chip per active filter under the tabs; tapping one reopens the
     // sheet. With nothing active the row is gone and the badged button
     // alone says so.
-    final showSummary =
-        _filterSummaryLabels.isNotEmpty &&
-        (_filterSummaryVisible || _filterSummaryController.value > 0);
-    final summary = showSummary
-        ? ClipRect(
-            child: Align(
-              heightFactor: _filterSummaryController.value,
-              alignment: Alignment.topCenter,
-              child: IgnorePointer(
-                ignoring: !_filterSummaryVisible,
-                child: _FilterSummaryBar(
-                  labels: _filterSummaryLabels,
-                  onEdit: _editFilters,
-                  // Clearing resets this tab to its type's empty set —
-                  // the persisted defaults stay untouched.
-                  onClear: () => _replaceFilters(
-                    _selectedType == SearchResultType.novel
-                        ? NovelSearchFilters.defaults
-                        : IllustSearchFilters.defaults,
-                  ),
-                ),
+    final summaryBar = _filterSummaryLabels.isEmpty
+        ? null
+        : IgnorePointer(
+            ignoring: !_filterSummaryVisible,
+            child: _FilterSummaryBar(
+              labels: _filterSummaryLabels,
+              onEdit: _editFilters,
+              // Clearing resets this tab to its type's empty set —
+              // the persisted defaults stay untouched.
+              onClear: () => _replaceFilters(
+                _selectedType == SearchResultType.novel
+                    ? NovelSearchFilters.defaults
+                    : IllustSearchFilters.defaults,
               ),
             ),
-          )
-        : null;
+          );
+    final summary = summaryBar == null
+        ? null
+        : AnimatedBuilder(
+            animation: _filterSummaryController,
+            child: summaryBar,
+            builder: (context, child) {
+              final factor = _filterSummaryController.value;
+              if (!_filterSummaryVisible && factor <= 0) {
+                return const SizedBox.shrink();
+              }
+              return ClipRect(
+                child: Align(
+                  heightFactor: factor,
+                  alignment: Alignment.topCenter,
+                  child: child,
+                ),
+              );
+            },
+          );
     final filterButton = showFilters
         ? SearchFilterButton(
             filters: _filtersFor(_selectedType),

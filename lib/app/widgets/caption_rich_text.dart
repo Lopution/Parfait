@@ -33,6 +33,26 @@ class _CaptionRichTextState extends ConsumerState<CaptionRichText> {
   /// One recognizer per distinct href, reused across rebuilds. TextSpan
   /// recognizers are not pooled — each must be disposed with the state.
   final Map<String, TapGestureRecognizer> _recognizers = {};
+  late String _parsedSource = widget.caption;
+  late var _parsed = parseIllustCaption(widget.caption);
+
+  @override
+  void didUpdateWidget(CaptionRichText oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.caption != _parsedSource) {
+      _parsedSource = widget.caption;
+      _parsed = parseIllustCaption(widget.caption);
+      final activeHrefs = <String>{
+        for (final span in _parsed.spans)
+          if (span is CaptionLink) span.href,
+      };
+      _recognizers.removeWhere((href, recognizer) {
+        if (activeHrefs.contains(href)) return false;
+        recognizer.dispose();
+        return true;
+      });
+    }
+  }
 
   @override
   void dispose() {
@@ -53,10 +73,9 @@ class _CaptionRichTextState extends ConsumerState<CaptionRichText> {
       decoration: TextDecoration.underline,
       decorationColor: theme.colors.accentText,
     );
-    final parsed = parseIllustCaption(widget.caption);
 
     final spans = <InlineSpan>[];
-    for (final span in parsed.spans) {
+    for (final span in _parsed.spans) {
       switch (span) {
         case CaptionText(:final text):
           spans.add(TextSpan(text: text));
