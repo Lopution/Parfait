@@ -1,0 +1,217 @@
+/// Per-generation session state and cached account context loader for
+/// `RecommendationMixer`.
+library;
+
+import '../entity/illust_entity.dart';
+import '../history/history_models.dart';
+import '../history/history_repository.dart';
+import '../mute/mute_models.dart';
+import '../network/data_worker.dart';
+import 'action_probability_model.dart';
+import 'recommendation_compute.dart';
+import 'recommendation_models.dart';
+import 'recommendation_repository.dart';
+import 'taste_profile_engine.dart';
+
+/// Minimum wall-clock interval before passive positive signals trigger a
+/// mid-session profile rebuild for established profiles.
+const Duration passiveProfileRefreshInterval = Duration(minutes: 2);
+
+/// Minimum passive signal count before triggering a mid-session profile
+/// rebuild ahead of [passiveProfileRefreshInterval].
+const int passiveProfileRefreshSignals = 5;
+
+/// Mutable state scoped to one personalized feed generation.
+class MixerSession {
+  MixerSession({required this.generation, this.cursorSeq = 0});
+
+  final int generation;
+  int cursorSeq;
+  String? officialNextCursor;
+  bool officialExhausted = false;
+  String? inNetworkNextCursor;
+  bool inNetworkExhausted = false;
+  int inNetworkFetches = 0;
+  int relatedFetches = 0;
+  final Set<String> seenOfficialCursors = {};
+  final Set<String> seenInNetworkCursors = {};
+  final Set<int> usedSeeds = {};
+  final Set<int> emittedIds = {};
+  final Map<int, Set<int>> relatedSeedHits = {};
+  final Map<int, RecommendationCandidate> candidatePool = {};
+
+  TasteProfile? cachedProfile;
+  MuteFilterSnapshot? cachedMutes;
+  int cachedStructuralVersion = -1;
+  int cachedSignalVersion = -1;
+  DateTime? cachedProfileBuiltAt;
+  Set<int>? cachedViewedIds;
+  int cachedHistoryVersion = -1;
+  Map<int, ImpressionRecord>? cachedImpressions;
+  Map<int, int> cachedImpressionCounts = const {};
+  NegativeSkipEvidence? cachedSkipEvidence;
+  bool impressionsDirty = false;
+
+  void setImpressions(List<ImpressionRecord> items) {
+    cachedImpressions = {for (final item in items) item.workId: item};
+    cachedImpressionCounts = {
+      for (final item in items) item.workId: item.showCount,
+    };
+    impressionsDirty = true;
+  }
+
+  void recordEmittedImpressions(List<IllustEntity> entities) {
+    final map = cachedImpressions;
+    if (map == null) return;
+    final counts = Map<int, int>.of(cachedImpressionCounts);
+    for (final e in entities) {
+      final prev = map[e.id];
+      final nextCount = (prev?.showCount ?? 0) + 1;
+      map[e.id] = ImpressionRecord(
+        workId: e.id,
+        showCount: nextCount,
+        authorId: e.user.id,
+        tags: [for (final t in e.tags) t.name],
+      );
+      counts[e.id] = nextCount;
+    }
+    cachedImpressionCounts = counts;
+    impressionsDirty = true;
+  }
+}
+
+/// Loads (or reuses from [session]) the taste profile, recent viewed work IDs,
+/// impression counts, and skip evidence, offloading synthesis to [worker].
+Future<(TasteProfile, Set<int>, Map<int, int>, NegativeSkipEvidence)>
+loadMixerAccountContext(
+  String accountId, {
+  required MixerSession session,
+  required RecommendationRepository repository,
+  required HistoryRepository historyRepository,
+  required DataWorker worker,
+  required TagFoldTable tagFold,
+  required DateTime now,
+  required MuteFilterSnapshot mutes,
+}) async {
+  final repoVersion = repository.changeVersion;
+  final structuralVersion = repository.structuralVersion;
+  final historyVersion = historyRepository.changeVersion;
+
+  final cachedProfile = session.cachedProfile;
+  final structuralChanged =
+      session.cachedStructuralVersion != structuralVersion;
+  final passiveDelta = repoVersion - session.cachedSignalVersion;
+  final passiveDue =
+      passiveDelta > 0 &&
+      cachedProfile != null &&
+      (cachedProfile.observedWorkCount < 10 ||
+          passiveDelta >= passiveProfileRefreshSignals ||
+          session.cachedProfileBuiltAt == null ||
+          now.difference(session.cachedProfileBuiltAt!) >=
+              passiveProfileRefreshInterval);
+  final needProfile =
+      cachedProfile == null ||
+      !identical(session.cachedMutes, mutes) ||
+      structuralChanged ||
+      passiveDue;
+  final needViewed =
+      session.cachedViewedIds == null ||
+      session.cachedHistoryVersion != historyVersion;
+  final needImpressions =
+      session.cachedImpressions == null || structuralChanged;
+
+  final historyFuture = needViewed
+      ? historyRepository.recentContentIds(
+          accountId: accountId,
+          contentType: HistoryContentType.illust,
+          since: now.toUtc().subtract(const Duration(days: 30)),
+        )
+      : null;
+  final impressionsFuture = needImpressions
+      ? repository.loadRecentImpressionDetails(accountId: accountId)
+      : null;
+
+  List<RecommendationSignal>? signals;
+  List<SoftDislikeEntry>? dislikes;
+  List<ProfileSuppression>? suppressions;
+  if (needProfile) {
+    final (s, d, p, viewed, impressions) = await (
+      repository.loadRecentSignals(accountId: accountId),
+      repository.loadSoftDislikes(
+        accountId: accountId,
+        contentType: RecommendationContentType.illust,
+      ),
+      repository.loadSuppressions(
+        accountId: accountId,
+        contentType: RecommendationContentType.illust,
+      ),
+      historyFuture ?? Future<Set<int>?>.value(null),
+      impressionsFuture ?? Future<List<ImpressionRecord>?>.value(null),
+    ).wait;
+    signals = s;
+    dislikes = d;
+    suppressions = p;
+    if (viewed != null) {
+      session
+        ..cachedViewedIds = viewed
+        ..cachedHistoryVersion = historyVersion;
+    }
+    if (impressions != null) session.setImpressions(impressions);
+  } else if (historyFuture != null || impressionsFuture != null) {
+    final (viewed, impressions) = await (
+      historyFuture ?? Future<Set<int>?>.value(null),
+      impressionsFuture ?? Future<List<ImpressionRecord>?>.value(null),
+    ).wait;
+    if (viewed != null) {
+      session
+        ..cachedViewedIds = viewed
+        ..cachedHistoryVersion = historyVersion;
+    }
+    if (impressions != null) session.setImpressions(impressions);
+  }
+
+  final viewedIds = session.cachedViewedIds ?? const <int>{};
+  final impressionList =
+      session.cachedImpressions?.values.toList(growable: false) ??
+      const <ImpressionRecord>[];
+  final impressionCounts = session.cachedImpressionCounts;
+
+  if (needProfile) {
+    final built = await worker.run(buildProfileAndSkipEvidenceTask, (
+      signals: signals!,
+      softDislikes: dislikes!,
+      suppressions: suppressions!,
+      impressions: impressionList,
+      recentViewedIds: viewedIds,
+      now: now,
+      tagFold: tagFold.snapshot(),
+      mutes: mutes,
+    ), label: 'rec.profile_and_skip');
+    session
+      ..cachedProfile = built.profile
+      ..cachedMutes = mutes
+      ..cachedStructuralVersion = structuralVersion
+      ..cachedSignalVersion = repoVersion
+      ..cachedProfileBuiltAt = now
+      ..cachedSkipEvidence = built.skipEvidence
+      ..impressionsDirty = false;
+    return (built.profile, viewedIds, impressionCounts, built.skipEvidence);
+  }
+
+  final NegativeSkipEvidence skipEvidence;
+  final existingSkip = session.cachedSkipEvidence;
+  if (existingSkip == null || needViewed || session.impressionsDirty) {
+    skipEvidence = await worker.run(buildSkipEvidenceTask, (
+      impressions: impressionList,
+      recentViewedIds: viewedIds,
+      profile: cachedProfile,
+      tagFold: tagFold.snapshot(),
+    ), label: 'rec.skip_evidence');
+    session
+      ..cachedSkipEvidence = skipEvidence
+      ..impressionsDirty = false;
+  } else {
+    skipEvidence = existingSkip;
+  }
+  return (cachedProfile, viewedIds, impressionCounts, skipEvidence);
+}

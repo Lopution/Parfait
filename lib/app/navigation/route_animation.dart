@@ -19,11 +19,16 @@ class RouteAnimationScope extends InheritedWidget {
   const RouteAnimationScope({
     super.key,
     required this.animation,
+    this.route,
     this.popGesture,
     required super.child,
   });
 
   final Animation<double> animation;
+
+  /// Enclosing route identity, exposed without subscribing to
+  /// [ModalRoute]'s mutable status (`isCurrent`, `canPop`, `offstage`).
+  final Route<dynamic>? route;
 
   /// Whether an interactive iOS edge swipe-back gesture is driving [animation].
   final ValueListenable<bool>? popGesture;
@@ -50,6 +55,12 @@ class RouteAnimationScope extends InheritedWidget {
       _sameNavigatorScope(context)?.animation ??
       ModalRoute.of(context)?.animation;
 
+  /// The enclosing route without subscribing to [ModalRoute]'s mutable status
+  /// (`isCurrent`, `canPop`, `offstage`). Outside a [FuncPage] (dialogs, bare
+  /// test routes) this falls back to `ModalRoute.of`.
+  static Route<dynamic>? routeOf(BuildContext context) =>
+      _sameNavigatorScope(context)?.route ?? ModalRoute.of(context);
+
   /// Interactive iOS pop-gesture state for the enclosing [FuncPage] route, or
   /// `null` outside a [FuncPage].
   static ValueListenable<bool>? popGestureOf(BuildContext context) =>
@@ -58,5 +69,6 @@ class RouteAnimationScope extends InheritedWidget {
   @override
   bool updateShouldNotify(RouteAnimationScope oldWidget) =>
       !identical(animation, oldWidget.animation) ||
+      !identical(route, oldWidget.route) ||
       !identical(popGesture, oldWidget.popGesture);
 }

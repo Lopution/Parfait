@@ -302,6 +302,12 @@ class ParfaitTopBar extends StatefulWidget
     final flatWorkspace = (embedded || desktopOwned) && !hasImmersion;
     final showLargeTitle =
         largeTitle && !flatWorkspace && !hasImmersion && hasTitle;
+    final toolbar = flatWorkspace
+        ? kParfaitDesktopHeaderHeight
+        : kParfaitToolbarHeight;
+    if (!showLargeTitle) {
+      return toolbar + extensionHeight;
+    }
     final implyBack = automaticallyImplyLeading && !(desktopOwned && !embedded);
     final hasLeading =
         hasLeadingWidget ||
@@ -312,16 +318,9 @@ class ParfaitTopBar extends StatefulWidget
         MediaQuery.maybeTextScalerOf(context) ?? TextScaler.noScaling;
     final compactInlineBlocked =
         hasActions && (width < 360 || textScaler.scale(22) > 26);
-    final inlineLargeTitle =
-        showLargeTitle && !hasLeading && !compactInlineBlocked;
+    final inlineLargeTitle = !hasLeading && !compactInlineBlocked;
     if (inlineLargeTitle) {
       return _largeSingleRowHeight + extensionHeight;
-    }
-    final toolbar = flatWorkspace
-        ? kParfaitDesktopHeaderHeight
-        : kParfaitToolbarHeight;
-    if (!showLargeTitle) {
-      return toolbar + extensionHeight;
     }
     final scaledLargeHeight = textScaler.scale(24) * 1.25 + ParfaitSpacing.xs;
     final largeRowHeight = scaledLargeHeight > _largeTitleExtraHeight

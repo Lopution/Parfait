@@ -174,7 +174,7 @@ class _PixivSearchRepository implements SearchRepository {
   }) async {
     final normalized = keyword.trim();
     if (normalized.isEmpty) return const [];
-    final json = await _client.getJson(
+    return _client.getParsed(
       PixivClientIdentity.appApiBase.replace(
         path: '/v2/search/autocomplete',
         queryParameters: {
@@ -182,19 +182,9 @@ class _PixivSearchRepository implements SearchRepository {
           'word': normalized,
         },
       ),
+      _parseAutocompleteResponse,
       cancelToken: cancelToken,
     );
-    try {
-      final raw = json['search_auto_complete_keywords'] ?? json['tags'];
-      if (raw is! List) {
-        throw const FormatException(
-          'autocomplete keywords are missing or malformed',
-        );
-      }
-      return [for (final item in raw) _parseSuggestion(item)];
-    } on FormatException catch (error) {
-      throw ApiParseError(error);
-    }
   }
 
   @override
@@ -211,22 +201,14 @@ class _PixivSearchRepository implements SearchRepository {
         'no trending-tags endpoint',
       ),
     };
-    final json = await _client.getJson(
+    return _client.getParsed(
       PixivClientIdentity.appApiBase.replace(
         path: path,
         queryParameters: {'filter': 'for_android'},
       ),
+      _parseTrendingTagsResponse,
       cancelToken: cancelToken,
     );
-    try {
-      final raw = json['trend_tags'];
-      if (raw is! List) {
-        throw const FormatException('trend_tags is missing or malformed');
-      }
-      return [for (final item in raw) _parseTrendingTag(item)];
-    } on FormatException catch (error) {
-      throw ApiParseError(error);
-    }
   }
 
   NextPageRequest _pageRequest(SearchQuery query, {required String? cursor}) {
@@ -410,7 +392,29 @@ class _PixivSearchRepository implements SearchRepository {
     }
   }
 
-  SearchSuggestion _parseSuggestion(Object? value) {
+  static List<SearchSuggestion> _parseAutocompleteResponse(
+    Map<String, dynamic> json,
+  ) {
+    final raw = json['search_auto_complete_keywords'] ?? json['tags'];
+    if (raw is! List) {
+      throw const FormatException(
+        'autocomplete keywords are missing or malformed',
+      );
+    }
+    return [for (final item in raw) _parseSuggestion(item)];
+  }
+
+  static List<TrendingTag> _parseTrendingTagsResponse(
+    Map<String, dynamic> json,
+  ) {
+    final raw = json['trend_tags'];
+    if (raw is! List) {
+      throw const FormatException('trend_tags is missing or malformed');
+    }
+    return [for (final item in raw) _parseTrendingTag(item)];
+  }
+
+  static SearchSuggestion _parseSuggestion(Object? value) {
     if (value is String && value.trim().isNotEmpty) {
       return SearchSuggestion(keyword: value.trim());
     }
@@ -433,7 +437,7 @@ class _PixivSearchRepository implements SearchRepository {
     throw const FormatException('autocomplete item is malformed');
   }
 
-  TrendingTag _parseTrendingTag(Object? value) {
+  static TrendingTag _parseTrendingTag(Object? value) {
     if (value is! Map<String, dynamic>) {
       throw const FormatException('trend tag is not an object');
     }

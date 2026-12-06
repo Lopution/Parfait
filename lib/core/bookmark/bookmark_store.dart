@@ -3,9 +3,12 @@
 /// its typed actions. See `backend/stores.md`.
 library;
 
+import 'dart:async';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../mutation/account_scoped_mutation_store.dart';
+import '../mutation/keyed_state_listeners.dart';
 import '../mutation/mutation_models.dart';
 import '../network/api_error.dart';
 import 'bookmark_models.dart';
@@ -17,11 +20,24 @@ import 'bookmark_models.dart';
 /// response telemetry; this store owns only confirmed bookmark state and the
 /// UI-visible lifecycle.
 class BookmarkStore extends Notifier<Map<BookmarkKey, BookmarkEntry>>
-    with AccountScopedMutationStore<Map<BookmarkKey, BookmarkEntry>> {
+    with
+        AccountScopedMutationStore<Map<BookmarkKey, BookmarkEntry>>,
+        KeyedStateListeners<BookmarkKey> {
   @override
   Map<BookmarkKey, BookmarkEntry> build() {
     initAccountBoundary();
+    if (hasKeyListeners) {
+      final buildRef = ref;
+      scheduleMicrotask(() {
+        if (buildRef.mounted) notifyAllKeys();
+      });
+    }
     return {};
+  }
+
+  void _put(BookmarkKey key, BookmarkEntry entry) {
+    state = {...state, key: entry};
+    notifyKey(key);
   }
 
   BookmarkEntry? entryOf(BookmarkKey key) => state[key];
@@ -58,9 +74,9 @@ class BookmarkStore extends Notifier<Map<BookmarkKey, BookmarkEntry>>
       restrict: restrict,
       tags: tags,
     );
-    state = {
-      ...state,
-      key: BookmarkEntry(
+    _put(
+      key,
+      BookmarkEntry(
         bookmarked: previous?.bookmarked ?? false,
         restrict: previous?.restrict,
         tags: previous?.tags ?? const [],
@@ -69,7 +85,7 @@ class BookmarkStore extends Notifier<Map<BookmarkKey, BookmarkEntry>>
         confirmedRevision: previous?.confirmedRevision,
         status: MutationStatus.pending,
       ),
-    };
+    );
     return operation;
   }
 
@@ -81,17 +97,14 @@ class BookmarkStore extends Notifier<Map<BookmarkKey, BookmarkEntry>>
     final entry = state[key];
     if (entry == null || !entry.isUnsettled) return;
     final settled = !entry.isPending && wish == entry.bookmarked;
-    state = {...state, key: entry.copyWith(wish: wish, clearWish: settled)};
+    _put(key, entry.copyWith(wish: wish, clearWish: settled));
   }
 
   /// [operation] failed on connectivity and now waits in the offline queue.
   void markQueued(BookmarkOp operation) {
     final entry = state[operation.key];
     if (entry?.pending?.envelope != operation.envelope) return;
-    state = {
-      ...state,
-      operation.key: entry!.copyWith(status: MutationStatus.queued),
-    };
+    _put(operation.key, entry!.copyWith(status: MutationStatus.queued));
   }
 
   /// Confirms only the still-owned operation. A late result from a
@@ -103,9 +116,9 @@ class BookmarkStore extends Notifier<Map<BookmarkKey, BookmarkEntry>>
     final added = operation.kind == BookmarkOpKind.add;
     final wish = state[operation.key]?.wish;
     ledger.finish(operation.envelope);
-    state = {
-      ...state,
-      operation.key: BookmarkEntry(
+    _put(
+      operation.key,
+      BookmarkEntry(
         bookmarked: added,
         restrict: added ? operation.restrict : null,
         tags: added ? operation.tags : const [],
@@ -113,7 +126,7 @@ class BookmarkStore extends Notifier<Map<BookmarkKey, BookmarkEntry>>
         confirmedRevision: operation.revision,
         status: MutationStatus.confirmed,
       ),
-    };
+    );
     onConfirmed?.call(operation.key, added);
   }
 
@@ -135,9 +148,9 @@ class BookmarkStore extends Notifier<Map<BookmarkKey, BookmarkEntry>>
     if (previous == null || previous.pending?.envelope != operation.envelope) {
       return;
     }
-    state = {
-      ...state,
-      operation.key: BookmarkEntry(
+    _put(
+      operation.key,
+      BookmarkEntry(
         bookmarked: previous.bookmarked,
         restrict: previous.restrict,
         tags: previous.tags,
@@ -145,7 +158,7 @@ class BookmarkStore extends Notifier<Map<BookmarkKey, BookmarkEntry>>
         confirmedRevision: previous.confirmedRevision,
         status: cancelled ? MutationStatus.cancelled : MutationStatus.failed,
       ),
-    };
+    );
   }
 
   /// Explicitly cancels a pending operation owned by a page/lifecycle.
@@ -154,16 +167,16 @@ class BookmarkStore extends Notifier<Map<BookmarkKey, BookmarkEntry>>
     ledger.discard(operation.envelope, MutationDiscardReason.cancelled);
     final previous = state[operation.key];
     if (previous?.pending?.envelope != operation.envelope) return false;
-    state = {
-      ...state,
-      operation.key: BookmarkEntry(
+    _put(
+      operation.key,
+      BookmarkEntry(
         bookmarked: previous!.bookmarked,
         restrict: previous.restrict,
         tags: previous.tags,
         confirmedRevision: previous.confirmedRevision,
         status: MutationStatus.cancelled,
       ),
-    };
+    );
     return true;
   }
 
@@ -229,15 +242,22 @@ class BookmarkStore extends Notifier<Map<BookmarkKey, BookmarkEntry>>
       return;
     }
     Map<BookmarkKey, BookmarkEntry>? next;
+    List<BookmarkKey>? changed;
     for (final snapshot in snapshots) {
       final merged = _mergeRemote(
         (next ?? state)[snapshot.key],
         snapshot,
         snapshotRevision,
       );
-      if (merged != null) (next ??= {...state})[snapshot.key] = merged;
+      if (merged != null) {
+        (next ??= {...state})[snapshot.key] = merged;
+        (changed ??= <BookmarkKey>[]).add(snapshot.key);
+      }
     }
-    if (next != null) state = next;
+    if (next != null) {
+      state = next;
+      notifyKeys(changed!);
+    }
   }
 
   /// The entry [snapshot] settles [entry] to — null when the revision gate
@@ -264,7 +284,8 @@ class BookmarkStore extends Notifier<Map<BookmarkKey, BookmarkEntry>>
       return null;
     }
     if (entry != null &&
-        entry.status == MutationStatus.idle &&
+        (entry.status == MutationStatus.idle ||
+            entry.status == MutationStatus.confirmed) &&
         entry.pending == null &&
         entry.error == null &&
         entry.bookmarked == nextBookmarked &&
@@ -290,6 +311,7 @@ class BookmarkStore extends Notifier<Map<BookmarkKey, BookmarkEntry>>
   @override
   void settlePendingOnBoundaryInvalidated() {
     Map<BookmarkKey, BookmarkEntry>? next;
+    List<BookmarkKey>? changed;
     for (final item in state.entries) {
       if (!item.value.isUnsettled) continue;
       (next ??= {...state})[item.key] = BookmarkEntry(
@@ -299,23 +321,27 @@ class BookmarkStore extends Notifier<Map<BookmarkKey, BookmarkEntry>>
         confirmedRevision: item.value.confirmedRevision,
         status: MutationStatus.cancelled,
       );
+      (changed ??= <BookmarkKey>[]).add(item.key);
     }
-    if (next != null) state = next;
+    if (next != null) {
+      state = next;
+      notifyKeys(changed!);
+    }
   }
 
   void _setCancelled(BookmarkOp operation) {
     final previous = state[operation.key];
     if (previous?.pending?.envelope != operation.envelope) return;
-    state = {
-      ...state,
-      operation.key: BookmarkEntry(
+    _put(
+      operation.key,
+      BookmarkEntry(
         bookmarked: previous!.bookmarked,
         restrict: previous.restrict,
         tags: previous.tags,
         confirmedRevision: previous.confirmedRevision,
         status: MutationStatus.cancelled,
       ),
-    };
+    );
   }
 
   /// Set by illustStoreProvider so confirmed changes mirror into the shared

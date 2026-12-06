@@ -26,6 +26,7 @@ import '../ui/tokens/parfait_spacing.dart';
 import 'display_actions.dart';
 import 'errors/error_details.dart';
 import 'fit_label.dart';
+import 'keyed_store_subscription.dart';
 import 'undo_snack_bar.dart';
 
 /// Toggles the follow of [userId]. The button flips on this frame
@@ -96,7 +97,8 @@ class FollowSwitchButton extends ConsumerStatefulWidget {
   ConsumerState<FollowSwitchButton> createState() => _FollowSwitchButtonState();
 }
 
-class _FollowSwitchButtonState extends ConsumerState<FollowSwitchButton> {
+class _FollowSwitchButtonState extends ConsumerState<FollowSwitchButton>
+    with KeyedStoreSubscription<int, FollowEntry, FollowSwitchButton> {
   var _pops = 0;
 
   int get userId => widget.userId;
@@ -184,9 +186,8 @@ class _FollowSwitchButtonState extends ConsumerState<FollowSwitchButton> {
 
   @override
   Widget build(BuildContext context) {
-    final entry = ref.watch(
-      followStoreProvider.select((state) => state[userId]),
-    );
+    final store = ref.read(followStoreProvider.notifier);
+    final entry = watchKeyedEntry(store, userId, store.entryOf);
     final followed = entry?.shown ?? false;
     final unsettled = entry?.isUnsettled ?? false;
     final theme = ParfaitTheme.of(context);

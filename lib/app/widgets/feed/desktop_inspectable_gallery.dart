@@ -8,6 +8,7 @@ import '../../../core/settings/app_settings.dart';
 import '../../../core/settings/settings_controller.dart';
 import '../../motion/hero_transition.dart';
 import '../../motion/motion_tokens.dart';
+import '../../navigation/route_animation.dart';
 import '../../navigation/route_facade.dart';
 import '../../window/desktop_close_dispatcher.dart';
 import 'desktop_inspector_scope.dart';
@@ -97,8 +98,8 @@ class _DesktopInspectableGalleryState
 
   bool _isInspectorVisibleForShortcut() {
     if (!mounted || _selected == null) return false;
-    if (!TickerMode.valuesOf(context).enabled) return false;
-    final route = ModalRoute.of(context);
+    if (!TickerMode.getValuesNotifier(context).value.enabled) return false;
+    final route = RouteAnimationScope.routeOf(context);
     return route == null || route.isCurrent;
   }
 
@@ -209,70 +210,100 @@ class _DesktopInspectableGalleryState
           420.0,
           520.0,
         );
-        final tickerActive = TickerMode.valuesOf(context).enabled;
-        final routeCurrent = ModalRoute.of(context)?.isCurrent ?? true;
         final isPanelOpen = canInspect && _selected != null;
-
-        final inspectorWidget = canInspect && _rendered != null
-            ? buildDesktopGalleryInspector(
+        final panel = canInspect && _rendered != null
+            ? _DesktopInspectorPanel(
                 target: _rendered!,
                 panelWidth: inspectorWidth,
-                active: isPanelOpen && tickerActive && routeCurrent,
+                isPanelOpen: isPanelOpen,
+                panelController: _panelController,
                 backController: _backController,
                 onClose: _close,
                 onOpenStage: (latest) => _openFullStage(_rendered!, latest),
               )
             : null;
-        final panel = inspectorWidget == null
-            ? null
-            : AnimatedBuilder(
-                animation: _panelController,
-                child: HeroMode(
-                  enabled: isPanelOpen && tickerActive,
-                  child: SizedBox(
-                    width: inspectorWidth,
-                    child: inspectorWidget,
-                  ),
-                ),
-                builder: (context, child) {
-                  final progress = _panelController.value.clamp(0.0, 1.0);
-                  return IgnorePointer(
-                    ignoring: !isPanelOpen,
-                    child: ClipRect(
-                      child: Align(
-                        alignment: AlignmentDirectional.topStart,
-                        widthFactor: progress,
-                        child: Opacity(opacity: progress, child: child),
-                      ),
-                    ),
-                  );
-                },
-              );
 
-        return PopScope(
-          canPop: !isPanelOpen || !routeCurrent || !tickerActive,
-          onPopInvokedWithResult: (didPop, _) {
-            if (didPop) return;
-            if (_backController.handleBack()) return;
-            _close();
-          },
-          child: Row(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Expanded(
-                child: DesktopInspectorScope(
-                  enabled: canInspect,
-                  selectedId: _selectedId,
-                  onInspect: _open,
-                  onClose: _close,
-                  child: widget.child,
-                ),
+        return Row(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Expanded(
+              child: DesktopInspectorScope(
+                enabled: canInspect,
+                selectedId: _selectedId,
+                onInspect: _open,
+                onClose: _close,
+                child: widget.child,
               ),
-              ?panel,
-            ],
-          ),
+            ),
+            ?panel,
+          ],
         );
       },
+    );
+  }
+}
+
+/// Mounted only while the desktop inspector panel is open or animating closed,
+/// isolating `TickerMode`, `ModalRoute`, and `PopScope` subscriptions so
+/// mobile and closed-panel desktop galleries never rebuild on tab/route flips.
+class _DesktopInspectorPanel extends StatelessWidget {
+  const _DesktopInspectorPanel({
+    required this.target,
+    required this.panelWidth,
+    required this.isPanelOpen,
+    required this.panelController,
+    required this.backController,
+    required this.onClose,
+    required this.onOpenStage,
+  });
+
+  final DesktopInspectorTarget target;
+  final double panelWidth;
+  final bool isPanelOpen;
+  final AnimationController panelController;
+  final IllustEmbeddedBackController backController;
+  final VoidCallback onClose;
+  final ValueChanged<IllustEntity> onOpenStage;
+
+  @override
+  Widget build(BuildContext context) {
+    final tickerActive = TickerMode.valuesOf(context).enabled;
+    final routeCurrent = ModalRoute.of(context)?.isCurrent ?? true;
+    final inspectorWidget = buildDesktopGalleryInspector(
+      target: target,
+      panelWidth: panelWidth,
+      active: isPanelOpen && tickerActive && routeCurrent,
+      backController: backController,
+      onClose: onClose,
+      onOpenStage: onOpenStage,
+    );
+    return PopScope(
+      canPop: !isPanelOpen || !routeCurrent || !tickerActive,
+      onPopInvokedWithResult: (didPop, _) {
+        if (didPop) return;
+        if (backController.handleBack()) return;
+        onClose();
+      },
+      child: AnimatedBuilder(
+        animation: panelController,
+        child: HeroMode(
+          enabled: isPanelOpen && tickerActive,
+          child: SizedBox(width: panelWidth, child: inspectorWidget),
+        ),
+        builder: (context, child) {
+          final progress = panelController.value.clamp(0.0, 1.0);
+          return IgnorePointer(
+            ignoring: !isPanelOpen,
+            child: ClipRect(
+              child: Align(
+                alignment: AlignmentDirectional.topStart,
+                widthFactor: progress,
+                child: Opacity(opacity: progress, child: child),
+              ),
+            ),
+          );
+        },
+      ),
     );
   }
 }

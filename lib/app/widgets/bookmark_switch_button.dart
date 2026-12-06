@@ -30,6 +30,7 @@ import '../../l10n/context.dart';
 import '../../l10n/lookup.dart';
 import 'bookmark_work_tags_section.dart';
 import 'display_actions.dart';
+import 'keyed_store_subscription.dart';
 import 'settings/settings_control.dart';
 import '../icons/app_icons.dart';
 import '../icons/ui_icons.dart';
@@ -95,7 +96,13 @@ class BookmarkSwitchButton extends ConsumerStatefulWidget {
 }
 
 class _BookmarkSwitchButtonState extends ConsumerState<BookmarkSwitchButton>
-    with TickerProviderStateMixin {
+    with
+        TickerProviderStateMixin,
+        KeyedStoreSubscription<
+          BookmarkKey,
+          BookmarkEntry,
+          BookmarkSwitchButton
+        > {
   /// Lazily allocated on first user toggle so scrolling feed cards carry zero
   /// animation controllers, tickers, or particle painters at rest.
   AnimationController? _pop;
@@ -189,8 +196,12 @@ class _BookmarkSwitchButtonState extends ConsumerState<BookmarkSwitchButton>
 
   @override
   Widget build(BuildContext context) {
-    if (widget.isPlaceholder) return const SizedBox.shrink();
-    final entry = ref.watch(bookmarkStoreProvider.select((s) => s[_key]));
+    if (widget.isPlaceholder) {
+      detachKeyedEntry();
+      return const SizedBox.shrink();
+    }
+    final store = ref.read(bookmarkStoreProvider.notifier);
+    final entry = watchKeyedEntry(store, _key, store.entryOf);
     final bookmarked = entry?.shown ?? false;
     final unsettled = entry?.isUnsettled ?? false;
     final semanticLabel = context.l10n.labelValue(
@@ -258,34 +269,39 @@ class _BookmarkSwitchButtonState extends ConsumerState<BookmarkSwitchButton>
             ],
           );
 
-    if (widget.isButton) {
-      return Semantics(
-        container: true,
-        button: true,
-        toggled: bookmarked,
-        label: semanticLabel,
-        onTap: _toggle,
-        onLongPress: onLongPress,
-        child: GestureDetector(
-          excludeFromSemantics: true,
-          onLongPress: onLongPress,
-          onSecondaryTapUp: onLongPress == null
-              ? null
-              : (details) => secondaryTap(details.globalPosition, details.kind),
-          child: ExcludeSemantics(
-            child: ParfaitTappable(
-              onTap: _toggle,
-              borderRadius: ParfaitShape.pill,
-              child: SizedBox(
-                width: ParfaitSpacing.touchMin,
-                height: ParfaitSpacing.touchMin,
-                child: Center(child: heart),
+    final onSecondaryTap = onLongPress == null
+        ? null
+        : (TapUpDetails d) => secondaryTap(d.globalPosition, d.kind);
+    final Widget interactive = widget.isButton
+        ? GestureDetector(
+            excludeFromSemantics: true,
+            onLongPress: onLongPress,
+            onSecondaryTapUp: onSecondaryTap,
+            child: ExcludeSemantics(
+              child: ParfaitTappable(
+                onTap: _toggle,
+                borderRadius: ParfaitShape.pill,
+                child: SizedBox(
+                  width: ParfaitSpacing.touchMin,
+                  height: ParfaitSpacing.touchMin,
+                  child: Center(child: heart),
+                ),
               ),
             ),
-          ),
-        ),
-      );
-    }
+          )
+        : MouseRegion(
+            cursor: SystemMouseCursors.click,
+            child: GestureDetector(
+              excludeFromSemantics: true,
+              onLongPress: onLongPress,
+              onSecondaryTapUp: onSecondaryTap,
+              onTap: _toggle,
+              child: Padding(
+                padding: const EdgeInsets.all(FuncSpacing.sm),
+                child: heart,
+              ),
+            ),
+          );
     return Semantics(
       container: true,
       button: true,
@@ -293,21 +309,7 @@ class _BookmarkSwitchButtonState extends ConsumerState<BookmarkSwitchButton>
       label: semanticLabel,
       onTap: _toggle,
       onLongPress: onLongPress,
-      child: MouseRegion(
-        cursor: SystemMouseCursors.click,
-        child: GestureDetector(
-          excludeFromSemantics: true,
-          onLongPress: onLongPress,
-          onSecondaryTapUp: onLongPress == null
-              ? null
-              : (details) => secondaryTap(details.globalPosition, details.kind),
-          onTap: _toggle,
-          child: Padding(
-            padding: const EdgeInsets.all(FuncSpacing.sm),
-            child: heart,
-          ),
-        ),
-      ),
+      child: interactive,
     );
   }
 }

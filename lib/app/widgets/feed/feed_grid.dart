@@ -203,6 +203,15 @@ class _IllustFeedGridState extends ConsumerState<IllustFeedGrid> {
   List<Object>? _lastSyncedItems;
   FeedSelectionController? _lastSyncedSelection;
 
+  static bool _sameObjectList(List<Object>? a, List<Object> b) {
+    if (identical(a, b)) return true;
+    if (a == null || a.length != b.length) return false;
+    for (var i = 0; i < a.length; i++) {
+      if (!identical(a[i], b[i])) return false;
+    }
+    return true;
+  }
+
   @override
   void initState() {
     super.initState();
@@ -239,8 +248,8 @@ class _IllustFeedGridState extends ConsumerState<IllustFeedGrid> {
     _cards.update(widget.items, widget.itemDeps);
     final selection = FeedSelectionScope.maybeOf(context);
     if (selection != null && widget.items != null) {
-      if (!identical(widget.items, _lastSyncedItems) ||
-          !identical(selection, _lastSyncedSelection)) {
+      if (!identical(selection, _lastSyncedSelection) ||
+          !_sameObjectList(_lastSyncedItems, widget.items!)) {
         _lastSyncedItems = widget.items;
         _lastSyncedSelection = selection;
         selection.syncItems([

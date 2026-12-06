@@ -405,6 +405,7 @@ class _FuncPageRoute<T> extends PageRoute<T> {
       // The controller: [animation] reads complete while a Hero measures
       // the opening page (see RouteAnimationScope).
       animation: controller!,
+      route: this,
       popGesture: _popGestureNotifier,
       child: Semantics(
         scopesRoute: true,

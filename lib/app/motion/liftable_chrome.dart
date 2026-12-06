@@ -5,6 +5,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/widgets.dart';
 
+import '../navigation/route_animation.dart';
 import '../ui/tokens/parfait_shape.dart';
 import 'motion_tokens.dart';
 
@@ -89,7 +90,7 @@ class _LiftableShadowState extends State<LiftableShadow> {
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    final route = ModalRoute.of(context);
+    final route = RouteAnimationScope.routeOf(context);
     if (identical(route, _route)) return;
     _unregister();
     _route = route;
@@ -436,7 +437,7 @@ class _LiftableBarState extends State<LiftableBar> {
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    final route = ModalRoute.of(context);
+    final route = RouteAnimationScope.routeOf(context);
     if (identical(route, _route)) return;
     _unregister();
     _route = route;
@@ -702,7 +703,7 @@ class _HeroChromeState extends State<HeroChrome>
       context,
       MotionTokens.stateFade,
     );
-    final route = ModalRoute.of(context);
+    final route = RouteAnimationScope.routeOf(context);
     if (route == _route) return;
     _unregister();
     _route = route;

@@ -109,6 +109,29 @@ class FollowEntry {
   }
 
   @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is FollowEntry &&
+          followed == other.followed &&
+          restrict == other.restrict &&
+          pending == other.pending &&
+          wish == other.wish &&
+          error == other.error &&
+          confirmedRevision == other.confirmedRevision &&
+          status == other.status;
+
+  @override
+  int get hashCode => Object.hash(
+    followed,
+    restrict,
+    pending,
+    wish,
+    error,
+    confirmedRevision,
+    status,
+  );
+
+  @override
   String toString() =>
       'FollowEntry(followed: $followed, wish: $wish, restrict: $restrict, '
       'pending: $pending, status: $status, error: $error, '

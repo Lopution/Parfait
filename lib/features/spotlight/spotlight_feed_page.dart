@@ -166,14 +166,8 @@ class _SpotlightCategoryFeed extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final provider = spotlightFeedProvider(category);
-    listenFeedRefreshError(
-      context,
-      ref,
-      provider,
-      controller: () => ref.read(provider.notifier),
-    );
-    final async = ref.watch(provider);
-    return async.when(
+    final async = ref.watch(provider.select(FeedBodySnapshot.new)).async;
+    final body = async.when(
       loading: () => SpotlightListSkeleton(label: context.l10n.contentLoading),
       error: (error, _) => FeedError(
         title: context.l10n.spotlightLoadFailed,
@@ -256,8 +250,8 @@ class _SpotlightCategoryFeed extends ConsumerWidget {
                       },
                     ),
                   SliverToBoxAdapter(
-                    child: FeedTail(
-                      feed: feed,
+                    child: ProviderFeedTail(
+                      provider: provider,
                       onRetry: () =>
                           ref.read(provider.notifier).retryLoadMore(),
                       errorTitle: context.l10n.spotlightLoadMoreFailed,
@@ -270,6 +264,11 @@ class _SpotlightCategoryFeed extends ConsumerWidget {
           ),
         );
       },
+    );
+    return FeedRefreshErrorListener(
+      provider: provider,
+      controller: () => ref.read(provider.notifier),
+      child: body,
     );
   }
 }

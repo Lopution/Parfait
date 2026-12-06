@@ -9,6 +9,7 @@ import 'package:sqflite/sqflite.dart';
 
 import '../entity/illust_entity.dart';
 import '../network/data_worker.dart';
+import 'recommendation_compute.dart';
 import 'recommendation_database.dart';
 import 'recommendation_maintenance.dart';
 import 'recommendation_models.dart';
@@ -186,15 +187,14 @@ class RecommendationCacheStore {
       where: 'account_id = ? AND content_type = ? AND last_shown_at >= ?',
       whereArgs: [accountId, contentType.storageValue, cutoff],
     );
-    return [
-      for (final row in rows)
-        ImpressionRecord(
-          workId: (row['work_id'] as num).toInt(),
-          showCount: (row['show_count'] as num).toInt(),
-          authorId: (row['author_id'] as num?)?.toInt() ?? 0,
-          tags: splitRecommendationTags(row['tags_text'] as String?),
-        ),
-    ];
+    if (rows.length >= recommendationWorkerRowThreshold) {
+      return _worker.run(
+        parseImpressionRows,
+        rows,
+        label: 'rec.impressions.parse',
+      );
+    }
+    return parseImpressionRows(rows);
   }
 
   /// Reads raw cached `/v2/illust/related` entities for [seedWorkId] if still

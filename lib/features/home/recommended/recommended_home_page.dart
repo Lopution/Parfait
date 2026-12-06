@@ -1,5 +1,6 @@
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_riverpod/misc.dart' show ProviderListenable;
 
 import '../../../app/ui/ui.dart';
 
@@ -298,16 +299,10 @@ class _RecommendedFeedView extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final key = (type: type);
-    listenFeedRefreshError(
-      context,
-      ref,
-      recommendedFeedProvider(key),
-      controller: () => ref.read(recommendedFeedProvider(key).notifier),
-      action: context.l10n.recommendedRefreshFailed,
-    );
-    final feedAsync = ref.watch(recommendedFeedProvider(key));
+    final provider = recommendedFeedProvider(key);
+    final feedAsync = ref.watch(provider.select(FeedBodySnapshot.new)).async;
 
-    return feedAsync.when(
+    final body = feedAsync.when(
       loading: () => _initialSkeleton(context),
       error: (error, _) => FeedError(
         title: context.l10n.recommendedLoadFailed,
@@ -347,6 +342,7 @@ class _RecommendedFeedView extends ConsumerWidget {
         }
         return _RecommendedFeedBody(
           type: type,
+          provider: provider,
           feed: feed,
           scrollController: scrollController,
           onRefresh: () =>
@@ -358,12 +354,19 @@ class _RecommendedFeedView extends ConsumerWidget {
         );
       },
     );
+    return FeedRefreshErrorListener(
+      provider: provider,
+      controller: () => ref.read(provider.notifier),
+      action: context.l10n.recommendedRefreshFailed,
+      child: body,
+    );
   }
 }
 
 class _RecommendedFeedBody extends ConsumerWidget {
   const _RecommendedFeedBody({
     required this.type,
+    required this.provider,
     required this.feed,
     required this.scrollController,
     required this.onRefresh,
@@ -372,6 +375,7 @@ class _RecommendedFeedBody extends ConsumerWidget {
   });
 
   final RecommendedContentType type;
+  final ProviderListenable<AsyncValue<PagedFeedState>> provider;
   final PagedFeedState feed;
   final ScrollController scrollController;
   final Future<void> Function() onRefresh;
@@ -382,8 +386,8 @@ class _RecommendedFeedBody extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final tail = <Widget>[
       SliverToBoxAdapter(
-        child: FeedTail(
-          feed: feed,
+        child: ProviderFeedTail(
+          provider: provider,
           onRetry: onRetryLoadMore,
           endMessage: context.l10n.recommendedEnd,
           retryLabel: context.l10n.retry,

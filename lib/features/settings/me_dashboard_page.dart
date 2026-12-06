@@ -454,23 +454,34 @@ class _MeNavGroups extends ConsumerWidget {
     final pendingActions = signedIn
         ? (ref.watch(actionQueuePendingCountProvider).value ?? 0)
         : 0;
-    final watchLaterCount = ref.watch(watchLaterStoreProvider).value?.length;
-    final localNovelsCount = ref.watch(localNovelStoreProvider).value?.length;
-    final watchlistEntries = ref.watch(watchlistStoreProvider);
-    final activeWatchlist = watchlistEntries.values
-        .where((e) => e.shown)
-        .length;
+    final watchLaterCount = ref.watch(
+      watchLaterStoreProvider.select((async) => async.value?.length),
+    );
+    final localNovelsCount = ref.watch(
+      localNovelStoreProvider.select((async) => async.value?.length),
+    );
+    final activeWatchlist = ref.watch(
+      watchlistStoreProvider.select(
+        (entries) => entries.values.where((e) => e.shown).length,
+      ),
+    );
     final offBar = ref.watch(homeArrangementProvider).hidden;
     final resolvedDetail = signedIn ? detail : null;
 
     String? settingsSubtitle;
     if (!wide && includeSettingsEntries) {
-      final appSettings = ref.watch(settingsProvider).value;
-      settingsSubtitle = appSettings == null
+      final appearance = ref.watch(
+        settingsProvider.select((async) {
+          final s = async.value;
+          if (s == null) return null;
+          return (themeCode: s.themeCode, languageTag: s.languageTag);
+        }),
+      );
+      settingsSubtitle = appearance == null
           ? l10n.settingsBrowseHint
           : _joinSubtitleParts([
-                  themeModeLabel(context, appSettings.themeCode),
-                  languageDisplayName(appSettings.languageTag),
+                  themeModeLabel(context, appearance.themeCode),
+                  languageDisplayName(appearance.languageTag),
                 ]) ??
                 l10n.settingsBrowseHint;
     }

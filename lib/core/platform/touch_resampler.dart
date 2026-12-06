@@ -99,6 +99,7 @@ class TouchResampler {
   /// one [framePeriod] after its vsync (the engine's `Animator::BeginFrame`
   /// passes `GetVsyncTargetTime()`), not the vsync itself.
   void sample(Duration frameTime, Duration framePeriod) {
+    if (_pointers.isEmpty) return;
     final sampleTime = frameTime - framePeriod - kResampleLatency;
     for (final pointer in _pointers.values.toList()) {
       final queue = pointer.queue;

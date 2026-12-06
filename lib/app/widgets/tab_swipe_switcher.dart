@@ -240,7 +240,7 @@ class TabSlideStack extends StatelessWidget {
         hidden: !active,
         child: FractionalTranslation(
           translation: Offset(rtl ? -dx : dx, 0),
-          child: child,
+          child: RepaintBoundary(child: child),
         ),
       ),
     ),
