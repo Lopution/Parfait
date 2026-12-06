@@ -3,7 +3,7 @@ prefix: QUAL
 applies_to:
   - lib/**
   - analysis_options.yaml
-reviewed: 2026-10-30
+reviewed: 2026-12-06
 ---
 
 # Code quality
@@ -13,7 +13,7 @@ reviewed: 2026-10-30
   reason on the same line or in the comment directly above it.
 - **Why:** Without a reason nobody can tell whether the ignore still
   applies after the analyzer or the code around it changes.
-- **Check:** manual
+- **Check:** `test/architecture/layering_and_hygiene_test.dart` "QUAL-01 ignore suppressions carry a reason"
 - **Code:** `analysis_options.yaml`
 
 ### QUAL-02 No second state machine beside the framework's
@@ -43,7 +43,7 @@ reviewed: 2026-10-30
 - **Why:** While transient callbacks exist the scheduler re-queues an idle
   task in a tight loop; under fake async `flutter_tester` grew about
   160 MB/s until the host ran out of memory.
-- **Check:** manual
+- **Check:** `test/architecture/layering_and_hygiene_test.dart` "QUAL-04 no Priority.idle tasks in lib/"
 - **Code:** `lib/features/illust/detail/illust_detail_pager_page.dart`
 
 ### QUAL-05 Scenes worth timing go through FrameProbe

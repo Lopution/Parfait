@@ -65,11 +65,15 @@ class _ParfaitTabBarViewState extends State<ParfaitTabBarView> {
     if (controller == null || pageController == null) return;
     if (_syncingFromScroll) return;
     if (controller.index == _currentIndex) return;
+    final previousIndex = _currentIndex;
     _currentIndex = controller.index;
     if (!pageController.hasClients) return;
     final duration = MotionTokens.resolve(context, MotionTokens.spatial);
     _warpUnderwayCount += 1;
-    if (duration == Duration.zero) {
+    // Jump directly when skipping non-adjacent tabs so intermediate tabs do
+    // not mount, trigger network loads, or lock themselves alive mid-sweep.
+    if (duration == Duration.zero ||
+        (_currentIndex - previousIndex).abs() > 1) {
       pageController.jumpToPage(_currentIndex);
       _warpUnderwayCount = math.max(0, _warpUnderwayCount - 1);
     } else {

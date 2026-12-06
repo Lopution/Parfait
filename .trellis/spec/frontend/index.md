@@ -1,5 +1,5 @@
 ---
-reviewed: 2026-11-28
+reviewed: 2026-12-05
 ---
 
 # Frontend
@@ -12,8 +12,8 @@ for every spec file are in the [spec root](../index.md).
 1. For a new page, a visual or interaction change, or a design proposal,
    read the [design language](../../../docs/design-language.md) (in
    Chinese) first: the rules below implement its principles.
-2. Run `python3 tool/check_spec.py --for <paths you will change>` and read
-   the files it lists. Without paths yet, pick from the table below.
+2. Run `python3 tool/check_spec.py --for <paths you will change> --rules-brief` and read
+   the applicable rules. Without paths yet, pick from the table below.
 3. Read [guides](../guides/index.md).
 4. Rules marked "User decision", and the design language's principles and
    settled options, are not yours to change; ask first.
@@ -23,7 +23,8 @@ for every spec file are in the [spec root](../index.md).
 | File | Read when |
 |---|---|
 | [theme.md](./theme.md) | Touching colours, type, spacing, text fields, chrome over artwork. |
-| [navigation.md](./navigation.md) | Adding routes, pushing pages, the bottom bar, branch switching, top tabs, choice controls. |
+| [navigation.md](./navigation.md) | Adding routes, pushing pages, the bottom bar, branch switching, top tabs, choice controls, resize and Esc back. |
+| [desktop-shell.md](./desktop-shell.md) | Wide rails, docked search, desktop command bar, workspace tabs, window geometry, macOS Dock and menu bar. |
 | [system-ui.md](./system-ui.md) | Changing status or navigation bar style, immersive pages, edge-to-edge chrome. |
 | [transitions.md](./transitions.md) | Page transitions, back gesture, Hero flights, image quality hand-off. |
 | [artwork-detail.md](./artwork-detail.md) | The work detail page, its sections and the viewer. |
@@ -50,8 +51,8 @@ Cross-cutting UI files appear in several spec files, but each hotspot has one pr
 | `lib/app/widgets/home_branch_stack.dart` | `navigation.md` | Shell branches, rail scrim, resize preservation |
 | `lib/app/widgets/app_top_bar.dart` | `navigation.md` | Page header chrome, scroll shadow, flat desktop bar |
 | `lib/app/widgets/func_bottom_nav.dart` | `navigation.md` | Bottom bar visibility, handoff, arrangement |
-| `lib/app/window/desktop_command_bar.dart` | `navigation.md` | Desktop command bar chrome, modal scrim, forward history |
-| `lib/app/window/desktop_window.dart` | `navigation.md` | Window geometry persistence, macOS Dock residency, close lifecycle |
+| `lib/app/window/desktop_command_bar.dart` | `desktop-shell.md` | Desktop command bar chrome, modal scrim, forward history |
+| `lib/app/window/desktop_window.dart` | `desktop-shell.md` | Window geometry persistence, macOS Dock residency, close lifecycle |
 | `lib/app/widgets/feed/feed_grid.dart` | `feeds.md` | Masonry grid layout, paging, selection |
 | `lib/features/illust/detail/illust_detail_page.dart` | `artwork-detail.md` | Detail lifecycle, sections, overlay host |
 | `lib/features/illust/detail/illust_detail_shells.dart` | `artwork-detail.md` | Single-column vs two-pane / inspector shells |

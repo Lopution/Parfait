@@ -77,14 +77,8 @@ class _NovelRankingModeBody extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final provider = novelRankingFeedProvider(feedKey);
-    listenFeedRefreshError(
-      context,
-      ref,
-      provider,
-      controller: () => ref.read(provider.notifier),
-    );
-    final state = ref.watch(provider);
-    return state.when(
+    final state = ref.watch(provider.select(FeedBodySnapshot.new)).async;
+    final body = state.when(
       loading: () => NovelListSkeleton(label: context.l10n.novelLoading),
       error: (error, _) => FeedError(
         title: rankingLoadFailedTitle(context, feedKey.mode),
@@ -168,8 +162,8 @@ class _NovelRankingModeBody extends ConsumerWidget {
                         ),
                       ),
                       SliverToBoxAdapter(
-                        child: FeedTail(
-                          feed: feed,
+                        child: ProviderFeedTail(
+                          provider: provider,
                           onRetry: () => ref
                               .read(novelRankingFeedProvider(feedKey).notifier)
                               .retryLoadMore(),
@@ -183,6 +177,11 @@ class _NovelRankingModeBody extends ConsumerWidget {
           ),
         );
       },
+    );
+    return FeedRefreshErrorListener(
+      provider: provider,
+      controller: () => ref.read(provider.notifier),
+      child: body,
     );
   }
 }

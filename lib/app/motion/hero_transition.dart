@@ -305,6 +305,12 @@ Widget illustHeroFlightShuttleBuilder(
   final floatingBottom =
       homeContext != null &&
       LiftableBar.hasFloating(_LiftedBars._routesAround(homeContext));
+  final fallbackFrom = size.isEmpty
+      ? null
+      : _fallbackHeroEndpoint(flightContext, fromHeroContext, size);
+  final fallbackTo = size.isEmpty
+      ? null
+      : _fallbackHeroEndpoint(flightContext, toHeroContext, size);
   final measuredFrom = size.isEmpty
       ? null
       : _heroMeasuredViewport(
@@ -312,6 +318,7 @@ Widget illustHeroFlightShuttleBuilder(
           fromHeroContext,
           size,
           isHome: fromHome,
+          chrome: fallbackFrom,
         );
   final measuredTo = size.isEmpty
       ? null
@@ -320,13 +327,8 @@ Widget illustHeroFlightShuttleBuilder(
           toHeroContext,
           size,
           isHome: toHome,
+          chrome: fallbackTo,
         );
-  final fallbackFrom = size.isEmpty
-      ? null
-      : _fallbackHeroEndpoint(flightContext, fromHeroContext, size);
-  final fallbackTo = size.isEmpty
-      ? null
-      : _fallbackHeroEndpoint(flightContext, toHeroContext, size);
   final from = measuredFrom ?? fallbackFrom;
   final to = measuredTo ?? fallbackTo;
   final fromBox = _heroScreenRect(fromHeroContext)?.size;
@@ -360,111 +362,118 @@ Widget illustHeroFlightShuttleBuilder(
           home: cardIsFrom ? fromHome : toHome,
           visibleExtent: visibleExtent,
         );
-  final shuttle = AnimatedBuilder(
-    animation: animation,
-    child: child,
-    builder: (context, child) => LayoutBuilder(
-      builder: (context, constraints) {
-        if (size.isEmpty) {
-          return HeroRectClip(globalRect: Rect.zero, child: child!);
-        }
-        // How far the image has flown, read off its own size between the
-        // two endpoints' (the flight lerps the rect): a flight turned
-        // around or sent to a new page keeps the [animation] of the route
-        // it started with, which may stop or run the other way. Endpoints
-        // of about one size fall back to that animation.
-        final progress =
-            _progressBySize(constraints.biggest, fromBox, toBox) ??
-            _routeProgress(animation.value, direction);
-        final detailProgress = cardIsFrom ? progress : 1 - progress;
-        final radius = cardFrame == null
-            ? null
-            : _cardRadiusAt(detailProgress, cardFrame.borderRadius);
-        // A cropped card's image covers the flight rect and is cut to it,
-        // the way an uncropped card's image fills it: the image only scales
-        // and the rect opens out over what the card hid.
-        Widget shaped = child!;
-        if (cropAspect != null) {
-          shaped = CustomSingleChildLayout(
-            delegate: _CoverTopDelegate(aspect: cropAspect),
-            child: shaped,
-          );
-        }
-        if (returningSquare != null) {
-          // The rect's top square is the image's: it covers the rect by
-          // width while the rect is taller than wide.
-          shaped = Stack(
-            fit: StackFit.expand,
-            children: [
-              shaped,
-              Align(
-                alignment: Alignment.topCenter,
-                child: AspectRatio(
-                  aspectRatio: 1,
-                  child: Opacity(
-                    opacity: _topSquareReturn.transform(
-                      _routeProgress(animation.value, direction),
+  Widget buildShuttle(_LiftedEndpointsState lifted) {
+    final shuttle = AnimatedBuilder(
+      animation: animation,
+      child: child,
+      builder: (context, child) => LayoutBuilder(
+        builder: (context, constraints) {
+          if (size.isEmpty) {
+            return HeroRectClip(globalRect: Rect.zero, child: child!);
+          }
+          // How far the image has flown, read off its own size between the
+          // two endpoints' (the flight lerps the rect): a flight turned
+          // around or sent to a new page keeps the [animation] of the route
+          // it started with, which may stop or run the other way. Endpoints
+          // of about one size fall back to that animation.
+          final progress =
+              _progressBySize(constraints.biggest, fromBox, toBox) ??
+              _routeProgress(animation.value, direction);
+          final detailProgress = cardIsFrom ? progress : 1 - progress;
+          final radius = cardFrame == null
+              ? null
+              : _cardRadiusAt(detailProgress, cardFrame.borderRadius);
+          // A cropped card's image covers the flight rect and is cut to it,
+          // the way an uncropped card's image fills it: the image only scales
+          // and the rect opens out over what the card hid.
+          Widget shaped = child!;
+          if (cropAspect != null) {
+            shaped = CustomSingleChildLayout(
+              delegate: _CoverTopDelegate(aspect: cropAspect),
+              child: shaped,
+            );
+          }
+          if (returningSquare != null) {
+            // The rect's top square is the image's: it covers the rect by
+            // width while the rect is taller than wide.
+            shaped = Stack(
+              fit: StackFit.expand,
+              children: [
+                shaped,
+                Align(
+                  alignment: Alignment.topCenter,
+                  child: AspectRatio(
+                    aspectRatio: 1,
+                    child: Opacity(
+                      opacity: _topSquareReturn.transform(
+                        _routeProgress(animation.value, direction),
+                      ),
+                      child: returningSquare,
                     ),
-                    child: returningSquare,
                   ),
                 ),
+              ],
+            );
+          }
+          if (radius != null) {
+            shaped = ClipRSuperellipse(borderRadius: radius, child: shaped);
+          } else if (cropAspect != null) {
+            shaped = ClipRect(child: shaped);
+          }
+          lifted._holdPages();
+          // Under the card page's lifted bars the image is cut at the page
+          // it flies to alone; the card end is the whole screen. Elsewhere
+          // the clip follows the page over the card, where one shows.
+          final bars = lifted._bars;
+          final cover = lifted._cover();
+          // From a dragged shared-element canvas (iOS canvas dismiss), the outer
+          // backdrop is already faded and the detail viewport is scaled down: open
+          // the departure clip to full screen and converge smoothly with flight
+          // progress instead of jumping to `1 - cover` (which would slice the
+          // artwork on frame 1).
+          final clipProgress =
+              bars != null || cover == null || fromDraggedCanvas
+              ? progress
+              : (cardIsFrom ? cover : 1 - cover);
+          final openFrom =
+              (bars != null && cardIsFrom) ||
+              (fromDraggedCanvas && !cardIsFrom);
+          final openTo = bars != null && !cardIsFrom;
+          final clipped = HeroRectClip(
+            globalRect: _heroFlightClipRect(
+              flightContext,
+              fromHeroContext,
+              toHeroContext,
+              clipProgress,
+              size: size,
+              from: openFrom ? Offset.zero & size : from,
+              to: openTo ? Offset.zero & size : to,
+              fallbackFrom: fallbackFrom,
+              fallbackTo: fallbackTo,
+              fromHome: fromHome && !openFrom && !floatingBottom,
+              toHome: toHome && !openTo && !floatingBottom,
+              visibleExtent: visibleExtent,
+            ),
+            child: shaped,
+          );
+          if (bars == null) return clipped;
+          return Stack(
+            clipBehavior: Clip.none,
+            children: [
+              Positioned.fill(child: clipped),
+              Positioned.fill(
+                child: _LiftedBarsPaint(bars: bars, shown: 1 - detailProgress),
               ),
             ],
           );
-        }
-        if (radius != null) {
-          shaped = ClipRSuperellipse(borderRadius: radius, child: shaped);
-        } else if (cropAspect != null) {
-          shaped = ClipRect(child: shaped);
-        }
-        final lifted = context.findAncestorStateOfType<_LiftedEndpointsState>()
-          ?.._holdPages();
-        // Under the card page's lifted bars the image is cut at the page
-        // it flies to alone; the card end is the whole screen. Elsewhere
-        // the clip follows the page over the card, where one shows.
-        final bars = lifted?._bars;
-        final cover = lifted?._cover();
-        // From a dragged shared-element canvas (iOS canvas dismiss), the outer
-        // backdrop is already faded and the detail viewport is scaled down: open
-        // the departure clip to full screen and converge smoothly with flight
-        // progress instead of jumping to `1 - cover` (which would slice the
-        // artwork on frame 1).
-        final clipProgress = bars != null || cover == null || fromDraggedCanvas
-            ? progress
-            : (cardIsFrom ? cover : 1 - cover);
-        final openFrom =
-            (bars != null && cardIsFrom) || (fromDraggedCanvas && !cardIsFrom);
-        final openTo = bars != null && !cardIsFrom;
-        final clipped = HeroRectClip(
-          globalRect: _heroFlightClipRect(
-            flightContext,
-            fromHeroContext,
-            toHeroContext,
-            clipProgress,
-            size: size,
-            from: openFrom ? Offset.zero & size : from,
-            to: openTo ? Offset.zero & size : to,
-            fallbackFrom: fallbackFrom,
-            fallbackTo: fallbackTo,
-            fromHome: fromHome && !openFrom && !floatingBottom,
-            toHome: toHome && !openTo && !floatingBottom,
-            visibleExtent: visibleExtent,
-          ),
-          child: shaped,
-        );
-        if (bars == null) return clipped;
-        return Stack(
-          clipBehavior: Clip.none,
-          children: [
-            Positioned.fill(child: clipped),
-            Positioned.fill(
-              child: _LiftedBarsPaint(bars: bars, shown: 1 - detailProgress),
-            ),
-          ],
-        );
-      },
-    ),
-  );
+        },
+      ),
+    );
+    return FrameProbe.available
+        ? ProbeScene(scene: 'hero', child: shuttle)
+        : shuttle;
+  }
+
   // The shuttle is mounted for exactly the flight: the frame probe counts
   // it as a live scene, and the endpoints stay lifted out of their pages.
   return _LiftedEndpoints(
@@ -472,9 +481,7 @@ Widget illustHeroFlightShuttleBuilder(
     to: toHeroContext,
     card: cardContext,
     liftBars: liftBars,
-    child: FrameProbe.available
-        ? ProbeScene(scene: 'hero', child: shuttle)
-        : shuttle,
+    builder: buildShuttle,
   );
 }
 
@@ -488,7 +495,7 @@ class _LiftedEndpoints extends StatefulWidget {
     required this.to,
     required this.card,
     required this.liftBars,
-    required this.child,
+    required this.builder,
   });
 
   final BuildContext from;
@@ -500,7 +507,7 @@ class _LiftedEndpoints extends StatefulWidget {
   /// Captures the card page's bars to draw over the image; null for a
   /// flight that lifts none.
   final _LiftedBars? Function()? liftBars;
-  final Widget child;
+  final Widget Function(_LiftedEndpointsState state) builder;
 
   @override
   State<_LiftedEndpoints> createState() => _LiftedEndpointsState();
@@ -509,6 +516,7 @@ class _LiftedEndpoints extends StatefulWidget {
 class _LiftedEndpointsState extends State<_LiftedEndpoints> {
   List<VoidCallback> _releases = const [];
   final _held = <Object>{};
+  final _checkedChrome = <Object>{};
 
   /// The elements above the card by distance, for [HeroPageCover].
   Map<Element, int> _cardAncestors = const {};
@@ -586,7 +594,12 @@ class _LiftedEndpointsState extends State<_LiftedEndpoints> {
 
   void _holdOver(Route<dynamic>? route, Rect? rect) {
     if (!mounted) return;
-    final more = HeroChrome.holdOver(route, rect, _held);
+    final more = HeroChrome.holdOver(
+      route,
+      rect,
+      _held,
+      checked: _checkedChrome,
+    );
     if (more.isNotEmpty) _releases = [..._releases, ...more];
   }
 
@@ -596,6 +609,7 @@ class _LiftedEndpointsState extends State<_LiftedEndpoints> {
     }
     _releases = const [];
     _held.clear();
+    _checkedChrome.clear();
   }
 
   @override
@@ -653,7 +667,7 @@ class _LiftedEndpointsState extends State<_LiftedEndpoints> {
   }
 
   @override
-  Widget build(BuildContext context) => widget.child;
+  Widget build(BuildContext context) => widget.builder(this);
 }
 
 /// Wraps a shared-element page's content. While the page leaves and one of
@@ -806,6 +820,7 @@ Rect? _heroMeasuredViewport(
   BuildContext heroContext,
   Size size, {
   required bool isHome,
+  Rect? chrome,
 }) {
   RenderObject? renderObject = heroContext.findRenderObject();
   RenderSliver? viewportSliver;
@@ -842,19 +857,16 @@ Rect? _heroMeasuredViewport(
           // combine both measurements instead of trusting viewport.size
           // alone. This also keeps non-scrollable Hero endpoints consistent
           // with scrollable ones.
-          final chrome = _fallbackHeroEndpoint(
-            flightContext,
-            heroContext,
-            size,
-          );
-          final top = math.max(viewportBounds.top, chrome.top);
+          final chromeRect =
+              chrome ?? _fallbackHeroEndpoint(flightContext, heroContext, size);
+          final top = math.max(viewportBounds.top, chromeRect.top);
           // Home-side: the floating bar's cap moves during the flight, so
           // the measured rect keeps the raw viewport bottom and the frame
           // pass applies the live edge. Other endpoints use the static
           // chrome bound as before.
           final bottom = isHome
               ? viewportBounds.bottom
-              : math.min(viewportBounds.bottom, chrome.bottom);
+              : math.min(viewportBounds.bottom, chromeRect.bottom);
           if (bottom > top) {
             return Rect.fromLTRB(0, top, size.width, bottom);
           }

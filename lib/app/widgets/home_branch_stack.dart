@@ -295,7 +295,18 @@ class _HomeBranchStackState extends ConsumerState<HomeBranchStack>
     FrameProbe.instance
       ..enter('branch switch')
       ..mark('branch switch $_outgoing→$index');
-    _switchSnapshot.allowSnapshotting = true;
+    // Reset before deferring so rapid back-to-back switches never inherit a
+    // live `allowSnapshotting == true` from an interrupted switch on frame 0.
+    _switchSnapshot.allowSnapshotting = false;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted ||
+          generation != _switchGeneration ||
+          _outgoing == null ||
+          !_switch.isAnimating) {
+        return;
+      }
+      _switchSnapshot.allowSnapshotting = true;
+    });
     final releaseSemantics = AppRootPipelineOwner.holdSemantics();
     _switch
       ..duration = duration

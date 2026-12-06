@@ -12,10 +12,24 @@ import 'recommendation_models.dart';
 /// In-memory lookup folding translated Pixiv tag names back to their canonical
 /// original tag name so legacy history tags do not duplicate or double-count.
 class TagFoldTable {
+  TagFoldTable();
+
+  TagFoldTable._copied(
+    Map<String, String> translatedToCanonical,
+    Map<String, String> canonicalDisplay,
+  ) {
+    _translatedToCanonical.addAll(translatedToCanonical);
+    _canonicalDisplay.addAll(canonicalDisplay);
+  }
+
   final Map<String, String> _translatedToCanonical = {};
   final Map<String, String> _canonicalDisplay = {};
 
   static const _maxEntries = 4096;
+
+  /// Point-in-time copy safe to send across isolate boundaries.
+  TagFoldTable snapshot() =>
+      TagFoldTable._copied(_translatedToCanonical, _canonicalDisplay);
 
   /// Learns canonical/translated pairs from live [IllustEntity] payloads.
   void observeEntities(Iterable<IllustEntity> entities) {

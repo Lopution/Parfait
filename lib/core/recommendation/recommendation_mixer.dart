@@ -14,7 +14,6 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../auth/account_store.dart';
 import '../entity/illust_entity.dart';
 import '../entity/illust_store.dart';
-import '../history/history_models.dart';
 import '../history/history_repository.dart';
 import '../illust/recommended_repository.dart';
 import '../illust/related_illust_repository.dart';
@@ -23,6 +22,7 @@ import '../mute/mute_models.dart';
 import '../mute/mute_predicate.dart';
 import '../mute/mute_store.dart';
 import '../network/api_error.dart';
+import '../network/data_worker.dart';
 import '../network/next_page_parser.dart';
 import '../network/pixiv_http_client.dart';
 import '../new/new_feed_models.dart';
@@ -32,9 +32,10 @@ import '../settings/local_block_filter.dart';
 import '../settings/settings_controller.dart';
 import '../user/follow_store.dart';
 import 'action_probability_model.dart';
+import 'recommendation_compute.dart';
 import 'recommendation_models.dart';
 import 'recommendation_repository.dart';
-import 'recommendation_scorer.dart';
+import 'recommendation_session.dart';
 import 'recommendation_warmup.dart';
 import 'taste_profile_engine.dart';
 
@@ -101,7 +102,7 @@ class RecommendationMixer {
   late final RecommendationWarmupCoordinator _warmup;
   bool _disposed = false;
 
-  final Map<(String, RecommendedContentType), _MixerSession> _sessions = {};
+  final Map<(String, RecommendedContentType), MixerSession> _sessions = {};
   final Map<String, DateTime> _relatedCircuitUntil = {};
   final Map<String, DateTime> _inNetworkCircuitUntil = {};
 
@@ -127,6 +128,8 @@ class RecommendationMixer {
     required ExplorationTilt tilt,
   }) async {
     final account = _ref.read(accountStoreProvider).value?.usableCurrent;
+    final historyRepository = _ref.read(historyRepositoryProvider);
+    final worker = _ref.read(dataWorkerProvider);
     final accountId = account?.id ?? context.accountId ?? '_guest';
     final subtype = contentType == RecommendedContentType.manga
         ? WorkSubtype.manga
@@ -140,10 +143,16 @@ class RecommendationMixer {
     // running concurrently in the background (never blocks page 1 rendering).
     if (context.cursor == null && account != null) {
       await _warmup.ensureLocalBootstrap(account.id);
+      if (_disposed || context.cancelToken.isCancelled) {
+        throw const ApiCancelled();
+      }
       await _warmup.scheduleBookmarkWarmup(
         accountId: account.id,
         userId: account.userId,
       );
+      if (_disposed || context.cancelToken.isCancelled) {
+        throw const ApiCancelled();
+      }
     }
 
     final now = _now();
@@ -155,25 +164,31 @@ class RecommendationMixer {
     final hideMutes = hideMuted ? effectiveMutes : null;
     final blurMutes = hideMuted ? null : effectiveMutes;
 
-    final (profile, recentViewedIds, impressionDetails) = account == null
-        ? (TasteProfile.empty, const <int>{}, const <ImpressionRecord>[])
-        : await _loadAccountContext(
+    final (
+      profile,
+      recentViewedIds,
+      recentImpressions,
+      skipEvidence,
+    ) = account == null
+        ? (
+            TasteProfile.empty,
+            const <int>{},
+            const <int, int>{},
+            NegativeSkipEvidence.empty,
+          )
+        : await loadMixerAccountContext(
             account.id,
             session: session,
+            repository: _repository,
+            historyRepository: historyRepository,
+            worker: worker,
+            tagFold: _tagFold,
             now: now,
             mutes: effectiveMutes,
           );
-    final recentImpressions = {
-      for (final item in impressionDetails) item.workId: item.showCount,
-    };
-    final skipEvidence = account == null
-        ? NegativeSkipEvidence.empty
-        : NegativeSkipEvidence.fromImpressions(
-            impressions: impressionDetails,
-            engagedWorkIds: {...profile.positiveWorkIds, ...recentViewedIds},
-            profile: profile,
-            tagFold: _tagFold,
-          );
+    if (_disposed || context.cancelToken.isCancelled) {
+      throw const ApiCancelled();
+    }
 
     // Capture IllustStore revision BEFORE network fetches (STORE-05).
     final illustStore = _ref.read(illustStoreProvider);
@@ -334,7 +349,7 @@ class RecommendationMixer {
       }
     }
 
-    if (context.cancelToken.isCancelled) {
+    if (_disposed || context.cancelToken.isCancelled) {
       throw const ApiCancelled();
     }
 
@@ -345,9 +360,9 @@ class RecommendationMixer {
         if (entry.value.followed) entry.key,
     };
 
-    // Fresh per-page ranking over the unranked candidate pool.
-    final ranked = RecommendationScorer.rank(
-      session.candidatePool.values,
+    // Offload multi-head scoring and greedy diversity selection off UI isolate.
+    final ranked = await worker.run(rankRecommendationCandidatesTask, (
+      candidates: session.candidatePool.values.toList(growable: false),
       profile: profile,
       tilt: tilt,
       now: now,
@@ -357,8 +372,11 @@ class RecommendationMixer {
       skipEvidence: skipEvidence,
       followedAuthorIds: followedAuthorIds,
       blurMutes: blurMutes,
-      tagFold: _tagFold,
-    );
+      tagFold: _tagFold.snapshot(),
+    ), label: 'rec.rank');
+    if (_disposed || context.cancelToken.isCancelled) {
+      throw const ApiCancelled();
+    }
 
     final pickedIds = <int>[];
     final pickedEntities = <IllustEntity>[];
@@ -414,6 +432,7 @@ class RecommendationMixer {
           illustStore.mergeAll(cachedToCommit, fromLocalCache: true);
         }
         if (account != null && pickedEntities.isNotEmpty) {
+          session.recordEmittedImpressions(pickedEntities);
           unawaited(
             _runQuietly(
               'impressions write',
@@ -428,12 +447,12 @@ class RecommendationMixer {
     );
   }
 
-  _MixerSession _resolveSession({
+  MixerSession _resolveSession({
     required (String, RecommendedContentType) sessionKey,
     required FeedRequestContext context,
   }) {
     if (context.cursor == null) {
-      return _sessions[sessionKey] = _MixerSession(
+      return _sessions[sessionKey] = MixerSession(
         generation: context.generation,
       );
     }
@@ -447,13 +466,13 @@ class RecommendationMixer {
       }
       return existing;
     }
-    return _sessions[sessionKey] = _MixerSession(
+    return _sessions[sessionKey] = MixerSession(
       generation: context.generation,
       cursorSeq: parsed?.seq ?? 1,
     );
   }
 
-  void _advanceOfficialCursor(_MixerSession session, String? rawNextUrl) {
+  void _advanceOfficialCursor(MixerSession session, String? rawNextUrl) {
     NextPageRequest? parsed;
     if (rawNextUrl != null && rawNextUrl.isNotEmpty) {
       try {
@@ -472,7 +491,7 @@ class RecommendationMixer {
     session.officialNextCursor = rawNextUrl;
   }
 
-  void _advanceInNetworkCursor(_MixerSession session, String? rawNextUrl) {
+  void _advanceInNetworkCursor(MixerSession session, String? rawNextUrl) {
     final valid =
         rawNextUrl != null &&
         rawNextUrl.isNotEmpty &&
@@ -491,7 +510,7 @@ class RecommendationMixer {
 
   Future<NewIllustPage?> _fetchInNetworkPage({
     required String accountId,
-    required _MixerSession session,
+    required MixerSession session,
     required CancelToken cancelToken,
     required DateTime now,
   }) async {
@@ -523,63 +542,6 @@ class RecommendationMixer {
     }
   }
 
-  Future<(TasteProfile, Set<int>, List<ImpressionRecord>)> _loadAccountContext(
-    String accountId, {
-    required _MixerSession session,
-    required DateTime now,
-    required MuteFilterSnapshot mutes,
-  }) async {
-    final repoVersion = _repository.changeVersion;
-    final cached =
-        session.cachedRepoVersion == repoVersion &&
-            identical(session.cachedMutes, mutes)
-        ? session.cachedProfile
-        : null;
-    final historyFuture = _ref
-        .read(historyRepositoryProvider)
-        .recentContentIds(
-          accountId: accountId,
-          contentType: HistoryContentType.illust,
-          since: now.toUtc().subtract(const Duration(days: 30)),
-        );
-    final impressionsFuture = _repository.loadRecentImpressionDetails(
-      accountId: accountId,
-    );
-    if (cached != null) {
-      final (viewed, impressions) = await (
-        historyFuture,
-        impressionsFuture,
-      ).wait;
-      return (cached, viewed, impressions);
-    }
-    final (signals, dislikes, suppressions, viewed, impressions) = await (
-      _repository.loadRecentSignals(accountId: accountId),
-      _repository.loadSoftDislikes(
-        accountId: accountId,
-        contentType: RecommendationContentType.illust,
-      ),
-      _repository.loadSuppressions(
-        accountId: accountId,
-        contentType: RecommendationContentType.illust,
-      ),
-      historyFuture,
-      impressionsFuture,
-    ).wait;
-    final profile = TasteProfileEngine.buildProfile(
-      signals: signals,
-      softDislikes: dislikes,
-      suppressions: suppressions,
-      now: now,
-      tagFold: _tagFold,
-      mutes: mutes,
-    );
-    session
-      ..cachedProfile = profile
-      ..cachedMutes = mutes
-      ..cachedRepoVersion = repoVersion;
-    return (profile, viewed, impressions);
-  }
-
   /// Ingests up to [maxCachedSeedsPerTopUp] unused diverse seeds already
   /// present in `rec_seed_cache` (zero API cost) and returns at most one
   /// uncached seed ID eligible for a live `/v2/illust/related` network fetch.
@@ -587,7 +549,7 @@ class RecommendationMixer {
     required String accountId,
     required TasteProfile profile,
     required WorkSubtype subtype,
-    required _MixerSession session,
+    required MixerSession session,
     required DateTime now,
     required bool blockR18,
     required bool blockAI,
@@ -649,7 +611,7 @@ class RecommendationMixer {
   Future<List<IllustEntity>?> _fetchRelatedSeedNetwork({
     required String accountId,
     required int seedWorkId,
-    required _MixerSession session,
+    required MixerSession session,
     required CancelToken cancelToken,
     required DateTime now,
   }) async {
@@ -692,7 +654,7 @@ class RecommendationMixer {
   }
 
   int _addCandidates({
-    required _MixerSession session,
+    required MixerSession session,
     required Iterable<IllustEntity> entities,
     required CandidateSource source,
     required bool fromLocalCache,
@@ -773,26 +735,4 @@ class RecommendationMixer {
       if (!_disposed) log('recommendation $label failed: $error');
     }
   }
-}
-
-class _MixerSession {
-  _MixerSession({required this.generation, this.cursorSeq = 0});
-
-  final int generation;
-  int cursorSeq;
-  String? officialNextCursor;
-  bool officialExhausted = false;
-  String? inNetworkNextCursor;
-  bool inNetworkExhausted = false;
-  int inNetworkFetches = 0;
-  int relatedFetches = 0;
-  final Set<String> seenOfficialCursors = {};
-  final Set<String> seenInNetworkCursors = {};
-  final Set<int> usedSeeds = {};
-  final Set<int> emittedIds = {};
-  final Map<int, Set<int>> relatedSeedHits = {};
-  final Map<int, RecommendationCandidate> candidatePool = {};
-  TasteProfile? cachedProfile;
-  MuteFilterSnapshot? cachedMutes;
-  int cachedRepoVersion = -1;
 }

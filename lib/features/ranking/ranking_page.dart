@@ -81,15 +81,9 @@ class _RankingModeBody extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final provider = rankingFeedControllerProvider(feedKey);
-    listenFeedRefreshError(
-      context,
-      ref,
-      provider,
-      controller: () => ref.read(provider.notifier),
-    );
-    final state = ref.watch(provider);
+    final state = ref.watch(provider.select(FeedBodySnapshot.new)).async;
     final store = ref.watch(illustStoreProvider);
-    return state.when(
+    final body = state.when(
       loading: () => IllustGridSkeleton(label: context.l10n.contentLoading),
       error: (error, _) => FeedError(
         title: rankingLoadFailedTitle(context, mode),
@@ -181,8 +175,8 @@ class _RankingModeBody extends ConsumerWidget {
                           ),
                         ),
                         SliverToBoxAdapter(
-                          child: FeedTail(
-                            feed: feed,
+                          child: ProviderFeedTail(
+                            provider: provider,
                             onRetry: () => ref
                                 .read(
                                   rankingFeedControllerProvider(
@@ -202,6 +196,11 @@ class _RankingModeBody extends ConsumerWidget {
           ),
         );
       },
+    );
+    return FeedRefreshErrorListener(
+      provider: provider,
+      controller: () => ref.read(provider.notifier),
+      child: body,
     );
   }
 }

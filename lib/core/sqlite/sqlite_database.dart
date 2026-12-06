@@ -115,6 +115,7 @@ class SqliteDatabase {
           await db.rawQuery('PRAGMA busy_timeout = 5000');
           if (!isInMemory) {
             await db.rawQuery('PRAGMA journal_mode = WAL');
+            await db.rawQuery('PRAGMA synchronous = NORMAL');
           }
           if (_onConfigure case final configure?) {
             await configure(db);

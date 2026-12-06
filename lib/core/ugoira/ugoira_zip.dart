@@ -1,5 +1,6 @@
 import 'dart:convert';
 import 'dart:io';
+import 'dart:isolate';
 import 'dart:typed_data';
 
 import 'package:archive/archive.dart' show getCrc32;
@@ -255,61 +256,22 @@ class SafeZipIndex {
     );
   }
 
-  /// Opens and validates only ZIP metadata/local headers. Entry bodies are
-  /// read and inflated one frame at a time by [readFrameBytes].
+  /// Opens and validates ZIP metadata/local headers on a background isolate.
   static Future<SafeZipIndex> open(
     File file, {
     required UgoiraMetadata metadata,
     UgoiraLimits limits = const UgoiraLimits(),
   }) async {
-    final raf = await file.open();
-    final reader = _FileArchiveReader(raf);
-    try {
-      final length = await raf.length();
-      if (length > limits.maxArchiveCompressedBytes) {
-        throw const UgoiraArchiveException('archive exceeds compressed limit');
-      }
-      final tailLength = length < 65557 ? length : 65557;
-      final tail = await reader.read(length - tailLength, tailLength);
-      final eocd = _readEocd(tail, length, baseOffset: length - tailLength);
-      if (eocd.centralSize > limits.maxCentralDirectoryBytes) {
-        throw const UgoiraArchiveException('central directory exceeds limit');
-      }
-      final central = await reader.read(eocd.centralOffset, eocd.centralSize);
-      final drafts = _parseCentral(
-        central,
-        archiveLength: length,
-        eocd: eocd,
-        metadata: metadata,
-        limits: limits,
-      );
-      final entries = <UgoiraZipEntry>[];
-      for (final draft in drafts) {
-        final localPrefix = await reader.read(draft.localHeaderOffset, 30);
-        final localLength = _localHeaderLength(localPrefix);
-        final local = await reader.read(draft.localHeaderOffset, localLength);
-        entries.add(
-          _completeEntry(
-            draft,
-            local,
-            archiveLength: length,
-            centralOffset: eocd.centralOffset,
-          ),
-        );
-      }
-      _validateEntryLayout(entries, eocd.centralOffset);
-      await reader.close();
-      return SafeZipIndex._(
-        reader: null,
-        workerPath: file.path,
-        metadata: metadata,
-        limits: limits,
-        entries: _orderEntries(entries, metadata),
-      );
-    } catch (_) {
-      await reader.close();
-      rethrow;
-    }
+    final path = file.path;
+    final entries = await Isolate.run(
+      () => _openEntriesSync(path, metadata, limits),
+    );
+    return SafeZipIndex._(
+      workerPath: path,
+      metadata: metadata,
+      limits: limits,
+      entries: entries,
+    );
   }
 
   Future<List<int>> readFrameBytes(int index) async {
@@ -767,32 +729,68 @@ class _MemoryArchiveReader implements _ArchiveReader {
   Future<void> close() async {}
 }
 
-class _FileArchiveReader implements _ArchiveReader {
-  _FileArchiveReader(this._file);
-
-  final RandomAccessFile _file;
-
-  @override
-  Future<Uint8List> read(int offset, int length) async {
-    if (offset < 0 || length < 0) {
-      throw const UgoiraArchiveException('archive read range is invalid');
+List<UgoiraZipEntry> _openEntriesSync(
+  String path,
+  UgoiraMetadata metadata,
+  UgoiraLimits limits,
+) {
+  final raf = File(path).openSync();
+  try {
+    final length = raf.lengthSync();
+    if (length > limits.maxArchiveCompressedBytes) {
+      throw const UgoiraArchiveException('archive exceeds compressed limit');
     }
-    try {
-      await _file.setPosition(offset);
-      final bytes = await _file.read(length);
-      if (bytes.length != length) {
-        throw const UgoiraArchiveException('archive read was truncated');
-      }
-      return bytes;
-    } on UgoiraArchiveException {
-      rethrow;
-    } on FileSystemException catch (error) {
-      throw UgoiraArchiveException(
-        'archive read failed: ${CrashLog.describe(error)}',
+    final tailLength = length < 65557 ? length : 65557;
+    final tail = _readSliceSync(raf, length - tailLength, tailLength);
+    final eocd = _readEocd(tail, length, baseOffset: length - tailLength);
+    if (eocd.centralSize > limits.maxCentralDirectoryBytes) {
+      throw const UgoiraArchiveException('central directory exceeds limit');
+    }
+    final central = _readSliceSync(raf, eocd.centralOffset, eocd.centralSize);
+    final drafts = _parseCentral(
+      central,
+      archiveLength: length,
+      eocd: eocd,
+      metadata: metadata,
+      limits: limits,
+    );
+    final entries = <UgoiraZipEntry>[];
+    for (final draft in drafts) {
+      final localPrefix = _readSliceSync(raf, draft.localHeaderOffset, 30);
+      final localLength = _localHeaderLength(localPrefix);
+      final local = _readSliceSync(raf, draft.localHeaderOffset, localLength);
+      entries.add(
+        _completeEntry(
+          draft,
+          local,
+          archiveLength: length,
+          centralOffset: eocd.centralOffset,
+        ),
       );
     }
+    _validateEntryLayout(entries, eocd.centralOffset);
+    return _orderEntries(entries, metadata);
+  } finally {
+    raf.closeSync();
   }
+}
 
-  @override
-  Future<void> close() => _file.close();
+Uint8List _readSliceSync(RandomAccessFile file, int offset, int length) {
+  if (offset < 0 || length < 0) {
+    throw const UgoiraArchiveException('archive read range is invalid');
+  }
+  try {
+    file.setPositionSync(offset);
+    final bytes = file.readSync(length);
+    if (bytes.length != length) {
+      throw const UgoiraArchiveException('archive read was truncated');
+    }
+    return bytes;
+  } on UgoiraArchiveException {
+    rethrow;
+  } on FileSystemException catch (error) {
+    throw UgoiraArchiveException(
+      'archive read failed: ${CrashLog.describe(error)}',
+    );
+  }
 }

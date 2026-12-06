@@ -16,7 +16,7 @@ applies_to:
   - rust-toolchain.toml
   - CHANGELOG.md
   - .github/pull_request_template.md
-reviewed: 2026-11-28
+reviewed: 2026-12-06
 ---
 
 # Release artifacts, updater and toolchain
@@ -131,7 +131,7 @@ reviewed: 2026-11-28
   `shared-key: android`.
 - **Why:** Naming `rust/target` gave cache hits that rebuilt rhttp from
   scratch.
-- **Check:** manual
+- **Check:** `tool/check_repo_invariants.py`
 - **Code:** `.github/workflows/ci.yml`, `.github/workflows/windows.yml`, `.github/workflows/linux.yml`, `.github/workflows/apple.yml`
 
 ### REL-09 Platform compile guards run debug on PRs and release on schedule
@@ -200,7 +200,7 @@ reviewed: 2026-11-28
   build.
 - **Why:** cargokit reads only `<app root>/rust-toolchain.toml` and
   otherwise falls back to `stable`.
-- **Check:** manual
+- **Check:** `tool/check_repo_invariants.py`
 - **Code:** `rust-toolchain.toml`
 
 ### REL-18 A vendored package records its fork
@@ -213,28 +213,23 @@ reviewed: 2026-11-28
   its comment there (`easy_refresh`).
 - **Why:** The webview fork's pubspec note claimed one difference while
   it carried two; a sync would have dropped the reverse-image upload slot.
-- **Check:** manual
+- **Check:** `tool/check_repo_invariants.py`
 - **Code:** `plugins/rhttp/UPSTREAM.md`, `plugins/flutter_inappwebview_android/UPSTREAM.md`, `pubspec.yaml`
 
 ### REL-17 Dependency upgrades start from a risk table
-- **Rule:** Once a month, look at `flutter pub outdated` (app and plugin),
-  `cargo update --dry-run`, Flutter's stable hotfix notes, the latest
-  `deps-report` artifact and the open Dependabot alerts. An upgrade first
-  fills one row per dependency: from and to, what the changelogs say
-  (breaking, behaviour, security), where the app calls it, risk, and the
-  tests and device checks that verify it. Read changelogs and source, not
-  version numbers. One PR, one commit per layer (SDK and Dart packages,
-  Rust and FRB, each major package) so each reverts alone. A package that
-  cannot move goes to the user with options; a held version says why at
-  its pin. An alert on code the app runs exposed (network, TLS, parsing)
-  gets its own PR when it appears; otherwise the next upgrade closes it.
-  Dependabot does not see Gradle: check AndroidX by hand. Workflows pin
-  each action to a release's commit SHA with the version in a comment
-  (`uses: owner/action@<sha> # vX.Y.Z`); the monthly check moves them.
-- **Why:** Upgrades were judged by version numbers. A compatible
-  rustls-platform-verifier release would have broken the Android build,
-  and easy_refresh 4 changed the profile's fling.
-- **Check:** manual
+- **Rule:** Monthly, review `flutter pub outdated` (app and plugin),
+  `cargo update --dry-run`, Flutter hotfix notes, `deps-report`, open
+  Dependabot alerts, and AndroidX Gradle versions. Build a per-dependency
+  risk table from changelogs and source (never version numbers alone):
+  from/to, breaking/behaviour/security changes, call sites, risk, and
+  verification. Ship one PR with one commit per layer (SDK/Dart, Rust/FRB,
+  major packages) so each reverts alone; document held pins inline and
+  escalate blocked packages. Exposed security alerts (network, TLS,
+  parsing) ship immediately. Pin every workflow action to a 40-char commit
+  SHA with a version comment (`uses: owner/action@<sha> # vX.Y.Z`).
+- **Why:** Version-number upgrades risked breaking Android builds
+  (`rustls-platform-verifier`) and profile fling physics (`easy_refresh`).
+- **Check:** `tool/check_repo_invariants.py` (workflow action SHA pinning); risk table manual
 - **Code:** `pubspec.yaml`, `plugins/rhttp/rhttp/rust/Cargo.toml`, `.github/workflows/ci.yml`
 
 ## Process
@@ -263,24 +258,16 @@ reviewed: 2026-11-28
 - **Code:** `lib/app`
 
 ### REL-16 PRs follow the template; high-risk ones may get a second review
-- **Rule:** PR titles use Conventional Commits, like the commits. The
-  template's "User-facing change" (Chinese and English, or "none") feeds
-  `CHANGELOG.md`. User decision: an independent review, one read-only
-  Codex run (`codex exec -s read-only "<prompt>"`) whose adversarial
-  prompt has it read and attack `git diff main...HEAD` itself, is
-  suggested for high-risk PRs (network and
-  TLS, credentials and accounts, persistence and migrations, downloads,
-  release and signing, CI workflows) and never required. cubic (free
-  for public repositories, configured in `cubic.yaml`, read from the
-  default branch) comments on every non-draft PR; it only advises: it
-  is not a required check, does not approve, does not edit the
-  description and does not commit. Each finding, from either review,
-  is fixed or answered in the PR's "Independent review" section or its
-  thread.
-- **Why:** One agent wrote, checked and merged every change; the first
-  review caught a cross-account replay the tests had missed. The user
-  moved from CodeRabbit to cubic when CodeRabbit's free tier fell to
-  about one review an hour for this repository.
+- **Rule:** PR titles use Conventional Commits. The template's "User-facing
+  change" (Chinese and English, or "none") feeds `CHANGELOG.md`. User
+  decision: one read-only independent review (`codex exec -s read-only`)
+  attacking `git diff main...HEAD` is suggested for high-risk PRs (network,
+  TLS, auth, persistence, downloads, release/signing, CI) and never
+  required. `cubic` (`cubic.yaml` on the default branch) advises on every
+  non-draft PR without approving, blocking, editing, or committing. Fix or
+  answer every finding in the PR's "Independent review" section or thread.
+- **Why:** Single-agent self-review missed a cross-account replay; advisory
+  reviews catch blind spots without breaking single-author merge policy.
 - **Check:** manual
 - **Code:** `.github/pull_request_template.md`, `cubic.yaml`
 

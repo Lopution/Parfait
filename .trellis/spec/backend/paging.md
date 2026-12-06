@@ -6,7 +6,7 @@ applies_to:
   - lib/core/network/next_page_parser.dart
   - lib/core/*/*_feed*.dart
   - lib/core/*/*_repository.dart
-reviewed: 2026-11-28
+reviewed: 2026-12-06
 ---
 
 # Paged feeds, commits and the data worker
@@ -19,16 +19,6 @@ reviewed: 2026-11-28
 - [Data worker](#data-worker)
 
 ## Feed controller
-
-### PAGING-01 One fetch hook per feed
-- **Rule:** A `PagedFeedController` subclass implements only
-  `fetchPageForContext(FeedRequestContext)`; cancellation comes from
-  `context.cancelToken`. No second fetch method, and no
-  `UnimplementedError` to disown one.
-- **Why:** Two fetch contracts let some feeds bypass cancellation and the
-  commit gate.
-- **Check:** manual — enforced by PagedFeedController's single abstract fetch hook contract
-- **Code:** `lib/core/paging/paged_feed_controller.dart`
 
 ### PAGING-02 Cancellation is idle, not an error
 - **Rule:** Initial, refresh and load-more phases are independent. A
@@ -44,7 +34,7 @@ reviewed: 2026-11-28
   it. Nullable fields use a sentinel, never `??`.
 - **Why:** `??` made an error impossible to clear, or cleared it on every
   copy.
-- **Check:** manual
+- **Check:** `test/paged_feed_refill_test.dart` "PagedFeedState.copyWith keeps errors when omitted and clears them on explicit null"
 - **Code:** `lib/core/paging/paged_feed_controller.dart`
 
 ### PAGING-04 Cursors pass an allowlist before they are stored
@@ -126,19 +116,10 @@ reviewed: 2026-11-28
 ## Data worker
 
 ### PAGING-08 Parsing runs on the data worker with sendable closures
-- **Rule:** Repositories map pages through `PixivHttpClient.getParsed`,
-  whose `parse` is a top-level or static function, or a closure built in a
-  non-async static factory over sendable values; never a closure over
-  `this` or created in an async body. Cold-start feed snapshot restoration
-  reads raw JSON via `FeedSnapshotStore.readRaw` and offloads JSON decode
-  onto `dataWorkerProvider` (`decodeFeedSnapshot`), fenced by
-  `AccountClaim.holds` before committing. Store merges stay on the UI
-  isolate.
-- **Why:** Unsendable closures failed only in release, where the isolate
-  worker runs; decoding large feed snapshots on the UI isolate janked cold
-  starts.
-- **Check:** `test/data_worker_test.dart` "InlineDataWorker rejects work the isolate worker could not carry", `test/feed_snapshot_test.dart` "v4 LRU index covers eviction and DataWorker decodes readRaw"
-- **Code:** `lib/core/network/data_worker.dart`, `lib/core/paging/feed_snapshot_store.dart`, `lib/core/paging/paged_feed_controller.dart`
+- **Rule:** Repositories map pages (and search autocomplete/trending-tags and detail page-dimensions JSON) through `PixivHttpClient.getParsed` / `dataWorkerProvider`, whose `parse`/compute entrypoint is a top-level or static function, or a closure built in a non-async static factory over sendable values; never a closure over `this` or created in an async body. Cold-start feed snapshot restoration reads raw JSON via `FeedSnapshotStore.readRaw` and offloads JSON decode onto `dataWorkerProvider` (`decodeFeedSnapshot`), fenced by `AccountClaim.holds` before committing. Recommendation signal/impression row parsing, taste-profile + skip-evidence aggregation, and candidate ranking likewise run on `dataWorkerProvider` (`recommendation_compute.dart`), with session-scoped incremental caching in `recommendation_session.dart`. Store merges stay on the UI isolate.
+- **Why:** Unsendable closures failed only in release, where the isolate worker runs; decoding large feed snapshots or running recommendation profiling/scoring on the UI isolate janked cold starts and load-more scroll frames.
+- **Check:** `test/data_worker_test.dart` "InlineDataWorker rejects work the isolate worker could not carry", `test/feed_snapshot_test.dart` "v4 LRU index covers eviction and DataWorker decodes readRaw", `test/recommendation_mixer_test.dart` "session cache skips passive profile rebuilds but honors structural soft-dislike immediately"
+- **Code:** `lib/core/network/data_worker.dart`, `lib/core/paging/feed_snapshot_store.dart`, `lib/core/paging/paged_feed_controller.dart`, `lib/core/recommendation/recommendation_compute.dart`, `lib/core/recommendation/recommendation_session.dart`, `lib/core/search/search_repository.dart`, `lib/core/illust/illust_detail_repository.dart`
 
 ### PAGING-09 Widget tests use InlineDataWorker
 - **Rule:** Widget tests that go through the real `pixivHttpClientProvider`

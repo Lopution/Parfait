@@ -1,5 +1,8 @@
 // Layering & test-hygiene static scans:
 //   - lib/ import graph & compile-graph decoupling rules R1–R8 (ARCH-01, ARCH-02)
+//   - suppression, store, host-identity, Priority.idle, RootCertSource, and
+//     per-card subscription scans (QUAL-01, QUAL-04, ARCH-03, STORE-04,
+//     RHTTP-07, MOTION-10)
 //   - test/ hygiene guards (TEST-04, TEST-05, TEST-07, TEST-09, TEST-10, TEST-11):
 //     * file size <= 1500 lines
 //     * unique test doubles (by name & body), no app repository doubles
@@ -80,7 +83,7 @@ const _grandfatheredFileLineCaps = <String, int>{
   'lib/app/widgets/bookmark_switch_button.dart': 888,
   'lib/app/widgets/comment_composer.dart': 872,
   'lib/app/widgets/feed/feed_selection.dart': 820,
-  'lib/app/widgets/feed/illust_card.dart': 896,
+  'lib/app/widgets/feed/illust_card.dart': 859,
   'lib/app/widgets/home_branch_stack.dart': 888,
   'lib/app/widgets/ranking_category_sheet.dart': 909,
   'lib/core/download/download_manager.dart': 1782,
@@ -91,7 +94,7 @@ const _grandfatheredFileLineCaps = <String, int>{
   'lib/core/paging/paged_feed_controller.dart': 911,
   'lib/core/search/search_models.dart': 969,
   'lib/features/illust/detail/illust_detail_pager_page.dart': 1040,
-  'lib/features/illust/detail/ugoira_viewer.dart': 1002,
+  'lib/features/illust/detail/ugoira_viewer.dart': 940,
   'lib/features/illust/detail/widgets/page_image.dart': 1062,
   'lib/features/illust/viewer/image_viewer_page.dart': 1531,
   'lib/features/novel/novel_layout.dart': 1756,
@@ -114,7 +117,7 @@ const _grandfatheredLibraryLineCaps = <String, int>{
   'lib/core/download/download_manager.dart': 2009,
   'lib/core/network/compat/network_policy.dart': 2377,
   'lib/features/illust/viewer/image_viewer_page.dart': 2248,
-  'lib/features/novel/novel_reader.dart': 1712,
+  'lib/features/novel/novel_reader.dart': 1710,
   'lib/features/novel/novel_reader_stage.dart': 1777,
   'lib/features/profile/user_page.dart': 1297,
   'lib/features/settings/pages/download_tasks_page.dart': 1280,
@@ -700,4 +703,133 @@ void main() {
           'tightens:\n${stale.join('\n')}',
     );
   });
+
+  test('QUAL-01 ignore suppressions carry a reason', () {
+    final ignoreLine = RegExp(r'^\s*//\s*ignore(?:_for_file)?:\s*(.+)$');
+    final ruleListOnly = RegExp(r'^[a-z0-9_]+(?:\s*,\s*[a-z0-9_]+)*$');
+    final missing = <String>[];
+    for (final MapEntry(key: path, value: src) in libSources.entries) {
+      if (_isGeneratedLibFile(path)) continue;
+      final lines = src.split('\n');
+      for (var i = 0; i < lines.length; i++) {
+        final match = ignoreLine.firstMatch(lines[i]);
+        if (match == null) continue;
+        final payload = match.group(1)!.trim();
+        if (!ruleListOnly.hasMatch(payload)) continue;
+        var hasAboveComment = false;
+        for (var j = i - 1; j >= 0; j--) {
+          final prev = lines[j].trim();
+          if (prev.startsWith('@')) continue;
+          if (prev.startsWith('//') && !ignoreLine.hasMatch(lines[j])) {
+            hasAboveComment = true;
+          }
+          break;
+        }
+        if (!hasAboveComment) {
+          missing.add('  $path:${i + 1}: ${lines[i].trim()}');
+        }
+      }
+    }
+    expect(
+      missing,
+      isEmpty,
+      reason:
+          'QUAL-01 every // ignore: in lib/ must state its reason on the same '
+          'line or in the comment directly above it:\n${missing.join('\n')}',
+    );
+  });
+
+  test('STORE-04 mutation stores never read or import entity stores', () {
+    const mutationStoreFiles = <String>{
+      'lib/core/bookmark/bookmark_store.dart',
+      'lib/core/user/follow_store.dart',
+    };
+    const entityStoreFiles = <String>{
+      'lib/core/entity/illust_store.dart',
+      'lib/core/novel/novel_store.dart',
+      'lib/core/user/user_store.dart',
+    };
+    final entityProviderRef = RegExp(
+      r'\b(?:illustStoreProvider|novelStoreProvider|userStoreProvider)\b',
+    );
+    final violations = <String>[];
+    for (final MapEntry(key: path, value: src) in libNoComments.entries) {
+      final isMutationStore =
+          mutationStoreFiles.contains(path) ||
+          path.startsWith('lib/core/mutation/');
+      if (!isMutationStore) continue;
+      for (final match in _importOrExportRegExp.allMatches(src)) {
+        final resolved = _resolveUri(path, match.group(1)!);
+        if (resolved != null && entityStoreFiles.contains(resolved)) {
+          violations.add('  $path imports entity store $resolved');
+        }
+      }
+      if (entityProviderRef.hasMatch(src)) {
+        violations.add('  $path references an entity store provider');
+      }
+    }
+    expect(
+      violations,
+      isEmpty,
+      reason:
+          'STORE-04 mutation stores must push updates via onConfirmed, never '
+          'import or read entity stores:\n${violations.join('\n')}',
+    );
+  });
+
+  void expectNoLibMatch(
+    RegExp pattern,
+    String reason, {
+    Set<String> exclude = const {},
+    Set<String>? only,
+  }) {
+    final hits = [
+      for (final MapEntry(key: path, value: src) in libNoComments.entries)
+        if (!exclude.contains(path) &&
+            (only == null || only.contains(path)) &&
+            pattern.hasMatch(src))
+          path,
+    ];
+    expect(hits, isEmpty, reason: '$reason:\n${hits.join('\n')}');
+  }
+
+  test(
+    'QUAL-04 no Priority.idle tasks in lib/',
+    () => expectNoLibMatch(
+      RegExp(r'\bPriority\.idle\b'),
+      'QUAL-04 re-check animations via bounded post-frame callbacks',
+    ),
+  );
+
+  test(
+    'ARCH-03 pixiv API/OAuth host literals live only in pixiv_client_identity.dart',
+    () => expectNoLibMatch(
+      RegExp(r'\b(?:app-api\.pixiv\.net|oauth\.secure\.pixiv\.net)\b'),
+      'ARCH-03 derive Pixiv API/OAuth hosts from PixivClientIdentity',
+      exclude: const {'lib/core/network/pixiv_client_identity.dart'},
+    ),
+  );
+
+  test(
+    'RHTTP-07 lib never uses RootCertSource.platform',
+    () => expectNoLibMatch(
+      RegExp(r'\bRootCertSource\.platform\b'),
+      'RHTTP-07 verify with bundled webpki roots only',
+    ),
+  );
+
+  test(
+    'MOTION-10 per-card hot widgets avoid broad MediaQuery/TickerMode/ModalRoute subscriptions',
+    () => expectNoLibMatch(
+      RegExp(r'\b(?:MediaQuery\.of|TickerMode\.valuesOf|ModalRoute\.of)\('),
+      'MOTION-10 use aspect getters, TickerModeWatch, RouteAnimationScope.of',
+      only: const {
+        'lib/app/widgets/feed/illust_card.dart',
+        'lib/app/widgets/pixiv_image_surface.dart',
+        'lib/app/pixiv_image.dart',
+        'lib/app/motion/press_scale.dart',
+        'lib/app/motion/motion_tokens.dart',
+      },
+    ),
+  );
 }

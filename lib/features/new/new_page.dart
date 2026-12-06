@@ -311,15 +311,8 @@ class _NewFeedBody extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final provider = newFeedProvider(feedKey);
-    listenFeedRefreshError(
-      context,
-      ref,
-      provider,
-      controller: () => ref.read(provider.notifier),
-      action: context.l10n.newRefreshFailed,
-    );
-    final feedAsync = ref.watch(provider);
-    return feedAsync.when(
+    final feedAsync = ref.watch(provider.select(FeedBodySnapshot.new)).async;
+    final body = feedAsync.when(
       loading: () => _loading(context),
       error: (error, _) => FeedError(
         title: context.l10n.newLoadFailed,
@@ -387,6 +380,12 @@ class _NewFeedBody extends ConsumerWidget {
             : scrollHost;
       },
     );
+    return FeedRefreshErrorListener(
+      provider: provider,
+      controller: () => ref.read(provider.notifier),
+      action: context.l10n.newRefreshFailed,
+      child: body,
+    );
   }
 
   List<Widget> _buildSlivers(
@@ -396,8 +395,8 @@ class _NewFeedBody extends ConsumerWidget {
   ) {
     final tail = <Widget>[
       SliverToBoxAdapter(
-        child: FeedTail(
-          feed: feed,
+        child: ProviderFeedTail(
+          provider: newFeedProvider(feedKey),
           onRetry: () =>
               ref.read(newFeedProvider(feedKey).notifier).retryLoadMore(),
           errorTitle: context.l10n.newLoadMoreFailed,

@@ -24,6 +24,9 @@ class BannerSample {
   final int width;
   final int height;
 
+  int? _cachedUnderlayArgb;
+  Float64List? _luminanceIntegral;
+
   /// The brightness of the cover inside the band [top]..[bottom] of a
   /// banner box of size [box] (logical pixels, banner coordinates).
   /// Transparent pixels show [underlay].
@@ -43,14 +46,39 @@ class BannerSample {
     final y0 = (top / scale).floor().clamp(0, height - 1);
     final y1 = (bottom / scale).ceil().clamp(y0 + 1, height);
 
-    var sum = 0.0;
-    for (var y = y0; y < y1; y++) {
-      for (var x = x0; x < x1; x++) {
-        sum += _luminanceAt((y * width + x) * 4, underlay);
-      }
-    }
+    final integral = _integralFor(underlay);
+    final stride = width + 1;
+    final sum =
+        integral[y1 * stride + x1] -
+        integral[y0 * stride + x1] -
+        integral[y1 * stride + x0] +
+        integral[y0 * stride + x0];
     final mean = sum / ((x1 - x0) * (y1 - y0));
     return mean > contrastSplitLuminance ? Brightness.light : Brightness.dark;
+  }
+
+  /// Builds a 2D summed-area luminance table once per [underlay] color so
+  /// per-pixel scroll updates query any banner band in O(1) without repeating
+  /// `Color.computeLuminance()` (`math.pow`) loops.
+  Float64List _integralFor(Color underlay) {
+    final argb = underlay.toARGB32();
+    final existing = _luminanceIntegral;
+    if (existing != null && _cachedUnderlayArgb == argb) return existing;
+    final stride = width + 1;
+    final table = Float64List((height + 1) * stride);
+    for (var y = 0; y < height; y++) {
+      var rowSum = 0.0;
+      final rowOut = (y + 1) * stride;
+      final prevOut = y * stride;
+      final rowIn = y * width;
+      for (var x = 0; x < width; x++) {
+        rowSum += _luminanceAt((rowIn + x) * 4, underlay);
+        table[rowOut + x + 1] = table[prevOut + x + 1] + rowSum;
+      }
+    }
+    _cachedUnderlayArgb = argb;
+    _luminanceIntegral = table;
+    return table;
   }
 
   double _luminanceAt(int i, Color underlay) {

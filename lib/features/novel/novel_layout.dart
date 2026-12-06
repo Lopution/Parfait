@@ -1036,6 +1036,7 @@ class NovelLayoutEngine {
         textDirection: textDirection,
         textScaler: key.textScaler,
       );
+      final chunkWatch = Stopwatch()..start();
       if (onPreliminary != null &&
           paragraphs.length > novelProgressiveMinParagraphs) {
         final window = resolveNovelPriorityWindow(
@@ -1063,6 +1064,13 @@ class NovelLayoutEngine {
                 _measureTranslationCached(measure, paragraph, i, translation),
               );
             }
+            if (i + 1 < window.end &&
+                chunkWatch.elapsedMicroseconds >=
+                    budget.chunkBudgetMicroseconds) {
+              await Future<void>.delayed(Duration.zero);
+              if (cancelToken?.isCancelled ?? false) throw const ApiCancelled();
+              chunkWatch.reset();
+            }
           }
           onPreliminary(
             _paginate(
@@ -1077,6 +1085,7 @@ class NovelLayoutEngine {
           );
           await Future<void>.delayed(Duration.zero);
           if (cancelToken?.isCancelled ?? false) throw const ApiCancelled();
+          chunkWatch.reset();
         }
       }
       if (titleBlock != null) {
@@ -1105,8 +1114,10 @@ class NovelLayoutEngine {
             limit: budget.maxLines,
           );
         }
-        if ((index + 1) % budget.chunkParagraphs == 0 ||
-            index == paragraphs.length - 1) {
+        final isLast = index == paragraphs.length - 1;
+        if (isLast ||
+            (index + 1) % budget.chunkParagraphs == 0 ||
+            chunkWatch.elapsedMicroseconds >= budget.chunkBudgetMicroseconds) {
           _reportProgress(
             onProgress,
             processedParagraphs: index + 1,
@@ -1116,6 +1127,7 @@ class NovelLayoutEngine {
           );
           await Future<void>.delayed(Duration.zero);
           if (cancelToken?.isCancelled ?? false) throw const ApiCancelled();
+          chunkWatch.reset();
         }
       }
     }

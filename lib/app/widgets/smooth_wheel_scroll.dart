@@ -335,25 +335,24 @@ class _RenderWheelSignalInterceptor extends RenderProxyBox {
     Iterable<HitTestEntry> path,
     int startIndex,
   ) {
-    final viewports = <RenderAbstractViewport>[];
+    // Common case (single scrollable): zero List allocations on every mouse
+    // move/hover hit-test. Only allocate when an inner vertical viewport sits
+    // inside our wrapped scrollable.
+    RenderAbstractViewport? previous;
+    List<RenderViewportBase>? inner;
     var i = 0;
     for (final entry in path) {
-      if (i++ >= startIndex && entry.target is RenderAbstractViewport) {
-        viewports.add(entry.target as RenderAbstractViewport);
+      if (i++ < startIndex) continue;
+      final target = entry.target;
+      if (target is! RenderAbstractViewport) continue;
+      if (previous != null &&
+          previous is RenderViewportBase &&
+          axisDirectionToAxis(previous.axisDirection) == Axis.vertical) {
+        (inner ??= <RenderViewportBase>[]).add(previous);
       }
+      previous = target;
     }
-    if (viewports.length < 2) return const [];
-    // The last viewport in deepest->outermost order is our wrapped scrollable;
-    // collect any earlier vertical viewports to arbitrate at signal time.
-    final inner = <RenderViewportBase>[];
-    for (var idx = 0; idx < viewports.length - 1; idx++) {
-      final vp = viewports[idx];
-      if (vp is RenderViewportBase &&
-          axisDirectionToAxis(vp.axisDirection) == Axis.vertical) {
-        inner.add(vp);
-      }
-    }
-    return inner;
+    return inner ?? const [];
   }
 
   static bool _hasScrollableInnerViewport(

@@ -157,6 +157,11 @@ void main() {
         (await diskDb.rawQuery('PRAGMA busy_timeout')).single.values.first,
         5000,
       );
+      // PRAGMA synchronous = NORMAL (1) pairs with WAL to avoid per-tx fsyncs.
+      expect(
+        (await diskDb.rawQuery('PRAGMA synchronous')).single.values.first,
+        1,
+      );
 
       final mem = subject(databaseFactoryFfi, inMemory: true);
       addTearDown(mem.close);

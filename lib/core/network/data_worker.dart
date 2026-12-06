@@ -42,6 +42,7 @@ class InlineDataWorker implements DataWorker {
     required String label,
   }) => Future.sync(() {
     assert(_sendable(task));
+    assert(_sendable(input));
     final result = FrameProbe.instance.measure(label, () => task(input));
     assert(_sendable(result));
     return result;

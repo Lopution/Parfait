@@ -369,6 +369,7 @@ class _NovelReaderStageState extends ConsumerState<NovelReaderStage>
     final observer =
         RouteObserverScope.maybeOf(context) ?? replicaRouteObserver;
     if (route != _subscribedRoute || observer != _routeObserver) {
+      _settingsPreviewTimer?.cancel();
       _subscribedRoute?.secondaryAnimation?.removeStatusListener(
         _onRouteSecondaryAnimationStatus,
       );
@@ -421,6 +422,7 @@ class _NovelReaderStageState extends ConsumerState<NovelReaderStage>
 
   @override
   void dispose() {
+    _settingsPreviewTimer?.cancel();
     _subscribedRoute?.secondaryAnimation?.removeStatusListener(
       _onRouteSecondaryAnimationStatus,
     );
@@ -489,12 +491,18 @@ class _NovelReaderStageState extends ConsumerState<NovelReaderStage>
     if (hidden != _chromeHidden) setState(() => _chromeHidden = hidden);
   }
 
+  Timer? _settingsPreviewTimer;
   void _previewSettings(NovelReaderSettings next) {
+    _settingsPreviewTimer?.cancel();
     if (next == _settings) return;
-    setState(() => _settings = next);
+    // 60ms slider preview debounce (non-motion timer, pinned in _durationCensus).
+    _settingsPreviewTimer = Timer(const Duration(milliseconds: 60), () {
+      if (mounted && next != _settings) setState(() => _settings = next);
+    });
   }
 
   void _applySettings(NovelReaderSettings next) {
+    _settingsPreviewTimer?.cancel();
     if (next != _settings) setState(() => _settings = next);
     unawaited(_saveSettings(next));
   }

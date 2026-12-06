@@ -2,7 +2,31 @@
 prefix: MOTION
 applies_to:
   - lib/app/motion/**
-  - lib/app/widgets/**
+  - lib/app/widgets/func_bottom_nav*.dart
+  - lib/app/widgets/home_branch_stack.dart
+  - lib/app/widgets/shell_rail.dart
+  - lib/app/widgets/tab_swipe_switcher.dart
+  - lib/app/widgets/re_tap_scroll.dart
+  - lib/app/widgets/smooth_wheel_scroll.dart
+  - lib/app/widgets/skeleton/**
+  - lib/app/widgets/feed/illust_card.dart
+  - lib/app/widgets/feed/feed_grid.dart
+  - lib/app/widgets/feed/feed_states.dart
+  - lib/app/widgets/feed/feed_selection.dart
+  - lib/app/widgets/feed/spotlight_article_card.dart
+  - lib/app/widgets/feed/desktop_inspectable_gallery.dart
+  - lib/app/widgets/card_actions/ios_card_context_menu.dart
+  - lib/app/widgets/app_top_bar.dart
+  - lib/app/widgets/app_choice_chip.dart
+  - lib/app/widgets/image_load_progress.dart
+  - lib/app/widgets/bookmark_switch_button.dart
+  - lib/app/widgets/follow_switch_button.dart
+  - lib/app/widgets/person_card.dart
+  - lib/app/widgets/prompt_host.dart
+  - lib/app/widgets/tag_chips.dart
+  - lib/app/widgets/expandable_text.dart
+  - lib/app/widgets/ambient_wash.dart
+  - lib/app/widgets/user_preview_row.dart
   - lib/core/platform/native_warmup.dart
   - lib/core/platform/app_root_pipeline_owner.dart
   - lib/core/platform/touch_resampler.dart
@@ -10,7 +34,7 @@ applies_to:
   - lib/app/navigation/route_animation.dart
   - lib/app/layout/sliver_width_builder.dart
   - lib/app/startup_gate.dart
-reviewed: 2026-12-05
+reviewed: 2026-12-06
 ---
 
 # Motion, press feedback and the rebuild budget
@@ -90,7 +114,7 @@ reviewed: 2026-12-05
 ### MOTION-10 Per-card widgets keep narrow dependencies
 - **Rule:** Repeated card/image widgets read `MediaQuery` only through aspect getters (`sizeOf`, `maybeDisableAnimationsOf`), mix in `TickerModeWatch` instead of `TickerMode.valuesOf`, and read route animations from `RouteAnimationScope.of` instead of `ModalRoute.of(context)?.animation`.
 - **Why:** Broad subscriptions rebuilt entire feeds on inset or `isCurrent` changes, saturating Android's main thread and accessibility services.
-- **Check:** manual — rebuilds are not asserted (TEST-12)
+- **Check:** `test/architecture/layering_and_hygiene_test.dart` "MOTION-10 per-card hot widgets avoid broad MediaQuery/TickerMode/ModalRoute subscriptions"
 - **Code:** `lib/app/motion/motion_tokens.dart`, `lib/app/motion/press_scale.dart`, `lib/app/pixiv_image.dart`, `lib/app/navigation/route_animation.dart`
 
 ### MOTION-11 Fades keep semantics; progress moves in steps

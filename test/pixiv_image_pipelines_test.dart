@@ -1,4 +1,6 @@
 import 'dart:async';
+import 'dart:typed_data';
+import 'dart:ui' as ui;
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -266,4 +268,210 @@ void main() {
     expect(world.workerUrls, unorderedEquals([preview, detail, original]));
     await unmountPastReleaseGrace(tester);
   });
+
+  testWidgets('settled PixivImage leaves zero FadeTransition and zero extra '
+      'RepaintBoundary', (tester) async {
+    const url = 'https://i.pximg.net/img-master/steady_surface.jpg';
+    final world = _World();
+    await tester.pumpWidget(
+      world.host(const PixivImage(url: url, memCacheWidth: 200)),
+    );
+    await pumpIoUntil(tester, () => _painted(tester));
+    await tester.pumpAndSettle();
+
+    expect(
+      find.descendant(
+        of: find.byType(PixivImage),
+        matching: find.byType(FadeTransition),
+      ),
+      findsNothing,
+    );
+    expect(
+      find.descendant(
+        of: find.byType(PixivImage),
+        matching: find.byType(RepaintBoundary),
+      ),
+      findsNothing,
+    );
+    expect(
+      find.descendant(
+        of: find.byType(PixivImage),
+        matching: find.byType(Stack),
+      ),
+      findsNothing,
+    );
+    await unmountPastReleaseGrace(tester);
+  });
+
+  testWidgets('evicted wider decode does not force uncapped re-decode for a '
+      'narrower request', (tester) async {
+    const url = 'https://i.pximg.net/img-master/evicted_wider.jpg';
+    final world = _World();
+    await tester.pumpWidget(world.host(const PixivImage(url: url)));
+    await pumpIoUntil(tester, () => _painted(tester));
+
+    // Unmount and evict Flutter's imageCache while keeping decode history.
+    await unmountPastReleaseGrace(tester);
+    PaintingBinding.instance.imageCache
+      ..clear()
+      ..clearLiveImages();
+
+    await tester.pumpWidget(
+      world.host(
+        KeyedSubtree(
+          key: UniqueKey(),
+          child: const PixivImage(url: url, memCacheWidth: 200),
+        ),
+      ),
+    );
+    await pumpIoUntil(tester, () => _painted(tester));
+
+    // Only the narrower resized entry should be populated — not the evicted
+    // uncapped key.
+    final uncapped = WorkerImageProvider(world.worker, url);
+    expect(
+      PaintingBinding.instance.imageCache.statusForKey(uncapped).tracked,
+      isFalse,
+    );
+    await unmountPastReleaseGrace(tester);
+  });
+
+  testWidgets('clearing imageCache during pending decodes does not leak '
+      'decode-gate permits', (tester) async {
+    final gates = <Completer<http.Response>>[];
+    final worker = inProcessImageWorker(
+      () => MockClient((request) {
+        if (request.url.path.contains('/evict_')) {
+          final gate = Completer<http.Response>();
+          gates.add(gate);
+          return gate.future;
+        }
+        return Future.value(http.Response.bytes(onePixelPng, 200));
+      }),
+    );
+
+    Widget host(Widget child) => ProviderScope(
+      overrides: [imageWorkerProvider.overrideWithValue(worker)],
+      child: MaterialApp(home: Center(child: child)),
+    );
+
+    // Queue 6 pending decodes (> 4-slot decode gate), then clear imageCache
+    // while their completers are still pending before completing fetches.
+    await tester.pumpWidget(
+      host(
+        Row(
+          children: [
+            for (var i = 0; i < 6; i++)
+              SizedBox.square(
+                dimension: 20,
+                child: PixivImage(
+                  url: 'https://i.pximg.net/img-master/evict_$i.jpg',
+                ),
+              ),
+          ],
+        ),
+      ),
+    );
+    await pumpIoUntil(tester, () => gates.length == 6);
+    PaintingBinding.instance.imageCache
+      ..clear()
+      ..clearLiveImages();
+    for (final gate in gates) {
+      gate.complete(http.Response.bytes(onePixelPng, 200));
+    }
+    await tester.pump();
+
+    // A fresh image must still acquire a decode-gate slot and paint cleanly.
+    await tester.pumpWidget(
+      host(
+        const SizedBox.square(
+          dimension: 60,
+          child: PixivImage(
+            url: 'https://i.pximg.net/img-master/after_evict.jpg',
+          ),
+        ),
+      ),
+    );
+    await pumpIoUntil(tester, () => _painted(tester));
+    expect(_painted(tester), isTrue);
+    await unmountPastReleaseGrace(tester);
+  });
+
+  test('disposing a gated codec mid-frame disposes the late ui.Image '
+      'and keeps the cached file on disk', () async {
+    TestWidgetsFlutterBinding.ensureInitialized();
+    for (final failOnDispose in [false, true]) {
+      final url =
+          'https://i.pximg.net/img-master/gated_dispose_$failOnDispose.png';
+      var fetches = 0;
+      final worker = inProcessImageWorker(
+        () => MockClient((request) {
+          fetches++;
+          return Future.value(http.Response.bytes(onePixelPng, 200));
+        }),
+      );
+      final frameGate = Completer<ui.FrameInfo>();
+      final codec = _DeferredFrameCodec(frameGate);
+      final provider = WorkerImageProvider(worker, url);
+      final stream = provider.loadImage(provider, (
+        buffer, {
+        getTargetSize,
+      }) async {
+        buffer.dispose();
+        return codec;
+      });
+      final listener = ImageStreamListener((_, _) {});
+      stream.addListener(listener);
+      await pollUntil(() => codec.requested);
+
+      // Evict / remove the last listener so _WorkerImageStreamCompleter disposes
+      // _GatedCodec while getNextFrame() is still in flight.
+      stream.removeListener(listener);
+      expect(codec.disposed, isTrue);
+
+      ui.Image? lateImage;
+      if (failOnDispose) {
+        frameGate.completeError(StateError('aborted on dispose'));
+      } else {
+        final realCodec = await ui.instantiateImageCodec(
+          Uint8List.fromList(onePixelPng),
+        );
+        final realFrame = await realCodec.getNextFrame();
+        realCodec.dispose();
+        lateImage = realFrame.image;
+        frameGate.complete(realFrame);
+      }
+      await pumpEventQueue();
+
+      if (lateImage != null) {
+        expect(lateImage.debugDisposed, isTrue);
+      }
+      // Cached file must still be served from disk without a second fetch.
+      await worker.fetch(url, priority: ImageFetchPriority.foreground);
+      expect(fetches, 1);
+    }
+  });
+}
+
+class _DeferredFrameCodec implements ui.Codec {
+  _DeferredFrameCodec(this._gate);
+
+  final Completer<ui.FrameInfo> _gate;
+  bool requested = false;
+  bool disposed = false;
+
+  @override
+  int get frameCount => 1;
+
+  @override
+  int get repetitionCount => 0;
+
+  @override
+  Future<ui.FrameInfo> getNextFrame() {
+    requested = true;
+    return _gate.future;
+  }
+
+  @override
+  void dispose() => disposed = true;
 }

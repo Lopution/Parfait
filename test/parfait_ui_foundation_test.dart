@@ -919,6 +919,19 @@ void main() {
       // 2. ParfaitTabBarView reconciles rapid taps & ParfaitMenu touch-scroll ignores lift.
       final tc = ParfaitTabController(length: 3, vsync: const TestVSync());
       addTearDown(tc.dispose);
+      var tcNotifications = 0;
+      tc.addListener(() => tcNotifications++);
+      tc.offset = 0.4;
+      expect(tc.animation!.value, closeTo(0.4, 1e-6));
+      expect(
+        tcNotifications,
+        0,
+        reason:
+            'live swipe offset must drive animation without rebuilding cells',
+      );
+      tc.offset = 0.0;
+      expect(tcNotifications, 0);
+      var middleBuilt = 0;
       await tester.pumpWidget(
         host(
           ParfaitScaffold(
@@ -933,7 +946,16 @@ void main() {
                 hostCtx = c;
                 return ParfaitTabBarView(
                   controller: tc,
-                  children: const [Text('P0'), Text('P1'), Text('P2')],
+                  children: [
+                    const Text('P0'),
+                    Builder(
+                      builder: (_) {
+                        middleBuilt++;
+                        return const Text('P1');
+                      },
+                    ),
+                    const Text('P2'),
+                  ],
                 );
               },
             ),
@@ -943,6 +965,11 @@ void main() {
       );
       await tester.tap(find.text('C'));
       await tester.pump(const Duration(milliseconds: 50));
+      expect(
+        middleBuilt,
+        0,
+        reason: 'jumping non-adjacent tabs must not mount intermediate tabs',
+      );
       await tester.tap(find.text('B'));
       await tester.pumpAndSettle();
       expect(tc.index, 1);

@@ -1,5 +1,5 @@
 ---
-reviewed: 2026-11-28
+reviewed: 2026-12-06
 ---
 
 # Spec
@@ -24,9 +24,11 @@ and would get wrong without. Everything else stays out.
   Android, the Rust plugin, release) and [guides](./guides/index.md)
   (architecture, code quality, tests). An index gives one line per file
   saying when to read it.
-- `python3 tool/check_spec.py --for <path>...` lists the spec files whose
-  `applies_to` covers the paths you are about to change. Read those, not
-  whole layers.
+- `python3 tool/check_spec.py --for <path>... --rules-brief` prints every
+  applicable rule (`Rule` + `Why`, without `Check`/`Code` boilerplate) for
+  the paths you are about to change (add `--no-why` for compact reviews;
+  omit `--rules-brief` to list file paths and sizes). Read those, not whole
+  layers.
 - A rule marked "User decision" was chosen by the user. Do not reverse or
   "improve" it without asking.
 
@@ -58,8 +60,10 @@ Decide in this order, for new rules and for existing ones under review:
 - **Code:** `lib/features/home/home_page.dart`
 ```
 
-- IDs are `<PREFIX>-<NN>`; the prefix is the file's `prefix`. An ID is
-  never reused: a deleted rule leaves a gap.
+- IDs are `<PREFIX>-<NN>`; the prefix is the file's `prefix`. Split files in
+  the same layer may share a `prefix` when keeping rule IDs stable, while
+  every rule ID stays globally unique. An ID is never reused: a deleted rule
+  leaves a gap.
 - **Check** names test files followed by exact declared test names for every
   Dart `*_test.dart` file (static `test`/`testWidgets`/`testE2e`/`testGoldens`/
   `group`/`localeLayoutMatrix` declarations or the exact declared interpolated
@@ -67,8 +71,8 @@ Decide in this order, for new rules and for existing ones under review:
   comments or string literals are rejected), quoted assertion IDs for
   `tool/dev_workbench/catalog/os_e2e_flows.json`, or `manual` with a short
   reason.
-- Keep each rule's `Rule` + `Why` body at or below 300 words (`check_spec.py`
-  warns above 300 words; split multi-concern rules).
+- Keep each rule's `Rule` + `Why` body at or below 160 words (`check_spec.py`
+  warns above 160 words; split multi-concern rules).
 - **Code** names files or directories (globs allowed) that implement it.
 - Extra lines may follow the four fields: a table, a short list. No copied
   code. A code example of at most 10 lines is allowed only when the code
@@ -88,9 +92,9 @@ reviewed: 2026-10-12
 ---
 ```
 
-- One module per file, in the layer that owns the code. Aim for 300 lines;
-  400 is the hard limit. A file over 100 lines starts with a `## Contents`
-  list of its `##` sections.
+- One module per file, in the layer that owns the code. Aim for 300 lines
+  and 18 KB; 400 lines is the hard limit. A file over 100 lines starts with
+  a `## Contents` list of its `##` sections.
 - Index files carry only `reviewed`. An index links every file of its layer
   with a one-line "read when" summary. Spec files do not link each other;
   links go from an index to a file, one hop.
@@ -106,11 +110,12 @@ reviewed: 2026-10-12
   `applies_to` globs, rule IDs and fields, referenced paths, test names and
   cross-rule IDs, forbidden process records, index coverage, contents lists.
   CI runs it in the `analyze` job.
-- Local modes: `--for <path>...` (which files to read), `--by-test <path>...`
-  (which rules anchor on a test file), `--diff [base]` (spec files for the
-  current branch's changes), `--audit-diff [base]` (deleted tests and spec
-  rules against `base`, run by `tool/gate.sh`), `--tasks` (task context files
-  point at existing paths).
+- Local modes: `--for <path>... [--rules-brief [--no-why]]` (applicable
+  files or rules), `--by-test <path>...` (which rules anchor on a test file),
+  `--diff [base] [--rules-brief [--no-why]]` (specs for the current branch's
+  changes), `--audit-diff [base]` (deleted tests/rules and assertion-delta
+  checks against `base`, run by `tool/gate.sh`), `--tasks` (task context
+  files point at existing paths).
 
 ## Writing back
 
@@ -124,9 +129,6 @@ something:
    merged.
 4. Change a rule in the same PR as the code and tests it describes.
 5. Set `reviewed` on every spec file you edit.
-
-These rules replace the seven-section template of the `trellis-update-spec`
-skill for this repository.
 
 ## Glossary
 

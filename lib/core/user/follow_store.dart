@@ -1,6 +1,9 @@
+import 'dart:async';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../mutation/account_scoped_mutation_store.dart';
+import '../mutation/keyed_state_listeners.dart';
 import '../mutation/mutation_models.dart';
 import '../network/api_error.dart';
 import 'follow_models.dart';
@@ -11,11 +14,24 @@ import 'follow_models.dart';
 /// operation is fenced by the account, credential and network revision that
 /// created it; a late response can therefore never update another account.
 class FollowStore extends Notifier<Map<int, FollowEntry>>
-    with AccountScopedMutationStore<Map<int, FollowEntry>> {
+    with
+        AccountScopedMutationStore<Map<int, FollowEntry>>,
+        KeyedStateListeners<int> {
   @override
   Map<int, FollowEntry> build() {
     initAccountBoundary();
+    if (hasKeyListeners) {
+      final buildRef = ref;
+      scheduleMicrotask(() {
+        if (buildRef.mounted) notifyAllKeys();
+      });
+    }
     return {};
+  }
+
+  void _put(int userId, FollowEntry entry) {
+    state = {...state, userId: entry};
+    notifyKey(userId);
   }
 
   FollowEntry? entryOf(int userId) => state[userId];
@@ -50,9 +66,9 @@ class FollowStore extends Notifier<Map<int, FollowEntry>>
       kind: kind,
       restrict: restrict,
     );
-    state = {
-      ...state,
-      userId: FollowEntry(
+    _put(
+      userId,
+      FollowEntry(
         followed: previous?.followed ?? false,
         restrict: previous?.restrict,
         pending: operation,
@@ -60,7 +76,7 @@ class FollowStore extends Notifier<Map<int, FollowEntry>>
         confirmedRevision: previous?.confirmedRevision,
         status: MutationStatus.pending,
       ),
-    };
+    );
     return operation;
   }
 
@@ -69,17 +85,14 @@ class FollowStore extends Notifier<Map<int, FollowEntry>>
     final entry = state[userId];
     if (entry == null || !entry.isUnsettled) return;
     final settled = !entry.isPending && wish == entry.followed;
-    state = {...state, userId: entry.copyWith(wish: wish, clearWish: settled)};
+    _put(userId, entry.copyWith(wish: wish, clearWish: settled));
   }
 
   /// [operation] failed on connectivity and now waits in the offline queue.
   void markQueued(FollowOperation operation) {
     final entry = state[operation.userId];
     if (entry?.pending?.envelope != operation.envelope) return;
-    state = {
-      ...state,
-      operation.userId: entry!.copyWith(status: MutationStatus.queued),
-    };
+    _put(operation.userId, entry!.copyWith(status: MutationStatus.queued));
   }
 
   /// A wish the user made meanwhile survives when it differs from the
@@ -89,16 +102,16 @@ class FollowStore extends Notifier<Map<int, FollowEntry>>
     final added = operation.kind == FollowOperationKind.add;
     final wish = state[operation.userId]?.wish;
     ledger.finish(operation.envelope);
-    state = {
-      ...state,
-      operation.userId: FollowEntry(
+    _put(
+      operation.userId,
+      FollowEntry(
         followed: added,
         restrict: added ? operation.restrict : null,
         wish: wish == added ? null : wish,
         confirmedRevision: operation.revision,
         status: MutationStatus.confirmed,
       ),
-    };
+    );
     onConfirmed?.call(operation.userId, added);
   }
 
@@ -117,16 +130,16 @@ class FollowStore extends Notifier<Map<int, FollowEntry>>
       ledger.finish(operation.envelope);
     }
     if (previous?.pending?.envelope != operation.envelope) return;
-    state = {
-      ...state,
-      operation.userId: FollowEntry(
+    _put(
+      operation.userId,
+      FollowEntry(
         followed: previous!.followed,
         restrict: previous.restrict,
         error: cancelled ? null : error,
         confirmedRevision: previous.confirmedRevision,
         status: cancelled ? MutationStatus.cancelled : MutationStatus.failed,
       ),
-    };
+    );
   }
 
   bool cancel(FollowOperation operation) {
@@ -134,15 +147,15 @@ class FollowStore extends Notifier<Map<int, FollowEntry>>
     ledger.discard(operation.envelope, MutationDiscardReason.cancelled);
     final previous = state[operation.userId];
     if (previous?.pending?.envelope != operation.envelope) return false;
-    state = {
-      ...state,
-      operation.userId: FollowEntry(
+    _put(
+      operation.userId,
+      FollowEntry(
         followed: previous!.followed,
         restrict: previous.restrict,
         confirmedRevision: previous.confirmedRevision,
         status: MutationStatus.cancelled,
       ),
-    };
+    );
     return true;
   }
 
@@ -202,15 +215,22 @@ class FollowStore extends Notifier<Map<int, FollowEntry>>
       return;
     }
     Map<int, FollowEntry>? next;
+    List<int>? changed;
     for (final snapshot in snapshots) {
       final merged = _mergeRemote(
         (next ?? state)[snapshot.userId],
         snapshot,
         snapshotRevision,
       );
-      if (merged != null) (next ??= {...state})[snapshot.userId] = merged;
+      if (merged != null) {
+        (next ??= {...state})[snapshot.userId] = merged;
+        (changed ??= <int>[]).add(snapshot.userId);
+      }
     }
-    if (next != null) state = next;
+    if (next != null) {
+      state = next;
+      notifyKeys(changed!);
+    }
   }
 
   /// The entry [snapshot] settles [entry] to — null when the revision gate
@@ -235,7 +255,8 @@ class FollowStore extends Notifier<Map<int, FollowEntry>>
       return null;
     }
     if (entry != null &&
-        entry.status == MutationStatus.idle &&
+        (entry.status == MutationStatus.idle ||
+            entry.status == MutationStatus.confirmed) &&
         entry.pending == null &&
         entry.error == null &&
         entry.followed == nextFollowed &&
@@ -260,6 +281,7 @@ class FollowStore extends Notifier<Map<int, FollowEntry>>
   @override
   void settlePendingOnBoundaryInvalidated() {
     Map<int, FollowEntry>? next;
+    List<int>? changed;
     for (final item in state.entries) {
       if (!item.value.isUnsettled) continue;
       (next ??= {...state})[item.key] = FollowEntry(
@@ -268,22 +290,26 @@ class FollowStore extends Notifier<Map<int, FollowEntry>>
         confirmedRevision: item.value.confirmedRevision,
         status: MutationStatus.cancelled,
       );
+      (changed ??= <int>[]).add(item.key);
     }
-    if (next != null) state = next;
+    if (next != null) {
+      state = next;
+      notifyKeys(changed!);
+    }
   }
 
   void _setCancelled(FollowOperation operation) {
     final previous = state[operation.userId];
     if (previous?.pending?.envelope != operation.envelope) return;
-    state = {
-      ...state,
-      operation.userId: FollowEntry(
+    _put(
+      operation.userId,
+      FollowEntry(
         followed: previous!.followed,
         restrict: previous.restrict,
         confirmedRevision: previous.confirmedRevision,
         status: MutationStatus.cancelled,
       ),
-    };
+    );
   }
 
   /// Set by UserStore to mirror confirmed relationship changes without a

@@ -78,6 +78,7 @@ const _durationCensus = <String, int>{
   'lib/app/widgets/comment_composer.dart': 1,
   'lib/features/illust/detail/illust_detail_pager_page.dart': 1,
   'lib/features/illust/detail/ugoira_viewer.dart': 1,
+  'lib/features/novel/novel_reader_stage.dart': 1,
   'lib/features/settings/pages/frame_probe_page.dart': 1,
 };
 

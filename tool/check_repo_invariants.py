@@ -1,0 +1,344 @@
+#!/usr/bin/env python3
+"""Checks non-Dart repository invariants (CI, Rust plugin, vendored forks, docs).
+
+Enforces previously-manual spec rules via stdlib Python (no external deps):
+  - REL-08: cargokit Swatinem/rust-cache workspaces map `->` to cargokit target
+            dirs (never `rust/target`), and Android release jobs share
+            `shared-key: android`.
+  - REL-12: One `rust-toolchain.toml` at repo root, none nested under `plugins/`.
+  - REL-17: Every third-party workflow `uses:` is pinned to a 40-char commit SHA.
+  - REL-18: Every vendored directory under `plugins/*/` carries `UPSTREAM.md`.
+  - RHTTP-04: `plugins/rhttp/rhttp/android/build.gradle.kts` does not apply
+              `org.jetbrains.kotlin.android`.
+  - RHTTP-05: `plugins/rhttp/rhttp/rust/Cargo.toml` keeps reqwest `"query"`.
+  - RHTTP-06: `plugins/rhttp/rhttp/rust/Cargo.toml` keeps release `opt-level = 3`.
+  - RHTTP-08: `plugins/rhttp/rhttp/rust/Cargo.lock` pins `libc >= 0.2.191`.
+  - DOC-LINKS: Tracked project Markdown files have no broken local links.
+
+Usage:
+  python3 tool/check_repo_invariants.py
+  python3 tool/check_repo_invariants.py --self-test
+"""
+
+from __future__ import annotations
+
+import re
+import subprocess
+import sys
+import tempfile
+import tomllib
+from pathlib import Path
+
+REPO = Path(__file__).resolve().parent.parent
+
+_SHA_RE = re.compile(r'^[0-9a-f]{40}$')
+_USES_RE = re.compile(r'^\s*(?:-\s*)?uses:\s*([^\s#]+)')
+_JOB_RE = re.compile(r'^  ([A-Za-z0-9_-]+):\s*$')
+_MD_LINK_RE = re.compile(r'\[[^\]]*\]\(([^)\s]+)\)')
+_FENCE_RE = re.compile(r'```.*?```', re.S)
+_MIN_LIBC = (0, 2, 191)
+
+
+def _semver_tuple(raw: str) -> tuple[int, ...]:
+    core = raw.split('-', 1)[0].split('+', 1)[0]
+    return tuple(int(part) for part in core.split('.'))
+
+
+def _strip_kotlin_comments(src: str) -> str:
+    no_block = re.sub(r'/\*.*?\*/', '', src, flags=re.S)
+    return re.sub(r'//[^\n]*', '', no_block)
+
+
+def check_workflows(repo: Path) -> list[str]:
+    errors: list[str] = []
+    wf_dir = repo / '.github/workflows'
+    if not wf_dir.is_dir():
+        return ['REL-17 missing .github/workflows/ directory']
+
+    android_shared_keys: dict[str, set[str]] = {}
+    for wf in sorted(wf_dir.glob('*.yml')):
+        rel = wf.relative_to(repo).as_posix()
+        lines = wf.read_text(encoding='utf-8').splitlines()
+        cur_job = ''
+        i = 0
+        while i < len(lines):
+            line = lines[i]
+            jm = _JOB_RE.match(line)
+            if jm:
+                cur_job = jm.group(1)
+            um = _USES_RE.match(line)
+            if um:
+                ref = um.group(1).strip('"\'')
+                if not ref.startswith('./') and not ref.startswith('docker://'):
+                    if '@' not in ref or not _SHA_RE.fullmatch(ref.split('@', 1)[1]):
+                        errors.append(
+                            f'REL-17 {rel}:{i + 1}: action not pinned to 40-char SHA: {ref}'
+                        )
+                if ref.startswith('Swatinem/rust-cache@'):
+                    step_indent = len(line) - len(line.lstrip())
+                    block: list[str] = []
+                    j = i + 1
+                    while j < len(lines):
+                        nxt = lines[j]
+                        if nxt.strip() and not nxt.lstrip().startswith('#'):
+                            nxt_indent = len(nxt) - len(nxt.lstrip())
+                            if nxt_indent <= step_indent:
+                                break
+                        block.append(nxt)
+                        j += 1
+                    block_text = '\n'.join(block)
+                    is_plugin_cargo_job = wf.name == 'ci.yml' and cur_job == 'plugin'
+                    if not is_plugin_cargo_job:
+                        if '->' not in block_text:
+                            errors.append(
+                                f'REL-08 {rel}:{i + 1} (job {cur_job}): Swatinem/rust-cache '
+                                'must map workspaces with `->` to cargokit target dir'
+                            )
+                        for bl in block:
+                            stripped = bl.strip()
+                            if not stripped or stripped.startswith('#'):
+                                continue
+                            if 'rust/target' in stripped:
+                                errors.append(
+                                    f'REL-08 {rel}:{i + 1}: rust-cache must not point at rust/target'
+                                )
+                    sk = re.search(r'^\s*shared-key:\s*([^\s#]+)', block_text, re.M)
+                    is_android_release_job = wf.name == 'release.yml' or (
+                        wf.name == 'ci.yml'
+                        and cur_job in ('android-release', 'android-size')
+                    )
+                    if is_android_release_job:
+                        if not sk:
+                            errors.append(
+                                f'REL-08 {rel}:{i + 1} (job {cur_job}): Android release '
+                                'rust-cache must set shared-key: android'
+                            )
+                        else:
+                            android_shared_keys.setdefault(wf.name, set()).add(
+                                sk.group(1)
+                            )
+            i += 1
+
+    if android_shared_keys:
+        all_keys = set().union(*android_shared_keys.values())
+        if all_keys != {'android'}:
+            errors.append(
+                f'REL-08 ci.yml/release.yml Android release jobs must share '
+                f'shared-key: android (found {android_shared_keys})'
+            )
+    return errors
+
+
+def check_rust_toolchain_and_plugins(repo: Path) -> list[str]:
+    errors: list[str] = []
+    if not (repo / 'rust-toolchain.toml').is_file():
+        errors.append('REL-12 missing root rust-toolchain.toml')
+
+    plugins_dir = repo / 'plugins'
+    if plugins_dir.is_dir():
+        for nested in sorted(plugins_dir.rglob('rust-toolchain.toml')):
+            errors.append(
+                f'REL-12 nested rust-toolchain.toml forbidden: {nested.relative_to(repo).as_posix()}'
+            )
+        for entry in sorted(plugins_dir.iterdir()):
+            if entry.is_dir() and not entry.name.startswith('.'):
+                if not (entry / 'UPSTREAM.md').is_file():
+                    errors.append(
+                        f'REL-18 vendored plugin plugins/{entry.name}/ is missing UPSTREAM.md'
+                    )
+    return errors
+
+
+def check_rhttp_config(repo: Path) -> list[str]:
+    errors: list[str] = []
+    gradle = repo / 'plugins/rhttp/rhttp/android/build.gradle.kts'
+    if gradle.is_file():
+        code = _strip_kotlin_comments(gradle.read_text(encoding='utf-8'))
+        if 'org.jetbrains.kotlin.android' in code:
+            errors.append(
+                'RHTTP-04 plugins/rhttp/rhttp/android/build.gradle.kts must not '
+                'apply org.jetbrains.kotlin.android under AGP 9'
+            )
+    else:
+        errors.append('RHTTP-04 missing plugins/rhttp/rhttp/android/build.gradle.kts')
+
+    cargo_toml = repo / 'plugins/rhttp/rhttp/rust/Cargo.toml'
+    if cargo_toml.is_file():
+        data = tomllib.loads(cargo_toml.read_text(encoding='utf-8'))
+        req = (data.get('dependencies') or {}).get('reqwest') or {}
+        features = req.get('features') or []
+        if 'query' not in features:
+            errors.append(
+                'RHTTP-05 plugins/rhttp/rhttp/rust/Cargo.toml must keep reqwest "query" feature'
+            )
+        opt = ((data.get('profile') or {}).get('release') or {}).get('opt-level')
+        if opt != 3:
+            errors.append(
+                f'RHTTP-06 plugins/rhttp/rhttp/rust/Cargo.toml profile.release.opt-level '
+                f'must stay 3 (got {opt!r})'
+            )
+    else:
+        errors.append('RHTTP-05 missing plugins/rhttp/rhttp/rust/Cargo.toml')
+
+    cargo_lock = repo / 'plugins/rhttp/rhttp/rust/Cargo.lock'
+    if cargo_lock.is_file():
+        lock = tomllib.loads(cargo_lock.read_text(encoding='utf-8'))
+        libc_versions = [
+            pkg.get('version', '')
+            for pkg in (lock.get('package') or [])
+            if pkg.get('name') == 'libc'
+        ]
+        if not libc_versions:
+            errors.append('RHTTP-08 libc package not found in Cargo.lock')
+        else:
+            for ver in libc_versions:
+                if _semver_tuple(ver) < _MIN_LIBC:
+                    errors.append(
+                        f'RHTTP-08 Cargo.lock libc {ver} < 0.2.191 (breaks iOS backtrace build)'
+                    )
+    else:
+        errors.append('RHTTP-08 missing plugins/rhttp/rhttp/rust/Cargo.lock')
+    return errors
+
+
+def check_markdown_links(repo: Path, tracked_md: list[str] | None = None) -> list[str]:
+    errors: list[str] = []
+    if tracked_md is None:
+        out = subprocess.run(
+            ['git', 'ls-files', '*.md'],
+            cwd=repo,
+            check=True,
+            capture_output=True,
+            text=True,
+        ).stdout.splitlines()
+        tracked_md = [
+            p for p in out
+            if p != 'CHANGELOG.md'
+            and not p.startswith('plugins/rhttp/rhttp/')
+            and not p.startswith('plugins/flutter_inappwebview_android/CHANGELOG')
+        ]
+
+    for rel in sorted(tracked_md):
+        p = repo / rel
+        if not p.is_file():
+            continue
+        cleaned = _FENCE_RE.sub('', p.read_text(encoding='utf-8', errors='replace'))
+        for m in _MD_LINK_RE.finditer(cleaned):
+            href = m.group(1)
+            if href.startswith(('http://', 'https://', 'mailto:', '#', 'data:')):
+                continue
+            target_part = href.split('#', 1)[0]
+            if not target_part:
+                continue
+            target = (p.parent / target_part).resolve()
+            if not target.exists():
+                errors.append(f'DOC-LINKS {rel}: broken local link ({href})')
+    return errors
+
+
+def run_all(repo: Path, tracked_md: list[str] | None = None) -> list[str]:
+    return [
+        *check_workflows(repo),
+        *check_rust_toolchain_and_plugins(repo),
+        *check_rhttp_config(repo),
+        *check_markdown_links(repo, tracked_md=tracked_md),
+    ]
+
+
+def _self_test() -> int:
+    with tempfile.TemporaryDirectory() as td:
+        tmp = Path(td)
+        (tmp / '.github/workflows').mkdir(parents=True)
+        (tmp / 'plugins/rhttp/rhttp/android').mkdir(parents=True)
+        (tmp / 'plugins/rhttp/rhttp/rust').mkdir(parents=True)
+        (tmp / 'rust-toolchain.toml').write_text('[toolchain]\nchannel = "1.94.0"\n')
+        (tmp / 'plugins/rhttp/UPSTREAM.md').write_text('# upstream\n')
+        (tmp / '.github/workflows/ci.yml').write_text(
+            'jobs:\n'
+            '  android-release:\n'
+            '    steps:\n'
+            '      - uses: Swatinem/rust-cache@' + 'a' * 40 + ' # v2\n'
+            '        with:\n'
+            '          workspaces: plugins/rhttp/rhttp/rust -> ../../../../build/rhttp/build\n'
+            '          shared-key: android\n'
+            '  plugin:\n'
+            '    steps:\n'
+            '      - uses: Swatinem/rust-cache@' + 'a' * 40 + ' # v2\n'
+            '        with:\n'
+            '          workspaces: plugins/rhttp/rhttp/rust\n'
+        )
+        (tmp / 'plugins/rhttp/rhttp/android/build.gradle.kts').write_text(
+            '// do NOT apply org.jetbrains.kotlin.android\nplugins { id("com.android.library") }\n'
+        )
+        (tmp / 'plugins/rhttp/rhttp/rust/Cargo.toml').write_text(
+            '[dependencies.reqwest]\nfeatures = ["http2", "query"]\n\n'
+            '[profile.release]\nopt-level = 3\n'
+        )
+        (tmp / 'plugins/rhttp/rhttp/rust/Cargo.lock').write_text(
+            '[[package]]\nname = "libc"\nversion = "0.2.191"\n'
+        )
+        (tmp / 'README.md').write_text('[ok](plugins/rhttp/UPSTREAM.md)\n')
+
+        ok_errs = run_all(tmp, tracked_md=['README.md'])
+        assert not ok_errs, f'clean fixture failed: {ok_errs}'
+
+        # Mutate each invariant to verify detection
+        (tmp / '.github/workflows/bad.yml').write_text(
+            'jobs:\n  build:\n    steps:\n'
+            '      - uses: actions/checkout@v4\n'
+            '      - uses: Swatinem/rust-cache@' + 'b' * 40 + '\n'
+            '        with:\n          workspaces: plugins/rhttp/rhttp/rust/target\n'
+        )
+        (tmp / 'plugins/rhttp/rust-toolchain.toml').write_text('[toolchain]\n')
+        (tmp / 'plugins/foo').mkdir()
+        (tmp / 'plugins/rhttp/rhttp/android/build.gradle.kts').write_text(
+            'plugins { id("org.jetbrains.kotlin.android") }\n'
+        )
+        (tmp / 'plugins/rhttp/rhttp/rust/Cargo.toml').write_text(
+            '[dependencies.reqwest]\nfeatures = ["http2"]\n\n'
+            '[profile.release]\nopt-level = "s"\n'
+        )
+        (tmp / 'plugins/rhttp/rhttp/rust/Cargo.lock').write_text(
+            '[[package]]\nname = "libc"\nversion = "0.2.190"\n'
+        )
+        (tmp / 'README.md').write_text('[broken](missing.md)\n')
+
+        (tmp / '.github/workflows/release.yml').write_text(
+            'jobs:\n  build-android:\n    steps:\n'
+            '      - uses: Swatinem/rust-cache@' + 'c' * 40 + ' # v2\n'
+            '        with:\n'
+            '          workspaces: plugins/rhttp/rhttp/rust -> ../../../../build/rhttp/build\n'
+        )
+        missing_sk_errs = check_workflows(tmp)
+        assert any('must set shared-key: android' in e for e in missing_sk_errs), (
+            f'missing shared-key check failed: {missing_sk_errs}'
+        )
+        (tmp / '.github/workflows/release.yml').unlink()
+
+        bad_errs = run_all(tmp, tracked_md=['README.md'])
+        expected_codes = (
+            'REL-08', 'REL-12', 'REL-17', 'REL-18',
+            'RHTTP-04', 'RHTTP-05', 'RHTTP-06', 'RHTTP-08', 'DOC-LINKS',
+        )
+        for code in expected_codes:
+            assert any(e.startswith(code) for e in bad_errs), (
+                f'missing expected {code} in {bad_errs}'
+            )
+    print(f'check_repo_invariants self-test passed (clean + {len(expected_codes)} failure checks)')
+    return 0
+
+
+def main(argv: list[str]) -> int:
+    if '--self-test' in argv:
+        return _self_test()
+    errors = run_all(REPO)
+    if errors:
+        for err in errors:
+            print(f'error: {err}', file=sys.stderr)
+        return 1
+    print('check_repo_invariants: ok (REL-08/12/17/18, RHTTP-04/05/06/08, DOC-LINKS)')
+    return 0
+
+
+if __name__ == '__main__':
+    raise SystemExit(main(sys.argv[1:]))

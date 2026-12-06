@@ -1,5 +1,5 @@
 ---
-reviewed: 2026-10-12
+reviewed: 2026-12-05
 ---
 
 # Backend
@@ -10,8 +10,8 @@ file are in the [spec root](../index.md).
 
 ## Pre-Development Checklist
 
-1. Run `python3 tool/check_spec.py --for <paths you will change>` and read
-   the files it lists. Without paths yet, pick from the table below.
+1. Run `python3 tool/check_spec.py --for <paths you will change> --rules-brief` and read
+   the applicable rules. Without paths yet, pick from the table below.
 2. Read [guides](../guides/index.md).
 3. Rules marked "User decision" are not yours to change; ask first.
 
@@ -24,7 +24,8 @@ file are in the [spec root](../index.md).
 | [sqlite.md](./sqlite.md) | Shared SQLite factory selection, connection lifecycle, and downgrade policy. |
 | [history.md](./history.md) | Browsing history, its database and the Pixiv history outbox. |
 | [images.md](./images.md) | Image loading, decoding, the image worker, caches, ugoira and GIF export. |
-| [network.md](./network.md) | Pixiv transport, routes, ECH, auth refresh, rate limits, continued downloads. |
+| [network.md](./network.md) | Pixiv route tiers, scoring, ECH/front/origin discovery, replay safety and TLS verification. |
+| [network-transfers.md](./network-transfers.md) | Auth refresh, 429 cooldowns, GET coalescing, local-network guard, clients, diagnostics and continued transfers. |
 | [downloads.md](./downloads.md) | The download manager, sinks, recovery and file naming. |
 | [reverse-image.md](./reverse-image.md) | Reverse image search input and providers. |
 | [profile-edit.md](./profile-edit.md) | Editing the Pixiv profile and the web session behind it. |

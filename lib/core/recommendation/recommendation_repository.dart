@@ -13,6 +13,7 @@ import '../history/history_repository.dart';
 import '../network/data_worker.dart';
 import '../watchlater/watch_later_repository.dart';
 import 'recommendation_cache_store.dart';
+import 'recommendation_compute.dart';
 import 'recommendation_database.dart';
 import 'recommendation_maintenance.dart';
 import 'recommendation_models.dart';
@@ -27,7 +28,8 @@ class RecommendationRepository {
     DateTime Function()? now,
     DataWorker worker = const InlineDataWorker(),
   }) : _database = database,
-       _now = now ?? _defaultNow {
+       _now = now ?? _defaultNow,
+       _worker = worker {
     _cache = RecommendationCacheStore(
       database: database,
       now: _now,
@@ -43,21 +45,33 @@ class RecommendationRepository {
 
   final RecommendationDatabase _database;
   final DateTime Function() _now;
+  final DataWorker _worker;
   late final RecommendationCacheStore _cache;
   final _changes = StreamController<String>.broadcast();
   final _dislikeChanges = StreamController<String>.broadcast();
   int _changeVersion = 0;
+  int _structuralVersion = 0;
 
   /// Monotonic counter incremented on every durable state mutation.
   int get changeVersion => _changeVersion;
+
+  /// Monotonic counter incremented on structural/negative mutations (dislikes,
+  /// suppressions, removals, resets) that require immediate profile rebuilds.
+  int get structuralVersion => _structuralVersion;
 
   /// Emits the affected `accountId` on durable writes; [dislikeChanges] fires
   /// only when soft dislikes may have changed.
   Stream<String> get changes => _changes.stream;
   Stream<String> get dislikeChanges => _dislikeChanges.stream;
 
-  void _emitChange(String accountId, {bool dislikes = false}) {
-    _changeVersion++;
+  void _emitChange(
+    String accountId, {
+    bool dislikes = false,
+    bool structural = true,
+    int delta = 1,
+  }) {
+    _changeVersion += delta;
+    if (structural) _structuralVersion++;
     if (!_changes.isClosed) _changes.add(accountId);
     if (dislikes && !_dislikeChanges.isClosed) _dislikeChanges.add(accountId);
   }
@@ -157,7 +171,7 @@ class RecommendationRepository {
         maxSignalsPerAccount,
       );
     });
-    _emitChange(signal.accountId);
+    _emitChange(signal.accountId, structural: false);
   }
 
   /// Inserts a batch of non-dwell positive signals (e.g. bookmark warm-up) in
@@ -197,8 +211,13 @@ class RecommendationRepository {
         );
       }
     });
-    for (final accountId in {for (final (id, _) in touched) id}) {
-      _emitChange(accountId);
+    final countsByAccount = <String, int>{};
+    for (final signal in valid) {
+      countsByAccount[signal.accountId] =
+          (countsByAccount[signal.accountId] ?? 0) + 1;
+    }
+    for (final entry in countsByAccount.entries) {
+      _emitChange(entry.key, structural: false, delta: entry.value);
     }
   }
 
@@ -293,7 +312,14 @@ class RecommendationRepository {
       orderBy: 'occurred_at DESC, id DESC',
       limit: limit,
     );
-    return [for (final row in rows) _signalFromRow(row)];
+    if (rows.length >= recommendationWorkerRowThreshold) {
+      return _worker.run(
+        parseRecommendationSignalRows,
+        rows,
+        label: 'rec.signals.parse',
+      );
+    }
+    return parseRecommendationSignalRows(rows);
   }
 
   /// Records a soft dislike for [entity] plus decaying penalties for its author
@@ -364,7 +390,7 @@ class RecommendationRepository {
         );
         var nextPenalty = update.delta;
         if (existing.isNotEmpty) {
-          final prev = _softDislikeFromRow(existing.first);
+          final prev = softDislikeFromRow(existing.first);
           previousRows.add(prev);
           if (!update.replace) {
             nextPenalty = math.min(maxSoftPenalty, prev.penalty + update.delta);
@@ -443,7 +469,7 @@ class RecommendationRepository {
         limit: 1,
       );
       if (rows.isEmpty) return;
-      removed = _softDislikeFromRow(rows.first);
+      removed = softDislikeFromRow(rows.first);
       await txn.delete(
         RecommendationDatabase.softDislikesTable,
         where:
@@ -490,7 +516,7 @@ class RecommendationRepository {
           : [accountId, contentType.storageValue],
       orderBy: 'created_at DESC',
     );
-    return [for (final row in rows) _softDislikeFromRow(row)];
+    return [for (final row in rows) softDislikeFromRow(row)];
   }
 
   Future<Set<int>> loadDislikedWorkIds({
@@ -570,7 +596,7 @@ class RecommendationRepository {
           : [accountId, contentType.storageValue],
       orderBy: 'created_at DESC',
     );
-    return [for (final row in rows) _suppressionFromRow(row)];
+    return [for (final row in rows) suppressionFromRow(row)];
   }
 
   Future<void> recordEntityImpressions({
@@ -761,40 +787,4 @@ class RecommendationRepository {
     'display_label': item.displayLabel,
     'created_at': item.createdAt.toUtc().microsecondsSinceEpoch,
   };
-
-  static DateTime _utcMicros(Object? raw) =>
-      DateTime.fromMicrosecondsSinceEpoch((raw as num).toInt(), isUtc: true);
-
-  static RecommendationSignal _signalFromRow(Map<String, Object?> row) =>
-      RecommendationSignal(
-        accountId: row['account_id'] as String,
-        contentType: RecommendationContentType.fromStorage(row['content_type']),
-        workSubtype: WorkSubtype.fromStorage(row['work_subtype']),
-        workId: (row['work_id'] as num).toInt(),
-        authorId: (row['author_id'] as num?)?.toInt() ?? 0,
-        authorName: (row['author_name'] as String?) ?? '',
-        signalKind: RecommendationSignalKind.fromStorage(row['signal_kind']),
-        weight: (row['weight'] as num).toDouble(),
-        tags: splitRecommendationTags(row['tags_text'] as String?),
-        occurredAt: _utcMicros(row['occurred_at']),
-      );
-
-  static SoftDislikeEntry _softDislikeFromRow(Map<String, Object?> row) =>
-      SoftDislikeEntry(
-        contentType: RecommendationContentType.fromStorage(row['content_type']),
-        targetKind: SoftDislikeTargetKind.fromStorage(row['target_kind']),
-        targetKey: row['target_key'] as String,
-        displayLabel: (row['display_label'] as String?) ?? '',
-        penalty: (row['penalty'] as num).toDouble(),
-        createdAt: _utcMicros(row['created_at']),
-      );
-
-  static ProfileSuppression _suppressionFromRow(Map<String, Object?> row) =>
-      ProfileSuppression(
-        contentType: RecommendationContentType.fromStorage(row['content_type']),
-        targetKind: ProfileSuppressionKind.fromStorage(row['target_kind']),
-        targetKey: row['target_key'] as String,
-        displayLabel: (row['display_label'] as String?) ?? '',
-        createdAt: _utcMicros(row['created_at']),
-      );
 }

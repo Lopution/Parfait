@@ -198,9 +198,17 @@ class HomeShellChrome extends InheritedWidget {
 
   /// The area a page gets: the window less the rail. A page outside the
   /// shell, pushed over it, gets the whole window.
-  static Size contentSizeOf(BuildContext context) {
-    final window = MediaQuery.sizeOf(context);
-    final rail = maybeOf(context)?.railExtent ?? 0;
+  static Size contentSizeOf(BuildContext context, {bool listen = true}) {
+    final window = listen
+        ? MediaQuery.sizeOf(context)
+        : (context.getInheritedWidgetOfExactType<MediaQuery>()?.data.size ??
+              MediaQuery.sizeOf(context));
+    final rail =
+        (listen
+                ? maybeOf(context)
+                : context.getInheritedWidgetOfExactType<HomeShellChrome>())
+            ?.railExtent ??
+        0;
     return Size(window.width - rail, window.height);
   }
 

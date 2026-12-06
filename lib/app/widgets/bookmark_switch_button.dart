@@ -2,7 +2,6 @@ import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart' show listEquals;
-import 'package:flutter/gestures.dart' show PointerDeviceKind;
 import 'package:flutter/physics.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -17,6 +16,7 @@ import '../haptics/app_haptics.dart';
 import 'app_spinner.dart';
 import '../layout/app_breakpoints.dart';
 import '../layout/content_widths.dart';
+import '../layout/input_modality.dart';
 import '../motion/app_overlays.dart';
 import '../motion/motion_tokens.dart';
 import '../motion/reveal.dart';
@@ -30,6 +30,7 @@ import '../../l10n/context.dart';
 import '../../l10n/lookup.dart';
 import 'bookmark_work_tags_section.dart';
 import 'display_actions.dart';
+import 'keyed_store_subscription.dart';
 import 'settings/settings_control.dart';
 import '../icons/app_icons.dart';
 import '../icons/ui_icons.dart';
@@ -95,7 +96,13 @@ class BookmarkSwitchButton extends ConsumerStatefulWidget {
 }
 
 class _BookmarkSwitchButtonState extends ConsumerState<BookmarkSwitchButton>
-    with TickerProviderStateMixin {
+    with
+        TickerProviderStateMixin,
+        KeyedStoreSubscription<
+          BookmarkKey,
+          BookmarkEntry,
+          BookmarkSwitchButton
+        > {
   /// Lazily allocated on first user toggle so scrolling feed cards carry zero
   /// animation controllers, tickers, or particle painters at rest.
   AnimationController? _pop;
@@ -131,47 +138,51 @@ class _BookmarkSwitchButtonState extends ConsumerState<BookmarkSwitchButton>
     super.dispose();
   }
 
-  void _popIfAdded(bool added, BookmarkKey key) {
-    if (!added || !mounted || key != _key) return;
-    final spring = MotionTokens.spring(
-      context,
-      MotionSpring.expressiveSpatialFast,
-    );
+  void _kickHeart(
+    SpringDescription? spring,
+    double peak, {
+    required bool isAdd,
+  }) {
     if (spring == null) return;
     final (pop, burst) = _ensureControllers();
+    if (isAdd) {
+      burst
+        ..duration = MotionTokens.resolve(context, MotionTokens.bookmarkBurst)
+        ..forward(from: 0);
+    } else {
+      burst.value = 1;
+    }
+    final velocity = springKickVelocity(spring, peak);
     pop.animateWith(
       SpringSimulation(
         spring,
         1,
         1,
-        springKickVelocity(spring, _heartPopPeak),
+        isAdd ? velocity : -velocity,
         snapToEnd: true,
       ),
     );
-    burst
-      ..duration = MotionTokens.resolve(context, MotionTokens.bookmarkBurst)
-      ..forward(from: 0);
   }
 
-  void _dip() {
-    final spring = MotionTokens.spring(context, MotionSpring.spatialFast);
-    if (spring == null) return;
-    final (pop, burst) = _ensureControllers();
-    burst.value = 1;
-    pop.animateWith(
-      SpringSimulation(
-        spring,
-        1,
-        1,
-        -springKickVelocity(spring, _heartDipDepth),
-        snapToEnd: true,
-      ),
+  void _popIfAdded(bool added, BookmarkKey key) {
+    if (!added || !mounted || key != _key) return;
+    _kickHeart(
+      MotionTokens.spring(context, MotionSpring.expressiveSpatialFast),
+      _heartPopPeak,
+      isAdd: true,
     );
   }
+
+  void _dip() => _kickHeart(
+    MotionTokens.spring(context, MotionSpring.spatialFast),
+    _heartDipDepth,
+    isAdd: false,
+  );
 
   void _toggle() {
     final key = _key;
-    final shown = ref.read(bookmarkStoreProvider)[key]?.shown ?? false;
+    final shown =
+        ref.read(bookmarkStoreProvider.notifier).entryOf(key)?.shown ?? false;
     shown ? _dip() : _popIfAdded(true, key);
     unawaited(toggleBookmark(context, key));
   }
@@ -189,8 +200,12 @@ class _BookmarkSwitchButtonState extends ConsumerState<BookmarkSwitchButton>
 
   @override
   Widget build(BuildContext context) {
-    if (widget.isPlaceholder) return const SizedBox.shrink();
-    final entry = ref.watch(bookmarkStoreProvider.select((s) => s[_key]));
+    if (widget.isPlaceholder) {
+      detachKeyedEntry();
+      return const SizedBox.shrink();
+    }
+    final store = ref.read(bookmarkStoreProvider.notifier);
+    final entry = watchKeyedEntry(store, _key, store.entryOf);
     final bookmarked = entry?.shown ?? false;
     final unsettled = entry?.isUnsettled ?? false;
     final semanticLabel = context.l10n.labelValue(
@@ -201,34 +216,30 @@ class _BookmarkSwitchButtonState extends ConsumerState<BookmarkSwitchButton>
       widget.title,
     );
 
-    // Long-press opens the sheet in both directions: create for a fresh work,
-    // edit (prefilled from bookmark detail) for an already-bookmarked one.
+    // Long-press opens the sheet in both directions; PC secondary click offers
+    // the same sheet beside the pointer (R11).
     final onLongPress = unsettled ? null : _showBookmarkSheet;
-    // A PC's secondary click offers the same sheet as one menu entry beside
-    // the pointer (R11); on touch forms the right-click opens it directly.
-    void secondaryTap(Offset position, PointerDeviceKind kind) {
-      final open = onLongPress;
-      if (open == null) return;
-      unawaited(
-        showDisplayActions(
-          context,
-          position: position,
-          kind: kind,
-          onLongPress: open,
-          actions: [
-            DisplayAction(
-              icon: bookmarked ? AppIcons.edit : AppIcons.watchLaterAdd,
-              label: bookmarked
-                  ? context.l10n.bookmarkEditTitle
-                  : widget.isNovel
-                  ? context.l10n.bookmarkNovel
-                  : context.l10n.bookmarkIllust,
-              onSelected: open,
+    final onSecondaryTap = onLongPress == null
+        ? null
+        : (TapUpDetails d) => unawaited(
+            showDisplayActions(
+              context,
+              position: d.globalPosition,
+              kind: d.kind,
+              onLongPress: onLongPress,
+              actions: [
+                DisplayAction(
+                  icon: bookmarked ? AppIcons.edit : AppIcons.watchLaterAdd,
+                  label: bookmarked
+                      ? context.l10n.bookmarkEditTitle
+                      : widget.isNovel
+                      ? context.l10n.bookmarkNovel
+                      : context.l10n.bookmarkIllust,
+                  onSelected: onLongPress,
+                ),
+              ],
             ),
-          ],
-        ),
-      );
-    }
+          );
 
     final icon = bookmarked
         ? Icon(AppIcons.heartFilled, color: FuncTokens.bookmarked, size: 24)
@@ -258,32 +269,34 @@ class _BookmarkSwitchButtonState extends ConsumerState<BookmarkSwitchButton>
             ],
           );
 
-    if (widget.isButton) {
-      return Semantics(
-        container: true,
-        button: true,
-        toggled: bookmarked,
-        label: semanticLabel,
-        onTap: _toggle,
-        onLongPress: onLongPress,
-        child: GestureDetector(
-          excludeFromSemantics: true,
-          onLongPress: onLongPress,
-          onSecondaryTapUp: onLongPress == null
-              ? null
-              : (details) => secondaryTap(details.globalPosition, details.kind),
-          child: ExcludeSemantics(
-            child: ParfaitTappable(
-              onTap: _toggle,
-              borderRadius: ParfaitShape.pill,
-              child: SizedBox(
-                width: ParfaitSpacing.touchMin,
-                height: ParfaitSpacing.touchMin,
-                child: Center(child: heart),
-              ),
-            ),
-          ),
+    final isPointer = isPointerInput(context);
+    Widget inner = widget.isButton
+        ? SizedBox.square(
+            dimension: ParfaitSpacing.touchMin,
+            child: Center(child: heart),
+          )
+        : Padding(padding: const EdgeInsets.all(FuncSpacing.sm), child: heart);
+    if (widget.isButton && isPointer) {
+      inner = ExcludeSemantics(
+        child: ParfaitTappable(
+          onTap: _toggle,
+          borderRadius: ParfaitShape.pill,
+          child: inner,
         ),
+      );
+    }
+    Widget interactive = GestureDetector(
+      behavior: widget.isButton ? HitTestBehavior.opaque : null,
+      excludeFromSemantics: true,
+      onTap: widget.isButton && isPointer ? null : _toggle,
+      onLongPress: onLongPress,
+      onSecondaryTapUp: onSecondaryTap,
+      child: inner,
+    );
+    if (!widget.isButton && isPointer) {
+      interactive = MouseRegion(
+        cursor: SystemMouseCursors.click,
+        child: interactive,
       );
     }
     return Semantics(
@@ -293,21 +306,7 @@ class _BookmarkSwitchButtonState extends ConsumerState<BookmarkSwitchButton>
       label: semanticLabel,
       onTap: _toggle,
       onLongPress: onLongPress,
-      child: MouseRegion(
-        cursor: SystemMouseCursors.click,
-        child: GestureDetector(
-          excludeFromSemantics: true,
-          onLongPress: onLongPress,
-          onSecondaryTapUp: onLongPress == null
-              ? null
-              : (details) => secondaryTap(details.globalPosition, details.kind),
-          onTap: _toggle,
-          child: Padding(
-            padding: const EdgeInsets.all(FuncSpacing.sm),
-            child: heart,
-          ),
-        ),
-      ),
+      child: interactive,
     );
   }
 }

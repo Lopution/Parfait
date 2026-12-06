@@ -523,7 +523,7 @@ Future<void> openImageViewer(
       entity.viewerUrlAt(page, quality),
       tierKey: entity.imageTierKeyAt(page),
       tier: quality.tier,
-      memCacheWidth: viewerPreviewDecodeWidth(context),
+      memCacheWidth: viewerPreviewDecodeWidth(context, listen: false),
       priority: ImageFetchPriority.foreground,
       // A context that unmounts mid-push (branch switch racing the tap)
       // makes the deferred precache throw — best-effort, so swallow.

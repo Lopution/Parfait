@@ -208,9 +208,14 @@ class FuncSemanticTokens {
   final TextStyle rankPodium;
   final TextStyle rank;
 
-  /// Reads the ambient [ParfaitTheme] and projects its semantic tokens.
-  static FuncSemanticTokens of(BuildContext context) =>
-      FuncSemanticTokens.fromParfait(ParfaitTheme.of(context));
+  static final Expando<FuncSemanticTokens> _cache =
+      Expando<FuncSemanticTokens>();
+
+  /// Reads the ambient [ParfaitTheme] and returns its cached semantic tokens.
+  static FuncSemanticTokens of(BuildContext context) {
+    final parfait = ParfaitTheme.of(context);
+    return _cache[parfait] ??= FuncSemanticTokens.fromParfait(parfait);
+  }
 
   @override
   bool operator ==(Object other) {

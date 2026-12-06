@@ -201,6 +201,7 @@ run_tests() {
 
 step "git diff --check" diff_check
 step "check_spec" python3 tool/check_spec.py
+step "repo invariants" python3 tool/check_repo_invariants.py
 step "spec/test deletion audit" python3 tool/check_spec.py --audit-diff "$base"
 step "verify_catalog (3D matrix)" python3 tool/dev_workbench/verify_catalog.py
 step "dev_workbench unit tests" python3 -m unittest \

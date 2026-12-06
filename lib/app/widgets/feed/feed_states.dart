@@ -4,7 +4,6 @@ import 'dart:math' as math;
 import 'package:flutter/rendering.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:flutter_riverpod/misc.dart' show ProviderListenable;
 import 'package:go_router/go_router.dart';
 
 import '../../../core/errors/error_category.dart';
@@ -13,8 +12,6 @@ import '../../../core/network/network_restore_signal.dart';
 import '../../../core/paging/paged_feed_controller.dart';
 import '../../../l10n/context.dart';
 import '../../motion/state_fade.dart';
-import '../../pull_to_refresh.dart';
-import '../app_snack_bar.dart';
 import '../app_spinner.dart';
 import '../errors/error_details.dart';
 import '../../icons/app_icons.dart';
@@ -25,57 +22,8 @@ import '../../ui/controls/parfait_button.dart';
 import '../../ui/primitives/parfait_status_badge.dart';
 import '../../ui/theme/parfait_theme_data.dart';
 
-/// Surfaces pull-to-refresh failures on a loaded [PagedFeedController] feed as
-/// a transient prompt with a Retry action, leaving the existing list intact.
-///
-/// Failures arriving while the feed is offstage or covered by another route
-/// remain unconsumed on the controller and replay once the feed becomes
-/// visible again, preventing hidden tabs/branches from prompting over the
-/// active page.
-void listenFeedRefreshError(
-  BuildContext context,
-  WidgetRef ref,
-  ProviderListenable<AsyncValue<PagedFeedState>> provider, {
-  required PagedFeedController Function() controller,
-  String? action,
-}) {
-  void presentRefreshError() {
-    if (!context.mounted || !isRenderBoxVisibleOnScreen(context)) return;
-    final error = controller().consumeRefreshError();
-    if (error == null) return;
-    final l10n = context.l10n;
-    showErrorSnackBar(
-      context,
-      action: action ?? l10n.recommendedRefreshFailed,
-      error: error,
-      snackBarAction: PromptAction(
-        label: l10n.retry,
-        onPressed: () {
-          if (!context.mounted) return;
-          unawaited(controller().refresh());
-        },
-      ),
-    );
-  }
-
-  final active =
-      TickerMode.valuesOf(context).enabled &&
-      (ModalRoute.of(context)?.isCurrent ?? true);
-  if (active &&
-      ref.read(provider).asData?.value.refreshPhase == FeedPhase.error &&
-      controller().hasRefreshError) {
-    WidgetsBinding.instance.addPostFrameCallback((_) => presentRefreshError());
-  }
-
-  ref.listen<AsyncValue<PagedFeedState>>(provider, (previous, next) {
-    final feed = next.asData?.value;
-    final wasError = previous?.asData?.value.refreshPhase == FeedPhase.error;
-    if (feed == null || feed.refreshPhase != FeedPhase.error || wasError) {
-      return;
-    }
-    presentRefreshError();
-  });
-}
+export 'feed_body_slice.dart'
+    show FeedBodySnapshot, FeedRefreshErrorListener, ProviderFeedTail;
 
 /// Shared feed-tail widget: load-more spinner, load-more error + retry,
 /// "continue" once automatic paging paused, and the exhausted marker.

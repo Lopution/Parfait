@@ -307,4 +307,19 @@ void main() {
       }
     },
   );
+
+  test(
+    'PagedFeedState.copyWith keeps errors when omitted and clears them on explicit null',
+    () {
+      const err1 = ApiHttpError(500, 'initial');
+      const err2 = ApiHttpError(503, 'more');
+      const base = PagedFeedState(initialError: err1, loadMoreError: err2);
+      final kept = base.copyWith(ids: const [1]);
+      expect(kept.initialError, same(err1));
+      expect(kept.loadMoreError, same(err2));
+      final cleared = kept.copyWith(initialError: null, loadMoreError: null);
+      expect(cleared.initialError, isNull);
+      expect(cleared.loadMoreError, isNull);
+    },
+  );
 }

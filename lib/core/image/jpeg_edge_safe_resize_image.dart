@@ -46,16 +46,28 @@ class JpegEdgeSafeResizeImage extends ResizeImage {
   }
 }
 
+/// Intrinsic width threshold up to which a JPEG always rounds up to a whole
+/// `n/8` DCT block multiple (preventing green zero-padded right edges on small
+/// thumbnails such as Pixiv's 382px covers). Above this width, odd-width
+/// high-resolution originals downsample to [target] unless a clean `n/8`
+/// multiple lies within 1.25x of [target], avoiding 40-100+ MB full-res
+/// decodes (`IMG-13`).
+const int kJpegEdgeSafeMaxIntrinsicWidth = 1024;
+
 /// The smallest width of at least [target] that a JPEG [intrinsic] pixels
-/// wide shrinks to in whole pixels: intrinsic × n/8 for some n in 1..8.
+/// wide shrinks to in whole pixels: `intrinsic * n / 8` for some `n` in `1..8`,
+/// bounded for high-resolution sources above [kJpegEdgeSafeMaxIntrinsicWidth].
 int jpegEdgeSafeDecodeWidth(int target, int intrinsic) {
   if (target >= intrinsic) return target;
+  final highResCap = intrinsic > kJpegEdgeSafeMaxIntrinsicWidth
+      ? (target * 5) ~/ 4
+      : intrinsic;
   for (var n = 1; n < _dctBlock; n++) {
     if (intrinsic * n % _dctBlock != 0) continue;
     final width = intrinsic * n ~/ _dctBlock;
-    if (width >= target) return width;
+    if (width >= target && width <= highResCap) return width;
   }
-  return intrinsic;
+  return intrinsic > kJpegEdgeSafeMaxIntrinsicWidth ? target : intrinsic;
 }
 
 /// The JPEG block size, the denominator of every scale a decoder applies.

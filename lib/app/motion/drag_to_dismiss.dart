@@ -43,7 +43,7 @@ class _DragToDismissState extends State<DragToDismiss>
   /// spring may pass zero.
   late final AnimationController _offset = AnimationController.unbounded(
     vsync: this,
-  )..addListener(() => setState(() {}));
+  );
   bool _dismissing = false;
 
   @override
@@ -102,24 +102,26 @@ class _DragToDismissState extends State<DragToDismiss>
   @override
   Widget build(BuildContext context) {
     final motionEnabled = MotionTokens.enabled(context);
-    // An upward flick may carry the spring past rest; the surface stops
-    // at its home position rather than lifting off the top.
-    final offset = math.max(0.0, _offset.value);
-    final progress = (offset / widget.dismissDistance)
-        .clamp(0.0, 1.0)
-        .toDouble();
-    final surface = Transform.translate(
-      offset: motionEnabled ? Offset(0, offset) : Offset.zero,
-      child: Transform.scale(
-        scale: motionEnabled ? 1 - progress * 0.15 : 1.0,
-        child: Opacity(
-          opacity: 1 - progress * 0.35,
-          // The return spring only changes the transform/opacity. Keep
-          // the detail surface in its own raster layer so a canceled drag
-          // does not rebuild and repaint every image on each reverse tick.
-          child: RepaintBoundary(child: widget.child),
-        ),
-      ),
+    final dismissDistance = widget.dismissDistance;
+    final surface = AnimatedBuilder(
+      animation: _offset,
+      // The return spring only changes the transform/opacity. Keep the detail
+      // surface in its own raster layer and hoisted child so drag/return ticks
+      // neither rebuild nor repaint the underlying page subtree.
+      child: RepaintBoundary(child: widget.child),
+      builder: (context, child) {
+        // An upward flick may carry the spring past rest; the surface stops
+        // at its home position rather than lifting off the top.
+        final offset = math.max(0.0, _offset.value);
+        final progress = (offset / dismissDistance).clamp(0.0, 1.0).toDouble();
+        return Transform.translate(
+          offset: motionEnabled ? Offset(0, offset) : Offset.zero,
+          child: Transform.scale(
+            scale: motionEnabled ? 1 - progress * 0.15 : 1.0,
+            child: Opacity(opacity: 1 - progress * 0.35, child: child),
+          ),
+        );
+      },
     );
 
     final active = widget.enabled && !_dismissing;
