@@ -75,7 +75,6 @@ class ParfaitTabController extends ChangeNotifier {
     );
     if ((controller.value - next).abs() < 1e-6) return;
     controller.value = next;
-    notifyListeners();
   }
 
   set index(int value) {
@@ -442,144 +441,148 @@ class _ParfaitTabBarState extends State<ParfaitTabBar> {
     final controller = _controller;
     final anim = controller?.animation;
 
-    return SizedBox(
-      height: ParfaitTabBar.height,
-      child: LayoutBuilder(
-        builder: (context, constraints) {
-          final labelWidths = <double>[];
-          var widest = 0.0;
-          for (final label in widget.labels) {
-            var w = 0.0;
-            for (final style in measuredStyles) {
-              w = math.max(
-                w,
-                LabelFit.measureLabel(
-                  label,
-                  style,
-                  textScaler,
-                  textDirection,
-                  locale: locale,
-                ),
-              );
-            }
-            labelWidths.add(w);
-            widest = math.max(widest, w);
-          }
-
-          final count = widget.labels.length;
-          final fits =
-              widest + ParfaitTabBar._labelPadding.horizontal <=
-              constraints.maxWidth / count;
-          final labelPadding =
-              !fits &&
-                  constraints.maxWidth <
-                      ParfaitTabBar._compactScrollableBreakpoint
-              ? ParfaitTabBar._compactScrollableLabelPadding
-              : ParfaitTabBar._labelPadding;
-
-          Widget buildRow(double? forcedWidth) {
-            final slotWidths = <double>[
-              if (fits)
-                for (var i = 0; i < count; i++)
-                  (forcedWidth ?? constraints.maxWidth) / count
-              else
-                for (var i = 0; i < count; i++)
-                  labelWidths[i].ceilToDouble() + 2.0 + labelPadding.horizontal,
-            ];
-
-            Widget buildStack() {
-              return Stack(
-                alignment: Alignment.bottomLeft,
-                children: [
-                  Row(
-                    mainAxisSize: fits ? MainAxisSize.max : MainAxisSize.min,
-                    children: [
-                      for (var i = 0; i < count; i++)
-                        _buildTabCell(
-                          context: context,
-                          index: i,
-                          label: widget.labels[i],
-                          animation: anim,
-                          controller: controller,
-                          width: fits ? null : slotWidths[i],
-                          expanded: fits,
-                          padding: labelPadding,
-                          selectedStyle: selectedStyle,
-                          unselectedStyle: unselectedStyle,
-                          colors: colors,
-                        ),
-                    ],
+    return RepaintBoundary(
+      child: SizedBox(
+        height: ParfaitTabBar.height,
+        child: LayoutBuilder(
+          builder: (context, constraints) {
+            final labelWidths = <double>[];
+            var widest = 0.0;
+            for (final label in widget.labels) {
+              var w = 0.0;
+              for (final style in measuredStyles) {
+                w = math.max(
+                  w,
+                  LabelFit.measureLabel(
+                    label,
+                    style,
+                    textScaler,
+                    textDirection,
+                    locale: locale,
                   ),
-                  Positioned.fill(
-                    child: IgnorePointer(
-                      child: CustomPaint(
-                        painter: _TabIndicatorPainter(
-                          animation: anim,
-                          controller: controller,
-                          slotWidths: slotWidths,
-                          labelWidths: labelWidths,
-                          color: colors.accentGraphic,
-                          rtl: textDirection == TextDirection.rtl,
+                );
+              }
+              labelWidths.add(w);
+              widest = math.max(widest, w);
+            }
+
+            final count = widget.labels.length;
+            final fits =
+                widest + ParfaitTabBar._labelPadding.horizontal <=
+                constraints.maxWidth / count;
+            final labelPadding =
+                !fits &&
+                    constraints.maxWidth <
+                        ParfaitTabBar._compactScrollableBreakpoint
+                ? ParfaitTabBar._compactScrollableLabelPadding
+                : ParfaitTabBar._labelPadding;
+
+            Widget buildRow(double? forcedWidth) {
+              final slotWidths = <double>[
+                if (fits)
+                  for (var i = 0; i < count; i++)
+                    (forcedWidth ?? constraints.maxWidth) / count
+                else
+                  for (var i = 0; i < count; i++)
+                    labelWidths[i].ceilToDouble() +
+                        2.0 +
+                        labelPadding.horizontal,
+              ];
+
+              Widget buildStack() {
+                return Stack(
+                  alignment: Alignment.bottomLeft,
+                  children: [
+                    Row(
+                      mainAxisSize: fits ? MainAxisSize.max : MainAxisSize.min,
+                      children: [
+                        for (var i = 0; i < count; i++)
+                          _buildTabCell(
+                            context: context,
+                            index: i,
+                            label: widget.labels[i],
+                            animation: anim,
+                            controller: controller,
+                            width: fits ? null : slotWidths[i],
+                            expanded: fits,
+                            padding: labelPadding,
+                            selectedStyle: selectedStyle,
+                            unselectedStyle: unselectedStyle,
+                            colors: colors,
+                          ),
+                      ],
+                    ),
+                    Positioned.fill(
+                      child: IgnorePointer(
+                        child: CustomPaint(
+                          painter: _TabIndicatorPainter(
+                            animation: anim,
+                            controller: controller,
+                            slotWidths: slotWidths,
+                            labelWidths: labelWidths,
+                            color: colors.accentGraphic,
+                            rtl: textDirection == TextDirection.rtl,
+                          ),
                         ),
                       ),
                     ),
-                  ),
-                ],
-              );
+                  ],
+                );
+              }
+
+              if (controller != null) {
+                // Rebuild cells only on discrete index changes; 120Hz swipe
+                // updates run inside _TabIndicatorPainter and _TabLabelText.
+                return ListenableBuilder(
+                  listenable: controller,
+                  builder: (_, _) => buildStack(),
+                );
+              }
+              return buildStack();
             }
 
-            if (controller != null) {
-              // Rebuild cells only on discrete index changes; 120Hz swipe
-              // updates run inside _TabIndicatorPainter and _TabLabelText.
-              return ListenableBuilder(
-                listenable: controller,
-                builder: (_, _) => buildStack(),
-              );
-            }
-            return buildStack();
-          }
-
-          if (!fits) {
-            WidgetsBinding.instance.addPostFrameCallback((_) {
-              if (mounted) _updateEdgeFades();
-            });
-            return Listener(
-              onPointerSignal: _handlePointerSignal,
-              child: ParfaitEdgeFadeOverlay(
-                axis: Axis.horizontal,
-                fadeStart: _fadeStart,
-                fadeEnd: _fadeEnd,
-                fadeExtent: ParfaitSpacing.xxxl,
-                color: widget.fadeColor,
-                child: SingleChildScrollView(
-                  controller: _scrollController,
-                  scrollDirection: Axis.horizontal,
-                  padding: const EdgeInsetsDirectional.only(
-                    start: ParfaitSpacing.xs,
+            if (!fits) {
+              WidgetsBinding.instance.addPostFrameCallback((_) {
+                if (mounted) _updateEdgeFades();
+              });
+              return Listener(
+                onPointerSignal: _handlePointerSignal,
+                child: ParfaitEdgeFadeOverlay(
+                  axis: Axis.horizontal,
+                  fadeStart: _fadeStart,
+                  fadeEnd: _fadeEnd,
+                  fadeExtent: ParfaitSpacing.xxxl,
+                  color: widget.fadeColor,
+                  child: SingleChildScrollView(
+                    controller: _scrollController,
+                    scrollDirection: Axis.horizontal,
+                    padding: const EdgeInsetsDirectional.only(
+                      start: ParfaitSpacing.xs,
+                    ),
+                    child: buildRow(null),
                   ),
-                  child: buildRow(null),
                 ),
-              ),
-            );
-          }
+              );
+            }
 
-          final slot = math.max(
-            widget.maxEqualSlotWidth ?? ParfaitTabBar.maxSlotWidth,
-            (widest + ParfaitTabBar._labelPadding.horizontal).ceilToDouble(),
-          );
-          final cappedWidth = slot * count;
-          final isWide = FormFactor.of(
-            context,
-          ).hasRail(MediaQuery.sizeOf(context).width);
-          if ((!isWide && constraints.maxWidth < AppBreakpoints.medium) ||
-              constraints.maxWidth <= cappedWidth) {
-            return buildRow(constraints.maxWidth);
-          }
-          return Align(
-            alignment: AlignmentDirectional.centerStart,
-            child: SizedBox(width: cappedWidth, child: buildRow(cappedWidth)),
-          );
-        },
+            final slot = math.max(
+              widget.maxEqualSlotWidth ?? ParfaitTabBar.maxSlotWidth,
+              (widest + ParfaitTabBar._labelPadding.horizontal).ceilToDouble(),
+            );
+            final cappedWidth = slot * count;
+            final isWide = FormFactor.of(
+              context,
+            ).hasRail(MediaQuery.sizeOf(context).width);
+            if ((!isWide && constraints.maxWidth < AppBreakpoints.medium) ||
+                constraints.maxWidth <= cappedWidth) {
+              return buildRow(constraints.maxWidth);
+            }
+            return Align(
+              alignment: AlignmentDirectional.centerStart,
+              child: SizedBox(width: cappedWidth, child: buildRow(cappedWidth)),
+            );
+          },
+        ),
       ),
     );
   }
@@ -763,16 +766,10 @@ class _TabIndicatorPainter extends CustomPainter {
       return rtl ? size.width - logicalCenter : logicalCenter;
     }
 
-    final c0 = centerOf(lo);
-    final c1 = centerOf(hi);
-    final w0 = math
-        .min(labelWidths[lo], slotWidths[lo] - 12.0)
-        .clamp(16.0, 96.0);
-    final w1 = math
-        .min(labelWidths[hi], slotWidths[hi] - 12.0)
-        .clamp(16.0, 96.0);
-    final center = c0 + (c1 - c0) * t;
-    final width = w0 + (w1 - w0) * t;
+    double widthOf(int i) =>
+        math.min(labelWidths[i], slotWidths[i] - 12.0).clamp(16.0, 96.0);
+    final center = centerOf(lo) + (centerOf(hi) - centerOf(lo)) * t;
+    final width = widthOf(lo) + (widthOf(hi) - widthOf(lo)) * t;
 
     final rect = Rect.fromCenter(
       center: Offset(center, size.height - _bottomInset - _thickness / 2),

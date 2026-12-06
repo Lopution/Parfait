@@ -62,10 +62,13 @@ class _CommentsPageState extends ConsumerState<CommentsPage> {
 
   @override
   Widget build(BuildContext context) {
-    final store = ref.watch(commentStoreProvider);
     final mutationKey =
         'send:${widget.kind.name}:${widget.workId}:${_replyTarget?.id ?? 'root'}';
-    final sending = store.mutations[mutationKey]?.pending == true;
+    final sending = ref.watch(
+      commentStoreProvider.select(
+        (store) => store.mutations[mutationKey]?.pending == true,
+      ),
+    );
     if (_closed(ref, _query)) {
       return _ClosedCommentsPage(title: context.l10n.commentTitle);
     }
@@ -229,12 +232,21 @@ class _CommentRepliesPageState extends ConsumerState<CommentRepliesPage> {
 
   @override
   Widget build(BuildContext context) {
-    final store = ref.watch(commentStoreProvider);
-    final root = store.get(widget.rootCommentId) ?? widget.rootComment;
+    final root =
+        ref.watch(
+          commentStoreProvider.select(
+            (store) => store.get(widget.rootCommentId),
+          ),
+        ) ??
+        widget.rootComment;
     final replyTarget = _replyTarget ?? root;
     final mutationKey =
         'send:${widget.kind.name}:${widget.workId}:${replyTarget?.id ?? widget.rootCommentId}';
-    final sending = store.mutations[mutationKey]?.pending == true;
+    final sending = ref.watch(
+      commentStoreProvider.select(
+        (store) => store.mutations[mutationKey]?.pending == true,
+      ),
+    );
     if (_closed(ref, _query)) {
       return _ClosedCommentsPage(title: context.l10n.commentReplies);
     }

@@ -22,6 +22,7 @@ import 'package:parfait/core/settings/app_settings.dart';
 import 'package:parfait/core/translation/translation_service.dart'
     show translationCredentialStoreProvider;
 import 'package:parfait/core/network/compat/network_providers.dart';
+import 'package:parfait/core/network/data_worker.dart';
 import 'package:parfait/features/settings/network_settings_page.dart';
 import 'package:parfait/features/settings/settings_catalog.dart';
 import 'package:parfait/features/settings/settings_page.dart';
@@ -57,6 +58,7 @@ final _pages = <SettingsPageRef?, Widget>{
 };
 
 List<Override> _overrides() => [
+  dataWorkerProvider.overrideWithValue(const InlineDataWorker()),
   translationCredentialStoreProvider.overrideWithValue(FakeTranslationStore()),
   networkAccessPolicyProvider.overrideWithValue(stubNetworkPolicy()),
   ...accountProviderOverrides(

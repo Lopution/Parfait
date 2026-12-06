@@ -241,6 +241,38 @@ class BookmarkEntry {
   }
 
   @override
+  bool operator ==(Object other) {
+    if (identical(this, other)) return true;
+    if (other is! BookmarkEntry) return false;
+    if (bookmarked != other.bookmarked ||
+        restrict != other.restrict ||
+        pending != other.pending ||
+        wish != other.wish ||
+        error != other.error ||
+        confirmedRevision != other.confirmedRevision ||
+        status != other.status ||
+        tags.length != other.tags.length) {
+      return false;
+    }
+    for (var i = 0; i < tags.length; i++) {
+      if (tags[i] != other.tags[i]) return false;
+    }
+    return true;
+  }
+
+  @override
+  int get hashCode => Object.hash(
+    bookmarked,
+    restrict,
+    Object.hashAll(tags),
+    pending,
+    wish,
+    error,
+    confirmedRevision,
+    status,
+  );
+
+  @override
   String toString() =>
       'BookmarkEntry(bookmarked: $bookmarked, wish: $wish, '
       'restrict: $restrict, pending: $pending, status: $status, '

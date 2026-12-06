@@ -9,7 +9,7 @@ applies_to:
   - lib/core/watchlater/watch_later_database.dart
   - lib/core/localnovel/local_novel_database.dart
   - lib/core/recommendation/recommendation_database.dart
-reviewed: 2026-12-03
+reviewed: 2026-12-06
 ---
 
 # Shared SQLite connections and downgrade policy
@@ -22,7 +22,8 @@ reviewed: 2026-12-03
   (`singleInstance: true`) in production; under `FLUTTER_TEST`, FFI uses
   `databaseFactoryFfiNoIsolate`. Every connection opens with
   `PRAGMA busy_timeout = 5000`, and non-memory paths enable
-  `PRAGMA journal_mode = WAL` via `rawQuery` before caller `onConfigure`.
+  `PRAGMA journal_mode = WAL` and `PRAGMA synchronous = NORMAL` via `rawQuery`
+  before caller `onConfigure`.
   Concurrent first opens share one future, concurrent `close()` calls await the
   same close future (skipping `openDatabase` if closed while resolving the
   default path), and later access throws `StateError`.

@@ -122,9 +122,18 @@ class _HomePageState extends ConsumerState<HomePage>
     // The start page's own root confirms before it hands back to the
     // system (on Android, the one platform with a root back). Every other
     // branch root claims the back event and returns to the start page.
-    final settings = ref.watch(settingsProvider).value;
-    if (settings != null) _launched ??= homeStartDestination(settings);
-    final start = homeBackDestination(settings, _launched);
+    final back = ref.watch(
+      settingsProvider.select((async) {
+        final settings = async.value;
+        if (settings == null) {
+          return (loaded: false, start: homeBackDestination(null, _launched));
+        }
+        final launched = _launched ?? homeStartDestination(settings);
+        return (loaded: true, start: homeBackDestination(settings, launched));
+      }),
+    );
+    if (back.loaded) _launched ??= back.start;
+    final start = back.start;
     final router = GoRouter.maybeOf(context);
     if (!identical(router, _syncedRouter)) {
       if (_syncedRouter != null) {

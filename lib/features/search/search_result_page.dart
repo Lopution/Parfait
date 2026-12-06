@@ -487,20 +487,19 @@ class _SearchTabBody extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    listenFeedRefreshError(
-      context,
-      ref,
-      searchFeedProvider(query),
+    final body = _body(context, ref);
+    return FeedRefreshErrorListener(
+      provider: searchFeedProvider(query),
       controller: () => ref.read(searchFeedProvider(query).notifier),
       action: context.l10n.searchRefreshFailed,
+      child: StateFade(kind: body is _SearchLoading, child: body),
     );
-    final body = _body(context, ref);
-    return StateFade(kind: body is _SearchLoading, child: body);
   }
 
   Widget _body(BuildContext context, WidgetRef ref) {
     return ref
-        .watch(searchFeedProvider(query))
+        .watch(searchFeedProvider(query).select(FeedBodySnapshot.new))
+        .async
         .when(
           loading: () => _SearchLoading(query: query),
           error: (error, _) => FeedError(
@@ -598,6 +597,17 @@ class _SearchLoading extends StatelessWidget {
   };
 }
 
+Widget _searchFeedTail(
+  BuildContext context,
+  WidgetRef ref,
+  SearchQuery query,
+) => ProviderFeedTail(
+  provider: searchFeedProvider(query),
+  onRetry: () => ref.read(searchFeedProvider(query).notifier).retryLoadMore(),
+  errorTitle: context.l10n.searchLoadMoreFailed,
+  retryLabel: context.l10n.searchRetry,
+);
+
 class _IllustSearchFeed extends ConsumerWidget {
   const _IllustSearchFeed({
     required this.query,
@@ -653,16 +663,7 @@ class _IllustSearchFeed extends ConsumerWidget {
                     heroScope: 'search:${query.cacheKey}',
                   ),
                 ),
-                SliverToBoxAdapter(
-                  child: FeedTail(
-                    feed: feed,
-                    onRetry: () => ref
-                        .read(searchFeedProvider(query).notifier)
-                        .retryLoadMore(),
-                    errorTitle: context.l10n.searchLoadMoreFailed,
-                    retryLabel: context.l10n.searchRetry,
-                  ),
-                ),
+                SliverToBoxAdapter(child: _searchFeedTail(context, ref, query)),
               ],
             ),
           ),
@@ -727,16 +728,7 @@ class _NovelSearchFeed extends ConsumerWidget {
                       NovelEntry.regular(entity: entities[index]),
                 ),
               ),
-              SliverToBoxAdapter(
-                child: FeedTail(
-                  feed: feed,
-                  onRetry: () => ref
-                      .read(searchFeedProvider(query).notifier)
-                      .retryLoadMore(),
-                  errorTitle: context.l10n.searchLoadMoreFailed,
-                  retryLabel: context.l10n.searchRetry,
-                ),
-              ),
+              SliverToBoxAdapter(child: _searchFeedTail(context, ref, query)),
             ],
           ),
         ),
@@ -788,14 +780,7 @@ class _UserSearchFeed extends ConsumerWidget {
                     itemCount: rows + 1,
                     itemBuilder: (context, row) {
                       if (row == rows) {
-                        return FeedTail(
-                          feed: feed,
-                          onRetry: () => ref
-                              .read(searchFeedProvider(query).notifier)
-                              .retryLoadMore(),
-                          errorTitle: context.l10n.searchLoadMoreFailed,
-                          retryLabel: context.l10n.searchRetry,
-                        );
+                        return _searchFeedTail(context, ref, query);
                       }
                       return CardRow(
                         row: row,

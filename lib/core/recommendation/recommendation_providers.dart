@@ -13,6 +13,7 @@ import '../history/history_repository.dart';
 import '../mute/mute_store.dart';
 import '../network/data_worker.dart';
 import '../platform/app_storage_paths.dart';
+import 'recommendation_compute.dart';
 import 'recommendation_database.dart';
 import 'recommendation_mixer.dart';
 import 'recommendation_models.dart';
@@ -192,6 +193,7 @@ class RecommendationProfileController
     final repository = ref.watch(recommendationRepositoryProvider);
     final mutes = ref.watch(effectiveMutesProvider);
     final tagFold = ref.watch(recommendationTagFoldProvider);
+    final worker = ref.watch(dataWorkerProvider);
 
     unawaited(_sub?.cancel());
     _sub = null;
@@ -221,14 +223,26 @@ class RecommendationProfileController
       accountId: accountId,
       contentType: RecommendationContentType.illust,
     );
-    final profile = TasteProfileEngine.buildProfile(
-      signals: signals,
-      softDislikes: dislikes,
-      suppressions: suppressions,
-      now: clock.now(),
-      tagFold: tagFold,
-      mutes: mutes,
-    );
+    final TasteProfile profile;
+    if (signals.isEmpty && dislikes.isEmpty && suppressions.isEmpty) {
+      profile = TasteProfile.empty;
+    } else if (!ref.mounted) {
+      return const RecommendationProfileSnapshot(
+        accountId: null,
+        profile: TasteProfile.empty,
+        softDislikes: [],
+        suppressions: [],
+      );
+    } else {
+      profile = await worker.run(buildTasteProfileTask, (
+        signals: signals,
+        softDislikes: dislikes,
+        suppressions: suppressions,
+        now: clock.now(),
+        tagFold: tagFold.snapshot(),
+        mutes: mutes,
+      ), label: 'rec.profile.build');
+    }
     return RecommendationProfileSnapshot(
       accountId: accountId,
       profile: profile,

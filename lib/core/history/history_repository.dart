@@ -6,34 +6,13 @@ import 'package:sqflite/sqflite.dart';
 import '../actionqueue/action_models.dart' show isConnectivityError;
 import '../auth/account_store.dart';
 import '../log.dart';
-import '../network/pixiv_client_identity.dart';
-import '../network/pixiv_http_client.dart';
 import '../platform/app_storage_paths.dart';
 import 'history_database.dart';
 import 'history_models.dart';
 import 'history_search_gate.dart';
+import 'pixiv_history_remote.dart';
 
-/// Remote side of the Pixiv browsing-history outbox.
-abstract interface class PixivHistoryRemote {
-  Future<void> addIllust(int illustId);
-}
-
-class _PixivApiHistoryRemote implements PixivHistoryRemote {
-  _PixivApiHistoryRemote(this._client);
-
-  final PixivHttpClient _client;
-
-  @override
-  Future<void> addIllust(int illustId) async {
-    if (illustId <= 0) throw ArgumentError.value(illustId, 'illustId');
-    await _client.post(
-      PixivClientIdentity.appApiBase.replace(
-        path: '/v2/user/browsing-history/illust/add',
-      ),
-      body: {'illust_ids[]': '$illustId'},
-    );
-  }
-}
+export 'pixiv_history_remote.dart';
 
 /// Typed CRUD boundary for the compact history schema.
 class HistoryRepository {
@@ -63,7 +42,27 @@ class HistoryRepository {
   /// Emits `accountId` when local history is cleared for that account.
   Stream<String> get accountClears => _accountClears.stream;
 
+  int _changeVersion = 0;
+  int _outboxMutationGen = 0;
+  final Set<String> _emptyOutboxAccounts = {};
+  final Map<String, int> _outboxBackoffUntilMicros = {};
+
+  void _markOutboxEmpty(String accountId) {
+    _emptyOutboxAccounts.add(accountId);
+    _outboxBackoffUntilMicros.remove(accountId);
+  }
+
+  void _clearOutboxHint(String accountId) {
+    _outboxMutationGen++;
+    _emptyOutboxAccounts.remove(accountId);
+    _outboxBackoffUntilMicros.remove(accountId);
+  }
+
+  /// Monotonic counter incremented on every local history write.
+  int get changeVersion => _changeVersion;
+
   void _changed() {
+    _changeVersion++;
     // A write still in flight when the provider is disposed lands after
     // the stream closed; nobody is listening by then.
     if (!_changes.isClosed) _changes.add(null);
@@ -385,6 +384,7 @@ class HistoryRepository {
   Future<void> clear(String accountId) async {
     _validateAccount(accountId);
     final db = await _database.database;
+    final gen = _outboxMutationGen;
     await db.transaction((txn) async {
       await txn.delete(
         HistoryDatabase.historyTable,
@@ -397,6 +397,7 @@ class HistoryRepository {
         whereArgs: [accountId],
       );
     });
+    if (gen == _outboxMutationGen) _markOutboxEmpty(accountId);
     _changed();
     if (!_accountClears.isClosed) _accountClears.add(accountId);
   }
@@ -413,6 +414,7 @@ class HistoryRepository {
       record.checkStorable();
     }
     final db = await _database.database;
+    final gen = _outboxMutationGen;
     await db.transaction((txn) async {
       for (final table in [
         HistoryDatabase.historyTable,
@@ -434,6 +436,7 @@ class HistoryRepository {
       }
       await batch.commit(noResult: true);
     });
+    if (gen == _outboxMutationGen) _markOutboxEmpty(accountId);
     _changed();
   }
 
@@ -443,11 +446,13 @@ class HistoryRepository {
   Future<void> clearOutbox(String accountId) async {
     _validateAccount(accountId);
     final db = await _database.database;
+    final gen = _outboxMutationGen;
     await db.delete(
       HistoryDatabase.outboxTable,
       where: 'account_id = ?',
       whereArgs: [accountId],
     );
+    if (gen == _outboxMutationGen) _markOutboxEmpty(accountId);
   }
 
   /// Commits one visibility snapshot and (optionally) the newly observed
@@ -488,6 +493,9 @@ class HistoryRepository {
         );
       }
     });
+    if (enqueuePixiv && unsubmittedPixivDuration > Duration.zero) {
+      _clearOutboxHint(record.accountId);
+    }
     if (writeLocal) {
       _changed();
       if (record.contentType == HistoryContentType.illust &&
@@ -556,6 +564,11 @@ class HistoryRepository {
     int limit = 10,
   }) {
     _validateAccount(accountId);
+    if (_emptyOutboxAccounts.contains(accountId)) return Future<void>.value();
+    final backoff = _outboxBackoffUntilMicros[accountId];
+    if (backoff != null && _now().toUtc().microsecondsSinceEpoch < backoff) {
+      return Future<void>.value();
+    }
     final operation = _flushTail.then<void>(
       (_) => _flushOutbox(
         accountId: accountId,
@@ -577,7 +590,13 @@ class HistoryRepository {
     required int limit,
   }) async {
     if (shouldContinue != null && !shouldContinue()) return;
+    if (_emptyOutboxAccounts.contains(accountId)) return;
     final entries = await pendingOutbox(accountId: accountId, limit: limit);
+    if (entries.isEmpty) {
+      await _refreshOutboxHint(accountId);
+      return;
+    }
+    _outboxBackoffUntilMicros.remove(accountId);
     final failures = <Object>[];
     for (final entry in entries) {
       if (shouldContinue != null && !shouldContinue()) return;
@@ -641,6 +660,22 @@ class HistoryRepository {
     );
   }
 
+  Future<void> _refreshOutboxHint(String accountId) async {
+    final gen = _outboxMutationGen;
+    final db = await _database.database;
+    final row = (await db.rawQuery(
+      'SELECT COUNT(*) AS cnt, MIN(next_attempt_at) AS next_at '
+      'FROM ${HistoryDatabase.outboxTable} WHERE account_id = ?',
+      [accountId],
+    )).first;
+    if (gen != _outboxMutationGen) return;
+    if (((row['cnt'] as num?)?.toInt() ?? 0) == 0) {
+      _markOutboxEmpty(accountId);
+    } else if (row['next_at'] case final num nextAt) {
+      _outboxBackoffUntilMicros[accountId] = nextAt.toInt();
+    }
+  }
+
   Future<void> _enqueuePixiv(
     DatabaseExecutor db, {
     required String accountId,
@@ -648,6 +683,7 @@ class HistoryRepository {
     required DateTime lastViewedAt,
     required Duration duration,
   }) async {
+    _clearOutboxHint(accountId);
     await db.rawInsert(
       'INSERT INTO ${HistoryDatabase.outboxTable} '
       '(account_id, content_type, content_id, duration_ms, last_viewed_at, '
@@ -725,15 +761,11 @@ final historyRepositoryProvider = Provider<HistoryRepository>((ref) {
   return repository;
 });
 
-final pixivHistoryRemoteProvider = Provider<PixivHistoryRemote>((ref) {
-  return _PixivApiHistoryRemote(ref.watch(pixivHttpClientProvider));
-});
-
-final historyAccountIdProvider = Provider<String?>((ref) {
-  return ref.watch(
+final historyAccountIdProvider = Provider<String?>(
+  (ref) => ref.watch(
     accountStoreProvider.select((async) => async.value?.usableCurrent?.id),
-  );
-});
+  ),
+);
 
 class _HistoryContainerLiveness {
   bool alive = true;

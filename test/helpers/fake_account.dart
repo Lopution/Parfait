@@ -150,6 +150,7 @@ Future<ProviderContainer> signedInApiContainer(
     refreshToken: 'refresh-1',
   ),
   List<Account> others = const [],
+  DataWorker dataWorker = const InlineDataWorker(),
 }) async {
   final credentials = FakeCredentialStore()..seed(account.id, credential);
   for (final other in others) {
@@ -174,7 +175,7 @@ Future<ProviderContainer> signedInApiContainer(
         ),
       ),
       pixivHttpClientProvider.overrideWith((ref) => client),
-      dataWorkerProvider.overrideWithValue(const InlineDataWorker()),
+      dataWorkerProvider.overrideWithValue(dataWorker),
       ...overrides,
     ],
   );

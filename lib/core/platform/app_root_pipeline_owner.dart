@@ -141,22 +141,44 @@ final class AppRootPipelineOwner extends PipelineOwner {
   }
 
   @override
-  void flushLayout() =>
-      FrameProbe.instance.timePhase(UiPhase.layout, () => super.flushLayout());
+  void flushLayout() {
+    final probe = FrameProbe.instance;
+    if (!probe.recording) {
+      super.flushLayout();
+      return;
+    }
+    probe.timePhase(UiPhase.layout, () => super.flushLayout());
+  }
 
   @override
-  void flushCompositingBits() => FrameProbe.instance.timePhase(
-    UiPhase.paint,
-    () => super.flushCompositingBits(),
-  );
+  void flushCompositingBits() {
+    final probe = FrameProbe.instance;
+    if (!probe.recording) {
+      super.flushCompositingBits();
+      return;
+    }
+    probe.timePhase(UiPhase.paint, () => super.flushCompositingBits());
+  }
 
   @override
-  void flushPaint() =>
-      FrameProbe.instance.timePhase(UiPhase.paint, () => super.flushPaint());
+  void flushPaint() {
+    final probe = FrameProbe.instance;
+    if (!probe.recording) {
+      super.flushPaint();
+      return;
+    }
+    probe.timePhase(UiPhase.paint, () => super.flushPaint());
+  }
 
   @override
-  void flushSemantics() =>
-      FrameProbe.instance.timePhase(UiPhase.semantics, _flushThrottled);
+  void flushSemantics() {
+    final probe = FrameProbe.instance;
+    if (!probe.recording) {
+      _flushThrottled();
+      return;
+    }
+    probe.timePhase(UiPhase.semantics, _flushThrottled);
+  }
 
   void _flushThrottled() {
     // Semantics off: nothing to push and nothing to schedule.

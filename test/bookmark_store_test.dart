@@ -230,6 +230,54 @@ void main() {
       expect(s.entryOf(confirmed)!.bookmarked, isTrue);
       expect(s.entryOf(fresh)!.bookmarked, isTrue);
     });
+
+    test(
+      'keyed listeners fire only for mutated keys and confirmed matches are no-ops',
+      () {
+        const k1 = BookmarkKey(BookmarkEntityType.illust, 101);
+        const k2 = BookmarkKey(BookmarkEntityType.illust, 102);
+        final s = store();
+        var k1Hits = 0;
+        var k2Hits = 0;
+        var stateWrites = 0;
+        void onK1() => k1Hits++;
+        void onK2() => k2Hits++;
+        s.addKeyListener(k1, onK1);
+        s.addKeyListener(k2, onK2);
+        final sub = container.listen(
+          bookmarkStoreProvider,
+          (_, _) => stateWrites++,
+        );
+        addTearDown(() {
+          s.removeKeyListener(k1, onK1);
+          s.removeKeyListener(k2, onK2);
+          sub.close();
+        });
+
+        final op = s.beginAdd(k1, BookmarkRestrict.public)!;
+        s.commit(op);
+        expect(k1Hits, 2);
+        expect(k2Hits, 0);
+
+        // Re-observing the confirmed entry with matching value must not write
+        // state or wake listeners.
+        final rev = s.revisionNow();
+        final writesBefore = stateWrites;
+        k1Hits = 0;
+        s.observeRemoteAll([
+          (key: k1, bookmarked: true, restrict: null),
+        ], snapshotRevision: rev);
+        expect(stateWrites, writesBefore);
+        expect(k1Hits, 0);
+
+        // Mutating k2 notifies only k2, never k1.
+        s.observeRemoteAll([
+          (key: k2, bookmarked: true, restrict: null),
+        ], snapshotRevision: s.revisionNow());
+        expect(k1Hits, 0);
+        expect(k2Hits, 1);
+      },
+    );
   });
 
   group('BookmarkStore account scoping (R8)', () {

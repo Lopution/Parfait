@@ -7,6 +7,7 @@ import '../network/api_error.dart';
 import '../network/compat/network_contracts.dart';
 import '../network/compat/network_policy.dart';
 import '../network/compat/pixiv_network_factory.dart';
+import '../network/data_worker.dart';
 import '../network/pixiv_client_identity.dart';
 import '../network/pixiv_http_client.dart';
 import '../profile/web_profile_session.dart';
@@ -19,14 +20,17 @@ class IllustDetailRepository {
     WebProfileSession? session,
     NetworkAccessPolicy? policy,
     http.Client? webClient,
+    DataWorker worker = const InlineDataWorker(),
   }) : _session = session ?? const MethodChannelWebProfileSession(),
        _policy = policy,
-       _webClient = webClient;
+       _webClient = webClient,
+       _worker = worker;
 
   final PixivHttpClient _client;
   final WebProfileSession _session;
   final NetworkAccessPolicy? _policy;
   final http.Client? _webClient;
+  final DataWorker _worker;
 
   static const String _path = '/v1/illust/detail';
 
@@ -91,15 +95,11 @@ class IllustDetailRepository {
       final streamed = await client.send(request);
       final body = await streamed.stream.transform(utf8.decoder).join();
       if (streamed.statusCode != 200) return null;
-      final decoded = jsonDecode(body);
-      if (decoded is! Map || decoded['error'] == true) return null;
-      final pages = decoded['body'];
-      if (pages is! List || pages.isEmpty) return null;
-      return [
-        for (final page in pages)
-          if (page is Map)
-            (width: _readInt(page['width']), height: _readInt(page['height'])),
-      ];
+      return await _worker.run(
+        _parsePageDimensionsBody,
+        body,
+        label: 'illust.page_dimensions',
+      );
     } on Object {
       return null;
     }
@@ -109,6 +109,20 @@ class IllustDetailRepository {
     policy: _policy ?? NetworkAccessPolicy(),
     purpose: PixivDestinationPurpose.pixivWeb,
   );
+
+  static List<({int width, int height})>? _parsePageDimensionsBody(
+    String body,
+  ) {
+    final decoded = jsonDecode(body);
+    if (decoded is! Map || decoded['error'] == true) return null;
+    final pages = decoded['body'];
+    if (pages is! List || pages.isEmpty) return null;
+    return [
+      for (final page in pages)
+        if (page is Map)
+          (width: _readInt(page['width']), height: _readInt(page['height'])),
+    ];
+  }
 
   static int _readInt(Object? value) {
     if (value is int) return value;

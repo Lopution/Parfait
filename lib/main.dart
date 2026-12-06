@@ -108,7 +108,14 @@ class _ParfaitBinding extends WidgetsFlutterBinding {
   // only after super, which clears the scheduled-frame flag.
   @override
   void handleBeginFrame(Duration? rawTimeStamp) {
-    FrameProbe.instance
+    final probe = FrameProbe.instance;
+    if (!probe.recording) {
+      if (rawTimeStamp != null) _touch.sample(rawTimeStamp, _framePeriod);
+      super.handleBeginFrame(rawTimeStamp);
+      if (_touch.hasPending) scheduleFrame();
+      return;
+    }
+    probe
       ..beginUiFrame()
       ..timePhase(UiPhase.animate, () {
         // The warm-up frame has no vsync time to sample at.
@@ -119,12 +126,23 @@ class _ParfaitBinding extends WidgetsFlutterBinding {
   }
 
   @override
-  void drawFrame() =>
-      FrameProbe.instance.timePhase(UiPhase.draw, () => super.drawFrame());
+  void drawFrame() {
+    final probe = FrameProbe.instance;
+    if (!probe.recording) {
+      super.drawFrame();
+      return;
+    }
+    probe.timePhase(UiPhase.draw, () => super.drawFrame());
+  }
 
   @override
   void handleDrawFrame() {
-    FrameProbe.instance
+    final probe = FrameProbe.instance;
+    if (!probe.recording) {
+      super.handleDrawFrame();
+      return;
+    }
+    probe
       ..timePhase(UiPhase.frame, () => super.handleDrawFrame())
       ..endUiFrame(platformDispatcher.frameData.frameNumber);
   }

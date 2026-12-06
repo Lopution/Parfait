@@ -504,8 +504,24 @@ void main() {
       await repository.flushOutbox(accountId: 'a', remote: remote);
       expect(remote.calls, [1]);
       expect(await repository.pendingOutbox(accountId: 'a'), isEmpty);
+      // Still inside backoff: a repeated flush stays quiet without calling remote.
+      await repository.flushOutbox(accountId: 'a', remote: remote);
+      expect(remote.calls, [1]);
       now = now.add(const Duration(seconds: 2));
       expect(await repository.pendingOutbox(accountId: 'a'), hasLength(1));
+      remote.shouldFail = false;
+      await repository.flushOutbox(accountId: 'a', remote: remote);
+      expect(remote.calls, [1, 1]);
+      // Empty hint clears when a new item is enqueued later.
+      await repository.flushOutbox(accountId: 'a', remote: remote);
+      await repository.commitView(
+        record: _record('a', HistoryContentType.illust, 2),
+        writeLocal: false,
+        enqueuePixiv: true,
+        unsubmittedPixivDuration: const Duration(seconds: 10),
+      );
+      await repository.flushOutbox(accountId: 'a', remote: remote);
+      expect(remote.calls, [1, 1, 2]);
     });
 
     test('surfaces a corrupt row instead of fabricating history', () async {

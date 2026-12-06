@@ -80,8 +80,11 @@ class HistoryBody extends ConsumerWidget {
           }
           // With local recording off nothing will show up here: say so and
           // offer the switch instead.
-          final recording =
-              ref.watch(settingsProvider).value?.enableHistory ?? true;
+          final recording = ref.watch(
+            settingsProvider.select(
+              (async) => async.value?.enableHistory ?? true,
+            ),
+          );
           return FeedEmpty(
             icon: AppIcons.history,
             title: l10n.historyEmpty,

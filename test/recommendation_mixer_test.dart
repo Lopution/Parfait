@@ -7,6 +7,7 @@ import 'package:parfait/core/history/history_models.dart';
 import 'package:parfait/core/history/history_repository.dart';
 import 'package:parfait/core/illust/recommended_feed_controller.dart';
 import 'package:parfait/core/illust/recommended_repository.dart';
+import 'package:parfait/core/network/data_worker.dart';
 import 'package:parfait/core/paging/feed_snapshot_store.dart';
 import 'package:parfait/core/paging/paged_feed_controller.dart';
 import 'package:parfait/core/recommendation/recommendation_models.dart';
@@ -599,4 +600,139 @@ void main() {
       expect(container.read(bookmarkStoreProvider)[bookmarkKey]?.shown, isTrue);
     },
   );
+
+  test(
+    'session cache skips passive profile rebuilds but honors structural soft-dislike immediately',
+    () async {
+      await seedSettings(
+        AppSettings.defaults().copyWith(
+          recommendationMode: RecommendationMode.personalized,
+        ),
+      );
+      final api = PixivApi({
+        '/v1/mute/list': answer({
+          'muted_tags': <Object>[],
+          'muted_users': <Object>[],
+        }),
+        '/v1/illust/recommended': (req) {
+          final page = int.tryParse(req.url.queryParameters['p'] ?? '') ?? 1;
+          final start = page * 100 + 1;
+          return jsonResponse({
+            'illusts': [
+              for (var i = 0; i < 30; i++)
+                _taggedIllust(
+                  start + i,
+                  authorId: page == 3 && i < 15 ? 999 : (start + i),
+                  tag: page == 3 && i < 15 ? 'disliked_tag' : 'cyberpunk',
+                ),
+            ],
+            'next_url': page < 3
+                ? 'https://app-api.pixiv.net/v1/illust/recommended?p=${page + 1}'
+                : null,
+          });
+        },
+        '/v2/illust/follow': answer({'illusts': <Object>[], 'next_url': null}),
+        '/v2/illust/related': answer({'illusts': <Object>[], 'next_url': null}),
+        '/v1/user/bookmarks/illust': answer({
+          'illusts': <Object>[],
+          'next_url': null,
+        }),
+      });
+      final workerLabels = <String>[];
+      final container = await signedInApiContainer(
+        api.client,
+        dataWorker: _RecordingDataWorker(workerLabels),
+      );
+      await container.read(settingsProvider.future);
+      final repo = container.read(recommendationRepositoryProvider);
+      final now = DateTime.now().toUtc();
+      // Seed >= 10 distinct works so the profile is established.
+      await repo.recordSignalsBatch([
+        for (var i = 1; i <= 12; i++)
+          RecommendationSignal(
+            accountId: '100',
+            contentType: RecommendationContentType.illust,
+            workSubtype: WorkSubtype.illust,
+            workId: 500 + i,
+            authorId: 500 + i,
+            authorName: 'artist${500 + i}',
+            signalKind: RecommendationSignalKind.dwell,
+            weight: 1.0,
+            tags: const ['cyberpunk'],
+            occurredAt: now,
+          ),
+      ]);
+      const key = (type: RecommendedContentType.illust);
+      final sub = container.listen(recommendedFeedProvider(key), (_, _) {});
+      addTearDown(sub.close);
+      await container.read(recommendedFeedProvider(key).future);
+      int profileBuilds() =>
+          workerLabels.where((l) => l == 'rec.profile_and_skip').length;
+      expect(profileBuilds(), 1);
+      final structuralBefore = repo.structuralVersion;
+
+      // Single passive signal does NOT bump structuralVersion or rebuild profile on loadMore.
+      await repo.recordSignal(
+        RecommendationSignal(
+          accountId: '100',
+          contentType: RecommendationContentType.illust,
+          workSubtype: WorkSubtype.illust,
+          workId: 901,
+          authorId: 901,
+          authorName: 'artist901',
+          signalKind: RecommendationSignalKind.dwell,
+          weight: 0.4,
+          tags: const ['passive_tag'],
+          occurredAt: now,
+        ),
+      );
+      expect(repo.structuralVersion, structuralBefore);
+      await container.read(recommendedFeedProvider(key).notifier).loadMore();
+      expect(
+        container.read(recommendedFeedProvider(key)).requireValue.loadMoreError,
+        isNull,
+      );
+      expect(profileBuilds(), 1);
+
+      // Structural soft-dislike DOES bump structuralVersion and rebuilds profile immediately.
+      await repo.addSoftDislikeForWork(
+        accountId: '100',
+        entity: parseIllust(
+          _taggedIllust(9999, authorId: 999, tag: 'disliked_tag'),
+        ),
+      );
+      expect(repo.structuralVersion, greaterThan(structuralBefore));
+      await container.read(recommendedFeedProvider(key).notifier).loadMore();
+      final page3 = container.read(recommendedFeedProvider(key)).requireValue;
+      expect(page3.loadMoreError, isNull);
+      expect(profileBuilds(), 2);
+      final store = container.read(illustStoreProvider);
+      final page3Works = [
+        for (final id in page3.ids)
+          if (id >= 301) store.get(id)!,
+      ];
+      expect(page3Works, isNotEmpty);
+      // Non-disliked authors from page 3 rank ahead of soft-disliked author 999.
+      expect(page3Works.first.user.id, isNot(999));
+    },
+  );
+}
+
+class _RecordingDataWorker implements DataWorker {
+  _RecordingDataWorker(this.labels);
+  final List<String> labels;
+  static const _inner = InlineDataWorker();
+
+  @override
+  Future<R> run<I, R>(
+    R Function(I input) task,
+    I input, {
+    required String label,
+  }) {
+    labels.add(label);
+    return _inner.run(task, input, label: label);
+  }
+
+  @override
+  Future<void> close() => _inner.close();
 }

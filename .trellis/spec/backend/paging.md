@@ -116,19 +116,10 @@ reviewed: 2026-12-06
 ## Data worker
 
 ### PAGING-08 Parsing runs on the data worker with sendable closures
-- **Rule:** Repositories map pages through `PixivHttpClient.getParsed`,
-  whose `parse` is a top-level or static function, or a closure built in a
-  non-async static factory over sendable values; never a closure over
-  `this` or created in an async body. Cold-start feed snapshot restoration
-  reads raw JSON via `FeedSnapshotStore.readRaw` and offloads JSON decode
-  onto `dataWorkerProvider` (`decodeFeedSnapshot`), fenced by
-  `AccountClaim.holds` before committing. Store merges stay on the UI
-  isolate.
-- **Why:** Unsendable closures failed only in release, where the isolate
-  worker runs; decoding large feed snapshots on the UI isolate janked cold
-  starts.
-- **Check:** `test/data_worker_test.dart` "InlineDataWorker rejects work the isolate worker could not carry", `test/feed_snapshot_test.dart` "v4 LRU index covers eviction and DataWorker decodes readRaw"
-- **Code:** `lib/core/network/data_worker.dart`, `lib/core/paging/feed_snapshot_store.dart`, `lib/core/paging/paged_feed_controller.dart`
+- **Rule:** Repositories map pages (and search autocomplete/trending-tags and detail page-dimensions JSON) through `PixivHttpClient.getParsed` / `dataWorkerProvider`, whose `parse`/compute entrypoint is a top-level or static function, or a closure built in a non-async static factory over sendable values; never a closure over `this` or created in an async body. Cold-start feed snapshot restoration reads raw JSON via `FeedSnapshotStore.readRaw` and offloads JSON decode onto `dataWorkerProvider` (`decodeFeedSnapshot`), fenced by `AccountClaim.holds` before committing. Recommendation signal/impression row parsing, taste-profile + skip-evidence aggregation, and candidate ranking likewise run on `dataWorkerProvider` (`recommendation_compute.dart`), with session-scoped incremental caching in `recommendation_session.dart`. Store merges stay on the UI isolate.
+- **Why:** Unsendable closures failed only in release, where the isolate worker runs; decoding large feed snapshots or running recommendation profiling/scoring on the UI isolate janked cold starts and load-more scroll frames.
+- **Check:** `test/data_worker_test.dart` "InlineDataWorker rejects work the isolate worker could not carry", `test/feed_snapshot_test.dart` "v4 LRU index covers eviction and DataWorker decodes readRaw", `test/recommendation_mixer_test.dart` "session cache skips passive profile rebuilds but honors structural soft-dislike immediately"
+- **Code:** `lib/core/network/data_worker.dart`, `lib/core/paging/feed_snapshot_store.dart`, `lib/core/paging/paged_feed_controller.dart`, `lib/core/recommendation/recommendation_compute.dart`, `lib/core/recommendation/recommendation_session.dart`, `lib/core/search/search_repository.dart`, `lib/core/illust/illust_detail_repository.dart`
 
 ### PAGING-09 Widget tests use InlineDataWorker
 - **Rule:** Widget tests that go through the real `pixivHttpClientProvider`
