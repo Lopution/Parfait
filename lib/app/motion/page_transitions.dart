@@ -210,12 +210,17 @@ class _RoutePopSnapshotState extends State<RoutePopSnapshot> {
   bool _pressSettled = true;
   Timer? _pressSettleTimer;
   bool _captureScheduled = false;
+  int _captureToken = 0;
 
   /// Whether a finger came down on this page during the current reveal.
   bool _touched = false;
 
   bool get _animating =>
       widget.animation.isAnimating || widget.secondaryAnimation.isAnimating;
+
+  bool get _popping =>
+      widget.animation.isAnimating &&
+      widget.animation.status == AnimationStatus.reverse;
 
   bool get _revealing =>
       widget.secondaryAnimation.isAnimating &&
@@ -226,10 +231,7 @@ class _RoutePopSnapshotState extends State<RoutePopSnapshot> {
   /// coming back into view once its press feedback has settled, until a
   /// finger touches it.
   bool get _wantsSnapshot {
-    if (widget.animation.isAnimating &&
-        widget.animation.status == AnimationStatus.reverse) {
-      return true;
-    }
+    if (_popping) return true;
     return _revealing && _pressSettled && !_touched;
   }
 
@@ -304,19 +306,21 @@ class _RoutePopSnapshotState extends State<RoutePopSnapshot> {
     if (!_revealing) _touched = false;
     if (!_wantsSnapshot) {
       _captureScheduled = false;
+      _captureToken++;
       _controller.allowSnapshotting = false;
       _probeSnapshot(false);
       return;
     }
     if (_controller.allowSnapshotting || _captureScheduled) return;
-    // Defer snapshotting by one frame: HeroController also starts flights
-    // from a post-frame callback, so the source Hero still paints its child
-    // on the very first transition frame. Capturing then would bake the
-    // image into this page's frozen texture — the pop would show it sliding
-    // with the page AND flying as the shuttle (double image). One live
-    // frame lets the placeholder swap land first.
+    // Defer snapshotting by one frame for the exiting route so HeroController's
+    // post-frame placeholder swap lands first (no double image). Stagger the
+    // revealed route underneath by one additional frame so the two routes never
+    // run two full-screen `toImageSync` captures on the same frame.
     _captureScheduled = true;
-    WidgetsBinding.instance.addPostFrameCallback((_) {
+    final token = ++_captureToken;
+    final staggerReveal = !_popping && _revealing;
+    void commitCapture() {
+      if (token != _captureToken) return;
       _captureScheduled = false;
       if (mounted && _wantsSnapshot) {
         // Re-capture rather than replay: the texture a reveal shows is the
@@ -327,6 +331,18 @@ class _RoutePopSnapshotState extends State<RoutePopSnapshot> {
           ..allowSnapshotting = true;
         _probeSnapshot(true);
       }
+    }
+
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (token != _captureToken || !mounted || !_wantsSnapshot) {
+        if (token == _captureToken) _captureScheduled = false;
+        return;
+      }
+      if (staggerReveal && !_popping) {
+        WidgetsBinding.instance.addPostFrameCallback((_) => commitCapture());
+        return;
+      }
+      commitCapture();
     });
   }
 

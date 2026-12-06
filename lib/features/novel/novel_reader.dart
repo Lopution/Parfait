@@ -1081,9 +1081,6 @@ class _NovelReaderState extends State<NovelReader> with WidgetsBindingObserver {
             spread,
             result.pages.length,
           );
-          setState(() {
-            _reader.updatePageCount(result.pages.length, page: restoredPage);
-          });
           double scrollOffset() {
             final column = _columnOf(result);
             return _columnOffset(
@@ -1095,6 +1092,7 @@ class _NovelReaderState extends State<NovelReader> with WidgetsBindingObserver {
           }
 
           setState(() {
+            _reader.updatePageCount(result.pages.length, page: restoredPage);
             _spread = spread;
             _layout = result;
             _layoutError = null;

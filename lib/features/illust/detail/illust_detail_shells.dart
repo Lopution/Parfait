@@ -3,7 +3,6 @@ import 'dart:async';
 import 'package:flutter/foundation.dart' show ValueListenable;
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:visibility_detector/visibility_detector.dart';
 
 import '../../../app/icons/app_icons.dart';
 import '../../../app/icons/ui_icons.dart';
@@ -551,42 +550,37 @@ List<Widget> buildIllustDetailImageSlivers({
       SliverList(
         delegate: SliverChildBuilderDelegate(
           (context, index) => TickerPartition(
-            child: KeyedSubtree(
-              key: scroll.keyForPage(index),
-              child: Padding(
-                padding: index == shownPages - 1
-                    ? EdgeInsets.zero
-                    : const EdgeInsets.only(bottom: FuncSpacing.sm),
-                child: VisibilityDetector(
-                  key: ValueKey('illust-visibility-${entity.id}-$index'),
-                  onVisibilityChanged: (info) =>
-                      scroll.onPageVisibility(index, info),
-                  child: SelectionContainer.disabled(
-                    child: DetailPageImage(
-                      key: ValueKey<Object?>('illust-page-${entity.id}-$index'),
-                      entity: entity,
-                      index: index,
-                      heroTag: index == 0
-                          ? illustHeroTag(heroScope, entity.id)
-                          : '${illustHeroTag(heroScope, entity.id)}-$index',
-                      heroScope: heroScope,
-                      heroImageUrl: index == 0 ? heroImageUrl : null,
-                      heroImageDecodeWidth: index == 0
-                          ? heroImageDecodeWidth
-                          : null,
-                      detailUrl: detailUrlFor(index),
-                      downloadMode: downloadMode,
-                      selected: selectedPages?.contains(index) ?? false,
-                      onToggleSelect: () => onTogglePageSelected(index),
-                      onLongPress: onEnterDownloadMode,
-                      placeholderOnly: !detailReady && index > 0,
-                      overlayTopInset: index == 0
-                          ? layout.artworkUnderBarExtent
-                          : 0,
-                      imageSlotHeight: index == 0 && layout.slots
-                          ? layout.extent
-                          : null,
-                    ),
+            child: Padding(
+              padding: index == shownPages - 1
+                  ? EdgeInsets.zero
+                  : const EdgeInsets.only(bottom: FuncSpacing.sm),
+              child: KeyedSubtree(
+                key: scroll.keyForPage(index),
+                child: SelectionContainer.disabled(
+                  child: DetailPageImage(
+                    key: ValueKey<Object?>('illust-page-${entity.id}-$index'),
+                    entity: entity,
+                    index: index,
+                    heroTag: index == 0
+                        ? illustHeroTag(heroScope, entity.id)
+                        : '${illustHeroTag(heroScope, entity.id)}-$index',
+                    heroScope: heroScope,
+                    heroImageUrl: index == 0 ? heroImageUrl : null,
+                    heroImageDecodeWidth: index == 0
+                        ? heroImageDecodeWidth
+                        : null,
+                    detailUrl: detailUrlFor(index),
+                    downloadMode: downloadMode,
+                    selected: selectedPages?.contains(index) ?? false,
+                    onToggleSelect: () => onTogglePageSelected(index),
+                    onLongPress: onEnterDownloadMode,
+                    placeholderOnly: !detailReady && index > 0,
+                    overlayTopInset: index == 0
+                        ? layout.artworkUnderBarExtent
+                        : 0,
+                    imageSlotHeight: index == 0 && layout.slots
+                        ? layout.extent
+                        : null,
                   ),
                 ),
               ),

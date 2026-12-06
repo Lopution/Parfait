@@ -47,6 +47,7 @@ class _RenderHeroRectClip extends RenderProxyBox {
   @override
   void paint(PaintingContext context, Offset offset) {
     if (child == null || size.isEmpty) {
+      layer = null;
       _lastPaintClipRect = Rect.zero;
       return;
     }
@@ -58,13 +59,17 @@ class _RenderHeroRectClip extends RenderProxyBox {
     // The shuttle cuts its own image to its bounds.
     _lastPaintClipRect = clipRect;
     final localClip = clipRect.shift(-globalOrigin);
-    if (localClip.isEmpty) return;
-    context.pushClipRect(
+    if (localClip.isEmpty) {
+      layer = null;
+      return;
+    }
+    layer = context.pushClipRect(
       needsCompositing,
       offset,
       localClip,
       super.paint,
       clipBehavior: Clip.hardEdge,
+      oldLayer: layer as ClipRectLayer?,
     );
   }
 }

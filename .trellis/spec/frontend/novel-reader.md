@@ -3,7 +3,7 @@ prefix: NOVEL
 applies_to:
   - lib/features/novel/**
   - lib/core/novel/**
-reviewed: 2026-11-28
+reviewed: 2026-12-06
 ---
 
 # Novel markup and reader
@@ -22,7 +22,7 @@ reviewed: 2026-11-28
 - **Code:** `lib/core/novel/novel_entity.dart`, `lib/features/novel/novel_layout.dart`, `lib/features/novel/novel_ruby.dart`, `lib/features/novel/novel_reader_text_blocks.dart`
 
 ### NOVEL-02 Parsing and layout are bounded, off-thread, and progressive
-- **Rule:** Pixiv webview extraction, markup parsing, content hashing, local TXT decoding, and local line-start indexing (`Int32List` for O(log N) restore and O(1) save, memoized once per open with zero per-build splits) run on `DataWorker` (PAGING-08). Source size, tokens, lines, pages, and diagnostics enforce explicit budgets (surfacing budget/retryable error states, never silent truncation). `NovelLayoutEngine` caches pre-measured `NovelRubyBox` geometry on `NovelLineRuby` so widget builds skip duplicate `TextPainter.layout`, emits a preliminary priority window (`isPreliminary: true`) ahead of full-book background chunk pagination for long novels (`> novelProgressiveMinParagraphs`; prefix-stable in `NovelReader` to avoid 1-frame scroll/page origin shifts), and yields at chunk boundaries with monotonic progress and observable cancellation. `AppLifecycleState.resumed` skips relayout when viewport, typography, and content are unchanged.
+- **Rule:** Pixiv webview extraction, markup parsing, content hashing, local TXT decoding, and local line-start indexing (`Int32List` for O(log N) restore and O(1) save, memoized once per open with zero per-build splits) run on `DataWorker` (PAGING-08). Source size, tokens, lines, pages, and diagnostics enforce explicit budgets (surfacing budget/retryable error states, never silent truncation). `NovelLayoutEngine` caches pre-measured `NovelRubyBox` geometry on `NovelLineRuby` so widget builds skip duplicate `TextPainter.layout`, emits a preliminary priority window (`isPreliminary: true`) ahead of full-book background chunk pagination for long novels (`> novelProgressiveMinParagraphs`; prefix-stable in `NovelReader` to avoid 1-frame scroll/page origin shifts), and yields on a 4ms frame time budget (`chunkBudgetMicroseconds`) or chunk boundary with monotonic progress and observable cancellation. `AppLifecycleState.resumed` skips relayout when viewport, typography, and content are unchanged.
 - **Why:** Synchronous parsing, per-build TXT splitting, duplicate ruby measurement, unconditional resume relayouts, and blocking full-book pagination froze the UI isolate on long novels.
 - **Check:** `test/novel_markup_hardening_test.dart` "cancellable parser exposes cancellation instead of partial success" "document layout honors chapter/page boundaries and layout budget", `test/novel_reader_test.dart` "layout budget overflow renders a retryable error state" "progressive layout emits preliminary priority window and caches ruby boxes" "app lifecycle resume skips redundant relayout when unchanged", `test/local_novel_test.dart` "indexed lineStarts binary search and O(1) save match linear scan"
 - **Code:** `lib/core/novel/novel_repository.dart`, `lib/core/localnovel/local_novel_repository.dart`, `lib/core/localnovel/read_offset_anchor.dart`, `lib/features/novel/local_novel_reader_page.dart`, `lib/features/novel/novel_ruby.dart`, `lib/features/novel/novel_layout.dart`, `lib/features/novel/novel_layout_window.dart`, `lib/features/novel/novel_reader.dart`

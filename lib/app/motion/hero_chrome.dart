@@ -22,20 +22,33 @@ class HeroChrome extends StatefulWidget {
 
   /// Holds every eligible [HeroChrome] on [route] overlapping [rect] and
   /// returns release callbacks for each newly held instance.
+  ///
+  /// When [checked] is provided, chromes already measured against [rect] during
+  /// the same flight are skipped on subsequent frames instead of recomputing
+  /// `getTransformTo(null)` at 120Hz.
   static List<VoidCallback> holdOver(
     Route<dynamic>? route,
     Rect? rect,
-    Set<Object> held,
-  ) {
+    Set<Object> held, {
+    Set<Object>? checked,
+  }) {
     if (route == null || rect == null) return const [];
     final releases = <VoidCallback>[];
     for (final chrome in _byRoute[route] ?? const <_HeroChromeState>{}) {
       if (!chrome.mounted ||
           held.contains(chrome) ||
-          !(chrome.widget.holdable?.call() ?? true) ||
-          !chrome._over(rect)) {
+          (checked != null && checked.contains(chrome))) {
         continue;
       }
+      final box = chrome.context.findRenderObject();
+      if (box is! RenderBox || !box.attached || !box.hasSize) continue;
+      checked?.add(chrome);
+      if (!(chrome.widget.holdable?.call() ?? true)) continue;
+      final overlaps = MatrixUtils.transformRect(
+        box.getTransformTo(null),
+        Offset.zero & box.size,
+      ).overlaps(rect);
+      if (!overlaps) continue;
       chrome._hold();
       held.add(chrome);
       releases.add(chrome._release);
@@ -105,16 +118,6 @@ class _HeroChromeState extends State<HeroChrome>
   void deactivate() {
     _unregister();
     super.deactivate();
-  }
-
-  bool _over(Rect rect) {
-    if (!mounted) return false;
-    final box = context.findRenderObject();
-    if (box is! RenderBox || !box.attached || !box.hasSize) return false;
-    return MatrixUtils.transformRect(
-      box.getTransformTo(null),
-      Offset.zero & box.size,
-    ).overlaps(rect);
   }
 
   void _hold() {

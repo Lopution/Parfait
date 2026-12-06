@@ -390,15 +390,20 @@ class ReplicaProfileHeaderDelegate extends SliverPersistentHeaderDelegate {
                       ),
                     ),
                     // 3. Toolbar surface fading in as the banner leaves.
+                    // Modulate fill alpha directly instead of wrapping in
+                    // `Opacity` (avoids an offscreen saveLayer every frame).
                     Positioned(
                       top: 0,
                       left: 0,
                       right: 0,
                       height: minExtent,
                       child: IgnorePointer(
-                        child: Opacity(
-                          opacity: geometry.toolbarOpacity,
-                          child: ColoredBox(color: colors.surfaces.pageGallery),
+                        child: ColoredBox(
+                          color: colors.surfaces.pageGallery.withValues(
+                            alpha:
+                                colors.surfaces.pageGallery.a *
+                                geometry.toolbarOpacity,
+                          ),
                         ),
                       ),
                     ),
@@ -917,13 +922,16 @@ class _RenderReportSize extends RenderProxyBox {
   _RenderReportSize(this.onSize);
 
   ValueChanged<Size> onSize;
+  Size? _lastReported;
 
   @override
   void performLayout() {
     super.performLayout();
-    // A size change must not mark anything dirty during layout; the
-    // delegate field is updated from the post-frame callback instead.
+    // A size change must not mark anything dirty during layout; report only
+    // when size actually changed instead of scheduling a callback every frame.
     final reported = size;
+    if (reported == _lastReported) return;
+    _lastReported = reported;
     SchedulerBinding.instance.addPostFrameCallback((_) {
       onSize(reported);
     });

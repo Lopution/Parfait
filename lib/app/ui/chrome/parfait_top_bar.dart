@@ -395,9 +395,19 @@ class _ParfaitTopBarState extends State<ParfaitTopBar> {
       final extent = metrics.axisDirection == AxisDirection.up
           ? metrics.extentAfter
           : metrics.extentBefore;
-      final t = (extent / ParfaitTopBar._largeTitleExtraHeight).clamp(0.0, 1.0);
-      if ((t - _largeTitleCollapse.value).abs() > 0.01) {
-        _largeTitleCollapse.value = t;
+      final raw = (extent / ParfaitTopBar._largeTitleExtraHeight).clamp(
+        0.0,
+        1.0,
+      );
+      // Quantize to 4 discrete steps (0, 0.25, 0.5, 0.75, 1.0) so scrolling
+      // populates at most 5 glyph sizes while always committing endpoints.
+      final quantized = raw <= 0.0
+          ? 0.0
+          : raw >= 1.0
+          ? 1.0
+          : (raw * 4).round() / 4.0;
+      if (quantized != _largeTitleCollapse.value) {
+        _largeTitleCollapse.value = quantized;
       }
     }
   }
@@ -524,6 +534,12 @@ class _ParfaitTopBarState extends State<ParfaitTopBar> {
       fontWeight: FontWeight.w700,
       color: foreground,
     );
+    final inlineCollapsedStyle = titleStyle.copyWith(fontSize: 18);
+    final twoRowCollapsedStyle = largeTitleStyle.copyWith(fontSize: 20);
+    final namesRoute = switch (FormFactor.targetPlatformOf(context)) {
+      TargetPlatform.iOS || TargetPlatform.macOS => null,
+      _ => true,
+    };
 
     final Widget? headerTitle;
     if (widget.tabsBesideTitle &&
@@ -606,17 +622,11 @@ class _ParfaitTopBarState extends State<ParfaitTopBar> {
                             valueListenable: _largeTitleCollapse,
                             builder: (context, collapse, _) => Semantics(
                               header: true,
-                              namesRoute: switch (FormFactor.targetPlatformOf(
-                                context,
-                              )) {
-                                TargetPlatform.iOS ||
-                                TargetPlatform.macOS => null,
-                                _ => true,
-                              },
+                              namesRoute: namesRoute,
                               child: DefaultTextStyle.merge(
                                 style: TextStyle.lerp(
                                   largeTitleStyle,
-                                  titleStyle.copyWith(fontSize: 18),
+                                  inlineCollapsedStyle,
                                   collapse,
                                 )!,
                                 maxLines: 1,
@@ -652,55 +662,43 @@ class _ParfaitTopBarState extends State<ParfaitTopBar> {
       ),
     );
 
+    final scaledLargeHeight = !twoRowLargeTitle
+        ? 0.0
+        : MediaQuery.textScalerOf(context).scale(24) * 1.25 + ParfaitSpacing.xs;
+    final largeRowHeight =
+        scaledLargeHeight > ParfaitTopBar._largeTitleExtraHeight
+        ? scaledLargeHeight
+        : ParfaitTopBar._largeTitleExtraHeight;
     final largeRow = !twoRowLargeTitle
         ? null
-        : ValueListenableBuilder<double>(
-            valueListenable: _largeTitleCollapse,
-            builder: (context, collapse, _) {
-              // Keep layout height constant so scrolling a Column-hosted
-              // ScrollView never changes its viewportDimension or oscillates
-              // maxScrollExtent; instead smoothly refine display scale in place.
-              final style = TextStyle.lerp(
-                largeTitleStyle,
-                largeTitleStyle.copyWith(fontSize: 20),
-                collapse,
-              )!;
-              final scaledLargeHeight =
-                  MediaQuery.textScalerOf(context).scale(24) * 1.25 +
-                  ParfaitSpacing.xs;
-              final largeRowHeight =
-                  scaledLargeHeight > ParfaitTopBar._largeTitleExtraHeight
-                  ? scaledLargeHeight
-                  : ParfaitTopBar._largeTitleExtraHeight;
-              return SizedBox(
-                height: largeRowHeight,
-                child: Padding(
-                  padding: EdgeInsetsDirectional.only(
-                    start:
-                        (startInset > 0 ? startInset : 0.0) + ParfaitSpacing.lg,
-                    end: endPadding + ParfaitSpacing.sm,
-                  ),
-                  child: Align(
-                    alignment: AlignmentDirectional.centerStart,
-                    child: Semantics(
-                      header: true,
-                      namesRoute: switch (FormFactor.targetPlatformOf(
-                        context,
-                      )) {
-                        TargetPlatform.iOS || TargetPlatform.macOS => null,
-                        _ => true,
-                      },
-                      child: DefaultTextStyle.merge(
-                        style: style,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        child: widget.title!,
-                      ),
+        : SizedBox(
+            height: largeRowHeight,
+            child: Padding(
+              padding: EdgeInsetsDirectional.only(
+                start: (startInset > 0 ? startInset : 0.0) + ParfaitSpacing.lg,
+                end: endPadding + ParfaitSpacing.sm,
+              ),
+              child: Align(
+                alignment: AlignmentDirectional.centerStart,
+                child: ValueListenableBuilder<double>(
+                  valueListenable: _largeTitleCollapse,
+                  builder: (context, collapse, _) => Semantics(
+                    header: true,
+                    namesRoute: namesRoute,
+                    child: DefaultTextStyle.merge(
+                      style: TextStyle.lerp(
+                        largeTitleStyle,
+                        twoRowCollapsedStyle,
+                        collapse,
+                      )!,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      child: widget.title!,
                     ),
                   ),
                 ),
-              );
-            },
+              ),
+            ),
           );
 
     final barColumn = Column(
