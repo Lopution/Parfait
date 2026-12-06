@@ -1,3 +1,6 @@
+import 'dart:async';
+import 'dart:math' as math;
+
 import 'package:flutter/widgets.dart';
 
 import '../../core/image/blurred_image.dart';
@@ -80,8 +83,11 @@ class AmbientWash extends StatelessWidget {
         builder: (context, constraints) {
           final width = constraints.maxWidth;
           if (!width.isFinite || width <= 0) return const SizedBox.expand();
+          // Quantize box width into 64dp buckets so desktop window resizes
+          // reuse the cached BlurredImage instead of re-rasterizing per pixel.
+          final quantizedWidth = math.max(64.0, ((width + 63) ~/ 64) * 64.0);
           return _WashImage(
-            image: BlurredImage(image, sigmaPerWidth: blur / width),
+            image: BlurredImage(image, sigmaPerWidth: blur / quantizedWidth),
             tone: AmbientTone.of(theme),
             alignment: alignment,
           );
@@ -159,6 +165,7 @@ class _WashImageState extends State<_WashImage>
   // previous image would light it with another subject.
   void _onError(Object error, StackTrace? stack) {
     log('AmbientWash: ${widget.image} failed: $error');
+    unawaited(widget.image.evict());
     if (_info == null) return;
     _info!.dispose();
     setState(() => _info = null);

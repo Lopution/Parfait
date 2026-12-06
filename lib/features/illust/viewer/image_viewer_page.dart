@@ -361,6 +361,7 @@ class _ImageViewerPageState extends ConsumerState<ImageViewerPage>
     final demand = container.read(imageWorkerProvider).demand
       ..setPrefetchWindow(this, neighbours.values.toSet());
     _prefetchDemand = demand;
+    final previewWidth = viewerPreviewDecodeWidth(context, listen: false);
     for (final MapEntry(key: neighbour, value: url) in neighbours.entries) {
       unawaited(
         PixivImage.preload(
@@ -368,6 +369,7 @@ class _ImageViewerPageState extends ConsumerState<ImageViewerPage>
           url,
           tierKey: widget.tierKeyForPage?.call(neighbour),
           tier: IllustImageTier.medium,
+          memCacheWidth: previewWidth,
         ).catchError((_) => ImagePreloadResult.failed),
       );
     }

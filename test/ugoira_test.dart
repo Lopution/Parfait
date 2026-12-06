@@ -267,6 +267,38 @@ void main() {
       expect(disposed, ['first']);
       expect(cache.residentBytes, 6);
     });
+
+    test(
+      'loopAware prefetch preserves pinned on-screen frame and peek leaves LRU intact',
+      () {
+        final disposed = <String>[];
+        final cache = UgoiraFrameCache<_FakeFrame>(
+          maxBytes: 12,
+          sizeOf: (frame) => frame.bytes,
+          dispose: (frame) => disposed.add(frame.id),
+          loopAware: true,
+        );
+        final f0 = _FakeFrame('f0', 4);
+        final f1 = _FakeFrame('f1', 4);
+        final f2 = _FakeFrame('f2', 4);
+        final f3 = _FakeFrame('f3', 4);
+
+        cache.put(0, f0, pinnedKey: 0);
+        cache.put(1, f1, pinnedKey: 0);
+        cache.put(2, f2, pinnedKey: 1);
+        expect(cache.peek(2), same(f2));
+        // Pin the currently displayed frame (2) and prefetch frame 3:
+        // loopAware must evict the previously played frame (1), NOT frame 2.
+        cache.pinnedKey = 2;
+        cache.put(3, f3);
+
+        expect(cache.peek(2), same(f2));
+        expect(cache.peek(3), same(f3));
+        expect(cache.peek(0), same(f0));
+        expect(cache.peek(1), isNull);
+        expect(disposed, ['f1']);
+      },
+    );
   });
 
   group('UgoiraScheduler', () {
@@ -341,6 +373,44 @@ void main() {
       scheduler.advance(const Duration(milliseconds: 1));
       expect(frames, [1, 0]);
     });
+
+    test(
+      'startTick driver advances deadlines and initialIndex starts on target frame',
+      () {
+        void Function(Duration delta)? tick;
+        var cancelled = 0;
+        final frames = <int>[];
+        final scheduler = UgoiraScheduler(
+          delays: const [
+            Duration(milliseconds: 50),
+            Duration(milliseconds: 100),
+            Duration(milliseconds: 50),
+          ],
+          onFrame: frames.add,
+          initialIndex: 1,
+          startTick: (onTick) {
+            tick = onTick;
+            return () {
+              cancelled++;
+              tick = null;
+            };
+          },
+        );
+        expect(scheduler.currentIndex, 1);
+
+        scheduler.play();
+        expect(tick, isNotNull);
+        tick!(const Duration(milliseconds: 99));
+        expect(frames, isEmpty);
+        tick!(const Duration(milliseconds: 1));
+        expect(frames, [2]);
+
+        scheduler.suspend();
+        expect(cancelled, 1);
+        expect(tick, isNull);
+        scheduler.dispose();
+      },
+    );
   });
 
   group('UgoiraExportJob', () {

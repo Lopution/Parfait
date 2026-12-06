@@ -25,9 +25,20 @@ class UgoiraFrameCache<T> {
   final Map<int, _CacheEntry<T>> _entries = {};
   int _residentBytes = 0;
 
+  /// Optional key (such as the currently painted frame) that eviction avoids
+  /// discarding while other evictable entries exist.
+  int? pinnedKey;
+
   int get length => _entries.length;
 
   int get residentBytes => _residentBytes;
+
+  /// Returns the cached value for [index] without mutating LRU recency.
+  ///
+  /// Use this from render/build paths so painting the on-screen frame does not
+  /// reorder eviction priority or expose the active frame to `loopAware` MRU
+  /// eviction.
+  T? peek(int index) => _entries[index]?.value;
 
   T? get(int index) {
     final entry = _entries.remove(index);
@@ -37,7 +48,7 @@ class UgoiraFrameCache<T> {
     return entry.value;
   }
 
-  void put(int index, T value) {
+  void put(int index, T value, {int? pinnedKey}) {
     final bytes = _sizeOf(value);
     if (bytes <= 0 || bytes > _maxBytes) {
       _dispose(value);
@@ -58,8 +69,9 @@ class UgoiraFrameCache<T> {
     _entries[index] = _CacheEntry(value: value, bytes: bytes);
     _residentBytes += bytes;
 
+    final protectedKey = pinnedKey ?? this.pinnedKey;
     while (_residentBytes > _maxBytes && _entries.isNotEmpty) {
-      final victimKey = _pickEvictionKey(index);
+      final victimKey = _pickEvictionKey(index, protectedKey);
       final victim = _entries.remove(victimKey)!;
       _residentBytes -= victim.bytes;
       if (!identical(victim.value, value)) {
@@ -68,17 +80,30 @@ class UgoiraFrameCache<T> {
     }
   }
 
-  int _pickEvictionKey(int justInserted) {
-    if (!loopAware || _entries.length <= 1) {
+  int _pickEvictionKey(int justInserted, int? protectedKey) {
+    if (_entries.length <= 1) {
       return _entries.keys.first;
     }
-    // Evict the most recently used entry other than [justInserted] (which was
-    // just played and is furthest away in the next loop).
-    int? victim;
-    for (final key in _entries.keys) {
-      if (key != justInserted) victim = key;
+    if (!loopAware) {
+      for (final key in _entries.keys) {
+        if (key != justInserted && key != protectedKey) return key;
+      }
+      for (final key in _entries.keys) {
+        if (key != justInserted) return key;
+      }
+      return _entries.keys.first;
     }
-    return victim ?? _entries.keys.first;
+    // Evict the most recently used entry other than [justInserted] and
+    // [protectedKey] (the previously played frame, furthest away in the next
+    // loop, without discarding the frame currently displayed on screen).
+    int? victim;
+    int? fallback;
+    for (final key in _entries.keys) {
+      if (key == justInserted) continue;
+      fallback = key;
+      if (key != protectedKey) victim = key;
+    }
+    return victim ?? fallback ?? _entries.keys.first;
   }
 
   void remove(int index) {

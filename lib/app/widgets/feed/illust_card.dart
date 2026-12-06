@@ -5,7 +5,6 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/entity/illust_entity.dart';
-import '../../../core/image/image_worker_providers.dart';
 import '../../format/app_format.dart';
 import '../../format/content_locale.dart';
 import '../../../core/mute/mute_predicate.dart';
@@ -85,9 +84,14 @@ class IllustCard extends StatefulWidget {
         warmLine(context, entity.user.name, _authorStyle(context)),
       ];
 
-  static TextStyle _titleStyle(BuildContext context) => FuncSemanticTokens.of(
-    context,
-  ).label.copyWith(fontWeight: FontWeight.bold);
+  static final Expando<TextStyle> _titleStyleCache = Expando<TextStyle>();
+
+  static TextStyle _titleStyle(BuildContext context) {
+    final tokens = FuncSemanticTokens.of(context);
+    return _titleStyleCache[tokens] ??= tokens.label.copyWith(
+      fontWeight: FontWeight.bold,
+    );
+  }
 
   static TextStyle _authorStyle(BuildContext context) =>
       FuncSemanticTokens.of(context).caption;
@@ -325,10 +329,7 @@ class _IllustCardBody extends ConsumerWidget {
       );
     }
 
-    final isPointer =
-        (InputModalityScope.maybeOf(context) ??
-            defaultInputModalityFor(ParfaitTheme.of(context).platform)) ==
-        InputModality.pointer;
+    final isPointer = isPointerInput(context);
 
     void primaryTap([bool preload = true]) {
       final selection = FeedSelectionScope.maybeOf(context);
@@ -414,7 +415,6 @@ class _IllustCardBody extends ConsumerWidget {
           isPointer: isPointer,
           mutedLabel: muted ? mutedHit.label : null,
           size: Size(cardWidth, previewHeight),
-          standInUrl: standInUrl,
           inspector: inspector,
         ),
       ),
@@ -431,7 +431,9 @@ class _IllustCardBody extends ConsumerWidget {
       );
     }
 
-    return _CardFocus(onActivate: primaryTap, onMenu: longPress, child: card);
+    return isPointer
+        ? _CardFocus(onActivate: primaryTap, onMenu: longPress, child: card)
+        : card;
   }
 
   Widget _buildImage(
@@ -500,23 +502,19 @@ class _IllustCardBody extends ConsumerWidget {
     required bool isPointer,
     required String? mutedLabel,
     required Size size,
-    required String? standInUrl,
     required DesktopInspectorScope? inspector,
   }) {
     final Widget inner;
     if (mutedLabel != null) {
       inner = MutedCover(reasonLabel: mutedLabel, child: image);
     } else {
-      final base = standInUrl != null
-          ? _StandInPrefetch(url: standInUrl, child: image)
-          : image;
       final badges = _buildBadges(context);
       inner = badges.isEmpty && inspector == null
-          ? base
+          ? image
           : Stack(
               fit: StackFit.expand,
               children: [
-                base,
+                image,
                 if (badges.isNotEmpty)
                   ExcludeSemantics(
                     child: HeroChrome(
@@ -721,61 +719,6 @@ class _IllustCardBody extends ConsumerWidget {
       );
     }
   }
-}
-
-/// Fetches [url], the whole work a top-square card's page shows under the
-/// square, in the background while the card is built, decoded at the
-/// page's width. Wanted only while the card is: a card scrolled away
-/// drops a fetch still queued.
-class _StandInPrefetch extends ConsumerStatefulWidget {
-  const _StandInPrefetch({required this.url, required this.child});
-
-  final String url;
-  final Widget child;
-
-  @override
-  ConsumerState<_StandInPrefetch> createState() => _StandInPrefetchState();
-}
-
-class _StandInPrefetchState extends ConsumerState<_StandInPrefetch> {
-  late final _demand = ref.read(imageWorkerProvider).demand;
-  String? _fetched;
-
-  // Not initState: a preload reads the context's media query.
-  @override
-  void didChangeDependencies() {
-    super.didChangeDependencies();
-    _fetch();
-  }
-
-  @override
-  void didUpdateWidget(_StandInPrefetch oldWidget) {
-    super.didUpdateWidget(oldWidget);
-    _fetch();
-  }
-
-  void _fetch() {
-    final url = widget.url;
-    if (url == _fetched) return;
-    _fetched = url;
-    _demand.setPrefetchWindow(this, {url});
-    unawaited(
-      PixivImage.preload(
-        context,
-        url,
-        memCacheWidth: PixivImage.screenDecodeWidthOf(context),
-      ),
-    );
-  }
-
-  @override
-  void dispose() {
-    _demand.clearPrefetchWindow(this);
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) => widget.child;
 }
 
 /// The M3 hover state layer over the preview, subtle border highlight, and

@@ -1,22 +1,36 @@
 import 'dart:async';
 
+/// Cancels an active tick driver registered via [UgoiraTickStarter].
+typedef UgoiraTickCancel = void Function();
+
+/// Starts a frame-aligned tick source (e.g. a Flutter VSync `Ticker`) that
+/// invokes [onTick] with the monotonic elapsed delta since the previous tick.
+typedef UgoiraTickStarter =
+    UgoiraTickCancel Function(void Function(Duration delta) onTick);
+
 /// Monotonic, deadline-based Ugoira playback scheduler.
 ///
-/// Production uses a short ticker to feed elapsed monotonic time into
-/// [advance]. Tests can disable [autoTick] and advance the exact timeline
-/// without sleeping. A pause preserves the remaining time in the current
-/// frame; a visibility [stop] suspends activity while preserving play intent.
+/// Production widgets inject a VSync [startTick] driver so frame advances align
+/// with display refresh; headless callers fall back to a periodic timer. Tests
+/// can disable [autoTick] and advance the exact timeline without sleeping. A
+/// pause preserves the remaining time in the current frame; a visibility [stop]
+/// suspends activity while preserving play intent.
 class UgoiraScheduler {
   UgoiraScheduler({
     required List<Duration> delays,
     required void Function(int index) onFrame,
     this.autoTick = true,
     this.tickInterval = const Duration(milliseconds: 16),
+    UgoiraTickStarter? startTick,
+    int initialIndex = 0,
   }) : assert(delays.isNotEmpty),
        assert(tickInterval > Duration.zero),
+       assert(initialIndex >= 0 && initialIndex < delays.length),
        _delays = List.unmodifiable(delays),
        _onFrame = onFrame,
-       _remaining = delays.first {
+       _startTick = startTick,
+       _currentIndex = initialIndex,
+       _remaining = delays[initialIndex] {
     if (delays.any((delay) => delay <= Duration.zero)) {
       throw ArgumentError.value(delays, 'delays', 'must all be positive');
     }
@@ -26,11 +40,13 @@ class UgoiraScheduler {
   final void Function(int index) _onFrame;
   final bool autoTick;
   final Duration tickInterval;
+  final UgoiraTickStarter? _startTick;
 
   Timer? _timer;
+  UgoiraTickCancel? _cancelTick;
   Stopwatch? _stopwatch;
   Duration _remaining;
-  int _currentIndex = 0;
+  int _currentIndex;
   bool _isPlaying = false;
   bool _isActive = false;
   bool _disposed = false;
@@ -70,10 +86,7 @@ class UgoiraScheduler {
   /// user's play intent in [_isPlaying].
   void suspend() {
     _ensureNotDisposed();
-    _timer?.cancel();
-    _timer = null;
-    _stopwatch?.stop();
-    _stopwatch = null;
+    _stopTickDriver();
     _isActive = false;
     _remaining = _delays[_currentIndex];
   }
@@ -85,6 +98,14 @@ class UgoiraScheduler {
     if (!_isPlaying || _isActive) return;
     _isActive = true;
     if (!autoTick) return;
+    final startTick = _startTick;
+    if (startTick != null) {
+      _cancelTick = startTick((delta) {
+        if (!_isActive) return;
+        advance(delta);
+      });
+      return;
+    }
     _stopwatch = Stopwatch()..start();
     _timer = Timer.periodic(tickInterval, (_) {
       final stopwatch = _stopwatch;
@@ -126,6 +147,13 @@ class UgoiraScheduler {
       }
     }
     _isActive = false;
+    _stopTickDriver();
+  }
+
+  void _stopTickDriver() {
+    final cancelTick = _cancelTick;
+    _cancelTick = null;
+    cancelTick?.call();
     _timer?.cancel();
     _timer = null;
     _stopwatch?.stop();

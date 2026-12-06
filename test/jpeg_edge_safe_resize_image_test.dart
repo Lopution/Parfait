@@ -64,6 +64,12 @@ void main() {
       // The history cover of a 382-wide file: no clean width below it.
       expect(jpegEdgeSafeDecodeWidth(352, 382), 382);
       expect(jpegEdgeSafeDecodeWidth(180, 382), 191);
+      // High-resolution odd-width originals downsample instead of falling back
+      // to full-resolution decode, while still picking a nearby clean n/8 step
+      // when one sits within 1.25x of target.
+      expect(jpegEdgeSafeDecodeWidth(400, 3001), 400);
+      expect(jpegEdgeSafeDecodeWidth(1200, 3002), 1200);
+      expect(jpegEdgeSafeDecodeWidth(1080, 2400), 1200);
     });
   });
 }
