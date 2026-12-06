@@ -205,6 +205,26 @@ class IllustDetailScrollController {
     immersion.value = drawn.clamp(0.0, 1.0).toDouble();
   }
 
+  /// Aligns layout metrics during first-content builds and schedules a
+  /// post-layout visibility pass when multi-page tracking activates on a
+  /// cold/deep-linked narrow route.
+  void syncContentMetrics({
+    required bool trackPages,
+    required bool useTwoPane,
+    required double topChrome,
+    required double immersionStart,
+  }) {
+    final wasTracking = trackVisiblePages;
+    final firstLayout = lastTwoPane == null;
+    trackVisiblePages = trackPages;
+    topChromeExtent = useTwoPane ? 0 : topChrome;
+    this.immersionStart = immersionStart;
+    lastTwoPane ??= useTwoPane;
+    if (!useTwoPane && trackPages && (firstLayout || !wasTracking)) {
+      schedulePostLayoutSync();
+    }
+  }
+
   /// Coalesced post-frame check for immersion, visible page counter, and
   /// pages-toggle visibility after a layout change (e.g. expanding pages or
   /// resolving aspect ratios).

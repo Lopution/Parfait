@@ -639,12 +639,12 @@ class _IllustDetailPageState extends ConsumerState<IllustDetailPage>
       expanded: _pagesExpanded,
       embeddedInspector: widget.embeddedInspector,
     );
-    // Keep metrics aligned on initial first-content build (when no dependency
-    // change occurred yet after snapshot/data arrival).
-    _scroll.trackVisiblePages = !entity.isUgoira && entity.pageCount > 1;
-    _scroll.topChromeExtent = layout.useTwoPane ? 0 : layout.topChrome;
-    _scroll.immersionStart = layout.immersionStart;
-    _scroll.lastTwoPane ??= layout.useTwoPane;
+    _scroll.syncContentMetrics(
+      trackPages: !entity.isUgoira && entity.pageCount > 1,
+      useTwoPane: layout.useTwoPane,
+      topChrome: layout.topChrome,
+      immersionStart: layout.immersionStart,
+    );
 
     final metaSlivers = buildIllustDetailMetaSlivers(
       context,

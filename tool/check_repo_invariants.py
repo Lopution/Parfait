@@ -103,11 +103,20 @@ def check_workflows(repo: Path) -> list[str]:
                                     f'REL-08 {rel}:{i + 1}: rust-cache must not point at rust/target'
                                 )
                     sk = re.search(r'^\s*shared-key:\s*([^\s#]+)', block_text, re.M)
-                    if sk and (
-                        wf.name == 'release.yml'
-                        or (wf.name == 'ci.yml' and cur_job in ('android-release', 'android-size'))
-                    ):
-                        android_shared_keys.setdefault(wf.name, set()).add(sk.group(1))
+                    is_android_release_job = wf.name == 'release.yml' or (
+                        wf.name == 'ci.yml'
+                        and cur_job in ('android-release', 'android-size')
+                    )
+                    if is_android_release_job:
+                        if not sk:
+                            errors.append(
+                                f'REL-08 {rel}:{i + 1} (job {cur_job}): Android release '
+                                'rust-cache must set shared-key: android'
+                            )
+                        else:
+                            android_shared_keys.setdefault(wf.name, set()).add(
+                                sk.group(1)
+                            )
             i += 1
 
     if android_shared_keys:
@@ -293,6 +302,18 @@ def _self_test() -> int:
             '[[package]]\nname = "libc"\nversion = "0.2.190"\n'
         )
         (tmp / 'README.md').write_text('[broken](missing.md)\n')
+
+        (tmp / '.github/workflows/release.yml').write_text(
+            'jobs:\n  build-android:\n    steps:\n'
+            '      - uses: Swatinem/rust-cache@' + 'c' * 40 + ' # v2\n'
+            '        with:\n'
+            '          workspaces: plugins/rhttp/rhttp/rust -> ../../../../build/rhttp/build\n'
+        )
+        missing_sk_errs = check_workflows(tmp)
+        assert any('must set shared-key: android' in e for e in missing_sk_errs), (
+            f'missing shared-key check failed: {missing_sk_errs}'
+        )
+        (tmp / '.github/workflows/release.yml').unlink()
 
         bad_errs = run_all(tmp, tracked_md=['README.md'])
         expected_codes = (

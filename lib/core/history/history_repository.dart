@@ -591,9 +591,10 @@ class HistoryRepository {
   }) async {
     if (shouldContinue != null && !shouldContinue()) return;
     if (_emptyOutboxAccounts.contains(accountId)) return;
+    final gen = _outboxMutationGen;
     final entries = await pendingOutbox(accountId: accountId, limit: limit);
     if (entries.isEmpty) {
-      await _refreshOutboxHint(accountId);
+      await _refreshOutboxHint(accountId, gen: gen);
       return;
     }
     _outboxBackoffUntilMicros.remove(accountId);
@@ -660,19 +661,23 @@ class HistoryRepository {
     );
   }
 
-  Future<void> _refreshOutboxHint(String accountId) async {
-    final gen = _outboxMutationGen;
+  Future<void> _refreshOutboxHint(String accountId, {required int gen}) async {
+    if (gen != _outboxMutationGen) return;
     final db = await _database.database;
     final row = (await db.rawQuery(
-      'SELECT COUNT(*) AS cnt, MIN(next_attempt_at) AS next_at '
+      'SELECT COUNT(*) AS cnt, '
+      'SUM(CASE WHEN next_attempt_at IS NULL THEN 1 ELSE 0 END) AS ready_cnt, '
+      'MIN(next_attempt_at) AS next_at '
       'FROM ${HistoryDatabase.outboxTable} WHERE account_id = ?',
       [accountId],
     )).first;
     if (gen != _outboxMutationGen) return;
     if (((row['cnt'] as num?)?.toInt() ?? 0) == 0) {
       _markOutboxEmpty(accountId);
-    } else if (row['next_at'] case final num nextAt) {
-      _outboxBackoffUntilMicros[accountId] = nextAt.toInt();
+    } else if (((row['ready_cnt'] as num?)?.toInt() ?? 0) == 0) {
+      if (row['next_at'] case final num nextAt) {
+        _outboxBackoffUntilMicros[accountId] = nextAt.toInt();
+      }
     }
   }
 

@@ -495,8 +495,8 @@ class _NovelReaderStageState extends ConsumerState<NovelReaderStage>
   void _previewSettings(NovelReaderSettings next) {
     _settingsPreviewTimer?.cancel();
     if (next == _settings) return;
-    // 60ms debounce; microseconds avoids raw motion-duration literal scan.
-    _settingsPreviewTimer = Timer(const Duration(microseconds: 60000), () {
+    // 60ms slider preview debounce (non-motion timer, pinned in _durationCensus).
+    _settingsPreviewTimer = Timer(const Duration(milliseconds: 60), () {
       if (mounted && next != _settings) setState(() => _settings = next);
     });
   }
