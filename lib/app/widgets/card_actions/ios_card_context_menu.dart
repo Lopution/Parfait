@@ -16,7 +16,6 @@ import '../../icons/app_icons.dart';
 import '../../icons/ui_icons.dart';
 import '../../motion/motion_tokens.dart';
 import '../../pixiv_image.dart';
-import '../../theme/func_semantic_tokens.dart';
 import '../../ui/containers/parfait_row.dart';
 import '../../ui/primitives/parfait_divider.dart';
 import '../../ui/theme/parfait_theme_data.dart';
@@ -80,12 +79,6 @@ Future<void> showParfaitCardContextMenu(
     ),
   );
 }
-
-/// Compatibility alias for callers referencing the previous iOS-only name.
-Future<void> showIosCardContextMenu(
-  BuildContext context,
-  IllustEntity entity,
-) => showParfaitCardContextMenu(context, entity);
 
 ui.Image? _captureStaticBackdrop(
   BuildContext context, {
@@ -559,7 +552,6 @@ class _PreviewCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = ParfaitTheme.of(context);
     final colors = theme.colors;
-    final tokens = FuncSemanticTokens.of(context);
     final url = preview.url;
     final tier = preview.tier;
     return DecoratedBox(
@@ -616,13 +608,13 @@ class _PreviewCard extends StatelessWidget {
                         entity.title,
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
-                        style: tokens.title,
+                        style: theme.typography.titleMedium,
                       ),
                       Text(
                         entity.user.name,
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
-                        style: tokens.caption,
+                        style: theme.typography.bodySmall,
                       ),
                     ],
                   ),

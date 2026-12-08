@@ -9,7 +9,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:parfait/app/layout/input_modality.dart';
 import 'package:parfait/app/navigation/func_page.dart';
 import 'package:parfait/app/navigation/home_shell_metrics.dart';
-import 'package:parfait/app/widgets/app_slider.dart';
+import 'package:parfait/app/ui/controls/parfait_slider.dart';
 import 'package:parfait/core/novel/novel_entity.dart';
 import 'package:parfait/core/novel/reader_settings.dart';
 import 'package:parfait/core/translation/translation_service.dart';
@@ -127,7 +127,7 @@ void main() {
     await tester.tap(find.bySemanticsLabel('阅读进度'));
     await tester.pumpAndSettle();
 
-    await tester.drag(find.byType(AppSlider), const Offset(200, 0));
+    await tester.drag(find.byType(ParfaitSlider), const Offset(200, 0));
     await tester.pump();
     await tester.tap(find.text('取消'));
     await tester.pumpAndSettle();

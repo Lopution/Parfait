@@ -6,7 +6,7 @@ import 'package:material_ui/material_ui.dart';
 
 import 'package:parfait/app/haptics/haptics_driver.dart';
 import 'package:parfait/app/icons/app_icons.dart';
-import 'package:parfait/app/widgets/app_spinner.dart';
+import 'package:parfait/app/ui/controls/parfait_spinner.dart';
 import 'package:parfait/app/widgets/bookmark_switch_button.dart';
 import 'package:parfait/app/widgets/settings/settings_control.dart';
 import 'package:parfait/app/widgets/tag_chips.dart';
@@ -187,7 +187,7 @@ void main() {
     // editor is replaced by the spinner and the restrict selector is
     // disabled. A mid-load restrict change used to flip the draft dirty,
     // which made the arriving prefill keep the empty tag list.
-    expect(find.byType(AppSpinner), findsOneWidget);
+    expect(find.byType(ParfaitSpinner), findsOneWidget);
     expect(_privateSwitch(tester).onChanged, isNull);
     await tester.tap(find.text('私密'));
     await tester.pump();

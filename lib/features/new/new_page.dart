@@ -23,7 +23,6 @@ import '../../core/novel/novel_store.dart';
 import '../../core/paging/paged_feed_controller.dart';
 import '../../core/search/search_models.dart';
 import '../../app/widgets/feed/feed_states.dart';
-import '../../app/widgets/app_tab_bar.dart';
 import '../../app/widgets/home_branch_stack.dart';
 import '../../app/widgets/func_bottom_nav.dart';
 import '../../app/widgets/page_header.dart';
@@ -216,7 +215,7 @@ class _NewPageState extends State<NewPage> with SingleTickerProviderStateMixin {
         resizeToAvoidBottomInset: false,
         appBar: AppTopBar(
           titleSpacing: 0,
-          title: AppTabBar(
+          title: ParfaitTabBar(
             controller: _tabController,
             onTap: _onTabTap,
             labels: [

@@ -15,7 +15,6 @@ import '../../app/navigation/route_facade.dart';
 import '../../app/pull_to_refresh.dart';
 import '../../app/theme/func_semantic_tokens.dart';
 import '../../app/ui/ui.dart';
-import '../../app/widgets/app_dialog.dart';
 import '../../app/widgets/app_snack_bar.dart';
 import '../../app/widgets/app_top_bar.dart';
 import '../../app/widgets/danger_filled_button.dart';
@@ -672,7 +671,7 @@ Future<void> _showOfflineQueueActions(
   final l10n = context.l10n;
   final choice = await showAppDialog<String>(
     context: context,
-    builder: (dialogContext) => AppAlertDialog(
+    builder: (dialogContext) => ParfaitDialog(
       title: Text(l10n.offlineQueueTitle),
       content: Text(l10n.offlineQueuePendingCount(pendingCount)),
       actions: [

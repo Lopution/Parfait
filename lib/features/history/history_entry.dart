@@ -215,8 +215,8 @@ class _NovelHistoryEntry extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final pColors = ParfaitTheme.colorsOf(context);
-    final tokens = FuncSemanticTokens.of(context);
+    final theme = ParfaitTheme.of(context);
+    final pColors = theme.colors;
     final title = entity?.title ?? record.snapshot.title;
     final author = entity?.user.name ?? record.snapshot.authorName;
     final coverUrl = entity?.coverImageUrl ?? record.snapshot.coverUrl;
@@ -272,7 +272,9 @@ class _NovelHistoryEntry extends StatelessWidget {
                     title,
                     maxLines: 2,
                     overflow: TextOverflow.ellipsis,
-                    style: tokens.label.copyWith(fontWeight: FontWeight.bold),
+                    style: theme.typography.labelLarge.copyWith(
+                      fontWeight: FontWeight.bold,
+                    ),
                   ),
                 ),
                 Padding(
@@ -281,7 +283,7 @@ class _NovelHistoryEntry extends StatelessWidget {
                     author,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
-                    style: tokens.caption,
+                    style: theme.typography.bodySmall,
                   ),
                 ),
               ],
@@ -335,7 +337,7 @@ class _SnapshotEntry extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final tokens = FuncSemanticTokens.of(context);
+    final typography = ParfaitTheme.of(context).typography;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -346,7 +348,7 @@ class _SnapshotEntry extends StatelessWidget {
             record.snapshot.title,
             maxLines: 2,
             overflow: TextOverflow.ellipsis,
-            style: tokens.label.copyWith(fontWeight: FontWeight.bold),
+            style: typography.labelLarge.copyWith(fontWeight: FontWeight.bold),
           ),
         ),
         Padding(
@@ -355,7 +357,7 @@ class _SnapshotEntry extends StatelessWidget {
             record.snapshot.authorName,
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
-            style: tokens.caption,
+            style: typography.bodySmall,
           ),
         ),
       ],

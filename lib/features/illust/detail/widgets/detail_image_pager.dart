@@ -428,7 +428,6 @@ class _DetailFilmstrip extends StatelessWidget {
   Widget build(BuildContext context) {
     final parfait = ParfaitTheme.of(context);
     final colors = parfait.colors;
-    final tokens = FuncSemanticTokens.of(context);
     final stripBg = parfait.isDark
         ? colors.surfaces.pageGrouped.withValues(alpha: 0.88)
         : colors.surfaces.group.withValues(alpha: 0.92);
@@ -439,7 +438,7 @@ class _DetailFilmstrip extends StatelessWidget {
           key: const Key('detail-stage-filmstrip'),
           color: stripBg,
           borderRadius: FuncShape.card,
-          borderSide: BorderSide(color: tokens.neutralHairline),
+          borderSide: BorderSide(color: colors.neutralHairline),
           clipContent: true,
           child: ConstrainedBox(
             constraints: BoxConstraints(
@@ -491,7 +490,6 @@ class _FilmstripThumb extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colors = ParfaitTheme.colorsOf(context);
-    final tokens = FuncSemanticTokens.of(context);
     return Semantics(
       button: true,
       selected: active,
@@ -504,7 +502,7 @@ class _FilmstripThumb extends StatelessWidget {
             decoration: BoxDecoration(
               borderRadius: FuncShape.badge,
               border: Border.all(
-                color: active ? colors.accentGraphic : tokens.neutralHairline,
+                color: active ? colors.accentGraphic : colors.neutralHairline,
                 width: active ? 1.5 : 1,
               ),
             ),

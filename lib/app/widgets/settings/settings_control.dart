@@ -2,10 +2,10 @@ import 'package:flutter/widgets.dart';
 
 import '../../haptics/app_haptics.dart';
 import '../../ui/containers/parfait_row.dart';
-import '../app_switch.dart';
+import '../../ui/controls/parfait_switch.dart';
 import 'settings_anchor.dart';
 
-/// Settings switch row backed by [AppSwitch] and [ParfaitRow] (`0` `material_ui`).
+/// Settings switch row backed by [ParfaitSwitch] and [ParfaitRow] (`0` `material_ui`).
 class SettingsControl extends StatelessWidget {
   const SettingsControl({
     super.key,
@@ -38,7 +38,7 @@ class SettingsControl extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final onChanged = this.onChanged;
-    final control = AppSwitch(
+    final control = ParfaitSwitch(
       value: value,
       locked: locked,
       lockedIcon: lockedIcon,
@@ -50,6 +50,7 @@ class SettingsControl extends StatelessWidget {
     return MergeSemantics(
       child: Semantics(
         toggled: value,
+        enabled: onChanged != null,
         child: anchorSettingsRow(
           setting,
           ParfaitRow(

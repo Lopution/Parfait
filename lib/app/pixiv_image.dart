@@ -30,21 +30,6 @@ import 'icons/ui_icons.dart';
 export '../core/image/lane_permit_gate.dart' show ImageFetchPriority;
 export 'widgets/image_load_progress.dart';
 
-/// Decode policy of a [PixivImage] variant (R8 performance boundary).
-enum PixivImageSize {
-  /// Feed cards and row cards: decode at the layout width.
-  feed,
-
-  /// Detail pages and wide headers: decode at the screen width.
-  detail,
-
-  /// Full-screen viewer: no decode limit.
-  viewer,
-
-  /// Avatars: decode at the avatar box size.
-  avatar,
-}
-
 /// Outcome of [PixivImage.preload].
 enum ImagePreloadResult {
   decoded,
@@ -390,7 +375,7 @@ class PixivImage extends ConsumerStatefulWidget {
   final bool _useScreenDecodeWidth;
 
   /// Decode-width cap in pixels for this image, or null for unlimited
-  /// (viewer). See [PixivImageSize] and R8.
+  /// (viewer). See R8 decode-width caps.
   int? get memCacheWidth {
     if (_explicitMemCacheWidth case final width?) return width;
     if (_logicalDecodeWidth case final layoutWidth?) {

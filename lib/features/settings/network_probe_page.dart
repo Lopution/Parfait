@@ -8,9 +8,7 @@ import 'package:package_info_plus/package_info_plus.dart';
 
 import '../../app/ui/ui.dart';
 
-import '../../app/widgets/app_accordion.dart';
 import '../../app/widgets/app_snack_bar.dart';
-import '../../app/widgets/app_spinner.dart';
 import '../../app/widgets/app_top_bar.dart';
 import '../../core/network/compat/network_contracts.dart' hide NetworkMode;
 import '../../core/network/compat/network_policy.dart';
@@ -287,7 +285,7 @@ class _NetworkProbePageState extends ConsumerState<NetworkProbePage> {
                 mainAxisSize: MainAxisSize.min,
                 children: [
                   if (_running) ...[
-                    const AppSpinner(size: 18, strokeWidth: 2),
+                    const ParfaitSpinner(size: 18, strokeWidth: 2),
                     const SizedBox(width: FuncSpacing.sm),
                   ],
                   Text(
@@ -510,7 +508,7 @@ class NetworkProbeHostPanel extends StatelessWidget {
                 ),
                 if (body != null) _ConclusionBadge(conclusion: body.conclusion),
                 if (body == null && running)
-                  const AppSpinner(size: 14, strokeWidth: 2),
+                  const ParfaitSpinner(size: 14, strokeWidth: 2),
               ],
             ),
             const SizedBox(height: FuncSpacing.sm),
@@ -542,9 +540,9 @@ class NetworkProbeHostPanel extends StatelessWidget {
                     ),
                   ),
                 ),
-              AppAccordion(
+              ParfaitAccordion(
                 items: [
-                  AppAccordionItem(
+                  ParfaitAccordionItem(
                     title: Text(context.l10n.networkProbeDetails),
                     child: Column(
                       mainAxisSize: MainAxisSize.min,

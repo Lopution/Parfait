@@ -30,6 +30,7 @@ class ParfaitButton extends StatelessWidget {
     this.minSize,
     this.expand = false,
     this.compact = false,
+    this.large = false,
   });
 
   const ParfaitButton.primary({
@@ -43,6 +44,7 @@ class ParfaitButton extends StatelessWidget {
     this.minSize,
     this.expand = false,
     this.compact = false,
+    this.large = false,
   }) : variant = ParfaitButtonVariant.primary;
 
   const ParfaitButton.tonal({
@@ -56,6 +58,7 @@ class ParfaitButton extends StatelessWidget {
     this.minSize,
     this.expand = false,
     this.compact = false,
+    this.large = false,
   }) : variant = ParfaitButtonVariant.tonal;
 
   const ParfaitButton.quiet({
@@ -69,6 +72,7 @@ class ParfaitButton extends StatelessWidget {
     this.minSize,
     this.expand = false,
     this.compact = false,
+    this.large = false,
   }) : variant = ParfaitButtonVariant.quiet;
 
   const ParfaitButton.danger({
@@ -82,6 +86,7 @@ class ParfaitButton extends StatelessWidget {
     this.minSize,
     this.expand = false,
     this.compact = false,
+    this.large = false,
   }) : variant = ParfaitButtonVariant.danger;
 
   const ParfaitButton.pill({
@@ -94,6 +99,7 @@ class ParfaitButton extends StatelessWidget {
     this.minSize,
     this.expand = false,
     this.compact = false,
+    this.large = false,
   }) : variant = ParfaitButtonVariant.floatingPill,
        borderRadius = ParfaitShape.pill;
 
@@ -107,6 +113,7 @@ class ParfaitButton extends StatelessWidget {
   final Size? minSize;
   final bool expand;
   final bool compact;
+  final bool large;
 
   /// Circular icon action button with mandatory localized [tooltip] (`THEME-17`).
   static Widget iconCircle({
@@ -190,7 +197,9 @@ class ParfaitButton extends StatelessWidget {
         : fg;
     final innerPadding =
         padding ??
-        (variant == ParfaitButtonVariant.quiet
+        (large
+            ? const EdgeInsets.all(ParfaitSpacing.lg)
+            : variant == ParfaitButtonVariant.quiet
             ? EdgeInsets.symmetric(
                 horizontal: compact
                     ? ParfaitSpacing.xs + ParfaitSpacing.xxs
@@ -207,6 +216,13 @@ class ParfaitButton extends StatelessWidget {
                 vertical: ParfaitSpacing.md,
               ));
 
+    final labelStyle = large
+        ? theme.typography.titleMedium.copyWith(
+            fontWeight: FontWeight.w700,
+            color: effectiveFg,
+          )
+        : theme.typography.labelLarge.copyWith(color: effectiveFg);
+
     final labelRow = Row(
       mainAxisSize: expand ? MainAxisSize.max : MainAxisSize.min,
       mainAxisAlignment: MainAxisAlignment.center,
@@ -217,7 +233,7 @@ class ParfaitButton extends StatelessWidget {
         ],
         Flexible(
           child: DefaultTextStyle.merge(
-            style: theme.typography.labelLarge.copyWith(color: effectiveFg),
+            style: labelStyle,
             child: IconTheme.merge(
               data: IconThemeData(color: effectiveFg, size: 18),
               child: child,

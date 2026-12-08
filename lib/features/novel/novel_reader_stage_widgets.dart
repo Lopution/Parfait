@@ -47,7 +47,7 @@ extension _NovelReaderStageSheets on _NovelReaderStageState {
                     Row(
                       children: [
                         Expanded(
-                          child: AppSlider(
+                          child: ParfaitSlider(
                             value: preview.toDouble().clamp(
                               0.0,
                               (pageCount - 1).toDouble(),
@@ -419,7 +419,7 @@ class _SettingsSliderRow extends StatelessWidget {
             ),
           ],
         ),
-        AppSlider(
+        ParfaitSlider(
           value: value.clamp(min, max),
           min: min,
           max: max,
@@ -602,7 +602,7 @@ class _NovelMarkerSection extends ConsumerWidget {
       }
     }
 
-    const progress = AppSpinner(size: 18, strokeWidth: 2);
+    const progress = ParfaitSpinner(size: 18, strokeWidth: 2);
     final screenPage = page == null ? null : screenPageOf(page);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,

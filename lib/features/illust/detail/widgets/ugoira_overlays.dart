@@ -6,7 +6,6 @@ import '../../../../app/theme/func_semantic_tokens.dart';
 import '../../../../app/theme/func_tokens.dart';
 import '../../../../app/ui/theme/material_host_adapter.dart';
 import '../../../../app/ui/ui.dart';
-import '../../../../app/widgets/app_spinner.dart';
 import '../../../../app/widgets/errors/error_details.dart';
 import '../../../../core/errors/error_category.dart';
 import '../../../../core/ugoira/ugoira_providers.dart';
@@ -124,7 +123,7 @@ class UgoiraExportButton extends StatelessWidget {
                   start: FuncSpacing.md,
                   end: FuncSpacing.xs,
                 ),
-                child: AppSpinner(
+                child: ParfaitSpinner(
                   size: 20,
                   value: progress == null || progress == 0 ? null : progress,
                   strokeWidth: 2,

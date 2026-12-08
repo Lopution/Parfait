@@ -33,13 +33,11 @@ import 'package:parfait/features/settings/pages/download_tasks_page.dart';
 import 'package:parfait/features/settings/settings_catalog.dart';
 import 'package:parfait/features/watchlater/watchlater_page.dart';
 
-import '../helpers/leak_tracking.dart';
 import '../helpers/prompt_host.dart';
 import '../helpers/review_support.dart';
 import 'e2e_harness.dart';
 
 void main() {
-  ignoreOctoImageFades();
   final captionControl = find.byWidgetPredicate(
     (w) => w is SettingsControl && w.setting == Setting.downloadCaption,
   );

@@ -35,8 +35,8 @@ class _KeyboardShortcutsDialog extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final l10n = context.l10n;
-    final tokens = FuncSemanticTokens.of(context);
-    final platform = ParfaitTheme.platformOf(context);
+    final theme = ParfaitTheme.of(context);
+    final platform = theme.platform;
     final isApple =
         platform == TargetPlatform.macOS || platform == TargetPlatform.iOS;
     final mod = isApple ? 'Cmd' : 'Ctrl';
@@ -112,7 +112,7 @@ class _KeyboardShortcutsDialog extends StatelessWidget {
                   Expanded(
                     child: Text(
                       l10n.keyboardShortcutsTitle,
-                      style: ParfaitTheme.of(context).typography.titleLarge,
+                      style: theme.typography.titleLarge,
                     ),
                   ),
                   ParfaitButton.quiet(
@@ -134,8 +134,8 @@ class _KeyboardShortcutsDialog extends StatelessWidget {
                         if (i > 0) const SizedBox(height: FuncSpacing.lg),
                         Text(
                           groups[i].title,
-                          style: tokens.label.copyWith(
-                            color: tokens.contentSecondary,
+                          style: theme.typography.labelLarge.copyWith(
+                            color: theme.colors.textSecondary,
                           ),
                         ),
                         const SizedBox(height: FuncSpacing.xs),
@@ -147,7 +147,10 @@ class _KeyboardShortcutsDialog extends StatelessWidget {
                             child: Row(
                               children: [
                                 Expanded(
-                                  child: Text(item.label, style: tokens.body),
+                                  child: Text(
+                                    item.label,
+                                    style: theme.typography.bodyMedium,
+                                  ),
                                 ),
                                 const SizedBox(width: FuncSpacing.md),
                                 _ShortcutKeyBadge(label: item.keys),
@@ -174,12 +177,12 @@ class _ShortcutKeyBadge extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final tokens = FuncSemanticTokens.of(context);
+    final theme = ParfaitTheme.of(context);
     return DecoratedBox(
       decoration: BoxDecoration(
-        color: tokens.surfaceRaised,
+        color: theme.colors.surfaces.floating,
         borderRadius: FuncShape.badge,
-        border: Border.all(color: tokens.divider),
+        border: Border.all(color: theme.colors.divider),
       ),
       child: Padding(
         padding: const EdgeInsets.symmetric(
@@ -188,8 +191,8 @@ class _ShortcutKeyBadge extends StatelessWidget {
         ),
         child: Text(
           label,
-          style: tokens.caption.copyWith(
-            color: tokens.contentPrimary,
+          style: theme.typography.bodySmall.copyWith(
+            color: theme.colors.textPrimary,
             fontFeatures: const [FontFeature.tabularFigures()],
           ),
         ),

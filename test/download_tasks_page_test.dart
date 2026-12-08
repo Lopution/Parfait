@@ -18,8 +18,6 @@ import 'package:parfait/core/platform/platform_caps.dart';
 import 'package:parfait/core/settings/settings_controller.dart';
 import 'package:parfait/features/settings/pages/download_tasks_page.dart';
 import 'package:parfait/l10n/app_localizations_delegates.dart';
-import 'package:parfait/app/widgets/app_dialog.dart';
-import 'package:parfait/app/widgets/app_progress_bar.dart';
 import 'package:parfait/app/widgets/prompt_host.dart';
 
 import 'helpers/download_world.dart';
@@ -220,7 +218,7 @@ void main() {
       findsNothing,
     );
     expect(
-      find.descendant(of: row, matching: find.byType(AppProgressBar)),
+      find.descendant(of: row, matching: find.byType(ParfaitProgressBar)),
       findsNothing,
     );
     expect(
@@ -370,7 +368,7 @@ void main() {
       );
       await tester.tap(find.byIcon(UiIcons.removeCircle));
       await tester.pump();
-      expect(find.byType(AppAlertDialog), findsNothing);
+      expect(find.byType(ParfaitDialog), findsNothing);
       await tester.pump(const Duration(milliseconds: 300));
       expect(manager.tasks.single.status, DownloadStatus.running);
       expect(_selectionTitle('已选 0 项'), findsNothing);
@@ -400,7 +398,7 @@ void main() {
       await tester.tap(find.byIcon(UiIcons.cancelCircle));
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 300));
-      expect(find.byType(AppAlertDialog), findsOneWidget);
+      expect(find.byType(ParfaitDialog), findsOneWidget);
       await tester.tap(find.widgetWithText(ParfaitButton, '取消').last);
       gate.complete();
       await pumpUntil(
@@ -408,7 +406,7 @@ void main() {
         () => manager.taskById(running.id)!.status == DownloadStatus.canceled,
       );
       await tester.pump();
-      expect(find.byType(AppProgressBar), findsNothing);
+      expect(find.byType(ParfaitProgressBar), findsNothing);
       expect(manager.taskById(finished.id)!.status, DownloadStatus.succeeded);
     },
   );

@@ -4,7 +4,6 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:parfait/app/icons/ui_icons.dart';
 import 'package:parfait/app/ui/ui.dart';
-import 'package:parfait/app/widgets/app_progress_bar.dart';
 import 'package:parfait/core/updater/update_download.dart';
 import 'package:parfait/core/updater/update_providers.dart';
 import 'package:parfait/core/updater/update_service.dart';
@@ -118,13 +117,13 @@ void main() {
       await tester.pump();
       await tester.pump();
       expect(find.text('正在下载并验证…'), findsOneWidget);
-      expect(find.byType(AppProgressBar), findsOneWidget);
+      expect(find.byType(ParfaitProgressBar), findsOneWidget);
 
       await tester.pumpWidget(const SizedBox());
       await tester.pump();
       await pumpAbout(tester, service: service, settle: false);
       expect(find.text('正在下载并验证…'), findsOneWidget);
-      expect(find.byType(AppProgressBar), findsOneWidget);
+      expect(find.byType(ParfaitProgressBar), findsOneWidget);
       expect(find.widgetWithText(ParfaitButton, '取消'), findsOneWidget);
       expect(find.widgetWithText(ParfaitButton, '下载并安装'), findsNothing);
 

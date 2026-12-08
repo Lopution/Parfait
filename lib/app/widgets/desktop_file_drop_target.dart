@@ -98,8 +98,8 @@ class _DesktopFileDropTargetState extends ConsumerState<DesktopFileDropTarget> {
       return widget.child;
     }
 
-    final tokens = FuncSemanticTokens.of(context);
-    final colors = ParfaitTheme.colorsOf(context);
+    final theme = ParfaitTheme.of(context);
+    final colors = theme.colors;
     final duration = MotionTokens.resolve(context, MotionTokens.stateFade);
     return Stack(
       fit: StackFit.passthrough,
@@ -128,7 +128,10 @@ class _DesktopFileDropTargetState extends ConsumerState<DesktopFileDropTarget> {
                           ),
                           shape: RoundedSuperellipseBorder(
                             borderRadius: FuncShape.panel,
-                            side: BorderSide(color: tokens.brand, width: 2),
+                            side: BorderSide(
+                              color: colors.accentFill,
+                              width: 2,
+                            ),
                           ),
                         ),
                         child: Center(
@@ -140,13 +143,13 @@ class _DesktopFileDropTargetState extends ConsumerState<DesktopFileDropTarget> {
                                 Icon(
                                   widget.icon,
                                   size: 40,
-                                  color: tokens.brand,
+                                  color: colors.accentFill,
                                 ),
                                 const SizedBox(height: FuncSpacing.md),
                                 Text(
                                   widget.hint,
                                   textAlign: TextAlign.center,
-                                  style: tokens.title,
+                                  style: theme.typography.titleMedium,
                                 ),
                               ],
                             ),

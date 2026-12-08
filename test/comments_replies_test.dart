@@ -9,7 +9,6 @@ import 'package:http/testing.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'package:parfait/app/icons/app_icons.dart';
-import 'package:parfait/app/widgets/app_spinner.dart';
 import 'package:parfait/app/widgets/comment_composer.dart';
 import 'package:parfait/core/auth/account.dart';
 import 'package:parfait/core/auth/account_store.dart';
@@ -657,13 +656,13 @@ void main() {
     await tester.tap(_replyButton().last);
     await tester.pump();
     expect(inComposer(find.textContaining('user 21')), findsOneWidget);
-    expect(inComposer(find.byType(AppSpinner)), findsOneWidget);
+    expect(inComposer(find.byType(ParfaitSpinner)), findsOneWidget);
 
     comments.addGate!.complete();
     await tester.pumpAndSettle();
 
     expect(inComposer(find.textContaining('user 21')), findsOneWidget);
-    expect(inComposer(find.byType(AppSpinner)), findsNothing);
+    expect(inComposer(find.byType(ParfaitSpinner)), findsNothing);
   });
 
   testWidgets(

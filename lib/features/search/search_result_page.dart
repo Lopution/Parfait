@@ -28,7 +28,6 @@ import '../../app/motion/motion_tokens.dart';
 import '../../app/widgets/feed/feed_states.dart';
 import '../../app/widgets/feed/illust_card.dart';
 import '../../app/widgets/settings/persist_settings.dart';
-import '../../app/widgets/app_tab_bar.dart';
 import '../../app/widgets/home_branch_stack.dart';
 import '../../app/widgets/page_header.dart';
 import '../../app/widgets/tab_swipe_switcher.dart';
@@ -312,7 +311,7 @@ class _SearchResultPageState extends ConsumerState<SearchResultPage>
         ? searchFilterLabels(context, _filtersFor(_selectedType))
         : const <String>[];
     _syncFilterSummary(filterLabels);
-    final tabBar = AppTabBar(
+    final tabBar = ParfaitTabBar(
       controller: _tabController,
       onTap: (index) {
         // A same-index tap leaves indexIsChanging false: scroll the
@@ -823,12 +822,11 @@ class _FilterSummaryBar extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final surfaces = ParfaitTheme.of(context).colors.surfaces;
-    final tokens = FuncSemanticTokens.of(context);
+    final colors = ParfaitTheme.colorsOf(context);
     return DecoratedBox(
       decoration: BoxDecoration(
-        color: surfaces.pageGrouped,
-        border: Border(bottom: BorderSide(color: tokens.neutralHairline)),
+        color: colors.surfaces.pageGrouped,
+        border: Border(bottom: BorderSide(color: colors.neutralHairline)),
       ),
       child: ConstrainedBox(
         constraints: const BoxConstraints(

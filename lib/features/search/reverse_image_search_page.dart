@@ -12,7 +12,6 @@ import '../../core/format/byte_size.dart';
 import '../../core/platform/android_intent_channel.dart';
 import '../../core/platform/dev_webview_environment.dart';
 import '../../core/platform/intent_router.dart';
-import '../../app/widgets/app_spinner.dart';
 import '../../core/platform/platform_caps.dart';
 import '../../core/reverse_image/desktop_image_input.dart';
 import '../../core/reverse_image/image_input.dart';
@@ -29,7 +28,6 @@ import '../../core/errors/error_category.dart';
 import '../../core/settings/settings_controller.dart';
 import '../../app/navigation/route_facade.dart';
 import '../../app/widgets/app_menu_button.dart';
-import '../../app/widgets/app_progress_bar.dart';
 import '../../app/widgets/app_snack_bar.dart';
 import '../../app/widgets/errors/error_details.dart';
 import '../../app/widgets/settings/persist_settings.dart';
@@ -355,7 +353,7 @@ class _ReverseImageSearchPageState
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            const AppSpinner(),
+            const ParfaitSpinner(),
             const SizedBox(height: FuncSpacing.lg),
             Text(label),
             const SizedBox(height: FuncSpacing.lg),

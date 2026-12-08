@@ -17,7 +17,6 @@ import '../../app/theme/func_semantic_tokens.dart';
 import '../../app/theme/func_tokens.dart';
 import '../../app/ui/ui.dart';
 import '../../app/window/desktop_command_bar_scope.dart';
-import '../../app/widgets/app_tab_bar.dart';
 import '../../app/widgets/app_top_bar.dart';
 import '../../app/widgets/display_actions.dart';
 import '../../app/widgets/edge_icon_buttons.dart';
@@ -161,7 +160,7 @@ class _SearchHomePageState extends ConsumerState<SearchHomePage>
   @override
   Widget build(BuildContext context) {
     final l10n = context.l10n;
-    final tabs = AppTabBar(
+    final tabs = ParfaitTabBar(
       controller: _tabController,
       onTap: _onTabTap,
       labels: [for (final type in _types) searchText(context, type.labelKey)],
@@ -226,12 +225,6 @@ class _SearchHomePageState extends ConsumerState<SearchHomePage>
       ),
     );
   }
-}
-
-/// Short compatibility name for callers that treat the Home search guide as
-/// the feature's root page.
-class SearchPage extends SearchHomePage {
-  const SearchPage({super.key});
 }
 
 /// The search guide's wide-bar search field: unlike feed pages' [HeaderSearch],

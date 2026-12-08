@@ -5,7 +5,7 @@ import 'package:go_router/go_router.dart';
 import 'package:http/http.dart' as http;
 import 'package:material_ui/material_ui.dart';
 import 'package:parfait/app/navigation/routes.dart';
-import 'package:parfait/app/widgets/app_tab_bar.dart';
+import 'package:parfait/app/ui/chrome/parfait_tab_bar.dart';
 import 'package:parfait/app/widgets/app_top_bar.dart';
 import 'package:parfait/app/widgets/func_bottom_nav.dart';
 import 'package:parfait/app/widgets/shell_rail.dart';
@@ -13,7 +13,6 @@ import 'package:parfait/core/network/pixiv_http_client.dart';
 
 import 'fake_webview.dart';
 import 'layout_fonts.dart';
-import 'leak_tracking.dart';
 import 'locale_layout.dart';
 import 'review_support.dart';
 
@@ -260,7 +259,7 @@ const _sectionHints = {
 const _bars = {
   AppTopBar,
   AppBar,
-  AppTabBar,
+  ParfaitTabBar,
   TabBar,
   FuncShellBottomNav,
   FuncBottomNav,
@@ -293,10 +292,9 @@ List<RouteMatch> _flatten(List<RouteMatchBase> matches) => [
       match as RouteMatch,
 ];
 
-/// What every smoke file needs first in `main`: images fade in through
-/// octo_image and the login page build a web view.
+/// What every smoke file needs first in `main`: the login page builds a web
+/// view backed by [InAppWebViewPlatform].
 void smokeHarness() {
-  ignoreOctoImageFades();
   setUp(() => InAppWebViewPlatform.instance = FakeInAppWebViewPlatform());
 }
 

@@ -13,7 +13,6 @@ import 'package:parfait/core/network/network_restore_signal.dart';
 import 'helpers/image_network.dart';
 import 'helpers/localized_app.dart';
 import 'helpers/waits.dart';
-import 'helpers/leak_tracking.dart';
 import 'package:parfait/app/icons/app_icons.dart';
 import 'package:parfait/app/icons/ui_icons.dart';
 
@@ -95,7 +94,6 @@ bool _painted(WidgetTester tester) => tester
     .any((image) => image.image != null);
 
 void main() {
-  ignoreOctoImageFades();
   // Each test resolves the same URL; a decoded or errored entry left in the
   // image cache would answer without asking the network.
   setUp(

@@ -50,7 +50,6 @@ class MeAccountHeader extends StatelessWidget {
     final l10n = context.l10n;
     final theme = ParfaitTheme.of(context);
     final colors = theme.colors;
-    final tokens = FuncSemanticTokens.of(context);
     final value = account;
     final detail = value == null ? null : this.detail;
     final url = _resolvedAvatarUrl(value, detail);
@@ -96,7 +95,7 @@ class MeAccountHeader extends StatelessWidget {
                             value?.name ?? l10n.signedOut,
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
-                            style: tokens.display,
+                            style: theme.typography.titleLarge,
                           ),
                         ),
                         if (value?.isPremium ?? false) ...[
@@ -317,7 +316,6 @@ class MeCompactAccountHeader extends StatelessWidget {
     final l10n = context.l10n;
     final theme = ParfaitTheme.of(context);
     final colors = theme.colors;
-    final tokens = FuncSemanticTokens.of(context);
     final value = account;
     final url = _resolvedAvatarUrl(value, value == null ? null : detail);
     return Padding(
@@ -330,7 +328,7 @@ class MeCompactAccountHeader extends StatelessWidget {
       child: ParfaitSurface(
         level: SurfaceLevel.group,
         borderRadius: FuncShape.card,
-        borderSide: BorderSide(color: tokens.neutralHairline),
+        borderSide: BorderSide(color: colors.neutralHairline),
         clipContent: true,
         child: Semantics(
           onTapHint: value == null ? null : l10n.meOpenProfile,

@@ -2,16 +2,12 @@ import 'package:flutter/foundation.dart' show listEquals;
 import 'package:material_ui/material_ui.dart';
 
 import '../../../core/settings/theme_appearance_settings.dart';
-import '../../system_ui.dart';
-import '../../theme/func_semantic_tokens.dart';
 import '../../theme/func_tokens.dart';
 import '../../theme/replica_theme.dart';
 import '../../theme/system_colors.dart';
 import '../chrome/parfait_scaffold.dart';
 import '../tokens/parfait_color_engine.dart';
-import '../tokens/parfait_elevation.dart';
-import '../tokens/parfait_shape.dart';
-import '../tokens/parfait_spacing.dart';
+import '../tokens/parfait_typography.dart';
 import 'parfait_theme_data.dart';
 import 'surface_scope.dart';
 
@@ -59,11 +55,11 @@ void ensureParfaitMaterialFallbackRegistered() {
   };
 }
 
-/// Builds the invisible neutered Material host [ThemeData] backed by
+/// Builds the minimal neutered Material host [ThemeData] backed by
 /// [ParfaitThemeData] (`#2` of the 5 allowed `material_ui` terminal host files).
 ///
-/// Material ripples, surface tints, and stock chrome decorations are silenced;
-/// [ParfaitTheme] is the visual authority across the app.
+/// Material ripples and stock chrome decorations are silenced; [ParfaitTheme]
+/// is the visual authority across the app.
 ThemeData replicaTheme(
   Brightness brightness, {
   ColorScheme? systemColors,
@@ -101,45 +97,49 @@ ThemeData replicaTheme(
         fontFamilyFallback: effectiveFallback,
       );
   final colors = resolvedParfait.colors;
-  final tintedSurfaces = appearance.colorStyle == ThemeColorStyle.tinted;
-  final background = tintedSurfaces
-      ? colors.surfaces.pageGallery
-      : (oled
-            ? FuncTokens.darkPureBlackBackground
-            : (dark ? FuncTokens.darkBackground : FuncTokens.lightBackground));
-  final containerLowest = tintedSurfaces
-      ? colors.surfaces.group
-      : (oled
-            ? FuncTokens.darkPureBlackContainerLowest
-            : (dark
-                  ? FuncTokens.darkContainerLowest
-                  : FuncTokens.lightContainerLowest));
-  final containerLow = tintedSurfaces
-      ? colors.surfaces.pageGrouped
-      : (oled
-            ? FuncTokens.darkPureBlackContainerLow
-            : (dark
-                  ? FuncTokens.darkContainerLow
-                  : FuncTokens.lightContainerLow));
-  final container = tintedSurfaces
-      ? colors.surfaces.inset
-      : (oled
-            ? FuncTokens.darkPureBlackContainer
-            : (dark ? FuncTokens.darkContainer : FuncTokens.lightContainer));
-  final containerHigh = tintedSurfaces
-      ? colors.surfaces.floating
-      : (oled
-            ? FuncTokens.darkPureBlackContainerHigh
-            : (dark
-                  ? FuncTokens.darkContainerHigh
-                  : FuncTokens.lightContainerHigh));
-  final containerHighest = tintedSurfaces
-      ? colors.surfaces.insetDeep
-      : (oled
-            ? FuncTokens.darkPureBlackContainerHighest
-            : (dark
-                  ? FuncTokens.darkContainerHighest
-                  : FuncTokens.lightContainerHighest));
+  final (
+    background,
+    containerLowest,
+    containerLow,
+    container,
+    containerHigh,
+    containerHighest,
+  ) = appearance.colorStyle == ThemeColorStyle.tinted
+      ? (
+          colors.surfaces.pageGallery,
+          colors.surfaces.group,
+          colors.surfaces.pageGrouped,
+          colors.surfaces.inset,
+          colors.surfaces.floating,
+          colors.surfaces.insetDeep,
+        )
+      : oled
+      ? (
+          FuncTokens.darkPureBlackBackground,
+          FuncTokens.darkPureBlackContainerLowest,
+          FuncTokens.darkPureBlackContainerLow,
+          FuncTokens.darkPureBlackContainer,
+          FuncTokens.darkPureBlackContainerHigh,
+          FuncTokens.darkPureBlackContainerHighest,
+        )
+      : dark
+      ? (
+          FuncTokens.darkBackground,
+          FuncTokens.darkContainerLowest,
+          FuncTokens.darkContainerLow,
+          FuncTokens.darkContainer,
+          FuncTokens.darkContainerHigh,
+          FuncTokens.darkContainerHighest,
+        )
+      : (
+          FuncTokens.lightBackground,
+          FuncTokens.lightContainerLowest,
+          FuncTokens.lightContainerLow,
+          FuncTokens.lightContainer,
+          FuncTokens.lightContainerHigh,
+          FuncTokens.lightContainerHighest,
+        );
+
   final inverseSurface = dark
       ? FuncTokens.darkInverseSurface
       : FuncTokens.lightInverseSurface;
@@ -212,67 +212,40 @@ ThemeData replicaTheme(
     shadow: dark ? FuncTokens.darkShadow : FuncTokens.lightShadow,
   );
 
-  final baseTextTheme = baseTheme.textTheme.apply(
+  final baseText = baseTheme.textTheme.apply(
     bodyColor: text,
     displayColor: text,
   );
-  final textTheme = baseTextTheme
+  TextStyle? role(
+    TextStyle? base,
+    double size,
+    FontWeight weight,
+    double height, {
+    double? letterSpacing,
+  }) => base?.copyWith(
+    fontSize: size,
+    fontWeight: weight,
+    height: height,
+    letterSpacing: letterSpacing,
+    color: text,
+  );
+  final textTheme = baseText
       .copyWith(
-        headlineSmall: baseTextTheme.headlineSmall?.copyWith(
-          fontSize: 22,
-          fontWeight: FontWeight.w700,
+        headlineSmall: role(
+          baseText.headlineSmall,
+          22,
+          FontWeight.w700,
+          1.28,
           letterSpacing: -0.25,
-          height: 1.28,
-          color: text,
         ),
-        titleLarge: baseTextTheme.titleLarge?.copyWith(
-          fontSize: 20,
-          fontWeight: FontWeight.w600,
-          height: 1.30,
-          color: text,
-        ),
-        titleMedium: baseTextTheme.titleMedium?.copyWith(
-          fontSize: 16,
-          fontWeight: FontWeight.w600,
-          height: 1.35,
-          color: text,
-        ),
-        titleSmall: baseTextTheme.titleSmall?.copyWith(
-          fontSize: 14,
-          fontWeight: FontWeight.w600,
-          height: 1.35,
-          color: text,
-        ),
-        bodyLarge: baseTextTheme.bodyLarge?.copyWith(
-          fontSize: 15,
-          fontWeight: FontWeight.w500,
-          height: 1.45,
-          color: text,
-        ),
-        bodyMedium: baseTextTheme.bodyMedium?.copyWith(
-          fontSize: 14,
-          fontWeight: FontWeight.w400,
-          height: 1.48,
-          color: text,
-        ),
-        bodySmall: baseTextTheme.bodySmall?.copyWith(
-          fontSize: 12,
-          fontWeight: FontWeight.w400,
-          height: 1.42,
-          color: text,
-        ),
-        labelLarge: baseTextTheme.labelLarge?.copyWith(
-          fontSize: 13.5,
-          fontWeight: FontWeight.w500,
-          height: 1.30,
-          color: text,
-        ),
-        labelSmall: baseTextTheme.labelSmall?.copyWith(
-          fontSize: 11,
-          fontWeight: FontWeight.w500,
-          height: 1.25,
-          color: text,
-        ),
+        titleLarge: role(baseText.titleLarge, 20, FontWeight.w600, 1.30),
+        titleMedium: role(baseText.titleMedium, 16, FontWeight.w600, 1.35),
+        titleSmall: role(baseText.titleSmall, 14, FontWeight.w600, 1.35),
+        bodyLarge: role(baseText.bodyLarge, 15, FontWeight.w500, 1.45),
+        bodyMedium: role(baseText.bodyMedium, 14, FontWeight.w400, 1.48),
+        bodySmall: role(baseText.bodySmall, 12, FontWeight.w400, 1.42),
+        labelLarge: role(baseText.labelLarge, 13.5, FontWeight.w500, 1.30),
+        labelSmall: role(baseText.labelSmall, 11, FontWeight.w500, 1.25),
       )
       .apply(fontFamilyFallback: effectiveFallback);
 
@@ -291,52 +264,6 @@ ThemeData replicaTheme(
     colorScheme: colorScheme,
     textTheme: textTheme,
     iconTheme: IconThemeData(color: text),
-    appBarTheme: AppBarThemeData(
-      centerTitle: false,
-      backgroundColor: background,
-      foregroundColor: text,
-      elevation: 0,
-      scrolledUnderElevation: 0,
-      surfaceTintColor: FuncTokens.transparent,
-      systemOverlayStyle: funcSystemBarsStyle(brightness),
-    ),
-    inputDecorationTheme: InputDecorationThemeData(
-      border: const OutlineInputBorder(borderRadius: FuncShape.control),
-      hintStyle: textTheme.bodyMedium?.copyWith(color: textSecondary),
-      labelStyle: textTheme.bodyMedium?.copyWith(color: textSecondary),
-    ),
-    tooltipTheme: TooltipThemeData(
-      decoration: ShapeDecoration(
-        color: colors.surfaces.floating,
-        shape: ParfaitShape.superellipse(
-          ParfaitShape.chip,
-          side: BorderSide(color: colors.specularBorder),
-        ),
-        shadows: dark
-            ? ParfaitElevation.floatingDark
-            : ParfaitElevation.groupLight,
-      ),
-      textStyle: resolvedParfait.typography.labelMedium.copyWith(
-        color: colors.textPrimary,
-      ),
-      padding: const EdgeInsets.symmetric(
-        horizontal: ParfaitSpacing.md,
-        vertical: ParfaitSpacing.sm,
-      ),
-    ),
-    scrollbarTheme: ScrollbarThemeData(
-      radius: ParfaitShape.pill.topLeft,
-      thickness: const WidgetStatePropertyAll<double>(5),
-      thumbColor: WidgetStateProperty.resolveWith((states) {
-        final active =
-            states.contains(WidgetState.dragged) ||
-            states.contains(WidgetState.hovered);
-        return colors.textPrimary.withValues(
-          alpha: active ? (dark ? 0.42 : 0.36) : (dark ? 0.22 : 0.18),
-        );
-      }),
-      trackVisibility: const WidgetStatePropertyAll<bool>(false),
-    ),
     textSelectionTheme: TextSelectionThemeData(
       cursorColor: colors.accentGraphic,
       selectionColor: colors.accentGraphic.withValues(
@@ -363,10 +290,7 @@ _cachedDarkReplica;
 final List<({ParfaitThemeData parfait, VisualDensity density, ThemeData theme})>
 _customSurfaceThemeCache = [];
 
-/// Returns a dark [ThemeData] preserving [context]'s ambient font fallback,
-/// palette, custom/system accent, pureBlack preference, and platform, or
-/// `Theme.of(context)` directly when already dark.
-ThemeData darkReplicaThemeOf(BuildContext context) {
+ThemeData _darkReplicaThemeOf(BuildContext context) {
   final current = Theme.of(context);
   if (current.brightness == Brightness.dark) return current;
   final outer = ParfaitTheme.maybeOf(context);
@@ -412,27 +336,6 @@ ThemeData darkReplicaThemeOf(BuildContext context) {
   return built;
 }
 
-/// Applies Parfait's non-Material visual defaults onto the invisible Material
-/// host [ThemeData] (syncing [ParfaitThemeExtension], `tooltipTheme`,
-/// `scrollbarTheme`, and `textSelectionTheme`).
-ThemeData buildParfaitMaterialHostTheme({
-  required Brightness brightness,
-  SystemAccentSeed? systemAccent,
-  bool pureBlack = false,
-  TargetPlatform? platform,
-  Locale? locale,
-  List<String>? fontFamilyFallback,
-  ThemeAppearanceSettings appearance = ThemeAppearanceSettings.defaults,
-}) => replicaTheme(
-  brightness,
-  systemAccent: systemAccent?.primary,
-  pureBlack: pureBlack,
-  platform: platform,
-  locale: locale,
-  fontFamilyFallback: fontFamilyFallback,
-  appearance: appearance,
-);
-
 /// Synchronously overrides BOTH [ParfaitTheme] and Material [Theme] for local
 /// brightness/palette/platform subtrees (`ImageViewerPage`, `NovelReaderStage`,
 /// `UgoiraViewer`) so controls inside them never inherit an
@@ -454,7 +357,7 @@ class ParfaitThemeScope extends StatelessWidget {
   final Widget child;
 
   /// Convenience constructor forcing a dark overlay theme synchronized to the
-  /// current palette & platform (replacing standalone `darkReplicaThemeOf`).
+  /// current palette & platform.
   factory ParfaitThemeScope.dark({
     Key? key,
     required BuildContext context,
@@ -463,7 +366,7 @@ class ParfaitThemeScope extends StatelessWidget {
     required Widget child,
   }) {
     final outer = ParfaitTheme.of(context);
-    final material = darkReplicaThemeOf(context);
+    final material = _darkReplicaThemeOf(context);
     final parfait =
         material.extension<ParfaitThemeExtension>()?.data ??
         ParfaitThemeData.resolve(
@@ -498,8 +401,7 @@ class ParfaitThemeScope extends StatelessWidget {
   }) {
     final density = Theme.of(context).visualDensity;
     ThemeData? materialTheme;
-    for (var i = 0; i < _customSurfaceThemeCache.length; i++) {
-      final entry = _customSurfaceThemeCache[i];
+    for (final entry in _customSurfaceThemeCache) {
       if (entry.parfait == parfaitTheme && entry.density == density) {
         materialTheme = entry.theme;
         break;
@@ -521,20 +423,18 @@ class ParfaitThemeScope extends StatelessWidget {
         ),
         parfaitData: parfaitTheme,
       );
-      final scheme = matched.colorScheme.copyWith(
-        surface: colors.surfaces.pageGallery,
-        onSurface: colors.textPrimary,
-        onSurfaceVariant: colors.textSecondary,
-      );
-      final textTheme = matched.textTheme.apply(
-        bodyColor: colors.textPrimary,
-        displayColor: colors.textPrimary,
-      );
       materialTheme = matched.copyWith(
         visualDensity: density,
-        colorScheme: scheme,
+        colorScheme: matched.colorScheme.copyWith(
+          surface: colors.surfaces.pageGallery,
+          onSurface: colors.textPrimary,
+          onSurfaceVariant: colors.textSecondary,
+        ),
         scaffoldBackgroundColor: colors.surfaces.pageGallery,
-        textTheme: textTheme,
+        textTheme: matched.textTheme.apply(
+          bodyColor: colors.textPrimary,
+          displayColor: colors.textPrimary,
+        ),
         iconTheme: matched.iconTheme.copyWith(color: colors.textPrimary),
       );
       _customSurfaceThemeCache.add((
@@ -604,19 +504,24 @@ ParfaitThemeData parfaitThemeForCustomSurface({
     fontFamilyFallback: base.typography.bodyMedium.fontFamilyFallback,
   );
   final c = resolved.colors;
-  final customSurfaces = ParfaitSurfaceSet(
-    pageGallery: background,
-    pageGrouped: background,
-    group: c.surfaces.group,
-    inset: c.surfaces.inset,
-    insetDeep: c.surfaces.insetDeep,
-    floating: c.surfaces.floating,
-  );
   return resolved.copyWith(
+    typography: ParfaitTypography.resolve(
+      textPrimary: foreground,
+      textSecondary: secondary,
+      platform: base.platform,
+      fontFamilyFallback: base.typography.bodyMedium.fontFamilyFallback,
+    ),
     colors: ParfaitColorTokens(
       brightness: brightness,
       pureBlack: c.pureBlack,
-      surfaces: customSurfaces,
+      surfaces: ParfaitSurfaceSet(
+        pageGallery: background,
+        pageGrouped: background,
+        group: c.surfaces.group,
+        inset: c.surfaces.inset,
+        insetDeep: c.surfaces.insetDeep,
+        floating: c.surfaces.floating,
+      ),
       elevatedSurfaces: c.elevatedSurfaces,
       textPrimary: foreground,
       textSecondary: secondary,
@@ -650,84 +555,76 @@ ParfaitThemeData parfaitThemeForCustomSurface({
   );
 }
 
+class _ThemeCacheSlot {
+  Color? _seed;
+  Locale? _locale;
+  bool? _pureBlack;
+  ThemeAppearanceSettings? _appearance;
+  ({ThemeData material, ParfaitThemeData parfait})? _bundle;
+
+  ({ThemeData material, ParfaitThemeData parfait}) resolve({
+    required Brightness brightness,
+    required SystemAccentSeed? systemAccent,
+    required Locale locale,
+    required bool pureBlack,
+    required ThemeAppearanceSettings appearance,
+  }) {
+    final seed = systemAccent?.primary;
+    final cached = _bundle;
+    if (cached != null &&
+        _seed == seed &&
+        _locale == locale &&
+        _pureBlack == pureBlack &&
+        _appearance == appearance) {
+      return cached;
+    }
+    _seed = seed;
+    _locale = locale;
+    _pureBlack = pureBlack;
+    _appearance = appearance;
+    final material = replicaTheme(
+      brightness,
+      systemAccent: seed,
+      pureBlack: pureBlack,
+      locale: locale,
+      appearance: appearance,
+    );
+    return _bundle = (
+      material: material,
+      parfait: material.extension<ParfaitThemeExtension>()!.data,
+    );
+  }
+}
+
 /// Caches resolved light and dark [ThemeData] + [ParfaitThemeData] bundles so
 /// root app rebuilds avoid recomputing theme tables when inputs are unchanged.
 class ParfaitAppThemeCache {
-  Color? _lightSeed;
-  Locale? _lightLocale;
-  bool? _lightPureBlack;
-  ThemeAppearanceSettings? _lightAppearance;
-  ThemeData? _lightTheme;
-  ParfaitThemeData? _lightParfait;
-
-  Color? _darkSeed;
-  Locale? _darkLocale;
-  bool? _darkPureBlack;
-  ThemeAppearanceSettings? _darkAppearance;
-  ThemeData? _darkTheme;
-  ParfaitThemeData? _darkParfait;
+  final _light = _ThemeCacheSlot();
+  final _dark = _ThemeCacheSlot();
 
   ({ThemeData material, ParfaitThemeData parfait}) resolveLight({
     SystemAccentSeed? systemAccent,
     required Locale locale,
     bool pureBlack = false,
     required ThemeAppearanceSettings appearance,
-  }) {
-    final seed = systemAccent?.primary;
-    if (_lightTheme != null &&
-        _lightParfait != null &&
-        _lightSeed == seed &&
-        _lightLocale == locale &&
-        _lightPureBlack == pureBlack &&
-        _lightAppearance == appearance) {
-      return (material: _lightTheme!, parfait: _lightParfait!);
-    }
-    _lightSeed = seed;
-    _lightLocale = locale;
-    _lightPureBlack = pureBlack;
-    _lightAppearance = appearance;
-    final material = buildParfaitMaterialHostTheme(
-      brightness: Brightness.light,
-      systemAccent: systemAccent,
-      pureBlack: pureBlack,
-      locale: locale,
-      appearance: appearance,
-    );
-    final parfait = material.extension<ParfaitThemeExtension>()!.data;
-    _lightTheme = material;
-    _lightParfait = parfait;
-    return (material: material, parfait: parfait);
-  }
+  }) => _light.resolve(
+    brightness: Brightness.light,
+    systemAccent: systemAccent,
+    locale: locale,
+    pureBlack: pureBlack,
+    appearance: appearance,
+  );
 
   ({ThemeData material, ParfaitThemeData parfait}) resolveDark({
     SystemAccentSeed? systemAccent,
     required Locale locale,
     required bool pureBlack,
     required ThemeAppearanceSettings appearance,
-  }) {
-    final seed = systemAccent?.primary;
-    if (_darkTheme != null &&
-        _darkParfait != null &&
-        _darkSeed == seed &&
-        _darkLocale == locale &&
-        _darkPureBlack == pureBlack &&
-        _darkAppearance == appearance) {
-      return (material: _darkTheme!, parfait: _darkParfait!);
-    }
-    _darkSeed = seed;
-    _darkLocale = locale;
-    _darkPureBlack = pureBlack;
-    _darkAppearance = appearance;
-    final material = buildParfaitMaterialHostTheme(
-      brightness: Brightness.dark,
-      systemAccent: systemAccent,
-      pureBlack: pureBlack,
-      locale: locale,
-      appearance: appearance,
-    );
-    final parfait = material.extension<ParfaitThemeExtension>()!.data;
-    _darkTheme = material;
-    _darkParfait = parfait;
-    return (material: material, parfait: parfait);
-  }
+  }) => _dark.resolve(
+    brightness: Brightness.dark,
+    systemAccent: systemAccent,
+    locale: locale,
+    pureBlack: pureBlack,
+    appearance: appearance,
+  );
 }

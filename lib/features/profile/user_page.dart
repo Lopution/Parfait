@@ -838,7 +838,7 @@ class _UserPageState extends ConsumerState<UserPage>
     required VoidCallback? onToggleMute,
   }) {
     final l10n = context.l10n;
-    final hairline = FuncSemanticTokens.of(context).neutralHairline;
+    final hairline = ParfaitTheme.colorsOf(context).neutralHairline;
     final useDesktopChrome = DesktopCommandBarScope.isActiveOf(context);
     final bio = user.comment?.trim();
     final stats = _headerStats(user);

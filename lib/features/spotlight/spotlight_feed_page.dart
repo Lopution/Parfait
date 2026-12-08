@@ -7,7 +7,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../app/pull_to_refresh.dart';
 import '../../app/layout/content_widths.dart';
 import '../../app/layout/sliver_width_builder.dart';
-import '../../app/widgets/app_tab_bar.dart';
+import '../../app/ui/chrome/parfait_tab_bar.dart';
 import '../../app/widgets/app_top_bar.dart';
 import '../../app/widgets/feed/feed_states.dart';
 import '../../app/widgets/feed/spotlight_article_card.dart';
@@ -108,7 +108,7 @@ class _SpotlightFeedPageState extends State<SpotlightFeedPage>
           contentWidth: ContentWidths.article,
           title: Text(context.l10n.spotlightTitle),
           tabsBesideTitle: PageHeader.isWide(context),
-          bottom: AppTabBar(
+          bottom: ParfaitTabBar(
             controller: _tabController,
             onTap: (index) {
               if (!_tabController.indexIsChanging) {

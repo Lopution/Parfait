@@ -107,7 +107,6 @@ class _SeriesCardView extends ConsumerWidget {
     }
 
     final colors = parfait.colors;
-    final tokens = FuncSemanticTokens.of(buildContext);
     return Padding(
       padding: const EdgeInsets.symmetric(
         horizontal: FuncSpacing.lg,
@@ -116,7 +115,7 @@ class _SeriesCardView extends ConsumerWidget {
       child: ParfaitSurface(
         color: parfait.isDark ? colors.surfaces.inset : colors.surfaces.group,
         borderRadius: FuncShape.panel,
-        borderSide: BorderSide(color: tokens.neutralHairline),
+        borderSide: BorderSide(color: colors.neutralHairline),
         clipContent: true,
         child: ParfaitTappable(
           borderRadius: FuncShape.panel,

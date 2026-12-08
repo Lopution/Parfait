@@ -17,7 +17,6 @@ import '../haptics/app_haptics.dart';
 import '../image_tier_cache.dart';
 import '../layout/form_factor.dart';
 import '../pixiv_image.dart';
-import '../theme/func_semantic_tokens.dart';
 import '../widgets/app_snack_bar.dart';
 import '../widgets/author_summary.dart';
 import '../widgets/feed/feed_text_warmup.dart';
@@ -198,10 +197,11 @@ List<WarmText> illustDetailWarmTexts(
   BuildContext context,
   IllustEntity entity,
 ) {
+  final typography = ParfaitTheme.of(context).typography;
   final titleStyle = warmStyle(
     context,
-    FuncSemanticTokens.of(context).workTitle,
-    inherited: ParfaitTheme.of(context).typography.bodyMedium,
+    typography.workTitle,
+    inherited: typography.bodyMedium,
   );
   final account = entity.user.account.isEmpty
       ? null
@@ -277,27 +277,8 @@ Future<void> openMe(BuildContext context, {MeTab? tab}) async {
   );
 }
 
-/// App settings are the fifth home destination: opening them switches the
-/// shell branch rather than pushing a page over it.
-Future<void> openSettings(BuildContext context) async {
-  _focusRootWorkspace();
-  GoRouter.of(context).go('/settings');
-}
-
-/// Pushes the full settings index page on top of the current navigation stack.
-Future<void> openAllSettings(BuildContext context) async {
-  _focusRootWorkspace();
-  await GoRouter.of(context).push<void>('/settings/all');
-}
-
 /// Canonical route path for the account management settings page.
 const settingsAccountPath = '/settings/account';
-
-/// Pushes the account management page.
-Future<void> openAccountSettings(BuildContext context) async {
-  _focusRootWorkspace();
-  await GoRouter.of(context).push<void>(settingsAccountPath);
-}
 
 /// Canonical route path for the local recommendation taste profile page.
 const settingsRecommendationPath = '/settings/browse/recommendation';

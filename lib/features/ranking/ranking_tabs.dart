@@ -12,7 +12,7 @@ import '../../app/haptics/app_haptics.dart';
 import '../../app/navigation/home_shell_metrics.dart';
 import '../../app/widgets/feed/desktop_inspectable_gallery.dart';
 import '../../app/widgets/app_menu_button.dart';
-import '../../app/widgets/app_tab_bar.dart';
+import '../../app/ui/chrome/parfait_tab_bar.dart';
 import '../../app/widgets/app_top_bar.dart';
 import '../../app/widgets/display_actions.dart';
 import '../../app/widgets/feed/desktop_gallery_controls.dart';
@@ -609,7 +609,7 @@ class _RankingTabsState<M extends RankingCategory>
             const HeaderRefresh(),
             const HeaderSearch(),
           ],
-          title: AppTabBar(
+          title: ParfaitTabBar(
             controller: _tabController,
             onTap: (index) {
               // TabBar already ran controller.animateTo before this

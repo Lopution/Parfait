@@ -4,7 +4,7 @@ import 'package:flutter/widgets.dart';
 import '../ui/chrome/parfait_scaffold.dart';
 import '../ui/chrome/parfait_top_bar.dart';
 import '../ui/theme/parfait_theme_data.dart';
-import 'app_tab_bar.dart';
+import '../ui/chrome/parfait_tab_bar.dart';
 import 'artwork_controls.dart';
 
 export '../ui/chrome/parfait_top_bar.dart'
@@ -42,9 +42,9 @@ class AppTopBar extends StatelessWidget
     this.largeTitle = false,
     this.floatingActions = false,
   }) : assert(
-         !tabsBesideTitle || (title != null && bottom is AppTabBar),
-         'tabsBesideTitle puts the bottom AppTabBar beside the title: '
-         'pass a title and an AppTabBar as bottom',
+         !tabsBesideTitle || (title != null && bottom is ParfaitTabBar),
+         'tabsBesideTitle puts the bottom ParfaitTabBar beside the title: '
+         'pass a title and an ParfaitTabBar as bottom',
        );
 
   final Widget? leading;
@@ -132,7 +132,7 @@ class AppTopBar extends StatelessWidget
       entrance: entrance,
       largeTitle: largeTitle,
       floatingActions: floatingActions,
-      titleIsTabs: title is AppTabBar,
+      titleIsTabs: title is ParfaitTabBar,
     );
   }
 }

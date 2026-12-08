@@ -8,12 +8,10 @@ import '../../app/format/app_format.dart';
 import '../../app/motion/app_overlays.dart';
 import '../../app/theme/func_semantic_tokens.dart';
 import '../../app/ui/ui.dart';
-import '../../app/widgets/app_dialog.dart';
 import '../../app/widgets/app_top_bar.dart';
 import '../../app/widgets/edge_icon_buttons.dart';
 import '../../app/widgets/feed/feed_states.dart';
 import '../../app/widgets/settings/settings_action_tile.dart';
-import '../../app/widgets/app_spinner.dart';
 import '../../app/widgets/settings/settings_anchor.dart';
 import '../../app/widgets/settings/settings_choice_tile.dart';
 import '../../app/widgets/settings/settings_control.dart';
@@ -366,7 +364,10 @@ class _ImageSourceSectionState extends ConsumerState<_ImageSourceSection> {
                             ? Row(
                                 mainAxisSize: MainAxisSize.min,
                                 children: [
-                                  const AppSpinner(size: 16, strokeWidth: 2),
+                                  const ParfaitSpinner(
+                                    size: 16,
+                                    strokeWidth: 2,
+                                  ),
                                   const SizedBox(width: FuncSpacing.xs),
                                   Text(context.l10n.imageSourceApplyAndTest),
                                 ],
@@ -488,7 +489,7 @@ class _NetworkAdvancedSettingsPageState
   Future<void> _resetDefaults() async {
     final confirmed = await showAppDialog<bool>(
       context: context,
-      builder: (dialogContext) => AppAlertDialog(
+      builder: (dialogContext) => ParfaitDialog(
         title: Text(context.l10n.networkAdvancedReset),
         content: Text(context.l10n.networkAdvancedResetConfirm),
         actions: [

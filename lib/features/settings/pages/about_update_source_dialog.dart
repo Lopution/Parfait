@@ -8,9 +8,7 @@ import '../../../app/motion/app_overlays.dart';
 import '../../../app/motion/reveal.dart';
 import '../../../app/theme/func_semantic_tokens.dart';
 import '../../../app/ui/ui.dart';
-import '../../../app/widgets/app_dialog.dart';
 import '../../../app/widgets/app_snack_bar.dart';
-import '../../../app/widgets/app_spinner.dart';
 import '../../../app/widgets/settings/settings_choice_tile.dart';
 import '../../../core/settings/settings_controller.dart';
 import '../../../core/updater/update_service.dart';
@@ -200,7 +198,7 @@ class _AboutUpdateSourceDialogState
       _customController.text = savedCustom;
     }
     final isCustom = UpdateMirror.isCustomSetting(activeSource);
-    return AppAlertDialog(
+    return ParfaitDialog(
       title: Row(
         children: [
           Expanded(child: Text(l10n.aboutUpdateSource)),
@@ -212,7 +210,7 @@ class _AboutUpdateSourceDialogState
               mainAxisSize: MainAxisSize.min,
               children: [
                 if (_probing) ...[
-                  const AppSpinner(size: 16, strokeWidth: 2),
+                  const ParfaitSpinner(size: 16, strokeWidth: 2),
                   const SizedBox(width: FuncSpacing.xs),
                 ],
                 Text(

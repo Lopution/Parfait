@@ -10,6 +10,7 @@ import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:parfait/app/ui/primitives/parfait_tappable.dart';
 import 'package:parfait/app/ui/theme/material_host_adapter.dart';
+import 'package:parfait/app/ui/theme/parfait_theme_data.dart';
 import 'package:parfait/core/auth/account.dart';
 import 'package:parfait/core/auth/account_store.dart';
 import 'package:parfait/core/novel/novel_store.dart';
@@ -481,11 +482,21 @@ void main() {
         await tester.tapAt(const Offset(400, 300));
         await tester.pumpAndSettle();
 
-        final stageTheme = Theme.of(
-          tester.element(find.byKey(const Key('novel-series-bar-title'))),
+        final barElement = tester.element(
+          find.byKey(const Key('novel-series-bar-title')),
         );
+        final stageTheme = Theme.of(barElement);
+        final stageParfait = ParfaitTheme.of(barElement);
         final bg = novelReaderPalette(readerTheme).background!;
         expect(stageTheme.brightness, expectedBrightness);
+        expect(
+          stageParfait.typography.bodyMedium.color,
+          stageParfait.colors.textPrimary,
+        );
+        expect(
+          stageParfait.typography.bodySmall.color,
+          stageParfait.colors.textSecondary,
+        );
         expect(
           contrast(stageTheme.colorScheme.onSurface, bg),
           greaterThan(4.5),

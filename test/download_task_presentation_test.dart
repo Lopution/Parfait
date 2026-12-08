@@ -1,7 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
-import 'package:parfait/app/theme/func_semantic_tokens.dart';
 import 'package:parfait/app/ui/theme/material_host_adapter.dart';
 import 'package:parfait/app/widgets/errors/error_details.dart';
 import 'package:parfait/core/download/download_request.dart';
@@ -94,12 +93,6 @@ void main() {
   final l10n = lookupAppLocalizations(const Locale('zh'));
   final light = replicaTheme(Brightness.light);
   final dark = replicaTheme(Brightness.dark);
-  final lightTokens = FuncSemanticTokens.fromParfait(
-    light.extension<ParfaitThemeExtension>()!.data,
-  );
-  final darkTokens = FuncSemanticTokens.fromParfait(
-    dark.extension<ParfaitThemeExtension>()!.data,
-  );
 
   group('visual state mapping (design §4.1)', () {
     test('task statuses fold into visual states', () {
@@ -198,9 +191,8 @@ void main() {
 
     test('icon and icon color follow the state table', () {
       final colors = light.extension<ParfaitThemeExtension>()!.data.colors;
-      final tokens = lightTokens;
       Color iconColor(DownloadVisualState state) =>
-          downloadVisualIconColor(colors, tokens, state);
+          downloadVisualIconColor(colors, state);
 
       expect(downloadVisualIcon(DownloadVisualState.queued), UiIcons.clock);
       expect(
@@ -237,10 +229,10 @@ void main() {
       );
 
       expect(iconColor(DownloadVisualState.running), colors.accentGraphic);
-      expect(iconColor(DownloadVisualState.succeeded), tokens.success);
-      expect(iconColor(DownloadVisualState.paused), tokens.warning);
-      expect(iconColor(DownloadVisualState.retryable), tokens.warning);
-      expect(iconColor(DownloadVisualState.failed), tokens.danger);
+      expect(iconColor(DownloadVisualState.succeeded), colors.success);
+      expect(iconColor(DownloadVisualState.paused), colors.warning);
+      expect(iconColor(DownloadVisualState.retryable), colors.warning);
+      expect(iconColor(DownloadVisualState.failed), colors.danger);
       for (final state in [
         DownloadVisualState.queued,
         DownloadVisualState.processing,
@@ -290,10 +282,7 @@ void main() {
 
   group('status text contrast (R3)', () {
     test('secondary text keeps 4.5:1 on page and container surfaces', () {
-      for (final (theme, tokens) in [
-        (light, lightTokens),
-        (dark, darkTokens),
-      ]) {
+      for (final theme in [light, dark]) {
         final scheme = theme.colorScheme;
         // Status text is rendered in onSurfaceVariant — verify it on the
         // page color and on the group container color it sits inside.
@@ -315,8 +304,11 @@ void main() {
             reason: '${theme.brightness} textSecondary on $background',
           );
         }
-        // Semantic caption color agrees with the resolved Parfait theme role.
-        expect(tokens.caption.color, parfait.colors.textSecondary);
+        // Caption text style color agrees with the resolved Parfait theme role.
+        expect(
+          parfait.typography.bodySmall.color,
+          parfait.colors.textSecondary,
+        );
       }
     });
   });

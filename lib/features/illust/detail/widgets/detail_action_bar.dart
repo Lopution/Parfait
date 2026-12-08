@@ -9,7 +9,6 @@ import '../../../../app/icons/ui_icons.dart';
 import '../../../../app/motion/scroll_hide.dart';
 import '../../../../app/motion/state_icon_switcher.dart';
 import '../../../../app/ui/ui.dart';
-import '../../../../app/widgets/app_spinner.dart';
 import '../../../../app/widgets/bookmark_switch_button.dart';
 import '../../../../app/widgets/prompt_anchor.dart';
 import '../../../../core/download/download_task.dart' show DownloadEvent;
@@ -282,7 +281,7 @@ class _DetailDownloadButtonState extends ConsumerState<DetailDownloadButton> {
       iconWidget: StateIconSwitcher(
         value: state,
         child: switch (state) {
-          IllustPageSaveState.downloading => AppSpinner(
+          IllustPageSaveState.downloading => ParfaitSpinner(
             size: 22,
             // Nothing measured yet (queued, unknown length): spin.
             value: progress == null || progress == 0 ? null : progress,

@@ -1200,12 +1200,6 @@ abstract class AppLocalizations {
   /// **'未登录'**
   String get signedOut;
 
-  /// No description provided for @currentAccount.
-  ///
-  /// In zh, this message translates to:
-  /// **'当前账号'**
-  String get currentAccount;
-
   /// No description provided for @accountId.
   ///
   /// In zh, this message translates to:
@@ -1217,12 +1211,6 @@ abstract class AppLocalizations {
   /// In zh, this message translates to:
   /// **'需要重新登录'**
   String get reauthRequired;
-
-  /// No description provided for @accountProfile.
-  ///
-  /// In zh, this message translates to:
-  /// **'个人资料'**
-  String get accountProfile;
 
   /// No description provided for @accountReadFailed.
   ///
@@ -1314,12 +1302,6 @@ abstract class AppLocalizations {
   /// **'选择一张受支持的图片'**
   String get profileEditImageChoose;
 
-  /// No description provided for @profileEditImageFailed.
-  ///
-  /// In zh, this message translates to:
-  /// **'图片处理失败'**
-  String get profileEditImageFailed;
-
   /// No description provided for @profileEditChooseImage.
   ///
   /// In zh, this message translates to:
@@ -1397,12 +1379,6 @@ abstract class AppLocalizations {
   /// In zh, this message translates to:
   /// **'暂无账号'**
   String get noAccounts;
-
-  /// No description provided for @profileReadOnly.
-  ///
-  /// In zh, this message translates to:
-  /// **'这里显示当前账号的已保存资料。完整资料编辑由个人资料模块提供。'**
-  String get profileReadOnly;
 
   /// No description provided for @serverDisplaySettings.
   ///
@@ -1931,18 +1907,6 @@ abstract class AppLocalizations {
   /// **'文件命名规则'**
   String get namingRule;
 
-  /// No description provided for @namingRuleHint.
-  ///
-  /// In zh, this message translates to:
-  /// **'留空使用默认命名'**
-  String get namingRuleHint;
-
-  /// No description provided for @saveFolder.
-  ///
-  /// In zh, this message translates to:
-  /// **'保存目录'**
-  String get saveFolder;
-
   /// No description provided for @saveLocation.
   ///
   /// In zh, this message translates to:
@@ -2230,12 +2194,6 @@ abstract class AppLocalizations {
   /// In zh, this message translates to:
   /// **'未配置'**
   String get notConfigured;
-
-  /// No description provided for @translateProvider.
-  ///
-  /// In zh, this message translates to:
-  /// **'翻译服务'**
-  String get translateProvider;
 
   /// No description provided for @translateGoogle.
   ///
@@ -2896,12 +2854,6 @@ abstract class AppLocalizations {
   /// In zh, this message translates to:
   /// **'{count} 个屏蔽项'**
   String settingsMutedSummary(int count);
-
-  /// No description provided for @settingsDownloadTasksSummary.
-  ///
-  /// In zh, this message translates to:
-  /// **'{count} 个活动任务'**
-  String settingsDownloadTasksSummary(int count);
 
   /// No description provided for @settingsCredentialConfigured.
   ///
@@ -4379,12 +4331,6 @@ abstract class AppLocalizations {
   /// **'填入搜索框'**
   String get searchSuggestionFill;
 
-  /// No description provided for @searchSuggestionSearch.
-  ///
-  /// In zh, this message translates to:
-  /// **'立即搜索'**
-  String get searchSuggestionSearch;
-
   /// No description provided for @searchHistoryTitle.
   ///
   /// In zh, this message translates to:
@@ -4480,18 +4426,6 @@ abstract class AppLocalizations {
   /// In zh, this message translates to:
   /// **'收起'**
   String get detailCollapsePages;
-
-  /// Label under the view count in the artwork stats card.
-  ///
-  /// In zh, this message translates to:
-  /// **'浏览'**
-  String get detailStatViews;
-
-  /// Label under the bookmark count in the artwork stats card.
-  ///
-  /// In zh, this message translates to:
-  /// **'收藏'**
-  String get detailStatBookmarks;
 
   /// Section heading over the artwork caption.
   ///
@@ -4895,12 +4829,6 @@ abstract class AppLocalizations {
   /// **'推荐加载失败'**
   String get recommendedLoadFailed;
 
-  /// No description provided for @recommendedLoadMoreFailed.
-  ///
-  /// In zh, this message translates to:
-  /// **'加载更多失败'**
-  String get recommendedLoadMoreFailed;
-
   /// No description provided for @recommendedEnd.
   ///
   /// In zh, this message translates to:
@@ -4967,41 +4895,11 @@ abstract class AppLocalizations {
   /// **'简介'**
   String get profileIntroduction;
 
-  /// No description provided for @profileBirthday.
-  ///
-  /// In zh, this message translates to:
-  /// **'生日'**
-  String get profileBirthday;
-
-  /// No description provided for @profileGender.
-  ///
-  /// In zh, this message translates to:
-  /// **'性别'**
-  String get profileGender;
-
-  /// No description provided for @profileRegion.
-  ///
-  /// In zh, this message translates to:
-  /// **'地区'**
-  String get profileRegion;
-
-  /// No description provided for @profileJob.
-  ///
-  /// In zh, this message translates to:
-  /// **'职业'**
-  String get profileJob;
-
   /// No description provided for @profileWebsite.
   ///
   /// In zh, this message translates to:
   /// **'主页'**
   String get profileWebsite;
-
-  /// No description provided for @profileWorkspace.
-  ///
-  /// In zh, this message translates to:
-  /// **'工作环境'**
-  String get profileWorkspace;
 
   /// No description provided for @profileStats.
   ///
@@ -5051,12 +4949,6 @@ abstract class AppLocalizations {
   /// **'重试'**
   String get profileRetry;
 
-  /// No description provided for @profileNovelPending.
-  ///
-  /// In zh, this message translates to:
-  /// **'小说列表将在 Novel Reader 模块接入'**
-  String get profileNovelPending;
-
   /// No description provided for @profileShare.
   ///
   /// In zh, this message translates to:
@@ -5068,18 +4960,6 @@ abstract class AppLocalizations {
   /// In zh, this message translates to:
   /// **'关闭'**
   String get profileShareClose;
-
-  /// No description provided for @profileSettings.
-  ///
-  /// In zh, this message translates to:
-  /// **'设置'**
-  String get profileSettings;
-
-  /// No description provided for @restrictSelector.
-  ///
-  /// In zh, this message translates to:
-  /// **'选择公开范围'**
-  String get restrictSelector;
 
   /// No description provided for @restrictPublic.
   ///
@@ -5147,12 +5027,6 @@ abstract class AppLocalizations {
   /// **'关注操作失败'**
   String get followFailed;
 
-  /// No description provided for @userPreviewFollow.
-  ///
-  /// In zh, this message translates to:
-  /// **'关注'**
-  String get userPreviewFollow;
-
   /// No description provided for @novelLoading.
   ///
   /// In zh, this message translates to:
@@ -5194,12 +5068,6 @@ abstract class AppLocalizations {
   /// In zh, this message translates to:
   /// **'重试'**
   String get novelRetry;
-
-  /// No description provided for @novelNoContent.
-  ///
-  /// In zh, this message translates to:
-  /// **'暂无正文'**
-  String get novelNoContent;
 
   /// No description provided for @novelWords.
   ///

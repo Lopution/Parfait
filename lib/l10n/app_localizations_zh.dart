@@ -586,16 +586,10 @@ class AppLocalizationsZh extends AppLocalizations {
   String get signedOut => '未登录';
 
   @override
-  String get currentAccount => '当前账号';
-
-  @override
   String get accountId => '账号 ID';
 
   @override
   String get reauthRequired => '需要重新登录';
-
-  @override
-  String get accountProfile => '个人资料';
 
   @override
   String get accountReadFailed => '读取账号状态失败';
@@ -643,9 +637,6 @@ class AppLocalizationsZh extends AppLocalizations {
   String get profileEditImageChoose => '选择一张受支持的图片';
 
   @override
-  String get profileEditImageFailed => '图片处理失败';
-
-  @override
   String get profileEditChooseImage => '选择图片';
 
   @override
@@ -683,9 +674,6 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get noAccounts => '暂无账号';
-
-  @override
-  String get profileReadOnly => '这里显示当前账号的已保存资料。完整资料编辑由个人资料模块提供。';
 
   @override
   String get serverDisplaySettings => '账号显示设置';
@@ -973,12 +961,6 @@ class AppLocalizationsZh extends AppLocalizations {
   String get namingRule => '文件命名规则';
 
   @override
-  String get namingRuleHint => '留空使用默认命名';
-
-  @override
-  String get saveFolder => '保存目录';
-
-  @override
   String get saveLocation => '保存位置';
 
   @override
@@ -1128,9 +1110,6 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get notConfigured => '未配置';
-
-  @override
-  String get translateProvider => '翻译服务';
 
   @override
   String get translateGoogle => 'Google Translate';
@@ -1487,11 +1466,6 @@ class AppLocalizationsZh extends AppLocalizations {
   @override
   String settingsMutedSummary(int count) {
     return '$count 个屏蔽项';
-  }
-
-  @override
-  String settingsDownloadTasksSummary(int count) {
-    return '$count 个活动任务';
   }
 
   @override
@@ -2271,9 +2245,6 @@ class AppLocalizationsZh extends AppLocalizations {
   String get searchSuggestionFill => '填入搜索框';
 
   @override
-  String get searchSuggestionSearch => '立即搜索';
-
-  @override
   String get searchHistoryTitle => '搜索历史';
 
   @override
@@ -2332,12 +2303,6 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get detailCollapsePages => '收起';
-
-  @override
-  String get detailStatViews => '浏览';
-
-  @override
-  String get detailStatBookmarks => '收藏';
 
   @override
   String get detailSectionCaption => '简介';
@@ -2555,9 +2520,6 @@ class AppLocalizationsZh extends AppLocalizations {
   String get recommendedLoadFailed => '推荐加载失败';
 
   @override
-  String get recommendedLoadMoreFailed => '加载更多失败';
-
-  @override
   String get recommendedEnd => '没有更多了';
 
   @override
@@ -2591,22 +2553,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get profileIntroduction => '简介';
 
   @override
-  String get profileBirthday => '生日';
-
-  @override
-  String get profileGender => '性别';
-
-  @override
-  String get profileRegion => '地区';
-
-  @override
-  String get profileJob => '职业';
-
-  @override
   String get profileWebsite => '主页';
-
-  @override
-  String get profileWorkspace => '工作环境';
 
   @override
   String get profileStats => '统计';
@@ -2633,19 +2580,10 @@ class AppLocalizationsZh extends AppLocalizations {
   String get profileRetry => '重试';
 
   @override
-  String get profileNovelPending => '小说列表将在 Novel Reader 模块接入';
-
-  @override
   String get profileShare => '分享用户';
 
   @override
   String get profileShareClose => '关闭';
-
-  @override
-  String get profileSettings => '设置';
-
-  @override
-  String get restrictSelector => '选择公开范围';
 
   @override
   String get restrictPublic => '公开';
@@ -2681,9 +2619,6 @@ class AppLocalizationsZh extends AppLocalizations {
   String get followFailed => '关注操作失败';
 
   @override
-  String get userPreviewFollow => '关注';
-
-  @override
   String get novelLoading => '正在加载小说';
 
   @override
@@ -2703,9 +2638,6 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get novelRetry => '重试';
-
-  @override
-  String get novelNoContent => '暂无正文';
 
   @override
   String get novelWords => '字';

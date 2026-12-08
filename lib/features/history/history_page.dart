@@ -17,7 +17,7 @@ import '../../app/layout/input_modality.dart';
 import '../../app/motion/app_overlays.dart';
 import '../../app/motion/removal.dart';
 import '../../app/navigation/route_facade.dart' show openLogin;
-import '../../app/widgets/app_dialog.dart';
+import '../../app/ui/overlays/parfait_dialog.dart';
 import '../../app/widgets/app_menu_button.dart';
 import '../../app/widgets/app_snack_bar.dart';
 import '../../app/widgets/app_top_bar.dart';
@@ -606,7 +606,7 @@ class _HistoryPageState extends ConsumerState<HistoryPage> {
 Future<bool?> _confirmDelete(BuildContext context, {required String title}) {
   return showAppDialog<bool>(
     context: context,
-    builder: (dialogContext) => AppAlertDialog(
+    builder: (dialogContext) => ParfaitDialog(
       title: Text(title),
       content: Text(context.l10n.historyDeleteHint),
       actions: [

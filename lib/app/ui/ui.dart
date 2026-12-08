@@ -5,8 +5,6 @@ export 'chrome/parfait_scaffold.dart';
 export 'chrome/parfait_tab_bar.dart';
 export 'chrome/parfait_top_bar.dart';
 export 'glass/liquid_glass_surface.dart';
-export 'containers/parfait_choice_row.dart';
-export 'containers/parfait_group.dart';
 export 'containers/parfait_row.dart';
 export 'controls/parfait_accordion.dart';
 export 'controls/parfait_badge.dart';

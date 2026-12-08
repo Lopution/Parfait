@@ -181,11 +181,10 @@ class _DockedSearchPanelState extends State<DockedSearchPanel> {
   @override
   Widget build(BuildContext context) {
     final theme = ParfaitTheme.of(context);
-    final tokens = FuncSemanticTokens.of(context);
     return ParfaitSurface(
       level: SurfaceLevel.floating,
       borderRadius: FuncShape.panel,
-      borderSide: BorderSide(color: tokens.neutralHairline),
+      borderSide: BorderSide(color: theme.colors.neutralHairline),
       shadows: theme.isDark
           ? ParfaitElevation.floatingDark
           : ParfaitElevation.floatingLight,

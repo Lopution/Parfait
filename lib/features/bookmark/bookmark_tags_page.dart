@@ -13,9 +13,9 @@ import '../../core/bookmark/bookmark_models.dart';
 import '../../core/bookmark/bookmark_tags_controller.dart';
 import '../../l10n/context.dart';
 import '../../app/theme/func_semantic_tokens.dart';
-import '../../app/widgets/app_tab_bar.dart';
+import '../../app/ui/chrome/parfait_tab_bar.dart';
 import '../../app/layout/content_widths.dart';
-import '../../app/widgets/app_spinner.dart';
+import '../../app/ui/controls/parfait_spinner.dart';
 import '../../app/widgets/feed/load_more_listener.dart';
 import '../../app/widgets/page_header.dart';
 import '../../app/widgets/smooth_wheel_scroll.dart';
@@ -117,7 +117,7 @@ class _BookmarkTagsPageState extends State<BookmarkTagsPage>
           tabsBesideTitle: PageHeader.isWide(context),
           // The lists sit inside the ParfaitTabBarView's page view.
           notificationPredicate: (notification) => notification.depth == 1,
-          bottom: AppTabBar(
+          bottom: ParfaitTabBar(
             controller: _tabController,
             labels: [l10n.restrictPublic, l10n.restrictPrivate],
           ),
@@ -269,7 +269,9 @@ class _TagList extends ConsumerWidget {
               if (state.loadingMore) {
                 return const Padding(
                   padding: EdgeInsets.all(FuncSpacing.lg),
-                  child: Center(child: AppSpinner(size: 24, strokeWidth: 2)),
+                  child: Center(
+                    child: ParfaitSpinner(size: 24, strokeWidth: 2),
+                  ),
                 );
               }
               if (state.loadMoreError != null) {

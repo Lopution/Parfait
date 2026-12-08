@@ -2,7 +2,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:parfait/app/layout/form_factor.dart';
-import 'package:parfait/app/widgets/app_tab_bar.dart';
+import 'package:parfait/app/ui/chrome/parfait_tab_bar.dart';
 import 'package:parfait/app/widgets/fit_label.dart';
 import 'package:parfait/app/widgets/follow_switch_button.dart';
 import 'package:parfait/app/widgets/func_bottom_nav.dart';
@@ -127,7 +127,7 @@ void main() {
         locale,
         (text) => DefaultTabController(
           length: keys.length,
-          child: AppTabBar(labels: [for (final key in keys) text(key)]),
+          child: ParfaitTabBar(labels: [for (final key in keys) text(key)]),
         ),
       );
       expectLocaleLayoutIntact(tester, locale: locale, profile: profile);

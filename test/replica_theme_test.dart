@@ -5,13 +5,12 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
-import 'package:parfait/app/theme/func_semantic_tokens.dart';
 import 'package:parfait/app/theme/replica_theme.dart';
 import 'package:parfait/app/theme/system_colors.dart';
 import 'package:parfait/app/ui/theme/material_host_adapter.dart';
 import 'package:parfait/app/ui/theme/parfait_theme_data.dart';
 import 'package:parfait/app/widgets/ambient_wash.dart';
-import 'package:parfait/app/widgets/app_switch.dart';
+import 'package:parfait/app/ui/controls/parfait_switch.dart';
 import 'support/contrast.dart';
 
 List<double> _applyAmbient(List<double> matrix, List<double> rgb) => [
@@ -117,11 +116,9 @@ void main() {
     for (final brightness in Brightness.values) {
       final theme = replicaTheme(brightness);
       final parfait = theme.extension<ParfaitThemeExtension>()!.data;
-      final tokens = FuncSemanticTokens.fromParfait(parfait);
-      expect(tokens.brand, parfait.colors.accentFill);
       expect(parfait.colors.onAccent, isNot(parfait.colors.accentFill));
       // A selected row is a pale container under dark text, not the fill.
-      expect(parfait.colors.accentSoft, isNot(tokens.brand));
+      expect(parfait.colors.accentSoft, isNot(parfait.colors.accentFill));
     }
   });
 
@@ -140,16 +137,12 @@ void main() {
       ]) {
         final theme = replicaTheme(brightness, systemColors: systemColors);
         final parfait = theme.extension<ParfaitThemeExtension>()!.data;
-        final tokens = FuncSemanticTokens.fromParfait(parfait);
-        final surface = tokens.brandedHeaderSurface;
-        expect(surface, tokens.canvas);
-        expect(tokens.brandedHeaderForeground, parfait.colors.textPrimary);
-        expect(tokens.brandedHeaderTabUnselected, parfait.colors.textSecondary);
+        final surface = parfait.colors.surfaces.pageGallery;
         final selectedTab = parfait.colors.accentText;
         expect(
-          contrastRatio(tokens.brandedHeaderForeground, surface),
+          contrastRatio(parfait.colors.textPrimary, surface),
           greaterThanOrEqualTo(4.5),
-          reason: '$brightness brandedHeaderForeground on $surface',
+          reason: '$brightness header foreground on $surface',
         );
         expect(
           contrastRatio(selectedTab, surface),
@@ -157,9 +150,9 @@ void main() {
           reason: '$brightness selected tab on $surface',
         );
         expect(
-          contrastRatio(tokens.brandedHeaderTabUnselected, surface),
+          contrastRatio(parfait.colors.textSecondary, surface),
           greaterThanOrEqualTo(4.5),
-          reason: '$brightness brandedHeaderTabUnselected on $surface',
+          reason: '$brightness unselected tab on $surface',
         );
       }
     }
@@ -171,8 +164,7 @@ void main() {
       for (final brightness in Brightness.values) {
         final theme = replicaTheme(brightness);
         final parfait = theme.extension<ParfaitThemeExtension>()!.data;
-        final tokens = FuncSemanticTokens.fromParfait(parfait);
-        expect(tokens.neutralHairline.a, greaterThan(0));
+        expect(parfait.colors.neutralHairline.a, greaterThan(0));
         expect(parfait.colors.divider.a, greaterThan(0));
         expect(parfait.colors.specularBorder.a, greaterThan(0));
         expect(theme.splashFactory, NoSplash.splashFactory);
@@ -185,12 +177,10 @@ void main() {
     () {
       final theme = replicaTheme(Brightness.dark, pureBlack: true);
       final scheme = theme.colorScheme;
-      final tokens = FuncSemanticTokens.fromParfait(
-        theme.extension<ParfaitThemeExtension>()!.data,
-      );
+      final parfait = theme.extension<ParfaitThemeExtension>()!.data;
       expect(scheme.surface, const Color(0xFF000000));
       expect(scheme.surfaceContainerLowest, const Color(0xFF000000));
-      expect(tokens.canvas, const Color(0xFF000000));
+      expect(parfait.colors.surfaces.pageGallery, const Color(0xFF000000));
       final elevated = [
         scheme.surface,
         scheme.surfaceContainerLow,
@@ -226,26 +216,26 @@ void main() {
   testWidgets('a disabled switch that is on takes no accent', (tester) async {
     for (final brightness in Brightness.values) {
       final theme = replicaTheme(brightness);
-      final tokens = FuncSemanticTokens.fromParfait(
-        theme.extension<ParfaitThemeExtension>()!.data,
-      );
+      final parfait = theme.extension<ParfaitThemeExtension>()!.data;
       await tester.pumpWidget(
         MaterialApp(
           theme: theme,
-          home: const Center(child: AppSwitch(value: true, onChanged: null)),
+          home: const Center(
+            child: ParfaitSwitch(value: true, onChanged: null),
+          ),
         ),
       );
       final track = tester.widget<DecoratedBox>(
         find
             .descendant(
-              of: find.byType(AppSwitch),
+              of: find.byType(ParfaitSwitch),
               matching: find.byType(DecoratedBox),
             )
             .first,
       );
       final color = (track.decoration as ShapeDecoration).color!;
       expect(color, isNot(theme.colorScheme.primary));
-      expect(color, isNot(tokens.brand));
+      expect(color, isNot(parfait.colors.accentFill));
       expect(color.a, lessThan(0.6));
     }
   });
@@ -290,15 +280,18 @@ void main() {
           );
           expect(theme.primaryColor, scheme.primary);
           final baseParfait = base.extension<ParfaitThemeExtension>()!.data;
-          final tokens = FuncSemanticTokens.fromParfait(
-            theme.extension<ParfaitThemeExtension>()!.data,
-          );
-          expect(tokens.canvas, baseParfait.colors.surfaces.pageGallery);
-          expect(tokens.surface, baseParfait.colors.surfaces.inset);
-          expect(tokens.surfaceRaised, baseParfait.colors.surfaces.floating);
+          final parfait = theme.extension<ParfaitThemeExtension>()!.data;
           expect(
-            theme.appBarTheme.backgroundColor,
-            theme.scaffoldBackgroundColor,
+            parfait.colors.surfaces.pageGallery,
+            baseParfait.colors.surfaces.pageGallery,
+          );
+          expect(
+            parfait.colors.surfaces.inset,
+            baseParfait.colors.surfaces.inset,
+          );
+          expect(
+            parfait.colors.surfaces.floating,
+            baseParfait.colors.surfaces.floating,
           );
         }
       }
@@ -401,13 +394,11 @@ void main() {
           (Brightness.light, dynamicScheme),
         ]) {
           final material = replicaTheme(brightness, systemColors: scheme);
-          final tokens = FuncSemanticTokens.fromParfait(
-            material.extension<ParfaitThemeExtension>()!.data,
-          );
+          final parfait = material.extension<ParfaitThemeExtension>()!.data;
 
           expect(material.brightness, brightness);
           expect(material.splashFactory, NoSplash.splashFactory);
-          expect(tokens.neutralHairline.a, greaterThan(0));
+          expect(parfait.colors.neutralHairline.a, greaterThan(0));
           expect(material.textTheme.bodyMedium?.fontFamily, isNot('system-ui'));
           expect(
             material.textTheme.bodyMedium?.fontFamily,
@@ -480,14 +471,12 @@ void main() {
           platform: TargetPlatform.windows,
           locale: const Locale('zh', 'CN'),
         );
-        final tokens = FuncSemanticTokens.fromParfait(
-          winTheme.extension<ParfaitThemeExtension>()!.data,
-        );
+        final parfait = winTheme.extension<ParfaitThemeExtension>()!.data;
         expect(winTheme.textTheme.bodyMedium?.fontFamily, 'Segoe UI');
         expect(winTheme.textTheme.bodyMedium?.fontFamilyFallback, winZh);
-        expect(tokens.body.fontFamily, 'Segoe UI');
-        expect(tokens.body.fontFamilyFallback, winZh);
-        expect(tokens.title.fontFamily, 'Segoe UI');
+        expect(parfait.typography.bodyMedium.fontFamily, 'Segoe UI');
+        expect(parfait.typography.bodyMedium.fontFamilyFallback, winZh);
+        expect(parfait.typography.titleMedium.fontFamily, 'Segoe UI');
 
         // Explicit fallback override (e.g. layout test harness) always wins.
         const custom = ['TestFallback'];

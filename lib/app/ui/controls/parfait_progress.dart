@@ -1,21 +1,23 @@
 import 'package:flutter/widgets.dart';
 
 import '../../motion/motion_tokens.dart';
+import '../theme/parfait_theme_data.dart';
+import '../theme/surface_scope.dart';
 import '../tokens/parfait_shape.dart';
 
 /// Native Parfait capsule progress bar (determinate and indeterminate).
 class ParfaitProgressBar extends StatefulWidget {
   const ParfaitProgressBar({
     super.key,
-    required this.trackColor,
-    required this.fillColor,
+    this.trackColor,
+    this.fillColor,
     this.value,
     this.height = 4,
     this.semanticsLabel,
   });
 
-  final Color trackColor;
-  final Color fillColor;
+  final Color? trackColor;
+  final Color? fillColor;
   final double? value;
   final double height;
   final String? semanticsLabel;
@@ -69,6 +71,11 @@ class _ParfaitProgressBarState extends State<ParfaitProgressBar>
 
   @override
   Widget build(BuildContext context) {
+    final trackColor =
+        widget.trackColor ??
+        SurfaceScope.resolveSurface(context, level: SurfaceLevel.insetDeep);
+    final fillColor =
+        widget.fillColor ?? ParfaitTheme.colorsOf(context).accentFill;
     final current = widget.value?.clamp(0.0, 1.0);
     final semanticsValue = current == null
         ? null
@@ -85,7 +92,7 @@ class _ParfaitProgressBarState extends State<ParfaitProgressBar>
           heightFactor: 1,
           child: DecoratedBox(
             decoration: BoxDecoration(
-              color: widget.fillColor,
+              color: fillColor,
               borderRadius: ParfaitShape.pill,
             ),
           ),
@@ -110,7 +117,7 @@ class _ParfaitProgressBarState extends State<ParfaitProgressBar>
               heightFactor: 1,
               child: DecoratedBox(
                 decoration: BoxDecoration(
-                  color: widget.fillColor,
+                  color: fillColor,
                   borderRadius: ParfaitShape.pill,
                 ),
               ),
@@ -127,7 +134,7 @@ class _ParfaitProgressBarState extends State<ParfaitProgressBar>
           heightFactor: 1,
           child: DecoratedBox(
             decoration: BoxDecoration(
-              color: widget.fillColor,
+              color: fillColor,
               borderRadius: ParfaitShape.pill,
             ),
           ),
@@ -145,7 +152,7 @@ class _ParfaitProgressBarState extends State<ParfaitProgressBar>
           borderRadius: ParfaitShape.pill,
           clipBehavior: Clip.antiAlias,
           child: DecoratedBox(
-            decoration: BoxDecoration(color: widget.trackColor),
+            decoration: BoxDecoration(color: trackColor),
             child: bar,
           ),
         ),

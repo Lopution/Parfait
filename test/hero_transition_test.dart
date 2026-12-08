@@ -23,14 +23,12 @@ import 'helpers/connectivity_channels.dart';
 import 'helpers/detail_world.dart';
 import 'helpers/illust_fixtures.dart';
 import 'helpers/image_network.dart';
-import 'helpers/leak_tracking.dart';
 import 'helpers/localized_app.dart';
 import 'helpers/pixiv_router.dart';
 import 'helpers/view_size.dart';
 import 'helpers/waits.dart';
 
 void main() {
-  ignoreOctoImageFades();
   // Every test that builds an image creates the network factory, which
   // listens to connectivity. Unanswered, a cancel's reply lands in a later
   // test's real async as an exception.

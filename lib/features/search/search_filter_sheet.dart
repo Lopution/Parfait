@@ -203,7 +203,6 @@ class _SearchFilterSheetState extends ConsumerState<_SearchFilterSheet> {
         ? _scrollController
         : (PrimaryScrollController.maybeOf(context) ?? _scrollController);
     final theme = ParfaitTheme.of(context);
-    final tokens = FuncSemanticTokens.of(context);
     final footerColor = SurfaceScope.resolveSurface(
       context,
       level: SurfaceLevel.floating,
@@ -286,7 +285,10 @@ class _SearchFilterSheetState extends ConsumerState<_SearchFilterSheet> {
         ),
       ),
     );
-    final divider = ParfaitDivider(thickness: 1, color: tokens.neutralHairline);
+    final divider = ParfaitDivider(
+      thickness: 1,
+      color: theme.colors.neutralHairline,
+    );
     final scale = MediaQuery.textScalerOf(context).scale(1.0);
     final compactThreshold = 240 * (scale < 1.0 ? 1.0 : scale);
     return Padding(
