@@ -20,6 +20,7 @@ import 'package:parfait/core/settings/settings_controller.dart';
 import 'helpers/image_network.dart';
 import 'helpers/localized_app.dart';
 import 'helpers/novel_reader_harness.dart';
+import 'helpers/platform_channels.dart';
 
 void main() {
   test(
@@ -259,31 +260,18 @@ void main() {
         NovelParagraph(id: 'p$index', text: 'paragraph $index ' * 8),
     ];
     const style = NovelLayoutStyle(fontSize: 14, lineHeight: 1.4);
+    NovelLayout run(Size viewport) => engine.layout(
+      paragraphs: paragraphs,
+      contentVersion: 'v1',
+      viewport: viewport,
+      style: style,
+      textColor: Colors.black,
+      brightness: Brightness.light,
+    );
 
-    final first = engine.layout(
-      paragraphs: paragraphs,
-      contentVersion: 'v1',
-      viewport: const Size(180, 160),
-      style: style,
-      textColor: Colors.black,
-      brightness: Brightness.light,
-    );
-    final cached = engine.layout(
-      paragraphs: paragraphs,
-      contentVersion: 'v1',
-      viewport: const Size(180, 160),
-      style: style,
-      textColor: Colors.black,
-      brightness: Brightness.light,
-    );
-    final changedViewport = engine.layout(
-      paragraphs: paragraphs,
-      contentVersion: 'v1',
-      viewport: const Size(240, 160),
-      style: style,
-      textColor: Colors.black,
-      brightness: Brightness.light,
-    );
+    final first = run(const Size(180, 160));
+    final cached = run(const Size(180, 160));
+    final changedViewport = run(const Size(240, 160));
 
     expect(first.pages.length, greaterThan(1));
     expect(identical(first, cached), isTrue);
@@ -869,35 +857,24 @@ void main() {
       expect(find.text('PAGE_A'), findsOneWidget);
 
       final center = tester.getCenter(find.byType(PageView));
-      await tester.sendEventToBinding(
+      Future<void> wheel(int ms, double dy) => tester.sendEventToBinding(
         PointerScrollEvent(
-          timeStamp: const Duration(milliseconds: 100),
+          timeStamp: Duration(milliseconds: ms),
           position: center,
-          scrollDelta: const Offset(0, 20),
+          scrollDelta: Offset(0, dy),
         ),
       );
+      await wheel(100, 20);
       await tester.pump();
       expect(handle.currentPage?.call(), 0);
 
-      await tester.sendEventToBinding(
-        PointerScrollEvent(
-          timeStamp: const Duration(milliseconds: 120),
-          position: center,
-          scrollDelta: const Offset(0, 32),
-        ),
-      );
+      await wheel(120, 32);
       await tester.pumpAndSettle();
       expect(handle.currentPage?.call(), 1);
       expect(causes.last, NovelAnchorCause.userTurn);
       expect(find.text('PAGE_B'), findsOneWidget);
 
-      await tester.sendEventToBinding(
-        PointerScrollEvent(
-          timeStamp: const Duration(milliseconds: 350),
-          position: center,
-          scrollDelta: const Offset(0, -60),
-        ),
-      );
+      await wheel(350, -60);
       await tester.pumpAndSettle();
       expect(handle.currentPage?.call(), 0);
       expect(causes.last, NovelAnchorCause.userTurn);
@@ -1025,22 +1002,27 @@ void main() {
   testWidgets('soft-wrapped paragraphs copy without hard newlines, mouse '
       'double-click selects words without toggling chrome, and ruby renders '
       'stacked furigana excluded from copied text', (tester) async {
-    String? copied;
-    tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
-      SystemChannels.platform,
-      (call) async {
-        if (call.method == 'Clipboard.setData') {
-          copied = (call.arguments as Map)['text'] as String?;
-        }
-        return null;
-      },
-    );
-    addTearDown(
-      () => tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
-        SystemChannels.platform,
-        null,
-      ),
-    );
+    final clipboard = mockClipboard();
+    final mouse = TestPointer(1, PointerDeviceKind.mouse);
+    Future<void> click(Offset pos, int waitMs) async {
+      await tester.sendEventToBinding(mouse.down(pos));
+      await tester.sendEventToBinding(mouse.up());
+      await tester.pump(Duration(milliseconds: waitMs));
+    }
+
+    Future<void> doubleClick(Offset pos, int settleMs) async {
+      await click(pos, 50);
+      await click(pos, settleMs);
+    }
+
+    Future<void> ctrlKeys(List<LogicalKeyboardKey> keys) async {
+      await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
+      for (final key in keys) {
+        await tester.sendKeyEvent(key);
+      }
+      await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
+      await tester.pump();
+    }
 
     var centerTaps = 0;
     final longPara = 'alpha beta gamma delta epsilon zeta ' * 5;
@@ -1052,39 +1034,22 @@ void main() {
 
     final paraPos =
         tester.getTopLeft(find.textContaining('alpha')) + const Offset(12, 12);
-    final mouse = TestPointer(1, PointerDeviceKind.mouse);
-    await tester.sendEventToBinding(mouse.down(paraPos));
-    await tester.sendEventToBinding(mouse.up());
-    await tester.pump(const Duration(milliseconds: 50));
-    await tester.sendEventToBinding(mouse.down(paraPos));
-    await tester.sendEventToBinding(mouse.up());
-    await tester.pump(const Duration(milliseconds: 400));
+    await doubleClick(paraPos, 400);
     expect(centerTaps, 0);
 
-    await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
-    await tester.sendKeyEvent(LogicalKeyboardKey.keyC);
-    await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
-    await tester.pump();
-    expect(copied?.trim(), 'alpha');
+    await ctrlKeys([LogicalKeyboardKey.keyC]);
+    expect(clipboard.text()?.trim(), 'alpha');
 
-    await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
-    await tester.sendKeyEvent(LogicalKeyboardKey.keyA);
-    await tester.sendKeyEvent(LogicalKeyboardKey.keyC);
-    await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
-    await tester.pump();
-    expect(copied, contains(longPara.trim()));
-    expect(copied, contains('second paragraph'));
-    expect(copied, isNot(contains('\n')));
+    await ctrlKeys([LogicalKeyboardKey.keyA, LogicalKeyboardKey.keyC]);
+    expect(clipboard.text(), contains(longPara.trim()));
+    expect(clipboard.text(), contains('second paragraph'));
+    expect(clipboard.text(), isNot(contains('\n')));
 
     final blank =
         tester.getBottomRight(find.byType(NovelReader)) - const Offset(20, 20);
-    await tester.sendEventToBinding(mouse.down(blank));
-    await tester.sendEventToBinding(mouse.up());
-    await tester.pump(const Duration(milliseconds: 400));
+    await click(blank, 400);
     expect(centerTaps, 0);
-    await tester.sendEventToBinding(mouse.down(blank));
-    await tester.sendEventToBinding(mouse.up());
-    await tester.pump(const Duration(milliseconds: 400));
+    await click(blank, 400);
     expect(centerTaps, 1);
 
     await pumpNovelReader(tester, novel: testNovel('彼は[[rb:漢字 > かんじ]]を読んだ'));
@@ -1094,20 +1059,10 @@ void main() {
       tester.getTopLeft(find.text('かんじ')).dy,
       lessThan(tester.getTopLeft(find.text('漢字')).dy),
     );
-    copied = null;
-    final rubyPos = tester.getCenter(find.text('漢字'));
-    await tester.sendEventToBinding(mouse.down(rubyPos));
-    await tester.sendEventToBinding(mouse.up());
-    await tester.pump(const Duration(milliseconds: 50));
-    await tester.sendEventToBinding(mouse.down(rubyPos));
-    await tester.sendEventToBinding(mouse.up());
-    await tester.pump(const Duration(milliseconds: 50));
-    await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
-    await tester.sendKeyEvent(LogicalKeyboardKey.keyA);
-    await tester.sendKeyEvent(LogicalKeyboardKey.keyC);
-    await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
-    await tester.pump();
-    expect(copied, '彼は漢字を読んだ');
+    clipboard.setText(null);
+    await doubleClick(tester.getCenter(find.text('漢字')), 50);
+    await ctrlKeys([LogicalKeyboardKey.keyA, LogicalKeyboardKey.keyC]);
+    expect(clipboard.text(), '彼は漢字を読んだ');
 
     // Very long unbroken paragraphs chunk into viewport-bounded scroll blocks
     // so virtualization and hit-testing keep working past top/bottom bars.

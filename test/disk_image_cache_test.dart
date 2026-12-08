@@ -9,13 +9,7 @@ import 'package:path/path.dart' as p;
 
 import 'helpers/waits.dart';
 
-Directory _freshDir() {
-  final dir = Directory.systemTemp.createTempSync('parfait-dcache-');
-  addTearDown(() async {
-    if (await dir.exists()) await dir.delete(recursive: true);
-  });
-  return dir;
-}
+Directory _freshDir() => testTempDir('parfait-dcache-');
 
 Uint8List _bytes(int seed, int size) =>
     Uint8List.fromList(List.generate(size, (i) => (seed + i) % 251));
@@ -225,8 +219,7 @@ void main() {
     late Directory support;
 
     setUp(() {
-      final root = Directory.systemTemp.createTempSync('parfait-legacy-');
-      addTearDown(() => root.delete(recursive: true));
+      final root = testTempDir('parfait-legacy-');
       temp = Directory(p.join(root.path, 'temp'))..createSync();
       support = Directory(p.join(root.path, 'support'))..createSync();
     });
@@ -279,9 +272,7 @@ void main() {
   });
 
   test('buffered multi-chunk write (>256 KiB) commits exact bytes', () async {
-    final dir = Directory.systemTemp.createTempSync('parfait_buf_cache_');
-    addTearDown(() => dir.deleteSync(recursive: true));
-    final cache = DiskImageCache.open(dir);
+    final cache = DiskImageCache.open(testTempDir('parfait_buf_cache_'));
     // 300 KiB across 30 x 10 KiB chunks spans both a full flush and tail flush.
     final chunks = List<List<int>>.generate(
       30,

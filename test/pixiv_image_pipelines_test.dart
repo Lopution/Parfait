@@ -28,12 +28,27 @@ class _World {
     }),
   );
 
-  Widget host(Widget child) => ProviderScope(
+  Widget host(Widget child, {bool fresh = false}) => ProviderScope(
     overrides: [imageWorkerProvider.overrideWithValue(worker)],
     child: MaterialApp(
-      home: Center(child: SizedBox.square(dimension: 200, child: child)),
+      home: Center(
+        child: SizedBox.square(
+          dimension: 200,
+          child: fresh ? KeyedSubtree(key: UniqueKey(), child: child) : child,
+        ),
+      ),
     ),
   );
+}
+
+void _clearImageCache() => PaintingBinding.instance.imageCache
+  ..clear()
+  ..clearLiveImages();
+
+ValueNotifier<ImageLoadProgress> _idleProgress() {
+  final progress = ValueNotifier(const ImageLoadProgress.idle());
+  addTearDown(progress.dispose);
+  return progress;
 }
 
 bool _painted(WidgetTester tester) => tester
@@ -41,11 +56,7 @@ bool _painted(WidgetTester tester) => tester
     .any((image) => image.image != null);
 
 void main() {
-  setUp(
-    () => PaintingBinding.instance.imageCache
-      ..clear()
-      ..clearLiveImages(),
-  );
+  setUp(_clearImageCache);
 
   testWidgets('a card frame stands in while the original loads', (
     tester,
@@ -68,19 +79,16 @@ void main() {
     await pumpIoUntil(tester, () => _painted(tester));
     expect(world.workerUrls, [card]);
 
-    final progress = ValueNotifier(const ImageLoadProgress.idle());
-    addTearDown(progress.dispose);
+    final progress = _idleProgress();
     // A fresh element, as on the viewer route.
     await tester.pumpWidget(
       world.host(
-        KeyedSubtree(
-          key: UniqueKey(),
-          child: PixivImage(
-            url: original,
-            transitionKey: 'hand-off',
-            progress: progress,
-          ),
+        PixivImage(
+          url: original,
+          transitionKey: 'hand-off',
+          progress: progress,
         ),
+        fresh: true,
       ),
     );
     await pumpIoUntil(tester, () => world.workerUrls.contains(original));
@@ -108,15 +116,13 @@ void main() {
     await pumpIoUntil(tester, () => _painted(tester));
     await tester.pumpWidget(
       world.host(
-        KeyedSubtree(
-          key: UniqueKey(),
-          child: const PixivImage(
-            url: original,
-            memCacheWidth: 200,
-            transitionKey: 'm',
-            blur: 10,
-          ),
+        const PixivImage(
+          url: original,
+          memCacheWidth: 200,
+          transitionKey: 'm',
+          blur: 10,
         ),
+        fresh: true,
       ),
     );
     await pumpIoUntil(tester, () => world.workerUrls.contains(original));
@@ -138,20 +144,13 @@ void main() {
     );
     await pumpIoUntil(tester, () => _painted(tester));
 
-    final progress = ValueNotifier(const ImageLoadProgress.idle());
-    addTearDown(progress.dispose);
+    final progress = _idleProgress();
     final reports = <ImageLoadProgress>[];
     progress.addListener(() => reports.add(progress.value));
     await tester.pumpWidget(
       world.host(
-        KeyedSubtree(
-          key: UniqueKey(),
-          child: PixivImage(
-            url: url,
-            transitionKey: 'same',
-            progress: progress,
-          ),
-        ),
+        PixivImage(url: url, transitionKey: 'same', progress: progress),
+        fresh: true,
       ),
     );
     expect(_painted(tester), isTrue, reason: 'the card frame stands in');
@@ -186,19 +185,16 @@ void main() {
     );
     await pumpIoUntil(tester, () => _painted(tester));
 
-    final progress = ValueNotifier(const ImageLoadProgress.idle());
-    addTearDown(progress.dispose);
+    final progress = _idleProgress();
     await tester.pumpWidget(
       world.host(
-        KeyedSubtree(
-          key: UniqueKey(),
-          child: PixivImage(
-            url: original,
-            tierKey: 'underlay:0',
-            tier: IllustImageTier.original,
-            progress: progress,
-          ),
+        PixivImage(
+          url: original,
+          tierKey: 'underlay:0',
+          tier: IllustImageTier.original,
+          progress: progress,
         ),
+        fresh: true,
       ),
     );
     await pumpIoUntil(tester, () => world.workerUrls.contains(original));
@@ -216,12 +212,7 @@ void main() {
     final world = _World();
     for (final (width, painted) in [(400, false), (200, true), (800, false)]) {
       await tester.pumpWidget(
-        world.host(
-          KeyedSubtree(
-            key: UniqueKey(),
-            child: PixivImage(url: url, memCacheWidth: width),
-          ),
-        ),
+        world.host(PixivImage(url: url, memCacheWidth: width), fresh: true),
       );
       expect(_painted(tester), painted, reason: 'width $width');
       await pumpIoUntil(tester, () => _painted(tester));
@@ -277,27 +268,15 @@ void main() {
     await pumpIoUntil(tester, () => _painted(tester));
     await tester.pumpAndSettle();
 
-    expect(
-      find.descendant(
-        of: find.byType(PixivImage),
-        matching: find.byType(FadeTransition),
-      ),
-      findsNothing,
-    );
-    expect(
-      find.descendant(
-        of: find.byType(PixivImage),
-        matching: find.byType(RepaintBoundary),
-      ),
-      findsNothing,
-    );
-    expect(
-      find.descendant(
-        of: find.byType(PixivImage),
-        matching: find.byType(Stack),
-      ),
-      findsNothing,
-    );
+    for (final type in const [FadeTransition, RepaintBoundary, Stack]) {
+      expect(
+        find.descendant(
+          of: find.byType(PixivImage),
+          matching: find.byType(type),
+        ),
+        findsNothing,
+      );
+    }
     await unmountPastReleaseGrace(tester);
   });
 
@@ -310,17 +289,10 @@ void main() {
 
     // Unmount and evict Flutter's imageCache while keeping decode history.
     await unmountPastReleaseGrace(tester);
-    PaintingBinding.instance.imageCache
-      ..clear()
-      ..clearLiveImages();
+    _clearImageCache();
 
     await tester.pumpWidget(
-      world.host(
-        KeyedSubtree(
-          key: UniqueKey(),
-          child: const PixivImage(url: url, memCacheWidth: 200),
-        ),
-      ),
+      world.host(const PixivImage(url: url, memCacheWidth: 200), fresh: true),
     );
     await pumpIoUntil(tester, () => _painted(tester));
 
@@ -371,9 +343,7 @@ void main() {
       ),
     );
     await pumpIoUntil(tester, () => gates.length == 6);
-    PaintingBinding.instance.imageCache
-      ..clear()
-      ..clearLiveImages();
+    _clearImageCache();
     for (final gate in gates) {
       gate.complete(http.Response.bytes(onePixelPng, 200));
     }

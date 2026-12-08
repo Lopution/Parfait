@@ -3,6 +3,19 @@ import 'dart:async';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:parfait/core/auth/token_refresh_gate.dart';
 
+Future<RefreshOutcome> _refresh(
+  TokenRefreshGate gate,
+  Future<RefreshOutcome> Function() perform, {
+  String accountId = '100',
+  String stale = 'old',
+  String? current,
+}) => gate.refresh(
+  accountId: accountId,
+  staleToken: stale,
+  currentToken: current ?? stale,
+  perform: perform,
+);
+
 void main() {
   test('20 concurrent callers share exactly one refresh per account', () async {
     final gate = TokenRefreshGate();
@@ -16,28 +29,18 @@ void main() {
     }
 
     // The first caller starts the refresh; everyone else joins it.
-    final futures = <Future<RefreshOutcome>>[];
-    for (var i = 0; i < 20; i++) {
-      futures.add(
+    final futures = [
+      for (var i = 0; i < 20; i++)
         i == 0
-            ? gate.refresh(
-                accountId: '100',
-                staleToken: 'old-token',
-                currentToken: 'old-token',
-                perform: perform,
-              )
+            ? _refresh(gate, perform, stale: 'old-token')
             : Future<void>.delayed(Duration.zero).then(
-                (_) => gate.refresh(
-                  accountId: '100',
-                  staleToken: 'old-token',
-                  currentToken: 'old-token',
-                  perform: () async {
-                    fail('must join the in-flight refresh');
-                  },
+                (_) => _refresh(
+                  gate,
+                  () async => fail('must join the in-flight refresh'),
+                  stale: 'old-token',
                 ),
               ),
-      );
-    }
+    ];
 
     await Future<void>.delayed(Duration.zero);
     completer.complete();
@@ -54,11 +57,11 @@ void main() {
     'a caller whose token is already fresh never triggers a refresh',
     () async {
       final gate = TokenRefreshGate();
-      final outcome = await gate.refresh(
-        accountId: '100',
-        staleToken: 'stale-token',
-        currentToken: 'current-token',
-        perform: () async => fail('must not refresh'),
+      final outcome = await _refresh(
+        gate,
+        () async => fail('must not refresh'),
+        stale: 'stale-token',
+        current: 'current-token',
       );
       expect(outcome, isA<AlreadyRefreshed>());
       expect((outcome as AlreadyRefreshed).accessToken, 'current-token');
@@ -76,42 +79,25 @@ void main() {
       return Refreshed('new-$index');
     }
 
-    final first = gate.refresh(
-      accountId: '100',
-      staleToken: 'old-1',
-      currentToken: 'old-1',
-      perform: perform,
-    );
-    final second = gate.refresh(
-      accountId: '200',
-      staleToken: 'old-2',
-      currentToken: 'old-2',
-      perform: perform,
-    );
+    final first = _refresh(gate, perform, accountId: '100', stale: 'old-1');
+    final second = _refresh(gate, perform, accountId: '200', stale: 'old-2');
 
     await Future<void>.delayed(Duration.zero);
     expect(gate.isRefreshing, isTrue);
     release.complete();
 
-    final firstOutcome = await first;
-    final secondOutcome = await second;
+    expect((await first as Refreshed).accessToken, 'new-1');
+    expect((await second as Refreshed).accessToken, 'new-2');
     expect(calls, 2);
-    expect((firstOutcome as Refreshed).accessToken, 'new-1');
-    expect((secondOutcome as Refreshed).accessToken, 'new-2');
   });
 
   test('a failed refresh is shared by all waiting callers', () async {
     final gate = TokenRefreshGate();
     final error = Exception('invalid grant');
-    final futures = List.generate(5, (_) {
-      return gate.refresh(
-        accountId: '100',
-        staleToken: 'old',
-        currentToken: 'old',
-        perform: () async => RefreshFailed(error),
-      );
-    });
-    final outcomes = await futures.wait;
+    final outcomes = await [
+      for (var i = 0; i < 5; i++)
+        _refresh(gate, () async => RefreshFailed(error)),
+    ].wait;
     for (final outcome in outcomes) {
       expect((outcome as RefreshFailed).error, same(error));
     }
@@ -120,23 +106,10 @@ void main() {
   test('gate allows a new refresh after the previous one completed', () async {
     final gate = TokenRefreshGate();
     var calls = 0;
-    Future<RefreshOutcome> perform() async {
-      calls += 1;
-      return Refreshed('new-$calls');
-    }
+    Future<RefreshOutcome> perform() async => Refreshed('new-${++calls}');
 
-    final first = await gate.refresh(
-      accountId: '100',
-      staleToken: 'old',
-      currentToken: 'old',
-      perform: perform,
-    );
-    final second = await gate.refresh(
-      accountId: '100',
-      staleToken: 'old',
-      currentToken: 'old',
-      perform: perform,
-    );
+    final first = await _refresh(gate, perform);
+    final second = await _refresh(gate, perform);
 
     expect(calls, 2);
     expect((first as Refreshed).accessToken, 'new-1');
@@ -147,32 +120,17 @@ void main() {
     final gate = TokenRefreshGate();
     final release = Completer<RefreshOutcome>();
     var calls = 0;
-    Future<RefreshOutcome> perform() {
-      calls += 1;
-      return calls == 1 ? release.future : Future.value(Refreshed('new'));
-    }
+    Future<RefreshOutcome> perform() =>
+        ++calls == 1 ? release.future : Future.value(const Refreshed('new'));
 
-    final callers = [
-      for (var i = 0; i < 3; i++)
-        gate.refresh(
-          accountId: '100',
-          staleToken: 'old',
-          currentToken: 'old',
-          perform: perform,
-        ),
-    ];
+    final callers = [for (var i = 0; i < 3; i++) _refresh(gate, perform)];
     release.completeError(StateError('network down'));
     for (final caller in callers) {
       await expectLater(caller, throwsA(isA<StateError>()));
     }
     expect(gate.isRefreshing, isFalse);
 
-    final retry = await gate.refresh(
-      accountId: '100',
-      staleToken: 'old',
-      currentToken: 'old',
-      perform: perform,
-    );
+    final retry = await _refresh(gate, perform);
     expect(calls, 2);
     expect((retry as Refreshed).accessToken, 'new');
   });

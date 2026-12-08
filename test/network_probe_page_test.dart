@@ -14,29 +14,30 @@ import 'helpers/fake_settings.dart';
 import 'helpers/localized_app.dart';
 import 'helpers/prompt_host.dart';
 
-Widget _wrap(Widget child, {ProviderContainer? container}) {
-  return localizedApp(
-    container: container,
-    overrides: container == null ? const [] : null,
-    builder: promptHostBuilder,
-    body: SingleChildScrollView(child: child),
-  );
-}
+const _zhSettings = AppSettings(
+  guideCompleted: true,
+  languageTag: 'zh-CN',
+  themeCode: AppSettings.systemTheme,
+);
+
+Widget _wrap(Widget child, {ProviderContainer? container}) => localizedApp(
+  container: container,
+  overrides: container == null ? const [] : null,
+  builder: promptHostBuilder,
+  body: SingleChildScrollView(child: child),
+);
 
 NetworkProbeReport _report(
   String host,
   NetworkProbeConclusion conclusion, {
   String? firstError,
-  List<NetworkProbeStep> steps = const [],
-}) {
-  return NetworkProbeReport(
-    host: host,
-    purpose: PixivDestinationPurpose.appApi,
-    steps: steps,
-    conclusion: conclusion,
-    firstError: firstError,
-  );
-}
+}) => NetworkProbeReport(
+  host: host,
+  purpose: PixivDestinationPurpose.appApi,
+  steps: const [],
+  conclusion: conclusion,
+  firstError: firstError,
+);
 
 void main() {
   testWidgets('probe overview lists counts, worst host and advice', (
@@ -86,13 +87,7 @@ void main() {
   testWidgets('before a run the probe page lists its hosts unprobed', (
     tester,
   ) async {
-    await seedSettings(
-      const AppSettings(
-        guideCompleted: true,
-        languageTag: 'zh-CN',
-        themeCode: AppSettings.systemTheme,
-      ),
-    );
+    await seedSettings(_zhSettings);
     await tester.pumpWidget(
       localizedApp(overrides: const [], home: const NetworkProbePage()),
     );
@@ -110,58 +105,37 @@ void main() {
     'NetworkProbeOverview applies compatPrefer/DoH quick actions and NetworkAdvancedSettingsPage toggles enableDoh',
     (tester) async {
       await seedSettings(
-        const AppSettings(
-          guideCompleted: true,
-          languageTag: 'zh-CN',
-          themeCode: AppSettings.systemTheme,
+        _zhSettings.copyWith(
           networkMode: NetworkMode.automatic,
           enableDoh: false,
         ),
       );
       final container = ProviderContainer.test();
       await container.read(settingsProvider.future);
+      Future<void> pumpSingle(String host, NetworkProbeConclusion c) async {
+        await tester.pumpWidget(
+          _wrap(
+            NetworkProbeOverview(
+              reports: {host: _report(host, c)},
+              errors: const {},
+            ),
+            container: container,
+          ),
+        );
+        await tester.pumpAndSettle();
+      }
 
       // 1. sniBlocked offers one-tap compatPrefer switch and hides once applied.
-      await tester.pumpWidget(
-        _wrap(
-          NetworkProbeOverview(
-            reports: {
-              'i.pximg.net': _report(
-                'i.pximg.net',
-                NetworkProbeConclusion.sniBlocked,
-              ),
-            },
-            errors: const {},
-          ),
-          container: container,
-        ),
-      );
-      await tester.pumpAndSettle();
+      await pumpSingle('i.pximg.net', NetworkProbeConclusion.sniBlocked);
       expect(find.text('切换到兼容优先'), findsOneWidget);
-      await tester.tap(find.text('切换到兼容优先'));
-      await tester.pumpAndSettle();
+      await tester.tapText('切换到兼容优先');
       expect(container.read(networkModeProvider), NetworkMode.compatPrefer);
       expect(find.text('切换到兼容优先'), findsNothing);
 
       // 2. dnsPolluted with DoH off offers one-tap DoH enable and hides once on.
-      await tester.pumpWidget(
-        _wrap(
-          NetworkProbeOverview(
-            reports: {
-              'app-api.pixiv.net': _report(
-                'app-api.pixiv.net',
-                NetworkProbeConclusion.dnsPolluted,
-              ),
-            },
-            errors: const {},
-          ),
-          container: container,
-        ),
-      );
-      await tester.pumpAndSettle();
+      await pumpSingle('app-api.pixiv.net', NetworkProbeConclusion.dnsPolluted);
       expect(find.text('开启 DoH 解析'), findsOneWidget);
-      await tester.tap(find.text('开启 DoH 解析'));
-      await tester.pumpAndSettle();
+      await tester.tapText('开启 DoH 解析');
       expect(container.read(dohEnabledProvider), isTrue);
       expect(find.text('开启 DoH 解析'), findsNothing);
 
@@ -175,8 +149,7 @@ void main() {
       );
       await tester.pumpAndSettle();
       expect(find.text('严格回退使用 DoH 解析'), findsOneWidget);
-      await tester.tap(find.text('严格回退使用 DoH 解析'));
-      await tester.pumpAndSettle();
+      await tester.tapText('严格回退使用 DoH 解析');
       expect(container.read(dohEnabledProvider), isFalse);
     },
   );

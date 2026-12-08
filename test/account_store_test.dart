@@ -140,6 +140,19 @@ class _DeleteFailingCredentials extends InMemoryCredentialStore {
   return (container, credentials, preferences);
 }
 
+Future<
+  (ProviderContainer, AccountStore, InMemoryCredentialStore, GatedPreferences)
+>
+readyStore([List<String> ids = const []]) async {
+  final (container, credentials, preferences) = makeContainer();
+  final store = container.read(accountStoreProvider.notifier);
+  await container.read(accountStoreProvider.future);
+  for (final id in ids) {
+    await store.upsertAccount(account(id), credential(id));
+  }
+  return (container, store, credentials, preferences);
+}
+
 Future<List<String>> storedIds() async => [
   for (final account in (await storedAccounts().load()).accounts) account.id,
 ];
@@ -163,13 +176,9 @@ void main() {
   });
 
   test('upsert adds or refreshes an account and selects it', () async {
-    final (container, credentials, _) = makeContainer();
-    final store = container.read(accountStoreProvider.notifier);
-    await container.read(accountStoreProvider.future);
+    final (container, store, credentials, _) = await readyStore(['100', '200']);
     AccountState state() => container.read(accountStoreProvider).requireValue;
 
-    await store.upsertAccount(account('100'), credential('100'));
-    await store.upsertAccount(account('200'), credential('200'));
     expect(state().accounts.map((a) => a.id), ['100', '200']);
     expect(state().currentId, '200');
     expect(await credentials.read('200'), isNotNull);
@@ -186,20 +195,14 @@ void main() {
   });
 
   test('switchAccount changes current and persists across hydration', () async {
-    final (container, credentials, _) = makeContainer();
-    final store = container.read(accountStoreProvider.notifier);
-    await container.read(accountStoreProvider.future);
-
-    await store.upsertAccount(account('100'), credential('100'));
-    await store.upsertAccount(account('200'), credential('200'));
+    final (container, store, credentials, _) = await readyStore(['100', '200']);
     await store.switchAccount('100');
     expect(container.read(accountStoreProvider).requireValue.currentId, '100');
 
     // Simulate an app restart: fresh container over the same storage.
-    final restarted = ProviderContainer(
+    final restarted = ProviderContainer.test(
       overrides: [credentialStoreProvider.overrideWithValue(credentials)],
     );
-    addTearDown(restarted.dispose);
     final state = await restarted.read(accountStoreProvider.future);
     expect(state.currentId, '100');
     expect(state.usableCurrent!.id, '100');
@@ -236,11 +239,10 @@ void main() {
   });
 
   test('a refresh saved mid-way neither revives nor reselects', () async {
-    final (container, credentials, preferences) = makeContainer();
-    final store = container.read(accountStoreProvider.notifier);
-    await container.read(accountStoreProvider.future);
-    await store.upsertAccount(account('100'), credential('100'));
-    await store.upsertAccount(account('200'), credential('200'));
+    final (container, store, credentials, preferences) = await readyStore([
+      '100',
+      '200',
+    ]);
     AccountState state() => container.read(accountStoreProvider).requireValue;
 
     // Removed while the refreshed credential is being written.
@@ -270,12 +272,8 @@ void main() {
   test(
     'failed credential write leaves no half-added metadata account',
     () async {
-      final (container, credentials, _) = makeContainer();
+      final (container, store, credentials, _) = await readyStore(['100']);
       credentials.failWritesFor('300');
-      final store = container.read(accountStoreProvider.notifier);
-      await container.read(accountStoreProvider.future);
-
-      await store.upsertAccount(account('100'), credential('100'));
       await store.upsertAccount(account('300'), credential('300'));
 
       final state = container.read(accountStoreProvider).requireValue;
@@ -286,11 +284,9 @@ void main() {
   );
 
   test('failed metadata commit rolls the credential back', () async {
-    final (container, credentials, preferences) = makeContainer();
-    final store = container.read(accountStoreProvider.notifier);
-    await container.read(accountStoreProvider.future);
-
-    await store.upsertAccount(account('100'), credential('100'));
+    final (container, store, credentials, preferences) = await readyStore([
+      '100',
+    ]);
     preferences.writeGate = Future<void>.error(StateError('disk full'))
       ..ignore();
     await store.upsertAccount(account('400'), credential('400'));
@@ -305,10 +301,7 @@ void main() {
   });
 
   test('failed metadata refresh restores the previous credential', () async {
-    final (container, credentials, preferences) = makeContainer();
-    final store = container.read(accountStoreProvider.notifier);
-    await container.read(accountStoreProvider.future);
-
+    final (container, store, credentials, preferences) = await readyStore();
     await store.upsertAccount(account('100'), credential('old'));
     preferences.writeGate = Future<void>.error(StateError('disk full'))
       ..ignore();
@@ -326,17 +319,12 @@ void main() {
   test(
     'unreadable credential on hydration marks reauthRequired, not absent',
     () async {
-      final (container, credentials, _) = makeContainer();
-      final store = container.read(accountStoreProvider.notifier);
-      await container.read(accountStoreProvider.future);
-      await store.upsertAccount(account('100'), credential('100'));
-
+      final (_, _, credentials, _) = await readyStore(['100']);
       credentials.breakAccount('100');
 
-      final restarted = ProviderContainer(
+      final restarted = ProviderContainer.test(
         overrides: [credentialStoreProvider.overrideWithValue(credentials)],
       );
-      addTearDown(restarted.dispose);
       final state = await restarted.read(accountStoreProvider.future);
       expect(state.accounts, hasLength(1));
       expect(state.accounts.single.authState, AccountAuthState.reauthRequired);
@@ -356,11 +344,7 @@ void main() {
   });
 
   test('markReauthRequired persists the degraded auth state', () async {
-    final (container, _, _) = makeContainer();
-    final store = container.read(accountStoreProvider.notifier);
-    await container.read(accountStoreProvider.future);
-
-    await store.upsertAccount(account('100'), credential('100'));
+    final (container, store, _, _) = await readyStore(['100']);
     await store.markReauthRequired('100');
 
     final state = container.read(accountStoreProvider).requireValue;

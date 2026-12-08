@@ -1,5 +1,4 @@
 import 'dart:async';
-import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
@@ -8,6 +7,8 @@ import 'package:sqflite/sqflite.dart' as sqflite;
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
 import 'package:parfait/core/sqlite/sqlite_database.dart';
+
+import 'helpers/waits.dart';
 
 void main() {
   setUpAll(sqfliteFfiInit);
@@ -97,8 +98,7 @@ void main() {
   test(
     'routes default path to memory in test and <databasesPath>/<name> when enabled',
     () async {
-      final dir = await Directory.systemTemp.createTemp('parfait-sqlite-');
-      addTearDown(() => dir.delete(recursive: true));
+      final dir = testTempDir('parfait-sqlite-');
       final expectedDisk = path.join(dir.path, 'sample.db');
       for (final (inMem, expected, single) in [
         (true, sqflite.inMemoryDatabasePath, false),
@@ -134,18 +134,17 @@ void main() {
   test(
     'configures busy_timeout and disk WAL before caller onConfigure',
     () async {
-      final dir = await Directory.systemTemp.createTemp('parfait-wal-');
-      addTearDown(() => dir.delete(recursive: true));
+      final dir = testTempDir('parfait-wal-');
+      Future<Object?> pragma(sqflite.Database db, String name) async =>
+          (await db.rawQuery('PRAGMA $name')).single.values.first;
       final diskEvents = <String>[];
       final disk = SqliteDatabase(
         databaseName: 'disk.db',
         schemaVersion: 1,
         databasePath: path.join(dir.path, 'disk.db'),
         factory: databaseFactoryFfi,
-        onConfigure: (db) async {
-          final mode = await db.rawQuery('PRAGMA journal_mode');
-          diskEvents.add('${mode.single['journal_mode']}'.toLowerCase());
-        },
+        onConfigure: (db) async =>
+            diskEvents.add('${await pragma(db, 'journal_mode')}'.toLowerCase()),
         onCreate: noopCreate,
         onUpgrade: noopUpgrade,
         onDowngrade: SqliteDatabase.refuseDowngrade('disk.db'),
@@ -153,28 +152,15 @@ void main() {
       addTearDown(disk.close);
       final diskDb = await disk.database;
       expect(diskEvents, ['wal']);
-      expect(
-        (await diskDb.rawQuery('PRAGMA busy_timeout')).single.values.first,
-        5000,
-      );
+      expect(await pragma(diskDb, 'busy_timeout'), 5000);
       // PRAGMA synchronous = NORMAL (1) pairs with WAL to avoid per-tx fsyncs.
-      expect(
-        (await diskDb.rawQuery('PRAGMA synchronous')).single.values.first,
-        1,
-      );
+      expect(await pragma(diskDb, 'synchronous'), 1);
 
       final mem = subject(databaseFactoryFfi, inMemory: true);
       addTearDown(mem.close);
       final memDb = await mem.database;
-      expect(
-        (await memDb.rawQuery('PRAGMA busy_timeout')).single.values.first,
-        5000,
-      );
-      expect(
-        '${(await memDb.rawQuery('PRAGMA journal_mode')).single['journal_mode']}'
-            .toLowerCase(),
-        'memory',
-      );
+      expect(await pragma(memDb, 'busy_timeout'), 5000);
+      expect('${await pragma(memDb, 'journal_mode')}'.toLowerCase(), 'memory');
     },
   );
 }

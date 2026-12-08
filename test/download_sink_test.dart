@@ -10,12 +10,22 @@ import 'package:parfait/core/platform/android_platform_interfaces.dart';
 import 'package:parfait/core/platform/desktop_file_sink.dart';
 import 'package:parfait/core/platform/saf_tree.dart';
 
+import 'helpers/waits.dart';
+
+const _owner = DownloadOutputOwner(ownerId: 'o1', jobId: 'j1', accountId: 'a1');
+
+SafDownloadSink _safSink(SafDocumentSink doc, {bool staged = false}) =>
+    SafDownloadSink(doc, owner: null, staged: staged);
+
+ResumeAnchor _anchor(ResumeAnchorKind kind, String locator, [int bytes = 1]) =>
+    ResumeAnchor(kind: kind, locator: locator, storedBytes: bytes);
+
 void main() {
   test(
     'SAF finalize failure remains recoverable and deletes the document',
     () async {
       final document = _FakeSafDocument(failClose: true);
-      final sink = SafDownloadSink(document, owner: null);
+      final sink = _safSink(document);
 
       await expectLater(sink.finalize(), throwsA(isA<StateError>()));
       await sink.abort();
@@ -28,23 +38,19 @@ void main() {
   test(
     'Desktop staged sinks deduplicate concurrent/sequential collisions and abort without committing',
     () async {
-      final dir = await Directory.systemTemp.createTemp('desktop-sink-safety');
-      addTearDown(() async {
-        if (await dir.exists()) await dir.delete(recursive: true);
-      });
+      final dir = testTempDir('desktop-sink-safety');
       final factory = DesktopSafDocumentSinkFactory();
-
-      // P1-6: SafDownloadSink.abort() must never invoke close() (commit) on a
-      // desktop staged sink — aborted bytes must vanish completely.
-      final abortedDoc = await factory.create(
+      Future<SafDocumentSink> createStaged(String name) => factory.create(
         treeUri: dir.path,
-        displayName: 'aborted.jpg',
+        displayName: name,
         mimeType: 'image/jpeg',
         staged: true,
       );
-      final abortedSink = SafDownloadSink(
-        abortedDoc,
-        owner: null,
+
+      // P1-6: SafDownloadSink.abort() must never invoke close() (commit) on a
+      // desktop staged sink — aborted bytes must vanish completely.
+      final abortedSink = _safSink(
+        await createStaged('aborted.jpg'),
         staged: true,
       );
       await abortedSink.write(const [1, 2, 3, 4]);
@@ -54,18 +60,8 @@ void main() {
       // P0-1: two concurrent downloads with the same filename get distinct
       // `.part` files and distinct committed files; a sequential third never
       // overwrites the first.
-      final first = await factory.create(
-        treeUri: dir.path,
-        displayName: 'untitled.jpg',
-        mimeType: 'image/jpeg',
-        staged: true,
-      );
-      final second = await factory.create(
-        treeUri: dir.path,
-        displayName: 'untitled.jpg',
-        mimeType: 'image/jpeg',
-        staged: true,
-      );
+      final first = await createStaged('untitled.jpg');
+      final second = await createStaged('untitled.jpg');
       await first.write(const [10, 11]);
       await second.write(const [20, 21, 22]);
       final uri1 = await (first as StagedSafDocument).commitStaged();
@@ -74,12 +70,7 @@ void main() {
       expect(await File.fromUri(Uri.parse(uri1)).readAsBytes(), [10, 11]);
       expect(await File.fromUri(Uri.parse(uri2)).readAsBytes(), [20, 21, 22]);
 
-      final third = await factory.create(
-        treeUri: dir.path,
-        displayName: 'untitled.jpg',
-        mimeType: 'image/jpeg',
-        staged: true,
-      );
+      final third = await createStaged('untitled.jpg');
       await third.write(const [30]);
       final uri3 = await (third as StagedSafDocument).commitStaged();
       expect({uri1, uri2, uri3}, hasLength(3));
@@ -106,7 +97,7 @@ void main() {
 
   test('SAF abort after finalize does not delete a visible document', () async {
     final document = _FakeSafDocument();
-    final sink = SafDownloadSink(document, owner: null);
+    final sink = _safSink(document);
 
     expect(await sink.finalize(), document.uri);
     await sink.abort();
@@ -119,7 +110,7 @@ void main() {
     'SAF coalesces channel writes and flushes the final remainder',
     () async {
       final document = _FakeSafDocument();
-      final sink = SafDownloadSink(document, owner: null);
+      final sink = _safSink(document);
 
       await sink.write(List<int>.filled(downloadChannelWriteSize - 1, 1));
       expect(document.writes, isEmpty);
@@ -137,7 +128,7 @@ void main() {
 
   test('SAF abort discards buffered channel writes', () async {
     final document = _FakeSafDocument();
-    final sink = SafDownloadSink(document, owner: null);
+    final sink = _safSink(document);
 
     await sink.write(List<int>.filled(downloadChannelWriteSize - 1, 1));
     await sink.abort();
@@ -147,20 +138,20 @@ void main() {
 
   test('SAF staged finalize renames through commitStaged', () async {
     final document = _FakeStagedSafDocument();
-    final sink = SafDownloadSink(document, owner: null, staged: true);
+    final sink = _safSink(document, staged: true);
 
     expect(await sink.finalize(), 'content://fake/saf/renamed');
     expect(document.commitCalls, 1);
   });
 
   test('SAF staged sink without a renamable document fails visibly', () {
-    final sink = SafDownloadSink(_FakeSafDocument(), owner: null, staged: true);
+    final sink = _safSink(_FakeSafDocument(), staged: true);
     expect(sink.finalize(), throwsStateError);
   });
 
   test('SAF detach produces a saf anchor and seals the sink', () async {
     final document = _FakeStagedSafDocument();
-    final sink = SafDownloadSink(document, owner: null, staged: true);
+    final sink = _safSink(document, staged: true);
 
     await sink.write([1, 2, 3]);
     final anchor = await sink.detach();
@@ -177,26 +168,16 @@ void main() {
   });
 
   test('SAF detach refuses a non-resumable document', () async {
-    final sink = SafDownloadSink(_FakeSafDocument(), owner: null);
-    expect(await sink.detach(), isNull);
+    expect(await _safSink(_FakeSafDocument()).detach(), isNull);
   });
 
   test('MediaStoreSinkFactory resumes an anchor through the session', () async {
     final session = _FakeResumableSession(storedBytes: 42);
     final factory = MediaStoreSinkFactory(session);
-    const owner = DownloadOutputOwner(
-      ownerId: 'o1',
-      jobId: 'j1',
-      accountId: 'a1',
-    );
 
     final sink = await factory.resumeOwned(
-      const ResumeAnchor(
-        kind: ResumeAnchorKind.mediaStore,
-        locator: '9',
-        storedBytes: 42,
-      ),
-      owner,
+      _anchor(ResumeAnchorKind.mediaStore, '9', 42),
+      _owner,
     );
 
     expect(session.lastResumedId, 9);
@@ -206,48 +187,20 @@ void main() {
 
   test('MediaStoreSinkFactory refuses anchors it cannot serve', () async {
     final factory = MediaStoreSinkFactory(_FakeResumableSession());
-    const owner = DownloadOutputOwner(
-      ownerId: 'o1',
-      jobId: 'j1',
-      accountId: 'a1',
-    );
 
-    // SAF anchors belong to the saf factory path.
-    expect(
-      await factory.resumeOwned(
-        const ResumeAnchor(
-          kind: ResumeAnchorKind.saf,
-          locator: 'content://doc/1',
-          storedBytes: 1,
-        ),
-        owner,
-      ),
-      isNull,
-    );
-    // File anchors need ResumableFileMediaStoreSession, which the fake
-    // does not implement.
-    expect(
-      await factory.resumeOwned(
-        const ResumeAnchor(
-          kind: ResumeAnchorKind.file,
-          locator: '/tmp/x.part',
-          storedBytes: 1,
-        ),
-        owner,
-      ),
-      isNull,
-    );
+    // SAF anchors belong to the saf factory path; file anchors need ResumableFileMediaStoreSession.
+    for (final anchor in [
+      _anchor(ResumeAnchorKind.saf, 'content://doc/1'),
+      _anchor(ResumeAnchorKind.file, '/tmp/x.part'),
+    ]) {
+      expect(await factory.resumeOwned(anchor, _owner), isNull);
+    }
     // A missing/foreign row is a null refusal from the session itself.
     final session = _FakeResumableSession()..next = null;
     expect(
-      await MediaStoreSinkFactory(session).resumeOwned(
-        const ResumeAnchor(
-          kind: ResumeAnchorKind.mediaStore,
-          locator: 'gone',
-          storedBytes: 1,
-        ),
-        owner,
-      ),
+      await MediaStoreSinkFactory(
+        session,
+      ).resumeOwned(_anchor(ResumeAnchorKind.mediaStore, 'gone'), _owner),
       isNull,
     );
   });
@@ -260,19 +213,10 @@ void main() {
         mediaStore: MediaStoreSinkFactory(_FakeResumableSession()),
         saf: safFactory,
       );
-      const owner = DownloadOutputOwner(
-        ownerId: 'o1',
-        jobId: 'j1',
-        accountId: 'a1',
-      );
 
       final sink = await factory.resumeOwned(
-        const ResumeAnchor(
-          kind: ResumeAnchorKind.saf,
-          locator: 'content://doc/1',
-          storedBytes: 5,
-        ),
-        owner,
+        _anchor(ResumeAnchorKind.saf, 'content://doc/1', 5),
+        _owner,
       );
 
       expect(safFactory.lastUri, 'content://doc/1');
@@ -294,12 +238,7 @@ void main() {
     final recoverable = factory as RecoverableDownloadSinkFactory;
 
     expect(await recoverable.listPending(), [item]);
-    const owner = DownloadOutputOwner(
-      ownerId: 'o1',
-      jobId: 'j1',
-      accountId: 'a1',
-    );
-    expect(await recoverable.cleanupPending(4, owner: owner), isTrue);
+    expect(await recoverable.cleanupPending(4, owner: _owner), isTrue);
     expect(session.abortedPending, [(4, 'o1')]);
   });
 }

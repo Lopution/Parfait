@@ -31,20 +31,16 @@ Future<ProviderContainer> _apiContainer(
   Future<http.Response> Function(http.Request) handler, {
   bool accountIsPremium = false,
   List<Override> extraOverrides = const [],
-}) async {
-  return signedInApiContainer(
-    MockClient(handler),
-    account: Account(
-      id: 'account',
-      userId: 8,
-      name: 'tester',
-      isPremium: accountIsPremium,
-    ),
-    overrides: extraOverrides,
-  );
-}
-
-http.Response _json(Map<String, dynamic> value) => jsonResponse(value);
+}) => signedInApiContainer(
+  MockClient(handler),
+  account: Account(
+    id: 'account',
+    userId: 8,
+    name: 'tester',
+    isPremium: accountIsPremium,
+  ),
+  overrides: extraOverrides,
+);
 
 void main() {
   // Widget tests below build PixivImage, which reads SharedPreferencesAsync.
@@ -85,7 +81,7 @@ void main() {
           expect(request.url.path, path);
           expect(request.url.queryParameters['sort'], wireSort);
           expect(request.url.queryParameters['word'], 'cat');
-          return _json({
+          return jsonResponse({
             'illusts': [illustJson(61)],
             'next_url': null,
           });
@@ -107,7 +103,8 @@ void main() {
   test('search cursors accept the new filter parameters', () async {
     String? next;
     final container = await _apiContainer(
-      (request) async => _json({'illusts': <Object?>[], 'next_url': next}),
+      (request) async =>
+          jsonResponse({'illusts': <Object?>[], 'next_url': next}),
       accountIsPremium: true,
     );
     final repository = container.read(searchRepositoryProvider);
@@ -182,7 +179,7 @@ void main() {
       final seen = <Uri>[];
       final container = await _apiContainer((request) async {
         seen.add(request.url);
-        return _json({'illusts': <Object?>[], 'next_url': null});
+        return jsonResponse({'illusts': <Object?>[], 'next_url': null});
       });
       final repository = container.read(searchRepositoryProvider);
 
@@ -247,12 +244,12 @@ void main() {
               request.url.queryParameters['search_target'],
               'partial_match_for_tags',
             );
-            return _json({
+            return jsonResponse({
               'illusts': [illustJson(51)],
               'next_url': null,
             });
           })(),
-          '/v1/search/novel' => _json({
+          '/v1/search/novel' => jsonResponse({
             'novels': [
               {
                 'id': 52,
@@ -267,7 +264,7 @@ void main() {
             ],
             'next_url': null,
           }),
-          '/v1/search/user' => _json({
+          '/v1/search/user' => jsonResponse({
             'user_previews': [
               {
                 'user': {
@@ -311,37 +308,24 @@ void main() {
           'https://app-api.pixiv.net/v1/search/illust?'
           'word=cat&search_target=partial_match_for_tags&sort=date_desc&'
           'filter=for_android&offset=30';
-      expect(
-        repository.validateCursor(
-          const IllustSearchQuery(keyword: 'cat'),
-          cursor: validCursor,
-        ),
-        isTrue,
-      );
-      // The active search is pinned: a cursor for another keyword belongs to
-      // another feed and is refused.
-      expect(
-        repository.validateCursor(
-          const IllustSearchQuery(keyword: 'cat'),
-          cursor: validCursor.replaceFirst('word=cat', 'word=dog'),
-        ),
-        isFalse,
-      );
-      // A parameter Pixiv added that this client has never seen is still the
-      // same search and must keep paging.
-      expect(
-        repository.validateCursor(
-          const IllustSearchQuery(keyword: 'cat'),
-          cursor: '$validCursor&brand_new_flag=1',
-        ),
-        isTrue,
-      );
+      const catQuery = IllustSearchQuery(keyword: 'cat');
+      for (final (cursor, valid) in [
+        (validCursor, true),
+        (validCursor.replaceFirst('word=cat', 'word=dog'), false),
+        ('$validCursor&brand_new_flag=1', true),
+      ]) {
+        expect(
+          repository.validateCursor(catQuery, cursor: cursor),
+          valid,
+          reason: cursor,
+        );
+      }
     },
   );
 
   test('a malformed preview fails the user search page (PAGE-05)', () async {
     final container = await _apiContainer(
-      (request) async => _json({
+      (request) async => jsonResponse({
         'user_previews': [
           {
             'user': {
@@ -371,7 +355,7 @@ void main() {
       final container = await _apiContainer((request) async {
         expect(request.url.path, '/v1/search/popular-preview/novel');
         expect(request.url.queryParameters.containsKey('sort'), isFalse);
-        return _json({'novels': <Object?>[], 'next_url': null});
+        return jsonResponse({'novels': <Object?>[], 'next_url': null});
       });
 
       await container
@@ -392,7 +376,7 @@ void main() {
         'merge_plain_keyword_results': 'true',
         'word': 'cat',
       });
-      return _json({
+      return jsonResponse({
         'tags': [
           {'name': 'cat', 'translated_name': '猫'},
         ],
@@ -428,6 +412,9 @@ void main() {
     },
   );
 
+  Future<List<int>> feedIds(ProviderContainer c, SearchQuery q) async =>
+      (await c.read(searchFeedProvider(q).future)).ids;
+
   test(
     'search feed applies client-side bookmark and AI-only predicates',
     () async {
@@ -442,29 +429,32 @@ void main() {
 
       // bookmark_num_min is Premium-only on the wire — the client-side
       // predicate must still drop low-bookmark works on free accounts.
-      final ranged = await container.read(
-        searchFeedProvider(
+      expect(
+        await feedIds(
+          container,
           const IllustSearchQuery(
             keyword: 'cat',
             filters: IllustSearchFilters(bookmarkMin: 100),
           ),
-        ).future,
+        ),
+        [2, 3],
       );
-      expect(ranged.ids, [2, 3]);
 
       // "Only AI" has no wire value; filtering is entirely client-side.
-      final aiOnly = await container.read(
-        searchFeedProvider(
+      expect(
+        await feedIds(
+          container,
           const IllustSearchQuery(
             keyword: 'cat',
             filters: IllustSearchFilters(aiFilter: SearchAiFilter.only),
           ),
-        ).future,
+        ),
+        [2, 3],
       );
-      expect(aiOnly.ids, [2, 3]);
 
-      final combined = await container.read(
-        searchFeedProvider(
+      expect(
+        await feedIds(
+          container,
           const IllustSearchQuery(
             keyword: 'cat',
             filters: IllustSearchFilters(
@@ -472,9 +462,9 @@ void main() {
               bookmarkMin: 1000,
             ),
           ),
-        ).future,
+        ),
+        [3],
       );
-      expect(combined.ids, [3]);
     },
   );
 
@@ -490,25 +480,26 @@ void main() {
 
     // The client-side predicates run against the incoming page entities —
     // the same bookmark/AI rule as the illust feed, via novel_ai_type.
-    final ranged = await container.read(
-      searchFeedProvider(
+    expect(
+      await feedIds(
+        container,
         const NovelSearchQuery(
           keyword: 'cat',
           filters: NovelSearchFilters(bookmarkMin: 100),
         ),
-      ).future,
+      ),
+      [2, 3],
     );
-    expect(ranged.ids, [2, 3]);
-
-    final aiOnly = await container.read(
-      searchFeedProvider(
+    expect(
+      await feedIds(
+        container,
         const NovelSearchQuery(
           keyword: 'cat',
           filters: NovelSearchFilters(aiFilter: SearchAiFilter.only),
         ),
-      ).future,
+      ),
+      [2, 3],
     );
-    expect(aiOnly.ids, [2, 3]);
   });
 
   test(
@@ -613,25 +604,11 @@ void main() {
       await tester.pump();
     }
 
-    bool applyEnabled(WidgetTester tester) =>
+    bool buttonEnabled(WidgetTester tester, ParfaitButtonVariant variant) =>
         tester
             .widget<ParfaitButton>(
               find.byWidgetPredicate(
-                (w) =>
-                    w is ParfaitButton &&
-                    w.variant == ParfaitButtonVariant.primary,
-              ),
-            )
-            .onPressed !=
-        null;
-
-    bool setDefaultEnabled(WidgetTester tester) =>
-        tester
-            .widget<ParfaitButton>(
-              find.byWidgetPredicate(
-                (w) =>
-                    w is ParfaitButton &&
-                    w.variant == ParfaitButtonVariant.tonal,
+                (w) => w is ParfaitButton && w.variant == variant,
               ),
             )
             .onPressed !=
@@ -644,8 +621,8 @@ void main() {
       await enter(tester, 0, '500');
       await enter(tester, 1, '100');
       expect(find.text(reversedError), findsOneWidget);
-      expect(applyEnabled(tester), isFalse);
-      expect(setDefaultEnabled(tester), isFalse);
+      expect(buttonEnabled(tester, ParfaitButtonVariant.primary), isFalse);
+      expect(buttonEnabled(tester, ParfaitButtonVariant.tonal), isFalse);
       // The field being typed in keeps focus as the error appears.
       expect(
         tester
@@ -658,15 +635,14 @@ void main() {
       await enter(tester, 1, '1000');
       await tester.pumpAndSettle();
       expect(find.text(reversedError), findsNothing);
-      expect(applyEnabled(tester), isTrue);
+      expect(buttonEnabled(tester, ParfaitButtonVariant.primary), isTrue);
 
       // Only digits get in, so what shows is what applies.
       await enter(tester, 2, '-12.5');
       expect(find.text('125'), findsOneWidget);
 
       await tester.ensureVisible(find.text('应用'));
-      await tester.tap(find.text('应用'));
-      await tester.pumpAndSettle();
+      await tester.tapText('应用');
       final filters = result()!.filters as IllustSearchFilters;
       expect((filters.bookmarkMin, filters.bookmarkMax), (500, 1000));
       expect(filters.widthMin, 125);

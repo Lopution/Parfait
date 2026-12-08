@@ -11,7 +11,19 @@ import 'package:parfait/app/ui/theme/material_host_adapter.dart';
 import 'package:parfait/app/ui/theme/parfait_theme_data.dart';
 import 'package:parfait/app/widgets/ambient_wash.dart';
 import 'package:parfait/app/ui/controls/parfait_switch.dart';
+import 'helpers/platform_channels.dart';
 import 'support/contrast.dart';
+
+ParfaitThemeData _parfait(ThemeData theme) =>
+    theme.extension<ParfaitThemeExtension>()!.data;
+
+void _expectContrast(Color fg, Color bg, {String? reason}) =>
+    expect(contrastRatio(fg, bg), greaterThanOrEqualTo(4.5), reason: reason);
+
+void _expectAchromatic(Color c) {
+  expect(c.r, closeTo(c.g, 1e-6));
+  expect(c.g, closeTo(c.b, 1e-6));
+}
 
 List<double> _applyAmbient(List<double> matrix, List<double> rgb) => [
   for (var k = 0; k < 3; k++)
@@ -39,14 +51,8 @@ void main() {
     for (final brightness in Brightness.values) {
       final scheme = replicaTheme(brightness).colorScheme;
       for (final background in _surfaces(scheme)) {
-        expect(
-          contrastRatio(scheme.onSurface, background),
-          greaterThanOrEqualTo(4.5),
-        );
-        expect(
-          contrastRatio(scheme.onSurfaceVariant, background),
-          greaterThanOrEqualTo(4.5),
-        );
+        _expectContrast(scheme.onSurface, background);
+        _expectContrast(scheme.onSurfaceVariant, background);
       }
     }
   });
@@ -54,24 +60,19 @@ void main() {
   test('text on the error fill reads at 4.5:1 in both themes', () {
     for (final brightness in Brightness.values) {
       final scheme = replicaTheme(brightness).colorScheme;
-      expect(
-        contrastRatio(scheme.onError, scheme.error),
-        greaterThanOrEqualTo(4.5),
-      );
+      _expectContrast(scheme.onError, scheme.error);
     }
   });
 
   test('the accent reads at 4.5:1 on every surface tier in both themes', () {
     for (final brightness in Brightness.values) {
       final scheme = replicaTheme(brightness).colorScheme;
-      final surfaces = _surfaces(scheme);
-      for (final background in surfaces) {
+      for (final background in _surfaces(scheme)) {
         // Every neutral surface tier stays pure achromatic (R == G == B).
-        expect(background.r, closeTo(background.g, 1e-6));
-        expect(background.g, closeTo(background.b, 1e-6));
-        expect(
-          contrastRatio(scheme.primary, background),
-          greaterThanOrEqualTo(4.5),
+        _expectAchromatic(background);
+        _expectContrast(
+          scheme.primary,
+          background,
           reason: '$brightness accent on $background',
         );
       }
@@ -85,11 +86,12 @@ void main() {
         scheme.surfaceContainerHighest.computeLuminance(),
       ];
       for (var i = 1; i < lums.length; i++) {
-        if (brightness == Brightness.light) {
-          expect(lums[i], lessThan(lums[i - 1]));
-        } else {
-          expect(lums[i], greaterThan(lums[i - 1]));
-        }
+        expect(
+          lums[i],
+          brightness == Brightness.light
+              ? lessThan(lums[i - 1])
+              : greaterThan(lums[i - 1]),
+        );
       }
     }
   });
@@ -97,25 +99,15 @@ void main() {
   test('selection and the snackbar action read at 4.5:1 in both themes', () {
     for (final brightness in Brightness.values) {
       final scheme = replicaTheme(brightness).colorScheme;
-      expect(
-        contrastRatio(scheme.onPrimaryContainer, scheme.primaryContainer),
-        greaterThanOrEqualTo(4.5),
-      );
-      expect(
-        contrastRatio(scheme.inversePrimary, scheme.inverseSurface),
-        greaterThanOrEqualTo(4.5),
-      );
-      expect(
-        contrastRatio(scheme.onInverseSurface, scheme.inverseSurface),
-        greaterThanOrEqualTo(4.5),
-      );
+      _expectContrast(scheme.onPrimaryContainer, scheme.primaryContainer);
+      _expectContrast(scheme.inversePrimary, scheme.inverseSurface);
+      _expectContrast(scheme.onInverseSurface, scheme.inverseSurface);
     }
   });
 
   test('fills are the brand pink under white; selection stays tonal', () {
     for (final brightness in Brightness.values) {
-      final theme = replicaTheme(brightness);
-      final parfait = theme.extension<ParfaitThemeExtension>()!.data;
+      final parfait = _parfait(replicaTheme(brightness));
       expect(parfait.colors.onAccent, isNot(parfait.colors.accentFill));
       // A selected row is a pale container under dark text, not the fill.
       expect(parfait.colors.accentSoft, isNot(parfait.colors.accentFill));
@@ -126,32 +118,26 @@ void main() {
     for (final brightness in Brightness.values) {
       for (final systemColors in [
         null,
-        ColorScheme.fromSeed(
-          seedColor: const Color(0xFF2E7D32),
-          brightness: brightness,
-        ),
-        ColorScheme.fromSeed(
-          seedColor: const Color(0xFFFFB300),
-          brightness: brightness,
-        ),
+        for (final seed in const [Color(0xFF2E7D32), Color(0xFFFFB300)])
+          ColorScheme.fromSeed(seedColor: seed, brightness: brightness),
       ]) {
-        final theme = replicaTheme(brightness, systemColors: systemColors);
-        final parfait = theme.extension<ParfaitThemeExtension>()!.data;
+        final parfait = _parfait(
+          replicaTheme(brightness, systemColors: systemColors),
+        );
         final surface = parfait.colors.surfaces.pageGallery;
-        final selectedTab = parfait.colors.accentText;
-        expect(
-          contrastRatio(parfait.colors.textPrimary, surface),
-          greaterThanOrEqualTo(4.5),
+        _expectContrast(
+          parfait.colors.textPrimary,
+          surface,
           reason: '$brightness header foreground on $surface',
         );
-        expect(
-          contrastRatio(selectedTab, surface),
-          greaterThanOrEqualTo(4.5),
+        _expectContrast(
+          parfait.colors.accentText,
+          surface,
           reason: '$brightness selected tab on $surface',
         );
-        expect(
-          contrastRatio(parfait.colors.textSecondary, surface),
-          greaterThanOrEqualTo(4.5),
+        _expectContrast(
+          parfait.colors.textSecondary,
+          surface,
           reason: '$brightness unselected tab on $surface',
         );
       }
@@ -163,7 +149,7 @@ void main() {
     () {
       for (final brightness in Brightness.values) {
         final theme = replicaTheme(brightness);
-        final parfait = theme.extension<ParfaitThemeExtension>()!.data;
+        final parfait = _parfait(theme);
         expect(parfait.colors.neutralHairline.a, greaterThan(0));
         expect(parfait.colors.divider.a, greaterThan(0));
         expect(parfait.colors.specularBorder.a, greaterThan(0));
@@ -177,7 +163,7 @@ void main() {
     () {
       final theme = replicaTheme(Brightness.dark, pureBlack: true);
       final scheme = theme.colorScheme;
-      final parfait = theme.extension<ParfaitThemeExtension>()!.data;
+      final parfait = _parfait(theme);
       expect(scheme.surface, const Color(0xFF000000));
       expect(scheme.surfaceContainerLowest, const Color(0xFF000000));
       expect(parfait.colors.surfaces.pageGallery, const Color(0xFF000000));
@@ -195,20 +181,10 @@ void main() {
         );
       }
       for (final background in _surfaces(scheme)) {
-        expect(background.r, closeTo(background.g, 1e-6));
-        expect(background.g, closeTo(background.b, 1e-6));
-        expect(
-          contrastRatio(scheme.onSurface, background),
-          greaterThanOrEqualTo(4.5),
-        );
-        expect(
-          contrastRatio(scheme.onSurfaceVariant, background),
-          greaterThanOrEqualTo(4.5),
-        );
-        expect(
-          contrastRatio(scheme.primary, background),
-          greaterThanOrEqualTo(4.5),
-        );
+        _expectAchromatic(background);
+        _expectContrast(scheme.onSurface, background);
+        _expectContrast(scheme.onSurfaceVariant, background);
+        _expectContrast(scheme.primary, background);
       }
     },
   );
@@ -216,7 +192,7 @@ void main() {
   testWidgets('a disabled switch that is on takes no accent', (tester) async {
     for (final brightness in Brightness.values) {
       final theme = replicaTheme(brightness);
-      final parfait = theme.extension<ParfaitThemeExtension>()!.data;
+      final parfait = _parfait(theme);
       await tester.pumpWidget(
         MaterialApp(
           theme: theme,
@@ -269,30 +245,15 @@ void main() {
           expect(scheme.onPrimaryContainer, system.onPrimaryContainer);
           expect(scheme.surfaceTint, system.surfaceTint);
           for (final background in _surfaces(scheme)) {
-            expect(
-              contrastRatio(scheme.primary, background),
-              greaterThanOrEqualTo(4.5),
-            );
+            _expectContrast(scheme.primary, background);
           }
-          expect(
-            contrastRatio(scheme.inversePrimary, scheme.inverseSurface),
-            greaterThanOrEqualTo(4.5),
-          );
+          _expectContrast(scheme.inversePrimary, scheme.inverseSurface);
           expect(theme.primaryColor, scheme.primary);
-          final baseParfait = base.extension<ParfaitThemeExtension>()!.data;
-          final parfait = theme.extension<ParfaitThemeExtension>()!.data;
-          expect(
-            parfait.colors.surfaces.pageGallery,
-            baseParfait.colors.surfaces.pageGallery,
-          );
-          expect(
-            parfait.colors.surfaces.inset,
-            baseParfait.colors.surfaces.inset,
-          );
-          expect(
-            parfait.colors.surfaces.floating,
-            baseParfait.colors.surfaces.floating,
-          );
+          final baseSurfaces = _parfait(base).colors.surfaces;
+          final surfaces = _parfait(theme).colors.surfaces;
+          expect(surfaces.pageGallery, baseSurfaces.pageGallery);
+          expect(surfaces.inset, baseSurfaces.inset);
+          expect(surfaces.floating, baseSurfaces.floating);
         }
       }
     },
@@ -300,23 +261,15 @@ void main() {
 
   group('systemColorSchemesProvider', () {
     TestWidgetsFlutterBinding.ensureInitialized();
-    final messenger =
-        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
 
     void mockPlatform({Int32List? corePalette, int? accent}) {
-      messenger.setMockMethodCallHandler(
+      mockMethodChannel(
         DynamicColorPlugin.channel,
         (call) async => switch (call.method) {
           DynamicColorPlugin.methodName => corePalette,
           DynamicColorPlugin.accentColorMethodName => accent,
           _ => null,
         },
-      );
-      addTearDown(
-        () => messenger.setMockMethodCallHandler(
-          DynamicColorPlugin.channel,
-          null,
-        ),
       );
     }
 
@@ -394,7 +347,7 @@ void main() {
           (Brightness.light, dynamicScheme),
         ]) {
           final material = replicaTheme(brightness, systemColors: scheme);
-          final parfait = material.extension<ParfaitThemeExtension>()!.data;
+          final parfait = _parfait(material);
 
           expect(material.brightness, brightness);
           expect(material.splashFactory, NoSplash.splashFactory);
@@ -429,49 +382,47 @@ void main() {
           }
         }
 
+        for (final (platform, locale, first, second) in const [
+          (
+            TargetPlatform.windows,
+            Locale('zh', 'CN'),
+            'Microsoft YaHei UI',
+            'Yu Gothic UI',
+          ),
+          (
+            TargetPlatform.windows,
+            Locale('ja', 'JP'),
+            'Yu Gothic UI',
+            'Microsoft YaHei UI',
+          ),
+          (
+            TargetPlatform.linux,
+            Locale('zh', 'CN'),
+            'Noto Sans CJK SC',
+            'Noto Sans CJK JP',
+          ),
+          (
+            TargetPlatform.linux,
+            Locale('ja', 'JP'),
+            'Noto Sans CJK JP',
+            'Noto Sans CJK SC',
+          ),
+        ]) {
+          final chain = platformFontFamilyFallback(platform, locale: locale)!;
+          expect(chain.indexOf(first), lessThan(chain.indexOf(second)));
+        }
         final winZh = platformFontFamilyFallback(
           TargetPlatform.windows,
           locale: const Locale('zh', 'CN'),
         )!;
         expect(winZh, isNot(contains('SimSun')));
-        expect(
-          winZh.indexOf('Microsoft YaHei UI'),
-          lessThan(winZh.indexOf('Yu Gothic UI')),
-        );
-
-        final winJa = platformFontFamilyFallback(
-          TargetPlatform.windows,
-          locale: const Locale('ja', 'JP'),
-        )!;
-        expect(
-          winJa.indexOf('Yu Gothic UI'),
-          lessThan(winJa.indexOf('Microsoft YaHei UI')),
-        );
-
-        final linuxZh = platformFontFamilyFallback(
-          TargetPlatform.linux,
-          locale: const Locale('zh', 'CN'),
-        )!;
-        expect(
-          linuxZh.indexOf('Noto Sans CJK SC'),
-          lessThan(linuxZh.indexOf('Noto Sans CJK JP')),
-        );
-
-        final linuxJa = platformFontFamilyFallback(
-          TargetPlatform.linux,
-          locale: const Locale('ja', 'JP'),
-        )!;
-        expect(
-          linuxJa.indexOf('Noto Sans CJK JP'),
-          lessThan(linuxJa.indexOf('Noto Sans CJK SC')),
-        );
 
         final winTheme = replicaTheme(
           Brightness.light,
           platform: TargetPlatform.windows,
           locale: const Locale('zh', 'CN'),
         );
-        final parfait = winTheme.extension<ParfaitThemeExtension>()!.data;
+        final parfait = _parfait(winTheme);
         expect(winTheme.textTheme.bodyMedium?.fontFamily, 'Segoe UI');
         expect(winTheme.textTheme.bodyMedium?.fontFamilyFallback, winZh);
         expect(parfait.typography.bodyMedium.fontFamily, 'Segoe UI');

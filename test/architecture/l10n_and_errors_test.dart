@@ -130,59 +130,8 @@ List<String> _hits(
         '  $file:${src.substring(0, m.start).split('\n').length}',
 ];
 
-String _code(String src) {
-  final out = StringBuffer();
-  void blank(int from, int to) {
-    for (var j = from; j < to; j++) {
-      out.write(src[j] == '\n' ? '\n' : ' ');
-    }
-  }
-
-  var i = 0;
-  while (i < src.length) {
-    final c = src[i];
-    if (src.startsWith('//', i)) {
-      final end = src.indexOf('\n', i);
-      final to = end < 0 ? src.length : end;
-      blank(i, to);
-      i = to;
-    } else if (src.startsWith('/*', i)) {
-      var to = i + 2;
-      for (var depth = 1; depth > 0 && to < src.length;) {
-        if (src.startsWith('/*', to)) {
-          depth++;
-          to += 2;
-        } else if (src.startsWith('*/', to)) {
-          depth--;
-          to += 2;
-        } else {
-          to++;
-        }
-      }
-      blank(i, to);
-      i = to;
-    } else if (c == "'" || c == '"') {
-      final quote = src.startsWith(c * 3, i) ? c * 3 : c;
-      final raw = i > 0 && src[i - 1] == 'r';
-      var j = i + quote.length;
-      while (j < src.length && !src.startsWith(quote, j)) {
-        j += !raw && src[j] == r'\' ? 2 : 1;
-      }
-      final to = j < src.length ? j : src.length;
-      out.write(quote);
-      blank(i + quote.length, to);
-      if (to < src.length) out.write(quote);
-      i = to + (to < src.length ? quote.length : 0);
-    } else {
-      out.write(c);
-      i++;
-    }
-  }
-  return out.toString();
-}
-
 List<int> _unpaintedFits(String src) {
-  final code = _code(src);
+  final code = stripDartComments(src, blankStrings: true);
   return [
     for (final m in _labelMeasure.allMatches(code))
       if (!_measuredAsPainted(code, m))

@@ -42,6 +42,7 @@ import 'helpers/illust_fixtures.dart';
 import 'helpers/image_network.dart';
 import 'helpers/localized_app.dart';
 import 'helpers/pixiv_router.dart';
+import 'helpers/platform_channels.dart';
 import 'helpers/prompt_host.dart';
 import 'helpers/settings_world.dart' show RecordingTranslationEngine;
 import 'helpers/view_size.dart';
@@ -105,11 +106,9 @@ void main() {
         toolbarRect(tester).bottom,
         closeTo(844 - 24 - DetailActionBar.margin, 0.5),
       );
-      // Single unified neutral capsule without nested circular button discs.
       expect(
-        find.descendant(
-          of: find.byType(DetailActionBar),
-          matching: find.byWidgetPredicate(
+        inBar(
+          find.byWidgetPredicate(
             (w) =>
                 w is DecoratedBox &&
                 w.decoration is ShapeDecoration &&
@@ -118,20 +117,8 @@ void main() {
         ),
         findsNothing,
       );
-      expect(
-        find.descendant(
-          of: find.byType(DetailActionBar),
-          matching: find.byType(BackdropFilter),
-        ),
-        findsNothing,
-      );
-      expect(
-        find.descendant(
-          of: find.byType(DetailActionBar),
-          matching: find.byType(ParfaitDivider),
-        ),
-        findsOneWidget,
-      );
+      expect(inBar(find.byType(BackdropFilter)), findsNothing);
+      expect(inBar(find.byType(ParfaitDivider)), findsOneWidget);
     });
   });
 
@@ -709,49 +696,34 @@ void main() {
     testWidgets(
       'ImageClipboard channel and copy-image action copy original bytes with desktop-only gating and deferAppSnackBar',
       (tester) async {
-        for (final (platform, expected) in [
-          (TargetPlatform.windows, true),
-          (TargetPlatform.macOS, true),
-          (TargetPlatform.linux, true),
-          (TargetPlatform.android, false),
-          (TargetPlatform.iOS, false),
-        ]) {
-          debugDefaultTargetPlatformOverride = platform;
-          try {
+        try {
+          for (final (platform, expected) in const [
+            (TargetPlatform.windows, true),
+            (TargetPlatform.macOS, true),
+            (TargetPlatform.linux, true),
+            (TargetPlatform.android, false),
+            (TargetPlatform.iOS, false),
+          ]) {
+            debugDefaultTargetPlatformOverride = platform;
             expect(
               isDesktopImageClipboardSupported,
               expected,
               reason: 'desktop image clipboard gating on $platform',
             );
-          } finally {
-            debugDefaultTargetPlatformOverride = null;
           }
-        }
+          debugDefaultTargetPlatformOverride = TargetPlatform.windows;
 
-        debugDefaultTargetPlatformOverride = TargetPlatform.windows;
-        try {
           const channel = MethodChannel('parfait/image_clipboard');
           final copiedPaths = <String>[];
           var channelResult = true;
           Completer<bool>? pendingReply;
-          TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
-              .setMockMethodCallHandler(channel, (call) async {
-                if (call.method == 'copyImageFile') {
-                  final args = call.arguments as Map<dynamic, dynamic>;
-                  copiedPaths.add(args['path'] as String);
-                  if (pendingReply case final pending?) {
-                    return pending.future;
-                  }
-                  return channelResult;
-                }
-                return null;
-              });
-          addTearDown(
-            () => TestDefaultBinaryMessengerBinding
-                .instance
-                .defaultBinaryMessenger
-                .setMockMethodCallHandler(channel, null),
-          );
+          mockMethodChannel(channel, (call) async {
+            if (call.method == 'copyImageFile') {
+              copiedPaths.add((call.arguments as Map)['path'] as String);
+              return pendingReply?.future ?? channelResult;
+            }
+            return null;
+          });
 
           final worker = inProcessImageWorker(
             () =>

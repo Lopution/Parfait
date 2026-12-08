@@ -116,6 +116,47 @@ void main() {
     );
   }
 
+  Future<LocalNovel> importNovel(
+    WidgetTester tester,
+    String fileName,
+    String text,
+  ) async {
+    await warmDatabase(tester);
+    return (await tester.runAsync(
+      () => container
+          .read(localNovelRepositoryProvider)
+          .importBytes(
+            fileName: fileName,
+            bytes: Uint8List.fromList(utf8.encode(text)),
+            targetDir: dir,
+          ),
+    ))!;
+  }
+
+  Future<void> pumpScoped(
+    WidgetTester tester,
+    Widget child, {
+    ProviderContainer? scope,
+  }) => tester.pumpWidget(
+    UncontrolledProviderScope(
+      container: scope ?? container,
+      child: _app(child),
+    ),
+  );
+
+  String longStory([int lines = 200]) => [
+    'opening paragraph',
+    for (var i = 0; i < lines; i++) 'filler line $i',
+    'closing paragraph',
+  ].join('\n');
+
+  Future<void> openDeleteConfirm(WidgetTester tester) async {
+    await tester.tap(find.byIcon(UiIcons.more));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byIcon(AppIcons.trash));
+    await tester.pumpAndSettle();
+  }
+
   testWidgets(
     'a TXT over the byte or layout budget is refused with the limit',
     (tester) async {
@@ -146,12 +187,7 @@ void main() {
           () => refusing.read(localNovelRepositoryProvider).list(),
         );
         await tester.pumpWidget(const SizedBox.shrink());
-        await tester.pumpWidget(
-          UncontrolledProviderScope(
-            container: refusing,
-            child: _app(const LocalNovelsPage()),
-          ),
-        );
+        await pumpScoped(tester, const LocalNovelsPage(), scope: refusing);
         await _pumpUntil(tester, find.byTooltip('Import TXT'));
         await tester.tap(find.byTooltip('Import TXT'));
         await _pumpUntil(tester, find.textContaining(expected));
@@ -163,22 +199,8 @@ void main() {
   testWidgets('delete failure restores row and reports an error snackbar', (
     tester,
   ) async {
-    await warmDatabase(tester);
-    final novel = await tester.runAsync(
-      () => container
-          .read(localNovelRepositoryProvider)
-          .importBytes(
-            fileName: 'Keep Me.txt',
-            bytes: Uint8List.fromList(utf8.encode('body')),
-            targetDir: dir,
-          ),
-    );
-    await tester.pumpWidget(
-      UncontrolledProviderScope(
-        container: container,
-        child: _app(const LocalNovelsPage()),
-      ),
-    );
+    final novel = await importNovel(tester, 'Keep Me.txt', 'body');
+    await pumpScoped(tester, const LocalNovelsPage());
     await _pumpUntil(tester, find.text('Keep Me'));
     await tester.runAsync(
       () async => (await database.database).execute(
@@ -186,10 +208,7 @@ void main() {
       ),
     );
 
-    await tester.tap(find.byIcon(UiIcons.more));
-    await tester.pumpAndSettle();
-    await tester.tap(find.byIcon(AppIcons.trash));
-    await tester.pumpAndSettle();
+    await openDeleteConfirm(tester);
     await tester.tap(find.widgetWithText(ParfaitButton, 'Delete'));
     await _pumpUntil(
       tester,
@@ -197,27 +216,13 @@ void main() {
     );
     await tester.pumpAndSettle();
     expect(find.text('Keep Me'), findsOneWidget);
-    expect(File(novel!.path).existsSync(), isTrue);
+    expect(File(novel.path).existsSync(), isTrue);
   });
 
   testWidgets('returning from reader refreshes list progress without reload', (
     tester,
   ) async {
-    await warmDatabase(tester);
-    final text = [
-      'opening paragraph',
-      for (var i = 0; i < 120; i++) 'filler line $i',
-      'closing paragraph',
-    ].join('\n');
-    await tester.runAsync(
-      () => container
-          .read(localNovelRepositoryProvider)
-          .importBytes(
-            fileName: 'Live Progress.txt',
-            bytes: Uint8List.fromList(utf8.encode(text)),
-            targetDir: dir,
-          ),
-    );
+    await importNovel(tester, 'Live Progress.txt', longStory(120));
     final router = GoRouter(
       initialLocation: '/settings/local-novels',
       routes: [
@@ -260,16 +265,7 @@ void main() {
   });
 
   testWidgets('tile tap pushes the local reader route', (tester) async {
-    await warmDatabase(tester);
-    final novel = await tester.runAsync(
-      () => container
-          .read(localNovelRepositoryProvider)
-          .importBytes(
-            fileName: 'Tap Story.txt',
-            bytes: Uint8List.fromList(utf8.encode('Hello.')),
-            targetDir: dir,
-          ),
-    );
+    final novel = await importNovel(tester, 'Tap Story.txt', 'Hello.');
     final router = GoRouter(
       initialLocation: '/settings/local-novels',
       routes: [
@@ -293,51 +289,33 @@ void main() {
     await tester.tap(find.text('Tap Story'));
     await tester.pumpAndSettle();
     // Continue reading = the reader route for this novel.
-    expect(find.text('reader ${novel!.id}'), findsOneWidget);
+    expect(find.text('reader ${novel.id}'), findsOneWidget);
   });
 
   testWidgets('meta shows continue progress only with a stored cursor', (
     tester,
   ) async {
-    await warmDatabase(tester);
-    final novel = await tester.runAsync(
-      () => container
-          .read(localNovelRepositoryProvider)
-          .importBytes(
-            fileName: 'Progress Book.txt',
-            bytes: Uint8List.fromList(utf8.encode('0123456789' * 10)),
-            targetDir: dir,
-          ),
+    final novel = await importNovel(
+      tester,
+      'Progress Book.txt',
+      '0123456789' * 10,
     );
-    await tester.pumpWidget(
-      UncontrolledProviderScope(
-        container: container,
-        child: _app(const LocalNovelsPage()),
-      ),
-    );
+    await pumpScoped(tester, const LocalNovelsPage());
     await _pumpUntil(tester, find.text('Progress Book'));
     // null cursor = never opened — no progress text at all.
     expect(find.textContaining('Continue reading'), findsNothing);
 
-    await tester.runAsync(
-      () => container
-          .read(localNovelRepositoryProvider)
-          .updateReadOffset(novel!.id, 0),
-    );
-    container.invalidate(localNovelStoreProvider);
-    await _pumpUntil(tester, find.textContaining('Continue reading'));
-    // 0 is a real record at the start — it renders instead of hiding
-    // like null does.
-    expect(find.textContaining('0%'), findsOneWidget);
-
-    await tester.runAsync(
-      () => container
-          .read(localNovelRepositoryProvider)
-          .updateReadOffset(novel!.id, 42),
-    );
-    container.invalidate(localNovelStoreProvider);
-    await _pumpUntil(tester, find.textContaining('42%'));
-    expect(find.textContaining('42%'), findsOneWidget);
+    for (final (offset, label) in const [(0, '0%'), (42, '42%')]) {
+      await tester.runAsync(
+        () => container
+            .read(localNovelRepositoryProvider)
+            .updateReadOffset(novel.id, offset),
+      );
+      container.invalidate(localNovelStoreProvider);
+      await _pumpUntil(tester, find.textContaining(label));
+      expect(find.textContaining('Continue reading'), findsOneWidget);
+      expect(find.textContaining(label), findsOneWidget);
+    }
   });
 
   testWidgets('delete lives in the more menu behind the shared dialog', (
@@ -350,12 +328,7 @@ void main() {
     await tester.runAsync(
       () => container.read(localNovelStoreProvider.notifier).importPicked(),
     );
-    await tester.pumpWidget(
-      UncontrolledProviderScope(
-        container: container,
-        child: _app(const LocalNovelsPage()),
-      ),
-    );
+    await pumpScoped(tester, const LocalNovelsPage());
     await _pumpUntil(tester, find.text('My Story'));
 
     await tester.tap(find.byIcon(UiIcons.more));
@@ -382,10 +355,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('My Story'), findsOneWidget);
 
-    await tester.tap(find.byIcon(UiIcons.more));
-    await tester.pumpAndSettle();
-    await tester.tap(find.byIcon(AppIcons.trash));
-    await tester.pumpAndSettle();
+    await openDeleteConfirm(tester);
     await tester.tap(find.widgetWithText(ParfaitButton, 'Delete'));
     // The row's exit plays before the delete is issued.
     await tester.pump();
@@ -411,30 +381,12 @@ void main() {
   testWidgets(
     'read_offset stays null until the text moves, then stores the top line',
     (tester) async {
-      await warmDatabase(tester);
-      final text = [
-        'opening paragraph',
-        for (var i = 0; i < 200; i++) 'filler line $i',
-        'closing paragraph',
-      ].join('\n');
-      final novel = await tester.runAsync(
-        () => container
-            .read(localNovelRepositoryProvider)
-            .importBytes(
-              fileName: 'Cursor Book.txt',
-              bytes: Uint8List.fromList(utf8.encode(text)),
-              targetDir: dir,
-            ),
-      );
-      expect(novel!.readOffset, isNull);
+      final text = longStory();
+      final novel = await importNovel(tester, 'Cursor Book.txt', text);
+      expect(novel.readOffset, isNull);
 
       // Push the reader over a host so the page can actually pop back out.
-      await tester.pumpWidget(
-        UncontrolledProviderScope(
-          container: container,
-          child: _app(_ReaderHost(localId: novel.id)),
-        ),
-      );
+      await pumpScoped(tester, _ReaderHost(localId: novel.id));
       await tester.tap(find.text('open'));
       // Push lands on a loading spinner first — pumpUntil waits the real
       // async load out instead of pumpAndSettle, which never settles while
@@ -474,37 +426,19 @@ void main() {
   testWidgets('reader restores the persisted read offset on open', (
     tester,
   ) async {
-    await warmDatabase(tester);
     // Enough short paragraphs to span several pages at the default
     // viewport, bracketed by unique marker lines.
-    final text = [
-      'opening paragraph',
-      for (var i = 0; i < 200; i++) 'filler line $i',
-      'closing paragraph',
-    ].join('\n');
-    final novel = await tester.runAsync(
-      () => container
-          .read(localNovelRepositoryProvider)
-          .importBytes(
-            fileName: 'Long Read.txt',
-            bytes: Uint8List.fromList(utf8.encode(text)),
-            targetDir: dir,
-          ),
-    );
+    final text = longStory();
+    final novel = await importNovel(tester, 'Long Read.txt', text);
     // The cursor sits on the last paragraph of the document.
     final storedOffset = text.indexOf('closing paragraph');
     await tester.runAsync(
       () => container
           .read(localNovelRepositoryProvider)
-          .updateReadOffset(novel!.id, storedOffset),
+          .updateReadOffset(novel.id, storedOffset),
     );
 
-    await tester.pumpWidget(
-      UncontrolledProviderScope(
-        container: container,
-        child: _app(LocalNovelReaderPage(localId: novel!.id)),
-      ),
-    );
+    await pumpScoped(tester, LocalNovelReaderPage(localId: novel.id));
     // Asserting the rendered page instead of re-reading the database
     // avoids racing the reader's unawaited cursor writes, which are issued
     // inside the fake-async zone and can hold sqflite's lock across a
@@ -534,12 +468,7 @@ void main() {
           ),
         ],
       );
-      await tester.pumpWidget(
-        UncontrolledProviderScope(
-          container: dropContainer,
-          child: _app(const LocalNovelsPage()),
-        ),
-      );
+      await pumpScoped(tester, const LocalNovelsPage(), scope: dropContainer);
       await _pumpUntil(tester, find.text('No imported local novels yet'));
 
       dropEvents.add(const DesktopFileDropEntered());

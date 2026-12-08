@@ -1,6 +1,7 @@
 import 'dart:ui' as ui;
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_riverpod/misc.dart' show Override;
 import 'package:flutter_staggered_grid_view/flutter_staggered_grid_view.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
@@ -14,11 +15,30 @@ import 'package:parfait/core/settings/app_settings.dart';
 import 'package:parfait/core/settings/settings_controller.dart';
 import 'helpers/view_size.dart';
 
+Future<void> _pumpLight(
+  WidgetTester tester,
+  Widget home, {
+  Key? scopeKey,
+  List<Override> overrides = const [],
+  MediaQueryData? mediaQuery,
+}) async {
+  await tester.pumpWidget(
+    ProviderScope(
+      key: scopeKey,
+      overrides: overrides,
+      child: MaterialApp(
+        theme: replicaTheme(Brightness.light),
+        home: mediaQuery == null
+            ? home
+            : MediaQuery(data: mediaQuery, child: home),
+      ),
+    ),
+  );
+  await tester.pump();
+}
+
 void main() {
   test('illustColumnsFor derives columns from the extent and density', () {
-    // Widths from the acceptance matrix: 320/390/600/840/1200 + landscape,
-    // less the grid's padding on a phone and a tablet; degenerate extents
-    // keep each density's fewest.
     const columns = {
       FeedDensity.compact: [3, 3, 5, 7, 10, 13, 8, 3, 3],
       FeedDensity.standard: [2, 2, 3, 4, 6, 8, 5, 2, 2],
@@ -90,35 +110,28 @@ void main() {
         FeedDensity.comfortable: 1,
       };
       for (final MapEntry(key: density, value: expected) in columns.entries) {
-        await tester.pumpWidget(
-          ProviderScope(
-            key: ValueKey(density),
-            overrides: [feedDensityProvider.overrideWithValue(density)],
-            child: MaterialApp(
-              theme: replicaTheme(Brightness.light),
-              home: Scaffold(
-                body: Row(
-                  children: [
-                    const SizedBox(width: 400),
-                    Expanded(
-                      child: CustomScrollView(
-                        slivers: [
-                          IllustFeedGrid(
-                            itemCount: 4,
-                            itemBuilder: (context, index) =>
-                                const SizedBox(height: 40),
-                          ),
-                        ],
+        await _pumpLight(
+          tester,
+          Scaffold(
+            body: Row(
+              children: [
+                const SizedBox(width: 400),
+                Expanded(
+                  child: CustomScrollView(
+                    slivers: [
+                      IllustFeedGrid(
+                        itemCount: 4,
+                        itemBuilder: (_, _) => const SizedBox(height: 40),
                       ),
-                    ),
-                  ],
+                    ],
+                  ),
                 ),
-              ),
+              ],
             ),
           ),
+          scopeKey: ValueKey(density),
+          overrides: [feedDensityProvider.overrideWithValue(density)],
         );
-        await tester.pump();
-
         final grid = tester.widget<SliverMasonryGrid>(
           find.byType(SliverMasonryGrid),
         );
@@ -130,42 +143,33 @@ void main() {
     },
   );
 
-  // Device crash in flutter_staggered_grid_view 0.7.0: a refresh that moves
-  // works still on screen to the head of the list, while the grid is
-  // scrolled, left the head child without a layout offset once the extent
-  // was keyed for findChildIndexCallback.
   testWidgets('a refresh that moves visible works to the head lays out', (
     tester,
   ) async {
     setViewSize(tester, const Size(400, 800));
-
     final before = [for (var id = 1; id <= 40; id++) id];
     var ids = before;
     late StateSetter refresh;
-    await tester.pumpWidget(
-      ProviderScope(
-        child: MaterialApp(
-          theme: replicaTheme(Brightness.light),
-          home: StatefulBuilder(
-            builder: (context, setState) {
-              refresh = setState;
-              return Scaffold(
-                body: CustomScrollView(
-                  slivers: [
-                    IllustFeedGrid(
-                      itemCount: ids.length,
-                      itemIds: ids,
-                      itemBuilder: (context, index) => SizedBox(
-                        height: 60 + (ids[index] * 37 % 7) * 30,
-                        child: Text('work ${ids[index]}'),
-                      ),
-                    ),
-                  ],
+    await _pumpLight(
+      tester,
+      StatefulBuilder(
+        builder: (context, setState) {
+          refresh = setState;
+          return Scaffold(
+            body: CustomScrollView(
+              slivers: [
+                IllustFeedGrid(
+                  itemCount: ids.length,
+                  itemIds: ids,
+                  itemBuilder: (context, index) => SizedBox(
+                    height: 60 + (ids[index] * 37 % 7) * 30,
+                    child: Text('work ${ids[index]}'),
+                  ),
                 ),
-              );
-            },
-          ),
-        ),
+              ],
+            ),
+          );
+        },
       ),
     );
     await tester.drag(find.byType(CustomScrollView), const Offset(0, -1500));
@@ -173,7 +177,6 @@ void main() {
     refresh(() => ids = [25, 26, 27, 100, 101, ...before.take(24)]);
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 16));
-
     expect(tester.takeException(), isNull);
   });
 
@@ -183,31 +186,26 @@ void main() {
       setViewSize(tester, const Size(1100, 800));
       final ids = [for (var i = 1; i <= 80; i++) i];
       var tapped = 0;
-      await tester.pumpWidget(
-        ProviderScope(
-          child: MaterialApp(
-            theme: replicaTheme(Brightness.light),
-            home: Scaffold(
-              body: CustomScrollView(
-                slivers: [
-                  IllustFeedGrid(
-                    itemCount: ids.length,
-                    itemIds: ids,
-                    itemBuilder: (context, index) => GestureDetector(
-                      onTap: () => tapped++,
-                      child: SizedBox(
-                        height: 90 + (ids[index] * 41 % 6) * 35,
-                        child: Text('item ${ids[index]}'),
-                      ),
-                    ),
+      await _pumpLight(
+        tester,
+        Scaffold(
+          body: CustomScrollView(
+            slivers: [
+              IllustFeedGrid(
+                itemCount: ids.length,
+                itemIds: ids,
+                itemBuilder: (context, index) => GestureDetector(
+                  onTap: () => tapped++,
+                  child: SizedBox(
+                    height: 90 + (ids[index] * 41 % 6) * 35,
+                    child: Text('item ${ids[index]}'),
                   ),
-                ],
+                ),
               ),
-            ),
+            ],
           ),
         ),
       );
-      await tester.pump();
       await tester.drag(find.byType(CustomScrollView), const Offset(0, -1800));
       await tester.pump();
 
@@ -243,29 +241,22 @@ void main() {
           ],
         );
 
-        await tester.pumpWidget(
-          ProviderScope(
-            child: MaterialApp(
-              theme: replicaTheme(Brightness.light),
-              home: MediaQuery(
-                data: data,
-                child: Scaffold(
-                  body: CustomScrollView(
-                    slivers: [
-                      IllustFeedGrid(
-                        itemCount: 8,
-                        itemIds: const [1, 2, 3, 4, 5, 6, 7, 8],
-                        itemBuilder: (_, i) =>
-                            SizedBox(key: ValueKey('grid-$i'), height: 80),
-                      ),
-                    ],
-                  ),
+        await _pumpLight(
+          tester,
+          Scaffold(
+            body: CustomScrollView(
+              slivers: [
+                IllustFeedGrid(
+                  itemCount: 8,
+                  itemIds: const [1, 2, 3, 4, 5, 6, 7, 8],
+                  itemBuilder: (_, i) =>
+                      SizedBox(key: ValueKey('grid-$i'), height: 80),
                 ),
-              ),
+              ],
             ),
           ),
+          mediaQuery: data,
         );
-        await tester.pump();
         for (var i = 0; i < 8; i++) {
           final rect = tester.getRect(find.byKey(ValueKey('grid-$i')));
           expect(
@@ -275,28 +266,21 @@ void main() {
           );
         }
 
-        await tester.pumpWidget(
-          ProviderScope(
-            child: MaterialApp(
-              theme: replicaTheme(Brightness.light),
-              home: MediaQuery(
-                data: data,
-                child: Scaffold(
-                  body: CustomScrollView(
-                    slivers: [
-                      SliverCardList(
-                        itemCount: 4,
-                        itemBuilder: (_, i) =>
-                            SizedBox(key: ValueKey('row-$i'), height: 64),
-                      ),
-                    ],
-                  ),
+        await _pumpLight(
+          tester,
+          Scaffold(
+            body: CustomScrollView(
+              slivers: [
+                SliverCardList(
+                  itemCount: 4,
+                  itemBuilder: (_, i) =>
+                      SizedBox(key: ValueKey('row-$i'), height: 64),
                 ),
-              ),
+              ],
             ),
           ),
+          mediaQuery: data,
         );
-        await tester.pump();
         for (var i = 0; i < 4; i++) {
           final rect = tester.getRect(find.byKey(ValueKey('row-$i')));
           expect(
@@ -306,20 +290,11 @@ void main() {
           );
         }
 
-        await tester.pumpWidget(
-          ProviderScope(
-            child: MaterialApp(
-              theme: replicaTheme(Brightness.light),
-              home: MediaQuery(
-                data: data,
-                child: const Scaffold(
-                  body: IllustGridSkeleton(label: 'loading'),
-                ),
-              ),
-            ),
-          ),
+        await _pumpLight(
+          tester,
+          const Scaffold(body: IllustGridSkeleton(label: 'loading')),
+          mediaQuery: data,
         );
-        await tester.pump();
         expect(tester.takeException(), isNull);
       }
     },

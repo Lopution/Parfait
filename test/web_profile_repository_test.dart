@@ -4,6 +4,7 @@ import 'dart:io';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
 import 'package:parfait/core/network/api_error.dart';
 import 'package:parfait/core/network/pixiv_http_client.dart';
 import 'package:parfait/core/profile/profile_edit_models.dart';
@@ -11,13 +12,12 @@ import 'package:parfait/core/profile/profile_edit_repository.dart';
 import 'package:parfait/core/profile/web_profile_repository.dart';
 import 'package:parfait/core/profile/web_profile_session.dart';
 import 'package:parfait/core/user/user_entity.dart';
-import 'package:parfait/core/user/user_repository.dart';
 
 import 'helpers/api_responses.dart';
 import 'helpers/fake_account.dart';
+import 'helpers/platform_channels.dart';
 import 'helpers/profile_world.dart';
-
-typedef _FakeSession = FakeWebProfileSession;
+import 'helpers/waits.dart';
 
 const _sessionCookie = 'PHPSESSID=1_0123456789abcdef0123456789abcdef';
 
@@ -29,6 +29,31 @@ ProfileSubmitRequest _renameRequest() => ProfileSubmitRequest(
     textFields: {ProfileField.displayName: 'NewName'},
     images: const {},
   ),
+);
+
+(http.Client, List<http.Request>) _scriptedWeb(List<String> bodies) {
+  final queue = List.of(bodies);
+  final requests = <http.Request>[];
+  final client = MockClient((request) async {
+    if (queue.isEmpty) throw StateError('unexpected web request');
+    requests.add(request);
+    return http.Response.bytes(
+      utf8.encode(queue.removeAt(0)),
+      200,
+      headers: const {'content-type': 'application/json'},
+    );
+  });
+  return (client, requests);
+}
+
+Future<PixivWebProfileEditRepository> _webRepo({
+  String? cookie = _sessionCookie,
+  http.Client? httpClient,
+  UserApi? users,
+}) async => PixivWebProfileEditRepository(
+  userRepository: await userRepositoryOver((users ?? UserApi()).routes),
+  session: FakeWebProfileSession(cookie),
+  httpClient: httpClient,
 );
 
 void main() {
@@ -62,17 +87,9 @@ void main() {
       // The WebView jar is shared: after signing in as user 2 on the web,
       // editing user 1 must not reach user 2's profile.
       var cookie = 'PHPSESSID=2_abc';
-      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
-          .setMockMethodCallHandler(
-            const MethodChannel('parfait/webprofile'),
-            (call) async => cookie,
-          );
-      addTearDown(
-        () => TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
-            .setMockMethodCallHandler(
-              const MethodChannel('parfait/webprofile'),
-              null,
-            ),
+      mockMethodChannel(
+        const MethodChannel('parfait/webprofile'),
+        (_) async => cookie,
       );
       final container = await signedInApiContainer(
         PixivApi(UserApi().routes).client,
@@ -92,10 +109,7 @@ void main() {
 
   group('PixivWebProfileEditRepository capabilities', () {
     test('no session -> unavailable with in-app session guidance', () async {
-      final repo = PixivWebProfileEditRepository(
-        userRepository: await _users(),
-        session: _FakeSession(null),
-      );
+      final repo = await _webRepo(cookie: null);
       final capabilities = await repo.loadCapabilities(
         accountId: 'a',
         userId: 1,
@@ -106,38 +120,35 @@ void main() {
     });
 
     test('with a session -> web channel with the five fields', () async {
-      final repo = PixivWebProfileEditRepository(
-        userRepository: await _users(),
-        session: _FakeSession(_sessionCookie),
-      );
+      final repo = await _webRepo();
       final capabilities = await repo.loadCapabilities(
         accountId: 'a',
         userId: 1,
       );
       expect(capabilities.channel, ProfileEditChannel.web);
-      expect(capabilities.supports(ProfileField.displayName), isTrue);
-      expect(capabilities.supports(ProfileField.comment), isTrue);
-      expect(capabilities.supports(ProfileField.webpage), isTrue);
-      expect(capabilities.supports(ProfileField.avatar), isTrue);
-      expect(capabilities.supports(ProfileField.background), isTrue);
+      for (final field in const [
+        ProfileField.displayName,
+        ProfileField.comment,
+        ProfileField.webpage,
+        ProfileField.avatar,
+        ProfileField.background,
+      ]) {
+        expect(capabilities.supports(field), isTrue, reason: field.name);
+      }
     });
   });
 
   group('submit without a session for the user', () {
     for (final cookie in [null, 'PHPSESSID=2_abc']) {
       test('$cookie fails as unavailable before any request', () async {
-        final client = _RecordingWebClient(const []);
-        final repo = PixivWebProfileEditRepository(
-          userRepository: await _users(),
-          session: _FakeSession(cookie),
-          httpClient: client,
-        );
+        final (client, requests) = _scriptedWeb(const []);
+        final repo = await _webRepo(cookie: cookie, httpClient: client);
         final outcome = await repo.submit(_renameRequest());
         expect(outcome, isA<ProfileEditSubmitFailure>());
         final failure = outcome as ProfileEditSubmitFailure;
         expect(failure.code, ProfileEditFailureCode.unavailable);
         expect(failure.retryable, isTrue);
-        expect(client.requests, isEmpty);
+        expect(requests, isEmpty);
       });
     }
   });
@@ -145,29 +156,19 @@ void main() {
   group('current Pixiv web profile protocol', () {
     test('round-trips the profile and posts multipart update', () async {
       const cookie = 'PHPSESSID=1_0123456789abcdef; device_token=xyz';
-      final client = _RecordingWebClient([
-        const _QueuedWebResponse(
-          200,
-          '<script>window.__NEXT_DATA__={'
-          '"serverSerializedPreloadedState":'
-          '"{\\"api\\":{\\"token\\":\\"csrf-42\\"}}"}'
-          '</script>',
-        ),
-        const _QueuedWebResponse(
-          200,
-          '{"error":false,"body":{'
-          '"name":"OldName","comment":"Old comment",'
-          '"webpage":"https://old.example",'
-          '"gender":"","birthYear":"",'
-          '"externalServiceList":[]}}',
-        ),
-        const _QueuedWebResponse(200, '{"error":false,"body":{}}'),
+      final (client, requests) = _scriptedWeb(const [
+        '<script>window.__NEXT_DATA__={'
+            '"serverSerializedPreloadedState":'
+            '"{\\"api\\":{\\"token\\":\\"csrf-42\\"}}"}'
+            '</script>',
+        '{"error":false,"body":{'
+            '"name":"OldName","comment":"Old comment",'
+            '"webpage":"https://old.example",'
+            '"gender":"","birthYear":"",'
+            '"externalServiceList":[]}}',
+        '{"error":false,"body":{}}',
       ]);
-      final repository = PixivWebProfileEditRepository(
-        userRepository: await _users(),
-        session: _FakeSession(cookie),
-        httpClient: client,
-      );
+      final repository = await _webRepo(cookie: cookie, httpClient: client);
       await repository.loadDraft(accountId: 'a', userId: 1);
 
       final outcome = await repository.submit(
@@ -185,61 +186,52 @@ void main() {
       );
 
       expect(outcome, isA<ProfileEditConfirmed>());
-      expect(client.requests, hasLength(3));
+      expect(requests, hasLength(3));
       expect(
-        client.requests[0].url.toString(),
+        requests[0].url.toString(),
         PixivWebProfileEditRepository.settingsUrl,
       );
-      expect(client.requests[1].url.path, '/ajax/my_profile');
-      expect(client.requests[1].url.queryParameters['lang'], 'zh');
-      expect(client.requests[2].url.path, '/ajax/my_profile/update');
-      expect(client.requests[2].method, 'POST');
-      expect(client.requests[2].headers['cookie'], cookie);
-      expect(client.requests[2].headers['x-csrf-token'], 'csrf-42');
+      expect(requests[1].url.path, '/ajax/my_profile');
+      expect(requests[1].url.queryParameters['lang'], 'zh');
+      expect(requests[1].headers['x-csrf-token'], 'csrf-42');
+      expect(requests[2].url.path, '/ajax/my_profile/update');
+      expect(requests[2].method, 'POST');
+      expect(requests[2].headers['cookie'], cookie);
+      expect(requests[2].headers['x-csrf-token'], 'csrf-42');
       expect(
-        client.requests[2].headers['content-type'],
+        requests[2].headers['content-type'],
         startsWith('multipart/form-data; boundary='),
       );
-      final body = utf8.decode(client.requests[2].bodyBytes);
+      final body = utf8.decode(requests[2].bodyBytes);
       expect(body, isNot(contains('name="tt"')));
-      expect(client.requests[1].headers['x-csrf-token'], 'csrf-42');
-      expect(body, contains('name="profile"'));
-      expect(body, contains('"name":"NewName"'));
-      expect(body, contains('"comment":"New comment"'));
-      expect(body, contains('"gender":""'));
       expect(body, isNot(contains('nickname')));
+      for (final part in const [
+        'name="profile"',
+        '"name":"NewName"',
+        '"comment":"New comment"',
+        '"gender":""',
+      ]) {
+        expect(body, contains(part));
+      }
     });
 
     test(
       'uploads selected images and clears matching JSON image URLs',
       () async {
-        final directory = await Directory.systemTemp.createTemp(
-          'pixiv-profile-image-test-',
-        );
-        addTearDown(() => directory.delete(recursive: true));
-        final avatarFile = File('${directory.path}/avatar.png');
-        await avatarFile.writeAsBytes(const [0x41, 0x42, 0x43]);
-        final coverFile = File('${directory.path}/cover.jpg');
-        await coverFile.writeAsBytes(const [0x44, 0x45, 0x46]);
+        final directory = testTempDir('pixiv-profile-image-test-');
+        final avatarFile = File('${directory.path}/avatar.png')
+          ..writeAsBytesSync(const [0x41, 0x42, 0x43]);
+        final coverFile = File('${directory.path}/cover.jpg')
+          ..writeAsBytesSync(const [0x44, 0x45, 0x46]);
 
-        final client = _RecordingWebClient([
-          const _QueuedWebResponse(
-            200,
-            '<meta name="csrf-token" content="csrf-images">',
-          ),
-          const _QueuedWebResponse(
-            200,
-            '{"error":false,"body":{'
-            '"name":"OldName","profileImage":"old-avatar",'
-            '"coverImage":"old-cover","comment":""}}',
-          ),
-          const _QueuedWebResponse(200, '{"error":false,"body":null}'),
+        final (client, requests) = _scriptedWeb(const [
+          '<meta name="csrf-token" content="csrf-images">',
+          '{"error":false,"body":{'
+              '"name":"OldName","profileImage":"old-avatar",'
+              '"coverImage":"old-cover","comment":""}}',
+          '{"error":false,"body":null}',
         ]);
-        final repository = PixivWebProfileEditRepository(
-          userRepository: await _users(),
-          session: _FakeSession(_sessionCookie),
-          httpClient: client,
-        );
+        final repository = await _webRepo(httpClient: client);
 
         final outcome = await repository.submit(
           ProfileSubmitRequest(
@@ -268,42 +260,33 @@ void main() {
         );
 
         expect(outcome, isA<ProfileEditConfirmed>());
-        final body = utf8.decode(client.requests[2].bodyBytes);
-        expect(body, contains('name="profile_image"'));
-        expect(body, contains('name="cover_image"'));
-        expect(body, contains('filename="profile_profile_image.png"'));
-        expect(body, contains('filename="profile_cover_image.jpg"'));
-        expect(body, contains('"profileImage":null'));
-        expect(body, contains('"coverImage":null'));
-        expect(body, contains('ABC'));
-        expect(body, contains('DEF'));
+        final body = utf8.decode(requests[2].bodyBytes);
+        for (final part in const [
+          'name="profile_image"',
+          'name="cover_image"',
+          'filename="profile_profile_image.png"',
+          'filename="profile_cover_image.jpg"',
+          '"profileImage":null',
+          '"coverImage":null',
+          'ABC',
+          'DEF',
+        ]) {
+          expect(body, contains(part));
+        }
       },
     );
 
     test(
       'does not report success when update envelope contains an error',
       () async {
-        final client = _RecordingWebClient([
-          const _QueuedWebResponse(
-            200,
-            '<meta name="csrf-token" content="csrf-42">',
-          ),
-          const _QueuedWebResponse(
-            200,
-            '{"error":false,"body":{"name":"OldName"}}',
-          ),
-          const _QueuedWebResponse(
-            200,
-            '{"error":true,"message":"invalid profile"}',
-          ),
+        final (client, _) = _scriptedWeb(const [
+          '<meta name="csrf-token" content="csrf-42">',
+          '{"error":false,"body":{"name":"OldName"}}',
+          '{"error":true,"message":"invalid profile"}',
         ]);
-        final repository = PixivWebProfileEditRepository(
-          userRepository: await _users(),
-          session: _FakeSession(_sessionCookie),
+        final outcome = await (await _webRepo(
           httpClient: client,
-        );
-
-        final outcome = await repository.submit(_renameRequest());
+        )).submit(_renameRequest());
 
         expect(outcome, isA<ProfileEditSubmitFailure>());
         expect(
@@ -316,16 +299,10 @@ void main() {
     test(
       'keeps the local draft when App API refresh fails after save',
       () async {
-        final client = _RecordingWebClient([
-          const _QueuedWebResponse(
-            200,
-            '<meta name="csrf-token" content="csrf-42">',
-          ),
-          const _QueuedWebResponse(
-            200,
-            '{"error":false,"body":{"name":"OldName","comment":""}}',
-          ),
-          const _QueuedWebResponse(200, '{"error":false,"body":{}}'),
+        final (client, _) = _scriptedWeb(const [
+          '<meta name="csrf-token" content="csrf-42">',
+          '{"error":false,"body":{"name":"OldName","comment":""}}',
+          '{"error":false,"body":{}}',
         ]);
         final users = UserApi(
           detail: const UserEntity(
@@ -336,11 +313,7 @@ void main() {
             webpage: 'https://old.example',
           ),
         );
-        final repository = PixivWebProfileEditRepository(
-          userRepository: await _users(users),
-          session: _FakeSession(_sessionCookie),
-          httpClient: client,
-        );
+        final repository = await _webRepo(httpClient: client, users: users);
         await repository.loadDraft(accountId: 'a', userId: 1);
         users.detailFailure = failing(503);
 
@@ -359,16 +332,15 @@ void main() {
   group('cancellation', () {
     test('a pre-cancelled token or a request abort is rethrown as '
         'ApiCancelled', () async {
+      final (idleClient, _) = _scriptedWeb(const []);
+      final abortClient = MockClient(
+        (request) => throw http.RequestAbortedException(request.url),
+      );
       for (final (token, client) in [
-        (CancelToken()..cancel(), _RecordingWebClient(const [])),
-        (null, _AbortingWebClient()),
+        (CancelToken()..cancel(), idleClient),
+        (null, abortClient),
       ]) {
-        final repository = PixivWebProfileEditRepository(
-          userRepository: await _users(),
-          session: _FakeSession(_sessionCookie),
-          httpClient: client,
-        );
-
+        final repository = await _webRepo(httpClient: client);
         await expectLater(
           repository.submit(_renameRequest(), cancelToken: token),
           throwsA(isA<ApiCancelled>()),
@@ -379,26 +351,31 @@ void main() {
 
   group('web settings page parsing', () {
     test('csrf token from meta tag', () {
-      final token = extractWebCsrfToken(
-        '<html><head><meta name="csrf-token" content="T0KEN123">'
-        '</head></html>',
+      expect(
+        extractWebCsrfToken(
+          '<html><head><meta name="csrf-token" content="T0KEN123"></head></html>',
+        ),
+        'T0KEN123',
       );
-      expect(token, 'T0KEN123');
     });
 
     test('csrf token from hidden input', () {
-      final token = extractWebCsrfToken(
-        '<form><input type="hidden" name="ct" value="CSRF-42"></form>',
+      expect(
+        extractWebCsrfToken(
+          '<form><input type="hidden" name="ct" value="CSRF-42"></form>',
+        ),
+        'CSRF-42',
       );
-      expect(token, 'CSRF-42');
     });
 
     test('csrf token from escaped serialized SPA state', () {
-      final token = extractWebCsrfToken(
-        '"serverSerializedPreloadedState":'
-        '"{\\"api\\":{\\"token\\":\\"SPA-TOKEN\\"}}"',
+      expect(
+        extractWebCsrfToken(
+          '"serverSerializedPreloadedState":'
+          '"{\\"api\\":{\\"token\\":\\"SPA-TOKEN\\"}}"',
+        ),
+        'SPA-TOKEN',
       );
-      expect(token, 'SPA-TOKEN');
     });
 
     test('current values from inputs and textarea', () {
@@ -416,67 +393,3 @@ void main() {
     });
   });
 }
-
-class _QueuedWebResponse {
-  const _QueuedWebResponse(this.statusCode, this.body);
-
-  final int statusCode;
-  final String body;
-}
-
-class _CapturedWebRequest {
-  const _CapturedWebRequest({
-    required this.method,
-    required this.url,
-    required this.headers,
-    required this.bodyBytes,
-  });
-
-  final String method;
-  final Uri url;
-  final Map<String, String> headers;
-  final List<int> bodyBytes;
-}
-
-class _RecordingWebClient extends http.BaseClient {
-  _RecordingWebClient(List<_QueuedWebResponse> responses)
-    : _responses = List.of(responses);
-
-  final List<_QueuedWebResponse> _responses;
-  final List<_CapturedWebRequest> requests = [];
-
-  @override
-  Future<http.StreamedResponse> send(http.BaseRequest request) async {
-    if (_responses.isEmpty) throw StateError('unexpected web request');
-    final bodyBytes = request is http.Request
-        ? List<int>.from(request.bodyBytes)
-        : <int>[];
-    requests.add(
-      _CapturedWebRequest(
-        method: request.method,
-        url: request.url,
-        headers: Map<String, String>.from(request.headers),
-        bodyBytes: bodyBytes,
-      ),
-    );
-    final response = _responses.removeAt(0);
-    return http.StreamedResponse(
-      Stream<List<int>>.value(utf8.encode(response.body)),
-      response.statusCode,
-      request: request,
-      headers: const {'content-type': 'application/json'},
-    );
-  }
-}
-
-class _AbortingWebClient extends http.BaseClient {
-  @override
-  Future<http.StreamedResponse> send(http.BaseRequest request) {
-    throw http.RequestAbortedException(request.url);
-  }
-}
-
-/// The app's user repository over [users]: by default every user's detail
-/// answers [UserApi]'s sample user.
-Future<UserRepository> _users([UserApi? users]) =>
-    userRepositoryOver((users ?? UserApi()).routes);

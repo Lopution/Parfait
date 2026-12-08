@@ -126,8 +126,7 @@ void main() {
     // A malformed entry fails the page, which retries.
     expect(find.text('系列加载失败'), findsOneWidget);
     malformed = false;
-    await tester.tap(find.text('重试'));
-    await tester.pumpAndSettle();
+    await tester.tapText('重试');
 
     expect(find.text('a long tale'), findsOneWidget);
     expect(find.text('共 3 个作品 · 已完结 · 原创'), findsOneWidget);
@@ -149,14 +148,12 @@ void main() {
     expect(find.textContaining('继续'), findsNothing);
 
     // A restricted novel does not open.
-    await tester.tap(find.text('hidden by its author'));
-    await tester.pumpAndSettle();
+    await tester.tapText('hidden by its author');
     expect(find.byType(NovelPage), findsNothing);
 
     // Reading from the first remembers the series' place for this
     // account only.
-    await tester.tap(find.text('开始阅读'));
-    await tester.pumpAndSettle();
+    await tester.tapText('开始阅读');
     expect(tester.widget<NovelPage>(find.byType(NovelPage)).novelId, 1);
     final records = container.read(novelSeriesLastReadStoreProvider);
     expect(await records.read(testerAccount.id, 5), 1);
@@ -166,18 +163,15 @@ void main() {
     // to a page that continues there.
     await tester.tapAt(const Offset(400, 300));
     await tester.pumpAndSettle();
-    await tester.tap(find.byIcon(AppIcons.info));
-    await tester.pumpAndSettle();
-    await tester.tap(find.byKey(const Key('novel-info-series')));
-    await tester.pumpAndSettle();
+    await tester.tapAndSettle(find.byIcon(AppIcons.info));
+    await tester.tapAndSettle(find.byKey(const Key('novel-info-series')));
     expect(find.byType(NovelSeriesFeedPage), findsOneWidget);
     expect(find.text('继续第 1 话'), findsOneWidget);
     expect(find.text('从第 1 话开始'), findsOneWidget);
     router.pop();
     await tester.pumpAndSettle();
     expect(find.byType(NovelSeriesFeedPage), findsNothing);
-    await tester.tap(find.byKey(const Key('novel-series-bar-title')));
-    await tester.pumpAndSettle();
+    await tester.tapAndSettle(find.byKey(const Key('novel-series-bar-title')));
     expect(find.text('继续第 1 话'), findsOneWidget);
   });
 }

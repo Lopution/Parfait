@@ -13,6 +13,13 @@ import 'helpers/prompt_host.dart';
 import 'helpers/updater_fakes.dart';
 import 'helpers/localized_app.dart';
 
+Finder _btn(String label) => find.widgetWithText(ParfaitButton, label);
+
+UpdateCheckResult _availableCheck() => UpdateCheckResult(
+  status: UpdateCheckStatus.available,
+  release: fakeUpdateRelease(),
+);
+
 void main() {
   Future<void> pumpAbout(
     WidgetTester tester, {
@@ -53,7 +60,7 @@ void main() {
       await pumpAbout(tester);
 
       expect(find.text('此构建由 F-Droid 管理更新。'), findsOneWidget);
-      expect(find.widgetWithText(ParfaitButton, '检查更新'), findsNothing);
+      expect(_btn('检查更新'), findsNothing);
     },
   );
 
@@ -80,20 +87,14 @@ void main() {
       await pumpAbout(
         tester,
         service: _StubUpdateService(
-          checkResult: UpdateCheckResult(
-            status: UpdateCheckStatus.available,
-            release: fakeUpdateRelease(),
-          ),
+          checkResult: _availableCheck(),
           applyResult: result,
         ),
       );
 
-      await tester.tap(find.widgetWithText(ParfaitButton, '检查更新'));
-      await tester.pumpAndSettle();
-      await tester.tap(find.widgetWithText(ParfaitButton, '下载并安装'));
-      await tester.pumpAndSettle();
-      await tester.tap(find.widgetWithText(ParfaitButton, '确定'));
-      await tester.pumpAndSettle();
+      await tester.tapButton('检查更新');
+      await tester.tapButton('下载并安装');
+      await tester.tapButton('确定');
 
       expect(find.text(shown), findsOneWidget);
       expect(find.text(hidden), findsNothing);
@@ -104,16 +105,12 @@ void main() {
     'in-flight update download keeps progress and cancel button across About re-entry',
     (tester) async {
       final service = _RememberedCheckUpdateService(
-        UpdateCheckResult(
-          status: UpdateCheckStatus.available,
-          release: fakeUpdateRelease(),
-        ),
+        _availableCheck(),
         _HangingUpdateDownloader(),
       );
       await pumpAbout(tester, service: service);
-      await tester.tap(find.widgetWithText(ParfaitButton, '下载并安装'));
-      await tester.pumpAndSettle();
-      await tester.tap(find.widgetWithText(ParfaitButton, '确定'));
+      await tester.tapButton('下载并安装');
+      await tester.tap(_btn('确定'));
       await tester.pump();
       await tester.pump();
       expect(find.text('正在下载并验证…'), findsOneWidget);
@@ -124,13 +121,12 @@ void main() {
       await pumpAbout(tester, service: service, settle: false);
       expect(find.text('正在下载并验证…'), findsOneWidget);
       expect(find.byType(ParfaitProgressBar), findsOneWidget);
-      expect(find.widgetWithText(ParfaitButton, '取消'), findsOneWidget);
-      expect(find.widgetWithText(ParfaitButton, '下载并安装'), findsNothing);
+      expect(_btn('取消'), findsOneWidget);
+      expect(_btn('下载并安装'), findsNothing);
 
-      await tester.tap(find.widgetWithText(ParfaitButton, '取消'));
-      await tester.pumpAndSettle();
+      await tester.tapButton('取消');
       expect(find.text('已取消更新安装'), findsOneWidget);
-      expect(find.widgetWithText(ParfaitButton, '下载并安装'), findsOneWidget);
+      expect(_btn('下载并安装'), findsOneWidget);
     },
   );
 
@@ -160,11 +156,8 @@ void main() {
       );
 
       expect(find.text('更新源'), findsOneWidget);
-      await tester.tap(find.text('更新源'));
-      await tester.pumpAndSettle();
-
-      await tester.tap(find.text('测速'));
-      await tester.pumpAndSettle();
+      await tester.tapText('更新源');
+      await tester.tapText('测速');
 
       expect(find.text('180 ms'), findsOneWidget);
       expect(find.text('不可达'), findsWidgets);
@@ -176,21 +169,15 @@ void main() {
     (tester) async {
       await pumpAbout(
         tester,
-        service: _StubUpdateService(
-          checkResult: UpdateCheckResult(
-            status: UpdateCheckStatus.available,
-            release: fakeUpdateRelease(),
-          ),
-        ),
+        service: _StubUpdateService(checkResult: _availableCheck()),
       );
 
       expect(find.text(''), findsNothing);
       expect(find.byIcon(UiIcons.chevronRight), findsWidgets);
 
-      await tester.tap(find.widgetWithText(ParfaitButton, '检查更新'));
-      await tester.pumpAndSettle();
+      await tester.tapButton('检查更新');
       expect(find.text('v9.9.9'), findsOneWidget);
-      expect(find.widgetWithText(ParfaitButton, '下载并安装'), findsOneWidget);
+      expect(_btn('下载并安装'), findsOneWidget);
       expect(find.byTooltip('检查更新'), findsOneWidget);
     },
   );

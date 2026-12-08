@@ -15,16 +15,17 @@ import 'package:parfait/core/network/compat/network_providers.dart';
 import 'package:parfait/core/network/compat/policy_download_transport.dart';
 import 'package:parfait/core/platform/platform_caps.dart';
 
+import 'helpers/platform_channels.dart';
 import 'helpers/restricted_compat_support.dart';
 import 'helpers/waits.dart';
 
-/// An app-API client over [policy], which the test disposes.
-PixivPolicyHttpClient _appApi(NetworkAccessPolicy policy) {
+/// A client over [policy] (default app-API), which the test disposes.
+PixivPolicyHttpClient _appApi(
+  NetworkAccessPolicy policy, [
+  PixivDestinationPurpose purpose = PixivDestinationPurpose.appApi,
+]) {
   addTearDown(policy.dispose);
-  return PixivPolicyHttpClient(
-    policy: policy,
-    purpose: PixivDestinationPurpose.appApi,
-  );
+  return PixivPolicyHttpClient(policy: policy, purpose: purpose);
 }
 
 void main() {
@@ -35,51 +36,41 @@ void main() {
     () {
       final registry = PixivDestinationRegistry();
 
-      expect(
-        registry
-            .require(
-              Uri.parse('https://app-api.pixiv.net/v1/illust/recommended'),
-              PixivDestinationPurpose.appApi,
-            )
-            .canonicalHost,
-        'app-api.pixiv.net',
-      );
-      expect(
-        registry
-            .require(
-              Uri.parse('https://oauth.secure.pixiv.net/auth/token'),
-              PixivDestinationPurpose.oauth,
-            )
-            .canonicalHost,
-        'oauth.secure.pixiv.net',
-      );
-      expect(
-        registry
-            .require(
-              Uri.parse('https://accounts.pixiv.net/signup'),
-              PixivDestinationPurpose.accountsWeb,
-            )
-            .canonicalHost,
-        'accounts.pixiv.net',
-      );
-
-      final rejected = <Uri>[
-        Uri.parse('https://evil.pixiv.net/v1/illust/recommended'),
-        Uri.parse(
-          'https://app-api.pixiv.net.evil.example/v1/illust/recommended',
+      for (final (url, purpose, host) in const [
+        (
+          'https://app-api.pixiv.net/v1/illust/recommended',
+          PixivDestinationPurpose.appApi,
+          'app-api.pixiv.net',
         ),
-        Uri.parse('https://app-api.pixiv.net./v1/illust/recommended'),
-        Uri.parse('https://127.0.0.1/v1/illust/recommended'),
-        Uri.parse('https://app-api.pixiv.net:8443/v1/illust/recommended'),
-        Uri.parse('http://app-api.pixiv.net/v1/illust/recommended'),
-        Uri.parse('https://user:pass@app-api.pixiv.net/v1/illust/recommended'),
-        Uri.parse('https://app-api.pixiv.net/v1/illust/recommended#token'),
-      ];
-      for (final uri in rejected) {
+        (
+          'https://oauth.secure.pixiv.net/auth/token',
+          PixivDestinationPurpose.oauth,
+          'oauth.secure.pixiv.net',
+        ),
+        (
+          'https://accounts.pixiv.net/signup',
+          PixivDestinationPurpose.accountsWeb,
+          'accounts.pixiv.net',
+        ),
+      ]) {
+        expect(registry.require(Uri.parse(url), purpose).canonicalHost, host);
+      }
+
+      for (final raw in const [
+        'https://evil.pixiv.net/v1/illust/recommended',
+        'https://app-api.pixiv.net.evil.example/v1/illust/recommended',
+        'https://app-api.pixiv.net./v1/illust/recommended',
+        'https://127.0.0.1/v1/illust/recommended',
+        'https://app-api.pixiv.net:8443/v1/illust/recommended',
+        'http://app-api.pixiv.net/v1/illust/recommended',
+        'https://user:pass@app-api.pixiv.net/v1/illust/recommended',
+        'https://app-api.pixiv.net/v1/illust/recommended#token',
+      ]) {
         expect(
-          () => registry.require(uri, PixivDestinationPurpose.appApi),
+          () =>
+              registry.require(Uri.parse(raw), PixivDestinationPurpose.appApi),
           throwsA(isA<PixivDestinationException>()),
-          reason: uri.toString(),
+          reason: raw,
         );
       }
       expect(
@@ -125,66 +116,38 @@ void main() {
   test(
     'transport classifier keeps security and protocol failures terminal',
     () {
-      expect(
-        TransportFailureClassifier.classify(
-          SocketException('Failed host lookup: app-api.pixiv.net'),
-        ).kind,
-        NetworkFailureKind.dns,
-      );
-      expect(
-        TransportFailureClassifier.classify(
-          SocketException('Connection refused'),
-        ).kind,
-        NetworkFailureKind.connect,
-      );
       // dart:io's generic HandshakeException is not proof of certificate
       // replacement; a reset can carry the same text. Only rhttp's
       // structured invalid-certificate error is terminal.
-      expect(
-        TransportFailureClassifier.classify(
+      for (final (error, kind) in [
+        (
+          SocketException('Failed host lookup: app-api.pixiv.net'),
+          NetworkFailureKind.dns,
+        ),
+        (SocketException('Connection refused'), NetworkFailureKind.connect),
+        (
           HandshakeException('CERTIFICATE_VERIFY_FAILED'),
-        ).kind,
-        NetworkFailureKind.tlsHandshake,
-      );
-      expect(
-        TransportFailureClassifier.classify(
+          NetworkFailureKind.tlsHandshake,
+        ),
+        (
           NetworkFailureException(NetworkFailureKind.cancelled),
-        ).kind,
-        NetworkFailureKind.cancelled,
-      );
-      expect(
-        TransportFailureClassifier.isFallbackEligible(
-          SocketException('Connection reset by peer'),
+          NetworkFailureKind.cancelled,
         ),
-        isTrue,
-      );
-      // Handshake reset injected mid-handshake (GFW RST): no cert/hostname
-      // keywords, so it classifies tlsHandshake and MAY fall back to the
-      // strict DoH tier.
-      expect(
-        TransportFailureClassifier.classify(
+        (
           HandshakeException('Connection closed during handshake'),
-        ).kind,
-        NetworkFailureKind.tlsHandshake,
-      );
-      expect(
-        TransportFailureClassifier.isFallbackEligible(
-          HandshakeException('Connection closed during handshake'),
+          NetworkFailureKind.tlsHandshake,
         ),
-        isTrue,
-      );
-      expect(
-        TransportFailureClassifier.isFallbackEligible(
-          HandshakeException('certificate mismatch'),
-        ),
-        isTrue,
-      );
-      expect(
-        TransportFailureClassifier.isFallbackEligible(
-          NetworkFailureException(NetworkFailureKind.auth),
-        ),
-        isFalse,
-      );
+      ]) {
+        expect(TransportFailureClassifier.classify(error).kind, kind);
+      }
+      for (final (error, eligible) in [
+        (SocketException('Connection reset by peer'), true),
+        (HandshakeException('Connection closed during handshake'), true),
+        (HandshakeException('certificate mismatch'), true),
+        (NetworkFailureException(NetworkFailureKind.auth), false),
+      ]) {
+        expect(TransportFailureClassifier.isFallbackEligible(error), eligible);
+      }
     },
   );
 
@@ -193,49 +156,32 @@ void main() {
       method: rhttp.HttpMethod.get,
       url: 'https://app-api.pixiv.net/v1/illust/prime',
     );
-    expect(
-      TransportFailureClassifier.classify(
-        rhttp.RhttpWrappedClientException(
-          'ignored',
-          Uri.parse(request.url),
-          rhttp.RhttpInvalidCertificateException(
-            request: request,
-            message: 'hostname mismatch',
+    for (final (inner, kind) in [
+      (
+        rhttp.RhttpInvalidCertificateException(
+          request: request,
+          message: 'hostname mismatch',
+        ),
+        NetworkFailureKind.certificateMismatch,
+      ),
+      (rhttp.RhttpTimeoutException(request), NetworkFailureKind.timeout),
+      (
+        rhttp.RhttpConnectionException(request, 'handshake reset'),
+        NetworkFailureKind.reset,
+      ),
+      (rhttp.RhttpCancelException(request), NetworkFailureKind.cancelled),
+    ]) {
+      expect(
+        TransportFailureClassifier.classify(
+          rhttp.RhttpWrappedClientException(
+            'ignored',
+            Uri.parse(request.url),
+            inner,
           ),
-        ),
-      ).kind,
-      NetworkFailureKind.certificateMismatch,
-    );
-    expect(
-      TransportFailureClassifier.classify(
-        rhttp.RhttpWrappedClientException(
-          'ignored',
-          Uri.parse(request.url),
-          rhttp.RhttpTimeoutException(request),
-        ),
-      ).kind,
-      NetworkFailureKind.timeout,
-    );
-    expect(
-      TransportFailureClassifier.classify(
-        rhttp.RhttpWrappedClientException(
-          'ignored',
-          Uri.parse(request.url),
-          rhttp.RhttpConnectionException(request, 'handshake reset'),
-        ),
-      ).kind,
-      NetworkFailureKind.reset,
-    );
-    expect(
-      TransportFailureClassifier.classify(
-        rhttp.RhttpWrappedClientException(
-          'ignored',
-          Uri.parse(request.url),
-          rhttp.RhttpCancelException(request),
-        ),
-      ).kind,
-      NetworkFailureKind.cancelled,
-    );
+        ).kind,
+        kind,
+      );
+    }
   });
 
   test(
@@ -245,11 +191,9 @@ void main() {
         ('GET', '1.2.3.4'),
         ('POST', '1.2.3.5'),
       ]) {
-        final direct = FakeClient(
-          failure: SocketException('Connection refused'),
-        );
+        final direct = refusedClient();
         final secureDns = FakeClient(body: '{"route":"secure-dns"}');
-        final resolver = FakeResolver([InternetAddress(address)]);
+        final resolver = hostResolver(address);
         final client = _appApi(
           NetworkAccessPolicy(
             resolver: resolver,
@@ -285,7 +229,7 @@ void main() {
     'the strict tier is tried before an unverified direct attempt',
     () async {
       final direct = FakeClient(body: '{"route":"direct"}');
-      final resolver = FakeResolver([InternetAddress('1.2.3.40')]);
+      final resolver = hostResolver('1.2.3.40');
       final policy = NetworkAccessPolicy(
         resolver: resolver,
         clientFactory: (route, canonicalHost, purpose) => direct,
@@ -304,10 +248,7 @@ void main() {
   test('a timed-out POST is never replayed across routes', () async {
     final doh = ScriptedClient([TimeoutException('after send')]);
     final fallback = FakeClient(body: 'must-not-send');
-    final resolver = FakeEchResolver(
-      [InternetAddress('1.2.3.41')],
-      frontAddresses: [InternetAddress('1.2.3.42')],
-    );
+    final resolver = echResolver('1.2.3.41', '1.2.3.42');
     final client = _appApi(
       NetworkAccessPolicy(
         resolver: resolver,
@@ -333,13 +274,10 @@ void main() {
   });
 
   test('a mutation prefers the ECH tier', () async {
-    final direct = FakeClient(failure: SocketException('Connection reset'));
+    final direct = refusedClient('Connection reset');
     final ech = FakeClient(body: '{"route":"ech"}');
     final doh = FakeClient(body: '{"route":"doh"}');
-    final resolver = FakeEchResolver(
-      [InternetAddress('1.2.3.20')],
-      frontAddresses: [InternetAddress('1.2.3.21')],
-    );
+    final resolver = echResolver('1.2.3.20', '1.2.3.21');
     final client = _appApi(
       NetworkAccessPolicy(
         resolver: resolver,
@@ -370,13 +308,9 @@ void main() {
   test('remembered ECH is reused only within its config TTL', () async {
     final base = DateTime(2026, 8, 31, 12);
     var now = base;
-    final direct = FakeClient(failure: SocketException('Connection refused'));
+    final direct = refusedClient();
     final ech = FakeClient(body: '{"route":"ech"}');
-    final resolver = FakeEchResolver(
-      [InternetAddress('1.2.3.22')],
-      frontAddresses: [InternetAddress('1.2.3.23')],
-      ttl: const Duration(seconds: 30),
-    );
+    final resolver = echResolver('1.2.3.22', '1.2.3.23');
     final policy = NetworkAccessPolicy(
       resolver: resolver,
       clock: () => now,
@@ -422,23 +356,14 @@ void main() {
   test(
     'a verified ECH route is preferred by another Cloudflare host',
     () async {
-      final direct = FakeClient(failure: SocketException('Connection refused'));
+      final direct = refusedClient();
       final ech = FakeClient(body: '{"route":"ech"}');
-      final resolver = FakeEchResolver(
-        [InternetAddress('1.2.3.32')],
-        frontAddresses: [InternetAddress('1.2.3.33')],
-      );
       final policy = NetworkAccessPolicy(
-        resolver: resolver,
+        resolver: echResolver('1.2.3.32', '1.2.3.33'),
         clientFactory: (route, canonicalHost, _) =>
             route.kind == NetworkRouteKind.direct ? direct : ech,
       );
-      addTearDown(policy.dispose);
-
-      final api = PixivPolicyHttpClient(
-        policy: policy,
-        purpose: PixivDestinationPurpose.appApi,
-      );
+      final api = _appApi(policy);
       final oauth = PixivPolicyHttpClient(
         policy: policy,
         purpose: PixivDestinationPurpose.oauth,
@@ -475,17 +400,13 @@ void main() {
   test(
     'failed remembered route is invalidated without repeating its tier',
     () async {
-      final direct = FakeClient(failure: SocketException('Connection refused'));
+      final direct = refusedClient();
       final ech = ScriptedClient([
         SocketException('Connection reset'), // first business GET fails
       ]);
       final doh = FakeClient(body: '{"route":"doh"}');
-      final resolver = FakeEchResolver(
-        [InternetAddress('1.2.3.24')],
-        frontAddresses: [InternetAddress('1.2.3.25')],
-      );
       final policy = NetworkAccessPolicy(
-        resolver: resolver,
+        resolver: echResolver('1.2.3.24', '1.2.3.25'),
         clientFactory: (route, canonicalHost, _) => switch (route.kind) {
           NetworkRouteKind.direct => direct,
           NetworkRouteKind.ech => ech,
@@ -510,7 +431,7 @@ void main() {
   test(
     'HTTP, auth, certificate and cancellation responses do not fallback',
     () async {
-      final resolver = FakeResolver([InternetAddress('1.2.3.6')]);
+      final resolver = hostResolver('1.2.3.6');
       for (final failure in <Object>[
         NetworkFailureException(NetworkFailureKind.certificateMismatch),
         NetworkFailureException(NetworkFailureKind.auth),
@@ -518,30 +439,27 @@ void main() {
       ]) {
         final direct = FakeClient(failure: failure);
         final secureDns = FakeClient();
-        final policy = NetworkAccessPolicy(
-          resolver: resolver,
-          clientFactory: (route, canonicalHost, _) =>
-              route.kind == NetworkRouteKind.dohRealSni ? direct : secureDns,
-        );
-        final client = PixivPolicyHttpClient(
-          policy: policy,
-          purpose: PixivDestinationPurpose.appApi,
+        final client = _appApi(
+          NetworkAccessPolicy(
+            resolver: resolver,
+            clientFactory: (route, canonicalHost, _) =>
+                route.kind == NetworkRouteKind.dohRealSni ? direct : secureDns,
+          ),
         );
         await expectLater(client.get(apiUri), throwsA(isA<Object>()));
         expect(secureDns.requests, isEmpty);
-        await policy.dispose();
       }
 
       final directHttp = FakeClient(statusCode: 429, body: 'limited');
       final secureHttp = FakeClient();
-      final httpPolicy = NetworkAccessPolicy(
-        resolver: resolver,
-        clientFactory: (route, canonicalHost, _) =>
-            route.kind == NetworkRouteKind.dohRealSni ? directHttp : secureHttp,
-      );
-      final httpClient = PixivPolicyHttpClient(
-        policy: httpPolicy,
-        purpose: PixivDestinationPurpose.appApi,
+      final httpClient = _appApi(
+        NetworkAccessPolicy(
+          resolver: resolver,
+          clientFactory: (route, canonicalHost, _) =>
+              route.kind == NetworkRouteKind.dohRealSni
+              ? directHttp
+              : secureHttp,
+        ),
       );
       final response = await httpClient.get(apiUri);
       expect(response.statusCode, 429);
@@ -551,7 +469,6 @@ void main() {
         reason: 'each strict attempt resolves its host before sending',
       );
       expect(secureHttp.requests, isEmpty);
-      await httpPolicy.dispose();
     },
   );
 
@@ -654,7 +571,7 @@ void main() {
       final messenger =
           TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
       MockStreamHandlerEventSink? links;
-      messenger.setMockMethodCallHandler(
+      mockMethodChannel(
         check,
         (_) async => throw PlatformException(code: 'unavailable'),
       );
@@ -662,10 +579,7 @@ void main() {
         changes,
         MockStreamHandler.inline(onListen: (_, events) => links = events),
       );
-      addTearDown(() {
-        messenger.setMockMethodCallHandler(check, null);
-        messenger.setMockStreamHandler(changes, null);
-      });
+      addTearDown(() => messenger.setMockStreamHandler(changes, null));
       final container = ProviderContainer.test(
         overrides: [
           platformCapsProvider.overrideWithValue(
@@ -682,7 +596,7 @@ void main() {
   );
 
   test('a network change mid-request looks the host up again', () async {
-    final resolver = FakeResolver([InternetAddress('1.2.3.8')]);
+    final resolver = hostResolver('1.2.3.8');
     final direct = GateFailureClient();
     final noSni = GateFailureClient();
     final realSni = FakeClient(body: 'ok');
@@ -693,14 +607,10 @@ void main() {
         NetworkRouteKind.direct => direct,
         NetworkRouteKind.noSni => noSni,
         NetworkRouteKind.dohRealSni => realSni,
-        _ => FakeClient(failure: SocketException('Connection refused')),
+        _ => refusedClient(),
       },
     );
-    addTearDown(policy.dispose);
-    final client = PixivPolicyHttpClient(
-      policy: policy,
-      purpose: PixivDestinationPurpose.image,
-    );
+    final client = _appApi(policy, PixivDestinationPurpose.image);
 
     final response = client.get(Uri.parse('https://i.pixiv.re/a.jpg'));
     await turnUntil(() => noSni.requests.isNotEmpty);
@@ -714,8 +624,8 @@ void main() {
   });
 
   test('policy rejects private addresses from an injected resolver', () async {
-    final resolver = FakeResolver([InternetAddress('192.168.1.10')]);
-    final direct = FakeClient(failure: SocketException('Connection refused'));
+    final resolver = hostResolver('192.168.1.10');
+    final direct = refusedClient();
     final secureDns = FakeClient(body: 'must-not-send');
     final client = _appApi(
       NetworkAccessPolicy(
@@ -738,7 +648,7 @@ void main() {
     () async {
       final direct = GateFailureClient();
       final secureDns = FakeClient(body: 'must-not-send');
-      final resolver = FakeResolver([InternetAddress('1.2.3.7')]);
+      final resolver = hostResolver('1.2.3.7');
       final client = _appApi(
         NetworkAccessPolicy(
           resolver: resolver,
@@ -761,9 +671,9 @@ void main() {
   );
 
   test('per-host route memory skips the doomed direct attempt', () async {
-    final direct = FakeClient(failure: SocketException('Connection refused'));
+    final direct = refusedClient();
     final secureDns = FakeClient(body: '{"via":"secure-dns"}');
-    final resolver = FakeResolver([InternetAddress('1.2.3.8')]);
+    final resolver = hostResolver('1.2.3.8');
     final policy = NetworkAccessPolicy(
       resolver: resolver,
       clientFactory: (route, canonicalHost, _) =>
@@ -793,11 +703,10 @@ void main() {
   test(
     'route memory expires and is cleared by mode/revision changes',
     () async {
-      final direct = FakeClient(failure: SocketException('Connection refused'));
+      final direct = refusedClient();
       final secureDns = FakeClient(body: '{"via":"secure-dns"}');
-      final resolver = FakeResolver([InternetAddress('1.2.3.9')]);
       final policy = NetworkAccessPolicy(
-        resolver: resolver,
+        resolver: hostResolver('1.2.3.9'),
         clientFactory: (route, canonicalHost, _) =>
             route.kind == NetworkRouteKind.direct ? direct : secureDns,
       );
@@ -821,19 +730,15 @@ void main() {
   );
 
   test('API and download exits share one route ladder', () async {
-    final direct = FakeClient(failure: SocketException('Connection refused'));
+    final direct = refusedClient();
     final secureDns = FakeClient(body: '{"via":"secure-dns"}');
-    final resolver = FakeResolver([InternetAddress('1.2.3.11')]);
+    final resolver = hostResolver('1.2.3.11');
     final policy = NetworkAccessPolicy(
       resolver: resolver,
       clientFactory: (route, canonicalHost, _) =>
           route.kind == NetworkRouteKind.direct ? direct : secureDns,
     );
-    addTearDown(policy.dispose);
-    final apiClient = PixivPolicyHttpClient(
-      policy: policy,
-      purpose: PixivDestinationPurpose.appApi,
-    );
+    final apiClient = _appApi(policy);
     final imageClient = PixivPolicyHttpClient(
       policy: policy,
       purpose: PixivDestinationPurpose.image,
@@ -898,19 +803,14 @@ void main() {
 
   test('a refused token exchange moves on and is sent exactly once', () async {
     final direct = FakeClient(body: '{"ok":true}');
-    final strict = FakeClient(failure: SocketException('Connection refused'));
-    final policy = NetworkAccessPolicy(
-      resolver: FakeEchResolver(
-        [InternetAddress('1.2.3.47')],
-        frontAddresses: [InternetAddress('1.2.3.48')],
+    final strict = refusedClient();
+    final client = _appApi(
+      NetworkAccessPolicy(
+        resolver: echResolver('1.2.3.47', '1.2.3.48'),
+        clientFactory: (route, canonicalHost, _) =>
+            route.kind == NetworkRouteKind.direct ? direct : strict,
       ),
-      clientFactory: (route, canonicalHost, _) =>
-          route.kind == NetworkRouteKind.direct ? direct : strict,
-    );
-    addTearDown(policy.dispose);
-    final client = PixivPolicyHttpClient(
-      policy: policy,
-      purpose: PixivDestinationPurpose.oauth,
+      PixivDestinationPurpose.oauth,
     );
 
     final response = await client.post(
@@ -930,17 +830,13 @@ void main() {
     () async {
       final created = <FakeClient>[];
       final policy = NetworkAccessPolicy(
-        resolver: FakeEchResolver(
-          [InternetAddress('1.2.3.50')],
-          frontAddresses: [InternetAddress('1.2.3.51')],
-        ),
+        resolver: echResolver('1.2.3.50', '1.2.3.51'),
         clientFactory: (route, canonicalHost, _) {
           final c = FakeClient();
           created.add(c);
           return c;
         },
       );
-      addTearDown(policy.dispose);
       final client = _appApi(policy);
 
       await client.get(apiUri);

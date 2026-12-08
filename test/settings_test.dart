@@ -52,6 +52,7 @@ import 'package:go_router/go_router.dart';
 import 'package:parfait/core/network/data_worker.dart';
 import 'package:parfait/app/app.dart';
 import 'helpers/localized_app.dart';
+import 'helpers/platform_channels.dart';
 import 'helpers/view_size.dart';
 import 'helpers/pixiv_router.dart';
 import 'helpers/test_preferences.dart';
@@ -103,13 +104,32 @@ Future<void> _pumpNetworkSettings(
     localizedApp(
       overrides: overrides,
       builder: promptHostBuilder,
-      home: NetworkSettingsPage(),
+      home: const NetworkSettingsPage(),
     ),
   );
   await tester.pump();
-  tester.view.physicalSize = const Size(800, 4800);
-  addTearDown(tester.view.resetPhysicalSize);
+  setViewSize(tester, const Size(800, 4800));
   await tester.pump();
+}
+
+Future<void> _pumpPage(
+  WidgetTester tester,
+  Widget page, {
+  List<Override> overrides = const [],
+  Size? size,
+  bool settle = true,
+}) async {
+  if (size != null) setViewSize(tester, size);
+  await tester.pumpWidget(
+    localizedApp(overrides: overrides, builder: promptHostBuilder, home: page),
+  );
+  await (settle ? tester.pumpAndSettle() : tester.pump());
+}
+
+Future<void> _scrollTap(WidgetTester tester, Finder finder) async {
+  await _scrollCentered(tester, finder);
+  await tester.tap(finder);
+  await tester.pumpAndSettle();
 }
 
 /// The account settings page signed in to account 42, exporting through
@@ -157,15 +177,7 @@ void main() {
         ..readGate = (Future<void>.error(StateError('settings unavailable'))
           ..ignore()),
     );
-    await tester.pumpWidget(
-      localizedApp(
-        overrides: const [],
-        builder: promptHostBuilder,
-        home: ThemeSettingsPage(),
-      ),
-    );
-    await tester.pumpAndSettle();
-
+    await _pumpPage(tester, const ThemeSettingsPage());
     expect(find.byKey(const Key('settings-load-error')), findsOneWidget);
     expect(find.byKey(const Key('settings-load-retry')), findsOneWidget);
   });
@@ -185,23 +197,20 @@ void main() {
     ]) {
       await seedAccounts(const [account], currentId: account.id);
       await seedSettings(baseTestSettings());
-      await tester.pumpWidget(
-        ProviderScope(
-          // A fresh scope per page.
-          key: ValueKey(page),
-          overrides: [
-            credentialStoreProvider.overrideWithValue(
-              FakeCredentialStore(
-                values: const {
-                  '42': Credential(accessToken: 'a', refreshToken: 'r'),
-                },
-              ),
+      await tester.pumpWidget(const SizedBox());
+      await _pumpPage(
+        tester,
+        page,
+        overrides: [
+          credentialStoreProvider.overrideWithValue(
+            FakeCredentialStore(
+              values: const {
+                '42': Credential(accessToken: 'a', refreshToken: 'r'),
+              },
             ),
-          ],
-          child: localizedApp(builder: promptHostBuilder, home: page),
-        ),
+          ),
+        ],
       );
-      await tester.pumpAndSettle();
       expect(find.text(id), findsOneWidget, reason: '$page');
       expect(find.text('private@example.invalid'), findsNothing);
     }
@@ -217,20 +226,18 @@ void main() {
         Account(id: '2', userId: 2, name: 'second'),
       ], currentId: '1');
       await seedSettings(baseTestSettings());
-      // The metadata commit parks until the disk answers.
       final writing = Completer<void>();
       preferences.writeGate = writing.future;
-      await tester.pumpWidget(
-        localizedApp(
-          overrides: [
-            credentialStoreProvider.overrideWithValue(FakeCredentialStore()),
-          ],
-          builder: promptHostBuilder,
-          home: AccountSettingsPage(),
-        ),
+      await _pumpPage(
+        tester,
+        const AccountSettingsPage(),
+        overrides: [
+          credentialStoreProvider.overrideWithValue(FakeCredentialStore()),
+        ],
       );
-      await tester.pumpAndSettle();
-      // Account rows delete through the exit-first removal.
+      ParfaitRow row(String name) =>
+          tester.widget<ParfaitRow>(find.widgetWithText(ParfaitRow, name));
+
       expect(
         find.ancestor(
           of: find.widgetWithText(ParfaitRow, 'first'),
@@ -238,112 +245,69 @@ void main() {
         ),
         findsOneWidget,
       );
-
-      // Current row: check icon + selected semantics, no tap target.
-      final currentTile = tester.widget<ParfaitRow>(
-        find.widgetWithText(ParfaitRow, 'first'),
-      );
-      expect(currentTile.onTap, isNull);
-      expect(currentTile.selected, isTrue);
+      expect(row('first').onTap, isNull);
+      expect(row('first').selected, isTrue);
 
       await tester.tap(find.text('second'));
       await tester.pump();
-
-      // Busy: the target row spins (semantics label reads 正在切换) and
-      // every row's tap/remove affordances are disabled while the
-      // metadata commit is in flight.
       expect(find.byType(ParfaitSpinner), findsOneWidget);
-      expect(
-        tester
-            .widget<ParfaitRow>(find.widgetWithText(ParfaitRow, 'first'))
-            .onTap,
-        isNull,
-      );
-      expect(
-        tester
-            .widget<ParfaitRow>(find.widgetWithText(ParfaitRow, 'second'))
-            .onTap,
-        isNull,
-      );
+      expect(row('first').onTap, isNull);
+      expect(row('second').onTap, isNull);
       expect(
         tester
             .widgetList<IconButton>(
               find.widgetWithIcon(IconButton, AppIcons.trash),
             )
-            .map((button) => button.onPressed),
+            .map((b) => b.onPressed),
         everyElement(isNull),
       );
 
       writing.complete();
       await tester.pumpAndSettle();
-
-      // After the commit the new current row carries the check and the
-      // other row is tappable again.
       expect(find.byType(ParfaitSpinner), findsNothing);
       expect((await storedAccounts().load()).currentId, '2');
-      expect(
-        tester
-            .widget<ParfaitRow>(find.widgetWithText(ParfaitRow, 'second'))
-            .selected,
-        isTrue,
-      );
-      expect(
-        tester
-            .widget<ParfaitRow>(find.widgetWithText(ParfaitRow, 'first'))
-            .onTap,
-        isNotNull,
-      );
+      expect(row('second').selected, isTrue);
+      expect(row('first').onTap, isNotNull);
     },
   );
 
   testWidgets('the dashboard badge counts downloads as they start and end', (
     tester,
   ) async {
-    setViewSize(tester, const Size(400, 1600));
     final gate = Completer<void>();
-    final transport = FakeTransport()
-      ..responses.add(
-        ScriptedResponse(
-          contentLength: 1,
-          chunks: [
-            [1],
-          ],
-          completers: [gate],
-        ),
-      );
+    final transport = FakeTransport()..responses.add(gatedResponse(gate));
     final manager = DownloadManager(
       transport: transport,
       sinkFactory: MemorySinkFactory(),
     );
     await seedSettings(baseTestSettings());
-    await tester.pumpWidget(
-      localizedApp(
-        overrides: [
-          credentialStoreProvider.overrideWithValue(FakeCredentialStore()),
-          downloadManagerProvider.overrideWithValue(manager),
-        ],
-        builder: promptHostBuilder,
-        home: MeDashboardPage(),
-      ),
+    await _pumpPage(
+      tester,
+      const MeDashboardPage(),
+      size: const Size(400, 1600),
+      settle: false,
+      overrides: [
+        credentialStoreProvider.overrideWithValue(FakeCredentialStore()),
+        downloadManagerProvider.overrideWithValue(manager),
+      ],
     );
-    await tester.pump();
-    Finder downloadsBadgeFinder() => find.descendant(
+    Finder downloadsBadge() => find.descendant(
       of: find.widgetWithText(ParfaitRow, '下载任务'),
       matching: find.byType(ParfaitBadge),
     );
-    expect(downloadsBadgeFinder(), findsNothing);
+    expect(downloadsBadge(), findsNothing);
 
     manager.submit(downloadRequest(1));
-    await pumpUntil(tester, () => downloadsBadgeFinder().evaluate().isNotEmpty);
-    expect(downloadsBadgeFinder(), findsOneWidget);
+    await pumpUntil(tester, () => downloadsBadge().evaluate().isNotEmpty);
+    expect(downloadsBadge(), findsOneWidget);
     expect(
-      find.descendant(of: downloadsBadgeFinder(), matching: find.text('1')),
+      find.descendant(of: downloadsBadge(), matching: find.text('1')),
       findsOneWidget,
     );
 
     gate.complete();
-    await pumpUntil(tester, () => downloadsBadgeFinder().evaluate().isEmpty);
-    expect(downloadsBadgeFinder(), findsNothing);
+    await pumpUntil(tester, () => downloadsBadge().evaluate().isEmpty);
+    expect(downloadsBadge(), findsNothing);
 
     transport.responses.add(ScriptedResponse(error: Exception('disk full')));
     manager.submit(downloadRequest(2));
@@ -366,7 +330,6 @@ void main() {
     );
     await tester.pumpAndSettle();
     expect(find.byTooltip('账号管理'), findsNothing);
-    // Pixiv keeps them with the account.
     expect(find.text('小说书签'), findsNothing);
     await tester.tap(find.text('未登录'));
     await tester.pumpAndSettle();
@@ -376,29 +339,21 @@ void main() {
   testWidgets('translation summary re-probes when the provider switches', (
     tester,
   ) async {
-    tester.view.physicalSize = const Size(800, 4800);
-    addTearDown(tester.view.resetPhysicalSize);
     final store = FakeTranslationStore()
       ..baidu = const BaiduTranslationCredentials(appId: 'id', secret: 'sec');
     await seedSettings(baseTestSettings().copyWith(translateIndex: 2));
-    await tester.pumpWidget(
-      localizedApp(
-        overrides: [
-          credentialStoreProvider.overrideWithValue(FakeCredentialStore()),
-          translationCredentialStoreProvider.overrideWithValue(store),
-        ],
-        builder: promptHostBuilder,
-        home: SettingsPage(),
-      ),
+    await _pumpPage(
+      tester,
+      const SettingsPage(),
+      size: const Size(800, 4800),
+      overrides: [
+        credentialStoreProvider.overrideWithValue(FakeCredentialStore()),
+        translationCredentialStoreProvider.overrideWithValue(store),
+      ],
     );
-    await tester.pumpAndSettle();
     expect(find.text('百度翻译 · 已配置'), findsOneWidget);
 
-    // A provider switch reuses the summary State — the probe must
-    // follow the new provider instead of showing baidu's stale 已配置
-    // under the llm label.
-    final element = tester.element(find.byType(SettingsPage));
-    await ProviderScope.containerOf(element)
+    await ProviderScope.containerOf(tester.element(find.byType(SettingsPage)))
         .read(settingsProvider.notifier)
         .selectTranslationProvider(TranslationProvider.translationLlm);
     await tester.pumpAndSettle();
@@ -418,53 +373,36 @@ void main() {
           ),
         ),
       );
-      // Tall surface so the lazily-built template section exists.
-      tester.view.physicalSize = const Size(800, 4000);
-      addTearDown(tester.view.resetPhysicalSize);
-      await tester.pumpWidget(
-        localizedApp(
-          overrides: const [],
-          builder: promptHostBuilder,
-          home: Builder(
-            builder: (context) => Scaffold(
-              body: Center(
-                child: FilledButton(
-                  onPressed: () => Navigator.of(context).push(
-                    MaterialPageRoute<void>(
-                      builder: (_) => const DownloadSettingsPage(),
-                    ),
+      await _pumpPage(
+        tester,
+        Builder(
+          builder: (context) => Scaffold(
+            body: Center(
+              child: FilledButton(
+                onPressed: () => Navigator.of(context).push(
+                  MaterialPageRoute<void>(
+                    builder: (_) => const DownloadSettingsPage(),
                   ),
-                  child: const Text('open'),
                 ),
+                child: const Text('open'),
               ),
             ),
           ),
         ),
+        size: const Size(800, 4000),
       );
-      await tester.pumpAndSettle();
       await tester.tap(find.text('open'));
       await tester.pumpAndSettle();
 
-      // The persisted valid template keeps save enabled; breaking it
-      // disables the button and shows the error text.
-      expect(
-        tester
-            .widget<ParfaitButton>(find.widgetWithText(ParfaitButton, '保存'))
-            .onPressed,
-        isNotNull,
-      );
+      VoidCallback? saveAction() => tester
+          .widget<ParfaitButton>(find.widgetWithText(ParfaitButton, '保存'))
+          .onPressed;
+      expect(saveAction(), isNotNull);
       await tester.enterText(find.byType(TextField), 'plain-text');
       await tester.pump();
       expect(find.text('模板包含不支持的变量或非法字符'), findsOneWidget);
-      expect(
-        tester
-            .widget<ParfaitButton>(find.widgetWithText(ParfaitButton, '保存'))
-            .onPressed,
-        isNull,
-      );
+      expect(saveAction(), isNull);
 
-      // Dirty draft: system back asks before leaving; 取消 keeps editing
-      // and the uncommitted input survives the round trip.
       await tester.binding.handlePopRoute();
       await tester.pumpAndSettle();
       expect(find.text('放弃未保存的修改？'), findsOneWidget);
@@ -476,7 +414,6 @@ void main() {
         'plain-text',
       );
 
-      // 放弃 leaves the page and drops the draft.
       await tester.binding.handlePopRoute();
       await tester.pumpAndSettle();
       await tester.tap(find.text('放弃修改'));
@@ -487,36 +424,17 @@ void main() {
 
   test('safTreeDisplayName decodes volumes and falls back honestly', () {
     final zh = AppLocalizationsZh();
-    expect(
-      safTreeDisplayName(
-        zh,
-        'content://com.android.externalstorage.documents/tree/primary%3ADownload%2Fpixiv',
-      ),
-      '内部存储/Download/pixiv',
-    );
-    expect(
-      safTreeDisplayName(
-        zh,
-        'content://com.android.externalstorage.documents/tree/1234-5678%3ADCIM',
-      ),
-      'SD 卡（1234-5678）/DCIM',
-    );
-    // Storage root: no path suffix after the volume colon.
-    expect(
-      safTreeDisplayName(
-        zh,
-        'content://com.android.externalstorage.documents/tree/primary%3A',
-      ),
-      '内部存储',
-    );
-    // Desktop pickers return plain filesystem paths — verbatim.
-    expect(
-      safTreeDisplayName(zh, '/home/user/Pictures'),
-      '/home/user/Pictures',
-    );
-    // Unparseable content URIs degrade to the raw string, never blank.
-    expect(safTreeDisplayName(zh, 'content://x/tree'), 'content://x/tree');
-    expect(safTreeDisplayName(zh, ''), '');
+    const doc = 'content://com.android.externalstorage.documents/tree';
+    for (final (uri, expected) in const [
+      ('$doc/primary%3ADownload%2Fpixiv', '内部存储/Download/pixiv'),
+      ('$doc/1234-5678%3ADCIM', 'SD 卡（1234-5678）/DCIM'),
+      ('$doc/primary%3A', '内部存储'),
+      ('/home/user/Pictures', '/home/user/Pictures'),
+      ('content://x/tree', 'content://x/tree'),
+      ('', ''),
+    ]) {
+      expect(safTreeDisplayName(zh, uri), expected, reason: uri);
+    }
   });
 
   testWidgets('export copies once after confirm; a clipboard that cannot '
@@ -615,51 +533,34 @@ void main() {
     double dyOf(String text) => tester.getCenter(find.text(text)).dy;
     expect(dyOf('网络模式'), lessThan(dyOf('图片源')));
 
-    await _scrollCentered(tester, find.text('pixiv.cat 镜像'));
-    await tester.tap(find.text('pixiv.cat 镜像'));
-    await tester.pumpAndSettle();
+    await _scrollTap(tester, find.text('pixiv.cat 镜像'));
     expect((await storedSettings().load()).imageSource, 'i.pixiv.cat');
 
     // An insecure custom input is refused; a bare host is normalized.
     await _scrollCentered(tester, find.byType(TextField));
     await tester.enterText(find.byType(TextField), 'http://insecure.example');
-    await _scrollCentered(tester, find.text('保存', skipOffstage: false));
-    await tester.tap(find.text('保存'));
-    await tester.pumpAndSettle();
+    await _scrollTap(tester, find.text('保存', skipOffstage: false));
     expect((await storedSettings().load()).imageSource, 'i.pixiv.cat');
     expect(find.textContaining('无效自定义源'), findsOneWidget);
 
     await tester.enterText(find.byType(TextField), 'proxy.example.com/pixiv/');
-    await _scrollCentered(tester, find.text('保存', skipOffstage: false));
-    await tester.tap(find.text('保存'));
-    await tester.pumpAndSettle();
+    await _scrollTap(tester, find.text('保存', skipOffstage: false));
 
+    final saved = await storedSettings().load();
     expect(
-      (await storedSettings().load()).imageSource,
+      saved.imageSource,
       'https://proxy.example.com/pixiv',
       reason: 'the bare host input is normalized to a canonical prefix',
     );
-    expect(
-      (await storedSettings().load()).customImageSource,
-      'https://proxy.example.com/pixiv',
-    );
+    expect(saved.customImageSource, 'https://proxy.example.com/pixiv');
 
-    await _scrollCentered(
-      tester,
-      find.text('pixiv.re 镜像', skipOffstage: false),
-    );
-    await tester.tap(find.text('pixiv.re 镜像'));
-    await tester.pumpAndSettle();
+    await _scrollTap(tester, find.text('pixiv.re 镜像', skipOffstage: false));
     expect((await storedSettings().load()).imageSource, 'i.pixiv.re');
 
-    // Reselecting the remembered custom value keeps the stored prefix.
-    // widgetWithText avoids the TextField's label, which shares the string.
-    await _scrollCentered(
+    await _scrollTap(
       tester,
       find.widgetWithText(ParfaitRow, '自定义反代', skipOffstage: false),
     );
-    await tester.tap(find.widgetWithText(ParfaitRow, '自定义反代'));
-    await tester.pumpAndSettle();
     expect(
       (await storedSettings().load()).imageSource,
       'https://proxy.example.com/pixiv',
@@ -668,8 +569,6 @@ void main() {
 
   testWidgets('effective routes list the image worker\'s hosts and route '
       'candidates too', (tester) async {
-    // Images load through the worker isolate's own policy: its routes are
-    // a second answer, marked as image loading next to the main ones.
     final policy = stubNetworkPolicy();
     addTearDown(policy.dispose);
     final worker = await routedImageWorker(tester);
@@ -679,19 +578,16 @@ void main() {
         purpose: PixivDestinationPurpose.appApi,
       ).get(Uri.parse('https://app-api.pixiv.net/v1/walkthrough')),
     );
-    tester.view.physicalSize = const Size(800, 4800);
-    addTearDown(tester.view.resetPhysicalSize);
-
     await seedSettings(baseTestSettings());
-    await tester.pumpWidget(
-      localizedApp(
-        overrides: [
-          networkAccessPolicyProvider.overrideWithValue(policy),
-          imageWorkerProvider.overrideWithValue(worker),
-        ],
-        builder: promptHostBuilder,
-        home: NetworkSettingsPage(),
-      ),
+    await _pumpPage(
+      tester,
+      const NetworkSettingsPage(),
+      size: const Size(800, 4800),
+      settle: false,
+      overrides: [
+        networkAccessPolicyProvider.overrideWithValue(policy),
+        imageWorkerProvider.overrideWithValue(worker),
+      ],
     );
     await pumpIoUntil(
       tester,
@@ -699,42 +595,25 @@ void main() {
     );
     await _scrollCentered(tester, find.text('i.pixiv.re', skipOffstage: false));
 
-    final apiRoute = find.widgetWithText(ParfaitRow, 'app-api.pixiv.net');
-    expect(apiRoute, findsOneWidget);
-    expect(
-      find.descendant(of: apiRoute, matching: find.text('图片加载')),
-      findsNothing,
+    Finder inRow(String title, String text) => find.descendant(
+      of: find.widgetWithText(ParfaitRow, title),
+      matching: find.text(text),
     );
-    final imageRoute = find.widgetWithText(ParfaitRow, 'i.pixiv.re');
     expect(
-      find.descendant(of: imageRoute, matching: find.text('图片加载')),
+      find.widgetWithText(ParfaitRow, 'app-api.pixiv.net'),
       findsOneWidget,
     );
+    expect(inRow('app-api.pixiv.net', '图片加载'), findsNothing);
+    expect(inRow('i.pixiv.re', '图片加载'), findsOneWidget);
+    expect(inRow('i.pixiv.re', '空 SNI'), findsOneWidget);
     expect(
-      find.descendant(of: imageRoute, matching: find.text('空 SNI')),
+      inRow('Cloudflare 2 · HKG', '图片加载 · 每 100 KB 约 0.8 秒 · 失败 10%'),
       findsOneWidget,
     );
-    // The candidates go by number and colo, never by address.
-    final front = find.widgetWithText(ParfaitRow, 'Cloudflare 2 · HKG');
-    expect(
-      find.descendant(
-        of: front,
-        matching: find.text('图片加载 · 每 100 KB 约 0.8 秒 · 失败 10%'),
-      ),
-      findsOneWidget,
-    );
-    expect(
-      find.descendant(of: front, matching: find.text('使用中')),
-      findsOneWidget,
-    );
-    final origin = find.widgetWithText(ParfaitRow, 'Pixiv 源站');
-    expect(
-      find.descendant(of: origin, matching: find.text('使用中')),
-      findsNothing,
-    );
+    expect(inRow('Cloudflare 2 · HKG', '使用中'), findsOneWidget);
+    expect(inRow('Pixiv 源站', '使用中'), findsNothing);
     expect(find.textContaining('暂无路由记录'), findsNothing);
 
-    // Unmount and unwind the third-party reachability probe timeouts.
     await tester.pumpWidget(const SizedBox());
     await tester.pumpAndSettle();
   });
@@ -760,17 +639,11 @@ void main() {
         find.byType(TextField),
         'https://proxy.example.com',
       );
-      await _scrollCentered(tester, find.text('应用并测试', skipOffstage: false));
-      await tester.tap(find.text('应用并测试'));
-      await tester.pumpAndSettle();
-      // The raced loser's drained body delivers its done event on the next
-      // FakeAsync elapse — one more pump lets the idle-guard timer unwind.
+      await _scrollTap(tester, find.text('应用并测试', skipOffstage: false));
       await tester.pump();
 
-      // A cold image request races the top two ladder tiers, so the probe
-      // may hit the backend twice — every attempt must target the mirror.
       expect(backend.requests, isNotEmpty);
-      expect(backend.requests.map((request) => request.url.host).toSet(), {
+      expect(backend.requests.map((r) => r.url.host).toSet(), {
         'proxy.example.com',
       });
       expect(
@@ -786,9 +659,9 @@ void main() {
       'settings change on a pushed page must not jump to /recommended',
       (tester) async {
         setViewSize(tester, const Size(390, 844));
-        tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+        mockMethodChannel(
           const MethodChannel('parfait/widget'),
-          (call) async => false,
+          (_) async => false,
         );
 
         await seedAccounts([
@@ -806,12 +679,11 @@ void main() {
                 },
               ),
             ),
-            // The app's isolate worker answers outside fake time.
             dataWorkerProvider.overrideWithValue(const InlineDataWorker()),
             pixivNetworkFactoryProvider.overrideWithValue(
               PixivNetworkFactory(
                 NetworkAccessPolicy(
-                  clientFactory: (route, host, purpose) =>
+                  clientFactory: (_, _, _) =>
                       MockClient((_) async => http.Response('{}', 200)),
                 ),
               ),
@@ -830,34 +702,29 @@ void main() {
             child: const ParfaitApp(),
           ),
         );
-        for (var i = 0; i < 10; i++) {
-          await tester.pump(const Duration(milliseconds: 300));
+        Future<void> pumpApp() async {
+          for (var i = 0; i < 10; i++) {
+            await tester.pump(const Duration(milliseconds: 300));
+          }
+          await tester.pumpAndSettle();
         }
-        await tester.pumpAndSettle();
 
-        final navEl = tester.element(find.byType(Navigator).first);
-        final router = GoRouter.of(navEl);
-
-        // Simulate the reported path: user is on /me (a declarative branch
-        // switch — updates routeInformationProvider), then opens settings
-        // (imperative push — does NOT update it). The gate must read the live
-        // match, not the stale info-provider value.
+        await pumpApp();
+        final router = GoRouter.of(
+          tester.element(find.byType(Navigator).first),
+        );
         router.go('/me');
         await tester.pumpAndSettle();
         unawaited(router.push('/settings/theme'));
         await tester.pumpAndSettle();
         expect(router.state.uri.path, '/settings/theme');
-        // The stale read the old code relied on:
         expect(
           router.routeInformationProvider.value.uri.path,
           isNot('/settings/theme'),
         );
 
         await container.read(settingsProvider.notifier).selectTheme(1);
-        for (var i = 0; i < 10; i++) {
-          await tester.pump(const Duration(milliseconds: 300));
-        }
-        await tester.pumpAndSettle();
+        await pumpApp();
         expect(router.state.uri.path, '/settings/theme');
       },
     );
@@ -910,20 +777,15 @@ void main() {
         );
         final semantics = tester.ensureSemantics();
         try {
-          await tester.pumpWidget(
-            ProviderScope(
-              overrides: [
-                systemColorSchemesProvider.overrideWith(
-                  (ref) async => systemPalette,
-                ),
-              ],
-              child: localizedApp(
-                builder: promptHostBuilder,
-                home: const ThemeSettingsPage(),
+          await _pumpPage(
+            tester,
+            const ThemeSettingsPage(),
+            overrides: [
+              systemColorSchemesProvider.overrideWith(
+                (_) async => systemPalette,
               ),
-            ),
+            ],
           );
-          await tester.pumpAndSettle();
 
           final systemCard = find.byKey(
             const ValueKey('theme-preview-${AppSettings.systemTheme}'),
@@ -940,22 +802,14 @@ void main() {
 
           await tester.tap(darkCard);
           await tester.pumpAndSettle();
-
           expect(
             tester.getSemantics(darkCard),
             isSemantics(isButton: true, isSelected: true, label: '深色'),
           );
 
-          await _scrollCentered(tester, find.text('纯黑模式'));
-          await tester.tap(find.text('纯黑模式'));
-          await tester.pumpAndSettle();
-          await _scrollCentered(tester, find.text('跟随系统取色'));
-          await tester.tap(find.text('跟随系统取色'));
-          await tester.pumpAndSettle();
-          await _scrollCentered(tester, find.text('悬浮胶囊底栏'));
-          await tester.tap(find.text('悬浮胶囊底栏'));
-          await tester.pumpAndSettle();
-
+          for (final label in const ['纯黑模式', '跟随系统取色', '悬浮胶囊底栏']) {
+            await _scrollTap(tester, find.text(label));
+          }
           final picker = tester.widget<ThemeModePreviewPicker>(
             find.byType(ThemeModePreviewPicker),
           );
@@ -987,38 +841,21 @@ void main() {
       'Theme Studio live preview switches tabs and custom color sheet commits only on confirm',
       (tester) async {
         await seedSettings(baseTestSettings());
-        await tester.pumpWidget(
-          ProviderScope(
-            child: localizedApp(
-              builder: promptHostBuilder,
-              home: const ThemeSettingsPage(),
-            ),
-          ),
-        );
-        await tester.pumpAndSettle();
+        await _pumpPage(tester, const ThemeSettingsPage());
 
         expect(
           find.byKey(const ValueKey('theme-studio-phone-preview')),
           findsOneWidget,
         );
-        // Exercise the live clickable dock inside the 9:17 phone preview.
         await tester.tap(
           find.byKey(const ValueKey('theme-studio-preview-tab-1')),
         );
         await tester.pumpAndSettle();
-
-        // Toggle glass mode to Standard and verify it persists.
-        await _scrollCentered(tester, find.text('标准'));
-        await tester.tap(find.text('标准'));
-        await tester.pumpAndSettle();
-
-        // Open Custom Accent sheet, edit HEX locally (zero root writes), then confirm.
-        final customBtn = find.byKey(
-          const ValueKey('theme-palette-custom-button'),
+        await _scrollTap(tester, find.text('标准'));
+        await _scrollTap(
+          tester,
+          find.byKey(const ValueKey('theme-palette-custom-button')),
         );
-        await _scrollCentered(tester, customBtn);
-        await tester.tap(customBtn);
-        await tester.pumpAndSettle();
 
         final hexField = find.byKey(const ValueKey('custom-accent-hex-input'));
         expect(hexField, findsOneWidget);
@@ -1029,10 +866,9 @@ void main() {
         await tester.tap(confirmBtn);
         await tester.pumpAndSettle();
 
-        final container = ProviderScope.containerOf(
+        final saved = ProviderScope.containerOf(
           tester.element(find.byType(ThemeSettingsPage)),
-        );
-        final saved = container.read(settingsProvider).value!;
+        ).read(settingsProvider).value!;
         expect(saved.appearance.glassMode, GlassMaterialMode.standard);
         expect(saved.appearance.accentPalette, AccentPalette.custom);
         expect(saved.appearance.customAccentArgb, 0xFF2563EB);

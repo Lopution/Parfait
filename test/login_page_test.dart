@@ -52,6 +52,23 @@ class _ControlledTransferService implements AccountTransferService {
   Future<void> exportRefreshTokenToClipboard() async {}
 }
 
+Future<void> _seedZhSettings({bool guideCompleted = true}) => seedSettings(
+  AppSettings(
+    guideCompleted: guideCompleted,
+    languageTag: 'zh-CN',
+    themeCode: AppSettings.systemTheme,
+  ),
+);
+
+List<Override> _signedInOverrides(List<Override> extra) => [
+  ...accountProviderOverrides(
+    credentialStore: FakeCredentialStore(
+      values: const {'100': Credential(accessToken: 'a', refreshToken: 'r')},
+    ),
+  ),
+  ...extra,
+];
+
 /// Settings storage stub: serves a fixed snapshot and records writes.
 void main() {
   Future<void> pumpLogin(
@@ -66,13 +83,7 @@ void main() {
     List<Override> extraOverrides = const [],
   }) async {
     setViewSize(tester, size);
-    await seedSettings(
-      const AppSettings(
-        guideCompleted: true,
-        languageTag: 'zh-CN',
-        themeCode: AppSettings.systemTheme,
-      ),
-    );
+    await _seedZhSettings();
     await tester.pumpWidget(
       ProviderScope(
         overrides: [...accountProviderOverrides(), ...extraOverrides],
@@ -91,6 +102,29 @@ void main() {
         ),
       ),
     );
+    await tester.pumpAndSettle();
+  }
+
+  Future<void> pumpRouter(
+    WidgetTester tester,
+    GoRouter router, {
+    required List<Override> overrides,
+    Locale? locale = const Locale('zh', 'CN'),
+    bool disableAnimations = false,
+  }) async {
+    Widget app = localizedRouterApp(
+      router,
+      locale: locale,
+      overrides: overrides,
+      builder: promptHostBuilder,
+    );
+    if (disableAnimations) {
+      app = MediaQuery(
+        data: const MediaQueryData(disableAnimations: true),
+        child: app,
+      );
+    }
+    await tester.pumpWidget(app);
     await tester.pumpAndSettle();
   }
 
@@ -159,31 +193,18 @@ void main() {
           ],
         );
         addTearDown(router.dispose);
-        await seedSettings(
-          const AppSettings(
-            guideCompleted: false,
-            languageTag: 'zh-CN',
-            themeCode: AppSettings.systemTheme,
-          ),
+        await _seedZhSettings(guideCompleted: false);
+        await pumpRouter(
+          tester,
+          router,
+          overrides: [
+            ...accountProviderOverrides(),
+            networkAccessPolicyProvider.overrideWithValue(stubNetworkPolicy()),
+          ],
         );
-        await tester.pumpWidget(
-          localizedRouterApp(
-            router,
-            locale: const Locale('zh', 'CN'),
-            overrides: [
-              ...accountProviderOverrides(),
-              networkAccessPolicyProvider.overrideWithValue(
-                stubNetworkPolicy(),
-              ),
-            ],
-            builder: promptHostBuilder,
-          ),
-        );
-        await tester.pumpAndSettle();
         expect(find.byType(Divider), findsNothing);
 
-        await tester.tap(find.widgetWithText(ParfaitButton, '登录'));
-        await tester.pumpAndSettle();
+        await tester.tapButton('登录');
 
         final dialog = find.byType(ParfaitDialog);
         expect(dialog, findsOneWidget);
@@ -191,25 +212,20 @@ void main() {
         expect(find.text('取消'), findsOneWidget);
         expect(find.text('我已开启代理'), findsOneWidget);
 
-        await tester.tap(find.text('取消'));
-        await tester.pumpAndSettle();
+        await tester.tapText('取消');
         expect(dialog, findsNothing);
         expect(pushed, isEmpty);
 
         // Confirm once: pushes /login/web and remembers acknowledgement.
-        await tester.tap(find.widgetWithText(ParfaitButton, '登录'));
-        await tester.pumpAndSettle();
-        await tester.tap(find.text('我已开启代理'));
-        await tester.pumpAndSettle();
+        await tester.tapButton('登录');
+        await tester.tapText('我已开启代理');
         expect(dialog, findsNothing);
         expect(pushed, ['/login/web']);
 
-        await tester.tap(find.text('close-web'));
-        await tester.pumpAndSettle();
+        await tester.tapText('close-web');
 
         // Second tap skips the blocking dialog and goes straight to /login/web.
-        await tester.tap(find.widgetWithText(ParfaitButton, '登录'));
-        await tester.pumpAndSettle();
+        await tester.tapButton('登录');
         expect(dialog, findsNothing);
         expect(pushed, ['/login/web', '/login/web']);
       },
@@ -220,13 +236,7 @@ void main() {
       (tester) async {
         final service = _ControlledTransferService();
         setViewSize(tester, const Size(390, 844));
-        await seedSettings(
-          const AppSettings(
-            guideCompleted: true,
-            languageTag: 'zh-CN',
-            themeCode: AppSettings.systemTheme,
-          ),
-        );
+        await _seedZhSettings();
         final router = GoRouter(
           initialLocation: '/settings/account',
           routes: [
@@ -238,26 +248,13 @@ void main() {
           ],
         );
         addTearDown(router.dispose);
-        await tester.pumpWidget(
-          ProviderScope(
-            overrides: [
-              ...accountProviderOverrides(
-                credentialStore: FakeCredentialStore(
-                  values: const {
-                    '100': Credential(accessToken: 'a', refreshToken: 'r'),
-                  },
-                ),
-              ),
-              accountTransferServiceProvider.overrideWithValue(service),
-            ],
-            child: localizedRouterApp(
-              router,
-              locale: const Locale('zh', 'CN'),
-              builder: promptHostBuilder,
-            ),
-          ),
+        await pumpRouter(
+          tester,
+          router,
+          overrides: _signedInOverrides([
+            accountTransferServiceProvider.overrideWithValue(service),
+          ]),
         );
-        await tester.pumpAndSettle();
         unawaited(router.push<void>('/login'));
         await tester.pumpAndSettle();
         expect(find.byType(LoginPage), findsOneWidget);
@@ -285,33 +282,19 @@ void main() {
       'external OAuth callback shows busy spinner, replaces /login without stacking, and pops back on add-account',
       (tester) async {
         setViewSize(tester, const Size(390, 844));
-        await seedSettings(
-          const AppSettings(
-            guideCompleted: true,
-            languageTag: 'zh-CN',
-            themeCode: AppSettings.systemTheme,
-          ),
-        );
+        await _seedZhSettings();
         final exchangeGate = Completer<OAuthResult>();
-        final oauth = _ControlledOAuthService(exchangeGate);
         final router = pixivRouter('/recommended');
-        await tester.pumpWidget(
-          localizedRouterApp(
-            router,
-            overrides: [
-              ...accountProviderOverrides(
-                credentialStore: FakeCredentialStore(
-                  values: const {
-                    '100': Credential(accessToken: 'a', refreshToken: 'r'),
-                  },
-                ),
-              ),
-              oauthServiceProvider.overrideWithValue(oauth),
-            ],
-            builder: promptHostBuilder,
-          ),
+        await pumpRouter(
+          tester,
+          router,
+          locale: const Locale('zh'),
+          overrides: _signedInOverrides([
+            oauthServiceProvider.overrideWithValue(
+              _ControlledOAuthService(exchangeGate),
+            ),
+          ]),
         );
-        await tester.pumpAndSettle();
 
         unawaited(router.push<void>('/login'));
         await tester.pumpAndSettle();
@@ -378,25 +361,19 @@ void main() {
         );
         addTearDown(router.dispose);
 
-        await tester.pumpWidget(
-          MediaQuery(
-            data: const MediaQueryData(disableAnimations: true),
-            child: localizedRouterApp(
-              router,
-              overrides: [
-                ...accountProviderOverrides(
-                  credentialStore: FakeCredentialStore(),
-                ),
-                oauthServiceProvider.overrideWithValue(oauth),
-                platformCapsProvider.overrideWithValue(
-                  const PlatformCaps(isLinux: true),
-                ),
-              ],
-              builder: promptHostBuilder,
+        await pumpRouter(
+          tester,
+          router,
+          locale: const Locale('zh'),
+          disableAnimations: true,
+          overrides: [
+            ...accountProviderOverrides(credentialStore: FakeCredentialStore()),
+            oauthServiceProvider.overrideWithValue(oauth),
+            platformCapsProvider.overrideWithValue(
+              const PlatformCaps(isLinux: true),
             ),
-          ),
+          ],
         );
-        await tester.pumpAndSettle();
 
         unawaited(router.push<void>('/login/web'));
         await tester.pumpAndSettle();

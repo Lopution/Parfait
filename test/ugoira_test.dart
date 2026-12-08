@@ -1,8 +1,6 @@
 import 'dart:async';
-import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
-import 'dart:ui' as ui;
 
 import 'package:archive/archive.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -24,16 +22,13 @@ import 'helpers/api_responses.dart';
 import 'helpers/download_world.dart';
 import 'helpers/fake_account.dart';
 import 'helpers/image_headers.dart';
+import 'helpers/image_network.dart';
+import 'helpers/waits.dart';
 
 void main() {
   group('UgoiraMetadata', () {
     test('parses ordered frames and rejects duplicate or unsafe names', () {
-      final metadata = UgoiraMetadata.fromJson(
-        _metadataJson([
-          {'file': '000000.jpg', 'delay': 80},
-          {'file': '000001.jpg', 'delay': 120},
-        ]),
-      );
+      final metadata = _meta([('000000.jpg', 80), ('000001.jpg', 120)]);
 
       expect(metadata.frames.map((frame) => frame.file), [
         '000000.jpg',
@@ -41,44 +36,26 @@ void main() {
       ]);
       expect(metadata.frames.map((frame) => frame.delayMs), [80, 120]);
 
-      expect(
-        () => UgoiraMetadata.fromJson(
-          _metadataJson([
-            {'file': '000000.jpg', 'delay': 80},
-            {'file': '000000.jpg', 'delay': 80},
-          ]),
-        ),
-        throwsA(isA<FormatException>()),
-      );
-      expect(
-        () => UgoiraMetadata.fromJson(<String, dynamic>{
+      for (final bad in [
+        _metadataJson([('000000.jpg', 80), ('000000.jpg', 80)]),
+        <String, dynamic>{
           'ugoira_metadata': <Object, dynamic>{1: 'not a string key'},
-        }),
-        throwsA(isA<FormatException>()),
-      );
-      expect(
-        () => UgoiraMetadata.fromJson(
-          _metadataJson([
-            {'file': '../000000.jpg', 'delay': 80},
-          ]),
-        ),
-        throwsA(isA<FormatException>()),
-      );
+        },
+        _metadataJson([('..${'/'}000000.jpg', 80)]),
+      ]) {
+        expect(
+          () => UgoiraMetadata.fromJson(bad),
+          throwsA(isA<FormatException>()),
+        );
+      }
     });
   });
 
   group('SafeZipIndex', () {
     test('indexes only metadata frames and reads the exact stored entry', () {
-      final metadata = UgoiraMetadata.fromJson(
-        _metadataJson([
-          {'file': '000000.png', 'delay': 80},
-        ]),
-      );
-      final bytes = _zip({'000000.png': _onePixelPng()});
-
       final index = SafeZipIndex.fromBytes(
-        bytes,
-        metadata: metadata,
+        _zip({'000000.png': _onePixelPng()}),
+        metadata: _meta([('000000.png', 80)]),
         limits: const UgoiraLimitsForTest(),
       );
       addTearDown(index.dispose);
@@ -89,18 +66,12 @@ void main() {
     });
 
     test('orders entries by metadata rather than central-directory order', () {
-      final metadata = UgoiraMetadata.fromJson(
-        _metadataJson([
-          {'file': '000000.jpg', 'delay': 80},
-          {'file': '000001.jpg', 'delay': 120},
-        ]),
-      );
       final index = SafeZipIndex.fromBytes(
         _zip({
           '000001.jpg': [2],
           '000000.jpg': [1],
         }),
-        metadata: metadata,
+        metadata: _meta([('000000.jpg', 80), ('000001.jpg', 120)]),
       );
       addTearDown(index.dispose);
 
@@ -113,68 +84,44 @@ void main() {
     });
 
     test('rejects unknown entries and excessive compression ratio', () {
-      final metadata = UgoiraMetadata.fromJson(
-        _metadataJson([
-          {'file': '000000.jpg', 'delay': 80},
-        ]),
-      );
-      final bytes = _zip({
-        '000000.jpg': List<int>.filled(4096, 0),
-        'unexpected.txt': [1, 2, 3],
-      });
-
-      expect(
-        () => SafeZipIndex.fromBytes(
-          bytes,
-          metadata: metadata,
-          limits: const UgoiraLimitsForTest(maxCompressionRatio: 2),
-        ),
-        throwsA(isA<UgoiraArchiveException>()),
-      );
-
-      final ratioBytes = _zip({'000000.jpg': List<int>.filled(4096, 0)});
-      expect(
-        () => SafeZipIndex.fromBytes(
-          ratioBytes,
-          metadata: metadata,
-          limits: const UgoiraLimitsForTest(maxCompressionRatio: 2),
-        ),
-        throwsA(isA<UgoiraArchiveException>()),
-      );
+      final metadata = _meta([('000000.jpg', 80)]);
+      for (final bytes in [
+        _zip({
+          '000000.jpg': List<int>.filled(4096, 0),
+          'unexpected.txt': [1, 2, 3],
+        }),
+        _zip({'000000.jpg': List<int>.filled(4096, 0)}),
+      ]) {
+        expect(
+          () => SafeZipIndex.fromBytes(
+            bytes,
+            metadata: metadata,
+            limits: const UgoiraLimitsForTest(maxCompressionRatio: 2),
+          ),
+          throwsA(isA<UgoiraArchiveException>()),
+        );
+      }
     });
 
     test('rejects metadata count mismatch and forged local sizes', () {
-      final metadata = UgoiraMetadata.fromJson(
-        _metadataJson([
-          {'file': '000000.png', 'delay': 80},
-          {'file': '000001.png', 'delay': 80},
-        ]),
-      );
-      final bytes = _zip({'000000.png': _onePixelPng()});
-
       expect(
         () => SafeZipIndex.fromBytes(
-          bytes,
-          metadata: metadata,
+          _zip({'000000.png': _onePixelPng()}),
+          metadata: _meta([('000000.png', 80), ('000001.png', 80)]),
           limits: const UgoiraLimitsForTest(),
         ),
         throwsA(isA<UgoiraArchiveException>()),
       );
 
-      final singleMetadata = UgoiraMetadata.fromJson(
-        _metadataJson([
-          {'file': '000000.png', 'delay': 80},
-        ]),
-      );
-      final forged = Uint8List.fromList(_zip({'000000.png': _onePixelPng()}));
-      // Local header uncompressed-size field. The central directory remains
-      // intact, so a parser that trusts only the central directory must fail.
-      forged[22] = 0xff;
-      forged[23] = 0xff;
+      final forged = Uint8List.fromList(_zip({'000000.png': _onePixelPng()}))
+        // Local header uncompressed-size field. The central directory remains
+        // intact, so a parser that trusts only the central directory must fail.
+        ..[22] = 0xff
+        ..[23] = 0xff;
       expect(
         () => SafeZipIndex.fromBytes(
           forged,
-          metadata: singleMetadata,
+          metadata: _meta([('000000.png', 80)]),
           limits: const UgoiraLimitsForTest(),
         ),
         throwsA(isA<UgoiraArchiveException>()),
@@ -193,11 +140,7 @@ void main() {
       }
       final index = SafeZipIndex.fromBytes(
         forged,
-        metadata: UgoiraMetadata.fromJson(
-          _metadataJson([
-            {'file': '000000.jpg', 'delay': 80},
-          ]),
-        ),
+        metadata: _meta([('000000.jpg', 80)]),
       );
       addTearDown(index.dispose);
 
@@ -215,11 +158,8 @@ void main() {
 
     test('parses dimensions before a decoder can allocate pixels', () {
       final header = UgoiraFrameHeader.parse(_onePixelPng());
-
       expect(header.format, UgoiraImageFormat.png);
-      expect(header.width, 1);
-      expect(header.height, 1);
-      expect(header.pixelCount, 1);
+      expect((header.width, header.height, header.pixelCount), (1, 1, 1));
     });
 
     test(
@@ -240,9 +180,7 @@ void main() {
     );
 
     test('decodes a valid frame only after the header gate', () async {
-      final image = await const UgoiraFrameDecoder().decode(
-        _validOnePixelPng(),
-      );
+      final image = await const UgoiraFrameDecoder().decode(onePixelPng);
       expect((image.width, image.height), (1, 1));
       image.dispose();
     });
@@ -417,9 +355,7 @@ void main() {
     test(
       'GIF quantization runs through the bounded worker and is decodable',
       () async {
-        final image = await const UgoiraFrameDecoder().decode(
-          _validOnePixelPng(),
-        );
+        final image = await const UgoiraFrameDecoder().decode(onePixelPng);
         final encoder = ImagePackageUgoiraGifEncoder(
           limits: const UgoiraLimitsForTest(),
         );
@@ -444,8 +380,9 @@ void main() {
       final job = UgoiraExportJob(
         asset: asset,
         sinkFactory: sinks,
-        encoderFactory: (_) => _BlockingGifEncoder(),
+        encoderFactory: (_) => FakeUgoiraGifEncoder(gate: Completer<void>()),
       );
+      addTearDown(job.dispose);
       final resultFuture = job.start();
       await Future<void>.delayed(Duration.zero);
       job.cancel();
@@ -454,8 +391,6 @@ void main() {
       expect(result.status, UgoiraExportStatus.canceled);
       expect(sinks.sinks.single.aborted, isTrue);
       expect(sinks.sinks.single.finalized, isFalse);
-      await job.dispose();
-      await asset.dispose();
     });
 
     test('logout provider invalidates the captured export owner', () async {
@@ -468,8 +403,9 @@ void main() {
           accountId: 'account-a',
         ),
         submissionContextProvider: () => null,
-        encoderFactory: (_) => _FakeGifEncoder(),
+        encoderFactory: (_) => FakeUgoiraGifEncoder(),
       );
+      addTearDown(job.dispose);
 
       final result = await job.start();
 
@@ -477,8 +413,6 @@ void main() {
       expect(result.error, contains('UgoiraExportOwnershipException'));
       expect(result.failureKind, DownloadFailureKind.ownership);
       expect(sinks.sinks, isEmpty);
-      await job.dispose();
-      await asset.dispose();
     });
 
     test('a failed export keeps why, as a download does', () async {
@@ -491,50 +425,43 @@ void main() {
       final job = UgoiraExportJob(
         asset: asset,
         sinkFactory: ThrowAfterWriteSinkFactory(full),
-        encoderFactory: (_) => _FakeGifEncoder(),
+        encoderFactory: (_) => FakeUgoiraGifEncoder(),
       );
+      addTearDown(job.dispose);
 
       final result = await job.start();
 
       expect(result.status, UgoiraExportStatus.failed);
       expect(result.failureKind, DownloadFailureKind.noSpace);
-      await job.dispose();
-      await asset.dispose();
     });
 
     test(
       'writes a post-process output and emits one terminal success',
       () async {
-        final metadata = UgoiraMetadata.fromJson(
-          _metadataJson([
-            {'file': '000000.png', 'delay': 80},
-            {'file': '000001.png', 'delay': 120},
-          ]),
-        );
-        final index = SafeZipIndex.fromBytes(
-          _zip({
-            '000000.png': _validOnePixelPng(),
-            '000001.png': _validOnePixelPng(),
-          }),
-          metadata: metadata,
-          limits: const UgoiraLimitsForTest(),
-        );
+        final metadata = _meta([('000000.png', 80), ('000001.png', 120)]);
         final asset = UgoiraAsset(
           illustId: 42,
           metadata: metadata,
-          index: index,
+          index: SafeZipIndex.fromBytes(
+            _zip({'000000.png': onePixelPng, '000001.png': onePixelPng}),
+            metadata: metadata,
+            limits: const UgoiraLimitsForTest(),
+          ),
           file: File('/tmp/parfait-test-ugoira.zip'),
         );
+        addTearDown(asset.dispose);
         final sinks = MemorySinkFactory();
         final recoveryStore = MemoryDownloadRecoveryStore();
         final job = UgoiraExportJob(
           asset: asset,
           sinkFactory: sinks,
-          encoderFactory: (_) => _FakeGifEncoder(),
+          encoderFactory: (_) => FakeUgoiraGifEncoder(),
           recoveryStore: recoveryStore,
         );
+        addTearDown(job.dispose);
         final events = <UgoiraExportSnapshot>[];
         final subscription = job.events.listen(events.add);
+        addTearDown(subscription.cancel);
 
         final result = await job.start();
         await Future<void>.delayed(Duration.zero);
@@ -555,18 +482,14 @@ void main() {
         expect(recoveryRecord.status, DownloadStatus.succeeded);
         expect(recoveryRecord.pendingMediaStoreId, isNull);
         expect(recoveryRecord.snapshot.illustId, 42);
-        await subscription.cancel();
-        await job.dispose();
-        await asset.dispose();
       },
     );
 
     test(
       'UgoiraExportController owns its temp ZIP independently, deduplicates, cancels, and cleans up on every terminal state',
       () async {
-        final tempDir = Directory.systemTemp.createTempSync('ugoira-ctrl-');
-        addTearDown(() => tempDir.deleteSync(recursive: true));
-        final zipBytes = _zip({'000000.png': _validOnePixelPng()});
+        final tempDir = testTempDir('ugoira-ctrl-');
+        final zipBytes = _zip({'000000.png': onePixelPng});
         final sinks = MemorySinkFactory();
         final recovery = MemoryDownloadRecoveryStore();
         final transport = FakeTransport()
@@ -578,11 +501,7 @@ void main() {
         final encodingStarted = Completer<void>();
         final container = await signedInApiContainer(
           PixivApi({
-            '/v1/ugoira/metadata': answer(
-              _metadataJson([
-                {'file': '000000.png', 'delay': 80},
-              ]),
-            ),
+            '/v1/ugoira/metadata': answer(_metadataJson([('000000.png', 80)])),
           }).client,
           overrides: [
             downloadSinkFactoryProvider.overrideWithValue(sinks),
@@ -647,20 +566,13 @@ void main() {
         expect(disposed, isNotEmpty);
         cache.clear();
 
-        final dir = Directory.systemTemp.createTempSync('parfait_ugoira_iso_');
-        addTearDown(() => dir.deleteSync(recursive: true));
+        final dir = testTempDir('parfait_ugoira_iso_');
         final png = img.encodePng(img.Image(width: 16, height: 16));
         final zipFile = File('${dir.path}/sample.zip')
           ..writeAsBytesSync(_zip({'000000.png': png, '000001.png': png}));
-        final metadata = UgoiraMetadata.fromJson(
-          _metadataJson([
-            {'file': '000000.png', 'delay': 80},
-            {'file': '000001.png', 'delay': 80},
-          ]),
-        );
         final index = await SafeZipIndex.open(
           zipFile,
-          metadata: metadata,
+          metadata: _meta([('000000.png', 80), ('000001.png', 80)]),
           limits: const UgoiraLimitsForTest(),
         );
         addTearDown(index.dispose);
@@ -693,12 +605,17 @@ void main() {
   });
 }
 
-Map<String, dynamic> _metadataJson(List<Map<String, dynamic>> frames) => {
+Map<String, dynamic> _metadataJson(List<(String, int)> frames) => {
   'ugoira_metadata': {
     'zip_urls': {'medium': 'https://i.pximg.net/img-zip-ugoira/42.zip'},
-    'frames': frames,
+    'frames': [
+      for (final (file, delay) in frames) {'file': file, 'delay': delay},
+    ],
   },
 };
+
+UgoiraMetadata _meta(List<(String, int)> frames) =>
+    UgoiraMetadata.fromJson(_metadataJson(frames));
 
 List<int> _zip(Map<String, List<int>> files) {
   final archive = Archive();
@@ -714,30 +631,24 @@ List<int> _onePixelPng() => Uint8List.fromList([
   ...const [0x1f, 0x15, 0xc4, 0x89],
 ]);
 
-List<int> _validOnePixelPng() => base64Decode(
-  'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=',
-);
-
 class UgoiraLimitsForTest extends UgoiraLimits {
   const UgoiraLimitsForTest({super.maxCompressionRatio = 200});
 }
 
 /// A one-frame work, as the export cases need it.
 UgoiraAsset _oneFrameAsset(int illustId) {
-  final metadata = UgoiraMetadata.fromJson(
-    _metadataJson([
-      {'file': '000000.png', 'delay': 80},
-    ]),
-  );
-  return UgoiraAsset(
+  final metadata = _meta([('000000.png', 80)]);
+  final asset = UgoiraAsset(
     illustId: illustId,
     metadata: metadata,
     index: SafeZipIndex.fromBytes(
-      _zip({'000000.png': _validOnePixelPng()}),
+      _zip({'000000.png': onePixelPng}),
       metadata: metadata,
     ),
     file: File('/tmp/parfait-test-ugoira-$illustId.zip'),
   );
+  addTearDown(asset.dispose);
+  return asset;
 }
 
 class _FakeFrame {
@@ -745,31 +656,4 @@ class _FakeFrame {
 
   final String id;
   final int bytes;
-}
-
-class _FakeGifEncoder implements UgoiraGifEncoder {
-  @override
-  Future<void> addFrame(ui.Image image, {required Duration delay}) async {}
-
-  @override
-  Future<List<int>> finish() async => [0x47, 0x49, 0x46, 0x38, 0x39, 0x61];
-
-  @override
-  Future<void> dispose() async {}
-}
-
-class _BlockingGifEncoder implements UgoiraGifEncoder {
-  final _gate = Completer<void>();
-
-  @override
-  Future<void> addFrame(ui.Image image, {required Duration delay}) =>
-      _gate.future;
-
-  @override
-  Future<List<int>> finish() async => const [];
-
-  @override
-  Future<void> dispose() async {
-    if (!_gate.isCompleted) _gate.complete();
-  }
 }

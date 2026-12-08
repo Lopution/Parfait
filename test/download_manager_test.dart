@@ -8,6 +8,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'helpers/download_world.dart';
 import 'helpers/illust_fixtures.dart';
 import 'helpers/image_network.dart';
+import 'helpers/platform_channels.dart';
 import 'helpers/waits.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/io_client.dart';
@@ -46,15 +47,30 @@ DownloadManager _manager(
   DownloadTransport transport, {
   DownloadSinkFactory? sinks,
   DownloadRecoveryStore? recoveryStore,
+  Future<File?> Function(Uri url)? cacheLookup,
+  Duration? progressThrottle,
+  int maxConcurrent = 3,
+  bool enforceDefaultDestination = true,
 }) {
   final manager = DownloadManager(
     transport: transport,
     sinkFactory: sinks ?? MemorySinkFactory(),
     recoveryStore: recoveryStore,
+    cacheLookup: cacheLookup,
+    progressThrottle: progressThrottle ?? const Duration(milliseconds: 200),
+    maxConcurrent: maxConcurrent,
+    enforceDefaultDestination: enforceDefaultDestination,
   );
   addTearDown(manager.dispose);
   return manager;
 }
+
+List<ScriptedResponse> _okResponses(int count) => [
+  for (var i = 0; i < count; i++) okResponse([i]),
+];
+
+Future<void> _untilAllDownloadsEnded(DownloadManager manager) =>
+    turnUntil(() => manager.tasks.every((t) => isTerminal(t.status)));
 
 void main() {
   group('DownloadRequest normalization (R4)', () {
@@ -91,73 +107,48 @@ void main() {
     });
 
     test('unsupported extensions and traversal shapes are rejected', () {
-      expect(
-        () => request(url: 'https://i.pximg.net/x/42_p0.svg').displayName,
-        throwsA(isA<FormatException>()),
-      );
-      expect(
-        () => request(url: 'https://i.pximg.net/x/42_p0').displayName,
-        throwsA(isA<FormatException>()),
-      );
-      expect(
-        () => validateDisplayName('../evil.jpg'),
-        throwsA(isA<FormatException>()),
-      );
-      expect(
-        () => validateDisplayName('a/b.jpg'),
-        throwsA(isA<FormatException>()),
-      );
-      expect(
-        () => validateDisplayName('a\\b.jpg'),
-        throwsA(isA<FormatException>()),
-      );
-      expect(
-        () => validateDisplayName('.hidden.jpg'),
-        throwsA(isA<FormatException>()),
-      );
-      expect(
-        () => validateDisplayName('bad\x01name.jpg'),
-        throwsA(isA<FormatException>()),
-      );
+      for (final url in const [
+        'https://i.pximg.net/x/42_p0.svg',
+        'https://i.pximg.net/x/42_p0',
+      ]) {
+        expect(() => request(url: url).displayName, throwsFormatException);
+      }
+      for (final name in const [
+        '../evil.jpg',
+        'a/b.jpg',
+        r'a\b.jpg',
+        '.hidden.jpg',
+        'bad\x01name.jpg',
+      ]) {
+        expect(() => validateDisplayName(name), throwsFormatException);
+      }
     });
 
     test('URL validation rejects foreign hosts, ports and userinfo (R7)', () {
       validateDownloadUrl(Uri.parse('https://i.pximg.net/a.jpg'));
       validateDownloadUrl(Uri.parse('https://S.PXIMG.NET/a.jpg'));
-      expect(
-        () => validateDownloadUrl(Uri.parse('https://evil.example.com/a.jpg')),
-        throwsA(isA<FormatException>()),
-      );
-      expect(
-        () => validateDownloadUrl(Uri.parse('http://i.pximg.net/a.jpg')),
-        throwsA(isA<FormatException>()),
-      );
-      expect(
-        () => validateDownloadUrl(Uri.parse('https://i.pximg.net:8443/a.jpg')),
-        throwsA(isA<FormatException>()),
-      );
-      expect(
-        () => validateDownloadUrl(Uri.parse('https://user@i.pximg.net/a.jpg')),
-        throwsA(isA<FormatException>()),
-      );
+      for (final url in const [
+        'https://evil.example.com/a.jpg',
+        'http://i.pximg.net/a.jpg',
+        'https://i.pximg.net:8443/a.jpg',
+        'https://user@i.pximg.net/a.jpg',
+      ]) {
+        expect(
+          () => validateDownloadUrl(Uri.parse(url)),
+          throwsFormatException,
+        );
+      }
     });
   });
 
   group('DownloadManager', () {
     test('default concurrency is three; dispatch respects new caps', () async {
-      final transport = FakeTransport();
-      final sinks = MemorySinkFactory();
       final gates = List.generate(5, (_) => Completer<void>());
-      for (var i = 0; i < 5; i++) {
-        transport.responses.add(
-          ScriptedResponse(
-            contentLength: 10,
-            chunks: [List.filled(10, i)],
-            completers: [gates[i]],
-          ),
-        );
-      }
-      final manager = _manager(transport, sinks: sinks);
+      final transport = FakeTransport()
+        ..responses.addAll([
+          for (var i = 0; i < 5; i++) okResponse(List.filled(10, i), gates[i]),
+        ]);
+      final manager = _manager(transport);
 
       for (var i = 0; i < 5; i++) {
         manager.submit(request(pageIndex: i));
@@ -183,15 +174,8 @@ void main() {
     });
 
     test('same target never starts twice (R4 dedupe)', () async {
-      final transport = FakeTransport();
-      transport.responses.add(
-        ScriptedResponse(
-          contentLength: 4,
-          chunks: [
-            [1, 2, 3, 4],
-          ],
-        ),
-      );
+      final transport = FakeTransport()
+        ..responses.add(okResponse(const [1, 2, 3, 4]));
       final manager = _manager(transport);
 
       final first = manager.submit(request());
@@ -206,7 +190,7 @@ void main() {
       // (matches beta56: failed/completed tasks can be re-run).
       final events = <DownloadEvent>[];
       final sub = manager.events.listen(events.add);
-      await _untilAllEnded(manager);
+      await _untilAllDownloadsEnded(manager);
       expect(manager.taskById(first.id)!.status, DownloadStatus.succeeded);
       final rerun = manager.submit(request());
       expect(rerun.id, isNot(first.id));
@@ -227,7 +211,7 @@ void main() {
       final manager = _manager(transport, sinks: sinks);
 
       manager.submit(request());
-      await _untilAllEnded(manager);
+      await _untilAllDownloadsEnded(manager);
 
       expect(manager.tasks, hasLength(1));
       expect(manager.tasks.single.progress, 1.0);
@@ -243,15 +227,14 @@ void main() {
         '${Directory.systemTemp.path}/dl_cache_hit_${DateTime.now().microsecondsSinceEpoch}.bin',
       ).writeAsBytes(cachedBytes);
       addTearDown(() => temp.delete().catchError((_) => temp));
-      final manager = DownloadManager(
-        transport: transport,
-        sinkFactory: sinks,
+      final manager = _manager(
+        transport,
+        sinks: sinks,
         cacheLookup: (url) async => temp,
       );
-      addTearDown(manager.dispose);
 
       manager.submit(request());
-      await _untilAllEnded(manager);
+      await _untilAllDownloadsEnded(manager);
 
       expect(
         transport.openedUrls,
@@ -272,16 +255,15 @@ void main() {
         await worker.fetch(url, priority: ImageFetchPriority.foreground);
         final transport = FakeTransport();
         final sinks = MemorySinkFactory();
-        final manager = DownloadManager(
-          transport: transport,
-          sinkFactory: sinks,
+        final manager = _manager(
+          transport,
+          sinks: sinks,
           // As the app wires it.
           cacheLookup: (url) => worker.cachedFile('$url'),
         );
-        addTearDown(manager.dispose);
 
         manager.submit(request(url: url));
-        await _untilAllEnded(manager);
+        await _untilAllDownloadsEnded(manager);
 
         expect(transport.openedUrls, isEmpty);
         expect(manager.tasks.single.status, DownloadStatus.succeeded);
@@ -290,64 +272,43 @@ void main() {
     );
 
     test('a failing cacheLookup falls through to the transport', () async {
-      final transport = FakeTransport();
-      transport.responses.add(
-        ScriptedResponse(
-          contentLength: 3,
-          chunks: [
-            [1, 2, 3],
-          ],
-        ),
-      );
-      final sinks = MemorySinkFactory();
-      final manager = DownloadManager(
-        transport: transport,
-        sinkFactory: sinks,
+      final transport = FakeTransport()
+        ..responses.add(okResponse(const [1, 2, 3]));
+      final manager = _manager(
+        transport,
         cacheLookup: (url) async =>
             throw const ImageWorkerUnavailable('gave up after 3 starts'),
       );
-      addTearDown(manager.dispose);
 
       manager.submit(request());
-      await _untilAllEnded(manager);
+      await _untilAllDownloadsEnded(manager);
 
       expect(transport.openedUrls, hasLength(1));
       expect(manager.tasks.single.status, DownloadStatus.succeeded);
     });
 
     test('unknown content-length keeps progress null (R5)', () async {
-      final transport = FakeTransport();
-      transport.responses.add(
-        ScriptedResponse(
-          contentLength: null,
-          chunks: [
-            [1],
-            [2],
-          ],
-        ),
-      );
+      final transport = FakeTransport()
+        ..responses.add(
+          ScriptedResponse(
+            chunks: const [
+              [1],
+              [2],
+            ],
+          ),
+        );
       final manager = _manager(transport);
       manager.submit(request());
-      await _untilAllEnded(manager);
+      await _untilAllDownloadsEnded(manager);
       expect(manager.tasks.single.totalBytes, isNull);
       expect(manager.tasks.single.progress, isNull);
       expect(manager.tasks.single.status, DownloadStatus.succeeded);
     });
 
     test('cancel queued: terminal immediately, no sink, one event', () async {
-      final transport = FakeTransport();
-      final gates = [Completer<void>(), Completer<void>(), Completer<void>()];
-      for (final gate in gates) {
-        transport.responses.add(
-          ScriptedResponse(
-            contentLength: 1,
-            chunks: [
-              [1],
-            ],
-            completers: [gate],
-          ),
-        );
-      }
+      final gates = List.generate(3, (_) => Completer<void>());
+      final transport = FakeTransport()
+        ..responses.addAll([for (final g in gates) gatedResponse(g)]);
       final sinks = MemorySinkFactory();
       final manager = _manager(transport, sinks: sinks);
 
@@ -402,16 +363,11 @@ void main() {
         final log = File('${dir.path}/crash.log');
         CrashLog.useFile(log);
         addTearDown(() => CrashLog.useFile(null));
-        final transport = FakeTransport();
-        transport.responses.add(ScriptedResponse(error: Exception('boom')));
-        transport.responses.add(
-          ScriptedResponse(
-            contentLength: 2,
-            chunks: [
-              [9, 9],
-            ],
-          ),
-        );
+        final transport = FakeTransport()
+          ..responses.addAll([
+            ScriptedResponse(error: Exception('boom')),
+            okResponse(const [9, 9]),
+          ]);
         final sinks = MemorySinkFactory();
         final manager = _manager(transport, sinks: sinks);
 
@@ -419,7 +375,7 @@ void main() {
         final sub = manager.events.listen(events.add);
 
         final task = manager.submit(request());
-        await _untilAllEnded(manager);
+        await _untilAllDownloadsEnded(manager);
         final failed = manager.taskById(task.id)!;
         expect(failed.status, DownloadStatus.failed);
         expect(failed.error, isNotNull);
@@ -438,7 +394,7 @@ void main() {
           retried!.status,
           anyOf(DownloadStatus.queued, DownloadStatus.running),
         );
-        await _untilAllEnded(manager);
+        await _untilAllDownloadsEnded(manager);
         expect(manager.taskById(retried.id)!.status, DownloadStatus.succeeded);
 
         await Future<void>.delayed(Duration.zero);
@@ -450,8 +406,7 @@ void main() {
     );
 
     test('retry is a no-op for unknown or non-failed tasks (R5)', () {
-      final transport = FakeTransport();
-      final manager = _manager(transport);
+      final manager = _manager(FakeTransport());
       expect(manager.retry('missing'), isNull);
       final task = manager.submit(request());
       expect(
@@ -462,76 +417,57 @@ void main() {
     });
 
     test('progress snapshots are throttled (R5)', () async {
-      final transport = FakeTransport();
       // 4 chunks delivered back-to-back; throttle 200ms means at most
       // one intermediate snapshot before the final byte count.
-      transport.responses.add(
-        ScriptedResponse(
-          contentLength: 8,
-          chunks: [
-            [1],
-            [2],
-            [3],
-            [4, 5, 6, 7, 8],
-          ],
-        ),
-      );
-      final manager = DownloadManager(
-        transport: transport,
-        sinkFactory: MemorySinkFactory(),
+      final transport = FakeTransport()
+        ..responses.add(
+          ScriptedResponse(
+            contentLength: 8,
+            chunks: const [
+              [1],
+              [2],
+              [3],
+              [4, 5, 6, 7, 8],
+            ],
+          ),
+        );
+      final manager = _manager(
+        transport,
         progressThrottle: const Duration(hours: 1),
       );
-      addTearDown(manager.dispose);
       manager.submit(request());
-      await _untilAllEnded(manager);
+      await _untilAllDownloadsEnded(manager);
       // Long throttle window: intermediate receives are never applied, but
       // the terminal snapshot carries the exact final byte count.
       expect(manager.tasks.single.receivedBytes, 8);
     });
 
     test('completion event fires exactly once per task (R3)', () async {
-      final transport = FakeTransport();
-      transport.responses.add(
-        ScriptedResponse(
-          contentLength: 1,
-          chunks: [
-            [1],
-          ],
-        ),
-      );
-      final manager = DownloadManager(
-        transport: transport,
-        sinkFactory: MemorySinkFactory(),
-      );
+      final manager = _manager(FakeTransport()..responses.add(okResponse()));
       final events = <DownloadEvent>[];
       final sub = manager.events.listen(events.add);
       manager.submit(request());
-      await _untilAllEnded(manager);
+      await _untilAllDownloadsEnded(manager);
       await Future<void>.delayed(Duration.zero);
       expect(events, hasLength(1));
       expect(events.single.kind, DownloadEventKind.succeeded);
       await sub.cancel();
-      await manager.dispose();
     });
 
     test(
       'fixed-seed interleaved submit, cancel, fail, retry, dismiss, restore, and cap changes hold invariants',
       () async {
         final rng = math.Random(0x5EED1127);
-        final transport = FakeTransport();
         final gates = List.generate(120, (_) => Completer<void>());
-        for (var i = 0; i < gates.length; i++) {
-          transport.responses.add(
-            ScriptedResponse(
-              contentLength: 2,
-              chunks: [
+        final transport = FakeTransport()
+          ..responses.addAll([
+            for (var i = 0; i < gates.length; i++)
+              okResponse(
                 [i & 0xFF, 1],
-              ],
-              completers: [gates[i]],
-              error: rng.nextInt(4) == 0 ? Exception('seeded-$i') : null,
-            ),
-          );
-        }
+                gates[i],
+                rng.nextInt(4) == 0 ? Exception('seeded-$i') : null,
+              ),
+          ]);
         final manager = _manager(transport);
         final counts = <String, int>{};
         final sub = manager.events.listen(
@@ -614,7 +550,7 @@ void main() {
         for (var i = nextGate; i < gates.length; i++) {
           gates[i].complete();
         }
-        await _untilAllEnded(manager);
+        await _untilAllDownloadsEnded(manager);
         await Future<void>.delayed(Duration.zero);
         check('settled');
         expect(counts.values.every((n) => n == 1), isTrue);
@@ -624,26 +560,12 @@ void main() {
 
   group('dismissAll / restore (D2)', () {
     test('replacing a completed group task removes the old group', () async {
-      final transport = FakeTransport()
-        ..responses.addAll([
-          ScriptedResponse(
-            contentLength: 1,
-            chunks: [
-              [1],
-            ],
-          ),
-          ScriptedResponse(
-            contentLength: 1,
-            chunks: [
-              [2],
-            ],
-          ),
-        ]);
+      final transport = FakeTransport()..responses.addAll(_okResponses(2));
       final recovery = MemoryDownloadRecoveryStore();
       final manager = _manager(transport, recoveryStore: recovery);
 
       final first = manager.submitGroup([request()]);
-      await _untilAllEnded(manager);
+      await _untilAllDownloadsEnded(manager);
       final oldId = first.tasks.single.id;
       expect(manager.groups, hasLength(1));
 
@@ -668,7 +590,7 @@ void main() {
       expect(second.tasks.single.id, first.tasks.single.id);
       expect(manager.groups, hasLength(1));
       gate.complete();
-      await _untilAllEnded(manager);
+      await _untilAllDownloadsEnded(manager);
     });
 
     test(
@@ -678,31 +600,15 @@ void main() {
           ..responses.addAll([
             ScriptedResponse(error: StateError('offline')),
             ScriptedResponse(error: StateError('offline')),
-            ScriptedResponse(
-              contentLength: 1,
-              chunks: [
-                [1],
-              ],
-            ),
-            ScriptedResponse(
-              contentLength: 1,
-              chunks: [
-                [2],
-              ],
-            ),
+            ..._okResponses(2),
           ]);
-        final manager = DownloadManager(
-          transport: transport,
-          sinkFactory: MemorySinkFactory(),
-          maxConcurrent: 2,
-        );
-        addTearDown(manager.dispose);
+        final manager = _manager(transport, maxConcurrent: 2);
 
         final first = manager.submitGroup([
           request(pageIndex: 0),
           request(pageIndex: 1),
         ]);
-        await _untilAllEnded(manager);
+        await _untilAllDownloadsEnded(manager);
         final oldIds = first.tasks.map((task) => task.id).toSet();
 
         final second = manager.submitGroup([
@@ -720,28 +626,14 @@ void main() {
     test(
       'dismissAll removes a terminal task, its group slot and record',
       () async {
-        final transport = FakeTransport()
-          ..responses.addAll([
-            ScriptedResponse(
-              contentLength: 1,
-              chunks: [
-                [1],
-              ],
-            ),
-            ScriptedResponse(
-              contentLength: 1,
-              chunks: [
-                [2],
-              ],
-            ),
-          ]);
+        final transport = FakeTransport()..responses.addAll(_okResponses(2));
         final recovery = MemoryDownloadRecoveryStore();
         final manager = _manager(transport, recoveryStore: recovery);
         final group = manager.submitGroup([
           request(pageIndex: 0),
           request(pageIndex: 1),
         ]);
-        await _untilAllEnded(manager);
+        await _untilAllDownloadsEnded(manager);
         await manager.flushPersistence();
         expect(manager.groups.single.jobIds, hasLength(2));
         expect(recovery.records, isNotEmpty);
@@ -779,21 +671,9 @@ void main() {
       final transport = FakeTransport()
         ..responses.addAll([
           // First submission fails fast (scripted stream error).
-          ScriptedResponse(
-            contentLength: 1,
-            chunks: [
-              [1],
-            ],
-            error: const DownloadCancelledException(),
-          ),
+          okResponse(const [1], null, const DownloadCancelledException()),
           // Second stays running behind its gate.
-          ScriptedResponse(
-            contentLength: 1,
-            chunks: [
-              [2],
-            ],
-            completers: [gate],
-          ),
+          gatedResponse(gate, byte: 2),
         ]);
       final manager = _manager(transport);
       manager.submit(request(pageIndex: 0));
@@ -810,7 +690,7 @@ void main() {
       expect(manager.tasks.single.status, DownloadStatus.running);
 
       gate.complete();
-      await _untilAllEnded(manager);
+      await _untilAllDownloadsEnded(manager);
       expect(manager.dismissAll(all()).count, 1);
       expect(manager.tasks, isEmpty);
     });
@@ -819,17 +699,7 @@ void main() {
     /// order; every record persisted.
     Future<(DownloadManager, MemoryDownloadRecoveryStore)>
     finishedWorld() async {
-      final transport = FakeTransport();
-      for (var i = 0; i < 4; i++) {
-        transport.responses.add(
-          ScriptedResponse(
-            contentLength: 1,
-            chunks: [
-              [i],
-            ],
-          ),
-        );
-      }
+      final transport = FakeTransport()..responses.addAll(_okResponses(4));
       final recovery = MemoryDownloadRecoveryStore();
       final manager = _manager(transport, recoveryStore: recovery);
       manager.submitGroup([
@@ -838,7 +708,7 @@ void main() {
         request(pageIndex: 2),
       ]);
       manager.submit(request(illustId: 7));
-      await _untilAllEnded(manager);
+      await _untilAllDownloadsEnded(manager);
       await manager.flushPersistence();
       return (manager, recovery);
     }
@@ -919,18 +789,9 @@ void main() {
 
   group('IllustDownloadCoordinator', () {
     test('single page and download-all map to typed requests', () async {
-      final transport = FakeTransport();
-      for (var i = 0; i < 3; i++) {
-        transport.responses.add(
-          ScriptedResponse(
-            contentLength: 1,
-            chunks: [
-              [i],
-            ],
-          ),
-        );
-      }
-      final manager = _manager(transport);
+      final manager = _manager(
+        FakeTransport()..responses.addAll(_okResponses(3)),
+      );
       final coordinator = IllustDownloadCoordinator(manager);
 
       final single = await coordinator.downloadPage(
@@ -955,26 +816,16 @@ void main() {
     });
 
     test('download-all keeps each page thumbnail and the page count', () async {
-      final transport = FakeTransport();
-      for (var i = 0; i < 3; i++) {
-        transport.responses.add(
-          ScriptedResponse(
-            contentLength: 1,
-            chunks: [
-              [i],
-            ],
-          ),
-        );
-      }
-      final manager = _manager(transport);
+      final manager = _manager(
+        FakeTransport()..responses.addAll(_okResponses(3)),
+      );
       final coordinator = IllustDownloadCoordinator(manager);
 
       final all = await coordinator.downloadAllPages(
         work: parseIllust(illustJson(9, pageCount: 3, withMetaPages: true)),
         pageUrls: [
-          Uri.parse('https://i.pximg.net/img/9_p0.jpg'),
-          Uri.parse('https://i.pximg.net/img/9_p1.jpg'),
-          Uri.parse('https://i.pximg.net/img/9_p2.jpg'),
+          for (var i = 0; i < 3; i++)
+            Uri.parse('https://i.pximg.net/img/9_p$i.jpg'),
         ],
       );
 
@@ -989,25 +840,21 @@ void main() {
     });
 
     test('rejects unsafe URLs before queueing (R4/R7)', () async {
-      final manager = _manager(FakeTransport());
-      final coordinator = IllustDownloadCoordinator(manager);
+      final coordinator = IllustDownloadCoordinator(_manager(FakeTransport()));
       final work = parseIllust(illustJson(1));
-      await expectLater(
-        coordinator.downloadPage(
-          work: work,
-          pageIndex: 0,
-          url: Uri.parse('https://evil.example.com/p0.jpg'),
-        ),
-        throwsA(isA<FormatException>()),
-      );
-      await expectLater(
-        coordinator.downloadPage(
-          work: work,
-          pageIndex: 0,
-          url: Uri.parse('https://i.pximg.net/p0.svg'),
-        ),
-        throwsA(isA<FormatException>()),
-      );
+      for (final url in const [
+        'https://evil.example.com/p0.jpg',
+        'https://i.pximg.net/p0.svg',
+      ]) {
+        await expectLater(
+          coordinator.downloadPage(
+            work: work,
+            pageIndex: 0,
+            url: Uri.parse(url),
+          ),
+          throwsFormatException,
+        );
+      }
     });
   });
 
@@ -1016,19 +863,10 @@ void main() {
       'finalize makes visible exactly once; second finalize throws',
       () async {
         final sinks = MemorySinkFactory();
-        final manager = DownloadManager(
-          transport: FakeTransport()
-            ..responses.add(
-              ScriptedResponse(
-                contentLength: 3,
-                chunks: [
-                  [1, 2, 3],
-                ],
-              ),
-            ),
-          sinkFactory: sinks,
+        final manager = _manager(
+          FakeTransport()..responses.add(okResponse(const [1, 2, 3])),
+          sinks: sinks,
         );
-        addTearDown(manager.dispose);
         manager.submit(request());
         await Future<void>.delayed(Duration.zero);
         await Future<void>.delayed(Duration.zero);
@@ -1042,21 +880,12 @@ void main() {
 
     test('sink failures abort the pending item, never finalize', () async {
       final failingSinkFactory = ThrowAfterWriteSinkFactory();
-      final manager = DownloadManager(
-        transport: FakeTransport()
-          ..responses.add(
-            ScriptedResponse(
-              contentLength: 3,
-              chunks: [
-                [1, 2, 3],
-              ],
-            ),
-          ),
-        sinkFactory: failingSinkFactory,
+      final manager = _manager(
+        FakeTransport()..responses.add(okResponse(const [1, 2, 3])),
+        sinks: failingSinkFactory,
       );
-      addTearDown(manager.dispose);
       final task = manager.submit(request());
-      await _untilAllEnded(manager);
+      await _untilAllDownloadsEnded(manager);
       expect(manager.taskById(task.id)!.status, DownloadStatus.failed);
       expect(failingSinkFactory.lastSink!.aborted, isTrue);
       expect(failingSinkFactory.lastSink!.finalized, isFalse);
@@ -1064,17 +893,10 @@ void main() {
 
     test('a storage failure says what the user can do about it', () async {
       TestWidgetsFlutterBinding.ensureInitialized();
-      final messenger =
-          TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
       const channels = [
         MethodChannel('parfait/saf_tree'),
         MethodChannel('parfait/mediastore'),
       ];
-      addTearDown(() {
-        for (final channel in channels) {
-          messenger.setMockMethodCallHandler(channel, null);
-        }
-      });
       const tree = DownloadDestination.safFolder('content://tree/t');
       const album = DownloadDestination.builtin;
       // (destination, host method that fails, its code) → kind.
@@ -1093,20 +915,11 @@ void main() {
         DownloadSinkFactory sinks, [
         DownloadDestination destination = album,
       ]) async {
-        final manager = DownloadManager(
-          transport: FakeTransport()
-            ..responses.add(
-              ScriptedResponse(
-                contentLength: 1,
-                chunks: [
-                  [1],
-                ],
-              ),
-            ),
-          sinkFactory: sinks,
+        final manager = _manager(
+          FakeTransport()..responses.add(okResponse()),
+          sinks: sinks,
           enforceDefaultDestination: false,
         );
-        addTearDown(manager.dispose);
         final task = manager.submit(
           request(),
           context: DownloadSubmissionContext(
@@ -1114,7 +927,7 @@ void main() {
             destination: destination,
           ),
         );
-        await _untilAllEnded(manager);
+        await _untilAllDownloadsEnded(manager);
         return manager.taskById(task.id)!;
       }
 
@@ -1127,7 +940,7 @@ void main() {
       for (final MapEntry(key: (destination, method, code), :value)
           in cases.entries) {
         for (final channel in channels) {
-          messenger.setMockMethodCallHandler(channel, (call) async {
+          mockMethodChannel(channel, (call) async {
             if (call.method == method) throw PlatformException(code: code);
             return switch (call.method) {
               'begin' => 1,
@@ -1221,6 +1034,16 @@ void main() {
   });
 
   group('HttpDownloadTransport policy (R7, scripted hops)', () {
+    Future<DownloadResponse> openUrl(
+      DownloadTransport transport,
+      String url, [
+      DownloadCancelToken? token,
+    ]) => transport.open(
+      Uri.parse(url),
+      headers: const {},
+      cancelToken: token ?? DownloadCancelToken(),
+    );
+
     test('follows allowlisted redirects and streams the body', () async {
       final transport = _ScriptedTransport(
         hops: [
@@ -1231,17 +1054,13 @@ void main() {
           ScriptedHop(
             statusCode: 200,
             contentLength: 5,
-            bodyChunks: [
+            bodyChunks: const [
               [73, 77, 65, 71, 69], // IMAGE
             ],
           ),
         ],
       );
-      final response = await transport.open(
-        Uri.parse('https://i.pximg.net/a.jpg'),
-        headers: const {},
-        cancelToken: DownloadCancelToken(),
-      );
+      final response = await openUrl(transport, 'https://i.pximg.net/a.jpg');
       expect(transport.opened, [
         'https://i.pximg.net/a.jpg',
         'https://i.pximg.net/real.jpg',
@@ -1277,11 +1096,7 @@ void main() {
         ),
       ]) {
         await expectLater(
-          transport.open(
-            Uri.parse(from),
-            headers: const {},
-            cancelToken: DownloadCancelToken(),
-          ),
+          openUrl(transport, from),
           throwsA(
             isA<DownloadTransportException>().having(
               (e) => e.message,
@@ -1299,11 +1114,7 @@ void main() {
         hops: [ScriptedHop(statusCode: 404)],
       );
       await expectLater(
-        transport.open(
-          Uri.parse('https://i.pximg.net/missing.jpg'),
-          headers: const {},
-          cancelToken: DownloadCancelToken(),
-        ),
+        openUrl(transport, 'https://i.pximg.net/missing.jpg'),
         throwsA(isA<DownloadHttpStatusException>()),
       );
     });
@@ -1314,11 +1125,7 @@ void main() {
       );
       final token = DownloadCancelToken()..cancel();
       await expectLater(
-        transport.open(
-          Uri.parse('https://i.pximg.net/a.jpg'),
-          headers: const {},
-          cancelToken: token,
-        ),
+        openUrl(transport, 'https://i.pximg.net/a.jpg', token),
         throwsA(isA<DownloadCancelledException>()),
       );
       expect(
@@ -1333,7 +1140,7 @@ void main() {
       final hop = ScriptedHop(
         statusCode: 200,
         contentLength: 10,
-        bodyChunks: [
+        bodyChunks: const [
           [1, 2],
           [3, 4],
         ],
@@ -1341,10 +1148,10 @@ void main() {
       );
       final transport = _ScriptedTransport(hops: [hop]);
       final token = DownloadCancelToken();
-      final response = await transport.open(
-        Uri.parse('https://i.pximg.net/a.jpg'),
-        headers: const {},
-        cancelToken: token,
+      final response = await openUrl(
+        transport,
+        'https://i.pximg.net/a.jpg',
+        token,
       );
       final terminated = Completer<void>();
       final subscription = response.stream.listen(
@@ -1446,7 +1253,3 @@ class _FakeHandle implements MediaStoreHandle {
     }
   }
 }
-
-/// Turns the event loop until every task has ended.
-Future<void> _untilAllEnded(DownloadManager manager) =>
-    turnUntil(() => manager.tasks.every((t) => isTerminal(t.status)));

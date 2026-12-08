@@ -5,7 +5,8 @@ import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
 
-import 'helpers/download_world.dart' show FakeTransport, ScriptedResponse;
+import 'helpers/download_world.dart'
+    show FakeTransport, ScriptedResponse, okResponse, recoveryRecord;
 import 'helpers/waits.dart';
 import 'package:parfait/core/download/download_destination.dart';
 import 'package:parfait/core/download/download_manager.dart';
@@ -333,6 +334,32 @@ class _CleanupSpyFactory extends _ResumableFactory
   }
 }
 
+DownloadManager _manager(
+  DownloadTransport transport,
+  DownloadSinkFactory sinks, {
+  DownloadSubmissionContext Function() context = _context,
+  DownloadRecoveryStore? recoveryStore,
+  bool continueStalls = false,
+  Duration? progressThrottle,
+}) {
+  final manager = DownloadManager(
+    transport: transport,
+    sinkFactory: sinks,
+    submissionContext: context,
+    recoveryStore: recoveryStore,
+    continueStalls: continueStalls,
+    progressThrottle: progressThrottle ?? const Duration(milliseconds: 200),
+  );
+  addTearDown(manager.dispose);
+  return manager;
+}
+
+ScriptedResponse _range206(List<List<int>> chunks) => ScriptedResponse(
+  statusCode: 206,
+  contentLength: chunks.fold<int>(0, (sum, c) => sum + c.length),
+  chunks: chunks,
+);
+
 /// Starts a 30-byte download whose body stalls after ten bytes until the
 /// returned gate opens.
 Future<(DownloadManager, DownloadTaskSnapshot, Completer<void>)> _stalled(
@@ -349,15 +376,14 @@ Future<(DownloadManager, DownloadTaskSnapshot, Completer<void>)> _stalled(
       completers: [_done(), gate],
     ),
   );
-  final manager = DownloadManager(
-    transport: transport,
-    sinkFactory: sinks,
-    submissionContext: context,
+  final manager = _manager(
+    transport,
+    sinks,
+    context: context,
     recoveryStore: recoveryStore,
     // Unthrottled, so the snapshot shows the ten bytes as they land.
     progressThrottle: Duration.zero,
   );
-  addTearDown(manager.dispose);
   final task = manager.submit(_request());
   await turnUntil(() => manager.taskById(task.id)?.receivedBytes == 10);
   return (manager, task, gate);
@@ -420,11 +446,7 @@ void main() {
       final (manager, task) = await _interrupted(transport, factory);
 
       transport.responses.add(
-        ScriptedResponse(
-          statusCode: 206,
-          contentLength: 20,
-          chunks: [List.filled(10, 2), List.filled(10, 3)],
-        ),
+        _range206([List.filled(10, 2), List.filled(10, 3)]),
       );
       final retried = await _retried(manager, task.id);
 
@@ -450,7 +472,7 @@ void main() {
         transport.responses.addAll([
           // The server ignores Range and answers a full body.
           ScriptedResponse(contentLength: 20),
-          ScriptedResponse(contentLength: 20, chunks: [List.filled(20, 9)]),
+          okResponse(List.filled(20, 9)),
         ]);
         final retried = await _retried(manager, task.id);
 
@@ -469,7 +491,7 @@ void main() {
 
       transport.responses.addAll([
         ScriptedResponse(statusCode: 416),
-        ScriptedResponse(contentLength: 20, chunks: [List.filled(20, 5)]),
+        okResponse(List.filled(20, 5)),
       ]);
       await _retried(manager, task.id);
 
@@ -495,12 +517,7 @@ void main() {
               error: error,
             ),
           );
-          final manager = DownloadManager(
-            transport: transport,
-            sinkFactory: factory,
-            submissionContext: _context,
-          );
-          addTearDown(manager.dispose);
+          final manager = _manager(transport, factory);
 
           final task = manager.submit(_request());
           await turnUntil(
@@ -512,13 +529,7 @@ void main() {
           expect(failed.resumeAnchor!.storedBytes, 10);
           expect(factory.sinks.single.aborted, isFalse);
 
-          transport.responses.add(
-            ScriptedResponse(
-              statusCode: 206,
-              contentLength: 20,
-              chunks: [List.filled(20, 7)],
-            ),
-          );
+          transport.responses.add(_range206([List.filled(20, 7)]));
           await _retried(manager, task.id);
           expect(transport.openedHeaders.last['Range'], 'bytes=10-');
           expect(factory.store.files.values.single.length, 30);
@@ -535,9 +546,7 @@ void main() {
         // External actor truncated the preserved output.
         factory.store.files.values.single.removeLast();
 
-        transport.responses.add(
-          ScriptedResponse(contentLength: 30, chunks: [List.filled(30, 4)]),
-        );
+        transport.responses.add(okResponse(List.filled(30, 4)));
         await _retried(manager, task.id);
 
         expect(transport.openedHeaders.length, 2);
@@ -598,9 +607,7 @@ void main() {
         );
         context = const DownloadSubmissionContext(accountId: 'account-b');
 
-        transport.responses.add(
-          ScriptedResponse(contentLength: 30, chunks: [List.filled(30, 4)]),
-        );
+        transport.responses.add(okResponse(List.filled(30, 4)));
         await _retried(manager, task.id);
         await turnUntil(() => factory.sinks.any((sink) => sink.aborted));
         expect(factory.sinks.any((sink) => sink.aborted), isTrue);
@@ -624,17 +631,9 @@ void main() {
       await pumpEventQueue();
       await manager.dispose();
 
-      final next = DownloadManager(
-        transport: transport,
-        sinkFactory: factory,
-        submissionContext: _context,
-        recoveryStore: store,
-      );
-      addTearDown(next.dispose);
+      final next = _manager(transport, factory, recoveryStore: store);
       await next.recover();
-      transport.responses.add(
-        ScriptedResponse(contentLength: 30, chunks: [List.filled(30, 4)]),
-      );
+      transport.responses.add(okResponse(List.filled(30, 4)));
       final retried = next.retry(task.id)!;
       await pumpEventQueue();
       factory.holdResume = null;
@@ -661,12 +660,7 @@ void main() {
           error: const SocketException('connection reset'),
         ),
       );
-      final manager = DownloadManager(
-        transport: transport,
-        sinkFactory: factory,
-        submissionContext: _context,
-      );
-      addTearDown(manager.dispose);
+      final manager = _manager(transport, factory);
       final task = manager.submit(_request());
 
       await detaching.future;
@@ -697,9 +691,7 @@ void main() {
       expect(manager.taskById(task.id)!.resumeAnchor, isNull);
       expect(sinks.sinks.single.aborted, isTrue);
 
-      transport.responses.add(
-        ScriptedResponse(contentLength: 30, chunks: [List.filled(30, 8)]),
-      );
+      transport.responses.add(okResponse(List.filled(30, 8)));
       await _retried(manager, task.id);
       expect(transport.openedHeaders.last.containsKey('Range'), isFalse);
     });
@@ -712,17 +704,12 @@ void main() {
       factory = _ResumableFactory();
     });
 
-    DownloadManager managerFor(_RangeTransport transport) {
-      final manager = DownloadManager(
-        transport: transport,
-        sinkFactory: factory,
-        submissionContext: _context,
-        continueStalls: true,
-        progressThrottle: Duration.zero,
-      );
-      addTearDown(manager.dispose);
-      return manager;
-    }
+    DownloadManager managerFor(_RangeTransport transport) => _manager(
+      transport,
+      factory,
+      continueStalls: true,
+      progressThrottle: Duration.zero,
+    );
 
     Future<void> until(
       DownloadManager manager,
@@ -851,16 +838,13 @@ void main() {
   });
 
   group('recovery', () {
+    PendingMediaStoreItem pendingItem(String ownerId) =>
+        PendingMediaStoreItem(id: 5, ownerId: ownerId, displayName: 'x.jpg');
+
     test('a later scan leaves running and paused output alone', () async {
       final factory = _CleanupSpyFactory();
       final (manager, task, gate) = await _stalled(FakeTransport(), factory);
-      factory.pending.add(
-        PendingMediaStoreItem(
-          id: 5,
-          ownerId: factory.owners.values.single,
-          displayName: 'x.jpg',
-        ),
-      );
+      factory.pending.add(pendingItem(factory.owners.values.single));
 
       await manager.recover();
       await manager.pause(task.id);
@@ -881,31 +865,13 @@ void main() {
         factory,
         recoveryStore: store,
       );
-      factory.pending.add(
-        PendingMediaStoreItem(
-          id: 5,
-          ownerId: factory.owners.values.single,
-          displayName: 'x.jpg',
-        ),
-      );
+      factory.pending.add(pendingItem(factory.owners.values.single));
       await manager.dispose();
 
-      final next = DownloadManager(
-        transport: transport,
-        sinkFactory: factory,
-        submissionContext: _context,
-        recoveryStore: store,
-      );
-      addTearDown(next.dispose);
+      final next = _manager(transport, factory, recoveryStore: store);
       await next.recover();
       expect(factory.cleaned, isEmpty);
-      transport.responses.add(
-        ScriptedResponse(
-          statusCode: 206,
-          contentLength: 20,
-          chunks: [List.filled(20, 2)],
-        ),
-      );
+      transport.responses.add(_range206([List.filled(20, 2)]));
       await _retried(next, task.id);
       expect(transport.openedHeaders.last['Range'], 'bytes=10-');
     });
@@ -924,21 +890,9 @@ void main() {
       await turnUntil(
         () => manager.taskById(task.id)?.status == DownloadStatus.retryable,
       );
-      transport.responses.add(
-        ScriptedResponse(
-          statusCode: 206,
-          contentLength: 20,
-          chunks: [List.filled(20, 2)],
-        ),
-      );
+      transport.responses.add(_range206([List.filled(20, 2)]));
       final retried = await _retried(manager, task.id);
-      factory.pending.add(
-        PendingMediaStoreItem(
-          id: 5,
-          ownerId: retried.outputOwner!.ownerId,
-          displayName: 'x.jpg',
-        ),
-      );
+      factory.pending.add(pendingItem(retried.outputOwner!.ownerId));
       listing.complete();
       await recovering;
 
@@ -951,78 +905,50 @@ void main() {
       'an anchored record keeps its pending row; plain and canceled ones do not',
       () async {
         final request = _request();
-        final snapshot = DownloadSubmissionSnapshot(
-          snapshotId: 'submission-1',
-          jobId: 'job-1',
-          groupId: null,
-          request: request,
-          accountId: 'account-a',
-          submittedAt: DateTime.utc(2026, 9, 20),
-        );
-        const owner = DownloadOutputOwner(
-          ownerId: 'output-job-1',
-          jobId: 'job-1',
-          accountId: 'account-a',
-        );
         const anchor = ResumeAnchor(
           kind: ResumeAnchorKind.mediaStore,
           locator: '17',
           storedBytes: 10,
         );
         final store = MemoryDownloadRecoveryStore();
-        await store.upsert(
-          DownloadRecoveryRecord(
-            jobId: 'job-1',
-            dedupeKey: request.dedupeKey,
-            snapshot: snapshot,
-            owner: owner,
-            status: DownloadStatus.running,
+        for (final r in [
+          recoveryRecord(
+            'job-1',
+            request: request,
+            submittedAt: DateTime.utc(2026, 9, 20),
             receivedBytes: 10,
             pendingMediaStoreId: 17,
             resumeAnchor: anchor,
           ),
-        );
-        await store.upsert(
-          DownloadRecoveryRecord(
-            jobId: 'job-2',
+          recoveryRecord(
+            'job-2',
+            request: request,
             dedupeKey: '${request.dedupeKey}|x',
-            snapshot: snapshot.copyWith(jobId: 'job-2'),
-            owner: const DownloadOutputOwner(
-              ownerId: 'output-job-2',
-              jobId: 'job-2',
-              accountId: 'account-a',
-            ),
-            status: DownloadStatus.running,
+            submittedAt: DateTime.utc(2026, 9, 20),
             receivedBytes: 10,
             pendingMediaStoreId: 18,
           ),
-        );
-        // Canceled while paused: its anchor is no payload to keep.
-        await store.upsert(
-          DownloadRecoveryRecord(
-            jobId: 'job-3',
+          // Canceled while paused: its anchor is no payload to keep.
+          recoveryRecord(
+            'job-3',
+            request: request,
             dedupeKey: '${request.dedupeKey}|y',
-            snapshot: snapshot.copyWith(jobId: 'job-3'),
-            owner: const DownloadOutputOwner(
-              ownerId: 'output-job-3',
-              jobId: 'job-3',
-              accountId: 'account-a',
-            ),
+            submittedAt: DateTime.utc(2026, 9, 20),
             status: DownloadStatus.canceled,
             receivedBytes: 10,
             pendingMediaStoreId: 19,
             resumeAnchor: anchor,
           ),
-        );
+        ]) {
+          await store.upsert(r);
+        }
 
         final factory = _CleanupSpyFactory();
-        final manager = DownloadManager(
-          transport: FakeTransport(),
-          sinkFactory: factory,
-          submissionContext: _context,
+        final manager = _manager(
+          FakeTransport(),
+          factory,
           recoveryStore: store,
         );
-        addTearDown(manager.dispose);
 
         final report = await manager.recover();
         expect(report.retryableJobIds, containsAll(['job-1', 'job-2']));
@@ -1040,22 +966,11 @@ void main() {
           locator: 'content://tree/doc/42.part',
           storedBytes: 64,
         );
-        final record = DownloadRecoveryRecord(
-          jobId: 'job-x',
+        final record = recoveryRecord(
+          'job-x',
+          request: _request(),
           dedupeKey: 'k',
-          snapshot: DownloadSubmissionSnapshot(
-            snapshotId: 's',
-            jobId: 'job-x',
-            groupId: null,
-            request: _request(),
-            accountId: 'account-a',
-            submittedAt: DateTime.utc(2026, 9, 20),
-          ),
-          owner: const DownloadOutputOwner(
-            ownerId: 'o',
-            jobId: 'job-x',
-            accountId: 'account-a',
-          ),
+          submittedAt: DateTime.utc(2026, 9, 20),
           status: DownloadStatus.retryable,
           resumeAnchor: anchor,
         );

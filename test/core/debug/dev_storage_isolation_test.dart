@@ -32,47 +32,33 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../helpers/fake_webview.dart';
 import '../../helpers/test_preferences.dart';
+import '../../helpers/waits.dart';
 
 void main() {
   test(
     'dev storage surfaces stay completely isolated from prod sentinels',
     () async {
-      final sandbox = await Directory.systemTemp.createTemp('parfait_iso_');
+      final sandbox = testTempDir('parfait_iso_');
       final prodRoot = Directory(p.join(sandbox.path, 'prod'));
       final devRoot = Directory(p.join(sandbox.path, 'dev'));
 
-      final sentinels = <String, List<int>>{
-        p.join(prodRoot.path, 'shared_preferences.json'): utf8.encode(
-          '{"prod":true}',
-        ),
-        p.join(prodRoot.path, 'credentials', '999.json'): utf8.encode(
-          '{"accessToken":"prod_secret"}',
-        ),
-        p.join(prodRoot.path, 'credentials', 'translation.json'): utf8.encode(
-          '{"baidu":{"appId":"p"}}',
-        ),
-        p.join(prodRoot.path, 'databases', 'feeds.db'): utf8.encode(
-          'prod-feed-sentinel',
-        ),
-        p.join(prodRoot.path, 'databases', 'actions.db'): utf8.encode(
-          'prod-action-sentinel',
-        ),
-        p.join(prodRoot.path, 'databases', 'history.db'): utf8.encode(
-          'prod-hist-sentinel',
-        ),
-        p.join(prodRoot.path, 'databases', 'watchlater.db'): utf8.encode(
-          'prod-wl-sentinel',
-        ),
-        p.join(prodRoot.path, 'databases', 'local_novels.db'): utf8.encode(
-          'prod-ln-sentinel',
-        ),
-        p.join(prodRoot.path, 'support', 'app.log'): utf8.encode('prod log'),
-        p.join(prodRoot.path, 'temp', 'image_cache.bin'): utf8.encode(
-          'prod temp',
-        ),
-        p.join(prodRoot.path, 'downloads', 'Parfait', 'keep.png'): utf8.encode(
-          'prod img',
-        ),
+      final sentinels = {
+        for (final entry in const {
+          'shared_preferences.json': '{"prod":true}',
+          'credentials/999.json': '{"accessToken":"prod_secret"}',
+          'credentials/translation.json': '{"baidu":{"appId":"p"}}',
+          'databases/feeds.db': 'prod-feed-sentinel',
+          'databases/actions.db': 'prod-action-sentinel',
+          'databases/history.db': 'prod-hist-sentinel',
+          'databases/watchlater.db': 'prod-wl-sentinel',
+          'databases/local_novels.db': 'prod-ln-sentinel',
+          'support/app.log': 'prod log',
+          'temp/image_cache.bin': 'prod temp',
+          'downloads/Parfait/keep.png': 'prod img',
+        }.entries)
+          p.joinAll([prodRoot.path, ...entry.key.split('/')]): utf8.encode(
+            entry.value,
+          ),
       };
       final initialMtimes = <String, DateTime>{};
       for (final entry in sentinels.entries) {
@@ -85,13 +71,13 @@ void main() {
       final paths = AppStoragePaths.dev(devRoot, profileName: 'sentinel');
       await paths.ensureCreated();
       AppStoragePaths.setActive(paths);
+      addTearDown(() => AppStoragePaths.setActive(previous));
 
-      final prefsPlatform = DevFileSharedPreferencesAsyncPlatform(
-        paths.preferencesFile!,
+      installPreferencesForTest(
+        DevFileSharedPreferencesAsyncPlatform(paths.preferencesFile!),
       );
-      installPreferencesForTest(prefsPlatform);
 
-      final container = ProviderContainer(
+      final container = ProviderContainer.test(
         overrides: [
           platformCapsProvider.overrideWithValue(
             const PlatformCaps(isLinux: true),
@@ -111,14 +97,15 @@ void main() {
       final watchDb = container.read(watchLaterDatabaseProvider);
       final novelDb = container.read(localNovelDatabaseProvider);
       addTearDown(() async {
-        await feedDb.close();
-        await actionDb.close();
-        await historyDb.close();
-        await watchDb.close();
-        await novelDb.close();
-        container.dispose();
-        AppStoragePaths.setActive(previous);
-        if (await sandbox.exists()) await sandbox.delete(recursive: true);
+        for (final close in [
+          feedDb.close,
+          actionDb.close,
+          historyDb.close,
+          watchDb.close,
+          novelDb.close,
+        ]) {
+          await close();
+        }
       });
 
       // 1. Preferences (including mutable getStringList copy)
@@ -200,7 +187,7 @@ void main() {
 
       // Android keeps MediaStore even when downloadsDir is set; prod desktop
       // (downloadsDir == null) keeps default non-dev sink factory.
-      final androidContainer = ProviderContainer(
+      final androidContainer = ProviderContainer.test(
         overrides: [
           platformCapsProvider.overrideWithValue(
             const PlatformCaps(isAndroid: true),
@@ -208,7 +195,7 @@ void main() {
           appStoragePathsProvider.overrideWithValue(paths),
         ],
       );
-      final prodDesktopContainer = ProviderContainer(
+      final prodDesktopContainer = ProviderContainer.test(
         overrides: [
           platformCapsProvider.overrideWithValue(
             const PlatformCaps(isLinux: true),
@@ -218,8 +205,6 @@ void main() {
           ),
         ],
       );
-      addTearDown(androidContainer.dispose);
-      addTearDown(prodDesktopContainer.dispose);
       expect(androidContainer.read(downloadSinkFactoryProvider), isNotNull);
       expect(prodDesktopContainer.read(downloadSinkFactoryProvider), isNotNull);
 
@@ -276,9 +261,9 @@ void main() {
       final mapLogRedacted = redactDevText(
         '{refresh_token: rt_secret, api-key=ak_secret, code-verifier=cv_secret, ok: true}',
       );
-      expect(mapLogRedacted, isNot(contains('rt_secret')));
-      expect(mapLogRedacted, isNot(contains('ak_secret')));
-      expect(mapLogRedacted, isNot(contains('cv_secret')));
+      for (final secret in const ['rt_secret', 'ak_secret', 'cv_secret']) {
+        expect(mapLogRedacted, isNot(contains(secret)));
+      }
       expect(mapLogRedacted, contains('ok: true'));
 
       final map = redactDevMap({
@@ -315,12 +300,7 @@ void main() {
   test(
     'resolveDesktopDevRootFromEnv resolves desktop roots without creating prod dirs',
     () async {
-      final sandbox = await Directory.systemTemp.createTemp(
-        'parfait_env_root_',
-      );
-      addTearDown(() async {
-        if (await sandbox.exists()) await sandbox.delete(recursive: true);
-      });
+      final sandbox = testTempDir('parfait_env_root_');
 
       final winRoot = AppStoragePaths.resolveDesktopDevRootFromEnv(
         {'APPDATA': r'C:\Users\dev\AppData\Roaming'},
@@ -361,12 +341,7 @@ void main() {
   test(
     'corrupt dev credential files fail without leaking plaintext tokens (ERR-06)',
     () async {
-      final sandbox = await Directory.systemTemp.createTemp(
-        'parfait_corrupt_cred_',
-      );
-      addTearDown(() async {
-        if (await sandbox.exists()) await sandbox.delete(recursive: true);
-      });
+      final sandbox = testTempDir('parfait_corrupt_cred_');
 
       final credDir = Directory(p.join(sandbox.path, 'credentials'));
       final pixivDir = Directory(p.join(credDir.path, 'pixiv'))
@@ -410,17 +385,14 @@ void main() {
   test(
     'dev Windows WebView2 blocks CookieManager and WebView resolution when uninitialized',
     () async {
-      final sandbox = await Directory.systemTemp.createTemp(
-        'parfait_wv_block_',
-      );
+      final sandbox = testTempDir('parfait_wv_block_');
       final previous = AppStoragePaths.active;
       final paths = AppStoragePaths.dev(sandbox, profileName: 'wv');
       AppStoragePaths.setActive(paths);
       DevWebViewEnvironmentHolder.resetForTest();
-      addTearDown(() async {
+      addTearDown(() {
         DevWebViewEnvironmentHolder.resetForTest();
         AppStoragePaths.setActive(previous);
-        if (await sandbox.exists()) await sandbox.delete(recursive: true);
       });
 
       await expectLater(

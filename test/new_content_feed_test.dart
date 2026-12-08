@@ -110,27 +110,35 @@ Future<(ProviderContainer, _NewFeeds)> _makeWorld({
   return (container, feeds);
 }
 
-Widget _routerApp(ProviderContainer container, GoRouter router) {
-  return localizedRouterApp(
-    router,
-    container: container,
-    builder: promptHostBuilder,
-  );
-}
-
-/// Compact viewport: ≥600px swaps the bottom bar for a rail.
-void _phone(WidgetTester tester) {
-  setViewSize(tester, const Size(390, 844));
-}
-
 const _followingIllust = NewFeedKey(
   scope: NewFeedScope.following,
   type: NewFeedType.illust,
 );
 
-Widget _app(ProviderContainer container, {NewPage? page}) {
-  return localizedApp(container: container, home: page ?? const NewPage());
+Future<GoRouter> _pumpPhoneRouter(
+  WidgetTester tester,
+  ProviderContainer container, [
+  String location = '/new',
+]) async {
+  setViewSize(tester, const Size(390, 844));
+  final router = pixivRouter(location);
+  await tester.pumpWidget(
+    localizedRouterApp(
+      router,
+      container: container,
+      builder: promptHostBuilder,
+    ),
+  );
+  await tester.pump();
+  await tester.pump();
+  await tester.pumpAndSettle();
+  return router;
 }
+
+Finder _newBottomNavIcon() => find.descendant(
+  of: find.byType(FuncShellBottomNav),
+  matching: find.byIcon(AppIcons.newWorksFilled),
+);
 
 void main() {
   test('NewFeedKey keeps scope and content type independent', () {
@@ -172,7 +180,9 @@ void main() {
     tester,
   ) async {
     final (container, repository) = await _makeWorld(illustCount: 24);
-    await tester.pumpWidget(_app(container));
+    await tester.pumpWidget(
+      localizedApp(container: container, home: const NewPage()),
+    );
     await tester.pump();
     await tester.pump();
     await tester.pumpAndSettle();
@@ -190,8 +200,7 @@ void main() {
     expect(controller.offset, 400);
 
     // Same-index scope tap → pure scroll-to-top, nothing refetched.
-    await tester.tap(find.text('关注'));
-    await tester.pumpAndSettle();
+    await tester.tapText('关注');
     expect(controller.offset, 0);
     expect(repository.requests, [_followingIllust]);
   });
@@ -200,13 +209,7 @@ void main() {
     tester,
   ) async {
     final (container, repository) = await _makeWorld(illustCount: 24);
-    final router = pixivRouter('/new');
-    _phone(tester);
-
-    await tester.pumpWidget(_routerApp(container, router));
-    await tester.pump();
-    await tester.pump();
-    await tester.pumpAndSettle();
+    await _pumpPhoneRouter(tester, container);
 
     final feedView = find.bySubtype<CustomScrollView>();
     expect(feedView, findsOneWidget);
@@ -217,14 +220,7 @@ void main() {
 
     // Same-destination tap on the bottom-bar "new" slot.
     final requestsBefore = repository.requests.length;
-    await tester.tap(
-      find.descendant(
-        of: find.byType(FuncShellBottomNav),
-        matching: find.byIcon(AppIcons.newWorksFilled),
-      ),
-    );
-    await tester.pump();
-    await tester.pumpAndSettle();
+    await tester.tapAndSettle(_newBottomNavIcon());
 
     expect(controller.offset, 0);
     expect(repository.requests.length, requestsBefore);
@@ -235,13 +231,7 @@ void main() {
     tester,
   ) async {
     final (container, repository) = await _makeWorld(illustCount: 24);
-    final router = pixivRouter('/new');
-    _phone(tester);
-
-    await tester.pumpWidget(_routerApp(container, router));
-    await tester.pump();
-    await tester.pump();
-    await tester.pumpAndSettle();
+    await _pumpPhoneRouter(tester, container);
     // The tab next to it is built too, off screen.
     final controller = tester
         .widget<CustomScrollView>(
@@ -252,12 +242,7 @@ void main() {
 
     final requestsBefore = repository.requests.length;
     repository.pendingFetch = Completer<void>();
-    await tester.tap(
-      find.descendant(
-        of: find.byType(FuncShellBottomNav),
-        matching: find.byIcon(AppIcons.newWorksFilled),
-      ),
-    );
+    await tester.tap(_newBottomNavIcon());
     // As after a release: the overscroll springs onto the trigger, then
     // the refresh starts.
     for (var frame = 0; frame < 60; frame++) {
@@ -274,8 +259,7 @@ void main() {
 
     // The in-page scope re-tap follows the same rule.
     repository.pendingFetch = null;
-    await tester.tap(find.text('关注'));
-    await tester.pumpAndSettle();
+    await tester.tapText('关注');
     expect(repository.requests.length, requestsBefore + 2);
   });
 
@@ -285,13 +269,11 @@ void main() {
       illustCount: 24,
       novelCount: 3,
     );
-    final router = pixivRouter('/new?scope=everyone');
-    _phone(tester);
-
-    await tester.pumpWidget(_routerApp(container, router));
-    await tester.pump();
-    await tester.pump();
-    await tester.pumpAndSettle();
+    final router = await _pumpPhoneRouter(
+      tester,
+      container,
+      '/new?scope=everyone',
+    );
 
     final illustFeed = find.bySubtype<CustomScrollView>().hitTestable();
     final illustController = tester
@@ -300,8 +282,7 @@ void main() {
     illustController.jumpTo(400);
     await tester.pump();
 
-    await tester.tap(find.byTooltip('小说新作'));
-    await tester.pumpAndSettle();
+    await tester.tapAndSettle(find.byTooltip('小说新作'));
     expect(router.state.uri.path, '/new/new-novels');
     expect(find.text('novel 2000').hitTestable(), findsOneWidget);
     // The novel page opens on its own default scope.
@@ -310,8 +291,7 @@ void main() {
       const NewFeedKey(scope: NewFeedScope.following, type: NewFeedType.novel),
     );
 
-    await tester.tap(find.byType(ParfaitBackButton));
-    await tester.pumpAndSettle();
+    await tester.tapAndSettle(find.byType(ParfaitBackButton));
     expect(router.state.uri.path, '/new');
     expect(router.state.uri.queryParameters, {'scope': 'everyone'});
     expect(illustController.offset, 400);
@@ -328,23 +308,16 @@ void main() {
     'new feed refresh failure surfaces a transient Retry prompt instead of burying a bottom banner',
     (tester) async {
       final (container, repository) = await _makeWorld(illustCount: 24);
-      final router = pixivRouter('/new');
-      _phone(tester);
-      await tester.pumpWidget(_routerApp(container, router));
-      await tester.pump();
-      await tester.pump();
-      await tester.pumpAndSettle();
+      await _pumpPhoneRouter(tester, container);
       final before = repository.requests.length;
 
       repository.failRequests = true;
-      await tester.tap(find.text('关注'));
-      await tester.pumpAndSettle();
+      await tester.tapText('关注');
       expect(repository.requests.length, before + 1);
       expect(find.textContaining('刷新失败'), findsOneWidget);
 
       repository.failRequests = false;
-      await tester.tap(promptAction('重试'));
-      await tester.pumpAndSettle();
+      await tester.tapAndSettle(promptAction('重试'));
       expect(repository.requests.length, before + 2);
     },
   );

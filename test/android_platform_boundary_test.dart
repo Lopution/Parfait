@@ -6,6 +6,24 @@ import 'package:parfait/core/platform/intent_router.dart';
 import 'package:parfait/core/platform/saf_tree.dart';
 import 'package:parfait/core/reverse_image/image_input.dart';
 
+import 'helpers/platform_channels.dart';
+import 'helpers/waits.dart';
+
+AndroidIntentInput _send({
+  String uri = 'content://share/1',
+  String mimeType = 'image/png',
+  int sizeBytes = 1,
+  bool hasReadUriPermission = true,
+  Set<String> extraKeys = const {AndroidIntentInput.streamExtra},
+}) => AndroidIntentInput(
+  action: AndroidIntentInput.sendAction,
+  uri: Uri.parse(uri),
+  mimeType: mimeType,
+  sizeBytes: sizeBytes,
+  hasReadUriPermission: hasReadUriPermission,
+  extraKeys: extraKeys,
+);
+
 void main() {
   group('Android intent boundary', () {
     test('routes only an explicit VIEW deep link', () {
@@ -21,13 +39,7 @@ void main() {
 
     test('rejects SEND without the exact stream extra and read grant', () {
       final result = IntentRouter.routeIntent(
-        AndroidIntentInput(
-          action: AndroidIntentInput.sendAction,
-          uri: Uri.parse('content://share/1'),
-          mimeType: 'image/png',
-          sizeBytes: 128,
-          hasReadUriPermission: false,
-        ),
+        _send(sizeBytes: 128, hasReadUriPermission: false, extraKeys: const {}),
       );
       expect(result, isA<RejectedAndroidIntent>());
       expect(
@@ -40,14 +52,7 @@ void main() {
       'accepts a bounded content URI only with the stream extra and grant',
       () {
         final result = IntentRouter.routeIntent(
-          AndroidIntentInput(
-            action: AndroidIntentInput.sendAction,
-            uri: Uri.parse('content://share/1'),
-            mimeType: 'IMAGE/PNG',
-            sizeBytes: 128,
-            hasReadUriPermission: true,
-            extraKeys: const {AndroidIntentInput.streamExtra},
-          ),
+          _send(mimeType: 'IMAGE/PNG', sizeBytes: 128),
         );
         expect(result, isA<SharedImageAndroidIntent>());
         final image = result as SharedImageAndroidIntent;
@@ -57,34 +62,11 @@ void main() {
     );
 
     test('rejects foreign, file and oversized shared payloads', () {
-      final inputs = [
-        AndroidIntentInput(
-          action: AndroidIntentInput.sendAction,
-          uri: Uri.parse('file:///sdcard/a.png'),
-          mimeType: 'image/png',
-          sizeBytes: 1,
-          hasReadUriPermission: true,
-          extraKeys: const {AndroidIntentInput.streamExtra},
-        ),
-        AndroidIntentInput(
-          action: AndroidIntentInput.sendAction,
-          uri: Uri.parse('content://share/1'),
-          mimeType: 'text/plain',
-          sizeBytes: 1,
-          hasReadUriPermission: true,
-          extraKeys: const {AndroidIntentInput.streamExtra},
-        ),
-        AndroidIntentInput(
-          action: AndroidIntentInput.sendAction,
-          uri: Uri.parse('content://share/1'),
-          mimeType: 'image/png',
-          sizeBytes: ReverseImageInputLimits.maxEncodedBytes + 1,
-          hasReadUriPermission: true,
-          extraKeys: const {AndroidIntentInput.streamExtra},
-        ),
-      ];
-
-      for (final input in inputs) {
+      for (final input in [
+        _send(uri: 'file:///sdcard/a.png'),
+        _send(mimeType: 'text/plain'),
+        _send(sizeBytes: ReverseImageInputLimits.maxEncodedBytes + 1),
+      ]) {
         expect(IntentRouter.routeIntent(input), isA<RejectedAndroidIntent>());
       }
     });
@@ -93,9 +75,6 @@ void main() {
   group('MethodChannelSafTree', () {
     TestWidgetsFlutterBinding.ensureInitialized();
     const channel = MethodChannel('parfait/saf_tree');
-    final messenger =
-        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
-    tearDown(() => messenger.setMockMethodCallHandler(channel, null));
 
     Future<PickedDocument?> pick() => const MethodChannelSafTree().pickDocument(
       label: 'TXT',
@@ -105,11 +84,10 @@ void main() {
     );
 
     test('pickDocument reads the host copy and deletes it', () async {
-      final dir = await Directory.systemTemp.createTemp('saf-pick');
-      addTearDown(() => dir.delete(recursive: true));
+      final dir = testTempDir('saf-pick');
       final copy = File('${dir.path}/input')..writeAsBytesSync([1, 2, 3]);
       final calls = <MethodCall>[];
-      messenger.setMockMethodCallHandler(channel, (call) async {
+      mockMethodChannel(channel, (call) async {
         calls.add(call);
         return call.method == 'pickDocument'
             ? 'content://d/1'
@@ -125,7 +103,7 @@ void main() {
     });
 
     test('pickDocument maps the host limit to DocumentTooLargeException', () {
-      messenger.setMockMethodCallHandler(channel, (call) async {
+      mockMethodChannel(channel, (call) async {
         if (call.method == 'pickDocument') return 'content://d/1';
         throw PlatformException(code: 'saf_too_large');
       });

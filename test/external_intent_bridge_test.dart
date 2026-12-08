@@ -34,7 +34,10 @@ class _ScriptedIntentSource implements AndroidIntentSource {
   Future<void> dispose() => controller.close();
 }
 
-Widget _app(GoRouter router, _ScriptedIntentSource source) {
+RoutedAndroidIntent _route(String url) =>
+    RoutedAndroidIntent(IntentRouter.route(Uri.parse(url)));
+
+Widget _app(GoRouter router, AndroidIntentSource source) {
   final credentials = FakeCredentialStore(
     values: const {
       '100': Credential(accessToken: 'a-100', refreshToken: 'r-100'),
@@ -69,12 +72,7 @@ void main() {
   testWidgets('cold-start Pixiv links use the recommended branch', (
     tester,
   ) async {
-    final result = await _pump(
-      tester,
-      initial: RoutedAndroidIntent(
-        IntentRouter.route(Uri.parse('pixiv://illusts/456')),
-      ),
-    );
+    final result = await _pump(tester, initial: _route('pixiv://illusts/456'));
     await tester.pump(const Duration(milliseconds: 350));
 
     expect(result.router.state.uri.path, '/recommended/illust/456');
@@ -94,11 +92,7 @@ void main() {
         initialLocation: '/settings',
       );
 
-      result.source.controller.add(
-        RoutedAndroidIntent(
-          IntentRouter.route(Uri.parse('https://www.pixiv.net/users/789')),
-        ),
-      );
+      result.source.controller.add(_route('https://www.pixiv.net/users/789'));
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 350));
 
@@ -167,10 +161,8 @@ void main() {
       // arrive before Dart mounts ExternalIntentBridge (which subscribes to
       // onNewIntent before calling readInitial).
       final bridge = _QueuedIntentSource([
-        RoutedAndroidIntent(
-          IntentRouter.route(Uri.parse('pixiv://illusts/111')),
-        ),
-        RoutedAndroidIntent(IntentRouter.route(Uri.parse('pixiv://users/222'))),
+        _route('pixiv://illusts/111'),
+        _route('pixiv://users/222'),
       ]);
       addTearDown(bridge.dispose);
 
@@ -182,31 +174,7 @@ void main() {
       });
 
       await seedAccounts(const [testerAccount], currentId: testerAccount.id);
-      await tester.pumpWidget(
-        localizedRouterApp(
-          router,
-          overrides: [
-            ...accountProviderOverrides(
-              credentialStore: FakeCredentialStore(
-                values: const {
-                  '100': Credential(
-                    accessToken: 'a-100',
-                    refreshToken: 'r-100',
-                  ),
-                },
-              ),
-            ),
-          ],
-          builder: (context, child) => promptHostBuilder(
-            context,
-            ExternalIntentBridge(
-              router: router,
-              intentSource: bridge,
-              child: child!,
-            ),
-          ),
-        ),
-      );
+      await tester.pumpWidget(_app(router, bridge));
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 350));
 

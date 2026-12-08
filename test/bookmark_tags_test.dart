@@ -67,49 +67,38 @@ Future<ProviderContainer> _makeContainer(
   ],
 );
 
-Widget _testApp(ProviderContainer container, Widget home) =>
-    localizedApp(container: container, home: home);
-
-class _RecordedRequest {
-  _RecordedRequest(this.method, this.uri, this.body);
-
-  final String method;
-  final Uri uri;
-  final Map<String, String> body;
-}
+typedef _RecordedRequest = ({String method, Uri uri, Map<String, String> body});
 
 typedef World = (ProviderContainer, List<_RecordedRequest>);
 
 Future<World> _makeWorld(Map<String, Object> responses) async {
   final requests = <_RecordedRequest>[];
   final mock = MockClient((request) async {
-    requests.add(
-      _RecordedRequest(
-        request.method,
-        request.url,
-        request.method == 'POST'
-            ? Uri.splitQueryString(request.body)
-            : const {},
-      ),
-    );
-    final key = '${request.method} ${request.url.path}';
-    final response = responses[key];
-    if (response is int) {
-      return http.Response('', response);
-    }
-    if (response is Map<String, dynamic>) {
-      return jsonResponse(response);
-    }
+    requests.add((
+      method: request.method,
+      uri: request.url,
+      body: request.method == 'POST'
+          ? Uri.splitQueryString(request.body)
+          : const {},
+    ));
+    final response = responses['${request.method} ${request.url.path}'];
+    if (response is int) return http.Response('', response);
+    if (response is Map<String, dynamic>) return jsonResponse(response);
     return jsonResponse({'message': '', 'is_success': true});
   });
-  final container = await signedInApiContainer(mock);
-  return (container, requests);
+  return (await signedInApiContainer(mock), requests);
+}
+
+Future<(BookmarkRepository, List<_RecordedRequest>)> _bookmarkRepo([
+  Map<String, Object> responses = const {},
+]) async {
+  final (container, requests) = await _makeWorld(responses);
+  return (container.read(bookmarkRepositoryProvider), requests);
 }
 
 void main() {
   test('add with tags space-joins into a single tags[] field', () async {
-    final (container, requests) = await _makeWorld({});
-    final repository = container.read(bookmarkRepositoryProvider);
+    final (repository, requests) = await _bookmarkRepo();
 
     await repository.addIllust(
       42,
@@ -124,7 +113,7 @@ void main() {
   });
 
   test('fetchDetail parses illust bookmark_detail payload', () async {
-    final (container, requests) = await _makeWorld({
+    final (repository, requests) = await _bookmarkRepo({
       'GET /v2/illust/bookmark/detail': {
         'bookmark_detail': {
           'is_bookmarked': true,
@@ -136,7 +125,6 @@ void main() {
         },
       },
     });
-    final repository = container.read(bookmarkRepositoryProvider);
 
     final detail = await repository.fetchDetail(
       const BookmarkKey(BookmarkEntityType.illust, 42),
@@ -151,7 +139,7 @@ void main() {
   });
 
   test('fetchDetail dispatches the novel endpoint', () async {
-    final (container, requests) = await _makeWorld({
+    final (repository, requests) = await _bookmarkRepo({
       'GET /v2/novel/bookmark/detail': {
         'bookmark_detail': {
           'is_bookmarked': false,
@@ -160,7 +148,6 @@ void main() {
         },
       },
     });
-    final repository = container.read(bookmarkRepositoryProvider);
 
     final detail = await repository.fetchDetail(
       const BookmarkKey(BookmarkEntityType.novel, 77),
@@ -174,7 +161,7 @@ void main() {
   });
 
   test('fetchUserTags pages with pinned identity parameters', () async {
-    final (container, requests) = await _makeWorld({
+    final (repository, requests) = await _bookmarkRepo({
       'GET /v1/user/bookmark-tags/illust': {
         'bookmark_tags': [
           {'name': 'procreate', 'count': 3},
@@ -185,7 +172,6 @@ void main() {
             '?user_id=100&restrict=private&offset=30',
       },
     });
-    final repository = container.read(bookmarkRepositoryProvider);
 
     final page = await repository.fetchUserTags(
       100,
@@ -213,9 +199,7 @@ void main() {
   });
 
   test('validateUserTagsCursor rejects a mismatched restrict', () async {
-    final (container, _) = await _makeWorld({});
-    final repository = container.read(bookmarkRepositoryProvider);
-
+    final (repository, _) = await _bookmarkRepo();
     expect(
       repository.validateUserTagsCursor(
         100,
@@ -230,11 +214,9 @@ void main() {
   });
 
   test('fetchUserTags rejects a malformed payload', () async {
-    final (container, _) = await _makeWorld({
+    final (repository, _) = await _bookmarkRepo({
       'GET /v1/user/bookmark-tags/novel': {'bookmark_tags': 'nope'},
     });
-    final repository = container.read(bookmarkRepositoryProvider);
-
     await expectLater(
       repository.fetchUserTags(
         100,
@@ -362,9 +344,9 @@ void main() {
         final container = await _makeContainer(repository);
 
         await tester.pumpWidget(
-          _testApp(
-            container,
-            BookmarkTagFeedPage(
+          localizedApp(
+            container: container,
+            home: BookmarkTagFeedPage(
               tag: 'draw',
               kind: kind,
               restrict: BookmarkRestrict.private,
@@ -424,9 +406,9 @@ void main() {
         },
       });
       await tester.pumpWidget(
-        _testApp(
-          container,
-          const BookmarkTagFeedPage(
+        localizedApp(
+          container: container,
+          home: const BookmarkTagFeedPage(
             tag: 'draw',
             kind: BookmarkEntityType.novel,
             restrict: BookmarkRestrict.private,

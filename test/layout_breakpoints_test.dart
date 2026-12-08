@@ -12,23 +12,76 @@ import 'package:parfait/app/layout/window_layout_spec.dart';
 import 'package:parfait/app/navigation/home_shell_metrics.dart';
 import 'package:parfait/core/settings/app_settings.dart';
 
+import 'helpers/view_size.dart';
+
+const _pKey = Key('p');
+const _sKey = Key('s');
+
+ui.DisplayFeature _hinge(
+  double left,
+  double top,
+  double width,
+  double height, {
+  ui.DisplayFeatureType type = ui.DisplayFeatureType.hinge,
+  ui.DisplayFeatureState state = ui.DisplayFeatureState.postureHalfOpened,
+}) => ui.DisplayFeature(
+  bounds: Rect.fromLTWH(left, top, width, height),
+  type: type,
+  state: state,
+);
+
+Future<void> _pumpAdaptive(
+  WidgetTester tester,
+  Size surface, {
+  List<ui.DisplayFeature> features = const [],
+  String? persistenceKey,
+  double? railExtent,
+  InputModality? modality,
+}) async {
+  setViewSize(tester, surface);
+  Widget home = AdaptiveTwoPane(
+    persistenceKey: persistenceKey,
+    primary: const Placeholder(key: _pKey),
+    secondary: const Placeholder(key: _sKey),
+  );
+  if (railExtent != null) {
+    home = HomeShellChrome(
+      bottomBarExtent: 0,
+      railExtent: railExtent,
+      bottomBarVisibleExtent: const AlwaysStoppedAnimation(0),
+      bottomBarVisibility: const AlwaysStoppedAnimation(0),
+      onBranchRootScroll: (_) => false,
+      child: Padding(
+        padding: EdgeInsets.only(left: railExtent),
+        child: home,
+      ),
+    );
+  }
+  Widget tree = MaterialApp(home: home);
+  if (modality != null) {
+    tree = InputModalityScope(initialModality: modality, child: tree);
+  }
+  await tester.pumpWidget(
+    MediaQuery(
+      data: MediaQueryData(size: surface, displayFeatures: features),
+      child: tree,
+    ),
+  );
+  await tester.pump();
+}
+
 void main() {
   group('AppBreakpoints', () {
     test('a phone is a display under the medium boundary', () {
       expect(AppBreakpoints.isPhoneDisplay(const Size(411, 896)), isTrue);
-      // A foldable's cover screen; its unfolded inner screen.
       expect(AppBreakpoints.isPhoneDisplay(const Size(360, 748)), isTrue);
       expect(AppBreakpoints.isPhoneDisplay(const Size(673, 841)), isFalse);
-      // No display size reported: decided by the window alone.
       expect(AppBreakpoints.isPhoneDisplay(null), isFalse);
     });
 
     test('two-pane detail needs a landscape area at least medium wide', () {
-      // Landscape tablet or tall enough desktop window, less the rail.
       expect(AppBreakpoints.useTwoPaneDetail(const Size(896, 480)), isTrue);
       expect(AppBreakpoints.useTwoPaneDetail(const Size(919, 640)), isTrue);
-      // Short phone landscape (< 480dp height), portrait tablet, unfolded
-      // foldable, and landscape split screen keep single scroll.
       expect(AppBreakpoints.useTwoPaneDetail(const Size(896, 411)), isFalse);
       expect(AppBreakpoints.useTwoPaneDetail(const Size(720, 1280)), isFalse);
       expect(AppBreakpoints.useTwoPaneDetail(const Size(620, 840)), isFalse);
@@ -64,16 +117,7 @@ void main() {
       expect(await check(const Size(959, 600)), isFalse);
       expect(await check(const Size(960, 599)), isFalse);
       expect(
-        await check(
-          const Size(1200, 800),
-          features: const [
-            ui.DisplayFeature(
-              bounds: Rect.fromLTWH(594, 0, 12, 800),
-              type: ui.DisplayFeatureType.hinge,
-              state: ui.DisplayFeatureState.postureHalfOpened,
-            ),
-          ],
-        ),
+        await check(const Size(1200, 800), features: [_hinge(594, 0, 12, 800)]),
         isFalse,
       );
     });
@@ -97,13 +141,10 @@ void main() {
       expect(form(tablet, TargetPlatform.android), FormFactor.touch);
       expect(form(null, TargetPlatform.android), FormFactor.touch);
       expect(form(tablet, TargetPlatform.windows), FormFactor.pc);
-      // A desktop asked for the touch shell (a Windows tablet).
       expect(
         form(tablet, TargetPlatform.windows, InterfaceForm.touch),
         FormFactor.touch,
       );
-      // Only desktops offer the choice; one restored from a desktop's
-      // backup does not turn a tablet into a PC.
       expect(
         form(tablet, TargetPlatform.android, InterfaceForm.pc),
         FormFactor.touch,
@@ -125,7 +166,6 @@ void main() {
       expect(FormFactor.pc.railExpanded(1200, choice: null), isTrue);
       expect(FormFactor.pc.railExpanded(1920, choice: false), isTrue);
       expect(FormFactor.pc.railExpanded(800, choice: true), isTrue);
-      // Touch defaults collapsed; expanded-size touch allows explicit toggle.
       expect(FormFactor.touch.canToggleRail(840, height: 480), isTrue);
       expect(FormFactor.touch.canToggleRail(839, height: 600), isFalse);
       expect(FormFactor.touch.canToggleRail(1000, height: 479), isFalse);
@@ -147,19 +187,18 @@ void main() {
 
   group('TwoPane', () {
     testWidgets('renders primary and secondary side by side', (tester) async {
-      await tester.binding.setSurfaceSize(const Size(1400, 800));
-      addTearDown(() => tester.binding.setSurfaceSize(null));
+      setViewSize(tester, const Size(1400, 800));
       await tester.pumpWidget(
         const MaterialApp(
           home: TwoPane(
-            primary: Placeholder(key: Key('p')),
-            secondary: Placeholder(key: Key('s')),
+            primary: Placeholder(key: _pKey),
+            secondary: Placeholder(key: _sKey),
           ),
         ),
       );
       expect(
-        tester.getRect(find.byKey(const Key('p'))).right,
-        tester.getRect(find.byKey(const Key('s'))).left,
+        tester.getRect(find.byKey(_pKey)).right,
+        tester.getRect(find.byKey(_sKey)).left,
       );
     });
 
@@ -167,19 +206,18 @@ void main() {
       tester,
     ) async {
       Future<double> secondaryWidth(double width) async {
-        await tester.binding.setSurfaceSize(Size(width, 600));
+        setViewSize(tester, Size(width, 600));
         await tester.pumpWidget(
           const MaterialApp(
             home: TwoPane(
-              primary: Placeholder(key: Key('p')),
-              secondary: Placeholder(key: Key('s')),
+              primary: Placeholder(key: _pKey),
+              secondary: Placeholder(key: _sKey),
             ),
           ),
         );
-        return tester.getSize(find.byKey(const Key('s'))).width;
+        return tester.getSize(find.byKey(_sKey)).width;
       }
 
-      addTearDown(() => tester.binding.setSurfaceSize(null));
       expect(await secondaryWidth(815), 320);
       expect(await secondaryWidth(1000), moreOrLessEquals(380));
       expect(await secondaryWidth(1440), 480);
@@ -188,110 +226,52 @@ void main() {
     testWidgets('AdaptiveTwoPane avoids vertical book hinge including rail', (
       tester,
     ) async {
-      const surface = Size(960, 740);
-      const hinge = ui.DisplayFeature(
-        bounds: Rect.fromLTWH(474, 0, 12, 740),
-        type: ui.DisplayFeatureType.hinge,
-        state: ui.DisplayFeatureState.postureHalfOpened,
+      await _pumpAdaptive(
+        tester,
+        const Size(960, 740),
+        features: [_hinge(474, 0, 12, 740)],
+        railExtent: 72,
       );
-      await tester.binding.setSurfaceSize(surface);
-      addTearDown(() => tester.binding.setSurfaceSize(null));
-
-      await tester.pumpWidget(
-        MediaQuery(
-          data: const MediaQueryData(size: surface, displayFeatures: [hinge]),
-          child: MaterialApp(
-            home: HomeShellChrome(
-              bottomBarExtent: 0,
-              railExtent: 72,
-              bottomBarVisibleExtent: const AlwaysStoppedAnimation(0),
-              bottomBarVisibility: const AlwaysStoppedAnimation(0),
-              onBranchRootScroll: (_) => false,
-              child: const Padding(
-                padding: EdgeInsets.only(left: 72),
-                child: AdaptiveTwoPane(
-                  persistenceKey: null,
-                  primary: Placeholder(key: Key('p')),
-                  secondary: Placeholder(key: Key('s')),
-                ),
-              ),
-            ),
-          ),
-        ),
-      );
-      await tester.pump();
-      expect(tester.getRect(find.byKey(const Key('p'))).right, 474);
-      expect(tester.getRect(find.byKey(const Key('s'))).left, 486);
+      expect(tester.getRect(find.byKey(_pKey)).right, 474);
+      expect(tester.getRect(find.byKey(_sKey)).left, 486);
     });
 
     testWidgets('AdaptiveTwoPane splits vertically on tabletop hinge', (
       tester,
     ) async {
-      const surface = Size(884, 740);
-      const hinge = ui.DisplayFeature(
-        bounds: Rect.fromLTWH(0, 364, 884, 12),
-        type: ui.DisplayFeatureType.hinge,
-        state: ui.DisplayFeatureState.postureHalfOpened,
+      await _pumpAdaptive(
+        tester,
+        const Size(884, 740),
+        features: [_hinge(0, 364, 884, 12)],
       );
-      await tester.binding.setSurfaceSize(surface);
-      addTearDown(() => tester.binding.setSurfaceSize(null));
-
-      await tester.pumpWidget(
-        const MediaQuery(
-          data: MediaQueryData(size: surface, displayFeatures: [hinge]),
-          child: MaterialApp(
-            home: AdaptiveTwoPane(
-              persistenceKey: null,
-              primary: Placeholder(key: Key('p')),
-              secondary: Placeholder(key: Key('s')),
-            ),
-          ),
-        ),
-      );
-      await tester.pump();
-      expect(tester.getRect(find.byKey(const Key('p'))).bottom, 364);
-      expect(tester.getRect(find.byKey(const Key('s'))).top, 376);
+      expect(tester.getRect(find.byKey(_pKey)).bottom, 364);
+      expect(tester.getRect(find.byKey(_sKey)).top, 376);
     });
 
     testWidgets('AdaptiveTwoPane pointer handle resizes and saves ratio', (
       tester,
     ) async {
-      const surface = Size(1000, 700);
-      const key = 'test.two_pane.resize';
-      await tester.binding.setSurfaceSize(surface);
-      addTearDown(() => tester.binding.setSurfaceSize(null));
-
-      Future<void> pumpPane() => tester.pumpWidget(
-        const MediaQuery(
-          data: MediaQueryData(size: surface),
-          child: InputModalityScope(
-            initialModality: InputModality.pointer,
-            child: MaterialApp(
-              home: AdaptiveTwoPane(
-                persistenceKey: key,
-                primary: Placeholder(key: Key('p')),
-                secondary: Placeholder(key: Key('s')),
-              ),
-            ),
-          ),
-        ),
+      Future<void> pumpPane() => _pumpAdaptive(
+        tester,
+        const Size(1000, 700),
+        persistenceKey: 'test.two_pane.resize',
+        modality: InputModality.pointer,
       );
 
       await pumpPane();
-      expect(tester.getSize(find.byKey(const Key('s'))).width, closeTo(380, 1));
+      expect(tester.getSize(find.byKey(_sKey)).width, closeTo(380, 1));
       await tester.drag(
         find.byKey(const ValueKey('two-pane-resize-handle')),
         const Offset(-60, 0),
         kind: PointerDeviceKind.mouse,
       );
       await tester.pumpAndSettle();
-      final resized = tester.getSize(find.byKey(const Key('s'))).width;
+      final resized = tester.getSize(find.byKey(_sKey)).width;
       expect(resized, greaterThan(410));
 
-      // Remount picks up the session fraction immediately.
       await tester.pumpWidget(const SizedBox.shrink());
       await pumpPane();
-      expect(tester.getSize(find.byKey(const Key('s'))).width, resized);
+      expect(tester.getSize(find.byKey(_sKey)).width, resized);
     });
   });
 
@@ -303,50 +283,32 @@ void main() {
       expect(WindowLayoutSpec.widthClassFor(1200), WindowWidthClass.large);
       expect(WindowLayoutSpec.widthClassFor(1600), WindowWidthClass.extraLarge);
 
+      FoldPosture foldOf(Size s, [List<ui.DisplayFeature> f = const []]) =>
+          WindowLayoutSpec.resolveFold(s, f).$1;
+      expect(foldOf(const Size(390, 844)), FoldPosture.flat);
       expect(
-        WindowLayoutSpec.resolveFold(const Size(390, 844), const []).$1,
-        FoldPosture.flat,
-      );
-      // Horizontal flip fold in flat posture does not enter tabletop.
-      expect(
-        WindowLayoutSpec.resolveFold(const Size(412, 915), const [
-          ui.DisplayFeature(
-            bounds: Rect.fromLTWH(0, 450, 412, 0),
+        foldOf(const Size(412, 915), [
+          _hinge(
+            0,
+            450,
+            412,
+            0,
             type: ui.DisplayFeatureType.fold,
             state: ui.DisplayFeatureState.postureFlat,
           ),
-        ]).$1,
-        FoldPosture.flat,
-      );
-      // Narrow vertical fold stays flat; expanded vertical hinge is book.
-      expect(
-        WindowLayoutSpec.resolveFold(const Size(500, 740), const [
-          ui.DisplayFeature(
-            bounds: Rect.fromLTWH(244, 0, 12, 740),
-            type: ui.DisplayFeatureType.hinge,
-            state: ui.DisplayFeatureState.postureHalfOpened,
-          ),
-        ]).$1,
+        ]),
         FoldPosture.flat,
       );
       expect(
-        WindowLayoutSpec.resolveFold(const Size(884, 740), const [
-          ui.DisplayFeature(
-            bounds: Rect.fromLTWH(436, 0, 12, 740),
-            type: ui.DisplayFeatureType.hinge,
-            state: ui.DisplayFeatureState.postureHalfOpened,
-          ),
-        ]).$1,
+        foldOf(const Size(500, 740), [_hinge(244, 0, 12, 740)]),
+        FoldPosture.flat,
+      );
+      expect(
+        foldOf(const Size(884, 740), [_hinge(436, 0, 12, 740)]),
         FoldPosture.book,
       );
       expect(
-        WindowLayoutSpec.resolveFold(const Size(884, 740), const [
-          ui.DisplayFeature(
-            bounds: Rect.fromLTWH(0, 364, 884, 12),
-            type: ui.DisplayFeatureType.hinge,
-            state: ui.DisplayFeatureState.postureHalfOpened,
-          ),
-        ]).$1,
+        foldOf(const Size(884, 740), [_hinge(0, 364, 884, 12)]),
         FoldPosture.tabletop,
       );
       expect(AppBreakpoints.useTwoPaneDetail(const Size(840, 1000)), isTrue);

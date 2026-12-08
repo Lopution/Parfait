@@ -15,6 +15,7 @@ import 'package:parfait/core/network/api_error.dart';
 import 'package:parfait/core/paging/feed_database.dart';
 
 import 'helpers/action_store_faults.dart';
+import 'helpers/waits.dart';
 
 class _Clock {
   DateTime now = DateTime.utc(2026, 9, 16, 12);
@@ -379,18 +380,14 @@ void main() {
 
     setUpAll(sqfliteFfiInit);
 
-    setUp(() async {
-      directory = await Directory.systemTemp.createTemp('pixiv-aq-test-');
+    setUp(() {
+      directory = testTempDir('pixiv-aq-test-');
       database = ActionDatabase(
         factory: databaseFactoryFfi,
         databasePath: path.join(directory.path, 'actions.db'),
       );
       store = SqliteActionStore(database: database);
-    });
-
-    tearDown(() async {
-      await database.close();
-      await directory.delete(recursive: true);
+      addTearDown(database.close);
     });
 
     test('enqueue/nextReady/markPending round-trip through sqlite', () async {

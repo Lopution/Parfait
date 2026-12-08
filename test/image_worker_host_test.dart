@@ -26,7 +26,7 @@ class _Harness {
   }
 
   late final ImageWorkerHost host;
-  late final Directory dir;
+  final Directory dir = testTempDir('parfait-worker-');
   final mainPort = ReceivePort();
   final _events = StreamController<WorkerEvent>.broadcast();
   final _received = <WorkerEvent>[];
@@ -39,8 +39,6 @@ class _Harness {
     NetworkClientFactory? clientFactory,
     DateTime Function()? clock,
   }) async {
-    dir = Directory.systemTemp.createTempSync('parfait-worker-');
-    addTearDown(() => dir.delete(recursive: true));
     mainPort.listen((m) => _events.add(decodeWorkerEvent(m)));
     host = ImageWorkerHost(
       mainSendPort: mainPort.sendPort,
@@ -147,30 +145,41 @@ class _Harness {
   }
 }
 
-/// [testImageWorkerConfig] on another network.
-const _otherNetwork = ImageWorkerConfig(
-  imageSource: 'i.pximg.net',
-  mode: 'directOnly',
-  networkIdentity: 'other-net',
-  echFrontHost: 'cloudflare-ech.com',
-  dohEndpoints: [],
-  bootstrapNoSniEnabled: true,
-);
-
-/// [testImageWorkerConfig] with pixiv's image routes on [network]: the
-/// origin only, as no ECH config is to be had.
-ImageWorkerConfig _routedOn(
-  String network, {
+ImageWorkerConfig _workerConfig({
+  String mode = 'directOnly',
+  String network = 'test-net',
+  List<String> dohEndpoints = const [],
   Map<String, ImageRouteScore> scores = const {},
+  Set<String> blocked = const {},
+  String? loopbackOrigin,
 }) => ImageWorkerConfig(
   imageSource: 'i.pximg.net',
-  mode: 'automatic',
+  mode: mode,
   networkIdentity: network,
   echFrontHost: 'cloudflare-ech.com',
-  dohEndpoints: const [],
+  dohEndpoints: dohEndpoints,
   bootstrapNoSniEnabled: true,
   routeScores: scores,
+  localNetworkBlockedHosts: blocked,
+  devLoopbackOrigin: loopbackOrigin,
 );
+
+Future<_Harness> _start({
+  ImageWorkerConfig config = testImageWorkerConfig,
+  http.Client Function()? fetchClient,
+  NetworkClientFactory? clientFactory,
+  DateTime Function()? clock,
+}) async {
+  final harness = _Harness();
+  addTearDown(harness.stop);
+  await harness.start(
+    config: config,
+    fetchClient: fetchClient,
+    clientFactory: clientFactory,
+    clock: clock,
+  );
+  return harness;
+}
 
 /// Answers every image GET with one byte, keeping the requests.
 class _RecordingImageClient extends http.BaseClient {
@@ -219,8 +228,7 @@ Future<_Harness> _served() async {
 
 void main() {
   test('init failure reports initError instead of pretending ready', () async {
-    final dir = Directory.systemTemp.createTempSync('parfait-worker-bad-');
-    addTearDown(() => dir.delete(recursive: true));
+    final dir = testTempDir('parfait-worker-bad-');
     final mainPort = ReceivePort();
     // A file where a directory must be — the cache cannot open here.
     final blocker = File('${dir.path}/not-a-dir')..createSync();
@@ -312,14 +320,10 @@ void main() {
         await request.response.close();
       }),
     );
-    final harness = _Harness();
-    addTearDown(harness.stop);
-    await harness.start(fetchClient: IOClient.new);
+    final harness = await _start(fetchClient: IOClient.new);
 
     harness.fetch(1, 'http://127.0.0.1:${server.port}/forbidden.jpg');
-    final event = await harness.eventFor(1);
-    final failure = event as FailureEvent;
-    expect(failure.statusCode, 403);
+    expect((await harness.eventFor(1) as FailureEvent).statusCode, 403);
   });
 
   // A network change closes the route pools under every image in flight;
@@ -330,13 +334,13 @@ void main() {
   ]) {
     test(name, () async {
       final client = _FirstBodyBreaksClient();
-      final harness = _Harness();
-      addTearDown(harness.stop);
-      await harness.start(fetchClient: () => client);
+      final harness = await _start(fetchClient: () => client);
 
       harness.fetch(1, 'https://i.pximg.net/img-master/switch.jpg');
       await pollUntil(() => client.requests == 1);
-      if (change) harness.worker.send(encodeConfig(_otherNetwork));
+      if (change) {
+        harness.worker.send(encodeConfig(_workerConfig(network: 'other-net')));
+      }
       // Messages are handled in order: once this answers, the config is in
       // force.
       harness.worker.send(encodeRoutesRequest(9));
@@ -352,9 +356,7 @@ void main() {
 
   test('a prefetch reaches the network as one', () async {
     final client = _RecordingImageClient();
-    final harness = _Harness();
-    addTearDown(harness.stop);
-    await harness.start(fetchClient: () => client);
+    final harness = await _start(fetchClient: () => client);
 
     harness.fetch(
       1,
@@ -373,16 +375,16 @@ void main() {
   test(
     'route samples go back to the main isolate under their network',
     () async {
-      final harness = _Harness();
-      addTearDown(harness.stop);
-      await harness.start(
-        config: _routedOn('home'),
+      final harness = await _start(
+        config: _workerConfig(mode: 'automatic', network: 'home'),
         clientFactory: (_, _, _) => _RecordingImageClient(),
       );
 
       harness.fetch(1, 'https://i.pximg.net/img-master/img/a_p0.jpg');
       await harness.eventFor(1);
-      harness.worker.send(encodeConfig(_routedOn('cafe')));
+      harness.worker.send(
+        encodeConfig(_workerConfig(mode: 'automatic', network: 'cafe')),
+      );
       harness.fetch(2, 'https://i.pximg.net/img-master/img/b_p0.jpg');
       await harness.eventFor(2);
       expect(
@@ -427,9 +429,7 @@ void main() {
     });
     // Every reading is a second on: the interval never holds a tenth back.
     var now = DateTime(2026, 10, 7);
-    final harness = _Harness();
-    addTearDown(harness.stop);
-    await harness.start(
+    final harness = await _start(
       fetchClient: () => client,
       clock: () => now = now.add(const Duration(seconds: 1)),
     );
@@ -462,12 +462,8 @@ void main() {
     const original = 'https://i.pximg.net/img-original/big_p0.png';
     const size = 3 * (1 << 20) + 12345;
 
-    Future<_Harness> started(RangeServingClient client) async {
-      final harness = _Harness();
-      addTearDown(harness.stop);
-      await harness.start(fetchClient: () => client);
-      return harness;
-    }
+    Future<_Harness> started(RangeServingClient client) =>
+        _start(fetchClient: () => client);
 
     test('arrives whole on one range request, its progress against the '
         'whole length', () async {
@@ -543,9 +539,7 @@ void main() {
       const original = 'https://i.pximg.net/img-original/big_p0.png';
       final bytes = patternBytes(3 << 20);
       final client = RangeServingClient({original: bytes}, hold: true);
-      final harness = _Harness();
-      addTearDown(harness.stop);
-      await harness.start(fetchClient: () => client);
+      final harness = await _start(fetchClient: () => client);
 
       harness.fetch(1, original);
       await pollUntil(() => client.readHeld == 1);
@@ -591,9 +585,7 @@ void main() {
   test('a route request answers the policy\'s routes', () async {
     // Nothing was fetched, so the real policy has settled no route yet:
     // the answer is an empty map, not silence.
-    final harness = _Harness();
-    addTearDown(harness.stop);
-    await harness.start();
+    final harness = await _start();
 
     harness.worker.send(encodeRoutesRequest(4));
     expect((await harness.eventFor(4) as RoutesEvent).routes, isEmpty);
@@ -601,8 +593,9 @@ void main() {
 
   test('a worker scores its image routes from its config, network by '
       'network', () async {
-    ImageWorkerConfig scored(String network, double cost) => _routedOn(
-      network,
+    ImageWorkerConfig scored(String network, double cost) => _workerConfig(
+      mode: 'automatic',
+      network: network,
       scores: {
         'origin': ImageRouteScore(
           cost: cost,
@@ -612,9 +605,7 @@ void main() {
         ),
       },
     );
-    final harness = _Harness();
-    addTearDown(harness.stop);
-    await harness.start(config: scored('home', 0.5));
+    final harness = await _start(config: scored('home', 0.5));
     Future<ImageRouteStanding> origin(int id) async {
       harness.worker.send(encodeRoutesRequest(id));
       return (await harness.eventFor(id) as RoutesEvent).images.single;
@@ -676,14 +667,10 @@ void main() {
       servesRanges: false,
     );
     final config = ImageWorkerConfig.fromJson(
-      ImageWorkerConfig(
-        imageSource: 'i.pximg.net',
+      _workerConfig(
         mode: 'automatic',
-        networkIdentity: 'home',
-        echFrontHost: 'cloudflare-ech.com',
-        dohEndpoints: const [],
-        bootstrapNoSniEnabled: true,
-        routeScores: {'origin': score},
+        network: 'home',
+        scores: {'origin': score},
       ).toJson(),
     );
     expect(config.routeScores.keys, ['origin']);
@@ -767,27 +754,20 @@ void main() {
       addTearDown(() => server1.close(force: true));
       addTearDown(() => server2.close(force: true));
 
-      final harness = _Harness();
-      addTearDown(harness.stop);
-
       ImageWorkerConfig makeConfig({
         required String mode,
         String? loopbackOrigin,
         Set<String> blocked = const {},
-      }) => ImageWorkerConfig(
-        imageSource: 'i.pximg.net',
+      }) => _workerConfig(
         mode: mode,
-        networkIdentity: 'test-net',
-        echFrontHost: 'cloudflare-ech.com',
         dohEndpoints: const ['https://dns.example/dns-query'],
-        bootstrapNoSniEnabled: true,
-        localNetworkBlockedHosts: blocked,
-        devLoopbackOrigin: loopbackOrigin,
+        blocked: blocked,
+        loopbackOrigin: loopbackOrigin,
       );
 
       // Even with mode='auto' and i.pximg.net marked blocked, devLoopbackOrigin
       // forces directOnly loopback transport and ignores blocked hosts.
-      await harness.start(
+      final harness = await _start(
         config: makeConfig(
           mode: 'auto',
           loopbackOrigin: 'http://127.0.0.1:${server1.port}',

@@ -1,9 +1,24 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_riverpod/misc.dart' show Override;
+import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:parfait/app/ui/theme/material_host_adapter.dart';
+import 'package:parfait/app/ui/ui.dart' show ParfaitButton;
 import 'package:parfait/l10n/app_localizations.dart';
 import 'package:parfait/l10n/app_localizations_delegates.dart';
+
+/// Shared tap + settle shortcuts for widget tests importing [localizedApp].
+extension WidgetTesterTapX on WidgetTester {
+  Future<void> tapAndSettle(Finder finder) async {
+    await tap(finder);
+    await pumpAndSettle();
+  }
+
+  Future<void> tapText(String text) => tapAndSettle(find.text(text));
+
+  Future<void> tapButton(String label) =>
+      tapAndSettle(find.widgetWithText(ParfaitButton, label));
+}
 
 /// The locale widget tests render in unless they test another.
 const zhCN = Locale('zh', 'CN');

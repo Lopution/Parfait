@@ -84,18 +84,20 @@ void main() {
         ..observe('wifi');
     }
 
+    FeedError feedError(Object error, [VoidCallback? onRetry]) => FeedError(
+      title: 'Failed',
+      error: error,
+      onRetry: onRetry ?? () {},
+      retryLabel: 'Retry',
+    );
+
     testWidgets('a connection failure retries once per restore', (
       tester,
     ) async {
       var retries = 0;
       final container = await pumpError(
         tester,
-        FeedError(
-          title: 'Failed',
-          error: const ApiNetworkError('socket closed'),
-          onRetry: () => retries++,
-          retryLabel: 'Retry',
-        ),
+        feedError(const ApiNetworkError('socket closed'), () => retries++),
       );
       restore(container);
       await tester.pump();
@@ -133,12 +135,7 @@ void main() {
       var retries = 0;
       final container = await pumpError(
         tester,
-        FeedError(
-          title: 'Failed',
-          error: const ApiHttpError(404),
-          onRetry: () => retries++,
-          retryLabel: 'Retry',
-        ),
+        feedError(const ApiHttpError(404), () => retries++),
       );
       restore(container);
       await tester.pump();
@@ -151,75 +148,47 @@ void main() {
         // Without GoRouter, network errors omit secondary action safely.
         await pumpError(
           tester,
-          FeedError(
-            title: 'Failed',
-            error: const ApiNetworkError('socket closed'),
-            onRetry: () {},
-            retryLabel: 'Retry',
-          ),
+          feedError(const ApiNetworkError('socket closed')),
         );
         expect(find.text('网络'), findsNothing);
 
         final visited = <String>[];
-        GoRouter buildRouter(Object error) => GoRouter(
-          routes: [
-            GoRoute(
-              path: '/',
-              builder: (_, _) => Scaffold(
-                body: FeedError(
-                  title: 'Failed',
-                  error: error,
-                  onRetry: () {},
-                  retryLabel: 'Retry',
-                ),
-              ),
-            ),
-            GoRoute(
-              path: '/settings/network',
-              builder: (_, _) {
-                visited.add('/settings/network');
-                return const Scaffold(body: Text('net-settings'));
-              },
-            ),
-            GoRoute(
-              path: '/settings/account',
-              builder: (_, _) {
-                visited.add('/settings/account');
-                return const Scaffold(body: Text('acct-settings'));
-              },
-            ),
-          ],
+        GoRoute settingsRoute(String path, String label) => GoRoute(
+          path: path,
+          builder: (_, _) {
+            visited.add(path);
+            return Scaffold(body: Text(label));
+          },
         );
-
         final container = ProviderContainer.test();
-        final netRouter = buildRouter(const ApiTimeout());
-        addTearDown(netRouter.dispose);
-        await tester.pumpWidget(
-          localizedRouterApp(netRouter, container: container),
-        );
-        await tester.pumpAndSettle();
-        await tester.tap(find.text('网络'));
-        await tester.pumpAndSettle();
+        Future<void> pumpErrorRoute(Object error) async {
+          await tester.pumpWidget(const SizedBox.shrink());
+          final router = GoRouter(
+            routes: [
+              GoRoute(
+                path: '/',
+                builder: (_, _) => Scaffold(body: feedError(error)),
+              ),
+              settingsRoute('/settings/network', 'net-settings'),
+              settingsRoute('/settings/account', 'acct-settings'),
+            ],
+          );
+          addTearDown(router.dispose);
+          await tester.pumpWidget(
+            localizedRouterApp(router, container: container),
+          );
+          await tester.pumpAndSettle();
+        }
+
+        await pumpErrorRoute(const ApiTimeout());
+        await tester.tapText('网络');
         expect(visited, ['/settings/network']);
 
-        await tester.pumpWidget(const SizedBox.shrink());
-        final authRouter = buildRouter(const ApiUnauthorized());
-        addTearDown(authRouter.dispose);
-        await tester.pumpWidget(
-          localizedRouterApp(authRouter, container: container),
-        );
-        await tester.pumpAndSettle();
-        await tester.tap(find.text('账号'));
-        await tester.pumpAndSettle();
+        await pumpErrorRoute(const ApiUnauthorized());
+        await tester.tapText('账号');
         expect(visited, ['/settings/network', '/settings/account']);
 
-        await tester.pumpWidget(const SizedBox.shrink());
-        final permRouter = buildRouter(const ApiHttpError(404));
-        addTearDown(permRouter.dispose);
-        await tester.pumpWidget(
-          localizedRouterApp(permRouter, container: container),
-        );
-        await tester.pumpAndSettle();
+        await pumpErrorRoute(const ApiHttpError(404));
         expect(find.text('网络'), findsNothing);
         expect(find.text('账号'), findsNothing);
 

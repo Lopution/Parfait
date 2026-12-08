@@ -44,6 +44,14 @@ class _DeferredFeedController extends PagedFeedController {
   void drop(int id) => state = AsyncData(
     state.requireValue.copyWith(ids: [...state.requireValue.ids]..remove(id)),
   );
+
+  void answerNext(
+    List<int> ids, {
+    String? nextCursor,
+    FeedPageCommit? commit,
+  }) => completions
+      .removeAt(0)
+      .complete(FeedPage(ids: ids, nextCursor: nextCursor, commit: commit));
 }
 
 final _deferredFeedProvider =
@@ -97,17 +105,7 @@ void main() {
     'local filtering uses incoming entities before the commit callback',
     () async {
       await seedFilterSettings(blockR18: true);
-      final container = ProviderContainer.test(
-        overrides: [
-          accountStoreProvider.overrideWith(
-            () => StubAccountStore(
-              accounts: const [
-                Account(id: 'account-a', userId: 1, name: 'tester'),
-              ],
-            ),
-          ),
-        ],
-      );
+      final container = _container();
       await container.read(accountStoreProvider.future);
       await container.read(settingsProvider.future);
 
@@ -134,41 +132,39 @@ void main() {
       final initialContext = controller.requests.single;
       expect(initialContext.feedKey, 'recommended:illust');
       expect(initialContext.accountId, 'account-a');
-      expect(initialContext.generation, 1);
-      expect(initialContext.page, 1);
-      expect(initialContext.cursor, isNull);
-      controller.completions
-          .removeAt(0)
-          .complete(
-            FeedPage(
-              ids: [1, 2],
-              nextCursor: 'cursor-1',
-              commit: (_) {
-                committed.add('initial');
-                store.mergeAll([_illust(1), _illust(2)]);
-              },
-            ),
-          );
+      expect(
+        (initialContext.generation, initialContext.page, initialContext.cursor),
+        (1, 1, null),
+      );
+      controller.answerNext(
+        const [1, 2],
+        nextCursor: 'cursor-1',
+        commit: (_) {
+          committed.add('initial');
+          store.mergeAll([_illust(1), _illust(2)]);
+        },
+      );
       await initialFuture;
 
       final appendFuture = controller.loadMore();
       await turnUntil(() => controller.requests.length == 2);
       final appendContext = controller.requests[1];
       final appendCompletion = controller.completions[0];
-      expect(appendContext.generation, 1);
-      expect(appendContext.page, 2);
-      expect(appendContext.cursor, 'cursor-1');
+      expect(
+        (appendContext.generation, appendContext.page, appendContext.cursor),
+        (1, 2, 'cursor-1'),
+      );
 
       final refreshFuture = controller.refresh();
       await turnUntil(() => controller.requests.length == 3);
       final refreshContext = controller.requests[2];
-      final refreshCompletion = controller.completions[1];
-      expect(refreshContext.generation, 2);
-      expect(refreshContext.page, 1);
-      expect(refreshContext.cursor, isNull);
-      refreshCompletion.complete(
+      expect(
+        (refreshContext.generation, refreshContext.page, refreshContext.cursor),
+        (2, 1, null),
+      );
+      controller.completions[1].complete(
         FeedPage(
-          ids: [2, 3],
+          ids: const [2, 3],
           nextCursor: null,
           commit: (_) {
             committed.add('refresh');
@@ -185,7 +181,7 @@ void main() {
       // never run, even though the fake transport itself cannot be cancelled.
       appendCompletion.complete(
         FeedPage(
-          ids: [4],
+          ids: const [4],
           nextCursor: 'stale-cursor',
           commit: (_) {
             committed.add('late-append');
@@ -224,34 +220,25 @@ void main() {
 
       final initialFuture = container.read(provider.future);
       await turnUntil(() => controller.requests.length == 1);
-      controller.completions
-          .removeAt(0)
-          .complete(
-            FeedPage(
-              ids: [1, 2],
-              nextCursor: 'cursor-1',
-              commit: (_) => store.mergeAll([_illust(1), _illust(2)]),
-            ),
-          );
+      controller.answerNext(
+        const [1, 2],
+        nextCursor: 'cursor-1',
+        commit: (_) => store.mergeAll([_illust(1), _illust(2)]),
+      );
       await initialFuture;
 
       final appendFuture = controller.loadMore();
       await turnUntil(() => controller.requests.length == 2);
       // Removed meanwhile, 1 stays gone though the page repeats it.
       controller.drop(1);
-      controller.completions
-          .removeAt(0)
-          .complete(
-            FeedPage(
-              ids: [1, 2, 3, 3],
-              nextCursor: null,
-              commit: (_) => store.mergeAll([
-                _illust(2, title: 'same ID updated'),
-                _illust(3),
-                _illust(3, title: 'duplicate server item'),
-              ]),
-            ),
-          );
+      controller.answerNext(
+        const [1, 2, 3, 3],
+        commit: (_) => store.mergeAll([
+          _illust(2, title: 'same ID updated'),
+          _illust(3),
+          _illust(3, title: 'duplicate server item'),
+        ]),
+      );
       await appendFuture;
 
       var state = container.read(provider).requireValue;
@@ -263,15 +250,10 @@ void main() {
 
       final refreshFuture = controller.refresh();
       await turnUntil(() => controller.requests.length == 3);
-      controller.completions
-          .removeAt(0)
-          .complete(
-            FeedPage(
-              ids: [3, 1],
-              nextCursor: null,
-              commit: (_) => store.mergeAll([_illust(3), _illust(1)]),
-            ),
-          );
+      controller.answerNext(const [
+        3,
+        1,
+      ], commit: (_) => store.mergeAll([_illust(3), _illust(1)]));
       await refreshFuture;
       state = container.read(provider).requireValue;
       expect(state.ids, [3, 1]);
@@ -291,28 +273,20 @@ void main() {
 
       final initialFuture = container.read(provider.future);
       await turnUntil(() => controller.requests.length == 1);
-      controller.completions
-          .removeAt(0)
-          .complete(
-            FeedPage(
-              ids: [1],
-              nextCursor: 'cursor-1',
-              commit: (_) => commits++,
-            ),
-          );
+      controller.answerNext(
+        const [1],
+        nextCursor: 'cursor-1',
+        commit: (_) => commits++,
+      );
       await initialFuture;
 
       final appendFuture = controller.loadMore();
       await turnUntil(() => controller.requests.length == 2);
-      controller.completions
-          .removeAt(0)
-          .complete(
-            FeedPage(
-              ids: [2],
-              nextCursor: 'cursor-1',
-              commit: (_) => commits++,
-            ),
-          );
+      controller.answerNext(
+        const [2],
+        nextCursor: 'cursor-1',
+        commit: (_) => commits++,
+      );
       await appendFuture;
 
       final state = container.read(provider).requireValue;

@@ -37,15 +37,14 @@ import 'helpers/localized_app.dart';
 import 'helpers/prompt_host.dart';
 import 'helpers/view_size.dart';
 
-Future<void> _sendKeyChord(
+Future<void> _tapWithKey(
   WidgetTester tester,
-  LogicalKeyboardKey key, {
-  LogicalKeyboardKey? modifier,
-}) async {
-  if (modifier != null) await tester.sendKeyDownEvent(modifier);
+  LogicalKeyboardKey key,
+  Finder target,
+) async {
   await tester.sendKeyDownEvent(key);
+  await tester.tap(target);
   await tester.sendKeyUpEvent(key);
-  if (modifier != null) await tester.sendKeyUpEvent(modifier);
 }
 
 void main() {
@@ -131,13 +130,14 @@ void main() {
       );
       addTearDown(router.dispose);
 
-      for (final (platform, modifier) in [
-        (TargetPlatform.windows, LogicalKeyboardKey.controlLeft),
-        (TargetPlatform.macOS, LogicalKeyboardKey.metaLeft),
-        (TargetPlatform.iOS, LogicalKeyboardKey.metaLeft),
-      ]) {
-        debugDefaultTargetPlatformOverride = platform;
-        try {
+      final batchBar = find.byKey(const Key('feed-batch-action-bar'));
+      try {
+        for (final (platform, modifier) in const [
+          (TargetPlatform.windows, LogicalKeyboardKey.controlLeft),
+          (TargetPlatform.macOS, LogicalKeyboardKey.metaLeft),
+          (TargetPlatform.iOS, LogicalKeyboardKey.metaLeft),
+        ]) {
+          debugDefaultTargetPlatformOverride = platform;
           navigated.clear();
           bookmarks.adds.clear();
           widthNotifier.value = 500;
@@ -155,18 +155,14 @@ void main() {
           await tester.pumpAndSettle();
 
           // Narrow (<600dp): Ctrl/Cmd+A and Ctrl/Cmd+Click do not select; card navigates.
-          await _sendKeyChord(
-            tester,
-            LogicalKeyboardKey.keyA,
-            modifier: modifier,
-          );
-          await tester.pump();
-          expect(find.byKey(const Key('feed-batch-action-bar')), findsNothing);
           await tester.sendKeyDownEvent(modifier);
-          await tester.tap(find.byType(IllustCard).at(0));
+          await tester.sendKeyEvent(LogicalKeyboardKey.keyA);
           await tester.sendKeyUpEvent(modifier);
+          await tester.pump();
+          expect(batchBar, findsNothing);
+          await _tapWithKey(tester, modifier, find.byType(IllustCard).at(0));
           await tester.pumpAndSettle();
-          expect(find.byKey(const Key('feed-batch-action-bar')), findsNothing);
+          expect(batchBar, findsNothing);
           expect(navigated, [1]);
           router.pop();
           await tester.pumpAndSettle();
@@ -174,14 +170,9 @@ void main() {
           // Wide (>=600dp): Ctrl/Cmd+Click enters selection mode.
           widthNotifier.value = 800;
           await tester.pumpAndSettle();
-          await tester.sendKeyDownEvent(modifier);
-          await tester.tap(find.byType(IllustCard).at(0));
-          await tester.sendKeyUpEvent(modifier);
+          await _tapWithKey(tester, modifier, find.byType(IllustCard).at(0));
           await tester.pumpAndSettle();
-          expect(
-            find.byKey(const Key('feed-batch-action-bar')),
-            findsOneWidget,
-          );
+          expect(batchBar, findsOneWidget);
           expect(find.byKey(const Key('feed-select-badge-1')), findsOneWidget);
           expect(find.byType(ScrollAwareHoverRegion), findsWidgets);
           final l10n = lookupAppLocalizations(zhCN);
@@ -189,35 +180,29 @@ void main() {
           expect(find.bySemanticsLabel(l10n.batchSelectWork), findsNWidgets(2));
 
           // Shift+Click selects inclusive range [0..2].
-          await tester.sendKeyDownEvent(LogicalKeyboardKey.shiftLeft);
-          await tester.tap(find.byType(IllustCard).at(2));
-          await tester.sendKeyUpEvent(LogicalKeyboardKey.shiftLeft);
+          await _tapWithKey(
+            tester,
+            LogicalKeyboardKey.shiftLeft,
+            find.byType(IllustCard).at(2),
+          );
           await tester.pump();
           expect(find.textContaining('3'), findsWidgets);
 
           // Escape clears active selection without popping route.
-          await _sendKeyChord(tester, LogicalKeyboardKey.escape);
+          await tester.sendKeyEvent(LogicalKeyboardKey.escape);
           await tester.pumpAndSettle();
-          expect(find.byKey(const Key('feed-batch-action-bar')), findsNothing);
+          expect(batchBar, findsNothing);
 
           // Ctrl/Cmd+A selects all loaded cards.
-          await _sendKeyChord(
-            tester,
-            LogicalKeyboardKey.keyA,
-            modifier: modifier,
-          );
+          await tester.sendKeyDownEvent(modifier);
+          await tester.sendKeyEvent(LogicalKeyboardKey.keyA);
+          await tester.sendKeyUpEvent(modifier);
           await tester.pumpAndSettle();
-          expect(
-            find.byKey(const Key('feed-batch-action-bar')),
-            findsOneWidget,
-          );
+          expect(batchBar, findsOneWidget);
 
           if (platform == TargetPlatform.windows) {
-            // Enqueue batch public bookmarks -> durable ActionQueue entries.
             bookmarks.addGate = Completer<void>();
-            await tester.tap(
-              find.text(lookupAppLocalizations(zhCN).batchBookmarkPublic),
-            );
+            await tester.tap(find.text(l10n.batchBookmarkPublic));
             await tester.pumpAndSettle();
             final queuedRows = await actionStore.listFor(testerAccount.id);
             expect(
@@ -227,18 +212,14 @@ void main() {
             bookmarks.addGate!.complete();
             await tester.pumpAndSettle();
             expect(bookmarks.adds.map((e) => e.$1).toSet(), {1, 2, 3});
-            expect(
-              find.byKey(const Key('feed-batch-action-bar')),
-              findsNothing,
-            );
+            expect(batchBar, findsNothing);
           } else {
-            // Clear selection on macOS iteration before next loop.
-            await _sendKeyChord(tester, LogicalKeyboardKey.escape);
+            await tester.sendKeyEvent(LogicalKeyboardKey.escape);
             await tester.pumpAndSettle();
           }
-        } finally {
-          debugDefaultTargetPlatformOverride = null;
         }
+      } finally {
+        debugDefaultTargetPlatformOverride = null;
       }
     },
   );

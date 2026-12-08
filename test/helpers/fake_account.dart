@@ -151,6 +151,7 @@ Future<ProviderContainer> signedInApiContainer(
   ),
   List<Account> others = const [],
   DataWorker dataWorker = const InlineDataWorker(),
+  bool awaitAccounts = true,
 }) async {
   final credentials = FakeCredentialStore()..seed(account.id, credential);
   for (final other in others) {
@@ -185,6 +186,6 @@ Future<ProviderContainer> signedInApiContainer(
     credentialStore: credentials,
     oauthService: container.read(oauthServiceProvider),
   );
-  await container.read(accountStoreProvider.future);
+  if (awaitAccounts) await container.read(accountStoreProvider.future);
   return container;
 }

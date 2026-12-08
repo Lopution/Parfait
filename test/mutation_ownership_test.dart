@@ -17,6 +17,23 @@ import 'package:parfait/core/user/user_entity.dart';
 import 'helpers/bookmark_world.dart';
 import 'helpers/fake_account.dart';
 
+Future<ProviderContainer> _twoAccounts() async {
+  final container = ProviderContainer.test(
+    overrides: [
+      accountStoreProvider.overrideWith(
+        () => StubAccountStore(
+          accounts: const [
+            Account(id: 'a', userId: 10, name: 'A'),
+            Account(id: 'b', userId: 20, name: 'B'),
+          ],
+        ),
+      ),
+    ],
+  );
+  await container.read(accountStoreProvider.future);
+  return container;
+}
+
 void main() {
   test('mutation envelope has explicit owner and non-secret identity', () {
     final owner = MutationOwner(id: 'screen-1', accountId: 'a');
@@ -71,19 +88,7 @@ void main() {
   });
 
   test('bookmark reverse operation supersedes the old response', () async {
-    final container = ProviderContainer.test(
-      overrides: [
-        accountStoreProvider.overrideWith(
-          () => StubAccountStore(
-            accounts: const [
-              Account(id: 'a', userId: 10, name: 'A'),
-              Account(id: 'b', userId: 20, name: 'B'),
-            ],
-          ),
-        ),
-      ],
-    );
-    await container.read(accountStoreProvider.future);
+    final container = await _twoAccounts();
     final store = container.read(bookmarkStoreProvider.notifier);
     const key = BookmarkKey(BookmarkEntityType.illust, 42);
 
@@ -154,19 +159,7 @@ void main() {
   test(
     'follow and comments operations carry the same account boundary',
     () async {
-      final container = ProviderContainer.test(
-        overrides: [
-          accountStoreProvider.overrideWith(
-            () => StubAccountStore(
-              accounts: const [
-                Account(id: 'a', userId: 10, name: 'A'),
-                Account(id: 'b', userId: 20, name: 'B'),
-              ],
-            ),
-          ),
-        ],
-      );
-      await container.read(accountStoreProvider.future);
+      final container = await _twoAccounts();
 
       final follow = container.read(followStoreProvider.notifier).beginAdd(7)!;
       final comment = container
@@ -186,19 +179,7 @@ void main() {
   test(
     'comment mutation status distinguishes cancel, failure and confirm',
     () async {
-      final container = ProviderContainer.test(
-        overrides: [
-          accountStoreProvider.overrideWith(
-            () => StubAccountStore(
-              accounts: const [
-                Account(id: 'a', userId: 10, name: 'A'),
-                Account(id: 'b', userId: 20, name: 'B'),
-              ],
-            ),
-          ),
-        ],
-      );
-      await container.read(accountStoreProvider.future);
+      final container = await _twoAccounts();
       final store = container.read(commentStoreProvider.notifier);
 
       final cancelled = store.beginSend(workId: 42)!;

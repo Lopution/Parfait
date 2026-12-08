@@ -29,25 +29,6 @@ const _defaultTrayLabels = TrayMenuLabels(
   quit: 'Quit',
 );
 
-DesktopWindowActions _windowActions({
-  VoidCallback? onClose,
-  VoidCallback? onToggleFullScreen,
-  VoidCallback? onStartDragging,
-  VoidCallback? onTitleBarDoubleClick,
-  void Function(List<DesktopTitleBarRegion>)? onRegionsChanged,
-  void Function(List<DesktopTitleBarRegion>, double)?
-  onRegionsWithHeightChanged,
-}) => DesktopWindowActions(
-  onMinimize: () {},
-  onToggleMaximize: () {},
-  onClose: onClose ?? () {},
-  onToggleFullScreen: onToggleFullScreen ?? () {},
-  onStartDragging: onStartDragging ?? () {},
-  onTitleBarDoubleClick: onTitleBarDoubleClick ?? () {},
-  onRegionsChanged: onRegionsChanged ?? (_) {},
-  onRegionsWithHeightChanged: onRegionsWithHeightChanged,
-);
-
 DesktopWindowSession _windowSession({
   _FakeDesktopWindowAdapter? adapter,
   _FakeDesktopWindowHost? host,
@@ -87,20 +68,6 @@ DesktopWindowSession _windowSession({
   if (autoDispose) addTearDown(session.dispose);
   return session;
 }
-
-Widget _desktopMaterialApp({
-  TargetPlatform? platform,
-  ThemeData? theme,
-  Locale locale = const Locale('en', 'US'),
-  Duration? themeAnimationDuration,
-  required Widget home,
-}) => MaterialApp(
-  theme: theme ?? (platform == null ? null : ThemeData(platform: platform)),
-  themeAnimationDuration: themeAnimationDuration ?? kThemeAnimationDuration,
-  localizationsDelegates: appLocalizationsDelegates,
-  supportedLocales: [locale],
-  home: home,
-);
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -158,29 +125,15 @@ void main() {
           maximized: true,
           throwOnGetPosition: true,
         );
-        final savedRecords = <Map<String, Object?>>[];
+        final saved = <(double?, double?, double?, double?, bool)>[];
         final session = _windowSession(
           adapter: adapter,
           savedPlace: (width: 900, height: 650, x: 80, y: 60),
-          saveGeometry: ({width, height, x, y, required maximized}) async {
-            savedRecords.add({
-              'width': width,
-              'height': height,
-              'x': x,
-              'y': y,
-              'maximized': maximized,
-            });
-          },
+          saveGeometry: ({width, height, x, y, required maximized}) async =>
+              saved.add((width, height, x, y, maximized)),
         );
-
         await session.saveNow();
-
-        expect(savedRecords, hasLength(1));
-        expect(savedRecords.single['width'], 900);
-        expect(savedRecords.single['height'], 650);
-        expect(savedRecords.single['x'], 80);
-        expect(savedRecords.single['y'], 60);
-        expect(savedRecords.single['maximized'], isTrue);
+        expect(saved, [(900.0, 650.0, 80.0, 60.0, true)]);
       },
     );
 
@@ -484,27 +437,22 @@ void main() {
       (tester) async {
         final rootKey = GlobalKey<NavigatorState>();
         final branchKey = GlobalKey<NavigatorState>();
+        Widget empty(BuildContext _, GoRouterState _) => const SizedBox();
         final router = GoRouter(
           navigatorKey: rootKey,
           initialLocation: '/splash',
           routes: [
-            GoRoute(path: '/splash', builder: (_, _) => const SizedBox()),
+            for (final p in const ['/splash', '/user-agreement', '/login'])
+              GoRoute(path: p, builder: empty),
             GoRoute(
               path: '/welcome',
-              builder: (_, _) => const SizedBox(),
-              routes: [
-                GoRoute(path: 'language', builder: (_, _) => const SizedBox()),
-              ],
+              builder: empty,
+              routes: [GoRoute(path: 'language', builder: empty)],
             ),
-            GoRoute(
-              path: '/user-agreement',
-              builder: (_, _) => const SizedBox(),
-            ),
-            GoRoute(path: '/login', builder: (_, _) => const SizedBox()),
             GoRoute(
               path: '/downloads',
               parentNavigatorKey: rootKey,
-              builder: (_, _) => const SizedBox(),
+              builder: empty,
             ),
             StatefulShellRoute.indexedStack(
               builder: (_, _, shell) => shell,
@@ -514,13 +462,8 @@ void main() {
                   routes: [
                     GoRoute(
                       path: '/recommended',
-                      builder: (_, _) => const SizedBox(),
-                      routes: [
-                        GoRoute(
-                          path: 'downloads',
-                          builder: (_, _) => const SizedBox(),
-                        ),
-                      ],
+                      builder: empty,
+                      routes: [GoRoute(path: 'downloads', builder: empty)],
                     ),
                   ],
                 ),
@@ -529,10 +472,9 @@ void main() {
           ],
         );
         addTearDown(router.dispose);
-
         await tester.pumpWidget(MaterialApp.router(routerConfig: router));
 
-        for (final path in [
+        for (final path in const [
           '/splash',
           '/welcome',
           '/welcome/language',
@@ -548,26 +490,20 @@ void main() {
 
         router.go('/recommended');
         await tester.pumpAndSettle();
-        openDownloadsFromRouter(router, rail: true);
-        await tester.pumpAndSettle();
-        expect(router.state.uri.path, '/recommended/downloads');
-
-        // Calling again when already on $root/downloads must not duplicate.
-        openDownloadsFromRouter(router, rail: true);
-        await tester.pumpAndSettle();
-        expect(router.canPop(), isTrue);
-        router.pop();
-        await tester.pumpAndSettle();
-        expect(router.state.uri.path, '/recommended');
-
-        openDownloadsFromRouter(router, rail: false);
-        await tester.pumpAndSettle();
-        expect(router.state.uri.path, '/downloads');
-        openDownloadsFromRouter(router, rail: false);
-        await tester.pumpAndSettle();
-        router.pop();
-        await tester.pumpAndSettle();
-        expect(router.state.uri.path, '/recommended');
+        for (final (rail, expected) in const [
+          (true, '/recommended/downloads'),
+          (false, '/downloads'),
+        ]) {
+          openDownloadsFromRouter(router, rail: rail);
+          await tester.pumpAndSettle();
+          expect(router.state.uri.path, expected);
+          openDownloadsFromRouter(router, rail: rail);
+          await tester.pumpAndSettle();
+          if (rail) expect(router.canPop(), isTrue);
+          router.pop();
+          await tester.pumpAndSettle();
+          expect(router.state.uri.path, '/recommended');
+        }
       },
     );
 
@@ -617,34 +553,24 @@ void main() {
           InputModality.pointer,
         );
 
-        // Simulate moving the window onto a 2x HiDPI display and back to 1x.
-        tester.view
-          ..devicePixelRatio = 2.0
-          ..physicalSize = const Size(3840, 2160);
-        await tester.pump();
-        await tester.pump(const Duration(milliseconds: 50));
-        expect(tester.takeException(), isNull);
-        expect(find.byType(ShellRail), findsOneWidget);
-        expect(
-          WindowLayoutSpec.of(
-            tester.element(find.byType(ShellRail)),
-          ).devicePixelRatio,
-          2.0,
-        );
-
-        tester.view
-          ..devicePixelRatio = 1.0
-          ..physicalSize = const Size(1280, 800);
-        await tester.pump();
-        await tester.pump(const Duration(milliseconds: 50));
-        expect(tester.takeException(), isNull);
-        expect(find.byType(ShellRail), findsOneWidget);
-        expect(
-          WindowLayoutSpec.of(
-            tester.element(find.byType(ShellRail)),
-          ).devicePixelRatio,
-          1.0,
-        );
+        for (final (dpr, size) in const [
+          (2.0, Size(3840, 2160)),
+          (1.0, Size(1280, 800)),
+        ]) {
+          tester.view
+            ..devicePixelRatio = dpr
+            ..physicalSize = size;
+          await tester.pump();
+          await tester.pump(const Duration(milliseconds: 50));
+          expect(tester.takeException(), isNull);
+          expect(find.byType(ShellRail), findsOneWidget);
+          expect(
+            WindowLayoutSpec.of(
+              tester.element(find.byType(ShellRail)),
+            ).devicePixelRatio,
+            dpr,
+          );
+        }
       },
       variant: TargetPlatformVariant.only(TargetPlatform.windows),
     );
@@ -692,14 +618,22 @@ void main() {
         List<DesktopTitleBarRegion> published = const [];
         double publishedHeight = 0;
         await tester.pumpWidget(
-          _desktopMaterialApp(
-            platform: TargetPlatform.windows,
-            locale: const Locale('en'),
+          MaterialApp(
+            theme: ThemeData(platform: TargetPlatform.windows),
+            localizationsDelegates: appLocalizationsDelegates,
+            supportedLocales: const [Locale('en')],
             home: DesktopWindowFrame(
               metricsOverride: const DesktopWindowPlatformMetrics(
                 usesSystemTitleBar: false,
               ),
-              actionsOverride: _windowActions(
+              actionsOverride: DesktopWindowActions(
+                onMinimize: () {},
+                onToggleMaximize: () {},
+                onClose: () {},
+                onToggleFullScreen: () {},
+                onStartDragging: () {},
+                onTitleBarDoubleClick: () {},
+                onRegionsChanged: (_) {},
                 onRegionsWithHeightChanged: (regions, height) {
                   published = regions;
                   publishedHeight = height;

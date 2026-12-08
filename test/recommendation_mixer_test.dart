@@ -1,3 +1,4 @@
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:parfait/core/bookmark/bookmark_models.dart';
@@ -12,6 +13,7 @@ import 'package:parfait/core/paging/feed_snapshot_store.dart';
 import 'package:parfait/core/paging/paged_feed_controller.dart';
 import 'package:parfait/core/recommendation/recommendation_models.dart';
 import 'package:parfait/core/recommendation/recommendation_providers.dart';
+import 'package:parfait/core/recommendation/recommendation_repository.dart';
 import 'package:parfait/core/settings/app_settings.dart';
 import 'package:parfait/core/settings/settings_controller.dart';
 
@@ -22,6 +24,9 @@ import 'helpers/illust_fixtures.dart';
 import 'helpers/memory_feed_snapshot_store.dart';
 import 'helpers/waits.dart';
 
+const _recKey = (type: RecommendedContentType.illust);
+final _emptyIllusts = answer(pageJson('illusts', const []));
+
 Map<String, dynamic> _taggedIllust(
   int id, {
   int authorId = 10,
@@ -29,53 +34,170 @@ Map<String, dynamic> _taggedIllust(
   String type = 'illust',
   int xRestrict = 0,
   bool bookmarked = false,
-}) {
-  final j = illustJson(
+}) => {
+  ...illustJson(
     id,
     type: type,
     xRestrict: xRestrict,
     bookmarked: bookmarked,
     totalBookmarks: 300,
     totalView: 1500,
-  );
-  j['user'] = {
+  ),
+  'user': {
     'id': authorId,
     'name': 'artist$authorId',
     'account': 'a$authorId',
     'profile_image_urls': {'medium': 'https://i.pximg.net/u$authorId.jpg'},
-  };
-  j['tags'] = [
+  },
+  'tags': [
     {'name': tag},
-  ];
-  return j;
+  ],
+};
+
+PixivApi _recApi({
+  required ApiRoute recommended,
+  ApiRoute? follow,
+  ApiRoute? related,
+  ApiRoute? bookmarks,
+}) => PixivApi({
+  ...backgroundRoutes,
+  '/v1/illust/recommended': recommended,
+  '/v2/illust/follow': ?follow,
+  '/v2/illust/related': ?related,
+  '/v1/user/bookmarks/illust': ?bookmarks,
+});
+
+Future<ProviderContainer> _openRecWorld(
+  PixivApi api, {
+  RecommendationMode mode = RecommendationMode.personalized,
+  bool blockR18 = false,
+  MemoryFeedSnapshotStore? snapshots,
+  DataWorker dataWorker = const InlineDataWorker(),
+}) async {
+  await seedSettings(
+    AppSettings.defaults().copyWith(
+      recommendationMode: mode,
+      enableLocalBlockR18: blockR18,
+    ),
+  );
+  final container = await signedInApiContainer(
+    api.client,
+    dataWorker: dataWorker,
+    overrides: [
+      if (snapshots != null)
+        feedSnapshotStoreProvider.overrideWithValue(snapshots),
+    ],
+  );
+  await container.read(settingsProvider.future);
+  return container;
+}
+
+void _listenRec(ProviderContainer container) {
+  final sub = container.listen(recommendedFeedProvider(_recKey), (_, _) {});
+  addTearDown(sub.close);
+}
+
+RecommendationSignal _signal(
+  int workId, {
+  required int authorId,
+  required DateTime at,
+  String accountId = '100',
+  String tag = 'cyberpunk',
+  RecommendationSignalKind kind = RecommendationSignalKind.dwell,
+  double weight = 1.0,
+}) => RecommendationSignal(
+  accountId: accountId,
+  contentType: RecommendationContentType.illust,
+  workSubtype: WorkSubtype.illust,
+  workId: workId,
+  authorId: authorId,
+  authorName: 'artist$authorId',
+  signalKind: kind,
+  weight: weight,
+  tags: [tag],
+  occurredAt: at,
+);
+
+Future<void> _commitHistory(
+  ProviderContainer container, {
+  required int id,
+  required String title,
+  required String author,
+  required int authorId,
+  required String tag,
+  required int seconds,
+}) => container
+    .read(historyRepositoryProvider)
+    .commitView(
+      record: HistoryRecord(
+        accountId: testerAccount.id,
+        contentType: HistoryContentType.illust,
+        contentId: id,
+        lastViewedAt: DateTime.now().toUtc(),
+        visibleDuration: Duration(seconds: seconds),
+        snapshot: HistorySnapshot(
+          title: title,
+          authorName: author,
+          authorId: authorId,
+          tagsText: tag,
+        ),
+      ),
+      writeLocal: true,
+      enqueuePixiv: false,
+      unsubmittedPixivDuration: Duration.zero,
+    );
+
+Future<MemoryFeedSnapshotStore> _snapshotWith(
+  List<int> ids, {
+  required Map<int, int> authors,
+  required String cursor,
+}) async {
+  final snapshots = MemoryFeedSnapshotStore();
+  await snapshots.write(
+    testerAccount.id,
+    'recommended:illust:personalized',
+    ids: ids,
+    entities: {
+      'illust': {
+        for (final id in ids) '$id': _taggedIllust(id, authorId: authors[id]!),
+      },
+    },
+    cursor: cursor,
+  );
+  return snapshots;
+}
+
+Future<bool> _waitSignals(
+  RecommendationRepository repo,
+  bool Function(List<RecommendationSignal>) match, {
+  int tries = 50,
+}) async {
+  for (var i = 0; i < tries; i++) {
+    await pumpEventQueue();
+    final rows = await repo.loadRecentSignals(accountId: testerAccount.id);
+    if (match(rows)) return true;
+  }
+  return false;
 }
 
 void main() {
   test(
     'official mode stays untouched even when exploration tilt changes',
     () async {
-      await seedSettings(
-        AppSettings.defaults().copyWith(
-          recommendationMode: RecommendationMode.official,
+      final api = _recApi(
+        recommended: answer(
+          pageJson('illusts', [for (var i = 1; i <= 30; i++) _taggedIllust(i)]),
         ),
       );
-      final api = PixivApi({
-        '/v1/mute/list': answer({
-          'muted_tags': <Object>[],
-          'muted_users': <Object>[],
-        }),
-        '/v1/illust/recommended': answer({
-          'illusts': [for (var i = 1; i <= 30; i++) _taggedIllust(i)],
-          'next_url': null,
-        }),
-      });
-      final container = await signedInApiContainer(api.client);
-      await container.read(settingsProvider.future);
-      const key = (type: RecommendedContentType.illust);
-      final sub = container.listen(recommendedFeedProvider(key), (_, _) {});
-      addTearDown(sub.close);
+      final container = await _openRecWorld(
+        api,
+        mode: RecommendationMode.official,
+      );
+      _listenRec(container);
 
-      final state = await container.read(recommendedFeedProvider(key).future);
+      final state = await container.read(
+        recommendedFeedProvider(_recKey).future,
+      );
       expect(state.ids.length, 30);
       expect(api.sent('/v2/illust/follow'), isEmpty);
       expect(api.sent('/v2/illust/related'), isEmpty);
@@ -93,18 +215,9 @@ void main() {
   test(
     'dual-network fuses In-Network follow and related seeds, filters subtype, respects cache freshness and 429 fail-open',
     () async {
-      await seedSettings(
-        AppSettings.defaults().copyWith(
-          recommendationMode: RecommendationMode.personalized,
-        ),
-      );
       var relatedCalls = 0;
-      final api = PixivApi({
-        '/v1/mute/list': answer({
-          'muted_tags': <Object>[],
-          'muted_users': <Object>[],
-        }),
-        '/v1/illust/recommended': (req) {
+      final api = _recApi(
+        recommended: (req) {
           final offset =
               int.tryParse(req.url.queryParameters['offset'] ?? '0') ?? 0;
           final start = offset + 1;
@@ -118,65 +231,46 @@ void main() {
                 : null,
           });
         },
-        '/v2/illust/follow': answer({
-          'illusts': [
-            _taggedIllust(8001, authorId: 81, tag: 'cyberpunk'),
-            _taggedIllust(8002, authorId: 82, tag: 'cyberpunk', type: 'manga'),
-          ],
-          'next_url': null,
-        }),
-        '/v2/illust/related': (req) {
+        follow: answer(
+          pageJson('illusts', [
+            _taggedIllust(8001, authorId: 81),
+            _taggedIllust(8002, authorId: 82, type: 'manga'),
+          ]),
+        ),
+        related: (req) {
           relatedCalls++;
-          final seed = req.url.queryParameters['illust_id'];
-          if (seed == '502') {
+          if (req.url.queryParameters['illust_id'] == '502') {
             return http.Response('rate limited', 429);
           }
-          return jsonResponse({
-            'illusts': [
-              _taggedIllust(
-                9001,
-                authorId: 77,
-                tag: 'cyberpunk',
-                bookmarked: false,
-              ),
-              _taggedIllust(
-                9002,
-                authorId: 78,
-                tag: 'cyberpunk',
-                type: 'manga',
-              ),
-            ],
-            'next_url': null,
-          });
+          return jsonResponse(
+            pageJson('illusts', [
+              _taggedIllust(9001, authorId: 77),
+              _taggedIllust(9002, authorId: 78, type: 'manga'),
+            ]),
+          );
         },
-      });
-      final container = await signedInApiContainer(api.client);
-      await container.read(settingsProvider.future);
+      );
+      final container = await _openRecWorld(api);
       final repo = container.read(recommendationRepositoryProvider);
       final now = DateTime.now().toUtc();
       // Seed 5 positive signals (>= 5 skips cold-start bookmark warmup).
       for (var s = 501; s <= 505; s++) {
         await repo.recordSignal(
-          RecommendationSignal(
-            accountId: testerAccount.id,
-            contentType: RecommendationContentType.illust,
-            workSubtype: WorkSubtype.illust,
-            workId: s,
+          _signal(
+            s,
             authorId: 77,
-            authorName: 'artist77',
-            signalKind: RecommendationSignalKind.bookmark,
+            accountId: testerAccount.id,
+            kind: RecommendationSignalKind.bookmark,
             weight: 3.0,
-            tags: const ['cyberpunk'],
-            occurredAt: now.subtract(Duration(hours: s - 500)),
+            at: now.subtract(Duration(hours: s - 500)),
           ),
         );
       }
 
-      const key = (type: RecommendedContentType.illust);
-      final sub = container.listen(recommendedFeedProvider(key), (_, _) {});
-      addTearDown(sub.close);
-
-      final page1 = await container.read(recommendedFeedProvider(key).future);
+      _listenRec(container);
+      final page1 = await container.read(
+        recommendedFeedProvider(_recKey).future,
+      );
       expect(page1.ids, contains(8001));
       expect(page1.ids, isNot(contains(8002)));
       expect(page1.ids, contains(9001));
@@ -184,39 +278,30 @@ void main() {
       expect(api.sent('/v2/illust/follow').length, 1);
       expect(relatedCalls, 1);
 
-      // Confirm bookmark state in BookmarkStore for 9001, then refresh: seed
-      // 501 hits rec_seed_cache (no second network call) and fromLocalCache
-      // merge must NOT regress confirmed bookmark state.
+      // Confirm bookmark state for 9001, then refresh: seed 501 hits cache and
+      // fromLocalCache merge must NOT regress confirmed bookmark state.
+      const bmKey = BookmarkKey(BookmarkEntityType.illust, 9001);
       final bm = container.read(bookmarkStoreProvider.notifier);
-      final op = bm.beginAdd(
-        const BookmarkKey(BookmarkEntityType.illust, 9001),
-        BookmarkRestrict.public,
-      )!;
-      bm.commit(op);
+      bm.commit(bm.beginAdd(bmKey, BookmarkRestrict.public)!);
 
-      await container.read(recommendedFeedProvider(key).notifier).refresh();
-      expect(relatedCalls, 1);
-      expect(
-        container
-            .read(bookmarkStoreProvider)[const BookmarkKey(
-              BookmarkEntityType.illust,
-              9001,
-            )]
-            ?.shown,
-        isTrue,
+      final notifier = container.read(
+        recommendedFeedProvider(_recKey).notifier,
       );
+      await notifier.refresh();
+      expect(relatedCalls, 1);
+      expect(container.read(bookmarkStoreProvider)[bmKey]?.shown, isTrue);
 
-      // Load more triggers seed 502 which returns 429 -> fail-open, feed ok.
-      await container.read(recommendedFeedProvider(key).notifier).loadMore();
+      // Load more triggers seed 502 (429) -> fail-open, feed ok.
+      await notifier.loadMore();
       final after429 = container
-          .read(recommendedFeedProvider(key))
+          .read(recommendedFeedProvider(_recKey))
           .requireValue;
       expect(after429.loadMoreError, isNull);
       expect(after429.ids.length, greaterThan(page1.ids.length));
       expect(relatedCalls, 2);
 
       // Next loadMore: 429 circuit breaker is open -> zero extra related calls.
-      await container.read(recommendedFeedProvider(key).notifier).loadMore();
+      await notifier.loadMore();
       expect(relatedCalls, 2);
     },
   );
@@ -224,18 +309,8 @@ void main() {
   test(
     'refill hops and cold-start snapshot recovery keep cursors monotonic without ApiParseError',
     () async {
-      await seedSettings(
-        AppSettings.defaults().copyWith(
-          recommendationMode: RecommendationMode.personalized,
-          enableLocalBlockR18: true,
-        ),
-      );
-      final api = PixivApi({
-        '/v1/mute/list': answer({
-          'muted_tags': <Object>[],
-          'muted_users': <Object>[],
-        }),
-        '/v1/illust/recommended': (req) {
+      final api = _recApi(
+        recommended: (req) {
           final offset =
               int.tryParse(req.url.queryParameters['offset'] ?? '0') ?? 0;
           final start = offset + 1;
@@ -253,47 +328,35 @@ void main() {
                 : null,
           });
         },
-        '/v2/illust/follow': (_) => http.Response('upstream error', 500),
-        '/v1/user/bookmarks/illust': answer({
-          'illusts': <Object>[],
-          'next_url': null,
-        }),
-      });
-
-      final snapshots = MemoryFeedSnapshotStore();
-      await snapshots.write(
-        testerAccount.id,
-        'recommended:illust:personalized',
-        ids: const [1001, 1002],
-        entities: {
-          'illust': {
-            '1001': _taggedIllust(1001, authorId: 1),
-            '1002': _taggedIllust(1002, authorId: 2),
-          },
-        },
+        follow: (_) => http.Response('upstream error', 500),
+        bookmarks: _emptyIllusts,
+      );
+      final snapshots = await _snapshotWith(
+        const [1001, 1002],
+        authors: const {1001: 1, 1002: 2},
         cursor: 'rec:1:2',
       );
-
-      final container = await signedInApiContainer(
-        api.client,
-        overrides: [feedSnapshotStoreProvider.overrideWithValue(snapshots)],
+      final container = await _openRecWorld(
+        api,
+        blockR18: true,
+        snapshots: snapshots,
       );
-      await container.read(settingsProvider.future);
-      const key = (type: RecommendedContentType.illust);
-      final sub = container.listen(recommendedFeedProvider(key), (_, _) {});
-      addTearDown(sub.close);
+      _listenRec(container);
 
-      await container.read(recommendedFeedProvider(key).future);
-      // Wait for background snapshot refresh (with refill) to settle.
+      await container.read(recommendedFeedProvider(_recKey).future);
       await turnUntil(() {
-        final s = container.read(recommendedFeedProvider(key)).value;
+        final s = container.read(recommendedFeedProvider(_recKey)).value;
         return s != null &&
             s.refreshPhase == FeedPhase.idle &&
             s.ids.length >= 24;
       });
 
-      await container.read(recommendedFeedProvider(key).notifier).loadMore();
-      final state = container.read(recommendedFeedProvider(key)).requireValue;
+      await container
+          .read(recommendedFeedProvider(_recKey).notifier)
+          .loadMore();
+      final state = container
+          .read(recommendedFeedProvider(_recKey))
+          .requireValue;
       expect(state.initialError, isNull);
       expect(state.loadMoreError, isNull);
       expect(state.ids.length, greaterThanOrEqualTo(24));
@@ -308,90 +371,61 @@ void main() {
   test(
     'signal bridge ingests dwell/clear and removeId/restoreId honors generation fence',
     () async {
-      await seedSettings(
-        AppSettings.defaults().copyWith(
-          recommendationMode: RecommendationMode.personalized,
-        ),
-      );
-      final api = PixivApi({
-        '/v1/mute/list': answer({
-          'muted_tags': <Object>[],
-          'muted_users': <Object>[],
-        }),
-        '/v1/illust/recommended': answer({
-          'illusts': [
+      final api = _recApi(
+        recommended: answer(
+          pageJson('illusts', [
             for (var i = 1; i <= 30; i++) _taggedIllust(i, authorId: i),
-          ],
-          'next_url': null,
-        }),
-        '/v2/illust/follow': answer({'illusts': <Object>[], 'next_url': null}),
-        '/v1/user/bookmarks/illust': answer({
-          'illusts': <Object>[],
-          'next_url': null,
-        }),
-      });
-      final container = await signedInApiContainer(api.client);
-      await container.read(settingsProvider.future);
+          ]),
+        ),
+        follow: _emptyIllusts,
+        bookmarks: _emptyIllusts,
+      );
+      final container = await _openRecWorld(api);
       container.read(recommendationSignalBridgeProvider);
 
-      final history = container.read(historyRepositoryProvider);
-      await history.commitView(
-        record: HistoryRecord(
-          accountId: testerAccount.id,
-          contentType: HistoryContentType.illust,
-          contentId: 888,
-          lastViewedAt: DateTime.now().toUtc(),
-          visibleDuration: const Duration(seconds: 12),
-          snapshot: const HistorySnapshot(
-            title: 'Dwell Work',
-            authorName: 'A',
-            authorId: 55,
-            tagsText: 'scenery',
-          ),
-        ),
-        writeLocal: true,
-        enqueuePixiv: false,
-        unsubmittedPixivDuration: Duration.zero,
+      await _commitHistory(
+        container,
+        id: 888,
+        title: 'Dwell Work',
+        author: 'A',
+        authorId: 55,
+        tag: 'scenery',
+        seconds: 12,
       );
       final recRepo = container.read(recommendationRepositoryProvider);
-      var hasDwell = false;
-      for (var i = 0; i < 50 && !hasDwell; i++) {
-        await pumpEventQueue();
-        final rows = await recRepo.loadRecentSignals(
-          accountId: testerAccount.id,
-        );
-        hasDwell = rows.any((s) => s.workId == 888);
-      }
-      expect(hasDwell, isTrue);
+      expect(
+        await _waitSignals(recRepo, (rows) => rows.any((s) => s.workId == 888)),
+        isTrue,
+      );
 
-      await history.clear(testerAccount.id);
-      var dwellCleared = false;
-      for (var i = 0; i < 50 && !dwellCleared; i++) {
-        await pumpEventQueue();
-        final rows = await recRepo.loadRecentSignals(
-          accountId: testerAccount.id,
-        );
-        dwellCleared = rows
-            .where((s) => s.signalKind == RecommendationSignalKind.dwell)
-            .isEmpty;
-      }
-      expect(dwellCleared, isTrue);
+      await container.read(historyRepositoryProvider).clear(testerAccount.id);
+      expect(
+        await _waitSignals(
+          recRepo,
+          (rows) => rows
+              .where((s) => s.signalKind == RecommendationSignalKind.dwell)
+              .isEmpty,
+        ),
+        isTrue,
+      );
 
-      const key = (type: RecommendedContentType.illust);
-      final sub = container.listen(recommendedFeedProvider(key), (_, _) {});
-      addTearDown(sub.close);
-      final first = await container.read(recommendedFeedProvider(key).future);
+      _listenRec(container);
+      final first = await container.read(
+        recommendedFeedProvider(_recKey).future,
+      );
       final targetId = first.ids.first;
-      final notifier = container.read(recommendedFeedProvider(key).notifier);
+      final notifier = container.read(
+        recommendedFeedProvider(_recKey).notifier,
+      );
       final token = notifier.removeId(targetId)!;
       expect(
-        container.read(recommendedFeedProvider(key)).requireValue.ids,
+        container.read(recommendedFeedProvider(_recKey)).requireValue.ids,
         isNot(contains(targetId)),
       );
 
       notifier.restoreId(targetId, token);
       expect(
-        container.read(recommendedFeedProvider(key)).requireValue.ids.first,
+        container.read(recommendedFeedProvider(_recKey)).requireValue.ids.first,
         targetId,
       );
 
@@ -399,7 +433,7 @@ void main() {
       await notifier.refresh();
       notifier.restoreId(99999, oldToken);
       expect(
-        container.read(recommendedFeedProvider(key)).requireValue.ids,
+        container.read(recommendedFeedProvider(_recKey)).requireValue.ids,
         isNot(contains(99999)),
       );
     },
@@ -408,86 +442,58 @@ void main() {
   test(
     'auto-bootstraps local history and warms up multiple bookmark pages asynchronously',
     () async {
-      await seedSettings(
-        AppSettings.defaults().copyWith(
-          recommendationMode: RecommendationMode.personalized,
-        ),
-      );
-      final api = PixivApi({
-        '/v1/mute/list': answer({
-          'muted_tags': <Object>[],
-          'muted_users': <Object>[],
-        }),
-        '/v1/illust/recommended': answer({
-          'illusts': [
+      final api = _recApi(
+        recommended: answer(
+          pageJson('illusts', [
             for (var i = 1; i <= 10; i++) _taggedIllust(i, authorId: i),
-          ],
-          'next_url': null,
-        }),
-        '/v2/illust/follow': answer({'illusts': <Object>[], 'next_url': null}),
-        '/v2/illust/related': answer({'illusts': <Object>[], 'next_url': null}),
-        '/v1/user/bookmarks/illust': (req) {
+          ]),
+        ),
+        follow: _emptyIllusts,
+        related: _emptyIllusts,
+        bookmarks: (req) {
           final offset =
               int.tryParse(req.url.queryParameters['offset'] ?? '0') ?? 0;
-          if (offset == 0) {
-            return jsonResponse({
-              'illusts': [_taggedIllust(701, authorId: 71, tag: 'bm_page1')],
-              'next_url':
-                  'https://app-api.pixiv.net/v1/user/bookmarks/illust?user_id=100&restrict=public&offset=30',
-            });
-          }
-          return jsonResponse({
-            'illusts': [_taggedIllust(702, authorId: 72, tag: 'bm_page2')],
-            'next_url': null,
-          });
+          return offset == 0
+              ? jsonResponse({
+                  'illusts': [
+                    _taggedIllust(701, authorId: 71, tag: 'bm_page1'),
+                  ],
+                  'next_url':
+                      'https://app-api.pixiv.net/v1/user/bookmarks/illust?user_id=100&restrict=public&offset=30',
+                })
+              : jsonResponse(
+                  pageJson('illusts', [
+                    _taggedIllust(702, authorId: 72, tag: 'bm_page2'),
+                  ]),
+                );
         },
-      });
-      final container = await signedInApiContainer(api.client);
-      await container.read(settingsProvider.future);
-
-      // Seed pre-existing local history before personalized mode is ever opened.
-      final history = container.read(historyRepositoryProvider);
-      await history.commitView(
-        record: HistoryRecord(
-          accountId: testerAccount.id,
-          contentType: HistoryContentType.illust,
-          contentId: 601,
-          lastViewedAt: DateTime.now().toUtc(),
-          visibleDuration: const Duration(seconds: 20),
-          snapshot: const HistorySnapshot(
-            title: 'Old History',
-            authorName: 'HistArtist',
-            authorId: 61,
-            tagsText: 'hist_tag',
-          ),
-        ),
-        writeLocal: true,
-        enqueuePixiv: false,
-        unsubmittedPixivDuration: Duration.zero,
+      );
+      final container = await _openRecWorld(api);
+      await _commitHistory(
+        container,
+        id: 601,
+        title: 'Old History',
+        author: 'HistArtist',
+        authorId: 61,
+        tag: 'hist_tag',
+        seconds: 20,
       );
 
-      const key = (type: RecommendedContentType.illust);
-      final sub = container.listen(recommendedFeedProvider(key), (_, _) {});
-      addTearDown(sub.close);
-      await container.read(recommendedFeedProvider(key).future);
+      _listenRec(container);
+      await container.read(recommendedFeedProvider(_recKey).future);
 
-      // Local history was auto-bootstrapped immediately on page 1.
       final recRepo = container.read(recommendationRepositoryProvider);
-      final meta = await recRepo.readAccountMeta(testerAccount.id);
-      expect(meta.lastRebuiltAt, isNotNull);
-
-      // Wait for non-blocking background multi-page bookmark warmup to ingest both pages.
-      var hasBothPages = false;
-      for (var i = 0; i < 60 && !hasBothPages; i++) {
-        await pumpEventQueue();
-        final signals = await recRepo.loadRecentSignals(
-          accountId: testerAccount.id,
-        );
-        final ids = {for (final s in signals) s.workId};
-        hasBothPages =
-            ids.contains(601) && ids.contains(701) && ids.contains(702);
-      }
-      expect(hasBothPages, isTrue);
+      expect(
+        (await recRepo.readAccountMeta(testerAccount.id)).lastRebuiltAt,
+        isNotNull,
+      );
+      expect(
+        await _waitSignals(recRepo, (signals) {
+          final ids = {for (final s in signals) s.workId};
+          return ids.contains(601) && ids.contains(701) && ids.contains(702);
+        }, tries: 60),
+        isTrue,
+      );
       expect(api.sent('/v1/user/bookmarks/illust').length, 2);
     },
   );
@@ -495,25 +501,12 @@ void main() {
   test(
     'handles malformed official next_url, failed snapshot refresh loadMore cursor, and pooled fetchRevision',
     () async {
-      await seedSettings(
-        AppSettings.defaults().copyWith(
-          recommendationMode: RecommendationMode.personalized,
-        ),
-      );
       var failRefresh = true;
       var pageCalls = 0;
-      final api = PixivApi({
-        '/v1/mute/list': answer({
-          'muted_tags': <Object>[],
-          'muted_users': <Object>[],
-        }),
-        '/v1/illust/recommended': (_) {
-          if (failRefresh) {
-            return http.Response('temporary outage', 503);
-          }
+      final api = _recApi(
+        recommended: (_) {
+          if (failRefresh) return http.Response('temporary outage', 503);
           pageCalls++;
-          // Return 35 works so 5 remain pooled for the next loadMore page;
-          // include an unallowlisted host in next_url on page 2.
           return jsonResponse({
             'illusts': [
               for (var i = 1; i <= 35; i++)
@@ -527,59 +520,41 @@ void main() {
                 : null,
           });
         },
-        '/v2/illust/follow': answer({'illusts': <Object>[], 'next_url': null}),
-        '/v1/user/bookmarks/illust': answer({
-          'illusts': <Object>[],
-          'next_url': null,
-        }),
-      });
-
-      final snapshots = MemoryFeedSnapshotStore();
-      await snapshots.write(
-        testerAccount.id,
-        'recommended:illust:personalized',
-        ids: const [9001, 9002],
-        entities: {
-          'illust': {
-            '9001': _taggedIllust(9001, authorId: 901),
-            '9002': _taggedIllust(9002, authorId: 902),
-          },
-        },
+        follow: _emptyIllusts,
+        bookmarks: _emptyIllusts,
+      );
+      final snapshots = await _snapshotWith(
+        const [9001, 9002],
+        authors: const {9001: 901, 9002: 902},
         cursor: 'rec:1:1',
       );
-      final container = await signedInApiContainer(
-        api.client,
-        overrides: [feedSnapshotStoreProvider.overrideWithValue(snapshots)],
-      );
-      await container.read(settingsProvider.future);
-      const key = (type: RecommendedContentType.illust);
-      final sub = container.listen(recommendedFeedProvider(key), (_, _) {});
-      addTearDown(sub.close);
+      final container = await _openRecWorld(api, snapshots: snapshots);
+      _listenRec(container);
 
-      // Snapshot restores [9001, 9002] with cursor 'rec:1:1'; background
-      // refresh fails (503), leaving refreshPhase == error and generation == 1.
       final restored = await container.read(
-        recommendedFeedProvider(key).future,
+        recommendedFeedProvider(_recKey).future,
       );
       expect(restored.ids, [9001, 9002]);
       await turnUntil(
         () =>
-            container.read(recommendedFeedProvider(key)).value?.refreshPhase ==
+            container
+                .read(recommendedFeedProvider(_recKey))
+                .value
+                ?.refreshPhase ==
             FeedPhase.error,
       );
 
-      // Recovery loadMore must advance past 'rec:1:1' (no duplicate cursor error)
-      // and treat malformed next_url as official-exhausted without wedging.
       failRefresh = false;
-      await container.read(recommendedFeedProvider(key).notifier).loadMore();
+      final notifier = container.read(
+        recommendedFeedProvider(_recKey).notifier,
+      );
+      await notifier.loadMore();
       final afterFirstLoadMore = container
-          .read(recommendedFeedProvider(key))
+          .read(recommendedFeedProvider(_recKey))
           .requireValue;
       expect(afterFirstLoadMore.loadMoreError, isNull);
       expect(afterFirstLoadMore.ids.length, greaterThan(2));
 
-      // Confirm a bookmark on one of the 5 remaining pooled works (101..135)
-      // before the next loadMore commits it from the pool.
       final pooledId = [
         for (var i = 101; i <= 135; i++)
           if (!afterFirstLoadMore.ids.contains(i)) i,
@@ -589,11 +564,9 @@ void main() {
       bm.commit(bm.beginAdd(bookmarkKey, BookmarkRestrict.public)!);
       expect(container.read(bookmarkStoreProvider)[bookmarkKey]?.shown, isTrue);
 
-      // Next loadMore serves the remaining 5 pooled works under their Page-1
-      // fetchRevision, so the confirmed bookmark MUST NOT be overwritten.
-      await container.read(recommendedFeedProvider(key).notifier).loadMore();
+      await notifier.loadMore();
       final afterSecondLoadMore = container
-          .read(recommendedFeedProvider(key))
+          .read(recommendedFeedProvider(_recKey))
           .requireValue;
       expect(afterSecondLoadMore.loadMoreError, isNull);
       expect(afterSecondLoadMore.ids, contains(pooledId));
@@ -604,17 +577,8 @@ void main() {
   test(
     'session cache skips passive profile rebuilds but honors structural soft-dislike immediately',
     () async {
-      await seedSettings(
-        AppSettings.defaults().copyWith(
-          recommendationMode: RecommendationMode.personalized,
-        ),
-      );
-      final api = PixivApi({
-        '/v1/mute/list': answer({
-          'muted_tags': <Object>[],
-          'muted_users': <Object>[],
-        }),
-        '/v1/illust/recommended': (req) {
+      final api = _recApi(
+        recommended: (req) {
           final page = int.tryParse(req.url.queryParameters['p'] ?? '') ?? 1;
           final start = page * 100 + 1;
           return jsonResponse({
@@ -631,70 +595,47 @@ void main() {
                 : null,
           });
         },
-        '/v2/illust/follow': answer({'illusts': <Object>[], 'next_url': null}),
-        '/v2/illust/related': answer({'illusts': <Object>[], 'next_url': null}),
-        '/v1/user/bookmarks/illust': answer({
-          'illusts': <Object>[],
-          'next_url': null,
-        }),
-      });
+        follow: _emptyIllusts,
+        related: _emptyIllusts,
+        bookmarks: _emptyIllusts,
+      );
       final workerLabels = <String>[];
-      final container = await signedInApiContainer(
-        api.client,
+      final container = await _openRecWorld(
+        api,
         dataWorker: _RecordingDataWorker(workerLabels),
       );
-      await container.read(settingsProvider.future);
       final repo = container.read(recommendationRepositoryProvider);
       final now = DateTime.now().toUtc();
-      // Seed >= 10 distinct works so the profile is established.
       await repo.recordSignalsBatch([
         for (var i = 1; i <= 12; i++)
-          RecommendationSignal(
-            accountId: '100',
-            contentType: RecommendationContentType.illust,
-            workSubtype: WorkSubtype.illust,
-            workId: 500 + i,
-            authorId: 500 + i,
-            authorName: 'artist${500 + i}',
-            signalKind: RecommendationSignalKind.dwell,
-            weight: 1.0,
-            tags: const ['cyberpunk'],
-            occurredAt: now,
-          ),
+          _signal(500 + i, authorId: 500 + i, at: now),
       ]);
-      const key = (type: RecommendedContentType.illust);
-      final sub = container.listen(recommendedFeedProvider(key), (_, _) {});
-      addTearDown(sub.close);
-      await container.read(recommendedFeedProvider(key).future);
+      _listenRec(container);
+      await container.read(recommendedFeedProvider(_recKey).future);
       int profileBuilds() =>
           workerLabels.where((l) => l == 'rec.profile_and_skip').length;
       expect(profileBuilds(), 1);
       final structuralBefore = repo.structuralVersion;
 
-      // Single passive signal does NOT bump structuralVersion or rebuild profile on loadMore.
+      // Single passive signal does NOT bump structuralVersion or rebuild profile.
       await repo.recordSignal(
-        RecommendationSignal(
-          accountId: '100',
-          contentType: RecommendationContentType.illust,
-          workSubtype: WorkSubtype.illust,
-          workId: 901,
-          authorId: 901,
-          authorName: 'artist901',
-          signalKind: RecommendationSignalKind.dwell,
-          weight: 0.4,
-          tags: const ['passive_tag'],
-          occurredAt: now,
-        ),
+        _signal(901, authorId: 901, tag: 'passive_tag', weight: 0.4, at: now),
       );
       expect(repo.structuralVersion, structuralBefore);
-      await container.read(recommendedFeedProvider(key).notifier).loadMore();
+      final notifier = container.read(
+        recommendedFeedProvider(_recKey).notifier,
+      );
+      await notifier.loadMore();
       expect(
-        container.read(recommendedFeedProvider(key)).requireValue.loadMoreError,
+        container
+            .read(recommendedFeedProvider(_recKey))
+            .requireValue
+            .loadMoreError,
         isNull,
       );
       expect(profileBuilds(), 1);
 
-      // Structural soft-dislike DOES bump structuralVersion and rebuilds profile immediately.
+      // Structural soft-dislike DOES bump structuralVersion and rebuild profile.
       await repo.addSoftDislikeForWork(
         accountId: '100',
         entity: parseIllust(
@@ -702,8 +643,10 @@ void main() {
         ),
       );
       expect(repo.structuralVersion, greaterThan(structuralBefore));
-      await container.read(recommendedFeedProvider(key).notifier).loadMore();
-      final page3 = container.read(recommendedFeedProvider(key)).requireValue;
+      await notifier.loadMore();
+      final page3 = container
+          .read(recommendedFeedProvider(_recKey))
+          .requireValue;
       expect(page3.loadMoreError, isNull);
       expect(profileBuilds(), 2);
       final store = container.read(illustStoreProvider);
@@ -712,7 +655,6 @@ void main() {
           if (id >= 301) store.get(id)!,
       ];
       expect(page3Works, isNotEmpty);
-      // Non-disliked authors from page 3 rank ahead of soft-disliked author 999.
       expect(page3Works.first.user.id, isNot(999));
     },
   );
