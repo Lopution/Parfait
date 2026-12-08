@@ -13,7 +13,6 @@ import '../../app/layout/window_layout_spec.dart';
 import '../../app/motion/app_overlays.dart';
 import '../../app/motion/motion_tokens.dart';
 import '../../app/navigation/home_shell_metrics.dart';
-import '../../app/widgets/app_spinner.dart';
 import '../../app/system_ui.dart';
 import '../../app/widgets/app_snack_bar.dart';
 import '../../app/widgets/app_top_bar.dart';
@@ -43,7 +42,6 @@ import '../../app/theme/func_semantic_tokens.dart';
 import '../../app/ui/theme/material_host_adapter.dart';
 import '../../app/ui/ui.dart';
 import '../../app/widgets/app_choice_chip.dart';
-import '../../app/widgets/app_slider.dart';
 import '../../app/icons/app_icons.dart';
 import '../../app/icons/ui_icons.dart';
 part 'novel_reader_stage_widgets.dart';
@@ -903,7 +901,7 @@ class _NovelReaderStageState extends ConsumerState<NovelReaderStage>
                             ? null
                             : AppIcons.translate,
                         iconWidget: bilingual && translatingPage
-                            ? AppSpinner(
+                            ? ParfaitSpinner(
                                 size: 20,
                                 strokeWidth: 2,
                                 color: foreground,

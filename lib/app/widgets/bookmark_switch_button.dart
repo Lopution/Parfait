@@ -13,7 +13,6 @@ import '../../core/bookmark/bookmark_tag_providers.dart';
 import '../../core/errors/error_category.dart';
 import '../../core/settings/settings_controller.dart';
 import '../haptics/app_haptics.dart';
-import 'app_spinner.dart';
 import '../layout/app_breakpoints.dart';
 import '../layout/content_widths.dart';
 import '../layout/input_modality.dart';
@@ -25,7 +24,6 @@ import '../theme/func_semantic_tokens.dart';
 import '../theme/func_tokens.dart';
 import '../ui/ui.dart';
 import '../widgets/errors/error_details.dart';
-import 'app_dialog.dart';
 import '../../l10n/context.dart';
 import '../../l10n/lookup.dart';
 import 'bookmark_work_tags_section.dart';
@@ -466,7 +464,7 @@ class _BookmarkEditSheetState extends ConsumerState<_BookmarkEditSheet> {
     }
     final leave = await showAppDialog<bool>(
       context: context,
-      builder: (dialogContext) => AppAlertDialog(
+      builder: (dialogContext) => ParfaitDialog(
         title: Text(context.l10n.profileEditLeaveTitle),
         content: Text(context.l10n.profileEditLeaveDetail),
         actions: [
@@ -724,11 +722,11 @@ class _BookmarkEditSheetState extends ConsumerState<_BookmarkEditSheet> {
                           ],
                           Text(
                             widget.title,
-                            style: FuncSemanticTokens.of(context).title,
+                            style: parfait.typography.titleMedium,
                           ),
                           Text(
                             '${widget.bookmarkKey.id}',
-                            style: FuncSemanticTokens.of(context).caption,
+                            style: parfait.typography.bodySmall,
                           ),
                           const SizedBox(height: FuncSpacing.lg),
                           SettingsControl(
@@ -753,7 +751,7 @@ class _BookmarkEditSheetState extends ConsumerState<_BookmarkEditSheet> {
                           const SizedBox(height: FuncSpacing.lg),
                           Text(
                             l10n.bookmarkTags,
-                            style: FuncSemanticTokens.of(context).body,
+                            style: parfait.typography.bodyMedium,
                           ),
                           const SizedBox(height: FuncSpacing.sm),
                           if (awaitingPrefill)
@@ -767,8 +765,7 @@ class _BookmarkEditSheetState extends ConsumerState<_BookmarkEditSheet> {
                                     Expanded(
                                       child: Text(
                                         l10n.bookmarkTagsLoadFailed,
-                                        style: FuncSemanticTokens.of(context)
-                                            .caption
+                                        style: parfait.typography.bodySmall
                                             .copyWith(color: pColors.danger),
                                       ),
                                     ),
@@ -789,7 +786,10 @@ class _BookmarkEditSheetState extends ConsumerState<_BookmarkEditSheet> {
                                   vertical: FuncSpacing.md,
                                 ),
                                 child: Center(
-                                  child: AppSpinner(size: 24, strokeWidth: 2),
+                                  child: ParfaitSpinner(
+                                    size: 24,
+                                    strokeWidth: 2,
+                                  ),
                                 ),
                               )
                           else
@@ -827,9 +827,9 @@ class _BookmarkEditSheetState extends ConsumerState<_BookmarkEditSheet> {
                                   categorizeError(error),
                                 ),
                               ),
-                              style: FuncSemanticTokens.of(
-                                context,
-                              ).caption.copyWith(color: pColors.danger),
+                              style: parfait.typography.bodySmall.copyWith(
+                                color: pColors.danger,
+                              ),
                             ),
                             FailureReport(
                               action: l10n.bookmarkOperationFailed,

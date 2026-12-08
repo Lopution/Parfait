@@ -22,9 +22,8 @@ import 'package:parfait/app/motion/still_work.dart';
 import 'package:parfait/app/motion/theme_cross_fade.dart';
 import 'package:parfait/app/ui/theme/material_host_adapter.dart';
 import 'package:parfait/app/ui/controls/parfait_spinner.dart';
-import 'package:parfait/app/widgets/app_slider.dart';
-import 'package:parfait/app/widgets/app_spinner.dart';
-import 'package:parfait/app/widgets/app_switch.dart';
+import 'package:parfait/app/ui/controls/parfait_slider.dart';
+import 'package:parfait/app/ui/controls/parfait_switch.dart';
 import 'package:parfait/app/widgets/func_bottom_nav_surface.dart';
 import 'package:parfait/app/widgets/skeleton/func_skeleton.dart';
 import 'package:parfait/app/widgets/smooth_wheel_scroll.dart';
@@ -1039,7 +1038,7 @@ void main() {
   });
 
   testWidgets(
-    'AppSwitch supports tap, slide, semantics toggled, and keyboard Space',
+    'ParfaitSwitch supports tap, slide, semantics toggled, and keyboard Space',
     (tester) async {
       final semantics = tester.ensureSemantics();
       try {
@@ -1048,7 +1047,7 @@ void main() {
           _wrap(
             StatefulBuilder(
               builder: (context, setState) => Center(
-                child: AppSwitch(
+                child: ParfaitSwitch(
                   value: value,
                   onChanged: (next) => setState(() => value = next),
                 ),
@@ -1057,7 +1056,7 @@ void main() {
           ),
         );
         expect(
-          tester.getSemantics(find.byType(AppSwitch)),
+          tester.getSemantics(find.byType(ParfaitSwitch)),
           matchesSemantics(
             hasTapAction: true,
             hasEnabledState: true,
@@ -1066,11 +1065,11 @@ void main() {
             isToggled: false,
           ),
         );
-        await tester.tap(find.byType(AppSwitch));
+        await tester.tap(find.byType(ParfaitSwitch));
         await tester.pumpAndSettle();
         expect(value, isTrue);
         expect(
-          tester.getSemantics(find.byType(AppSwitch)),
+          tester.getSemantics(find.byType(ParfaitSwitch)),
           matchesSemantics(
             hasTapAction: true,
             hasEnabledState: true,
@@ -1080,7 +1079,7 @@ void main() {
           ),
         );
 
-        await tester.drag(find.byType(AppSwitch), const Offset(-40, 0));
+        await tester.drag(find.byType(ParfaitSwitch), const Offset(-40, 0));
         await tester.pumpAndSettle();
         expect(value, isFalse);
 
@@ -1095,80 +1094,88 @@ void main() {
     },
   );
 
-  testWidgets('AppSlider seeks on tap/drag and plays discrete tick haptics', (
-    tester,
-  ) async {
-    final haptics = recordHaptics();
-    var value = 1.0;
-    double? ended;
-    await tester.pumpWidget(
-      _wrap(
-        StatefulBuilder(
-          builder: (context, setState) => Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              SizedBox(
-                width: 240,
-                child: AppSlider(
-                  key: const Key('labeled-slider'),
-                  value: value,
-                  min: 1,
-                  max: 5,
-                  divisions: 4,
-                  label: '${value.round()}',
-                  onChanged: (next) => setState(() => value = next),
-                  onChangeEnd: (v) => ended = v,
+  testWidgets(
+    'ParfaitSlider seeks on tap/drag and plays discrete tick haptics',
+    (tester) async {
+      final haptics = recordHaptics();
+      var value = 1.0;
+      double? ended;
+      await tester.pumpWidget(
+        _wrap(
+          StatefulBuilder(
+            builder: (context, setState) => Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                SizedBox(
+                  width: 240,
+                  child: ParfaitSlider(
+                    key: const Key('labeled-slider'),
+                    value: value,
+                    min: 1,
+                    max: 5,
+                    divisions: 4,
+                    label: '${value.round()}',
+                    onChanged: (next) => setState(() => value = next),
+                    onChangeEnd: (v) => ended = v,
+                  ),
                 ),
-              ),
-              SingleChildScrollView(
-                scrollDirection: Axis.horizontal,
-                child: AppSlider(value: 0.5, onChanged: (_) {}),
-              ),
-            ],
+                SingleChildScrollView(
+                  scrollDirection: Axis.horizontal,
+                  child: ParfaitSlider(value: 0.5, onChanged: (_) {}),
+                ),
+              ],
+            ),
           ),
         ),
-      ),
-    );
-    final rect = tester.getRect(find.byKey(const Key('labeled-slider')));
-    final g = await tester.startGesture(Offset(rect.left + 16, rect.center.dy));
-    await tester.pump(const Duration(milliseconds: 50));
-    await g.moveBy(Offset(rect.width - 32, 0));
-    await tester.pump(const Duration(milliseconds: 50));
-    // Bubble stays compact pill-sized and visible across horizontal drag.
-    final bubble = find.descendant(
-      of: find.byType(CompositedTransformFollower),
-      matching: find.byType(DecoratedBox),
-    );
-    expect(bubble, findsOneWidget);
-    expect(tester.getSize(bubble).width, lessThan(120));
-    expect(tester.getSize(bubble).height, lessThan(60));
-    await g.up();
-    await tester.pumpAndSettle();
-    expect(value, 5.0);
-    expect(ended, 5.0);
-    expect(haptics.roles, contains(HapticRole.tick));
-  });
+      );
+      final rect = tester.getRect(find.byKey(const Key('labeled-slider')));
+      final g = await tester.startGesture(
+        Offset(rect.left + 16, rect.center.dy),
+      );
+      await tester.pump(const Duration(milliseconds: 50));
+      await g.moveBy(Offset(rect.width - 32, 0));
+      await tester.pump(const Duration(milliseconds: 50));
+      // Bubble stays compact pill-sized and visible across horizontal drag.
+      final bubble = find.descendant(
+        of: find.byType(CompositedTransformFollower),
+        matching: find.byType(DecoratedBox),
+      );
+      expect(bubble, findsOneWidget);
+      expect(tester.getSize(bubble).width, lessThan(120));
+      expect(tester.getSize(bubble).height, lessThan(60));
+      await g.up();
+      await tester.pumpAndSettle();
+      expect(value, 5.0);
+      expect(ended, 5.0);
+      expect(haptics.roles, contains(HapticRole.tick));
+    },
+  );
 
-  testWidgets('AppSpinner renders morphing shape for indeterminate >= 18dp', (
-    tester,
-  ) async {
-    await tester.pumpWidget(_wrap(const Center(child: AppSpinner(size: 24))));
-    expect(find.byType(CircularProgressIndicator), findsNothing);
-    expect(
-      find.descendant(
-        of: find.byType(AppSpinner),
-        matching: find.byType(CustomPaint),
-      ),
-      findsOneWidget,
-    );
+  testWidgets(
+    'ParfaitSpinner renders morphing shape for indeterminate >= 18dp',
+    (tester) async {
+      await tester.pumpWidget(
+        _wrap(const Center(child: ParfaitSpinner(size: 24))),
+      );
+      expect(find.byType(CircularProgressIndicator), findsNothing);
+      expect(
+        find.descendant(
+          of: find.byType(ParfaitSpinner),
+          matching: find.byType(CustomPaint),
+        ),
+        findsOneWidget,
+      );
 
-    await tester.pumpWidget(
-      _wrap(const Center(child: AppSpinner(size: 24, value: 0.4))),
-    );
-    expect(find.byType(CircularProgressIndicator), findsNothing);
-    final spinner = tester.widget<ParfaitSpinner>(find.byType(ParfaitSpinner));
-    expect(spinner.value, 0.4);
-  });
+      await tester.pumpWidget(
+        _wrap(const Center(child: ParfaitSpinner(size: 24, value: 0.4))),
+      );
+      expect(find.byType(CircularProgressIndicator), findsNothing);
+      final spinner = tester.widget<ParfaitSpinner>(
+        find.byType(ParfaitSpinner),
+      );
+      expect(spinner.value, 0.4);
+    },
+  );
 
   testWidgets('FuncBottomNavDock lens tracks finger live during 120Hz drag', (
     tester,

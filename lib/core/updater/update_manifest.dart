@@ -11,7 +11,6 @@ const int updateAssetMaxBytes = 200 * 1024 * 1024;
 const String updateRepository = 'Lopution/Parfait';
 const String updatePackageName = 'io.github.lopution.parfait';
 
-const Set<String> updateReleaseHosts = kUpdateDownloadHosts;
 const Set<String> _updateReleaseAbis = {'arm64-v8a', 'armeabi-v7a'};
 
 final Uri defaultUpdateManifestUri = Uri.parse(

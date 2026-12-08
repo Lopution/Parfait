@@ -18,9 +18,7 @@ import '../../../app/motion/removal.dart';
 import '../../../app/motion/state_icon_switcher.dart';
 import '../../../app/navigation/route_facade.dart';
 import '../../../app/theme/func_semantic_tokens.dart';
-import '../../../app/widgets/app_dialog.dart';
 import '../../../app/widgets/app_menu_button.dart';
-import '../../../app/widgets/app_progress_bar.dart';
 import '../../../app/widgets/app_top_bar.dart';
 import '../../../app/widgets/display_actions.dart';
 import '../../../app/widgets/errors/error_details.dart';
@@ -304,7 +302,7 @@ class _DownloadTasksPageState extends ConsumerState<DownloadTasksPage> {
     AppHaptics.confirm();
     final confirmed = await showAppDialog<bool>(
       context: context,
-      builder: (dialogContext) => AppAlertDialog(
+      builder: (dialogContext) => ParfaitDialog(
         title: Text(title),
         content: Text(body),
         actions: [

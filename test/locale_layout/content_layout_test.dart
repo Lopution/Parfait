@@ -170,7 +170,7 @@ void main() {
   }
 
   final searchPages = <String, Widget>{
-    'search home': const SearchPage(),
+    'search home': const SearchHomePage(),
     'search input': const SearchInputPage(),
     'illust results': const SearchResultPage(
       query: IllustSearchQuery(keyword: 'cat'),
@@ -224,7 +224,7 @@ void main() {
       localeLayoutApp(
         locale: locale,
         container: await searchWorld(search, routes: spotlight.routes),
-        home: const SearchPage(),
+        home: const SearchHomePage(),
       ),
     );
     expect(find.byType(SpotlightArticleCard), findsNWidgets(5));

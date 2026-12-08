@@ -5,7 +5,7 @@ applies_to:
   - lib/app/startup_gate.dart
   - lib/app/widgets/home_branch_stack.dart
   - lib/app/widgets/func_bottom_nav*.dart
-  - lib/app/widgets/app_tab_bar.dart
+  - lib/app/ui/chrome/parfait_tab_bar.dart
   - lib/app/widgets/app_top_bar.dart
   - lib/app/widgets/tab_swipe_switcher.dart
   - lib/app/widgets/replica_scaffold.dart
@@ -104,7 +104,7 @@ reviewed: 2026-12-05
 ## Top bars, tabs and choices
 
 ### NAV-17 No Material segmented buttons; peer views use tabs, compact 2–4 option selectors may use ParfaitSegmented
-- **Rule:** Peer page-level views use `AppTabBar`; long option lists use `SettingsMenuTile` or `SettingsGroup` of `SettingsChoiceTile`; booleans use `SettingsControl`; list/gallery filters use `FilterMenuButton` / `DesktopGalleryControls`. Raw Material `SegmentedButton` and legacy tab-replacing switches remain banned; borderless solid-pill `ParfaitSegmented` is permitted strictly for compact 2–4 option toggles and inline setting selectors (such as color style or theme controls).
+- **Rule:** Peer page-level views use `ParfaitTabBar`; long option lists use `SettingsMenuTile` or `SettingsGroup` of `SettingsChoiceTile`; booleans use `SettingsControl`; list/gallery filters use `FilterMenuButton` / `DesktopGalleryControls`. Raw Material `SegmentedButton` and legacy tab-replacing switches remain banned; borderless solid-pill `ParfaitSegmented` is permitted strictly for compact 2–4 option toggles and inline setting selectors (such as color style or theme controls).
 - **Why:** User decision: keeps peer navigation cleanly on tabs and bans bordered Material segmented controls while allowing tactile borderless pill selectors for compact 2–4 option settings.
 - **Check:** `test/architecture/ui_conventions_test.dart` "no segmented buttons"
 - **Code:** `lib/app/ui/controls/parfait_segmented.dart`, `lib/app/widgets/filter_menu_button.dart`, `lib/app/widgets/feed/desktop_gallery_controls.dart`

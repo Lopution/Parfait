@@ -12,7 +12,6 @@ import '../../../app/theme/func_semantic_tokens.dart';
 import '../../../app/ui/ui.dart';
 import '../../../app/widgets/app_top_bar.dart';
 import '../../../app/widgets/errors/error_details.dart';
-import '../../../app/widgets/app_spinner.dart';
 import '../../../app/widgets/feed/muted_cover.dart';
 import '../../../app/widgets/settings/settings_group.dart';
 import '../../../app/widgets/settings/settings_group_content.dart';
@@ -112,7 +111,7 @@ class _MutedItemsPageState extends ConsumerState<MutedItemsPage> {
       return const SizedBox(
         width: 24,
         height: 24,
-        child: Center(child: AppSpinner(size: 18, strokeWidth: 2)),
+        child: Center(child: ParfaitSpinner(size: 18, strokeWidth: 2)),
       );
     }
     return ParfaitButton.quiet(

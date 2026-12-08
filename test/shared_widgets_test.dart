@@ -4,7 +4,6 @@ import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'package:parfait/app/icons/ui_icons.dart';
-import 'package:parfait/app/theme/func_semantic_tokens.dart';
 import 'package:parfait/app/ui/theme/material_host_adapter.dart';
 import 'package:parfait/app/ui/ui.dart';
 import 'package:parfait/app/widgets/app_snack_bar.dart';
@@ -309,9 +308,7 @@ void main() {
       setViewSize(tester, const Size(390, 800));
       for (final brightness in Brightness.values) {
         final theme = replicaTheme(brightness);
-        final tokens = FuncSemanticTokens.fromParfait(
-          theme.extension<ParfaitThemeExtension>()!.data,
-        );
+        final parfait = theme.extension<ParfaitThemeExtension>()!.data;
         await tester.pumpWidget(
           localizedApp(
             theme: theme,
@@ -334,15 +331,21 @@ void main() {
             ),
           ),
         );
-        await tester.pump();
+        await tester.pumpAndSettle();
 
         final bar = tester.widget<ParfaitTopBar>(find.byType(ParfaitTopBar));
         expect(bar.backgroundColor, isNull);
-        expect(
-          theme.appBarTheme.backgroundColor,
-          theme.scaffoldBackgroundColor,
+        final barSurface = SurfaceScope.resolveSurface(
+          tester.element(find.byType(ParfaitTopBar)),
+          level: SurfaceLevel.page,
         );
-        expect(tokens.canvas.a, 1.0);
+        final scaffoldSurface = SurfaceScope.resolveSurface(
+          tester.element(find.byType(ParfaitScaffold)),
+          level: SurfaceLevel.page,
+        );
+        expect(barSurface, scaffoldSurface);
+        expect(barSurface, parfait.colors.surfaces.pageGallery);
+        expect(parfait.colors.surfaces.pageGallery.a, 1.0);
         final textColor = DefaultTextStyle.of(
           tester.element(find.text('Manage')),
         ).style.color!;

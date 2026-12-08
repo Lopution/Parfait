@@ -240,10 +240,8 @@
   "downloaderSettings": "下载任务",
   "aboutSettings": "关于",
   "signedOut": "未登录",
-  "currentAccount": "当前账号",
   "accountId": "账号 ID",
   "reauthRequired": "需要重新登录",
-  "accountProfile": "个人资料",
   "accountReadFailed": "读取账号状态失败",
   "dismiss": "知道了",
   "profileEditTitle": "编辑个人资料",
@@ -259,7 +257,6 @@
   "profileEditBackground": "背景图",
   "profileEditFieldUnsupported": "暂不支持编辑这一项",
   "profileEditImageChoose": "选择一张受支持的图片",
-  "profileEditImageFailed": "图片处理失败",
   "profileEditChooseImage": "选择图片",
   "profileChangeAvatar": "更换头像",
   "@profileChangeAvatar": {
@@ -279,7 +276,6 @@
   "removeAccount": "移除账号",
   "removeAccountConfirm": "确定移除这个账号？",
   "noAccounts": "暂无账号",
-  "profileReadOnly": "这里显示当前账号的已保存资料。完整资料编辑由个人资料模块提供。",
   "serverDisplaySettings": "账号显示设置",
   "accountSignedIn": "已登录账号",
   "serverShowAi": "显示 AI 生成作品",
@@ -445,8 +441,6 @@
   "motionHaptics": "触感",
   "maxDownloadCount": "最大并行下载数",
   "namingRule": "文件命名规则",
-  "namingRuleHint": "留空使用默认命名",
-  "saveFolder": "保存目录",
   "saveLocation": "保存位置",
   "saveLocationAlbum": "相册",
   "saveLocationPixivAlbum": "Parfait 相册（默认）",
@@ -574,7 +568,6 @@
     "description": "Sample value in the naming template preview."
   },
   "notConfigured": "未配置",
-  "translateProvider": "翻译服务",
   "translateGoogle": "Google Translate",
   "translateDisabled": "关闭",
   "translateBaidu": "百度翻译",
@@ -786,14 +779,6 @@
   "settingsWriteFailed": "设置保存失败",
   "settingsMutedSummary": "{count} 个屏蔽项",
   "@settingsMutedSummary": {
-    "placeholders": {
-      "count": {
-        "type": "int"
-      }
-    }
-  },
-  "settingsDownloadTasksSummary": "{count} 个活动任务",
-  "@settingsDownloadTasksSummary": {
     "placeholders": {
       "count": {
         "type": "int"
@@ -1277,7 +1262,6 @@
   "searchPopularPreviewHint": "未开通会员，热门排序将使用人气预览结果",
   "searchNoSuggestions": "没有匹配建议",
   "searchSuggestionFill": "填入搜索框",
-  "searchSuggestionSearch": "立即搜索",
   "searchHistoryTitle": "搜索历史",
   "searchHistoryClear": "清除全部",
   "searchHistoryClearConfirm": "清除全部搜索历史？",
@@ -1359,14 +1343,6 @@
   "detailCollapsePages": "收起",
   "@detailCollapsePages": {
     "description": "Folds an expanded illustration set back to its first image."
-  },
-  "detailStatViews": "浏览",
-  "@detailStatViews": {
-    "description": "Label under the view count in the artwork stats card."
-  },
-  "detailStatBookmarks": "收藏",
-  "@detailStatBookmarks": {
-    "description": "Label under the bookmark count in the artwork stats card."
   },
   "detailSectionCaption": "简介",
   "@detailSectionCaption": {
@@ -1531,7 +1507,6 @@
   "recommendedUser": "用户",
   "recommendedEmpty": "暂无推荐内容",
   "recommendedLoadFailed": "推荐加载失败",
-  "recommendedLoadMoreFailed": "加载更多失败",
   "recommendedEnd": "没有更多了",
   "newLoading": "正在加载新作",
   "newEmpty": "暂无内容",
@@ -1543,12 +1518,7 @@
   "profileId": "用户 ID",
   "profileAccount": "账号",
   "profileIntroduction": "简介",
-  "profileBirthday": "生日",
-  "profileGender": "性别",
-  "profileRegion": "地区",
-  "profileJob": "职业",
   "profileWebsite": "主页",
-  "profileWorkspace": "工作环境",
   "profileStats": "统计",
   "profileLoading": "正在加载用户资料",
   "profileNotFound": "用户不存在或已被删除",
@@ -1557,11 +1527,8 @@
   "profileItemsEmpty": "暂无内容",
   "profileLoadMoreFailed": "加载更多失败",
   "profileRetry": "重试",
-  "profileNovelPending": "小说列表将在 Novel Reader 模块接入",
   "profileShare": "分享用户",
   "profileShareClose": "关闭",
-  "profileSettings": "设置",
-  "restrictSelector": "选择公开范围",
   "restrictPublic": "公开",
   "restrictPrivate": "私密",
   "follow": "关注",
@@ -1585,7 +1552,6 @@
     "description": "Profile overflow menu, followed with unknown visibility: open the sheet to switch between public and private follow."
   },
   "followFailed": "关注操作失败",
-  "userPreviewFollow": "关注",
   "novelLoading": "正在加载小说",
   "novelNotFound": "小说不存在或已被删除",
   "novelRestricted": "该小说受限，无法阅读",
@@ -1593,7 +1559,6 @@
   "novelLoadFailed": "小说加载失败",
   "novelLayoutFailed": "小说排版失败",
   "novelRetry": "重试",
-  "novelNoContent": "暂无正文",
   "novelWords": "字",
   "novelSeries": "系列",
   "novelRanking": "小说排行",

@@ -16,7 +16,6 @@ import '../../../../app/motion/state_icon_switcher.dart';
 import '../../../../app/navigation/home_shell_metrics.dart';
 import '../../../../app/navigation/route_animation.dart';
 import '../../../../app/pixiv_image.dart';
-import '../../../../app/widgets/app_spinner.dart';
 import '../../../../app/theme/func_tokens.dart';
 import '../../../../app/widgets/ambient_wash.dart';
 import '../../../../app/widgets/errors/error_details.dart';
@@ -966,7 +965,7 @@ class _HoverQuickActionsBadge extends StatelessWidget {
               _ => null,
             },
             iconWidget: busy
-                ? const AppSpinner(size: 18, strokeWidth: 2)
+                ? const ParfaitSpinner(size: 18, strokeWidth: 2)
                 : null,
           ),
           if (onSelectPages case final selectPages?)
@@ -1003,7 +1002,7 @@ class _DownloadBadge extends StatelessWidget {
   Widget build(BuildContext context) {
     final colors = ParfaitTheme.colorsOf(context);
     final child = switch ((state, selected)) {
-      (IllustPageSaveState.downloading, _) => const AppSpinner(size: 30),
+      (IllustPageSaveState.downloading, _) => const ParfaitSpinner(size: 30),
       (_, true) => Icon(
         UiIcons.checkCircle,
         color: colors.accentGraphic,

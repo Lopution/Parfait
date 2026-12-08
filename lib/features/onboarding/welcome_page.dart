@@ -2,8 +2,6 @@ import 'package:flutter/widgets.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../app/ui/ui.dart';
-
-import '../../app/widgets/replica_button.dart';
 import '../../app/widgets/scrollable_form_shell.dart';
 import '../../l10n/lookup.dart';
 import '../../app/theme/func_semantic_tokens.dart';
@@ -53,9 +51,11 @@ class WelcomePage extends StatelessWidget {
         ],
       ),
       content: const SizedBox.shrink(),
-      primaryAction: ReplicaButton(
-        label: text('start'),
+      primaryAction: ParfaitButton.primary(
+        large: true,
+        expand: true,
         onPressed: () => context.push<void>('/welcome/language'),
+        child: Text(text('start'), textAlign: TextAlign.center),
       ),
     );
   }

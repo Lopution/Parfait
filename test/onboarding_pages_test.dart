@@ -3,7 +3,6 @@ import 'package:parfait/app/ui/ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 
-import 'package:parfait/app/widgets/replica_button.dart';
 import 'package:parfait/core/settings/app_settings.dart';
 import 'package:parfait/features/onboarding/language_page.dart';
 import 'package:parfait/features/onboarding/user_agreement_page.dart';
@@ -88,7 +87,9 @@ void main() {
       final r = await pumpFlow(tester, initialLocation: '/welcome/language');
       expect(find.byType(LanguagePage), findsOneWidget);
 
-      await tester.tap(find.byType(ReplicaButton));
+      await tester.tap(
+        find.byWidgetPredicate((w) => w is ParfaitButton && w.large),
+      );
       await tester.pumpAndSettle();
 
       expect((await storedSettings().load()).guideCompleted, isTrue);

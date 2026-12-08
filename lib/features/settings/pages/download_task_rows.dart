@@ -330,7 +330,7 @@ class _DownloadTaskRow extends ConsumerWidget {
           subtitle: downloadTaskSubtitle(task),
           status: DownloadRowStatusLine(state: state, text: statusText),
           progress: downloadVisualShowsProgress(state)
-              ? AppProgressBar(
+              ? ParfaitProgressBar(
                   value: downloadProgressValue(state, task.progress),
                 )
               : null,
@@ -524,7 +524,7 @@ class _DownloadGroupHeader extends StatelessWidget {
             text: downloadGroupStatusLine(l10n, state, group),
           ),
           progress: downloadVisualShowsProgress(state)
-              ? AppProgressBar(
+              ? ParfaitProgressBar(
                   value: downloadProgressValue(state, group.progress),
                 )
               : null,

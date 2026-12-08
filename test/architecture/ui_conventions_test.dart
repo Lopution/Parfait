@@ -33,11 +33,10 @@ final _selectionControlOwners = <RegExp, Set<String>>{
     'lib/app/widgets/app_choice_chip.dart',
   },
   RegExp(r'(?<![A-Za-z])(?:Slider|FSlider)(?:\.adaptive)?\('): {
-    'lib/app/widgets/app_slider.dart',
+    'lib/app/ui/controls/parfait_slider.dart',
   },
   RegExp(r'(?<![A-Za-z])(?:Switch|SwitchListTile|FSwitch)(?:\.adaptive)?\('): {
     'lib/app/widgets/settings/settings_control.dart',
-    'lib/app/widgets/replica_switch_tile.dart',
   },
   RegExp(r'(?<![A-Za-z])(?:RadioListTile|Radio)\s*[<(]'): {
     'lib/app/widgets/settings/settings_choice_tile.dart',
@@ -45,7 +44,7 @@ final _selectionControlOwners = <RegExp, Set<String>>{
 };
 
 const _silentNavigationFiles = <String>{
-  'lib/app/widgets/app_tab_bar.dart',
+  'lib/app/ui/chrome/parfait_tab_bar.dart',
   'lib/app/widgets/func_bottom_nav.dart',
   'lib/app/widgets/tab_swipe_switcher.dart',
 };
@@ -346,7 +345,7 @@ void main() {
       isEmpty,
       reason:
           'FB-12 raw selection controls outside their wrappers (use '
-          'AppChoiceChip / AppSlider / SettingsControl / '
+          'AppChoiceChip / ParfaitSlider / SettingsControl / '
           'SettingsChoiceTile):\n${violations.join('\n')}',
     );
   });
@@ -700,8 +699,8 @@ void main() {
     );
   });
 
-  test('spinners go through AppSpinner', () {
-    const owner = 'lib/app/widgets/app_spinner.dart';
+  test('spinners go through ParfaitSpinner', () {
+    const owner = 'lib/app/ui/controls/parfait_spinner.dart';
     final pattern = RegExp(r'(?<![A-Za-z_])CircularProgressIndicator\(');
     final hits = [
       for (final MapEntry(key: file, value: src) in libNoComments.entries)
@@ -711,7 +710,7 @@ void main() {
       hits,
       isEmpty,
       reason:
-          'Use AppSpinner instead of raw CircularProgressIndicator:\n'
+          'Use ParfaitSpinner instead of raw CircularProgressIndicator:\n'
           '${hits.join('\n')}',
     );
   });

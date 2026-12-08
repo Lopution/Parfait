@@ -10,6 +10,7 @@ import '../../layout/form_factor.dart';
 import '../../layout/window_layout_spec.dart';
 import '../../navigation/home_shell_metrics.dart';
 import '../../theme/func_semantic_tokens.dart';
+import '../../ui/theme/parfait_theme_data.dart';
 import '../feed/feed_grid.dart';
 import '../feed/illust_card.dart';
 import 'func_skeleton.dart';
@@ -54,7 +55,7 @@ class IllustGridSkeleton extends ConsumerWidget {
       label: label,
       child: LayoutBuilder(
         builder: (context, constraints) {
-          final tokens = FuncSemanticTokens.of(context);
+          final typography = ParfaitTheme.of(context).typography;
           Widget buildColumns({
             required int columns,
             required double columnWidth,
@@ -73,8 +74,8 @@ class IllustGridSkeleton extends ConsumerWidget {
                       columnWidth: columnWidth,
                       maxHeight: constraints.maxHeight,
                       mainAxisSpacing: mainAxisSpacing,
-                      titleStyle: tokens.label,
-                      authorStyle: tokens.caption,
+                      titleStyle: typography.labelLarge,
+                      authorStyle: typography.bodySmall,
                       footerMinHeight: footerMinHeight,
                     ),
                   ),

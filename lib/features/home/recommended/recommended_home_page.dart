@@ -11,7 +11,6 @@ import '../../../app/navigation/route_facade.dart';
 import '../../../app/widgets/feed/desktop_inspectable_gallery.dart';
 import '../../../app/pull_to_refresh.dart';
 import '../../../app/theme/func_semantic_tokens.dart';
-import '../../../app/widgets/app_tab_bar.dart';
 import '../../../app/widgets/app_top_bar.dart';
 import '../../../app/widgets/author_summary.dart';
 import '../../../app/widgets/feed/desktop_gallery_controls.dart';
@@ -250,7 +249,7 @@ class _RecommendedHomePageState extends ConsumerState<RecommendedHomePage>
             const HeaderRefresh(),
             const HeaderSearch(),
           ],
-          title: AppTabBar(
+          title: ParfaitTabBar(
             controller: _tabController,
             onTap: (index) {
               if (!_tabController.indexIsChanging) {

@@ -98,7 +98,8 @@ class IllustDetailTwoPaneShell extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final tokens = FuncSemanticTokens.of(context);
+    final theme = ParfaitTheme.of(context);
+    final colors = theme.colors;
     final metrics = detailTwoPaneMetrics(context);
     final isModalOverlay = DetailOverlayFrame.isActiveOf(context);
     final safePadding = isModalOverlay
@@ -124,7 +125,7 @@ class IllustDetailTwoPaneShell extends StatelessWidget {
         ),
       ),
     );
-    final isDark = ParfaitTheme.of(context).isDark;
+    final isDark = theme.isDark;
     return AdaptiveTwoPane(
       secondaryFraction: metrics.secondaryFraction,
       secondaryMaxWidth: metrics.secondaryMaxWidth,
@@ -156,9 +157,7 @@ class IllustDetailTwoPaneShell extends StatelessWidget {
                 ),
               ),
             ] else
-              ColoredBox(
-                color: ParfaitTheme.colorsOf(context).surfaces.pageGrouped,
-              ),
+              ColoredBox(color: colors.surfaces.pageGrouped),
             Padding(
               padding: EdgeInsetsDirectional.fromSTEB(
                 FuncSpacing.lg + startSafe,
@@ -215,11 +214,11 @@ class IllustDetailTwoPaneShell extends StatelessWidget {
       ),
       secondary: DecoratedBox(
         decoration: BoxDecoration(
-          color: ParfaitTheme.colorsOf(context).surfaces.pageGallery,
+          color: colors.surfaces.pageGallery,
           border: isTabletop
-              ? Border(top: BorderSide(color: tokens.neutralHairline))
+              ? Border(top: BorderSide(color: colors.neutralHairline))
               : BorderDirectional(
-                  start: BorderSide(color: tokens.neutralHairline),
+                  start: BorderSide(color: colors.neutralHairline),
                 ),
         ),
         child: Stack(
@@ -236,7 +235,7 @@ class IllustDetailTwoPaneShell extends StatelessWidget {
                   ),
                   child: SelectionContainer.disabled(child: inspectorHeader),
                 ),
-                ParfaitDivider(color: tokens.neutralHairline),
+                ParfaitDivider(color: colors.neutralHairline),
                 Expanded(
                   child: MediaQuery.removePadding(
                     context: context,
@@ -402,9 +401,9 @@ class IllustDetailEmbeddedInspectorShell extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final tokens = FuncSemanticTokens.of(context);
+    final colors = ParfaitTheme.colorsOf(context);
     return DecoratedBox(
-      decoration: BoxDecoration(color: tokens.surface),
+      decoration: BoxDecoration(color: colors.surfaces.inset),
       child: Stack(
         fit: StackFit.expand,
         children: [
@@ -413,7 +412,7 @@ class IllustDetailEmbeddedInspectorShell extends StatelessWidget {
             children: [
               if (!downloadMode) ...[
                 SelectionContainer.disabled(child: header),
-                ParfaitDivider(color: tokens.neutralHairline),
+                ParfaitDivider(color: colors.neutralHairline),
               ],
               Expanded(child: body),
             ],
@@ -463,11 +462,10 @@ PreferredSizeWidget buildIllustDetailInspectorAppBar(
   required VoidCallback? onCloseInspector,
 }) {
   final l10n = context.l10n;
-  final tokens = FuncSemanticTokens.of(context);
   return AppTopBar(
     automaticallyImplyLeading: false,
     titleSpacing: FuncSpacing.lg,
-    backgroundColor: tokens.surface,
+    backgroundColor: ParfaitTheme.colorsOf(context).surfaces.inset,
     title: SelectionContainer.disabled(
       child: Text(
         l10n.illustDetailTitle,

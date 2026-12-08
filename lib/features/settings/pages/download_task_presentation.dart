@@ -1,6 +1,5 @@
 import 'package:flutter/widgets.dart';
 
-import '../../../app/theme/func_semantic_tokens.dart';
 import '../../../app/ui/tokens/parfait_color_engine.dart';
 import '../../../core/download/download_task.dart';
 import '../../../core/format/byte_size.dart';
@@ -94,13 +93,12 @@ IconData downloadVisualIcon(DownloadVisualState state) => switch (state) {
 /// text stays on `textSecondary`.
 Color downloadVisualIconColor(
   ParfaitColorTokens colors,
-  FuncSemanticTokens tokens,
   DownloadVisualState state,
 ) => switch (state) {
   DownloadVisualState.running => colors.accentGraphic,
-  DownloadVisualState.succeeded => tokens.success,
-  DownloadVisualState.paused || DownloadVisualState.retryable => tokens.warning,
-  DownloadVisualState.failed => tokens.danger,
+  DownloadVisualState.succeeded => colors.success,
+  DownloadVisualState.paused || DownloadVisualState.retryable => colors.warning,
+  DownloadVisualState.failed => colors.danger,
   _ => colors.textSecondary,
 };
 

@@ -9,7 +9,6 @@ import '../../../app/motion/motion_tokens.dart';
 import '../../../app/navigation/func_page.dart';
 import '../../../app/theme/func_semantic_tokens.dart';
 import '../../../app/ui/ui.dart';
-import '../../../app/widgets/app_spinner.dart';
 import '../../../app/widgets/app_top_bar.dart';
 import '../../../app/widgets/settings/settings_group.dart';
 import '../../../app/widgets/settings/settings_group_content.dart';
@@ -135,7 +134,7 @@ class _LicensesSettingsPageState extends State<LicensesSettingsPage> {
           builder: (context, snapshot) {
             final data = snapshot.data;
             if (data == null) {
-              return const Center(child: AppSpinner());
+              return const Center(child: ParfaitSpinner());
             }
             final effectiveVersion = widget.applicationVersion ?? data.version;
             return ListView(

@@ -9,10 +9,7 @@ import 'package:url_launcher/url_launcher.dart';
 
 import '../../app/motion/app_overlays.dart';
 import '../../app/ui/ui.dart';
-import '../../app/widgets/app_dialog.dart';
-import '../../app/widgets/app_progress_bar.dart';
 import '../../app/widgets/app_snack_bar.dart';
-import '../../app/widgets/app_spinner.dart';
 import '../../app/widgets/app_top_bar.dart';
 import '../../app/widgets/web_navigation_guard.dart';
 import '../../core/auth/account.dart';
@@ -467,7 +464,7 @@ class _LoginWebViewPageState extends ConsumerState<LoginWebViewPage>
   Future<void> _showManualCallbackDialog(BuildContext context) async {
     final submitted = await showAppDialog<String>(
       context: context,
-      builder: (dialogContext) => AppAlertDialog(
+      builder: (dialogContext) => ParfaitDialog(
         title: Text(context.l10n.loginPasteCallback),
         content: ParfaitTextField(
           controller: _callbackController,
@@ -684,7 +681,7 @@ class _LoginWebViewPageState extends ConsumerState<LoginWebViewPage>
         bottom: PreferredSize(
           preferredSize: const Size.fromHeight(2),
           child: _progress != null && _progress! < 1.0
-              ? AppProgressBar(value: _progress, minHeight: 2)
+              ? ParfaitProgressBar(value: _progress, height: 2)
               : const SizedBox(height: FuncSpacing.xxs),
         ),
       ),
@@ -703,7 +700,7 @@ class _LoginWebViewPageState extends ConsumerState<LoginWebViewPage>
             // surface, independent of the app theme brightness.
             const ColoredBox(
               color: Color(0x61000000),
-              child: Center(child: AppSpinner()),
+              child: Center(child: ParfaitSpinner()),
             ),
           // Shared error surface — the card owns the action-set contract:
           // recoverable → reload + dismiss; fatal → restart the dead PKCE

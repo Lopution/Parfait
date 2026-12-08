@@ -9,13 +9,10 @@ import '../../app/motion/app_overlays.dart';
 import '../../app/motion/reveal.dart';
 import '../../app/theme/func_semantic_tokens.dart';
 import '../../app/ui/ui.dart';
-import '../../app/widgets/app_dialog.dart';
 import '../../app/widgets/feed/feed_states.dart';
-import '../../app/widgets/replica_button.dart';
-import '../../app/widgets/app_spinner.dart';
 import '../../app/widgets/replica_scaffold.dart';
-import '../../app/widgets/replica_switch_tile.dart';
 import '../../app/widgets/scrollable_form_shell.dart';
+import '../../app/widgets/settings/settings_control.dart';
 import '../../app/widgets/settings/settings_group.dart';
 import '../../app/widgets/settings_load_error.dart';
 import '../../app/widgets/app_snack_bar.dart';
@@ -188,7 +185,7 @@ class _LoginPageState extends ConsumerState<LoginPage> {
     if (!acknowledged) {
       final confirmed = await showAppDialog<bool>(
         context: context,
-        builder: (context) => AppAlertDialog(
+        builder: (context) => ParfaitDialog(
           title: Text(context.l10n.loginProxyNoticeTitle),
           content: Text(context.l10n.loginProxyNoticeBody),
           actions: [
@@ -347,25 +344,28 @@ class _LoginPageState extends ConsumerState<LoginPage> {
     BuildContext context, {
     required String Function(String) text,
   }) {
-    final tokens = FuncSemanticTokens.of(context);
+    final typography = ParfaitTheme.of(context).typography;
     return Column(
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         SettingsCard(
-          child: ReplicaSwitchTile(
+          child: SettingsControl(
             contentPadding: const EdgeInsets.symmetric(
               horizontal: FuncSpacing.lg,
               vertical: FuncSpacing.sm,
             ),
             value: _networkMode != NetworkMode.directOnly,
             title: _buildNetworkTitle(context, text),
-            onTap: _toggleNetworkMode,
+            onChanged: (_) => _toggleNetworkMode(),
           ),
         ),
         Padding(
           padding: const EdgeInsets.only(top: FuncSpacing.sm),
-          child: Text(text('loginProxyNoticeBody'), style: tokens.caption),
+          child: Text(
+            text('loginProxyNoticeBody'),
+            style: typography.bodySmall,
+          ),
         ),
       ],
     );
@@ -381,27 +381,30 @@ class _LoginPageState extends ConsumerState<LoginPage> {
         if (_callbackBusy)
           const Padding(
             padding: EdgeInsets.only(bottom: FuncSpacing.md),
-            child: AppSpinner(size: 20, strokeWidth: 2),
+            child: ParfaitSpinner(size: 20, strokeWidth: 2),
           ),
         Row(
           children: [
             Expanded(
-              child: ReplicaButton(
-                label: text('register'),
-                outlined: true,
+              child: ParfaitButton.tonal(
+                large: true,
+                expand: true,
                 onPressed: _callbackBusy
                     ? null
                     : widget.onRegister ??
                           () => _openLoginWebview(create: true),
+                child: Text(text('register'), textAlign: TextAlign.center),
               ),
             ),
             const SizedBox(width: FuncSpacing.lg),
             Expanded(
-              child: ReplicaButton(
-                label: text('login'),
+              child: ParfaitButton.primary(
+                large: true,
+                expand: true,
                 onPressed: _callbackBusy
                     ? null
                     : widget.onLogin ?? () => _openLoginWebview(),
+                child: Text(text('login'), textAlign: TextAlign.center),
               ),
             ),
           ],
@@ -415,7 +418,8 @@ class _LoginPageState extends ConsumerState<LoginPage> {
     required String Function(String) text,
     required VoidCallback onClipboardLogin,
   }) {
-    final colors = ParfaitTheme.of(context).colors;
+    final theme = ParfaitTheme.of(context);
+    final colors = theme.colors;
     return Column(
       mainAxisSize: MainAxisSize.min,
       children: [
@@ -425,9 +429,9 @@ class _LoginPageState extends ConsumerState<LoginPage> {
                   padding: const EdgeInsets.only(bottom: FuncSpacing.md),
                   child: Text(
                     text('networkCompatibilityHint'),
-                    style: FuncSemanticTokens.of(
-                      context,
-                    ).body.copyWith(color: colors.textSecondary),
+                    style: theme.typography.bodyMedium.copyWith(
+                      color: colors.textSecondary,
+                    ),
                   ),
                 )
               : null,
@@ -443,7 +447,7 @@ class _LoginPageState extends ConsumerState<LoginPage> {
             mainAxisAlignment: MainAxisAlignment.center,
             children: [
               if (_clipboardBusy) ...[
-                const AppSpinner(size: 16, strokeWidth: 2),
+                const ParfaitSpinner(size: 16, strokeWidth: 2),
                 const SizedBox(width: FuncSpacing.sm),
               ],
               Flexible(
@@ -460,13 +464,13 @@ class _LoginPageState extends ConsumerState<LoginPage> {
         Text(
           text('accountTransferWarning'),
           textAlign: TextAlign.center,
-          style: FuncSemanticTokens.of(context).caption,
+          style: theme.typography.bodySmall,
         ),
         const SizedBox(height: FuncSpacing.md),
         Text(
           text('loginAgree'),
           textAlign: TextAlign.center,
-          style: FuncSemanticTokens.of(context).body,
+          style: theme.typography.bodyMedium,
         ),
         ParfaitButton.quiet(
           onPressed: () => context.push<void>('/user-agreement'),

@@ -8,7 +8,6 @@ import '../format/content_locale.dart';
 import '../layout/card_columns.dart';
 import '../theme/func_semantic_tokens.dart';
 import '../theme/func_tokens.dart';
-import 'app_progress_bar.dart';
 import 'feed/feed_text_warmup.dart';
 import 'middle_click_region.dart';
 import '../icons/ui_icons.dart';
@@ -128,8 +127,9 @@ class EntityRow extends StatelessWidget {
     String? footnote,
   }) {
     // The row's Material resets the default text style to bodyMedium.
-    final inherited = ParfaitTheme.of(context).typography.bodyMedium;
-    final caption = FuncSemanticTokens.of(context).caption;
+    final typography = ParfaitTheme.of(context).typography;
+    final inherited = typography.bodyMedium;
+    final caption = typography.bodySmall;
     WarmText line(String text, TextStyle style) =>
         warmLine(context, text, style, inherited: inherited);
     return [
@@ -150,7 +150,6 @@ class EntityRow extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = ParfaitTheme.of(context);
     final colors = theme.colors;
-    final tokens = FuncSemanticTokens.of(context);
     final selectedText = colors.accentText;
     final selectedSecondary = selectedText.withValues(alpha: 0.8);
     final label =
@@ -215,8 +214,8 @@ class EntityRow extends StatelessWidget {
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
             style: selected
-                ? tokens.caption.copyWith(color: selectedSecondary)
-                : tokens.caption,
+                ? theme.typography.bodySmall.copyWith(color: selectedSecondary)
+                : theme.typography.bodySmall,
           );
     final metaText = meta == null
         ? null
@@ -311,7 +310,7 @@ class EntityRow extends StatelessWidget {
                       ],
                       if (progress != null) ...[
                         const SizedBox(height: FuncSpacing.xs),
-                        AppProgressBar(value: progress),
+                        ParfaitProgressBar(value: progress),
                       ],
                     ],
                   ),
@@ -387,7 +386,7 @@ class EntityMetaText extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final caption = FuncSemanticTokens.of(context).caption;
+    final caption = ParfaitTheme.of(context).typography.bodySmall;
     return Text(
       text,
       locale: contentLocale(context, text),
@@ -410,17 +409,18 @@ class EntityRankLabel extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final tokens = FuncSemanticTokens.of(context);
-    final colors = ParfaitTheme.colorsOf(context);
+    final theme = ParfaitTheme.of(context);
     if (rank <= 3) {
       return Text(
         '#0$rank',
         style: rank == 1
-            ? tokens.rankPodium.copyWith(color: colors.accentText)
-            : tokens.rankPodium,
+            ? theme.typography.rankPodium.copyWith(
+                color: theme.colors.accentText,
+              )
+            : theme.typography.rankPodium,
       );
     }
-    return Text('$rank', style: tokens.rank);
+    return Text('$rank', style: theme.typography.rank);
   }
 }
 

@@ -55,13 +55,3 @@ void enableLeakTracking() {
       ..handleDrawFrame();
   });
 }
-
-/// For a file whose images finish loading: octo_image's FadeWidget makes a
-/// CurvedAnimation for every fade-in and never disposes it. Call it first
-/// in `main`; the file runs alone, so the rest of the suite keeps the
-/// class tracked.
-void ignoreOctoImageFades() {
-  LeakTesting.settings = LeakTesting.settings.withIgnored(
-    notDisposed: {'CurvedAnimation': null},
-  );
-}

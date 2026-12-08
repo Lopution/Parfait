@@ -9,7 +9,7 @@ import '../../app/ui/theme/parfait_theme_data.dart';
 import '../../app/icons/ui_icons.dart';
 import '../../app/navigation/route_facade.dart';
 import '../../app/widgets/app_snack_bar.dart';
-import '../../app/widgets/app_spinner.dart';
+import '../../app/ui/controls/parfait_spinner.dart';
 import '../../app/widgets/watchlist_toggle.dart';
 import '../../core/auth/account_store.dart';
 import '../../core/errors/no_retry.dart';
@@ -271,7 +271,7 @@ class _NovelSeriesBarState extends ConsumerState<NovelSeriesBar> {
     );
     return async.when(
       loading: () => const _SeriesBarRow(
-        center: Center(child: AppSpinner(size: 16, strokeWidth: 2)),
+        center: Center(child: ParfaitSpinner(size: 16, strokeWidth: 2)),
       ),
       error: (error, _) => _SeriesBarRow(
         onPrevious: fallbackPrevId == null

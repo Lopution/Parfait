@@ -4,8 +4,6 @@ import 'package:flutter/widgets.dart';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../app/ui/ui.dart';
-import '../../app/widgets/app_dialog.dart';
-import '../../app/widgets/app_spinner.dart';
 import '../../app/widgets/errors/error_details.dart';
 import '../../app/widgets/settings/settings_control.dart';
 import '../../core/download/author_works_enumerator.dart';
@@ -157,12 +155,12 @@ class _AuthorWorksDownloadDialogState
   Widget build(BuildContext context) {
     final l10n = context.l10n;
     return switch (_phase) {
-      _Phase.enumerating => AppAlertDialog(
+      _Phase.enumerating => ParfaitDialog(
         title: Text(l10n.downloadAuthorWorksTitle),
         content: Row(
           mainAxisSize: MainAxisSize.min,
           children: [
-            const AppSpinner(size: 20, strokeWidth: 2),
+            const ParfaitSpinner(size: 20, strokeWidth: 2),
             const SizedBox(width: FuncSpacing.lg),
             Flexible(child: Text(l10n.downloadAuthorEnumerating(_scanned))),
           ],
@@ -171,7 +169,7 @@ class _AuthorWorksDownloadDialogState
           ParfaitButton.quiet(onPressed: _cancel, child: Text(l10n.cancel)),
         ],
       ),
-      _Phase.confirming => AppAlertDialog(
+      _Phase.confirming => ParfaitDialog(
         title: Text(l10n.downloadAuthorWorksTitle),
         content: Builder(
           builder: (context) {
@@ -251,7 +249,7 @@ class _AuthorWorksDownloadDialogState
           ),
         ],
       ),
-      _Phase.failed => AppAlertDialog(
+      _Phase.failed => ParfaitDialog(
         title: Text(l10n.downloadAuthorWorksTitle),
         content: _error == null
             ? Text(l10n.downloadAuthorEmpty)

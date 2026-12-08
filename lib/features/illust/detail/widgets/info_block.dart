@@ -201,14 +201,13 @@ class DetailAuthorCard extends ConsumerWidget {
     // faint lift (THEME-20).
     final parfait = ParfaitTheme.of(context);
     final colors = parfait.colors;
-    final tokens = FuncSemanticTokens.of(context);
     return LayoutBuilder(
       builder: (context, constraints) => DecoratedBox(
         decoration: ShapeDecoration(
           color: parfait.isDark ? colors.surfaces.inset : colors.surfaces.group,
           shape: RoundedSuperellipseBorder(
             borderRadius: FuncShape.panel,
-            side: BorderSide(color: tokens.neutralHairline),
+            side: BorderSide(color: colors.neutralHairline),
           ),
         ),
         child: MiddleClickRegion(
@@ -656,7 +655,7 @@ class _Title extends StatelessWidget {
   final String title;
 
   static TextStyle _style(BuildContext context) =>
-      FuncSemanticTokens.of(context).workTitle;
+      ParfaitTheme.of(context).typography.workTitle;
 
   @override
   Widget build(BuildContext context) => Text(title, style: _style(context));

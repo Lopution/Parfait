@@ -613,16 +613,10 @@ class AppLocalizationsEn extends AppLocalizations {
   String get signedOut => 'Not signed in';
 
   @override
-  String get currentAccount => 'Current account';
-
-  @override
   String get accountId => 'Account ID';
 
   @override
   String get reauthRequired => 'Re-authentication required';
-
-  @override
-  String get accountProfile => 'Profile';
 
   @override
   String get accountReadFailed => 'Failed to read account state';
@@ -673,9 +667,6 @@ class AppLocalizationsEn extends AppLocalizations {
   String get profileEditImageChoose => 'Choose a supported image';
 
   @override
-  String get profileEditImageFailed => 'Image processing failed';
-
-  @override
   String get profileEditChooseImage => 'Choose image';
 
   @override
@@ -714,10 +705,6 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get noAccounts => 'No accounts';
-
-  @override
-  String get profileReadOnly =>
-      'This screen shows saved account metadata. Full profile editing belongs to the profile module.';
 
   @override
   String get serverDisplaySettings => 'Account display settings';
@@ -1013,12 +1000,6 @@ class AppLocalizationsEn extends AppLocalizations {
   String get namingRule => 'File naming rule';
 
   @override
-  String get namingRuleHint => 'Leave empty to use the default name';
-
-  @override
-  String get saveFolder => 'Save folder';
-
-  @override
   String get saveLocation => 'Save location';
 
   @override
@@ -1170,9 +1151,6 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get notConfigured => 'Not configured';
-
-  @override
-  String get translateProvider => 'Translation service';
 
   @override
   String get translateGoogle => 'Google Translate';
@@ -1560,11 +1538,6 @@ class AppLocalizationsEn extends AppLocalizations {
       one: '1 muted item',
     );
     return '$_temp0';
-  }
-
-  @override
-  String settingsDownloadTasksSummary(int count) {
-    return '$count active tasks';
   }
 
   @override
@@ -2363,9 +2336,6 @@ class AppLocalizationsEn extends AppLocalizations {
   String get searchSuggestionFill => 'Fill into search box';
 
   @override
-  String get searchSuggestionSearch => 'Search now';
-
-  @override
   String get searchHistoryTitle => 'Recent searches';
 
   @override
@@ -2424,12 +2394,6 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get detailCollapsePages => 'Collapse';
-
-  @override
-  String get detailStatViews => 'Views';
-
-  @override
-  String get detailStatBookmarks => 'Bookmarks';
 
   @override
   String get detailSectionCaption => 'Description';
@@ -2660,9 +2624,6 @@ class AppLocalizationsEn extends AppLocalizations {
   String get recommendedLoadFailed => 'Failed to load recommendations';
 
   @override
-  String get recommendedLoadMoreFailed => 'Failed to load more';
-
-  @override
   String get recommendedEnd => 'No more';
 
   @override
@@ -2696,22 +2657,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get profileIntroduction => 'Introduction';
 
   @override
-  String get profileBirthday => 'Birthday';
-
-  @override
-  String get profileGender => 'Gender';
-
-  @override
-  String get profileRegion => 'Region';
-
-  @override
-  String get profileJob => 'Job';
-
-  @override
   String get profileWebsite => 'Website';
-
-  @override
-  String get profileWorkspace => 'Workspace';
 
   @override
   String get profileStats => 'Statistics';
@@ -2738,20 +2684,10 @@ class AppLocalizationsEn extends AppLocalizations {
   String get profileRetry => 'Retry';
 
   @override
-  String get profileNovelPending =>
-      'Novel lists will be connected by the Novel Reader module';
-
-  @override
   String get profileShare => 'Share user';
 
   @override
   String get profileShareClose => 'Close';
-
-  @override
-  String get profileSettings => 'Settings';
-
-  @override
-  String get restrictSelector => 'Choose visibility';
 
   @override
   String get restrictPublic => 'Public';
@@ -2787,9 +2723,6 @@ class AppLocalizationsEn extends AppLocalizations {
   String get followFailed => 'Follow action failed';
 
   @override
-  String get userPreviewFollow => 'Follow';
-
-  @override
   String get novelLoading => 'Loading novel';
 
   @override
@@ -2809,9 +2742,6 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get novelRetry => 'Retry';
-
-  @override
-  String get novelNoContent => 'No body text';
 
   @override
   String get novelWords => 'words';

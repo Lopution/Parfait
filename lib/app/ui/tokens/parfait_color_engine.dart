@@ -149,6 +149,19 @@ class ParfaitColorTokens {
   final Color specularBorder;
   final Color scrim;
 
+  /// Structural neutral hairline for chrome borders, cards, overlays, and tracks.
+  Color get neutralHairline => brightness == Brightness.dark
+      ? const Color(0x1AFFFFFF)
+      : const Color(0x14000000);
+
+  /// Subtle translucent accent fill and border used by badges and pills.
+  Color get brandTint =>
+      accentFill.withValues(alpha: brightness == Brightness.dark ? 0.18 : 0.13);
+
+  Color get brandTintStroke => accentGraphic.withValues(
+    alpha: brightness == Brightness.dark ? 0.28 : 0.22,
+  );
+
   @override
   bool operator ==(Object other) {
     if (identical(this, other)) return true;

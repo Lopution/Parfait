@@ -13,10 +13,8 @@ import '../../../app/motion/state_fade.dart';
 import '../../../app/navigation/route_facade.dart';
 import '../../../app/theme/func_semantic_tokens.dart';
 import '../../../app/ui/ui.dart';
-import '../../../app/widgets/app_dialog.dart';
 import '../../../app/widgets/app_menu_button.dart';
 import '../../../app/widgets/app_snack_bar.dart';
-import '../../../app/widgets/app_spinner.dart';
 import '../../../app/widgets/app_top_bar.dart';
 import '../../../app/widgets/danger_filled_button.dart';
 import '../../../app/widgets/errors/error_details.dart';
@@ -42,7 +40,7 @@ import '../settings_helpers.dart';
 /// Surfaces learned preferred tags, learned preferred artists, active soft-
 /// dislike entries, and atomic rebuild/clear maintenance controls. Every
 /// single-row removal uses [RemovalScope] + reversible Undo; destructive data
-/// clearing confirms via [AppAlertDialog].
+/// clearing confirms via [ParfaitDialog].
 class RecommendationProfilePage extends ConsumerStatefulWidget {
   const RecommendationProfilePage({super.key});
 
@@ -277,7 +275,7 @@ class _RecommendationProfilePageState
     final l10n = context.l10n;
     final confirmed = await showAppDialog<bool>(
       context: context,
-      builder: (dialogContext) => AppAlertDialog(
+      builder: (dialogContext) => ParfaitDialog(
         scrollable: true,
         title: Text(l10n.recommendationClearConfirmTitle),
         content: Text(l10n.recommendationClearConfirmBody),
@@ -327,7 +325,7 @@ class _RecommendationProfilePageState
       return const SizedBox(
         width: 24,
         height: 24,
-        child: Center(child: AppSpinner(size: 18, strokeWidth: 2)),
+        child: Center(child: ParfaitSpinner(size: 18, strokeWidth: 2)),
       );
     }
     return ParfaitButton.quiet(
@@ -358,7 +356,7 @@ class _RecommendationProfilePageState
           ? const SizedBox(
               width: 16,
               height: 16,
-              child: AppSpinner(size: 14, strokeWidth: 2),
+              child: ParfaitSpinner(size: 14, strokeWidth: 2),
             )
           : null,
       deleteTooltip: l10n.labelValue(
@@ -587,7 +585,10 @@ class _RecommendationProfilePageState
                                 width: 24,
                                 height: 24,
                                 child: Center(
-                                  child: AppSpinner(size: 18, strokeWidth: 2),
+                                  child: ParfaitSpinner(
+                                    size: 18,
+                                    strokeWidth: 2,
+                                  ),
                                 ),
                               )
                             : null,
@@ -604,7 +605,10 @@ class _RecommendationProfilePageState
                                 width: 24,
                                 height: 24,
                                 child: Center(
-                                  child: AppSpinner(size: 18, strokeWidth: 2),
+                                  child: ParfaitSpinner(
+                                    size: 18,
+                                    strokeWidth: 2,
+                                  ),
                                 ),
                               )
                             : null,

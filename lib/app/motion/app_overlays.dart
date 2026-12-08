@@ -11,6 +11,7 @@ import '../layout/form_factor.dart';
 import '../layout/input_modality.dart';
 import '../theme/func_semantic_tokens.dart';
 import '../ui/overlays/parfait_menu.dart';
+import '../ui/overlays/parfait_sheet.dart';
 import '../ui/primitives/parfait_surface.dart';
 import '../ui/theme/parfait_theme_data.dart';
 import '../ui/theme/surface_scope.dart';
@@ -20,13 +21,10 @@ import '../widgets/prompt_host.dart';
 import '../window/desktop_command_bar_scope.dart'
     show DesktopCommandBarScope, desktopCommandBarHeightFor;
 import '../window/desktop_title_bar.dart' show DesktopChromeMetrics;
-import 'app_bottom_sheet.dart';
 import 'app_popover_route.dart';
 import 'motion_tokens.dart';
 import 'overlay_transitions.dart';
 import 'page_transitions.dart' show TurnCurve;
-
-export 'app_bottom_sheet.dart' show AppBottomSheet;
 
 /// Whether secondary overlays should use bounded container presentations
 /// (centered dialog or side sheet) rather than full-width bottom sheets.
@@ -48,10 +46,6 @@ bool usePointerOverlay(BuildContext context) {
       defaultInputModalityFor(ParfaitTheme.of(context).platform);
   return modality == InputModality.pointer && useWideOverlay(context);
 }
-
-/// Alias of [usePointerOverlay] preserved for callers checking pointer-driven
-/// desktop overlays.
-bool useDesktopOverlay(BuildContext context) => usePointerOverlay(context);
 
 Widget _clampingScroll(BuildContext context, Widget child) =>
     ScrollConfiguration(
@@ -765,7 +759,7 @@ class _AppBottomSheetRoute<T> extends PopupRoute<T> {
     Animation<double> secondaryAnimation,
   ) {
     return capturedThemes.wrap(
-      AppBottomSheet(
+      ParfaitSheet(
         builder: builder,
         backgroundColor: backgroundColor,
         isScrollControlled: isScrollControlled,

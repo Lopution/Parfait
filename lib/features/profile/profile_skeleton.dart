@@ -98,7 +98,7 @@ class ProfileSkeleton extends StatelessWidget {
     final theme = ParfaitTheme.of(context);
     final colors = theme.colors;
     final typography = theme.typography;
-    final hairline = FuncSemanticTokens.of(context).neutralHairline;
+    final hairline = colors.neutralHairline;
     final useDesktopChrome = DesktopCommandBarScope.isActiveOf(context);
     final loadingLabel = context.l10n.profileLoading;
 
@@ -298,7 +298,7 @@ class ProfileSkeleton extends StatelessWidget {
     final theme = ParfaitTheme.of(context);
     final colors = theme.colors;
     final typography = theme.typography;
-    final hairline = FuncSemanticTokens.of(context).neutralHairline;
+    final hairline = colors.neutralHairline;
     final canPop = Navigator.maybeOf(context)?.canPop() ?? false;
     final suppressDesktopBack =
         DesktopCommandBarScope.isActiveOf(context) &&

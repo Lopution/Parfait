@@ -6,6 +6,7 @@ import '../../icons/ui_icons.dart';
 import '../../motion/motion_tokens.dart';
 import '../primitives/parfait_divider.dart';
 import '../primitives/parfait_tappable.dart';
+import '../theme/parfait_theme_data.dart';
 import '../tokens/parfait_shape.dart';
 import '../tokens/parfait_spacing.dart';
 
@@ -27,37 +28,48 @@ class ParfaitAccordion extends StatelessWidget {
   const ParfaitAccordion({
     super.key,
     required this.items,
-    required this.titleStyle,
-    required this.iconColor,
-    required this.dividerColor,
+    this.titleStyle,
+    this.iconColor,
+    this.dividerColor,
     this.hoverColor,
     this.highlightColor,
     this.focusRingColor,
   });
 
   final List<ParfaitAccordionItem> items;
-  final TextStyle titleStyle;
-  final Color iconColor;
-  final Color dividerColor;
+  final TextStyle? titleStyle;
+  final Color? iconColor;
+  final Color? dividerColor;
   final Color? hoverColor;
   final Color? highlightColor;
   final Color? focusRingColor;
 
   @override
   Widget build(BuildContext context) {
+    final theme = ParfaitTheme.of(context);
+    final colors = theme.colors;
+    final resolvedTitleStyle =
+        titleStyle ??
+        theme.typography.titleSmall.copyWith(color: colors.textPrimary);
+    final resolvedIconColor = iconColor ?? colors.textSecondary;
+    final resolvedDividerColor = dividerColor ?? colors.divider;
+    final resolvedHoverColor = hoverColor ?? colors.hoverOverlay;
+    final resolvedHighlightColor = highlightColor ?? colors.pressOverlay;
+    final resolvedFocusRingColor = focusRingColor ?? colors.focusRing;
+
     return Column(
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         for (var i = 0; i < items.length; i++) ...[
-          if (i > 0) ParfaitDivider(color: dividerColor),
+          if (i > 0) ParfaitDivider(color: resolvedDividerColor),
           _ParfaitAccordionRow(
             item: items[i],
-            titleStyle: titleStyle,
-            iconColor: iconColor,
-            hoverColor: hoverColor,
-            highlightColor: highlightColor,
-            focusRingColor: focusRingColor,
+            titleStyle: resolvedTitleStyle,
+            iconColor: resolvedIconColor,
+            hoverColor: resolvedHoverColor,
+            highlightColor: resolvedHighlightColor,
+            focusRingColor: resolvedFocusRingColor,
           ),
         ],
       ],

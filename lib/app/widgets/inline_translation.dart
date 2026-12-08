@@ -18,7 +18,7 @@ import '../ui/controls/parfait_selection_area.dart';
 import '../ui/primitives/parfait_divider.dart';
 import '../ui/theme/parfait_theme_data.dart';
 import '../ui/tokens/parfait_spacing.dart';
-import 'app_spinner.dart';
+import '../ui/controls/parfait_spinner.dart';
 
 /// Inline translation for the State that shows the original text: idle →
 /// translating → translations or a failure, shown below the original by a
@@ -139,7 +139,7 @@ class TranslationPanel extends StatelessWidget {
               padding: EdgeInsets.symmetric(vertical: FuncSpacing.sm),
               child: Align(
                 alignment: AlignmentDirectional.centerStart,
-                child: AppSpinner(size: 18, strokeWidth: 2),
+                child: ParfaitSpinner(size: 18, strokeWidth: 2),
               ),
             ),
           if (translations != null)

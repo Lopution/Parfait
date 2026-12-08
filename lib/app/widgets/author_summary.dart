@@ -49,18 +49,19 @@ class AuthorSummary extends StatelessWidget {
     required String name,
     String? account,
   }) {
-    final inherited = ParfaitTheme.of(context).typography.bodyMedium;
-    final tokens = FuncSemanticTokens.of(context);
+    final typography = ParfaitTheme.of(context).typography;
+    final inherited = typography.bodyMedium;
     return [
-      warmLine(context, name, tokens.title, inherited: inherited),
+      warmLine(context, name, typography.titleMedium, inherited: inherited),
       if (account != null)
-        warmLine(context, account, tokens.caption, inherited: inherited),
+        warmLine(context, account, typography.bodySmall, inherited: inherited),
     ];
   }
 
   @override
   Widget build(BuildContext context) {
-    final tokens = FuncSemanticTokens.of(context);
+    final theme = ParfaitTheme.of(context);
+    final typography = theme.typography;
     final rawAvatar = SizedBox.square(
       key: avatarKey,
       dimension: avatarRadius * 2,
@@ -89,7 +90,7 @@ class AuthorSummary extends StatelessWidget {
             child: Text(
               name,
               locale: contentLocale(context, name),
-              style: tokens.label,
+              style: typography.labelLarge,
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
             ),
@@ -109,14 +110,14 @@ class AuthorSummary extends StatelessWidget {
                 Text(
                   name,
                   locale: contentLocale(context, name),
-                  style: tokens.title,
+                  style: typography.titleMedium,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                 ),
                 if (account != null)
                   Text(
                     account!,
-                    style: tokens.caption,
+                    style: typography.bodySmall,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                   ),
@@ -129,7 +130,7 @@ class AuthorSummary extends StatelessWidget {
     if (onTap == null) {
       return Padding(padding: padding, child: content);
     }
-    final colors = ParfaitTheme.colorsOf(context);
+    final colors = theme.colors;
     return ParfaitTappable(
       onTap: onTap,
       borderRadius: ParfaitShape.control,

@@ -87,14 +87,14 @@ class IllustCard extends StatefulWidget {
   static final Expando<TextStyle> _titleStyleCache = Expando<TextStyle>();
 
   static TextStyle _titleStyle(BuildContext context) {
-    final tokens = FuncSemanticTokens.of(context);
-    return _titleStyleCache[tokens] ??= tokens.label.copyWith(
+    final theme = ParfaitTheme.of(context);
+    return _titleStyleCache[theme] ??= theme.typography.labelLarge.copyWith(
       fontWeight: FontWeight.bold,
     );
   }
 
   static TextStyle _authorStyle(BuildContext context) =>
-      FuncSemanticTokens.of(context).caption;
+      ParfaitTheme.of(context).typography.bodySmall;
 
   @override
   State<IllustCard> createState() => _IllustCardState();

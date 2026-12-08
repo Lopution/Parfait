@@ -76,7 +76,6 @@ class MasterDetailWorkspace extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = ParfaitTheme.of(context);
     final colors = theme.colors;
-    final tokens = FuncSemanticTokens.of(context);
     final desktopOwned = DesktopCommandBarScope.isActiveOf(context);
     final effectiveBack =
         showMasterBack ??
@@ -110,7 +109,7 @@ class MasterDetailWorkspace extends StatelessWidget {
                       height: headerHeight,
                       decoration: BoxDecoration(
                         border: Border(
-                          bottom: BorderSide(color: tokens.neutralHairline),
+                          bottom: BorderSide(color: colors.neutralHairline),
                         ),
                       ),
                       padding: EdgeInsetsDirectional.fromSTEB(
@@ -175,12 +174,12 @@ class MasterDetailWorkspace extends StatelessWidget {
                 children: [
                   SizedBox(
                     width: 1,
-                    child: ColoredBox(color: tokens.neutralHairline),
+                    child: ColoredBox(color: colors.neutralHairline),
                   ),
                   const Spacer(),
                   SizedBox(
                     width: 1,
-                    child: ColoredBox(color: tokens.neutralHairline),
+                    child: ColoredBox(color: colors.neutralHairline),
                   ),
                 ],
               ),
@@ -188,7 +187,7 @@ class MasterDetailWorkspace extends StatelessWidget {
           else
             SizedBox(
               width: 1,
-              child: ColoredBox(color: tokens.neutralHairline),
+              child: ColoredBox(color: colors.neutralHairline),
             ),
           Expanded(child: EmbeddedHeaderScope(child: detail)),
         ],

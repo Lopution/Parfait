@@ -14,8 +14,8 @@ import '../navigation/forward_history.dart';
 import '../navigation/route_facade.dart';
 import '../person_avatar.dart';
 import '../ui/ui.dart';
-import '../widgets/replica_switch_tile.dart';
 import '../widgets/settings/persist_settings.dart';
+import '../widgets/settings/settings_control.dart';
 import 'desktop_drag_region.dart';
 import 'desktop_title_bar.dart';
 import 'desktop_workspace_tabs.dart';
@@ -180,17 +180,16 @@ class DesktopCommandFilterPopover extends ConsumerWidget {
       children: [
         ConstrainedBox(
           constraints: const BoxConstraints(minHeight: 40),
-          child: ReplicaSwitchTile(
+          child: SettingsControl(
             key: const Key('desktop-command-filter-r18'),
             contentPadding: tilePadding,
             title: Text(l10n.blockR18),
             value: settings.enableLocalBlockR18,
-            onTap: () => unawaited(
+            onChanged: (next) => unawaited(
               persistSettings(
                 context,
-                () => ref
-                    .read(settingsProvider.notifier)
-                    .setLocalBlockR18(!settings.enableLocalBlockR18),
+                () =>
+                    ref.read(settingsProvider.notifier).setLocalBlockR18(next),
               ),
             ),
           ),
@@ -198,17 +197,15 @@ class DesktopCommandFilterPopover extends ConsumerWidget {
         const ParfaitDivider(),
         ConstrainedBox(
           constraints: const BoxConstraints(minHeight: 40),
-          child: ReplicaSwitchTile(
+          child: SettingsControl(
             key: const Key('desktop-command-filter-ai'),
             contentPadding: tilePadding,
             title: Text(l10n.blockAI),
             value: settings.enableLocalBlockAI,
-            onTap: () => unawaited(
+            onChanged: (next) => unawaited(
               persistSettings(
                 context,
-                () => ref
-                    .read(settingsProvider.notifier)
-                    .setLocalBlockAI(!settings.enableLocalBlockAI),
+                () => ref.read(settingsProvider.notifier).setLocalBlockAI(next),
               ),
             ),
           ),

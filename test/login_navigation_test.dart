@@ -14,9 +14,8 @@ import 'package:parfait/core/network/compat/network_policy.dart';
 import 'package:parfait/core/network/compat/network_providers.dart';
 import 'package:parfait/core/platform/platform_caps.dart';
 import 'package:parfait/core/profile/web_profile_session.dart';
-import 'package:parfait/app/widgets/app_spinner.dart';
-import 'package:parfait/app/widgets/replica_button.dart';
-import 'package:parfait/app/widgets/replica_switch_tile.dart';
+import 'package:parfait/app/ui/ui.dart';
+import 'package:parfait/app/widgets/settings/settings_control.dart';
 import 'package:parfait/app/widgets/web_navigation_guard.dart';
 import 'package:parfait/features/login/login_page.dart';
 import 'package:parfait/features/login/login_webview_error_card.dart';
@@ -488,7 +487,7 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(policy.mode, NetworkMode.automatic);
-    await tester.tap(find.byType(ReplicaSwitchTile));
+    await tester.tap(find.byType(SettingsControl));
     expect(policy.mode, NetworkMode.directOnly);
   });
 
@@ -522,7 +521,10 @@ void main() {
 
       expect(preferences.reads, 2, reason: 'retry re-reads storage');
       expect(find.byKey(const Key('settings-load-error')), findsNothing);
-      expect(find.byType(ReplicaButton), findsNWidgets(2));
+      expect(
+        find.byWidgetPredicate((w) => w is ParfaitButton && w.large),
+        findsNWidgets(2),
+      );
     });
   });
 
@@ -562,7 +564,7 @@ void main() {
       );
       await tester.tap(find.text('完成登录'));
       await tester.pump();
-      expect(find.byType(AppSpinner), findsOneWidget);
+      expect(find.byType(ParfaitSpinner), findsOneWidget);
       oauth.result.complete(_exchanged);
       await tester.pumpAndSettle();
     },

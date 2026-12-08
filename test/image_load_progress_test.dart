@@ -6,13 +6,12 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:material_ui/material_ui.dart';
 import 'package:parfait/app/pixiv_image.dart';
-import 'package:parfait/app/widgets/app_spinner.dart';
+import 'package:parfait/app/ui/controls/parfait_spinner.dart';
 import 'package:parfait/core/image/image_worker_providers.dart';
 
 import 'helpers/image_network.dart';
 import 'helpers/localized_app.dart';
 import 'helpers/waits.dart';
-import 'helpers/leak_tracking.dart';
 
 const _url = 'https://i.pximg.net/img-master/progress.jpg';
 
@@ -49,7 +48,6 @@ class _Transfer {
 }
 
 void main() {
-  ignoreOctoImageFades();
   setUp(
     () => PaintingBinding.instance.imageCache
       ..clear()
@@ -59,7 +57,7 @@ void main() {
   testWidgets('a slow load shows its percentage, then the ring goes', (
     tester,
   ) async {
-    final ring = find.byType(AppSpinner);
+    final ring = find.byType(ParfaitSpinner);
     final semantics = tester.ensureSemantics();
     final progress = ValueNotifier(const ImageLoadProgress.idle());
     addTearDown(progress.dispose);
@@ -69,7 +67,7 @@ void main() {
     expect(ring, findsNothing);
     await tester.pump(const Duration(milliseconds: 20));
     expect(ring, findsOneWidget);
-    expect(tester.widget<AppSpinner>(ring).value, isNull);
+    expect(tester.widget<ParfaitSpinner>(ring).value, isNull);
 
     progress.value = const ImageLoadProgress.loading(0.5);
     // Past the fade-in: a transparent ring is left out of semantics.

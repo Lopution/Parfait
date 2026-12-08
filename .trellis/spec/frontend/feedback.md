@@ -44,20 +44,20 @@ reviewed: 2026-12-04
 ### FB-02 Dialogs and sheets go through app_overlays.dart
 - **Rule:** Dialogs and bottom sheets open through `showAppDialog` /
   `showAppBottomSheet` (`PopupRoute` hosting a 2-detent floating-to-docked
-  `RoundedSuperellipseBorder` `ParfaitSheet` / `AppBottomSheet` with
+  `RoundedSuperellipseBorder` `ParfaitSheet` with
   `FuncShape.sheetFloating` corners, horizontal/bottom viewport insets,
   `PromptCover`, and a release-to-dismiss barrier);
   adaptive overlays (`showAppAdaptiveDialog`, `showAppAdaptiveSideSheet`,
   `showAppAdaptivePopover`) decouple wide containers (`useWideOverlay`) from
   pointer anchoring (`usePointerOverlay`). `showAppDatePicker` presents
   `AppDatePickerDialog` backed by `ParfaitCalendar` with local day clamping,
-  and dialogs use `AppAlertDialog` backed by `ParfaitDialog` (with inner
-  `Material` for `TextField`s). `showAppPanel` hosts docked panels (NAV-25)
+  and dialogs use `ParfaitDialog` (with inner `Material` for `TextField`s).
+  `showAppPanel` hosts docked panels (NAV-25)
   and `showAppContextMenu` opens root-navigator pointer menus (PAGE-18).
 - **Why:** Keeps overlay barriers, touch blocking, assistive dismiss actions,
   date clamping, and dialog text-field rendering consistent across platforms.
-- **Check:** `test/architecture/ui_conventions_test.dart` "app modal overlays funnel through app_overlays.dart", `test/app_overlays_test.dart` "a drag outside closes it on release, one layer only" "the page below never sees a touch on the scrim" "AppDatePickerDialog clamps out-of-range today and returns a local DateTime" "AppAlertDialog mounts ParfaitDialog with inner Material for TextField" "ParfaitSheet handles scroll handoff, detents and reduced motion"
-- **Code:** `lib/app/motion/app_overlays.dart`, `lib/app/widgets/app_dialog.dart`, `lib/app/widgets/app_date_picker.dart`, `lib/app/ui/overlays/parfait_dialog.dart`, `lib/app/ui/controls/parfait_calendar.dart`
+- **Check:** `test/architecture/ui_conventions_test.dart` "app modal overlays funnel through app_overlays.dart", `test/app_overlays_test.dart` "a drag outside closes it on release, one layer only" "the page below never sees a touch on the scrim" "AppDatePickerDialog clamps out-of-range today and returns a local DateTime" "ParfaitDialog mounts inner Material for TextField" "ParfaitSheet handles scroll handoff, detents and reduced motion"
+- **Code:** `lib/app/motion/app_overlays.dart`, `lib/app/widgets/app_date_picker.dart`, `lib/app/ui/overlays/parfait_dialog.dart`, `lib/app/ui/overlays/parfait_sheet.dart`, `lib/app/ui/controls/parfait_calendar.dart`
 
 ### FB-03 Each action appears once at a time
 - **Rule:** A menu or sheet lists only actions not already on screen. A
@@ -188,9 +188,9 @@ reviewed: 2026-12-04
 
 ### FB-12 Controls own their haptic
 - **Rule:** Selection controls are used through their wrappers
-  (`SettingsControl`, `ReplicaSwitchTile`, `SettingsChoiceTile`,
+  (`SettingsControl`, `SettingsChoiceTile`,
   `SettingsMenuTile`, `FilterMenuButton`, `DesktopGalleryControls`,
-  `AppChoiceChip`, `AppSlider`), which play the haptic for a user change only.
+  `AppChoiceChip`, `ParfaitSlider`), which play the haptic for a user change only.
   A carrier with a touch long press sets `enableFeedback: false` and plays
   `longPress` itself; secondary mouse clicks opening context menus stay silent.
 - **Why:** Raw controls were silent; Material's own long-press feedback
