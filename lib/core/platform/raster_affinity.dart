@@ -3,7 +3,6 @@ import 'dart:io';
 import 'dart:math' as math;
 import 'dart:typed_data';
 
-import '../debug/trace_marks.dart';
 import '../log.dart';
 import '../logging/crash_log.dart';
 
@@ -55,7 +54,6 @@ Future<void> freeRasterThreads({
       );
       continue;
     }
-    TraceMarks.mark('event raster-affinity $tid $cores');
   }
 }
 

@@ -21,13 +21,11 @@ import '../../app/ui/ui.dart';
 import '../../app/theme/func_semantic_tokens.dart';
 import '../../core/auth/account_store.dart';
 import '../../core/translation/translation_service.dart';
-import '../../core/debug/frame_probe.dart';
 import '../../core/mute/mute_store.dart';
 import '../../core/navigation/route_observer.dart';
 import '../../core/platform/package_info_provider.dart';
 import '../../core/settings/app_settings.dart';
 import '../../core/settings/settings_controller.dart';
-import '../../core/settings/shared_preferences.dart';
 import '../../l10n/context.dart';
 import 'network_probe_page.dart';
 import 'network_settings_page.dart';
@@ -39,7 +37,6 @@ import 'pages/browse_settings_page.dart';
 import 'pages/download_destination_page.dart';
 import 'pages/download_settings_page.dart';
 import 'pages/download_tasks_page.dart';
-import 'pages/frame_probe_page.dart';
 import 'pages/language_settings_page.dart';
 import 'pages/motion_settings_page.dart';
 import 'pages/muted_items_page.dart';
@@ -411,7 +408,6 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
       '/settings/tasks' => const DownloadTasksPage(),
       '/settings/about' => const AboutSettingsPage(),
       '/settings/about/licenses' => const _VersionedLicensesSettingsPage(),
-      '/settings/frame-probe' => const FrameProbePage(),
       _ => const AccountSettingsPage(),
     };
   }
@@ -543,7 +539,6 @@ const settingsPageIcons = <SettingsPageRef, IconData>{
   SettingsPageRef.download: AppIcons.download,
   SettingsPageRef.backup: AppIcons.backup,
   SettingsPageRef.about: AppIcons.info,
-  SettingsPageRef.frameProbe: AppIcons.gauge,
 };
 
 List<Widget> _searchResultGroups(
@@ -596,25 +591,15 @@ class _SettingsIndexList extends ConsumerWidget {
     final trimmedQuery = query.trim();
     final List<Widget> items;
     if (trimmedQuery.isEmpty) {
-      items = [
-        ..._indexGroups(
-          context,
-          ref,
-          settings,
-          selectedPage: selectedPage,
-          selectedTileKey: selectedTileKey,
-          showChevron: showChevron,
-          onSelectLocation: onSelectLocation,
-        ),
-        _DeveloperSettingsGroup(
-          selected: selectedPage == SettingsPageRef.frameProbe,
-          selectedTileKey: selectedPage == SettingsPageRef.frameProbe
-              ? selectedTileKey
-              : null,
-          showChevron: showChevron,
-          onSelectLocation: onSelectLocation,
-        ),
-      ];
+      items = _indexGroups(
+        context,
+        ref,
+        settings,
+        selectedPage: selectedPage,
+        selectedTileKey: selectedTileKey,
+        showChevron: showChevron,
+        onSelectLocation: onSelectLocation,
+      );
     } else {
       final results = searchSettings(context.l10n, query);
       items = results.isEmpty
@@ -783,58 +768,6 @@ Widget _pageSummary(
       return const _VersionSummary();
     default:
       throw ArgumentError.value(page, 'page', 'not on the settings index');
-  }
-}
-
-/// The developer group (frame probe), under the settings on the index and
-/// on the Me page; nothing while it is locked.
-///
-/// The frame probe is a diagnostics tool, not a preference: it ships in
-/// every build but stays hidden until the about-page gesture unlocks it.
-/// Builds that can record ([FrameProbe.available]: non-release, or a
-/// release with the `PIXIV_FRAME_PROBE` dart-define for signed measurement
-/// packages) show it unlocked; default release builds are unchanged.
-class _DeveloperSettingsGroup extends ConsumerWidget {
-  const _DeveloperSettingsGroup({
-    this.selected = false,
-    this.selectedTileKey,
-    this.showChevron = true,
-    this.onSelectLocation,
-  });
-
-  final bool selected;
-  final GlobalKey? selectedTileKey;
-  final bool showChevron;
-  final ValueChanged<String>? onSelectLocation;
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    if (!ref.watch(developerOptionsProvider) && !FrameProbe.available) {
-      return const SizedBox.shrink();
-    }
-    const probe = SettingsPageRef.frameProbe;
-    return SettingsGroup(
-      title: Text(context.l10n.settingsGroupDeveloper),
-      children: [
-        KeyedSubtree(
-          key: selected ? selectedTileKey : null,
-          child: SettingsTile.topLevel(
-            setting: probe,
-            icon: settingsPageIcons[probe],
-            selected: selected,
-            showChevron: showChevron,
-            onTap: () {
-              final select = onSelectLocation;
-              if (select != null) {
-                select(probe.path);
-              } else {
-                openSettingsPage(context, probe.path);
-              }
-            },
-          ),
-        ),
-      ],
-    );
   }
 }
 

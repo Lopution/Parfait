@@ -6,7 +6,6 @@ import 'package:flutter/widgets.dart';
 import '../../../core/entity/illust_entity.dart';
 import '../../../core/settings/app_settings.dart';
 import '../../../core/settings/settings_controller.dart';
-import '../../motion/hero_transition.dart';
 import '../../motion/motion_tokens.dart';
 import '../../navigation/route_animation.dart';
 import '../../navigation/route_facade.dart';
@@ -165,12 +164,6 @@ class _DesktopInspectableGalleryState
     DesktopInspectorTarget target,
     IllustEntity latestEntity,
   ) {
-    if (target.heroImageUrl != null) {
-      noteHeroCardOpened(
-        context,
-        illustHeroTag(target.heroScope, latestEntity.id),
-      );
-    }
     unawaited(
       openIllust(
         context,

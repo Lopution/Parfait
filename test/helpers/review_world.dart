@@ -1,8 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
-import 'dart:isolate';
-import 'dart:math' as math;
 import 'dart:typed_data';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -15,51 +13,46 @@ import 'package:parfait/core/auth/account.dart';
 import 'package:parfait/core/auth/account_store.dart';
 import 'package:parfait/core/auth/credential.dart';
 import 'package:parfait/core/auth/oauth_service.dart';
-import 'package:parfait/core/translation/translation_service.dart';
 import 'package:parfait/core/download/download_manager.dart';
 import 'package:parfait/core/download/download_providers.dart';
 import 'package:parfait/core/download/download_sink.dart';
 import 'package:parfait/core/history/history_models.dart';
 import 'package:parfait/core/history/history_repository.dart';
-import 'package:parfait/core/image/image_worker.dart';
-import 'package:parfait/core/image/image_worker_client.dart';
-import 'package:parfait/core/image/image_worker_host.dart';
-import 'package:parfait/core/image/image_worker_protocol.dart';
+import 'package:parfait/core/illust/illust_detail_controller.dart';
 import 'package:parfait/core/image/image_worker_providers.dart';
 import 'package:parfait/core/localnovel/local_novel_database.dart';
 import 'package:parfait/core/localnovel/local_novel_repository.dart';
-import 'package:parfait/core/watchlater/watch_later_database.dart';
-import 'package:parfait/core/watchlater/watch_later_repository.dart';
-import 'package:parfait/core/watchlater/watch_later_store.dart';
-import 'package:parfait/core/illust/illust_detail_controller.dart';
 import 'package:parfait/core/network/data_worker.dart';
 import 'package:parfait/core/network/http_client_providers.dart';
 import 'package:parfait/core/network/pixiv_http_client.dart';
 import 'package:parfait/core/paging/feed_snapshot_store.dart';
 import 'package:parfait/core/platform/accessibility.dart';
 import 'package:parfait/core/platform/platform_caps.dart';
-import 'package:parfait/core/settings/preference_keys.dart';
+import 'package:parfait/core/translation/translation_service.dart';
+import 'package:parfait/core/watchlater/watch_later_database.dart';
+import 'package:parfait/core/watchlater/watch_later_repository.dart';
+import 'package:parfait/core/watchlater/watch_later_store.dart';
 
-import '../helpers/api_responses.dart' show appApiTakes;
-import '../helpers/connectivity_channels.dart';
-import '../helpers/download_world.dart';
-import '../helpers/fake_account.dart';
-import '../helpers/history_world.dart';
-import '../helpers/illust_fixtures.dart';
-import '../helpers/image_network.dart';
-import '../helpers/memory_feed_snapshot_store.dart';
-import '../helpers/series_world.dart';
-import '../helpers/settings_world.dart';
-import '../helpers/test_preferences.dart';
+import 'api_responses.dart' show appApiTakes;
+import 'connectivity_channels.dart';
+import 'download_world.dart';
+import 'fake_account.dart';
+import 'history_world.dart';
+import 'illust_fixtures.dart';
+import 'image_network.dart';
+import 'memory_feed_snapshot_store.dart';
 import 'review_device.dart';
 import 'review_fixtures.dart';
+import 'series_world.dart';
+import 'settings_world.dart';
+import 'test_preferences.dart';
 
 Uint8List? _cachedPixivisionArticle;
 Uint8List _pixivisionArticleBytes() => _cachedPixivisionArticle ??= File(
   'test/fixtures/pixivision/article_10943.html',
 ).readAsBytesSync();
 
-/// One API response for a path the review world serves.
+/// One API response for a path the E2E/smoke world serves.
 typedef ReviewResponder = FutureOr<http.Response> Function(Uri url);
 
 /// Builds a 200 JSON response.
@@ -78,48 +71,17 @@ ReviewResponder reviewLoading() =>
 ReviewResponder reviewEmpty(String key) =>
     reviewJson({key: const <Object?>[], 'next_url': null});
 
-/// An immediate API failure — the error state.
-ReviewResponder reviewError([int status = 500]) =>
-    (_) async => http.Response('review error', status);
-
-/// All remote data for the review harness. API calls route through one
-/// `PixivHttpClient` whose dispatch table serves real envelopes; images come
-/// from generated PNGs; local stores (history, downloads, snapshots, prefs)
-/// run their real implementations on in-memory or temp backends.
+/// All remote and local providers for real-shell E2E and route-smoke tests.
 class ReviewWorld {
   ReviewWorld._(this.container, this.responders);
 
-  /// The container driving `UncontrolledProviderScope` in the scene.
   final ProviderContainer container;
-
-  /// Path → responder. Scenes replace entries to flip a page's state:
-  /// empty list, `reviewError()`, or `reviewGated(completer)`.
   final Map<String, ReviewResponder> responders;
 
-  /// The world [setup] describes: by default one signed-in account, empty
-  /// local stores, and content payloads for every API path the app calls.
-  ///
-  /// Real IO (temp dirs, sqlite ffi) — call inside `tester.runAsync`.
   static Future<ReviewWorld> open([
     ReviewSetup setup = const ReviewSetup(),
   ]) async {
-    final ReviewSetup(
-      :api,
-      :history,
-      :watchlater,
-      :localNovels,
-      :downloadGroups,
-      :downloadSingles,
-      :signedIn,
-      :touchExploration,
-      :searchHistory,
-      :realWorkerIsolate,
-      :imageChunkSize,
-      :imageChunkDelay,
-    ) = setup;
-    installMemoryPreferences({
-      if (searchHistory.isNotEmpty) PreferenceKeys.searchHistory: searchHistory,
-    });
+    installPreferencesForTest(memoryPreferences());
     PackageInfo.setMockInitialValues(
       appName: 'Parfait',
       packageName: 'io.github.lopution.parfait',
@@ -127,8 +89,7 @@ class ReviewWorld {
       buildNumber: '1',
       buildSignature: '',
     );
-    final responders = _defaultResponders()..addAll(api);
-
+    final responders = _defaultResponders()..addAll(setup.api);
     answerConnectivityChannels();
 
     final transport = FakeTransport();
@@ -142,39 +103,36 @@ class ReviewWorld {
         ),
       );
     }
-    final sinks = MemorySinkFactory();
-    final manager = DownloadManager(transport: transport, sinkFactory: sinks);
-    for (var i = 0; i < downloadSingles; i++) {
+    final manager = DownloadManager(
+      transport: transport,
+      sinkFactory: MemorySinkFactory(),
+    );
+    for (var i = 0; i < setup.downloadSingles; i++) {
       manager.submit(downloadRequest(100 + i, title: 'download $i'));
     }
-    for (var g = 0; g < downloadGroups; g++) {
+    for (var g = 0; g < setup.downloadGroups; g++) {
       manager.submitGroup([
         for (var i = 0; i < 3; i++) downloadRequest(200 + 10 * g + i),
       ]);
     }
-    // Local stores default to databaseFactoryFfiNoIsolate + in-memory SQLite
-    // under FLUTTER_TEST, avoiding per-scene disk temp dirs and isolate IPC.
-    // Only allocate a temp directory when local novel files or a real isolate
-    // disk cache are actually requested.
+
     Directory? tmp;
-    Directory ensureTmp() {
-      return tmp ??= (() {
-        final dir = Directory.systemTemp.createTempSync('review-stores-');
-        addTearDown(() => dir.delete(recursive: true));
-        return dir;
-      })();
-    }
+    Directory ensureTmp() => tmp ??= (() {
+      final dir = Directory.systemTemp.createTempSync('e2e-stores-');
+      addTearDown(() => dir.delete(recursive: true));
+      return dir;
+    })();
 
     final watchDb = WatchLaterDatabase();
     final novelDb = LocalNovelDatabase();
     await (watchDb.database, novelDb.database).wait;
     addTearDown(() => (watchDb.close(), novelDb.close()).wait);
     final watchRepo = WatchLaterRepository(database: watchDb);
-    for (var i = 0; i < watchlater; i++) {
+    for (var i = 0; i < setup.watchlater; i++) {
       await watchRepo.add('100', parseIllust(reviewIllustJson(4000 + i)));
     }
     final novelRepo = LocalNovelRepository(database: novelDb);
-    for (var i = 0; i < localNovels; i++) {
+    for (var i = 0; i < setup.localNovels; i++) {
       await novelRepo.importBytes(
         fileName: 'local novel $i.txt',
         bytes: utf8.encode('local novel $i ' * 200),
@@ -184,21 +142,12 @@ class ReviewWorld {
 
     final credentials = FakeCredentialStore();
     final signedInAccounts = [
-      if (signedIn)
-        for (var i = 0; i < setup.accounts; i++)
-          Account(
-            id: '${100 + i}',
-            userId: 100 + i,
-            name: i == 0 ? 'tester' : 'tester ${i + 1}',
-          ),
+      if (setup.signedIn) const Account(id: '100', userId: 100, name: 'tester'),
     ];
-    for (final (i, account) in signedInAccounts.indexed) {
+    for (final account in signedInAccounts) {
       credentials.seed(
         account.id,
-        Credential(
-          accessToken: 'access-${i + 1}',
-          refreshToken: 'refresh-${i + 1}',
-        ),
+        const Credential(accessToken: 'access-1', refreshToken: 'refresh-1'),
       );
     }
     await seedAccounts(
@@ -207,7 +156,7 @@ class ReviewWorld {
     );
     final pixivisionArticle = _pixivisionArticleBytes();
     final clientRef = <PixivHttpClient?>[null];
-    final historyRepo = await openHistoryRepository(history);
+    final historyRepo = await openHistoryRepository(setup.history);
 
     final container = ProviderContainer(
       overrides: [
@@ -215,27 +164,19 @@ class ReviewWorld {
         oauthServiceProvider.overrideWithValue(
           OAuthService(
             client: MockClient(
-              (_) async => throw StateError('no token refresh in review'),
+              (_) async => throw StateError('no token refresh in E2E world'),
             ),
           ),
         ),
         pixivHttpClientProvider.overrideWith((ref) {
           final client = clientRef[0];
-          if (client == null) {
-            throw StateError('review client not wired yet');
-          }
+          if (client == null) throw StateError('E2E client not wired yet');
           return client;
         }),
-        // Third-party HTML: every pixivision article is the captured real
-        // page the article parser is tested against. pixivision's own CDN
-        // images are third-party traffic too and get generated PNGs.
         thirdPartyHttpClientProvider.overrideWithValue(
           MockClient(
             (request) async => _reviewImagePath.hasMatch(request.url.path)
-                ? http.Response.bytes(
-                    ReviewImageBytes.forUrl('${request.url}'),
-                    200,
-                  )
+                ? http.Response.bytes(onePixelPng, 200)
                 : http.Response.bytes(
                     pixivisionArticle,
                     200,
@@ -243,8 +184,6 @@ class ReviewWorld {
                   ),
           ),
         ),
-        // The detail page's page-dims web call stays unavailable, matching
-        // detail_world's documented fallback path.
         illustDetailWebClientProvider.overrideWithValue(
           MockClient((_) async => http.Response('unavailable', 403)),
         ),
@@ -260,28 +199,22 @@ class ReviewWorld {
               PlatformCaps.debugSystemOverride ??
               reviewDevice.platformCaps,
         ),
-        // The keystore is a platform channel.
         translationCredentialStoreProvider.overrideWithValue(
           FakeTranslationStore(),
         ),
         appAccessibilityProvider.overrideWithValue(
-          _ReviewAccessibility(touchExploration),
+          const _ReviewAccessibility(),
         ),
-        // Images: generated PNGs through either the in-process worker or a real
-        // background isolate with chunked HTTP 206 streaming + disk cache.
         imageWorkerProvider.overrideWithValue(
-          realWorkerIsolate
-              ? _realIsolateImageWorker(
-                  chunkSize: imageChunkSize,
-                  chunkDelay: imageChunkDelay,
-                  cacheDir: '${ensureTmp().path}/image-cache',
-                )
-              : inProcessImageWorker(
-                  () => ReviewImageHttpClient(
-                    chunkSize: imageChunkSize,
-                    chunkDelay: imageChunkDelay,
-                  ),
-                ),
+          inProcessImageWorker(
+            () => MockClient(
+              (_) async => http.Response.bytes(
+                onePixelPng,
+                200,
+                headers: const {'content-type': 'image/png', 'etag': '"stub"'},
+              ),
+            ),
+          ),
         ),
         ...setup.overrides,
       ],
@@ -299,7 +232,7 @@ class ReviewWorld {
         }
         final responder = responders[path];
         if (responder != null) return responder(request.url);
-        return http.Response('review world has no $path', 404);
+        return http.Response('E2E world has no $path', 404);
       }),
       accountStore: container.read(accountStoreProvider.notifier),
       credentialStore: credentials,
@@ -311,9 +244,6 @@ class ReviewWorld {
   }
 }
 
-/// What a scene's world holds. Every field is a starting state the user's
-/// phone can be in; [api] swaps single responders for empty, error or
-/// gated pages.
 class ReviewSetup {
   const ReviewSetup({
     this.api = const {},
@@ -323,13 +253,7 @@ class ReviewSetup {
     this.downloadGroups = 0,
     this.downloadSingles = 0,
     this.signedIn = true,
-    this.accounts = 1,
-    this.touchExploration = false,
-    this.searchHistory = const [],
     this.platformCaps,
-    this.realWorkerIsolate = false,
-    this.imageChunkSize = 0,
-    this.imageChunkDelay = Duration.zero,
     this.overrides = const [],
   });
 
@@ -337,197 +261,30 @@ class ReviewSetup {
   final List<HistoryRecord> history;
   final int watchlater;
   final int localNovels;
-
-  /// Three-item download groups and single downloads in the queue.
   final int downloadGroups;
   final int downloadSingles;
-
   final bool signedIn;
-
-  /// Signed-in accounts; the first is current.
-  final int accounts;
-
-  /// TalkBack exploring by touch. Off is the user's usual state: GKD on,
-  /// TalkBack off.
-  final bool touchExploration;
-
-  /// Recent search keywords, newest first.
-  final List<String> searchHistory;
-
-  /// What the platform reports; absent is this run's Android device. A
-  /// scene that draws another platform (the PC shell) passes its caps
-  /// here rather than overriding the provider again — the world already
-  /// owns that override.
   final PlatformCaps? platformCaps;
-
-  /// Run the real spawned background isolate worker + DiskImageCache instead of
-  /// attaching the host inside the test isolate.
-  final bool realWorkerIsolate;
-
-  /// Simulated network chunk size in bytes (0 streams whole image in one chunk).
-  final int imageChunkSize;
-
-  /// Simulated inter-chunk delay when [imageChunkSize] > 0.
-  final Duration imageChunkDelay;
-
   final List<Override> overrides;
-
-  ReviewSetup copyWith({bool? touchExploration}) => ReviewSetup(
-    api: api,
-    history: history,
-    watchlater: watchlater,
-    localNovels: localNovels,
-    downloadGroups: downloadGroups,
-    downloadSingles: downloadSingles,
-    signedIn: signedIn,
-    accounts: accounts,
-    touchExploration: touchExploration ?? this.touchExploration,
-    searchHistory: searchHistory,
-    platformCaps: platformCaps,
-    realWorkerIsolate: realWorkerIsolate,
-    imageChunkSize: imageChunkSize,
-    imageChunkDelay: imageChunkDelay,
-    overrides: overrides,
-  );
 }
 
-void _reviewWorkerIsolateEntry(Map<String, Object?> args) {
-  final config = ImageWorkerConfig.fromJson((args['config'] as Map).cast());
-  final parts = config.networkIdentity.split(':');
-  final chunkSize = parts.length >= 3 ? int.tryParse(parts[1]) ?? 0 : 0;
-  final delayUs = parts.length >= 3 ? int.tryParse(parts[2]) ?? 0 : 0;
-  final host = ImageWorkerHost(
-    mainSendPort: args['sendPort'] as SendPort,
-    config: config,
-    cacheDir: args['cacheDir'] as String,
-    transportInit: () async {},
-    fetchClient: () => ReviewImageHttpClient(
-      chunkSize: chunkSize,
-      chunkDelay: Duration(microseconds: delayUs),
-    ),
-  );
-  unawaited(host.run());
-}
-
-ImageWorker _realIsolateImageWorker({
-  required int chunkSize,
-  required Duration chunkDelay,
-  required String cacheDir,
-}) {
-  final worker = ImageWorker(
-    config: () async => ImageWorkerConfig(
-      imageSource: 'i.pximg.net',
-      mode: 'directOnly',
-      networkIdentity: 'review:$chunkSize:${chunkDelay.inMicroseconds}',
-      echFrontHost: 'cloudflare-ech.com',
-      dohEndpoints: const [],
-      bootstrapNoSniEnabled: true,
-    ),
-    start: (config, demand) => ImageWorkerClient.start(
-      config: config,
-      cacheDir: cacheDir,
-      demand: demand,
-      entry: _reviewWorkerIsolateEntry,
-    ),
-  );
-  addTearDown(worker.dispose);
-  return worker;
-}
-
-/// Chunked + HTTP 206 range-supporting HTTP client serving deterministic PNGs
-/// from [ReviewImageBytes] for realistic progressive image loading in review.
-class ReviewImageHttpClient extends http.BaseClient {
-  ReviewImageHttpClient({this.chunkSize = 0, this.chunkDelay = Duration.zero});
-
-  final int chunkSize;
-  final Duration chunkDelay;
-
-  static final _rangePattern = RegExp(r'^bytes=(\d+)-(\d*)$');
-
-  @override
-  Future<http.StreamedResponse> send(http.BaseRequest request) async {
-    final bytes = ReviewImageBytes.forUrl('${request.url}');
-    final rangeMatch = _rangePattern.firstMatch(request.headers['range'] ?? '');
-    if (rangeMatch == null) {
-      return http.StreamedResponse(
-        _streamChunks(bytes),
-        200,
-        contentLength: bytes.length,
-        request: request,
-        headers: const {'content-type': 'image/png', 'etag': '"review"'},
-      );
-    }
-    final start = int.parse(rangeMatch.group(1)!);
-    final rawEnd = rangeMatch.group(2)!;
-    final end = rawEnd.isEmpty
-        ? bytes.length - 1
-        : math.min(bytes.length - 1, int.parse(rawEnd));
-    if (start >= bytes.length || start > end) {
-      return http.StreamedResponse(
-        const Stream.empty(),
-        416,
-        request: request,
-        headers: {'content-range': 'bytes */${bytes.length}'},
-      );
-    }
-    final slice = bytes.sublist(start, end + 1);
-    return http.StreamedResponse(
-      _streamChunks(slice),
-      206,
-      contentLength: slice.length,
-      request: request,
-      headers: {
-        'content-type': 'image/png',
-        'content-range': 'bytes $start-$end/${bytes.length}',
-        'etag': '"review"',
-      },
-    );
-  }
-
-  Stream<List<int>> _streamChunks(Uint8List payload) async* {
-    if (chunkSize <= 0 || chunkSize >= payload.length) {
-      yield payload;
-      return;
-    }
-    for (var offset = 0; offset < payload.length; offset += chunkSize) {
-      final end = math.min(payload.length, offset + chunkSize);
-      yield payload.sublist(offset, end);
-      if (chunkDelay > Duration.zero && end < payload.length) {
-        await Future<void>.delayed(chunkDelay);
-      }
-    }
-  }
-}
-
-/// The platform's accessibility channel, answering with a fixed
-/// touch-exploration state and unscaled prompt timeouts.
 class _ReviewAccessibility implements AppAccessibility {
-  const _ReviewAccessibility(this.touchExploration);
-
-  final bool touchExploration;
+  const _ReviewAccessibility();
 
   @override
-  Future<bool> isTouchExplorationEnabled() async => touchExploration;
+  Future<bool> isTouchExplorationEnabled() async => false;
 
   @override
-  Stream<bool> touchExplorationChanges() => Stream.value(touchExploration);
+  Stream<bool> touchExplorationChanges() => Stream.value(false);
 
   @override
   Future<int> recommendedTimeoutMillis(int baseMs, int contentFlags) async =>
       baseMs;
 }
 
-/// A file service that renders each URL into a deterministic generated PNG.
-/// Colour bands keep cards recognisable on shots without shipped assets.
-/// Image paths the third-party stand-in answers with a PNG.
 final _reviewImagePath = RegExp(r'\.(jpe?g|png|gif|webp)$');
 
-/// Content payloads for every API path the routes call. Scenes swap single
-/// entries for empty/error/gated states.
 Map<String, ReviewResponder> _defaultResponders() {
-  // Feeds and the detail endpoint describe a work the same way: its page
-  // count and bookmark derive from the id. A detail that disagreed with
-  // the card (pages, bookmark) rewrote the card when it was prefetched.
   Map<String, dynamic> work(int id, {String caption = ''}) => reviewIllustJson(
     id,
     bookmarked: (id - 1000) % 12 == 1,
@@ -546,9 +303,31 @@ Map<String, ReviewResponder> _defaultResponders() {
   final illustFeed = {'illusts': illusts(1000, 12), 'next_url': null};
   final novelFeed = {'novels': novels(2000, 10), 'next_url': null};
   final userFeed = {'user_previews': users(3000, 6), 'next_url': null};
+  final bookmarkDetail = reviewJson({
+    'bookmark_detail': {
+      'is_bookmarked': true,
+      'tags': <Object?>[],
+      'restrict': 'public',
+    },
+  });
+  final ok = reviewJson(const {});
+  final comments = reviewJson({
+    'total_comments': 4,
+    'comments': [for (var i = 1; i <= 4; i++) reviewCommentJson(i, 1)],
+    'next_url': null,
+  });
+  final replies = reviewJson({
+    'comments': [for (var i = 10; i <= 12; i++) reviewCommentJson(i, 1)],
+    'next_url': null,
+  });
+  final popularTags = reviewJson({
+    'trend_tags': [for (var i = 0; i < 6; i++) reviewTrendTagJson(i)],
+  });
+  final trendTags = reviewJson({
+    'trend_tags': [for (var i = 0; i < 10; i++) reviewTrendTagJson(i)],
+  });
 
   return {
-    // Three pages, so scrolling reaches load-more like on a phone.
     '/v1/illust/recommended': (url) {
       final offset = int.parse(url.queryParameters['offset'] ?? '0');
       return reviewJson({
@@ -582,38 +361,17 @@ Map<String, ReviewResponder> _defaultResponders() {
       ),
     })(url),
     '/v2/illust/related': reviewJson(illustFeed),
-    '/v3/illust/comments': reviewJson({
-      'total_comments': 4,
-      'comments': [for (var i = 1; i <= 4; i++) reviewCommentJson(i, 1)],
-      'next_url': null,
-    }),
-    '/v3/novel/comments': reviewJson({
-      'comments': [for (var i = 1; i <= 4; i++) reviewCommentJson(i, 1)],
-      'next_url': null,
-    }),
-    '/v2/illust/comment/replies': reviewJson({
-      'comments': [for (var i = 10; i <= 12; i++) reviewCommentJson(i, 1)],
-      'next_url': null,
-    }),
-    '/v2/novel/comment/replies': reviewJson({
-      'comments': [for (var i = 10; i <= 12; i++) reviewCommentJson(i, 1)],
-      'next_url': null,
-    }),
+    '/v3/illust/comments': comments,
+    '/v3/novel/comments': comments,
+    '/v2/illust/comment/replies': replies,
+    '/v2/novel/comment/replies': replies,
     '/v1/search/illust': reviewJson(illustFeed),
     '/v1/search/novel': reviewJson(novelFeed),
     '/v1/search/user': reviewJson(userFeed),
-    '/v1/search/popular-preview/illust': reviewJson({
-      'trend_tags': [for (var i = 0; i < 6; i++) reviewTrendTagJson(i)],
-    }),
-    '/v1/search/popular-preview/novel': reviewJson({
-      'trend_tags': [for (var i = 0; i < 6; i++) reviewTrendTagJson(i)],
-    }),
-    '/v1/trending-tags/illust': reviewJson({
-      'trend_tags': [for (var i = 0; i < 10; i++) reviewTrendTagJson(i)],
-    }),
-    '/v1/trending-tags/novel': reviewJson({
-      'trend_tags': [for (var i = 0; i < 10; i++) reviewTrendTagJson(i)],
-    }),
+    '/v1/search/popular-preview/illust': popularTags,
+    '/v1/search/popular-preview/novel': popularTags,
+    '/v1/trending-tags/illust': trendTags,
+    '/v1/trending-tags/novel': trendTags,
     '/v2/search/autocomplete': reviewJson({
       'tags': <Map<String, dynamic>>[
         {'name': 'girl', 'translated_name': '女の子'},
@@ -627,7 +385,6 @@ Map<String, ReviewResponder> _defaultResponders() {
     '/v1/user/novels': reviewJson(novelFeed),
     '/v1/user/bookmarks/illust': reviewJson(illustFeed),
     '/v1/user/bookmarks/novel': reviewJson(novelFeed),
-    // The account's novel bookmarks, at a page each.
     '/v2/novel/markers': reviewJson({
       'marked_novels': [
         for (var i = 0; i < 6; i++)
@@ -671,7 +428,6 @@ Map<String, ReviewResponder> _defaultResponders() {
       'illusts': illusts(600, 12),
       'next_url': null,
     })(url),
-    // Works outside a series, like most.
     '/v1/illust-series/illust': reviewJson(const {
       'illust_series_detail': null,
       'illust_series_context': null,
@@ -710,7 +466,6 @@ Map<String, ReviewResponder> _defaultResponders() {
       'novel_series_latest_novel': reviewNovelJson(2011),
       'novels': [
         for (final (i, novel) in novels(2000, 12).indexed)
-          // The third is restricted: pixiv sends no author with it.
           i == 2
               ? {
                   'id': novel['id'],
@@ -748,35 +503,21 @@ Map<String, ReviewResponder> _defaultResponders() {
       'muted_users': <Map<String, dynamic>>[],
       'mute_limit_count': 1,
     }),
-    '/v2/illust/bookmark/add': reviewJson(const {}),
-    '/v1/illust/bookmark/delete': reviewJson(const {}),
-    // Read before a delete, so only bookmarked works ask: it is what
-    // Undo restores.
-    '/v2/illust/bookmark/detail': reviewJson({
-      'bookmark_detail': {
-        'is_bookmarked': true,
-        'tags': <Object?>[],
-        'restrict': 'public',
-      },
-    }),
-    '/v2/novel/bookmark/add': reviewJson(const {}),
-    '/v1/novel/bookmark/delete': reviewJson(const {}),
-    '/v1/novel/marker/add': reviewJson(const {}),
-    '/v1/novel/marker/delete': reviewJson(const {}),
-    '/v2/novel/bookmark/detail': reviewJson({
-      'bookmark_detail': {
-        'is_bookmarked': true,
-        'tags': <Object?>[],
-        'restrict': 'public',
-      },
-    }),
-    '/v1/user/follow/add': reviewJson(const {}),
-    '/v1/user/follow/delete': reviewJson(const {}),
-    '/v1/user/profile/edit': reviewJson(const {}),
+    '/v2/illust/bookmark/add': ok,
+    '/v1/illust/bookmark/delete': ok,
+    '/v2/illust/bookmark/detail': bookmarkDetail,
+    '/v2/novel/bookmark/add': ok,
+    '/v1/novel/bookmark/delete': ok,
+    '/v1/novel/marker/add': ok,
+    '/v1/novel/marker/delete': ok,
+    '/v2/novel/bookmark/detail': bookmarkDetail,
+    '/v1/user/follow/add': ok,
+    '/v1/user/follow/delete': ok,
+    '/v1/user/profile/edit': ok,
     '/v1/illust/comment/add': reviewJson({'comment': reviewCommentJson(99, 1)}),
-    '/v1/illust/comment/delete': reviewJson(const {}),
+    '/v1/illust/comment/delete': ok,
     '/v1/novel/comment/add': reviewJson({'comment': reviewCommentJson(99, 1)}),
-    '/v1/novel/comment/delete': reviewJson(const {}),
+    '/v1/novel/comment/delete': ok,
     '/v1/user/ai-show-settings': reviewJson({'show_ai': true}),
     '/v1/user/ai-show-settings/edit': reviewJson({'show_ai': true}),
     '/v1/user/restricted-mode-settings': reviewJson({
@@ -798,7 +539,7 @@ Map<String, ReviewResponder> _defaultResponders() {
       'series': [for (var i = 10; i <= 12; i++) reviewWatchlistJson(i)],
       'next_url': null,
     }),
-    '/v2/user/browsing-history/illust/add': reviewJson(const {}),
-    '/v1/illust/prime': reviewJson(const {}),
+    '/v2/user/browsing-history/illust/add': ok,
+    '/v1/illust/prime': ok,
   };
 }

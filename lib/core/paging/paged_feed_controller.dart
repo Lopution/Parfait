@@ -9,7 +9,6 @@ import 'package:clock/clock.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../auth/account_store.dart';
-import '../debug/frame_probe.dart';
 import '../entity/illust_entity.dart';
 import '../entity/illust_store.dart';
 import '../network/api_error.dart';
@@ -580,10 +579,7 @@ abstract class PagedFeedController extends AsyncNotifier<PagedFeedState> {
       final page = await fetchRelevantPage(context, paced: true);
       _notePage();
       final nextCursor = _validateCursor(page.nextCursor, context);
-      final committed = FrameProbe.instance.measure(
-        'feed commit ${page.ids.length}',
-        () => _commitLoadMore(context, page, nextCursor, current.ids),
-      );
+      final committed = _commitLoadMore(context, page, nextCursor, current.ids);
       if (!committed) _restoreLoadMorePhaseIfCurrent(context);
     } on ApiCancelled {
       if (_isContextActive(context)) {

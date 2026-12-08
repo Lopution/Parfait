@@ -2,7 +2,7 @@ import 'dart:async';
 import 'dart:ui' as ui;
 
 import 'package:flutter/gestures.dart' show PointerDeviceKind;
-import 'package:flutter/rendering.dart' show RenderViewport, ScrollCacheExtent;
+import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -23,7 +23,6 @@ import 'package:parfait/app/widgets/card_actions/card_action_sheet.dart';
 import 'package:parfait/app/widgets/card_actions/ios_card_context_menu.dart';
 import 'package:parfait/app/widgets/scroll_edge_fade.dart';
 import 'package:parfait/app/widgets/settings/settings_group.dart';
-import 'package:parfait/core/debug/frame_probe.dart';
 import 'package:parfait/core/settings/app_settings.dart';
 
 import 'helpers/card_world.dart';
@@ -327,9 +326,9 @@ void main() {
       await tester.pumpAndSettle();
 
       final rootLayer = tester.binding.renderViews.first.debugLayer!;
-      final census = LayerCensus.ofLayer(rootLayer);
-      expect(census.offscreen['shaderMask'] ?? 0, 0);
-      expect(census.offscreen['saveLayerClip'] ?? 0, 0);
+      final offscreen = _countOffscreenLayers(rootLayer);
+      expect(offscreen['shaderMask'] ?? 0, 0);
+      expect(offscreen['saveLayerClip'] ?? 0, 0);
     },
   );
 
@@ -465,9 +464,9 @@ void main() {
 
       expect(find.byType(ParfaitCardContextMenu), findsOneWidget);
       final rootLayer = tester.binding.renderViews.first.debugLayer!;
-      final census = LayerCensus.ofLayer(rootLayer);
-      expect(census.offscreen['backdrop'] ?? 0, 0);
-      expect(census.offscreen['saveLayerClip'] ?? 0, 0);
+      final offscreen = _countOffscreenLayers(rootLayer);
+      expect(offscreen['backdrop'] ?? 0, 0);
+      expect(offscreen['saveLayerClip'] ?? 0, 0);
     },
   );
 
@@ -689,48 +688,45 @@ void main() {
         ),
       );
 
-      LayerCensus readCensus() =>
-          LayerCensus.ofLayer(tester.binding.renderViews.first.debugLayer!);
+      Map<String, int> readOffscreen() =>
+          _countOffscreenLayers(tester.binding.renderViews.first.debugLayer!);
 
       // Default `none`: zero BackdropFilterLayer, zero saveLayerClip.
       await tester.pumpWidget(harness(mode: GlassMaterialMode.none));
       await tester.pump();
-      final noneCensus = readCensus();
-      expect(noneCensus.offscreen['backdrop'] ?? 0, 0);
-      expect(noneCensus.offscreen['saveLayerClip'] ?? 0, 0);
+      final noneOffscreen = readOffscreen();
+      expect(noneOffscreen['backdrop'] ?? 0, 0);
+      expect(noneOffscreen['saveLayerClip'] ?? 0, 0);
 
       // `standard`: grouped BackdropFilter, <= 3 backdrop layers, zero saveLayerClip.
       await tester.pumpWidget(harness(mode: GlassMaterialMode.standard));
       await tester.pump();
-      final stdCensus = readCensus();
-      expect(stdCensus.offscreen['backdrop'] ?? 0, inInclusiveRange(1, 3));
-      expect(stdCensus.offscreen['saveLayerClip'] ?? 0, 0);
+      final stdOffscreen = readOffscreen();
+      expect(stdOffscreen['backdrop'] ?? 0, inInclusiveRange(1, 3));
+      expect(stdOffscreen['saveLayerClip'] ?? 0, 0);
 
       // `ultra` on test Skia backend falls back cleanly to `standard` (never throws).
       await tester.pumpWidget(harness(mode: GlassMaterialMode.ultra));
       await tester.pump();
-      final ultraFallbackCensus = readCensus();
-      expect(
-        ultraFallbackCensus.offscreen['backdrop'] ?? 0,
-        inInclusiveRange(1, 3),
-      );
-      expect(ultraFallbackCensus.offscreen['saveLayerClip'] ?? 0, 0);
+      final ultraFallbackOffscreen = readOffscreen();
+      expect(ultraFallbackOffscreen['backdrop'] ?? 0, inInclusiveRange(1, 3));
+      expect(ultraFallbackOffscreen['saveLayerClip'] ?? 0, 0);
 
       // `reduceMotion` forces `none` -> zero backdrop layers.
       await tester.pumpWidget(
         harness(mode: GlassMaterialMode.standard, reduceMotion: true),
       );
       await tester.pump();
-      final reducedCensus = readCensus();
-      expect(reducedCensus.offscreen['backdrop'] ?? 0, 0);
+      final reducedOffscreen = readOffscreen();
+      expect(reducedOffscreen['backdrop'] ?? 0, 0);
 
       // `LiquidGlassSuppressionScope` (SnapshotWidget) forces `none`.
       await tester.pumpWidget(
         harness(mode: GlassMaterialMode.standard, suppressed: true),
       );
       await tester.pump();
-      final suppressedCensus = readCensus();
-      expect(suppressedCensus.offscreen['backdrop'] ?? 0, 0);
+      final suppressedOffscreen = readOffscreen();
+      expect(suppressedOffscreen['backdrop'] ?? 0, 0);
     },
   );
 
@@ -1234,4 +1230,30 @@ class _MountCounterState extends State<_MountCounter> {
 
   @override
   Widget build(BuildContext context) => widget.child;
+}
+
+Map<String, int> _countOffscreenLayers(Layer root) {
+  final counts = <String, int>{};
+  void visit(Layer layer) {
+    final kind = switch (layer) {
+      BackdropFilterLayer() => 'backdrop',
+      ShaderMaskLayer() => 'shaderMask',
+      ClipRectLayer(clipBehavior: Clip.antiAliasWithSaveLayer) ||
+      ClipRRectLayer(clipBehavior: Clip.antiAliasWithSaveLayer) ||
+      ClipRSuperellipseLayer(clipBehavior: Clip.antiAliasWithSaveLayer) ||
+      ClipPathLayer(
+        clipBehavior: Clip.antiAliasWithSaveLayer,
+      ) => 'saveLayerClip',
+      _ => null,
+    };
+    if (kind != null) counts[kind] = (counts[kind] ?? 0) + 1;
+    if (layer is ContainerLayer) {
+      for (var c = layer.firstChild; c != null; c = c.nextSibling) {
+        visit(c);
+      }
+    }
+  }
+
+  visit(root);
+  return counts;
 }

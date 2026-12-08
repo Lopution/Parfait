@@ -260,17 +260,6 @@ class AppLocalizationsJa extends AppLocalizations {
   String get settingsGroupLibrary => 'マイコンテンツ';
 
   @override
-  String get settingsGroupDeveloper => '開発者向け';
-
-  @override
-  String get developerOptionsUnlocked => '開発者向けオプションを有効にしました';
-
-  @override
-  String developerOptionsCountdown(int count) {
-    return 'あと $count 回タップで開発者向けオプションを有効化';
-  }
-
-  @override
   String get settingsGroupData => 'データ';
 
   @override
@@ -390,41 +379,6 @@ class AppLocalizationsJa extends AppLocalizations {
 
   @override
   String get networkProbeTitle => '階層接続プローブ';
-
-  @override
-  String get frameProbeTitle => 'フレームプローブ';
-
-  @override
-  String get frameProbeHint =>
-      'スクロール中のフレーム時間を記録します。このページを離れて対象画面をスクロールし、戻って停止してレポートをコピーできます。debug/profile ビルドのみ。';
-
-  @override
-  String get heroAnomalyTitle => 'Hero の異常';
-
-  @override
-  String get heroAnomalyHint =>
-      '画像の遷移がカードと違う位置から始まったり着地したりすると、最新 20 件まで自動で記録します。コピーして開発者に送れます。';
-
-  @override
-  String get heroAnomalyEmpty => '記録はありません';
-
-  @override
-  String get heroAnomalyRecorded => 'Hero の異常を記録しました';
-
-  @override
-  String get heroAnomalyClear => '記録を消去';
-
-  @override
-  String get frameProbeStart => '記録開始';
-
-  @override
-  String get frameProbeRecording => '記録中';
-
-  @override
-  String get frameProbeCapHint => 'フレーム上限に達しました。最古のフレームを破棄しています。';
-
-  @override
-  String get frameProbeStop => '停止';
 
   @override
   String get networkProbeRun => 'プローブ開始';

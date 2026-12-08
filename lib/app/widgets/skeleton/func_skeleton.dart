@@ -1,7 +1,6 @@
 import 'package:flutter/rendering.dart';
 import 'package:flutter/widgets.dart';
 
-import '../../../core/debug/frame_probe.dart';
 import '../../motion/motion_tokens.dart';
 import '../../ui/theme/parfait_theme_data.dart';
 import '../../ui/theme/surface_scope.dart';
@@ -42,22 +41,8 @@ class _FuncSkeletonState extends State<FuncSkeleton>
 
   @override
   void dispose() {
-    _probeSweep(false);
     _controller?.dispose();
     super.dispose();
-  }
-
-  /// Whether this skeleton is counted as a live frame-probe scene.
-  var _probed = false;
-
-  void _probeSweep(bool sweeping) {
-    if (sweeping == _probed) return;
-    _probed = sweeping;
-    if (sweeping) {
-      FrameProbe.instance.enter('skeleton');
-    } else {
-      FrameProbe.instance.exit('skeleton');
-    }
   }
 
   /// One gate for the whole tree: when motion is off the controller never
@@ -78,7 +63,6 @@ class _FuncSkeletonState extends State<FuncSkeleton>
     } else if (controller != null && controller.isAnimating) {
       controller.stop();
     }
-    _probeSweep(enabled);
   }
 
   @override

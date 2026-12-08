@@ -5,7 +5,6 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/widgets.dart';
 
-import '../../../core/debug/trace_marks.dart';
 import '../../../l10n/context.dart';
 import '../../layout/app_breakpoints.dart';
 import '../../layout/form_factor.dart';
@@ -345,9 +344,6 @@ class _ParfaitTabBarState extends State<ParfaitTabBar> {
     final index = controller.index;
     if (index != _tracedIndex) {
       _tracedIndex = index;
-      if (TraceMarks.enabled && index < widget.labels.length) {
-        TraceMarks.tab(widget.labels[index]);
-      }
       _scrollTabIntoView(index);
     }
   }

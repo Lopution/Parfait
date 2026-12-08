@@ -11,11 +11,11 @@ import 'package:parfait/app/widgets/func_bottom_nav.dart';
 import 'package:parfait/app/widgets/shell_rail.dart';
 import 'package:parfait/core/network/pixiv_http_client.dart';
 
-import '../review/review_support.dart';
 import 'fake_webview.dart';
 import 'layout_fonts.dart';
 import 'leak_tracking.dart';
 import 'locale_layout.dart';
+import 'review_support.dart';
 
 /// The route groups the smoke matrix splits into files: CI shards whole
 /// files, and one file of every page would hold a shard for minutes.
@@ -246,11 +246,9 @@ final _nothing = RegExp(
   r'Empty|NoImages|NotFound|Failed|Unavailable|NoResults|NoContent|^error',
 );
 
-/// Hints for one section of a page the world cannot fill: the frame probe
-/// has recorded nothing yet, muted works are kept only on the device, and
-/// the test platform has no wallpaper colours.
+/// Hints for one section of a page the world cannot fill: muted works are
+/// kept only on the device, and the test platform has no wallpaper colours.
 const _sectionHints = {
-  'heroAnomalyEmpty',
   'mutedEmpty',
   'recommendationEmptyTags',
   'recommendationEmptyAuthors',
@@ -516,7 +514,7 @@ final smokePages = <SmokeGroup, Map<String, SmokePage>>{
   SmokeGroup.settings: {
     for (final path in const [
       'theme', 'language', 'translate', 'network', //
-      'network/probe', 'network/advanced', 'frame-probe', 'browse',
+      'network/probe', 'network/advanced', 'browse',
       'browse/recommendation', 'motion',
       'navigation', 'navigation/bottom-bar', 'download',
       'download/destination', 'download/novel-destination', 'backup', 'about',

@@ -70,16 +70,6 @@ reviewed: 2026-12-06
 - **Check:** `tool/apk_size_report.py`
 - **Code:** `tool/apk_size_report.py`, `.github/workflows/ci.yml`
 
-### REL-04 Measurement packages build from a detached worktree
-- **Rule:** A profiling build passes `--dart-define=PIXIV_FRAME_PROBE=true`
-  on the signed arm64 github release command; published releases never do.
-  The "before" side of a comparison builds from
-  `git worktree add --detach <dir> main`.
-- **Why:** A plain `main` checkout made the cherry-pick land on local
-  `main`.
-- **Check:** `test/frame_probe_test.dart` "PIXIV_FRAME_PROBE stays unset in a default build"
-- **Code:** `lib/core/debug/frame_probe.dart`
-
 ## Updater
 
 ### REL-05 The manifest is signed with its own P-256 key

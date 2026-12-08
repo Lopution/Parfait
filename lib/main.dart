@@ -11,8 +11,6 @@ import 'package:rhttp/rhttp.dart' as rhttp;
 
 import 'app/app.dart';
 import 'app/window/desktop_window.dart';
-import 'core/debug/frame_probe.dart';
-import 'core/debug/trace_marks.dart';
 import 'core/image/legacy_image_cache.dart';
 import 'core/log.dart';
 import 'core/logging/crash_log.dart';
@@ -100,51 +98,15 @@ class _ParfaitBinding extends WidgetsFlutterBinding {
     if (!framesEnabled) _touch.flush();
   }
 
-  // Frame-probe hooks: split each frame's UI-thread time by phase while the
-  // probe records. When it does not, each hook is a plain super call.
-  //
   // The frame's touch moves go out first, so this frame's animations and
   // layout already see them. A move still queued asks for the next frame
   // only after super, which clears the scheduled-frame flag.
   @override
   void handleBeginFrame(Duration? rawTimeStamp) {
-    final probe = FrameProbe.instance;
-    if (!probe.recording) {
-      if (rawTimeStamp != null) _touch.sample(rawTimeStamp, _framePeriod);
-      super.handleBeginFrame(rawTimeStamp);
-      if (_touch.hasPending) scheduleFrame();
-      return;
-    }
-    probe
-      ..beginUiFrame()
-      ..timePhase(UiPhase.animate, () {
-        // The warm-up frame has no vsync time to sample at.
-        if (rawTimeStamp != null) _touch.sample(rawTimeStamp, _framePeriod);
-        super.handleBeginFrame(rawTimeStamp);
-        if (_touch.hasPending) scheduleFrame();
-      });
-  }
-
-  @override
-  void drawFrame() {
-    final probe = FrameProbe.instance;
-    if (!probe.recording) {
-      super.drawFrame();
-      return;
-    }
-    probe.timePhase(UiPhase.draw, () => super.drawFrame());
-  }
-
-  @override
-  void handleDrawFrame() {
-    final probe = FrameProbe.instance;
-    if (!probe.recording) {
-      super.handleDrawFrame();
-      return;
-    }
-    probe
-      ..timePhase(UiPhase.frame, () => super.handleDrawFrame())
-      ..endUiFrame(platformDispatcher.frameData.frameNumber);
+    // The warm-up frame has no vsync time to sample at.
+    if (rawTimeStamp != null) _touch.sample(rawTimeStamp, _framePeriod);
+    super.handleBeginFrame(rawTimeStamp);
+    if (_touch.hasPending) scheduleFrame();
   }
 }
 
@@ -205,10 +167,6 @@ Future<void> _run({
   // original behaviour propagated init failure by throwing here; the gate
   // now surfaces it as a network error on the first request instead.
   RhttpGate.ready = rhttp.Rhttp.init();
-  // A measurement package records from launch: cold start is a scenario
-  // the probe page cannot be opened in time for. Stop it there.
-  if (kPixivFrameProbe) FrameProbe.instance.start();
-  TraceMarks.trackPointers();
   if (PlatformCaps.system().isAndroid) unawaited(freeRasterThreads());
   // The desktop window is placed before the first frame: the saved size and
   // position, fitted to a display's work area, instead of the runner's

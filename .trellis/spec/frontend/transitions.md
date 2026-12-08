@@ -60,12 +60,6 @@ reviewed: 2026-11-28
 - **Check:** `test/illust_detail_viewer_test.dart` "scrubbing jumps to the target page without building crossed pages"
 - **Code:** `lib/app/motion/drag_to_dismiss.dart`, `lib/features/illust/viewer/image_viewer_chrome.dart`
 
-### TRANS-21 Every artwork flight checks its card end
-- **Rule:** `inspectHeroFlight` verifies card-ended flights are live, on-page, and match `noteHeroCardOpened` within 2 s (skipping detail-to-viewer), logging anomalies (last 20) to `HeroAnomalyLog` and surfacing a prompt when developer options are unlocked.
-- **Why:** Captures rare real-device flight glitches with route and box diagnostics.
-- **Check:** `test/hero_transition_test.dart` "a failed anomaly write is logged and the next one lands"
-- **Code:** `lib/app/motion/hero_anomaly.dart`, `lib/core/debug/hero_anomaly_log.dart`, `lib/features/settings/pages/frame_probe_page.dart`
-
 ## Image hand-off
 
 ### TRANS-15 PixivImage owns every quality hand-off

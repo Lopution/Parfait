@@ -10,7 +10,6 @@ import 'ui/ui.dart';
 
 import 'motion/motion_tokens.dart';
 import 'image_tier_cache.dart';
-import '../core/debug/frame_probe.dart';
 import '../core/entity/illust_entity.dart';
 import '../core/image/blurred_image.dart';
 import '../core/image/image_demand.dart';
@@ -657,7 +656,6 @@ class PixivImage extends ConsumerStatefulWidget {
     IllustImageTier? tier,
   ) {
     if (!_markCompleted(entry)) return;
-    FrameProbe.instance.mark('img worker');
     if (tierKey != null && tier != null) {
       IllustTierCache.record(tierKey, tier, entry.$1);
     }
@@ -725,7 +723,6 @@ class PixivImage extends ConsumerStatefulWidget {
     // A failed image must not be recorded as decoded: the tier cache would
     // then upgrade later requests to a URL that never loaded.
     if (failure case final failure?) return failure;
-    FrameProbe.instance.mark('img preload');
     _markCompleted((resolved.$1, memCacheWidth));
     if (tierKey != null && resolved.$2 != null) {
       IllustTierCache.record(tierKey, resolved.$2!, resolved.$1);

@@ -258,7 +258,6 @@ class _IllustCardBody extends ConsumerWidget {
           standInUrl: standInUrl,
         );
       }
-      if (hasHero) noteHeroCardOpened(context, heroTag);
       unawaited(
         openIllust(
           context,

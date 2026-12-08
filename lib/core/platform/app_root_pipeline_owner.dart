@@ -4,8 +4,6 @@ import 'dart:ui' show SemanticsUpdate;
 import 'package:flutter/rendering.dart';
 import 'package:flutter/scheduler.dart';
 
-import '../debug/frame_probe.dart';
-
 /// Shortest gap between two semantics pushes to the platform. Android
 /// throttles a native view's content-change and scroll accessibility events
 /// to the same interval
@@ -18,7 +16,7 @@ const kSemanticsPushInterval = Duration(milliseconds: 100);
 const kSemanticsHoldLimit = Duration(seconds: 2);
 
 /// The app's root pipeline owner: pushes semantics at most once per
-/// [kSemanticsPushInterval] and times its flushes for [FrameProbe].
+/// [kSemanticsPushInterval].
 ///
 /// Flutter pushes every changed semantics node to Android in each frame it
 /// draws, and the embedding answers each push with a subtree
@@ -141,44 +139,7 @@ final class AppRootPipelineOwner extends PipelineOwner {
   }
 
   @override
-  void flushLayout() {
-    final probe = FrameProbe.instance;
-    if (!probe.recording) {
-      super.flushLayout();
-      return;
-    }
-    probe.timePhase(UiPhase.layout, () => super.flushLayout());
-  }
-
-  @override
-  void flushCompositingBits() {
-    final probe = FrameProbe.instance;
-    if (!probe.recording) {
-      super.flushCompositingBits();
-      return;
-    }
-    probe.timePhase(UiPhase.paint, () => super.flushCompositingBits());
-  }
-
-  @override
-  void flushPaint() {
-    final probe = FrameProbe.instance;
-    if (!probe.recording) {
-      super.flushPaint();
-      return;
-    }
-    probe.timePhase(UiPhase.paint, () => super.flushPaint());
-  }
-
-  @override
-  void flushSemantics() {
-    final probe = FrameProbe.instance;
-    if (!probe.recording) {
-      _flushThrottled();
-      return;
-    }
-    probe.timePhase(UiPhase.semantics, _flushThrottled);
-  }
+  void flushSemantics() => _flushThrottled();
 
   void _flushThrottled() {
     // Semantics off: nothing to push and nothing to schedule.

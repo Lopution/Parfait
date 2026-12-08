@@ -35,7 +35,7 @@ import 'package:parfait/features/watchlater/watchlater_page.dart';
 
 import '../helpers/leak_tracking.dart';
 import '../helpers/prompt_host.dart';
-import '../review/review_support.dart';
+import '../helpers/review_support.dart';
 import 'e2e_harness.dart';
 
 void main() {

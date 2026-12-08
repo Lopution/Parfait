@@ -83,16 +83,6 @@
   "settingsGroupNetwork": "Сеть и загрузки",
   "settingsGroupBrowse": "Просмотр",
   "settingsGroupLibrary": "Моё",
-  "settingsGroupDeveloper": "Разработчику",
-  "developerOptionsUnlocked": "Режим разработчика включён",
-  "developerOptionsCountdown": "Ещё {count} нажатий до режима разработчика",
-  "@developerOptionsCountdown": {
-    "placeholders": {
-      "count": {
-        "type": "int"
-      }
-    }
-  },
   "settingsGroupData": "Данные",
   "accountSettings": "Аккаунт",
   "networkSettings": "Сеть",
@@ -157,17 +147,6 @@
   "networkEchHostInvalid": "Неверное имя фронт-хоста",
   "networkProbe": "Многоуровневый зонд связи",
   "networkProbeTitle": "Многоуровневый зонд связи",
-  "frameProbeTitle": "Зонд кадров",
-  "frameProbeHint": "Записывает время кадров при прокрутке. Можно уйти со страницы, прокрутить нужный экран, вернуться и остановить запись, затем скопировать отчёт. Только debug/profile-сборки.",
-  "heroAnomalyTitle": "Аномалии Hero",
-  "heroAnomalyHint": "Перелёты изображения, которые начинаются или заканчиваются не на карточке, записываются здесь (последние 20). Скопируйте их для разработчика.",
-  "heroAnomalyEmpty": "Записей нет",
-  "heroAnomalyRecorded": "Аномалия Hero записана",
-  "heroAnomalyClear": "Очистить журнал",
-  "frameProbeStart": "Начать запись",
-  "frameProbeRecording": "Запись",
-  "frameProbeCapHint": "Достигнут лимит кадров — самые старые отбрасываются.",
-  "frameProbeStop": "Стоп",
   "networkProbeRun": "Запустить зонд",
   "networkProbeRunning": "Проверка…",
   "networkProbeNotRun": "Ещё не запущен",

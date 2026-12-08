@@ -435,7 +435,7 @@ ThemeData buildParfaitMaterialHostTheme({
 
 /// Synchronously overrides BOTH [ParfaitTheme] and Material [Theme] for local
 /// brightness/palette/platform subtrees (`ImageViewerPage`, `NovelReaderStage`,
-/// `UgoiraViewer`, `DevShell`) so controls inside them never inherit an
+/// `UgoiraViewer`) so controls inside them never inherit an
 /// opposite-brightness outer theme.
 class ParfaitThemeScope extends StatelessWidget {
   const ParfaitThemeScope({
@@ -484,20 +484,6 @@ class ParfaitThemeScope extends StatelessWidget {
       child: child,
     );
   }
-
-  /// Synchronously overrides [TargetPlatform] in both [ParfaitTheme] and the
-  /// Material host [Theme] without callers importing `material_ui`.
-  factory ParfaitThemeScope.withPlatform({
-    Key? key,
-    required BuildContext context,
-    required TargetPlatform platform,
-    required Widget child,
-  }) => ParfaitThemeScope(
-    key: key,
-    materialTheme: Theme.of(context).copyWith(platform: platform),
-    parfaitTheme: ParfaitTheme.of(context).copyWith(platform: platform),
-    child: child,
-  );
 
   /// Synchronously applies a custom surface [parfaitTheme] (e.g. Novel Reader
   /// Paper / Sepia / Night) to both [ParfaitTheme] and the Material host

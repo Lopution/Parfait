@@ -83,16 +83,6 @@
   "settingsGroupNetwork": "Network & downloads",
   "settingsGroupBrowse": "Browsing",
   "settingsGroupLibrary": "My content",
-  "settingsGroupDeveloper": "Developer",
-  "developerOptionsUnlocked": "Developer options unlocked",
-  "developerOptionsCountdown": "{count} more taps to unlock developer options",
-  "@developerOptionsCountdown": {
-    "placeholders": {
-      "count": {
-        "type": "int"
-      }
-    }
-  },
   "settingsGroupData": "Data",
   "accountSettings": "Account",
   "networkSettings": "Network",
@@ -157,17 +147,6 @@
   "networkEchHostInvalid": "Invalid front host name",
   "networkProbe": "Layered connectivity probe",
   "networkProbeTitle": "Network probe",
-  "frameProbeTitle": "Frame probe",
-  "frameProbeHint": "Records frame timings while you scroll. You can leave this page, scroll the target screen, then come back to stop and copy the report. Dev/profile builds only.",
-  "heroAnomalyTitle": "Hero anomalies",
-  "heroAnomalyHint": "Image flights that start or land away from their card are logged here, the last 20. Copy them for the developer.",
-  "heroAnomalyEmpty": "Nothing logged",
-  "heroAnomalyRecorded": "Logged a Hero anomaly",
-  "heroAnomalyClear": "Clear log",
-  "frameProbeStart": "Start recording",
-  "frameProbeRecording": "Recording",
-  "frameProbeCapHint": "Frame cap reached — the oldest frames are being dropped.",
-  "frameProbeStop": "Stop",
   "networkProbeRun": "Run probe",
   "networkProbeRunning": "Probing…",
   "networkProbeNotRun": "Not run yet",

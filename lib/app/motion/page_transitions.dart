@@ -3,7 +3,6 @@ import 'dart:async';
 import 'package:flutter/foundation.dart' show ValueListenable;
 import 'package:flutter/widgets.dart';
 
-import '../../core/debug/frame_probe.dart';
 import '../../core/platform/app_root_pipeline_owner.dart';
 
 /// A route transition's curve that turns around where it is: over a whole
@@ -188,14 +187,8 @@ class _RoutePopSnapshotState extends State<RoutePopSnapshot> {
   /// at once when the reveal ended.
   static const _pressSettleDuration = Duration(milliseconds: 650);
 
-  /// Frame-probe bookkeeping: whether this page's transition and capture
-  /// are counted as live scenes.
-  bool _probedTransition = false;
-  bool _probedSnapshot = false;
-
   /// Releases this page's semantics hold while it transitions.
   VoidCallback? _releaseSemantics;
-  String _routeLabel = '';
 
   /// Whether this page is being covered by a route pushing on top of it.
   /// Starting a cover re-opens the press window: the pointer-up that
@@ -246,6 +239,7 @@ class _RoutePopSnapshotState extends State<RoutePopSnapshot> {
     super.initState();
     widget.animation.addStatusListener(_sync);
     widget.secondaryAnimation.addStatusListener(_sync);
+    _sync();
   }
 
   @override
@@ -263,23 +257,11 @@ class _RoutePopSnapshotState extends State<RoutePopSnapshot> {
   }
 
   @override
-  void didChangeDependencies() {
-    super.didChangeDependencies();
-    if (FrameProbe.available) {
-      _routeLabel = _labelOf(ModalRoute.settingsOf(context));
-    }
-    // Here rather than in initState so the probe marks can name the route.
-    _sync();
-  }
-
-  @override
   void dispose() {
     widget.animation.removeStatusListener(_sync);
     widget.secondaryAnimation.removeStatusListener(_sync);
     _pressSettleTimer?.cancel();
-    _probeTransition(false);
     _holdSemantics(false);
-    _probeSnapshot(false);
     _controller.dispose();
     super.dispose();
   }
@@ -300,7 +282,6 @@ class _RoutePopSnapshotState extends State<RoutePopSnapshot> {
   }
 
   void _sync([AnimationStatus? _]) {
-    _probeTransition(_animating);
     _holdSemantics(_animating);
     _updatePressWindow();
     if (!_revealing) _touched = false;
@@ -308,7 +289,6 @@ class _RoutePopSnapshotState extends State<RoutePopSnapshot> {
       _captureScheduled = false;
       _captureToken++;
       _controller.allowSnapshotting = false;
-      _probeSnapshot(false);
       return;
     }
     if (_controller.allowSnapshotting || _captureScheduled) return;
@@ -329,7 +309,6 @@ class _RoutePopSnapshotState extends State<RoutePopSnapshot> {
         _controller
           ..clear()
           ..allowSnapshotting = true;
-        _probeSnapshot(true);
       }
     }
 
@@ -346,21 +325,6 @@ class _RoutePopSnapshotState extends State<RoutePopSnapshot> {
     });
   }
 
-  void _probeTransition(bool active) {
-    if (!FrameProbe.available || active == _probedTransition) return;
-    _probedTransition = active;
-    final probe = FrameProbe.instance;
-    if (active) {
-      probe
-        ..enter('transition')
-        ..mark('transition $_routeLabel ${_direction()}');
-    } else {
-      probe
-        ..exit('transition')
-        ..mark('transition $_routeLabel end');
-    }
-  }
-
   void _holdSemantics(bool active) {
     if (active == (_releaseSemantics != null)) return;
     if (active) {
@@ -370,35 +334,6 @@ class _RoutePopSnapshotState extends State<RoutePopSnapshot> {
       _releaseSemantics = null;
     }
   }
-
-  void _probeSnapshot(bool active) {
-    if (!FrameProbe.available || active == _probedSnapshot) return;
-    _probedSnapshot = active;
-    if (active) {
-      FrameProbe.instance
-        ..enter('snapshot')
-        ..mark('snapshot $_routeLabel');
-    } else {
-      FrameProbe.instance.exit('snapshot');
-    }
-  }
-
-  /// Which way this page moves: its own animation enters/pops it, the
-  /// secondary one covers/reveals it.
-  String _direction() {
-    if (widget.animation.isAnimating) {
-      return widget.animation.status == AnimationStatus.forward ? 'in' : 'out';
-    }
-    return widget.secondaryAnimation.status == AnimationStatus.forward
-        ? 'covered'
-        : 'revealed';
-  }
-
-  static String _labelOf(RouteSettings? settings) => switch (settings) {
-    RouteSettings(name: final name?) => name,
-    Page(key: ValueKey(:final value)) => '$value',
-    _ => '${settings?.runtimeType}',
-  };
 
   @override
   Widget build(BuildContext context) {

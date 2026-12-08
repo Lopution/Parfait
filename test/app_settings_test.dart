@@ -722,8 +722,7 @@ void main() {
     );
   });
 
-  test('preferences that fail leave keyboard heights and developer options '
-      'to this run', () async {
+  test('preferences that fail leave keyboard heights to this run', () async {
     final preferences = _BrokenPreferences();
     final container = ProviderContainer(
       overrides: [sharedPreferencesProvider.overrideWithValue(preferences)],
@@ -731,7 +730,6 @@ void main() {
     addTearDown(container.dispose);
     const screen = Size(400, 800);
 
-    expect(container.read(developerOptionsProvider), isFalse);
     container.read(keyboardHeightsProvider.notifier).record(screen, 300);
     await pumpEventQueue();
 
@@ -739,9 +737,7 @@ void main() {
       container.read(keyboardHeightsProvider.notifier).heightFor(screen),
       300,
     );
-    expect(container.read(developerOptionsProvider), isFalse);
     expect(preferences.calls, [
-      'getBool ${PreferenceKeys.developerOptions}',
       'getString ${PreferenceKeys.keyboardHeights}',
       'setString ${PreferenceKeys.keyboardHeights}',
     ]);
