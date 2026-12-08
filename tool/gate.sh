@@ -15,7 +15,7 @@
 #   --no-tests  checks only
 #   --base REF  what the change is measured from: the merge base of HEAD
 #               and REF (default: closest of origin/dev or origin/main on
-#               task/* branches, otherwise origin/main)
+#               topic branches, otherwise origin/main)
 #   files       run these test files instead of the selection
 #
 # Every step runs even after one fails; the exit status is 1 when any
@@ -64,7 +64,7 @@ done
 if [[ -z "$base_ref" ]]; then
   base_ref="origin/main"
   branch="$(git symbolic-ref --quiet --short HEAD || true)"
-  if [[ "$branch" == task/* ]] &&
+  if [[ -n "$branch" && "$branch" != "main" && "$branch" != "dev" ]] &&
     git rev-parse --verify --quiet refs/remotes/origin/dev >/dev/null &&
     git rev-parse --verify --quiet refs/remotes/origin/main >/dev/null; then
     mb_dev="$(git merge-base HEAD origin/dev 2>/dev/null || true)"
@@ -207,7 +207,9 @@ step "dev_workbench unit tests" python3 -m unittest \
   tool/dev_workbench/test_assertions.py \
   tool/dev_workbench/test_server.py
 step "affected_tests self-test" python3 tool/affected_tests.py --self-test
+step "code_budget self-test" python3 tool/code_budget.py --self-test
 step "test budget" python3 tool/test_budget.py --base "$base"
+step "code budget" python3 tool/code_budget.py --base "$base"
 
 if [[ "$mode" == "changed" && ${#explicit[@]} -eq 0 && "$run_dart_checks" == "0" ]]; then
   results+=("skip  dart format ($affected_reason)")

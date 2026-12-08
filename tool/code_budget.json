@@ -1,0 +1,17 @@
+{
+  "domains": {
+    "lib/app": 54736,
+    "lib/core": 62028,
+    "lib/features": 50466,
+    "lib/other": 319
+  },
+  "non_feat_net_lib_max": 250,
+  "clone_window_tokens": 60,
+  "max_weak_clone_pct": 8.04,
+  "max_unused_arb_keys": 22,
+  "max_orphan_lib_files": 1,
+  "entrypoints": [
+    "lib/main.dart",
+    "lib/main_dev.dart"
+  ]
+}
