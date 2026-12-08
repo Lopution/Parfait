@@ -1,11 +1,11 @@
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../app/icons/app_icons.dart';
 import '../../../app/motion/app_overlays.dart';
 import '../../../app/theme/func_semantic_tokens.dart';
 import '../../../app/ui/ui.dart';
 import '../../../app/widgets/app_snack_bar.dart';
-import '../../../app/widgets/app_top_bar.dart';
 import '../../../app/widgets/errors/error_details.dart';
 import '../../../app/widgets/settings/settings_action_tile.dart';
 import '../../../app/widgets/settings/settings_choice_tile.dart';
@@ -15,10 +15,8 @@ import '../../../core/backup/backup_service.dart';
 import '../../../core/platform/saf_tree.dart';
 import '../../../core/share/share_service.dart';
 import '../../../l10n/context.dart';
-import '../settings_helpers.dart';
 import '../settings_catalog.dart';
-import '../../../app/layout/content_widths.dart';
-import '../../../app/icons/app_icons.dart';
+import '../settings_page_scaffold.dart';
 
 /// Platform file open for backup import. Behind a provider so widget tests
 /// can inject bytes without a platform file picker.
@@ -206,49 +204,31 @@ class _BackupSettingsPageState extends ConsumerState<BackupSettingsPage> {
   }
 
   @override
-  Widget build(BuildContext context) {
-    final l10n = context.l10n;
-    final paperSurface = settingsPageSurface(context);
-    return ParfaitScaffold(
-      backgroundColor: paperSurface,
-      appBar: AppTopBar(
-        backgroundColor: paperSurface,
-        contentWidth: ContentWidths.settings,
-        title: Text(l10n.backupSettings),
-      ),
-      body: settingsNarrowBody(
-        ListView(
-          padding: const EdgeInsets.only(
-            top: FuncSpacing.sm,
-            bottom: FuncSpacing.xl,
-          ),
-          children: [
-            // The page title already names the only group.
-            SettingsGroup(
-              children: [
-                Builder(
-                  builder: (tileContext) => SettingsActionTile(
-                    icon: AppIcons.fileImport,
-                    setting: Setting.backupExport,
-                    enabled: !_busy,
-                    onTap: () => _export(
-                      sharePositionOrigin: shareOriginOf(tileContext),
-                    ),
-                  ),
-                ),
-                SettingsActionTile(
-                  icon: AppIcons.folderOpen,
-                  setting: Setting.backupImport,
-                  enabled: !_busy,
-                  onTap: _import,
-                ),
-              ],
+  Widget build(BuildContext context) => SettingsPageScaffold(
+    title: context.l10n.backupSettings,
+    children: [
+      // The page title already names the only group.
+      SettingsGroup(
+        children: [
+          Builder(
+            builder: (tileContext) => SettingsActionTile(
+              icon: AppIcons.fileImport,
+              setting: Setting.backupExport,
+              enabled: !_busy,
+              onTap: () =>
+                  _export(sharePositionOrigin: shareOriginOf(tileContext)),
             ),
-          ],
-        ),
+          ),
+          SettingsActionTile(
+            icon: AppIcons.folderOpen,
+            setting: Setting.backupImport,
+            enabled: !_busy,
+            onTap: _import,
+          ),
+        ],
       ),
-    );
-  }
+    ],
+  );
 }
 
 /// Step 1 of the import flow: file summary plus the two equal-weight

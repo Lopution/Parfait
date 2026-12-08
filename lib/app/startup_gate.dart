@@ -70,13 +70,14 @@ class StartupGate extends ConsumerStatefulWidget {
     }
   }
 
+  static bool _matchesRoot(String path, String root) =>
+      path == root || path.startsWith('$root/');
+
   /// An auth or onboarding route, or the pending splash.
   static bool _isAuthFlowPath(String path) =>
       path == '/splash' ||
-      path == '/login' ||
-      path.startsWith('/login/') ||
-      path == '/welcome' ||
-      path.startsWith('/welcome/');
+      _matchesRoot(path, '/login') ||
+      _matchesRoot(path, '/welcome');
 
   /// The stack's base: the location without pushed pages, which go_router's
   /// `currentConfiguration.uri` reflects.
@@ -153,19 +154,14 @@ class _StartupGateState extends ConsumerState<StartupGate> {
           // Keep child mounted while the welcome redirect is in flight —
           // child is the Router, and unmounting it here detaches the
           // provider listener that must consume the scheduled go().
-          if (!_ensureLocation(context, const {
-            '/welcome',
-            '/welcome/language',
-          })) {
-            return child;
-          }
+          _ensureLocation(context, const {'/welcome', '/welcome/language'});
           return child;
         }
         // Login and callback routes are usable surfaces in their own right.
         // They must remain visible while secure-storage hydration is pending;
         // otherwise a slow first read leaves the user on an indefinite blank
         // spinner and there is no way to start the first login.
-        final isLoginRoute = path == '/login' || path.startsWith('/login/');
+        final isLoginRoute = StartupGate._matchesRoot(path, '/login');
         final isStartupDocument = path == '/user-agreement';
         return accounts.when(
           loading: () => isSplash || isLoginRoute || isStartupDocument
@@ -182,18 +178,14 @@ class _StartupGateState extends ConsumerState<StartupGate> {
             }
             if (state.usableCurrent == null) {
               // /user-agreement is part of the no-account flow (opened from
-              // the login page). child must stay mounted while a redirect is
-              // in flight: `child` is the Router itself, and swapping it for
-              // a spinner detaches the Router's provider listener so the
-              // scheduled go() is never consumed — a permanent deadlock.
-              if (!_ensureLocation(context, const {
+              // the login page). Keep child mounted while a redirect is in
+              // flight so the Router consumes the scheduled go().
+              _ensureLocation(context, const {
                 '/login',
                 '/login/web',
                 '/login/callback',
                 '/user-agreement',
-              })) {
-                return child;
-              }
+              });
             } else if (StartupGate._isAuthFlowPath(path) &&
                 StartupGate._isAuthFlowPath(StartupGate._basePath(router))) {
               // Signed-in: rescue users still sitting on an auth/onboarding
@@ -210,9 +202,6 @@ class _StartupGateState extends ConsumerState<StartupGate> {
                   router.go(homeStartDestination(latest).rootPath);
                 }
               });
-              // Keep the current route painted until the redirect lands —
-              // unmounting child here deadlocks the in-flight go().
-              return child;
             }
             return child;
           },
@@ -221,19 +210,15 @@ class _StartupGateState extends ConsumerState<StartupGate> {
     );
   }
 
-  /// True when the live location is already inside one of [roots]; false
-  /// (with the redirect scheduled) when the current route is stale and must
-  /// not be painted.
-  bool _ensureLocation(BuildContext context, Set<String> roots) {
+  /// Schedules a redirect to [roots.first] when the live location is outside
+  /// every root in [roots].
+  void _ensureLocation(BuildContext context, Set<String> roots) {
     final router = widget.router;
     final path = StartupGate._currentPath(router);
-    if (roots.any((root) => path == root || path.startsWith('$root/'))) {
-      return true;
-    }
+    if (roots.any((root) => StartupGate._matchesRoot(path, root))) return;
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (context.mounted) router.go(roots.first);
     });
-    return false;
   }
 }
 
@@ -265,28 +250,14 @@ class _PipelineWarmupState extends State<PipelineWarmup> {
     'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==',
   );
 
+  // dart format off
   static const _identityMatrix = <double>[
-    1,
-    0,
-    0,
-    0,
-    0,
-    0,
-    1,
-    0,
-    0,
-    0,
-    0,
-    0,
-    1,
-    0,
-    0,
-    0,
-    0,
-    0,
-    1,
-    0,
+    1, 0, 0, 0, 0,
+    0, 1, 0, 0, 0,
+    0, 0, 1, 0, 0,
+    0, 0, 0, 1, 0,
   ];
+  // dart format on
 
   @override
   void initState() {

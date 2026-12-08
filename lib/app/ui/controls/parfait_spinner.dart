@@ -38,51 +38,52 @@ class ParfaitSpinner extends StatelessWidget {
     final accent = color ?? colors.accentGraphic;
     final track = trackColor ?? colors.divider;
 
-    if (value != null || size < 18.0) {
-      return Semantics(
-        label: semanticsLabel,
-        value: semanticsValue,
-        child: SizedBox.square(
-          dimension: size,
-          child: _ArcRingLoader(
-            value: value,
-            strokeWidth: strokeWidth,
-            color: accent,
-            trackColor: track,
-          ),
+    final Widget child;
+    if (value case final determinate?) {
+      child = CustomPaint(
+        painter: _ArcRingPainter(
+          startAngle: -math.pi / 2,
+          sweepAngle: determinate.clamp(0.0, 1.0) * math.pi * 2,
+          strokeWidth: strokeWidth,
+          color: accent,
+          trackColor: track,
         ),
+      );
+    } else if (size < 18.0) {
+      child = _RepeatingLoader(
+        painterBuilder: (progress) => _ArcRingPainter(
+          startAngle: -math.pi / 2 + progress * math.pi * 2,
+          sweepAngle: math.pi * 1.15,
+          strokeWidth: strokeWidth,
+          color: accent,
+          trackColor: track,
+        ),
+      );
+    } else {
+      child = _RepeatingLoader(
+        painterBuilder: (progress) =>
+            _MorphingShapePainter(progress: progress, color: accent),
       );
     }
 
     return Semantics(
       label: semanticsLabel,
       value: semanticsValue,
-      child: SizedBox.square(
-        dimension: size,
-        child: _MorphingShapeLoader(color: accent),
-      ),
+      child: SizedBox.square(dimension: size, child: child),
     );
   }
 }
 
-class _ArcRingLoader extends StatefulWidget {
-  const _ArcRingLoader({
-    required this.value,
-    required this.strokeWidth,
-    required this.color,
-    required this.trackColor,
-  });
+class _RepeatingLoader extends StatefulWidget {
+  const _RepeatingLoader({required this.painterBuilder});
 
-  final double? value;
-  final double strokeWidth;
-  final Color color;
-  final Color trackColor;
+  final CustomPainter Function(double progress) painterBuilder;
 
   @override
-  State<_ArcRingLoader> createState() => _ArcRingLoaderState();
+  State<_RepeatingLoader> createState() => _RepeatingLoaderState();
 }
 
-class _ArcRingLoaderState extends State<_ArcRingLoader>
+class _RepeatingLoaderState extends State<_RepeatingLoader>
     with SingleTickerProviderStateMixin, TickerModeWatch {
   late final AnimationController _controller = AnimationController(vsync: this);
   bool _motion = true;
@@ -102,19 +103,10 @@ class _ArcRingLoaderState extends State<_ArcRingLoader>
   }
 
   @override
-  void didUpdateWidget(covariant _ArcRingLoader oldWidget) {
-    super.didUpdateWidget(oldWidget);
-    if ((oldWidget.value == null) != (widget.value == null)) {
-      _syncTicker();
-    }
-  }
-
-  @override
   void didChangeTickerMode(bool enabled) => _syncTicker();
 
   void _syncTicker() {
-    final shouldSpin = widget.value == null && _motion && tickersEnabled;
-    if (shouldSpin) {
+    if (_motion && tickersEnabled) {
       if (!_controller.isAnimating) {
         unawaited(_controller.repeat());
       }
@@ -131,33 +123,12 @@ class _ArcRingLoaderState extends State<_ArcRingLoader>
 
   @override
   Widget build(BuildContext context) {
-    final determinate = widget.value;
-    if (determinate != null) {
-      return CustomPaint(
-        painter: _ArcRingPainter(
-          startAngle: -math.pi / 2,
-          sweepAngle: determinate.clamp(0.0, 1.0) * math.pi * 2,
-          strokeWidth: widget.strokeWidth,
-          color: widget.color,
-          trackColor: widget.trackColor,
-        ),
-      );
-    }
     return RepaintBoundary(
       child: AnimatedBuilder(
         animation: _controller,
-        builder: (context, _) {
-          final t = _motion ? _controller.value : 0.0;
-          return CustomPaint(
-            painter: _ArcRingPainter(
-              startAngle: -math.pi / 2 + t * math.pi * 2,
-              sweepAngle: math.pi * 1.15,
-              strokeWidth: widget.strokeWidth,
-              color: widget.color,
-              trackColor: widget.trackColor,
-            ),
-          );
-        },
+        builder: (context, _) => CustomPaint(
+          painter: widget.painterBuilder(_motion ? _controller.value : 0.0),
+        ),
       ),
     );
   }
@@ -216,69 +187,6 @@ class _ArcRingPainter extends CustomPainter {
       oldDelegate.strokeWidth != strokeWidth ||
       oldDelegate.color != color ||
       oldDelegate.trackColor != trackColor;
-}
-
-class _MorphingShapeLoader extends StatefulWidget {
-  const _MorphingShapeLoader({required this.color});
-
-  final Color color;
-
-  @override
-  State<_MorphingShapeLoader> createState() => _MorphingShapeLoaderState();
-}
-
-class _MorphingShapeLoaderState extends State<_MorphingShapeLoader>
-    with SingleTickerProviderStateMixin, TickerModeWatch {
-  late final AnimationController _controller = AnimationController(vsync: this);
-  bool _motion = true;
-
-  @override
-  void didChangeDependencies() {
-    super.didChangeDependencies();
-    _motion = MotionTokens.enabled(context);
-    final period = MotionTokens.resolve(
-      context,
-      MotionTokens.morphLoaderPeriod,
-    );
-    if (period > Duration.zero && _controller.duration != period) {
-      _controller.duration = period;
-    }
-    _syncTicker();
-  }
-
-  @override
-  void didChangeTickerMode(bool enabled) => _syncTicker();
-
-  void _syncTicker() {
-    if (_motion && tickersEnabled) {
-      if (!_controller.isAnimating) {
-        unawaited(_controller.repeat());
-      }
-    } else if (_controller.isAnimating) {
-      _controller.stop();
-    }
-  }
-
-  @override
-  void dispose() {
-    _controller.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    return RepaintBoundary(
-      child: AnimatedBuilder(
-        animation: _controller,
-        builder: (context, _) => CustomPaint(
-          painter: _MorphingShapePainter(
-            progress: _motion ? _controller.value : 0.0,
-            color: widget.color,
-          ),
-        ),
-      ),
-    );
-  }
 }
 
 class _MorphingShapePainter extends CustomPainter {

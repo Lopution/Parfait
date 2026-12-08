@@ -1,12 +1,9 @@
 import 'dart:async';
-import '../../../app/ui/chrome/parfait_scaffold.dart';
 
-import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter/widgets.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import '../../../app/theme/func_semantic_tokens.dart';
 import '../../../app/widgets/app_menu_button.dart';
-import '../../../app/widgets/app_top_bar.dart';
 import '../../../app/widgets/func_bottom_nav.dart';
 import '../../../app/widgets/ranking_category_sheet.dart';
 import '../../../app/widgets/settings/settings_choice_tile.dart';
@@ -18,11 +15,10 @@ import '../../../core/navigation/home_destination.dart';
 import '../../../core/ranking/ranking_catalog.dart';
 import '../../../core/ranking/ranking_category.dart';
 import '../../../core/settings/app_settings.dart';
-import '../../../core/settings/settings_controller.dart';
 import '../../../l10n/context.dart';
 import '../settings_catalog.dart';
 import '../settings_helpers.dart';
-import '../../../app/layout/content_widths.dart';
+import '../settings_page_scaffold.dart';
 
 /// Where the app's navigation is arranged: the bottom bar and the page the
 /// app opens on, then the ranking categories, each row opening that
@@ -31,65 +27,39 @@ class NavigationSettingsPage extends ConsumerWidget {
   const NavigationSettingsPage({super.key});
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final state = ref.watch(settingsProvider);
-    if (state.value == null) {
-      return settingsUnavailable(
-        context,
-        ref,
-        state,
-        titleKey: 'navigationSettings',
-      );
-    }
-    final paperSurface = settingsPageSurface(context);
-    return ParfaitScaffold(
-      backgroundColor: paperSurface,
-      appBar: AppTopBar(
-        backgroundColor: paperSurface,
-        contentWidth: ContentWidths.settings,
-        title: Text(context.l10n.navigationSettings),
-      ),
-      body: settingsNarrowBody(
-        ListView(
-          padding: const EdgeInsets.only(
-            top: FuncSpacing.sm,
-            bottom: FuncSpacing.xl,
-          ),
+  Widget build(BuildContext context, WidgetRef ref) => SettingsLoadedPage(
+    titleKey: 'navigationSettings',
+    childrenBuilder: (context, ref, settings) => [
+      // Desktop only: phones and Android tablets get their own shell.
+      if (Setting.interfaceForm.available || Setting.closeToTray.available)
+        SettingsGroup(
           children: [
-            // Desktop only: phones and Android tablets get their own shell.
-            if (Setting.interfaceForm.available ||
-                Setting.closeToTray.available)
-              SettingsGroup(
-                children: [
-                  if (Setting.interfaceForm.available)
-                    _InterfaceFormTile(form: state.value!.interfaceForm),
-                  if (Setting.closeToTray.available)
-                    _CloseToTrayTile(closeToTray: state.value!.closeToTray),
-                ],
-              ),
-            SettingsGroup(
-              title: Text(context.l10n.navigationBottomBar),
-              children: const [_BottomBarTile()],
-            ),
-            _StartPageGroup(startPage: state.value?.homeStartPage),
-            SettingsGroup(
-              title: Text(context.l10n.navigationRanking),
-              children: [
-                _CategoriesTile(
-                  setting: Setting.illustRankingCategories,
-                  catalog: illustRankingCatalog,
-                ),
-                _CategoriesTile(
-                  setting: Setting.novelRankingCategories,
-                  catalog: novelRankingCatalog,
-                ),
-              ],
-            ),
+            if (Setting.interfaceForm.available)
+              _InterfaceFormTile(form: settings.interfaceForm),
+            if (Setting.closeToTray.available)
+              _CloseToTrayTile(closeToTray: settings.closeToTray),
           ],
         ),
+      SettingsGroup(
+        title: Text(context.l10n.navigationBottomBar),
+        children: const [_BottomBarTile()],
       ),
-    );
-  }
+      _StartPageGroup(startPage: settings.homeStartPage),
+      SettingsGroup(
+        title: Text(context.l10n.navigationRanking),
+        children: [
+          _CategoriesTile(
+            setting: Setting.illustRankingCategories,
+            catalog: illustRankingCatalog,
+          ),
+          _CategoriesTile(
+            setting: Setting.novelRankingCategories,
+            catalog: novelRankingCatalog,
+          ),
+        ],
+      ),
+    ],
+  );
 }
 
 class _CategoriesTile<M extends RankingCategory> extends ConsumerWidget {
@@ -136,12 +106,7 @@ class _InterfaceFormTile extends ConsumerWidget {
         ])
           AppMenuEntry<InterfaceForm>(value: value, label: label),
       ],
-      onChanged: (value) => unawaited(
-        persistSettings(
-          context,
-          () => ref.read(settingsProvider.notifier).setInterfaceForm(value),
-        ),
-      ),
+      onChanged: persistSetting(context, ref, (n, v) => n.setInterfaceForm(v)),
     );
   }
 }
@@ -157,10 +122,7 @@ class _CloseToTrayTile extends ConsumerWidget {
       setting: Setting.closeToTray,
       subtitle: Text(context.l10n.closeToTrayHint),
       value: closeToTray,
-      onChanged: (value) => persistSettings(
-        context,
-        () => ref.read(settingsProvider.notifier).setCloseToTray(value),
-      ),
+      onChanged: persistSetting(context, ref, (n, v) => n.setCloseToTray(v)),
     );
   }
 }
@@ -202,9 +164,10 @@ class _StartPageGroup extends ConsumerWidget {
           title: Text(title),
           subtitle: subtitle == null ? null : Text(subtitle),
           selected: effective == value,
-          onTap: () => persistSettings(
+          onTap: persistSettingTap(
             context,
-            () => ref.read(settingsProvider.notifier).setHomeStartPage(value),
+            ref,
+            (n) => n.setHomeStartPage(value),
           ),
         );
     return SettingsGroup(

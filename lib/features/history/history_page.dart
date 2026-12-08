@@ -1,31 +1,24 @@
 import 'dart:async';
-import '../../app/ui/chrome/parfait_scaffold.dart';
-import 'dart:math' as math;
 
-import 'package:flutter/foundation.dart' show ValueListenable;
-import 'package:flutter/services.dart'
-    show HardwareKeyboard, KeyDownEvent, KeyEvent, LogicalKeyboardKey;
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-
-import '../../app/ui/controls/parfait_button.dart';
 
 import '../../app/haptics/app_haptics.dart';
 import '../../app/icons/app_icons.dart';
 import '../../app/icons/ui_icons.dart';
-import '../../app/layout/input_modality.dart';
-import '../../app/motion/app_overlays.dart';
 import '../../app/motion/removal.dart';
 import '../../app/navigation/route_facade.dart' show openLogin;
-import '../../app/ui/overlays/parfait_dialog.dart';
+import '../../app/ui/chrome/parfait_scaffold.dart';
+import '../../app/ui/controls/parfait_button.dart';
 import '../../app/widgets/app_menu_button.dart';
 import '../../app/widgets/app_snack_bar.dart';
 import '../../app/widgets/app_top_bar.dart';
-import '../../app/widgets/danger_filled_button.dart';
+import '../../app/widgets/confirm_dialog.dart';
 import '../../app/widgets/errors/error_details.dart';
 import '../../app/widgets/feed/desktop_gallery_controls.dart';
 import '../../app/widgets/feed/desktop_inspectable_gallery.dart';
 import '../../app/widgets/feed/feed_states.dart' show FeedEmpty;
+import '../../app/widgets/local_selection_mixin.dart';
 import '../../app/widgets/selection_app_bar.dart';
 import '../../app/widgets/settings/persist_settings.dart';
 import '../../core/history/history_feed_controller.dart';
@@ -46,23 +39,15 @@ class HistoryPage extends ConsumerStatefulWidget {
   ConsumerState<HistoryPage> createState() => _HistoryPageState();
 }
 
-class _HistoryPageState extends ConsumerState<HistoryPage> {
+class _HistoryPageState extends ConsumerState<HistoryPage>
+    with LocalSelectionMixin<HistoryPage, int> {
   /// Bumped by a clear and by an out-of-sight catch-up: the body is built
   /// afresh, its scroll back at the top.
   int _bodyGeneration = 0;
 
   StreamSubscription<void>? _changes;
-  ValueListenable<TickerModeData>? _tickerMode;
-  ModalRoute<dynamic>? _route;
   bool _catchingUp = false;
   bool _catchUpAgain = false;
-
-  /// Selection, search and filter states are page-local: nothing outside
-  /// this page consumes them, so they never leave the widget tree.
-  bool _managing = false;
-  final Set<int> _selected = <int>{};
-  int? _lastToggledKey;
-  final _removals = RemovalController();
 
   HistoryContentType? _contentType;
   bool _searching = false;
@@ -80,24 +65,14 @@ class _HistoryPageState extends ConsumerState<HistoryPage> {
         .read(historyRepositoryProvider)
         .changes
         .listen((_) => _onHistoryChanged());
-    HardwareKeyboard.instance.addHandler(_onKeyEvent);
-  }
-
-  @override
-  void didChangeDependencies() {
-    super.didChangeDependencies();
-    _tickerMode = TickerMode.getValuesNotifier(context);
-    _route = ModalRoute.of(context);
   }
 
   @override
   void dispose() {
-    HardwareKeyboard.instance.removeHandler(_onKeyEvent);
     unawaited(_changes?.cancel());
     _searchDebounce?.cancel();
     _searchController.dispose();
     _searchFocusNode.dispose();
-    _removals.dispose();
     super.dispose();
   }
 
@@ -117,9 +92,9 @@ class _HistoryPageState extends ConsumerState<HistoryPage> {
     final accountId = ref.read(historyAccountIdProvider);
     if (!mounted ||
         accountId == null ||
-        _managing ||
-        (_tickerMode?.value.enabled ?? true) ||
-        !(_route?.isCurrent ?? false)) {
+        managing ||
+        (tickerMode?.value.enabled ?? true) ||
+        !(currentRoute?.isCurrent ?? false)) {
       return;
     }
     unawaited(_catchUp(_feedQueryFor(accountId)));
@@ -144,23 +119,12 @@ class _HistoryPageState extends ConsumerState<HistoryPage> {
     }
   }
 
-  bool _onKeyEvent(KeyEvent event) {
-    if (!mounted || !_managing || event is! KeyDownEvent) return false;
-    if (!(_tickerMode?.value.enabled ?? true) || !(_route?.isCurrent ?? true)) {
-      return false;
-    }
-    if (isTextEditingFocused() || !isPointerInput(context)) return false;
-    final kbd = HardwareKeyboard.instance;
-    if (event.logicalKey == LogicalKeyboardKey.keyA &&
-        (kbd.isControlPressed || kbd.isMetaPressed) &&
-        !kbd.isAltPressed) {
-      final accountId = ref.read(historyAccountIdProvider);
-      if (accountId != null) {
-        _selectAll(_feedQueryFor(accountId));
-        return true;
-      }
-    }
-    return false;
+  @override
+  bool onSelectAllShortcut() {
+    final accountId = ref.read(historyAccountIdProvider);
+    if (accountId == null) return false;
+    _selectAll(_feedQueryFor(accountId));
+    return true;
   }
 
   void _openNarrowSearch() {
@@ -228,59 +192,17 @@ class _HistoryPageState extends ConsumerState<HistoryPage> {
   }
 
   void _enterManaging([int? recordKey]) {
-    // Entering management mode is the explicit-vibration role (W4).
-    AppHaptics.confirm();
     _searchFocusNode.unfocus();
-    setState(() {
-      _managing = true;
-      if (recordKey != null) {
-        _selected.add(recordKey);
-        _lastToggledKey = recordKey;
-      }
-    });
-  }
-
-  void _toggleSelected(int recordKey) {
-    AppHaptics.select();
-    setState(() {
-      if (!_selected.remove(recordKey)) _selected.add(recordKey);
-      _lastToggledKey = recordKey;
-    });
-  }
-
-  void _handleItemToggle(int recordKey, List<int> orderedKeys) {
-    if (isPointerInput(context) &&
-        HardwareKeyboard.instance.isShiftPressed &&
-        _lastToggledKey != null) {
-      final start = orderedKeys.indexOf(_lastToggledKey!);
-      final end = orderedKeys.indexOf(recordKey);
-      if (start >= 0 && end >= 0) {
-        final lo = math.min(start, end);
-        final hi = math.max(start, end);
-        AppHaptics.select();
-        setState(() {
-          _selected.addAll(orderedKeys.sublist(lo, hi + 1));
-          _lastToggledKey = recordKey;
-        });
-        return;
-      }
-    }
-    _toggleSelected(recordKey);
-  }
-
-  void _exitManaging() {
-    setState(() {
-      _managing = false;
-      _selected.clear();
-      _lastToggledKey = null;
-    });
+    enterManaging(recordKey);
   }
 
   void _selectAll(HistoryFeedQuery query) {
-    AppHaptics.select();
     final ids = ref.read(historyFeedControllerProvider(query)).value?.ids;
-    if (ids == null || ids.isEmpty) return;
-    setState(() => _selected.addAll(ids));
+    if (ids == null || ids.isEmpty) {
+      AppHaptics.select();
+      return;
+    }
+    selectAllKeys(ids);
   }
 
   @override
@@ -324,7 +246,7 @@ class _HistoryPageState extends ConsumerState<HistoryPage> {
             (feedValue?.showInitialError ?? false));
     final showFilterBar =
         accountId != null &&
-        !_managing &&
+        !managing &&
         !isInitialEmptyUnfiltered &&
         !isInitialErrorUnfiltered &&
         (hasVisibleRecords ||
@@ -334,11 +256,11 @@ class _HistoryPageState extends ConsumerState<HistoryPage> {
 
     return PopScope(
       // System back exits selection mode, then search mode, before popping.
-      canPop: !_managing && !_hasActiveSearch,
+      canPop: !managing && !_hasActiveSearch,
       onPopInvokedWithResult: (didPop, _) {
         if (didPop) return;
-        if (_managing) {
-          _exitManaging();
+        if (managing) {
+          exitManaging();
         } else if (_hasActiveSearch) {
           _exitSearch();
         }
@@ -352,11 +274,11 @@ class _HistoryPageState extends ConsumerState<HistoryPage> {
           return ParfaitScaffold(
             // Keep history grid geometry stable when the IME opens (LAYOUT-10).
             resizeToAvoidBottomInset: false,
-            appBar: _managing
+            appBar: managing
                 ? selectionAppBar(
                     context,
-                    count: _selected.length,
-                    onClose: _exitManaging,
+                    count: selectedKeys.length,
+                    onClose: exitManaging,
                     actions: [
                       ParfaitButton.iconCircle(
                         tooltip: context.l10n.selectAll,
@@ -367,7 +289,7 @@ class _HistoryPageState extends ConsumerState<HistoryPage> {
                       ),
                       ParfaitButton.iconCircle(
                         tooltip: context.l10n.historyDelete,
-                        onPressed: _selected.isEmpty || activeQuery == null
+                        onPressed: selectedKeys.isEmpty || activeQuery == null
                             ? null
                             : () => _deleteSelected(activeQuery),
                         icon: AppIcons.trash,
@@ -389,7 +311,7 @@ class _HistoryPageState extends ConsumerState<HistoryPage> {
                     largeTitle: true,
                     actions: [
                       DesktopGalleryControls(
-                        visible: accountId != null && !_managing,
+                        visible: accountId != null && !managing,
                       ),
                       // Spelled out like every list's manage entry: an icon
                       // alone did not read as "manage".
@@ -432,7 +354,7 @@ class _HistoryPageState extends ConsumerState<HistoryPage> {
                     ],
                   ),
             body: DesktopInspectableGallery(
-              enabled: !_managing,
+              enabled: !managing,
               active: accountId != null,
               child: activeQuery == null
                   ? FeedEmpty(
@@ -460,7 +382,7 @@ class _HistoryPageState extends ConsumerState<HistoryPage> {
                           ),
                         Expanded(
                           child: RemovalScope(
-                            controller: _removals,
+                            controller: removals,
                             child: HistoryBody(
                               key: ValueKey(
                                 '${activeQuery.accountId}-'
@@ -469,9 +391,9 @@ class _HistoryPageState extends ConsumerState<HistoryPage> {
                               ),
                               generation: _bodyGeneration,
                               feedQuery: activeQuery,
-                              managing: _managing,
-                              selectedKeys: _selected,
-                              onToggle: _handleItemToggle,
+                              managing: managing,
+                              selectedKeys: selectedKeys,
+                              onToggle: handleItemToggle,
                               onEnterManaging: _enterManaging,
                               onClearFilter: _clearAllFilters,
                             ),
@@ -490,29 +412,25 @@ class _HistoryPageState extends ConsumerState<HistoryPage> {
     // Opening the destructive confirm surface is the explicit-vibration
     // role; the row-level toggles stay on the light tick.
     AppHaptics.confirm();
-    final confirmed = await _confirmDelete(
+    final confirmed = await showAppConfirmDialog(
       context,
       title: context.l10n.historyDelete,
+      content: context.l10n.historyDeleteHint,
+      destructive: true,
     );
-    if (confirmed != true || !mounted) return;
-    final keys = List<int>.of(_selected);
+    if (!confirmed || !mounted) return;
+    final keys = List<int>.of(selectedKeys);
     final controller = ref.read(
       historyFeedControllerProvider(activeQuery).notifier,
     );
     // The tiles leave first; the delete then drops them from the feed.
-    await _removals.playExit(keys);
+    await removals.playExit(keys);
     try {
       final records = [for (final key in keys) ?controller.recordFor(key)];
       await controller.removeRecords(records);
-      if (mounted) {
-        setState(() {
-          _managing = false;
-          _selected.clear();
-          _lastToggledKey = null;
-        });
-      }
+      if (mounted) exitManaging();
     } on Object catch (error) {
-      _removals.restore(keys);
+      removals.restore(keys);
       if (mounted) {
         showErrorSnackBar(
           context,
@@ -562,11 +480,13 @@ class _HistoryPageState extends ConsumerState<HistoryPage> {
   ) async {
     final container = ProviderScope.containerOf(context, listen: false);
     final activeQuery = _feedQueryFor(accountId);
-    final confirmed = await _confirmDelete(
+    final confirmed = await showAppConfirmDialog(
       context,
       title: context.l10n.historyDeleteAll,
+      content: context.l10n.historyDeleteHint,
+      destructive: true,
     );
-    if (confirmed != true || !context.mounted) return;
+    if (!confirmed || !context.mounted) return;
     try {
       await repository.clear(accountId);
       container.invalidate(historyFeedControllerProvider(activeQuery));
@@ -580,9 +500,7 @@ class _HistoryPageState extends ConsumerState<HistoryPage> {
         _searchController.clear();
         _searchFocusNode.unfocus();
         setState(() {
-          _managing = false;
-          _selected.clear();
-          _lastToggledKey = null;
+          clearSelectionState();
           _contentType = null;
           _searching = false;
           _appliedQuery = '';
@@ -601,24 +519,4 @@ class _HistoryPageState extends ConsumerState<HistoryPage> {
       }
     }
   }
-}
-
-Future<bool?> _confirmDelete(BuildContext context, {required String title}) {
-  return showAppDialog<bool>(
-    context: context,
-    builder: (dialogContext) => ParfaitDialog(
-      title: Text(title),
-      content: Text(context.l10n.historyDeleteHint),
-      actions: [
-        ParfaitButton.quiet(
-          onPressed: () => Navigator.of(dialogContext).pop(false),
-          child: Text(context.l10n.cancel),
-        ),
-        DangerFilledButton(
-          onPressed: () => Navigator.of(dialogContext).pop(true),
-          child: Text(context.l10n.confirm),
-        ),
-      ],
-    ),
-  );
 }

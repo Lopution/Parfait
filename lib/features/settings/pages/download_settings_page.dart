@@ -5,7 +5,6 @@ import '../../../app/theme/func_semantic_tokens.dart';
 import '../../../app/ui/ui.dart';
 import '../../../app/widgets/app_menu_button.dart';
 import '../../../app/widgets/app_snack_bar.dart';
-import '../../../app/widgets/app_top_bar.dart';
 import '../../../app/widgets/settings/settings_choice_tile.dart';
 import '../../../app/widgets/settings/settings_control.dart';
 import '../../../app/widgets/settings/settings_group.dart';
@@ -19,9 +18,9 @@ import '../../../core/settings/settings_controller.dart';
 import '../../../core/settings/settings_enums.dart';
 import '../../../l10n/app_localizations.dart';
 import '../../../l10n/context.dart';
-import '../settings_helpers.dart';
 import '../settings_catalog.dart';
-import '../../../app/layout/content_widths.dart';
+import '../settings_helpers.dart';
+import '../settings_page_scaffold.dart';
 
 /// Template variables in the order the chips list them: the work, its
 /// pages, the file, dates, then the series. Covers
@@ -94,277 +93,221 @@ class _DownloadSettingsPageState extends ConsumerState<DownloadSettingsPage> {
   }
 
   @override
-  Widget build(BuildContext context) {
-    final state = ref.watch(settingsProvider);
-    final settings = state.value;
-    if (settings == null) {
-      return settingsUnavailable(
-        context,
-        ref,
-        state,
-        titleKey: 'downloadSettings',
+  Widget build(BuildContext context) => SettingsLoadedPage(
+    titleKey: 'downloadSettings',
+    dirty: _templateDirty,
+    childrenBuilder: (context, ref, settings) {
+      _draftMaxDownloads ??= settings.maxDownloadCount;
+      final namingRule = settings.namingRule;
+      // The sync respects the draft: an uncommitted edit survives unrelated
+      // rebuilds (slider preview, preset taps) until Save commits or the
+      // leave-guard drops it.
+      if (!_templateDirty &&
+          _templateController.text != (namingRule.template ?? '')) {
+        _templateController.text = namingRule.template ?? '';
+      }
+      final destination = settings.downloadDestination;
+      final platform = ParfaitTheme.of(context).platform;
+      final caps = ref.watch(platformCapsProvider);
+      final captionFitsHere = captionFits(
+        destination,
+        isAndroid: caps.supportsMediaStore,
+        isIOS: caps.supportsPhotoLibrary,
       );
-    }
-    _draftMaxDownloads ??= settings.maxDownloadCount;
-    final namingRule = settings.namingRule;
-    // The sync respects the draft: an uncommitted edit survives unrelated
-    // rebuilds (slider preview, preset taps) until Save commits or the
-    // leave-guard drops it.
-    if (!_templateDirty &&
-        _templateController.text != (namingRule.template ?? '')) {
-      _templateController.text = namingRule.template ?? '';
-    }
-    final destination = settings.downloadDestination;
-    final platform = ParfaitTheme.of(context).platform;
-    final caps = ref.watch(platformCapsProvider);
-    final captionFitsHere = captionFits(
-      destination,
-      isAndroid: caps.supportsMediaStore,
-      isIOS: caps.supportsPhotoLibrary,
-    );
-    final showSubfolders =
-        Setting.downloadSubfolderMode.available &&
-        platform != TargetPlatform.iOS;
-    final paperSurface = settingsPageSurface(context);
-    return guardDraft(
-      dirty: _templateDirty,
-      child: ParfaitScaffold(
-        backgroundColor: paperSurface,
-        appBar: AppTopBar(
-          backgroundColor: paperSurface,
-          contentWidth: ContentWidths.settings,
-          title: Text(context.l10n.downloadSettings),
-        ),
-        body: settingsNarrowBody(
-          ListView(
-            padding: const EdgeInsets.only(
-              top: FuncSpacing.sm,
-              bottom: FuncSpacing.xl,
+      final showSubfolders =
+          Setting.downloadSubfolderMode.available &&
+          platform != TargetPlatform.iOS;
+      return [
+        SettingsGroup(
+          title: Text(context.l10n.downloadGroupTasks),
+          children: [
+            // One row: the label names the slider under it.
+            SettingsGroupContent(
+              setting: Setting.maxDownloadCount,
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Text(
+                    context.l10n.labelValue(
+                      context.l10n.maxDownloadCount,
+                      '$_draftMaxDownloads',
+                    ),
+                    style: const TextStyle(fontWeight: FontWeight.w600),
+                  ),
+                  // immediate-with-preview (D2): the thumb previews
+                  // `_draftMaxDownloads`, the write commits on release
+                  // and a failure rolls the draft back to the persisted count.
+                  ParfaitSlider(
+                    min: 1,
+                    max: 10,
+                    divisions: 9,
+                    value: (_draftMaxDownloads ?? settings.maxDownloadCount)
+                        .toDouble(),
+                    label: '$_draftMaxDownloads',
+                    onChanged: (value) =>
+                        setState(() => _draftMaxDownloads = value.round()),
+                    onChangeEnd: (value) => _saveMaxDownloads(value.round()),
+                  ),
+                ],
+              ),
             ),
+          ],
+        ),
+        SettingsGroup(
+          title: Text(context.l10n.downloadGroupImages),
+          children: [
+            SettingsTile(
+              setting: SettingsPageRef.downloadDestination,
+              subtitle: Text(downloadDestinationLabel(context, destination)),
+              onTap: () =>
+                  openSettingsPage(context, '/settings/download/destination'),
+            ),
+            SettingsControl(
+              setting: Setting.downloadCaption,
+              subtitle: Text(
+                captionFitsHere
+                    ? context.l10n.downloadCaptionHint
+                    : context.l10n.downloadCaptionAlbumUnsupported,
+              ),
+              value: settings.downloadCaption && captionFitsHere,
+              onChanged: captionFitsHere
+                  ? persistSetting(
+                      context,
+                      ref,
+                      (n, v) => n.setDownloadCaption(v),
+                    )
+                  : null,
+            ),
+            if (showSubfolders) ...[
+              SettingsMenuTile<DownloadSubfolderMode>(
+                setting: Setting.downloadSubfolderMode,
+                value: settings.downloadSubfolderMode,
+                options: [
+                  for (final mode in DownloadSubfolderMode.values)
+                    AppMenuEntry(
+                      value: mode,
+                      label: downloadSubfolderModeLabel(context, mode),
+                    ),
+                ],
+                onChanged: persistSetting(
+                  context,
+                  ref,
+                  (n, v) => n.setDownloadSubfolderMode(v),
+                ),
+              ),
+              SettingsControl(
+                setting: Setting.downloadMultiPageSubfolder,
+                subtitle: Text(context.l10n.downloadMultiPageSubfolderHint),
+                value: settings.downloadMultiPageSubfolder,
+                onChanged: persistSetting(
+                  context,
+                  ref,
+                  (n, v) => n.setDownloadMultiPageSubfolder(v),
+                ),
+              ),
+            ],
+            SettingsControl(
+              setting: Setting.downloadPadPageNumbers,
+              subtitle: Text(context.l10n.downloadPadPageNumbersHint),
+              value: settings.downloadPadPageNumbers,
+              onChanged: persistSetting(
+                context,
+                ref,
+                (n, v) => n.setDownloadPadPageNumbers(v),
+              ),
+            ),
+          ],
+        ),
+        if (SettingsPageRef.novelExportDestination.available &&
+            platform != TargetPlatform.iOS)
+          SettingsGroup(
+            title: Text(context.l10n.downloadGroupNovels),
             children: [
-              SettingsGroup(
-                title: Text(context.l10n.downloadGroupTasks),
-                children: [
-                  // One row: the label names the slider under it.
-                  SettingsGroupContent(
-                    setting: Setting.maxDownloadCount,
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: [
-                        Text(
-                          context.l10n.labelValue(
-                            context.l10n.maxDownloadCount,
-                            '$_draftMaxDownloads',
-                          ),
-                          style: const TextStyle(fontWeight: FontWeight.w600),
-                        ),
-                        // immediate-with-preview (D2): the thumb previews
-                        // `_draftMaxDownloads`, the write commits on release
-                        // and a failure rolls the draft back to the
-                        // persisted count.
-                        ParfaitSlider(
-                          min: 1,
-                          max: 10,
-                          divisions: 9,
-                          value:
-                              (_draftMaxDownloads ?? settings.maxDownloadCount)
-                                  .toDouble(),
-                          label: '$_draftMaxDownloads',
-                          onChanged: (value) => setState(
-                            () => _draftMaxDownloads = value.round(),
-                          ),
-                          onChangeEnd: (value) =>
-                              _saveMaxDownloads(value.round()),
-                        ),
-                      ],
-                    ),
+              SettingsTile(
+                setting: SettingsPageRef.novelExportDestination,
+                subtitle: Text(
+                  novelExportDestinationLabel(
+                    context,
+                    globalDestination: destination,
+                    novelSafTreeUri: settings.novelExportSafTreeUri,
                   ),
-                ],
+                ),
+                onTap: () => openSettingsPage(
+                  context,
+                  '/settings/download/novel-destination',
+                ),
               ),
-              SettingsGroup(
-                title: Text(context.l10n.downloadGroupImages),
-                children: [
-                  SettingsTile(
-                    setting: SettingsPageRef.downloadDestination,
-                    subtitle: Text(
-                      downloadDestinationLabel(context, destination),
-                    ),
-                    onTap: () => openSettingsPage(
-                      context,
-                      '/settings/download/destination',
-                    ),
-                  ),
-                  SettingsControl(
-                    setting: Setting.downloadCaption,
-                    subtitle: Text(
-                      captionFitsHere
-                          ? context.l10n.downloadCaptionHint
-                          : context.l10n.downloadCaptionAlbumUnsupported,
-                    ),
-                    value: settings.downloadCaption && captionFitsHere,
-                    onChanged: captionFitsHere
-                        ? (enabled) => persistSettings(
-                            context,
-                            () => ref
-                                .read(settingsProvider.notifier)
-                                .setDownloadCaption(enabled),
-                          )
-                        : null,
-                  ),
-                  if (showSubfolders) ...[
-                    SettingsMenuTile<DownloadSubfolderMode>(
-                      setting: Setting.downloadSubfolderMode,
-                      value: settings.downloadSubfolderMode,
-                      options: [
-                        for (final mode in DownloadSubfolderMode.values)
-                          AppMenuEntry(
-                            value: mode,
-                            label: downloadSubfolderModeLabel(context, mode),
-                          ),
-                      ],
-                      onChanged: (mode) => persistSettings(
-                        context,
-                        () => ref
-                            .read(settingsProvider.notifier)
-                            .setDownloadSubfolderMode(mode),
-                      ),
-                    ),
-                    SettingsControl(
-                      setting: Setting.downloadMultiPageSubfolder,
-                      subtitle: Text(
-                        context.l10n.downloadMultiPageSubfolderHint,
-                      ),
-                      value: settings.downloadMultiPageSubfolder,
-                      onChanged: (enabled) => persistSettings(
-                        context,
-                        () => ref
-                            .read(settingsProvider.notifier)
-                            .setDownloadMultiPageSubfolder(enabled),
-                      ),
-                    ),
-                  ],
-                  SettingsControl(
-                    setting: Setting.downloadPadPageNumbers,
-                    subtitle: Text(context.l10n.downloadPadPageNumbersHint),
-                    value: settings.downloadPadPageNumbers,
-                    onChanged: (enabled) => persistSettings(
-                      context,
-                      () => ref
-                          .read(settingsProvider.notifier)
-                          .setDownloadPadPageNumbers(enabled),
-                    ),
-                  ),
-                ],
+            ],
+          ),
+        SettingsGroup(
+          setting: Setting.namingPreset,
+          title: Text(context.l10n.namingPreset),
+          children: [
+            for (final preset in NamingPreset.values)
+              SettingsChoiceTile(
+                title: Text(namingPresetLabel(context, preset)),
+                selected: namingRule.preset == preset,
+                onTap: () => _selectNamingPreset(namingRule, preset),
               ),
-              if (SettingsPageRef.novelExportDestination.available &&
-                  platform != TargetPlatform.iOS)
-                SettingsGroup(
-                  title: Text(context.l10n.downloadGroupNovels),
+            if (namingRule.preset == NamingPreset.custom)
+              // The template, its helpers and its save are one row.
+              SettingsGroupContent(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    SettingsTile(
-                      setting: SettingsPageRef.novelExportDestination,
-                      subtitle: Text(
-                        novelExportDestinationLabel(
+                    ParfaitTextField(
+                      controller: _templateController,
+                      focusNode: _templateFocusNode,
+                      labelText: context.l10n.namingTemplate,
+                      hintText: context.l10n.namingTemplateHint(
+                        '{artist}',
+                        '{title}',
+                        '{id}',
+                        '{page}',
+                        '{ext}',
+                      ),
+                      hintMaxLines: 2,
+                      errorText:
+                          !NamingRule.isValidTemplate(_templateController.text)
+                          ? context.l10n.namingTemplateInvalid
+                          : null,
+                      maxLength: _templateMaxLength,
+                      onChanged: (_) => setState(() => _templateDirty = true),
+                    ),
+                    _variableChips(context),
+                    const SizedBox(height: FuncSpacing.sm),
+                    Text(
+                      context.l10n.labelValue(
+                        context.l10n.namingPreview,
+                        _previewName(
                           context,
-                          globalDestination: destination,
-                          novelSafTreeUri: settings.novelExportSafTreeUri,
+                          NamingRule(
+                            preset: NamingPreset.custom,
+                            template: _templateController.text,
+                          ),
+                          padPageNumbers: settings.downloadPadPageNumbers,
                         ),
                       ),
-                      onTap: () => openSettingsPage(
-                        context,
-                        '/settings/download/novel-destination',
+                      style: ParfaitTheme.of(context).typography.bodySmall,
+                    ),
+                    Align(
+                      alignment: Alignment.centerRight,
+                      child: ParfaitButton.primary(
+                        onPressed:
+                            NamingRule.isValidTemplate(_templateController.text)
+                            ? _saveTemplate
+                            : null,
+                        child: Text(context.l10n.save),
                       ),
                     ),
                   ],
                 ),
-              SettingsGroup(
-                setting: Setting.namingPreset,
-                title: Text(context.l10n.namingPreset),
-                children: [
-                  for (final preset in NamingPreset.values)
-                    SettingsChoiceTile(
-                      title: Text(namingPresetLabel(context, preset)),
-                      selected: namingRule.preset == preset,
-                      onTap: () => _selectNamingPreset(namingRule, preset),
-                    ),
-                  if (namingRule.preset == NamingPreset.custom)
-                    // The template, its helpers and its save are one row.
-                    SettingsGroupContent(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
-                        children: [
-                          ParfaitTextField(
-                            controller: _templateController,
-                            focusNode: _templateFocusNode,
-                            labelText: context.l10n.namingTemplate,
-                            // The hint is the template syntax itself: the
-                            // parameterized getter can't go through the
-                            // key-based `settingsText` lookup (it would
-                            // return the raw key).
-                            hintText: context.l10n.namingTemplateHint(
-                              '{artist}',
-                              '{title}',
-                              '{id}',
-                              '{page}',
-                              '{ext}',
-                            ),
-                            // One unbroken token: on narrow screens with
-                            // large text it needs a second line.
-                            hintMaxLines: 2,
-                            errorText:
-                                !NamingRule.isValidTemplate(
-                                  _templateController.text,
-                                )
-                                ? context.l10n.namingTemplateInvalid
-                                : null,
-                            maxLength: _templateMaxLength,
-                            onChanged: (_) =>
-                                setState(() => _templateDirty = true),
-                          ),
-                          _variableChips(context),
-                          const SizedBox(height: FuncSpacing.sm),
-                          Text(
-                            context.l10n.labelValue(
-                              context.l10n.namingPreview,
-                              _previewName(
-                                context,
-                                NamingRule(
-                                  preset: NamingPreset.custom,
-                                  template: _templateController.text,
-                                ),
-                                padPageNumbers: settings.downloadPadPageNumbers,
-                              ),
-                            ),
-                            style: ParfaitTheme.of(
-                              context,
-                            ).typography.bodySmall,
-                          ),
-                          // An invalid template disables the action instead
-                          // of silently no-op'ing — the errorText already
-                          // explains why.
-                          Align(
-                            alignment: Alignment.centerRight,
-                            child: ParfaitButton.primary(
-                              onPressed:
-                                  NamingRule.isValidTemplate(
-                                    _templateController.text,
-                                  )
-                                  ? _saveTemplate
-                                  : null,
-                              child: Text(context.l10n.save),
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                ],
               ),
-            ],
-          ),
+          ],
         ),
-      ),
-    );
-  }
+      ];
+    },
+  );
 
   /// One chip per variable, labelled with what it inserts. The region
   /// counts as part of the field, so a tap keeps the cursor where it was.

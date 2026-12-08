@@ -1,28 +1,27 @@
 import 'dart:async';
 import 'dart:math' as math;
 
-import 'package:flutter/foundation.dart' show ValueListenable;
-import 'package:flutter/services.dart'
-    show HardwareKeyboard, KeyDownEvent, KeyEvent, LogicalKeyboardKey;
+import 'package:flutter/services.dart' show HardwareKeyboard;
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import '../../../app/ui/ui.dart';
-
-import '../../../app/widgets/danger_filled_button.dart';
 import '../../../app/haptics/app_haptics.dart';
+import '../../../app/icons/app_icons.dart';
+import '../../../app/icons/ui_icons.dart';
 import '../../../app/layout/content_widths.dart';
 import '../../../app/layout/input_modality.dart';
-import '../../../app/motion/app_overlays.dart';
 import '../../../app/motion/removal.dart';
 import '../../../app/motion/state_icon_switcher.dart';
 import '../../../app/navigation/route_facade.dart';
 import '../../../app/theme/func_semantic_tokens.dart';
+import '../../../app/ui/ui.dart';
 import '../../../app/widgets/app_menu_button.dart';
 import '../../../app/widgets/app_top_bar.dart';
+import '../../../app/widgets/confirm_dialog.dart';
 import '../../../app/widgets/display_actions.dart';
 import '../../../app/widgets/errors/error_details.dart';
 import '../../../app/widgets/feed/feed_states.dart';
+import '../../../app/widgets/local_selection_mixin.dart';
 import '../../../app/widgets/selection_app_bar.dart';
 import '../../../app/widgets/sliver_surface_list.dart';
 import '../../../app/widgets/undo_snack_bar.dart';
@@ -32,13 +31,12 @@ import '../../../core/download/download_task.dart';
 import '../../../core/errors/error_category.dart';
 import '../../../core/platform/desktop_file_actions.dart';
 import '../../../core/platform/platform_caps.dart';
+import '../../../l10n/app_localizations.dart';
 import '../../../l10n/context.dart';
 import '../settings_helpers.dart';
 import 'download_desktop_file_actions.dart';
 import 'download_task_presentation.dart';
 import 'download_tasks_filter.dart';
-import '../../../app/icons/app_icons.dart';
-import '../../../app/icons/ui_icons.dart';
 
 part 'download_task_rows.dart';
 
@@ -49,25 +47,16 @@ class DownloadTasksPage extends ConsumerStatefulWidget {
   ConsumerState<DownloadTasksPage> createState() => _DownloadTasksPageState();
 }
 
-class _DownloadTasksPageState extends ConsumerState<DownloadTasksPage> {
+class _DownloadTasksPageState extends ConsumerState<DownloadTasksPage>
+    with LocalSelectionMixin<DownloadTasksPage, String> {
   late final DownloadManager _manager;
   StreamSubscription<void>? _changes;
 
-  /// Selection mode is page-local state — nothing outside this page
-  /// consumes it, so it never leaves the widget tree (same contract as
-  /// the history page).
-  bool _managing = false;
   DownloadTaskFilter _filter = DownloadTaskFilter.all;
-  final Set<String> _selected = {};
-  String? _lastToggledTaskId;
-  ValueListenable<TickerModeData>? _tickerMode;
-  ModalRoute<dynamic>? _route;
 
   /// Group expansion is page-local too (D1): groups start collapsed and
   /// the set is never persisted or restored.
   final Set<String> _expandedGroups = {};
-
-  final _removals = RemovalController();
 
   /// Rows an expand inserts this frame: only those grow in, not rows the
   /// lazy list builds on scroll.
@@ -81,22 +70,16 @@ class _DownloadTasksPageState extends ConsumerState<DownloadTasksPage> {
       if (mounted) {
         // Tasks leaving the list (dismiss/clear) drop out of the
         // selection; gone groups drop out of the expansion set.
-        _selected.removeWhere((id) => _manager.taskById(id) == null);
-        if (_lastToggledTaskId != null &&
-            _manager.taskById(_lastToggledTaskId!) == null) {
-          _lastToggledTaskId = null;
-        }
+        retainSelectedWhere((id) => _manager.taskById(id) != null);
         _expandedGroups.removeWhere(
           (id) => _manager.groups.every((group) => group.id != id),
         );
-        if (_managing && _manager.tasks.isEmpty) {
-          _managing = false;
-          _lastToggledTaskId = null;
+        if (managing && _manager.tasks.isEmpty) {
+          clearSelectionState();
         }
         setState(() {});
       }
     });
-    HardwareKeyboard.instance.addHandler(_onKeyEvent);
     unawaited(
       _manager.recover().whenComplete(() {
         if (mounted) setState(() {});
@@ -105,99 +88,27 @@ class _DownloadTasksPageState extends ConsumerState<DownloadTasksPage> {
   }
 
   @override
-  void didChangeDependencies() {
-    super.didChangeDependencies();
-    _tickerMode = TickerMode.getValuesNotifier(context);
-    _route = ModalRoute.of(context);
-  }
-
-  @override
   void dispose() {
-    HardwareKeyboard.instance.removeHandler(_onKeyEvent);
     unawaited(_changes?.cancel());
-    _removals.dispose();
     super.dispose();
   }
 
-  bool _onKeyEvent(KeyEvent event) {
-    if (!mounted || !_managing || event is! KeyDownEvent) return false;
-    if (!(_tickerMode?.value.enabled ?? true) || !(_route?.isCurrent ?? true)) {
-      return false;
-    }
-    if (isTextEditingFocused() || !isPointerInput(context)) return false;
-    final kbd = HardwareKeyboard.instance;
-    if (event.logicalKey == LogicalKeyboardKey.keyA &&
-        (kbd.isControlPressed || kbd.isMetaPressed) &&
-        !kbd.isAltPressed) {
-      _selectAll();
-      return true;
-    }
-    return false;
+  @override
+  bool onSelectAllShortcut() {
+    _selectAll();
+    return true;
   }
 
-  void _enterManaging([String? taskId]) {
-    // Entering management mode is the explicit-vibration role (§5.6).
-    AppHaptics.confirm();
-    setState(() {
-      _managing = true;
-      if (taskId != null) {
-        _selected.add(taskId);
-        _lastToggledTaskId = taskId;
-      }
-    });
-  }
-
-  void _exitManaging() {
-    setState(() {
-      _managing = false;
-      _selected.clear();
-      _lastToggledTaskId = null;
-    });
-  }
-
-  void _toggleSelected(String taskId) {
-    AppHaptics.select();
-    setState(() {
-      if (!_selected.remove(taskId)) _selected.add(taskId);
-      _lastToggledTaskId = taskId;
-    });
-  }
-
-  void _handleToggle(String taskId, List<String> orderedTaskIds) {
-    if (isPointerInput(context) &&
-        HardwareKeyboard.instance.isShiftPressed &&
-        _lastToggledTaskId != null) {
-      final start = orderedTaskIds.indexOf(_lastToggledTaskId!);
-      final end = orderedTaskIds.indexOf(taskId);
-      if (start >= 0 && end >= 0) {
-        final lo = math.min(start, end);
-        final hi = math.max(start, end);
-        AppHaptics.select();
-        setState(() {
-          _selected.addAll(orderedTaskIds.sublist(lo, hi + 1));
-          _lastToggledTaskId = taskId;
-        });
-        return;
-      }
-    }
-    _toggleSelected(taskId);
-  }
-
-  void _selectAll() {
-    AppHaptics.select();
-    setState(() {
-      _selected.addAll([
-        for (final t in _manager.tasks)
-          if (matchesDownloadTaskFilter(t.status, _filter)) t.id,
-      ]);
-    });
-  }
+  void _selectAll() => selectAllKeys([
+    for (final t in _manager.tasks)
+      if (matchesDownloadTaskFilter(t.status, _filter)) t.id,
+  ]);
 
   Future<void> _toggleGroupExpanded(String groupId) async {
     if (_expandedGroups.contains(groupId)) {
       // The children fold away first, then leave the list.
       final group = _manager.groups.where((group) => group.id == groupId);
-      await _removals.playExit([
+      await removals.playExit([
         for (final id in group.expand((group) => group.jobIds)) _taskRowKey(id),
       ]);
       if (mounted) setState(() => _expandedGroups.remove(groupId));
@@ -221,29 +132,34 @@ class _DownloadTasksPageState extends ConsumerState<DownloadTasksPage> {
   Future<void> _cancelSelected() async {
     final targets = [
       for (final task in _manager.tasks)
-        if (_selected.contains(task.id) && !isTerminal(task.status)) task.id,
+        if (selectedKeys.contains(task.id) && !isTerminal(task.status)) task.id,
     ];
     if (targets.isEmpty) return;
-    final confirmed = await _confirmBatch(
+    // Batch-cancel confirm: canceling deletes partial output, which Undo
+    // could not bring back.
+    AppHaptics.confirm();
+    final confirmed = await showAppConfirmDialog(
       context,
       title: context.l10n.cancelDownload,
-      body: context.l10n.downloadBatchCancelConfirm(targets.length),
+      content: context.l10n.downloadBatchCancelConfirm(targets.length),
+      confirmLabel: context.l10n.cancelDownload,
+      destructive: true,
     );
     if (!confirmed) return;
     for (final id in targets) {
       await _manager.cancel(id);
     }
     if (!mounted) return;
-    _exitManaging();
+    exitManaging();
   }
 
   Future<void> _dismissSelected() async {
     final targets = [
       for (final task in _manager.tasks)
-        if (_selected.contains(task.id) && isTerminal(task.status)) task.id,
+        if (selectedKeys.contains(task.id) && isTerminal(task.status)) task.id,
     ];
     if (targets.isEmpty) return;
-    _exitManaging();
+    exitManaging();
     await _removeTasks(targets);
   }
 
@@ -258,7 +174,7 @@ class _DownloadTasksPageState extends ConsumerState<DownloadTasksPage> {
       for (final group in _shownGroups)
         if (group.jobIds.every(ids.contains)) group,
     ];
-    await _removals.playExit([
+    await removals.playExit([
       ...taskIds.map(_taskRowKey),
       for (final group in emptied) _groupRowKey(group.id),
     ]);
@@ -269,7 +185,7 @@ class _DownloadTasksPageState extends ConsumerState<DownloadTasksPage> {
         if (!gone.contains(id)) _taskRowKey(id),
     ];
     if (kept.isNotEmpty) {
-      _removals.restore([
+      removals.restore([
         ...kept,
         for (final group in emptied)
           if (!group.jobIds.every(gone.contains)) _groupRowKey(group.id),
@@ -290,35 +206,6 @@ class _DownloadTasksPageState extends ConsumerState<DownloadTasksPage> {
     for (final task in _manager.tasks)
       if (task.status == DownloadStatus.succeeded) task.id,
   ];
-
-  /// Batch-cancel confirm through the shared dialog — its opening is the
-  /// explicit-vibration role; canceling deletes partial output, which Undo
-  /// could not bring back.
-  Future<bool> _confirmBatch(
-    BuildContext context, {
-    required String title,
-    required String body,
-  }) async {
-    AppHaptics.confirm();
-    final confirmed = await showAppDialog<bool>(
-      context: context,
-      builder: (dialogContext) => ParfaitDialog(
-        title: Text(title),
-        content: Text(body),
-        actions: [
-          ParfaitButton.quiet(
-            onPressed: () => Navigator.of(dialogContext).pop(false),
-            child: Text(context.l10n.cancel),
-          ),
-          DangerFilledButton(
-            onPressed: () => Navigator.of(dialogContext).pop(true),
-            child: Text(title),
-          ),
-        ],
-      ),
-    );
-    return confirmed == true;
-  }
 
   /// Groups drawn with a header. A group of one (a one-page work's
   /// download, or a group down to its last task) is just that task: it
@@ -393,11 +280,11 @@ class _DownloadTasksPageState extends ConsumerState<DownloadTasksPage> {
     ];
     final selectedNonTerminal = [
       for (final task in tasks)
-        if (_selected.contains(task.id) && !isTerminal(task.status)) task,
+        if (selectedKeys.contains(task.id) && !isTerminal(task.status)) task,
     ];
     final selectedTerminal = [
       for (final task in tasks)
-        if (_selected.contains(task.id) && isTerminal(task.status)) task,
+        if (selectedKeys.contains(task.id) && isTerminal(task.status)) task,
     ];
     final paperSurface = settingsPageSurface(context);
     final cardSurface = ParfaitTheme.of(context).colors.surfaces.group;
@@ -415,17 +302,17 @@ class _DownloadTasksPageState extends ConsumerState<DownloadTasksPage> {
                 bottomSafe,
           );
     return PopScope(
-      canPop: !_managing,
+      canPop: !managing,
       onPopInvokedWithResult: (didPop, _) {
-        if (!didPop) _exitManaging();
+        if (!didPop) exitManaging();
       },
       child: ParfaitScaffold(
         backgroundColor: paperSurface,
-        appBar: _managing
+        appBar: managing
             ? selectionAppBar(
                 context,
-                count: _selected.length,
-                onClose: _exitManaging,
+                count: selectedKeys.length,
+                onClose: exitManaging,
                 contentWidth: ContentWidths.management,
                 actions: [
                   ParfaitButton.iconCircle(
@@ -457,7 +344,7 @@ class _DownloadTasksPageState extends ConsumerState<DownloadTasksPage> {
                 actions: [
                   if (tasks.isNotEmpty) ...[
                     ParfaitButton.quiet(
-                      onPressed: _enterManaging,
+                      onPressed: enterManaging,
                       child: Text(context.l10n.manage),
                     ),
                     buildDownloadTasksOverflowMenu(
@@ -485,7 +372,7 @@ class _DownloadTasksPageState extends ConsumerState<DownloadTasksPage> {
                   onRetryAllFailed: () => retryAllFailedDownloads(_manager),
                   isEmpty: entries.isEmpty,
                   child: RemovalScope(
-                    controller: _removals,
+                    controller: removals,
                     child: CustomScrollView(
                       restorationId: 'download-tasks',
                       slivers: [
@@ -564,10 +451,10 @@ class _DownloadTasksPageState extends ConsumerState<DownloadTasksPage> {
     return _DownloadTaskRow(
       task: task,
       manager: _manager,
-      managing: _managing,
-      selected: _selected.contains(task.id),
-      onToggle: () => _handleToggle(task.id, orderedTaskIds),
-      onEnterManaging: () => _enterManaging(task.id),
+      managing: managing,
+      selected: selectedKeys.contains(task.id),
+      onToggle: () => handleItemToggle(task.id, orderedTaskIds),
+      onEnterManaging: () => enterManaging(task.id),
       onRemove: () => _removeTasks([task.id]),
       dense: dense,
     );

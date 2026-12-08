@@ -79,30 +79,17 @@ void _focusRootWorkspace() {
 /// Opens the download tasks screen from process-level triggers (tray menu).
 void openDownloadsFromRouter(GoRouter router, {bool? rail}) {
   final path = livePathOf(router);
-  if (_isPreHomePath(path)) return;
+  if (isDesktopPreHomePath(path)) return;
   _focusRootWorkspace();
   if (path == '/downloads' || path.endsWith('/downloads')) return;
-  final effectiveRail = rail ?? _hasRailFromRouter(router);
+  final navContext = router.routerDelegate.navigatorKey.currentContext;
+  final effectiveRail =
+      rail ?? (navContext != null && hasShellRail(navContext));
   unawaited(
     router.push<void>(
       appPageLocation(router, 'downloads', rail: effectiveRail),
     ),
   );
-}
-
-bool _isPreHomePath(String path) =>
-    path == '/' ||
-    path == '/splash' ||
-    path == '/user-agreement' ||
-    path == '/welcome' ||
-    path.startsWith('/welcome/') ||
-    path == '/login' ||
-    path.startsWith('/login/');
-
-bool _hasRailFromRouter(GoRouter router) {
-  final navContext = router.routerDelegate.navigatorKey.currentContext;
-  if (navContext == null) return false;
-  return FormFactor.of(navContext).hasRail(MediaQuery.sizeOf(navContext).width);
 }
 
 /// Where an app-level page ([leaf]: `me`, `downloads`) opens. Beside a
@@ -169,6 +156,24 @@ bool pushStaysInStack(GoRouter router, String location) {
           router.routerDelegate.navigatorKey;
 }
 
+Future<void> _pushInStack(
+  BuildContext context,
+  String subPath, {
+  Object? extra,
+}) => pushRoute(context, '${currentStackRoot(context)}/$subPath', extra: extra);
+
+Future<void> _pushInStackUri(
+  BuildContext context,
+  String subPath,
+  Map<String, String> queryParameters,
+) => pushRoute(
+  context,
+  Uri(
+    path: '${currentStackRoot(context)}/$subPath',
+    queryParameters: queryParameters.isEmpty ? null : queryParameters,
+  ).toString(),
+);
+
 Future<void> openIllust(
   BuildContext context,
   int illustId, {
@@ -177,19 +182,17 @@ Future<void> openIllust(
   String? heroImageUrl,
   int? heroImageDecodeWidth,
   IllustPagerSource? pagerSource,
-}) async {
-  await pushRoute(
-    context,
-    '${currentStackRoot(context)}/illust/$illustId',
-    extra: IllustRouteExtra(
-      entity: initialEntity,
-      heroScope: heroScope,
-      heroImageUrl: heroImageUrl,
-      heroImageDecodeWidth: heroImageDecodeWidth,
-      pagerSource: pagerSource,
-    ),
-  );
-}
+}) => _pushInStack(
+  context,
+  'illust/$illustId',
+  extra: IllustRouteExtra(
+    entity: initialEntity,
+    heroScope: heroScope,
+    heroImageUrl: heroImageUrl,
+    heroImageDecodeWidth: heroImageDecodeWidth,
+    pagerSource: pagerSource,
+  ),
+);
 
 /// The text [openIllust]'s page for [entity] shapes as it builds, to lay
 /// out ahead of the push ([FeedTextWarmup]).
@@ -226,36 +229,25 @@ List<WarmText> illustDetailWarmTexts(
   ];
 }
 
-Future<void> openUser(BuildContext context, int userId) async {
-  await pushRoute(context, '${currentStackRoot(context)}/user/$userId');
-}
+Future<void> openUser(BuildContext context, int userId) =>
+    _pushInStack(context, 'user/$userId');
 
-Future<void> openIllustSeries(BuildContext context, int seriesId) async {
-  await pushRoute(context, '${currentStackRoot(context)}/series/$seriesId');
-}
+Future<void> openIllustSeries(BuildContext context, int seriesId) =>
+    _pushInStack(context, 'series/$seriesId');
 
-Future<void> openNovelSeries(BuildContext context, int seriesId) async {
-  await pushRoute(
-    context,
-    '${currentStackRoot(context)}/novel-series/$seriesId',
-  );
-}
+Future<void> openNovelSeries(BuildContext context, int seriesId) =>
+    _pushInStack(context, 'novel-series/$seriesId');
 
-Future<void> openSpotlight(BuildContext context) async {
-  await pushRoute(context, '${currentStackRoot(context)}/spotlight');
-}
+Future<void> openSpotlight(BuildContext context) =>
+    _pushInStack(context, 'spotlight');
 
 Future<void> openSpotlightArticle(
   BuildContext context, {
   required int articleId,
   String? articleUrl,
-}) async {
-  final location = Uri(
-    path: '${currentStackRoot(context)}/spotlight/article/$articleId',
-    queryParameters: {'url': ?articleUrl},
-  ).toString();
-  await pushRoute(context, location);
-}
+}) => _pushInStackUri(context, 'spotlight/article/$articleId', {
+  'url': ?articleUrl,
+});
 
 /// Own-profile tabs another page can open the profile on (the "me"
 /// dashboard's bookmarks, following, and myPixiv entries).
@@ -318,9 +310,8 @@ Future<void> openNovel(
   }
 }
 
-Future<void> openNovelRanking(BuildContext context) async {
-  await pushRoute(context, '${currentStackRoot(context)}/novel-ranking');
-}
+Future<void> openNovelRanking(BuildContext context) =>
+    _pushInStack(context, 'novel-ranking');
 
 /// From the novel ranking to the illust ranking without stacking a second
 /// page: a novel ranking pushed from the ranking root pops back to it; one
@@ -335,9 +326,8 @@ void openIllustRanking(BuildContext context) {
   }
 }
 
-Future<void> openNewNovels(BuildContext context) async {
-  await pushRoute(context, '${currentStackRoot(context)}/new-novels');
-}
+Future<void> openNewNovels(BuildContext context) =>
+    _pushInStack(context, 'new-novels');
 
 /// Download tasks are an app-level page on the current stack.
 Future<void> openDownloadTasks(BuildContext context) async {
@@ -395,63 +385,45 @@ void openHomeDestination(BuildContext context, HomeDestination destination) {
   StatefulNavigationShell.of(context).goBranch(destination.branchIndex);
 }
 
-Future<void> openWatchLater(BuildContext context) async {
-  await pushRoute(context, '${currentStackRoot(context)}/watchlater');
-}
+Future<void> openWatchLater(BuildContext context) =>
+    _pushInStack(context, 'watchlater');
 
-Future<void> openWatchlist(BuildContext context) async {
-  await pushRoute(context, '${currentStackRoot(context)}/watchlist');
-}
+Future<void> openWatchlist(BuildContext context) =>
+    _pushInStack(context, 'watchlist');
 
-Future<void> openNovelMarkers(BuildContext context) async {
-  await pushRoute(context, '${currentStackRoot(context)}/novel-markers');
-}
+Future<void> openNovelMarkers(BuildContext context) =>
+    _pushInStack(context, 'novel-markers');
 
-Future<void> openLocalNovels(BuildContext context) async {
-  await pushRoute(context, '${currentStackRoot(context)}/local-novels');
-}
+Future<void> openLocalNovels(BuildContext context) =>
+    _pushInStack(context, 'local-novels');
 
-Future<void> openLocalNovelReader(BuildContext context, int localId) async {
-  await pushRoute(
-    context,
-    '${currentStackRoot(context)}/local-novels/$localId',
-  );
-}
+Future<void> openLocalNovelReader(BuildContext context, int localId) =>
+    _pushInStack(context, 'local-novels/$localId');
 
 Future<void> openBookmarkTags(
   BuildContext context, {
   required BookmarkEntityType kind,
   required UserRestrict restrict,
-}) async {
-  final location = Uri(
-    path: '${currentStackRoot(context)}/bookmarks/tags',
-    queryParameters: {
-      'kind': kind.name,
-      'restrict': bookmarkRestrictFromUser(restrict).name,
-    },
-  ).toString();
-  await pushRoute(context, location);
-}
+}) => _pushInStackUri(context, 'bookmarks/tags', {
+  'kind': kind.name,
+  'restrict': bookmarkRestrictFromUser(restrict).name,
+});
 
 Future<void> openBookmarkTagFeed(
   BuildContext context, {
   required String tag,
   required BookmarkEntityType kind,
   required BookmarkRestrict restrict,
-}) async {
-  final location = Uri(
-    path: '${currentStackRoot(context)}/bookmarks/tag',
-    queryParameters: {'tag': tag, 'kind': kind.name, 'restrict': restrict.name},
-  ).toString();
-  await pushRoute(context, location);
-}
+}) => _pushInStackUri(context, 'bookmarks/tag', {
+  'tag': tag,
+  'kind': kind.name,
+  'restrict': restrict.name,
+});
 
 Future<void> openReverseImageSearch(
   BuildContext context, {
   ReverseImageInputReference? initialReference,
-}) async {
-  await pushRoute(context, '/reverse-image', extra: initialReference);
-}
+}) => pushRoute(context, '/reverse-image', extra: initialReference);
 
 /// Pre-hides `DesktopCommandBar` synchronously before pushing a viewer route so
 /// Frame 0 / Hero measurement sees the full dark-stage viewport, releasing the
@@ -482,6 +454,18 @@ Future<void> _pushWithHiddenCommandBar(
   }
 }
 
+Future<void> _openViewerRoute(
+  BuildContext context,
+  String subPath, {
+  Object? extra,
+}) {
+  beginImageViewerSession();
+  return _pushWithHiddenCommandBar(
+    context,
+    () => _pushInStack(context, subPath, extra: extra),
+  );
+}
+
 Future<void> openImageViewer(
   BuildContext context, {
   required IllustEntity entity,
@@ -489,15 +473,10 @@ Future<void> openImageViewer(
   required ViewQuality quality,
   String? heroScope,
 }) async {
-  // Each viewer entry starts a fresh chrome session (default visible);
-  // in-session page swaps go through replaceImageViewerPage instead and
-  // keep the user's hidden-chrome choice.
-  beginImageViewerSession();
   // Warm the tapped page's viewer URL before the route mounts. precacheImage
   // shares the in-flight decode stream for the same provider key, so the
   // viewer's first frame lands on an already-resolving entry instead of a
-  // cold placeholder — the flash seen when zooming while the detail page
-  // was still loading. Decodes at the viewer's preview width, as the page.
+  // cold placeholder. Decodes at the viewer's preview width, as the page.
   unawaited(
     PixivImage.preload(
       context,
@@ -510,18 +489,14 @@ Future<void> openImageViewer(
       // makes the deferred precache throw — best-effort, so swallow.
     ).then((_) {}, onError: (_, _) {}),
   );
-  await _pushWithHiddenCommandBar(
+  await _openViewerRoute(
     context,
-    () => pushRoute(
-      context,
-      '${currentStackRoot(context)}/illust/${entity.id}/viewer/$page'
-      '?quality=${quality.code}',
-      extra: ImageViewerRouteExtra(
-        urls: entity.viewerUrls(quality),
-        entity: entity,
-        heroScope: heroScope,
-        entryPage: page,
-      ),
+    'illust/${entity.id}/viewer/$page?quality=${quality.code}',
+    extra: ImageViewerRouteExtra(
+      urls: entity.viewerUrls(quality),
+      entity: entity,
+      heroScope: heroScope,
+      entryPage: page,
     ),
   );
 }
@@ -533,32 +508,16 @@ Future<void> openIllustViewer(
   required int illustId,
   required int page,
   required ViewQuality quality,
-}) async {
-  beginImageViewerSession();
-  await _pushWithHiddenCommandBar(
-    context,
-    () => pushRoute(
-      context,
-      '${currentStackRoot(context)}/illust/$illustId/viewer/$page'
-      '?quality=${quality.code}',
-    ),
-  );
-}
+}) => _openViewerRoute(
+  context,
+  'illust/$illustId/viewer/$page?quality=${quality.code}',
+);
 
 Future<void> openNovelImage(
   BuildContext context,
   int novelId,
   String imageId,
-) async {
-  beginImageViewerSession();
-  await _pushWithHiddenCommandBar(
-    context,
-    () => pushRoute(
-      context,
-      '${currentStackRoot(context)}/novel/$novelId/image/$imageId',
-    ),
-  );
-}
+) => _openViewerRoute(context, 'novel/$novelId/image/$imageId');
 
 void replaceImageViewerPage(
   BuildContext context, {
@@ -566,73 +525,60 @@ void replaceImageViewerPage(
   required int page,
   required ViewQuality quality,
   ImageViewerRouteExtra? extra,
-}) {
-  context.replace(
-    '${currentStackRoot(context)}/illust/$illustId/viewer/$page'
-    '?quality=${quality.code}',
-    extra: extra,
-  );
-}
+}) => context.replace(
+  '${currentStackRoot(context)}/illust/$illustId/viewer/$page'
+  '?quality=${quality.code}',
+  extra: extra,
+);
 
 Future<void> openIllustComments(BuildContext context, int illustId) async {
   if (illustId <= 0) return;
-  await pushRoute(
-    context,
-    '${currentStackRoot(context)}/illust/$illustId/comments',
-  );
+  await _pushInStack(context, 'illust/$illustId/comments');
 }
 
 Future<void> openNovelComments(BuildContext context, int novelId) async {
   if (novelId <= 0) return;
-  await pushRoute(
-    context,
-    '${currentStackRoot(context)}/novel/$novelId/comments',
-  );
+  await _pushInStack(context, 'novel/$novelId/comments');
 }
 
 Future<void> openCommentReplies(
   BuildContext context,
   CommentEntity rootComment,
-) async {
+) {
   final workPath = switch (rootComment.kind) {
     CommentWorkKind.illust => 'illust',
     CommentWorkKind.novel => 'novel',
   };
-  await pushRoute(
+  return _pushInStack(
     context,
-    '${currentStackRoot(context)}/$workPath/${rootComment.workId}'
-    '/comments/${rootComment.id}',
+    '$workPath/${rootComment.workId}/comments/${rootComment.id}',
     extra: rootComment,
   );
 }
 
-Future<void> openHistory(BuildContext context) async {
-  await pushRoute(context, '${currentStackRoot(context)}/history');
-}
+Future<void> openHistory(BuildContext context) =>
+    _pushInStack(context, 'history');
 
 Future<void> openLogin(
   BuildContext context, {
   bool isFirst = false,
   bool returnToHomeOnSuccess = false,
-}) async {
+}) {
   final queryParameters = <String, String>{
     if (isFirst) 'first': 'true',
     if (returnToHomeOnSuccess) 'return': 'true',
   };
-  final location = Uri(
-    path: '/login',
-    queryParameters: queryParameters.isEmpty ? null : queryParameters,
-  ).toString();
-  await pushRoute(context, location);
-}
-
-Future<void> openProfileEdit(BuildContext context, int userId) async {
-  await pushRoute(context, '${currentStackRoot(context)}/profile/$userId/edit');
-}
-
-Future<void> openTagSearch(BuildContext context, String keyword) async {
-  await pushRoute(
+  return pushRoute(
     context,
-    '${currentStackRoot(context)}/tag/${Uri.encodeComponent(keyword)}',
+    Uri(
+      path: '/login',
+      queryParameters: queryParameters.isEmpty ? null : queryParameters,
+    ).toString(),
   );
 }
+
+Future<void> openProfileEdit(BuildContext context, int userId) =>
+    _pushInStack(context, 'profile/$userId/edit');
+
+Future<void> openTagSearch(BuildContext context, String keyword) =>
+    _pushInStack(context, 'tag/${Uri.encodeComponent(keyword)}');

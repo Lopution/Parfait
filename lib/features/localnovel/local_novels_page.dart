@@ -5,12 +5,11 @@ import 'package:path/path.dart' as p;
 
 import '../../app/ui/ui.dart';
 
-import '../../app/widgets/danger_filled_button.dart';
+import '../../app/widgets/confirm_dialog.dart';
 import '../../app/widgets/desktop_file_drop_target.dart';
 import '../../app/format/app_format.dart';
 import '../../app/haptics/app_haptics.dart';
 import '../../app/layout/content_widths.dart';
-import '../../app/motion/app_overlays.dart';
 import '../../app/motion/removal.dart';
 import '../../app/navigation/route_facade.dart';
 import '../../app/pull_to_refresh.dart';
@@ -271,24 +270,14 @@ class _LocalNovelTile extends ConsumerWidget {
     // Opening the destructive confirm surface is the explicit-vibration
     // role (parent §5.6); the neutral overflow menu stays silent.
     AppHaptics.confirm();
-    final confirmed = await showAppDialog<bool>(
-      context: context,
-      builder: (dialogContext) => ParfaitDialog(
-        title: Text(context.l10n.localNovelsDelete),
-        content: Text(context.l10n.localNovelsDeleteConfirm(novel.title)),
-        actions: [
-          ParfaitButton.quiet(
-            onPressed: () => Navigator.of(dialogContext).pop(false),
-            child: Text(context.l10n.cancel),
-          ),
-          DangerFilledButton(
-            onPressed: () => Navigator.of(dialogContext).pop(true),
-            child: Text(context.l10n.localNovelsDelete),
-          ),
-        ],
-      ),
+    final confirmed = await showAppConfirmDialog(
+      context,
+      title: context.l10n.localNovelsDelete,
+      content: context.l10n.localNovelsDeleteConfirm(novel.title),
+      confirmLabel: context.l10n.localNovelsDelete,
+      destructive: true,
     );
-    if (confirmed != true || !context.mounted) return;
+    if (!confirmed || !context.mounted) return;
     // The provider container outlives the tile — a defunct WidgetRef
     // would throw if the list rebuilt while the dialog was open.
     final store = ProviderScope.containerOf(

@@ -80,13 +80,11 @@ class LiftableShadow extends StatefulWidget {
   State<LiftableShadow> createState() => _LiftableShadowState();
 }
 
-class _LiftableShadowState extends State<LiftableShadow> {
+mixin _RouteRegisteredState<W extends StatefulWidget, S extends State<W>>
+    on State<W> {
   Route<dynamic>? _route;
 
-  @visibleForTesting
-  bool get debugCasting =>
-      widget.visible &&
-      !(context.findRenderObject()! as _RenderLiftableShadow)._paintedHeldOff;
+  Expando<Set<S>> get routeRegistry;
 
   @override
   void didChangeDependencies() {
@@ -95,11 +93,11 @@ class _LiftableShadowState extends State<LiftableShadow> {
     if (identical(route, _route)) return;
     _unregister();
     _route = route;
-    if (route != null) (LiftableShadow._byRoute[route] ??= {}).add(this);
+    if (route != null) (routeRegistry[route] ??= {}).add(this as S);
   }
 
   void _unregister() {
-    if (_route case final route?) LiftableShadow._byRoute[route]?.remove(this);
+    if (_route case final route?) routeRegistry[route]?.remove(this);
   }
 
   @override
@@ -107,6 +105,50 @@ class _LiftableShadowState extends State<LiftableShadow> {
     _unregister();
     super.dispose();
   }
+}
+
+mixin _LiftedRenderMixin on RenderProxyBox {
+  Route<dynamic>? _route;
+  set route(Route<dynamic>? value) {
+    if (identical(value, _route)) return;
+    _route = value;
+    markNeedsPaint();
+  }
+
+  bool get floatingLift => false;
+  bool _paintedHeldOff = false;
+
+  void _onLifted() {
+    if (LiftableShadow.heldOff(_route, floating: floatingLift) ==
+        _paintedHeldOff) {
+      return;
+    }
+    markNeedsPaint();
+  }
+
+  @override
+  void attach(PipelineOwner owner) {
+    super.attach(owner);
+    LiftableShadow._lifted.addListener(_onLifted);
+  }
+
+  @override
+  void detach() {
+    LiftableShadow._lifted.removeListener(_onLifted);
+    super.detach();
+  }
+}
+
+class _LiftableShadowState extends State<LiftableShadow>
+    with _RouteRegisteredState<LiftableShadow, _LiftableShadowState> {
+  @override
+  Expando<Set<_LiftableShadowState>> get routeRegistry =>
+      LiftableShadow._byRoute;
+
+  @visibleForTesting
+  bool get debugCasting =>
+      widget.visible &&
+      !(context.findRenderObject()! as _RenderLiftableShadow)._paintedHeldOff;
 
   @override
   Widget build(BuildContext context) => _LiftableShadowBox(
@@ -144,41 +186,16 @@ class _LiftableShadowBox extends SingleChildRenderObjectWidget {
   }
 }
 
-class _RenderLiftableShadow extends RenderProxyBox {
-  _RenderLiftableShadow(this._shadows, this._route);
+class _RenderLiftableShadow extends RenderProxyBox with _LiftedRenderMixin {
+  _RenderLiftableShadow(this._shadows, Route<dynamic>? route) {
+    _route = route;
+  }
 
   List<BoxShadow> _shadows;
   set shadows(List<BoxShadow> value) {
     if (listEquals(value, _shadows)) return;
     _shadows = value;
     markNeedsPaint();
-  }
-
-  Route<dynamic>? _route;
-  set route(Route<dynamic>? value) {
-    if (identical(value, _route)) return;
-    _route = value;
-    markNeedsPaint();
-  }
-
-  /// Whether the last paint held the shadow off.
-  bool _paintedHeldOff = false;
-
-  void _onLifted() {
-    if (LiftableShadow.heldOff(_route) == _paintedHeldOff) return;
-    markNeedsPaint();
-  }
-
-  @override
-  void attach(PipelineOwner owner) {
-    super.attach(owner);
-    LiftableShadow._lifted.addListener(_onLifted);
-  }
-
-  @override
-  void detach() {
-    LiftableShadow._lifted.removeListener(_onLifted);
-    super.detach();
   }
 
   @override
@@ -431,29 +448,12 @@ class LiftableBar extends StatefulWidget {
   State<LiftableBar> createState() => _LiftableBarState();
 }
 
-class _LiftableBarState extends State<LiftableBar> {
+class _LiftableBarState extends State<LiftableBar>
+    with _RouteRegisteredState<LiftableBar, _LiftableBarState> {
   final _boundaryKey = GlobalKey();
-  Route<dynamic>? _route;
 
   @override
-  void didChangeDependencies() {
-    super.didChangeDependencies();
-    final route = RouteAnimationScope.routeOf(context);
-    if (identical(route, _route)) return;
-    _unregister();
-    _route = route;
-    if (route != null) (LiftableBar._byRoute[route] ??= {}).add(this);
-  }
-
-  void _unregister() {
-    if (_route case final route?) LiftableBar._byRoute[route]?.remove(this);
-  }
-
-  @override
-  void dispose() {
-    _unregister();
-    super.dispose();
-  }
+  Expando<Set<_LiftableBarState>> get routeRegistry => LiftableBar._byRoute;
 
   @override
   Widget build(BuildContext context) {
@@ -495,15 +495,10 @@ class _LiftableBarBox extends SingleChildRenderObjectWidget {
   }
 }
 
-class _RenderLiftableBar extends RenderProxyBox {
-  _RenderLiftableBar(this._route, {required bool floating})
-    : _floating = floating;
-
-  Route<dynamic>? _route;
-  set route(Route<dynamic>? value) {
-    if (identical(value, _route)) return;
-    _route = value;
-    markNeedsPaint();
+class _RenderLiftableBar extends RenderProxyBox with _LiftedRenderMixin {
+  _RenderLiftableBar(Route<dynamic>? route, {required bool floating})
+    : _floating = floating {
+    _route = route;
   }
 
   bool _floating;
@@ -513,34 +508,17 @@ class _RenderLiftableBar extends RenderProxyBox {
     markNeedsPaint();
   }
 
+  @override
+  bool get floatingLift => _floating;
+
   /// Whether the last paint left the bar out, for tests.
   @visibleForTesting
-  bool get debugLiftedOut => _paintedLifted;
-  bool _paintedLifted = false;
-
-  void _onLifted() {
-    if (LiftableShadow.heldOff(_route, floating: _floating) == _paintedLifted) {
-      return;
-    }
-    markNeedsPaint();
-  }
-
-  @override
-  void attach(PipelineOwner owner) {
-    super.attach(owner);
-    LiftableShadow._lifted.addListener(_onLifted);
-  }
-
-  @override
-  void detach() {
-    LiftableShadow._lifted.removeListener(_onLifted);
-    super.detach();
-  }
+  bool get debugLiftedOut => _paintedHeldOff;
 
   @override
   void paint(PaintingContext context, Offset offset) {
-    _paintedLifted = LiftableShadow.heldOff(_route, floating: _floating);
-    if (!_paintedLifted) super.paint(context, offset);
+    _paintedHeldOff = LiftableShadow.heldOff(_route, floating: _floating);
+    if (!_paintedHeldOff) super.paint(context, offset);
   }
 }
 

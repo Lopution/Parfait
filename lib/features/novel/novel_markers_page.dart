@@ -1,33 +1,26 @@
 import 'dart:async';
-import '../../app/ui/chrome/parfait_scaffold.dart';
 
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import '../../app/ui/controls/parfait_button.dart';
-import '../../app/ui/tokens/parfait_spacing.dart';
-
+import '../../app/icons/app_icons.dart';
 import '../../app/layout/card_columns.dart';
-import '../../app/layout/deferred_cache_scroll_view.dart';
 import '../../app/navigation/route_facade.dart';
-import '../../app/pull_to_refresh.dart';
 import '../../app/theme/func_semantic_tokens.dart';
+import '../../app/ui/chrome/parfait_scaffold.dart';
+import '../../app/ui/controls/parfait_button.dart';
+import '../../app/ui/controls/parfait_spinner.dart';
+import '../../app/ui/tokens/parfait_spacing.dart';
 import '../../app/widgets/app_top_bar.dart';
 import '../../app/widgets/errors/error_details.dart';
-import '../../app/widgets/feed/feed_grid.dart';
-import '../../app/ui/controls/parfait_spinner.dart';
 import '../../app/widgets/feed/feed_states.dart';
-import '../../app/widgets/feed/load_more_listener.dart';
 import '../../app/widgets/novel_entry.dart';
 import '../../app/widgets/skeleton/list_skeletons.dart';
-import '../../app/widgets/smooth_wheel_scroll.dart';
 import '../../core/entity/stored_entities.dart';
-import '../../core/network/api_error.dart';
 import '../../core/novel/novel_entity.dart';
 import '../../core/novel/novel_feed_controller.dart';
 import '../../core/novel/novel_store.dart';
 import '../../l10n/context.dart';
-import '../../app/icons/app_icons.dart';
 
 /// The account's bookmarked novels (Pixiv's markers): each row says where
 /// its bookmark is, opens there, and removes or puts back the bookmark.
@@ -37,30 +30,18 @@ class NovelMarkersPage extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final l10n = context.l10n;
-    final async = ref.watch(markedNovelsFeedProvider);
-    final controller = ref.read(markedNovelsFeedProvider.notifier);
+    controller() => ref.read(markedNovelsFeedProvider.notifier);
     return ParfaitScaffold(
       appBar: AppTopBar(title: Text(l10n.novelMarkers)),
-      body: async.when(
-        loading: () => NovelListSkeleton(label: l10n.novelLoading),
-        error: (error, _) => FeedError(
-          title: l10n.novelMarkersLoadFailed,
-          error: error,
-          retryLabel: l10n.retry,
-          onRetry: controller.retryInitial,
-        ),
-        data: (feed) {
-          if (feed.showInitialError) {
-            return FeedError(
-              title: l10n.novelMarkersLoadFailed,
-              error: feed.initialError ?? const ApiParseError('unknown error'),
-              retryLabel: l10n.retry,
-              onRetry: controller.retryInitial,
-            );
-          }
-          if (feed.showInitialSpinner) {
-            return NovelListSkeleton(label: l10n.novelLoading);
-          }
+      body: PagedFeedView(
+        provider: markedNovelsFeedProvider,
+        controller: controller,
+        errorTitle: l10n.novelMarkersLoadFailed,
+        retryLabel: l10n.retry,
+        useBodySnapshot: false,
+        listenRefreshError: false,
+        loadingBuilder: (_) => NovelListSkeleton(label: l10n.novelLoading),
+        dataBuilder: (context, ref, feed) {
           final novels = ref
               .watch(
                 novelStoreProvider.select(
@@ -68,53 +49,42 @@ class NovelMarkersPage extends ConsumerWidget {
                 ),
               )
               .items;
-          return PullToRefresh(
-            onRefresh: controller.refresh,
-            child: LoadMoreListener(
-              itemCount: feed.ids.length,
-              onLoadMore: controller.loadMore,
-              child: SmoothWheelScroll(
-                basePhysics: const AlwaysScrollableScrollPhysics(),
-                builder: (context, scroll, physics) => DeferredCacheScrollView(
-                  controller: scroll,
-                  physics: physics,
-                  scrollCacheExtent: kFeedCacheExtent,
-                  restorationId: 'novel-markers',
-                  slivers: [
-                    if (novels.isEmpty)
-                      SliverFillRemaining(
-                        hasScrollBody: false,
-                        child: FeedEmpty(
-                          icon: AppIcons.novelMarkers,
-                          title: l10n.novelMarkersEmpty,
-                        ),
-                      )
-                    else ...[
-                      SliverPadding(
-                        padding: const EdgeInsets.only(top: FuncSpacing.sm),
-                        sliver: SliverCardList(
-                          itemCount: novels.length,
-                          firstId: novels.first.id,
-                          warmTexts: (context, index) =>
-                              NovelEntry.warmTexts(context, novels[index]),
-                          items: novels,
-                          itemBuilder: (context, index) =>
-                              _MarkedNovelRow(novel: novels[index]),
-                        ),
-                      ),
-                      SliverToBoxAdapter(
-                        child: FeedTail(
-                          feed: feed,
-                          onRetry: controller.retryLoadMore,
-                          errorTitle: l10n.novelMarkersLoadFailed,
-                          retryLabel: l10n.retry,
-                        ),
-                      ),
-                    ],
-                  ],
+          return PagedFeedScrollHost(
+            itemCount: feed.ids.length,
+            restorationId: 'novel-markers',
+            onRefresh: () => controller().refresh(),
+            onLoadMore: () => controller().loadMore(),
+            slivers: [
+              if (novels.isEmpty)
+                SliverFillRemaining(
+                  hasScrollBody: false,
+                  child: FeedEmpty(
+                    icon: AppIcons.novelMarkers,
+                    title: l10n.novelMarkersEmpty,
+                  ),
+                )
+              else
+                SliverPadding(
+                  padding: const EdgeInsets.only(top: FuncSpacing.sm),
+                  sliver: SliverCardList(
+                    itemCount: novels.length,
+                    firstId: novels.first.id,
+                    warmTexts: (context, index) =>
+                        NovelEntry.warmTexts(context, novels[index]),
+                    items: novels,
+                    itemBuilder: (context, index) =>
+                        _MarkedNovelRow(novel: novels[index]),
+                  ),
                 ),
-              ),
-            ),
+            ],
+            tail: novels.isEmpty
+                ? null
+                : FeedTail(
+                    feed: feed,
+                    onRetry: () => controller().retryLoadMore(),
+                    errorTitle: l10n.novelMarkersLoadFailed,
+                    retryLabel: l10n.retry,
+                  ),
           );
         },
       ),

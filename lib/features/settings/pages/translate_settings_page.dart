@@ -1,25 +1,21 @@
 import 'package:flutter/widgets.dart';
-import '../../../app/ui/chrome/parfait_scaffold.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../app/icons/app_icons.dart';
 import '../../../app/motion/spring_size.dart';
 import '../../../app/motion/state_fade.dart';
-import '../../../app/theme/func_semantic_tokens.dart';
-import '../../../app/widgets/app_top_bar.dart';
 import '../../../app/widgets/app_menu_button.dart';
-import '../../../app/widgets/settings/settings_control.dart';
 import '../../../app/widgets/settings/settings_choice_tile.dart';
+import '../../../app/widgets/settings/settings_control.dart';
 import '../../../app/widgets/settings/settings_group.dart';
 import '../../../app/widgets/settings/settings_menu_tile.dart';
 import '../../../app/widgets/settings/settings_tile.dart';
-import '../../../core/translation/translation_service.dart';
 import '../../../core/settings/app_settings.dart';
-import '../../../core/settings/settings_controller.dart';
+import '../../../core/translation/translation_service.dart';
 import '../../../l10n/context.dart';
-import '../settings_helpers.dart';
 import '../settings_catalog.dart';
-import '../../../app/layout/content_widths.dart';
-import '../../../app/icons/app_icons.dart';
+import '../settings_helpers.dart';
+import '../settings_page_scaffold.dart';
 
 class TranslateSettingsPage extends ConsumerStatefulWidget {
   const TranslateSettingsPage({super.key});
@@ -97,111 +93,86 @@ class _TranslateSettingsPageState extends ConsumerState<TranslateSettingsPage> {
     ref.listen<int>(translationCredentialsRevisionProvider, (_, _) {
       if (mounted) setState(_refreshCredentials);
     });
-    final state = ref.watch(settingsProvider);
-    final settings = state.value;
-    if (settings == null) {
-      return settingsUnavailable(
-        context,
-        ref,
-        state,
-        titleKey: 'translateSettings',
-      );
-    }
-    final provider = settings.translationProvider;
-    final items = [
-      (TranslationProvider.disabled, context.l10n.translateDisabled),
-      (TranslationProvider.baidu, context.l10n.translateBaidu),
-      (TranslationProvider.translationLlm, context.l10n.translateLlm),
-      (TranslationProvider.indexTranslate, context.l10n.translateIndex),
-      (TranslationProvider.google, context.l10n.translateGoogle),
-    ];
-    final paperSurface = settingsPageSurface(context);
-    return ParfaitScaffold(
-      backgroundColor: paperSurface,
-      appBar: AppTopBar(
-        backgroundColor: paperSurface,
-        contentWidth: ContentWidths.settings,
-        title: Text(context.l10n.translateSettings),
-      ),
-      body: settingsNarrowBody(
-        ListView(
-          padding: const EdgeInsets.only(
-            top: FuncSpacing.sm,
-            bottom: FuncSpacing.xl,
-          ),
-          children: [
-            // A provider's own row comes and goes with it: the group
-            // springs to its new height and the row fades in.
-            SpringSize(
-              child: SettingsGroup(
-                setting: Setting.translationProvider,
-                children: [
-                  for (final item in items)
-                    SettingsChoiceTile(
-                      title: Text(item.$2),
-                      selected: provider == item.$1,
-                      onTap: () => persistSettings(
-                        context,
-                        () => ref
-                            .read(settingsProvider.notifier)
-                            .selectTranslationProvider(item.$1),
-                      ),
+    return SettingsLoadedPage(
+      titleKey: 'translateSettings',
+      childrenBuilder: (context, ref, settings) {
+        final provider = settings.translationProvider;
+        final items = [
+          (TranslationProvider.disabled, context.l10n.translateDisabled),
+          (TranslationProvider.baidu, context.l10n.translateBaidu),
+          (TranslationProvider.translationLlm, context.l10n.translateLlm),
+          (TranslationProvider.indexTranslate, context.l10n.translateIndex),
+          (TranslationProvider.google, context.l10n.translateGoogle),
+        ];
+        return [
+          // A provider's own row comes and goes with it: the group
+          // springs to its new height and the row fades in.
+          SpringSize(
+            child: SettingsGroup(
+              setting: Setting.translationProvider,
+              children: [
+                for (final item in items)
+                  SettingsChoiceTile(
+                    title: Text(item.$2),
+                    selected: provider == item.$1,
+                    onTap: persistSettingTap(
+                      context,
+                      ref,
+                      (n) => n.selectTranslationProvider(item.$1),
                     ),
-                  if (_providerRow(provider) case final row?)
-                    StateFade(kind: provider, child: row),
-                ],
-              ),
+                  ),
+                if (_providerRow(provider) case final row?)
+                  StateFade(kind: provider, child: row),
+              ],
             ),
-            SpringSize(
-              child: provider == TranslationProvider.indexTranslate
-                  ? StateFade.onMount(
-                      child: SettingsGroup(
-                        children: [
-                          SettingsMenuTile<IndexTranslateModel>(
-                            setting: Setting.indexTranslateModel,
-                            value: settings.indexTranslateModel,
-                            options: [
-                              for (final model in IndexTranslateModel.values)
-                                AppMenuEntry(
-                                  value: model,
-                                  label: switch (model) {
-                                    IndexTranslateModel.twoB =>
-                                      context.l10n.translateIndexModel2B,
-                                    IndexTranslateModel.nineB =>
-                                      context.l10n.translateIndexModel9B,
-                                    IndexTranslateModel.thirtyFiveBA3B =>
-                                      context.l10n.translateIndexModel35B,
-                                  },
-                                ),
-                            ],
-                            onChanged: (model) => persistSettings(
-                              context,
-                              () => ref
-                                  .read(settingsProvider.notifier)
-                                  .selectIndexTranslateModel(model),
-                            ),
+          ),
+          SpringSize(
+            child: provider == TranslationProvider.indexTranslate
+                ? StateFade.onMount(
+                    child: SettingsGroup(
+                      children: [
+                        SettingsMenuTile<IndexTranslateModel>(
+                          setting: Setting.indexTranslateModel,
+                          value: settings.indexTranslateModel,
+                          options: [
+                            for (final model in IndexTranslateModel.values)
+                              AppMenuEntry(
+                                value: model,
+                                label: switch (model) {
+                                  IndexTranslateModel.twoB =>
+                                    context.l10n.translateIndexModel2B,
+                                  IndexTranslateModel.nineB =>
+                                    context.l10n.translateIndexModel9B,
+                                  IndexTranslateModel.thirtyFiveBA3B =>
+                                    context.l10n.translateIndexModel35B,
+                                },
+                              ),
+                          ],
+                          onChanged: persistSetting(
+                            context,
+                            ref,
+                            (n, m) => n.selectIndexTranslateModel(m),
                           ),
-                          SettingsControl(
-                            setting: Setting.indexTranslateThinking,
-                            subtitle: Text(
-                              context.l10n.translateIndexThinkingHint,
-                            ),
-                            value: settings.indexTranslateThinking,
-                            onChanged: (enabled) => persistSettings(
-                              context,
-                              () => ref
-                                  .read(settingsProvider.notifier)
-                                  .setIndexTranslateThinking(enabled),
-                            ),
+                        ),
+                        SettingsControl(
+                          setting: Setting.indexTranslateThinking,
+                          subtitle: Text(
+                            context.l10n.translateIndexThinkingHint,
                           ),
-                        ],
-                      ),
-                    )
-                  : const SizedBox.shrink(),
-            ),
-          ],
-        ),
-      ),
+                          value: settings.indexTranslateThinking,
+                          onChanged: persistSetting(
+                            context,
+                            ref,
+                            (n, v) => n.setIndexTranslateThinking(v),
+                          ),
+                        ),
+                      ],
+                    ),
+                  )
+                : const SizedBox.shrink(),
+          ),
+        ];
+      },
     );
   }
 }

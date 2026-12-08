@@ -5,12 +5,12 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../app/layout/content_widths.dart';
-import '../../app/motion/app_overlays.dart';
 import '../../app/motion/reveal.dart';
 import '../../app/person_avatar.dart';
 import '../../app/pixiv_image.dart';
 import '../../app/ui/ui.dart';
 import '../../app/widgets/app_top_bar.dart';
+import '../../app/widgets/confirm_dialog.dart';
 import '../../app/widgets/feed/feed_states.dart';
 import '../../app/window/desktop_command_bar_scope.dart';
 import '../../core/platform/platform_caps.dart';
@@ -160,24 +160,13 @@ class _ProfileEditPageState extends ConsumerState<ProfileEditPage> {
     final controller = ref.read(
       profileEditControllerProvider(session).notifier,
     );
-    final leave = await showAppDialog<bool>(
-      context: context,
-      builder: (context) => ParfaitDialog(
-        title: Text(context.l10n.profileEditLeaveTitle),
-        content: Text(context.l10n.profileEditLeaveDetail),
-        actions: [
-          ParfaitButton.quiet(
-            onPressed: () => Navigator.pop(context, false),
-            child: Text(context.l10n.cancel),
-          ),
-          ParfaitButton.primary(
-            onPressed: () => Navigator.pop(context, true),
-            child: Text(context.l10n.profileEditLeaveConfirm),
-          ),
-        ],
-      ),
+    final leave = await showAppConfirmDialog(
+      context,
+      title: context.l10n.profileEditLeaveTitle,
+      content: context.l10n.profileEditLeaveDetail,
+      confirmLabel: context.l10n.profileEditLeaveConfirm,
     );
-    if (leave == true && mounted) {
+    if (leave && mounted) {
       await controller.cancel();
       if (mounted) Navigator.of(context).pop();
     }

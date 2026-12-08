@@ -15,7 +15,6 @@ import '../../../core/recommendation/recommendation_models.dart';
 import '../../../core/recommendation/recommendation_providers.dart';
 import '../../../core/settings/settings_controller.dart';
 import '../../../core/share/share_service.dart';
-import '../../../core/watchlater/watch_later_repository.dart';
 import '../../../core/watchlater/watch_later_store.dart';
 import '../../../l10n/app_localizations.dart';
 import '../../../l10n/context.dart';
@@ -70,22 +69,15 @@ const CardAction detailNotInterestedCardAction = _NotInterestedAction(
 /// Mute the work, mute its author.
 const List<CardAction> muteCardActions = [_MuteWorkAction(), _MuteUserAction()];
 
-class _DownloadAction extends CardAction {
+class _DownloadAction extends StaticCardAction {
   const _DownloadAction();
 
   @override
   String get id => 'download';
-
   @override
-  IconData iconFor(CardActionState state, IllustEntity entity) =>
-      AppIcons.download;
-
+  IconData get icon => AppIcons.download;
   @override
-  String labelFor(
-    CardActionState state,
-    IllustEntity entity,
-    AppLocalizations l10n,
-  ) => l10n.cardActionDownload;
+  String label(AppLocalizations l10n) => l10n.cardActionDownload;
 
   @override
   Future<void> run(
@@ -114,21 +106,15 @@ class _DownloadAction extends CardAction {
   }
 }
 
-class _CopyImageAction extends CardAction {
+class _CopyImageAction extends StaticCardAction {
   const _CopyImageAction();
 
   @override
   String get id => 'copy-image';
-
   @override
-  IconData iconFor(CardActionState state, IllustEntity entity) => AppIcons.copy;
-
+  IconData get icon => AppIcons.copy;
   @override
-  String labelFor(
-    CardActionState state,
-    IllustEntity entity,
-    AppLocalizations l10n,
-  ) => l10n.copyOriginalImage;
+  String label(AppLocalizations l10n) => l10n.copyOriginalImage;
 
   @override
   Future<void> run(
@@ -138,28 +124,25 @@ class _CopyImageAction extends CardAction {
   ) => copyIllustOriginalImageToClipboard(context, container, entity);
 }
 
-class _WatchLaterAction extends CardAction {
+class _WatchLaterAction extends ToggleCardAction {
   const _WatchLaterAction();
 
   @override
   String get id => 'watch-later';
+  @override
+  IconData get activeIcon => AppIcons.watchLaterFilled;
+  @override
+  IconData get inactiveIcon => AppIcons.watchLater;
+  @override
+  String activeLabel(AppLocalizations l10n) => l10n.cardActionRemoveWatchLater;
+  @override
+  String inactiveLabel(AppLocalizations l10n) => l10n.cardActionWatchLater;
 
   @override
-  IconData iconFor(CardActionState state, IllustEntity entity) {
-    final saved = _saved(state, entity);
-    return saved ? AppIcons.watchLaterFilled : AppIcons.watchLater;
-  }
-
-  @override
-  String labelFor(
-    CardActionState state,
-    IllustEntity entity,
-    AppLocalizations l10n,
-  ) {
-    return _saved(state, entity)
-        ? l10n.cardActionRemoveWatchLater
-        : l10n.cardActionWatchLater;
-  }
+  bool isActive(CardActionState state, IllustEntity entity) =>
+      (state.watch(watchLaterStoreProvider).value ?? const []).any(
+        (entry) => entry.entity.id == entity.id,
+      );
 
   @override
   Future<void> run(
@@ -174,7 +157,7 @@ class _WatchLaterAction extends CardAction {
       action: context.l10n.watchLaterSaveFailed,
     );
     try {
-      if (_saved(CardActionState.ofContainer(container), entity)) {
+      if (isActive(CardActionState.ofContainer(container), entity)) {
         // The removal keeps the entry's original addedAt and its account:
         // undo puts it back in place, and only on that account's list.
         final removal = await store.removeAll([entity.id]);
@@ -197,41 +180,31 @@ class _WatchLaterAction extends CardAction {
       reportFailure(error, stack);
     }
   }
-
-  bool _saved(CardActionState state, IllustEntity entity) =>
-      _contains(state.watch(watchLaterStoreProvider).value, entity);
-
-  static bool _contains(List<WatchLaterEntry>? entries, IllustEntity entity) =>
-      (entries ?? const []).any((entry) => entry.entity.id == entity.id);
 }
 
 /// Soft negative feedback for the local recommendation engine: suppresses the
 /// work and adds mild author/tag decay penalties without globally muting the
 /// artist or artwork, with exact transactional Undo rollback.
-class _NotInterestedAction extends CardAction {
+class _NotInterestedAction extends ToggleCardAction {
   const _NotInterestedAction({this.preserveLastFeedItem = false});
 
   final bool preserveLastFeedItem;
 
   @override
   String get id => 'not-interested';
+  @override
+  IconData get activeIcon => UiIcons.reset;
+  @override
+  IconData get inactiveIcon => UiIcons.removeCircle;
+  @override
+  String activeLabel(AppLocalizations l10n) => l10n.cardActionUndoNotInterested;
+  @override
+  String inactiveLabel(AppLocalizations l10n) => l10n.cardActionNotInterested;
 
-  bool _disliked(CardActionState state, IllustEntity entity) => state.watch(
+  @override
+  bool isActive(CardActionState state, IllustEntity entity) => state.watch(
     dislikedWorkIdsProvider.select((ids) => ids.contains(entity.id)),
   );
-
-  @override
-  IconData iconFor(CardActionState state, IllustEntity entity) =>
-      _disliked(state, entity) ? UiIcons.reset : UiIcons.removeCircle;
-
-  @override
-  String labelFor(
-    CardActionState state,
-    IllustEntity entity,
-    AppLocalizations l10n,
-  ) => _disliked(state, entity)
-      ? l10n.cardActionUndoNotInterested
-      : l10n.cardActionNotInterested;
 
   @override
   Future<void> run(
@@ -347,26 +320,24 @@ class _NotInterestedAction extends CardAction {
 
 /// Single-work mute stays local (no official endpoint); failures from the
 /// server-backed user/tag edits roll back in the store and surface here.
-class _MuteWorkAction extends CardAction {
+class _MuteWorkAction extends ToggleCardAction {
   const _MuteWorkAction();
 
   @override
   String get id => 'mute-work';
+  @override
+  IconData get activeIcon => AppIcons.eyeOffFilled;
+  @override
+  IconData get inactiveIcon => AppIcons.eyeOff;
+  @override
+  String activeLabel(AppLocalizations l10n) => l10n.unmuteWork;
+  @override
+  String inactiveLabel(AppLocalizations l10n) => l10n.muteWork;
 
-  bool _muted(CardActionState state, IllustEntity entity) => state.watch(
+  @override
+  bool isActive(CardActionState state, IllustEntity entity) => state.watch(
     effectiveMutesProvider.select((s) => s.isWorkMuted(entity.id)),
   );
-
-  @override
-  IconData iconFor(CardActionState state, IllustEntity entity) =>
-      _muted(state, entity) ? AppIcons.eyeOffFilled : AppIcons.eyeOff;
-
-  @override
-  String labelFor(
-    CardActionState state,
-    IllustEntity entity,
-    AppLocalizations l10n,
-  ) => _muted(state, entity) ? l10n.unmuteWork : l10n.muteWork;
 
   @override
   Future<void> run(
@@ -406,26 +377,24 @@ class _MuteWorkAction extends CardAction {
   }
 }
 
-class _MuteUserAction extends CardAction {
+class _MuteUserAction extends ToggleCardAction {
   const _MuteUserAction();
 
   @override
   String get id => 'mute-user';
+  @override
+  IconData get activeIcon => AppIcons.userOffFilled;
+  @override
+  IconData get inactiveIcon => AppIcons.userOff;
+  @override
+  String activeLabel(AppLocalizations l10n) => l10n.unmuteAuthor;
+  @override
+  String inactiveLabel(AppLocalizations l10n) => l10n.muteAuthor;
 
-  bool _muted(CardActionState state, IllustEntity entity) => state.watch(
+  @override
+  bool isActive(CardActionState state, IllustEntity entity) => state.watch(
     effectiveMutesProvider.select((s) => s.isUserMuted(entity.user.id)),
   );
-
-  @override
-  IconData iconFor(CardActionState state, IllustEntity entity) =>
-      _muted(state, entity) ? AppIcons.userOffFilled : AppIcons.userOff;
-
-  @override
-  String labelFor(
-    CardActionState state,
-    IllustEntity entity,
-    AppLocalizations l10n,
-  ) => _muted(state, entity) ? l10n.unmuteAuthor : l10n.muteAuthor;
 
   @override
   Future<void> run(
@@ -443,22 +412,15 @@ class _MuteUserAction extends CardAction {
   );
 }
 
-class ShareIllustAction extends CardAction {
+class ShareIllustAction extends StaticCardAction {
   const ShareIllustAction();
 
   @override
   String get id => 'share';
-
   @override
-  IconData iconFor(CardActionState state, IllustEntity entity) =>
-      AppIcons.share;
-
+  IconData get icon => AppIcons.share;
   @override
-  String labelFor(
-    CardActionState state,
-    IllustEntity entity,
-    AppLocalizations l10n,
-  ) => l10n.cardActionShare;
+  String label(AppLocalizations l10n) => l10n.cardActionShare;
 
   /// Opens the platform share sheet; on platforms
   /// without one the service falls back to the clipboard and we confirm the

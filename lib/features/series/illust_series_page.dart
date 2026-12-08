@@ -3,233 +3,75 @@ import 'dart:async';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import '../../app/layout/deferred_cache_scroll_view.dart';
-import '../../app/pull_to_refresh.dart';
-import '../../app/widgets/app_top_bar.dart';
 import '../../app/format/app_format.dart';
-import '../../app/widgets/entity_row.dart';
-import '../../app/widgets/feed/desktop_inspector_scope.dart';
-import '../../app/widgets/feed/feed_grid.dart';
-import '../../app/widgets/feed/feed_states.dart';
-import '../../app/widgets/skeleton/list_skeletons.dart';
-import '../../app/widgets/smooth_wheel_scroll.dart';
+import '../../app/icons/app_icons.dart';
+import '../../app/layout/card_columns.dart';
 import '../../app/navigation/route_facade.dart';
-import '../../app/widgets/feed/desktop_inspectable_gallery.dart';
 import '../../app/pixiv_image.dart';
+import '../../app/theme/func_semantic_tokens.dart';
+import '../../app/ui/ui.dart';
 import '../../app/widgets/author_row.dart';
 import '../../app/widgets/edge_icon_buttons.dart';
-import '../../app/widgets/expandable_text.dart';
+import '../../app/widgets/entity_row.dart';
+import '../../app/widgets/feed/desktop_inspector_scope.dart';
+import '../../app/widgets/feed/feed_states.dart';
+import '../../app/widgets/series_page_scaffold.dart';
+import '../../app/widgets/skeleton/list_skeletons.dart';
 import '../../core/auth/account_store.dart';
 import '../../core/entity/illust_entity.dart';
 import '../../core/entity/illust_store.dart';
-import '../../core/log.dart';
-import '../../core/network/api_error.dart';
 import '../../core/series/series_feed_controller.dart';
 import '../../core/series/series_models.dart';
 import '../../core/series/series_recent_open_store.dart';
 import '../../core/series/series_store.dart';
 import '../../core/watchlist/watchlist_models.dart';
-import '../../core/watchlist/watchlist_store.dart';
-import '../../app/widgets/watchlist_toggle.dart';
 import '../../l10n/context.dart';
-import '../../app/theme/func_semantic_tokens.dart';
-import '../../app/ui/ui.dart';
-import '../../app/layout/card_columns.dart';
-import '../../app/layout/content_widths.dart';
-import '../../app/widgets/feed/load_more_listener.dart';
-import '../../app/window/desktop_command_bar_scope.dart';
-import '../../app/icons/app_icons.dart';
-import '../../app/icons/ui_icons.dart';
 
 /// One illust series: a header (cover/title/author/work count/caption) plus
 /// the paginated episode list (`/v1/illust/series`, newest first). Episodes
 /// are rows, not a grid: a reader looks for "which episode", so the number
 /// and the title lead and the cover only identifies.
-
-class IllustSeriesPage extends ConsumerStatefulWidget {
+class IllustSeriesPage extends ConsumerWidget {
   const IllustSeriesPage({super.key, required this.seriesId});
 
   final int seriesId;
 
   @override
-  ConsumerState<IllustSeriesPage> createState() => _IllustSeriesPageState();
-}
-
-class _IllustSeriesPageState extends ConsumerState<IllustSeriesPage> {
-  final _titleReveal = ValueNotifier<double>(0);
-
-  @override
-  void dispose() {
-    _titleReveal.dispose();
-    super.dispose();
-  }
-
-  bool _onScroll(ScrollNotification notification) {
-    if (notification.depth == 0 && notification.metrics.axis == Axis.vertical) {
-      final next = ((notification.metrics.pixels - 36.0) / 52.0).clamp(
-        0.0,
-        1.0,
-      );
-      if ((next - _titleReveal.value).abs() > 0.005) {
-        _titleReveal.value = next;
-      }
-    }
-    return false;
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final seriesId = widget.seriesId;
+  Widget build(BuildContext context, WidgetRef ref) {
     final l10n = context.l10n;
-    final async = ref.watch(illustSeriesFeedProvider(seriesId));
+    final provider = illustSeriesFeedProvider(seriesId);
     final detail = ref.watch(illustSeriesStoreProvider)[seriesId];
-    final desktopOwned = DesktopCommandBarScope.isActiveOf(context);
-    final feedValue = async.asData?.value;
-    final rawTitle = (detail?.title ?? '').trim();
-    final hasHeaderTitle =
-        rawTitle.isNotEmpty &&
-        feedValue != null &&
-        !feedValue.showInitialError &&
-        !feedValue.showInitialSpinner;
-    final categoryTitle = Text(
-      l10n.seriesTitle,
-      maxLines: 1,
-      overflow: TextOverflow.ellipsis,
-    );
-    final titleText = Text(
-      rawTitle.isEmpty ? l10n.seriesTitle : rawTitle,
-      maxLines: 1,
-      overflow: TextOverflow.ellipsis,
-    );
-    return ParfaitScaffold(
-      appBar: AppTopBar(
-        title: !hasHeaderTitle
-            ? titleText
-            : ValueListenableBuilder<double>(
-                valueListenable: _titleReveal,
-                builder: (context, reveal, child) {
-                  if (desktopOwned) {
-                    if (reveal <= 0.45) {
-                      return Opacity(
-                        opacity: (1.0 - reveal / 0.45).clamp(0.0, 1.0),
-                        child: categoryTitle,
-                      );
-                    }
-                    return Opacity(
-                      opacity: ((reveal - 0.45) / 0.55).clamp(0.0, 1.0),
-                      child: child,
-                    );
-                  }
-                  return Opacity(
-                    opacity: reveal,
-                    child: ExcludeSemantics(
-                      excluding: reveal < 0.5,
-                      child: child,
-                    ),
-                  );
-                },
-                child: titleText,
+    return SeriesPageScaffold(
+      provider: provider,
+      controller: () => ref.read(provider.notifier),
+      categoryTitle: l10n.seriesTitle,
+      seriesTitle: detail?.title,
+      storageId: 'series-$seriesId',
+      inspectableGallery: true,
+      loadingBuilder: (_) => EpisodeListSkeleton(label: l10n.contentLoading),
+      sliversBuilder: (context, ref, feed) {
+        final entities = ref.watch(illustStoreProvider).getAll(feed.ids);
+        return [
+          if (detail != null)
+            SliverToBoxAdapter(child: _SeriesHeader(detail: detail)),
+          if (entities.isEmpty)
+            SliverFillRemaining(
+              hasScrollBody: false,
+              child: FeedEmpty(icon: AppIcons.series, title: l10n.seriesEmpty),
+            )
+          else
+            SliverCardList(
+              itemCount: entities.length,
+              items: entities,
+              // What the episode numbers count from.
+              itemDeps: (detail, entities.first.id),
+              itemBuilder: (context, index) => _EpisodeRow(
+                entity: entities[index],
+                episode: _episodeNumber(index, entities, detail),
               ),
-      ),
-      body: DesktopInspectableGallery(
-        child: async.when(
-          loading: () =>
-              EpisodeListSkeleton(label: context.l10n.contentLoading),
-          error: (error, _) => FeedError(
-            title: context.l10n.seriesLoadFailed,
-            error: error,
-            retryLabel: context.l10n.retry,
-            onRetry: () => ref
-                .read(illustSeriesFeedProvider(seriesId).notifier)
-                .retryInitial(),
-          ),
-          data: (feed) {
-            if (feed.showInitialError) {
-              return FeedError(
-                title: context.l10n.seriesLoadFailed,
-                error:
-                    feed.initialError ?? const ApiParseError('unknown error'),
-                retryLabel: context.l10n.retry,
-                onRetry: () => ref
-                    .read(illustSeriesFeedProvider(seriesId).notifier)
-                    .retryInitial(),
-              );
-            }
-            if (feed.showInitialSpinner) {
-              return EpisodeListSkeleton(label: context.l10n.contentLoading);
-            }
-            final entities = ref.watch(illustStoreProvider).getAll(feed.ids);
-            return PullToRefresh(
-              onRefresh: () => ref
-                  .read(illustSeriesFeedProvider(seriesId).notifier)
-                  .refresh(),
-              child: LoadMoreListener(
-                itemCount: feed.ids.length,
-                onLoadMore: () => ref
-                    .read(illustSeriesFeedProvider(seriesId).notifier)
-                    .loadMore(),
-                child: NotificationListener<ScrollNotification>(
-                  onNotification: _onScroll,
-                  child: SmoothWheelScroll(
-                    basePhysics: const AlwaysScrollableScrollPhysics(),
-                    builder: (context, controller, physics) =>
-                        DeferredCacheScrollView(
-                          key: PageStorageKey('series-$seriesId'),
-                          physics: physics,
-                          scrollCacheExtent: kFeedCacheExtent,
-                          restorationId: 'series-$seriesId',
-                          controller: controller,
-                          slivers: [
-                            if (detail != null)
-                              SliverToBoxAdapter(
-                                child: _SeriesHeader(detail: detail),
-                              ),
-                            if (entities.isEmpty)
-                              SliverFillRemaining(
-                                hasScrollBody: false,
-                                child: FeedEmpty(
-                                  icon: AppIcons.series,
-                                  title: context.l10n.seriesEmpty,
-                                ),
-                              )
-                            else
-                              SliverCardList(
-                                itemCount: entities.length,
-                                items: entities,
-                                // What the episode numbers count from.
-                                itemDeps: (detail, entities.first.id),
-                                itemBuilder: (context, index) => _EpisodeRow(
-                                  entity: entities[index],
-                                  episode: _episodeNumber(
-                                    index,
-                                    entities,
-                                    detail,
-                                  ),
-                                ),
-                              ),
-                            SliverToBoxAdapter(
-                              child: FeedTail(
-                                feed: feed,
-                                onRetry: () => ref
-                                    .read(
-                                      illustSeriesFeedProvider(
-                                        seriesId,
-                                      ).notifier,
-                                    )
-                                    .retryLoadMore(),
-                                errorTitle: context.l10n.seriesLoadMoreFailed,
-                                retryLabel: context.l10n.retry,
-                              ),
-                            ),
-                          ],
-                        ),
-                  ),
-                ),
-              ),
-            );
-          },
-        ),
-      ),
+            ),
+        ];
+      },
     );
   }
 }
@@ -332,31 +174,11 @@ class _SeriesHeader extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final theme = ParfaitTheme.of(context);
-    final typography = theme.typography;
+    final typography = ParfaitTheme.typographyOf(context);
     final cover = detail.coverUrl;
     final accountId = ref.watch(
       accountStoreProvider.select((async) => async.value?.usableCurrent?.id),
     );
-    // Opening the series marks the watchlist "new content" cursor at the
-    // newest work the page knows about.
-    final latest = detail.latestContentId;
-    if (latest != null && accountId != null) {
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        unawaited(
-          ref
-              .read(watchlistReadCursorProvider)
-              .markSeen(
-                accountId,
-                WatchlistKey(WatchlistType.manga, detail.id),
-                latest,
-              )
-              .catchError((Object error, _) {
-                log('series seen cursor not remembered: $error');
-              }),
-        );
-      });
-    }
     // 「继续第 n 话」honest variant: only what the session memory recorded —
     // this is a different state source than the markSeen cursor above (W4
     // gate: the two must not share one store).
@@ -364,155 +186,69 @@ class _SeriesHeader extends ConsumerWidget {
     final recent = accountId == null
         ? null
         : recentOpenMap[SeriesRecentOpenStore.keyFor(accountId, detail.id)];
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        Align(
-          alignment: AlignmentDirectional.topStart,
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: ContentWidths.article),
-            child: Padding(
-              padding: const EdgeInsets.fromLTRB(
-                FuncSpacing.lg,
-                FuncSpacing.sm,
-                FuncSpacing.lg,
-                FuncSpacing.md,
-              ),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Row(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      if (cover != null)
-                        ClipRSuperellipse(
-                          borderRadius: FuncShape.cover,
-                          child: PixivImage(
-                            url: cover,
-                            width: 88,
-                            height: 88,
-                            memCacheWidth: PixivImage.decodeWidthOf(
-                              context,
-                              88,
-                            ),
-                          ),
-                        ),
-                      if (cover != null) const SizedBox(width: FuncSpacing.md),
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              detail.title,
-                              style: typography.titleLarge,
-                              maxLines: 2,
-                              overflow: TextOverflow.ellipsis,
-                            ),
-                            AuthorRow(
-                              userId: detail.userId,
-                              name: detail.userName,
-                            ),
-                            if (detail.workCount != null)
-                              Text(
-                                context.l10n.seriesWorksCount(
-                                  detail.workCount!,
-                                ),
-                                style: typography.bodySmall,
-                              ),
-                          ],
-                        ),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: FuncSpacing.md),
-                  _SeriesActions(detail: detail, recent: recent),
-                  if (detail.caption.isNotEmpty) ...[
-                    const SizedBox(height: FuncSpacing.sm),
-                    ExpandableText(
-                      TextSpan(text: detail.caption),
-                      maxLines: 3,
-                      style: typography.bodySmall,
-                    ),
-                  ],
-                ],
-              ),
-            ),
-          ),
-        ),
-        Padding(
-          padding: const EdgeInsets.symmetric(horizontal: FuncSpacing.lg),
-          child: ParfaitDivider(color: theme.colors.divider),
-        ),
-      ],
-    );
-  }
-}
-
-/// The header's actions on one line, one hierarchy: reading is the filled
-/// primary, following the series the outlined secondary beside it at the
-/// same height. With a reading record (this
-/// session's last opened work) the primary continues there and starting
-/// over from the first episode is a text button below; without one the
-/// primary starts at the first episode.
-class _SeriesActions extends ConsumerWidget {
-  const _SeriesActions({required this.detail, required this.recent});
-
-  final IllustSeriesEntity detail;
-  final SeriesRecentOpenEntry? recent;
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
     final l10n = context.l10n;
     void open(int illustId) => openIllust(
       context,
       illustId,
       initialEntity: ref.read(illustStoreProvider).get(illustId),
     );
-    final recent = this.recent;
-    // Parsed from `illust_series_first_illust`; null when pixiv omits it.
     final first = detail.firstContentId;
-    final order = recent?.contentOrder;
-    final Widget? primary = recent != null
-        ? ParfaitButton.primary(
-            key: const ValueKey('series-read'),
-            onPressed: () => open(recent.illustId),
-            icon: UiIcons.play,
-            child: Text(
-              order == null
-                  ? l10n.seriesContinue
-                  : l10n.seriesContinueEpisode(order),
+    return SeriesHeaderFrame(
+      watchlistKey: WatchlistKey(WatchlistType.manga, detail.id),
+      latestContentId: detail.latestContentId,
+      caption: detail.caption,
+      captionStyle: typography.bodySmall,
+      topContent: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          if (cover != null) ...[
+            ClipRSuperellipse(
+              borderRadius: FuncShape.cover,
+              child: PixivImage(
+                url: cover,
+                width: 88,
+                height: 88,
+                memCacheWidth: PixivImage.decodeWidthOf(context, 88),
+              ),
             ),
-          )
-        : first != null
-        ? ParfaitButton.primary(
-            key: const ValueKey('series-read'),
-            onPressed: () => open(first),
-            icon: UiIcons.play,
-            child: Text(l10n.seriesStartReading),
-          )
-        : null;
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        // Side by side while both fit whole; a narrow screen or large text
-        // stacks them, primary first, rather than cutting a label.
-        OverflowBar(
-          spacing: FuncSpacing.sm,
-          overflowSpacing: FuncSpacing.sm,
-          children: [
-            ?primary,
-            WatchlistToggle(
-              seriesKey: WatchlistKey(WatchlistType.manga, detail.id),
-              detailAdded: detail.watchlistAdded,
-            ),
+            const SizedBox(width: FuncSpacing.md),
           ],
-        ),
-        if (recent != null && first != null)
-          startEdgeTextButton(
-            onPressed: () => open(first),
-            child: Text(l10n.seriesStartFromFirst),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  detail.title,
+                  style: typography.titleLarge,
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                ),
+                AuthorRow(userId: detail.userId, name: detail.userName),
+                if (detail.workCount != null)
+                  Text(
+                    l10n.seriesWorksCount(detail.workCount!),
+                    style: typography.bodySmall,
+                  ),
+              ],
+            ),
           ),
-      ],
+        ],
+      ),
+      actions: SeriesPrimaryActions(
+        primaryButtonKey: const ValueKey('series-read'),
+        continueId: recent?.illustId,
+        continueOrder: recent?.contentOrder,
+        firstId: first,
+        onOpen: open,
+        watchlistKey: WatchlistKey(WatchlistType.manga, detail.id),
+        watchlistAdded: detail.watchlistAdded,
+        secondary: recent != null && first != null
+            ? startEdgeTextButton(
+                onPressed: () => open(first),
+                child: Text(l10n.seriesStartFromFirst),
+              )
+            : null,
+      ),
     );
   }
 }

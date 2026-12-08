@@ -6,17 +6,13 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../app/icons/app_icons.dart';
 import '../../../app/icons/ui_icons.dart';
-import '../../../app/layout/content_widths.dart';
-import '../../../app/motion/app_overlays.dart';
 import '../../../app/motion/removal.dart';
-import '../../../app/motion/state_fade.dart';
 import '../../../app/navigation/route_facade.dart';
 import '../../../app/theme/func_semantic_tokens.dart';
 import '../../../app/ui/ui.dart';
 import '../../../app/widgets/app_menu_button.dart';
 import '../../../app/widgets/app_snack_bar.dart';
-import '../../../app/widgets/app_top_bar.dart';
-import '../../../app/widgets/danger_filled_button.dart';
+import '../../../app/widgets/confirm_dialog.dart';
 import '../../../app/widgets/errors/error_details.dart';
 import '../../../app/widgets/feed/feed_states.dart';
 import '../../../app/widgets/settings/settings_action_tile.dart';
@@ -34,6 +30,7 @@ import '../../../core/watchlater/watch_later_store.dart';
 import '../../../l10n/context.dart';
 import '../settings_catalog.dart';
 import '../settings_helpers.dart';
+import '../settings_page_scaffold.dart';
 
 /// Transparent local taste-profile management page (`/settings/browse/recommendation`).
 ///
@@ -65,151 +62,133 @@ class _RecommendationProfilePageState
     super.dispose();
   }
 
-  Future<void> _removeTag(String accountId, RankedTag tag) async {
-    final pendingKey = ('tag', tag.canonicalKey);
-    if (_pendingKeys.contains(pendingKey)) return;
-    setState(() => _pendingKeys.add(pendingKey));
+  /// Runs a pending-guarded row mutation with optional exit animation,
+  /// session reset, error rollback, and account-scoped Undo snackbar.
+  Future<void> _runUndoableRowMutation({
+    required Object key,
+    required String accountId,
+    required String undoMessage,
+    required bool animateExit,
+    required Future<Future<void> Function(ProviderContainer)?> Function(
+      ProviderContainer container,
+    )
+    apply,
+  }) async {
+    if (_pendingKeys.contains(key)) return;
+    setState(() => _pendingKeys.add(key));
     final container = ProviderScope.containerOf(context, listen: false);
-    final repo = container.read(recommendationRepositoryProvider);
     final mixer = container.read(recommendationMixerProvider);
-    final showUndo = deferUndoSnackBar(
-      context,
-      context.l10n.recommendationTagRemoved,
-    );
+    final showUndo = deferUndoSnackBar(context, undoMessage);
     final reportFailure = deferErrorSnackBar(
       context,
       action: context.l10n.notInterestedFailed,
     );
+    if (animateExit) await _removals.playExit([key]);
     try {
-      await repo.addSuppression(
-        accountId: accountId,
-        suppression: ProfileSuppression(
-          contentType: RecommendationContentType.illust,
-          targetKind: ProfileSuppressionKind.tag,
-          targetKey: tag.canonicalKey,
-          displayLabel: tag.displayLabel,
-          createdAt: clock.now().toUtc(),
-        ),
-      );
+      final undo = await apply(container);
       mixer.resetSessions(accountId);
-      if (container.read(accountStoreProvider).value?.usableCurrent?.id ==
-          accountId) {
-        showUndo(
-          onUndo: (undoContainer) async {
-            await undoContainer
-                .read(recommendationRepositoryProvider)
-                .removeSuppression(
-                  accountId: accountId,
-                  targetKind: ProfileSuppressionKind.tag,
-                  targetKey: tag.canonicalKey,
-                );
-            undoContainer
-                .read(recommendationMixerProvider)
-                .resetSessions(accountId);
-          },
-        );
-      }
-    } on Object catch (error, stack) {
-      reportFailure(error, stack);
-    } finally {
-      if (mounted) {
-        setState(() => _pendingKeys.remove(pendingKey));
-      }
-    }
-  }
-
-  Future<void> _removeAuthor(String accountId, RankedAuthor author) async {
-    final removalKey = ('author', author.authorId);
-    if (_pendingKeys.contains(removalKey)) return;
-    setState(() => _pendingKeys.add(removalKey));
-    final container = ProviderScope.containerOf(context, listen: false);
-    final repo = container.read(recommendationRepositoryProvider);
-    final mixer = container.read(recommendationMixerProvider);
-    final showUndo = deferUndoSnackBar(
-      context,
-      context.l10n.recommendationAuthorRemoved,
-    );
-    final reportFailure = deferErrorSnackBar(
-      context,
-      action: context.l10n.notInterestedFailed,
-    );
-    await _removals.playExit([removalKey]);
-    try {
-      await repo.addSuppression(
-        accountId: accountId,
-        suppression: ProfileSuppression(
-          contentType: RecommendationContentType.illust,
-          targetKind: ProfileSuppressionKind.author,
-          targetKey: '${author.authorId}',
-          displayLabel: author.authorName,
-          createdAt: clock.now().toUtc(),
-        ),
-      );
-      mixer.resetSessions(accountId);
-      if (container.read(accountStoreProvider).value?.usableCurrent?.id ==
-          accountId) {
-        showUndo(
-          onUndo: (undoContainer) async {
-            await undoContainer
-                .read(recommendationRepositoryProvider)
-                .removeSuppression(
-                  accountId: accountId,
-                  targetKind: ProfileSuppressionKind.author,
-                  targetKey: '${author.authorId}',
-                );
-            undoContainer
-                .read(recommendationMixerProvider)
-                .resetSessions(accountId);
-          },
-        );
-      }
-    } on Object catch (error, stack) {
-      if (mounted) _removals.restore([removalKey]);
-      reportFailure(error, stack);
-    } finally {
-      if (mounted) {
-        setState(() => _pendingKeys.remove(removalKey));
-      }
-    }
-  }
-
-  Future<void> _restoreDislike(String accountId, SoftDislikeEntry entry) async {
-    final removalKey = ('dislike', entry.targetKind, entry.targetKey);
-    if (_pendingKeys.contains(removalKey)) return;
-    setState(() => _pendingKeys.add(removalKey));
-    final container = ProviderScope.containerOf(context, listen: false);
-    final repo = container.read(recommendationRepositoryProvider);
-    final mixer = container.read(recommendationMixerProvider);
-    final showUndo = deferUndoSnackBar(
-      context,
-      context.l10n.recommendationDislikeRestored,
-    );
-    final reportFailure = deferErrorSnackBar(
-      context,
-      action: context.l10n.notInterestedFailed,
-    );
-    await _removals.playExit([removalKey]);
-    try {
-      final removed = await repo.removeSoftDislike(
-        accountId: accountId,
-        targetKind: entry.targetKind,
-        targetKey: entry.targetKey,
-        contentType: entry.contentType,
-      );
-      final workId = entry.targetKind == SoftDislikeTargetKind.work
-          ? int.tryParse(entry.targetKey)
-          : null;
-      if (workId != null) {
-        container
-            .read(dislikedWorkIdsProvider.notifier)
-            .unmarkDisliked(accountId, workId);
-      }
-      mixer.resetSessions(accountId);
-      if (removed != null &&
+      if (undo != null &&
           container.read(accountStoreProvider).value?.usableCurrent?.id ==
               accountId) {
         showUndo(
           onUndo: (undoContainer) async {
+            await undo(undoContainer);
+            undoContainer
+                .read(recommendationMixerProvider)
+                .resetSessions(accountId);
+          },
+        );
+      }
+    } on Object catch (error, stack) {
+      if (animateExit && mounted) _removals.restore([key]);
+      reportFailure(error, stack);
+    } finally {
+      if (mounted) setState(() => _pendingKeys.remove(key));
+    }
+  }
+
+  Future<void> _suppressTarget({
+    required Object key,
+    required String accountId,
+    required ProfileSuppressionKind kind,
+    required String targetKey,
+    required String displayLabel,
+    required String undoMessage,
+    required bool animateExit,
+  }) => _runUndoableRowMutation(
+    key: key,
+    accountId: accountId,
+    undoMessage: undoMessage,
+    animateExit: animateExit,
+    apply: (container) async {
+      await container
+          .read(recommendationRepositoryProvider)
+          .addSuppression(
+            accountId: accountId,
+            suppression: ProfileSuppression(
+              contentType: RecommendationContentType.illust,
+              targetKind: kind,
+              targetKey: targetKey,
+              displayLabel: displayLabel,
+              createdAt: clock.now().toUtc(),
+            ),
+          );
+      return (ProviderContainer undoContainer) => undoContainer
+          .read(recommendationRepositoryProvider)
+          .removeSuppression(
+            accountId: accountId,
+            targetKind: kind,
+            targetKey: targetKey,
+          );
+    },
+  );
+
+  Future<void> _removeTag(String accountId, RankedTag tag) => _suppressTarget(
+    key: ('tag', tag.canonicalKey),
+    accountId: accountId,
+    kind: ProfileSuppressionKind.tag,
+    targetKey: tag.canonicalKey,
+    displayLabel: tag.displayLabel,
+    undoMessage: context.l10n.recommendationTagRemoved,
+    animateExit: false,
+  );
+
+  Future<void> _removeAuthor(String accountId, RankedAuthor author) =>
+      _suppressTarget(
+        key: ('author', author.authorId),
+        accountId: accountId,
+        kind: ProfileSuppressionKind.author,
+        targetKey: '${author.authorId}',
+        displayLabel: author.authorName,
+        undoMessage: context.l10n.recommendationAuthorRemoved,
+        animateExit: true,
+      );
+
+  Future<void> _restoreDislike(String accountId, SoftDislikeEntry entry) =>
+      _runUndoableRowMutation(
+        key: ('dislike', entry.targetKind, entry.targetKey),
+        accountId: accountId,
+        undoMessage: context.l10n.recommendationDislikeRestored,
+        animateExit: true,
+        apply: (container) async {
+          final removed = await container
+              .read(recommendationRepositoryProvider)
+              .removeSoftDislike(
+                accountId: accountId,
+                targetKind: entry.targetKind,
+                targetKey: entry.targetKey,
+                contentType: entry.contentType,
+              );
+          final workId = entry.targetKind == SoftDislikeTargetKind.work
+              ? int.tryParse(entry.targetKey)
+              : null;
+          if (workId != null) {
+            container
+                .read(dislikedWorkIdsProvider.notifier)
+                .unmarkDisliked(accountId, workId);
+          }
+          if (removed == null) return null;
+          return (ProviderContainer undoContainer) async {
             await undoContainer
                 .read(recommendationRepositoryProvider)
                 .upsertSoftDislike(accountId: accountId, entry: removed);
@@ -218,101 +197,75 @@ class _RecommendationProfilePageState
                   .read(dislikedWorkIdsProvider.notifier)
                   .markDisliked(accountId, workId);
             }
-            undoContainer
-                .read(recommendationMixerProvider)
-                .resetSessions(accountId);
-          },
-        );
+          };
+        },
+      );
+
+  Future<void> _runMaintenance({
+    required String accountId,
+    required void Function(bool busy) setBusy,
+    required String failedAction,
+    required String doneMessage,
+    required Future<void> Function(ProviderContainer container) action,
+  }) async {
+    setState(() => setBusy(true));
+    final container = ProviderScope.containerOf(context, listen: false);
+    final mixer = container.read(recommendationMixerProvider);
+    final reportFailure = deferErrorSnackBar(context, action: failedAction);
+    final showDone = deferAppSnackBar(context, doneMessage);
+    try {
+      await action(container);
+      mixer.resetSessions(accountId);
+      if (container.read(accountStoreProvider).value?.usableCurrent?.id ==
+          accountId) {
+        showDone();
       }
     } on Object catch (error, stack) {
-      if (mounted) _removals.restore([removalKey]);
       reportFailure(error, stack);
     } finally {
-      if (mounted) {
-        setState(() => _pendingKeys.remove(removalKey));
-      }
+      if (mounted) setState(() => setBusy(false));
     }
   }
 
   Future<void> _rebuildProfile(String accountId) async {
     if (_rebuilding || _clearing) return;
-    setState(() => _rebuilding = true);
-    final container = ProviderScope.containerOf(context, listen: false);
-    final repo = container.read(recommendationRepositoryProvider);
-    final mixer = container.read(recommendationMixerProvider);
-    final history = container.read(historyRepositoryProvider);
-    final watchLater = container.read(watchLaterRepositoryProvider);
-    final illustStore = container.read(illustStoreProvider);
-    final reportFailure = deferErrorSnackBar(
-      context,
-      action: context.l10n.recommendationRebuildFailed,
+    final l10n = context.l10n;
+    await _runMaintenance(
+      accountId: accountId,
+      setBusy: (v) => _rebuilding = v,
+      failedAction: l10n.recommendationRebuildFailed,
+      doneMessage: l10n.recommendationRebuildDone,
+      action: (container) => container
+          .read(recommendationRepositoryProvider)
+          .rebuildFromLocalSources(
+            accountId: accountId,
+            historyRepository: container.read(historyRepositoryProvider),
+            watchLaterRepository: container.read(watchLaterRepositoryProvider),
+            lookupEntity: container.read(illustStoreProvider).get,
+          ),
     );
-    final showDone = deferAppSnackBar(
-      context,
-      context.l10n.recommendationRebuildDone,
-    );
-    try {
-      await repo.rebuildFromLocalSources(
-        accountId: accountId,
-        historyRepository: history,
-        watchLaterRepository: watchLater,
-        lookupEntity: illustStore.get,
-      );
-      mixer.resetSessions(accountId);
-      if (container.read(accountStoreProvider).value?.usableCurrent?.id ==
-          accountId) {
-        showDone();
-      }
-    } on Object catch (error, stack) {
-      reportFailure(error, stack);
-    } finally {
-      if (mounted) setState(() => _rebuilding = false);
-    }
   }
 
   Future<void> _confirmClearData(String accountId) async {
     if (_rebuilding || _clearing) return;
     final l10n = context.l10n;
-    final confirmed = await showAppDialog<bool>(
-      context: context,
-      builder: (dialogContext) => ParfaitDialog(
-        scrollable: true,
-        title: Text(l10n.recommendationClearConfirmTitle),
-        content: Text(l10n.recommendationClearConfirmBody),
-        actions: [
-          ParfaitButton.quiet(
-            onPressed: () => Navigator.pop(dialogContext, false),
-            child: Text(l10n.cancel),
-          ),
-          DangerFilledButton(
-            onPressed: () => Navigator.pop(dialogContext, true),
-            child: Text(l10n.confirm),
-          ),
-        ],
-      ),
-    );
-    if (confirmed != true || !mounted) return;
-    setState(() => _clearing = true);
-    final container = ProviderScope.containerOf(context, listen: false);
-    final repo = container.read(recommendationRepositoryProvider);
-    final mixer = container.read(recommendationMixerProvider);
-    final reportFailure = deferErrorSnackBar(
+    final confirmed = await showAppConfirmDialog(
       context,
-      action: l10n.recommendationClearFailed,
+      scrollable: true,
+      title: l10n.recommendationClearConfirmTitle,
+      content: l10n.recommendationClearConfirmBody,
+      destructive: true,
     );
-    final showDone = deferAppSnackBar(context, l10n.recommendationClearDone);
-    try {
-      await repo.clearAccountData(accountId);
-      mixer.resetSessions(accountId);
-      if (container.read(accountStoreProvider).value?.usableCurrent?.id ==
-          accountId) {
-        showDone();
-      }
-    } on Object catch (error, stack) {
-      reportFailure(error, stack);
-    } finally {
-      if (mounted) setState(() => _clearing = false);
-    }
+    if (!confirmed || !mounted) return;
+    await _runMaintenance(
+      accountId: accountId,
+      setBusy: (v) => _clearing = v,
+      failedAction: l10n.recommendationClearFailed,
+      doneMessage: l10n.recommendationClearDone,
+      action: (container) => container
+          .read(recommendationRepositoryProvider)
+          .clearAccountData(accountId),
+    );
   }
 
   Widget _rowActionButton({
@@ -321,13 +274,7 @@ class _RecommendationProfilePageState
     required String semanticsLabel,
     required VoidCallback onPressed,
   }) {
-    if (_pendingKeys.contains(keyId)) {
-      return const SizedBox(
-        width: 24,
-        height: 24,
-        child: Center(child: ParfaitSpinner(size: 18, strokeWidth: 2)),
-      );
-    }
+    if (_pendingKeys.contains(keyId)) return const SettingsRowSpinner();
     return ParfaitButton.quiet(
       onPressed: onPressed,
       child: Text(label, semanticsLabel: semanticsLabel),
@@ -369,20 +316,15 @@ class _RecommendationProfilePageState
   @override
   Widget build(BuildContext context) {
     final l10n = context.l10n;
-    final paperSurface = settingsPageSurface(context);
     final asyncSnapshot = ref.watch(recommendationProfileProvider);
     final appSettings =
         ref.watch(settingsProvider).value ?? AppSettings.defaults();
     final illusts = ref.watch(illustStoreProvider);
     final busy = _rebuilding || _clearing;
 
-    return ParfaitScaffold(
-      backgroundColor: paperSurface,
-      appBar: AppTopBar(
-        backgroundColor: paperSurface,
-        contentWidth: ContentWidths.settings,
-        title: Text(l10n.recommendationProfileSettings),
-      ),
+    return SettingsPageScaffold(
+      title: l10n.recommendationProfileSettings,
+      wrapNarrowBody: false,
       body: asyncSnapshot.when(
         loading: () => const FeedLoading(),
         error: (error, _) => FeedError(
@@ -426,11 +368,10 @@ class _RecommendationProfilePageState
                             label: l10n.recommendationModePersonalized,
                           ),
                         ],
-                        onChanged: (mode) => persistSettings(
+                        onChanged: persistSetting(
                           context,
-                          () => ref
-                              .read(settingsProvider.notifier)
-                              .setRecommendationMode(mode),
+                          ref,
+                          (n, m) => n.setRecommendationMode(m),
                         ),
                       ),
                       SettingsMenuTile<ExplorationTilt>(
@@ -443,11 +384,10 @@ class _RecommendationProfilePageState
                               label: _explorationText(context, tilt),
                             ),
                         ],
-                        onChanged: (tilt) => persistSettings(
+                        onChanged: persistSetting(
                           context,
-                          () => ref
-                              .read(settingsProvider.notifier)
-                              .setRecommendationExploration(tilt),
+                          ref,
+                          (n, t) => n.setRecommendationExploration(t),
                         ),
                       ),
                     ],
@@ -471,7 +411,7 @@ class _RecommendationProfilePageState
                     setting: Setting.recommendationProfileTags,
                     title: Text(l10n.recommendationProfileTagsSection),
                     footer: tags.isEmpty
-                        ? _EmptyHint(l10n.recommendationEmptyTags)
+                        ? SettingsEmptyHint(l10n.recommendationEmptyTags)
                         : null,
                     children: [
                       if (tags.isNotEmpty)
@@ -498,7 +438,7 @@ class _RecommendationProfilePageState
                     setting: Setting.recommendationProfileAuthors,
                     title: Text(l10n.recommendationProfileAuthorsSection),
                     footer: authors.isEmpty
-                        ? _EmptyHint(l10n.recommendationEmptyAuthors)
+                        ? SettingsEmptyHint(l10n.recommendationEmptyAuthors)
                         : null,
                     children: [
                       for (final author in authors)
@@ -537,7 +477,7 @@ class _RecommendationProfilePageState
                     setting: Setting.recommendationProfileDislikes,
                     title: Text(l10n.recommendationProfileDislikesSection),
                     footer: dislikes.isEmpty
-                        ? _EmptyHint(l10n.recommendationEmptyDislikes)
+                        ? SettingsEmptyHint(l10n.recommendationEmptyDislikes)
                         : null,
                     children: [
                       for (final entry in dislikes)
@@ -581,16 +521,7 @@ class _RecommendationProfilePageState
                         subtitle: Text(l10n.recommendationRebuildHint),
                         enabled: accountId != null && !busy,
                         trailing: _rebuilding
-                            ? const SizedBox(
-                                width: 24,
-                                height: 24,
-                                child: Center(
-                                  child: ParfaitSpinner(
-                                    size: 18,
-                                    strokeWidth: 2,
-                                  ),
-                                ),
-                              )
+                            ? const SettingsRowSpinner()
                             : null,
                         onTap: accountId == null
                             ? null
@@ -600,18 +531,7 @@ class _RecommendationProfilePageState
                         setting: Setting.recommendationClearData,
                         icon: AppIcons.trash,
                         enabled: accountId != null && !busy,
-                        trailing: _clearing
-                            ? const SizedBox(
-                                width: 24,
-                                height: 24,
-                                child: Center(
-                                  child: ParfaitSpinner(
-                                    size: 18,
-                                    strokeWidth: 2,
-                                  ),
-                                ),
-                              )
-                            : null,
+                        trailing: _clearing ? const SettingsRowSpinner() : null,
                         onTap: accountId == null
                             ? null
                             : () => unawaited(_confirmClearData(accountId)),
@@ -669,16 +589,5 @@ VoidCallback? _dislikeOpenAction(BuildContext context, SoftDislikeEntry entry) {
           ? entry.displayLabel
           : entry.targetKey;
       return () => openTagSearch(context, label);
-  }
-}
-
-class _EmptyHint extends StatelessWidget {
-  const _EmptyHint(this.text);
-
-  final String text;
-
-  @override
-  Widget build(BuildContext context) {
-    return StateFade.onMount(child: Text(text));
   }
 }

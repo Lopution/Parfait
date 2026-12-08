@@ -9,12 +9,12 @@ import '../../../app/motion/motion_tokens.dart';
 import '../../../app/navigation/func_page.dart';
 import '../../../app/theme/func_semantic_tokens.dart';
 import '../../../app/ui/ui.dart';
-import '../../../app/widgets/app_top_bar.dart';
 import '../../../app/widgets/settings/settings_group.dart';
 import '../../../app/widgets/settings/settings_group_content.dart';
 import '../../../app/widgets/settings/settings_tile.dart';
 import '../../../l10n/context.dart';
 import '../settings_helpers.dart';
+import '../settings_page_scaffold.dart';
 
 /// The launcher icon, the app's name and its attribution, on the page
 /// surface where the group titles start.
@@ -120,73 +120,64 @@ class _LicensesSettingsPageState extends State<LicensesSettingsPage> {
     final materialL10n = context.l10n;
     final embedded = SettingsDetailScope.maybeOf(context) != null;
     final contentWidth = embedded ? 780.0 : ContentWidths.settings;
-    final paperSurface = settingsPageSurface(context);
-    return ParfaitScaffold(
-      backgroundColor: paperSurface,
-      appBar: AppTopBar(
-        backgroundColor: paperSurface,
-        contentWidth: contentWidth,
-        title: Text(materialL10n.licensesPageTitle),
-      ),
-      body: settingsNarrowBody(
-        FutureBuilder<_LicenseCatalog>(
-          future: _catalog,
-          builder: (context, snapshot) {
-            final data = snapshot.data;
-            if (data == null) {
-              return const Center(child: ParfaitSpinner());
-            }
-            final effectiveVersion = widget.applicationVersion ?? data.version;
-            return ListView(
-              padding: const EdgeInsets.only(
-                top: FuncSpacing.sm,
-                bottom: FuncSpacing.xl,
+    return SettingsPageScaffold(
+      title: materialL10n.licensesPageTitle,
+      contentWidth: contentWidth,
+      body: FutureBuilder<_LicenseCatalog>(
+        future: _catalog,
+        builder: (context, snapshot) {
+          final data = snapshot.data;
+          if (data == null) return const Center(child: ParfaitSpinner());
+          final effectiveVersion = widget.applicationVersion ?? data.version;
+          return ListView(
+            padding: const EdgeInsets.only(
+              top: FuncSpacing.sm,
+              bottom: FuncSpacing.xl,
+            ),
+            children: [
+              AboutAppHeader(
+                name: 'Parfait',
+                attribution: Text(
+                  effectiveVersion.isEmpty
+                      ? context.l10n.aboutLicenseText
+                      : '$effectiveVersion\n${context.l10n.aboutLicenseText}',
+                ),
               ),
-              children: [
-                AboutAppHeader(
-                  name: 'Parfait',
-                  attribution: Text(
-                    effectiveVersion.isEmpty
-                        ? context.l10n.aboutLicenseText
-                        : '$effectiveVersion\n${context.l10n.aboutLicenseText}',
-                  ),
-                ),
-                SettingsGroup(
-                  children: [
-                    for (final entry in data.packages)
-                      SettingsTile(
-                        title: entry.key,
-                        subtitle: Text(
-                          materialL10n.licensesPackageDetailText(
-                            entry.value.length,
-                          ),
+              SettingsGroup(
+                children: [
+                  for (final entry in data.packages)
+                    SettingsTile(
+                      title: entry.key,
+                      subtitle: Text(
+                        materialL10n.licensesPackageDetailText(
+                          entry.value.length,
                         ),
-                        onTap: () {
-                          final duration = MotionTokens.resolve(
-                            context,
-                            MotionTokens.pageTransition,
-                          );
-                          unawaited(
-                            Navigator.of(context).push<void>(
-                              FuncPage<void>(
-                                transitionDuration: duration,
-                                reverseTransitionDuration: duration,
-                                child: _PackageLicensesPage(
-                                  packageName: entry.key,
-                                  blocks: entry.value,
-                                  contentWidth: contentWidth,
-                                ),
-                              ).createRoute(context),
-                            ),
-                          );
-                        },
                       ),
-                  ],
-                ),
-              ],
-            );
-          },
-        ),
+                      onTap: () {
+                        final duration = MotionTokens.resolve(
+                          context,
+                          MotionTokens.pageTransition,
+                        );
+                        unawaited(
+                          Navigator.of(context).push<void>(
+                            FuncPage<void>(
+                              transitionDuration: duration,
+                              reverseTransitionDuration: duration,
+                              child: _PackageLicensesPage(
+                                packageName: entry.key,
+                                blocks: entry.value,
+                                contentWidth: contentWidth,
+                              ),
+                            ).createRoute(context),
+                          ),
+                        );
+                      },
+                    ),
+                ],
+              ),
+            ],
+          );
+        },
       ),
     );
   }
@@ -211,36 +202,21 @@ class _PackageLicensesPage extends StatelessWidget {
   final double contentWidth;
 
   @override
-  Widget build(BuildContext context) {
-    final paperSurface = settingsPageSurface(context);
-    return ParfaitScaffold(
-      backgroundColor: paperSurface,
-      appBar: AppTopBar(
-        backgroundColor: paperSurface,
-        contentWidth: contentWidth,
-        title: Text(packageName),
-      ),
-      body: settingsNarrowBody(
-        ListView(
-          padding: const EdgeInsets.only(
-            top: FuncSpacing.sm,
-            bottom: FuncSpacing.xl,
-          ),
-          children: [
-            SettingsGroup(
-              children: [
-                for (final block in blocks)
-                  SettingsGroupContent(
-                    child: ParfaitSelectableText(
-                      block,
-                      style: ParfaitTheme.typographyOf(context).bodyMedium,
-                    ),
-                  ),
-              ],
+  Widget build(BuildContext context) => SettingsPageScaffold(
+    title: packageName,
+    contentWidth: contentWidth,
+    children: [
+      SettingsGroup(
+        children: [
+          for (final block in blocks)
+            SettingsGroupContent(
+              child: ParfaitSelectableText(
+                block,
+                style: ParfaitTheme.typographyOf(context).bodyMedium,
+              ),
             ),
-          ],
-        ),
+        ],
       ),
-    );
-  }
+    ],
+  );
 }

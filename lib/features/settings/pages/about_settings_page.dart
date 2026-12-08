@@ -9,12 +9,14 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:package_info_plus/package_info_plus.dart';
 import 'package:url_launcher/url_launcher.dart';
 
-import '../../../app/motion/app_overlays.dart';
+import '../../../app/clipboard.dart';
+import '../../../app/icons/app_icons.dart';
+import '../../../app/icons/ui_icons.dart';
 import '../../../app/motion/reveal.dart';
 import '../../../app/theme/func_semantic_tokens.dart';
 import '../../../app/ui/ui.dart';
 import '../../../app/widgets/app_snack_bar.dart';
-import '../../../app/widgets/app_top_bar.dart';
+import '../../../app/widgets/confirm_dialog.dart';
 import '../../../app/widgets/edge_icon_buttons.dart';
 import '../../../app/widgets/settings/settings_action_tile.dart';
 import '../../../app/widgets/settings/settings_group.dart';
@@ -28,16 +30,28 @@ import '../../../core/updater/update_manifest.dart';
 import '../../../core/updater/update_providers.dart';
 import '../../../core/updater/update_service.dart';
 import '../../../l10n/context.dart';
-import '../settings_helpers.dart';
-import '../../../app/clipboard.dart';
 import '../settings_catalog.dart';
-import '../../../app/layout/content_widths.dart';
-import '../../../app/icons/app_icons.dart';
-import '../../../app/icons/ui_icons.dart';
+import '../settings_helpers.dart';
+import '../settings_page_scaffold.dart';
 import 'about_licenses_page.dart';
 import 'about_update_source_dialog.dart';
 
 export 'about_licenses_page.dart' show LicensesSettingsPage;
+
+SettingsGroup _updateStatusGroup(
+  BuildContext context, {
+  required IconData icon,
+  required String subtitle,
+}) => SettingsGroup(
+  setting: Setting.aboutCheckUpdate,
+  children: [
+    SettingsActionTile(
+      icon: icon,
+      title: Text(context.l10n.aboutCheckUpdate),
+      subtitle: Text(subtitle),
+    ),
+  ],
+);
 
 class AboutSettingsPage extends ConsumerStatefulWidget {
   const AboutSettingsPage({super.key});
@@ -85,124 +99,89 @@ class _AboutSettingsPageState extends ConsumerState<AboutSettingsPage> {
 
   @override
   Widget build(BuildContext context) {
-    final appName = 'Parfait';
     final updateService = ref.watch(updateServiceProvider);
-    final paperSurface = settingsPageSurface(context);
-    return ParfaitScaffold(
-      backgroundColor: paperSurface,
-      appBar: AppTopBar(
-        backgroundColor: paperSurface,
-        contentWidth: ContentWidths.settings,
-        title: Text(context.l10n.aboutSettings),
-      ),
-      body: settingsNarrowBody(
-        ListView(
-          padding: const EdgeInsets.only(
-            top: FuncSpacing.sm,
-            bottom: FuncSpacing.xl,
-          ),
+    return SettingsPageScaffold(
+      title: context.l10n.aboutSettings,
+      children: [
+        // Facts about the app, not rows: no card, nothing to press.
+        AboutAppHeader(
+          name: 'Parfait',
+          attribution: Text(context.l10n.aboutAttributionText),
+        ),
+        SettingsGroup(
           children: [
-            // Facts about the app, not rows: no card, nothing to press.
-            AboutAppHeader(
-              name: appName,
-              attribution: Text(context.l10n.aboutAttributionText),
+            FutureBuilder<PackageInfo>(
+              future: _packageInfo,
+              builder: (context, snapshot) => SettingsActionTile(
+                icon: AppIcons.info,
+                setting: Setting.aboutVersion,
+                trailing: Text(snapshot.data?.version ?? '—'),
+              ),
             ),
-            SettingsGroup(
-              children: [
-                FutureBuilder<PackageInfo>(
-                  future: _packageInfo,
-                  builder: (context, snapshot) => SettingsActionTile(
-                    icon: AppIcons.info,
-                    setting: Setting.aboutVersion,
-                    trailing: Text(snapshot.data?.version ?? '—'),
-                  ),
-                ),
-                SettingsTile(
-                  icon: AppIcons.localNovel,
-                  setting: Setting.aboutLicense,
-                  subtitle: Text(context.l10n.aboutLicenseText),
-                  onTap: () =>
-                      openSettingsPage(context, '/settings/about/licenses'),
-                ),
-                SettingsActionTile(
-                  icon: AppIcons.code,
-                  setting: Setting.aboutSource,
-                  subtitle: const _ExternalLinkText(
-                    'github.com/$updateRepository',
-                  ),
-                  // The row opens the repository; copying the URL is the
-                  // secondary trailing action (settings action row, not a
-                  // navigation row).
-                  onTap: _openSourceRepository,
-                  trailing: EdgeIconButtons(
-                    children: [
-                      ParfaitButton.iconCircle(
-                        icon: AppIcons.copy,
-                        tooltip: context.l10n.copy,
-                        onPressed: _copySourceUrl,
-                      ),
-                    ],
-                  ),
-                ),
-                Builder(
-                  builder: (tileContext) => SettingsActionTile(
-                    icon: AppIcons.bugReport,
-                    setting: Setting.aboutExportLogs,
-                    onTap: () => _exportCrashLog(
-                      tileContext,
-                      shareService: ref.read(shareServiceProvider),
-                      isDesktop: ref.read(platformCapsProvider).isDesktop,
-                    ),
-                  ),
-                ),
-                // Read-back of the display mode the engine actually got —
-                // OEM ROMs (MIUI/HyperOS, ColorOS) can keep a third-party
-                // app at 60Hz despite the preferred-mode request, which
-                // looks exactly like a uniform low-fps app. This is the
-                // only user-visible way to check it without adb.
-                if (Setting.aboutDisplayRefreshRate.available)
-                  FutureBuilder<DisplayMode?>(
-                    future: _activeDisplayMode,
-                    builder: (context, snapshot) => SettingsActionTile(
-                      icon: AppIcons.gauge,
-                      setting: Setting.aboutDisplayRefreshRate,
-                      trailing: Text(
-                        snapshot.data != null
-                            ? '${snapshot.data!.refreshRate.toStringAsFixed(0)} Hz'
-                            : '—',
-                      ),
-                    ),
-                  ),
-              ],
+            SettingsTile(
+              icon: AppIcons.localNovel,
+              setting: Setting.aboutLicense,
+              subtitle: Text(context.l10n.aboutLicenseText),
+              onTap: () =>
+                  openSettingsPage(context, '/settings/about/licenses'),
             ),
-            // The self-update block owns its own SettingsGroup so every row
-            // receives native grouped dividers and consistent rhythm.
-            updateService.when(
-              loading: () => SettingsGroup(
-                setting: Setting.aboutCheckUpdate,
+            SettingsActionTile(
+              icon: AppIcons.code,
+              setting: Setting.aboutSource,
+              subtitle: const _ExternalLinkText('github.com/$updateRepository'),
+              onTap: _openSourceRepository,
+              trailing: EdgeIconButtons(
                 children: [
-                  SettingsActionTile(
-                    icon: AppIcons.update,
-                    title: Text(context.l10n.aboutCheckUpdate),
-                    subtitle: Text(context.l10n.aboutCheckingUpdate),
+                  ParfaitButton.iconCircle(
+                    icon: AppIcons.copy,
+                    tooltip: context.l10n.copy,
+                    onPressed: _copySourceUrl,
                   ),
                 ],
               ),
-              error: (_, _) => SettingsGroup(
-                setting: Setting.aboutCheckUpdate,
-                children: [
-                  SettingsActionTile(
-                    icon: UiIcons.warning,
-                    title: Text(context.l10n.aboutCheckUpdate),
-                    subtitle: Text(context.l10n.aboutUpdateUnavailable),
-                  ),
-                ],
-              ),
-              data: (service) => _AboutUpdateSection(service: service),
             ),
+            Builder(
+              builder: (tileContext) => SettingsActionTile(
+                icon: AppIcons.bugReport,
+                setting: Setting.aboutExportLogs,
+                onTap: () => _exportCrashLog(
+                  tileContext,
+                  shareService: ref.read(shareServiceProvider),
+                  isDesktop: ref.read(platformCapsProvider).isDesktop,
+                ),
+              ),
+            ),
+            if (Setting.aboutDisplayRefreshRate.available)
+              FutureBuilder<DisplayMode?>(
+                future: _activeDisplayMode,
+                builder: (context, snapshot) => SettingsActionTile(
+                  icon: AppIcons.gauge,
+                  setting: Setting.aboutDisplayRefreshRate,
+                  trailing: Text(
+                    snapshot.data != null
+                        ? '${snapshot.data!.refreshRate.toStringAsFixed(0)} Hz'
+                        : '—',
+                  ),
+                ),
+              ),
           ],
         ),
-      ),
+        // The self-update block owns its own SettingsGroup so every row
+        // receives native grouped dividers and consistent rhythm.
+        updateService.when(
+          loading: () => _updateStatusGroup(
+            context,
+            icon: AppIcons.update,
+            subtitle: context.l10n.aboutCheckingUpdate,
+          ),
+          error: (_, _) => _updateStatusGroup(
+            context,
+            icon: UiIcons.warning,
+            subtitle: context.l10n.aboutUpdateUnavailable,
+          ),
+          data: (service) => _AboutUpdateSection(service: service),
+        ),
+      ],
     );
   }
 }
@@ -305,59 +284,37 @@ class _AboutUpdateSectionState extends ConsumerState<_AboutUpdateSection> {
       future: _capability,
       builder: (context, snapshot) {
         if (snapshot.connectionState == ConnectionState.waiting) {
-          return SettingsGroup(
-            setting: Setting.aboutCheckUpdate,
-            children: [
-              SettingsActionTile(
-                icon: AppIcons.update,
-                title: Text(context.l10n.aboutCheckUpdate),
-                subtitle: Text(context.l10n.aboutCheckingUpdate),
-              ),
-            ],
+          return _updateStatusGroup(
+            context,
+            icon: AppIcons.update,
+            subtitle: context.l10n.aboutCheckingUpdate,
           );
         }
         final capability = snapshot.data;
         if (snapshot.hasError || capability == null) {
-          return SettingsGroup(
-            setting: Setting.aboutCheckUpdate,
-            children: [
-              SettingsActionTile(
-                icon: UiIcons.warning,
-                title: Text(context.l10n.aboutCheckUpdate),
-                subtitle: Text(context.l10n.aboutUpdateUnavailable),
-              ),
-            ],
+          return _updateStatusGroup(
+            context,
+            icon: UiIcons.warning,
+            subtitle: context.l10n.aboutUpdateUnavailable,
           );
         }
         if (capability.storeManaged ||
             capability.flavor == UpdateFlavor.fdroid) {
           final android =
               ParfaitTheme.of(context).platform == TargetPlatform.android;
-          return SettingsGroup(
-            setting: Setting.aboutCheckUpdate,
-            children: [
-              SettingsActionTile(
-                icon: android ? AppIcons.store : UiIcons.warning,
-                title: Text(context.l10n.aboutCheckUpdate),
-                subtitle: Text(
-                  android
-                      ? context.l10n.aboutUpdateStore
-                      : context.l10n.aboutUpdateUnavailable,
-                ),
-              ),
-            ],
+          return _updateStatusGroup(
+            context,
+            icon: android ? AppIcons.store : UiIcons.warning,
+            subtitle: android
+                ? context.l10n.aboutUpdateStore
+                : context.l10n.aboutUpdateUnavailable,
           );
         }
         if (!capability.enabled) {
-          return SettingsGroup(
-            setting: Setting.aboutCheckUpdate,
-            children: [
-              SettingsActionTile(
-                icon: UiIcons.warning,
-                title: Text(context.l10n.aboutCheckUpdate),
-                subtitle: Text(context.l10n.aboutUpdateUnavailable),
-              ),
-            ],
+          return _updateStatusGroup(
+            context,
+            icon: UiIcons.warning,
+            subtitle: context.l10n.aboutUpdateUnavailable,
           );
         }
         return _githubUpdateControls(context);
@@ -496,113 +453,85 @@ class _AboutUpdateSectionState extends ConsumerState<_AboutUpdateSection> {
                     ),
               trailing: trailingAction,
             ),
-            Reveal(
-              child: _checking || _applying
-                  ? const Padding(
-                      padding: EdgeInsets.fromLTRB(
-                        FuncSpacing.lg,
-                        0,
-                        FuncSpacing.lg,
-                        FuncSpacing.md,
-                      ),
-                      child: ParfaitProgressBar(),
-                    )
-                  : null,
+            _paddedReveal(
+              _checking || _applying ? const ParfaitProgressBar() : null,
             ),
-            Reveal(
-              child: applyText == null
+            _paddedReveal(
+              applyText == null
                   ? null
-                  : Padding(
-                      padding: const EdgeInsets.fromLTRB(
-                        FuncSpacing.lg,
-                        0,
-                        FuncSpacing.lg,
-                        FuncSpacing.md,
+                  : ParfaitSurface(
+                      color: applyBg,
+                      borderRadius: ParfaitShape.control,
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: FuncSpacing.md,
+                        vertical: FuncSpacing.sm,
                       ),
-                      child: ParfaitSurface(
-                        color: applyBg,
-                        borderRadius: ParfaitShape.control,
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: FuncSpacing.md,
-                          vertical: FuncSpacing.sm,
-                        ),
-                        child: Row(
-                          children: [
-                            Icon(applyIcon, size: 16, color: applyFg),
-                            const SizedBox(width: FuncSpacing.sm),
-                            Expanded(
-                              child: Text(
-                                applyText,
-                                style: theme.typography.bodySmall.copyWith(
-                                  color: applyFg,
-                                ),
+                      child: Row(
+                        children: [
+                          Icon(applyIcon, size: 16, color: applyFg),
+                          const SizedBox(width: FuncSpacing.sm),
+                          Expanded(
+                            child: Text(
+                              applyText,
+                              style: theme.typography.bodySmall.copyWith(
+                                color: applyFg,
                               ),
                             ),
-                          ],
-                        ),
+                          ),
+                        ],
                       ),
                     ),
             ),
-            Reveal(
-              child: !showDownloadPanel
+            _paddedReveal(
+              !showDownloadPanel
                   ? null
-                  : Padding(
-                      padding: const EdgeInsets.fromLTRB(
-                        FuncSpacing.lg,
-                        0,
-                        FuncSpacing.lg,
-                        FuncSpacing.md,
-                      ),
-                      child: ParfaitSurface(
-                        color: colors.accentSoft,
-                        borderRadius: ParfaitShape.control,
-                        borderSide: BorderSide(color: colors.accentSoftBorder),
-                        padding: const EdgeInsets.all(FuncSpacing.md),
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.stretch,
-                          children: [
-                            Row(
-                              children: [
-                                Icon(
-                                  AppIcons.update,
-                                  size: 16,
-                                  color: colors.accentGraphic,
-                                ),
-                                const SizedBox(width: FuncSpacing.xs),
-                                Expanded(
-                                  child: Text(
-                                    'v${release.manifest.version}',
-                                    style: theme.typography.titleSmall.copyWith(
-                                      color: colors.accentText,
-                                      fontFeatures: const [
-                                        FontFeature.tabularFigures(),
-                                      ],
-                                    ),
+                  : ParfaitSurface(
+                      color: colors.accentSoft,
+                      borderRadius: ParfaitShape.control,
+                      borderSide: BorderSide(color: colors.accentSoftBorder),
+                      padding: const EdgeInsets.all(FuncSpacing.md),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          Row(
+                            children: [
+                              Icon(
+                                AppIcons.update,
+                                size: 16,
+                                color: colors.accentGraphic,
+                              ),
+                              const SizedBox(width: FuncSpacing.xs),
+                              Expanded(
+                                child: Text(
+                                  'v${release.manifest.version}',
+                                  style: theme.typography.titleSmall.copyWith(
+                                    color: colors.accentText,
+                                    fontFeatures: const [
+                                      FontFeature.tabularFigures(),
+                                    ],
                                   ),
                                 ),
-                                if (sizeText != null)
-                                  Text(
-                                    sizeText,
-                                    style: theme.typography.labelMedium
-                                        .copyWith(
-                                          color: colors.textSecondary,
-                                          fontFeatures: const [
-                                            FontFeature.tabularFigures(),
-                                          ],
-                                        ),
+                              ),
+                              if (sizeText != null)
+                                Text(
+                                  sizeText,
+                                  style: theme.typography.labelMedium.copyWith(
+                                    color: colors.textSecondary,
+                                    fontFeatures: const [
+                                      FontFeature.tabularFigures(),
+                                    ],
                                   ),
-                              ],
-                            ),
-                            const SizedBox(height: FuncSpacing.sm),
-                            ParfaitButton.primary(
-                              expand: true,
-                              onPressed: () =>
-                                  _confirmAndApply(context, release),
-                              icon: AppIcons.download,
-                              child: Text(context.l10n.aboutUpdateDownload),
-                            ),
-                          ],
-                        ),
+                                ),
+                            ],
+                          ),
+                          const SizedBox(height: FuncSpacing.sm),
+                          ParfaitButton.primary(
+                            expand: true,
+                            onPressed: () => _confirmAndApply(context, release),
+                            icon: AppIcons.download,
+                            child: Text(context.l10n.aboutUpdateDownload),
+                          ),
+                        ],
                       ),
                     ),
             ),
@@ -669,28 +598,30 @@ class _AboutUpdateSectionState extends ConsumerState<_AboutUpdateSection> {
     }
   }
 
+  static Widget _paddedReveal(Widget? child) => Reveal(
+    child: child == null
+        ? null
+        : Padding(
+            padding: const EdgeInsets.fromLTRB(
+              FuncSpacing.lg,
+              0,
+              FuncSpacing.lg,
+              FuncSpacing.md,
+            ),
+            child: child,
+          ),
+  );
+
   Future<void> _confirmAndApply(
     BuildContext context,
     UpdateRelease release,
   ) async {
-    final confirmed = await showAppDialog<bool>(
-      context: context,
-      builder: (context) => ParfaitDialog(
-        title: Text(context.l10n.aboutUpdateConfirmTitle),
-        content: Text(context.l10n.aboutUpdateConfirmDetail),
-        actions: [
-          ParfaitButton.quiet(
-            onPressed: () => Navigator.pop(context, false),
-            child: Text(context.l10n.cancel),
-          ),
-          ParfaitButton.primary(
-            onPressed: () => Navigator.pop(context, true),
-            child: Text(context.l10n.confirm),
-          ),
-        ],
-      ),
+    final confirmed = await showAppConfirmDialog(
+      context,
+      title: context.l10n.aboutUpdateConfirmTitle,
+      content: context.l10n.aboutUpdateConfirmDetail,
     );
-    if (confirmed != true || !mounted) return;
+    if (!confirmed || !mounted) return;
     setState(() {
       _applying = true;
       _applyResult = null;

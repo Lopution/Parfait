@@ -47,9 +47,54 @@ typedef MeProfileFilterBarBuilder =
 
 typedef MeProfileFeedBuilder = Widget Function(ProfileFeedKey key);
 
+class _MeWorkspacePaneScaffold extends ConsumerWidget {
+  const _MeWorkspacePaneScaffold({
+    required this.title,
+    required this.signedOutIcon,
+    this.actions,
+    required this.bodyBuilder,
+  });
+
+  final String title;
+  final IconData signedOutIcon;
+  final List<Widget>? actions;
+  final Widget Function(int userId) bodyBuilder;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final l10n = context.l10n;
+    final userId = ref.watch(
+      accountStoreProvider.select(
+        (async) => async.value?.usableCurrent?.userId,
+      ),
+    );
+    if (userId == null) {
+      return ParfaitScaffold(
+        appBar: AppTopBar(title: Text(title)),
+        body: FeedEmpty(
+          icon: signedOutIcon,
+          title: l10n.signedOut,
+          actionLabel: l10n.login,
+          onAction: () => openLogin(context),
+        ),
+      );
+    }
+    if (!MeNetworkScope.of(context)) {
+      return ParfaitScaffold(
+        appBar: AppTopBar(title: Text(title)),
+        body: const SizedBox.shrink(),
+      );
+    }
+    return ParfaitScaffold(
+      appBar: AppTopBar(title: Text(title), actions: actions),
+      body: bodyBuilder(userId),
+    );
+  }
+}
+
 /// Dedicated inline bookmarks feed for the wide Me workspace, avoiding nested
 /// `UserPage` profile sidebars inside the detail pane.
-class MeBookmarksPane extends ConsumerStatefulWidget {
+class MeBookmarksPane extends StatefulWidget {
   const MeBookmarksPane({
     super.key,
     required this.filterBarBuilder,
@@ -62,10 +107,10 @@ class MeBookmarksPane extends ConsumerStatefulWidget {
   final MeProfileFeedBuilder novelFeedBuilder;
 
   @override
-  ConsumerState<MeBookmarksPane> createState() => _MeBookmarksPaneState();
+  State<MeBookmarksPane> createState() => _MeBookmarksPaneState();
 }
 
-class _MeBookmarksPaneState extends ConsumerState<MeBookmarksPane> {
+class _MeBookmarksPaneState extends State<MeBookmarksPane> {
   BookmarkEntityType _kind = BookmarkEntityType.illust;
   UserRestrict _restrict = UserRestrict.public;
   String? _tag;
@@ -73,83 +118,62 @@ class _MeBookmarksPaneState extends ConsumerState<MeBookmarksPane> {
   @override
   Widget build(BuildContext context) {
     final l10n = context.l10n;
-    final userId = ref.watch(
-      accountStoreProvider.select(
-        (async) => async.value?.usableCurrent?.userId,
-      ),
-    );
-    if (userId == null) {
-      return ParfaitScaffold(
-        appBar: AppTopBar(title: Text(l10n.profileBookmarked)),
-        body: FeedEmpty(
-          icon: AppIcons.heart,
-          title: l10n.signedOut,
-          actionLabel: l10n.login,
-          onAction: () => openLogin(context),
+    return _MeWorkspacePaneScaffold(
+      title: l10n.profileBookmarked,
+      signedOutIcon: AppIcons.heart,
+      actions: [
+        ParfaitButton.quiet(
+          onPressed: () => unawaited(
+            openBookmarkTags(context, kind: _kind, restrict: _restrict),
+          ),
+          child: Text(l10n.bookmarkTags),
         ),
-      );
-    }
-    if (!MeNetworkScope.of(context)) {
-      return ParfaitScaffold(
-        appBar: AppTopBar(title: Text(l10n.profileBookmarked)),
-        body: const SizedBox.shrink(),
-      );
-    }
-    final feedKey = ProfileFeedKey(
-      userId: userId,
-      kind: ProfileFeedKind.bookmarks,
-      workType: _kind == BookmarkEntityType.novel
-          ? UserWorkType.novel
-          : UserWorkType.illust,
-      restrict: _restrict,
-      bookmarkTag: _tag,
-    );
-    return ParfaitScaffold(
-      appBar: AppTopBar(
-        title: Text(l10n.profileBookmarked),
-        actions: [
-          ParfaitButton.quiet(
-            onPressed: () => unawaited(
-              openBookmarkTags(context, kind: _kind, restrict: _restrict),
+      ],
+      bodyBuilder: (userId) {
+        final feedKey = ProfileFeedKey(
+          userId: userId,
+          kind: ProfileFeedKind.bookmarks,
+          workType: _kind == BookmarkEntityType.novel
+              ? UserWorkType.novel
+              : UserWorkType.illust,
+          restrict: _restrict,
+          bookmarkTag: _tag,
+        );
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            widget.filterBarBuilder(
+              kind: _kind,
+              onKindChanged: (value) => setState(() {
+                _kind = value;
+                _tag = null;
+              }),
+              restrict: _restrict,
+              onRestrictChanged: (value) => setState(() {
+                _restrict = value;
+                _tag = null;
+              }),
+              tag: _tag,
+              onTagChanged: (value) => setState(() => _tag = value),
             ),
-            child: Text(l10n.bookmarkTags),
-          ),
-        ],
-      ),
-      body: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          widget.filterBarBuilder(
-            kind: _kind,
-            onKindChanged: (value) => setState(() {
-              _kind = value;
-              _tag = null;
-            }),
-            restrict: _restrict,
-            onRestrictChanged: (value) => setState(() {
-              _restrict = value;
-              _tag = null;
-            }),
-            tag: _tag,
-            onTagChanged: (value) => setState(() => _tag = value),
-          ),
-          Expanded(
-            child: DesktopInspectableGallery(
-              active: _kind == BookmarkEntityType.illust,
-              scopeKey: feedKey,
-              child: _kind == BookmarkEntityType.novel
-                  ? widget.novelFeedBuilder(feedKey)
-                  : widget.illustFeedBuilder(feedKey),
+            Expanded(
+              child: DesktopInspectableGallery(
+                active: _kind == BookmarkEntityType.illust,
+                scopeKey: feedKey,
+                child: _kind == BookmarkEntityType.novel
+                    ? widget.novelFeedBuilder(feedKey)
+                    : widget.illustFeedBuilder(feedKey),
+              ),
             ),
-          ),
-        ],
-      ),
+          ],
+        );
+      },
     );
   }
 }
 
 /// Dedicated inline following-creators list for the wide Me workspace.
-class MeFollowingPane extends ConsumerStatefulWidget {
+class MeFollowingPane extends StatefulWidget {
   const MeFollowingPane({
     super.key,
     required this.filterBarBuilder,
@@ -160,57 +184,33 @@ class MeFollowingPane extends ConsumerStatefulWidget {
   final MeProfileFeedBuilder userFeedBuilder;
 
   @override
-  ConsumerState<MeFollowingPane> createState() => _MeFollowingPaneState();
+  State<MeFollowingPane> createState() => _MeFollowingPaneState();
 }
 
-class _MeFollowingPaneState extends ConsumerState<MeFollowingPane> {
+class _MeFollowingPaneState extends State<MeFollowingPane> {
   UserRestrict _restrict = UserRestrict.public;
 
   @override
-  Widget build(BuildContext context) {
-    final l10n = context.l10n;
-    final userId = ref.watch(
-      accountStoreProvider.select(
-        (async) => async.value?.usableCurrent?.userId,
-      ),
-    );
-    if (userId == null) {
-      return ParfaitScaffold(
-        appBar: AppTopBar(title: Text(l10n.profileFollowing)),
-        body: FeedEmpty(
-          icon: AppIcons.users,
-          title: l10n.signedOut,
-          actionLabel: l10n.login,
-          onAction: () => openLogin(context),
+  Widget build(BuildContext context) => _MeWorkspacePaneScaffold(
+    title: context.l10n.profileFollowing,
+    signedOutIcon: AppIcons.users,
+    bodyBuilder: (userId) => Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        widget.filterBarBuilder(
+          restrict: _restrict,
+          onRestrictChanged: (value) => setState(() => _restrict = value),
         ),
-      );
-    }
-    if (!MeNetworkScope.of(context)) {
-      return ParfaitScaffold(
-        appBar: AppTopBar(title: Text(l10n.profileFollowing)),
-        body: const SizedBox.shrink(),
-      );
-    }
-    return ParfaitScaffold(
-      appBar: AppTopBar(title: Text(l10n.profileFollowing)),
-      body: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          widget.filterBarBuilder(
-            restrict: _restrict,
-            onRestrictChanged: (value) => setState(() => _restrict = value),
-          ),
-          Expanded(
-            child: widget.userFeedBuilder(
-              ProfileFeedKey(
-                userId: userId,
-                kind: ProfileFeedKind.following,
-                restrict: _restrict,
-              ),
+        Expanded(
+          child: widget.userFeedBuilder(
+            ProfileFeedKey(
+              userId: userId,
+              kind: ProfileFeedKind.following,
+              restrict: _restrict,
             ),
           ),
-        ],
-      ),
-    );
-  }
+        ),
+      ],
+    ),
+  );
 }

@@ -27,6 +27,7 @@ import '../widgets/errors/error_details.dart';
 import '../../l10n/context.dart';
 import '../../l10n/lookup.dart';
 import 'bookmark_work_tags_section.dart';
+import 'confirm_dialog.dart';
 import 'display_actions.dart';
 import 'keyed_store_subscription.dart';
 import 'settings/settings_control.dart';
@@ -462,24 +463,13 @@ class _BookmarkEditSheetState extends ConsumerState<_BookmarkEditSheet> {
       Navigator.of(context).pop();
       return;
     }
-    final leave = await showAppDialog<bool>(
-      context: context,
-      builder: (dialogContext) => ParfaitDialog(
-        title: Text(context.l10n.profileEditLeaveTitle),
-        content: Text(context.l10n.profileEditLeaveDetail),
-        actions: [
-          ParfaitButton.quiet(
-            onPressed: () => Navigator.pop(dialogContext, false),
-            child: Text(context.l10n.cancel),
-          ),
-          ParfaitButton.primary(
-            onPressed: () => Navigator.pop(dialogContext, true),
-            child: Text(context.l10n.profileEditLeaveConfirm),
-          ),
-        ],
-      ),
+    final leave = await showAppConfirmDialog(
+      context,
+      title: context.l10n.profileEditLeaveTitle,
+      content: context.l10n.profileEditLeaveDetail,
+      confirmLabel: context.l10n.profileEditLeaveConfirm,
     );
-    if (leave == true && mounted) Navigator.of(context).pop();
+    if (leave && mounted) Navigator.of(context).pop();
   }
 
   Future<void> _confirm() async {

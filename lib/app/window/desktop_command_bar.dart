@@ -1,7 +1,6 @@
 import 'dart:async';
 import 'dart:math' as math;
 
-import 'package:flutter/scheduler.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -30,19 +29,6 @@ import 'desktop_workspace_tabs.dart';
 
 export 'desktop_command_bar_scope.dart';
 
-const _preHomePrefixes = ['/welcome', '/login'];
-const _preHomeExact = {'', '/', '/splash', '/user-agreement'};
-
-/// Whether [path] is a pre-home onboarding/auth route where [DesktopCommandBar]
-/// omits navigation buttons so the pushed page owns its own back button.
-bool isDesktopPreHomePath(String path) {
-  if (_preHomeExact.contains(path)) return true;
-  for (final prefix in _preHomePrefixes) {
-    if (path == prefix || path.startsWith('$prefix/')) return true;
-  }
-  return false;
-}
-
 /// Persistent `48dp` desktop chrome strip rendered above route content on
 /// Windows, macOS, and Linux.
 class DesktopCommandBar extends ConsumerStatefulWidget {
@@ -59,7 +45,8 @@ class DesktopCommandBar extends ConsumerStatefulWidget {
   ConsumerState<DesktopCommandBar> createState() => _DesktopCommandBarState();
 }
 
-class _DesktopCommandBarState extends ConsumerState<DesktopCommandBar> {
+class _DesktopCommandBarState extends ConsumerState<DesktopCommandBar>
+    with DesktopRouterRebuildMixin<DesktopCommandBar> {
   final GlobalKey _leftDragKey = GlobalKey();
   final GlobalKey _rightDragKey = GlobalKey();
   final GlobalKey _maximizeKey = GlobalKey();
@@ -72,70 +59,33 @@ class _DesktopCommandBarState extends ConsumerState<DesktopCommandBar> {
   final DesktopTitleBarRegionPublisher _regionPublisher =
       DesktopTitleBarRegionPublisher();
 
-  bool _rebuildPending = false;
   bool _searchOpening = false;
-  bool _filterMenuOpen = false;
-  bool _accountMenuOpen = false;
+  final Set<Object> _openPopovers = {};
+
+  @override
+  GoRouter get observedRouter => widget.router;
+
+  @override
+  GoRouter routerOf(DesktopCommandBar widget) => widget.router;
 
   @override
   void initState() {
     super.initState();
-    widget.router.routerDelegate.addListener(_onRouterChanged);
-    DesktopCommandActionsAnchor.addListener(_onAnchorChanged);
-  }
-
-  @override
-  void didUpdateWidget(DesktopCommandBar oldWidget) {
-    super.didUpdateWidget(oldWidget);
-    if (oldWidget.router != widget.router) {
-      oldWidget.router.routerDelegate.removeListener(_onRouterChanged);
-      widget.router.routerDelegate.addListener(_onRouterChanged);
-    }
+    DesktopCommandActionsAnchor.addListener(scheduleFrameSafeRebuild);
   }
 
   @override
   void dispose() {
-    widget.router.routerDelegate.removeListener(_onRouterChanged);
-    DesktopCommandActionsAnchor.removeListener(_onAnchorChanged);
+    DesktopCommandActionsAnchor.removeListener(scheduleFrameSafeRebuild);
     _regionPublisher.clear();
     super.dispose();
   }
 
-  void _scheduleRebuild() {
-    if (!mounted) return;
-    final phase = SchedulerBinding.instance.schedulerPhase;
-    if (phase == SchedulerPhase.persistentCallbacks ||
-        phase == SchedulerPhase.midFrameMicrotasks) {
-      if (_rebuildPending) return;
-      _rebuildPending = true;
-      SchedulerBinding.instance.addPostFrameCallback((_) {
-        _rebuildPending = false;
-        if (mounted) setState(() {});
-      });
-      return;
-    }
-    setState(() {});
-  }
+  BuildContext? _navContext() => desktopRouterNavContext(widget.router);
 
-  void _onRouterChanged() => _scheduleRebuild();
-
-  void _onAnchorChanged() => _scheduleRebuild();
-
-  BuildContext? _navContext() {
-    final overlayContext = widget
-        .router
-        .routerDelegate
-        .navigatorKey
-        .currentState
-        ?.overlay
-        ?.context;
-    if (overlayContext != null && overlayContext.mounted) return overlayContext;
-    final navigatorContext =
-        widget.router.routerDelegate.navigatorKey.currentContext;
-    if (navigatorContext != null && navigatorContext.mounted) {
-      return navigatorContext;
-    }
-    return null;
+  void _openReverseSearch() {
+    final navContext = _navContext();
+    if (navContext != null) unawaited(openReverseImageSearch(navContext));
   }
 
   void _scheduleRegionPublish(
@@ -143,45 +93,24 @@ class _DesktopCommandBarState extends ConsumerState<DesktopCommandBar> {
     DesktopChromeMetrics? chrome,
   ) {
     if (actions == null || chrome == null) return;
-    _regionPublisher.schedulePublish(
+    _regionPublisher.publishChromeRegions(
       actions,
       isMounted: () => mounted,
+      dragKeys: [_leftDragKey, _rightDragKey],
+      maximizeKey: _maximizeKey,
+      captionButtonsKey: _captionButtonsKey,
       resolve: () {
         final currentChrome = DesktopChromeMetrics.maybeOf(context);
         final currentActions =
             currentChrome?.actions ??
             DesktopWindowScope.maybeOf(context)?.actions;
         if (currentActions == null || currentChrome == null) return null;
-        final regions = <DesktopTitleBarRegion>[];
         final ownsBar =
             !currentChrome.isFullScreen && !currentChrome.usesSystemTitleBar;
-        if (ownsBar) {
-          DesktopTitleBarRegionPublisher.addRegion(
-            regions,
-            _leftDragKey,
-            'caption',
-          );
-          DesktopTitleBarRegionPublisher.addRegion(
-            regions,
-            _rightDragKey,
-            'caption',
-          );
-          if (currentChrome.showCustomButtons) {
-            DesktopTitleBarRegionPublisher.addRegion(
-              regions,
-              _maximizeKey,
-              'maximize',
-            );
-            DesktopTitleBarRegionPublisher.addRegion(
-              regions,
-              _captionButtonsKey,
-              'buttons',
-            );
-          }
-        }
         return (
           actions: currentActions,
-          regions: regions,
+          hasCustomChrome: ownsBar,
+          showCustomButtons: currentChrome.showCustomButtons,
           titleBarHeight: ownsBar ? kDesktopCommandBarHeight : 0.0,
         );
       },
@@ -234,7 +163,7 @@ class _DesktopCommandBarState extends ConsumerState<DesktopCommandBar> {
     }
   }
 
-  Future<void> _openAnchoredMenu({
+  Future<void> _toggleAnchoredPopover({
     required GlobalKey anchorKey,
     required Object groupId,
     required double minWidth,
@@ -244,82 +173,62 @@ class _DesktopCommandBarState extends ConsumerState<DesktopCommandBar> {
   }) async {
     final host = _popoverHost();
     if (host == null) return;
-    await showAppAdaptivePopover<void>(
-      context: host.context,
-      anchorContext: anchorKey.currentContext,
-      minWidth: minWidth,
-      maxWidth: maxWidth,
-      maxHeight: maxHeight,
-      useRootNavigator: host.useRootNavigator,
-      builder: (popoverContext) {
-        final route = ModalRoute.of(popoverContext);
-        return TapRegion(
-          groupId: groupId,
-          onTapOutside: (_) {
-            if (route?.isCurrent ?? false) {
-              Navigator.of(popoverContext).pop();
-            }
-          },
-          child: SingleChildScrollView(
-            primary: false,
-            padding: const EdgeInsets.symmetric(vertical: ParfaitSpacing.xs),
-            child: builder(popoverContext),
-          ),
-        );
-      },
-    );
-  }
-
-  Future<void> _openFilterPopover() async {
-    final host = _popoverHost();
-    if (host == null) return;
-    if (_filterMenuOpen) {
+    if (_openPopovers.contains(groupId)) {
       await Navigator.of(
         host.context,
         rootNavigator: host.useRootNavigator,
       ).maybePop();
       return;
     }
-    _filterMenuOpen = true;
+    _openPopovers.add(groupId);
     try {
-      await _openAnchoredMenu(
-        anchorKey: _filterButtonKey,
-        groupId: _filterMenuGroup,
-        minWidth: 240,
-        maxWidth: 288,
-        maxHeight: 240,
-        builder: (_) =>
-            DesktopCommandFilterPopover(fallbackSettings: widget.settings),
+      await showAppAdaptivePopover<void>(
+        context: host.context,
+        anchorContext: anchorKey.currentContext,
+        minWidth: minWidth,
+        maxWidth: maxWidth,
+        maxHeight: maxHeight,
+        useRootNavigator: host.useRootNavigator,
+        builder: (popoverContext) {
+          final route = ModalRoute.of(popoverContext);
+          return TapRegion(
+            groupId: groupId,
+            onTapOutside: (_) {
+              if (route?.isCurrent ?? false) {
+                Navigator.of(popoverContext).pop();
+              }
+            },
+            child: SingleChildScrollView(
+              primary: false,
+              padding: const EdgeInsets.symmetric(vertical: ParfaitSpacing.xs),
+              child: builder(popoverContext),
+            ),
+          );
+        },
       );
     } finally {
-      _filterMenuOpen = false;
+      _openPopovers.remove(groupId);
     }
   }
 
-  Future<void> _openAccountPopover() async {
-    final host = _popoverHost();
-    if (host == null) return;
-    if (_accountMenuOpen) {
-      await Navigator.of(
-        host.context,
-        rootNavigator: host.useRootNavigator,
-      ).maybePop();
-      return;
-    }
-    _accountMenuOpen = true;
-    try {
-      await _openAnchoredMenu(
-        anchorKey: _accountButtonKey,
-        groupId: _accountMenuGroup,
-        minWidth: 260,
-        maxWidth: 320,
-        maxHeight: 360,
-        builder: (_) => DesktopCommandAccountPopover(router: widget.router),
-      );
-    } finally {
-      _accountMenuOpen = false;
-    }
-  }
+  Future<void> _openFilterPopover() => _toggleAnchoredPopover(
+    anchorKey: _filterButtonKey,
+    groupId: _filterMenuGroup,
+    minWidth: 240,
+    maxWidth: 288,
+    maxHeight: 240,
+    builder: (_) =>
+        DesktopCommandFilterPopover(fallbackSettings: widget.settings),
+  );
+
+  Future<void> _openAccountPopover() => _toggleAnchoredPopover(
+    anchorKey: _accountButtonKey,
+    groupId: _accountMenuGroup,
+    minWidth: 260,
+    maxWidth: 320,
+    maxHeight: 360,
+    builder: (_) => DesktopCommandAccountPopover(router: widget.router),
+  );
 
   @override
   Widget build(BuildContext context) {
@@ -579,17 +488,7 @@ class _DesktopCommandBarState extends ConsumerState<DesktopCommandBar> {
                                         tooltip: l10n.searchReverseImage,
                                         onPressed: hasBlockingModal
                                             ? null
-                                            : () {
-                                                final navContext =
-                                                    _navContext();
-                                                if (navContext != null) {
-                                                  unawaited(
-                                                    openReverseImageSearch(
-                                                      navContext,
-                                                    ),
-                                                  );
-                                                }
-                                              },
+                                            : _openReverseSearch,
                                         icon: const Icon(AppIcons.imageSearch),
                                       ),
                                     ],
@@ -613,16 +512,7 @@ class _DesktopCommandBarState extends ConsumerState<DesktopCommandBar> {
                                         showShortcutBadge: showShortcutBadge,
                                         onTapPill: () =>
                                             unawaited(_openSearch(uri)),
-                                        onTapReverse: () {
-                                          final navContext = _navContext();
-                                          if (navContext != null) {
-                                            unawaited(
-                                              openReverseImageSearch(
-                                                navContext,
-                                              ),
-                                            );
-                                          }
-                                        },
+                                        onTapReverse: _openReverseSearch,
                                       ),
                                     ),
                                   ),

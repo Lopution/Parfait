@@ -6,6 +6,8 @@ import '../navigation/frozen_while_hidden.dart';
 import '../navigation/home_shell_metrics.dart';
 import '../ui/chrome/parfait_tab_bar.dart';
 import 'func_bottom_nav.dart' show BranchRootScope;
+import 'home_branch_stack.dart'
+    show HomeBranchStack, ReTapChannel, reTapScrollToTop;
 
 /// Sideways drag for a page's own tabs ([SwipePaging]). At the first or
 /// last tab a swipe outwards goes to the enclosing [SwipePagerScope] (the
@@ -284,5 +286,164 @@ Widget bindPrimaryScroll({
     controller: controller,
     automaticallyInheritForPlatforms: const {},
     child: child,
+  );
+}
+
+/// Shared tab controller, per-tab [ScrollController] lifecycle, lazy tab
+/// mounting, optional body-widget cache, `announceTabScroll` wiring, same-tab
+/// re-tap scroll-to-top, and optional [HomeBranchStack.reTapOf] branch re-tap
+/// handling.
+mixin ManagedTabsMixin<W extends StatefulWidget, K>
+    on State<W>, TickerProvider {
+  late final ParfaitTabController tabController;
+  final Map<K, ScrollController> _scrollControllers = {};
+  final Set<K> _loadedTabs = {};
+  final Map<K, Widget> _cachedTabBodies = {};
+  late K _activeTab;
+  ReTapChannel? _reTapChannel;
+  BuildContext? _notificationContext;
+
+  List<K> get tabKeys;
+  K get initialTabKey => tabKeys.first;
+  bool get listenBranchReTap => false;
+
+  K get activeTabKey => _activeTab;
+
+  /// Override to react to user-initiated tab changes (e.g. route echo).
+  void onTabSelected(K key) {}
+
+  @override
+  void initState() {
+    super.initState();
+    final keys = tabKeys;
+    final initial = initialTabKey;
+    final index = keys.indexOf(initial);
+    _activeTab = index >= 0 ? keys[index] : keys.first;
+    _loadedTabs.add(_activeTab);
+    tabController = ParfaitTabController(
+      length: keys.length,
+      vsync: this,
+      initialIndex: index >= 0 ? index : 0,
+    )..addListener(_onManagedTabChanged);
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (!listenBranchReTap) return;
+    final channel = HomeBranchStack.reTapOf(context);
+    if (identical(channel, _reTapChannel)) return;
+    _reTapChannel?.removeListener(_onManagedBranchReTap);
+    _reTapChannel = channel;
+    _reTapChannel?.addListener(_onManagedBranchReTap);
+  }
+
+  @override
+  void dispose() {
+    _reTapChannel?.removeListener(_onManagedBranchReTap);
+    tabController
+      ..removeListener(_onManagedTabChanged)
+      ..dispose();
+    for (final controller in _scrollControllers.values) {
+      controller.dispose();
+    }
+    super.dispose();
+  }
+
+  /// Syncs the tab strip to an externally changed [key] without triggering
+  /// [onTabSelected].
+  void syncExternalTab(K key) {
+    final index = tabKeys.indexOf(key);
+    if (index < 0 || key == _activeTab) return;
+    _activeTab = key;
+    _loadedTabs.add(key);
+    if (index != tabController.index) tabController.index = index;
+    final ctx = _notificationContext;
+    if (ctx != null) announceTabScroll(ctx, scrollControllerFor(key));
+  }
+
+  ScrollController scrollControllerFor(K key) => _scrollControllers.putIfAbsent(
+    key,
+    () => ScrollController(
+      onAttach: (_) {
+        final ctx = _notificationContext;
+        if (ctx != null && key == _activeTab) {
+          announceTabScroll(ctx, _scrollControllers[key]!);
+        }
+      },
+    ),
+  );
+
+  bool prepareManagedTab(int index) {
+    final key = tabKeys[index];
+    if (_loadedTabs.contains(key)) return false;
+    setState(() => _loadedTabs.add(key));
+    return true;
+  }
+
+  void handleTabBarTap(int index) {
+    if (!tabController.indexIsChanging) {
+      reTapScrollToTop(context, scrollControllerFor(tabKeys[index]));
+    }
+  }
+
+  void _onManagedTabChanged() {
+    final key = tabKeys[tabController.index];
+    if (key == _activeTab) return;
+    setState(() {
+      _activeTab = key;
+      _loadedTabs.add(key);
+    });
+    final ctx = _notificationContext;
+    if (ctx != null) announceTabScroll(ctx, scrollControllerFor(key));
+    onTabSelected(key);
+  }
+
+  void _onManagedBranchReTap() {
+    if (_reTapChannel?.branch !=
+        BranchRootScope.maybeOf(context)?.branchIndex) {
+      return;
+    }
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || ModalRoute.of(context)?.isCurrent != true) return;
+      reTapScrollToTop(context, scrollControllerFor(_activeTab));
+    });
+  }
+
+  /// Captures a [BuildContext] inside the scaffold's notification scope for
+  /// [announceTabScroll].
+  Widget wrapTabNotificationScope(WidgetBuilder builder) => Builder(
+    builder: (context) {
+      _notificationContext = context;
+      return builder(context);
+    },
+  );
+
+  /// Builds the standard [TabSwipeSwitcher] + [TabSlideStack] with lazy tab
+  /// mounting and optional widget-instance caching.
+  Widget buildManagedTabSwipeBody({
+    required Widget Function(K key, ScrollController scrollController)
+    bodyBuilder,
+    bool cacheBodies = true,
+  }) => wrapTabNotificationScope(
+    (_) => TabSwipeSwitcher(
+      tabController: tabController,
+      prepareTab: prepareManagedTab,
+      child: TabSlideStack(
+        controller: tabController,
+        children: [
+          for (final key in tabKeys)
+            if (_loadedTabs.contains(key))
+              cacheBodies
+                  ? _cachedTabBodies.putIfAbsent(
+                      key,
+                      () => bodyBuilder(key, scrollControllerFor(key)),
+                    )
+                  : bodyBuilder(key, scrollControllerFor(key))
+            else
+              const SizedBox.shrink(),
+        ],
+      ),
+    ),
   );
 }

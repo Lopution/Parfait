@@ -103,8 +103,7 @@ class _FollowSwitchButtonState extends ConsumerState<FollowSwitchButton>
 
   int get userId => widget.userId;
 
-  String _text(BuildContext context, String key) =>
-      l10nLookup(context.l10n, key);
+  String _text(BuildContext context, String key) => _followText(context, key);
 
   Future<void> _showActionsSheet(BuildContext context) async {
     AppHaptics.longPress();
@@ -141,38 +140,14 @@ class _FollowSwitchButtonState extends ConsumerState<FollowSwitchButton>
       unawaited(_applyFollowSheetAction(host, container, userId, action));
     }
 
-    final actions = followed
-        ? [
-            if (restrict != FollowRestrict.private)
-              DisplayAction(
-                icon: AppIcons.lock,
-                label: _followText(context, 'followSwitchToPrivate'),
-                onSelected: () => run(_FollowSheetAction.followPrivate),
-              ),
-            if (restrict != FollowRestrict.public)
-              DisplayAction(
-                icon: AppIcons.follow,
-                label: _followText(context, 'followSwitchToPublic'),
-                onSelected: () => run(_FollowSheetAction.followPublic),
-              ),
-            DisplayAction(
-              icon: AppIcons.userOff,
-              label: _followText(context, 'unfollow'),
-              onSelected: () => run(_FollowSheetAction.unfollow),
-            ),
-          ]
-        : [
-            DisplayAction(
-              icon: AppIcons.follow,
-              label: _followText(context, 'followPublicAction'),
-              onSelected: () => run(_FollowSheetAction.followPublic),
-            ),
-            DisplayAction(
-              icon: AppIcons.lock,
-              label: _followText(context, 'followPrivately'),
-              onSelected: () => run(_FollowSheetAction.followPrivate),
-            ),
-          ];
+    final actions = [
+      for (final (icon, key, action) in _followActionSpecs(followed, restrict))
+        DisplayAction(
+          icon: icon,
+          label: _followText(context, key),
+          onSelected: () => run(action),
+        ),
+    ];
     unawaited(
       showDisplayActions(
         context,
@@ -303,6 +278,34 @@ class _FollowSwitchButtonState extends ConsumerState<FollowSwitchButton>
 
 enum _FollowSheetAction { followPublic, followPrivate, unfollow }
 
+List<(IconData, String, _FollowSheetAction)> _followActionSpecs(
+  bool followed,
+  FollowRestrict? restrict,
+) => followed
+    ? [
+        if (restrict != FollowRestrict.private)
+          (
+            AppIcons.lock,
+            'followSwitchToPrivate',
+            _FollowSheetAction.followPrivate,
+          ),
+        if (restrict != FollowRestrict.public)
+          (
+            AppIcons.follow,
+            'followSwitchToPublic',
+            _FollowSheetAction.followPublic,
+          ),
+        (AppIcons.userOff, 'unfollow', _FollowSheetAction.unfollow),
+      ]
+    : const [
+        (
+          AppIcons.follow,
+          'followPublicAction',
+          _FollowSheetAction.followPublic,
+        ),
+        (AppIcons.lock, 'followPrivately', _FollowSheetAction.followPrivate),
+      ];
+
 Future<void> _applyFollowSheetAction(
   BuildContext host,
   ProviderContainer container,
@@ -390,29 +393,17 @@ class _FollowActionsSheet extends ConsumerWidget {
         ? ContentWidths.form
         : double.infinity;
     void pick(_FollowSheetAction action) => Navigator.of(context).pop(action);
-    Widget tonal(String key, _FollowSheetAction action) => ParfaitButton.tonal(
-      expand: true,
-      minSize: _buttonSize,
-      onPressed: () => pick(action),
-      child: Text(_followText(context, key)),
-    );
-    final actions = followed
-        ? [
-            if (restrict != FollowRestrict.private)
-              tonal('followSwitchToPrivate', _FollowSheetAction.followPrivate),
-            if (restrict != FollowRestrict.public)
-              tonal('followSwitchToPublic', _FollowSheetAction.followPublic),
-            tonal('unfollow', _FollowSheetAction.unfollow),
-          ]
-        : [
-            ParfaitButton.primary(
-              expand: true,
-              minSize: _buttonSize,
-              onPressed: () => pick(_FollowSheetAction.followPublic),
-              child: Text(_followText(context, 'followPublicAction')),
-            ),
-            tonal('followPrivately', _FollowSheetAction.followPrivate),
-          ];
+    final actions = [
+      for (final (_, key, action) in _followActionSpecs(followed, restrict))
+        (!followed && action == _FollowSheetAction.followPublic
+            ? ParfaitButton.primary
+            : ParfaitButton.tonal)(
+          expand: true,
+          minSize: _buttonSize,
+          onPressed: () => pick(action),
+          child: Text(_followText(context, key)),
+        ),
+    ];
     return Align(
       alignment: Alignment.topCenter,
       heightFactor: 1.0,

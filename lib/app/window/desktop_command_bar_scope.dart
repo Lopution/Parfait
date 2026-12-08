@@ -1,8 +1,81 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter/scheduler.dart';
 import 'package:flutter/widgets.dart';
+import 'package:go_router/go_router.dart';
 
 import 'desktop_title_bar.dart';
+
+const _preHomePrefixes = ['/welcome', '/login'];
+const _preHomeExact = {'', '/', '/splash', '/user-agreement'};
+
+/// Whether [path] is a pre-home onboarding/auth route where desktop chrome
+/// omits navigation buttons and menu actions.
+bool isDesktopPreHomePath(String path) =>
+    _preHomeExact.contains(path) ||
+    _preHomePrefixes.any(
+      (prefix) => path == prefix || path.startsWith('$prefix/'),
+    );
+
+/// Returns a mounted [BuildContext] anchored on [router]'s root overlay or
+/// navigator for dispatching dialogs/popovers from desktop shell chrome.
+BuildContext? desktopRouterNavContext(GoRouter router) {
+  final overlayContext =
+      router.routerDelegate.navigatorKey.currentState?.overlay?.context;
+  if (overlayContext != null && overlayContext.mounted) return overlayContext;
+  final navigatorContext = router.routerDelegate.navigatorKey.currentContext;
+  if (navigatorContext != null && navigatorContext.mounted) {
+    return navigatorContext;
+  }
+  return null;
+}
+
+/// Rebuilds a desktop chrome widget safely whenever [observedRouter] changes,
+/// deferring `setState` past active build/layout callbacks.
+mixin DesktopRouterRebuildMixin<W extends StatefulWidget> on State<W> {
+  bool _rebuildPending = false;
+
+  GoRouter get observedRouter;
+
+  @override
+  void initState() {
+    super.initState();
+    observedRouter.routerDelegate.addListener(scheduleFrameSafeRebuild);
+  }
+
+  @override
+  void didUpdateWidget(covariant W oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    final oldRouter = routerOf(oldWidget);
+    if (oldRouter != observedRouter) {
+      oldRouter.routerDelegate.removeListener(scheduleFrameSafeRebuild);
+      observedRouter.routerDelegate.addListener(scheduleFrameSafeRebuild);
+    }
+  }
+
+  GoRouter routerOf(W widget);
+
+  @override
+  void dispose() {
+    observedRouter.routerDelegate.removeListener(scheduleFrameSafeRebuild);
+    super.dispose();
+  }
+
+  void scheduleFrameSafeRebuild() {
+    if (!mounted) return;
+    final phase = SchedulerBinding.instance.schedulerPhase;
+    if (phase == SchedulerPhase.persistentCallbacks ||
+        phase == SchedulerPhase.midFrameMicrotasks) {
+      if (_rebuildPending) return;
+      _rebuildPending = true;
+      SchedulerBinding.instance.addPostFrameCallback((_) {
+        _rebuildPending = false;
+        if (mounted) setState(() {});
+      });
+      return;
+    }
+    setState(() {});
+  }
+}
 
 /// Unified height of the desktop architectural command header when it owns the
 /// custom window title bar (Windows / macOS).
