@@ -7,12 +7,9 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/entity/illust_entity.dart';
-import '../../../core/mute/mute_predicate.dart';
-import '../../../core/mute/mute_store.dart';
 import '../../../core/settings/settings_controller.dart';
 import '../../../core/share/share_service.dart';
 import '../../../l10n/context.dart';
-import '../../icons/app_icons.dart';
 import '../../icons/ui_icons.dart';
 import '../../motion/motion_tokens.dart';
 import '../../pixiv_image.dart';
@@ -25,7 +22,6 @@ import '../../ui/tokens/parfait_shape.dart';
 import '../../ui/tokens/parfait_spacing.dart';
 import '../feed/feed_selection.dart';
 import '../feed/illust_card_layout.dart';
-import '../feed/muted_cover.dart';
 import 'card_action.dart';
 import 'illust_card_actions.dart';
 
@@ -250,14 +246,7 @@ class ParfaitCardContextMenu extends ConsumerWidget {
     final mediaPadding = MediaQuery.paddingOf(context);
     final viewport = MediaQuery.sizeOf(context);
 
-    final muted =
-        ref.watch(
-              effectiveMutesProvider.select((s) => muteHitFor(entity, s)),
-            ) !=
-            null &&
-        !ref.watch(
-          revealedMuteIdsProvider.select((ids) => ids.contains(entity.id)),
-        );
+    final muted = watchIllustCoverMuted(ref, entity);
 
     final safeLeft = mediaPadding.left + ParfaitSpacing.lg;
     final safeTop = mediaPadding.top + ParfaitSpacing.md;
@@ -570,15 +559,7 @@ class _PreviewCard extends StatelessWidget {
           children: [
             Expanded(
               child: muted || url.isEmpty
-                  ? ColoredBox(
-                      color: colors.surfaces.inset,
-                      child: Center(
-                        child: Icon(
-                          muted ? AppIcons.eyeOff : AppIcons.illust,
-                          color: colors.textSecondary,
-                        ),
-                      ),
-                    )
+                  ? buildCardActionMutedPlaceholder(context, muted: muted)
                   : PixivImage.feed(
                       url,
                       layoutWidth: width,
@@ -597,29 +578,7 @@ class _PreviewCard extends StatelessWidget {
                 horizontal: ParfaitSpacing.md,
                 vertical: ParfaitSpacing.sm,
               ),
-              child: MergeSemantics(
-                child: Semantics(
-                  header: true,
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Text(
-                        entity.title,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: theme.typography.titleMedium,
-                      ),
-                      Text(
-                        entity.user.name,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: theme.typography.bodySmall,
-                      ),
-                    ],
-                  ),
-                ),
-              ),
+              child: CardActionEntityHeader(entity: entity),
             ),
           ],
         ),

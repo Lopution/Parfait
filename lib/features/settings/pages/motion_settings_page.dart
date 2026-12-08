@@ -1,5 +1,4 @@
 import 'dart:async';
-import '../../../app/ui/chrome/parfait_scaffold.dart';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/widgets.dart';
@@ -7,18 +6,16 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../app/haptics/app_haptics.dart';
 import '../../../app/haptics/haptics_driver.dart';
-import '../../../app/theme/func_semantic_tokens.dart';
 import '../../../app/widgets/app_menu_button.dart';
-import '../../../app/widgets/app_top_bar.dart';
 import '../../../app/widgets/settings/settings_control.dart';
 import '../../../app/widgets/settings/settings_group.dart';
 import '../../../app/widgets/settings/settings_menu_tile.dart';
 import '../../../core/settings/app_settings.dart';
 import '../../../core/settings/settings_controller.dart';
 import '../../../l10n/context.dart';
-import '../settings_helpers.dart';
 import '../settings_catalog.dart';
-import '../../../app/layout/content_widths.dart';
+import '../settings_helpers.dart';
+import '../settings_page_scaffold.dart';
 
 /// Motion and haptics: page transition style, animation speed, reduce
 /// motion, press feedback and the Android haptic strength picker.
@@ -26,95 +23,65 @@ class MotionSettingsPage extends ConsumerWidget {
   const MotionSettingsPage({super.key});
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final state = ref.watch(settingsProvider);
-    final settings = state.value;
-    if (settings == null) {
-      return settingsUnavailable(
-        context,
-        ref,
-        state,
-        titleKey: 'motionSettings',
-      );
-    }
-    final paperSurface = settingsPageSurface(context);
-    return ParfaitScaffold(
-      backgroundColor: paperSurface,
-      appBar: AppTopBar(
-        backgroundColor: paperSurface,
-        contentWidth: ContentWidths.settings,
-        title: Text(context.l10n.motionSettings),
-      ),
-      body: settingsNarrowBody(
-        ListView(
-          padding: const EdgeInsets.only(
-            top: FuncSpacing.sm,
-            bottom: FuncSpacing.xl,
+  Widget build(BuildContext context, WidgetRef ref) => SettingsLoadedPage(
+    titleKey: 'motionSettings',
+    childrenBuilder: (context, ref, settings) => [
+      SettingsGroup(
+        title: Text(context.l10n.motionAnimation),
+        children: [
+          SettingsMenuTile<AnimationSpeed>(
+            setting: Setting.animationSpeed,
+            value: settings.animationSpeed,
+            options: [
+              for (final speed in AnimationSpeed.values)
+                AppMenuEntry<AnimationSpeed>(
+                  value: speed,
+                  label: animationSpeedLabel(context, speed),
+                ),
+            ],
+            // Greyed out while reduce motion is on: the gate collapses every
+            // animation to zero, so the speed has nothing to drive.
+            onChanged: settings.reduceMotion
+                ? null
+                : persistSetting(
+                    context,
+                    ref,
+                    (n, s) => n.setAnimationSpeed(s),
+                  ),
           ),
-          children: [
-            SettingsGroup(
-              title: Text(context.l10n.motionAnimation),
-              children: [
-                SettingsMenuTile<AnimationSpeed>(
-                  setting: Setting.animationSpeed,
-                  value: settings.animationSpeed,
-                  options: [
-                    for (final speed in AnimationSpeed.values)
-                      AppMenuEntry<AnimationSpeed>(
-                        value: speed,
-                        label: animationSpeedLabel(context, speed),
-                      ),
-                  ],
-                  // Greyed out while reduce motion is on: the gate
-                  // collapses every animation to zero, so the speed
-                  // has nothing to drive (the subtitle says why).
-                  onChanged: settings.reduceMotion
-                      ? null
-                      : (speed) => persistSettings(
-                          context,
-                          () => ref
-                              .read(settingsProvider.notifier)
-                              .setAnimationSpeed(speed),
-                        ),
-                ),
-                SettingsControl(
-                  setting: Setting.reduceMotion,
-                  subtitle: Text(context.l10n.reduceMotionHint),
-                  value: settings.reduceMotion,
-                  onChanged: (value) => persistSettings(
-                    context,
-                    () => ref
-                        .read(settingsProvider.notifier)
-                        .setReduceMotion(value),
-                  ),
-                ),
-                SettingsControl(
-                  setting: Setting.pressFeedback,
-                  subtitle: Text(context.l10n.pressFeedbackHint),
-                  value: settings.pressFeedback,
-                  onChanged: (value) => persistSettings(
-                    context,
-                    () => ref
-                        .read(settingsProvider.notifier)
-                        .setPressFeedback(value),
-                  ),
-                ),
-              ],
+          SettingsControl(
+            setting: Setting.reduceMotion,
+            subtitle: Text(context.l10n.reduceMotionHint),
+            value: settings.reduceMotion,
+            onChanged: persistSetting(
+              context,
+              ref,
+              (n, v) => n.setReduceMotion(v),
             ),
-            // Android always exposes haptic strength; iOS exposes it when the
-            // device reports Taptic / Core Haptics capability.
-            if (defaultTargetPlatform == TargetPlatform.android ||
-                (defaultTargetPlatform == TargetPlatform.iOS &&
-                    switch (ref.watch(hapticsCapabilityProvider)) {
-                      AsyncData(:final value) => value.tier != HapticsTier.none,
-                      _ => false,
-                    }))
-              _HapticStrengthGroup(selected: settings.hapticStrength),
-          ],
-        ),
+          ),
+          SettingsControl(
+            setting: Setting.pressFeedback,
+            subtitle: Text(context.l10n.pressFeedbackHint),
+            value: settings.pressFeedback,
+            onChanged: persistSetting(
+              context,
+              ref,
+              (n, v) => n.setPressFeedback(v),
+            ),
+          ),
+        ],
       ),
-    );
-  }
+      // Android always exposes haptic strength; iOS exposes it when the
+      // device reports Taptic / Core Haptics capability.
+      if (defaultTargetPlatform == TargetPlatform.android ||
+          (defaultTargetPlatform == TargetPlatform.iOS &&
+              switch (ref.watch(hapticsCapabilityProvider)) {
+                AsyncData(:final value) => value.tier != HapticsTier.none,
+                _ => false,
+              }))
+        _HapticStrengthGroup(selected: settings.hapticStrength),
+    ],
+  );
 }
 
 /// Strength picker with the device's capability under it. Picking a level
@@ -170,20 +137,18 @@ class _HapticStrengthGroup extends ConsumerWidget {
   }
 }
 
-String _hapticStrengthText(BuildContext context, HapticStrength strength) {
-  return switch (strength) {
-    HapticStrength.off => context.l10n.hapticStrengthOff,
-    HapticStrength.light => context.l10n.hapticStrengthLight,
-    HapticStrength.standard => context.l10n.hapticStrengthStandard,
-    HapticStrength.strong => context.l10n.hapticStrengthStrong,
-  };
-}
+String _hapticStrengthText(BuildContext context, HapticStrength strength) =>
+    switch (strength) {
+      HapticStrength.off => context.l10n.hapticStrengthOff,
+      HapticStrength.light => context.l10n.hapticStrengthLight,
+      HapticStrength.standard => context.l10n.hapticStrengthStandard,
+      HapticStrength.strong => context.l10n.hapticStrengthStrong,
+    };
 
-String _hapticTierText(BuildContext context, HapticsTier tier) {
-  return switch (tier) {
-    HapticsTier.composition => context.l10n.hapticTierComposition,
-    HapticsTier.predefined => context.l10n.hapticTierPredefined,
-    HapticsTier.system => context.l10n.hapticTierSystem,
-    HapticsTier.none => context.l10n.hapticTierNone,
-  };
-}
+String _hapticTierText(BuildContext context, HapticsTier tier) =>
+    switch (tier) {
+      HapticsTier.composition => context.l10n.hapticTierComposition,
+      HapticsTier.predefined => context.l10n.hapticTierPredefined,
+      HapticsTier.system => context.l10n.hapticTierSystem,
+      HapticsTier.none => context.l10n.hapticTierNone,
+    };

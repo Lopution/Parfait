@@ -81,45 +81,24 @@ class SettingsTile extends StatelessWidget {
               ),
             ),
           );
-    final Widget? trailing;
-    if (trailingBadge != null) {
-      trailing = showChevron
-          ? Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                if (trailingTextWidget != null) ...[
-                  trailingTextWidget,
-                  const SizedBox(width: ParfaitSpacing.xs),
-                ],
-                trailingBadge,
-                const SizedBox(width: ParfaitSpacing.xs),
-                const Icon(UiIcons.chevronRight),
-              ],
-            )
-          : trailingTextWidget == null
-          ? trailingBadge
-          : Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                trailingTextWidget,
-                const SizedBox(width: ParfaitSpacing.xs),
-                trailingBadge,
-              ],
-            );
-    } else if (trailingTextWidget != null) {
-      trailing = showChevron
-          ? Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                trailingTextWidget,
-                const SizedBox(width: ParfaitSpacing.xs),
-                const Icon(UiIcons.chevronRight),
-              ],
-            )
-          : trailingTextWidget;
-    } else {
-      trailing = showChevron ? const Icon(UiIcons.chevronRight) : null;
-    }
+    final trailingParts = <Widget>[
+      ?trailingTextWidget,
+      ?trailingBadge,
+      if (showChevron) const Icon(UiIcons.chevronRight),
+    ];
+    final Widget? trailing = switch (trailingParts.length) {
+      0 => null,
+      1 => trailingParts.single,
+      _ => Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          for (var i = 0; i < trailingParts.length; i++) ...[
+            if (i > 0) const SizedBox(width: ParfaitSpacing.xs),
+            trailingParts[i],
+          ],
+        ],
+      ),
+    };
 
     final titleText = settingsRowTitle(context, title, setting);
     return anchorSettingsRow(

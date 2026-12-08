@@ -107,23 +107,44 @@ GoRouter createPixivRouter({String initialLocation = '/splash'}) {
     ),
   );
   final appRootNavigatorKey = GlobalKey<NavigatorState>(debugLabel: 'root');
-  final recommendedNavigatorKey = GlobalKey<NavigatorState>(
-    debugLabel: 'recommended',
-  );
-  final rankingNavigatorKey = GlobalKey<NavigatorState>(debugLabel: 'ranking');
-  final newNavigatorKey = GlobalKey<NavigatorState>(debugLabel: 'new');
-  final searchNavigatorKey = GlobalKey<NavigatorState>(debugLabel: 'search');
-  final settingsNavigatorKey = GlobalKey<NavigatorState>(
-    debugLabel: 'settings',
-  );
-
   final appRootRouteObserver = ExitAwareRouteObserver();
-  final recommendedRouteObserver = ExitAwareRouteObserver();
-  final rankingRouteObserver = ExitAwareRouteObserver();
-  final newRouteObserver = ExitAwareRouteObserver();
-  final searchRouteObserver = ExitAwareRouteObserver();
-  final settingsRouteObserver = ExitAwareRouteObserver();
   final forwardHistory = ForwardHistoryStack.detached();
+
+  StatefulShellBranch makeBranch(
+    String name,
+    int branchIndex,
+    Widget home, {
+    Widget Function(BuildContext, GoRouterState)? homeBuilder,
+    bool includeSearch = true,
+    List<RouteBase> Function(ExitAwareRouteObserver)? extraRoutes,
+  }) {
+    final observer = ExitAwareRouteObserver();
+    return _branch(
+      path: '/$name',
+      branchIndex: branchIndex,
+      home: home,
+      homeBuilder: homeBuilder,
+      navigatorKey: GlobalKey<NavigatorState>(debugLabel: name),
+      observer: observer,
+      forwardObserver: forwardHistory.observerForBranch(name),
+      rootNavigatorKey: appRootNavigatorKey,
+      rootObserver: appRootRouteObserver,
+      restorationScopeId: name,
+      includeSearch: includeSearch,
+      routes: extraRoutes?.call(observer) ?? const [],
+    );
+  }
+
+  GoRoute rootOverlay(
+    String path,
+    Widget Function(BuildContext, GoRouterState) build,
+  ) => _overlayRoute(
+    path,
+    rootNavigatorKey: appRootNavigatorKey,
+    rootObserver: appRootRouteObserver,
+    pageBuilder: (context, state) =>
+        _page(context, state, appRootRouteObserver, build(context, state)),
+  );
 
   final router = GoRouter(
     navigatorKey: appRootNavigatorKey,
@@ -140,96 +161,59 @@ GoRouter createPixivRouter({String initialLocation = '/splash'}) {
           ).read(settingsProvider).value,
         ).rootPath,
       ),
-      GoRoute(
-        path: '/splash',
-        pageBuilder: (context, state) =>
-            _page(context, state, appRootRouteObserver, const SplashPage()),
-      ),
-      GoRoute(
-        path: '/welcome',
-        pageBuilder: (context, state) =>
-            _page(context, state, appRootRouteObserver, const WelcomePage()),
+      _constRoute('/splash', appRootRouteObserver, const SplashPage()),
+      _constRoute(
+        '/welcome',
+        appRootRouteObserver,
+        const WelcomePage(),
         routes: [
-          GoRoute(
-            path: 'language',
-            pageBuilder: (context, state) => _page(
-              context,
-              state,
-              appRootRouteObserver,
-              const LanguagePage(),
-            ),
-          ),
+          _constRoute('language', appRootRouteObserver, const LanguagePage()),
         ],
       ),
-      GoRoute(
-        path: '/user-agreement',
-        pageBuilder: (context, state) => _page(
-          context,
-          state,
-          appRootRouteObserver,
-          const UserAgreementPage(),
-        ),
+      _constRoute(
+        '/user-agreement',
+        appRootRouteObserver,
+        const UserAgreementPage(),
       ),
-      GoRoute(
-        path: '/login',
-        pageBuilder: (context, state) => _page(
-          context,
-          state,
-          appRootRouteObserver,
-          LoginPage(
-            isFirst: state.uri.queryParameters['first'] == 'true',
-            returnToHomeOnSuccess:
-                state.uri.queryParameters['return'] == 'true',
-          ),
+      _route(
+        '/login',
+        appRootRouteObserver,
+        (_, state) => LoginPage(
+          isFirst: state.uri.queryParameters['first'] == 'true',
+          returnToHomeOnSuccess: state.uri.queryParameters['return'] == 'true',
         ),
         routes: [
-          GoRoute(
-            path: 'web',
-            pageBuilder: (context, state) {
-              final container = ProviderScope.containerOf(context);
-              final oauth = container.read(oauthServiceProvider);
-              final create = state.uri.queryParameters['create'] == 'true';
-              return _page(
+          _route(
+            'web',
+            appRootRouteObserver,
+            (context, state) => LoginWebViewPage(
+              oauthService: ProviderScope.containerOf(
                 context,
-                state,
-                appRootRouteObserver,
-                LoginWebViewPage(oauthService: oauth, create: create),
-              );
-            },
+              ).read(oauthServiceProvider),
+              create: state.uri.queryParameters['create'] == 'true',
+            ),
           ),
         ],
       ),
       // Top-level sibling of /login so pushing or replacing an external OAuth
       // callback never stacks a second parent /login page underneath it.
-      GoRoute(
-        path: '/login/callback',
-        pageBuilder: (context, state) => _page(
-          context,
-          state,
-          appRootRouteObserver,
-          LoginPage(
-            isFirst: state.uri.queryParameters['first'] == 'true',
-            returnToHomeOnSuccess:
-                state.uri.queryParameters['return'] == 'true',
-            callback: state.extra is AccountCallbackRoute
-                ? state.extra! as AccountCallbackRoute
-                : null,
-          ),
+      _route(
+        '/login/callback',
+        appRootRouteObserver,
+        (_, state) => LoginPage(
+          isFirst: state.uri.queryParameters['first'] == 'true',
+          returnToHomeOnSuccess: state.uri.queryParameters['return'] == 'true',
+          callback: state.extra is AccountCallbackRoute
+              ? state.extra! as AccountCallbackRoute
+              : null,
         ),
       ),
-      _overlayRoute(
+      rootOverlay(
         '/reverse-image',
-        rootNavigatorKey: appRootNavigatorKey,
-        rootObserver: appRootRouteObserver,
-        pageBuilder: (context, state) => _page(
-          context,
-          state,
-          appRootRouteObserver,
-          ReverseImageSearchPage(
-            initialReference: state.extra is ReverseImageInputReference
-                ? state.extra! as ReverseImageInputReference
-                : null,
-          ),
+        (_, state) => ReverseImageSearchPage(
+          initialReference: state.extra is ReverseImageInputReference
+              ? state.extra! as ReverseImageInputReference
+              : null,
         ),
       ),
       // The personal profile is an app-level page, not a home tab. On a
@@ -237,24 +221,8 @@ GoRouter createPixivRouter({String initialLocation = '/splash'}) {
       // the current branch instead (_appPageLocation). Common routes stay
       // mounted so the shared facade keeps working from inside profile
       // pages.
-      _overlayRoute(
-        '/me',
-        rootNavigatorKey: appRootNavigatorKey,
-        rootObserver: appRootRouteObserver,
-        pageBuilder: (context, state) =>
-            _page(context, state, appRootRouteObserver, _mePage(state)),
-      ),
-      _overlayRoute(
-        '/downloads',
-        rootNavigatorKey: appRootNavigatorKey,
-        rootObserver: appRootRouteObserver,
-        pageBuilder: (context, state) => _page(
-          context,
-          state,
-          appRootRouteObserver,
-          const DownloadTasksPage(),
-        ),
-      ),
+      rootOverlay('/me', (_, state) => _mePage(state)),
+      rootOverlay('/downloads', (_, _) => const DownloadTasksPage()),
       StatefulShellRoute(
         restorationScopeId: 'home-shell',
         // Branch Navigators stay mounted in place and fade through when the
@@ -276,27 +244,21 @@ GoRouter createPixivRouter({String initialLocation = '/splash'}) {
           ),
         ),
         branches: [
-          _branch(
-            path: '/recommended',
-            branchIndex: 0,
-            home: const RecommendedHomePage(),
+          makeBranch(
+            'recommended',
+            0,
+            const RecommendedHomePage(),
             homeBuilder: (context, state) => RecommendedHomePage(
               initialType: recommendedTypeFromQuery(
                 state.uri.queryParameters['type'],
               ),
               onTypeChanged: (type) => replaceRecommendedType(context, type),
             ),
-            navigatorKey: recommendedNavigatorKey,
-            observer: recommendedRouteObserver,
-            forwardObserver: forwardHistory.observerForBranch('recommended'),
-            rootNavigatorKey: appRootNavigatorKey,
-            rootObserver: appRootRouteObserver,
-            restorationScopeId: 'recommended',
           ),
-          _branch(
-            path: '/ranking',
-            branchIndex: 1,
-            home: const RankingPage(),
+          makeBranch(
+            'ranking',
+            1,
+            const RankingPage(),
             homeBuilder: (context, state) => RankingPage(
               initialMode: rankingModeFromQuery(
                 state.uri.queryParameters['mode'],
@@ -305,54 +267,30 @@ GoRouter createPixivRouter({String initialLocation = '/splash'}) {
               onRouteChanged: (mode, date) =>
                   replaceRankingMode(context, mode, date),
             ),
-            navigatorKey: rankingNavigatorKey,
-            observer: rankingRouteObserver,
-            forwardObserver: forwardHistory.observerForBranch('ranking'),
-            rootNavigatorKey: appRootNavigatorKey,
-            rootObserver: appRootRouteObserver,
-            restorationScopeId: 'ranking',
           ),
-          _branch(
-            path: '/new',
-            branchIndex: 2,
-            home: const NewPage(),
+          makeBranch(
+            'new',
+            2,
+            const NewPage(),
             homeBuilder: (context, state) => NewPage(
               initialScope: newFeedScopeFromQuery(
                 state.uri.queryParameters['scope'],
               ),
               onScopeChanged: (scope) => replaceNewFeed(context, scope),
             ),
-            navigatorKey: newNavigatorKey,
-            observer: newRouteObserver,
-            forwardObserver: forwardHistory.observerForBranch('new'),
-            rootNavigatorKey: appRootNavigatorKey,
-            rootObserver: appRootRouteObserver,
-            restorationScopeId: 'new',
           ),
-          _branch(
-            path: '/search',
-            branchIndex: 3,
-            home: const SearchHomePage(),
-            navigatorKey: searchNavigatorKey,
-            observer: searchRouteObserver,
-            forwardObserver: forwardHistory.observerForBranch('search'),
-            rootNavigatorKey: appRootNavigatorKey,
-            rootObserver: appRootRouteObserver,
-            restorationScopeId: 'search',
+          makeBranch(
+            'search',
+            3,
+            const SearchHomePage(),
             includeSearch: false,
-            routes: _searchRoutes(searchRouteObserver, prefix: ''),
+            extraRoutes: (obs) => _searchRoutes(obs, prefix: ''),
           ),
-          _branch(
-            path: '/settings',
-            branchIndex: 4,
-            home: const MeDashboardPage(),
-            navigatorKey: settingsNavigatorKey,
-            observer: settingsRouteObserver,
-            forwardObserver: forwardHistory.observerForBranch('settings'),
-            rootNavigatorKey: appRootNavigatorKey,
-            rootObserver: appRootRouteObserver,
-            restorationScopeId: 'settings',
-            routes: _settingsSubRoutes(settingsRouteObserver),
+          makeBranch(
+            'settings',
+            4,
+            const MeDashboardPage(),
+            extraRoutes: _settingsSubRoutes,
           ),
         ],
       ),

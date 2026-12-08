@@ -3,8 +3,8 @@ import 'dart:async';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/scheduler.dart';
 import 'package:flutter/services.dart';
-import 'package:go_router/go_router.dart';
 import 'package:flutter/widgets.dart';
+import 'package:go_router/go_router.dart';
 
 import '../../core/navigation/home_destination.dart';
 import '../../core/settings/app_settings.dart';
@@ -18,6 +18,7 @@ import '../navigation/route_facade.dart';
 import '../navigation/route_search_facade.dart';
 import '../pull_to_refresh.dart';
 import 'desktop_close_dispatcher.dart';
+import 'desktop_command_bar_scope.dart';
 import 'desktop_title_bar.dart';
 import 'desktop_workspace_tabs.dart';
 
@@ -29,28 +30,8 @@ const _digitKeys = [
   LogicalKeyboardKey.digit5,
 ];
 
-const _preHomeExact = {'', '/', '/splash', '/user-agreement'};
-const _preHomePrefixes = ['/welcome', '/login'];
-
-bool _isPreHomeRouter(GoRouter router) {
-  final path = liveRouterUri(router).path;
-  if (_preHomeExact.contains(path)) return true;
-  for (final prefix in _preHomePrefixes) {
-    if (path == prefix || path.startsWith('$prefix/')) return true;
-  }
-  return false;
-}
-
-BuildContext? _navContextOf(GoRouter router) {
-  final overlayContext =
-      router.routerDelegate.navigatorKey.currentState?.overlay?.context;
-  if (overlayContext != null && overlayContext.mounted) return overlayContext;
-  final navigatorContext = router.routerDelegate.navigatorKey.currentContext;
-  if (navigatorContext != null && navigatorContext.mounted) {
-    return navigatorContext;
-  }
-  return null;
-}
+bool _isPreHomeRouter(GoRouter router) =>
+    isDesktopPreHomePath(liveRouterUri(router).path);
 
 String _destinationLabel(AppLocalizations l10n, HomeDestination destination) =>
     switch (destination) {
@@ -103,9 +84,9 @@ List<PlatformMenuItem> buildDesktopPlatformMenus({
   BuildContext? activeOverlayContext() {
     final liveTabs = DesktopWorkspaceTabsController.active;
     if (liveTabs != null && liveTabs.isOnSecondaryTab) {
-      return liveTabs.activeSecondaryContext ?? _navContextOf(router);
+      return liveTabs.activeSecondaryContext ?? desktopRouterNavContext(router);
     }
-    return _navContextOf(router);
+    return desktopRouterNavContext(router);
   }
 
   bool hasSystemItem(PlatformProvidedMenuItemType type) =>
@@ -188,7 +169,7 @@ List<PlatformMenuItem> buildDesktopPlatformMenus({
           onSelected: guard(() {
             DesktopWorkspaceTabsController.active?.selectTab(0);
             if (SearchShortcutAnchor.triggerActive()) return;
-            final nav = _navContextOf(router);
+            final nav = desktopRouterNavContext(router);
             if (nav != null) unawaited(openSearchInput(nav));
           }),
         ),
@@ -196,7 +177,7 @@ List<PlatformMenuItem> buildDesktopPlatformMenus({
           label: l10n.searchReverseImage,
           onSelected: guard(() {
             DesktopWorkspaceTabsController.active?.selectTab(0);
-            final nav = _navContextOf(router);
+            final nav = desktopRouterNavContext(router);
             if (nav != null) unawaited(openReverseImageSearch(nav));
           }),
         ),
@@ -400,47 +381,13 @@ class DesktopMenuBar extends StatefulWidget {
   State<DesktopMenuBar> createState() => _DesktopMenuBarState();
 }
 
-class _DesktopMenuBarState extends State<DesktopMenuBar> {
-  bool _rebuildPending = false;
+class _DesktopMenuBarState extends State<DesktopMenuBar>
+    with DesktopRouterRebuildMixin<DesktopMenuBar> {
+  @override
+  GoRouter get observedRouter => widget.router;
 
   @override
-  void initState() {
-    super.initState();
-    widget.router.routerDelegate.addListener(_onRouterChanged);
-  }
-
-  @override
-  void didUpdateWidget(DesktopMenuBar oldWidget) {
-    super.didUpdateWidget(oldWidget);
-    if (oldWidget.router != widget.router) {
-      oldWidget.router.routerDelegate.removeListener(_onRouterChanged);
-      widget.router.routerDelegate.addListener(_onRouterChanged);
-    }
-  }
-
-  @override
-  void dispose() {
-    widget.router.routerDelegate.removeListener(_onRouterChanged);
-    super.dispose();
-  }
-
-  void _scheduleRebuild() {
-    if (!mounted) return;
-    final phase = SchedulerBinding.instance.schedulerPhase;
-    if (phase == SchedulerPhase.persistentCallbacks ||
-        phase == SchedulerPhase.midFrameMicrotasks) {
-      if (_rebuildPending) return;
-      _rebuildPending = true;
-      SchedulerBinding.instance.addPostFrameCallback((_) {
-        _rebuildPending = false;
-        if (mounted) setState(() {});
-      });
-      return;
-    }
-    setState(() {});
-  }
-
-  void _onRouterChanged() => _scheduleRebuild();
+  GoRouter routerOf(DesktopMenuBar widget) => widget.router;
 
   @override
   Widget build(BuildContext context) {

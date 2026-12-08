@@ -3,35 +3,34 @@ import 'dart:async';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import '../../app/widgets/danger_filled_button.dart';
 import '../../app/haptics/app_haptics.dart';
-import '../../app/motion/app_overlays.dart';
+import '../../app/icons/app_icons.dart';
+import '../../app/layout/content_widths.dart';
 import '../../app/motion/removal.dart';
 import '../../app/navigation/route_facade.dart';
-import '../../app/widgets/app_top_bar.dart';
-import '../../app/widgets/feed/feed_states.dart';
 import '../../app/pull_to_refresh.dart';
+import '../../app/theme/func_semantic_tokens.dart';
+import '../../app/ui/ui.dart';
+import '../../app/widgets/app_snack_bar.dart';
+import '../../app/widgets/app_top_bar.dart';
+import '../../app/widgets/comment_composer.dart';
+import '../../app/widgets/comment_text.dart';
+import '../../app/widgets/confirm_dialog.dart';
+import '../../app/widgets/feed/feed_states.dart';
+import '../../app/widgets/feed/load_more_listener.dart';
 import '../../app/widgets/smooth_wheel_scroll.dart';
 import '../../core/comments/comment_actions.dart';
 import '../../core/comments/comment_feed_controller.dart';
 import '../../core/comments/comment_models.dart';
 import '../../core/comments/comment_store.dart';
-import '../../core/settings/keyboard_heights.dart';
 import '../../core/entity/comment_entity.dart';
 import '../../core/entity/illust_store.dart';
 import '../../core/network/api_error.dart';
-import '../../app/widgets/comment_composer.dart';
-import 'comment_item.dart';
-import '../../app/widgets/comment_text.dart';
-import '../../app/widgets/app_snack_bar.dart';
+import '../../core/settings/keyboard_heights.dart';
 import '../../l10n/context.dart';
-import '../../app/theme/func_semantic_tokens.dart';
-import '../../app/ui/ui.dart';
-import '../../app/layout/content_widths.dart';
-import '../../app/widgets/feed/load_more_listener.dart';
-import '../../app/icons/app_icons.dart';
+import 'comment_item.dart';
 
-class CommentsPage extends ConsumerStatefulWidget {
+class CommentsPage extends StatelessWidget {
   const CommentsPage({
     super.key,
     required this.workId,
@@ -42,159 +41,11 @@ class CommentsPage extends ConsumerStatefulWidget {
   final CommentWorkKind kind;
 
   @override
-  ConsumerState<CommentsPage> createState() => _CommentsPageState();
+  Widget build(BuildContext context) =>
+      _CommentThreadPage(workId: workId, kind: kind);
 }
 
-class _CommentsPageState extends ConsumerState<CommentsPage> {
-  CommentEntity? _replyTarget;
-  final _composerKey = GlobalKey<CommentComposerState>();
-  final _removals = RemovalController();
-
-  @override
-  void dispose() {
-    _removals.dispose();
-    super.dispose();
-  }
-
-  CommentFeedQuery get _query =>
-      CommentFeedQuery.root(workId: widget.workId, kind: widget.kind);
-
-  @override
-  Widget build(BuildContext context) {
-    final mutationKey =
-        'send:${widget.kind.name}:${widget.workId}:${_replyTarget?.id ?? 'root'}';
-    final sending = ref.watch(
-      commentStoreProvider.select(
-        (store) => store.mutations[mutationKey]?.pending == true,
-      ),
-    );
-    if (_closed(ref, _query)) {
-      return _ClosedCommentsPage(title: context.l10n.commentTitle);
-    }
-    return ParfaitScaffold(
-      // Manual insets: the composer reserves the IME/panel extent in layout
-      // instead of letting the Scaffold squeeze the whole body.
-      resizeToAvoidBottomInset: false,
-      appBar: AppTopBar(
-        contentWidth: ContentWidths.management,
-        title: Text(context.l10n.commentTitle),
-      ),
-      body: ContentWidthCap(
-        maxWidth: ContentWidths.management,
-        child: Column(
-          children: [
-            Expanded(
-              child: ParfaitSelectionArea(
-                child: RemovalScope(
-                  controller: _removals,
-                  child: _CommentFeedView(
-                    query: _query,
-                    onReply: _replyTo,
-                    onOpenReplies: (comment) =>
-                        openCommentReplies(context, comment),
-                    onDelete: _deleteComment,
-                  ),
-                ),
-              ),
-            ),
-            _BoundedComposerSlot(
-              child: CommentComposer(
-                key: _composerKey,
-                replyTo: _replyTarget == null
-                    ? null
-                    : commentAuthorDisplayName(context, _replyTarget!.user),
-                onCancelReply: () => setState(() => _replyTarget = null),
-                sending: sending,
-                onSend: (text) => _send(text: text, target: _replyTarget),
-                onStampSend: (stampId) =>
-                    _send(stampId: stampId, target: _replyTarget),
-                keyboardHeights: ref.watch(keyboardHeightsProvider.notifier),
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-
-  Future<void> _send({
-    String? text,
-    int? stampId,
-    required CommentEntity? target,
-  }) async {
-    final reportError = deferCommentSendError(context);
-    try {
-      await ref
-          .read(commentActionsProvider)
-          .send(
-            CommentAddRequest(
-              workId: widget.workId,
-              kind: widget.kind,
-              parentCommentId: target?.id,
-              rootCommentId: target?.rootCommentId,
-              text: text,
-              stampId: stampId,
-            ),
-          );
-    } on Object catch (error) {
-      reportError(error);
-      rethrow;
-    }
-    // A successful send drops the reply target — but only when the user has
-    // not re-targeted while the request was in flight.
-    if (mounted &&
-        (identical(_replyTarget, target) || _replyTarget?.id == target?.id)) {
-      setState(() => _replyTarget = null);
-    }
-    // One completion pulse for the accepted send — text and stamp share
-    // this point, so both get the same success level from the W4 wrapper.
-    AppHaptics.success();
-  }
-
-  /// Reply pill on a feed row: pin the target and raise the keyboard so
-  /// typing lands in the composer without a second tap.
-  void _replyTo(CommentEntity comment) {
-    setState(() => _replyTarget = comment);
-    _composerKey.currentState?.focusForReply();
-  }
-
-  void _deleteComment(CommentEntity comment) {
-    unawaited(_confirmAndDelete(comment));
-  }
-
-  Future<void> _confirmAndDelete(CommentEntity comment) async {
-    final confirmed = await showAppDialog<bool>(
-      context: context,
-      builder: (context) => ParfaitDialog(
-        title: Text(context.l10n.commentDelete),
-        content: Text(context.l10n.commentDeleteConfirm),
-        actions: [
-          ParfaitButton.quiet(
-            onPressed: () => Navigator.pop(context, false),
-            child: Text(context.l10n.cancel),
-          ),
-          DangerFilledButton(
-            onPressed: () => Navigator.pop(context, true),
-            child: Text(context.l10n.confirm),
-          ),
-        ],
-      ),
-    );
-    if (!mounted || confirmed != true) return;
-    final actions = ref.read(commentActionsProvider);
-    // The row leaves first; a failed delete brings it back.
-    await _removals.playExit([comment.id]);
-    try {
-      await actions.delete(comment);
-    } on Object {
-      _removals.restore([comment.id]);
-      if (!mounted) return;
-      showAppSnackBar(context, context.l10n.commentDeleteFailed);
-    }
-  }
-}
-
-class CommentRepliesPage extends ConsumerStatefulWidget {
+class CommentRepliesPage extends StatelessWidget {
   const CommentRepliesPage({
     super.key,
     required this.workId,
@@ -209,10 +60,32 @@ class CommentRepliesPage extends ConsumerStatefulWidget {
   final CommentEntity? rootComment;
 
   @override
-  ConsumerState<CommentRepliesPage> createState() => _CommentRepliesPageState();
+  Widget build(BuildContext context) => _CommentThreadPage(
+    workId: workId,
+    kind: kind,
+    rootCommentId: rootCommentId,
+    rootComment: rootComment,
+  );
 }
 
-class _CommentRepliesPageState extends ConsumerState<CommentRepliesPage> {
+class _CommentThreadPage extends ConsumerStatefulWidget {
+  const _CommentThreadPage({
+    required this.workId,
+    required this.kind,
+    this.rootCommentId,
+    this.rootComment,
+  });
+
+  final int workId;
+  final CommentWorkKind kind;
+  final int? rootCommentId;
+  final CommentEntity? rootComment;
+
+  @override
+  ConsumerState<_CommentThreadPage> createState() => _CommentThreadPageState();
+}
+
+class _CommentThreadPageState extends ConsumerState<_CommentThreadPage> {
   CommentEntity? _replyTarget;
   final _composerKey = GlobalKey<CommentComposerState>();
   final _removals = RemovalController();
@@ -223,37 +96,47 @@ class _CommentRepliesPageState extends ConsumerState<CommentRepliesPage> {
     super.dispose();
   }
 
-  CommentFeedQuery get _query => CommentFeedQuery.replies(
-    workId: widget.workId,
-    kind: widget.kind,
-    rootCommentId: widget.rootCommentId,
-  );
+  bool get _isReplies => widget.rootCommentId != null;
+
+  CommentFeedQuery get _query => switch (widget.rootCommentId) {
+    final rootId? => CommentFeedQuery.replies(
+      workId: widget.workId,
+      kind: widget.kind,
+      rootCommentId: rootId,
+    ),
+    null => CommentFeedQuery.root(workId: widget.workId, kind: widget.kind),
+  };
 
   @override
   Widget build(BuildContext context) {
-    final root =
-        ref.watch(
-          commentStoreProvider.select(
-            (store) => store.get(widget.rootCommentId),
-          ),
-        ) ??
-        widget.rootComment;
-    final replyTarget = _replyTarget ?? root;
+    final rootId = widget.rootCommentId;
+    final root = rootId == null
+        ? null
+        : (ref.watch(
+                commentStoreProvider.select((store) => store.get(rootId)),
+              ) ??
+              widget.rootComment);
+    final replyTarget = _isReplies ? (_replyTarget ?? root) : _replyTarget;
     final mutationKey =
-        'send:${widget.kind.name}:${widget.workId}:${replyTarget?.id ?? widget.rootCommentId}';
+        'send:${widget.kind.name}:${widget.workId}:${replyTarget?.id ?? rootId ?? 'root'}';
     final sending = ref.watch(
       commentStoreProvider.select(
         (store) => store.mutations[mutationKey]?.pending == true,
       ),
     );
+    final title = _isReplies
+        ? context.l10n.commentReplies
+        : context.l10n.commentTitle;
     if (_closed(ref, _query)) {
-      return _ClosedCommentsPage(title: context.l10n.commentReplies);
+      return _ClosedCommentsPage(title: title);
     }
     return ParfaitScaffold(
+      // Manual insets: the composer reserves the IME/panel extent in layout
+      // instead of letting the Scaffold squeeze the whole body.
       resizeToAvoidBottomInset: false,
       appBar: AppTopBar(
         contentWidth: ContentWidths.management,
-        title: Text(context.l10n.commentReplies),
+        title: Text(title),
       ),
       body: ContentWidthCap(
         maxWidth: ContentWidths.management,
@@ -283,6 +166,9 @@ class _CommentRepliesPageState extends ConsumerState<CommentRepliesPage> {
                             ],
                           ),
                     onReply: _replyTo,
+                    onOpenReplies: _isReplies
+                        ? null
+                        : (comment) => openCommentReplies(context, comment),
                     onDelete: _deleteComment,
                   ),
                 ),
@@ -295,8 +181,8 @@ class _CommentRepliesPageState extends ConsumerState<CommentRepliesPage> {
                     ? null
                     : commentAuthorDisplayName(context, replyTarget.user),
                 onCancelReply:
-                    _replyTarget == null ||
-                        _replyTarget?.id == widget.rootCommentId
+                    _isReplies &&
+                        (_replyTarget == null || _replyTarget?.id == rootId)
                     ? null
                     : () => setState(() => _replyTarget = null),
                 sending: sending,
@@ -311,6 +197,8 @@ class _CommentRepliesPageState extends ConsumerState<CommentRepliesPage> {
     );
   }
 
+  /// Reply pill on a feed row: pin the target and raise the keyboard so
+  /// typing lands in the composer without a second tap.
   void _replyTo(CommentEntity comment) {
     setState(() => _replyTarget = comment);
     _composerKey.currentState?.focusForReply();
@@ -319,6 +207,7 @@ class _CommentRepliesPageState extends ConsumerState<CommentRepliesPage> {
   Future<void> _send({String? text, int? stampId}) async {
     final reportError = deferCommentSendError(context);
     final target = _replyTarget;
+    final rootId = widget.rootCommentId;
     try {
       await ref
           .read(commentActionsProvider)
@@ -326,8 +215,8 @@ class _CommentRepliesPageState extends ConsumerState<CommentRepliesPage> {
             CommentAddRequest(
               workId: widget.workId,
               kind: widget.kind,
-              parentCommentId: target?.id ?? widget.rootCommentId,
-              rootCommentId: widget.rootCommentId,
+              parentCommentId: target?.id ?? rootId,
+              rootCommentId: rootId ?? target?.rootCommentId,
               text: text,
               stampId: stampId,
             ),
@@ -336,10 +225,14 @@ class _CommentRepliesPageState extends ConsumerState<CommentRepliesPage> {
       reportError(error);
       rethrow;
     }
+    // A successful send drops the reply target — but only when the user has
+    // not re-targeted while the request was in flight.
     if (mounted &&
         (identical(_replyTarget, target) || _replyTarget?.id == target?.id)) {
       setState(() => _replyTarget = null);
     }
+    // One completion pulse for the accepted send — text and stamp share
+    // this point, so both get the same success level from the W4 wrapper.
     AppHaptics.success();
   }
 
@@ -348,24 +241,13 @@ class _CommentRepliesPageState extends ConsumerState<CommentRepliesPage> {
   }
 
   Future<void> _confirmAndDelete(CommentEntity comment) async {
-    final confirmed = await showAppDialog<bool>(
-      context: context,
-      builder: (context) => ParfaitDialog(
-        title: Text(context.l10n.commentDelete),
-        content: Text(context.l10n.commentDeleteConfirm),
-        actions: [
-          ParfaitButton.quiet(
-            onPressed: () => Navigator.pop(context, false),
-            child: Text(context.l10n.cancel),
-          ),
-          DangerFilledButton(
-            onPressed: () => Navigator.pop(context, true),
-            child: Text(context.l10n.confirm),
-          ),
-        ],
-      ),
+    final confirmed = await showAppConfirmDialog(
+      context,
+      title: context.l10n.commentDelete,
+      content: context.l10n.commentDeleteConfirm,
+      destructive: true,
     );
-    if (!mounted || confirmed != true) return;
+    if (!mounted || !confirmed) return;
     final actions = ref.read(commentActionsProvider);
     // The row leaves first; a failed delete brings it back.
     await _removals.playExit([comment.id]);

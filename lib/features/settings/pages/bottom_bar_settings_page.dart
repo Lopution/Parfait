@@ -6,14 +6,11 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../app/haptics/app_haptics.dart';
 import '../../../app/icons/app_icons.dart';
 import '../../../app/icons/ui_icons.dart';
-import '../../../app/layout/content_widths.dart';
 import '../../../app/motion/reveal.dart';
 import '../../../app/theme/func_semantic_tokens.dart';
 import '../../../app/theme/func_tokens.dart';
-import '../../../app/ui/chrome/parfait_scaffold.dart';
 import '../../../app/ui/controls/parfait_button.dart';
 import '../../../app/ui/theme/parfait_theme_data.dart';
-import '../../../app/widgets/app_top_bar.dart';
 import '../../../app/widgets/func_bottom_nav.dart';
 import '../../../app/widgets/settings/settings_control.dart';
 import '../../../app/widgets/settings/settings_group.dart';
@@ -24,6 +21,7 @@ import '../../../core/settings/arrangement.dart';
 import '../../../core/settings/settings_controller.dart';
 import '../../../l10n/context.dart';
 import '../settings_helpers.dart';
+import '../settings_page_scaffold.dart';
 
 /// Which destinations sit on the bottom bar, in what order. Those on the
 /// bar come first and move by their handle (screen readers get move
@@ -32,27 +30,10 @@ class BottomBarSettingsPage extends ConsumerWidget {
   const BottomBarSettingsPage({super.key});
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final state = ref.watch(settingsProvider);
-    if (state.value == null) {
-      return settingsUnavailable(
-        context,
-        ref,
-        state,
-        titleKey: 'bottomBarItems',
-      );
-    }
-    final paperSurface = settingsPageSurface(context);
-    return ParfaitScaffold(
-      backgroundColor: paperSurface,
-      appBar: AppTopBar(
-        backgroundColor: paperSurface,
-        contentWidth: ContentWidths.settings,
-        title: Text(context.l10n.bottomBarItems),
-      ),
-      body: settingsNarrowBody(const _BottomBarEditor()),
-    );
-  }
+  Widget build(BuildContext context, WidgetRef ref) => SettingsLoadedPage(
+    titleKey: 'bottomBarItems',
+    bodyBuilder: (_, _, _) => const _BottomBarEditor(),
+  );
 }
 
 class _BottomBarEditor extends ConsumerStatefulWidget {

@@ -9,7 +9,6 @@ import '../../app/icons/app_icons.dart';
 import '../../app/icons/ui_icons.dart';
 import '../../app/layout/content_widths.dart';
 import '../../app/motion/app_overlays.dart';
-import '../../app/motion/motion_tokens.dart';
 import '../../app/navigation/me_workspace_facade.dart';
 import '../../app/navigation/route_facade.dart';
 import '../../app/pull_to_refresh.dart';
@@ -102,32 +101,16 @@ class _MeDashboardPageState extends ConsumerState<MeDashboardPage> {
     );
   }
 
-  Route<dynamic> _buildDetailRoute(_MeSection section, {bool instant = false}) {
-    return PageRouteBuilder<void>(
-      settings: RouteSettings(name: 'me/${section.name}'),
-      transitionDuration: instant
-          ? Duration.zero
-          : MotionTokens.resolve(context, MotionTokens.desktopPageTransition),
-      reverseTransitionDuration: instant
-          ? Duration.zero
-          : MotionTokens.resolve(context, MotionTokens.desktopPageTransition),
-      pageBuilder: (_, _, _) => _buildWideDetail(section),
-      transitionsBuilder: (_, animation, _, child) {
-        final isReversing = animation.status == AnimationStatus.reverse;
-        final curved = animation.drive(
-          CurveTween(
-            curve: isReversing
-                ? MotionTokens.stateFadeCurve.flipped
-                : MotionTokens.stateFadeCurve,
-          ),
-        );
-        return IgnorePointer(
-          ignoring: isReversing,
-          child: FadeTransition(opacity: curved, child: child),
-        );
-      },
-    );
-  }
+  Route<dynamic> _buildDetailRoute(
+    _MeSection section, {
+    bool instant = false,
+  }) => buildSettingsDetailRoute(
+    context,
+    location: 'me/${section.name}',
+    page: _buildWideDetail(section),
+    instant: instant,
+    fadeOnly: true,
+  );
 
   Widget _buildWideDetail(_MeSection section) {
     return switch (section) {
@@ -228,11 +211,7 @@ class _MeDashboardPageState extends ConsumerState<MeDashboardPage> {
     );
   }
 
-  Widget _narrowBody(
-    BuildContext context,
-    AsyncValue<AccountState> accounts, {
-    required UserEntity? detail,
-  }) {
+  Widget? _accountUnavailableBody(AsyncValue<AccountState> accounts) {
     void reload() => ref.read(accountStoreProvider.notifier).reload();
     if (accounts.hasError) {
       return SettingsLoadError(
@@ -250,6 +229,18 @@ class _MeDashboardPageState extends ConsumerState<MeDashboardPage> {
         messageKey: 'accountReadFailed',
       );
     }
+    return null;
+  }
+
+  Widget _narrowBody(
+    BuildContext context,
+    AsyncValue<AccountState> accounts, {
+    required UserEntity? detail,
+  }) {
+    if (_accountUnavailableBody(accounts) case final unavailable?) {
+      return unavailable;
+    }
+    final state = accounts.value;
     return settingsNarrowBody(
       ListView(
         padding: const EdgeInsets.only(
@@ -276,9 +267,8 @@ class _MeDashboardPageState extends ConsumerState<MeDashboardPage> {
     required UserEntity? detail,
     required bool desktopOwned,
   }) {
-    void reload() => ref.read(accountStoreProvider.notifier).reload();
-    final paperSurface = settingsPageSurface(context);
-    if (accounts.hasError) {
+    if (_accountUnavailableBody(accounts) case final unavailable?) {
+      final paperSurface = settingsPageSurface(context);
       return ParfaitScaffold(
         backgroundColor: paperSurface,
         appBar: desktopOwned
@@ -288,44 +278,10 @@ class _MeDashboardPageState extends ConsumerState<MeDashboardPage> {
                 contentWidth: ContentWidths.settings,
                 title: Text(context.l10n.homeMe),
               ),
-        body: SettingsLoadError(
-          error: accounts.error!,
-          onRetry: reload,
-          messageKey: 'accountReadFailed',
-        ),
-      );
-    }
-    if (accounts.isLoading && !accounts.hasValue) {
-      return ParfaitScaffold(
-        backgroundColor: paperSurface,
-        appBar: desktopOwned
-            ? null
-            : AppTopBar(
-                backgroundColor: paperSurface,
-                contentWidth: ContentWidths.settings,
-                title: Text(context.l10n.homeMe),
-              ),
-        body: const FeedLoading(),
+        body: unavailable,
       );
     }
     final state = accounts.value;
-    if (state?.status == AccountStatus.failure) {
-      return ParfaitScaffold(
-        backgroundColor: paperSurface,
-        appBar: desktopOwned
-            ? null
-            : AppTopBar(
-                backgroundColor: paperSurface,
-                contentWidth: ContentWidths.settings,
-                title: Text(context.l10n.homeMe),
-              ),
-        body: SettingsLoadError(
-          error: state?.error ?? StateError('account state unavailable'),
-          onRetry: reload,
-          messageKey: 'accountReadFailed',
-        ),
-      );
-    }
     final signedIn = state?.usableCurrent != null;
     final hideRailShortcuts = desktopOwned;
     var effectiveSection = _selectedSection;

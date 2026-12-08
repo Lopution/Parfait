@@ -5,8 +5,6 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/entity/illust_entity.dart';
-import '../../../core/mute/mute_predicate.dart';
-import '../../../core/mute/mute_store.dart';
 import '../../../l10n/context.dart';
 import '../../icons/app_icons.dart';
 import '../../icons/ui_icons.dart';
@@ -21,7 +19,6 @@ import '../../ui/theme/parfait_theme_data.dart';
 import '../../window/desktop_workspace_tabs.dart';
 import '../display_actions.dart';
 import '../feed/feed_selection.dart';
-import '../feed/muted_cover.dart';
 import 'card_action.dart';
 import 'illust_card_actions.dart';
 import 'ios_card_context_menu.dart';
@@ -180,16 +177,7 @@ class _SheetHeader extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final theme = ParfaitTheme.of(context);
-    final colors = theme.colors;
-    final muted =
-        ref.watch(
-              effectiveMutesProvider.select((s) => muteHitFor(entity, s)),
-            ) !=
-            null &&
-        !ref.watch(
-          revealedMuteIdsProvider.select((ids) => ids.contains(entity.id)),
-        );
+    final muted = watchIllustCoverMuted(ref, entity);
     final url = entity.squareUrlAt(0);
     return Padding(
       padding: EdgeInsetsDirectional.fromSTEB(
@@ -205,42 +193,12 @@ class _SheetHeader extends ConsumerWidget {
             child: SizedBox.square(
               dimension: thumbnailSize,
               child: muted || url == null
-                  ? ColoredBox(
-                      color: colors.surfaces.inset,
-                      child: Icon(
-                        muted ? AppIcons.eyeOff : AppIcons.illust,
-                        color: colors.textSecondary,
-                      ),
-                    )
+                  ? buildCardActionMutedPlaceholder(context, muted: muted)
                   : PixivImage.feed(url, layoutWidth: thumbnailSize),
             ),
           ),
           const SizedBox(width: FuncSpacing.md),
-          Expanded(
-            child: MergeSemantics(
-              child: Semantics(
-                header: true,
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Text(
-                      entity.title,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: theme.typography.titleMedium,
-                    ),
-                    Text(
-                      entity.user.name,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: theme.typography.bodySmall,
-                    ),
-                  ],
-                ),
-              ),
-            ),
-          ),
+          Expanded(child: CardActionEntityHeader(entity: entity)),
           if (onClose != null) ...[
             const SizedBox(width: FuncSpacing.xs),
             ParfaitButton.iconCircle(

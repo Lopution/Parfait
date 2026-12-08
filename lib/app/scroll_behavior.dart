@@ -190,15 +190,21 @@ class FuncScrollBehavior extends ScrollBehavior {
   };
 }
 
-Widget _desktopScrollbar(Widget child, ScrollableDetails details) {
+ScrollController? _verticalScrollbarController(ScrollableDetails details) {
   final controller = details.controller;
   if (axisDirectionToAxis(details.direction) != Axis.vertical ||
       controller == null ||
       controller.positions.length > 1 ||
       controller.debugLabel == 'inner' ||
       controller.debugLabel == 'outer') {
-    return child;
+    return null;
   }
+  return controller;
+}
+
+Widget _desktopScrollbar(Widget child, ScrollableDetails details) {
+  final controller = _verticalScrollbarController(details);
+  if (controller == null) return child;
   return ParfaitScrollbar(controller: controller, child: child);
 }
 
@@ -310,14 +316,8 @@ ScrollPhysics? textScrollPhysics(BuildContext context) =>
 /// NestedScrollView's coordinated controllers drive several positions and
 /// cannot back one thumb; their views stay bare, as on desktop.
 Widget mouseScrollbar(Widget child, ScrollableDetails details) {
-  final controller = details.controller;
-  if (axisDirectionToAxis(details.direction) != Axis.vertical ||
-      controller == null ||
-      controller.positions.length > 1 ||
-      controller.debugLabel == 'inner' ||
-      controller.debugLabel == 'outer') {
-    return child;
-  }
+  final controller = _verticalScrollbarController(details);
+  if (controller == null) return child;
   return _MouseScrollbar(controller: controller, child: child);
 }
 

@@ -1,23 +1,21 @@
-import 'dart:math' as math;
-
-import 'package:flutter/foundation.dart' show ValueListenable;
-import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import '../../app/haptics/app_haptics.dart';
+import '../../app/icons/app_icons.dart';
+import '../../app/icons/ui_icons.dart';
 import '../../app/layout/deferred_cache_scroll_view.dart';
-import '../../app/layout/input_modality.dart';
 import '../../app/motion/removal.dart';
-import '../../app/ui/ui.dart';
-import '../../app/widgets/feed/desktop_inspectable_gallery.dart';
 import '../../app/pull_to_refresh.dart';
+import '../../app/theme/func_semantic_tokens.dart';
+import '../../app/ui/ui.dart';
 import '../../app/widgets/app_top_bar.dart';
 import '../../app/widgets/errors/error_details.dart';
 import '../../app/widgets/feed/desktop_gallery_controls.dart';
+import '../../app/widgets/feed/desktop_inspectable_gallery.dart';
 import '../../app/widgets/feed/feed_grid.dart';
 import '../../app/widgets/feed/feed_states.dart';
 import '../../app/widgets/feed/illust_card.dart';
+import '../../app/widgets/local_selection_mixin.dart';
 import '../../app/widgets/selectable_tile.dart';
 import '../../app/widgets/selection_app_bar.dart';
 import '../../app/widgets/smooth_wheel_scroll.dart';
@@ -26,9 +24,6 @@ import '../../core/auth/account_store.dart';
 import '../../core/watchlater/watch_later_repository.dart';
 import '../../core/watchlater/watch_later_store.dart';
 import '../../l10n/context.dart';
-import '../../app/theme/func_semantic_tokens.dart';
-import '../../app/icons/app_icons.dart';
-import '../../app/icons/ui_icons.dart';
 
 /// Local watch-later list: stashed illusts render straight from the stored
 /// payload — no network. Long-pressing a card offers "remove" through the
@@ -41,100 +36,18 @@ class WatchLaterPage extends ConsumerStatefulWidget {
   ConsumerState<WatchLaterPage> createState() => _WatchLaterPageState();
 }
 
-class _WatchLaterPageState extends ConsumerState<WatchLaterPage> {
-  /// Selection mode is page-local, as on the history and download pages.
-  bool _managing = false;
-  final Set<int> _selected = {};
-  int? _lastToggledId;
-  ValueListenable<TickerModeData>? _tickerMode;
-  ModalRoute<dynamic>? _route;
-  final _removals = RemovalController();
-
+class _WatchLaterPageState extends ConsumerState<WatchLaterPage>
+    with LocalSelectionMixin<WatchLaterPage, int> {
   @override
-  void initState() {
-    super.initState();
-    HardwareKeyboard.instance.addHandler(_onKeyEvent);
+  bool onSelectAllShortcut() {
+    final list = ref.read(watchLaterStoreProvider).value ?? const [];
+    if (list.isEmpty) return false;
+    _selectAll(list);
+    return true;
   }
 
-  @override
-  void didChangeDependencies() {
-    super.didChangeDependencies();
-    _tickerMode = TickerMode.getValuesNotifier(context);
-    _route = ModalRoute.of(context);
-  }
-
-  @override
-  void dispose() {
-    HardwareKeyboard.instance.removeHandler(_onKeyEvent);
-    _removals.dispose();
-    super.dispose();
-  }
-
-  bool _onKeyEvent(KeyEvent event) {
-    if (!mounted || !_managing || event is! KeyDownEvent) return false;
-    if (!(_tickerMode?.value.enabled ?? true) || !(_route?.isCurrent ?? true)) {
-      return false;
-    }
-    if (isTextEditingFocused() || !isPointerInput(context)) return false;
-    final kbd = HardwareKeyboard.instance;
-    if (event.logicalKey == LogicalKeyboardKey.keyA &&
-        (kbd.isControlPressed || kbd.isMetaPressed) &&
-        !kbd.isAltPressed) {
-      final list = ref.read(watchLaterStoreProvider).value ?? const [];
-      if (list.isNotEmpty) {
-        _selectAll(list);
-        return true;
-      }
-    }
-    return false;
-  }
-
-  void _enterManaging() {
-    // Entering management mode is the explicit-vibration role (§5.6).
-    AppHaptics.confirm();
-    setState(() => _managing = true);
-  }
-
-  void _exitManaging() {
-    setState(() {
-      _managing = false;
-      _selected.clear();
-      _lastToggledId = null;
-    });
-  }
-
-  void _toggleSelected(int illustId) {
-    AppHaptics.select();
-    setState(() {
-      if (!_selected.remove(illustId)) _selected.add(illustId);
-      _lastToggledId = illustId;
-    });
-  }
-
-  void _handleItemToggle(int illustId, List<int> orderedIds) {
-    if (isPointerInput(context) &&
-        HardwareKeyboard.instance.isShiftPressed &&
-        _lastToggledId != null) {
-      final start = orderedIds.indexOf(_lastToggledId!);
-      final end = orderedIds.indexOf(illustId);
-      if (start >= 0 && end >= 0) {
-        final lo = math.min(start, end);
-        final hi = math.max(start, end);
-        AppHaptics.select();
-        setState(() {
-          _selected.addAll(orderedIds.sublist(lo, hi + 1));
-          _lastToggledId = illustId;
-        });
-        return;
-      }
-    }
-    _toggleSelected(illustId);
-  }
-
-  void _selectAll(List<WatchLaterEntry> entries) {
-    AppHaptics.select();
-    setState(() => _selected.addAll(entries.map((e) => e.entity.id)));
-  }
+  void _selectAll(List<WatchLaterEntry> entries) =>
+      selectAllKeys(entries.map((e) => e.entity.id));
 
   /// The tiles leave first, then the rows go in one transaction; Undo puts
   /// them back in place (D5 — no confirmation). Account ownership, entry
@@ -142,10 +55,10 @@ class _WatchLaterPageState extends ConsumerState<WatchLaterPage> {
   /// so a mid-exit account switch never deletes another account's rows and a
   /// quick back navigation still surfaces Undo (FB-08, FB-15).
   Future<void> _removeSelected() async {
-    final ids = List<int>.of(_selected);
+    final ids = List<int>.of(selectedKeys);
     final accountId = ref.read(accountStoreProvider).value?.usableCurrent?.id;
     if (accountId == null) {
-      _exitManaging();
+      exitManaging();
       return;
     }
     final container = ProviderScope.containerOf(context, listen: false);
@@ -162,8 +75,8 @@ class _WatchLaterPageState extends ConsumerState<WatchLaterPage> {
       action: context.l10n.watchLaterSaveFailed,
     );
     final showUndo = deferUndoSnackBar(context, context.l10n.watchLaterRemoved);
-    _exitManaging();
-    await _removals.playExit(ids);
+    exitManaging();
+    await removals.playExit(ids);
     final WatchLaterRemoval removal;
     try {
       final removed = await store.removeAll(
@@ -172,13 +85,13 @@ class _WatchLaterPageState extends ConsumerState<WatchLaterPage> {
         entries: snapshot,
       );
       if (removed == null) {
-        if (mounted) _removals.restore(ids);
+        if (mounted) removals.restore(ids);
         return;
       }
       removal = removed;
     } on Object catch (error, stack) {
       reportFailure(error, stack);
-      if (mounted) _removals.restore(ids);
+      if (mounted) removals.restore(ids);
       return;
     }
     final currentAccountId = container
@@ -205,26 +118,26 @@ class _WatchLaterPageState extends ConsumerState<WatchLaterPage> {
       final ids = {
         for (final e in next.value ?? const <WatchLaterEntry>[]) e.entity.id,
       };
-      if (ids.isEmpty && _managing) {
-        _exitManaging();
+      if (ids.isEmpty && managing) {
+        exitManaging();
         return;
       }
-      if (_selected.any((id) => !ids.contains(id))) {
-        setState(() => _selected.retainAll(ids));
+      if (selectedKeys.any((id) => !ids.contains(id))) {
+        setState(() => retainSelectedWhere(ids.contains));
       }
     });
     return PopScope(
       // System back exits selection mode instead of popping the page.
-      canPop: !_managing,
+      canPop: !managing,
       onPopInvokedWithResult: (didPop, _) {
-        if (!didPop) _exitManaging();
+        if (!didPop) exitManaging();
       },
       child: ParfaitScaffold(
-        appBar: _managing
+        appBar: managing
             ? selectionAppBar(
                 context,
-                count: _selected.length,
-                onClose: _exitManaging,
+                count: selectedKeys.length,
+                onClose: exitManaging,
                 actions: [
                   ParfaitButton.iconCircle(
                     tooltip: l10n.selectAll,
@@ -233,7 +146,7 @@ class _WatchLaterPageState extends ConsumerState<WatchLaterPage> {
                   ),
                   ParfaitButton.iconCircle(
                     tooltip: l10n.cardActionRemoveWatchLater,
-                    onPressed: _selected.isEmpty ? null : _removeSelected,
+                    onPressed: selectedKeys.isEmpty ? null : _removeSelected,
                     icon: UiIcons.removeCircle,
                   ),
                 ],
@@ -242,19 +155,17 @@ class _WatchLaterPageState extends ConsumerState<WatchLaterPage> {
                 title: Text(l10n.watchLaterTitle),
                 largeTitle: true,
                 actions: [
-                  DesktopGalleryControls(
-                    visible: list.isNotEmpty && !_managing,
-                  ),
+                  DesktopGalleryControls(visible: list.isNotEmpty && !managing),
                   // Spelled out like every list's manage entry.
                   if (list.isNotEmpty)
                     ParfaitButton.quiet(
-                      onPressed: _enterManaging,
+                      onPressed: enterManaging,
                       child: Text(l10n.manage),
                     ),
                 ],
               ),
         body: DesktopInspectableGallery(
-          enabled: !_managing,
+          enabled: !managing,
           child: PullToRefresh(
             onRefresh: () => ref.refresh(watchLaterStoreProvider.future),
             child: entries.when(
@@ -271,7 +182,7 @@ class _WatchLaterPageState extends ConsumerState<WatchLaterPage> {
                       title: l10n.watchLaterEmpty,
                     )
                   : RemovalScope(
-                      controller: _removals,
+                      controller: removals,
                       child: SmoothWheelScroll(
                         builder: (context, controller, physics) =>
                             DeferredCacheScrollView(
@@ -306,10 +217,10 @@ class _WatchLaterPageState extends ConsumerState<WatchLaterPage> {
                                       id: id,
                                       style: RemovalStyle.tile,
                                       child: SelectableTile(
-                                        managing: _managing,
-                                        selected: _selected.contains(id),
+                                        managing: managing,
+                                        selected: selectedKeys.contains(id),
                                         onToggle: () =>
-                                            _handleItemToggle(id, orderedIds),
+                                            handleItemToggle(id, orderedIds),
                                         child: IllustCard(
                                           entity: list[index].entity,
                                           heroScope: 'watchlater',

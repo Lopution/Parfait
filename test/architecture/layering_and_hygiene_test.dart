@@ -75,14 +75,12 @@ int _lineCount(String src) {
 /// plus 20-line slack. New files must stay `<= 800` lines; entries must be
 /// removed as files are modularized below 800 lines.
 const _grandfatheredFileLineCaps = <String, int>{
-  'lib/app/motion/app_overlays.dart': 979,
+  'lib/app/motion/app_overlays.dart': 883,
   'lib/app/motion/hero_transition.dart': 1184,
   'lib/app/navigation/func_page.dart': 1454,
-  'lib/app/navigation/route_branches.dart': 960,
   'lib/app/pixiv_image.dart': 1281,
   'lib/app/widgets/bookmark_switch_button.dart': 888,
   'lib/app/widgets/comment_composer.dart': 872,
-  'lib/app/widgets/feed/feed_selection.dart': 820,
   'lib/app/widgets/feed/illust_card.dart': 858,
   'lib/app/widgets/home_branch_stack.dart': 888,
   'lib/app/widgets/ranking_category_sheet.dart': 906,
@@ -103,9 +101,6 @@ const _grandfatheredFileLineCaps = <String, int>{
   'lib/features/profile/profile_header_delegate.dart': 1187,
   'lib/features/profile/user_page.dart': 1087,
   'lib/features/search/search_filter_sheet.dart': 902,
-  'lib/features/search/search_page.dart': 824,
-  'lib/features/search/search_result_page.dart': 869,
-  'lib/features/settings/network_settings_page.dart': 865,
   'lib/features/settings/settings_page.dart': 930,
 };
 
@@ -113,14 +108,12 @@ const _grandfatheredFileLineCaps = <String, int>{
 /// pinned at their summed line count plus 20-line slack.
 const _grandfatheredLibraryLineCaps = <String, int>{
   'lib/app/motion/hero_transition.dart': 1636,
-  'lib/app/navigation/routes.dart': 1336,
   'lib/core/download/download_manager.dart': 2009,
   'lib/core/network/compat/network_policy.dart': 2377,
   'lib/features/illust/viewer/image_viewer_page.dart': 2248,
   'lib/features/novel/novel_reader.dart': 1710,
   'lib/features/novel/novel_reader_stage.dart': 1777,
   'lib/features/profile/user_page.dart': 1297,
-  'lib/features/settings/pages/download_tasks_page.dart': 1280,
 };
 
 final _partOfRegExp = RegExp(r'^\s*part\s+of\b', multiLine: true);

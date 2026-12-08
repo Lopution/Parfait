@@ -96,6 +96,49 @@ class DesktopTitleBarRegionPublisher {
     }
   }
 
+  /// Publishes standard caption/maximize/buttons hit regions from [dragKeys],
+  /// [maximizeKey], and [captionButtonsKey] when [resolve] reports active
+  /// custom chrome.
+  void publishChromeRegions(
+    DesktopWindowActions? actions, {
+    required bool Function() isMounted,
+    required ({
+      DesktopWindowActions actions,
+      bool hasCustomChrome,
+      bool showCustomButtons,
+      double? titleBarHeight,
+    })?
+    Function()
+    resolve,
+    required List<GlobalKey> dragKeys,
+    required GlobalKey maximizeKey,
+    required GlobalKey captionButtonsKey,
+  }) {
+    schedulePublish(
+      actions,
+      isMounted: isMounted,
+      resolve: () {
+        final snapshot = resolve();
+        if (snapshot == null) return null;
+        final regions = <DesktopTitleBarRegion>[];
+        if (snapshot.hasCustomChrome) {
+          for (final key in dragKeys) {
+            addRegion(regions, key, 'caption');
+          }
+          if (snapshot.showCustomButtons) {
+            addRegion(regions, maximizeKey, 'maximize');
+            addRegion(regions, captionButtonsKey, 'buttons');
+          }
+        }
+        return (
+          actions: snapshot.actions,
+          regions: regions,
+          titleBarHeight: snapshot.titleBarHeight,
+        );
+      },
+    );
+  }
+
   static String _signatureOf(List<DesktopTitleBarRegion> regions) => [
     for (final r in regions)
       '${r.kind}:${r.rect.left.toStringAsFixed(1)},'

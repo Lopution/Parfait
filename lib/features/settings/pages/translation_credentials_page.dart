@@ -3,22 +3,20 @@ import 'dart:async';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import '../../../app/widgets/danger_filled_button.dart';
-import '../../../app/motion/app_overlays.dart';
+import '../../../app/icons/app_icons.dart';
+import '../../../app/icons/ui_icons.dart';
 import '../../../app/motion/reveal.dart';
-import '../../../app/widgets/app_top_bar.dart';
+import '../../../app/theme/func_semantic_tokens.dart';
+import '../../../app/ui/ui.dart';
+import '../../../app/widgets/confirm_dialog.dart';
 import '../../../app/widgets/settings/settings_action_tile.dart';
 import '../../../app/widgets/settings/settings_group.dart';
 import '../../../app/widgets/settings/settings_group_content.dart';
-import '../../../core/translation/translation_service.dart';
 import '../../../core/translation/translation_credentials.dart';
+import '../../../core/translation/translation_service.dart';
 import '../../../l10n/context.dart';
 import '../settings_helpers.dart';
-import '../../../app/theme/func_semantic_tokens.dart';
-import '../../../app/ui/ui.dart';
-import '../../../app/layout/content_widths.dart';
-import '../../../app/icons/app_icons.dart';
-import '../../../app/icons/ui_icons.dart';
+import '../settings_page_scaffold.dart';
 
 class TranslationCredentialsPage extends ConsumerStatefulWidget {
   const TranslationCredentialsPage({super.key, required this.baidu});
@@ -208,24 +206,14 @@ class _TranslationCredentialsPageState
     if (_busy) return;
     // Destructive-lite: the stored secret is gone for good and must be
     // re-entered before translation works again, so it asks first.
-    final confirmed = await showAppDialog<bool>(
-      context: context,
-      builder: (dialogContext) => ParfaitDialog(
-        title: Text(context.l10n.translateCredentialsClear),
-        content: Text(context.l10n.translateCredentialsClearConfirm),
-        actions: [
-          ParfaitButton.quiet(
-            onPressed: () => Navigator.pop(dialogContext, false),
-            child: Text(context.l10n.cancel),
-          ),
-          DangerFilledButton(
-            onPressed: () => Navigator.pop(dialogContext, true),
-            child: Text(context.l10n.translateCredentialsClear),
-          ),
-        ],
-      ),
+    final confirmed = await showAppConfirmDialog(
+      context,
+      title: context.l10n.translateCredentialsClear,
+      content: context.l10n.translateCredentialsClearConfirm,
+      confirmLabel: context.l10n.translateCredentialsClear,
+      destructive: true,
     );
-    if (confirmed != true || !mounted) return;
+    if (!confirmed || !mounted) return;
     _writes++;
     setState(() {
       _busy = true;
@@ -275,102 +263,77 @@ class _TranslationCredentialsPageState
   }
 
   @override
-  Widget build(BuildContext context) {
-    final paperSurface = settingsPageSurface(context);
-    return guardDraft(
-      dirty: _dirty,
-      child: ParfaitScaffold(
-        backgroundColor: paperSurface,
-        appBar: AppTopBar(
-          backgroundColor: paperSurface,
-          contentWidth: ContentWidths.settings,
-          title: Text(
-            settingsText(
-              context,
-              widget.baidu
-                  ? 'translateBaiduCredential'
-                  : 'translateLlmCredential',
-            ),
-          ),
-        ),
-        body: settingsNarrowBody(
-          ListView(
-            padding: const EdgeInsets.only(
-              top: FuncSpacing.sm,
-              bottom: FuncSpacing.xl,
-            ),
-            children: [
-              // A form is one card: its fields, then its save at the end
-              // (THEME-13).
-              SettingsGroup(
-                children: [
-                  SettingsGroupContent(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
+  Widget build(BuildContext context) => SettingsPageScaffold(
+    dirty: _dirty,
+    title: settingsText(
+      context,
+      widget.baidu ? 'translateBaiduCredential' : 'translateLlmCredential',
+    ),
+    children: [
+      // A form is one card: its fields, then its save at the end (THEME-13).
+      SettingsGroup(
+        children: [
+          SettingsGroupContent(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                const SizedBox(height: FuncSpacing.sm),
+                ..._fields(),
+                Reveal(
+                  child: switch (_status) {
+                    final status? => _StatusLine(
+                      text: status,
+                      isError: _statusIsError,
+                    ),
+                    null => null,
+                  },
+                ),
+                Align(
+                  alignment: AlignmentDirectional.centerEnd,
+                  child: ParfaitButton.primary(
+                    onPressed: _busy ? null : _save,
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: FuncSpacing.lg,
+                      vertical: FuncSpacing.md,
+                    ),
+                    minSize: const Size(0, 44),
+                    icon: _busy && !_clearing ? null : AppIcons.save,
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
                       children: [
-                        const SizedBox(height: FuncSpacing.sm),
-                        ..._fields(),
-                        Reveal(
-                          child: switch (_status) {
-                            final status? => _StatusLine(
-                              text: status,
-                              isError: _statusIsError,
-                            ),
-                            null => null,
-                          },
-                        ),
-                        Align(
-                          alignment: AlignmentDirectional.centerEnd,
-                          child: ParfaitButton.primary(
-                            onPressed: _busy ? null : _save,
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: FuncSpacing.lg,
-                              vertical: FuncSpacing.md,
-                            ),
-                            minSize: const Size(0, 44),
-                            icon: _busy && !_clearing ? null : AppIcons.save,
-                            child: Row(
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                                if (_busy && !_clearing) ...[
-                                  const _BusyIndicator(),
-                                  const SizedBox(width: FuncSpacing.sm),
-                                ],
-                                Flexible(
-                                  child: Text(
-                                    context.l10n.translateCredentialsSave,
-                                    textAlign: TextAlign.center,
-                                  ),
-                                ),
-                              ],
-                            ),
+                        if (_busy && !_clearing) ...[
+                          const _BusyIndicator(),
+                          const SizedBox(width: FuncSpacing.sm),
+                        ],
+                        Flexible(
+                          child: Text(
+                            context.l10n.translateCredentialsSave,
+                            textAlign: TextAlign.center,
                           ),
                         ),
                       ],
                     ),
                   ),
-                ],
-              ),
-              // Clearing is its own row, like a page's restore-defaults.
-              SettingsGroup(
-                children: [
-                  SettingsActionTile(
-                    icon: AppIcons.trash,
-                    title: Text(context.l10n.translateCredentialsClear),
-                    trailing: _busy && _clearing
-                        ? const _BusyIndicator()
-                        : null,
-                    enabled: !_busy,
-                    onTap: _clear,
-                  ),
-                ],
-              ),
-            ],
+                ),
+              ],
+            ),
           ),
-        ),
+        ],
       ),
-    );
-  }
+      // Clearing is its own row, like a page's restore-defaults.
+      SettingsGroup(
+        children: [
+          SettingsActionTile(
+            icon: AppIcons.trash,
+            title: Text(context.l10n.translateCredentialsClear),
+            trailing: _busy && _clearing ? const _BusyIndicator() : null,
+            enabled: !_busy,
+            onTap: _clear,
+          ),
+        ],
+      ),
+    ],
+  );
 
   List<Widget> _fields() => [
     if (widget.baidu)

@@ -41,75 +41,30 @@ class BookmarkTagsPage extends StatefulWidget {
 }
 
 class _BookmarkTagsPageState extends State<BookmarkTagsPage>
-    with SingleTickerProviderStateMixin {
+    with
+        SingleTickerProviderStateMixin,
+        ManagedTabsMixin<BookmarkTagsPage, BookmarkRestrict> {
   static const _restricts = [BookmarkRestrict.public, BookmarkRestrict.private];
 
-  late final ParfaitTabController _tabController;
-  final _scrollControllers = <BookmarkRestrict, ScrollController>{};
-  BuildContext? _notificationContext;
-  int _selectedIndex = 0;
-
-  BookmarkRestrict get _active => _restricts[_selectedIndex];
-
-  ScrollController _scrollControllerFor(BookmarkRestrict restrict) =>
-      _scrollControllers.putIfAbsent(
-        restrict,
-        () => ScrollController(
-          onAttach: (_) {
-            final ctx = _notificationContext;
-            if (ctx != null && restrict == _active) {
-              announceTabScroll(ctx, _scrollControllers[restrict]!);
-            }
-          },
-        ),
-      );
-
-  void _onTabChanged() {
-    if (_tabController.index != _selectedIndex) {
-      setState(() => _selectedIndex = _tabController.index);
-    }
-    final ctx = _notificationContext;
-    if (ctx != null) {
-      announceTabScroll(ctx, _scrollControllerFor(_active));
-    }
-  }
+  @override
+  List<BookmarkRestrict> get tabKeys => _restricts;
 
   @override
-  void initState() {
-    super.initState();
-    _selectedIndex = _restricts.indexOf(widget.initialRestrict);
-    _tabController = ParfaitTabController(
-      length: _restricts.length,
-      vsync: this,
-      initialIndex: _selectedIndex,
-    )..addListener(_onTabChanged);
-  }
+  BookmarkRestrict get initialTabKey => widget.initialRestrict;
 
   @override
   void didUpdateWidget(covariant BookmarkTagsPage oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.initialRestrict != widget.initialRestrict) {
-      _selectedIndex = _restricts.indexOf(widget.initialRestrict);
-      _tabController.index = _selectedIndex;
+      syncExternalTab(widget.initialRestrict);
     }
-  }
-
-  @override
-  void dispose() {
-    _tabController
-      ..removeListener(_onTabChanged)
-      ..dispose();
-    for (final controller in _scrollControllers.values) {
-      controller.dispose();
-    }
-    super.dispose();
   }
 
   @override
   Widget build(BuildContext context) {
     final l10n = context.l10n;
     return bindPrimaryScroll(
-      controller: _scrollControllerFor(_active),
+      controller: scrollControllerFor(activeTabKey),
       child: ParfaitScaffold(
         appBar: AppTopBar(
           contentWidth: ContentWidths.management,
@@ -118,28 +73,25 @@ class _BookmarkTagsPageState extends State<BookmarkTagsPage>
           // The lists sit inside the ParfaitTabBarView's page view.
           notificationPredicate: (notification) => notification.depth == 1,
           bottom: ParfaitTabBar(
-            controller: _tabController,
+            controller: tabController,
             labels: [l10n.restrictPublic, l10n.restrictPrivate],
           ),
         ),
-        body: Builder(
-          builder: (context) {
-            _notificationContext = context;
-            return ParfaitTabBarView(
-              controller: _tabController,
-              children: [
-                for (final restrict in _restricts)
-                  ContentWidthCap(
-                    maxWidth: ContentWidths.management,
-                    child: _RestrictTags(
-                      kind: widget.kind,
-                      restrict: restrict,
-                      scrollController: _scrollControllerFor(restrict),
-                    ),
+        body: wrapTabNotificationScope(
+          (_) => ParfaitTabBarView(
+            controller: tabController,
+            children: [
+              for (final restrict in _restricts)
+                ContentWidthCap(
+                  maxWidth: ContentWidths.management,
+                  child: _RestrictTags(
+                    kind: widget.kind,
+                    restrict: restrict,
+                    scrollController: scrollControllerFor(restrict),
                   ),
-              ],
-            );
-          },
+                ),
+            ],
+          ),
         ),
       ),
     );

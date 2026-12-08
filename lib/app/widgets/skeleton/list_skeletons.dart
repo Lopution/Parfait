@@ -296,27 +296,15 @@ class _SkeletonList extends StatelessWidget {
       );
       Widget cell(BuildContext context) {
         final child = row(context, spread: spread);
-        if (carded) {
-          return Padding(
-            padding: _cardMargin,
-            child: ParfaitSurface(
-              color: spreadColor,
-              borderRadius: ParfaitShape.card,
-              child: child,
-            ),
-          );
-        }
-        if (spread) {
-          return Padding(
-            padding: _spreadCardMargin,
-            child: ParfaitSurface(
-              color: spreadColor,
-              borderRadius: ParfaitShape.card,
-              child: child,
-            ),
-          );
-        }
-        return child;
+        if (!carded && !spread) return child;
+        return Padding(
+          padding: carded ? _cardMargin : _spreadCardMargin,
+          child: ParfaitSurface(
+            color: spreadColor,
+            borderRadius: ParfaitShape.card,
+            child: child,
+          ),
+        );
       }
 
       return ClipRect(

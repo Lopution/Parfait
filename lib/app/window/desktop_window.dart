@@ -429,45 +429,40 @@ class DesktopWindowSession with WindowListener {
     }
   }
 
+  Future<void> _tryRun(String label, Future<void> Function() action) async {
+    try {
+      await action();
+    } on Object catch (error) {
+      log('$label failed: $error');
+    }
+  }
+
+  Future<T?> _tryRead<T>(String label, Future<T> Function() read) async {
+    try {
+      return await read();
+    } on Object catch (error) {
+      log('window: $label failed: $error');
+      return null;
+    }
+  }
+
   Future<void> restoreWindow() async {
-    try {
-      if (await _adapter.isMinimized()) {
-        await _adapter.restore();
-      }
-    } on Object catch (error) {
-      log('window: restore failed: $error');
-    }
-    try {
-      await _adapter.show();
-    } on Object catch (error) {
-      log('window: show failed: $error');
-    }
-    try {
-      await _adapter.focus();
-    } on Object catch (error) {
-      log('window: focus failed: $error');
-    }
+    await _tryRun('window: restore', () async {
+      if (await _adapter.isMinimized()) await _adapter.restore();
+    });
+    await _tryRun('window: show', _adapter.show);
+    await _tryRun('window: focus', _adapter.focus);
   }
 
-  Future<void> minimize() async {
-    try {
-      await _adapter.minimize();
-    } on Object catch (error) {
-      log('window: minimize failed: $error');
-    }
-  }
+  Future<void> minimize() => _tryRun('window: minimize', _adapter.minimize);
 
-  Future<void> toggleMaximize() async {
-    try {
-      if (await _adapter.isMaximized()) {
-        await _adapter.unmaximize();
-      } else {
-        await _adapter.maximize();
-      }
-    } on Object catch (error) {
-      log('window: toggleMaximize failed: $error');
+  Future<void> toggleMaximize() => _tryRun('window: toggleMaximize', () async {
+    if (await _adapter.isMaximized()) {
+      await _adapter.unmaximize();
+    } else {
+      await _adapter.maximize();
     }
-  }
+  });
 
   Future<void> requestClose() async {
     try {
@@ -526,15 +521,14 @@ class DesktopWindowSession with WindowListener {
   /// skipped.
   Future<void> captureOrdinary() async {
     if (metrics.value.isFullScreen) return;
-    final fullScreen = await _readFullScreen();
-    if (fullScreen == true) return;
-    final minimized = await _readMinimized();
-    if (minimized == true) return;
-    final maximized = await _readMaximized();
-    if (maximized == true) return;
+    if (await _tryRead('isFullScreen', _adapter.isFullScreen) == true) return;
+    if (await _tryRead('isMinimized', _adapter.isMinimized) == true) return;
+    if (await _tryRead('isMaximized', _adapter.isMaximized) == true) return;
 
-    final size = await _readSize();
-    final position = metrics.value.isWayland ? null : await _readPosition();
+    final size = await _tryRead('getSize', _adapter.getSize);
+    final position = metrics.value.isWayland
+        ? null
+        : await _tryRead('getPosition', _adapter.getPosition);
     if (size != null && _isValidOrdinarySize(size)) _ordinarySize = size;
     if (position != null && _isValidOrdinaryPosition(position)) {
       _ordinaryPosition = position;
@@ -544,18 +538,21 @@ class DesktopWindowSession with WindowListener {
   /// Persists the window's ordinary size/position and maximized state.
   Future<void> saveNow() async {
     if (metrics.value.isFullScreen) return;
-    final fullScreen = await _readFullScreen();
-    if (fullScreen == true) return;
+    if (await _tryRead('isFullScreen', _adapter.isFullScreen) == true) return;
 
     final saved = _readSavedPlace();
-    final minimized = await _readMinimized() ?? false;
+    final minimized =
+        await _tryRead('isMinimized', _adapter.isMinimized) ?? false;
     final maximized = minimized
         ? metrics.value.isMaximized
-        : (await _readMaximized() ?? metrics.value.isMaximized);
-    final rawSize = minimized ? null : await _readSize();
+        : (await _tryRead('isMaximized', _adapter.isMaximized) ??
+              metrics.value.isMaximized);
+    final rawSize = minimized
+        ? null
+        : await _tryRead('getSize', _adapter.getSize);
     final rawPosition = minimized || metrics.value.isWayland
         ? null
-        : await _readPosition();
+        : await _tryRead('getPosition', _adapter.getPosition);
     final size = rawSize != null && _isValidOrdinarySize(rawSize)
         ? rawSize
         : null;
@@ -593,51 +590,6 @@ class DesktopWindowSession with WindowListener {
       );
     } on Object catch (error) {
       log('window: could not save the place: $error');
-    }
-  }
-
-  Future<bool?> _readMinimized() async {
-    try {
-      return await _adapter.isMinimized();
-    } on Object catch (error) {
-      log('window: isMinimized failed: $error');
-      return null;
-    }
-  }
-
-  Future<bool?> _readFullScreen() async {
-    try {
-      return await _adapter.isFullScreen();
-    } on Object catch (error) {
-      log('window: isFullScreen failed: $error');
-      return null;
-    }
-  }
-
-  Future<bool?> _readMaximized() async {
-    try {
-      return await _adapter.isMaximized();
-    } on Object catch (error) {
-      log('window: isMaximized failed: $error');
-      return null;
-    }
-  }
-
-  Future<Size?> _readSize() async {
-    try {
-      return await _adapter.getSize();
-    } on Object catch (error) {
-      log('window: getSize failed: $error');
-      return null;
-    }
-  }
-
-  Future<Offset?> _readPosition() async {
-    try {
-      return await _adapter.getPosition();
-    } on Object catch (error) {
-      log('window: getPosition failed: $error');
-      return null;
     }
   }
 

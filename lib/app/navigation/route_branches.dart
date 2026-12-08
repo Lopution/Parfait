@@ -1,49 +1,84 @@
 part of 'routes.dart';
 
+GoRoute _route(
+  String path,
+  RouteObserver<ModalRoute<dynamic>> observer,
+  Widget Function(BuildContext context, GoRouterState state) build, {
+  List<RouteBase> routes = const [],
+  GlobalKey<NavigatorState>? parentNavigatorKey,
+}) => GoRoute(
+  path: path,
+  parentNavigatorKey: parentNavigatorKey,
+  pageBuilder: (context, state) =>
+      _page(context, state, observer, build(context, state)),
+  routes: routes,
+);
+
+GoRoute _constRoute(
+  String path,
+  RouteObserver<ModalRoute<dynamic>> observer,
+  Widget page, {
+  List<RouteBase> routes = const [],
+}) => GoRoute(
+  path: path,
+  pageBuilder: (context, state) => _page(context, state, observer, page),
+  routes: routes,
+);
+
+List<RouteBase> _commentSubRoutes(
+  RouteObserver<ModalRoute<dynamic>> observer,
+  String workIdParam, {
+  CommentWorkKind kind = CommentWorkKind.illust,
+}) => [
+  _route(
+    'comments',
+    observer,
+    (_, state) => CommentsPage(workId: _pathId(state, workIdParam), kind: kind),
+  ),
+  _route(
+    'comments/:rootCommentId',
+    observer,
+    (_, state) => CommentRepliesPage(
+      workId: _pathId(state, workIdParam),
+      kind: kind,
+      rootCommentId: _pathId(state, 'rootCommentId'),
+      rootComment: state.extra is CommentEntity
+          ? state.extra! as CommentEntity
+          : null,
+    ),
+  ),
+];
+
 List<RouteBase> _searchRoutes(
   RouteObserver<ModalRoute<dynamic>> observer, {
   required String prefix,
-}) {
-  return [
-    GoRoute(
-      path: '${prefix}input',
-      pageBuilder: (context, state) {
-        // The docked panel narrowing hands over its session — the text as
-        // typed and the filter drafts — as the location's extra (R10).
-        final draft = state.extra;
-        final carried = draft is SearchInputDraft ? draft : null;
-        return _page(
-          context,
-          state,
-          observer,
-          SearchInputPage(
-            initialKeyword:
-                carried?.keyword ?? state.uri.queryParameters['q'] ?? '',
-            initialType:
-                carried?.type ??
-                searchTypeFromQuery(state.uri.queryParameters['type']),
-            initialIllustFilters: carried?.illustFilters,
-            initialNovelFilters: carried?.novelFilters,
-            onTypeChanged: (keyword, type) =>
-                replaceSearchInput(context, keyword: keyword, type: type),
-          ),
-        );
-      },
+}) => [
+  _route('${prefix}input', observer, (context, state) {
+    // The docked panel narrowing hands over its session — the text as
+    // typed and the filter drafts — as the location's extra (R10).
+    final carried = state.extra is SearchInputDraft
+        ? state.extra! as SearchInputDraft
+        : null;
+    return SearchInputPage(
+      initialKeyword: carried?.keyword ?? state.uri.queryParameters['q'] ?? '',
+      initialType:
+          carried?.type ??
+          searchTypeFromQuery(state.uri.queryParameters['type']),
+      initialIllustFilters: carried?.illustFilters,
+      initialNovelFilters: carried?.novelFilters,
+      onTypeChanged: (keyword, type) =>
+          replaceSearchInput(context, keyword: keyword, type: type),
+    );
+  }),
+  _route(
+    '${prefix}results',
+    observer,
+    (context, state) => SearchResultPage(
+      query: searchQueryFromState(state),
+      onTypeChanged: (query) => replaceSearchResults(context, query),
     ),
-    GoRoute(
-      path: '${prefix}results',
-      pageBuilder: (context, state) => _page(
-        context,
-        state,
-        observer,
-        SearchResultPage(
-          query: searchQueryFromState(state),
-          onTypeChanged: (query) => replaceSearchResults(context, query),
-        ),
-      ),
-    ),
-  ];
-}
+  ),
+];
 
 List<RouteBase> _commonBranchRoutes(
   RouteObserver<ModalRoute<dynamic>> branchObserver, {
@@ -149,250 +184,131 @@ List<RouteBase> _commonBranchRoutes(
             );
           },
         ),
-        GoRoute(
-          path: 'comments',
-          pageBuilder: (context, state) => _page(
-            context,
-            state,
-            branchObserver,
-            CommentsPage(workId: _pathId(state, 'illustId')),
-          ),
-        ),
-        GoRoute(
-          path: 'comments/:rootCommentId',
-          pageBuilder: (context, state) => _page(
-            context,
-            state,
-            branchObserver,
-            CommentRepliesPage(
-              workId: _pathId(state, 'illustId'),
-              rootCommentId: _pathId(state, 'rootCommentId'),
-              rootComment: state.extra is CommentEntity
-                  ? state.extra! as CommentEntity
-                  : null,
-            ),
-          ),
-        ),
+        ..._commentSubRoutes(branchObserver, 'illustId'),
       ],
     ),
-    GoRoute(
-      path: 'user/:userId',
-      pageBuilder: (context, state) => _page(
-        context,
-        state,
-        branchObserver,
-        UserPage(userId: _pathId(state, 'userId')),
+    _route(
+      'user/:userId',
+      branchObserver,
+      (_, state) => UserPage(userId: _pathId(state, 'userId')),
+    ),
+    _route(
+      'series/:seriesId',
+      branchObserver,
+      (_, state) => IllustSeriesPage(seriesId: _pathId(state, 'seriesId')),
+    ),
+    _route(
+      'novel-series/:seriesId',
+      branchObserver,
+      (_, state) => NovelSeriesFeedPage(seriesId: _pathId(state, 'seriesId')),
+    ),
+    _constRoute('spotlight', branchObserver, const SpotlightFeedPage()),
+    _route(
+      'spotlight/article/:articleId',
+      branchObserver,
+      (_, state) => SpotlightArticlePage(
+        articleId: _pathId(state, 'articleId'),
+        articleUrl: state.uri.queryParameters['url'],
       ),
     ),
-    GoRoute(
-      path: 'series/:seriesId',
-      pageBuilder: (context, state) => _page(
-        context,
-        state,
-        branchObserver,
-        IllustSeriesPage(seriesId: _pathId(state, 'seriesId')),
-      ),
+    _route(
+      'profile/:userId/edit',
+      branchObserver,
+      (_, state) => ProfileEditPage(userId: _pathId(state, 'userId')),
     ),
-    GoRoute(
-      path: 'novel-series/:seriesId',
-      pageBuilder: (context, state) => _page(
-        context,
-        state,
-        branchObserver,
-        NovelSeriesFeedPage(seriesId: _pathId(state, 'seriesId')),
-      ),
-    ),
-    GoRoute(
-      path: 'spotlight',
-      pageBuilder: (context, state) =>
-          _page(context, state, branchObserver, const SpotlightFeedPage()),
-    ),
-    GoRoute(
-      path: 'spotlight/article/:articleId',
-      pageBuilder: (context, state) => _page(
-        context,
-        state,
-        branchObserver,
-        SpotlightArticlePage(
-          articleId: _pathId(state, 'articleId'),
-          articleUrl: state.uri.queryParameters['url'],
-        ),
-      ),
-    ),
-    GoRoute(
-      path: 'profile/:userId/edit',
-      pageBuilder: (context, state) => _page(
-        context,
-        state,
-        branchObserver,
-        ProfileEditPage(userId: _pathId(state, 'userId')),
-      ),
-    ),
-    GoRoute(
-      path: 'novel/:novelId',
-      pageBuilder: (context, state) => _page(
-        context,
-        state,
-        branchObserver,
-        NovelPage(
-          novelId: _pathId(state, 'novelId'),
-          atPixivPage: switch (state.extra) {
-            NovelRouteExtra(:final atPixivPage) => atPixivPage,
-            _ => null,
-          },
-        ),
+    _route(
+      'novel/:novelId',
+      branchObserver,
+      (_, state) => NovelPage(
+        novelId: _pathId(state, 'novelId'),
+        atPixivPage: switch (state.extra) {
+          NovelRouteExtra(:final atPixivPage) => atPixivPage,
+          _ => null,
+        },
       ),
       routes: [
-        GoRoute(
-          path: 'image/:imageId',
+        _route(
+          'image/:imageId',
+          rootObserver,
+          (_, state) => _NovelImageRoute(
+            novelId: _pathId(state, 'novelId'),
+            imageId: state.pathParameters['imageId']!,
+          ),
           parentNavigatorKey: rootNavigatorKey,
-          pageBuilder: (context, state) => _page(
-            context,
-            state,
-            rootObserver,
-            _NovelImageRoute(
-              novelId: _pathId(state, 'novelId'),
-              imageId: state.pathParameters['imageId']!,
-            ),
-          ),
         ),
-        GoRoute(
-          path: 'comments',
-          pageBuilder: (context, state) => _page(
-            context,
-            state,
-            branchObserver,
-            CommentsPage(
-              workId: _pathId(state, 'novelId'),
-              kind: CommentWorkKind.novel,
-            ),
-          ),
-        ),
-        GoRoute(
-          path: 'comments/:rootCommentId',
-          pageBuilder: (context, state) => _page(
-            context,
-            state,
-            branchObserver,
-            CommentRepliesPage(
-              workId: _pathId(state, 'novelId'),
-              kind: CommentWorkKind.novel,
-              rootCommentId: _pathId(state, 'rootCommentId'),
-              rootComment: state.extra is CommentEntity
-                  ? state.extra! as CommentEntity
-                  : null,
-            ),
-          ),
+        ..._commentSubRoutes(
+          branchObserver,
+          'novelId',
+          kind: CommentWorkKind.novel,
         ),
       ],
     ),
-    GoRoute(
-      path: 'novel-ranking',
-      pageBuilder: (context, state) => _page(
-        context,
-        state,
-        branchObserver,
-        NovelRankingPage(
-          initialMode: novelRankingModeFromQuery(
-            state.uri.queryParameters['mode'],
-          ),
-          date: rankingDateFromState(state),
-          onRouteChanged: (mode, date) =>
-              replaceNovelRankingMode(context, mode, date),
+    _route(
+      'novel-ranking',
+      branchObserver,
+      (context, state) => NovelRankingPage(
+        initialMode: novelRankingModeFromQuery(
+          state.uri.queryParameters['mode'],
         ),
+        date: rankingDateFromState(state),
+        onRouteChanged: (mode, date) =>
+            replaceNovelRankingMode(context, mode, date),
       ),
     ),
-    GoRoute(
-      path: 'new-novels',
-      pageBuilder: (context, state) => _page(
-        context,
-        state,
-        branchObserver,
-        NewPage(
-          type: NewFeedType.novel,
-          initialScope: newFeedScopeFromQuery(
-            state.uri.queryParameters['scope'],
-          ),
-          onScopeChanged: (scope) => replaceNewNovelScope(context, scope),
-        ),
+    _route(
+      'new-novels',
+      branchObserver,
+      (context, state) => NewPage(
+        type: NewFeedType.novel,
+        initialScope: newFeedScopeFromQuery(state.uri.queryParameters['scope']),
+        onScopeChanged: (scope) => replaceNewNovelScope(context, scope),
       ),
     ),
-    GoRoute(
-      path: 'history',
-      pageBuilder: (context, state) =>
-          _page(context, state, branchObserver, const HistoryPage()),
-    ),
-    GoRoute(
-      path: 'watchlater',
-      pageBuilder: (context, state) =>
-          _page(context, state, branchObserver, const WatchLaterPage()),
-    ),
-    GoRoute(
-      path: 'watchlist',
-      pageBuilder: (context, state) =>
-          _page(context, state, branchObserver, const WatchlistPage()),
-    ),
-    GoRoute(
-      path: 'novel-markers',
-      pageBuilder: (context, state) =>
-          _page(context, state, branchObserver, const NovelMarkersPage()),
-    ),
-    GoRoute(
-      path: 'local-novels',
-      pageBuilder: (context, state) =>
-          _page(context, state, branchObserver, const LocalNovelsPage()),
+    _constRoute('history', branchObserver, const HistoryPage()),
+    _constRoute('watchlater', branchObserver, const WatchLaterPage()),
+    _constRoute('watchlist', branchObserver, const WatchlistPage()),
+    _constRoute('novel-markers', branchObserver, const NovelMarkersPage()),
+    _constRoute(
+      'local-novels',
+      branchObserver,
+      const LocalNovelsPage(),
       routes: [
-        GoRoute(
-          path: ':localId',
-          pageBuilder: (context, state) => _page(
-            context,
-            state,
-            branchObserver,
-            LocalNovelReaderPage(localId: _pathId(state, 'localId')),
-          ),
+        _route(
+          ':localId',
+          branchObserver,
+          (_, state) =>
+              LocalNovelReaderPage(localId: _pathId(state, 'localId')),
         ),
       ],
     ),
-    GoRoute(
-      path: 'bookmarks/tags',
-      pageBuilder: (context, state) => _page(
-        context,
-        state,
-        branchObserver,
-        BookmarkTagsPage(
-          kind: bookmarkKindFromQuery(state.uri.queryParameters['kind']),
-          initialRestrict: bookmarkRestrictFromQuery(
-            state.uri.queryParameters['restrict'],
-          ),
+    _route(
+      'bookmarks/tags',
+      branchObserver,
+      (_, state) => BookmarkTagsPage(
+        kind: bookmarkKindFromQuery(state.uri.queryParameters['kind']),
+        initialRestrict: bookmarkRestrictFromQuery(
+          state.uri.queryParameters['restrict'],
         ),
       ),
     ),
-    GoRoute(
-      path: 'bookmarks/tag',
-      pageBuilder: (context, state) => _page(
-        context,
-        state,
-        branchObserver,
-        BookmarkTagFeedPage(
-          tag: state.uri.queryParameters['tag'] ?? '',
-          kind: bookmarkKindFromQuery(state.uri.queryParameters['kind']),
-          restrict: bookmarkRestrictFromQuery(
-            state.uri.queryParameters['restrict'],
-          ),
+    _route(
+      'bookmarks/tag',
+      branchObserver,
+      (_, state) => BookmarkTagFeedPage(
+        tag: state.uri.queryParameters['tag'] ?? '',
+        kind: bookmarkKindFromQuery(state.uri.queryParameters['kind']),
+        restrict: bookmarkRestrictFromQuery(
+          state.uri.queryParameters['restrict'],
         ),
       ),
     ),
     // Tag search opens on top of whatever stack the tag was tapped in (detail
     // page, user page, reverse-image result). Routing it to the search branch
     // would switch tabs and lose the page the user came from.
-    GoRoute(
-      path: 'tag/:keyword',
-      pageBuilder: (context, state) => _page(
-        context,
-        state,
-        branchObserver,
-        TagSearchPage(keyword: state.pathParameters['keyword']!),
-      ),
+    _route(
+      'tag/:keyword',
+      branchObserver,
+      (_, state) => TagSearchPage(keyword: state.pathParameters['keyword']!),
     ),
   ];
   if (includeSearch) {
@@ -402,16 +318,8 @@ List<RouteBase> _commonBranchRoutes(
     // The app-level pages, opened inside a branch beside the rail
     // (_appPageLocation).
     routes.addAll([
-      GoRoute(
-        path: 'me',
-        pageBuilder: (context, state) =>
-            _page(context, state, branchObserver, _mePage(state)),
-      ),
-      GoRoute(
-        path: 'downloads',
-        pageBuilder: (context, state) =>
-            _page(context, state, branchObserver, const DownloadTasksPage()),
-      ),
+      _route('me', branchObserver, (_, state) => _mePage(state)),
+      _constRoute('downloads', branchObserver, const DownloadTasksPage()),
     ]);
   }
   return routes;
@@ -439,180 +347,113 @@ GoRoute _overlayRoute(
   );
 }
 
+GoRoute _adaptiveRoute(
+  String path,
+  RouteObserver<ModalRoute<dynamic>> observer,
+  Widget page, {
+  List<RouteBase> routes = const [],
+}) => GoRoute(
+  path: path,
+  pageBuilder: (context, state) =>
+      _adaptiveSettingsPage(context, state, observer, page),
+  routes: routes,
+);
+
 /// Settings subpages grafted under the `/settings` home branch. They take
 /// the branch observer so route-aware widgets behave the same as on any
 /// other branch stack.
 List<RouteBase> _settingsSubRoutes(
   RouteObserver<ModalRoute<dynamic>> observer,
-) {
-  return [
-    GoRoute(
-      path: 'all',
-      pageBuilder: (context, state) => _settingsPage(
-        context,
-        state,
-        observer,
-        SettingsPage(initialLocation: state.uri.toString()),
+) => [
+  GoRoute(
+    path: 'all',
+    pageBuilder: (context, state) => _settingsPage(
+      context,
+      state,
+      observer,
+      SettingsPage(initialLocation: state.uri.toString()),
+    ),
+  ),
+  _adaptiveRoute('account', observer, const AccountSettingsPage()),
+  _adaptiveRoute('theme', observer, const ThemeSettingsPage()),
+  _adaptiveRoute('language', observer, const LanguageSettingsPage()),
+  _adaptiveRoute(
+    'translate',
+    observer,
+    const TranslateSettingsPage(),
+    routes: [
+      GoRoute(
+        path: 'credentials/:provider',
+        pageBuilder: (context, state) => _adaptiveSettingsPage(
+          context,
+          state,
+          observer,
+          TranslationCredentialsPage(
+            baidu: state.pathParameters['provider'] == 'baidu',
+          ),
+        ),
       ),
-    ),
-    GoRoute(
-      path: 'account',
-      pageBuilder: (context, state) => _adaptiveSettingsPage(
-        context,
-        state,
+    ],
+  ),
+  _adaptiveRoute(
+    'network',
+    observer,
+    const NetworkSettingsPage(),
+    routes: [
+      _adaptiveRoute('probe', observer, const NetworkProbePage()),
+      _adaptiveRoute('advanced', observer, const NetworkAdvancedSettingsPage()),
+    ],
+  ),
+  _adaptiveRoute(
+    'browse',
+    observer,
+    const BrowseSettingsPage(),
+    routes: [
+      _adaptiveRoute(
+        'recommendation',
         observer,
-        const AccountSettingsPage(),
+        const RecommendationProfilePage(),
       ),
-    ),
-    GoRoute(
-      path: 'theme',
-      pageBuilder: (context, state) => _adaptiveSettingsPage(
-        context,
-        state,
+    ],
+  ),
+  _adaptiveRoute('motion', observer, const MotionSettingsPage()),
+  _adaptiveRoute(
+    'navigation',
+    observer,
+    const NavigationSettingsPage(),
+    routes: [
+      _adaptiveRoute('bottom-bar', observer, const BottomBarSettingsPage()),
+    ],
+  ),
+  _adaptiveRoute(
+    'download',
+    observer,
+    const DownloadSettingsPage(),
+    routes: [
+      _adaptiveRoute('destination', observer, const DownloadDestinationPage()),
+      _adaptiveRoute(
+        'novel-destination',
         observer,
-        const ThemeSettingsPage(),
+        const NovelDestinationPage(),
       ),
-    ),
-    GoRoute(
-      path: 'language',
-      pageBuilder: (context, state) => _adaptiveSettingsPage(
-        context,
-        state,
+    ],
+  ),
+  _adaptiveRoute('muted', observer, const MutedItemsPage()),
+  _adaptiveRoute('backup', observer, const BackupSettingsPage()),
+  _adaptiveRoute('tasks', observer, const DownloadTasksPage()),
+  _adaptiveRoute(
+    'about',
+    observer,
+    const AboutSettingsPage(),
+    routes: [
+      _adaptiveRoute(
+        'licenses',
         observer,
-        const LanguageSettingsPage(),
+        const _VersionedLicensesSettingsPage(),
       ),
-    ),
-    GoRoute(
-      path: 'translate',
-      pageBuilder: (context, state) => _adaptiveSettingsPage(
-        context,
-        state,
-        observer,
-        const TranslateSettingsPage(),
-      ),
-      routes: [
-        GoRoute(
-          path: 'credentials/:provider',
-          pageBuilder: (context, state) => _adaptiveSettingsPage(
-            context,
-            state,
-            observer,
-            TranslationCredentialsPage(
-              baidu: state.pathParameters['provider'] == 'baidu',
-            ),
-          ),
-        ),
-      ],
-    ),
-    GoRoute(
-      path: 'network',
-      pageBuilder: (context, state) => _adaptiveSettingsPage(
-        context,
-        state,
-        observer,
-        const NetworkSettingsPage(),
-      ),
-      routes: [
-        GoRoute(
-          path: 'probe',
-          pageBuilder: (context, state) => _adaptiveSettingsPage(
-            context,
-            state,
-            observer,
-            const NetworkProbePage(),
-          ),
-        ),
-        GoRoute(
-          path: 'advanced',
-          pageBuilder: (context, state) => _adaptiveSettingsPage(
-            context,
-            state,
-            observer,
-            const NetworkAdvancedSettingsPage(),
-          ),
-        ),
-      ],
-    ),
-    GoRoute(
-      path: 'browse',
-      pageBuilder: _adaptiveBuilder(observer, const BrowseSettingsPage()),
-      routes: [
-        GoRoute(
-          path: 'recommendation',
-          pageBuilder: _adaptiveBuilder(
-            observer,
-            const RecommendationProfilePage(),
-          ),
-        ),
-      ],
-    ),
-    GoRoute(
-      path: 'motion',
-      pageBuilder: _adaptiveBuilder(observer, const MotionSettingsPage()),
-    ),
-    GoRoute(
-      path: 'navigation',
-      pageBuilder: _adaptiveBuilder(observer, const NavigationSettingsPage()),
-      routes: [
-        GoRoute(
-          path: 'bottom-bar',
-          pageBuilder: _adaptiveBuilder(
-            observer,
-            const BottomBarSettingsPage(),
-          ),
-        ),
-      ],
-    ),
-    GoRoute(
-      path: 'download',
-      pageBuilder: _adaptiveBuilder(observer, const DownloadSettingsPage()),
-      routes: [
-        GoRoute(
-          path: 'destination',
-          pageBuilder: _adaptiveBuilder(
-            observer,
-            const DownloadDestinationPage(),
-          ),
-        ),
-        GoRoute(
-          path: 'novel-destination',
-          pageBuilder: _adaptiveBuilder(observer, const NovelDestinationPage()),
-        ),
-      ],
-    ),
-    GoRoute(
-      path: 'muted',
-      pageBuilder: _adaptiveBuilder(observer, const MutedItemsPage()),
-    ),
-    GoRoute(
-      path: 'backup',
-      pageBuilder: _adaptiveBuilder(observer, const BackupSettingsPage()),
-    ),
-    GoRoute(
-      path: 'tasks',
-      pageBuilder: _adaptiveBuilder(observer, const DownloadTasksPage()),
-    ),
-    GoRoute(
-      path: 'about',
-      pageBuilder: _adaptiveBuilder(observer, const AboutSettingsPage()),
-      routes: [
-        GoRoute(
-          path: 'licenses',
-          pageBuilder: _adaptiveBuilder(
-            observer,
-            const _VersionedLicensesSettingsPage(),
-          ),
-        ),
-      ],
-    ),
-  ];
-}
-
-GoRouterPageBuilder _adaptiveBuilder(
-  RouteObserver<ModalRoute<dynamic>> observer,
-  Widget page,
-) =>
-    (context, state) => _adaptiveSettingsPage(context, state, observer, page);
+    ],
+  ),
+];
 
 /// Hosts leaf settings routes inside [SettingsAdaptiveHost] so desktop and wide
 /// tablets keep the shared master-detail workspace instead of single-column

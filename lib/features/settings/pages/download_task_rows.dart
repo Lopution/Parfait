@@ -363,59 +363,18 @@ class _DownloadTaskRow extends ConsumerWidget {
     required String? localFilePath,
   }) {
     final l10n = context.l10n;
-    final pausedRetryable =
-        task.status == DownloadStatus.retryable &&
-        task.failureKind == DownloadFailureKind.paused;
-    return switch (task.status) {
-      DownloadStatus.queued => [
-        _DownloadAction(
-          label: l10n.cancelDownload,
-          icon: UiIcons.close,
-          onPressed: () => unawaited(manager.cancel(task.id)),
-        ),
-      ],
-      DownloadStatus.running => [
-        _DownloadAction(
-          label: l10n.pauseDownload,
-          icon: UiIcons.pause,
-          onPressed: () => unawaited(manager.pause(task.id)),
-        ),
-        _DownloadAction(
-          label: l10n.cancelDownload,
-          icon: UiIcons.close,
-          onPressed: () => unawaited(manager.cancel(task.id)),
-        ),
-      ],
-      // In-flight teardown (finalizing/canceling) takes no further
-      // action — the status text carries the state.
-      DownloadStatus.finalizing || DownloadStatus.canceling => const [],
-      DownloadStatus.retryable => [
-        _DownloadAction(
-          // A paused task continues from its preserved resume anchor —
-          // semantically 继续, not 重试.
-          label: pausedRetryable ? l10n.resumeDownload : l10n.retryDownload,
-          icon: pausedRetryable ? UiIcons.play : UiIcons.refresh,
-          onPressed: () => manager.retry(task.id),
-        ),
-        _DownloadAction(
-          label: l10n.cancelDownload,
-          icon: UiIcons.close,
-          onPressed: () => unawaited(manager.cancel(task.id)),
-        ),
-      ],
-      DownloadStatus.failed || DownloadStatus.canceled => [
-        _DownloadAction(
-          label: l10n.retryDownload,
-          icon: UiIcons.refresh,
-          onPressed: () => manager.retry(task.id),
-        ),
-        _DownloadAction(
-          label: l10n.downloadRemoveRecord,
-          icon: UiIcons.removeCircle,
-          onPressed: onRemove,
-        ),
-      ],
-      DownloadStatus.succeeded => [
+    return _lifecycleDownloadActions(
+      l10n,
+      status: task.status,
+      paused:
+          task.status == DownloadStatus.retryable &&
+          task.failureKind == DownloadFailureKind.paused,
+      pauseWhenQueued: false,
+      onPause: () => unawaited(manager.pause(task.id)),
+      onCancel: () => unawaited(manager.cancel(task.id)),
+      onRetry: () => manager.retry(task.id),
+      onRemove: onRemove,
+      succeededLeading: [
         if (localFilePath != null) ...[
           _DownloadAction(
             label: l10n.downloadOpenFile,
@@ -444,20 +403,8 @@ class _DownloadTaskRow extends ConsumerWidget {
             ),
           ),
         ],
-        _DownloadAction(
-          label: l10n.downloadRemoveRecord,
-          icon: UiIcons.removeCircle,
-          onPressed: onRemove,
-        ),
       ],
-      DownloadStatus.orphaned => [
-        _DownloadAction(
-          label: l10n.downloadRemoveRecord,
-          icon: UiIcons.removeCircle,
-          onPressed: onRemove,
-        ),
-      ],
-    };
+    );
   }
 }
 
@@ -549,73 +496,87 @@ class _DownloadGroupHeader extends StatelessWidget {
     List<DownloadTaskSnapshot> children,
   ) {
     final l10n = context.l10n;
-    void dismissChildren() =>
-        unawaited(onRemove([for (final child in children) child.id]));
     final works = {for (final child in children) child.illustId};
-
-    return switch (group.status) {
-      DownloadGroupStatus.queued || DownloadGroupStatus.running => [
-        _DownloadAction(
-          label: l10n.pauseDownload,
-          icon: UiIcons.pause,
-          onPressed: () => unawaited(manager.pauseGroup(group.id)),
-        ),
-        _DownloadAction(
-          label: l10n.cancelDownload,
-          icon: UiIcons.close,
-          onPressed: () => unawaited(manager.cancelGroup(group.id)),
-        ),
-      ],
-      DownloadGroupStatus.retryable => [
-        _DownloadAction(
-          label: _everyRetryablePaused
-              ? l10n.resumeDownload
-              : l10n.retryDownload,
-          icon: _everyRetryablePaused ? UiIcons.play : UiIcons.refresh,
-          onPressed: () => manager.resumeGroup(group.id),
-        ),
-        _DownloadAction(
-          label: l10n.cancelDownload,
-          icon: UiIcons.close,
-          onPressed: () => unawaited(manager.cancelGroup(group.id)),
-        ),
-      ],
-      DownloadGroupStatus.failed || DownloadGroupStatus.canceled => [
-        _DownloadAction(
-          label: l10n.retryDownload,
-          icon: UiIcons.refresh,
-          onPressed: () => manager.resumeGroup(group.id),
-        ),
-        _DownloadAction(
-          label: l10n.downloadRemoveRecord,
-          icon: UiIcons.removeCircle,
-          onPressed: dismissChildren,
-        ),
-      ],
-      DownloadGroupStatus.succeeded => [
+    final status = switch (group.status) {
+      DownloadGroupStatus.queued => DownloadStatus.queued,
+      DownloadGroupStatus.running => DownloadStatus.running,
+      DownloadGroupStatus.retryable => DownloadStatus.retryable,
+      DownloadGroupStatus.failed => DownloadStatus.failed,
+      DownloadGroupStatus.canceled => DownloadStatus.canceled,
+      DownloadGroupStatus.succeeded => DownloadStatus.succeeded,
+      DownloadGroupStatus.orphaned => DownloadStatus.orphaned,
+      DownloadGroupStatus.finalizing => DownloadStatus.finalizing,
+    };
+    return _lifecycleDownloadActions(
+      l10n,
+      status: status,
+      paused: _everyRetryablePaused,
+      pauseWhenQueued: true,
+      onPause: () => unawaited(manager.pauseGroup(group.id)),
+      onCancel: () => unawaited(manager.cancelGroup(group.id)),
+      onRetry: () => manager.resumeGroup(group.id),
+      onRemove: () => unawaited(onRemove([for (final c in children) c.id])),
+      succeededLeading: [
         if (works.length == 1)
           _DownloadAction(
             label: l10n.downloadViewResult,
             icon: AppIcons.externalLink,
             onPressed: () => unawaited(openIllust(context, works.single)),
           ),
-        _DownloadAction(
-          label: l10n.downloadRemoveRecord,
-          icon: UiIcons.removeCircle,
-          onPressed: dismissChildren,
-        ),
       ],
-      DownloadGroupStatus.orphaned => [
-        _DownloadAction(
-          label: l10n.downloadRemoveRecord,
-          icon: UiIcons.removeCircle,
-          onPressed: dismissChildren,
-        ),
-      ],
-      // finalizing is in-flight teardown — no actions.
-      _ => const [],
-    };
+    );
   }
+}
+
+List<_DownloadAction> _lifecycleDownloadActions(
+  AppLocalizations l10n, {
+  required DownloadStatus status,
+  required bool paused,
+  required bool pauseWhenQueued,
+  required VoidCallback onPause,
+  required VoidCallback onCancel,
+  required VoidCallback onRetry,
+  required VoidCallback onRemove,
+  List<_DownloadAction> succeededLeading = const [],
+}) {
+  final pause = _DownloadAction(
+    label: l10n.pauseDownload,
+    icon: UiIcons.pause,
+    onPressed: onPause,
+  );
+  final cancel = _DownloadAction(
+    label: l10n.cancelDownload,
+    icon: UiIcons.close,
+    onPressed: onCancel,
+  );
+  final remove = _DownloadAction(
+    label: l10n.downloadRemoveRecord,
+    icon: UiIcons.removeCircle,
+    onPressed: onRemove,
+  );
+  final retry = _DownloadAction(
+    label: l10n.retryDownload,
+    icon: UiIcons.refresh,
+    onPressed: onRetry,
+  );
+  return switch (status) {
+    DownloadStatus.queued => [if (pauseWhenQueued) pause, cancel],
+    DownloadStatus.running => [pause, cancel],
+    DownloadStatus.finalizing || DownloadStatus.canceling => const [],
+    DownloadStatus.retryable => [
+      paused
+          ? _DownloadAction(
+              label: l10n.resumeDownload,
+              icon: UiIcons.play,
+              onPressed: onRetry,
+            )
+          : retry,
+      cancel,
+    ],
+    DownloadStatus.failed || DownloadStatus.canceled => [retry, remove],
+    DownloadStatus.succeeded => [...succeededLeading, remove],
+    DownloadStatus.orphaned => [remove],
+  };
 }
 
 @immutable

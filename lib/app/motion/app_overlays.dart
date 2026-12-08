@@ -1,10 +1,11 @@
 import 'dart:math' as math;
-import '../../l10n/context.dart';
 import 'dart:ui' as ui show DisplayFeatureState, DisplayFeatureType;
 
 import 'package:flutter/foundation.dart' show defaultTargetPlatform;
 import 'package:flutter/gestures.dart' show HitTestResult, PointerUpEvent;
 import 'package:flutter/widgets.dart';
+
+import '../../l10n/context.dart';
 
 import '../layout/app_breakpoints.dart';
 import '../layout/form_factor.dart';
@@ -79,6 +80,7 @@ Future<T?> showAppBottomSheet<T>({
   final exitDuration = enterDuration == Duration.zero
       ? Duration.zero
       : MotionTokens.resolve(context, MotionTokens.sheetExit);
+  final dismissLabel = _barrierLabelOf(context);
   return navigator.push(
     _AppBottomSheetRoute<T>(
       builder: builder,
@@ -87,9 +89,8 @@ Future<T?> showAppBottomSheet<T>({
         to: navigator.context,
       ),
       isScrollControlled: isScrollControlled,
-      barrierLabel: context.maybeL10n?.modalBarrierDismissLabel ?? 'Dismiss',
-      barrierOnTapHint:
-          context.maybeL10n?.modalBarrierDismissLabel ?? 'Dismiss',
+      barrierLabel: dismissLabel,
+      barrierOnTapHint: dismissLabel,
       backgroundColor: backgroundColor,
       modalBarrierColor: ParfaitTheme.colorsOf(context).scrim,
       showDragHandle: showDragHandle,
@@ -150,8 +151,50 @@ double _desktopCommandBarTopClearance(
   return math.max(0.0, desktopCommandBarHeightFor(chrome) - overlayTop);
 }
 
-BorderSide _overlayBorder(BuildContext context) =>
-    BorderSide(color: ParfaitTheme.colorsOf(context).specularBorder);
+String _barrierLabelOf(BuildContext context, [String? override]) =>
+    override ?? context.maybeL10n?.modalBarrierDismissLabel ?? 'Dismiss';
+
+List<BoxShadow> _floatingShadows(ParfaitThemeData parfait) => parfait.isDark
+    ? ParfaitElevation.floatingDark
+    : ParfaitElevation.floatingLight;
+
+Widget _floatingOverlaySurface(
+  BuildContext routeContext, {
+  required Color color,
+  required BorderRadiusGeometry borderRadius,
+  required List<BoxShadow> shadows,
+  required Widget child,
+  bool removeTop = true,
+  bool removeBottom = true,
+  bool removeLeft = true,
+  bool removeRight = true,
+}) {
+  final routeTheme = ParfaitTheme.of(routeContext);
+  return SurfaceScope(
+    level: SurfaceLevel.floating,
+    elevated: true,
+    child: ParfaitSurface(
+      color: color,
+      borderRadius: borderRadius,
+      borderSide: BorderSide(color: routeTheme.colors.specularBorder),
+      shadows: shadows,
+      clipContent: true,
+      child: DefaultTextStyle.merge(
+        style: routeTheme.typography.bodyMedium.copyWith(
+          color: routeTheme.colors.textPrimary,
+        ),
+        child: MediaQuery.removePadding(
+          context: routeContext,
+          removeTop: removeTop,
+          removeBottom: removeBottom,
+          removeLeft: removeLeft,
+          removeRight: removeRight,
+          child: _clampingScroll(routeContext, child),
+        ),
+      ),
+    ),
+  );
+}
 
 Widget _withTopClearance(double topClearance, Widget child) => topClearance > 0
     ? Padding(
@@ -159,6 +202,36 @@ Widget _withTopClearance(double topClearance, Widget child) => topClearance > 0
         child: child,
       )
     : child;
+
+Duration _dialogDuration(BuildContext context) => MotionTokens.enabled(context)
+    ? MotionTokens.resolve(context, MotionTokens.dialog)
+    : Duration.zero;
+
+Future<T?> _pushDialogRoute<T>({
+  required BuildContext context,
+  required NavigatorState navigator,
+  required WidgetBuilder builder,
+  required bool barrierDismissible,
+  String? barrierLabel,
+  Offset? anchorPoint,
+  double topClearance = 0,
+}) {
+  final duration = _dialogDuration(context);
+  return navigator.push(
+    _AppDialogRoute<T>(
+      topClearance: topClearance,
+      anchorPoint: anchorPoint ?? _railClearDialogAnchorPoint(context),
+      builder: builder,
+      themes: InheritedTheme.capture(from: context, to: navigator.context),
+      barrierColor: ParfaitTheme.colorsOf(context).scrim,
+      barrierDismissible: barrierDismissible,
+      barrierLabel: _barrierLabelOf(context, barrierLabel),
+      traversalEdgeBehavior: TraversalEdgeBehavior.closedLoop,
+      transitionDuration: duration,
+      reverseTransitionDuration: duration,
+    ),
+  );
+}
 
 /// Adaptive dialog: renders a centered bounded modal dialog when
 /// [useWideOverlay] holds, falling back to [showAppBottomSheet] on compact
@@ -201,81 +274,45 @@ Future<T?> showAppAdaptiveDialog<T>({
     rootNavigator: resolvedUseRootNavigator,
   );
   final topClearance = _desktopCommandBarTopClearance(context, navigator);
-  final resolvedAnchorPoint =
-      anchorPoint ?? _railClearDialogAnchorPoint(context);
   final parfait = ParfaitTheme.of(context);
   final surfaceColor = backgroundColor ?? parfait.colors.surfaces.floating;
-  final shadows = parfait.isDark
-      ? ParfaitElevation.floatingDark
-      : ParfaitElevation.floatingLight;
-  final duration = MotionTokens.enabled(context)
-      ? MotionTokens.resolve(context, MotionTokens.dialog)
-      : Duration.zero;
-  return navigator.push(
-    _AppDialogRoute<T>(
-      topClearance: topClearance,
-      anchorPoint: resolvedAnchorPoint,
-      builder: (routeContext) {
-        final window = MediaQuery.sizeOf(routeContext);
-        final keyboardInset = MediaQuery.viewInsetsOf(routeContext).bottom;
-        final boundedMaxWidth = math.min(
-          maxWidth,
-          math.min(window.width * 0.72, 640.0),
-        );
-        final routeTheme = ParfaitTheme.of(routeContext);
-        return Padding(
-          padding: EdgeInsets.only(top: topClearance, bottom: keyboardInset),
-          child: Center(
-            child: Padding(
-              padding: insetPadding,
-              child: ConstrainedBox(
-                constraints: BoxConstraints(
-                  maxWidth: boundedMaxWidth,
-                  maxHeight: window.height * maxHeightFactor,
-                ),
-                child: SurfaceScope(
-                  level: SurfaceLevel.floating,
-                  elevated: true,
-                  child: ParfaitSurface(
-                    color: surfaceColor,
-                    borderRadius: FuncShape.dialog,
-                    borderSide: _overlayBorder(routeContext),
-                    shadows: shadows,
-                    clipContent: true,
-                    child: DefaultTextStyle.merge(
-                      style: routeTheme.typography.bodyMedium.copyWith(
-                        color: routeTheme.colors.textPrimary,
-                      ),
-                      child: MediaQuery.removePadding(
-                        context: routeContext,
-                        removeTop: true,
-                        removeBottom: true,
-                        removeLeft: true,
-                        removeRight: true,
-                        child: _clampingScroll(
-                          routeContext,
-                          builder(routeContext),
-                        ),
-                      ),
-                    ),
-                  ),
-                ),
+  final shadows = _floatingShadows(parfait);
+  return _pushDialogRoute<T>(
+    context: context,
+    navigator: navigator,
+    topClearance: topClearance,
+    anchorPoint: anchorPoint,
+    barrierDismissible: barrierDismissible,
+    barrierLabel: barrierLabel,
+    builder: (routeContext) {
+      final window = MediaQuery.sizeOf(routeContext);
+      final keyboardInset = MediaQuery.viewInsetsOf(routeContext).bottom;
+      final boundedMaxWidth = math.min(
+        maxWidth,
+        math.min(window.width * 0.72, 640.0),
+      );
+      return Padding(
+        padding: EdgeInsets.only(top: topClearance, bottom: keyboardInset),
+        child: Center(
+          child: Padding(
+            padding: insetPadding,
+            child: ConstrainedBox(
+              constraints: BoxConstraints(
+                maxWidth: boundedMaxWidth,
+                maxHeight: window.height * maxHeightFactor,
+              ),
+              child: _floatingOverlaySurface(
+                routeContext,
+                color: surfaceColor,
+                borderRadius: FuncShape.dialog,
+                shadows: shadows,
+                child: builder(routeContext),
               ),
             ),
           ),
-        );
-      },
-      themes: InheritedTheme.capture(from: context, to: navigator.context),
-      barrierColor: parfait.colors.scrim,
-      barrierDismissible: barrierDismissible,
-      barrierLabel:
-          barrierLabel ??
-          context.maybeL10n?.modalBarrierDismissLabel ??
-          'Dismiss',
-      traversalEdgeBehavior: TraversalEdgeBehavior.closedLoop,
-      transitionDuration: duration,
-      reverseTransitionDuration: duration,
-    ),
+        ),
+      );
+    },
   );
 }
 
@@ -323,27 +360,16 @@ Future<T?> showAppAdaptivePopover<T>({
     useRootNavigator,
   );
   if (!usePointerOverlay(context)) {
-    if (useWideOverlay(context)) {
-      return showAppAdaptiveDialog<T>(
-        context: context,
-        builder: builder,
-        maxWidth: math.max(maxWidth, 380),
-        backgroundColor: backgroundColor,
-        isScrollControlled: isScrollControlled,
-        useSafeArea: useSafeArea,
-        showDragHandle: showDragHandle,
-        barrierDismissible: barrierDismissible,
-        barrierLabel: barrierLabel,
-        useRootNavigator: resolvedUseRootNavigator,
-      );
-    }
-    return showAppBottomSheet<T>(
+    return showAppAdaptiveDialog<T>(
       context: context,
       builder: builder,
+      maxWidth: math.max(maxWidth, 380),
       backgroundColor: backgroundColor,
       isScrollControlled: isScrollControlled,
       useSafeArea: useSafeArea,
       showDragHandle: showDragHandle,
+      barrierDismissible: barrierDismissible,
+      barrierLabel: barrierLabel,
       useRootNavigator: resolvedUseRootNavigator,
     );
   }
@@ -353,9 +379,7 @@ Future<T?> showAppAdaptivePopover<T>({
   );
   final parfait = ParfaitTheme.of(context);
   final surfaceColor = backgroundColor ?? parfait.colors.surfaces.floating;
-  final shadows = parfait.isDark
-      ? ParfaitElevation.floatingDark
-      : ParfaitElevation.floatingLight;
+  final shadows = _floatingShadows(parfait);
   final resolvedAnchorContext = anchorContext ?? context;
   final anchorRect = resolvePopoverAnchorRect(
     navigator: navigator,
@@ -364,33 +388,13 @@ Future<T?> showAppAdaptivePopover<T>({
   );
   return navigator.push(
     AppAdaptivePopoverRoute<T>(
-      builder: (routeContext) {
-        final routeTheme = ParfaitTheme.of(routeContext);
-        return SurfaceScope(
-          level: SurfaceLevel.floating,
-          elevated: true,
-          child: ParfaitSurface(
-            color: surfaceColor,
-            borderRadius: FuncShape.panel,
-            borderSide: _overlayBorder(routeContext),
-            shadows: shadows,
-            clipContent: true,
-            child: DefaultTextStyle.merge(
-              style: routeTheme.typography.bodyMedium.copyWith(
-                color: routeTheme.colors.textPrimary,
-              ),
-              child: MediaQuery.removePadding(
-                context: routeContext,
-                removeTop: true,
-                removeBottom: true,
-                removeLeft: true,
-                removeRight: true,
-                child: _clampingScroll(routeContext, builder(routeContext)),
-              ),
-            ),
-          ),
-        );
-      },
+      builder: (routeContext) => _floatingOverlaySurface(
+        routeContext,
+        color: surfaceColor,
+        borderRadius: FuncShape.panel,
+        shadows: shadows,
+        child: builder(routeContext),
+      ),
       themes: InheritedTheme.capture(from: context, to: navigator.context),
       anchorNavigator: navigator,
       anchorContext: position == null ? resolvedAnchorContext : null,
@@ -400,10 +404,7 @@ Future<T?> showAppAdaptivePopover<T>({
       maxWidth: maxWidth,
       maxHeight: maxHeight,
       barrierDismissible: barrierDismissible,
-      barrierLabel:
-          barrierLabel ??
-          context.maybeL10n?.modalBarrierDismissLabel ??
-          'Dismiss',
+      barrierLabel: _barrierLabelOf(context, barrierLabel),
       transitionDuration: MotionTokens.resolve(context, MotionTokens.stateFade),
       reverseTransitionDuration: MotionTokens.resolve(
         context,
@@ -450,9 +451,7 @@ Future<T?> showAppAdaptiveSideSheet<T>({
   final topClearance = _desktopCommandBarTopClearance(context, navigator);
   final parfait = ParfaitTheme.of(context);
   final surfaceColor = backgroundColor ?? parfait.colors.surfaces.floating;
-  final shadows = parfait.isDark
-      ? ParfaitElevation.floatingDark
-      : ParfaitElevation.floatingLight;
+  final shadows = _floatingShadows(parfait);
   final (enterDuration, curve) = MotionTokens.springCurve(
     context,
     MotionSpring.spatialDefault,
@@ -466,7 +465,6 @@ Future<T?> showAppAdaptiveSideSheet<T>({
           width,
           math.min(MediaQuery.sizeOf(routeContext).width * 0.72, 640.0),
         );
-        final routeTheme = ParfaitTheme.of(routeContext);
         return _withTopClearance(
           topClearance,
           Align(
@@ -474,32 +472,18 @@ Future<T?> showAppAdaptiveSideSheet<T>({
             child: SizedBox(
               width: sheetWidth,
               height: double.infinity,
-              child: SurfaceScope(
-                level: SurfaceLevel.floating,
-                elevated: true,
-                child: ParfaitSurface(
-                  color: surfaceColor,
-                  borderRadius: BorderRadiusDirectional.horizontal(
-                    start: FuncShape.sheet.topLeft,
-                  ),
-                  borderSide: _overlayBorder(routeContext),
-                  shadows: shadows,
-                  clipContent: true,
-                  child: DefaultTextStyle.merge(
-                    style: routeTheme.typography.bodyMedium.copyWith(
-                      color: routeTheme.colors.textPrimary,
-                    ),
-                    child: MediaQuery.removePadding(
-                      context: routeContext,
-                      removeLeft: !rtl,
-                      removeRight: rtl,
-                      child: _clampingScroll(
-                        routeContext,
-                        builder(routeContext),
-                      ),
-                    ),
-                  ),
+              child: _floatingOverlaySurface(
+                routeContext,
+                color: surfaceColor,
+                borderRadius: BorderRadiusDirectional.horizontal(
+                  start: FuncShape.sheet.topLeft,
                 ),
+                shadows: shadows,
+                removeTop: false,
+                removeBottom: false,
+                removeLeft: !rtl,
+                removeRight: rtl,
+                child: builder(routeContext),
               ),
             ),
           ),
@@ -508,10 +492,7 @@ Future<T?> showAppAdaptiveSideSheet<T>({
       themes: InheritedTheme.capture(from: context, to: navigator.context),
       barrierColor: parfait.colors.scrim,
       barrierDismissible: barrierDismissible,
-      barrierLabel:
-          barrierLabel ??
-          context.maybeL10n?.modalBarrierDismissLabel ??
-          'Dismiss',
+      barrierLabel: _barrierLabelOf(context, barrierLabel),
       transitionDuration: enterDuration,
       reverseTransitionDuration: MotionTokens.resolve(
         context,
@@ -522,11 +503,6 @@ Future<T?> showAppAdaptiveSideSheet<T>({
   );
 }
 
-/// Pointer-anchored menu entry: the context menu a secondary click opens
-/// on a PC (PAGE-18). The M3 popup menu at [position], with the app's own
-/// width cap applied by the caller.
-///
-/// This one keeps Material's own popup route: its barrier closes on an
 /// Pointer-anchored context menu backed by [showParfaitMenu] (`FB-02`).
 Future<T?> showAppContextMenu<T>({
   required BuildContext context,
@@ -555,30 +531,14 @@ Future<T?> showAppDialog<T>({
   String? barrierLabel,
   bool useRootNavigator = true,
   Offset? anchorPoint,
-}) {
-  final navigator = Navigator.of(context, rootNavigator: useRootNavigator);
-  final resolvedAnchorPoint =
-      anchorPoint ?? _railClearDialogAnchorPoint(context);
-  final duration = MotionTokens.enabled(context)
-      ? MotionTokens.resolve(context, MotionTokens.dialog)
-      : Duration.zero;
-  return navigator.push(
-    _AppDialogRoute<T>(
-      builder: builder,
-      anchorPoint: resolvedAnchorPoint,
-      themes: InheritedTheme.capture(from: context, to: navigator.context),
-      barrierColor: ParfaitTheme.colorsOf(context).scrim,
-      barrierDismissible: barrierDismissible,
-      barrierLabel:
-          barrierLabel ??
-          context.maybeL10n?.modalBarrierDismissLabel ??
-          'Dismiss',
-      traversalEdgeBehavior: TraversalEdgeBehavior.closedLoop,
-      transitionDuration: duration,
-      reverseTransitionDuration: duration,
-    ),
-  );
-}
+}) => _pushDialogRoute<T>(
+  context: context,
+  navigator: Navigator.of(context, rootNavigator: useRootNavigator),
+  builder: builder,
+  barrierDismissible: barrierDismissible,
+  barrierLabel: barrierLabel,
+  anchorPoint: anchorPoint,
+);
 
 /// A modal surface that places itself — the docked search input (NAV-25).
 /// It is a transparent popup over the root navigator, under the app's
@@ -598,72 +558,25 @@ Future<T?> showAppPanel<T>({
       themes: InheritedTheme.capture(from: context, to: navigator.context),
       barrierLabel: barrierLabel,
       barrierColor: barrierColor ?? ParfaitTheme.colorsOf(context).scrim,
-      transitionDuration: MotionTokens.enabled(context)
-          ? MotionTokens.resolve(context, MotionTokens.dialog)
-          : Duration.zero,
+      transitionDuration: _dialogDuration(context),
     ),
   );
 }
 
-class _AppPanelRoute<T> extends PopupRoute<T> {
-  _AppPanelRoute({
-    required this.builder,
-    required this.themes,
-    required this.barrierLabel,
-    required this.barrierColor,
-    required this.transitionDuration,
-  });
-
-  final WidgetBuilder builder;
-  final CapturedThemes themes;
-  @override
-  final String barrierLabel;
-  @override
-  final Color barrierColor;
-  @override
-  final Duration transitionDuration;
-
-  @override
-  bool get barrierDismissible => true;
-
-  @override
-  Widget buildPage(
-    BuildContext context,
-    Animation<double> animation,
-    Animation<double> secondaryAnimation,
-  ) => themes.wrap(builder(context));
-
-  @override
-  Widget buildModalBarrier() => PromptCover(
-    animation: animation!,
-    child: _ReleaseDismissBarrier(route: this),
-  );
-
-  @override
-  Widget buildTransitions(
-    BuildContext context,
-    Animation<double> animation,
-    Animation<double> secondaryAnimation,
-    Widget child,
-  ) => FadeTransition(
-    opacity: animation.drive(CurveTween(curve: Curves.easeOut)),
-    child: child,
-  );
-}
-
-class _AppDialogRoute<T> extends PopupRoute<T> {
-  _AppDialogRoute({
+abstract class _BaseAppOverlayRoute<T> extends PopupRoute<T> {
+  _BaseAppOverlayRoute({
     required this.builder,
     required this.themes,
     required this.barrierColor,
     required this.barrierDismissible,
     required this.barrierLabel,
     required this.transitionDuration,
-    required this.reverseTransitionDuration,
+    Duration? reverseTransitionDuration,
     this.topClearance = 0,
-    this.anchorPoint,
+    this.barrierOnTapHint,
     super.traversalEdgeBehavior,
-  });
+  }) : reverseTransitionDuration =
+           reverseTransitionDuration ?? transitionDuration;
 
   final WidgetBuilder builder;
   final CapturedThemes themes;
@@ -678,6 +591,76 @@ class _AppDialogRoute<T> extends PopupRoute<T> {
   @override
   final Duration reverseTransitionDuration;
   final double topClearance;
+  final String? barrierOnTapHint;
+
+  @override
+  Widget buildPage(
+    BuildContext context,
+    Animation<double> animation,
+    Animation<double> secondaryAnimation,
+  ) => themes.wrap(builder(context));
+
+  @override
+  Widget buildModalBarrier() => _withTopClearance(
+    topClearance,
+    PromptCover(
+      animation: animation!,
+      child: _ReleaseDismissBarrier(route: this, onTapHint: barrierOnTapHint),
+    ),
+  );
+
+  Widget _buildSlideTransition(
+    Animation<double> animation,
+    Widget child, {
+    required Curve enterCurve,
+    required Offset begin,
+  }) => transitionDuration == Duration.zero
+      ? child
+      : SlideTransition(
+          position: TurnCurve.drive(
+            animation,
+            curve: enterCurve,
+            reverseCurve: Curves.easeInCubic,
+          ).drive(Tween<Offset>(begin: begin, end: Offset.zero)),
+          child: child,
+        );
+}
+
+class _AppPanelRoute<T> extends _BaseAppOverlayRoute<T> {
+  _AppPanelRoute({
+    required super.builder,
+    required super.themes,
+    required super.barrierLabel,
+    required super.barrierColor,
+    required super.transitionDuration,
+  }) : super(barrierDismissible: true);
+
+  @override
+  Widget buildTransitions(
+    BuildContext context,
+    Animation<double> animation,
+    Animation<double> secondaryAnimation,
+    Widget child,
+  ) => FadeTransition(
+    opacity: animation.drive(CurveTween(curve: Curves.easeOut)),
+    child: child,
+  );
+}
+
+class _AppDialogRoute<T> extends _BaseAppOverlayRoute<T> {
+  _AppDialogRoute({
+    required super.builder,
+    required super.themes,
+    required super.barrierColor,
+    required super.barrierDismissible,
+    required super.barrierLabel,
+    required super.transitionDuration,
+    required super.reverseTransitionDuration,
+    super.topClearance = 0,
+    this.anchorPoint,
+    super.traversalEdgeBehavior,
+  });
+
   final Offset? anchorPoint;
 
   @override
@@ -695,15 +678,6 @@ class _AppDialogRoute<T> extends PopupRoute<T> {
   );
 
   @override
-  Widget buildModalBarrier() => _withTopClearance(
-    topClearance,
-    PromptCover(
-      animation: animation!,
-      child: _ReleaseDismissBarrier(route: this),
-    ),
-  );
-
-  @override
   Widget buildTransitions(
     BuildContext context,
     Animation<double> animation,
@@ -714,60 +688,34 @@ class _AppDialogRoute<T> extends PopupRoute<T> {
       : buildDialogSpringTransition(context, animation, child);
 }
 
-class _AppBottomSheetRoute<T> extends PopupRoute<T> {
+class _AppBottomSheetRoute<T> extends _BaseAppOverlayRoute<T> {
   _AppBottomSheetRoute({
-    required this.builder,
-    required this.capturedThemes,
-    required this.barrierLabel,
-    this.barrierOnTapHint,
-    this.backgroundColor,
-    this.modalBarrierColor,
-    required this.showDragHandle,
-    required this.isScrollControlled,
-    required this.useSafeArea,
-    required this.transitionDuration,
-    required this.reverseTransitionDuration,
+    required WidgetBuilder builder,
+    required CapturedThemes capturedThemes,
+    required super.barrierLabel,
+    super.barrierOnTapHint,
+    Color? backgroundColor,
+    Color? modalBarrierColor,
+    required bool showDragHandle,
+    required bool isScrollControlled,
+    required bool useSafeArea,
+    required super.transitionDuration,
+    required super.reverseTransitionDuration,
     required this.enterCurve,
-  });
+  }) : super(
+         themes: capturedThemes,
+         barrierColor: modalBarrierColor ?? const Color(0x8A000000),
+         barrierDismissible: true,
+         builder: (_) => ParfaitSheet(
+           builder: builder,
+           backgroundColor: backgroundColor,
+           isScrollControlled: isScrollControlled,
+           useSafeArea: useSafeArea,
+           showDragHandle: showDragHandle,
+         ),
+       );
 
-  final WidgetBuilder builder;
-  final CapturedThemes capturedThemes;
-  @override
-  final String? barrierLabel;
-  final String? barrierOnTapHint;
-  final Color? backgroundColor;
-  final Color? modalBarrierColor;
-  final bool showDragHandle;
-  final bool isScrollControlled;
-  final bool useSafeArea;
-  @override
-  final Duration transitionDuration;
-  @override
-  final Duration reverseTransitionDuration;
   final Curve enterCurve;
-
-  @override
-  bool get barrierDismissible => true;
-
-  @override
-  Color get barrierColor => modalBarrierColor ?? const Color(0x8A000000);
-
-  @override
-  Widget buildPage(
-    BuildContext context,
-    Animation<double> animation,
-    Animation<double> secondaryAnimation,
-  ) {
-    return capturedThemes.wrap(
-      ParfaitSheet(
-        builder: builder,
-        backgroundColor: backgroundColor,
-        isScrollControlled: isScrollControlled,
-        useSafeArea: useSafeArea,
-        showDragHandle: showDragHandle,
-      ),
-    );
-  }
 
   @override
   Widget buildTransitions(
@@ -775,20 +723,11 @@ class _AppBottomSheetRoute<T> extends PopupRoute<T> {
     Animation<double> animation,
     Animation<double> secondaryAnimation,
     Widget child,
-  ) {
-    if (transitionDuration == Duration.zero) return child;
-    final position = TurnCurve.drive(
-      animation,
-      curve: enterCurve,
-      reverseCurve: Curves.easeInCubic,
-    ).drive(Tween<Offset>(begin: const Offset(0, 1), end: Offset.zero));
-    return SlideTransition(position: position, child: child);
-  }
-
-  @override
-  Widget buildModalBarrier() => PromptCover(
-    animation: animation!,
-    child: _ReleaseDismissBarrier(route: this, onTapHint: barrierOnTapHint),
+  ) => _buildSlideTransition(
+    animation,
+    child,
+    enterCurve: enterCurve,
+    begin: const Offset(0, 1),
   );
 }
 
@@ -892,49 +831,20 @@ class _ReleaseDismissBarrier extends StatelessWidget {
   }
 }
 
-class _AppAdaptiveSideSheetRoute<T> extends PopupRoute<T> {
+class _AppAdaptiveSideSheetRoute<T> extends _BaseAppOverlayRoute<T> {
   _AppAdaptiveSideSheetRoute({
-    required this.builder,
-    required this.themes,
-    required this.barrierColor,
-    required this.barrierDismissible,
-    required this.barrierLabel,
-    required this.transitionDuration,
-    required this.reverseTransitionDuration,
+    required super.builder,
+    required super.themes,
+    required super.barrierColor,
+    required super.barrierDismissible,
+    required super.barrierLabel,
+    required super.transitionDuration,
+    required super.reverseTransitionDuration,
     required this.curve,
-    this.topClearance = 0,
+    super.topClearance = 0,
   });
 
-  final WidgetBuilder builder;
-  final CapturedThemes themes;
-  @override
-  final Color barrierColor;
-  @override
-  final bool barrierDismissible;
-  @override
-  final String barrierLabel;
-  @override
-  final Duration transitionDuration;
-  @override
-  final Duration reverseTransitionDuration;
   final Curve curve;
-  final double topClearance;
-
-  @override
-  Widget buildPage(
-    BuildContext context,
-    Animation<double> animation,
-    Animation<double> secondaryAnimation,
-  ) => themes.wrap(builder(context));
-
-  @override
-  Widget buildModalBarrier() => _withTopClearance(
-    topClearance,
-    PromptCover(
-      animation: animation!,
-      child: _ReleaseDismissBarrier(route: this),
-    ),
-  );
 
   @override
   Widget buildTransitions(
@@ -942,18 +852,12 @@ class _AppAdaptiveSideSheetRoute<T> extends PopupRoute<T> {
     Animation<double> animation,
     Animation<double> secondaryAnimation,
     Widget child,
-  ) {
-    if (transitionDuration == Duration.zero) return child;
-    final begin = Directionality.of(context) == TextDirection.rtl
+  ) => _buildSlideTransition(
+    animation,
+    child,
+    enterCurve: curve,
+    begin: Directionality.of(context) == TextDirection.rtl
         ? const Offset(-1, 0)
-        : const Offset(1, 0);
-    return SlideTransition(
-      position: TurnCurve.drive(
-        animation,
-        curve: curve,
-        reverseCurve: Curves.easeInCubic,
-      ).drive(Tween<Offset>(begin: begin, end: Offset.zero)),
-      child: child,
-    );
-  }
+        : const Offset(1, 0),
+  );
 }

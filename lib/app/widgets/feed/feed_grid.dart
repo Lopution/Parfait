@@ -30,6 +30,52 @@ import 'illust_pager_source.dart';
 /// extra screen of image work alive during a fling.
 const ScrollCacheExtent kFeedCacheExtent = ScrollCacheExtent.viewport(0.5);
 
+typedef BookSplitColumns = ({
+  double leftWidth,
+  double hingeGap,
+  EdgeInsets leftPad,
+  EdgeInsets rightPad,
+  int leftCols,
+  int rightCols,
+  double leftColWidth,
+  double rightColWidth,
+});
+
+/// Computes split-column widths and seam padding for book-posture foldable
+/// masonry grids and skeletons so cards and bones align pixel-for-pixel.
+BookSplitColumns resolveBookSplitColumns(
+  BuildContext context, {
+  required BookHingeSplit split,
+  required EdgeInsets pad,
+  required double crossAxisSpacing,
+  required FeedDensity density,
+}) {
+  final seamPad = crossAxisSpacing / 2;
+  final leftPad = EdgeInsets.fromLTRB(pad.left, pad.top, seamPad, pad.bottom);
+  final rightPad = EdgeInsets.fromLTRB(seamPad, pad.top, pad.right, pad.bottom);
+  final leftInner = split.leftWidth - leftPad.horizontal;
+  final rightInner = split.rightWidth - rightPad.horizontal;
+  final leftCols = math.max(
+    1,
+    illustColumnsForContext(context, leftInner, density),
+  );
+  final rightCols = math.max(
+    1,
+    illustColumnsForContext(context, rightInner, density),
+  );
+  return (
+    leftWidth: split.leftWidth,
+    hingeGap: split.hingeGap,
+    leftPad: leftPad,
+    rightPad: rightPad,
+    leftCols: leftCols,
+    rightCols: rightCols,
+    leftColWidth: (leftInner - (leftCols - 1) * crossAxisSpacing) / leftCols,
+    rightColWidth:
+        (rightInner - (rightCols - 1) * crossAxisSpacing) / rightCols,
+  );
+}
+
 /// The resolved column width for feed children, published by
 /// [IllustFeedGrid] so cards can size their preview + decode width without
 /// a per-card [LayoutBuilder] (one less element and layout callback per
@@ -336,39 +382,18 @@ class _IllustFeedGridState extends ConsumerState<IllustFeedGrid> {
         );
         Widget grid;
         if (bookSplit != null) {
-          final seamPad = widget.crossAxisSpacing / 2;
-          final leftPad = EdgeInsets.fromLTRB(
-            pad.left,
-            pad.top,
-            seamPad,
-            pad.bottom,
+          final split = resolveBookSplitColumns(
+            context,
+            split: bookSplit,
+            pad: pad,
+            crossAxisSpacing: widget.crossAxisSpacing,
+            density: density,
           );
-          final rightPad = EdgeInsets.fromLTRB(
-            seamPad,
-            pad.top,
-            pad.right,
-            pad.bottom,
-          );
-          final leftInner = bookSplit.leftWidth - leftPad.horizontal;
-          final rightInner = bookSplit.rightWidth - rightPad.horizontal;
-          final leftCols = math.max(
-            1,
-            illustColumnsForContext(context, leftInner, density),
-          );
-          final rightCols = math.max(
-            1,
-            illustColumnsForContext(context, rightInner, density),
-          );
-          final leftWidth =
-              (leftInner - (leftCols - 1) * widget.crossAxisSpacing) / leftCols;
-          final rightWidth =
-              (rightInner - (rightCols - 1) * widget.crossAxisSpacing) /
-              rightCols;
-          final totalCols = leftCols + rightCols;
+          final totalCols = split.leftCols + split.rightCols;
           final leftIndices = <int>[];
           final rightIndices = <int>[];
           for (var i = 0; i < widget.itemCount; i++) {
-            if (i % totalCols < leftCols) {
+            if (i % totalCols < split.leftCols) {
               leftIndices.add(i);
             } else {
               rightIndices.add(i);
@@ -377,30 +402,30 @@ class _IllustFeedGridState extends ConsumerState<IllustFeedGrid> {
           grid = SliverCrossAxisGroup(
             slivers: [
               SliverConstrainedCrossAxis(
-                maxExtent: bookSplit.leftWidth,
+                maxExtent: split.leftWidth,
                 sliver: buildMasonry(
-                  columns: leftCols,
-                  columnWidth: leftWidth,
-                  resolvedPadding: leftPad,
+                  columns: split.leftCols,
+                  columnWidth: split.leftColWidth,
+                  resolvedPadding: split.leftPad,
                   count: leftIndices.length,
                   sourceIndex: (i) => leftIndices[i],
-                  gridKey: ('book-left', leftCols),
+                  gridKey: ('book-left', split.leftCols),
                 ),
               ),
-              if (bookSplit.hingeGap > 0)
+              if (split.hingeGap > 0)
                 SliverConstrainedCrossAxis(
-                  maxExtent: bookSplit.hingeGap,
+                  maxExtent: split.hingeGap,
                   sliver: const SliverToBoxAdapter(child: SizedBox.shrink()),
                 ),
               SliverCrossAxisExpanded(
                 flex: 1,
                 sliver: buildMasonry(
-                  columns: rightCols,
-                  columnWidth: rightWidth,
-                  resolvedPadding: rightPad,
+                  columns: split.rightCols,
+                  columnWidth: split.rightColWidth,
+                  resolvedPadding: split.rightPad,
                   count: rightIndices.length,
                   sourceIndex: (i) => rightIndices[i],
-                  gridKey: ('book-right', rightCols),
+                  gridKey: ('book-right', split.rightCols),
                 ),
               ),
             ],

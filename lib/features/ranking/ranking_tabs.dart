@@ -24,6 +24,7 @@ import '../../app/widgets/ranking_category_sheet.dart';
 import '../../app/widgets/settings/persist_settings.dart';
 import '../../app/widgets/tab_swipe_switcher.dart';
 import '../../core/log.dart';
+import '../../core/network/api_date.dart';
 import '../../core/network/pixiv_client_identity.dart';
 import '../../core/ranking/ranking_catalog.dart';
 import '../../core/ranking/ranking_category.dart';
@@ -725,6 +726,12 @@ Widget rankingEmpty(
     ),
   );
 }
+
+/// Scroll restoration and hero-tag identifier per ranking category/day.
+String rankingListId(RankingCategory mode, DateTime? date) => switch (date) {
+  null => mode.name,
+  final day => '${mode.name}-${formatApiDate(day)}',
+};
 
 /// The load failure title, naming the category.
 String rankingLoadFailedTitle(BuildContext context, RankingCategory mode) =>

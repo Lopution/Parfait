@@ -3,10 +3,12 @@ import 'dart:async';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../app/clipboard.dart';
+import '../../../app/icons/app_icons.dart';
+import '../../../app/icons/ui_icons.dart';
 import '../../../app/theme/func_semantic_tokens.dart';
 import '../../../app/ui/ui.dart';
 import '../../../app/widgets/app_snack_bar.dart';
-import '../../../app/widgets/app_top_bar.dart';
 import '../../../app/widgets/display_actions.dart';
 import '../../../app/widgets/settings/settings_action_tile.dart';
 import '../../../app/widgets/settings/settings_choice_tile.dart';
@@ -17,12 +19,9 @@ import '../../../core/platform/saf_tree.dart';
 import '../../../core/settings/settings_controller.dart';
 import '../../../l10n/context.dart';
 import '../saf_tree_name.dart';
-import '../settings_helpers.dart';
-import '../../../app/clipboard.dart';
 import '../settings_catalog.dart';
-import '../../../app/layout/content_widths.dart';
-import '../../../app/icons/app_icons.dart';
-import '../../../app/icons/ui_icons.dart';
+import '../settings_helpers.dart';
+import '../settings_page_scaffold.dart';
 
 /// Single-entry save location chooser (D5): album vs SAF folder. Album
 /// defaults to the built-in Parfait album with an optional custom name;
@@ -106,130 +105,105 @@ class _DownloadDestinationPageState
   }
 
   @override
-  Widget build(BuildContext context) {
-    final state = ref.watch(settingsProvider);
-    final settings = state.value;
-    if (settings == null) {
-      return settingsUnavailable(context, ref, state, titleKey: 'saveLocation');
-    }
-    final destination = settings.downloadDestination;
-    // A dirty field is the user's uncommitted draft: never sync the
-    // persisted value over it. A clean field tracks the stored name.
-    if (!_albumDirty &&
-        _albumController.text != (destination.customAlbumName ?? '')) {
-      _albumController.text = destination.customAlbumName ?? '';
-    }
-    final trimmedAlbum = _albumController.text.trim();
-    final savedAlbum = destination.customAlbumName?.trim() ?? '';
-    final canSaveAlbum = trimmedAlbum != savedAlbum;
-    final hasCustomDestination =
-        destination.isSafFolder || savedAlbum.isNotEmpty;
-    final platform = ParfaitTheme.of(context).platform;
-    final isIOS = platform == TargetPlatform.iOS;
-    final isDesktop =
-        platform == TargetPlatform.windows ||
-        platform == TargetPlatform.macOS ||
-        platform == TargetPlatform.linux;
-    final paperSurface = settingsPageSurface(context);
-    return guardDraft(
-      dirty: _albumDirty,
-      child: ParfaitScaffold(
-        backgroundColor: paperSurface,
-        appBar: AppTopBar(
-          backgroundColor: paperSurface,
-          contentWidth: ContentWidths.settings,
-          title: Text(context.l10n.saveLocation),
-        ),
-        body: settingsNarrowBody(
-          ListView(
-            padding: const EdgeInsets.only(
-              top: FuncSpacing.sm,
-              bottom: FuncSpacing.xl,
+  Widget build(BuildContext context) => SettingsLoadedPage(
+    titleKey: 'saveLocation',
+    dirty: _albumDirty,
+    childrenBuilder: (context, ref, settings) {
+      final destination = settings.downloadDestination;
+      // A dirty field is the user's uncommitted draft: never sync the
+      // persisted value over it. A clean field tracks the stored name.
+      if (!_albumDirty &&
+          _albumController.text != (destination.customAlbumName ?? '')) {
+        _albumController.text = destination.customAlbumName ?? '';
+      }
+      final trimmedAlbum = _albumController.text.trim();
+      final savedAlbum = destination.customAlbumName?.trim() ?? '';
+      final canSaveAlbum = trimmedAlbum != savedAlbum;
+      final hasCustomDestination =
+          destination.isSafFolder || savedAlbum.isNotEmpty;
+      final platform = ParfaitTheme.of(context).platform;
+      final isIOS = platform == TargetPlatform.iOS;
+      final isDesktop = isDesktopPlatform(platform);
+      return [
+        SettingsGroup(
+          setting: Setting.saveLocationAlbum,
+          children: [
+            SettingsChoiceTile(
+              title: Text(
+                isDesktop
+                    ? context.l10n.saveLocationDesktopFolder
+                    : context.l10n.saveLocationAlbum,
+              ),
+              selected: !destination.isSafFolder,
+              onTap: persistSettingTap(
+                context,
+                ref,
+                (n) => n.setDownloadDestination(DownloadDestination.builtin),
+              ),
             ),
-            children: [
-              SettingsGroup(
-                setting: Setting.saveLocationAlbum,
+            // The field and its save are one row.
+            SettingsGroupContent(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  SettingsChoiceTile(
-                    title: Text(
-                      isDesktop
-                          ? context.l10n.saveLocationDesktopFolder
-                          : context.l10n.saveLocationAlbum,
-                    ),
-                    selected: !destination.isSafFolder,
-                    onTap: () => persistSettings(
-                      context,
-                      () => ref
-                          .read(settingsProvider.notifier)
-                          .setDownloadDestination(DownloadDestination.builtin),
+                  ParfaitTextField(
+                    controller: _albumController,
+                    labelText: isDesktop
+                        ? context.l10n.saveLocationDesktopCustomSubfolder
+                        : context.l10n.saveLocationCustomAlbum,
+                    helperText: context.l10n.saveLocationCustomAlbumHint,
+                    maxLength: 64,
+                    onChanged: (value) => setState(
+                      () => _albumDirty =
+                          value != (destination.customAlbumName ?? ''),
                     ),
                   ),
-                  // The field and its save are one row.
-                  SettingsGroupContent(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: [
-                        ParfaitTextField(
-                          controller: _albumController,
-                          labelText: isDesktop
-                              ? context.l10n.saveLocationDesktopCustomSubfolder
-                              : context.l10n.saveLocationCustomAlbum,
-                          helperText: context.l10n.saveLocationCustomAlbumHint,
-                          maxLength: 64,
-                          onChanged: (value) => setState(
-                            () => _albumDirty =
-                                value != (destination.customAlbumName ?? ''),
-                          ),
-                        ),
-                        const SizedBox(height: FuncSpacing.sm),
-                        Align(
-                          alignment: Alignment.centerRight,
-                          child: ParfaitButton.primary(
-                            onPressed: canSaveAlbum ? _saveAlbum : null,
-                            child: Text(context.l10n.save),
-                          ),
-                        ),
-                      ],
+                  const SizedBox(height: FuncSpacing.sm),
+                  Align(
+                    alignment: Alignment.centerRight,
+                    child: ParfaitButton.primary(
+                      onPressed: canSaveAlbum ? _saveAlbum : null,
+                      child: Text(context.l10n.save),
                     ),
                   ),
                 ],
               ),
-              if (!isIOS)
-                SettingsGroup(
-                  setting: Setting.saveLocationSafFolder,
-                  children: [
-                    SettingsChoiceTile(
-                      title: Text(
-                        isDesktop
-                            ? context.l10n.saveLocationDesktopCustomFolder
-                            : context.l10n.saveLocationSafFolder,
-                      ),
-                      selected: destination.isSafFolder,
-                      onTap: () => _pickSafFolder(),
-                    ),
-                    if (destination.isSafFolder)
-                      _PickedSafFolderTile(
-                        rawUri: destination.safTreeUri ?? '',
-                        isDesktop: isDesktop,
-                      ),
-                  ],
+            ),
+          ],
+        ),
+        if (!isIOS)
+          SettingsGroup(
+            setting: Setting.saveLocationSafFolder,
+            children: [
+              SettingsChoiceTile(
+                title: Text(
+                  isDesktop
+                      ? context.l10n.saveLocationDesktopCustomFolder
+                      : context.l10n.saveLocationSafFolder,
                 ),
-              if (hasCustomDestination)
-                SettingsGroup(
-                  children: [
-                    SettingsActionTile(
-                      icon: UiIcons.reset,
-                      title: Text(context.l10n.restoreDefault),
-                      onTap: () => unawaited(_resetDestination()),
-                    ),
-                  ],
+                selected: destination.isSafFolder,
+                onTap: _pickSafFolder,
+              ),
+              if (destination.isSafFolder)
+                _PickedSafFolderTile(
+                  rawUri: destination.safTreeUri ?? '',
+                  isDesktop: isDesktop,
                 ),
             ],
           ),
-        ),
-      ),
-    );
-  }
+        if (hasCustomDestination)
+          SettingsGroup(
+            children: [
+              SettingsActionTile(
+                icon: UiIcons.reset,
+                title: Text(context.l10n.restoreDefault),
+                onTap: () => unawaited(_resetDestination()),
+              ),
+            ],
+          ),
+      ];
+    },
+  );
 
   Future<void> _pickSafFolder() async {
     final uri = await ref.read(safTreePickerProvider).pickTree();
@@ -253,99 +227,72 @@ class NovelDestinationPage extends ConsumerWidget {
   const NovelDestinationPage({super.key});
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final state = ref.watch(settingsProvider);
-    final settings = state.value;
-    if (settings == null) {
-      return settingsUnavailable(
-        context,
-        ref,
-        state,
-        titleKey: 'novelExportLocation',
-      );
-    }
-    final platform = ParfaitTheme.of(context).platform;
-    final isDesktop =
-        platform == TargetPlatform.windows ||
-        platform == TargetPlatform.macOS ||
-        platform == TargetPlatform.linux;
-    final novelUri = settings.novelExportSafTreeUri;
-    final hasCustom = novelUri != null && novelUri.isNotEmpty;
+  Widget build(BuildContext context, WidgetRef ref) => SettingsLoadedPage(
+    titleKey: 'novelExportLocation',
+    childrenBuilder: (context, ref, settings) {
+      final isDesktop = isDesktopPlatform(ParfaitTheme.of(context).platform);
+      final novelUri = settings.novelExportSafTreeUri;
+      final hasCustom = novelUri != null && novelUri.isNotEmpty;
 
-    Future<void> saveNovelFolder(String? uri) async {
-      final saved = await persistSettings(
-        context,
-        () => ref.read(settingsProvider.notifier).setNovelExportSafTreeUri(uri),
-      );
-      if (saved && context.mounted) {
-        showAppSnackBar(context, context.l10n.saved);
+      Future<void> saveNovelFolder(String? uri) async {
+        final saved = await persistSettings(
+          context,
+          () =>
+              ref.read(settingsProvider.notifier).setNovelExportSafTreeUri(uri),
+        );
+        if (saved && context.mounted) {
+          showAppSnackBar(context, context.l10n.saved);
+        }
       }
-    }
 
-    Future<void> pickNovelFolder() async {
-      final uri = await ref.read(safTreePickerProvider).pickTree();
-      if (uri == null || uri.trim().isEmpty || !context.mounted) return;
-      await saveNovelFolder(uri);
-    }
+      Future<void> pickNovelFolder() async {
+        final uri = await ref.read(safTreePickerProvider).pickTree();
+        if (uri == null || uri.trim().isEmpty || !context.mounted) return;
+        await saveNovelFolder(uri);
+      }
 
-    final paperSurface = settingsPageSurface(context);
-    return ParfaitScaffold(
-      backgroundColor: paperSurface,
-      appBar: AppTopBar(
-        backgroundColor: paperSurface,
-        contentWidth: ContentWidths.settings,
-        title: Text(context.l10n.novelExportLocation),
-      ),
-      body: settingsNarrowBody(
-        ListView(
-          padding: const EdgeInsets.only(
-            top: FuncSpacing.sm,
-            bottom: FuncSpacing.xl,
-          ),
+      return [
+        SettingsGroup(
+          setting: Setting.novelExportFollowDownload,
           children: [
-            SettingsGroup(
-              setting: Setting.novelExportFollowDownload,
-              children: [
-                SettingsChoiceTile(
-                  title: Text(context.l10n.novelExportFollowDownload),
-                  subtitle: Text(
-                    novelExportDefaultLabel(
-                      context,
-                      globalDestination: settings.downloadDestination,
-                    ),
-                  ),
-                  selected: !hasCustom,
-                  onTap: () => unawaited(saveNovelFolder(null)),
+            SettingsChoiceTile(
+              title: Text(context.l10n.novelExportFollowDownload),
+              subtitle: Text(
+                novelExportDefaultLabel(
+                  context,
+                  globalDestination: settings.downloadDestination,
                 ),
-              ],
-            ),
-            SettingsGroup(
-              setting: Setting.novelExportCustomFolder,
-              children: [
-                SettingsChoiceTile(
-                  title: Text(context.l10n.novelExportCustomFolder),
-                  selected: hasCustom,
-                  onTap: () => unawaited(pickNovelFolder()),
-                ),
-                if (hasCustom)
-                  _PickedSafFolderTile(rawUri: novelUri, isDesktop: isDesktop),
-              ],
-            ),
-            if (hasCustom)
-              SettingsGroup(
-                children: [
-                  SettingsActionTile(
-                    icon: UiIcons.reset,
-                    title: Text(context.l10n.restoreDefault),
-                    onTap: () => unawaited(saveNovelFolder(null)),
-                  ),
-                ],
               ),
+              selected: !hasCustom,
+              onTap: () => unawaited(saveNovelFolder(null)),
+            ),
           ],
         ),
-      ),
-    );
-  }
+        SettingsGroup(
+          setting: Setting.novelExportCustomFolder,
+          children: [
+            SettingsChoiceTile(
+              title: Text(context.l10n.novelExportCustomFolder),
+              selected: hasCustom,
+              onTap: () => unawaited(pickNovelFolder()),
+            ),
+            if (hasCustom)
+              _PickedSafFolderTile(rawUri: novelUri, isDesktop: isDesktop),
+          ],
+        ),
+        if (hasCustom)
+          SettingsGroup(
+            children: [
+              SettingsActionTile(
+                icon: UiIcons.reset,
+                title: Text(context.l10n.restoreDefault),
+                onTap: () => unawaited(saveNovelFolder(null)),
+              ),
+            ],
+          ),
+      ];
+    },
+  );
 }
 
 class _PickedSafFolderTile extends StatelessWidget {

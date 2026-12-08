@@ -37,21 +37,21 @@ import 'desktop_inspector_scope.dart';
 bool _isHostOnScreen(BuildContext context) =>
     isRenderBoxVisibleOnScreen(context);
 
-bool _hasShiftPressed() {
+bool _anyKeyPressed(LogicalKeyboardKey left, LogicalKeyboardKey right) {
   final keys = HardwareKeyboard.instance.logicalKeysPressed;
-  return keys.contains(LogicalKeyboardKey.shiftLeft) ||
-      keys.contains(LogicalKeyboardKey.shiftRight);
+  return keys.contains(left) || keys.contains(right);
 }
 
-bool _hasPrimaryModifierPressed(TargetPlatform platform) {
-  final keys = HardwareKeyboard.instance.logicalKeysPressed;
-  if (platform == TargetPlatform.macOS || platform == TargetPlatform.iOS) {
-    return keys.contains(LogicalKeyboardKey.metaLeft) ||
-        keys.contains(LogicalKeyboardKey.metaRight);
-  }
-  return keys.contains(LogicalKeyboardKey.controlLeft) ||
-      keys.contains(LogicalKeyboardKey.controlRight);
-}
+bool _hasShiftPressed() =>
+    _anyKeyPressed(LogicalKeyboardKey.shiftLeft, LogicalKeyboardKey.shiftRight);
+
+bool _hasPrimaryModifierPressed(TargetPlatform platform) =>
+    platform == TargetPlatform.macOS || platform == TargetPlatform.iOS
+    ? _anyKeyPressed(LogicalKeyboardKey.metaLeft, LogicalKeyboardKey.metaRight)
+    : _anyKeyPressed(
+        LogicalKeyboardKey.controlLeft,
+        LogicalKeyboardKey.controlRight,
+      );
 
 /// Manages artwork multi-selection state for one `>= 600dp` feed grid.
 class FeedSelectionController extends ChangeNotifier {
@@ -266,42 +266,41 @@ abstract final class FeedSelectionAnchor {
 
   static void _detach(_SelectableFeedHostState state) => _hosts.remove(state);
 
-  /// Clears selection on the top-most visible feed with active selections.
-  static bool clearActiveSelection() {
+  static FeedSelectionController? _findActiveController(
+    bool Function(FeedSelectionController) predicate,
+  ) {
     for (var i = _hosts.length - 1; i >= 0; i--) {
       final host = _hosts[i];
-      if (!host.mounted || !_isHostOnScreen(host.context)) continue;
-      if (host._controller.hasSelection) {
-        host._controller.clearSelection();
-        return true;
+      if (host.mounted &&
+          _isHostOnScreen(host.context) &&
+          predicate(host._controller)) {
+        return host._controller;
       }
     }
-    return false;
+    return null;
+  }
+
+  static bool _isSelectable(FeedSelectionController c) =>
+      c.enabled && c._items.isNotEmpty;
+
+  /// Clears selection on the top-most visible feed with active selections.
+  static bool clearActiveSelection() {
+    final controller = _findActiveController((c) => c.hasSelection);
+    if (controller == null) return false;
+    controller.clearSelection();
+    return true;
   }
 
   /// Whether any on-screen host is enabled (`>= 600dp`) and has synced items.
-  static bool get hasSelectableHost {
-    for (var i = _hosts.length - 1; i >= 0; i--) {
-      final host = _hosts[i];
-      if (!host.mounted || !_isHostOnScreen(host.context)) continue;
-      if (host._controller.enabled && host._controller._items.isNotEmpty) {
-        return true;
-      }
-    }
-    return false;
-  }
+  static bool get hasSelectableHost =>
+      _findActiveController(_isSelectable) != null;
 
   /// Selects all artworks in the top-most visible enabled feed.
   static bool selectAllActive() {
-    for (var i = _hosts.length - 1; i >= 0; i--) {
-      final host = _hosts[i];
-      if (!host.mounted || !_isHostOnScreen(host.context)) continue;
-      if (host._controller.enabled && host._controller._items.isNotEmpty) {
-        host._controller.selectAll();
-        return true;
-      }
-    }
-    return false;
+    final controller = _findActiveController(_isSelectable);
+    if (controller == null) return false;
+    controller.selectAll();
+    return true;
   }
 }
 
@@ -375,10 +374,19 @@ class _SelectableFeedHostState extends State<SelectableFeedHost> {
             },
             child: Actions(
               actions: <Type, Action<Intent>>{
-                _FeedSelectAllIntent: _FeedSelectAllAction(_controller),
-                _FeedClearSelectionIntent: _FeedClearSelectionAction(
-                  _controller,
-                ),
+                _FeedSelectAllIntent:
+                    _FeedSelectionAction<_FeedSelectAllIntent>(
+                      isEnabled: () =>
+                          !isTextEditingFocused() &&
+                          _controller.enabled &&
+                          _controller._items.isNotEmpty,
+                      onInvoke: _controller.selectAll,
+                    ),
+                _FeedClearSelectionIntent:
+                    _FeedSelectionAction<_FeedClearSelectionIntent>(
+                      isEnabled: () => _controller.hasSelection,
+                      onInvoke: _controller.clearSelection,
+                    ),
               },
               child: useTopInlineBar
                   ? Column(
@@ -429,35 +437,21 @@ class _FeedClearSelectionIntent extends Intent {
   const _FeedClearSelectionIntent();
 }
 
-class _FeedSelectAllAction extends Action<_FeedSelectAllIntent> {
-  _FeedSelectAllAction(this.controller);
+class _FeedSelectionAction<T extends Intent> extends Action<T> {
+  _FeedSelectionAction({
+    required bool Function() isEnabled,
+    required this.onInvoke,
+  }) : _isEnabled = isEnabled;
 
-  final FeedSelectionController controller;
-
-  @override
-  bool isEnabled(_FeedSelectAllIntent intent) =>
-      !isTextEditingFocused() &&
-      controller.enabled &&
-      controller._items.isNotEmpty;
+  final bool Function() _isEnabled;
+  final VoidCallback onInvoke;
 
   @override
-  Object? invoke(_FeedSelectAllIntent intent) {
-    controller.selectAll();
-    return null;
-  }
-}
-
-class _FeedClearSelectionAction extends Action<_FeedClearSelectionIntent> {
-  _FeedClearSelectionAction(this.controller);
-
-  final FeedSelectionController controller;
+  bool isEnabled(T intent) => _isEnabled();
 
   @override
-  bool isEnabled(_FeedClearSelectionIntent intent) => controller.hasSelection;
-
-  @override
-  Object? invoke(_FeedClearSelectionIntent intent) {
-    controller.clearSelection();
+  Object? invoke(T intent) {
+    onInvoke();
     return null;
   }
 }
@@ -487,45 +481,31 @@ class FeedBatchActionBar extends ConsumerWidget {
         final l10n = context.l10n;
         final parfait = ParfaitTheme.of(context);
         final pColors = parfait.colors;
+        Widget quietBtn(IconData icon, String label, VoidCallback onPressed) =>
+            ParfaitButton.quiet(
+              compact: true,
+              onPressed: onPressed,
+              icon: icon,
+              child: Text(label),
+            );
+        void bookmark(BookmarkRestrict restrict) =>
+            unawaited(_bookmarkSelected(context, ref, controller, restrict));
         final actions = <Widget>[
-          ParfaitButton.quiet(
-            compact: true,
-            onPressed: controller.selectAll,
-            icon: UiIcons.selectAll,
-            child: Text(l10n.selectAll),
+          quietBtn(UiIcons.selectAll, l10n.selectAll, controller.selectAll),
+          quietBtn(
+            AppIcons.download,
+            l10n.batchDownloadOriginal,
+            () => unawaited(_downloadSelected(context, ref, controller)),
           ),
-          ParfaitButton.quiet(
-            compact: true,
-            onPressed: () =>
-                unawaited(_downloadSelected(context, ref, controller)),
-            icon: AppIcons.download,
-            child: Text(l10n.batchDownloadOriginal),
+          quietBtn(
+            AppIcons.heart,
+            l10n.batchBookmarkPublic,
+            () => bookmark(BookmarkRestrict.public),
           ),
-          ParfaitButton.quiet(
-            compact: true,
-            onPressed: () => unawaited(
-              _bookmarkSelected(
-                context,
-                ref,
-                controller,
-                BookmarkRestrict.public,
-              ),
-            ),
-            icon: AppIcons.heart,
-            child: Text(l10n.batchBookmarkPublic),
-          ),
-          ParfaitButton.quiet(
-            compact: true,
-            onPressed: () => unawaited(
-              _bookmarkSelected(
-                context,
-                ref,
-                controller,
-                BookmarkRestrict.private,
-              ),
-            ),
-            icon: AppIcons.lock,
-            child: Text(l10n.batchBookmarkPrivate),
+          quietBtn(
+            AppIcons.lock,
+            l10n.batchBookmarkPrivate,
+            () => bookmark(BookmarkRestrict.private),
           ),
           ParfaitButton.iconCircle(
             onPressed: controller.clearSelection,
