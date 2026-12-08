@@ -1,7 +1,7 @@
 import 'package:flutter/foundation.dart';
 
 import '../mutation/mutation_models.dart';
-import '../network/pixiv_http_client.dart';
+import '../mutation/optimistic_toggle_store.dart';
 
 /// Entity types that support bookmarks. Novel is reserved for the Novel
 /// surfaces; this task only validates the Illust path (design §Compatibility).
@@ -124,17 +124,16 @@ class UserBookmarkTagPage {
 /// operation began. Late completions whose revision no longer matches the
 /// pending entry are dropped (R5: 晚到响应不触发重复 mutation).
 @immutable
-class BookmarkOp {
+class BookmarkOp extends ToggleMutationOp<BookmarkKey> {
   const BookmarkOp({
     required this.key,
-    required this.envelope,
+    required super.envelope,
     required this.kind,
     required this.restrict,
     this.tags = const [],
   });
 
   final BookmarkKey key;
-  final MutationEnvelope envelope;
   final BookmarkOpKind kind;
   final BookmarkRestrict restrict;
 
@@ -143,13 +142,11 @@ class BookmarkOp {
   /// carries the complete selection, never a diff.
   final List<String> tags;
 
-  int get revision => envelope.revision;
+  @override
+  BookmarkKey get toggleKey => key;
 
-  String get accountId => envelope.accountId;
-
-  CancelToken get cancelToken => envelope.cancelToken;
-
-  bool get isCancelled => envelope.isCancelled;
+  @override
+  bool get targetValue => kind == BookmarkOpKind.add;
 
   @override
   String toString() =>
@@ -158,16 +155,16 @@ class BookmarkOp {
 
 /// Confirmed + pending bookmark state for one key.
 @immutable
-class BookmarkEntry {
+class BookmarkEntry extends ToggleMutationEntry<BookmarkOp> {
   const BookmarkEntry({
     required this.bookmarked,
     this.restrict,
     this.tags = const [],
-    this.pending,
-    this.wish,
-    this.error,
-    this.confirmedRevision,
-    this.status = MutationStatus.idle,
+    super.pending,
+    super.wish,
+    super.error,
+    super.confirmedRevision,
+    super.status,
   });
 
   /// Last confirmed value. Never flipped before its operation commits; the
@@ -181,38 +178,8 @@ class BookmarkEntry {
   /// no tag dimension, so [observeRemote] never touches this.
   final List<String> tags;
 
-  /// Operation in flight or queued offline, if any.
-  final BookmarkOp? pending;
-
-  /// The value the user last chose while it is unconfirmed; null once
-  /// settled. Taps during a request only move this — the request in flight
-  /// is followed up once it settles (optimistic, last tap wins).
-  final bool? wish;
-
-  /// Failure of the most recent operation, cleared by the next begin/commit.
-  final Object? error;
-
-  /// Store revision at the last locally confirmed change. Remote snapshots
-  /// captured before this revision are stale and ignored (R2).
-  final int? confirmedRevision;
-
-  /// Observable mutation lifecycle. The confirmed bookmark value remains the
-  /// source of truth while [status] is pending, failed, cancelled or stale.
-  final MutationStatus status;
-
-  /// What the UI shows: the user's wish at once, the confirmed value after.
-  bool get shown => wish ?? bookmarked;
-
-  /// In flight or queued offline.
-  bool get isPending =>
-      pending != null &&
-      (status == MutationStatus.pending || status == MutationStatus.queued);
-
-  bool get isQueued => status == MutationStatus.queued && pending != null;
-
-  /// A request is pending or a wish still awaits its follow-up request;
-  /// remote snapshots must not overwrite either.
-  bool get isUnsettled => isPending || wish != null;
+  @override
+  bool get confirmedValue => bookmarked;
 
   BookmarkEntry copyWith({
     bool? bookmarked,

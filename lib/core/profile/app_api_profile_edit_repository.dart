@@ -19,7 +19,8 @@ import 'profile_edit_models.dart';
 /// The endpoint edits display name, comment, webpage and the profile image.
 /// It has no background-image field, so [ProfileField.background] stays
 /// web-channel only.
-class PixivAppApiProfileEditRepository implements ProfileEditRepository {
+class PixivAppApiProfileEditRepository
+    extends DraftCachingProfileEditRepository {
   PixivAppApiProfileEditRepository({
     required PixivHttpClient client,
     required UserRepository userRepository,
@@ -48,7 +49,10 @@ class PixivAppApiProfileEditRepository implements ProfileEditRepository {
 
   final PixivHttpClient _client;
   final UserRepository _userRepository;
-  UserEntity? _lastDraft;
+
+  @override
+  Future<UserEntity> fetchUserDetail(int userId, {CancelToken? cancelToken}) =>
+      _userRepository.fetchDetail(userId, cancelToken: cancelToken);
 
   @override
   Future<ProfileCapabilities> loadCapabilities({
@@ -60,20 +64,6 @@ class PixivAppApiProfileEditRepository implements ProfileEditRepository {
       editableFields: editableFields,
       channel: ProfileEditChannel.appApi,
     );
-  }
-
-  @override
-  Future<UserEntity> loadDraft({
-    required String accountId,
-    required int userId,
-    CancelToken? cancelToken,
-  }) async {
-    final user = await _userRepository.fetchDetail(
-      userId,
-      cancelToken: cancelToken,
-    );
-    _lastDraft = user;
-    return user;
   }
 
   @override
@@ -114,7 +104,8 @@ class PixivAppApiProfileEditRepository implements ProfileEditRepository {
         files.add(
           PixivMultipartFile(
             name: 'profile_image',
-            filename: 'profile_image.${_extensionFor(avatar.mimeType)}',
+            filename:
+                'profile_image.${DraftCachingProfileEditRepository.imageExtensionFor(avatar.mimeType)}',
             bytes: await File(avatar.path).readAsBytes(),
             contentType: avatar.mimeType,
           ),
@@ -132,7 +123,7 @@ class PixivAppApiProfileEditRepository implements ProfileEditRepository {
       );
       _ensureSuccess(response);
 
-      final confirmed = await _refreshConfirmedUser(
+      final confirmed = await refreshConfirmedUser(
         patch,
         cancelToken: cancelToken,
       );
@@ -174,56 +165,5 @@ class PixivAppApiProfileEditRepository implements ProfileEditRepository {
     } on FormatException {
       // An empty body is a valid success (NullResponse contract).
     }
-  }
-
-  Future<UserEntity> _refreshConfirmedUser(
-    ProfilePatch patch, {
-    CancelToken? cancelToken,
-  }) async {
-    try {
-      final fresh = await _userRepository.fetchDetail(
-        patch.userId,
-        cancelToken: cancelToken,
-      );
-      _lastDraft = fresh;
-      return fresh;
-    } on Object {
-      // The mutation already succeeded; if the refresh is temporarily
-      // unavailable keep the confirmed local draft instead of claiming an
-      // unconfirmed save.
-      final cached = _lastDraft;
-      if (cached == null || cached.id != patch.userId) rethrow;
-      final updated = _applyPatchToUser(cached, patch);
-      _lastDraft = updated;
-      return updated;
-    }
-  }
-
-  UserEntity _applyPatchToUser(UserEntity user, ProfilePatch patch) {
-    var result = user;
-    for (final entry in patch.textFields.entries) {
-      final value = entry.value ?? '';
-      switch (entry.key) {
-        case ProfileField.displayName:
-          result = result.copyWith(name: value);
-        case ProfileField.comment:
-          result = result.copyWith(comment: value.isEmpty ? null : value);
-        case ProfileField.webpage:
-          result = result.copyWith(webpage: value.isEmpty ? null : value);
-        case ProfileField.avatar:
-        case ProfileField.background:
-          break;
-      }
-    }
-    return result;
-  }
-
-  static String _extensionFor(String mimeType) {
-    return switch (mimeType) {
-      'image/png' => 'png',
-      'image/webp' => 'webp',
-      'image/gif' => 'gif',
-      _ => 'jpg',
-    };
   }
 }

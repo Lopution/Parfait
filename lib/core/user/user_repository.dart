@@ -131,27 +131,25 @@ class _PixivUserRepository implements UserRepository {
   Future<UserRelationPage> fetchRecommended({
     String? cursor,
     CancelToken? cancelToken,
-  }) async {
-    final request = _pageRequest(
+  }) async => _client.getParsed(
+    NextPageParser.resolvePage(
       path: '/v1/user/recommended',
-      query: {'filter': 'for_ios'},
+      query: const {'filter': 'for_ios'},
+      identity: const {'filter': 'for_ios'},
       cursor: cursor,
-    );
-    return _client.getParsed(
-      _target(request),
-      _parseUserPageWithPreviews,
-      cancelToken: cancelToken,
-    );
-  }
+      feedLabel: 'the active profile feed',
+    ).toAppApiUri(),
+    _parseUserPageWithPreviews,
+    cancelToken: cancelToken,
+  );
 
   @override
-  bool validateRecommendedCursor({required String cursor}) {
-    return _validCursor(
-      path: '/v1/user/recommended',
-      query: {'filter': 'for_ios'},
-      cursor: cursor,
-    );
-  }
+  bool validateRecommendedCursor({required String cursor}) =>
+      NextPageParser.isValidCursor(
+        path: '/v1/user/recommended',
+        identity: const {'filter': 'for_ios'},
+        cursor: cursor,
+      );
 
   @override
   Future<UserIllustPage> fetchWorks(
@@ -165,15 +163,15 @@ class _PixivUserRepository implements UserRepository {
         'novel profile feeds are provided by the novel-reader task',
       );
     }
-    final path = '/v1/user/illusts';
-    final query = {
-      'filter': 'for_android',
-      'user_id': '$userId',
-      'type': _userWorkTypeWire(type),
-    };
-    final request = _pageRequest(path: path, query: query, cursor: cursor);
+    final query = _worksQuery(userId, type);
     return _client.getParsed(
-      _target(request),
+      NextPageParser.resolvePage(
+        path: '/v1/user/illusts',
+        query: query,
+        identity: query,
+        cursor: cursor,
+        feedLabel: 'the active profile feed',
+      ).toAppApiUri(),
       _parseIllustPage,
       cancelToken: cancelToken,
     );
@@ -187,15 +185,15 @@ class _PixivUserRepository implements UserRepository {
     String? cursor,
     CancelToken? cancelToken,
   }) async {
-    final path = '/v1/user/bookmarks/illust';
-    final query = {
-      'user_id': '$userId',
-      'restrict': restrict.wireValue,
-      if (tag != null && tag.isNotEmpty) 'tag': tag,
-    };
-    final request = _pageRequest(path: path, query: query, cursor: cursor);
+    final query = _bookmarksQuery(userId, restrict, tag);
     return _client.getParsed(
-      _target(request),
+      NextPageParser.resolvePage(
+        path: '/v1/user/bookmarks/illust',
+        query: query,
+        identity: query,
+        cursor: cursor,
+        feedLabel: 'the active profile feed',
+      ).toAppApiUri(),
       _parseIllustPage,
       cancelToken: cancelToken,
     );
@@ -206,18 +204,13 @@ class _PixivUserRepository implements UserRepository {
     int userId, {
     required UserWorkType type,
     required String cursor,
-  }) {
-    if (type == UserWorkType.novel) return false;
-    return _validCursor(
-      path: '/v1/user/illusts',
-      query: {
-        'filter': 'for_android',
-        'user_id': '$userId',
-        'type': _userWorkTypeWire(type),
-      },
-      cursor: cursor,
-    );
-  }
+  }) =>
+      type != UserWorkType.novel &&
+      NextPageParser.isValidCursor(
+        path: '/v1/user/illusts',
+        identity: _worksQuery(userId, type),
+        cursor: cursor,
+      );
 
   @override
   bool validateBookmarksCursor(
@@ -225,17 +218,11 @@ class _PixivUserRepository implements UserRepository {
     required UserRestrict restrict,
     String? tag,
     required String cursor,
-  }) {
-    return _validCursor(
-      path: '/v1/user/bookmarks/illust',
-      query: {
-        'user_id': '$userId',
-        'restrict': restrict.wireValue,
-        if (tag != null && tag.isNotEmpty) 'tag': tag,
-      },
-      cursor: cursor,
-    );
-  }
+  }) => NextPageParser.isValidCursor(
+    path: '/v1/user/bookmarks/illust',
+    identity: _bookmarksQuery(userId, restrict, tag),
+    cursor: cursor,
+  );
 
   @override
   Future<UserRelationPage> fetchRelation(
@@ -245,20 +232,16 @@ class _PixivUserRepository implements UserRepository {
     String? cursor,
     CancelToken? cancelToken,
   }) async {
-    final path = switch (relation) {
-      UserRelation.following => '/v1/user/following',
-      UserRelation.fans => '/v1/user/follower',
-      UserRelation.myPixiv => '/v1/user/mypixiv',
-    };
-    final query = <String, String>{
-      'filter': 'for_android',
-      'user_id': '$userId',
-      if (relation == UserRelation.following) 'restrict': restrict.wireValue,
-    };
-    final request = _pageRequest(path: path, query: query, cursor: cursor);
+    final (:path, :query) = _relationSpec(userId, relation, restrict);
     return _client.getParsed(
-      _target(request),
-      _parseUserPage,
+      NextPageParser.resolvePage(
+        path: path,
+        query: query,
+        identity: query,
+        cursor: cursor,
+        feedLabel: 'the active profile feed',
+      ).toAppApiUri(),
+      parseUserPreviewPage,
       cancelToken: cancelToken,
     );
   }
@@ -270,124 +253,83 @@ class _PixivUserRepository implements UserRepository {
     required UserRestrict restrict,
     required String cursor,
   }) {
-    final path = switch (relation) {
-      UserRelation.following => '/v1/user/following',
-      UserRelation.fans => '/v1/user/follower',
-      UserRelation.myPixiv => '/v1/user/mypixiv',
-    };
-    return _validCursor(
+    final (:path, :query) = _relationSpec(userId, relation, restrict);
+    return NextPageParser.isValidCursor(
       path: path,
-      query: {
-        'filter': 'for_android',
-        'user_id': '$userId',
-        if (relation == UserRelation.following) 'restrict': restrict.wireValue,
-      },
+      identity: query,
       cursor: cursor,
     );
   }
 
-  NextPageRequest _pageRequest({
-    required String path,
-    required Map<String, String> query,
-    required String? cursor,
-  }) {
-    try {
-      final request = cursor == null
-          ? NextPageParser.firstPage(path, query)
-          : NextPageParser.parse(cursor);
-      if (request == null) {
-        throw const NextPageParseError('missing next page request');
-      }
-      _validateCursor(request, path, query);
-      return request;
-    } on NextPageParseError catch (error) {
-      throw ApiParseError(error);
-    }
-  }
+  static Map<String, String> _worksQuery(int userId, UserWorkType type) => {
+    'filter': 'for_android',
+    'user_id': '$userId',
+    'type': _userWorkTypeWire(type),
+  };
 
-  bool _validCursor({
-    required String path,
-    required Map<String, String> query,
-    required String cursor,
-  }) {
-    try {
-      _pageRequest(path: path, query: query, cursor: cursor);
-      return true;
-    } on ApiParseError {
-      return false;
-    }
-  }
+  static Map<String, String> _bookmarksQuery(
+    int userId,
+    UserRestrict restrict,
+    String? tag,
+  ) => {
+    'user_id': '$userId',
+    'restrict': restrict.wireValue,
+    if (tag != null && tag.isNotEmpty) 'tag': tag,
+  };
 
-  void _validateCursor(
-    NextPageRequest request,
-    String path,
-    Map<String, String> expected,
-  ) {
-    if (request.uri.path != path) {
-      throw NextPageParseError(
-        'next_url endpoint does not match $path: ${request.uri.path}',
-      );
-    }
-    for (final entry in expected.entries) {
-      if (request.query[entry.key] != entry.value) {
-        throw NextPageParseError(
-          'next_url ${entry.key} does not match the active profile feed',
-        );
-      }
-    }
-  }
-
-  Uri _target(NextPageRequest request) {
-    if (request.uri.hasScheme) return request.uri;
-    return PixivClientIdentity.appApiBase.replace(
-      path: request.uri.path,
-      query: request.uri.query,
-    );
-  }
+  static ({String path, Map<String, String> query}) _relationSpec(
+    int userId,
+    UserRelation relation,
+    UserRestrict restrict,
+  ) => (
+    path: switch (relation) {
+      UserRelation.following => '/v1/user/following',
+      UserRelation.fans => '/v1/user/follower',
+      UserRelation.myPixiv => '/v1/user/mypixiv',
+    },
+    query: {
+      'filter': 'for_android',
+      'user_id': '$userId',
+      if (relation == UserRelation.following) 'restrict': restrict.wireValue,
+    },
+  );
 
   static UserIllustPage _parseIllustPage(Map<String, dynamic> json) {
-    try {
-      final page = IllustEntity.parsePage(json);
-      return UserIllustPage(illusts: page.illusts, nextUrl: page.nextUrl);
-    } on FormatException catch (error) {
-      throw ApiParseError(error);
-    }
+    final page = IllustEntity.parsePage(json);
+    return UserIllustPage(illusts: page.illusts, nextUrl: page.nextUrl);
   }
 
   static UserRelationPage _parseUserPageWithPreviews(
     Map<String, dynamic> json,
-  ) => _parseUserPage(json, withPreviews: true);
+  ) => parseUserPreviewPage(json, withPreviews: true);
+}
 
-  /// [withPreviews] also parses each user's preview works; only pages that
-  /// show them ask, so a malformed preview never breaks a plain user list.
-  static UserRelationPage _parseUserPage(
-    Map<String, dynamic> json, {
-    bool withPreviews = false,
-  }) {
-    final raw = json['user_previews'];
-    if (raw is! List) {
-      throw const ApiParseError('user_previews is missing or malformed');
-    }
-    try {
-      final users = <UserEntity>[];
-      final previews = <int, List<IllustEntity>>{};
-      for (final item in raw) {
-        if (item is! Map<String, dynamic>) {
-          throw const FormatException('user_previews contains a non-object');
-        }
-        final user = UserEntity.fromPreviewJson(item);
-        users.add(user);
-        if (withPreviews) previews[user.id] = parseUserPreviewIllusts(item);
-      }
-      return UserRelationPage(
-        users: users,
-        nextUrl: readNextUrl(json['next_url']),
-        previewIllusts: previews,
-      );
-    } on FormatException catch (error) {
-      throw ApiParseError(error);
-    }
+/// Parses a `user_previews` page payload. [withPreviews] also parses each
+/// user's preview works; plain relation lists leave it off so a malformed
+/// preview never breaks them. Top-level for `DataWorker` isolate safety.
+UserRelationPage parseUserPreviewPage(
+  Map<String, dynamic> json, {
+  bool withPreviews = false,
+}) {
+  final raw = json['user_previews'];
+  if (raw is! List) {
+    throw const FormatException('user_previews is missing or malformed');
   }
+  final users = <UserEntity>[];
+  final previews = <int, List<IllustEntity>>{};
+  for (final item in raw) {
+    if (item is! Map<String, dynamic>) {
+      throw const FormatException('user_previews contains a non-object');
+    }
+    final user = UserEntity.fromPreviewJson(item);
+    users.add(user);
+    if (withPreviews) previews[user.id] = parseUserPreviewIllusts(item);
+  }
+  return UserRelationPage(
+    users: users,
+    nextUrl: readNextUrl(json['next_url']),
+    previewIllusts: previews,
+  );
 }
 
 /// Up to [UserRelationPage.previewLimit] of the works in one

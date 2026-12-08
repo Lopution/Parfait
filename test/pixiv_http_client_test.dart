@@ -268,7 +268,9 @@ void main() {
 
     expect(container.read(pixivHttpClientProvider).languageTag, 'ja-JP');
 
-    await container.read(settingsProvider.notifier).selectLanguage('en-US');
+    await container
+        .read(settingsProvider.notifier)
+        .patch((s) => s.copyWith(languageTag: 'en-US'));
 
     // The provider watches `settings.languageTag`, so the client is rebuilt.
     expect(container.read(pixivHttpClientProvider).languageTag, 'en-US');

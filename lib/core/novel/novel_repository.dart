@@ -313,23 +313,19 @@ class _PixivNovelRepository implements _NovelRepository {
   Future<MarkedNovelPage> fetchMarkedNovels({
     String? cursor,
     CancelToken? cancelToken,
-  }) {
-    final request = _pageRequest(
+  }) async => _client.getParsed(
+    NextPageParser.resolvePage(
       path: _markersPath,
-      query: const {},
       identity: const {},
       cursor: cursor,
-    );
-    return _client.getParsed(
-      _target(request),
-      _parseMarkedNovelPage,
-      cancelToken: cancelToken,
-    );
-  }
+    ).toAppApiUri(),
+    _parseMarkedNovelPage,
+    cancelToken: cancelToken,
+  );
 
   @override
   bool validateMarkedNovelsCursor({required String cursor}) =>
-      _isValidCursor(path: _markersPath, identity: const {}, cursor: cursor);
+      NextPageParser.isValidCursor(path: _markersPath, cursor: cursor);
 
   @override
   Future<void> addMarker(int novelId, int page) async {
@@ -388,15 +384,11 @@ class _PixivNovelRepository implements _NovelRepository {
     CancelToken? cancelToken,
   }) async {
     _validateId(userId, 'userId');
-    final request = _pageRequest(
+    return _fetchNovelPage(
       path: _userNovelsPath,
       query: {'filter': 'for_android', 'user_id': '$userId'},
       identity: {'user_id': '$userId'},
       cursor: cursor,
-    );
-    return _client.getParsed(
-      _target(request),
-      _parseNovelPage,
       cancelToken: cancelToken,
     );
   }
@@ -404,7 +396,7 @@ class _PixivNovelRepository implements _NovelRepository {
   @override
   bool validateUserNovelsCursor(int userId, {required String cursor}) {
     _validateId(userId, 'userId');
-    return _isValidCursor(
+    return NextPageParser.isValidCursor(
       path: _userNovelsPath,
       identity: {'user_id': '$userId'},
       cursor: cursor,
@@ -421,17 +413,13 @@ class _PixivNovelRepository implements _NovelRepository {
   }) async {
     _validateId(userId, 'userId');
     final identity = _bookmarksIdentity(userId, restrict, tag);
-    final request = _pageRequest(
+    return _fetchNovelPage(
       path: _userBookmarksPath,
       query: {
         for (final MapEntry(:key, :value) in identity.entries) key: ?value,
       },
       identity: identity,
       cursor: cursor,
-    );
-    return _client.getParsed(
-      _target(request),
-      _parseNovelPage,
       cancelToken: cancelToken,
     );
   }
@@ -444,7 +432,7 @@ class _PixivNovelRepository implements _NovelRepository {
     required String cursor,
   }) {
     _validateId(userId, 'userId');
-    return _isValidCursor(
+    return NextPageParser.isValidCursor(
       path: _userBookmarksPath,
       identity: _bookmarksIdentity(userId, restrict, tag),
       cursor: cursor,
@@ -465,33 +453,22 @@ class _PixivNovelRepository implements _NovelRepository {
   Future<NovelPage> fetchRecommended({
     String? cursor,
     CancelToken? cancelToken,
-  }) async {
-    final request = _pageRequest(
-      path: _recommendedPath,
-      // The include_* flags are response-shaping hints, not feed identity.
-      query: const {
-        'filter': 'for_android',
-        'include_privacy_policy': 'true',
-        'include_ranking_novels': 'true',
-      },
-      identity: const {},
-      cursor: cursor,
-    );
-    return _client.getParsed(
-      _target(request),
-      _parseNovelPage,
-      cancelToken: cancelToken,
-    );
-  }
+  }) async => _fetchNovelPage(
+    path: _recommendedPath,
+    // The include_* flags are response-shaping hints, not feed identity.
+    query: const {
+      'filter': 'for_android',
+      'include_privacy_policy': 'true',
+      'include_ranking_novels': 'true',
+    },
+    identity: const {},
+    cursor: cursor,
+    cancelToken: cancelToken,
+  );
 
   @override
-  bool validateRecommendedCursor({required String cursor}) {
-    return _isValidCursor(
-      path: _recommendedPath,
-      identity: const {},
-      cursor: cursor,
-    );
-  }
+  bool validateRecommendedCursor({required String cursor}) =>
+      NextPageParser.isValidCursor(path: _recommendedPath, cursor: cursor);
 
   @override
   Future<NovelPage> fetchRanking(
@@ -501,7 +478,7 @@ class _PixivNovelRepository implements _NovelRepository {
     CancelToken? cancelToken,
   }) async {
     final identity = _rankingIdentity(mode, date);
-    final request = _pageRequest(
+    return _fetchNovelPage(
       path: _rankingPath,
       query: {
         'filter': 'for_android',
@@ -509,10 +486,6 @@ class _PixivNovelRepository implements _NovelRepository {
       },
       identity: identity,
       cursor: cursor,
-    );
-    return _client.getParsed(
-      _target(request),
-      _parseNovelPage,
       cancelToken: cancelToken,
     );
   }
@@ -522,13 +495,11 @@ class _PixivNovelRepository implements _NovelRepository {
     NovelRankingMode mode, {
     required String cursor,
     DateTime? date,
-  }) {
-    return _isValidCursor(
-      path: _rankingPath,
-      identity: _rankingIdentity(mode, date),
-      cursor: cursor,
-    );
-  }
+  }) => NextPageParser.isValidCursor(
+    path: _rankingPath,
+    identity: _rankingIdentity(mode, date),
+    cursor: cursor,
+  );
 
   /// A null `date` pins the latest ranking: a cursor carrying a date is
   /// another list.
@@ -547,14 +518,15 @@ class _PixivNovelRepository implements _NovelRepository {
     CancelToken? cancelToken,
   }) async {
     _validateId(seriesId, 'seriesId');
-    final request = _pageRequest(
+    final request = NextPageParser.resolvePage(
       path: _seriesPath,
       query: {'filter': 'for_android', 'series_id': '$seriesId'},
       identity: {'series_id': '$seriesId'},
       cursor: cursor,
+      feedLabel: 'the active novel feed',
     );
     return _client.getParsed(
-      _target(request),
+      request.toAppApiUri(),
       _seriesPageParser(seriesId),
       cancelToken: cancelToken,
     );
@@ -563,132 +535,66 @@ class _PixivNovelRepository implements _NovelRepository {
   @override
   bool validateSeriesCursor(int seriesId, {required String cursor}) {
     _validateId(seriesId, 'seriesId');
-    return _isValidCursor(
+    return NextPageParser.isValidCursor(
       path: _seriesPath,
       identity: {'series_id': '$seriesId'},
       cursor: cursor,
     );
   }
 
-  NextPageRequest _pageRequest({
+  /// Cursor validation pins the endpoint and feed-identity parameters
+  /// (user_id, series_id, mode...). Client-identity and response-shaping
+  /// parameters (`filter`, `include_*`) are deliberately not compared because
+  /// Pixiv rewrites them in `next_url` (e.g. `/v1/novel/recommended` flips
+  /// `filter` to `for_ios`).
+  Future<NovelPage> _fetchNovelPage({
     required String path,
     required Map<String, String> query,
     required Map<String, String?> identity,
     required String? cursor,
-  }) {
-    try {
-      final request = cursor == null
-          ? NextPageParser.firstPage(path, query)
-          : NextPageParser.parse(cursor);
-      if (request == null) {
-        throw const NextPageParseError('missing next page request');
-      }
-      _validateCursor(request, path, identity);
-      return request;
-    } on NextPageParseError catch (error) {
-      throw ApiParseError(error);
-    }
-  }
-
-  bool _isValidCursor({
-    required String path,
-    required Map<String, String?> identity,
-    required String cursor,
-  }) {
-    try {
-      _pageRequest(
-        path: path,
-        query: const {},
-        identity: identity,
-        cursor: cursor,
-      );
-      return true;
-    } on ApiParseError {
-      return false;
-    }
-  }
-
-  /// Cursor validation pins the endpoint and the parameters that identify
-  /// the feed itself (user_id, series_id, mode...). Client-identity and
-  /// response-shaping parameters (`filter`, `include_*`) are deliberately
-  /// not compared: Pixiv rewrites them in `next_url` (observed live:
-  /// `/v1/novel/recommended` cursors flip `filter` to `for_ios`), and every
-  /// working client follows `next_url` verbatim. A null identity value
-  /// means the parameter must be absent.
-  void _validateCursor(
-    NextPageRequest request,
-    String path,
-    Map<String, String?> identity,
-  ) {
-    if (request.uri.path != path) {
-      throw NextPageParseError(
-        'next_url endpoint does not match $path: ${request.uri.path}',
-      );
-    }
-    for (final entry in identity.entries) {
-      if (request.query[entry.key] != entry.value) {
-        throw NextPageParseError(
-          'next_url ${entry.key} does not match the active novel feed',
-        );
-      }
-    }
-  }
-
-  Uri _target(NextPageRequest request) {
-    if (request.uri.hasScheme) return request.uri;
-    return PixivClientIdentity.appApiBase.replace(
-      path: request.uri.path,
-      query: request.uri.query,
+    CancelToken? cancelToken,
+  }) async {
+    final request = NextPageParser.resolvePage(
+      path: path,
+      query: query,
+      identity: identity,
+      cursor: cursor,
+      feedLabel: 'the active novel feed',
+    );
+    return _client.getParsed(
+      request.toAppApiUri(),
+      _parseNovelPage,
+      cancelToken: cancelToken,
     );
   }
 
-  static NovelPage _parseNovelPage(Map<String, dynamic> json) {
-    final raw = json['novels'];
-    if (raw is! List) {
-      throw const ApiParseError('novels list is missing or malformed');
-    }
-    try {
-      return NovelPage(
-        novels: [
-          for (final item in raw)
-            if (item is Map<String, dynamic>)
-              NovelEntity.fromJson(item)
-            else
-              throw const FormatException('novels contains a non-object'),
-        ],
-        nextUrl: readNextUrl(json['next_url']),
-      );
-    } on FormatException catch (error) {
-      throw ApiParseError(error);
-    }
-  }
+  static NovelPage _parseNovelPage(Map<String, dynamic> json) => NovelPage(
+    novels: readObjectList(json, 'novels', NovelEntity.fromJson),
+    nextUrl: readNextUrl(json['next_url']),
+  );
 
   static MarkedNovelPage _parseMarkedNovelPage(Map<String, dynamic> json) {
     final raw = json['marked_novels'];
     if (raw is! List) {
-      throw const ApiParseError('marked_novels list is missing or malformed');
+      throw const FormatException('marked_novels list is missing or malformed');
     }
-    try {
-      return MarkedNovelPage(
-        entries: [
-          for (final item in raw)
-            switch (item) {
-              {
-                'novel': final Map<String, dynamic> novel,
-                'novel_marker': {'page': final int page},
-              }
-                  when page >= 1 =>
-                (novel: NovelEntity.fromJson(novel), page: page),
-              _ => throw const FormatException(
-                'marked_novels contains an entry without a novel or page',
-              ),
-            },
-        ],
-        nextUrl: readNextUrl(json['next_url']),
-      );
-    } on FormatException catch (error) {
-      throw ApiParseError(error);
-    }
+    return MarkedNovelPage(
+      entries: [
+        for (final item in raw)
+          switch (item) {
+            {
+              'novel': final Map<String, dynamic> novel,
+              'novel_marker': {'page': final int page},
+            }
+                when page >= 1 =>
+              (novel: NovelEntity.fromJson(novel), page: page),
+            _ => throw const FormatException(
+              'marked_novels contains an entry without a novel or page',
+            ),
+          },
+      ],
+      nextUrl: readNextUrl(json['next_url']),
+    );
   }
 
   /// A closure over [seriesId] alone, so it can run on the data worker.
@@ -701,36 +607,29 @@ class _PixivNovelRepository implements _NovelRepository {
     Map<String, dynamic> json,
     int requestedSeriesId,
   ) {
-    final raw = json['novels'];
-    if (raw is! List) {
-      throw const ApiParseError('series novels list is missing or malformed');
-    }
+    final entries = readObjectList(
+      json,
+      'novels',
+      _parseSeriesEntry,
+      listLabel: 'series novels',
+    );
     final detailJson = json['novel_series_detail'];
     final detail = readMap(detailJson);
-    final parsedSeriesId = readPositiveInt(detail['id']) ?? requestedSeriesId;
-    final title = readOptionalString(detail['title']);
-    try {
-      return NovelSeriesPage(
-        seriesId: parsedSeriesId,
-        title: title,
-        entries: [for (final item in raw) _parseSeriesEntry(item)],
-        nextUrl: readNextUrl(json['next_url']),
-        watchlistAdded: detail['watchlist_added'] is bool
-            ? detail['watchlist_added'] as bool
-            : null,
-        detail: detailJson is Map<String, dynamic>
-            ? _parseSeriesDetail(json, detail)
-            : null,
-      );
-    } on FormatException catch (error) {
-      throw ApiParseError(error);
-    }
+    return NovelSeriesPage(
+      seriesId: readPositiveInt(detail['id']) ?? requestedSeriesId,
+      title: readOptionalString(detail['title']),
+      entries: entries,
+      nextUrl: readNextUrl(json['next_url']),
+      watchlistAdded: detail['watchlist_added'] is bool
+          ? detail['watchlist_added'] as bool
+          : null,
+      detail: detailJson is Map<String, dynamic>
+          ? _parseSeriesDetail(json, detail)
+          : null,
+    );
   }
 
-  static NovelSeriesEntry _parseSeriesEntry(Object? value) {
-    if (value is! Map<String, dynamic>) {
-      throw const FormatException('series novels contains a non-object');
-    }
+  static NovelSeriesEntry _parseSeriesEntry(Map<String, dynamic> value) {
     final id = readPositiveInt(value['id']);
     final title = readOptionalString(value['title']);
     if (id == null || title == null) {

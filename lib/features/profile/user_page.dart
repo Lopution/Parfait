@@ -101,13 +101,15 @@ class MePage extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final accounts = ref.watch(accountStoreProvider);
+    Future<void> retryAccounts() =>
+        ref.read(accountStoreProvider.notifier).reload();
     return accounts.when(
       loading: () => const ParfaitScaffold(body: ProfileSkeleton()),
       error: (error, _) => _ProfileStatusPage(
         icon: AppIcons.cloudOff,
         title: context.l10n.profileLoadFailed,
         error: error,
-        onRetry: () => ref.read(accountStoreProvider.notifier).reload(),
+        onRetry: retryAccounts,
       ),
       data: (state) {
         if (state.status == AccountStatus.failure) {
@@ -115,7 +117,7 @@ class MePage extends ConsumerWidget {
             icon: AppIcons.cloudOff,
             title: context.l10n.accountReadFailed,
             error: state.error ?? StateError('account state unavailable'),
-            onRetry: () => ref.read(accountStoreProvider.notifier).reload(),
+            onRetry: retryAccounts,
           );
         }
         final account = state.usableCurrent;
@@ -567,14 +569,7 @@ class _UserPageState extends ConsumerState<UserPage>
     final async = ref.watch(userDetailControllerProvider(widget.userId));
     final body = async.when(
       loading: () => const ProfileSkeleton(),
-      error: (error, _) => _ProfileStatusPage(
-        icon: AppIcons.cloudOff,
-        title: context.l10n.profileLoadFailed,
-        error: error,
-        onRetry: () => ref
-            .read(userDetailControllerProvider(widget.userId).notifier)
-            .reload(),
-      ),
+      error: (error, _) => _loadFailed(error),
       data: _buildLoaded,
     );
     // The skeleton hands over to the profile with a fade; status pages are
@@ -587,6 +582,14 @@ class _UserPageState extends ConsumerState<UserPage>
       ),
     );
   }
+
+  Widget _loadFailed(Object error) => _ProfileStatusPage(
+    icon: AppIcons.cloudOff,
+    title: context.l10n.profileLoadFailed,
+    error: error,
+    onRetry: () =>
+        ref.read(userDetailControllerProvider(widget.userId).notifier).reload(),
+  );
 
   Widget _buildLoaded(UserDetailState state) {
     return switch (state) {
@@ -602,14 +605,7 @@ class _UserPageState extends ConsumerState<UserPage>
       UserDetailReady(:final user) => _buildProfile(user),
       UserDetailError(:final error, :final snapshot) when snapshot != null =>
         _buildProfile(snapshot, staleError: error),
-      UserDetailError(:final error) => _ProfileStatusPage(
-        icon: AppIcons.cloudOff,
-        title: context.l10n.profileLoadFailed,
-        error: error,
-        onRetry: () => ref
-            .read(userDetailControllerProvider(widget.userId).notifier)
-            .reload(),
-      ),
+      UserDetailError(:final error) => _loadFailed(error),
     };
   }
 

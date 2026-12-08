@@ -3,7 +3,6 @@ import 'package:flutter/widgets.dart';
 /// Continuous-curvature superellipse corner radii for Parfait's custom UI
 /// foundation (`THEME-12`).
 abstract final class ParfaitShape {
-  static const BorderRadius micro = BorderRadius.all(Radius.circular(8));
   static const BorderRadius chip = BorderRadius.all(Radius.circular(12));
   static const BorderRadius control = BorderRadius.all(Radius.circular(14));
   static const BorderRadius card = BorderRadius.all(Radius.circular(16));

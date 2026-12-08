@@ -1,7 +1,6 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../entity/json_read.dart';
-import '../network/api_error.dart';
 import '../network/next_page_parser.dart';
 import '../network/pixiv_client_identity.dart';
 import '../network/pixiv_http_client.dart';
@@ -26,14 +25,15 @@ class PixivWatchlistRepository {
     WatchlistType type, {
     String? cursor,
     CancelToken? cancelToken,
-  }) async {
-    final request = _pageRequest(type: type, cursor: cursor);
-    return _client.getParsed(
-      _target(request),
-      _pageParser(type),
-      cancelToken: cancelToken,
-    );
-  }
+  }) async => _client.getParsed(
+    NextPageParser.resolvePage(
+      path: _path(type),
+      identity: const {},
+      cursor: cursor,
+    ).toAppApiUri(),
+    _pageParser(type),
+    cancelToken: cancelToken,
+  );
 
   Future<void> add(WatchlistKey key, {CancelToken? cancelToken}) =>
       _mutate(key, 'add', cancelToken);
@@ -41,14 +41,8 @@ class PixivWatchlistRepository {
   Future<void> delete(WatchlistKey key, {CancelToken? cancelToken}) =>
       _mutate(key, 'delete', cancelToken);
 
-  bool validateCursor(WatchlistType type, {required String cursor}) {
-    try {
-      _pageRequest(type: type, cursor: cursor);
-      return true;
-    } on ApiParseError {
-      return false;
-    }
-  }
+  bool validateCursor(WatchlistType type, {required String cursor}) =>
+      NextPageParser.isValidCursor(path: _path(type), cursor: cursor);
 
   Future<void> _mutate(
     WatchlistKey key,
@@ -66,37 +60,6 @@ class PixivWatchlistRepository {
     );
   }
 
-  NextPageRequest _pageRequest({
-    required WatchlistType type,
-    required String? cursor,
-  }) {
-    try {
-      final request = cursor == null
-          ? NextPageParser.firstPage(_path(type), const {})
-          : NextPageParser.parse(cursor);
-      if (request == null) {
-        throw const NextPageParseError('missing next page request');
-      }
-      if (request.uri.path != _path(type)) {
-        throw NextPageParseError(
-          'next_url endpoint does not match ${_path(type)}: '
-          '${request.uri.path}',
-        );
-      }
-      return request;
-    } on NextPageParseError catch (error) {
-      throw ApiParseError(error);
-    }
-  }
-
-  Uri _target(NextPageRequest request) {
-    if (request.uri.hasScheme) return request.uri;
-    return PixivClientIdentity.appApiBase.replace(
-      path: request.uri.path,
-      query: request.uri.query,
-    );
-  }
-
   /// A closure over [type] alone, so it can run on the data worker.
   static WatchlistSeriesPage Function(Map<String, dynamic>) _pageParser(
     WatchlistType type,
@@ -106,26 +69,15 @@ class PixivWatchlistRepository {
   static WatchlistSeriesPage _parsePage(
     Map<String, dynamic> json,
     WatchlistType type,
-  ) {
-    final raw = json['series'];
-    if (raw is! List) {
-      throw const ApiParseError('watchlist series list is missing');
-    }
-    try {
-      return WatchlistSeriesPage(
-        entries: [
-          for (final item in raw)
-            if (item is Map<String, dynamic>)
-              _parseEntry(item, type)
-            else
-              throw const FormatException('watchlist series has a non-object'),
-        ],
-        nextUrl: readNextUrl(json['next_url']),
-      );
-    } on FormatException catch (error) {
-      throw ApiParseError(error);
-    }
-  }
+  ) => WatchlistSeriesPage(
+    entries: readObjectList(
+      json,
+      'series',
+      (item) => _parseEntry(item, type),
+      listLabel: 'watchlist series',
+    ),
+    nextUrl: readNextUrl(json['next_url']),
+  );
 
   static WatchlistSeriesEntry _parseEntry(
     Map<String, dynamic> json,

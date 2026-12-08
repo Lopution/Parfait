@@ -5,6 +5,7 @@ import 'dart:typed_data';
 
 import 'package:archive/archive.dart' show getCrc32;
 
+import '../image/image_header_bytes.dart';
 import '../logging/crash_log.dart';
 import 'ugoira_limits.dart';
 import 'ugoira_metadata.dart';
@@ -74,36 +75,27 @@ class UgoiraFrameHeader {
   }
 
   static UgoiraFrameHeader parse(List<int> bytes) {
-    if (_hasPrefix(bytes, const [
-      0x89,
-      0x50,
-      0x4e,
-      0x47,
-      0x0d,
-      0x0a,
-      0x1a,
-      0x0a,
-    ])) {
+    if (bytesHavePrefix(bytes, kPngMagic)) {
       if (bytes.length < 24 ||
-          !_asciiAt(bytes, 12, 'IHDR') ||
-          _be32(bytes, 16) == 0 ||
-          _be32(bytes, 20) == 0) {
+          !bytesMatchAsciiAt(bytes, 12, 'IHDR') ||
+          readUint32Be(bytes, 16) == 0 ||
+          readUint32Be(bytes, 20) == 0) {
         throw const UgoiraArchiveException('PNG header is malformed');
       }
       return UgoiraFrameHeader(
         format: UgoiraImageFormat.png,
-        width: _be32(bytes, 16),
-        height: _be32(bytes, 20),
+        width: readUint32Be(bytes, 16),
+        height: readUint32Be(bytes, 20),
       );
     }
 
-    if (_hasPrefix(bytes, const [0xff, 0xd8])) {
+    if (bytesHavePrefix(bytes, const [0xff, 0xd8])) {
       return _parseJpeg(bytes);
     }
 
-    if (_hasPrefix(bytes, const [0x52, 0x49, 0x46, 0x46]) &&
+    if (bytesHavePrefix(bytes, const [0x52, 0x49, 0x46, 0x46]) &&
         bytes.length >= 16 &&
-        _asciiAt(bytes, 8, 'WEBP')) {
+        bytesMatchAsciiAt(bytes, 8, 'WEBP')) {
       return _parseWebp(bytes);
     }
 
@@ -126,12 +118,12 @@ class UgoiraFrameHeader {
         continue;
       }
       if (offset + 2 > bytes.length) break;
-      final length = _be16(bytes, offset);
+      final length = readUint16Be(bytes, offset);
       if (length < 2 || offset + length > bytes.length) break;
-      if (_isJpegStartOfFrame(marker)) {
+      if (isJpegStartOfFrameMarker(marker)) {
         if (length < 7) break;
-        final height = _be16(bytes, offset + 3);
-        final width = _be16(bytes, offset + 5);
+        final height = readUint16Be(bytes, offset + 3);
+        final width = readUint16Be(bytes, offset + 5);
         if (width == 0 || height == 0) break;
         return UgoiraFrameHeader(
           format: UgoiraImageFormat.jpeg,
@@ -145,54 +137,19 @@ class UgoiraFrameHeader {
   }
 
   static UgoiraFrameHeader _parseWebp(List<int> bytes) {
-    if (bytes.length < 30 || !_asciiAt(bytes, 12, 'VP8X')) {
+    if (bytes.length < 30 || !bytesMatchAsciiAt(bytes, 12, 'VP8X')) {
       throw const UgoiraArchiveException(
         'WebP frame must expose a VP8X dimension header',
       );
     }
-    final width = 1 + _le24(bytes, 24);
-    final height = 1 + _le24(bytes, 27);
+    final width = 1 + readUint24Le(bytes, 24);
+    final height = 1 + readUint24Le(bytes, 27);
     return UgoiraFrameHeader(
       format: UgoiraImageFormat.webp,
       width: width,
       height: height,
     );
   }
-
-  static bool _isJpegStartOfFrame(int marker) {
-    return (marker >= 0xc0 && marker <= 0xc3) ||
-        (marker >= 0xc5 && marker <= 0xc7) ||
-        (marker >= 0xc9 && marker <= 0xcb) ||
-        (marker >= 0xcd && marker <= 0xcf);
-  }
-
-  static bool _hasPrefix(List<int> bytes, List<int> prefix) {
-    if (bytes.length < prefix.length) return false;
-    for (var i = 0; i < prefix.length; i++) {
-      if (bytes[i] != prefix[i]) return false;
-    }
-    return true;
-  }
-
-  static bool _asciiAt(List<int> bytes, int offset, String value) {
-    if (offset + value.length > bytes.length) return false;
-    for (var i = 0; i < value.length; i++) {
-      if (bytes[offset + i] != value.codeUnitAt(i)) return false;
-    }
-    return true;
-  }
-
-  static int _be16(List<int> bytes, int offset) =>
-      (bytes[offset] << 8) | bytes[offset + 1];
-
-  static int _be32(List<int> bytes, int offset) =>
-      (bytes[offset] << 24) |
-      (bytes[offset + 1] << 16) |
-      (bytes[offset + 2] << 8) |
-      bytes[offset + 3];
-
-  static int _le24(List<int> bytes, int offset) =>
-      bytes[offset] | (bytes[offset + 1] << 8) | (bytes[offset + 2] << 16);
 }
 
 /// A safe, random-access index over a disk-backed Ugoira ZIP.

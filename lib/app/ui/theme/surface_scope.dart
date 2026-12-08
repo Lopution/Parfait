@@ -62,16 +62,6 @@ class SurfaceScope extends InheritedWidget {
   static bool isElevatedOf(BuildContext context) =>
       maybeOf(context)?.elevated ?? false;
 
-  /// Automatically steps nested containers to the next contrasting tier.
-  static SurfaceLevel nextLevelOf(BuildContext context) =>
-      switch (levelOf(context)) {
-        SurfaceLevel.page => SurfaceLevel.group,
-        SurfaceLevel.group => SurfaceLevel.inset,
-        SurfaceLevel.inset => SurfaceLevel.insetDeep,
-        SurfaceLevel.insetDeep => SurfaceLevel.insetDeep,
-        SurfaceLevel.floating => SurfaceLevel.inset,
-      };
-
   /// Resolves the concrete surface fill color for [level] using the ambient
   /// [ParfaitTheme], [SurfaceCanvas], and modal [elevated] flag.
   static Color resolveSurface(

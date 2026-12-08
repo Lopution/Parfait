@@ -308,7 +308,7 @@ void main() {
       await Future.wait([
         controller.selectTheme(AppSettings.darkTheme),
         controller.setMaxDownloadCount(7),
-        controller.setDohEnabled(false),
+        controller.patch((s) => s.copyWith(enableDoh: false)),
         controller.setDohEndpointOverride('https://9.9.9.9/dns-query'),
       ]);
       for (final s in [
@@ -324,7 +324,9 @@ void main() {
       preferences.writeGate = Future<void>.error(StateError('disk full'))
         ..ignore();
       await expectLater(
-        controller.setPreviewQuality(PreviewQuality.medium),
+        controller.patch(
+          (s) => s.copyWith(previewQuality: PreviewQuality.medium),
+        ),
         throwsA(isA<SettingsWriteException>()),
       );
       expect(
@@ -745,7 +747,7 @@ void main() {
       await container.read(settingsProvider.future);
       final controller = container.read(settingsProvider.notifier);
 
-      await controller.setCloseToTray(true);
+      await controller.patch((s) => s.copyWith(closeToTray: true));
       await controller.setWindowGeometry(
         width: 1200,
         height: 820,

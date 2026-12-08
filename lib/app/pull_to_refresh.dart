@@ -77,19 +77,6 @@ class PullToRefresh extends StatefulWidget {
     return state != null && _triggerState(state);
   }
 
-  /// Whether an active visible [PullToRefresh] or [RefreshActionAnchor] is
-  /// currently mounted for [focusContext] or the active route.
-  static bool hasActiveRefresh([BuildContext? focusContext]) {
-    if (focusContext != null && focusContext.mounted) {
-      final primary = PrimaryScrollController.maybeOf(focusContext);
-      if (primary != null && _findByController(primary) != null) return true;
-    }
-    for (final state in _instances) {
-      if (state.mounted && state._isActiveAndVisible()) return true;
-    }
-    return _RefreshActionAnchorState.hasActive(focusContext);
-  }
-
   /// Refreshes the currently active, visible [PullToRefresh], preferring
   /// [focusContext]'s [PrimaryScrollController] when present, falling back to
   /// any mounted active [RefreshActionAnchor]. False when nothing is active.
@@ -535,9 +522,6 @@ class _RefreshActionAnchorState extends State<RefreshActionAnchor> {
     }
     return null;
   }
-
-  static bool hasActive([BuildContext? focusContext]) =>
-      _findActive(focusContext) != null;
 
   static bool triggerActive([BuildContext? focusContext]) {
     final anchor = _findActive(focusContext);

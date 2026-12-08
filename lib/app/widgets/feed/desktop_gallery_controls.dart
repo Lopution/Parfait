@@ -90,7 +90,7 @@ class DesktopGalleryControls extends ConsumerWidget {
                     context,
                     () => ref
                         .read(settingsProvider.notifier)
-                        .setDesktopDetailMode(next),
+                        .patch((s) => s.copyWith(desktopDetailMode: next)),
                   ),
                 );
               },
@@ -119,7 +119,7 @@ class DesktopGalleryControls extends ConsumerWidget {
                     context,
                     () => ref
                         .read(settingsProvider.notifier)
-                        .setFeedDensity(next),
+                        .patch((s) => s.copyWith(feedDensity: next)),
                   ),
                 );
               },

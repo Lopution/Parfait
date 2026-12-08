@@ -57,9 +57,7 @@ class HomeShellModalScrim extends ChangeNotifier {
   bool _disposed = false;
   bool _notifyScheduled = false;
 
-  int? get activeBranch => _activeBranch;
-
-  /// Registrations currently belonging to [activeBranch], oldest to newest.
+  /// Registrations currently belonging to [_activeBranch], oldest to newest.
   List<HomeShellModalScrimEntry> get activeEntries =>
       List.unmodifiable(_entriesByBranch[_activeBranch] ?? const []);
 

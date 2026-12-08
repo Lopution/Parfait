@@ -95,7 +95,10 @@ void main() {
 
       await container
           .read(settingsProvider.notifier)
-          .setRecommendationMode(RecommendationMode.personalized);
+          .patch(
+            (s) =>
+                s.copyWith(recommendationMode: RecommendationMode.personalized),
+          );
       await tester.pumpAndSettle();
 
       expect(

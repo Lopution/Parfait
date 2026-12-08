@@ -131,8 +131,10 @@ final homeArrangementProvider = Provider<Arrangement<HomeDestination>>(
 Future<void> saveHomeArrangement(
   SettingsController settings,
   Arrangement<HomeDestination> arrangement,
-) => settings.setHomeArrangement(
-  arrangement == HomeDestination.defaultArrangement
-      ? null
-      : arrangement.toEntries((destination) => destination.name),
+) => settings.patch(
+  (s) => s.copyWith(
+    homeArrangement: arrangement == HomeDestination.defaultArrangement
+        ? null
+        : arrangement.toEntries((destination) => destination.name),
+  ),
 );

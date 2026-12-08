@@ -106,12 +106,12 @@ class _PixivCommentRepository implements CommentRepository {
 
   @override
   bool validateCursor(CommentFeedQuery query, {required String cursor}) {
-    try {
-      _pageRequest(query, cursor: cursor);
-      return true;
-    } on ApiParseError {
-      return false;
-    }
+    final (:path, :expected) = _feedSpec(query);
+    return NextPageParser.isValidCursor(
+      path: path,
+      identity: expected,
+      cursor: cursor,
+    );
   }
 
   @override
@@ -176,9 +176,15 @@ class _PixivCommentRepository implements CommentRepository {
     required String? cursor,
     CancelToken? cancelToken,
   }) async {
-    final request = _pageRequest(query, cursor: cursor);
+    final (:path, :expected) = _feedSpec(query);
     return _client.getParsed(
-      _target(request),
+      NextPageParser.resolvePage(
+        path: path,
+        query: expected,
+        identity: expected,
+        cursor: cursor,
+        feedLabel: query.cacheKey,
+      ).toAppApiUri(),
       _pageParser(query),
       cancelToken: cancelToken,
     );
@@ -224,43 +230,16 @@ class _PixivCommentRepository implements CommentRepository {
     );
   };
 
-  NextPageRequest _pageRequest(
-    CommentFeedQuery query, {
-    required String? cursor,
-  }) {
-    final path = query.isReplies
+  static ({String path, Map<String, String> expected}) _feedSpec(
+    CommentFeedQuery query,
+  ) => (
+    path: query.isReplies
         ? _repliesPaths[query.kind]!
-        : _commentsPaths[query.kind]!;
-    final expected = query.isReplies
+        : _commentsPaths[query.kind]!,
+    expected: query.isReplies
         ? {'comment_id': '${query.rootCommentId}'}
-        : {_workIdField(query.kind): '${query.workId}'};
-    try {
-      final request = cursor == null
-          ? NextPageParser.firstPage(path, expected)
-          : NextPageParser.parse(cursor);
-      if (request == null) {
-        throw const NextPageParseError('missing next page request');
-      }
-      if (request.uri.path != path) {
-        throw NextPageParseError(
-          'next_url endpoint does not match $path: ${request.uri.path}',
-        );
-      }
-      for (final entry in expected.entries) {
-        if (request.query[entry.key] != entry.value) {
-          throw NextPageParseError(
-            'next_url ${entry.key} does not match ${query.cacheKey}',
-          );
-        }
-      }
-      return request;
-    } on NextPageParseError catch (error) {
-      throw ApiParseError(error);
-    }
-  }
-
-  Uri _target(NextPageRequest request) => PixivClientIdentity.appApiBase
-      .replace(path: request.uri.path, queryParameters: request.query);
+        : {_workIdField(query.kind): '${query.workId}'},
+  );
 
   static Map<String, dynamic> _successObject(
     http.Response response, {

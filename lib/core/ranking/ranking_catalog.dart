@@ -86,9 +86,9 @@ final illustRankingCatalog = RankingCatalog<RankingMode>._(
   saved: (settings) => settings.illustRankingArrangement,
   lastViewed: (settings) => settings.illustRankingLastMode,
   writeArrangement: (settings, entries) =>
-      settings.setIllustRankingArrangement(entries),
+      settings.patch((s) => s.copyWith(illustRankingArrangement: entries)),
   writeLastViewed: (settings, apiValue) =>
-      settings.setIllustRankingLastMode(apiValue),
+      settings.patch((s) => s.copyWith(illustRankingLastMode: apiValue)),
 );
 
 final novelRankingCatalog = RankingCatalog<NovelRankingMode>._(
@@ -98,9 +98,9 @@ final novelRankingCatalog = RankingCatalog<NovelRankingMode>._(
   saved: (settings) => settings.novelRankingArrangement,
   lastViewed: (settings) => settings.novelRankingLastMode,
   writeArrangement: (settings, entries) =>
-      settings.setNovelRankingArrangement(entries),
+      settings.patch((s) => s.copyWith(novelRankingArrangement: entries)),
   writeLastViewed: (settings, apiValue) =>
-      settings.setNovelRankingLastMode(apiValue),
+      settings.patch((s) => s.copyWith(novelRankingLastMode: apiValue)),
 );
 
 /// The browse settings' local block, as the ranking categories read it.

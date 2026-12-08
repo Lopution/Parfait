@@ -68,13 +68,15 @@ class PixivSeriesRepository {
     CancelToken? cancelToken,
   }) async {
     _validateId(seriesId, 'seriesId');
-    final request = _pageRequest(
-      path: _seriesWorksPath,
-      expected: {'filter': 'for_android', 'illust_series_id': '$seriesId'},
-      cursor: cursor,
-    );
+    final expected = {'filter': 'for_android', 'illust_series_id': '$seriesId'};
     return _client.getParsed(
-      _target(request),
+      NextPageParser.resolvePage(
+        path: _seriesWorksPath,
+        query: expected,
+        identity: expected,
+        cursor: cursor,
+        feedLabel: 'the active series feed',
+      ).toAppApiUri(),
       _parseSeriesWorksPage,
       cancelToken: cancelToken,
     );
@@ -114,13 +116,15 @@ class PixivSeriesRepository {
     CancelToken? cancelToken,
   }) async {
     _validateId(userId, 'userId');
-    final request = _pageRequest(
-      path: _userSeriesPath,
-      expected: {'filter': 'for_android', 'user_id': '$userId'},
-      cursor: cursor,
-    );
+    final expected = {'filter': 'for_android', 'user_id': '$userId'};
     return _client.getParsed(
-      _target(request),
+      NextPageParser.resolvePage(
+        path: _userSeriesPath,
+        query: expected,
+        identity: expected,
+        cursor: cursor,
+        feedLabel: 'the active series feed',
+      ).toAppApiUri(),
       _parseUserSeriesPage,
       cancelToken: cancelToken,
     );
@@ -128,117 +132,49 @@ class PixivSeriesRepository {
 
   bool validateSeriesCursor(int seriesId, {required String cursor}) {
     _validateId(seriesId, 'seriesId');
-    return _isValidCursor(
+    return NextPageParser.isValidCursor(
       path: _seriesWorksPath,
-      expected: {'filter': 'for_android', 'illust_series_id': '$seriesId'},
+      identity: {'filter': 'for_android', 'illust_series_id': '$seriesId'},
       cursor: cursor,
     );
   }
 
   bool validateUserSeriesCursor(int userId, {required String cursor}) {
     _validateId(userId, 'userId');
-    return _isValidCursor(
+    return NextPageParser.isValidCursor(
       path: _userSeriesPath,
-      expected: {'filter': 'for_android', 'user_id': '$userId'},
+      identity: {'filter': 'for_android', 'user_id': '$userId'},
       cursor: cursor,
     );
   }
 
-  NextPageRequest _pageRequest({
-    required String path,
-    required Map<String, String> expected,
-    required String? cursor,
-  }) {
-    try {
-      final request = cursor == null
-          ? NextPageParser.firstPage(path, expected)
-          : NextPageParser.parse(cursor);
-      if (request == null) {
-        throw const NextPageParseError('missing next page request');
-      }
-      _validateCursor(request, path, expected);
-      return request;
-    } on NextPageParseError catch (error) {
-      throw ApiParseError(error);
-    }
-  }
-
-  bool _isValidCursor({
-    required String path,
-    required Map<String, String> expected,
-    required String cursor,
-  }) {
-    try {
-      _pageRequest(path: path, expected: expected, cursor: cursor);
-      return true;
-    } on ApiParseError {
-      return false;
-    }
-  }
-
-  void _validateCursor(
-    NextPageRequest request,
-    String path,
-    Map<String, String> expected,
-  ) {
-    if (request.uri.path != path) {
-      throw NextPageParseError(
-        'next_url endpoint does not match $path: ${request.uri.path}',
-      );
-    }
-    for (final entry in expected.entries) {
-      if (request.query[entry.key] != entry.value) {
-        throw NextPageParseError(
-          'next_url ${entry.key} does not match the active series feed',
-        );
-      }
-    }
-  }
-
-  Uri _target(NextPageRequest request) {
-    if (request.uri.hasScheme) return request.uri;
-    return PixivClientIdentity.appApiBase.replace(
-      path: request.uri.path,
-      query: request.uri.query,
-    );
-  }
-
   static SeriesWorksPage _parseSeriesWorksPage(Map<String, dynamic> json) {
-    final rawIllusts = json['illusts'];
-    if (rawIllusts is! List) {
-      throw const ApiParseError('illust series works envelope is malformed');
-    }
-    try {
-      final illusts = <IllustEntity>[
-        for (final item in rawIllusts)
-          if (item is Map<String, dynamic>)
-            IllustEntity.fromJson(item)
-          else
-            throw const FormatException('series illusts has a non-object'),
-      ];
-      final detailJson = json['illust_series_detail'];
-      IllustSeriesEntity? detail;
-      if (detailJson is Map<String, dynamic>) {
-        final latest = json['illust_series_latest_illust'];
-        final first = json['illust_series_first_illust'];
-        detail = IllustSeriesEntity.fromJson(
-          detailJson,
-          latestContentId: latest is Map<String, dynamic>
-              ? readPositiveInt(latest['id'])
-              : null,
-          firstContentId: first is Map<String, dynamic>
-              ? readPositiveInt(first['id'])
-              : null,
-        );
-      }
-      return SeriesWorksPage(
-        detail: detail,
-        illusts: illusts,
-        nextUrl: readNextUrl(json['next_url']),
+    final illusts = readObjectList(
+      json,
+      'illusts',
+      IllustEntity.fromJson,
+      listLabel: 'series illusts',
+    );
+    final detailJson = json['illust_series_detail'];
+    IllustSeriesEntity? detail;
+    if (detailJson is Map<String, dynamic>) {
+      final latest = json['illust_series_latest_illust'];
+      final first = json['illust_series_first_illust'];
+      detail = IllustSeriesEntity.fromJson(
+        detailJson,
+        latestContentId: latest is Map<String, dynamic>
+            ? readPositiveInt(latest['id'])
+            : null,
+        firstContentId: first is Map<String, dynamic>
+            ? readPositiveInt(first['id'])
+            : null,
       );
-    } on FormatException catch (error) {
-      throw ApiParseError(error);
     }
+    return SeriesWorksPage(
+      detail: detail,
+      illusts: illusts,
+      nextUrl: readNextUrl(json['next_url']),
+    );
   }
 
   IllustSeriesContextResult _parseContextResult(Map<String, dynamic> json) {
@@ -284,30 +220,15 @@ class PixivSeriesRepository {
     }
   }
 
-  static UserSeriesPage _parseUserSeriesPage(Map<String, dynamic> json) {
-    final raw = json['illust_series_details'];
-    if (raw is! List) {
-      throw const ApiParseError(
-        'illust_series_details list is missing or malformed',
-      );
-    }
-    try {
-      return UserSeriesPage(
-        series: [
-          for (final item in raw)
-            if (item is Map<String, dynamic>)
-              IllustSeriesEntity.fromJson(item)
-            else
-              throw const FormatException(
-                'illust_series_details has a non-object',
-              ),
-        ],
+  static UserSeriesPage _parseUserSeriesPage(Map<String, dynamic> json) =>
+      UserSeriesPage(
+        series: readObjectList(
+          json,
+          'illust_series_details',
+          IllustSeriesEntity.fromJson,
+        ),
         nextUrl: readNextUrl(json['next_url']),
       );
-    } on FormatException catch (error) {
-      throw ApiParseError(error);
-    }
-  }
 
   static void _validateId(int value, String field) {
     if (value <= 0) throw ArgumentError.value(value, field);

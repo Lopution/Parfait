@@ -1,11 +1,10 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import '../auth/account_store.dart';
-import '../entity/illust_store.dart';
-import 'illust_snapshot_codec.dart';
 import '../network/api_date.dart';
 import '../network/next_page_parser.dart';
+import '../paging/feed_page_helpers.dart';
 import '../paging/paged_feed_controller.dart';
+import 'illust_snapshot_codec.dart';
 import 'ranking_repository.dart';
 
 /// A ranking list: the mode and, for a past ranking, its date (null is
@@ -39,47 +38,31 @@ class _RankingFeedController extends PagedFeedController {
   int get filterMinVisible => 24;
 
   @override
-  int get filterMaxRefillPages => 3;
+  Future<FeedPage> fetchPageForContext(FeedRequestContext context) =>
+      fetchIllustFeedPage(ref, () async {
+        final page = await ref
+            .read(rankingRepositoryProvider)
+            .fetchPage(
+              mode,
+              context.cursor,
+              date: date,
+              cancelToken: context.cancelToken,
+            );
+        return (illusts: page.illusts, nextUrl: page.nextUrl);
+      });
 
   @override
-  Future<PagedFeedState> build() {
-    // A provider family instance must reset when the current account changes;
-    // otherwise a cached mode/cursor from account A can leak into account B.
-    ref.watch(accountStoreProvider.select((async) => async.value?.current?.id));
-    return super.build();
-  }
-
-  @override
-  Future<FeedPage> fetchPageForContext(FeedRequestContext context) async {
-    final store = ref.read(illustStoreProvider);
-    final revision = store.revisionNow();
-    final page = await ref
-        .read(rankingRepositoryProvider)
-        .fetchPage(
-          mode,
-          context.cursor,
-          date: date,
-          cancelToken: context.cancelToken,
-        );
-    return FeedPage(
-      ids: [for (final illust in page.illusts) illust.id],
-      nextCursor: page.nextUrl,
-      incomingIllusts: {for (final illust in page.illusts) illust.id: illust},
-      commit: (_) => store.mergeAll(page.illusts, snapshotRevision: revision),
-    );
-  }
-
-  @override
-  String? validateCursor(String? rawCursor) {
-    if (rawCursor == null || rawCursor.isEmpty) return null;
-    try {
-      final request = NextPageParser.parse(rawCursor)!;
-      RankingRepository.validateModeCursor(request, mode, date: date);
-      return rawCursor;
-    } on NextPageParseError {
-      return null;
-    }
-  }
+  String? validateCursor(String? rawCursor) =>
+      acceptCursor(rawCursor, (cursor) {
+        try {
+          final request = NextPageParser.parse(cursor);
+          if (request == null) return false;
+          RankingRepository.validateModeCursor(request, mode, date: date);
+          return true;
+        } on NextPageParseError {
+          return false;
+        }
+      });
 }
 
 final rankingFeedControllerProvider =

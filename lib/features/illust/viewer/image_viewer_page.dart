@@ -115,11 +115,6 @@ class ImageViewerPage extends ConsumerStatefulWidget {
   static const double minScale = 0.9;
   static const double maxScale = 6.0;
 
-  /// A page first decodes at twice the screen's width, sharp up to a 2x
-  /// zoom, instead of the whole file: an original is thousands of pixels
-  /// on a side, tens of megabytes decoded, and slow to decode on a swipe.
-  static const previewScale = 2.0;
-
   /// The zoom at which a page decodes the whole file, from then on: early
   /// enough that it is ready before the preview runs out of pixels.
   static const fullDecodeScale = 1.5;

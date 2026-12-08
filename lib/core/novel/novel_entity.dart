@@ -513,8 +513,6 @@ class NovelMarkupDocument {
         token.loadRequest!,
   ];
 
-  bool get hasUnsupportedTokens => tokens.any((token) => token.isUnsupported);
-
   String get plainText => blocks.map((block) => block.plainText).join('\n');
 
   /// The id of each Pixiv page's first block, page 1 first. The author's
@@ -982,8 +980,6 @@ abstract final class NovelContentMapper {
     return parser.parse(source.toString(), onProgress: onProgress);
   }
 
-  static List<NovelParagraph> fromRaw(Object? raw) => parse(raw).paragraphs;
-
   static List<NovelParagraph> fromText(String raw) => parse(raw).paragraphs;
 }
 
@@ -1047,16 +1043,6 @@ class NovelMarkupParser {
     );
     return NovelMarkupParseResult(document: document, progress: progress);
   }
-
-  Future<NovelMarkupDocument> parseAsync(
-    String source, {
-    CancelToken? cancelToken,
-    NovelMarkupProgressCallback? onProgress,
-  }) async => (await parseCancellable(
-    source,
-    cancelToken: cancelToken,
-    onProgress: onProgress,
-  )).document;
 
   _NovelScanResult _scanSync(
     String source, {

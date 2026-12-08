@@ -261,28 +261,6 @@ class RecommendationRepository {
     }
   }
 
-  Future<void> removeSignal({
-    required String accountId,
-    required RecommendationContentType contentType,
-    required int workId,
-    required RecommendationSignalKind signalKind,
-  }) async {
-    _validateAccount(accountId);
-    final db = await _database.database;
-    final deleted = await db.delete(
-      RecommendationDatabase.signalsTable,
-      where:
-          'account_id = ? AND content_type = ? AND work_id = ? AND signal_kind = ?',
-      whereArgs: [
-        accountId,
-        contentType.storageValue,
-        workId,
-        signalKind.storageValue,
-      ],
-    );
-    if (deleted > 0) _emitChange(accountId);
-  }
-
   Future<void> removeSignalsByKind({
     required String accountId,
     required RecommendationContentType contentType,

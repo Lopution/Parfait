@@ -455,7 +455,9 @@ class _HistoryPageState extends ConsumerState<HistoryPage>
         unawaited(
           persistSettings(
             menuContext,
-            () => notifier.setHistoryEnabled(!settings.enableHistory),
+            () => notifier.patch(
+              (s) => s.copyWith(enableHistory: !settings.enableHistory),
+            ),
           ),
         );
       case _HistoryMenuAction.recordPixiv:
@@ -463,7 +465,10 @@ class _HistoryPageState extends ConsumerState<HistoryPage>
         unawaited(
           persistSettings(
             menuContext,
-            () => notifier.setPixivHistoryEnabled(!settings.enablePixivHistory),
+            () => notifier.patch(
+              (s) =>
+                  s.copyWith(enablePixivHistory: !settings.enablePixivHistory),
+            ),
           ),
         );
       case _HistoryMenuAction.deleteAll:

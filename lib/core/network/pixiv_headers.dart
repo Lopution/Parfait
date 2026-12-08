@@ -35,8 +35,4 @@ abstract final class PixivHeaders {
     if (userAgent) 'User-Agent': PixivClientIdentity.userAgent,
     'Referer': PixivClientIdentity.downloadReferer.toString(),
   };
-
-  /// Content type for OAuth form posts.
-  static const String oauthFormContentType =
-      'application/x-www-form-urlencoded';
 }

@@ -246,7 +246,9 @@ void main() {
       await tester.pump();
     });
     await tester.runAsync(
-      () => container.read(settingsProvider.notifier).setHistoryEnabled(false),
+      () => container
+          .read(settingsProvider.notifier)
+          .patch((s) => s.copyWith(enableHistory: false)),
     );
     await settle();
     expect(find.text('「记录本地浏览历史」已关闭'), findsOneWidget);

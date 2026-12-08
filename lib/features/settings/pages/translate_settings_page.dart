@@ -118,7 +118,7 @@ class _TranslateSettingsPageState extends ConsumerState<TranslateSettingsPage> {
                     onTap: persistSettingTap(
                       context,
                       ref,
-                      (n) => n.selectTranslationProvider(item.$1),
+                      (s) => s.copyWith(translateIndex: item.$1.code),
                     ),
                   ),
                 if (_providerRow(provider) case final row?)
@@ -148,10 +148,10 @@ class _TranslateSettingsPageState extends ConsumerState<TranslateSettingsPage> {
                                 },
                               ),
                           ],
-                          onChanged: persistSetting(
+                          onChanged: persistSettingUpdate(
                             context,
                             ref,
-                            (n, m) => n.selectIndexTranslateModel(m),
+                            (s, m) => s.copyWith(indexTranslateModel: m),
                           ),
                         ),
                         SettingsControl(
@@ -160,10 +160,10 @@ class _TranslateSettingsPageState extends ConsumerState<TranslateSettingsPage> {
                             context.l10n.translateIndexThinkingHint,
                           ),
                           value: settings.indexTranslateThinking,
-                          onChanged: persistSetting(
+                          onChanged: persistSettingUpdate(
                             context,
                             ref,
-                            (n, v) => n.setIndexTranslateThinking(v),
+                            (s, v) => s.copyWith(indexTranslateThinking: v),
                           ),
                         ),
                       ],

@@ -143,7 +143,7 @@ class _ReverseImageSearchPageState
         context,
         () => ref
             .read(settingsProvider.notifier)
-            .selectReverseImageEngine(engine),
+            .patch((s) => s.copyWith(reverseImageEngine: engine)),
       ),
     );
   }

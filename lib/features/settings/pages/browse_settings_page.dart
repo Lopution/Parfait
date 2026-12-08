@@ -25,29 +25,29 @@ class BrowseSettingsPage extends ConsumerWidget {
           SettingsControl(
             setting: Setting.blockR18,
             value: settings.enableLocalBlockR18,
-            onChanged: persistSetting(
+            onChanged: persistSettingUpdate(
               context,
               ref,
-              (n, v) => n.setLocalBlockR18(v),
+              (s, v) => s.copyWith(enableLocalBlockR18: v),
             ),
           ),
           SettingsControl(
             setting: Setting.blockAI,
             value: settings.enableLocalBlockAI,
-            onChanged: persistSetting(
+            onChanged: persistSettingUpdate(
               context,
               ref,
-              (n, v) => n.setLocalBlockAI(v),
+              (s, v) => s.copyWith(enableLocalBlockAI: v),
             ),
           ),
           SettingsControl(
             setting: Setting.hideMuted,
             subtitle: Text(context.l10n.hideMutedHint),
             value: settings.hideMuted,
-            onChanged: persistSetting(
+            onChanged: persistSettingUpdate(
               context,
               ref,
-              (n, v) => n.setHideMuted(v),
+              (s, v) => s.copyWith(hideMuted: v),
             ),
           ),
         ],
@@ -64,10 +64,10 @@ class BrowseSettingsPage extends ConsumerWidget {
                   label: _densityText(context, density),
                 ),
             ],
-            onChanged: persistSetting(
+            onChanged: persistSettingUpdate(
               context,
               ref,
-              (n, v) => n.setFeedDensity(v),
+              (s, v) => s.copyWith(feedDensity: v),
             ),
           ),
           if (Setting.desktopDetailMode.available)
@@ -81,20 +81,20 @@ class BrowseSettingsPage extends ConsumerWidget {
                     label: _desktopDetailModeText(context, mode),
                   ),
               ],
-              onChanged: persistSetting(
+              onChanged: persistSettingUpdate(
                 context,
                 ref,
-                (n, v) => n.setDesktopDetailMode(v),
+                (s, v) => s.copyWith(desktopDetailMode: v),
               ),
             ),
           SettingsMenuTile<PreviewQuality>(
             setting: Setting.previewQuality,
             value: settings.previewQuality,
             options: _qualityOptions(context, PreviewQuality.values),
-            onChanged: persistSetting(
+            onChanged: persistSettingUpdate(
               context,
               ref,
-              (n, v) => n.setPreviewQuality(v),
+              (s, v) => s.copyWith(previewQuality: v),
             ),
           ),
           SettingsMenuTile<DetailQuality>(
@@ -104,10 +104,10 @@ class BrowseSettingsPage extends ConsumerWidget {
               DetailQuality.large,
               DetailQuality.original,
             ]),
-            onChanged: persistSetting(
+            onChanged: persistSettingUpdate(
               context,
               ref,
-              (n, v) => n.setDetailQuality(v),
+              (s, v) => s.copyWith(detailQuality: v),
             ),
           ),
           SettingsMenuTile<ViewQuality>(
@@ -117,10 +117,10 @@ class BrowseSettingsPage extends ConsumerWidget {
               ViewQuality.large,
               ViewQuality.original,
             ]),
-            onChanged: persistSetting(
+            onChanged: persistSettingUpdate(
               context,
               ref,
-              (n, v) => n.setViewQuality(v),
+              (s, v) => s.copyWith(viewQuality: v),
             ),
           ),
           SettingsMenuTile<DetailQuality>(
@@ -130,10 +130,10 @@ class BrowseSettingsPage extends ConsumerWidget {
               DetailQuality.large,
               DetailQuality.original,
             ]),
-            onChanged: persistSetting(
+            onChanged: persistSettingUpdate(
               context,
               ref,
-              (n, v) => n.setNovelImageQuality(v),
+              (s, v) => s.copyWith(novelImageQuality: v),
             ),
           ),
         ],
@@ -153,20 +153,20 @@ class BrowseSettingsPage extends ConsumerWidget {
                 label: context.l10n.restrictPrivate,
               ),
             ],
-            onChanged: persistSetting(
+            onChanged: persistSettingUpdate(
               context,
               ref,
-              (n, v) => n.setDefaultBookmarkRestrict(v),
+              (s, v) => s.copyWith(defaultBookmarkRestrict: v),
             ),
           ),
           SettingsControl(
             setting: Setting.bookmarkAttachWorkTags,
             subtitle: Text(context.l10n.bookmarkAttachWorkTagsHint),
             value: settings.bookmarkAttachWorkTags,
-            onChanged: persistSetting(
+            onChanged: persistSettingUpdate(
               context,
               ref,
-              (n, v) => n.setBookmarkAttachWorkTags(v),
+              (s, v) => s.copyWith(bookmarkAttachWorkTags: v),
             ),
           ),
         ],

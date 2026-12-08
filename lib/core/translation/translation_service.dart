@@ -1,6 +1,4 @@
-import 'dart:async';
 import 'dart:convert';
-import 'dart:io';
 
 import 'package:crypto/crypto.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -34,67 +32,24 @@ class GoogleTranslationTransport
     String text, {
     required String targetLanguage,
   }) async {
-    final source = text.trim();
-    if (source.isEmpty) {
-      throw const TranslationError('empty source text');
-    }
-    final target = targetLanguage.trim().toLowerCase();
-    if (!RegExp(r'^[a-z]{2,3}(?:-[a-z]{2,4})?$').hasMatch(target)) {
-      throw const TranslationError(
-        'invalid target language',
-        TranslationFailureKind.unsupportedLanguage,
-      );
-    }
-    final http.Response response;
-    try {
-      response = await _client
-          .get(
-            Uri.https(_host, '/translate_a/single', {
-              'client': 'gtx',
-              'dt': 't',
-              'sl': 'auto',
-              'tl': target,
-              'q': source,
-            }),
-          )
-          .timeout(_timeout);
-    } on TimeoutException {
-      throw const TranslationError(
-        'translation timed out',
-        TranslationFailureKind.network,
-      );
-    } on SocketException {
-      throw const TranslationError(
-        'translation network failure',
-        TranslationFailureKind.network,
-      );
-    } on http.ClientException {
-      throw const TranslationError(
-        'translation network failure',
-        TranslationFailureKind.network,
-      );
-    }
-    if (response.statusCode == 429) {
-      throw const TranslationError(
-        'translation rate limited',
-        TranslationFailureKind.rateLimited,
-      );
-    }
-    if (response.statusCode < 200 || response.statusCode >= 300) {
-      throw const TranslationError(
-        'translation http failure',
-        TranslationFailureKind.network,
-      );
-    }
-    final dynamic decoded;
-    try {
-      decoded = jsonDecode(utf8.decode(response.bodyBytes));
-    } on FormatException {
-      throw const TranslationError(
-        'malformed response',
-        TranslationFailureKind.malformed,
-      );
-    }
+    final source = requireTranslationSource(text);
+    final target = validateBcp47Target(targetLanguage);
+    final response = await sendTranslationRequest(
+      () => _client.get(
+        Uri.https(_host, '/translate_a/single', {
+          'client': 'gtx',
+          'dt': 't',
+          'sl': 'auto',
+          'tl': target,
+          'q': source,
+        }),
+      ),
+      _timeout,
+    );
+    final decoded = decodeTranslationJsonResponse(
+      response,
+      providerLabel: 'translation',
+    );
     if (decoded is! List || decoded.isEmpty || decoded.first is! List) {
       throw const TranslationError(
         'malformed response',
@@ -146,13 +101,7 @@ class BaiduTranslationTransport
     String text, {
     required String targetLanguage,
   }) async {
-    final source = text.trim();
-    if (source.isEmpty) {
-      throw const TranslationError('empty source text');
-    }
-    if (utf8.encode(source).length > _maxBodyBytes) {
-      throw const TranslationError('source text is too long');
-    }
+    final source = requireTranslationSource(text, maxBytes: _maxBodyBytes);
     final target = _targetCode(targetLanguage);
     final credentials = await _store.readBaidu();
     if (credentials == null) {
@@ -165,62 +114,28 @@ class BaiduTranslationTransport
         )
         .toString();
 
-    final http.Response response;
-    try {
-      response = await _client
-          .post(
-            Uri.parse(_host),
-            headers: const {
-              'Content-Type': 'application/x-www-form-urlencoded',
-              'User-Agent': 'Parfait/1.0',
-            },
-            body: {
-              'q': source,
-              'from': 'auto',
-              'to': target,
-              'appid': credentials.appId,
-              'salt': salt,
-              'sign': sign,
-            },
-          )
-          .timeout(_timeout);
-    } on TimeoutException {
-      throw const TranslationError(
-        'translation timed out',
-        TranslationFailureKind.network,
-      );
-    } on SocketException {
-      throw const TranslationError(
-        'translation network failure',
-        TranslationFailureKind.network,
-      );
-    } on http.ClientException {
-      throw const TranslationError(
-        'translation network failure',
-        TranslationFailureKind.network,
-      );
-    }
-    if (response.statusCode == 429) {
-      throw const TranslationError(
-        'baidu rate limited',
-        TranslationFailureKind.rateLimited,
-      );
-    }
-    if (response.statusCode < 200 || response.statusCode >= 300) {
-      throw const TranslationError(
-        'baidu http failure',
-        TranslationFailureKind.network,
-      );
-    }
-    final dynamic decoded;
-    try {
-      decoded = jsonDecode(utf8.decode(response.bodyBytes));
-    } on FormatException {
-      throw const TranslationError(
-        'malformed response',
-        TranslationFailureKind.malformed,
-      );
-    }
+    final response = await sendTranslationRequest(
+      () => _client.post(
+        Uri.parse(_host),
+        headers: const {
+          'Content-Type': 'application/x-www-form-urlencoded',
+          'User-Agent': 'Parfait/1.0',
+        },
+        body: {
+          'q': source,
+          'from': 'auto',
+          'to': target,
+          'appid': credentials.appId,
+          'salt': salt,
+          'sign': sign,
+        },
+      ),
+      _timeout,
+    );
+    final decoded = decodeTranslationJsonResponse(
+      response,
+      providerLabel: 'baidu',
+    );
     if (decoded is! Map<String, dynamic>) {
       throw const TranslationError(
         'malformed response',
@@ -365,17 +280,8 @@ class LlmTranslationTransport
     String text, {
     required String targetLanguage,
   }) async {
-    final source = text.trim();
-    if (source.isEmpty) {
-      throw const TranslationError('empty source text');
-    }
-    final target = targetLanguage.trim().toLowerCase();
-    if (!RegExp(r'^[a-z]{2,3}(?:-[a-z]{2,4})?$').hasMatch(target)) {
-      throw const TranslationError(
-        'invalid target language',
-        TranslationFailureKind.unsupportedLanguage,
-      );
-    }
+    final source = requireTranslationSource(text);
+    final target = validateBcp47Target(targetLanguage);
     final credentials = await _store.readLlm();
     if (credentials == null) {
       throw const TranslationUnavailable(TranslationFailureKind.notConfigured);
@@ -413,61 +319,17 @@ class LlmTranslationTransport
           {'role': 'user', 'content': 'Translate into $target:\n$source'},
         ],
       });
-    final http.Response response;
-    try {
-      response = await http.Response.fromStream(
-        await _client.send(request).timeout(_timeout),
-      ).timeout(_timeout);
-    } on TimeoutException {
-      throw const TranslationError(
-        'translation timed out',
-        TranslationFailureKind.network,
-      );
-    } on SocketException {
-      throw const TranslationError(
-        'translation network failure',
-        TranslationFailureKind.network,
-      );
-    } on http.ClientException {
-      throw const TranslationError(
-        'translation network failure',
-        TranslationFailureKind.network,
-      );
-    }
-    if (response.statusCode == 401 || response.statusCode == 403) {
-      throw const TranslationError(
-        'LLM credentials invalid',
-        TranslationFailureKind.invalidCredentials,
-      );
-    }
-    if (response.statusCode == 429) {
-      throw const TranslationError(
-        'LLM rate limited',
-        TranslationFailureKind.rateLimited,
-      );
-    }
-    if (response.statusCode < 200 || response.statusCode >= 300) {
-      throw const TranslationError(
-        'LLM http failure',
-        TranslationFailureKind.network,
-      );
-    }
-    if (response.bodyBytes.length > _maxResponseBytes) {
-      throw const TranslationError(
-        'LLM response too large',
-        TranslationFailureKind.malformed,
-      );
-    }
-    final dynamic decoded;
-    try {
-      decoded = jsonDecode(utf8.decode(response.bodyBytes));
-    } on FormatException {
-      throw const TranslationError(
-        'malformed response',
-        TranslationFailureKind.malformed,
-      );
-    }
-    final content = _extractContent(decoded);
+    final response = await sendTranslationRequest(
+      () async => http.Response.fromStream(await _client.send(request)),
+      _timeout,
+    );
+    final decoded = decodeTranslationJsonResponse(
+      response,
+      providerLabel: 'LLM',
+      maxResponseBytes: _maxResponseBytes,
+      authErrorMessage: 'LLM credentials invalid',
+    );
+    final content = extractChatCompletionContent(decoded);
     if (content == null) {
       throw const TranslationError(
         'malformed response',
@@ -475,20 +337,6 @@ class LlmTranslationTransport
       );
     }
     return content;
-  }
-
-  static String? _extractContent(Object? decoded) {
-    if (decoded is! Map<String, dynamic>) return null;
-    final choices = decoded['choices'];
-    if (choices is! List || choices.isEmpty) return null;
-    final first = choices.first;
-    if (first is! Map<String, dynamic>) return null;
-    final message = first['message'];
-    if (message is! Map<String, dynamic>) return null;
-    final content = message['content'];
-    if (content is! String) return null;
-    final trimmed = content.trim();
-    return trimmed.isEmpty ? null : trimmed;
   }
 }
 

@@ -444,13 +444,15 @@ class NetworkProbeOverview extends ConsumerWidget {
                   onPressed: () async {
                     final saved = await persistSettings(
                       context,
-                      () => suggestCompat
-                          ? ref
-                                .read(settingsProvider.notifier)
-                                .setNetworkMode(NetworkMode.compatPrefer)
-                          : ref
-                                .read(settingsProvider.notifier)
-                                .setDohEnabled(true),
+                      () => ref
+                          .read(settingsProvider.notifier)
+                          .patch(
+                            (s) => suggestCompat
+                                ? s.copyWith(
+                                    networkMode: NetworkMode.compatPrefer,
+                                  )
+                                : s.copyWith(enableDoh: true),
+                          ),
                     );
                     if (saved && context.mounted) {
                       showAppSnackBar(context, context.l10n.saved);

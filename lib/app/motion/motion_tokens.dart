@@ -58,7 +58,6 @@ abstract final class MotionTokens {
   /// image lands on a shown page; leaving, so the page goes with the image
   /// rather than after it.
   static const sharedElementFadeIn = Interval(0, 0.6, curve: Curves.easeInOut);
-  static const sharedElementFadeOut = Interval(0.4, 1, curve: Curves.easeInOut);
 
   /// A small element's state fade: a page counter, a progress ring, a
   /// prompt's exit. M3 short3; effects run shorter than movement.
@@ -153,10 +152,6 @@ abstract final class MotionTokens {
   /// Pull-to-refresh: the indicator shrinks away once the refresh
   /// completes; the list retracts right after.
   static const refreshIndicatorExit = Duration(milliseconds: 200);
-
-  /// Pull-to-refresh: continuous rotation period of [SakuraRefreshIndicator]
-  /// while a refresh is in flight.
-  static const refreshSpin = Duration(milliseconds: 900);
 
   /// Continuous morph-and-rotate cycle of the indeterminate [ParfaitSpinner].
   static const morphLoaderPeriod = Duration(milliseconds: 2800);

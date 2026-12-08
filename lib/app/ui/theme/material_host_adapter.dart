@@ -97,6 +97,7 @@ ThemeData replicaTheme(
         fontFamilyFallback: effectiveFallback,
       );
   final colors = resolvedParfait.colors;
+  T pick<T>(T darkValue, T lightValue) => dark ? darkValue : lightValue;
   final (
     background,
     containerLowest,
@@ -122,35 +123,35 @@ ThemeData replicaTheme(
           FuncTokens.darkPureBlackContainerHigh,
           FuncTokens.darkPureBlackContainerHighest,
         )
-      : dark
-      ? (
-          FuncTokens.darkBackground,
-          FuncTokens.darkContainerLowest,
-          FuncTokens.darkContainerLow,
-          FuncTokens.darkContainer,
-          FuncTokens.darkContainerHigh,
-          FuncTokens.darkContainerHighest,
-        )
-      : (
-          FuncTokens.lightBackground,
-          FuncTokens.lightContainerLowest,
-          FuncTokens.lightContainerLow,
-          FuncTokens.lightContainer,
-          FuncTokens.lightContainerHigh,
-          FuncTokens.lightContainerHighest,
+      : pick(
+          (
+            FuncTokens.darkBackground,
+            FuncTokens.darkContainerLowest,
+            FuncTokens.darkContainerLow,
+            FuncTokens.darkContainer,
+            FuncTokens.darkContainerHigh,
+            FuncTokens.darkContainerHighest,
+          ),
+          (
+            FuncTokens.lightBackground,
+            FuncTokens.lightContainerLowest,
+            FuncTokens.lightContainerLow,
+            FuncTokens.lightContainer,
+            FuncTokens.lightContainerHigh,
+            FuncTokens.lightContainerHighest,
+          ),
         );
 
-  final inverseSurface = dark
-      ? FuncTokens.darkInverseSurface
-      : FuncTokens.lightInverseSurface;
-  final onInverseSurface = dark
-      ? FuncTokens.darkOnInverseSurface
-      : FuncTokens.lightOnInverseSurface;
-  final text = dark ? FuncTokens.darkText : FuncTokens.lightText;
-  final subdued = dark ? FuncTokens.darkSubdued : FuncTokens.lightSubdued;
-  final textSecondary = dark
-      ? FuncTokens.darkTextSecondary
-      : FuncTokens.lightTextSecondary;
+  final inverseSurface = pick(
+    FuncTokens.darkInverseSurface,
+    FuncTokens.lightInverseSurface,
+  );
+  final text = pick(FuncTokens.darkText, FuncTokens.lightText);
+  final subdued = pick(FuncTokens.darkSubdued, FuncTokens.lightSubdued);
+  final textSecondary = pick(
+    FuncTokens.darkTextSecondary,
+    FuncTokens.lightTextSecondary,
+  );
 
   final accent = replicaAccentFor(
     brightness,
@@ -168,7 +169,7 @@ ThemeData replicaTheme(
           inverseSurface,
           goLighter: !dark,
         )
-      : (dark ? FuncTokens.darkInversePrimary : FuncTokens.lightInversePrimary);
+      : pick(FuncTokens.darkInversePrimary, FuncTokens.lightInversePrimary);
 
   final seeded = ColorScheme.fromSeed(
     seedColor: customAppearance
@@ -180,14 +181,13 @@ ThemeData replicaTheme(
     primary: accent,
     primaryContainer:
         systemColors?.primaryContainer ??
-        (dark
-            ? FuncTokens.darkPrimaryContainer
-            : FuncTokens.lightPrimaryContainer),
+        pick(FuncTokens.darkPrimaryContainer, FuncTokens.lightPrimaryContainer),
     onPrimaryContainer:
         systemColors?.onPrimaryContainer ??
-        (dark
-            ? FuncTokens.darkOnPrimaryContainer
-            : FuncTokens.lightOnPrimaryContainer),
+        pick(
+          FuncTokens.darkOnPrimaryContainer,
+          FuncTokens.lightOnPrimaryContainer,
+        ),
     inversePrimary: inversePrimary,
     surfaceTint: systemColors?.surfaceTint ?? seeded.surfaceTint,
     secondary: textSecondary,
@@ -204,12 +204,15 @@ ThemeData replicaTheme(
     onSurface: text,
     onSurfaceVariant: textSecondary,
     inverseSurface: inverseSurface,
-    onInverseSurface: onInverseSurface,
+    onInverseSurface: pick(
+      FuncTokens.darkOnInverseSurface,
+      FuncTokens.lightOnInverseSurface,
+    ),
     outline: subdued,
     outlineVariant: subdued,
-    error: dark ? FuncTokens.darkError : FuncTokens.lightError,
-    onError: dark ? FuncTokens.darkOnError : FuncTokens.white,
-    shadow: dark ? FuncTokens.darkShadow : FuncTokens.lightShadow,
+    error: pick(FuncTokens.darkError, FuncTokens.lightError),
+    onError: pick(FuncTokens.darkOnError, FuncTokens.white),
+    shadow: pick(FuncTokens.darkShadow, FuncTokens.lightShadow),
   );
 
   final baseText = baseTheme.textTheme.apply(
@@ -275,16 +278,14 @@ ThemeData replicaTheme(
   );
 }
 
-({
+typedef _DarkReplicaKey = ({
   TargetPlatform platform,
-  List<String>? fallback,
   bool pureBlack,
-  AccentPalette accentPalette,
-  int? customAccentArgb,
-  ThemeColorStyle colorStyle,
+  ThemeAppearanceSettings appearance,
   Color? systemAccentSeed,
-  ThemeData theme,
-})?
+});
+
+({_DarkReplicaKey key, List<String>? fallback, ThemeData theme})?
 _cachedDarkReplica;
 
 final List<({ParfaitThemeData parfait, VisualDensity density, ThemeData theme})>
@@ -295,42 +296,33 @@ ThemeData _darkReplicaThemeOf(BuildContext context) {
   if (current.brightness == Brightness.dark) return current;
   final outer = ParfaitTheme.maybeOf(context);
   final fallback = current.textTheme.bodyMedium?.fontFamilyFallback;
-  final pureBlack = outer?.preferPureBlackDark ?? false;
-  final accentPalette = outer?.accentPalette ?? AccentPalette.sakura;
-  final customAccentArgb = outer?.customAccentArgb;
-  final colorStyle = outer?.colorStyle ?? ThemeColorStyle.vivid;
-  final systemAccentSeed = outer?.systemAccentSeed;
+  final key = (
+    platform: current.platform,
+    pureBlack: outer?.preferPureBlackDark ?? false,
+    appearance: ThemeAppearanceSettings(
+      accentPalette: outer?.accentPalette ?? AccentPalette.sakura,
+      customAccentArgb: outer?.customAccentArgb,
+      colorStyle: outer?.colorStyle ?? ThemeColorStyle.vivid,
+    ),
+    systemAccentSeed: outer?.systemAccentSeed,
+  );
   final cached = _cachedDarkReplica;
   if (cached != null &&
-      cached.platform == current.platform &&
-      cached.pureBlack == pureBlack &&
-      cached.accentPalette == accentPalette &&
-      cached.customAccentArgb == customAccentArgb &&
-      cached.colorStyle == colorStyle &&
-      cached.systemAccentSeed == systemAccentSeed &&
+      cached.key == key &&
       listEquals(cached.fallback, fallback)) {
     return cached.theme;
   }
   final built = replicaTheme(
     Brightness.dark,
-    pureBlack: pureBlack,
-    systemAccent: systemAccentSeed,
+    pureBlack: key.pureBlack,
+    systemAccent: key.systemAccentSeed,
     fontFamilyFallback: fallback,
-    platform: current.platform,
-    appearance: ThemeAppearanceSettings(
-      accentPalette: accentPalette,
-      customAccentArgb: customAccentArgb,
-      colorStyle: colorStyle,
-    ),
+    platform: key.platform,
+    appearance: key.appearance,
   );
   _cachedDarkReplica = (
-    platform: current.platform,
+    key: key,
     fallback: fallback == null ? null : List<String>.of(fallback),
-    pureBlack: pureBlack,
-    accentPalette: accentPalette,
-    customAccentArgb: customAccentArgb,
-    colorStyle: colorStyle,
-    systemAccentSeed: systemAccentSeed,
     theme: built,
   );
   return built;
@@ -365,19 +357,10 @@ class ParfaitThemeScope extends StatelessWidget {
     bool elevated = false,
     required Widget child,
   }) {
-    final outer = ParfaitTheme.of(context);
     final material = _darkReplicaThemeOf(context);
     final parfait =
         material.extension<ParfaitThemeExtension>()?.data ??
-        ParfaitThemeData.resolve(
-          brightness: Brightness.dark,
-          platform: outer.platform,
-          pureBlack: outer.preferPureBlackDark,
-          accentPalette: outer.accentPalette,
-          customAccentArgb: outer.customAccentArgb,
-          colorStyle: outer.colorStyle,
-          systemAccentSeed: outer.systemAccentSeed,
-        );
+        ParfaitTheme.of(context);
     return ParfaitThemeScope(
       key: key,
       materialTheme: material,

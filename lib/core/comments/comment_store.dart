@@ -187,31 +187,12 @@ class _CommentStore extends Notifier<_CommentStoreState>
     }
   }
 
-  void failSend(CommentSendOperation operation, Object error) {
-    if (!_owns(
-      operation.envelope,
-      key: operation.key,
-      kind: CommentMutationKind.send,
-    )) {
-      return;
-    }
-    final cancelled =
-        error is ApiCancelled || operation.cancelToken.isCancelled;
-    if (cancelled) {
-      ledger.discard(operation.envelope, MutationDiscardReason.cancelled);
-    } else {
-      ledger.finish(operation.envelope);
-    }
-    _setMutation(
-      operation.key,
-      CommentMutation(
-        kind: CommentMutationKind.send,
-        envelope: operation.envelope,
-        status: cancelled ? MutationStatus.cancelled : MutationStatus.failed,
-        error: cancelled ? null : error,
-      ),
-    );
-  }
+  void failSend(CommentSendOperation operation, Object error) => _failMutation(
+    key: operation.key,
+    envelope: operation.envelope,
+    kind: CommentMutationKind.send,
+    error: error,
+  );
 
   bool cancelSend(CommentSendOperation operation) {
     if (!_owns(
@@ -278,50 +259,36 @@ class _CommentStore extends Notifier<_CommentStoreState>
     _removeEntity(target);
   }
 
-  void failDelete(CommentDeleteOperation operation, Object error) {
-    if (!_owns(
-      operation.envelope,
-      key: operation.key,
-      kind: CommentMutationKind.delete,
-    )) {
-      return;
-    }
-    final cancelled =
-        error is ApiCancelled || operation.cancelToken.isCancelled;
+  void failDelete(CommentDeleteOperation operation, Object error) =>
+      _failMutation(
+        key: operation.key,
+        envelope: operation.envelope,
+        kind: CommentMutationKind.delete,
+        error: error,
+      );
+
+  void _failMutation({
+    required String key,
+    required MutationEnvelope envelope,
+    required CommentMutationKind kind,
+    required Object error,
+  }) {
+    if (!_owns(envelope, key: key, kind: kind)) return;
+    final cancelled = error is ApiCancelled || envelope.cancelToken.isCancelled;
     if (cancelled) {
-      ledger.discard(operation.envelope, MutationDiscardReason.cancelled);
+      ledger.discard(envelope, MutationDiscardReason.cancelled);
     } else {
-      ledger.finish(operation.envelope);
+      ledger.finish(envelope);
     }
     _setMutation(
-      operation.key,
+      key,
       CommentMutation(
-        kind: CommentMutationKind.delete,
-        envelope: operation.envelope,
+        kind: kind,
+        envelope: envelope,
         status: cancelled ? MutationStatus.cancelled : MutationStatus.failed,
         error: cancelled ? null : error,
       ),
     );
-  }
-
-  bool cancelDelete(CommentDeleteOperation operation) {
-    if (!_owns(
-      operation.envelope,
-      key: operation.key,
-      kind: CommentMutationKind.delete,
-    )) {
-      return false;
-    }
-    ledger.discard(operation.envelope, MutationDiscardReason.cancelled);
-    _setMutation(
-      operation.key,
-      CommentMutation(
-        kind: CommentMutationKind.delete,
-        envelope: operation.envelope,
-        status: MutationStatus.cancelled,
-      ),
-    );
-    return true;
   }
 
   /// Removes a confirmed entity and, for a root, every reply in the same
