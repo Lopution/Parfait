@@ -1047,13 +1047,11 @@ class _IosEdgeBackDetectorState<T> extends State<_IosEdgeBackDetector<T>>
   }
 }
 
-/// Only competes for drags moving inward from the screen's leading edge, so
-/// an outward swipe inside a pager or vertical scroll at the edge stays free.
-class _InwardHorizontalDragGestureRecognizer
-    extends HorizontalDragGestureRecognizer {
-  _InwardHorizontalDragGestureRecognizer({super.debugOwner});
+/// Shared 22-degree diagonal tolerance cone for edge-back horizontal and
+/// canvas-dismiss vertical drag recognizers.
+mixin _ConeDragFilter on OneSequenceGestureRecognizer {
+  static const _tan22 = 0.404026;
 
-  double inwardSign = 1.0;
   Offset? _startPosition;
   bool _decided = false;
 
@@ -1064,26 +1062,50 @@ class _InwardHorizontalDragGestureRecognizer
     super.addAllowedPointer(event);
   }
 
+  /// Evaluates [event] along ([primaryOf], [crossOf]). Returns true when the
+  /// gesture was rejected and should not be forwarded to `super.handleEvent`.
+  bool filterConeEvent(
+    PointerEvent event, {
+    required double Function(Offset delta) primaryOf,
+    required double Function(Offset delta) crossOf,
+  }) {
+    if (_decided || _startPosition == null || event is! PointerMoveEvent) {
+      return false;
+    }
+    final delta = event.position - _startPosition!;
+    final primary = primaryOf(delta);
+    final cross = crossOf(delta);
+    final slop = gestureSettings?.touchSlop ?? kTouchSlop;
+    final halfSlop = slop * 0.5;
+    if (primary < -halfSlop ||
+        (cross < -halfSlop && primary < cross.abs() / _tan22) ||
+        (cross > halfSlop && primary < cross * _tan22)) {
+      _decided = true;
+      resolve(GestureDisposition.rejected);
+      return true;
+    }
+    if (primary > slop) _decided = true;
+    return false;
+  }
+}
+
+/// Only competes for drags moving inward from the screen's leading edge, so
+/// an outward swipe inside a pager or vertical scroll at the edge stays free.
+class _InwardHorizontalDragGestureRecognizer
+    extends HorizontalDragGestureRecognizer
+    with _ConeDragFilter {
+  _InwardHorizontalDragGestureRecognizer({super.debugOwner});
+
+  double inwardSign = 1.0;
+
   @override
   void handleEvent(PointerEvent event) {
-    if (!_decided && _startPosition != null && event is PointerMoveEvent) {
-      final delta = event.position - _startPosition!;
-      final dx = delta.dx * inwardSign;
-      final dy = delta.dy;
-      final slop = gestureSettings?.touchSlop ?? kTouchSlop;
-      // 22-degree right-downward tolerance cone: allow natural inward +
-      // downward-tilted thumb arcs while rejecting upward or outward swipes.
-      const tan22 = 0.404026;
-      final tooUpward = dy < -slop * 0.5 && dx < dy.abs() / tan22;
-      final tooSteepDown = dy > slop * 0.5 && dx < dy * tan22;
-      if (dx < -slop * 0.5 || tooUpward || tooSteepDown) {
-        _decided = true;
-        resolve(GestureDisposition.rejected);
-        return;
-      }
-      if (dx > slop) {
-        _decided = true;
-      }
+    if (filterConeEvent(
+      event,
+      primaryOf: (d) => d.dx * inwardSign,
+      crossOf: (d) => d.dy,
+    )) {
+      return;
     }
     super.handleEvent(event);
   }
@@ -1093,49 +1115,69 @@ class _InwardHorizontalDragGestureRecognizer
 /// upward scrolls or horizontal pager swipes so [CustomScrollView] and
 /// [PageView] / [DetailImagePager] never lose responsiveness.
 class _DownwardVerticalDragGestureRecognizer
-    extends VerticalDragGestureRecognizer {
+    extends VerticalDragGestureRecognizer
+    with _ConeDragFilter {
   _DownwardVerticalDragGestureRecognizer({super.debugOwner});
-
-  Offset? _startPosition;
-  bool _decided = false;
-
-  @override
-  void addAllowedPointer(PointerDownEvent event) {
-    _startPosition = event.position;
-    _decided = false;
-    super.addAllowedPointer(event);
-  }
 
   @override
   void handleEvent(PointerEvent event) {
-    if (!_decided && _startPosition != null && event is PointerMoveEvent) {
-      final delta = event.position - _startPosition!;
-      final dy = delta.dy;
-      final dx = delta.dx;
-      final slop = gestureSettings?.touchSlop ?? kTouchSlop;
-      // Accept straight downward pulls plus a 22-degree right-downward
-      // diagonal tolerance cone while rejecting upward scrolls and horizontal
-      // pager swipes.
-      const tan22 = 0.404026;
-      final tooFarLeft = dx < -slop * 0.5 && dy < dx.abs() / tan22;
-      final tooFlatRight = dx > slop * 0.5 && dy < dx * tan22;
-      if (dy < -slop * 0.5 || tooFarLeft || tooFlatRight) {
-        _decided = true;
-        resolve(GestureDisposition.rejected);
-        return;
-      }
-      if (dy > slop) {
-        _decided = true;
-      }
+    if (filterConeEvent(event, primaryOf: (d) => d.dy, crossOf: (d) => d.dx)) {
+      return;
     }
     super.handleEvent(event);
   }
 }
 
-class _IosCanvasDismissController<T> {
+/// Shared lifecycle for route-level user gesture controllers (canvas dismiss
+/// and edge-back): starts the navigator user gesture on construction, detaches
+/// animation listeners once, and notifies [navigator.didStopUserGesture]
+/// synchronously on completion or post-frame on disposal.
+abstract class _IosRouteGestureController {
+  _IosRouteGestureController({
+    required this.navigator,
+    required this.onFinished,
+  }) {
+    navigator.didStartUserGesture();
+  }
+
+  final NavigatorState navigator;
+  final VoidCallback onFinished;
+
+  bool _dragEnded = false;
+  bool _finished = false;
+
+  void detachListeners();
+
+  void stopActiveReturnAnimation() {}
+
+  void cancelOnDispose() {
+    if (_finished) return;
+    _finished = true;
+    detachListeners();
+    stopActiveReturnAnimation();
+    onFinished();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (navigator.mounted) {
+        navigator.didStopUserGesture();
+      }
+    });
+  }
+
+  void complete() {
+    if (_finished) return;
+    _finished = true;
+    detachListeners();
+    onFinished();
+    if (navigator.mounted) {
+      navigator.didStopUserGesture();
+    }
+  }
+}
+
+class _IosCanvasDismissController<T> extends _IosRouteGestureController {
   _IosCanvasDismissController({
     required this.route,
-    required this.navigator,
+    required super.navigator,
     required this.controller,
     required this.returnController,
     required this.returnDuration,
@@ -1144,16 +1186,13 @@ class _IosCanvasDismissController<T> {
     required this.isVertical,
     required this.isRtl,
     required this.getIsCurrent,
-    required this.onFinished,
+    required super.onFinished,
   }) : _dismissExtent = math.max(
          120.0,
          math.min(viewport.width, viewport.height) * 0.45,
-       ) {
-    navigator.didStartUserGesture();
-  }
+       );
 
   final _FuncPageRoute<T> route;
-  final NavigatorState navigator;
   final AnimationController controller;
   final AnimationController returnController;
   final Duration returnDuration;
@@ -1162,17 +1201,13 @@ class _IosCanvasDismissController<T> {
   final bool isVertical;
   final bool isRtl;
   final ValueGetter<bool> getIsCurrent;
-  final VoidCallback onFinished;
   final double _dismissExtent;
 
   Offset _rawDelta = Offset.zero;
   _CanvasDragState _currentState = _CanvasDragState.zero;
   double _currentBackdropFactor = 1.0;
-  AnimationStatusListener? _routeStatusListener;
   VoidCallback? _returnTickListener;
   AnimationStatusListener? _returnStatusListener;
-  bool _dragEnded = false;
-  bool _finished = false;
 
   void dragUpdate(Offset logicalDelta) {
     if (_dragEnded || _finished) return;
@@ -1219,14 +1254,14 @@ class _IosCanvasDismissController<T> {
       // End the user gesture before popping so HeroController.didChangeTop
       // triggers the return flight from the dragged canvas rect onto the
       // unscaled 1.0x destination card.
-      _complete();
+      complete();
       navigator.pop();
       return;
     }
 
     if (returnDuration == Duration.zero) {
       route._setCanvasDrag(_CanvasDragState.zero, backdropFactor: 1.0);
-      _complete();
+      complete();
       return;
     }
 
@@ -1244,7 +1279,7 @@ class _IosCanvasDismissController<T> {
       if (status == AnimationStatus.completed ||
           status == AnimationStatus.dismissed) {
         route._setCanvasDrag(_CanvasDragState.zero, backdropFactor: 1.0);
-        _complete();
+        complete();
       }
     };
     returnController
@@ -1255,36 +1290,15 @@ class _IosCanvasDismissController<T> {
       ..forward();
   }
 
-  void cancelOnDispose() {
-    if (_finished) return;
-    _finished = true;
-    _detachListeners();
+  @override
+  void stopActiveReturnAnimation() {
     if (returnController.isAnimating) {
       returnController.stop();
     }
-    onFinished();
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (navigator.mounted) {
-        navigator.didStopUserGesture();
-      }
-    });
   }
 
-  void _complete() {
-    if (_finished) return;
-    _finished = true;
-    _detachListeners();
-    onFinished();
-    if (navigator.mounted) {
-      navigator.didStopUserGesture();
-    }
-  }
-
-  void _detachListeners() {
-    if (_routeStatusListener case final listener?) {
-      _routeStatusListener = null;
-      controller.removeStatusListener(listener);
-    }
+  @override
+  void detachListeners() {
     if (_returnTickListener case final listener?) {
       _returnTickListener = null;
       returnController.removeListener(listener);
@@ -1296,28 +1310,22 @@ class _IosCanvasDismissController<T> {
   }
 }
 
-class _IosBackGestureController<T> {
+class _IosBackGestureController<T> extends _IosRouteGestureController {
   _IosBackGestureController({
-    required this.navigator,
+    required super.navigator,
     required this.controller,
     required this.getIsActive,
     required this.getIsCurrent,
     required this.dropDuration,
-    required this.onFinished,
-  }) {
-    navigator.didStartUserGesture();
-  }
+    required super.onFinished,
+  });
 
   final AnimationController controller;
-  final NavigatorState navigator;
   final ValueGetter<bool> getIsActive;
   final ValueGetter<bool> getIsCurrent;
   final Duration dropDuration;
-  final VoidCallback onFinished;
 
   AnimationStatusListener? _statusListener;
-  bool _dragEnded = false;
-  bool _finished = false;
 
   void dragUpdate(double delta) {
     if (_dragEnded || _finished) return;
@@ -1369,38 +1377,17 @@ class _IosBackGestureController<T> {
       _statusListener = (AnimationStatus status) {
         if (status == AnimationStatus.completed ||
             status == AnimationStatus.dismissed) {
-          _complete();
+          complete();
         }
       };
       controller.addStatusListener(_statusListener!);
     } else {
-      _complete();
+      complete();
     }
   }
 
-  void cancelOnDispose() {
-    if (_finished) return;
-    _finished = true;
-    _detachListener();
-    onFinished();
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (navigator.mounted) {
-        navigator.didStopUserGesture();
-      }
-    });
-  }
-
-  void _complete() {
-    if (_finished) return;
-    _finished = true;
-    _detachListener();
-    onFinished();
-    if (navigator.mounted) {
-      navigator.didStopUserGesture();
-    }
-  }
-
-  void _detachListener() {
+  @override
+  void detachListeners() {
     if (_statusListener case final listener?) {
       _statusListener = null;
       controller.removeStatusListener(listener);

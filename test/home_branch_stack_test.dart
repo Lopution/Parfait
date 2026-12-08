@@ -362,9 +362,9 @@ void main() {
     expect(tester.getSize(rail).width, ShellRail.expandedWidth);
     expect(find.byTooltip('收起侧栏'), findsNothing);
 
-    await ProviderScope.containerOf(
-      tester.element(rail),
-    ).read(settingsProvider.notifier).setInterfaceForm(InterfaceForm.touch);
+    await ProviderScope.containerOf(tester.element(rail))
+        .read(settingsProvider.notifier)
+        .patch((s) => s.copyWith(interfaceForm: InterfaceForm.touch));
     await tester.pumpAndSettle();
     // Wide touch (>= 840x480) keeps the rail collapsed by default while still
     // offering the manual expand toggle (`NAV-20`).

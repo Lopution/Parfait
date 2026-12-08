@@ -24,7 +24,7 @@ class LanguageSettingsPage extends ConsumerWidget {
               onTap: persistSettingTap(
                 context,
                 ref,
-                (n) => n.selectLanguage(item.$2),
+                (s) => s.copyWith(languageTag: item.$2),
               ),
             ),
         ],

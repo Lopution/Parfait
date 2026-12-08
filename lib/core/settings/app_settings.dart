@@ -575,11 +575,6 @@ class AppSettings {
   bool get pixivHistoryEnabled => enablePixivHistory;
   bool get blockR18 => enableLocalBlockR18;
   bool get blockAI => enableLocalBlockAI;
-  int get maxDownloads => maxDownloadCount;
-
-  /// Retained as a source-compatible no-rewrite helper. Image routing is now
-  /// owned by the exact-host network policy, so settings never alter a URL.
-  String rewriteImageUrl(String url) => url;
 
   static const _unset = Object();
 

@@ -206,7 +206,10 @@ void main() {
       // Changing exploration tilt in official mode must NOT refetch.
       await container
           .read(settingsProvider.notifier)
-          .setRecommendationExploration(ExplorationTilt.explore);
+          .patch(
+            (s) =>
+                s.copyWith(recommendationExploration: ExplorationTilt.explore),
+          );
       await pumpEventQueue();
       expect(api.sent('/v1/illust/recommended').length, 1);
     },

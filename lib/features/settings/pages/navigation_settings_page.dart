@@ -106,7 +106,11 @@ class _InterfaceFormTile extends ConsumerWidget {
         ])
           AppMenuEntry<InterfaceForm>(value: value, label: label),
       ],
-      onChanged: persistSetting(context, ref, (n, v) => n.setInterfaceForm(v)),
+      onChanged: persistSettingUpdate(
+        context,
+        ref,
+        (s, v) => s.copyWith(interfaceForm: v),
+      ),
     );
   }
 }
@@ -122,7 +126,11 @@ class _CloseToTrayTile extends ConsumerWidget {
       setting: Setting.closeToTray,
       subtitle: Text(context.l10n.closeToTrayHint),
       value: closeToTray,
-      onChanged: persistSetting(context, ref, (n, v) => n.setCloseToTray(v)),
+      onChanged: persistSettingUpdate(
+        context,
+        ref,
+        (s, v) => s.copyWith(closeToTray: v),
+      ),
     );
   }
 }
@@ -167,7 +175,7 @@ class _StartPageGroup extends ConsumerWidget {
           onTap: persistSettingTap(
             context,
             ref,
-            (n) => n.setHomeStartPage(value),
+            (s) => s.copyWith(homeStartPage: value),
           ),
         );
     return SettingsGroup(

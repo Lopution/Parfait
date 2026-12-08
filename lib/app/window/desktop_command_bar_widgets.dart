@@ -188,8 +188,9 @@ class DesktopCommandFilterPopover extends ConsumerWidget {
             onChanged: (next) => unawaited(
               persistSettings(
                 context,
-                () =>
-                    ref.read(settingsProvider.notifier).setLocalBlockR18(next),
+                () => ref
+                    .read(settingsProvider.notifier)
+                    .patch((s) => s.copyWith(enableLocalBlockR18: next)),
               ),
             ),
           ),
@@ -205,7 +206,9 @@ class DesktopCommandFilterPopover extends ConsumerWidget {
             onChanged: (next) => unawaited(
               persistSettings(
                 context,
-                () => ref.read(settingsProvider.notifier).setLocalBlockAI(next),
+                () => ref
+                    .read(settingsProvider.notifier)
+                    .patch((s) => s.copyWith(enableLocalBlockAI: next)),
               ),
             ),
           ),

@@ -241,16 +241,27 @@ ValueChanged<T> persistSetting<T>(
       ),
     );
 
-/// Persists a tap callback against [settingsProvider].
+/// Persists a direct [AppSettings] field update against [settingsProvider].
+ValueChanged<T> persistSettingUpdate<T>(
+  BuildContext context,
+  WidgetRef ref,
+  AppSettings Function(AppSettings settings, T value) transform,
+) => persistSetting(
+  context,
+  ref,
+  (notifier, value) => notifier.patch((s) => transform(s, value)),
+);
+
+/// Persists a tap that updates [AppSettings] directly.
 VoidCallback persistSettingTap(
   BuildContext context,
   WidgetRef ref,
-  Future<void> Function(SettingsController notifier) write,
+  AppSettings Function(AppSettings settings) transform,
 ) =>
     () => unawaited(
       persistSettings(
         context,
-        () => write(ref.read(settingsProvider.notifier)),
+        () => ref.read(settingsProvider.notifier).patch(transform),
       ),
     );
 

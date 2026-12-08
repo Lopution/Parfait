@@ -2,19 +2,16 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../auth/account_store.dart';
 import '../entity/illust_entity.dart';
-import '../entity/illust_store.dart';
-import '../network/next_page_parser.dart';
 import '../novel/novel_entity.dart';
 import '../novel/novel_repository.dart';
 import '../novel/novel_snapshot_codec.dart';
-import '../novel/novel_store.dart';
+import '../paging/feed_page_helpers.dart';
 import '../paging/paged_feed_controller.dart';
 import '../recommendation/recommendation_mixer.dart';
 import '../recommendation/recommendation_models.dart';
 import '../recommendation/recommendation_providers.dart';
 import '../settings/settings_controller.dart';
 import '../user/user_repository.dart';
-import '../user/user_store.dart';
 import 'illust_snapshot_codec.dart';
 import 'recommended_repository.dart';
 
@@ -89,9 +86,6 @@ class _RecommendedFeedController extends PagedFeedController {
   int get filterMinVisible => 24;
 
   @override
-  int get filterMaxRefillPages => 3;
-
-  @override
   List<int> filterPageIds(
     List<int> ids, {
     Map<int, IllustEntity>? incomingIllusts,
@@ -163,66 +157,43 @@ class _RecommendedFeedController extends PagedFeedController {
     state = AsyncData(current.copyWith(ids: nextIds));
   }
 
-  Future<FeedPage> _fetchIllust(FeedRequestContext context) async {
-    final store = ref.read(illustStoreProvider);
-    final revision = store.revisionNow();
-    final page = await ref
-        .read(recommendedIllustRepositoryProvider)
-        .fetchPage(
-          context.cursor,
-          contentType: recommendedIllustContentType(key.type),
-          cancelToken: context.cancelToken,
-        );
-    return FeedPage(
-      ids: [for (final item in page.illusts) item.id],
-      nextCursor: page.nextUrl,
-      incomingIllusts: {for (final item in page.illusts) item.id: item},
-      commit: (_) => store.mergeAll(page.illusts, snapshotRevision: revision),
-    );
-  }
+  Future<FeedPage> _fetchIllust(FeedRequestContext context) =>
+      fetchIllustFeedPage(ref, () async {
+        final page = await ref
+            .read(recommendedIllustRepositoryProvider)
+            .fetchPage(
+              context.cursor,
+              contentType: recommendedIllustContentType(key.type),
+              cancelToken: context.cancelToken,
+            );
+        return (illusts: page.illusts, nextUrl: page.nextUrl);
+      });
 
-  Future<FeedPage> _fetchNovel(FeedRequestContext context) async {
-    final store = ref.read(novelStoreProvider.notifier);
-    final page = await ref
-        .read(novelRepositoryProvider)
-        .fetchRecommended(
-          cursor: context.cursor,
-          cancelToken: context.cancelToken,
-        );
-    return FeedPage(
-      ids: [for (final item in page.novels) item.id],
-      nextCursor: page.nextUrl,
-      incomingNovels: {for (final item in page.novels) item.id: item},
-      commit: (_) => store.mergeAll(page.novels),
-    );
-  }
+  Future<FeedPage> _fetchNovel(FeedRequestContext context) =>
+      fetchNovelFeedPage(ref, () async {
+        final page = await ref
+            .read(novelRepositoryProvider)
+            .fetchRecommended(
+              cursor: context.cursor,
+              cancelToken: context.cancelToken,
+            );
+        return (novels: page.novels, nextUrl: page.nextUrl);
+      });
 
-  Future<FeedPage> _fetchUsers(FeedRequestContext context) async {
-    final store = ref.read(userStoreProvider.notifier);
-    final illustStore = ref.read(illustStoreProvider);
-    final revision = illustStore.revisionNow();
-    final page = await ref
-        .read(userRepositoryProvider)
-        .fetchRecommended(
-          cursor: context.cursor,
-          cancelToken: context.cancelToken,
+  Future<FeedPage> _fetchUsers(FeedRequestContext context) =>
+      fetchUserPreviewFeedPage(ref, () async {
+        final page = await ref
+            .read(userRepositoryProvider)
+            .fetchRecommended(
+              cursor: context.cursor,
+              cancelToken: context.cancelToken,
+            );
+        return (
+          users: page.users,
+          nextUrl: page.nextUrl,
+          previewIllusts: page.previewIllusts,
         );
-    return FeedPage(
-      ids: [for (final item in page.users) item.id],
-      nextCursor: page.nextUrl,
-      commit: (_) {
-        store.mergeAll(page.users, followSnapshotRevision: revision.follow);
-        illustStore.mergeAll(
-          page.previewIllusts.values.expand((illusts) => illusts),
-          snapshotRevision: revision,
-        );
-        ref.read(userPreviewIdsProvider.notifier).record({
-          for (final MapEntry(:key, :value) in page.previewIllusts.entries)
-            key: [for (final illust in value) illust.id],
-        });
-      },
-    );
-  }
+      });
 
   @override
   String? validateCursor(String? rawCursor) {
@@ -235,13 +206,7 @@ class _RecommendedFeedController extends PagedFeedController {
       }
       return rawCursor;
     }
-    // Reject early via the allowlist; store the validated request URI.
-    try {
-      NextPageParser.parse(rawCursor);
-      return rawCursor;
-    } on NextPageParseError {
-      return null;
-    }
+    return acceptParsedCursor(rawCursor);
   }
 }
 

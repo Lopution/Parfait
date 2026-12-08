@@ -43,30 +43,30 @@ class MotionSettingsPage extends ConsumerWidget {
             // animation to zero, so the speed has nothing to drive.
             onChanged: settings.reduceMotion
                 ? null
-                : persistSetting(
+                : persistSettingUpdate(
                     context,
                     ref,
-                    (n, s) => n.setAnimationSpeed(s),
+                    (s, speed) => s.copyWith(animationSpeed: speed),
                   ),
           ),
           SettingsControl(
             setting: Setting.reduceMotion,
             subtitle: Text(context.l10n.reduceMotionHint),
             value: settings.reduceMotion,
-            onChanged: persistSetting(
+            onChanged: persistSettingUpdate(
               context,
               ref,
-              (n, v) => n.setReduceMotion(v),
+              (s, v) => s.copyWith(reduceMotion: v),
             ),
           ),
           SettingsControl(
             setting: Setting.pressFeedback,
             subtitle: Text(context.l10n.pressFeedbackHint),
             value: settings.pressFeedback,
-            onChanged: persistSetting(
+            onChanged: persistSettingUpdate(
               context,
               ref,
-              (n, v) => n.setPressFeedback(v),
+              (s, v) => s.copyWith(pressFeedback: v),
             ),
           ),
         ],
@@ -127,7 +127,7 @@ class _HapticStrengthGroup extends ConsumerWidget {
                 context,
                 () => ref
                     .read(settingsProvider.notifier)
-                    .setHapticStrength(strength),
+                    .patch((s) => s.copyWith(hapticStrength: strength)),
               ),
             );
           },

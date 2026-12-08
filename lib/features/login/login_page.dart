@@ -192,7 +192,9 @@ class _LoginPageState extends ConsumerState<LoginPage> {
       );
       if (!confirmed || !mounted) return;
       unawaited(
-        ref.read(settingsProvider.notifier).acknowledgeLoginProxyNotice(),
+        ref
+            .read(settingsProvider.notifier)
+            .patch((s) => s.copyWith(loginProxyNoticeAcknowledged: true)),
       );
     }
     if (!mounted) return;
@@ -220,7 +222,9 @@ class _LoginPageState extends ConsumerState<LoginPage> {
   void _persistNetworkMode(NetworkMode mode) {
     unawaited(() async {
       try {
-        await ref.read(settingsProvider.notifier).setNetworkMode(mode);
+        await ref
+            .read(settingsProvider.notifier)
+            .patch((s) => s.copyWith(networkMode: mode));
       } on Object catch (error) {
         if (!mounted) return;
         showErrorSnackBar(

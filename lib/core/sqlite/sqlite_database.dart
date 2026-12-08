@@ -34,19 +34,21 @@ DatabaseFactory sqliteDatabaseFactory({required bool useMobileSqflite}) {
 /// [databasePath] without changing the production lifecycle.
 class SqliteDatabase {
   SqliteDatabase({
-    required this.databaseName,
-    required this.schemaVersion,
+    required String databaseName,
+    required int schemaVersion,
     required sqflite.OnDatabaseCreateFn onCreate,
     required sqflite.OnDatabaseVersionChangeFn onUpgrade,
-    required sqflite.OnDatabaseVersionChangeFn onDowngrade,
+    sqflite.OnDatabaseVersionChangeFn? onDowngrade,
     sqflite.OnDatabaseConfigureFn? onConfigure,
     String? closedMessage,
     DatabaseFactory? factory,
     String? databasePath,
     @visibleForTesting bool? useInMemoryByDefault,
-  }) : _onCreate = onCreate,
+  }) : _databaseName = databaseName,
+       _schemaVersion = schemaVersion,
+       _onCreate = onCreate,
        _onUpgrade = onUpgrade,
-       _onDowngrade = onDowngrade,
+       _onDowngrade = onDowngrade ?? refuseDowngrade(databaseName),
        _onConfigure = onConfigure,
        _closedMessage = closedMessage ?? '$databaseName is closed',
        _factory = factory ?? _platformDatabaseFactory(),
@@ -55,8 +57,8 @@ class SqliteDatabase {
            useInMemoryByDefault ??
            (Platform.environment['FLUTTER_TEST'] == 'true');
 
-  final String databaseName;
-  final int schemaVersion;
+  final String _databaseName;
+  final int _schemaVersion;
   final sqflite.OnDatabaseCreateFn _onCreate;
   final sqflite.OnDatabaseVersionChangeFn _onUpgrade;
   final sqflite.OnDatabaseVersionChangeFn _onDowngrade;
@@ -106,7 +108,7 @@ class SqliteDatabase {
     return _factory.openDatabase(
       databasePath,
       options: OpenDatabaseOptions(
-        version: schemaVersion,
+        version: _schemaVersion,
         // The factory hands every opener of a path the same database,
         // `:memory:` included; each in-memory database must be its own.
         singleInstance: !isInMemory,
@@ -134,7 +136,7 @@ class SqliteDatabase {
     if (_useInMemoryByDefault) {
       return sqflite.inMemoryDatabasePath;
     }
-    return path.join(await _factory.getDatabasesPath(), databaseName);
+    return path.join(await _factory.getDatabasesPath(), _databaseName);
   }
 
   /// Closes the connection idempotently, awaiting any in-flight open or close.

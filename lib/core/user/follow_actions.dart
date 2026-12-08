@@ -1,10 +1,9 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import '../actionqueue/action_bootstrap.dart';
 import '../actionqueue/action_models.dart';
 import '../mutation/mutation_models.dart';
-import '../network/api_error.dart';
+import '../mutation/toggle_mutation_actions.dart';
 import 'follow_models.dart';
 import 'follow_repository.dart';
 import 'follow_store.dart';
@@ -42,7 +41,14 @@ class _FollowActions {
     final entry = store.entryOf(userId);
     final wish = !(entry?.shown ?? false);
     if (entry != null && entry.isUnsettled) {
-      await _redirect(store, entry, userId, wish);
+      await redirectToggleTap(
+        _ref,
+        store,
+        entry,
+        userId,
+        wish,
+        dedupeKey: _dedupeKey(userId),
+      );
       return null;
     }
     return _settle(store, userId, wish: wish);
@@ -74,28 +80,6 @@ class _FollowActions {
       nextWish: () => store.entryOf(userId)?.wish,
     );
     return settled ? removed : null;
-  }
-
-  /// [_BookmarkActions] rule: a tap in flight records the wish; a tap on a
-  /// queued intent drops it.
-  Future<void> _redirect(
-    FollowStore store,
-    FollowEntry entry,
-    int userId,
-    bool wish,
-  ) async {
-    final operation = entry.pending;
-    if (operation == null || !entry.isQueued) {
-      store.want(userId, wish);
-      return;
-    }
-    final dropped = await _ref
-        .read(actionQueueProvider)
-        .dropPending(
-          owner: operation.envelope.accountId,
-          dedupeKey: _dedupeKey(userId),
-        );
-    if (dropped) store.cancel(operation);
   }
 
   Future<bool> _unfollow(
@@ -144,67 +128,35 @@ class _FollowActions {
   }
 
   /// True when the server confirmed [operation].
-  Future<bool> _run(FollowStore store, FollowOperation operation) async {
-    try {
-      final repository = _ref.read(followRepositoryProvider);
-      switch (operation.kind) {
-        case FollowOperationKind.add:
-          await repository.add(
-            operation.userId,
-            restrict: operation.restrict,
-            cancelToken: operation.cancelToken,
-          );
-        case FollowOperationKind.delete:
-          await repository.delete(
-            operation.userId,
-            cancelToken: operation.cancelToken,
-          );
-      }
-      store.commit(operation);
-      // A completed mutation is connectivity evidence — piggyback a queue
-      // drain so earlier offline intents replay immediately.
-      pumpActionQueue(_ref);
-      return true;
-    } on ApiError catch (error) {
-      if (await _enqueueOffline(operation, error)) {
-        store.markQueued(operation);
-      } else {
-        store.fail(operation, error);
-      }
-    } on Object catch (error) {
-      // Any error, including cancellation, must release the pending spinner
-      // and leave the last confirmed value visible.
-      store.fail(operation, error);
-    }
-    return false;
-  }
-
-  /// Connectivity-class failures persist the intent instead of failing the
-  /// entry: the store keeps its pending state and the queued action replays
-  /// through the same repository once the queue drains. Returns true when
-  /// the intent is durably queued; a store failure falls back to the
-  /// visible error path.
-  Future<bool> _enqueueOffline(FollowOperation op, ApiError error) async {
-    if (!isConnectivityError(error)) return false;
-    try {
-      await _ref
-          .read(actionQueueProvider)
-          .enqueue(
-            owner: op.envelope.accountId,
-            type: op.kind == FollowOperationKind.add
-                ? ActionTypes.followAdd
-                : ActionTypes.followDelete,
-            dedupeKey: _dedupeKey(op.userId),
-            payload: {
-              'user': op.userId,
-              if (op.kind == FollowOperationKind.add)
-                'restrict': op.restrict.name,
-            },
-          );
-      return true;
-    } on Object {
-      return false;
-    }
+  Future<bool> _run(FollowStore store, FollowOperation operation) {
+    final repository = _ref.read(followRepositoryProvider);
+    return runToggleOperation(
+      _ref,
+      store,
+      operation,
+      execute: () => switch (operation.kind) {
+        FollowOperationKind.add => repository.add(
+          operation.userId,
+          restrict: operation.restrict,
+          cancelToken: operation.cancelToken,
+        ),
+        FollowOperationKind.delete => repository.delete(
+          operation.userId,
+          cancelToken: operation.cancelToken,
+        ),
+      },
+      offlineAction: (
+        type: operation.kind == FollowOperationKind.add
+            ? ActionTypes.followAdd
+            : ActionTypes.followDelete,
+        dedupeKey: _dedupeKey(operation.userId),
+        payload: {
+          'user': operation.userId,
+          if (operation.kind == FollowOperationKind.add)
+            'restrict': operation.restrict.name,
+        },
+      ),
+    );
   }
 }
 

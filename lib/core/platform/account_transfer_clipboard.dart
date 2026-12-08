@@ -76,46 +76,17 @@ class MethodChannelTransferClipboard implements TransferClipboard {
   final MethodChannel _channel;
 
   @override
-  Future<TransferClipboardCapabilities> capabilities() async {
-    try {
-      final raw = await _channel.invokeMethod<Object?>(
+  Future<TransferClipboardCapabilities> capabilities() =>
+      readSensitiveClipboardCapabilities(
+        _channel,
         TransferClipboardMethods.capabilities,
       );
-      if (raw is! Map) {
-        throw const AccountTransferException(
-          AccountTransferErrorCode.clipboardUnavailable,
-          'clipboard capabilities response is malformed',
-        );
-      }
-      final sensitive = raw['sensitiveMarkSupported'];
-      return TransferClipboardCapabilities(
-        sensitiveMarkSupported: sensitive == true,
-      );
-    } on AccountTransferException {
-      rethrow;
-    } on MissingPluginException {
-      // Desktop/web tests have no Android channel; treat as unsupported so
-      // callers show the explicit warning instead of crashing.
-      return const TransferClipboardCapabilities(sensitiveMarkSupported: false);
-    } on Object catch (error) {
-      throw AccountTransferException(
-        AccountTransferErrorCode.clipboardUnavailable,
-        'clipboard capabilities are unavailable',
-        cause: error,
-      );
-    }
-  }
 
   @override
   Future<void> write(String text, {required Duration clearAfter}) async {
-    if (text.isEmpty || text.length > TransferEnvelope.maxEncodedLength) {
-      throw const AccountTransferException(
-        AccountTransferErrorCode.clipboardUnavailable,
-        'clipboard payload is outside the supported size',
-      );
-    }
+    validateTransferClipboardText(text);
     final fingerprint = transferClipboardFingerprint(text);
-    try {
+    await _invokeChannel('write', () async {
       final result = await _channel.invokeMethod<Object?>(
         TransferClipboardMethods.write,
         <String, Object?>{
@@ -130,100 +101,57 @@ class MethodChannelTransferClipboard implements TransferClipboard {
           'clipboard write was not confirmed',
         );
       }
-    } on AccountTransferException {
-      rethrow;
-    } on PlatformException catch (error) {
-      throw AccountTransferException(
-        AccountTransferErrorCode.clipboardUnavailable,
-        'clipboard write is unavailable',
-        cause: error,
-      );
-    } on MissingPluginException catch (error) {
-      throw AccountTransferException(
-        AccountTransferErrorCode.clipboardUnavailable,
-        'clipboard write is unavailable on this platform',
-        cause: error,
-      );
-    } on Object catch (error) {
-      throw AccountTransferException(
-        AccountTransferErrorCode.clipboardUnavailable,
-        'clipboard write failed',
-        cause: error,
-      );
-    }
+    });
   }
 
   @override
-  Future<TransferClipboardContent?> read() async {
-    try {
-      final raw = await _channel.invokeMethod<Object?>(
-        TransferClipboardMethods.read,
-      );
-      if (raw == null) return null;
-      if (raw is! Map) {
-        throw const AccountTransferException(
-          AccountTransferErrorCode.clipboardUnavailable,
-          'clipboard response is malformed',
-        );
-      }
-      final map = <Object?, Object?>{};
-      for (final entry in raw.entries) {
-        map[entry.key] = entry.value;
-      }
-      if (map.length != 2 ||
-          !map.containsKey('text') ||
-          !map.containsKey('fingerprint')) {
-        throw const AccountTransferException(
-          AccountTransferErrorCode.clipboardUnavailable,
-          'clipboard response is malformed',
-        );
-      }
-      final text = map['text'];
-      final fingerprint = map['fingerprint'];
-      if (text is! String ||
-          fingerprint is! String ||
-          text.isEmpty ||
-          text.length > TransferEnvelope.maxEncodedLength ||
-          !RegExp(r'^[0-9a-f]{64}$').hasMatch(fingerprint) ||
-          transferClipboardFingerprint(text) != fingerprint) {
-        throw const AccountTransferException(
-          AccountTransferErrorCode.clipboardUnavailable,
-          'clipboard response is malformed',
-        );
-      }
-      return TransferClipboardContent(text: text, fingerprint: fingerprint);
-    } on AccountTransferException {
-      rethrow;
-    } on PlatformException catch (error) {
-      throw AccountTransferException(
+  Future<TransferClipboardContent?> read() => _invokeChannel('read', () async {
+    final raw = await _channel.invokeMethod<Object?>(
+      TransferClipboardMethods.read,
+    );
+    if (raw == null) return null;
+    if (raw is! Map) {
+      throw const AccountTransferException(
         AccountTransferErrorCode.clipboardUnavailable,
-        'clipboard read is unavailable',
-        cause: error,
-      );
-    } on MissingPluginException catch (error) {
-      throw AccountTransferException(
-        AccountTransferErrorCode.clipboardUnavailable,
-        'clipboard read is unavailable on this platform',
-        cause: error,
-      );
-    } on Object catch (error) {
-      throw AccountTransferException(
-        AccountTransferErrorCode.clipboardUnavailable,
-        'clipboard read failed',
-        cause: error,
+        'clipboard response is malformed',
       );
     }
-  }
+    final map = <Object?, Object?>{
+      for (final entry in raw.entries) entry.key: entry.value,
+    };
+    if (map.length != 2 ||
+        !map.containsKey('text') ||
+        !map.containsKey('fingerprint')) {
+      throw const AccountTransferException(
+        AccountTransferErrorCode.clipboardUnavailable,
+        'clipboard response is malformed',
+      );
+    }
+    final text = map['text'];
+    final fingerprint = map['fingerprint'];
+    if (text is! String ||
+        fingerprint is! String ||
+        text.isEmpty ||
+        text.length > TransferEnvelope.maxEncodedLength ||
+        !_fingerprintPattern.hasMatch(fingerprint) ||
+        transferClipboardFingerprint(text) != fingerprint) {
+      throw const AccountTransferException(
+        AccountTransferErrorCode.clipboardUnavailable,
+        'clipboard response is malformed',
+      );
+    }
+    return TransferClipboardContent(text: text, fingerprint: fingerprint);
+  });
 
   @override
   Future<bool> clearIfCurrent(String fingerprint) async {
-    if (!RegExp(r'^[0-9a-f]{64}$').hasMatch(fingerprint)) {
+    if (!_fingerprintPattern.hasMatch(fingerprint)) {
       throw const AccountTransferException(
         AccountTransferErrorCode.clipboardUnavailable,
         'clipboard fingerprint is malformed',
       );
     }
-    try {
+    return _invokeChannel('clear', () async {
       final result = await _channel.invokeMethod<Object?>(
         TransferClipboardMethods.clearIfCurrent,
         <String, Object?>{'fingerprint': fingerprint},
@@ -235,27 +163,72 @@ class MethodChannelTransferClipboard implements TransferClipboard {
         );
       }
       return result;
+    });
+  }
+
+  static final _fingerprintPattern = RegExp(r'^[0-9a-f]{64}$');
+
+  Future<T> _invokeChannel<T>(String action, Future<T> Function() run) async {
+    try {
+      return await run();
     } on AccountTransferException {
       rethrow;
     } on PlatformException catch (error) {
       throw AccountTransferException(
         AccountTransferErrorCode.clipboardUnavailable,
-        'clipboard clear is unavailable',
+        'clipboard $action is unavailable',
         cause: error,
       );
     } on MissingPluginException catch (error) {
       throw AccountTransferException(
         AccountTransferErrorCode.clipboardUnavailable,
-        'clipboard clear is unavailable on this platform',
+        'clipboard $action is unavailable on this platform',
         cause: error,
       );
     } on Object catch (error) {
       throw AccountTransferException(
         AccountTransferErrorCode.clipboardUnavailable,
-        'clipboard clear failed',
+        'clipboard $action failed',
         cause: error,
       );
     }
+  }
+}
+
+void validateTransferClipboardText(String text) {
+  if (text.isEmpty || text.length > TransferEnvelope.maxEncodedLength) {
+    throw const AccountTransferException(
+      AccountTransferErrorCode.clipboardUnavailable,
+      'clipboard payload is outside the supported size',
+    );
+  }
+}
+
+Future<TransferClipboardCapabilities> readSensitiveClipboardCapabilities(
+  MethodChannel channel,
+  String method,
+) async {
+  try {
+    final raw = await channel.invokeMethod<Object?>(method);
+    if (raw is! Map) {
+      throw const AccountTransferException(
+        AccountTransferErrorCode.clipboardUnavailable,
+        'clipboard capabilities response is malformed',
+      );
+    }
+    return TransferClipboardCapabilities(
+      sensitiveMarkSupported: raw['sensitiveMarkSupported'] == true,
+    );
+  } on AccountTransferException {
+    rethrow;
+  } on MissingPluginException {
+    return const TransferClipboardCapabilities(sensitiveMarkSupported: false);
+  } on Object catch (error) {
+    throw AccountTransferException(
+      AccountTransferErrorCode.clipboardUnavailable,
+      'clipboard capabilities are unavailable',
+      cause: error,
+    );
   }
 }
 

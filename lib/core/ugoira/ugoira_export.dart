@@ -11,6 +11,8 @@ import '../download/download_request.dart';
 import '../download/download_recovery.dart';
 import '../download/download_sink.dart';
 import '../download/download_transport.dart';
+import '../log.dart';
+import '../logging/crash_log.dart';
 import 'ugoira_limits.dart';
 import 'ugoira_repository.dart';
 import 'ugoira_recovery.dart';
@@ -492,7 +494,6 @@ class UgoiraExportJob {
   Future<UgoiraExportSnapshot>? _future;
   bool _terminal = false;
   bool _cleanupStarted = false;
-  Object? _recoveryError;
 
   DownloadSubmissionSnapshot get submission => _submission;
 
@@ -505,10 +506,6 @@ class UgoiraExportJob {
   UgoiraExportSnapshot get snapshot => _snapshot;
 
   Stream<UgoiraExportSnapshot> get events => _events.stream;
-
-  /// Persistence failures remain inspectable without turning a successfully
-  /// finalized MediaStore item into a contradictory failed UI result.
-  Object? get recoveryError => _recoveryError;
 
   Future<UgoiraExportSnapshot> start() => _future ??= _run();
 
@@ -690,7 +687,7 @@ class UgoiraExportJob {
     try {
       await _persistCurrent(pendingOutputId: pendingOutputId);
     } on Object catch (error) {
-      _recoveryError ??= error;
+      log('ugoira recovery persistence failed: ${CrashLog.describe(error)}');
     }
   }
 

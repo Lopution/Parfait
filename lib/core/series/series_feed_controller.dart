@@ -2,6 +2,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../entity/illust_store.dart';
 import '../illust/illust_snapshot_codec.dart';
+import '../paging/feed_page_helpers.dart';
 import '../paging/paged_feed_controller.dart';
 import 'series_repository.dart';
 import 'series_store.dart';
@@ -47,14 +48,12 @@ class _IllustSeriesFeedController extends PagedFeedController {
   }
 
   @override
-  String? validateCursor(String? rawCursor) {
-    if (rawCursor == null) return null;
-    return ref
-            .read(seriesRepositoryProvider)
-            .validateSeriesCursor(seriesId, cursor: rawCursor)
-        ? rawCursor
-        : null;
-  }
+  String? validateCursor(String? rawCursor) => acceptCursor(
+    rawCursor,
+    (cursor) => ref
+        .read(seriesRepositoryProvider)
+        .validateSeriesCursor(seriesId, cursor: cursor),
+  );
 }
 
 /// Paginated illust-series list of one user (`/v1/user/illust-series`,
@@ -85,14 +84,12 @@ class _UserSeriesFeedController extends PagedFeedController {
   }
 
   @override
-  String? validateCursor(String? rawCursor) {
-    if (rawCursor == null) return null;
-    return ref
-            .read(seriesRepositoryProvider)
-            .validateUserSeriesCursor(userId, cursor: rawCursor)
-        ? rawCursor
-        : null;
-  }
+  String? validateCursor(String? rawCursor) => acceptCursor(
+    rawCursor,
+    (cursor) => ref
+        .read(seriesRepositoryProvider)
+        .validateUserSeriesCursor(userId, cursor: cursor),
+  );
 }
 
 final illustSeriesFeedProvider = AsyncNotifierProvider.autoDispose

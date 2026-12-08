@@ -6,7 +6,7 @@ library;
 import 'package:flutter/foundation.dart';
 
 import '../mutation/mutation_models.dart';
-import '../network/pixiv_http_client.dart';
+import '../mutation/optimistic_toggle_store.dart';
 
 /// The two series families a watchlist can follow.
 enum WatchlistType {
@@ -105,24 +105,21 @@ enum WatchlistOpKind { add, delete }
 
 /// In-flight watchlist mutation handle (same contract as [BookmarkOp]).
 @immutable
-class WatchlistOp {
+class WatchlistOp extends ToggleMutationOp<WatchlistKey> {
   const WatchlistOp({
     required this.key,
-    required this.envelope,
+    required super.envelope,
     required this.kind,
   });
 
   final WatchlistKey key;
-  final MutationEnvelope envelope;
   final WatchlistOpKind kind;
 
-  int get revision => envelope.revision;
+  @override
+  WatchlistKey get toggleKey => key;
 
-  String get accountId => envelope.accountId;
-
-  CancelToken get cancelToken => envelope.cancelToken;
-
-  bool get isCancelled => envelope.isCancelled;
+  @override
+  bool get targetValue => kind == WatchlistOpKind.add;
 
   @override
   String toString() => 'WatchlistOp(#$revision ${kind.name} $key)';
@@ -130,42 +127,22 @@ class WatchlistOp {
 
 /// Confirmed + pending watchlist state for one series.
 @immutable
-class WatchlistEntry {
+class WatchlistEntry extends ToggleMutationEntry<WatchlistOp> {
   const WatchlistEntry({
     required this.added,
-    this.pending,
-    this.wish,
-    this.error,
-    this.confirmedRevision,
-    this.status = MutationStatus.idle,
+    super.pending,
+    super.wish,
+    super.error,
+    super.confirmedRevision,
+    super.status,
   });
 
   /// Last confirmed value; never flipped before the operation commits. The
   /// UI shows [shown] instead.
   final bool added;
 
-  /// Operation in flight or queued offline, if any.
-  final WatchlistOp? pending;
-
-  /// The value the user last chose while it is unconfirmed — the
-  /// BookmarkEntry.wish rule.
-  final bool? wish;
-  final Object? error;
-  final int? confirmedRevision;
-  final MutationStatus status;
-
-  /// What the UI shows: the user's wish at once, the confirmed value after.
-  bool get shown => wish ?? added;
-
-  /// In flight or queued offline.
-  bool get isPending =>
-      pending != null &&
-      (status == MutationStatus.pending || status == MutationStatus.queued);
-
-  bool get isQueued => status == MutationStatus.queued && pending != null;
-
-  /// A request is pending or a wish still awaits its follow-up request.
-  bool get isUnsettled => isPending || wish != null;
+  @override
+  bool get confirmedValue => added;
 
   WatchlistEntry copyWith({
     bool? wish,

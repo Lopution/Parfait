@@ -11,7 +11,6 @@ import '../errors/no_retry.dart';
 import '../reverse_image/reverse_image_engine.dart';
 import '../search/search_models.dart';
 import 'app_settings.dart';
-import 'arrangement.dart';
 import 'network_endpoint_validation.dart';
 import 'settings_repository.dart';
 
@@ -70,9 +69,6 @@ class SettingsController extends AsyncNotifier<AppSettings> {
     state = next;
   }
 
-  Future<void> selectLanguage(String languageTag) =>
-      _update((settings) => settings.copyWith(languageTag: languageTag));
-
   Future<void> selectTheme(int themeCode) {
     if (![
       AppSettings.darkTheme,
@@ -81,164 +77,72 @@ class SettingsController extends AsyncNotifier<AppSettings> {
     ].contains(themeCode)) {
       throw ArgumentError.value(themeCode, 'themeCode');
     }
-    return _update((settings) => settings.copyWith(themeCode: themeCode));
+    return patch((settings) => settings.copyWith(themeCode: themeCode));
   }
-
-  Future<void> setFollowSystemColors(bool enabled) =>
-      _update((settings) => settings.copyWith(followSystemColors: enabled));
-
-  Future<void> setPureBlackDarkMode(bool enabled) =>
-      _update((settings) => settings.copyWith(pureBlackDarkMode: enabled));
-
-  Future<void> setFloatingBottomBar(bool enabled) =>
-      _update((settings) => settings.copyWith(floatingBottomBar: enabled));
 
   Future<void> updateAppearance(
     ThemeAppearanceSettings Function(ThemeAppearanceSettings current) transform,
-  ) => _update(
+  ) => patch(
     (settings) => settings.copyWith(appearance: transform(settings.appearance)),
-  );
-
-  Future<void> completeGuide() =>
-      _update((settings) => settings.copyWith(guideCompleted: true));
-
-  Future<void> acknowledgeLoginProxyNotice() => _update(
-    (settings) => settings.copyWith(loginProxyNoticeAcknowledged: true),
   );
 
   Future<void> selectImageSource(String imageSource) {
     if (!ImageMirror.isValidSource(imageSource)) {
       throw ArgumentError.value(imageSource, 'imageSource');
     }
-    return _update((settings) => settings.copyWith(imageSource: imageSource));
+    return patch((settings) => settings.copyWith(imageSource: imageSource));
   }
 
   Future<void> selectUpdateSource(String updateSource) {
     if (!UpdateMirror.isValidSetting(updateSource)) {
       throw ArgumentError.value(updateSource, 'updateSource');
     }
-    return _update((settings) => settings.copyWith(updateSource: updateSource));
+    return patch((settings) => settings.copyWith(updateSource: updateSource));
   }
-
-  Future<void> setPreviewQuality(PreviewQuality quality) =>
-      _update((settings) => settings.copyWith(previewQuality: quality));
-
-  Future<void> setFeedDensity(FeedDensity density) =>
-      _update((settings) => settings.copyWith(feedDensity: density));
-
-  Future<void> setDesktopDetailMode(DesktopDetailMode mode) =>
-      _update((settings) => settings.copyWith(desktopDetailMode: mode));
-
-  Future<void> setViewQuality(ViewQuality quality) =>
-      _update((settings) => settings.copyWith(viewQuality: quality));
-
-  Future<void> setDetailQuality(DetailQuality quality) =>
-      _update((settings) => settings.copyWith(detailQuality: quality));
-
-  Future<void> setNovelImageQuality(DetailQuality quality) =>
-      _update((settings) => settings.copyWith(novelImageQuality: quality));
-
-  Future<void> setNetworkMode(NetworkMode mode) =>
-      _update((settings) => settings.copyWith(networkMode: mode));
-
-  Future<void> setDohEnabled(bool enabled) =>
-      _update((settings) => settings.copyWith(enableDoh: enabled));
 
   Future<void> setEchFrontHost(String value) {
     final trimmed = value.trim();
     if (trimmed.isEmpty) {
-      return _update(
+      return patch(
         (settings) =>
             settings.copyWith(echFrontHost: AppSettings.defaultEchFrontHost),
       );
     }
     final normalized = normalizeEchFrontHost(trimmed);
     if (normalized == null) return Future<void>.value();
-    return _update((settings) => settings.copyWith(echFrontHost: normalized));
+    return patch((settings) => settings.copyWith(echFrontHost: normalized));
   }
 
   Future<void> setDohEndpointOverride(String? value) {
     if (value == null || value.trim().isEmpty) {
-      return _update(
-        (settings) => settings.copyWith(dohEndpointOverride: null),
-      );
+      return patch((settings) => settings.copyWith(dohEndpointOverride: null));
     }
     final normalized = normalizeDohEndpointOverride(value);
     if (normalized == null) return Future<void>.value();
-    return _update(
+    return patch(
       (settings) => settings.copyWith(dohEndpointOverride: normalized),
     );
   }
 
-  Future<void> setHistoryEnabled(bool enabled) =>
-      _update((settings) => settings.copyWith(enableHistory: enabled));
-
-  Future<void> setPixivHistoryEnabled(bool enabled) =>
-      _update((settings) => settings.copyWith(enablePixivHistory: enabled));
-
-  Future<void> setLocalBlockR18(bool enabled) =>
-      _update((settings) => settings.copyWith(enableLocalBlockR18: enabled));
-
-  Future<void> setLocalBlockAI(bool enabled) =>
-      _update((settings) => settings.copyWith(enableLocalBlockAI: enabled));
-
-  Future<void> selectReverseImageEngine(ReverseImageEngine engine) =>
-      _update((settings) => settings.copyWith(reverseImageEngine: engine));
-
   /// Persists [filters] as the default for its own type — each artwork
   /// type owns one set, so only the matching field is overwritten.
-  Future<void> setSearchFilters(SearchFilters filters) => _update(
+  Future<void> setSearchFilters(SearchFilters filters) => patch(
     (settings) => switch (filters) {
       final IllustSearchFilters f => settings.copyWith(searchIllustFilters: f),
       final NovelSearchFilters f => settings.copyWith(searchNovelFilters: f),
     },
   );
 
-  Future<void> setHideMuted(bool enabled) =>
-      _update((settings) => settings.copyWith(hideMuted: enabled));
-
-  Future<void> setRecommendationMode(RecommendationMode mode) =>
-      _update((settings) => settings.copyWith(recommendationMode: mode));
-
-  Future<void> setRecommendationExploration(ExplorationTilt tilt) =>
-      _update((settings) => settings.copyWith(recommendationExploration: tilt));
-
-  Future<void> setReduceMotion(bool enabled) =>
-      _update((settings) => settings.copyWith(reduceMotion: enabled));
-
-  Future<void> setAnimationSpeed(AnimationSpeed speed) =>
-      _update((settings) => settings.copyWith(animationSpeed: speed));
-
-  Future<void> setPressFeedback(bool enabled) =>
-      _update((settings) => settings.copyWith(pressFeedback: enabled));
-
-  Future<void> setHapticStrength(HapticStrength strength) =>
-      _update((settings) => settings.copyWith(hapticStrength: strength));
-
-  Future<void> selectTranslationProvider(TranslationProvider provider) =>
-      _update((settings) => settings.copyWith(translateIndex: provider.code));
-
-  Future<void> selectIndexTranslateModel(IndexTranslateModel model) =>
-      _update((settings) => settings.copyWith(indexTranslateModel: model));
-
-  Future<void> setIndexTranslateThinking(bool enabled) =>
-      _update((settings) => settings.copyWith(indexTranslateThinking: enabled));
-
   Future<void> setMaxDownloadCount(int count) {
     if (count < 1 || count > 10) {
       throw ArgumentError.value(count, 'count', 'must be between 1 and 10');
     }
-    return _update((settings) => settings.copyWith(maxDownloadCount: count));
+    return patch((settings) => settings.copyWith(maxDownloadCount: count));
   }
-
-  Future<void> setDownloadDestination(DownloadDestination destination) =>
-      _update(
-        (settings) => settings.copyWith(downloadDestination: destination),
-      );
 
   Future<void> setNovelExportSafTreeUri(String? treeUri) {
     final normalized = treeUri?.trim();
-    return _update(
+    return patch(
       (settings) => settings.copyWith(
         novelExportSafTreeUri: normalized == null || normalized.isEmpty
             ? null
@@ -246,64 +150,6 @@ class SettingsController extends AsyncNotifier<AppSettings> {
       ),
     );
   }
-
-  Future<void> setNamingRule(NamingRule rule) =>
-      _update((settings) => settings.copyWith(namingRule: rule));
-
-  Future<void> setDownloadCaption(bool enabled) =>
-      _update((settings) => settings.copyWith(downloadCaption: enabled));
-
-  Future<void> setDownloadSubfolderMode(DownloadSubfolderMode mode) =>
-      _update((settings) => settings.copyWith(downloadSubfolderMode: mode));
-
-  Future<void> setDownloadMultiPageSubfolder(bool enabled) => _update(
-    (settings) => settings.copyWith(downloadMultiPageSubfolder: enabled),
-  );
-
-  Future<void> setDownloadPadPageNumbers(bool enabled) =>
-      _update((settings) => settings.copyWith(downloadPadPageNumbers: enabled));
-
-  /// Null restores the default ranking categories.
-  Future<void> setIllustRankingArrangement(List<ArrangedEntry>? entries) =>
-      _update(
-        (settings) => settings.copyWith(illustRankingArrangement: entries),
-      );
-
-  Future<void> setNovelRankingArrangement(List<ArrangedEntry>? entries) =>
-      _update(
-        (settings) => settings.copyWith(novelRankingArrangement: entries),
-      );
-
-  Future<void> setIllustRankingLastMode(String apiValue) =>
-      _update((settings) => settings.copyWith(illustRankingLastMode: apiValue));
-
-  Future<void> setNovelRankingLastMode(String apiValue) =>
-      _update((settings) => settings.copyWith(novelRankingLastMode: apiValue));
-
-  Future<void> setHomeArrangement(List<ArrangedEntry>? entries) =>
-      _update((settings) => settings.copyWith(homeArrangement: entries));
-
-  Future<void> setHomeStartPage(String? startPage) =>
-      _update((settings) => settings.copyWith(homeStartPage: startPage));
-
-  Future<void> setLastHomeDestination(String name) =>
-      _update((settings) => settings.copyWith(lastHomeDestination: name));
-
-  Future<void> setInterfaceForm(InterfaceForm form) =>
-      _update((settings) => settings.copyWith(interfaceForm: form));
-
-  Future<void> setRailExpanded(bool expanded) =>
-      _update((settings) => settings.copyWith(railExpanded: expanded));
-
-  Future<void> setCloseToTray(bool enabled) =>
-      _update((settings) => settings.copyWith(closeToTray: enabled));
-
-  Future<void> setDefaultBookmarkRestrict(BookmarkRestrict restrict) => _update(
-    (settings) => settings.copyWith(defaultBookmarkRestrict: restrict),
-  );
-
-  Future<void> setBookmarkAttachWorkTags(bool enabled) =>
-      _update((settings) => settings.copyWith(bookmarkAttachWorkTags: enabled));
 
   /// The desktop window's place, saved when it moves, resizes or maximizes
   /// ends (debounced by the window binding). Desktop only; a no-op call
@@ -314,7 +160,7 @@ class SettingsController extends AsyncNotifier<AppSettings> {
     double? x,
     double? y,
     required bool maximized,
-  }) => _update(
+  }) => patch(
     (settings) => settings.copyWith(
       windowWidth: width ?? settings.windowWidth,
       windowHeight: height ?? settings.windowHeight,
@@ -327,7 +173,7 @@ class SettingsController extends AsyncNotifier<AppSettings> {
   /// Whole-object replace used by backup import. Per-field validation
   /// already happened in [AppSettings.fromJson]; the write goes through
   /// the same serialized persistence path as every other change.
-  Future<void> replaceAll(AppSettings settings) => _update((_) => settings);
+  Future<void> replaceAll(AppSettings settings) => patch((_) => settings);
 
   Future<AppSettings?> _readyCurrent(Ref operationRef) {
     if (_current case final ready?) return Future<AppSettings?>.value(ready);
@@ -360,7 +206,13 @@ class SettingsController extends AsyncNotifier<AppSettings> {
     return outcome.future;
   }
 
-  Future<void> _update(AppSettings Function(AppSettings) transform) {
+  /// Applies [transform] to the current persisted [AppSettings] in serial
+  /// order, saving before updating in-memory state.
+  ///
+  /// Fields normalized only by controller setters (`echFrontHost`,
+  /// `dohEndpointOverride`) must use their dedicated setters unless resetting
+  /// to defaults.
+  Future<void> patch(AppSettings Function(AppSettings) transform) {
     final operationRef = ref;
     if (!operationRef.mounted) return Future<void>.value();
     final repository = operationRef.read(settingsRepositoryProvider);
@@ -400,97 +252,56 @@ final settingsProvider = AsyncNotifierProvider<SettingsController, AppSettings>(
   retry: noRetry,
 );
 
+Provider<T> _setting<T>(T Function(AppSettings? s) read) => Provider<T>(
+  (ref) => ref.watch(settingsProvider.select((async) => read(async.value))),
+);
+
 // Fine-grained typed providers are the only dependency surface consumers
 // need. During startup they expose the same safe defaults as AppSettings.
-final appThemeModeProvider = Provider<AppThemeMode>((ref) {
-  return ref.watch(
-    settingsProvider.select(
-      (async) => async.value?.appThemeMode ?? AppThemeMode.system,
-    ),
-  );
-});
+final appThemeModeProvider = _setting(
+  (s) => s?.appThemeMode ?? AppThemeMode.system,
+);
 
 /// The PC rail as the user last left it; null until toggled.
-final railExpandedProvider = Provider<bool?>((ref) {
-  return ref.watch(
-    settingsProvider.select((async) => async.value?.railExpanded),
-  );
-});
+final railExpandedProvider = _setting((s) => s?.railExpanded);
 
-final feedDensityProvider = Provider<FeedDensity>((ref) {
-  return ref.watch(
-    settingsProvider.select(
-      (async) => async.value?.feedDensity ?? FeedDensity.standard,
-    ),
-  );
-});
+final feedDensityProvider = _setting(
+  (s) => s?.feedDensity ?? FeedDensity.standard,
+);
 
-final desktopDetailModeProvider = Provider<DesktopDetailMode>((ref) {
-  return ref.watch(
-    settingsProvider.select(
-      (async) => async.value?.desktopDetailMode ?? DesktopDetailMode.modal,
-    ),
-  );
-});
+final desktopDetailModeProvider = _setting(
+  (s) => s?.desktopDetailMode ?? DesktopDetailMode.modal,
+);
 
-final previewQualityProvider = Provider<PreviewQuality>((ref) {
-  return ref.watch(
-    settingsProvider.select(
-      (async) => async.value?.previewQuality ?? PreviewQuality.medium,
-    ),
-  );
-});
+final previewQualityProvider = _setting(
+  (s) => s?.previewQuality ?? PreviewQuality.medium,
+);
 
-final viewQualityProvider = Provider<ViewQuality>((ref) {
-  return ref.watch(
-    settingsProvider.select(
-      (async) => async.value?.viewQuality ?? ViewQuality.original,
-    ),
-  );
-});
+final viewQualityProvider = _setting(
+  (s) => s?.viewQuality ?? ViewQuality.original,
+);
 
-final novelImageQualityProvider = Provider<DetailQuality>((ref) {
-  return ref.watch(
-    settingsProvider.select(
-      (async) => async.value?.novelImageQuality ?? DetailQuality.large,
-    ),
-  );
-});
+final novelImageQualityProvider = _setting(
+  (s) => s?.novelImageQuality ?? DetailQuality.large,
+);
 
 /// Detail-page main image quality (三档之详情档).
-final detailQualityProvider = Provider<DetailQuality>((ref) {
-  return ref.watch(
-    settingsProvider.select(
-      (async) => async.value?.detailQuality ?? DetailQuality.large,
-    ),
-  );
-});
+final detailQualityProvider = _setting(
+  (s) => s?.detailQuality ?? DetailQuality.large,
+);
 
 /// Selected network mode; the only persisted piece of the D3 choice.
-final networkModeProvider = Provider<NetworkMode>((ref) {
-  return ref.watch(
-    settingsProvider.select(
-      (async) => async.value?.networkMode ?? NetworkMode.automatic,
-    ),
-  );
-});
+final networkModeProvider = _setting(
+  (s) => s?.networkMode ?? NetworkMode.automatic,
+);
 
 /// Download destination (D5) consumed by request normalization.
-final downloadDestinationProvider = Provider<DownloadDestination>((ref) {
-  return ref.watch(
-    settingsProvider.select(
-      (async) =>
-          async.value?.downloadDestination ?? DownloadDestination.builtin,
-    ),
-  );
-});
+final downloadDestinationProvider = _setting(
+  (s) => s?.downloadDestination ?? DownloadDestination.builtin,
+);
 
 /// Optional SAF / custom folder URI override for novel `.txt` exports.
-final novelExportSafTreeUriProvider = Provider<String?>((ref) {
-  return ref.watch(
-    settingsProvider.select((async) => async.value?.novelExportSafTreeUri),
-  );
-});
+final novelExportSafTreeUriProvider = _setting((s) => s?.novelExportSafTreeUri);
 
 /// Effective destination for novel `.txt` exports: uses the dedicated
 /// folder when configured, otherwise follows [downloadDestinationProvider].
@@ -503,122 +314,62 @@ final novelExportDestinationProvider = Provider<DownloadDestination>((ref) {
 });
 
 /// Caption sidecar export toggle.
-final downloadCaptionProvider = Provider<bool>((ref) {
-  return ref.watch(
-    settingsProvider.select((async) => async.value?.downloadCaption ?? false),
-  );
-});
+final downloadCaptionProvider = _setting((s) => s?.downloadCaption ?? false);
 
 /// Subfolder grouping preset for downloads (ignored on iOS Photos).
-final downloadSubfolderModeProvider = Provider<DownloadSubfolderMode>((ref) {
-  return ref.watch(
-    settingsProvider.select(
-      (async) =>
-          async.value?.downloadSubfolderMode ?? DownloadSubfolderMode.none,
-    ),
-  );
-});
+final downloadSubfolderModeProvider = _setting(
+  (s) => s?.downloadSubfolderMode ?? DownloadSubfolderMode.none,
+);
 
 /// Whether multi-page artworks download into a per-work subfolder.
-final downloadMultiPageSubfolderProvider = Provider<bool>((ref) {
-  return ref.watch(
-    settingsProvider.select(
-      (async) => async.value?.downloadMultiPageSubfolder ?? false,
-    ),
-  );
-});
+final downloadMultiPageSubfolderProvider = _setting(
+  (s) => s?.downloadMultiPageSubfolder ?? false,
+);
 
 /// Whether `{page}`, `{page1}`, and `{series_order}` are zero-padded.
-final downloadPadPageNumbersProvider = Provider<bool>((ref) {
-  return ref.watch(
-    settingsProvider.select(
-      (async) => async.value?.downloadPadPageNumbers ?? false,
-    ),
-  );
-});
+final downloadPadPageNumbersProvider = _setting(
+  (s) => s?.downloadPadPageNumbers ?? false,
+);
 
 /// Default visibility for quick-bookmark and new bookmark sheets.
-final defaultBookmarkRestrictProvider = Provider<BookmarkRestrict>((ref) {
-  return ref.watch(
-    settingsProvider.select(
-      (async) =>
-          async.value?.defaultBookmarkRestrict ?? BookmarkRestrict.public,
-    ),
-  );
-});
+final defaultBookmarkRestrictProvider = _setting(
+  (s) => s?.defaultBookmarkRestrict ?? BookmarkRestrict.public,
+);
 
 /// Whether quick-bookmark and new bookmark sheets pre-attach cached work tags.
-final bookmarkAttachWorkTagsProvider = Provider<bool>((ref) {
-  return ref.watch(
-    settingsProvider.select(
-      (async) => async.value?.bookmarkAttachWorkTags ?? false,
-    ),
-  );
-});
+final bookmarkAttachWorkTagsProvider = _setting(
+  (s) => s?.bookmarkAttachWorkTags ?? false,
+);
 
 /// File naming rule (D6; preset or bounded custom template).
-final namingRuleProvider = Provider<NamingRule>((ref) {
-  return ref.watch(
-    settingsProvider.select(
-      (async) => async.value?.namingRule ?? NamingRule.defaultRule,
-    ),
-  );
-});
+final namingRuleProvider = _setting(
+  (s) => s?.namingRule ?? NamingRule.defaultRule,
+);
 
-final localHistoryEnabledProvider = Provider<bool>((ref) {
-  return ref.watch(
-    settingsProvider.select((async) => async.value?.enableHistory ?? true),
-  );
-});
+final localHistoryEnabledProvider = _setting((s) => s?.enableHistory ?? true);
 
-final pixivHistoryEnabledProvider = Provider<bool>((ref) {
-  return ref.watch(
-    settingsProvider.select((async) => async.value?.enablePixivHistory ?? true),
-  );
-});
+final pixivHistoryEnabledProvider = _setting(
+  (s) => s?.enablePixivHistory ?? true,
+);
 
-final translationProvider = Provider<TranslationProvider>((ref) {
-  return ref.watch(
-    settingsProvider.select(
-      (async) =>
-          async.value?.translationProvider ?? TranslationProvider.disabled,
-    ),
-  );
-});
+final translationProvider = _setting(
+  (s) => s?.translationProvider ?? TranslationProvider.disabled,
+);
 
-final indexTranslateModelProvider = Provider<IndexTranslateModel>((ref) {
-  return ref.watch(
-    settingsProvider.select(
-      (async) =>
-          async.value?.indexTranslateModel ??
-          IndexTranslateModel.thirtyFiveBA3B,
-    ),
-  );
-});
+final indexTranslateModelProvider = _setting(
+  (s) => s?.indexTranslateModel ?? IndexTranslateModel.thirtyFiveBA3B,
+);
 
-final indexTranslateThinkingProvider = Provider<bool>((ref) {
-  return ref.watch(
-    settingsProvider.select(
-      (async) => async.value?.indexTranslateThinking ?? false,
-    ),
-  );
-});
+final indexTranslateThinkingProvider = _setting(
+  (s) => s?.indexTranslateThinking ?? false,
+);
 
-final maxDownloadCountProvider = Provider<int>((ref) {
-  return ref.watch(
-    settingsProvider.select(
-      (async) =>
-          async.value?.maxDownloadCount ?? AppSettings.defaultMaxDownloadCount,
-    ),
-  );
-});
+final maxDownloadCountProvider = _setting(
+  (s) => s?.maxDownloadCount ?? AppSettings.defaultMaxDownloadCount,
+);
 
 /// Whether the strict network tier may use DoH.
-final dohEnabledProvider = Provider<bool>((ref) {
-  return ref.watch(
-    settingsProvider.select((async) => async.value?.enableDoh ?? true),
-  );
-});
+final dohEnabledProvider = _setting((s) => s?.enableDoh ?? true);
 
 /// Effective DoH endpoint list: the user override (comma-separated) when
 /// set, otherwise the built-in IP-literal endpoints.
@@ -631,35 +382,22 @@ final dohEndpointsProvider = Provider<List<String>>((ref) {
 });
 
 /// Persisted reverse-image engine choice (page seeds its session from it).
-final reverseImageEngineProvider = Provider<ReverseImageEngine>((ref) {
-  return ref.watch(
-    settingsProvider.select(
-      (async) => async.value?.reverseImageEngine ?? ReverseImageEngine.sauceNao,
-    ),
-  );
-});
+final reverseImageEngineProvider = _setting(
+  (s) => s?.reverseImageEngine ?? ReverseImageEngine.sauceNao,
+);
 
 /// Persisted illustration-search filter defaults — every artwork search
 /// entry point (input page, tag taps, trend chips) starts a search session
 /// from these.
-final searchIllustFiltersProvider = Provider<IllustSearchFilters>((ref) {
-  return ref.watch(
-    settingsProvider.select(
-      (async) =>
-          async.value?.searchIllustFilters ?? IllustSearchFilters.defaults,
-    ),
-  );
-});
+final searchIllustFiltersProvider = _setting(
+  (s) => s?.searchIllustFilters ?? IllustSearchFilters.defaults,
+);
 
 /// Persisted novel-search filter defaults — same contract as
 /// [searchIllustFiltersProvider] for the novel type's own dimensions.
-final searchNovelFiltersProvider = Provider<NovelSearchFilters>((ref) {
-  return ref.watch(
-    settingsProvider.select(
-      (async) => async.value?.searchNovelFilters ?? NovelSearchFilters.defaults,
-    ),
-  );
-});
+final searchNovelFiltersProvider = _setting(
+  (s) => s?.searchNovelFilters ?? NovelSearchFilters.defaults,
+);
 
 /// The host that last won the auto-mode race on the current network
 /// identity. Null until the first race resolves — auto mode passes URLs
@@ -705,45 +443,24 @@ final imageMirrorProvider = Provider<ImageMirror>((ref) {
 });
 
 /// ECH front host (HTTPS RR query target for ECH config).
-final echFrontHostProvider = Provider<String>((ref) {
-  return ref.watch(
-    settingsProvider.select(
-      (async) => async.value?.echFrontHost ?? AppSettings.defaultEchFrontHost,
-    ),
-  );
-});
+final echFrontHostProvider = _setting(
+  (s) => s?.echFrontHost ?? AppSettings.defaultEchFrontHost,
+);
 
 /// Active updater source (`'auto'`, `'direct'`, built-in prefix, or custom).
-final updateSourceProvider = Provider<String>((ref) {
-  return ref.watch(
-    settingsProvider.select(
-      (async) => async.value?.updateSource ?? UpdateMirror.defaultSetting,
-    ),
-  );
-});
+final updateSourceProvider = _setting(
+  (s) => s?.updateSource ?? UpdateMirror.defaultSetting,
+);
 
 /// Remembered custom updater mirror prefix, if the user ever configured one.
-final customUpdateSourceProvider = Provider<String?>((ref) {
-  return ref.watch(
-    settingsProvider.select((async) => async.value?.customUpdateSource),
-  );
-});
+final customUpdateSourceProvider = _setting((s) => s?.customUpdateSource);
 
 /// Home recommended feed mode (official vs on-device personalized).
-final recommendationModeProvider = Provider<RecommendationMode>((ref) {
-  return ref.watch(
-    settingsProvider.select(
-      (async) => async.value?.recommendationMode ?? RecommendationMode.official,
-    ),
-  );
-});
+final recommendationModeProvider = _setting(
+  (s) => s?.recommendationMode ?? RecommendationMode.official,
+);
 
 /// Personalized feed balance between deep preference match and discovery.
-final recommendationExplorationProvider = Provider<ExplorationTilt>((ref) {
-  return ref.watch(
-    settingsProvider.select(
-      (async) =>
-          async.value?.recommendationExploration ?? ExplorationTilt.balanced,
-    ),
-  );
-});
+final recommendationExplorationProvider = _setting(
+  (s) => s?.recommendationExploration ?? ExplorationTilt.balanced,
+);

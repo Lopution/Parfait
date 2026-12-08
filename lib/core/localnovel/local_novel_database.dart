@@ -9,28 +9,19 @@ import 'package:sqflite/sqflite.dart';
 import '../sqlite/sqlite_database.dart';
 
 /// Owns the one SQLite connection used by the local-novel library index.
-class LocalNovelDatabase {
-  LocalNovelDatabase({DatabaseFactory? factory, String? databasePath})
-    : _sqlite = SqliteDatabase(
+class LocalNovelDatabase extends SqliteDatabase {
+  LocalNovelDatabase({super.factory, super.databasePath})
+    : super(
         databaseName: databaseName,
         schemaVersion: schemaVersion,
         closedMessage: 'local novel database is closed',
-        factory: factory,
-        databasePath: databasePath,
         onCreate: (db, _) => _createSchema(db),
         onUpgrade: _upgrade,
-        onDowngrade: SqliteDatabase.refuseDowngrade(databaseName),
       );
 
   static const databaseName = 'local_novels.db';
   static const table = 'local_novels';
   static const schemaVersion = 3;
-
-  final SqliteDatabase _sqlite;
-
-  Future<Database> get database => _sqlite.database;
-
-  Future<void> close() => _sqlite.close();
 
   static Future<void> _createSchema(DatabaseExecutor db) async {
     await db.execute('''

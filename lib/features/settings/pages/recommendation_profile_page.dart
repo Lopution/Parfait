@@ -368,10 +368,10 @@ class _RecommendationProfilePageState
                             label: l10n.recommendationModePersonalized,
                           ),
                         ],
-                        onChanged: persistSetting(
+                        onChanged: persistSettingUpdate(
                           context,
                           ref,
-                          (n, m) => n.setRecommendationMode(m),
+                          (s, m) => s.copyWith(recommendationMode: m),
                         ),
                       ),
                       SettingsMenuTile<ExplorationTilt>(
@@ -384,10 +384,10 @@ class _RecommendationProfilePageState
                               label: _explorationText(context, tilt),
                             ),
                         ],
-                        onChanged: persistSetting(
+                        onChanged: persistSettingUpdate(
                           context,
                           ref,
-                          (n, t) => n.setRecommendationExploration(t),
+                          (s, t) => s.copyWith(recommendationExploration: t),
                         ),
                       ),
                     ],

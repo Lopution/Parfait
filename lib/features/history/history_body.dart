@@ -92,7 +92,7 @@ class HistoryBody extends ConsumerWidget {
                       context,
                       () => ref
                           .read(settingsProvider.notifier)
-                          .setHistoryEnabled(true),
+                          .patch((s) => s.copyWith(enableHistory: true)),
                     ),
                   ),
           );

@@ -1,7 +1,7 @@
 import 'package:flutter/foundation.dart';
 
 import '../mutation/mutation_models.dart';
-import '../network/pixiv_http_client.dart';
+import '../mutation/optimistic_toggle_store.dart';
 
 /// Visibility used when adding a Pixiv follow relationship.
 enum FollowRestrict { public, private }
@@ -20,22 +20,23 @@ enum FollowOperationKind { add, delete }
 
 /// A single follow mutation and its revision gate.
 @immutable
-class FollowOperation {
+class FollowOperation extends ToggleMutationOp<int> {
   const FollowOperation({
     required this.userId,
-    required this.envelope,
+    required super.envelope,
     required this.kind,
     required this.restrict,
   });
 
   final int userId;
-  final MutationEnvelope envelope;
   final FollowOperationKind kind;
   final FollowRestrict restrict;
 
-  int get revision => envelope.revision;
+  @override
+  int get toggleKey => userId;
 
-  CancelToken get cancelToken => envelope.cancelToken;
+  @override
+  bool get targetValue => kind == FollowOperationKind.add;
 
   @override
   String toString() =>
@@ -44,15 +45,15 @@ class FollowOperation {
 
 /// Confirmed and pending follow state for one user.
 @immutable
-class FollowEntry {
+class FollowEntry extends ToggleMutationEntry<FollowOperation> {
   const FollowEntry({
     required this.followed,
     this.restrict,
-    this.pending,
-    this.wish,
-    this.error,
-    this.confirmedRevision,
-    this.status = MutationStatus.idle,
+    super.pending,
+    super.wish,
+    super.error,
+    super.confirmedRevision,
+    super.status,
   });
 
   /// The last confirmed server value. It does not change while an operation
@@ -60,29 +61,8 @@ class FollowEntry {
   final bool followed;
   final FollowRestrict? restrict;
 
-  /// Operation in flight or queued offline, if any.
-  final FollowOperation? pending;
-
-  /// The value the user last chose while it is unconfirmed — the
-  /// BookmarkEntry.wish rule.
-  final bool? wish;
-  final Object? error;
-  final int? confirmedRevision;
-
-  final MutationStatus status;
-
-  /// What the UI shows: the user's wish at once, the confirmed value after.
-  bool get shown => wish ?? followed;
-
-  /// In flight or queued offline.
-  bool get isPending =>
-      pending != null &&
-      (status == MutationStatus.pending || status == MutationStatus.queued);
-
-  bool get isQueued => status == MutationStatus.queued && pending != null;
-
-  /// A request is pending or a wish still awaits its follow-up request.
-  bool get isUnsettled => isPending || wish != null;
+  @override
+  bool get confirmedValue => followed;
 
   FollowEntry copyWith({
     bool? followed,

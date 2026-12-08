@@ -58,9 +58,6 @@ abstract final class PixivClientIdentity {
   /// Hosts allowed for API navigation (next_url parsing).
   static const Set<String> apiHosts = {'app-api.pixiv.net'};
 
-  /// Hosts allowed for OAuth operations.
-  static const Set<String> oauthHosts = {oauthHost};
-
   /// Hosts allowed for image/file downloads (illust pages, avatars,
   /// ugoira archives). Referer for downloads stays the app API origin.
   static const Set<String> downloadHosts = {'i.pximg.net', 's.pximg.net'};

@@ -121,7 +121,9 @@ class DownloadManager {
   var _activeCount = 0;
   late final _persistence = DownloadPersistenceCoalescer(
     _recoveryStore,
-    onError: (error) => _lastRecoveryError = error,
+    onError: (error) => log(
+      'download recovery persistence failed: ${CrashLog.describe(error)}',
+    ),
   );
   final Set<Future<void>> _activeRuns = {};
   final StreamController<DownloadEvent> _events =
@@ -138,7 +140,6 @@ class DownloadManager {
   /// no future outlives the zone that made it.
   static Future<void>? _drops;
   static var _dropsInFlight = 0;
-  Object? _lastRecoveryError;
 
   /// Sequence numbers restart with every process, while ids live on in the
   /// recovery store: a per-launch token keeps a new group or job from
@@ -148,10 +149,6 @@ class DownloadManager {
   var _nextSeq = 0;
   var _nextGroupSeq = 0;
   var _disposed = false;
-
-  /// The last persistence/recovery error is observable to settings and
-  /// diagnostics; it is never converted into a successful empty result.
-  Object? get lastRecoveryError => _lastRecoveryError;
 
   /// Terminal events, exactly one per task attempt-completion (R3).
   Stream<DownloadEvent> get events => _events.stream;
@@ -379,7 +376,6 @@ class DownloadManager {
         _transition(job, DownloadStatus.canceling);
         job.cancelToken.cancel();
       case DownloadStatus.canceling:
-        job.cancelToken.cancel();
       case DownloadStatus.finalizing:
         job.cancelToken.cancel();
       case DownloadStatus.succeeded:
@@ -610,7 +606,7 @@ class DownloadManager {
     try {
       loadedRecords = await _recoveryStore.load();
     } on Object catch (error) {
-      _lastRecoveryError = error;
+      log('download recovery load failed: ${CrashLog.describe(error)}');
       return DownloadRecoveryReport(error: error);
     }
 
@@ -621,7 +617,9 @@ class DownloadManager {
       try {
         pendingItems.addAll(await recoverableFactory.listPending());
       } on Object catch (error) {
-        _lastRecoveryError = error;
+        log(
+          'download recovery pending scan failed: ${CrashLog.describe(error)}',
+        );
         recoveryError = error;
       }
     }
@@ -727,21 +725,12 @@ class DownloadManager {
         validateDownloadUrl(request.url, target: request.target);
         validateDisplayName(record.snapshot.displayName);
       } on Object catch (error) {
-        final job = _recoveredJob(
+        _recordOrphanedRecovery(
           record,
-          status: DownloadStatus.orphaned,
           error: 'recovery record rejected: ${error.runtimeType}',
-          failureKind: DownloadFailureKind.ownership,
+          cleanupOk: cleanupOk,
+          orphaned: orphaned,
         );
-        if (cleanupOk) job.pendingOutputId = null;
-        _putJob(job);
-        _notifyChange();
-        _registerRecoveredGroup(job);
-        _complete(
-          job,
-          DownloadEvent.orphaned(job.snapshot, job.snapshot.error),
-        );
-        orphaned.add(record.jobId);
         continue;
       }
 
@@ -752,21 +741,12 @@ class DownloadManager {
           record.owner.accountId == recordContext.accountId;
       final pending = !isTerminal(record.status);
       if (pending && !owned) {
-        final job = _recoveredJob(
+        _recordOrphanedRecovery(
           record,
-          status: DownloadStatus.orphaned,
           error: 'recovery output owner does not match the current account',
-          failureKind: DownloadFailureKind.ownership,
+          cleanupOk: cleanupOk,
+          orphaned: orphaned,
         );
-        if (cleanupOk) job.pendingOutputId = null;
-        _putJob(job);
-        _notifyChange();
-        _registerRecoveredGroup(job);
-        _complete(
-          job,
-          DownloadEvent.orphaned(job.snapshot, job.snapshot.error),
-        );
-        orphaned.add(record.jobId);
         continue;
       }
 
@@ -1070,23 +1050,7 @@ class DownloadManager {
         );
       },
     );
-    if (job.cancelToken.isCancelled) throw const DownloadCancelledException();
-    _checkOwner(job);
-    _transition(job, DownloadStatus.finalizing);
-    final uri = Uri.parse(await sink.finalize());
-    job.pendingOutputId = null;
-    job.resumeAnchor = null;
-    _transition(
-      job,
-      DownloadStatus.succeeded,
-      job.snapshot.copyWith(
-        finalUri: uri,
-        error: null,
-        failureKind: null,
-        retryAfter: null,
-      ),
-    );
-    _complete(job, DownloadEvent.succeeded(job.snapshot));
+    await _finalizeAndComplete(job, sink);
   }
 
   Future<void> _streamAndFinalize(
@@ -1125,6 +1089,10 @@ class DownloadManager {
     }
     _notifyProgress(job, job.snapshot.copyWith(receivedBytes: received));
     await closeResponse();
+    await _finalizeAndComplete(job, sink);
+  }
+
+  Future<void> _finalizeAndComplete(_Job job, DownloadSink sink) async {
     if (job.cancelToken.isCancelled) {
       throw const DownloadCancelledException();
     }
@@ -1147,6 +1115,26 @@ class DownloadManager {
       ),
     );
     _complete(job, DownloadEvent.succeeded(job.snapshot));
+  }
+
+  void _recordOrphanedRecovery(
+    DownloadRecoveryRecord record, {
+    required String error,
+    required bool cleanupOk,
+    required List<String> orphaned,
+  }) {
+    final job = _recoveredJob(
+      record,
+      status: DownloadStatus.orphaned,
+      error: error,
+      failureKind: DownloadFailureKind.ownership,
+    );
+    if (cleanupOk) job.pendingOutputId = null;
+    _putJob(job);
+    _notifyChange();
+    _registerRecoveredGroup(job);
+    _complete(job, DownloadEvent.orphaned(job.snapshot, job.snapshot.error));
+    orphaned.add(record.jobId);
   }
 
   Future<void> _handleCancellation(
@@ -1307,7 +1295,7 @@ class DownloadManager {
         job.owner,
       );
     } on Object catch (error) {
-      _lastRecoveryError = error;
+      log('download resume open failed: ${CrashLog.describe(error)}');
       job.resumeAnchor = null;
       return null;
     }
@@ -1668,7 +1656,9 @@ class DownloadManager {
         owner: owner,
       );
     } on Object catch (error) {
-      _lastRecoveryError = error;
+      log(
+        'download pending output cleanup failed: ${CrashLog.describe(error)}',
+      );
       return false;
     }
   }

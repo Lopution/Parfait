@@ -1,5 +1,6 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../paging/feed_page_helpers.dart';
 import '../paging/paged_feed_controller.dart';
 import 'spotlight_models.dart';
 import 'spotlight_repository.dart';
@@ -35,14 +36,12 @@ class _SpotlightFeedController extends PagedFeedController {
   }
 
   @override
-  String? validateCursor(String? rawCursor) {
-    if (rawCursor == null) return null;
-    return ref
-            .read(spotlightRepositoryProvider)
-            .validateArticlesCursor(category, cursor: rawCursor)
-        ? rawCursor
-        : null;
-  }
+  String? validateCursor(String? rawCursor) => acceptCursor(
+    rawCursor,
+    (cursor) => ref
+        .read(spotlightRepositoryProvider)
+        .validateArticlesCursor(category, cursor: cursor),
+  );
 }
 
 final spotlightFeedProvider =

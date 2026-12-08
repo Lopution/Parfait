@@ -51,10 +51,6 @@ class TwoPane extends StatefulWidget {
   final bool enableTabletop;
   final String? persistenceKey;
 
-  /// The secondary column's width inside a [width]-wide two-pane layout.
-  double secondaryWidthFor(double width) =>
-      (width * secondaryFraction).clamp(secondaryMinWidth, secondaryMaxWidth);
-
   @override
   State<TwoPane> createState() => _TwoPaneState();
 }

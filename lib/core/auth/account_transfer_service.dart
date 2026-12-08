@@ -52,10 +52,92 @@ class PixivTransferCredentialVerifier implements TransferCredentialVerifier {
   @override
   Future<VerifiedTransferAccount> verify(TransferAccountPayload payload) async {
     try {
-      final user = await _fetch(payload.userId, payload.credential);
-      return _authoritative(user, payload, payload.credential);
+      return await _runVerifyFetch(
+        () async => _authoritative(
+          await _fetch(payload.userId, payload.credential),
+          payload,
+          payload.credential,
+        ),
+        unauthorizedIsInvalid: false,
+      );
     } on ApiUnauthorized {
       return _verifyAfterRefresh(payload);
+    }
+  }
+
+  Future<VerifiedTransferAccount> _verifyAfterRefresh(
+    TransferAccountPayload payload,
+  ) async {
+    final refreshed = await _refreshOrThrow(payload.credential.refreshToken);
+    if (refreshed.accountId != payload.accountId ||
+        refreshed.profile.userId != payload.userId) {
+      throw const AccountTransferException(
+        AccountTransferErrorCode.credentialInvalid,
+        'Pixiv credential belongs to a different account',
+      );
+    }
+    return _runVerifyFetch(
+      () async => _authoritative(
+        await _fetch(payload.userId, refreshed.credential),
+        payload,
+        refreshed.credential,
+      ),
+      unauthorizedIsInvalid: true,
+    );
+  }
+
+  @override
+  Future<VerifiedTransferAccount> verifyRefreshToken(
+    String refreshToken,
+  ) async {
+    final refreshed = await _refreshOrThrow(refreshToken);
+    return _runVerifyFetch(
+      () async => _verifiedAccount(
+        await _fetch(refreshed.profile.userId, refreshed.credential),
+        refreshed.credential,
+      ),
+      unauthorizedIsInvalid: true,
+    );
+  }
+
+  Future<OAuthResult> _refreshOrThrow(String refreshToken) async {
+    try {
+      return await _oauthService.refreshSession(refreshToken);
+    } on OAuthException catch (error) {
+      if (error.rejectsCredential) {
+        throw AccountTransferException(
+          AccountTransferErrorCode.credentialInvalid,
+          'Pixiv credential is invalid',
+          cause: error,
+        );
+      }
+      throw AccountTransferException(
+        AccountTransferErrorCode.verificationUnavailable,
+        'Pixiv credential refresh is unavailable',
+        cause: error,
+      );
+    } on Object catch (error) {
+      throw AccountTransferException(
+        AccountTransferErrorCode.verificationUnavailable,
+        'Pixiv credential refresh is unavailable',
+        cause: error,
+      );
+    }
+  }
+
+  Future<T> _runVerifyFetch<T>(
+    Future<T> Function() run, {
+    required bool unauthorizedIsInvalid,
+  }) async {
+    try {
+      return await run();
+    } on ApiUnauthorized catch (error) {
+      if (!unauthorizedIsInvalid) rethrow;
+      throw AccountTransferException(
+        AccountTransferErrorCode.credentialInvalid,
+        'Pixiv credential is invalid',
+        cause: error,
+      );
     } on ApiNetworkError catch (error) {
       throw AccountTransferException(
         AccountTransferErrorCode.verificationUnavailable,
@@ -89,149 +171,6 @@ class PixivTransferCredentialVerifier implements TransferCredentialVerifier {
     }
   }
 
-  Future<VerifiedTransferAccount> _verifyAfterRefresh(
-    TransferAccountPayload payload,
-  ) async {
-    late final OAuthResult refreshed;
-    try {
-      refreshed = await _oauthService.refreshSession(
-        payload.credential.refreshToken,
-      );
-    } on OAuthException catch (error) {
-      if (error.rejectsCredential) {
-        throw AccountTransferException(
-          AccountTransferErrorCode.credentialInvalid,
-          'Pixiv credential is invalid',
-          cause: error,
-        );
-      }
-      throw AccountTransferException(
-        AccountTransferErrorCode.verificationUnavailable,
-        'Pixiv credential refresh is unavailable',
-        cause: error,
-      );
-    } on Object catch (error) {
-      throw AccountTransferException(
-        AccountTransferErrorCode.verificationUnavailable,
-        'Pixiv credential refresh is unavailable',
-        cause: error,
-      );
-    }
-    if (refreshed.accountId != payload.accountId ||
-        refreshed.profile.userId != payload.userId) {
-      throw const AccountTransferException(
-        AccountTransferErrorCode.credentialInvalid,
-        'Pixiv credential belongs to a different account',
-      );
-    }
-    try {
-      final user = await _fetch(payload.userId, refreshed.credential);
-      return _authoritative(user, payload, refreshed.credential);
-    } on ApiUnauthorized catch (error) {
-      throw AccountTransferException(
-        AccountTransferErrorCode.credentialInvalid,
-        'Pixiv credential is invalid',
-        cause: error,
-      );
-    } on ApiNetworkError catch (error) {
-      throw AccountTransferException(
-        AccountTransferErrorCode.verificationUnavailable,
-        'Pixiv credential verification is unavailable',
-        cause: error,
-      );
-    } on ApiTimeout catch (error) {
-      throw AccountTransferException(
-        AccountTransferErrorCode.verificationUnavailable,
-        'Pixiv credential verification timed out',
-        cause: error,
-      );
-    } on ApiParseError catch (error) {
-      throw AccountTransferException(
-        AccountTransferErrorCode.verificationUnavailable,
-        'Pixiv credential response is malformed',
-        cause: error,
-      );
-    } on ApiHttpError catch (error) {
-      throw AccountTransferException(
-        AccountTransferErrorCode.verificationUnavailable,
-        'Pixiv credential verification failed',
-        cause: error,
-      );
-    }
-  }
-
-  @override
-  Future<VerifiedTransferAccount> verifyRefreshToken(
-    String refreshToken,
-  ) async {
-    late final OAuthResult refreshed;
-    try {
-      refreshed = await _oauthService.refreshSession(refreshToken);
-    } on OAuthException catch (error) {
-      if (error.rejectsCredential) {
-        throw AccountTransferException(
-          AccountTransferErrorCode.credentialInvalid,
-          'Pixiv credential is invalid',
-          cause: error,
-        );
-      }
-      throw AccountTransferException(
-        AccountTransferErrorCode.verificationUnavailable,
-        'Pixiv credential refresh is unavailable',
-        cause: error,
-      );
-    } on Object catch (error) {
-      throw AccountTransferException(
-        AccountTransferErrorCode.verificationUnavailable,
-        'Pixiv credential refresh is unavailable',
-        cause: error,
-      );
-    }
-    try {
-      final user = await _fetch(refreshed.profile.userId, refreshed.credential);
-      return VerifiedTransferAccount(
-        account: Account(
-          id: '${user.id}',
-          userId: user.id,
-          name: user.name,
-          profileImageUrl: user.profileImageUrl,
-          isPremium: user.isPremium ?? false,
-        ),
-        credential: refreshed.credential,
-      );
-    } on ApiUnauthorized catch (error) {
-      throw AccountTransferException(
-        AccountTransferErrorCode.credentialInvalid,
-        'Pixiv credential is invalid',
-        cause: error,
-      );
-    } on ApiNetworkError catch (error) {
-      throw AccountTransferException(
-        AccountTransferErrorCode.verificationUnavailable,
-        'Pixiv credential verification is unavailable',
-        cause: error,
-      );
-    } on ApiTimeout catch (error) {
-      throw AccountTransferException(
-        AccountTransferErrorCode.verificationUnavailable,
-        'Pixiv credential verification timed out',
-        cause: error,
-      );
-    } on ApiParseError catch (error) {
-      throw AccountTransferException(
-        AccountTransferErrorCode.verificationUnavailable,
-        'Pixiv credential response is malformed',
-        cause: error,
-      );
-    } on ApiHttpError catch (error) {
-      throw AccountTransferException(
-        AccountTransferErrorCode.verificationUnavailable,
-        'Pixiv credential verification failed',
-        cause: error,
-      );
-    }
-  }
-
   Future<UserEntity> _fetch(int userId, Credential credential) async {
     final endpoint = PixivClientIdentity.appApiBase.replace(
       path: '/v1/user/detail',
@@ -248,6 +187,20 @@ class PixivTransferCredentialVerifier implements TransferCredentialVerifier {
     }
   }
 
+  VerifiedTransferAccount _verifiedAccount(
+    UserEntity user,
+    Credential credential,
+  ) => VerifiedTransferAccount(
+    account: Account(
+      id: '${user.id}',
+      userId: user.id,
+      name: user.name,
+      profileImageUrl: user.profileImageUrl,
+      isPremium: user.isPremium ?? false,
+    ),
+    credential: credential,
+  );
+
   VerifiedTransferAccount _authoritative(
     UserEntity user,
     TransferAccountPayload payload,
@@ -259,16 +212,7 @@ class PixivTransferCredentialVerifier implements TransferCredentialVerifier {
         'Pixiv credential belongs to a different account',
       );
     }
-    return VerifiedTransferAccount(
-      account: Account(
-        id: '${user.id}',
-        userId: user.id,
-        name: user.name,
-        profileImageUrl: user.profileImageUrl,
-        isPremium: user.isPremium ?? false,
-      ),
-      credential: credential,
-    );
+    return _verifiedAccount(user, credential);
   }
 }
 
@@ -300,7 +244,7 @@ class AccountTransferService {
   final TransferCredentialVerifier _verifier;
   final TransferClipboard _clipboard;
 
-  Future<void> exportCurrentToClipboard() async {
+  Future<(Account, Credential)> _exportableCurrent() async {
     final state = await _accountStore.resolveState();
     final account = state.usableCurrent;
     if (account == null) {
@@ -309,14 +253,15 @@ class AccountTransferService {
         'there is no usable account to export',
       );
     }
-    late final Credential credential;
     try {
-      credential =
-          await _credentialStore.read(account.id) ??
-          (throw const AccountTransferException(
-            AccountTransferErrorCode.credentialUnavailable,
-            'the account credential is unavailable',
-          ));
+      final credential = await _credentialStore.read(account.id);
+      if (credential == null) {
+        throw const AccountTransferException(
+          AccountTransferErrorCode.credentialUnavailable,
+          'the account credential is unavailable',
+        );
+      }
+      return (account, credential);
     } on AccountTransferException {
       rethrow;
     } on Object catch (error) {
@@ -326,6 +271,10 @@ class AccountTransferService {
         cause: error,
       );
     }
+  }
+
+  Future<void> exportCurrentToClipboard() async {
+    final (account, credential) = await _exportableCurrent();
     final envelope = TransferEnvelope.create(
       account: account,
       credential: credential,
@@ -340,31 +289,7 @@ class AccountTransferService {
   /// clipboard for migration to peer Pixiv clients, with the same auto-clear
   /// lifetime as [exportCurrentToClipboard].
   Future<void> exportRefreshTokenToClipboard() async {
-    final state = await _accountStore.resolveState();
-    final account = state.usableCurrent;
-    if (account == null) {
-      throw const AccountTransferException(
-        AccountTransferErrorCode.noUsableAccount,
-        'there is no usable account to export',
-      );
-    }
-    late final Credential credential;
-    try {
-      credential =
-          await _credentialStore.read(account.id) ??
-          (throw const AccountTransferException(
-            AccountTransferErrorCode.credentialUnavailable,
-            'the account credential is unavailable',
-          ));
-    } on AccountTransferException {
-      rethrow;
-    } on Object catch (error) {
-      throw AccountTransferException(
-        AccountTransferErrorCode.credentialUnavailable,
-        'the account credential is unavailable',
-        cause: error,
-      );
-    }
+    final (_, credential) = await _exportableCurrent();
     await _clipboard.write(
       credential.refreshToken,
       clearAfter: transferClipboardLifetime,

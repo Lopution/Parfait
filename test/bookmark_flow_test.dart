@@ -498,10 +498,12 @@ void main() {
         await container.read(settingsProvider.future);
         await container
             .read(settingsProvider.notifier)
-            .setDefaultBookmarkRestrict(BookmarkRestrict.private);
-        await container
-            .read(settingsProvider.notifier)
-            .setBookmarkAttachWorkTags(true);
+            .patch(
+              (s) => s.copyWith(
+                defaultBookmarkRestrict: BookmarkRestrict.private,
+                bookmarkAttachWorkTags: true,
+              ),
+            );
         final entity = parseIllust({
           ...illustJson(1),
           'tags': [

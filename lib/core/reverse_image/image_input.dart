@@ -4,6 +4,8 @@ import 'dart:typed_data';
 
 import 'package:flutter/foundation.dart';
 
+import '../image/image_header_bytes.dart';
+
 /// The two supported entry points intentionally share one prepared-file
 /// contract before a provider can see any image data.
 enum ReverseImageInputSource { picker, androidSend }
@@ -310,22 +312,15 @@ class _ImageHeader {
 
 abstract final class _ImageHeaderParser {
   static _ImageHeader parse(Uint8List bytes) {
-    if (_hasPrefix(bytes, const [
-      0x89,
-      0x50,
-      0x4e,
-      0x47,
-      0x0d,
-      0x0a,
-      0x1a,
-      0x0a,
-    ])) {
+    if (bytesHavePrefix(bytes, kPngMagic)) {
       return _parsePng(bytes);
     }
-    if (_asciiAt(bytes, 0, 'GIF87a') || _asciiAt(bytes, 0, 'GIF89a')) {
+    if (bytesMatchAsciiAt(bytes, 0, 'GIF87a') ||
+        bytesMatchAsciiAt(bytes, 0, 'GIF89a')) {
       return _parseGif(bytes);
     }
-    if (_asciiAt(bytes, 0, 'RIFF') && _asciiAt(bytes, 8, 'WEBP')) {
+    if (bytesMatchAsciiAt(bytes, 0, 'RIFF') &&
+        bytesMatchAsciiAt(bytes, 8, 'WEBP')) {
       return _parseWebp(bytes);
     }
     throw const ReverseImageInputException(
@@ -336,15 +331,15 @@ abstract final class _ImageHeaderParser {
 
   static _ImageHeader _parsePng(Uint8List bytes) {
     if (bytes.length < 24 ||
-        _be32(bytes, 8) != 13 ||
-        !_asciiAt(bytes, 12, 'IHDR')) {
+        readUint32Be(bytes, 8) != 13 ||
+        !bytesMatchAsciiAt(bytes, 12, 'IHDR')) {
       throw const ReverseImageInputException(
         ReverseImageInputFailureCode.malformedFormat,
         'PNG header is malformed',
       );
     }
-    final width = _be32(bytes, 16);
-    final height = _be32(bytes, 20);
+    final width = readUint32Be(bytes, 16);
+    final height = readUint32Be(bytes, 20);
     if (width <= 0 || height <= 0) {
       throw const ReverseImageInputException(
         ReverseImageInputFailureCode.malformedFormat,
@@ -361,8 +356,8 @@ abstract final class _ImageHeaderParser {
         'GIF header is malformed',
       );
     }
-    final width = _le16(bytes, 6);
-    final height = _le16(bytes, 8);
+    final width = readUint16Le(bytes, 6);
+    final height = readUint16Le(bytes, 8);
     if (width <= 0 || height <= 0) {
       throw const ReverseImageInputException(
         ReverseImageInputFailureCode.malformedFormat,
@@ -372,27 +367,12 @@ abstract final class _ImageHeaderParser {
     return _ImageHeader(ReverseImageFormat.gif, width, height);
   }
 
-  static bool isJpeg(Uint8List bytes) => _hasPrefix(bytes, const [0xff, 0xd8]);
+  static bool isJpeg(Uint8List bytes) =>
+      bytesHavePrefix(bytes, const [0xff, 0xd8]);
 
   /// Bytes read at each JPEG segment: marker, length and, for a frame
   /// header, precision, height and width.
   static const jpegSegmentHead = 9;
-
-  static const _jpegFrameMarkers = <int>{
-    0xc0,
-    0xc1,
-    0xc2,
-    0xc3,
-    0xc5,
-    0xc6,
-    0xc7,
-    0xc9,
-    0xca,
-    0xcb,
-    0xcd,
-    0xce,
-    0xcf,
-  };
 
   /// One step of the JPEG walk over [head], the [jpegSegmentHead] bytes at
   /// [offset]: the frame's size once found, else the next segment's
@@ -414,12 +394,12 @@ abstract final class _ImageHeaderParser {
     if (marker == 0xd9 || marker == 0xda || head.length < 4) {
       return (null, null);
     }
-    final length = _be16(head, 2);
+    final length = readUint16Be(head, 2);
     if (length < 2) return (null, null);
-    if (!_jpegFrameMarkers.contains(marker)) return (offset + 2 + length, null);
+    if (!isJpegStartOfFrameMarker(marker)) return (offset + 2 + length, null);
     if (length < 7 || head.length < jpegSegmentHead) return (null, null);
-    final height = _be16(head, 5);
-    final width = _be16(head, 7);
+    final height = readUint16Be(head, 5);
+    final width = readUint16Be(head, 7);
     if (width <= 0 || height <= 0) return (null, null);
     return (null, _ImageHeader(ReverseImageFormat.jpeg, width, height));
   }
@@ -431,12 +411,12 @@ abstract final class _ImageHeaderParser {
         'WebP header is malformed',
       );
     }
-    if (_asciiAt(bytes, 12, 'VP8X')) {
-      final width = 1 + _le24(bytes, 24);
-      final height = 1 + _le24(bytes, 27);
+    if (bytesMatchAsciiAt(bytes, 12, 'VP8X')) {
+      final width = 1 + readUint24Le(bytes, 24);
+      final height = 1 + readUint24Le(bytes, 27);
       return _ImageHeader(ReverseImageFormat.webp, width, height);
     }
-    if (_asciiAt(bytes, 12, 'VP8 ')) {
+    if (bytesMatchAsciiAt(bytes, 12, 'VP8 ')) {
       if (bytes.length < 34 ||
           bytes[26] != 0x9d ||
           bytes[27] != 0x01 ||
@@ -446,8 +426,8 @@ abstract final class _ImageHeaderParser {
           'lossy WebP header is malformed',
         );
       }
-      final width = _le16(bytes, 30) & 0x3fff;
-      final height = _le16(bytes, 32) & 0x3fff;
+      final width = readUint16Le(bytes, 30) & 0x3fff;
+      final height = readUint16Le(bytes, 32) & 0x3fff;
       if (width <= 0 || height <= 0) {
         throw const ReverseImageInputException(
           ReverseImageInputFailureCode.malformedFormat,
@@ -456,7 +436,7 @@ abstract final class _ImageHeaderParser {
       }
       return _ImageHeader(ReverseImageFormat.webp, width, height);
     }
-    if (_asciiAt(bytes, 12, 'VP8L')) {
+    if (bytesMatchAsciiAt(bytes, 12, 'VP8L')) {
       if (bytes.length < 25 || bytes[20] != 0x2f) {
         throw const ReverseImageInputException(
           ReverseImageInputFailureCode.malformedFormat,
@@ -474,35 +454,4 @@ abstract final class _ImageHeaderParser {
       'WebP variant is not supported',
     );
   }
-
-  static bool _hasPrefix(List<int> bytes, List<int> prefix) {
-    if (bytes.length < prefix.length) return false;
-    for (var index = 0; index < prefix.length; index++) {
-      if (bytes[index] != prefix[index]) return false;
-    }
-    return true;
-  }
-
-  static bool _asciiAt(List<int> bytes, int offset, String value) {
-    if (offset < 0 || offset + value.length > bytes.length) return false;
-    for (var index = 0; index < value.length; index++) {
-      if (bytes[offset + index] != value.codeUnitAt(index)) return false;
-    }
-    return true;
-  }
-
-  static int _be16(List<int> bytes, int offset) =>
-      (bytes[offset] << 8) | bytes[offset + 1];
-
-  static int _be32(List<int> bytes, int offset) =>
-      (bytes[offset] << 24) |
-      (bytes[offset + 1] << 16) |
-      (bytes[offset + 2] << 8) |
-      bytes[offset + 3];
-
-  static int _le16(List<int> bytes, int offset) =>
-      bytes[offset] | (bytes[offset + 1] << 8);
-
-  static int _le24(List<int> bytes, int offset) =>
-      bytes[offset] | (bytes[offset + 1] << 8) | (bytes[offset + 2] << 16);
 }

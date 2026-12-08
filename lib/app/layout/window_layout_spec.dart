@@ -96,9 +96,6 @@ class WindowLayoutSpec {
   final TargetPlatform targetPlatform;
   final PlatformCaps platformCaps;
 
-  bool get isHingeVertical => posture == FoldPosture.book;
-  bool get isHingeHorizontal => posture == FoldPosture.tabletop;
-
   /// Computes left wing, hinge gap, and right wing widths for a pane of
   /// [paneWidth] starting at window x-coordinate [leftOrigin] under
   /// [FoldPosture.book], or `null` when flat/tabletop or either side would be

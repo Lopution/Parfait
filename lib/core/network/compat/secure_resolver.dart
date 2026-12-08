@@ -193,10 +193,17 @@ class DohResolver implements SecureResolver, EchConfigResolver {
   final List<String> _echEndpoints;
   int _echEndpointCursor = 0;
   final Map<String, DateTime> _endpointFailedAt = {};
-  final Map<_AddressCacheKey, _AddressCacheEntry> _addressCache = {};
-  final Map<_AddressCacheKey, Future<ResolvedHost>> _addressInflight = {};
-  final Map<_EchCacheKey, _EchCacheEntry> _echCache = {};
-  final Map<_EchCacheKey, Future<EchConfigResult>> _echInflight = {};
+  late final _addressSlot = _DohCacheSlot<ResolvedHost>(
+    maxEntries: _maxAddressCacheEntries,
+    copy: _copyResolved,
+    ttlOf: (r) => r.ttl,
+    rebindResult: _rebindResolved,
+  );
+  late final _echSlot = _DohCacheSlot<EchConfigResult>(
+    maxEntries: _maxEchCacheEntries,
+    copy: _copyEchResult,
+    ttlOf: (r) => r.ttl,
+  );
   static const int _maxAddressCacheEntries = 32;
   static const int _maxEchCacheEntries = 16;
   int _endpointCursor = 0;
@@ -214,14 +221,7 @@ class DohResolver implements SecureResolver, EchConfigResolver {
   /// Returns a fresh cached ECH config for [frontHost] at [revision], or null.
   EchConfigResult? cachedEchConfig(String frontHost, NetworkRevision revision) {
     if (_disposed) return null;
-    final key = _EchCacheKey(frontHost, revision);
-    final cached = _echCache[key];
-    if (cached == null) return null;
-    if (!cached.isUsable(clock())) {
-      _echCache.remove(key);
-      return null;
-    }
-    return _copyEchResult(cached.result);
+    return _echSlot.getFresh(_DnsCacheKey(frontHost, revision), clock());
   }
 
   /// Pre-populates the ECH cache (e.g. from the main isolate into the image worker).
@@ -231,9 +231,10 @@ class DohResolver implements SecureResolver, EchConfigResolver {
     EchConfigResult result,
   ) {
     if (_disposed || result.echConfig.isEmpty) return;
-    _rememberEchResult(
-      _EchCacheKey(frontHost, revision),
+    _echSlot.remember(
+      _DnsCacheKey(frontHost, revision),
       _copyEchResult(result),
+      clock(),
     );
   }
 
@@ -243,55 +244,16 @@ class DohResolver implements SecureResolver, EchConfigResolver {
     if (_disposed || identity == 'initial') return;
     _reboundInitialIdentity = identity;
     final rebound = NetworkRevision(0, networkIdentity: identity);
-    for (final entry in _addressCache.entries.toList(growable: false)) {
-      if (entry.key.revision.value == 0 &&
-          entry.key.revision.networkIdentity == 'initial') {
-        _addressCache.remove(entry.key);
-        final r = entry.value.result;
-        _addressCache[_AddressCacheKey(
-          entry.key.host,
-          rebound,
-        )] = _AddressCacheEntry(
-          ResolvedHost(
-            host: r.host,
-            addresses: r.addresses,
-            dnsSource: r.dnsSource,
-            revision: rebound,
-            ttl: r.ttl,
-          ),
-          entry.value.createdAt,
-        );
-      }
-    }
-    for (final entry in _addressInflight.entries.toList(growable: false)) {
-      if (entry.key.revision.value == 0 &&
-          entry.key.revision.networkIdentity == 'initial') {
-        unawaited(_addressInflight.remove(entry.key));
-        _addressInflight[_AddressCacheKey(entry.key.host, rebound)] =
-            entry.value;
-      }
-    }
-    for (final entry in _echCache.entries.toList(growable: false)) {
-      if (entry.key.revision.value == 0 &&
-          entry.key.revision.networkIdentity == 'initial') {
-        _echCache.remove(entry.key);
-        _echCache[_EchCacheKey(entry.key.frontHost, rebound)] = entry.value;
-      }
-    }
-    for (final entry in _echInflight.entries.toList(growable: false)) {
-      if (entry.key.revision.value == 0 &&
-          entry.key.revision.networkIdentity == 'initial') {
-        unawaited(_echInflight.remove(entry.key));
-        _echInflight[_EchCacheKey(entry.key.frontHost, rebound)] = entry.value;
-      }
-    }
+    _addressSlot.rebindInitial(rebound);
+    _echSlot.rebindInitial(rebound);
   }
 
-  @override
-  Future<ResolvedHost> resolve(
+  Future<T> _lookupCachedOrShared<T>(
+    _DohCacheSlot<T> slot,
     String host, {
     required NetworkRevision revision,
-    NetworkCancelSignal? cancelSignal,
+    required NetworkCancelSignal? cancelSignal,
+    required Future<T> Function() fetchUncached,
   }) async {
     validateDnsName(host);
     _checkUsable();
@@ -299,80 +261,63 @@ class DohResolver implements SecureResolver, EchConfigResolver {
       throw const NetworkFailureException(NetworkFailureKind.cancelled);
     }
 
-    final key = _AddressCacheKey(host, revision);
-    final cached = _addressCache[key];
-    if (cached != null) {
-      if (cached.isUsable(clock())) return _copyResolved(cached.result);
-      _addressCache.remove(key);
-    }
+    final key = _DnsCacheKey(host, revision);
+    final cached = slot.getFresh(key, clock());
+    if (cached != null) return cached;
 
     // Every caller of the same host and revision shares one DNS flight. A
     // caller's cancel ends only its own wait; the flight completes and is
-    // cached for the others (a cold feed sends eight image requests at once,
-    // each with its own cancel signal).
-    return _copyResolved(
-      await raceResolverCancellation(_sharedAddress(key), cancelSignal),
+    // cached for the others.
+    final flight = slot.share(
+      key,
+      effectiveRevision: _effectiveRevision,
+      fetch: fetchUncached,
+      now: clock,
+      isDisposed: () => _disposed,
     );
+    return slot.copy(await raceResolverCancellation(flight, cancelSignal));
   }
 
-  Future<ResolvedHost> _sharedAddress(_AddressCacheKey key) {
-    final pending = _addressInflight[key];
-    if (pending != null) return pending;
-    late final Future<ResolvedHost> flight;
-    flight = () async {
-      try {
-        final result = await _resolveUncached(key.host, key.revision);
-        final effRev = _effectiveRevision(key.revision);
-        final effectiveKey = _AddressCacheKey(key.host, effRev);
-        final effectiveResult = effRev == key.revision
-            ? result
-            : ResolvedHost(
-                host: result.host,
-                addresses: result.addresses,
-                dnsSource: result.dnsSource,
-                revision: effRev,
-                ttl: result.ttl,
-              );
-        _rememberAddress(effectiveKey, effectiveResult);
-        return effectiveResult;
-      } finally {
-        final effKey = _AddressCacheKey(
-          key.host,
-          _effectiveRevision(key.revision),
-        );
-        if (identical(_addressInflight[key], flight)) {
-          unawaited(_addressInflight.remove(key));
-        }
-        if (identical(_addressInflight[effKey], flight)) {
-          unawaited(_addressInflight.remove(effKey));
-        }
-      }
-    }();
-    _addressInflight[key] = flight;
-    return flight;
-  }
+  @override
+  Future<ResolvedHost> resolve(
+    String host, {
+    required NetworkRevision revision,
+    NetworkCancelSignal? cancelSignal,
+  }) => _lookupCachedOrShared(
+    _addressSlot,
+    host,
+    revision: revision,
+    cancelSignal: cancelSignal,
+    fetchUncached: () => _queryWithFailover(
+      endpoints: _endpoints,
+      cursor: _endpointCursor,
+      setCursor: (next) => _endpointCursor = next,
+      query: (endpoint) => _query(endpoint, host, revision),
+    ),
+  );
 
-  Future<ResolvedHost> _resolveUncached(
-    String host,
-    NetworkRevision revision,
-  ) async {
-    // Find a healthy endpoint starting at the cursor (round-robin start).
-    final candidates = <String>[];
-    for (var i = 0; i < _endpoints.length; i++) {
-      final endpoint = _endpoints[(_endpointCursor + i) % _endpoints.length];
-      if (_isEndpointHealthy(endpoint)) candidates.add(endpoint);
-    }
+  Future<T> _queryWithFailover<T>({
+    required List<String> endpoints,
+    required int cursor,
+    required void Function(int) setCursor,
+    required Future<T> Function(String endpoint) query,
+  }) async {
+    final candidates = <String>[
+      for (var i = 0; i < endpoints.length; i++)
+        if (_isEndpointHealthy(endpoints[(cursor + i) % endpoints.length]))
+          endpoints[(cursor + i) % endpoints.length],
+    ];
     if (candidates.isEmpty) {
       // All endpoints are in their failure window: try the primary anyway
       // so the resolver degrades to "last resort probe" instead of a hard
       // block when the network genuinely changed.
-      candidates.add(_endpoints[_endpointCursor % _endpoints.length]);
+      candidates.add(endpoints[cursor % endpoints.length]);
     }
 
     Object? lastError;
     for (final endpoint in candidates) {
       try {
-        final result = await _query(endpoint, host, revision);
+        final result = await query(endpoint);
         _markEndpointHealthy(endpoint);
         return result;
       } on Object catch (error) {
@@ -380,7 +325,7 @@ class DohResolver implements SecureResolver, EchConfigResolver {
         _markEndpointFailed(endpoint);
       }
     }
-    _endpointCursor = (_endpointCursor + 1) % _endpoints.length;
+    setCursor((cursor + 1) % endpoints.length);
     throw lastError ??
         const SecureResolutionException('all DoH endpoints failed');
   }
@@ -393,20 +338,16 @@ class DohResolver implements SecureResolver, EchConfigResolver {
     ttl: result.ttl,
   );
 
-  void _rememberAddress(_AddressCacheKey key, ResolvedHost result) {
-    if (_disposed) return;
-    _addressCache[key] = _AddressCacheEntry(result, clock());
-    final now = clock();
-    _addressCache.removeWhere((_, entry) => !entry.isUsable(now));
-    if (_addressCache.length <= _maxAddressCacheEntries) return;
-    final oldest = _addressCache.entries.toList()
-      ..sort((a, b) => a.value.createdAt.compareTo(b.value.createdAt));
-    for (final entry in oldest.take(
-      _addressCache.length - _maxAddressCacheEntries,
-    )) {
-      _addressCache.remove(entry.key);
-    }
-  }
+  static ResolvedHost _rebindResolved(
+    ResolvedHost result,
+    NetworkRevision revision,
+  ) => ResolvedHost(
+    host: result.host,
+    addresses: result.addresses,
+    dnsSource: result.dnsSource,
+    revision: revision,
+    ttl: result.ttl,
+  );
 
   Uri _validateEndpointUri(String endpoint) {
     final uri = validateDohEndpointUri(endpoint);
@@ -421,14 +362,20 @@ class DohResolver implements SecureResolver, EchConfigResolver {
     return uri;
   }
 
-  Future<ResolvedHost> _query(
+  Duration _clampTtl(Duration ttl) {
+    if (ttl < minTtl) return minTtl;
+    if (ttl > maxTtl) return maxTtl;
+    return ttl;
+  }
+
+  Future<DnsResponse> _sendDohMessage(
     String endpoint,
-    String host,
-    NetworkRevision revision,
+    String name,
+    int type,
   ) async {
     final endpointUri = _validateEndpointUri(endpoint);
     final id = _nextQueryId++ & 0xffff;
-    final payload = encodeQuery(id: id, name: host, type: 1);
+    final payload = encodeQuery(id: id, name: name, type: type);
 
     final request = http.Request('POST', endpointUri)
       ..headers['content-type'] = 'application/dns-message'
@@ -439,8 +386,7 @@ class DohResolver implements SecureResolver, EchConfigResolver {
     if (response.statusCode != 200) {
       await response.stream.drain<void>().timeout(requestTimeout);
       throw SecureResolutionException(
-        'DoH endpoint $endpoint HTTP '
-        '${response.statusCode}',
+        'DoH endpoint $endpoint HTTP ${response.statusCode}',
       );
     }
     final body = await response.stream
@@ -466,6 +412,15 @@ class DohResolver implements SecureResolver, EchConfigResolver {
     if (!message.isOk) {
       throw SecureResolutionException('DoH rcode ${message.rcode}');
     }
+    return message;
+  }
+
+  Future<ResolvedHost> _query(
+    String endpoint,
+    String host,
+    NetworkRevision revision,
+  ) async {
+    final message = await _sendDohMessage(endpoint, host, 1);
     final addresses = <InternetAddress>[];
     for (final answer in message.addressAnswers) {
       final address = answer.address!;
@@ -484,15 +439,12 @@ class DohResolver implements SecureResolver, EchConfigResolver {
           .reduce((a, b) => a < b ? a : b);
       ttl = Duration(seconds: rawTtl);
     }
-    if (ttl < minTtl) ttl = minTtl;
-    if (ttl > maxTtl) ttl = maxTtl;
-
     return ResolvedHost(
       host: host,
       addresses: addresses,
       dnsSource: DnsSource.doh,
       revision: revision,
-      ttl: ttl,
+      ttl: _clampTtl(ttl),
     );
   }
 
@@ -509,92 +461,21 @@ class DohResolver implements SecureResolver, EchConfigResolver {
     String frontHost, {
     required NetworkRevision revision,
     NetworkCancelSignal? cancelSignal,
-  }) async {
-    validateDnsName(frontHost);
-    _checkUsable();
-    if (cancelSignal?.isCancelled ?? false) {
-      throw const NetworkFailureException(NetworkFailureKind.cancelled);
-    }
-
-    final key = _EchCacheKey(frontHost, revision);
-    final cached = _echCache[key];
-    if (cached != null) {
-      if (cached.isUsable(clock())) {
-        return _copyEchResult(cached.result);
-      }
-      _echCache.remove(key);
-    }
-
-    // Shared like [resolve]: a caller's cancel ends only its own wait.
-    return _copyEchResult(
-      await raceResolverCancellation(_sharedEch(key), cancelSignal),
-    );
-  }
-
-  Future<EchConfigResult> _sharedEch(_EchCacheKey key) {
-    final pending = _echInflight[key];
-    if (pending != null) return pending;
-    late final Future<EchConfigResult> flight;
-    flight = () async {
-      try {
-        final result = await _lookupEchConfigUncached(
-          key.frontHost,
-          key.revision,
-        );
-        final effKey = _EchCacheKey(
-          key.frontHost,
-          _effectiveRevision(key.revision),
-        );
-        _rememberEchResult(effKey, result);
-        return result;
-      } finally {
-        final effKey = _EchCacheKey(
-          key.frontHost,
-          _effectiveRevision(key.revision),
-        );
-        if (identical(_echInflight[key], flight)) {
-          unawaited(_echInflight.remove(key));
-        }
-        if (identical(_echInflight[effKey], flight)) {
-          unawaited(_echInflight.remove(effKey));
-        }
-      }
-    }();
-    _echInflight[key] = flight;
-    return flight;
-  }
-
-  Future<EchConfigResult> _lookupEchConfigUncached(
-    String frontHost,
-    NetworkRevision revision,
-  ) async {
-    _checkUsable();
-
-    final candidates = <String>[];
-    for (var i = 0; i < _echEndpoints.length; i++) {
-      final endpoint =
-          _echEndpoints[(_echEndpointCursor + i) % _echEndpoints.length];
-      if (_isEndpointHealthy(endpoint)) candidates.add(endpoint);
-    }
-    if (candidates.isEmpty) {
-      candidates.add(_echEndpoints[_echEndpointCursor % _echEndpoints.length]);
-    }
-
-    Object? lastError;
-    for (final endpoint in candidates) {
-      try {
-        final result = await _queryEch(endpoint, frontHost, revision);
-        _markEndpointHealthy(endpoint);
-        return result;
-      } on Object catch (error) {
-        lastError = error;
-        _markEndpointFailed(endpoint);
-      }
-    }
-    _echEndpointCursor = (_echEndpointCursor + 1) % _echEndpoints.length;
-    throw lastError ??
-        const SecureResolutionException('all DoH endpoints failed');
-  }
+  }) => _lookupCachedOrShared(
+    _echSlot,
+    frontHost,
+    revision: revision,
+    cancelSignal: cancelSignal,
+    fetchUncached: () {
+      _checkUsable();
+      return _queryWithFailover(
+        endpoints: _echEndpoints,
+        cursor: _echEndpointCursor,
+        setCursor: (next) => _echEndpointCursor = next,
+        query: (endpoint) => _queryEch(endpoint, frontHost),
+      );
+    },
+  );
 
   static EchConfigResult _copyEchResult(EchConfigResult result) =>
       EchConfigResult(
@@ -603,69 +484,8 @@ class DohResolver implements SecureResolver, EchConfigResolver {
         frontAddresses: result.frontAddresses,
       );
 
-  void _rememberEchResult(_EchCacheKey key, EchConfigResult result) {
-    if (_disposed) return;
-    _echCache[key] = _EchCacheEntry(result, clock());
-    _trimEchCache();
-  }
-
-  void _trimEchCache() {
-    final now = clock();
-    _echCache.removeWhere((_, entry) => !entry.isUsable(now));
-    if (_echCache.length <= _maxEchCacheEntries) return;
-    final oldest = _echCache.entries.toList()
-      ..sort((a, b) => a.value.createdAt.compareTo(b.value.createdAt));
-    for (final entry in oldest.take(_echCache.length - _maxEchCacheEntries)) {
-      _echCache.remove(entry.key);
-    }
-  }
-
-  Future<EchConfigResult> _queryEch(
-    String endpoint,
-    String frontHost,
-    NetworkRevision revision,
-  ) async {
-    final endpointUri = _validateEndpointUri(endpoint);
-    final id = _nextQueryId++ & 0xffff;
-    final payload = encodeQuery(id: id, name: frontHost, type: 65);
-
-    final request = http.Request('POST', endpointUri)
-      ..headers['content-type'] = 'application/dns-message'
-      ..headers['accept'] = 'application/dns-message'
-      ..bodyBytes = payload;
-
-    final response = await _client.send(request).timeout(requestTimeout);
-    if (response.statusCode != 200) {
-      await response.stream.drain<void>().timeout(requestTimeout);
-      throw SecureResolutionException(
-        'DoH endpoint $endpoint HTTP '
-        '${response.statusCode}',
-      );
-    }
-    final body = await response.stream
-        .fold<List<int>>(<int>[], (acc, chunk) {
-          if (acc.length + chunk.length > maxResponseBytes) {
-            throw const SecureResolutionException('DoH response too large');
-          }
-          acc.addAll(chunk);
-          return acc;
-        })
-        .timeout(requestTimeout);
-    if (body.length > maxResponseBytes) {
-      throw const SecureResolutionException('DoH response too large');
-    }
-
-    final message = decodeResponse(Uint8List.fromList(body));
-    if (message.id != id) {
-      throw const SecureResolutionException('DoH response id mismatch');
-    }
-    if (message.isTruncated) {
-      throw const SecureResolutionException('DoH response truncated');
-    }
-    if (!message.isOk) {
-      throw SecureResolutionException('DoH rcode ${message.rcode}');
-    }
-
+  Future<EchConfigResult> _queryEch(String endpoint, String frontHost) async {
+    final message = await _sendDohMessage(endpoint, frontHost, 65);
     Uint8List? echConfig;
     int? ttlSeconds;
     List<InternetAddress> frontAddresses = const [];
@@ -689,13 +509,9 @@ class DohResolver implements SecureResolver, EchConfigResolver {
       );
     }
 
-    var ttl = Duration(seconds: ttlSeconds ?? 30);
-    if (ttl < minTtl) ttl = minTtl;
-    if (ttl > maxTtl) ttl = maxTtl;
-
     return EchConfigResult(
       echConfig: echConfig,
-      ttl: ttl,
+      ttl: _clampTtl(Duration(seconds: ttlSeconds ?? 30)),
       frontAddresses: frontAddresses,
     );
   }
@@ -722,25 +538,26 @@ class DohResolver implements SecureResolver, EchConfigResolver {
   Future<void> dispose() async {
     if (_disposed) return;
     _disposed = true;
-    _addressCache.clear();
-    _addressInflight.clear();
-    _echCache.clear();
-    _echInflight.clear();
+    _addressSlot.clear();
+    _echSlot.clear();
     if (_ownsClient) {
       _client.close();
     }
   }
 }
 
-class _AddressCacheKey {
-  const _AddressCacheKey(this.host, this.revision);
+class _DnsCacheKey {
+  const _DnsCacheKey(this.host, this.revision);
 
   final String host;
   final NetworkRevision revision;
 
+  bool get isInitial =>
+      revision.value == 0 && revision.networkIdentity == 'initial';
+
   @override
   bool operator ==(Object other) =>
-      other is _AddressCacheKey &&
+      other is _DnsCacheKey &&
       other.host == host &&
       other.revision.value == revision.value &&
       other.revision.networkIdentity == revision.networkIdentity;
@@ -750,42 +567,111 @@ class _AddressCacheKey {
       Object.hash(host, revision.value, revision.networkIdentity);
 }
 
-class _AddressCacheEntry {
-  _AddressCacheEntry(this.result, this.createdAt);
+class _TimedCacheEntry<T> {
+  _TimedCacheEntry(this.result, this.createdAt, this.ttl);
 
-  final ResolvedHost result;
+  final T result;
   final DateTime createdAt;
+  final Duration ttl;
 
   bool isUsable(DateTime now) =>
-      !now.isBefore(createdAt) && now.difference(createdAt) < result.ttl;
+      !now.isBefore(createdAt) && now.difference(createdAt) < ttl;
 }
 
-class _EchCacheKey {
-  const _EchCacheKey(this.frontHost, this.revision);
+class _DohCacheSlot<T> {
+  _DohCacheSlot({
+    required this.maxEntries,
+    required this.copy,
+    required this.ttlOf,
+    this.rebindResult,
+  });
 
-  final String frontHost;
-  final NetworkRevision revision;
+  final int maxEntries;
+  final T Function(T) copy;
+  final Duration Function(T) ttlOf;
+  final T Function(T, NetworkRevision)? rebindResult;
+  final Map<_DnsCacheKey, _TimedCacheEntry<T>> _cache = {};
+  final Map<_DnsCacheKey, Future<T>> _inflight = {};
 
-  @override
-  bool operator ==(Object other) =>
-      other is _EchCacheKey &&
-      other.frontHost == frontHost &&
-      other.revision.value == revision.value &&
-      other.revision.networkIdentity == revision.networkIdentity;
+  T? getFresh(_DnsCacheKey key, DateTime now) {
+    final cached = _cache[key];
+    if (cached == null) return null;
+    if (!cached.isUsable(now)) {
+      _cache.remove(key);
+      return null;
+    }
+    return copy(cached.result);
+  }
 
-  @override
-  int get hashCode =>
-      Object.hash(frontHost, revision.value, revision.networkIdentity);
-}
+  void remember(_DnsCacheKey key, T result, DateTime now) {
+    _cache[key] = _TimedCacheEntry(result, now, ttlOf(result));
+    _cache.removeWhere((_, entry) => !entry.isUsable(now));
+    if (_cache.length <= maxEntries) return;
+    final oldest = _cache.entries.toList()
+      ..sort((a, b) => a.value.createdAt.compareTo(b.value.createdAt));
+    for (final entry in oldest.take(_cache.length - maxEntries)) {
+      _cache.remove(entry.key);
+    }
+  }
 
-class _EchCacheEntry {
-  _EchCacheEntry(this.result, this.createdAt);
+  Future<T> share(
+    _DnsCacheKey key, {
+    required NetworkRevision Function(NetworkRevision) effectiveRevision,
+    required Future<T> Function() fetch,
+    required DateTime Function() now,
+    required bool Function() isDisposed,
+  }) {
+    final pending = _inflight[key];
+    if (pending != null) return pending;
+    late final Future<T> flight;
+    flight = () async {
+      try {
+        final result = await fetch();
+        final effRev = effectiveRevision(key.revision);
+        final effectiveKey = _DnsCacheKey(key.host, effRev);
+        final effectiveResult = effRev == key.revision || rebindResult == null
+            ? result
+            : rebindResult!(result, effRev);
+        if (!isDisposed()) remember(effectiveKey, effectiveResult, now());
+        return effectiveResult;
+      } finally {
+        final effKey = _DnsCacheKey(key.host, effectiveRevision(key.revision));
+        if (identical(_inflight[key], flight)) {
+          unawaited(_inflight.remove(key));
+        }
+        if (identical(_inflight[effKey], flight)) {
+          unawaited(_inflight.remove(effKey));
+        }
+      }
+    }();
+    _inflight[key] = flight;
+    return flight;
+  }
 
-  final EchConfigResult result;
-  final DateTime createdAt;
+  void rebindInitial(NetworkRevision rebound) {
+    for (final entry in _cache.entries.toList(growable: false)) {
+      if (!entry.key.isInitial) continue;
+      _cache.remove(entry.key);
+      final result = rebindResult == null
+          ? entry.value.result
+          : rebindResult!(entry.value.result, rebound);
+      _cache[_DnsCacheKey(entry.key.host, rebound)] = _TimedCacheEntry(
+        result,
+        entry.value.createdAt,
+        entry.value.ttl,
+      );
+    }
+    for (final entry in _inflight.entries.toList(growable: false)) {
+      if (!entry.key.isInitial) continue;
+      unawaited(_inflight.remove(entry.key));
+      _inflight[_DnsCacheKey(entry.key.host, rebound)] = entry.value;
+    }
+  }
 
-  bool isUsable(DateTime now) =>
-      !now.isBefore(createdAt) && now.difference(createdAt) < result.ttl;
+  void clear() {
+    _cache.clear();
+    _inflight.clear();
+  }
 }
 
 /// A deterministic resolver useful for local integration and unit tests.

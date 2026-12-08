@@ -20,16 +20,6 @@ abstract final class ParfaitSpacing {
   static const EdgeInsets allSm = EdgeInsets.all(sm);
   static const EdgeInsets allMd = EdgeInsets.all(md);
   static const EdgeInsets allLg = EdgeInsets.all(lg);
-  static const EdgeInsets allXl = EdgeInsets.all(xl);
-  static const EdgeInsets allXxl = EdgeInsets.all(xxl);
 
   static const EdgeInsets dialogPadding = EdgeInsets.all(xxl);
-  static const EdgeInsets rowPadding = EdgeInsets.symmetric(
-    horizontal: lg,
-    vertical: md,
-  );
-  static const EdgeInsets pillPadding = EdgeInsets.symmetric(
-    horizontal: md,
-    vertical: sm,
-  );
 }
