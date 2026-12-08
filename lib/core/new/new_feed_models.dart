@@ -14,12 +14,6 @@ class NewFeedKey {
   final NewFeedScope scope;
   final NewFeedType type;
 
-  String get scopeLabelKey => switch (scope) {
-    NewFeedScope.following => 'newFollowing',
-    NewFeedScope.everyone => 'newEveryone',
-    NewFeedScope.myPixiv => 'newMyPixiv',
-  };
-
   @override
   bool operator ==(Object other) =>
       other is NewFeedKey && other.scope == scope && other.type == type;

@@ -374,7 +374,11 @@ void main() {
           await container.read(settingsProvider.future);
           await container
               .read(settingsProvider.notifier)
-              .setDefaultBookmarkRestrict(BookmarkRestrict.private);
+              .patch(
+                (s) => s.copyWith(
+                  defaultBookmarkRestrict: BookmarkRestrict.private,
+                ),
+              );
           container.read(illustStoreProvider).mergeAll([
             parseIllust({
               ...illustJson(1),

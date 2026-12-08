@@ -156,8 +156,6 @@ class MutationLedger {
 
   bool get isDisposed => _disposed;
 
-  MutationEnvelope? activeFor(String operationKey) => _active[operationKey];
-
   /// Begins an operation. A pending operation with the exact same key is
   /// suppressed. Other operations targeting the same entity supersede their
   /// old owners before the new envelope is registered.

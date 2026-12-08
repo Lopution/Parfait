@@ -29,7 +29,7 @@ import 'web_profile_session.dart';
 /// adapter uses those endpoints instead of treating the visible settings
 /// page as an old HTML form: the latter times out or silently drops fields on
 /// current Pixiv deployments.
-class PixivWebProfileEditRepository implements ProfileEditRepository {
+class PixivWebProfileEditRepository extends DraftCachingProfileEditRepository {
   PixivWebProfileEditRepository({
     required this.userRepository,
     WebProfileSession? session,
@@ -48,17 +48,17 @@ class PixivWebProfileEditRepository implements ProfileEditRepository {
   final WebProfileSession _session;
   final NetworkAccessPolicy? _policy;
   final http.Client? _httpClient;
-  UserEntity? _lastDraft;
+
+  @override
+  Future<UserEntity> fetchUserDetail(int userId, {CancelToken? cancelToken}) =>
+      userRepository.fetchDetail(userId, cancelToken: cancelToken);
 
   http.Client _newClient() {
     final injected = _httpClient;
     if (injected != null) return injected;
-    final policy = _policy ?? NetworkAccessPolicy();
-    return _WebUserAgentClient(
-      PixivPolicyHttpClient(
-        policy: policy,
-        purpose: PixivDestinationPurpose.pixivWeb,
-      ),
+    return PixivPolicyHttpClient(
+      policy: _policy ?? NetworkAccessPolicy(),
+      purpose: PixivDestinationPurpose.pixivWeb,
     );
   }
 
@@ -92,20 +92,6 @@ class PixivWebProfileEditRepository implements ProfileEditRepository {
   }
 
   @override
-  Future<UserEntity> loadDraft({
-    required String accountId,
-    required int userId,
-    CancelToken? cancelToken,
-  }) async {
-    final user = await userRepository.fetchDetail(
-      userId,
-      cancelToken: cancelToken,
-    );
-    _lastDraft = user;
-    return user;
-  }
-
-  @override
   Future<ProfileEditOutcome> submit(
     ProfileSubmitRequest request, {
     CancelToken? cancelToken,
@@ -136,9 +122,12 @@ class PixivWebProfileEditRepository implements ProfileEditRepository {
 
       // The page contains the current SPA CSRF token. The token is also sent
       // as a header on the JSON and multipart requests below.
-      final settings = await _fetchSettingsPage(
+      final settings = await _sendRequest(
         client,
-        cookie,
+        'GET',
+        Uri.parse(settingsUrl),
+        cookie: cookie,
+        acceptJson: false,
         cancelToken: cancelToken,
       );
       if (!_isSuccessStatus(settings.status)) {
@@ -159,10 +148,13 @@ class PixivWebProfileEditRepository implements ProfileEditRepository {
 
       // Always round-trip the complete profile object. Sending only the
       // visible text fields can clear privacy and external-service settings.
-      final currentResponse = await _fetchMyProfile(
+      final currentResponse = await _sendRequest(
         client,
+        'GET',
+        Uri.parse(profileUrl).replace(queryParameters: const {'lang': 'zh'}),
         cookie: cookie,
         csrf: csrf,
+        acceptJson: true,
         cancelToken: cancelToken,
       );
       final currentProfile = _profileBody(currentResponse);
@@ -181,11 +173,14 @@ class PixivWebProfileEditRepository implements ProfileEditRepository {
         profile: profile,
         patch: patch,
       );
-      final update = await _postProfileUpdate(
+      final update = await _sendRequest(
         client,
+        'POST',
+        Uri.parse(profileUpdateUrl),
         cookie: cookie,
         csrf: csrf,
-        boundary: boundary,
+        acceptJson: true,
+        contentType: 'multipart/form-data; boundary=$boundary',
         body: body,
         cancelToken: cancelToken,
       );
@@ -196,7 +191,7 @@ class PixivWebProfileEditRepository implements ProfileEditRepository {
         );
       }
 
-      final confirmed = await _refreshConfirmedUser(
+      final confirmed = await refreshConfirmedUser(
         patch,
         cancelToken: cancelToken,
       );
@@ -214,48 +209,6 @@ class PixivWebProfileEditRepository implements ProfileEditRepository {
     } finally {
       ownedClient?.close();
     }
-  }
-
-  Future<UserEntity> _refreshConfirmedUser(
-    ProfilePatch patch, {
-    CancelToken? cancelToken,
-  }) async {
-    try {
-      final fresh = await userRepository.fetchDetail(
-        patch.userId,
-        cancelToken: cancelToken,
-      );
-      _lastDraft = fresh;
-      return fresh;
-    } on Object {
-      // The web mutation already succeeded. If the App API refresh is
-      // temporarily unavailable, keep the confirmed local draft visible
-      // instead of showing stale values or claiming an unconfirmed save.
-      final cached = _lastDraft;
-      if (cached == null || cached.id != patch.userId) rethrow;
-      final updated = _applyPatchToUser(cached, patch);
-      _lastDraft = updated;
-      return updated;
-    }
-  }
-
-  UserEntity _applyPatchToUser(UserEntity user, ProfilePatch patch) {
-    var result = user;
-    for (final entry in patch.textFields.entries) {
-      final value = entry.value ?? '';
-      switch (entry.key) {
-        case ProfileField.displayName:
-          result = result.copyWith(name: value);
-        case ProfileField.comment:
-          result = result.copyWith(comment: value.isEmpty ? null : value);
-        case ProfileField.webpage:
-          result = result.copyWith(webpage: value.isEmpty ? null : value);
-        case ProfileField.avatar:
-        case ProfileField.background:
-          break;
-      }
-    }
-    return result;
   }
 
   Map<String, dynamic> _mergeProfile(
@@ -320,7 +273,9 @@ class PixivWebProfileEditRepository implements ProfileEditRepository {
     for (final entry in images.entries) {
       final selection = entry.value;
       final bytes = await File(selection.path).readAsBytes();
-      final extension = _extensionFor(selection.mimeType);
+      final extension = DraftCachingProfileEditRepository.imageExtensionFor(
+        selection.mimeType,
+      );
       buffer.add(
         utf8.encode(
           '--$boundary\r\n'
@@ -336,74 +291,34 @@ class PixivWebProfileEditRepository implements ProfileEditRepository {
     return buffer.takeBytes();
   }
 
-  Future<_WebResponse> _fetchSettingsPage(
+  Future<_WebResponse> _sendRequest(
     http.Client client,
-    String cookie, {
-    CancelToken? cancelToken,
-  }) async {
-    final request = http.AbortableRequest(
-      'GET',
-      Uri.parse(settingsUrl),
-      abortTrigger: cancelToken?.whenCancel,
-    )..headers.addAll(_commonHeaders(cookie: cookie, acceptJson: false));
-    return _send(client, request, cancelToken: cancelToken);
-  }
-
-  Future<_WebResponse> _fetchMyProfile(
-    http.Client client, {
+    String method,
+    Uri uri, {
     required String cookie,
-    required String csrf,
-    CancelToken? cancelToken,
-  }) async {
-    final uri = Uri.parse(
-      profileUrl,
-    ).replace(queryParameters: const {'lang': 'zh'});
-    final request =
-        http.AbortableRequest('GET', uri, abortTrigger: cancelToken?.whenCancel)
-          ..headers.addAll(
-            _commonHeaders(cookie: cookie, csrf: csrf, acceptJson: true),
-          );
-    return _send(client, request, cancelToken: cancelToken);
-  }
-
-  Future<_WebResponse> _postProfileUpdate(
-    http.Client client, {
-    required String cookie,
-    required String csrf,
-    required String boundary,
-    required List<int> body,
+    required bool acceptJson,
+    String? csrf,
+    String? contentType,
+    List<int>? body,
     CancelToken? cancelToken,
   }) async {
     final request =
         http.AbortableRequest(
-            'POST',
-            Uri.parse(profileUpdateUrl),
+            method,
+            uri,
             abortTrigger: cancelToken?.whenCancel,
           )
           ..headers.addAll(
-            _commonHeaders(cookie: cookie, csrf: csrf, acceptJson: true),
-          )
-          ..headers['content-type'] = 'multipart/form-data; boundary=$boundary'
-          ..bodyBytes = body;
-    return _send(client, request, cancelToken: cancelToken);
-  }
-
-  Future<_WebResponse> _send(
-    http.Client client,
-    http.BaseRequest request, {
-    CancelToken? cancelToken,
-  }) async {
+            _commonHeaders(cookie: cookie, csrf: csrf, acceptJson: acceptJson),
+          );
+    if (contentType != null) request.headers['content-type'] = contentType;
+    if (body != null) request.bodyBytes = body;
     try {
       if (cancelToken?.isCancelled ?? false) throw const ApiCancelled();
       final streamed = await client.send(request);
-      final body = await streamed.stream.transform(utf8.decoder).join();
+      final responseBody = await streamed.stream.transform(utf8.decoder).join();
       if (cancelToken?.isCancelled ?? false) throw const ApiCancelled();
-      return _WebResponse(
-        status: streamed.statusCode,
-        location: streamed.headers['location'],
-        headers: streamed.headers,
-        body: body,
-      );
+      return _WebResponse(status: streamed.statusCode, body: responseBody);
     } on ApiCancelled {
       rethrow;
     } on http.RequestAbortedException {
@@ -417,7 +332,7 @@ class PixivWebProfileEditRepository implements ProfileEditRepository {
     String? csrf,
   }) => {
     'cookie': cookie,
-    'user-agent': _WebUserAgentClient.mobileUserAgent,
+    'user-agent': PixivClientIdentity.webUserAgent,
     'accept-language': 'zh-CN,zh;q=0.9,ja;q=0.8',
     'referer': settingsUrl,
     'origin': 'https://www.pixiv.net',
@@ -498,17 +413,10 @@ class PixivWebProfileEditRepository implements ProfileEditRepository {
 }
 
 class _WebResponse {
-  const _WebResponse({
-    required this.status,
-    required this.body,
-    required this.headers,
-    this.location,
-  });
+  const _WebResponse({required this.status, required this.body});
 
   final int status;
   final String body;
-  final Map<String, String> headers;
-  final String? location;
 }
 
 class _DecodedApiResponse {
@@ -591,34 +499,4 @@ String _errorSnippet(String body) {
   return sanitized.length <= 160
       ? '：$sanitized'
       : '：${sanitized.substring(0, 160)}…';
-}
-
-String _extensionFor(String mimeType) {
-  final normalized = mimeType.toLowerCase().split(';').first.trim();
-  return switch (normalized) {
-    'image/png' => 'png',
-    'image/gif' => 'gif',
-    'image/webp' => 'webp',
-    'image/avif' => 'avif',
-    _ => 'jpg',
-  };
-}
-
-/// Adds a browser-compatible User-Agent while leaving route selection and
-/// cookie handling in [PixivPolicyHttpClient].
-class _WebUserAgentClient extends http.BaseClient {
-  _WebUserAgentClient(this._inner);
-
-  static const mobileUserAgent = PixivClientIdentity.webUserAgent;
-
-  final http.Client _inner;
-
-  @override
-  Future<http.StreamedResponse> send(http.BaseRequest request) {
-    request.headers.putIfAbsent('user-agent', () => mobileUserAgent);
-    return _inner.send(request);
-  }
-
-  @override
-  void close() => _inner.close();
 }

@@ -4,7 +4,6 @@ import 'package:flutter/widgets.dart';
 import '../../../l10n/context.dart';
 import '../../icons/app_icons.dart';
 import '../../icons/ui_icons.dart';
-import '../../layout/app_breakpoints.dart';
 import '../../layout/form_factor.dart';
 import '../controls/parfait_button.dart';
 import '../controls/parfait_text_field.dart';
@@ -58,11 +57,6 @@ class ParfaitPageSearchBar extends StatefulWidget {
 
   final bool autofocus;
   final double maxWidth;
-
-  /// Whether [context] should dock secondary page search in the top-right bar
-  /// instead of a mobile floating bottom pill.
-  static bool useDesktopDock(BuildContext context) =>
-      MediaQuery.widthOf(context) >= AppBreakpoints.medium;
 
   /// Wraps a page subtree to bind `Ctrl/Cmd+F` to [focusNode] and select any
   /// existing text in [controller].

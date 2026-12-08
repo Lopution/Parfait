@@ -139,7 +139,7 @@ class _HomeBranchStackState extends ConsumerState<HomeBranchStack>
     unawaited(
       _container
           .read(settingsProvider.notifier)
-          .setLastHomeDestination(name)
+          .patch((s) => s.copyWith(lastHomeDestination: name))
           .catchError((Object error, _) {
             log('home destination not remembered: $error');
           }),
@@ -589,7 +589,9 @@ class _HomeBranchStackState extends ConsumerState<HomeBranchStack>
       onToggle: () => unawaited(
         persistSettings(
           context,
-          () => ref.read(settingsProvider.notifier).setRailExpanded(!expanded),
+          () => ref
+              .read(settingsProvider.notifier)
+              .patch((s) => s.copyWith(railExpanded: !expanded)),
         ),
       ),
       onBookmarks: desktopOwned

@@ -1,9 +1,8 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import '../entity/illust_store.dart';
 import '../illust/illust_snapshot_codec.dart';
 import '../network/api_error.dart';
-
+import '../paging/feed_page_helpers.dart';
 import '../paging/paged_feed_controller.dart';
 import '../user/user_repository.dart';
 import '../user/user_store.dart';
@@ -33,9 +32,6 @@ class _ProfileIllustFeedController extends PagedFeedController {
   int get filterMinVisible => 24;
 
   @override
-  int get filterMaxRefillPages => 3;
-
-  @override
   Future<FeedPage> fetchPageForContext(FeedRequestContext context) async {
     if (key.workType == UserWorkType.novel) {
       throw const ApiParseError(
@@ -43,48 +39,42 @@ class _ProfileIllustFeedController extends PagedFeedController {
       );
     }
     final repository = ref.read(userRepositoryProvider);
-    final store = ref.read(illustStoreProvider);
-    final revision = store.revisionNow();
-    final page = key.kind == ProfileFeedKind.work
-        ? await repository.fetchWorks(
-            key.userId,
-            type: key.workType,
-            cursor: context.cursor,
-            cancelToken: context.cancelToken,
-          )
-        : await repository.fetchBookmarks(
-            key.userId,
-            restrict: key.restrict,
-            tag: key.bookmarkTag,
-            cursor: context.cursor,
-            cancelToken: context.cancelToken,
-          );
-    return FeedPage(
-      ids: [for (final item in page.illusts) item.id],
-      nextCursor: page.nextUrl,
-      incomingIllusts: {for (final item in page.illusts) item.id: item},
-      commit: (_) => store.mergeAll(page.illusts, snapshotRevision: revision),
-    );
+    return fetchIllustFeedPage(ref, () async {
+      final page = key.kind == ProfileFeedKind.work
+          ? await repository.fetchWorks(
+              key.userId,
+              type: key.workType,
+              cursor: context.cursor,
+              cancelToken: context.cancelToken,
+            )
+          : await repository.fetchBookmarks(
+              key.userId,
+              restrict: key.restrict,
+              tag: key.bookmarkTag,
+              cursor: context.cursor,
+              cancelToken: context.cancelToken,
+            );
+      return (illusts: page.illusts, nextUrl: page.nextUrl);
+    });
   }
 
   @override
-  String? validateCursor(String? rawCursor) {
-    if (rawCursor == null) return null;
-    final repository = ref.read(userRepositoryProvider);
-    final valid = key.kind == ProfileFeedKind.work
-        ? repository.validateWorksCursor(
-            key.userId,
-            type: key.workType,
-            cursor: rawCursor,
-          )
-        : repository.validateBookmarksCursor(
-            key.userId,
-            restrict: key.restrict,
-            tag: key.bookmarkTag,
-            cursor: rawCursor,
-          );
-    return valid ? rawCursor : null;
-  }
+  String? validateCursor(String? rawCursor) =>
+      acceptCursor(rawCursor, (cursor) {
+        final repository = ref.read(userRepositoryProvider);
+        return key.kind == ProfileFeedKind.work
+            ? repository.validateWorksCursor(
+                key.userId,
+                type: key.workType,
+                cursor: cursor,
+              )
+            : repository.validateBookmarksCursor(
+                key.userId,
+                restrict: key.restrict,
+                tag: key.bookmarkTag,
+                cursor: cursor,
+              );
+      });
 }
 
 /// Paged relation feeds. The feed owns only user IDs; previews and detail
@@ -125,19 +115,17 @@ class _ProfileUserFeedController extends PagedFeedController {
   }
 
   @override
-  String? validateCursor(String? rawCursor) {
-    if (rawCursor == null) return null;
-    return ref
-            .read(userRepositoryProvider)
-            .validateRelationCursor(
-              key.userId,
-              relation: _relation,
-              restrict: key.restrict,
-              cursor: rawCursor,
-            )
-        ? rawCursor
-        : null;
-  }
+  String? validateCursor(String? rawCursor) => acceptCursor(
+    rawCursor,
+    (cursor) => ref
+        .read(userRepositoryProvider)
+        .validateRelationCursor(
+          key.userId,
+          relation: _relation,
+          restrict: key.restrict,
+          cursor: cursor,
+        ),
+  );
 }
 
 final profileIllustFeedProvider = AsyncNotifierProvider.autoDispose

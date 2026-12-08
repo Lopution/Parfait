@@ -1,9 +1,8 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import '../entity/illust_store.dart';
-import 'illust_snapshot_codec.dart';
-import '../network/next_page_parser.dart';
+import '../paging/feed_page_helpers.dart';
 import '../paging/paged_feed_controller.dart';
+import 'illust_snapshot_codec.dart';
 import 'related_illust_repository.dart';
 
 /// Paginated related-illustrations state, one per source work.
@@ -30,34 +29,20 @@ class _RelatedIllustController extends PagedFeedController {
   int get filterMinVisible => 24;
 
   @override
-  Future<FeedPage> fetchPageForContext(FeedRequestContext context) async {
-    final store = ref.read(illustStoreProvider);
-    final revision = store.revisionNow();
-    final page = await ref
-        .read(relatedIllustRepositoryProvider)
-        .fetchPage(
-          illustId,
-          cursor: context.cursor,
-          cancelToken: context.cancelToken,
-        );
-    return FeedPage(
-      ids: [for (final illust in page.illusts) illust.id],
-      nextCursor: page.nextUrl,
-      incomingIllusts: {for (final illust in page.illusts) illust.id: illust},
-      commit: (_) => store.mergeAll(page.illusts, snapshotRevision: revision),
-    );
-  }
+  Future<FeedPage> fetchPageForContext(FeedRequestContext context) =>
+      fetchIllustFeedPage(ref, () async {
+        final page = await ref
+            .read(relatedIllustRepositoryProvider)
+            .fetchPage(
+              illustId,
+              cursor: context.cursor,
+              cancelToken: context.cancelToken,
+            );
+        return (illusts: page.illusts, nextUrl: page.nextUrl);
+      });
 
   @override
-  String? validateCursor(String? rawCursor) {
-    if (rawCursor == null) return null;
-    try {
-      NextPageParser.parse(rawCursor);
-      return rawCursor;
-    } on NextPageParseError {
-      return null;
-    }
-  }
+  String? validateCursor(String? rawCursor) => acceptParsedCursor(rawCursor);
 }
 
 final relatedIllustControllerProvider = AsyncNotifierProvider.autoDispose

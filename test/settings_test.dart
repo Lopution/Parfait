@@ -355,7 +355,11 @@ void main() {
 
     await ProviderScope.containerOf(tester.element(find.byType(SettingsPage)))
         .read(settingsProvider.notifier)
-        .selectTranslationProvider(TranslationProvider.translationLlm);
+        .patch(
+          (s) => s.copyWith(
+            translateIndex: TranslationProvider.translationLlm.code,
+          ),
+        );
     await tester.pumpAndSettle();
 
     expect(find.text('自定义 LLM（OpenAI 兼容） · 未配置'), findsOneWidget);

@@ -1,13 +1,11 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../entity/illust_entity.dart';
-import '../network/api_error.dart';
+import '../entity/json_read.dart';
 import '../network/next_page_parser.dart';
-import '../network/pixiv_client_identity.dart';
 import '../network/pixiv_http_client.dart';
 import '../novel/novel_entity.dart';
 import 'new_feed_models.dart';
-import '../entity/json_read.dart';
 
 class NewIllustPage {
   const NewIllustPage({required this.illusts, required this.nextUrl});
@@ -54,9 +52,8 @@ class _PixivNewFeedRepository implements NewFeedRepository {
     String? cursor,
     CancelToken? cancelToken,
   }) async {
-    final request = _request(key, cursor: cursor);
     final page = await _client.getParsed(
-      _target(request),
+      _request(key, cursor: cursor).toAppApiUri(),
       IllustEntity.parsePage,
       cancelToken: cancelToken,
     );
@@ -68,31 +65,17 @@ class _PixivNewFeedRepository implements NewFeedRepository {
     NewFeedKey key, {
     String? cursor,
     CancelToken? cancelToken,
-  }) async {
-    final request = _request(key, cursor: cursor);
-    return _client.getParsed(
-      _target(request),
-      _parseNovelPage,
-      cancelToken: cancelToken,
-    );
-  }
+  }) async => _client.getParsed(
+    _request(key, cursor: cursor).toAppApiUri(),
+    _parseNovelPage,
+    cancelToken: cancelToken,
+  );
 
-  static NewNovelPage _parseNovelPage(Map<String, dynamic> json) {
-    final raw = json['novels'];
-    if (raw is! List) {
-      throw const FormatException('novels list is missing or malformed');
-    }
-    return NewNovelPage(
-      novels: [
-        for (final item in raw)
-          if (item is Map<String, dynamic>)
-            NovelEntity.fromJson(item)
-          else
-            throw const FormatException('novels contains a non-object'),
-      ],
-      nextUrl: readNextUrl(json['next_url']),
-    );
-  }
+  static NewNovelPage _parseNovelPage(Map<String, dynamic> json) =>
+      NewNovelPage(
+        novels: readObjectList(json, 'novels', NovelEntity.fromJson),
+        nextUrl: readNextUrl(json['next_url']),
+      );
 
   @override
   bool validateIllustCursor(NewFeedKey key, {required String cursor}) =>
@@ -104,29 +87,13 @@ class _PixivNewFeedRepository implements NewFeedRepository {
 
   NextPageRequest _request(NewFeedKey key, {required String? cursor}) {
     final spec = _spec(key);
-    try {
-      final request = cursor == null
-          ? NextPageParser.firstPage(spec.path, spec.query)
-          : NextPageParser.parse(cursor);
-      if (request == null) {
-        throw const NextPageParseError('missing next page request');
-      }
-      if (request.uri.path != spec.path) {
-        throw NextPageParseError(
-          'next_url endpoint does not match ${spec.path}: ${request.uri.path}',
-        );
-      }
-      for (final entry in spec.query.entries) {
-        if (request.query[entry.key] != entry.value) {
-          throw NextPageParseError(
-            'next_url ${entry.key} does not match ${key.toString()}',
-          );
-        }
-      }
-      return request;
-    } on NextPageParseError catch (error) {
-      throw ApiParseError(error);
-    }
+    return NextPageParser.resolvePage(
+      path: spec.path,
+      query: spec.query,
+      identity: spec.query,
+      cursor: cursor,
+      feedLabel: key.toString(),
+    );
   }
 
   bool _validate(
@@ -135,12 +102,12 @@ class _PixivNewFeedRepository implements NewFeedRepository {
     required NewFeedType expectedType,
   }) {
     if (key.type != expectedType) return false;
-    try {
-      _request(key, cursor: cursor);
-      return true;
-    } on ApiParseError {
-      return false;
-    }
+    final spec = _spec(key);
+    return NextPageParser.isValidCursor(
+      path: spec.path,
+      identity: spec.query,
+      cursor: cursor,
+    );
   }
 
   ({String path, Map<String, String> query}) _spec(NewFeedKey key) {
@@ -177,13 +144,6 @@ class _PixivNewFeedRepository implements NewFeedRepository {
       ),
     };
   }
-
-  Uri _target(NextPageRequest request) => request.uri.hasScheme
-      ? request.uri
-      : PixivClientIdentity.appApiBase.replace(
-          path: request.uri.path,
-          query: request.uri.query,
-        );
 }
 
 final newFeedRepositoryProvider = Provider<NewFeedRepository>((ref) {

@@ -13,31 +13,21 @@ import '../sqlite/sqlite_database.dart';
 /// The connection is opened lazily once and remains open until the Riverpod
 /// container is disposed. Tests can inject an FFI [DatabaseFactory] and a
 /// temporary path without changing the production lifecycle.
-class HistoryDatabase {
-  HistoryDatabase({DatabaseFactory? factory, String? databasePath})
-    : _sqlite = SqliteDatabase(
+class HistoryDatabase extends SqliteDatabase {
+  HistoryDatabase({super.factory, super.databasePath})
+    : super(
         databaseName: databaseName,
         schemaVersion: schemaVersion,
         closedMessage: 'history database is closed',
-        factory: factory,
-        databasePath: databasePath,
         onConfigure: (db) => db.execute('PRAGMA foreign_keys = ON'),
         onCreate: (db, _) => _createSchema(db),
         onUpgrade: _upgrade,
-        onDowngrade: SqliteDatabase.refuseDowngrade(databaseName),
       );
 
   static const databaseName = 'history.db';
   static const historyTable = 'history_records';
   static const outboxTable = 'pixiv_history_outbox';
   static const schemaVersion = 4;
-
-  final SqliteDatabase _sqlite;
-
-  /// The single connection future also serializes concurrent first access.
-  Future<Database> get database => _sqlite.database;
-
-  Future<void> close() => _sqlite.close();
 
   static Future<void> _createSchema(DatabaseExecutor db) async {
     await db.execute('''

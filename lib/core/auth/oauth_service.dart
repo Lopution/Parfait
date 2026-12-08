@@ -139,9 +139,6 @@ class OAuthService {
   static const Duration defaultSessionTtl = Duration(minutes: 10);
   static const Duration defaultExchangeTimeout = Duration(seconds: 15);
 
-  static const String callbackScheme = 'pixiv';
-  static const String callbackHost = 'account';
-
   final http.Client _client;
   final Uri _tokenEndpoint;
   final Uri _authorizeEndpoint;

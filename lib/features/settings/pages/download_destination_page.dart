@@ -71,10 +71,7 @@ class _DownloadDestinationPageState
       next = DownloadDestination.customAlbum(name);
       committedName = name;
     }
-    final saved = await persistSettings(
-      context,
-      () => ref.read(settingsProvider.notifier).setDownloadDestination(next),
-    );
+    final saved = await _saveDestination(next);
     if (saved && mounted) {
       // Committed: the draft became the persisted value, so leaving no
       // longer needs the discard prompt — unless it was edited during the
@@ -91,18 +88,20 @@ class _DownloadDestinationPageState
   }
 
   Future<void> _resetDestination() async {
-    final saved = await persistSettings(
-      context,
-      () => ref
-          .read(settingsProvider.notifier)
-          .setDownloadDestination(DownloadDestination.builtin),
-    );
+    final saved = await _saveDestination(DownloadDestination.builtin);
     if (saved && mounted) {
       _albumController.clear();
       setState(() => _albumDirty = false);
       showAppSnackBar(context, context.l10n.saved);
     }
   }
+
+  Future<bool> _saveDestination(DownloadDestination next) => persistSettings(
+    context,
+    () => ref
+        .read(settingsProvider.notifier)
+        .patch((s) => s.copyWith(downloadDestination: next)),
+  );
 
   @override
   Widget build(BuildContext context) => SettingsLoadedPage(
@@ -138,7 +137,9 @@ class _DownloadDestinationPageState
               onTap: persistSettingTap(
                 context,
                 ref,
-                (n) => n.setDownloadDestination(DownloadDestination.builtin),
+                (s) => s.copyWith(
+                  downloadDestination: DownloadDestination.builtin,
+                ),
               ),
             ),
             // The field and its save are one row.
@@ -208,12 +209,7 @@ class _DownloadDestinationPageState
   Future<void> _pickSafFolder() async {
     final uri = await ref.read(safTreePickerProvider).pickTree();
     if (uri == null || !mounted) return;
-    final saved = await persistSettings(
-      context,
-      () => ref
-          .read(settingsProvider.notifier)
-          .setDownloadDestination(DownloadDestination.safFolder(uri)),
-    );
+    final saved = await _saveDestination(DownloadDestination.safFolder(uri));
     if (saved && mounted) {
       showAppSnackBar(context, context.l10n.saved);
     }

@@ -1,9 +1,7 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../entity/illust_entity.dart';
-import '../network/api_error.dart';
 import '../network/next_page_parser.dart';
-import '../network/pixiv_client_identity.dart';
 import '../network/pixiv_http_client.dart';
 
 class RecommendedIllustPage {
@@ -43,28 +41,17 @@ class RecommendedIllustRepository {
     String contentType = 'illust',
     CancelToken? cancelToken,
   }) async {
-    final NextPageRequest request;
-    try {
-      request = cursor == null
-          ? NextPageParser.firstPage('/v1/illust/recommended', {
-              'content_type': contentType,
-              'include_ranking_illusts': 'true',
-              'filter': 'for_ios',
-            })
-          : NextPageParser.parse(cursor)!;
-    } on NextPageParseError catch (error) {
-      throw ApiParseError(error);
-    }
-    // Relative next_page requests bind to the verified API base; absolute
-    // (already validated) requests pass through unchanged.
-    final target = request.uri.hasScheme
-        ? request.uri
-        : PixivClientIdentity.appApiBase.replace(
-            path: request.uri.path,
-            query: request.uri.query,
-          );
+    final request = NextPageParser.resolvePage(
+      path: '/v1/illust/recommended',
+      query: {
+        'content_type': contentType,
+        'include_ranking_illusts': 'true',
+        'filter': 'for_ios',
+      },
+      cursor: cursor,
+    );
     final page = await _client.getParsed(
-      target,
+      request.toAppApiUri(),
       IllustEntity.parsePage,
       cancelToken: cancelToken,
     );

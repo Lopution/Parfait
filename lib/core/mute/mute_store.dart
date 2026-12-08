@@ -370,61 +370,19 @@ class MuteStore extends Notifier<MuteState> {
       final importedUsers = <int, MutedUser>{
         for (final user in users) user.userId: user,
       };
-      final nextUsers = Map<int, MutedUser>.of(state.users);
-      var usersChanged = 0;
-      for (final user in importedUsers.values) {
-        final current = nextUsers[user.userId];
-        if (current == null) {
-          nextUsers[user.userId] = user;
-          usersChanged++;
-          mutated = true;
-          continue;
-        }
-        final filled = current.filledFrom(user);
-        if (filled != current) {
-          nextUsers[user.userId] = filled;
-          mutated = true;
-        }
-      }
-      if (overwrite) {
-        final toRemove = [
-          for (final id in nextUsers.keys)
-            if (!importedUsers.containsKey(id)) id,
-        ];
-        for (final id in toRemove) {
-          nextUsers.remove(id);
-          usersChanged++;
-          mutated = true;
-        }
-      }
-
-      final nextWorks = Map<int, MutedWork>.of(state.works);
-      var worksChanged = 0;
-      for (final work in works.values) {
-        final current = nextWorks[work.illustId];
-        if (current == null) {
-          nextWorks[work.illustId] = work;
-          worksChanged++;
-          mutated = true;
-          continue;
-        }
-        final filled = current.filledFrom(work);
-        if (filled != current) {
-          nextWorks[work.illustId] = filled;
-          mutated = true;
-        }
-      }
-      if (overwrite) {
-        final toRemove = [
-          for (final id in nextWorks.keys)
-            if (!works.containsKey(id)) id,
-        ];
-        for (final id in toRemove) {
-          nextWorks.remove(id);
-          worksChanged++;
-          mutated = true;
-        }
-      }
+      final userMerge = _mergeBackupMap(
+        current: state.users,
+        incoming: importedUsers,
+        fill: (existing, incoming) => existing.filledFrom(incoming),
+        overwrite: overwrite,
+      );
+      final workMerge = _mergeBackupMap(
+        current: state.works,
+        incoming: works,
+        fill: (existing, incoming) => existing.filledFrom(incoming),
+        overwrite: overwrite,
+      );
+      mutated = mutated || userMerge.mutated || workMerge.mutated;
 
       // An explicit overwrite replaces the local set completely and marks
       // server migration done so an in-flight one-time pull cannot merge old
@@ -437,8 +395,8 @@ class MuteStore extends Notifier<MuteState> {
       await _persistSnapshot(
         accountId,
         tags: nextTags,
-        users: nextUsers,
-        works: nextWorks,
+        users: userMerge.next,
+        works: workMerge.next,
         serverMigrated: nextServerMigrated,
         legacyTagsMigrated: true,
       );
@@ -446,17 +404,54 @@ class MuteStore extends Notifier<MuteState> {
         _legacyTagsMigrated = true;
         state = state.copyWith(
           tags: nextTags,
-          users: nextUsers,
-          works: nextWorks,
+          users: userMerge.next,
+          works: workMerge.next,
           serverMigrated: nextServerMigrated,
         );
       }
       return (
         tagsChanged: tagsChanged,
-        usersChanged: usersChanged,
-        worksChanged: worksChanged,
+        usersChanged: userMerge.changed,
+        worksChanged: workMerge.changed,
       );
     });
+  }
+
+  static ({Map<int, V> next, int changed, bool mutated}) _mergeBackupMap<V>({
+    required Map<int, V> current,
+    required Map<int, V> incoming,
+    required V Function(V existing, V incoming) fill,
+    required bool overwrite,
+  }) {
+    final next = Map<int, V>.of(current);
+    var changed = 0;
+    var mutated = false;
+    for (final MapEntry(:key, :value) in incoming.entries) {
+      final existing = next[key];
+      if (existing == null) {
+        next[key] = value;
+        changed++;
+        mutated = true;
+        continue;
+      }
+      final filled = fill(existing, value);
+      if (filled != existing) {
+        next[key] = filled;
+        mutated = true;
+      }
+    }
+    if (overwrite) {
+      final toRemove = [
+        for (final id in next.keys)
+          if (!incoming.containsKey(id)) id,
+      ];
+      for (final id in toRemove) {
+        next.remove(id);
+        changed++;
+        mutated = true;
+      }
+    }
+    return (next: next, changed: changed, mutated: mutated);
   }
 
   /// Optimistic local write with serialized persistence and rollback on
@@ -537,6 +532,14 @@ class MuteStore extends Notifier<MuteState> {
         );
   }
 
+  static const _emptyDecoded = (
+    tags: <String>{},
+    users: <int, MutedUser>{},
+    works: <int, MutedWork>{},
+    serverMigrated: false,
+    legacyTagsMigrated: false,
+  );
+
   static ({
     Set<String> tags,
     Map<int, MutedUser> users,
@@ -545,36 +548,8 @@ class MuteStore extends Notifier<MuteState> {
     bool legacyTagsMigrated,
   })
   _decodeV1(String? raw) {
-    if (raw == null) {
-      return (
-        tags: const {},
-        users: const {},
-        works: const {},
-        serverMigrated: false,
-        legacyTagsMigrated: false,
-      );
-    }
-    final Object? decoded;
-    try {
-      decoded = jsonDecode(raw);
-    } on FormatException {
-      return (
-        tags: const {},
-        users: const {},
-        works: const {},
-        serverMigrated: false,
-        legacyTagsMigrated: false,
-      );
-    }
-    if (decoded is! Map) {
-      return (
-        tags: const {},
-        users: const {},
-        works: const {},
-        serverMigrated: false,
-        legacyTagsMigrated: false,
-      );
-    }
+    final decoded = _tryDecodeJson(raw);
+    if (decoded is! Map) return _emptyDecoded;
 
     final tags = <String>{};
     if (decoded['tags'] case final List<Object?> rawTags) {
@@ -586,58 +561,54 @@ class MuteStore extends Notifier<MuteState> {
       }
     }
 
-    final users = <int, MutedUser>{};
-    if (decoded['users'] case final List<Object?> rawUsers) {
-      for (final item in rawUsers) {
-        try {
-          final user = MutedUser.fromLocalJson(item);
-          users[user.userId] = user;
-        } on FormatException {
-          // Field-level resilience (PREF-01): one corrupt entry skips cleanly.
-        }
-      }
-    }
-
-    final works = <int, MutedWork>{};
-    if (decoded['works'] case final List<Object?> rawWorks) {
-      for (final item in rawWorks) {
-        try {
-          final work = MutedWork.fromJson(item);
-          works[work.illustId] = work;
-        } on FormatException {
-          // Field-level resilience (PREF-01): one corrupt entry skips cleanly.
-        }
-      }
-    }
-
     return (
       tags: tags,
-      users: users,
-      works: works,
+      users: _decodeIdMap(
+        decoded['users'],
+        MutedUser.fromLocalJson,
+        (user) => user.userId,
+      ),
+      works: _decodeIdMap(
+        decoded['works'],
+        MutedWork.fromJson,
+        (work) => work.illustId,
+      ),
       serverMigrated: decoded['serverMigrated'] == true,
       legacyTagsMigrated: decoded['legacyTagsMigrated'] == true,
     );
   }
 
-  static Map<int, MutedWork> _decodeLegacyWorks(String? raw) {
-    if (raw == null) return const {};
-    final Object? decoded;
+  static Map<int, MutedWork> _decodeLegacyWorks(String? raw) => _decodeIdMap(
+    _tryDecodeJson(raw),
+    MutedWork.fromJson,
+    (work) => work.illustId,
+  );
+
+  static Object? _tryDecodeJson(String? raw) {
+    if (raw == null) return null;
     try {
-      decoded = jsonDecode(raw);
+      return jsonDecode(raw);
     } on FormatException {
-      return const {};
+      return null;
     }
-    if (decoded is! List) return const {};
-    final works = <int, MutedWork>{};
-    for (final item in decoded) {
+  }
+
+  static Map<int, V> _decodeIdMap<V>(
+    Object? rawList,
+    V Function(Object? item) parse,
+    int Function(V value) idOf,
+  ) {
+    if (rawList is! List) return const {};
+    final map = <int, V>{};
+    for (final item in rawList) {
       try {
-        final work = MutedWork.fromJson(item);
-        works[work.illustId] = work;
+        final value = parse(item);
+        map[idOf(value)] = value;
       } on FormatException {
-        // Skip corrupt legacy entry without discarding valid ones.
+        // Field-level resilience (PREF-01): one corrupt entry skips cleanly.
       }
     }
-    return works;
+    return map;
   }
 }
 

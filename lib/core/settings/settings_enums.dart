@@ -2,6 +2,17 @@
 /// `app_settings.dart` so consumers keep a single import.
 library;
 
+T? _byCode<T>(List<T> values, int Function(T) codeOf, Object? raw) {
+  if (raw is! int) return null;
+  for (final value in values) {
+    if (codeOf(value) == raw) return value;
+  }
+  return null;
+}
+
+T? _byName<T extends Enum>(List<T> values, Object? raw) =>
+    raw is String ? values.asNameMap()[raw] : null;
+
 /// Non-secret translation provider selection. Credentials, when a later
 /// translation feature needs them, are referenced from secure storage only.
 enum TranslationProvider {
@@ -18,13 +29,8 @@ enum TranslationProvider {
 
   final int code;
 
-  static TranslationProvider? fromCode(Object? value) {
-    if (value is! int) return null;
-    for (final provider in values) {
-      if (provider.code == value) return provider;
-    }
-    return null;
-  }
+  static TranslationProvider? fromCode(Object? value) =>
+      _byCode(values, (v) => v.code, value);
 }
 
 /// Public Index Translate model choices. The wire names are part of the
@@ -39,13 +45,8 @@ enum IndexTranslateModel {
   final int code;
   final String modelName;
 
-  static IndexTranslateModel? fromCode(Object? value) {
-    if (value is! int) return null;
-    for (final model in values) {
-      if (model.code == value) return model;
-    }
-    return null;
-  }
+  static IndexTranslateModel? fromCode(Object? value) =>
+      _byCode(values, (v) => v.code, value);
 }
 
 /// Preview (feed card) image quality (D4). Default [medium].
@@ -62,15 +63,10 @@ enum PreviewQuality {
   final int code;
 
   static PreviewQuality fromCode(Object? value) {
-    if (value is int) {
-      // Legacy saved value (code 2 = original) migrates to large: the old
-      // setting already displayed large in practice.
-      if (value == 2) return PreviewQuality.large;
-      for (final quality in values) {
-        if (quality.code == value) return quality;
-      }
-    }
-    return PreviewQuality.medium;
+    // Legacy saved value (code 2 = original) migrates to large: the old
+    // setting already displayed large in practice.
+    if (value is int && value == 2) return PreviewQuality.large;
+    return _byCode(values, (v) => v.code, value) ?? PreviewQuality.medium;
   }
 
   /// Legacy bool migration: `true` -> large, `false` -> medium.
@@ -88,14 +84,8 @@ enum ViewQuality {
 
   final int code;
 
-  static ViewQuality fromCode(Object? value) {
-    if (value is int) {
-      for (final quality in values) {
-        if (quality.code == value) return quality;
-      }
-    }
-    return ViewQuality.original;
-  }
+  static ViewQuality fromCode(Object? value) =>
+      _byCode(values, (v) => v.code, value) ?? ViewQuality.original;
 
   /// Legacy bool migration: `true` -> original, `false` -> large.
   static ViewQuality fromLegacyBool(Object? value) =>
@@ -114,14 +104,8 @@ enum DetailQuality {
 
   final int code;
 
-  static DetailQuality fromCode(Object? value) {
-    if (value is int) {
-      for (final quality in values) {
-        if (quality.code == value) return quality;
-      }
-    }
-    return DetailQuality.large;
-  }
+  static DetailQuality fromCode(Object? value) =>
+      _byCode(values, (v) => v.code, value) ?? DetailQuality.large;
 }
 
 /// Animation speed: every UI animation length is scaled by [factor] (read
@@ -142,14 +126,8 @@ enum AnimationSpeed {
   /// Multiplier on every base duration; [normal] is 1.
   double get factor => code / normal.code;
 
-  static AnimationSpeed fromCode(Object? value) {
-    if (value is int) {
-      for (final speed in values) {
-        if (speed.code == value) return speed;
-      }
-    }
-    return AnimationSpeed.normal;
-  }
+  static AnimationSpeed fromCode(Object? value) =>
+      _byCode(values, (v) => v.code, value) ?? AnimationSpeed.normal;
 }
 
 /// How many columns the illustration grids fit: [standard] is two on a
@@ -160,13 +138,7 @@ enum FeedDensity {
   standard,
   comfortable;
 
-  static FeedDensity? tryFromName(Object? value) {
-    if (value is! String) return null;
-    for (final density in values) {
-      if (density.name == value) return density;
-    }
-    return null;
-  }
+  static FeedDensity? tryFromName(Object? value) => _byName(values, value);
 }
 
 /// How opening an artwork card behaves on wide desktop viewports.
@@ -174,13 +146,8 @@ enum DesktopDetailMode {
   modal,
   inspector;
 
-  static DesktopDetailMode? tryFromName(Object? value) {
-    if (value is! String) return null;
-    for (final mode in values) {
-      if (mode.name == value) return mode;
-    }
-    return null;
-  }
+  static DesktopDetailMode? tryFromName(Object? value) =>
+      _byName(values, value);
 }
 
 /// App haptic strength. [off] plays nothing; on Android the other tiers pick
@@ -192,13 +159,7 @@ enum HapticStrength {
   standard,
   strong;
 
-  static HapticStrength? tryFromName(Object? value) {
-    if (value is! String) return null;
-    for (final strength in values) {
-      if (strength.name == value) return strength;
-    }
-    return null;
-  }
+  static HapticStrength? tryFromName(Object? value) => _byName(values, value);
 }
 
 /// The shell a large screen gets on a desktop (「界面形态」): [auto] is the
@@ -211,13 +172,7 @@ enum InterfaceForm {
   touch,
   pc;
 
-  static InterfaceForm? tryFromName(Object? value) {
-    if (value is! String) return null;
-    for (final form in values) {
-      if (form.name == value) return form;
-    }
-    return null;
-  }
+  static InterfaceForm? tryFromName(Object? value) => _byName(values, value);
 }
 
 /// How the normal network stack routes traffic (D3). Only the user choice is
@@ -231,18 +186,11 @@ enum NetworkMode {
 
   final int code;
 
-  static NetworkMode? tryFromCode(Object? value) {
-    if (value is int) {
-      for (final mode in values) {
-        if (mode.code == value) return mode;
-      }
-    }
-    return null;
-  }
+  static NetworkMode? tryFromCode(Object? value) =>
+      _byCode(values, (v) => v.code, value);
 
-  static NetworkMode fromCode(Object? value) {
-    return tryFromCode(value) ?? NetworkMode.automatic;
-  }
+  static NetworkMode fromCode(Object? value) =>
+      tryFromCode(value) ?? NetworkMode.automatic;
 }
 
 /// A non-secret pointer to a credential stored by [CredentialStore].
@@ -268,11 +216,6 @@ enum DownloadSubfolderMode {
   byArtist,
   byArtistAndSeries;
 
-  static DownloadSubfolderMode? tryFromName(Object? value) {
-    if (value is! String) return null;
-    for (final mode in values) {
-      if (mode.name == value) return mode;
-    }
-    return null;
-  }
+  static DownloadSubfolderMode? tryFromName(Object? value) =>
+      _byName(values, value);
 }

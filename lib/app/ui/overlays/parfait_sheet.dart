@@ -68,9 +68,6 @@ class ParfaitSheetState extends State<ParfaitSheet>
   /// Current `0..1` detent morph (`0` = floating island, `1` = edge-docked).
   double get expandProgress => _expandController.value;
 
-  /// Current downward dismiss translation in logical pixels (`>= 0`).
-  double get dismissOffset => _dismissController.value;
-
   bool get _canExpand => widget.enableTwoDetent && !widget.isScrollControlled;
 
   double get _sheetHeight {

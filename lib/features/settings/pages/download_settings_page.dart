@@ -171,10 +171,10 @@ class _DownloadSettingsPageState extends ConsumerState<DownloadSettingsPage> {
               ),
               value: settings.downloadCaption && captionFitsHere,
               onChanged: captionFitsHere
-                  ? persistSetting(
+                  ? persistSettingUpdate(
                       context,
                       ref,
-                      (n, v) => n.setDownloadCaption(v),
+                      (s, v) => s.copyWith(downloadCaption: v),
                     )
                   : null,
             ),
@@ -189,20 +189,20 @@ class _DownloadSettingsPageState extends ConsumerState<DownloadSettingsPage> {
                       label: downloadSubfolderModeLabel(context, mode),
                     ),
                 ],
-                onChanged: persistSetting(
+                onChanged: persistSettingUpdate(
                   context,
                   ref,
-                  (n, v) => n.setDownloadSubfolderMode(v),
+                  (s, v) => s.copyWith(downloadSubfolderMode: v),
                 ),
               ),
               SettingsControl(
                 setting: Setting.downloadMultiPageSubfolder,
                 subtitle: Text(context.l10n.downloadMultiPageSubfolderHint),
                 value: settings.downloadMultiPageSubfolder,
-                onChanged: persistSetting(
+                onChanged: persistSettingUpdate(
                   context,
                   ref,
-                  (n, v) => n.setDownloadMultiPageSubfolder(v),
+                  (s, v) => s.copyWith(downloadMultiPageSubfolder: v),
                 ),
               ),
             ],
@@ -210,10 +210,10 @@ class _DownloadSettingsPageState extends ConsumerState<DownloadSettingsPage> {
               setting: Setting.downloadPadPageNumbers,
               subtitle: Text(context.l10n.downloadPadPageNumbersHint),
               value: settings.downloadPadPageNumbers,
-              onChanged: persistSetting(
+              onChanged: persistSettingUpdate(
                 context,
                 ref,
-                (n, v) => n.setDownloadPadPageNumbers(v),
+                (s, v) => s.copyWith(downloadPadPageNumbers: v),
               ),
             ),
           ],
@@ -388,7 +388,7 @@ class _DownloadSettingsPageState extends ConsumerState<DownloadSettingsPage> {
       context,
       () => ref
           .read(settingsProvider.notifier)
-          .setNamingRule(NamingRule(preset: next)),
+          .patch((s) => s.copyWith(namingRule: NamingRule(preset: next))),
     );
     if (saved && mounted && next != NamingPreset.custom && _templateDirty) {
       setState(() => _templateDirty = false);
@@ -402,8 +402,13 @@ class _DownloadSettingsPageState extends ConsumerState<DownloadSettingsPage> {
       context,
       () => ref
           .read(settingsProvider.notifier)
-          .setNamingRule(
-            NamingRule(preset: NamingPreset.custom, template: template),
+          .patch(
+            (s) => s.copyWith(
+              namingRule: NamingRule(
+                preset: NamingPreset.custom,
+                template: template,
+              ),
+            ),
           ),
     );
     if (saved && mounted) {

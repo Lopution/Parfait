@@ -5,10 +5,10 @@ import '../entity/illust_entity.dart';
 import '../entity/illust_store.dart';
 import '../illust/illust_snapshot_codec.dart';
 import '../novel/novel_entity.dart';
-import '../novel/novel_store.dart';
 import '../novel/novel_snapshot_codec.dart';
+import '../novel/novel_store.dart';
+import '../paging/feed_page_helpers.dart';
 import '../paging/paged_feed_controller.dart';
-import '../user/user_store.dart';
 import 'search_bookmark_synthesis.dart';
 import 'search_models.dart';
 import 'search_repository.dart';
@@ -39,11 +39,9 @@ class _SearchFeedController extends PagedFeedController {
 
   /// Client-side enforcement for filters the server does not honor:
   /// `bookmark_num_min/max` are Premium-only (free accounts are silently
-  /// ignored) and "only AI" has no wire value at
-  /// all. Both predicates re-run against the returned entities so the
-  /// filter holds on every account tier — idempotent when the server did
-  /// apply them. Novel queries apply the same rule against `novel_ai_type`/
-  /// `total_bookmarks`.
+  /// ignored) and "only AI" has no wire value at all. Both predicates re-run
+  /// against the returned entities so the filter holds on every account tier —
+  /// idempotent when the server did apply them.
   @override
   List<int> filterPageIds(
     List<int> ids, {
@@ -53,42 +51,58 @@ class _SearchFeedController extends PagedFeedController {
     final query = this.query;
     final isPremium =
         ref.read(accountStoreProvider).value?.current?.isPremium ?? false;
-    return switch (query) {
-      IllustSearchQuery(:final keyword, :final filters) => _filterIllustIds(
-        super.filterPageIds(ids, incomingIllusts: incomingIllusts),
-        filters,
-        exactKeyword:
-            needsLocalExactTagFilter(
-              keyword,
-              filters: filters,
-              isPremium: isPremium,
-            )
-            ? keyword
-            : null,
-        incomingIllusts: incomingIllusts,
-      ),
-      NovelSearchQuery(:final keyword, :final filters) => _filterNovelIds(
-        super.filterPageIds(ids, incomingNovels: incomingNovels),
-        filters,
-        exactKeyword:
-            needsLocalExactTagFilter(
-              keyword,
-              filters: filters,
-              isPremium: isPremium,
-            )
-            ? keyword
-            : null,
-        incomingNovels: incomingNovels,
-      ),
-      _ => ids,
-    };
+    switch (query) {
+      case IllustSearchQuery(:final keyword, :final filters):
+        final store = ref.read(illustStoreProvider);
+        return _filterWorkIds(
+          super.filterPageIds(ids, incomingIllusts: incomingIllusts),
+          filters,
+          exactKeyword: _exactKeyword(keyword, filters, isPremium),
+          lookup: (id) => incomingIllusts?[id] ?? store.get(id),
+          isAi: (entity) => entity.isAi,
+          bookmarks: (entity) => entity.totalBookmarks,
+          tags: (entity) => entity.tags.map(
+            (t) => (name: t.name, translatedName: t.translatedName),
+          ),
+        );
+      case NovelSearchQuery(:final keyword, :final filters):
+        final store = ref.read(novelStoreProvider.notifier);
+        return _filterWorkIds(
+          super.filterPageIds(ids, incomingNovels: incomingNovels),
+          filters,
+          exactKeyword: _exactKeyword(keyword, filters, isPremium),
+          lookup: (id) => incomingNovels?[id] ?? store.get(id),
+          // Pixiv's novel_ai_type shares the illust_ai_type contract: 2 = AI work.
+          isAi: (entity) => entity.novelAiType == 2,
+          bookmarks: (entity) => entity.totalBookmarks,
+          tags: (entity) => entity.tags.map(
+            (t) => (name: t.name, translatedName: t.translatedName),
+          ),
+        );
+      case UserSearchQuery():
+        return ids;
+    }
   }
 
-  List<int> _filterIllustIds(
+  static String? _exactKeyword(
+    String keyword,
+    SearchFilters filters,
+    bool isPremium,
+  ) => needsLocalExactTagFilter(keyword, filters: filters, isPremium: isPremium)
+      ? keyword
+      : null;
+
+  static List<int> _filterWorkIds<T>(
     List<int> ids,
-    IllustSearchFilters filters, {
-    String? exactKeyword,
-    Map<int, IllustEntity>? incomingIllusts,
+    SearchFilters filters, {
+    required String? exactKeyword,
+    required T? Function(int id) lookup,
+    required bool Function(T entity) isAi,
+    required int Function(T entity) bookmarks,
+    required Iterable<({String name, String? translatedName})> Function(
+      T entity,
+    )
+    tags,
   }) {
     final aiOnly = filters.aiFilter == SearchAiFilter.only;
     final min = filters.bookmarkMin;
@@ -96,90 +110,44 @@ class _SearchFeedController extends PagedFeedController {
     if (!aiOnly && min == null && max == null && exactKeyword == null) {
       return ids;
     }
-    final store = ref.read(illustStoreProvider);
     return [
       for (final id in ids)
-        if (_passesIllustPredicates(
-          incomingIllusts?[id] ?? store.get(id),
+        if (_passesWorkPredicates(
+          lookup(id),
           aiOnly: aiOnly,
           min: min,
           max: max,
           exactKeyword: exactKeyword,
+          isAi: isAi,
+          bookmarks: bookmarks,
+          tags: tags,
         ))
           id,
     ];
   }
 
-  bool _passesIllustPredicates(
-    IllustEntity? entity, {
+  static bool _passesWorkPredicates<T>(
+    T? entity, {
     required bool aiOnly,
     required int? min,
     required int? max,
-    String? exactKeyword,
+    required String? exactKeyword,
+    required bool Function(T entity) isAi,
+    required int Function(T entity) bookmarks,
+    required Iterable<({String name, String? translatedName})> Function(
+      T entity,
+    )
+    tags,
   }) {
     // Entities not yet in the store are kept — same no-evidence rule as
     // the shared predicate.
     if (entity == null) return true;
-    if (aiOnly && !entity.isAi) return false;
-    if (min != null && entity.totalBookmarks < min) return false;
-    if (max != null && entity.totalBookmarks > max) return false;
+    if (aiOnly && !isAi(entity)) return false;
+    final count = bookmarks(entity);
+    if (min != null && count < min) return false;
+    if (max != null && count > max) return false;
     if (exactKeyword != null &&
-        !matchesExactTagsLocally(
-          exactKeyword,
-          entity.tags.map(
-            (t) => (name: t.name, translatedName: t.translatedName),
-          ),
-        )) {
-      return false;
-    }
-    return true;
-  }
-
-  List<int> _filterNovelIds(
-    List<int> ids,
-    NovelSearchFilters filters, {
-    String? exactKeyword,
-    Map<int, NovelEntity>? incomingNovels,
-  }) {
-    final aiOnly = filters.aiFilter == SearchAiFilter.only;
-    final min = filters.bookmarkMin;
-    final max = filters.bookmarkMax;
-    if (!aiOnly && min == null && max == null && exactKeyword == null) {
-      return ids;
-    }
-    final store = ref.read(novelStoreProvider.notifier);
-    return [
-      for (final id in ids)
-        if (_passesNovelPredicates(
-          incomingNovels?[id] ?? store.get(id),
-          aiOnly: aiOnly,
-          min: min,
-          max: max,
-          exactKeyword: exactKeyword,
-        ))
-          id,
-    ];
-  }
-
-  bool _passesNovelPredicates(
-    NovelEntity? entity, {
-    required bool aiOnly,
-    required int? min,
-    required int? max,
-    String? exactKeyword,
-  }) {
-    if (entity == null) return true;
-    // Pixiv's novel_ai_type shares the illust_ai_type contract: 2 = AI work.
-    if (aiOnly && entity.novelAiType != 2) return false;
-    if (min != null && entity.totalBookmarks < min) return false;
-    if (max != null && entity.totalBookmarks > max) return false;
-    if (exactKeyword != null &&
-        !matchesExactTagsLocally(
-          exactKeyword,
-          entity.tags.map(
-            (t) => (name: t.name, translatedName: t.translatedName),
-          ),
-        )) {
+        !matchesExactTagsLocally(exactKeyword, tags(entity))) {
       return false;
     }
     return true;
@@ -187,9 +155,6 @@ class _SearchFeedController extends PagedFeedController {
 
   @override
   int get filterMinVisible => 24;
-
-  @override
-  int get filterMaxRefillPages => 3;
 
   @override
   Future<PagedFeedState> build() {
@@ -207,104 +172,44 @@ class _SearchFeedController extends PagedFeedController {
   Future<FeedPage> fetchPageForContext(FeedRequestContext context) {
     final repository = ref.read(searchRepositoryProvider);
     return switch (query) {
-      final IllustSearchQuery value => _fetchIllustForContext(
-        repository,
-        value,
-        context,
-      ),
-      final NovelSearchQuery value => _fetchNovelForContext(
-        repository,
-        value,
-        context,
-      ),
-      final UserSearchQuery value => _fetchUsersForContext(
-        repository,
-        value,
-        context,
-      ),
+      final IllustSearchQuery value => fetchIllustFeedPage(ref, () async {
+        final page = await repository.searchIllust(
+          value,
+          cursor: context.cursor,
+          cancelToken: context.cancelToken,
+        );
+        return (illusts: page.illusts, nextUrl: page.nextUrl);
+      }),
+      final NovelSearchQuery value => fetchNovelFeedPage(ref, () async {
+        final page = await repository.searchNovel(
+          value,
+          cursor: context.cursor,
+          cancelToken: context.cancelToken,
+        );
+        return (novels: page.novels, nextUrl: page.nextUrl);
+      }),
+      final UserSearchQuery value => fetchUserPreviewFeedPage(ref, () async {
+        final page = await repository.searchUsers(
+          value,
+          cursor: context.cursor,
+          cancelToken: context.cancelToken,
+        );
+        return (
+          users: page.users,
+          nextUrl: page.nextUrl,
+          previewIllusts: page.previewIllusts,
+        );
+      }),
     };
   }
 
-  Future<FeedPage> _fetchIllustForContext(
-    SearchRepository repository,
-    IllustSearchQuery query,
-    FeedRequestContext context,
-  ) async {
-    final store = ref.read(illustStoreProvider);
-    final revision = store.revisionNow();
-    final page = await repository.searchIllust(
-      query,
-      cursor: context.cursor,
-      cancelToken: context.cancelToken,
-    );
-    return FeedPage(
-      ids: [for (final item in page.illusts) item.id],
-      nextCursor: page.nextUrl,
-      incomingIllusts: {for (final item in page.illusts) item.id: item},
-      commit: (_) => store.mergeAll(page.illusts, snapshotRevision: revision),
-    );
-  }
-
-  Future<FeedPage> _fetchNovelForContext(
-    SearchRepository repository,
-    NovelSearchQuery query,
-    FeedRequestContext context,
-  ) async {
-    final page = await repository.searchNovel(
-      query,
-      cursor: context.cursor,
-      cancelToken: context.cancelToken,
-    );
-    final store = ref.read(novelStoreProvider.notifier);
-    return FeedPage(
-      ids: [for (final item in page.novels) item.id],
-      nextCursor: page.nextUrl,
-      incomingNovels: {for (final item in page.novels) item.id: item},
-      commit: (_) => store.mergeAll(page.novels),
-    );
-  }
-
-  Future<FeedPage> _fetchUsersForContext(
-    SearchRepository repository,
-    UserSearchQuery query,
-    FeedRequestContext context,
-  ) async {
-    final store = ref.read(userStoreProvider.notifier);
-    final illustStore = ref.read(illustStoreProvider);
-    final revision = illustStore.revisionNow();
-    final page = await repository.searchUsers(
-      query,
-      cursor: context.cursor,
-      cancelToken: context.cancelToken,
-    );
-    return FeedPage(
-      ids: [for (final item in page.users) item.id],
-      nextCursor: page.nextUrl,
-      // The same writes as the recommended users: the shared row reads the
-      // works from the illust store through their recorded ids.
-      commit: (_) {
-        store.mergeAll(page.users, followSnapshotRevision: revision.follow);
-        illustStore.mergeAll(
-          page.previewIllusts.values.expand((illusts) => illusts),
-          snapshotRevision: revision,
-        );
-        ref.read(userPreviewIdsProvider.notifier).record({
-          for (final MapEntry(:key, :value) in page.previewIllusts.entries)
-            key: [for (final illust in value) illust.id],
-        });
-      },
-    );
-  }
-
   @override
-  String? validateCursor(String? rawCursor) {
-    if (rawCursor == null || rawCursor.isEmpty) return null;
-    return ref
-            .read(searchRepositoryProvider)
-            .validateCursor(query, cursor: rawCursor)
-        ? rawCursor
-        : null;
-  }
+  String? validateCursor(String? rawCursor) => acceptCursor(
+    rawCursor,
+    (cursor) => ref
+        .read(searchRepositoryProvider)
+        .validateCursor(query, cursor: cursor),
+  );
 }
 
 final searchFeedProvider = AsyncNotifierProvider.autoDispose

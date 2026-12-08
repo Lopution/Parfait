@@ -53,7 +53,9 @@ class LanguagePage extends ConsumerWidget {
     String text(String key) => l10nLookupFor(language.locale, key);
 
     Future<void> next() async {
-      await ref.read(settingsProvider.notifier).completeGuide();
+      await ref
+          .read(settingsProvider.notifier)
+          .patch((s) => s.copyWith(guideCompleted: true));
       if (!context.mounted) return;
       await openLogin(context, isFirst: true, returnToHomeOnSuccess: true);
     }
@@ -72,8 +74,9 @@ class LanguagePage extends ConsumerWidget {
             SettingsChoiceTile(
               selected: settings.languageTag == tag,
               title: Text(name),
-              onTap: () =>
-                  ref.read(settingsProvider.notifier).selectLanguage(tag),
+              onTap: () => ref
+                  .read(settingsProvider.notifier)
+                  .patch((s) => s.copyWith(languageTag: tag)),
             ),
         ],
       ),

@@ -1,3 +1,4 @@
+import 'api_error.dart';
 import 'pixiv_client_identity.dart';
 
 /// Validates a `next_url` from a paginated Pixiv response into a request the
@@ -16,6 +17,15 @@ class NextPageRequest {
   final Uri uri;
 
   Map<String, String> get query => uri.queryParameters;
+
+  /// Binds a relative first-page request to [PixivClientIdentity.appApiBase]
+  /// while passing an already-validated absolute cursor URI through unchanged.
+  Uri toAppApiUri() => uri.hasScheme
+      ? uri
+      : PixivClientIdentity.appApiBase.replace(
+          path: uri.path,
+          query: uri.query,
+        );
 }
 
 class NextPageParseError implements Exception {
@@ -26,6 +36,35 @@ class NextPageParseError implements Exception {
   @override
   String toString() => 'NextPageParseError($reason)';
 }
+
+const _kSearchCommonParams = <String>{
+  'word',
+  'search_target',
+  'start_date',
+  'end_date',
+  'search_ai_type',
+  'bookmark_num_min',
+  'bookmark_num_max',
+  'filter',
+  'offset',
+};
+
+const _kSearchSortParams = <String>{'sort', 'duration'};
+
+const _kSearchIllustExtraParams = <String>{
+  'ratio_pattern',
+  'content_type',
+  'width_min',
+  'width_max',
+  'height_min',
+  'height_max',
+};
+
+const _kSearchNovelExtraParams = <String>{
+  'text_length_min',
+  'text_length_max',
+  'is_original_only',
+};
 
 /// First-page endpoint registry: path -> query parameter names this client
 /// sends. It describes the requests we construct, not the cursors Pixiv
@@ -57,71 +96,23 @@ const Map<String, Set<String>> _kNextPageEndpoints = {
   '/v1/user/illust-series': {'filter', 'user_id', 'offset'},
   '/v1/spotlight/articles': {'filter', 'category', 'offset'},
   '/v1/search/illust': {
-    'word',
-    'search_target',
-    'sort',
-    'duration',
-    'start_date',
-    'end_date',
-    'search_ai_type',
-    'bookmark_num_min',
-    'bookmark_num_max',
-    'ratio_pattern',
-    'content_type',
-    'width_min',
-    'width_max',
-    'height_min',
-    'height_max',
-    'filter',
-    'offset',
+    ..._kSearchCommonParams,
+    ..._kSearchSortParams,
+    ..._kSearchIllustExtraParams,
   },
   '/v1/search/novel': {
-    'word',
-    'search_target',
-    'sort',
-    'duration',
-    'start_date',
-    'end_date',
-    'search_ai_type',
-    'bookmark_num_min',
-    'bookmark_num_max',
-    'text_length_min',
-    'text_length_max',
-    'is_original_only',
-    'filter',
-    'offset',
+    ..._kSearchCommonParams,
+    ..._kSearchSortParams,
+    ..._kSearchNovelExtraParams,
   },
   '/v1/search/user': {'word', 'filter', 'offset'},
   '/v1/search/popular-preview/illust': {
-    'word',
-    'search_target',
-    'start_date',
-    'end_date',
-    'search_ai_type',
-    'bookmark_num_min',
-    'bookmark_num_max',
-    'ratio_pattern',
-    'content_type',
-    'width_min',
-    'width_max',
-    'height_min',
-    'height_max',
-    'filter',
-    'offset',
+    ..._kSearchCommonParams,
+    ..._kSearchIllustExtraParams,
   },
   '/v1/search/popular-preview/novel': {
-    'word',
-    'search_target',
-    'start_date',
-    'end_date',
-    'search_ai_type',
-    'bookmark_num_min',
-    'bookmark_num_max',
-    'text_length_min',
-    'text_length_max',
-    'is_original_only',
-    'filter',
-    'offset',
+    ..._kSearchCommonParams,
+    ..._kSearchNovelExtraParams,
   },
   '/v1/mypixiv/all': {'offset'},
   '/v1/user/bookmarks/illust': {'user_id', 'restrict', 'tag', 'offset'},
@@ -198,5 +189,75 @@ abstract final class NextPageParser {
     return NextPageRequest(
       uri: Uri(path: path, queryParameters: query),
     );
+  }
+
+  /// Resolves either the first page for [path]/[query] or a validated
+  /// [cursor]. When [identity] is non-null, pins [path] and every parameter
+  /// entry (a `null` value requires the parameter to be absent).
+  ///
+  /// Wraps [NextPageParseError] as [ApiParseError] for repository callers.
+  static NextPageRequest resolvePage({
+    required String path,
+    Map<String, String> query = const {},
+    Map<String, String?>? identity,
+    required String? cursor,
+    String feedLabel = 'the active feed',
+  }) {
+    try {
+      final request = cursor == null ? firstPage(path, query) : parse(cursor);
+      if (request == null) {
+        throw const NextPageParseError('missing next page request');
+      }
+      if (identity != null) {
+        validateRequest(
+          request,
+          path: path,
+          identity: identity,
+          feedLabel: feedLabel,
+        );
+      }
+      return request;
+    } on NextPageParseError catch (error) {
+      throw ApiParseError(error);
+    }
+  }
+
+  /// Ensures [request] targets [path] and matches every parameter in
+  /// [identity] (a `null` value means the parameter must be absent).
+  static void validateRequest(
+    NextPageRequest request, {
+    required String path,
+    Map<String, String?> identity = const {},
+    String feedLabel = 'the active feed',
+  }) {
+    if (request.uri.path != path) {
+      throw NextPageParseError(
+        'next_url endpoint does not match $path: ${request.uri.path}',
+      );
+    }
+    for (final entry in identity.entries) {
+      if (request.query[entry.key] != entry.value) {
+        throw NextPageParseError(
+          'next_url ${entry.key} does not match $feedLabel',
+        );
+      }
+    }
+  }
+
+  /// Returns whether [cursor] parses to a valid Pixiv API URI matching [path]
+  /// and [identity].
+  static bool isValidCursor({
+    required String path,
+    Map<String, String?> identity = const {},
+    required String cursor,
+  }) {
+    try {
+      final request = parse(cursor);
+      if (request == null) return false;
+      validateRequest(request, path: path, identity: identity);
+      return true;
+    } on NextPageParseError {
+      return false;
+    }
   }
 }

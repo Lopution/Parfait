@@ -66,8 +66,6 @@ class FeedSelectionController extends ChangeNotifier {
 
   bool get hasSelection => _enabled && _selectedIds.isNotEmpty;
 
-  bool get isSelectionMode => hasSelection;
-
   int get selectedCount => _enabled ? _selectedIds.length : 0;
 
   bool isSelected(int id) => _enabled && _selectedIds.contains(id);

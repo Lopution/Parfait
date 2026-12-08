@@ -397,24 +397,6 @@ class NovelLayout {
     return pages.length - 1;
   }
 
-  int pageIndexForCharacter(int characterOffset) {
-    if (pages.isEmpty) return 0;
-    final target = characterOffset.clamp(0, totalCharacters);
-    var lo = 0;
-    var hi = pages.length - 1;
-    var candidate = pages.length - 1;
-    while (lo <= hi) {
-      final mid = (lo + hi) >> 1;
-      if (target <= pages[mid].endCharacter) {
-        candidate = mid;
-        hi = mid - 1;
-      } else {
-        lo = mid + 1;
-      }
-    }
-    return pages[candidate].index;
-  }
-
   double progressPercent(int pageIndex) {
     if (pages.length <= 1) return 100;
     final clamped = pageIndex.clamp(0, pages.length - 1);
@@ -690,33 +672,6 @@ class NovelLayoutEngine {
     );
     cache.put(key, result);
     return result;
-  }
-
-  NovelLayout layoutDocument({
-    required NovelMarkupDocument document,
-    required String contentVersion,
-    required Size viewport,
-    required NovelLayoutStyle style,
-    required Color textColor,
-    required Brightness brightness,
-    TextDirection textDirection = TextDirection.ltr,
-    TextScaler textScaler = TextScaler.noScaling,
-    NovelLayoutBudget budget = const NovelLayoutBudget(),
-    NovelLayoutProgressCallback? onProgress,
-    NovelJumpLabel? jumpLabel,
-  }) {
-    return layout(
-      paragraphs: _paragraphsForDocument(document, jumpLabel),
-      contentVersion: _versionWithLabel(contentVersion, jumpLabel),
-      viewport: viewport,
-      style: style,
-      textColor: textColor,
-      brightness: brightness,
-      textDirection: textDirection,
-      textScaler: textScaler,
-      budget: budget,
-      onProgress: onProgress,
-    );
   }
 
   Future<NovelLayout> layoutDocumentCancellable({

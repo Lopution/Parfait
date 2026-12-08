@@ -75,7 +75,9 @@ Future<GoRouter> pumpReviewApp(
   await tester.runAsync(() async {
     final settings = world.container.read(settingsProvider.notifier);
     await world.container.read(settingsProvider.future);
-    await settings.selectLanguage(locale.toLanguageTag());
+    await settings.patch(
+      (s) => s.copyWith(languageTag: locale.toLanguageTag()),
+    );
   });
   VisibilityDetectorController.instance.updateInterval = Duration.zero;
   final router = pixivRouter(location);

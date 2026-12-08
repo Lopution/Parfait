@@ -355,6 +355,79 @@ abstract interface class ProfileEditRepository {
   });
 }
 
+/// Shared draft-caching and post-save refresh fallback for profile-edit
+/// transports backed by a user detail lookup.
+abstract class DraftCachingProfileEditRepository
+    implements ProfileEditRepository {
+  UserEntity? _lastDraft;
+
+  Future<UserEntity> fetchUserDetail(int userId, {CancelToken? cancelToken});
+
+  @override
+  Future<UserEntity> loadDraft({
+    required String accountId,
+    required int userId,
+    CancelToken? cancelToken,
+  }) async {
+    final user = await fetchUserDetail(userId, cancelToken: cancelToken);
+    _lastDraft = user;
+    return user;
+  }
+
+  Future<UserEntity> refreshConfirmedUser(
+    ProfilePatch patch, {
+    CancelToken? cancelToken,
+  }) async {
+    try {
+      final fresh = await fetchUserDetail(
+        patch.userId,
+        cancelToken: cancelToken,
+      );
+      _lastDraft = fresh;
+      return fresh;
+    } on Object {
+      // The mutation already succeeded; if the refresh is temporarily
+      // unavailable keep the confirmed local draft instead of claiming an
+      // unconfirmed save.
+      final cached = _lastDraft;
+      if (cached == null || cached.id != patch.userId) rethrow;
+      final updated = _applyPatchToUser(cached, patch);
+      _lastDraft = updated;
+      return updated;
+    }
+  }
+
+  static UserEntity _applyPatchToUser(UserEntity user, ProfilePatch patch) {
+    var result = user;
+    for (final entry in patch.textFields.entries) {
+      final value = entry.value ?? '';
+      switch (entry.key) {
+        case ProfileField.displayName:
+          result = result.copyWith(name: value);
+        case ProfileField.comment:
+          result = result.copyWith(comment: value.isEmpty ? null : value);
+        case ProfileField.webpage:
+          result = result.copyWith(webpage: value.isEmpty ? null : value);
+        case ProfileField.avatar:
+        case ProfileField.background:
+          break;
+      }
+    }
+    return result;
+  }
+
+  static String imageExtensionFor(String mimeType) {
+    final normalized = mimeType.toLowerCase().split(';').first.trim();
+    return switch (normalized) {
+      'image/png' => 'png',
+      'image/gif' => 'gif',
+      'image/webp' => 'webp',
+      'image/avif' => 'avif',
+      _ => 'jpg',
+    };
+  }
+}
+
 @immutable
 class ProfileEditOwner {
   const ProfileEditOwner({required this.accountId});

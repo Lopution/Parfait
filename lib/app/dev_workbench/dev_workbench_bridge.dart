@@ -303,7 +303,9 @@ class DevWorkbenchHostState extends ConsumerState<DevWorkbenchHost> {
         'loopbackSignIn is allowed only in loopback source mode',
       );
     }
-    await ref.read(settingsProvider.notifier).completeGuide();
+    await ref
+        .read(settingsProvider.notifier)
+        .patch((s) => s.copyWith(guideCompleted: true));
     const account = Account(
       id: loopbackAccountId,
       userId: 900001,

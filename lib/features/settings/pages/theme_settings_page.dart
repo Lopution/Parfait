@@ -41,24 +41,21 @@ class ThemeSettingsPage extends ConsumerWidget {
       pureBlackDarkMode: pureBlackDarkMode,
     );
     if (!context.mounted || result == null) return;
-    switch (result) {
-      case CustomAccentPicked(:final argb):
-        await persistSettings(context, () async {
-          final notifier = ref.read(settingsProvider.notifier);
-          if (ref.read(settingsProvider).value?.followSystemColors ?? false) {
-            await notifier.setFollowSystemColors(false);
-          }
-          await notifier.setCustomAccentArgb(argb);
-        });
-      case CustomAccentReset():
-        await persistSettings(context, () async {
-          final notifier = ref.read(settingsProvider.notifier);
-          if (ref.read(settingsProvider).value?.followSystemColors ?? false) {
-            await notifier.setFollowSystemColors(false);
-          }
-          await notifier.setAccentPalette(AccentPalette.sakura);
-        });
-    }
+    await persistSettings(
+      context,
+      () => ref.read(settingsProvider.notifier).patch((s) {
+        final appearance = switch (result) {
+          CustomAccentPicked(:final argb) => s.appearance.copyWith(
+            accentPalette: AccentPalette.custom,
+            customAccentArgb: argb,
+          ),
+          CustomAccentReset() => s.appearance.copyWith(
+            accentPalette: AccentPalette.sakura,
+          ),
+        };
+        return s.copyWith(followSystemColors: false, appearance: appearance);
+      }),
+    );
   }
 
   @override
@@ -125,13 +122,19 @@ class ThemeSettingsPage extends ConsumerWidget {
                 _AccentPalettePicker(
                   selected: appearance.accentPalette,
                   customArgb: appearance.customAccentArgb,
-                  onSelected: (palette) => persistSettings(context, () async {
-                    final notifier = ref.read(settingsProvider.notifier);
-                    if (settings.followSystemColors) {
-                      await notifier.setFollowSystemColors(false);
-                    }
-                    await notifier.setAccentPalette(palette);
-                  }),
+                  onSelected: (palette) => persistSettings(
+                    context,
+                    () => ref
+                        .read(settingsProvider.notifier)
+                        .patch(
+                          (s) => s.copyWith(
+                            followSystemColors: false,
+                            appearance: s.appearance.copyWith(
+                              accentPalette: palette,
+                            ),
+                          ),
+                        ),
+                  ),
                   onPickCustom: () => unawaited(
                     _openCustomColorPicker(
                       context,
@@ -249,10 +252,10 @@ class ThemeSettingsPage extends ConsumerWidget {
                   setting: Setting.pureBlackDarkMode,
                   subtitle: Text(l10n.pureBlackDarkModeHint),
                   value: settings.pureBlackDarkMode,
-                  onChanged: persistSetting(
+                  onChanged: persistSettingUpdate(
                     context,
                     ref,
-                    (n, v) => n.setPureBlackDarkMode(v),
+                    (s, v) => s.copyWith(pureBlackDarkMode: v),
                   ),
                 ),
                 if (ParfaitTheme.platformOf(context) != TargetPlatform.iOS)
@@ -261,10 +264,10 @@ class ThemeSettingsPage extends ConsumerWidget {
                   setting: Setting.floatingBottomBar,
                   subtitle: Text(l10n.floatingBottomBarHint),
                   value: settings.floatingBottomBar,
-                  onChanged: persistSetting(
+                  onChanged: persistSettingUpdate(
                     context,
                     ref,
-                    (n, v) => n.setFloatingBottomBar(v),
+                    (s, v) => s.copyWith(floatingBottomBar: v),
                   ),
                 ),
               ],
@@ -554,7 +557,11 @@ class _FollowSystemColorsTile extends ConsumerWidget {
       subtitle: subtitle == null ? null : Text(subtitle),
       value: enabled,
       onChanged: available
-          ? persistSetting(context, ref, (n, v) => n.setFollowSystemColors(v))
+          ? persistSettingUpdate(
+              context,
+              ref,
+              (s, v) => s.copyWith(followSystemColors: v),
+            )
           : null,
     );
   }

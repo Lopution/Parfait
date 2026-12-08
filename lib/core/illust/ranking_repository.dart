@@ -4,7 +4,6 @@ import '../entity/illust_entity.dart';
 import '../network/api_date.dart';
 import '../network/api_error.dart';
 import '../network/next_page_parser.dart';
-import '../network/pixiv_client_identity.dart';
 import '../network/pixiv_http_client.dart';
 import '../ranking/ranking_category.dart';
 import '../settings/arrangement.dart';
@@ -142,28 +141,22 @@ class RankingRepository {
     DateTime? date,
     CancelToken? cancelToken,
   }) async {
-    final NextPageRequest request;
+    final request = NextPageParser.resolvePage(
+      path: '/v1/illust/ranking',
+      query: {
+        'filter': 'for_android',
+        'mode': mode.apiValue,
+        if (date != null) 'date': formatApiDate(date),
+      },
+      cursor: cursor,
+    );
     try {
-      request = cursor == null
-          ? NextPageParser.firstPage('/v1/illust/ranking', {
-              'filter': 'for_android',
-              'mode': mode.apiValue,
-              if (date != null) 'date': formatApiDate(date),
-            })
-          : NextPageParser.parse(cursor)!;
       validateModeCursor(request, mode, date: date);
     } on NextPageParseError catch (error) {
       throw ApiParseError(error);
     }
-
-    final target = request.uri.hasScheme
-        ? request.uri
-        : PixivClientIdentity.appApiBase.replace(
-            path: request.uri.path,
-            query: request.uri.query,
-          );
     final page = await _client.getParsed(
-      target,
+      request.toAppApiUri(),
       IllustEntity.parsePage,
       cancelToken: cancelToken,
     );

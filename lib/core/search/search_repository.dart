@@ -119,7 +119,7 @@ class _PixivSearchRepository implements SearchRepository {
   }) async {
     final request = _pageRequest(query, cursor: cursor);
     final page = await _client.getParsed(
-      _target(request),
+      request.toAppApiUri(),
       _parseIllustPage,
       cancelToken: cancelToken,
     );
@@ -135,7 +135,7 @@ class _PixivSearchRepository implements SearchRepository {
   }) async {
     final request = _pageRequest(query, cursor: cursor);
     final page = await _client.getParsed(
-      _target(request),
+      request.toAppApiUri(),
       _parseNovelPage,
       cancelToken: cancelToken,
     );
@@ -148,14 +148,11 @@ class _PixivSearchRepository implements SearchRepository {
     UserSearchQuery query, {
     String? cursor,
     CancelToken? cancelToken,
-  }) async {
-    final request = _pageRequest(query, cursor: cursor);
-    return _client.getParsed(
-      _target(request),
-      _parseUserPage,
-      cancelToken: cancelToken,
-    );
-  }
+  }) async => _client.getParsed(
+    _pageRequest(query, cursor: cursor).toAppApiUri(),
+    _parseUserPage,
+    cancelToken: cancelToken,
+  );
 
   @override
   bool validateCursor(SearchQuery query, {required String cursor}) {
@@ -212,29 +209,15 @@ class _PixivSearchRepository implements SearchRepository {
   }
 
   NextPageRequest _pageRequest(SearchQuery query, {required String? cursor}) {
-    final spec = _spec(query);
     try {
-      final request = cursor == null
-          ? NextPageParser.firstPage(spec.path, spec.requestQuery)
-          : NextPageParser.parse(cursor);
-      if (request == null) {
-        throw const NextPageParseError('missing next page request');
-      }
-      if (request.uri.path != spec.path) {
-        throw NextPageParseError(
-          'next_url endpoint does not match ${spec.path}: ${request.uri.path}',
-        );
-      }
-      for (final entry in spec.requiredQuery.entries) {
-        if (request.query[entry.key] != entry.value) {
-          throw NextPageParseError(
-            'next_url ${entry.key} does not match the active search',
-          );
-        }
-      }
-      return request;
-    } on NextPageParseError catch (error) {
-      throw ApiParseError(error);
+      final spec = _spec(query);
+      return NextPageParser.resolvePage(
+        path: spec.path,
+        query: spec.requestQuery,
+        identity: spec.requiredQuery,
+        cursor: cursor,
+        feedLabel: 'the active search',
+      );
     } on FormatException catch (error) {
       throw ApiParseError(error);
     }
@@ -335,61 +318,23 @@ class _PixivSearchRepository implements SearchRepository {
   }
 
   static SearchIllustPage _parseIllustPage(Map<String, dynamic> json) {
-    try {
-      final page = IllustEntity.parsePage(json);
-      return SearchIllustPage(illusts: page.illusts, nextUrl: page.nextUrl);
-    } on FormatException catch (error) {
-      throw ApiParseError(error);
-    }
+    final page = IllustEntity.parsePage(json);
+    return SearchIllustPage(illusts: page.illusts, nextUrl: page.nextUrl);
   }
 
-  static SearchNovelPage _parseNovelPage(Map<String, dynamic> json) {
-    try {
-      final raw = json['novels'];
-      if (raw is! List) {
-        throw const FormatException('novels list is missing or malformed');
-      }
-      return SearchNovelPage(
-        novels: [
-          for (final item in raw)
-            if (item is Map<String, dynamic>)
-              NovelEntity.fromJson(item)
-            else
-              throw const FormatException('novels contains a non-object'),
-        ],
+  static SearchNovelPage _parseNovelPage(Map<String, dynamic> json) =>
+      SearchNovelPage(
+        novels: readObjectList(json, 'novels', NovelEntity.fromJson),
         nextUrl: readNextUrl(json['next_url']),
       );
-    } on FormatException catch (error) {
-      throw ApiParseError(error);
-    }
-  }
 
   static SearchUserPage _parseUserPage(Map<String, dynamic> json) {
-    try {
-      final raw = json['user_previews'];
-      if (raw is! List) {
-        throw const FormatException(
-          'user_previews list is missing or malformed',
-        );
-      }
-      final users = <UserEntity>[];
-      final previews = <int, List<IllustEntity>>{};
-      for (final item in raw) {
-        if (item is! Map<String, dynamic>) {
-          throw const FormatException('user_previews contains a non-object');
-        }
-        final user = UserEntity.fromPreviewJson(item);
-        users.add(user);
-        previews[user.id] = parseUserPreviewIllusts(item);
-      }
-      return SearchUserPage(
-        users: users,
-        nextUrl: readNextUrl(json['next_url']),
-        previewIllusts: previews,
-      );
-    } on FormatException catch (error) {
-      throw ApiParseError(error);
-    }
+    final page = parseUserPreviewPage(json, withPreviews: true);
+    return SearchUserPage(
+      users: page.users,
+      nextUrl: page.nextUrl,
+      previewIllusts: page.previewIllusts,
+    );
   }
 
   static List<SearchSuggestion> _parseAutocompleteResponse(
@@ -463,13 +408,6 @@ class _PixivSearchRepository implements SearchRepository {
       representative: representative,
     );
   }
-
-  Uri _target(NextPageRequest request) => request.uri.hasScheme
-      ? request.uri
-      : PixivClientIdentity.appApiBase.replace(
-          path: request.uri.path,
-          query: request.uri.query,
-        );
 }
 
 final searchRepositoryProvider = Provider<SearchRepository>((ref) {

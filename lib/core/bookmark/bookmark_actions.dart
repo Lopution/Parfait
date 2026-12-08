@@ -6,7 +6,7 @@ import '../actionqueue/action_models.dart';
 import '../entity/illust_store.dart';
 import '../mutation/mutation_boundary.dart';
 import '../mutation/mutation_models.dart';
-import '../network/api_error.dart';
+import '../mutation/toggle_mutation_actions.dart';
 import '../novel/novel_store.dart';
 import '../recommendation/recommendation_providers.dart';
 import '../settings/settings_controller.dart';
@@ -60,7 +60,14 @@ class _BookmarkActions {
     final entry = store.entryOf(key);
     final wish = !(entry?.shown ?? false);
     if (entry != null && entry.isUnsettled) {
-      await _redirect(store, entry, key, wish);
+      await redirectToggleTap(
+        _ref,
+        store,
+        entry,
+        key,
+        wish,
+        dedupeKey: _dedupeKey(key),
+      );
       return;
     }
     final account = readMutationBoundary(_ref)?.accountId;
@@ -131,28 +138,6 @@ class _BookmarkActions {
       nextWish: () => store.entryOf(key)?.wish,
     );
     return settled ? removed : null;
-  }
-
-  /// A tap while [entry] is unsettled. In flight, it only records the wish;
-  /// the running [settleToggle] follows it. Queued offline, the tap can
-  /// only mean "back to the confirmed value": the queued intent is dropped
-  /// and its operation cancelled. A replay already running ignores the tap
-  /// — it settles in a moment.
-  Future<void> _redirect(
-    BookmarkStore store,
-    BookmarkEntry entry,
-    BookmarkKey key,
-    bool wish,
-  ) async {
-    final op = entry.pending;
-    if (op == null || !entry.isQueued) {
-      store.want(key, wish);
-      return;
-    }
-    final dropped = await _ref
-        .read(actionQueueProvider)
-        .dropPending(owner: op.accountId, dedupeKey: _dedupeKey(key));
-    if (dropped) store.cancel(op);
   }
 
   /// Deletes [key], reporting what it removes to [onRemoved] before the
@@ -229,94 +214,61 @@ class _BookmarkActions {
   }
 
   /// True when the server confirmed [op].
-  Future<bool> _run(BookmarkStore store, BookmarkOp op) async {
+  Future<bool> _run(BookmarkStore store, BookmarkOp op) {
     final repository = _ref.read(bookmarkRepositoryProvider);
-    try {
-      switch ((op.key.type, op.kind)) {
-        case (BookmarkEntityType.illust, BookmarkOpKind.add):
-          await repository.addIllust(
-            op.key.id,
-            op.restrict,
-            tags: op.tags,
-            cancelToken: op.cancelToken,
-          );
-        case (BookmarkEntityType.illust, BookmarkOpKind.delete):
-          await repository.deleteIllust(op.key.id, cancelToken: op.cancelToken);
-        case (BookmarkEntityType.novel, BookmarkOpKind.add):
-          await repository.addNovel(
-            op.key.id,
-            op.restrict,
-            tags: op.tags,
-            cancelToken: op.cancelToken,
-          );
-        case (BookmarkEntityType.novel, BookmarkOpKind.delete):
-          await repository.deleteNovel(op.key.id, cancelToken: op.cancelToken);
-      }
-      store.commit(op);
-      if (op.key.type == BookmarkEntityType.illust) {
-        final bridge = _ref.read(recommendationSignalBridgeProvider);
-        if (op.kind == BookmarkOpKind.add) {
-          bridge.recordBookmarkAdded(
-            accountId: op.accountId,
-            illustId: op.key.id,
-          );
-        } else {
-          bridge.recordBookmarkRemoved(
-            accountId: op.accountId,
-            illustId: op.key.id,
-          );
-        }
-      }
-      // A completed mutation is connectivity evidence — piggyback a queue
-      // drain so earlier offline intents replay immediately.
-      pumpActionQueue(_ref);
-      return true;
-    } on ApiCancelled {
-      // Cancellation restores the confirmed view without an error banner.
-      store.fail(op, const ApiCancelled());
-    } on ApiError catch (error) {
-      if (await _enqueueOffline(op, error)) {
-        store.markQueued(op);
-      } else {
-        store.fail(op, error);
-      }
-    } on Object catch (error) {
-      // Unexpected failures must never leave a pending entry stuck; the
-      // error stays observable in the store entry and the UI.
-      store.fail(op, error);
-    }
-    return false;
-  }
-
-  /// Connectivity-class failures persist the intent instead of failing the
-  /// entry: the store keeps its pending state and the queued action replays
-  /// through the same repository once the queue drains. Returns true when
-  /// the intent is durably queued; a store failure falls back to the
-  /// visible error path.
-  Future<bool> _enqueueOffline(BookmarkOp op, ApiError error) async {
-    if (!isConnectivityError(error)) return false;
-    try {
-      await _ref
-          .read(actionQueueProvider)
-          .enqueue(
-            owner: op.accountId,
-            type: op.kind == BookmarkOpKind.add
-                ? ActionTypes.bookmarkAdd
-                : ActionTypes.bookmarkDelete,
-            dedupeKey: _dedupeKey(op.key),
-            payload: {
-              'entity': op.key.type.name,
-              'id': op.key.id,
-              if (op.kind == BookmarkOpKind.add) ...{
-                'restrict': op.restrict.name,
-                'tags': op.tags,
-              },
-            },
-          );
-      return true;
-    } on Object {
-      return false;
-    }
+    return runToggleOperation(
+      _ref,
+      store,
+      op,
+      execute: () => switch ((op.key.type, op.kind)) {
+        (BookmarkEntityType.illust, BookmarkOpKind.add) => repository.addIllust(
+          op.key.id,
+          op.restrict,
+          tags: op.tags,
+          cancelToken: op.cancelToken,
+        ),
+        (BookmarkEntityType.illust, BookmarkOpKind.delete) =>
+          repository.deleteIllust(op.key.id, cancelToken: op.cancelToken),
+        (BookmarkEntityType.novel, BookmarkOpKind.add) => repository.addNovel(
+          op.key.id,
+          op.restrict,
+          tags: op.tags,
+          cancelToken: op.cancelToken,
+        ),
+        (BookmarkEntityType.novel, BookmarkOpKind.delete) =>
+          repository.deleteNovel(op.key.id, cancelToken: op.cancelToken),
+      },
+      onCommitted: op.key.type == BookmarkEntityType.illust
+          ? () {
+              final bridge = _ref.read(recommendationSignalBridgeProvider);
+              if (op.kind == BookmarkOpKind.add) {
+                bridge.recordBookmarkAdded(
+                  accountId: op.accountId,
+                  illustId: op.key.id,
+                );
+              } else {
+                bridge.recordBookmarkRemoved(
+                  accountId: op.accountId,
+                  illustId: op.key.id,
+                );
+              }
+            }
+          : null,
+      offlineAction: (
+        type: op.kind == BookmarkOpKind.add
+            ? ActionTypes.bookmarkAdd
+            : ActionTypes.bookmarkDelete,
+        dedupeKey: _dedupeKey(op.key),
+        payload: {
+          'entity': op.key.type.name,
+          'id': op.key.id,
+          if (op.kind == BookmarkOpKind.add) ...{
+            'restrict': op.restrict.name,
+            'tags': op.tags,
+          },
+        },
+      ),
+    );
   }
 
   /// Enqueues offline-durable add-bookmark actions for every unique [key] in

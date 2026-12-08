@@ -244,7 +244,9 @@ void main() {
       ) async {
         final (container, _) = await _makeWorld();
         await container.read(settingsProvider.future);
-        await container.read(settingsProvider.notifier).setLocalBlockR18(true);
+        await container
+            .read(settingsProvider.notifier)
+            .patch((s) => s.copyWith(enableLocalBlockR18: true));
         container.read(muteStoreProvider);
         await container
             .read(muteStoreProvider.notifier)

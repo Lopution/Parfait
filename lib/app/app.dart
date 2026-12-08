@@ -603,7 +603,7 @@ class _AppChromeState extends ConsumerState<AppChrome> {
                     unawaited(
                       ref
                           .read(settingsProvider.notifier)
-                          .setRailExpanded(!current),
+                          .patch((s) => s.copyWith(railExpanded: !current)),
                     );
                   }
                 : null,

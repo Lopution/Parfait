@@ -1,6 +1,4 @@
-import 'dart:async';
 import 'dart:convert';
-import 'dart:io';
 
 import 'package:http/http.dart' as http;
 
@@ -77,50 +75,40 @@ class IndexTranslateTranslationTransport
     String text, {
     required String targetLanguage,
   }) async {
-    final source = text.trim();
-    if (source.isEmpty) {
-      throw const TranslationError('empty source text');
-    }
-    if (utf8.encode(source).length > _maxSourceBytes) {
-      throw const TranslationError('source text is too long');
-    }
+    final source = requireTranslationSource(text, maxBytes: _maxSourceBytes);
     final target = _targetName(targetLanguage);
     final prompt = '请将以下文本翻译为$target，直接输出翻译结果，不要进行任何解释。\n\n$source';
-    final response = await _post(prompt);
-    if (response.bodyBytes.length > _maxResponseBytes) {
-      throw const TranslationError(
-        'Index Translate response too large',
-        TranslationFailureKind.malformed,
-      );
-    }
-    if (response.statusCode == 401 || response.statusCode == 403) {
-      throw const TranslationError(
-        'Index Translate credentials rejected',
-        TranslationFailureKind.invalidCredentials,
-      );
-    }
-    if (response.statusCode == 429) {
-      throw const TranslationError(
-        'Index Translate rate limited',
-        TranslationFailureKind.rateLimited,
-      );
-    }
-    if (response.statusCode < 200 || response.statusCode >= 300) {
-      throw const TranslationError(
-        'Index Translate http failure',
-        TranslationFailureKind.network,
-      );
-    }
-    final dynamic decoded;
-    try {
-      decoded = jsonDecode(utf8.decode(response.bodyBytes));
-    } on FormatException {
-      throw const TranslationError(
-        'malformed response',
-        TranslationFailureKind.malformed,
-      );
-    }
-    final content = _extractContent(decoded);
+    final response = await sendTranslationRequest(
+      () => _client.post(
+        _endpoint,
+        headers: const {
+          'Content-Type': 'application/json',
+          'User-Agent': _userAgent,
+        },
+        body: jsonEncode({
+          'model': _model.modelName,
+          'messages': [
+            {'role': 'user', 'content': prompt},
+          ],
+          'temperature': 0.0,
+          'max_tokens': 1024,
+          'stream': false,
+          'chat_template_kwargs': {'enable_thinking': _enableThinking},
+        }),
+      ),
+      _timeout,
+    );
+    final decoded = decodeTranslationJsonResponse(
+      response,
+      providerLabel: 'Index Translate',
+      maxResponseBytes: _maxResponseBytes,
+      authErrorMessage: 'Index Translate credentials rejected',
+      checkSizeBeforeStatus: true,
+    );
+    final content = extractChatCompletionContent(
+      decoded,
+      truncatedErrorMessage: 'Index Translate response truncated',
+    );
     if (content == null) {
       throw const TranslationError(
         'malformed response',
@@ -137,45 +125,6 @@ class IndexTranslateTranslationTransport
     return result;
   }
 
-  Future<http.Response> _post(String prompt) async {
-    try {
-      return await _client
-          .post(
-            _endpoint,
-            headers: const {
-              'Content-Type': 'application/json',
-              'User-Agent': _userAgent,
-            },
-            body: jsonEncode({
-              'model': _model.modelName,
-              'messages': [
-                {'role': 'user', 'content': prompt},
-              ],
-              'temperature': 0.0,
-              'max_tokens': 1024,
-              'stream': false,
-              'chat_template_kwargs': {'enable_thinking': _enableThinking},
-            }),
-          )
-          .timeout(_timeout);
-    } on TimeoutException {
-      throw const TranslationError(
-        'translation timed out',
-        TranslationFailureKind.network,
-      );
-    } on SocketException {
-      throw const TranslationError(
-        'translation network failure',
-        TranslationFailureKind.network,
-      );
-    } on http.ClientException {
-      throw const TranslationError(
-        'translation network failure',
-        TranslationFailureKind.network,
-      );
-    }
-  }
-
   static String _targetName(String targetLanguage) {
     final code = targetLanguage.trim().toLowerCase().replaceAll('-', '_');
     final normalized = switch (code) {
@@ -190,25 +139,6 @@ class IndexTranslateTranslationTransport
       );
     }
     return name;
-  }
-
-  static String? _extractContent(Object? decoded) {
-    if (decoded is! Map<String, dynamic>) return null;
-    final choices = decoded['choices'];
-    if (choices is! List || choices.isEmpty) return null;
-    final first = choices.first;
-    if (first is! Map<String, dynamic>) return null;
-    if (first['finish_reason'] == 'length') {
-      throw const TranslationError(
-        'Index Translate response truncated',
-        TranslationFailureKind.malformed,
-      );
-    }
-    final message = first['message'];
-    if (message is! Map<String, dynamic>) return null;
-    final content = message['content'];
-    if (content is! String || content.trim().isEmpty) return null;
-    return content.trim();
   }
 
   /// Matches the reference client: when reasoning is disabled, discard an

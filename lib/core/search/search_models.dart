@@ -337,6 +337,12 @@ sealed class SearchFilters {
 /// express "leave unchanged".
 const Object _unset = Object();
 
+T _orCurrent<T>(Object? arg, T current) =>
+    identical(arg, _unset) ? current : arg as T;
+
+T? _wireOf<T>(Object? raw, Iterable<T> values, String Function(T) wire) =>
+    raw is String ? values.where((v) => wire(v) == raw).firstOrNull : null;
+
 typedef _SharedFieldValues = ({
   SearchTarget target,
   SearchSort sort,
@@ -357,12 +363,6 @@ _SharedFieldValues _sharedFieldsFromJson(Map<dynamic, dynamic> json) {
     return raw is String ? DateTime.tryParse(raw) : null;
   }
 
-  T? wireOf<T>(String key, Iterable<T> values, String Function(T) wire) {
-    final raw = json[key];
-    if (raw is! String) return null;
-    return values.where((value) => wire(value) == raw).firstOrNull;
-  }
-
   final (bookmarkMin, bookmarkMax) = _boundsFromJson(
     json,
     'bookmarkMin',
@@ -370,18 +370,20 @@ _SharedFieldValues _sharedFieldsFromJson(Map<dynamic, dynamic> json) {
   );
   return (
     target:
-        wireOf('target', SearchTarget.values, (v) => v.wireValue) ??
+        _wireOf(json['target'], SearchTarget.values, (v) => v.wireValue) ??
         SearchTarget.partialMatchForTags,
     sort:
-        wireOf('sort', SearchSort.values, (v) => v.wireValue) ??
+        _wireOf(json['sort'], SearchSort.values, (v) => v.wireValue) ??
         SearchSort.dateDesc,
-    duration: wireOf('duration', SearchDuration.values, (v) => v.wireValue),
+    duration: _wireOf(
+      json['duration'],
+      SearchDuration.values,
+      (v) => v.wireValue,
+    ),
     startDate: dateOf('startDate'),
     endDate: dateOf('endDate'),
     aiFilter:
-        SearchAiFilter.values
-            .where((value) => value.name == json['aiFilter'])
-            .firstOrNull ??
+        _wireOf(json['aiFilter'], SearchAiFilter.values, (v) => v.name) ??
         SearchAiFilter.all,
     bookmarkMin: bookmarkMin,
     bookmarkMax: bookmarkMax,
@@ -488,21 +490,18 @@ final class IllustSearchFilters extends SearchFilters {
       aiFilter: shared.aiFilter,
       bookmarkMin: shared.bookmarkMin,
       bookmarkMax: shared.bookmarkMax,
-      ratio: switch (json['ratio']) {
-        final String wire =>
-          SearchRatioPattern.values
-              .where((value) => value.wireValue == wire)
-              .firstOrNull,
-        _ => null,
-      },
-      contentType: switch (json['contentType']) {
-        final String wire =>
-          SearchContentType.values
-                  .where((value) => value.wireValue == wire)
-                  .firstOrNull ??
-              defaults.contentType,
-        _ => defaults.contentType,
-      },
+      ratio: _wireOf(
+        json['ratio'],
+        SearchRatioPattern.values,
+        (v) => v.wireValue,
+      ),
+      contentType:
+          _wireOf(
+            json['contentType'],
+            SearchContentType.values,
+            (v) => v.wireValue,
+          ) ??
+          defaults.contentType,
       widthMin: widthMin,
       widthMax: widthMax,
       heightMin: heightMin,
@@ -559,38 +558,22 @@ final class IllustSearchFilters extends SearchFilters {
     Object? widthMax = _unset,
     Object? heightMin = _unset,
     Object? heightMax = _unset,
-  }) {
-    return IllustSearchFilters(
-      target: target ?? this.target,
-      sort: sort ?? this.sort,
-      duration: identical(duration, _unset)
-          ? this.duration
-          : duration as SearchDuration?,
-      startDate: identical(startDate, _unset)
-          ? this.startDate
-          : startDate as DateTime?,
-      endDate: identical(endDate, _unset) ? this.endDate : endDate as DateTime?,
-      aiFilter: aiFilter ?? this.aiFilter,
-      bookmarkMin: identical(bookmarkMin, _unset)
-          ? this.bookmarkMin
-          : bookmarkMin as int?,
-      bookmarkMax: identical(bookmarkMax, _unset)
-          ? this.bookmarkMax
-          : bookmarkMax as int?,
-      ratio: identical(ratio, _unset)
-          ? this.ratio
-          : ratio as SearchRatioPattern?,
-      contentType: contentType ?? this.contentType,
-      widthMin: identical(widthMin, _unset) ? this.widthMin : widthMin as int?,
-      widthMax: identical(widthMax, _unset) ? this.widthMax : widthMax as int?,
-      heightMin: identical(heightMin, _unset)
-          ? this.heightMin
-          : heightMin as int?,
-      heightMax: identical(heightMax, _unset)
-          ? this.heightMax
-          : heightMax as int?,
-    );
-  }
+  }) => IllustSearchFilters(
+    target: target ?? this.target,
+    sort: sort ?? this.sort,
+    duration: _orCurrent(duration, this.duration),
+    startDate: _orCurrent(startDate, this.startDate),
+    endDate: _orCurrent(endDate, this.endDate),
+    aiFilter: aiFilter ?? this.aiFilter,
+    bookmarkMin: _orCurrent(bookmarkMin, this.bookmarkMin),
+    bookmarkMax: _orCurrent(bookmarkMax, this.bookmarkMax),
+    ratio: _orCurrent(ratio, this.ratio),
+    contentType: contentType ?? this.contentType,
+    widthMin: _orCurrent(widthMin, this.widthMin),
+    widthMax: _orCurrent(widthMax, this.widthMax),
+    heightMin: _orCurrent(heightMin, this.heightMin),
+    heightMax: _orCurrent(heightMax, this.heightMax),
+  );
 
   @override
   bool operator ==(Object other) =>
@@ -748,33 +731,19 @@ final class NovelSearchFilters extends SearchFilters {
     Object? textLengthMin = _unset,
     Object? textLengthMax = _unset,
     bool? originalOnly,
-  }) {
-    return NovelSearchFilters(
-      target: target ?? this.target,
-      sort: sort ?? this.sort,
-      duration: identical(duration, _unset)
-          ? this.duration
-          : duration as SearchDuration?,
-      startDate: identical(startDate, _unset)
-          ? this.startDate
-          : startDate as DateTime?,
-      endDate: identical(endDate, _unset) ? this.endDate : endDate as DateTime?,
-      aiFilter: aiFilter ?? this.aiFilter,
-      bookmarkMin: identical(bookmarkMin, _unset)
-          ? this.bookmarkMin
-          : bookmarkMin as int?,
-      bookmarkMax: identical(bookmarkMax, _unset)
-          ? this.bookmarkMax
-          : bookmarkMax as int?,
-      textLengthMin: identical(textLengthMin, _unset)
-          ? this.textLengthMin
-          : textLengthMin as int?,
-      textLengthMax: identical(textLengthMax, _unset)
-          ? this.textLengthMax
-          : textLengthMax as int?,
-      originalOnly: originalOnly ?? this.originalOnly,
-    );
-  }
+  }) => NovelSearchFilters(
+    target: target ?? this.target,
+    sort: sort ?? this.sort,
+    duration: _orCurrent(duration, this.duration),
+    startDate: _orCurrent(startDate, this.startDate),
+    endDate: _orCurrent(endDate, this.endDate),
+    aiFilter: aiFilter ?? this.aiFilter,
+    bookmarkMin: _orCurrent(bookmarkMin, this.bookmarkMin),
+    bookmarkMax: _orCurrent(bookmarkMax, this.bookmarkMax),
+    textLengthMin: _orCurrent(textLengthMin, this.textLengthMin),
+    textLengthMax: _orCurrent(textLengthMax, this.textLengthMax),
+    originalOnly: originalOnly ?? this.originalOnly,
+  );
 
   @override
   bool operator ==(Object other) =>
@@ -828,16 +797,10 @@ SearchQuery searchQueryForType(
 };
 
 @immutable
-class IllustSearchQuery extends SearchQuery {
-  const IllustSearchQuery({
-    required String keyword,
-    this.filters = IllustSearchFilters.defaults,
-  }) : super(keyword);
+sealed class _FilteredSearchQuery<F extends SearchFilters> extends SearchQuery {
+  const _FilteredSearchQuery(super.keyword, this.filters);
 
-  @override
-  final SearchResultType type = SearchResultType.illust;
-
-  final IllustSearchFilters filters;
+  final F filters;
 
   @override
   SearchFilters get filtersOrNull => filters;
@@ -847,64 +810,53 @@ class IllustSearchQuery extends SearchQuery {
 
   @override
   Map<String, String> toQuery() => filters.toQuery(word: keyword);
+
+  @override
+  bool operator ==(Object other) =>
+      other is _FilteredSearchQuery<F> &&
+      other.runtimeType == runtimeType &&
+      other.keyword == keyword &&
+      other.filters == filters;
+
+  @override
+  int get hashCode => Object.hash(runtimeType, keyword, filters);
+
+  @override
+  String toString() => '$runtimeType($keyword, $filters)';
+}
+
+@immutable
+class IllustSearchQuery extends _FilteredSearchQuery<IllustSearchFilters> {
+  const IllustSearchQuery({
+    required String keyword,
+    IllustSearchFilters filters = IllustSearchFilters.defaults,
+  }) : super(keyword, filters);
+
+  @override
+  SearchResultType get type => SearchResultType.illust;
 
   IllustSearchQuery copyWith({String? keyword, IllustSearchFilters? filters}) =>
       IllustSearchQuery(
         keyword: keyword ?? this.keyword,
         filters: filters ?? this.filters,
       );
-
-  @override
-  bool operator ==(Object other) =>
-      other is IllustSearchQuery &&
-      other.keyword == keyword &&
-      other.filters == filters;
-
-  @override
-  int get hashCode => Object.hash(keyword, filters);
-
-  @override
-  String toString() => 'IllustSearchQuery($keyword, $filters)';
 }
 
 @immutable
-class NovelSearchQuery extends SearchQuery {
+class NovelSearchQuery extends _FilteredSearchQuery<NovelSearchFilters> {
   const NovelSearchQuery({
     required String keyword,
-    this.filters = NovelSearchFilters.defaults,
-  }) : super(keyword);
+    NovelSearchFilters filters = NovelSearchFilters.defaults,
+  }) : super(keyword, filters);
 
   @override
-  final SearchResultType type = SearchResultType.novel;
-
-  final NovelSearchFilters filters;
-
-  @override
-  SearchFilters get filtersOrNull => filters;
-
-  @override
-  String get cacheKey => '${super.cacheKey}|${filters.cacheKey}';
-
-  @override
-  Map<String, String> toQuery() => filters.toQuery(word: keyword);
+  SearchResultType get type => SearchResultType.novel;
 
   NovelSearchQuery copyWith({String? keyword, NovelSearchFilters? filters}) =>
       NovelSearchQuery(
         keyword: keyword ?? this.keyword,
         filters: filters ?? this.filters,
       );
-
-  @override
-  bool operator ==(Object other) =>
-      other is NovelSearchQuery &&
-      other.keyword == keyword &&
-      other.filters == filters;
-
-  @override
-  int get hashCode => Object.hash(keyword, filters);
-
-  @override
-  String toString() => 'NovelSearchQuery($keyword, $filters)';
 }
 
 @immutable

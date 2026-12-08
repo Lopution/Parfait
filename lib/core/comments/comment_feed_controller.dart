@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../auth/account_store.dart';
 import '../entity/comment_entity.dart';
 import '../entity/illust_store.dart';
+import '../paging/feed_page_helpers.dart';
 import '../paging/paged_feed_controller.dart';
 import 'comment_models.dart';
 import 'comment_repository.dart';
@@ -16,12 +17,6 @@ class _CommentFeedController extends PagedFeedController {
 
   @override
   String get feedKey => 'comments:${query.cacheKey}';
-
-  @override
-  Future<PagedFeedState> build() {
-    ref.watch(accountStoreProvider.select((async) => async.value?.current?.id));
-    return super.build();
-  }
 
   @override
   Future<FeedPage> fetchPageForContext(FeedRequestContext context) async {
@@ -59,32 +54,12 @@ class _CommentFeedController extends PagedFeedController {
   }
 
   @override
-  String? validateCursor(String? rawCursor) {
-    if (rawCursor == null) return null;
-    return ref
-            .read(commentRepositoryProvider)
-            .validateCursor(query, cursor: rawCursor)
-        ? rawCursor
-        : null;
-  }
-
-  /// Adds a confirmed mutation without touching the active page cursor.
-  void prepend(int commentId) {
-    final current = state.asData?.value;
-    if (current == null || current.ids.contains(commentId)) return;
-    state = AsyncData(current.copyWith(ids: [commentId, ...current.ids]));
-  }
-
-  /// Removes a confirmed mutation from this visible feed.
-  void removeId(int commentId) {
-    final current = state.asData?.value;
-    if (current == null || !current.ids.contains(commentId)) return;
-    state = AsyncData(
-      current.copyWith(
-        ids: current.ids.where((id) => id != commentId).toList(),
-      ),
-    );
-  }
+  String? validateCursor(String? rawCursor) => acceptCursor(
+    rawCursor,
+    (cursor) => ref
+        .read(commentRepositoryProvider)
+        .validateCursor(query, cursor: cursor),
+  );
 }
 
 final commentFeedProvider = AsyncNotifierProvider.autoDispose

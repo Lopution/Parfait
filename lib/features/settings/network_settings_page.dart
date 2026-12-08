@@ -79,7 +79,9 @@ class NetworkSettingsPage extends ConsumerWidget {
               context,
               settings.networkMode,
               mode,
-              () => ref.read(settingsProvider.notifier).setNetworkMode(mode),
+              () => ref
+                  .read(settingsProvider.notifier)
+                  .patch((s) => s.copyWith(networkMode: mode)),
             ),
         ],
       ),
@@ -427,13 +429,18 @@ class _NetworkAdvancedSettingsPageState
       confirmLabel: context.l10n.networkAdvancedReset,
     );
     if (!confirmed || !mounted) return;
-    final saved = await persistSettings(context, () async {
-      await ref.read(settingsProvider.notifier).setDohEnabled(true);
-      await ref.read(settingsProvider.notifier).setDohEndpointOverride(null);
-      await ref
+    final saved = await persistSettings(
+      context,
+      () => ref
           .read(settingsProvider.notifier)
-          .setEchFrontHost(AppSettings.defaultEchFrontHost);
-    });
+          .patch(
+            (s) => s.copyWith(
+              enableDoh: true,
+              dohEndpointOverride: null,
+              echFrontHost: AppSettings.defaultEchFrontHost,
+            ),
+          ),
+    );
     if (saved && mounted) {
       _dohController.text = ref.read(dohEndpointsProvider).join(', ');
       _echHostController.text = AppSettings.defaultEchFrontHost;
@@ -466,10 +473,10 @@ class _NetworkAdvancedSettingsPageState
               setting: Setting.dohEnabled,
               subtitle: Text(context.l10n.networkDohHint),
               value: settings.enableDoh,
-              onChanged: persistSetting(
+              onChanged: persistSettingUpdate(
                 context,
                 ref,
-                (n, v) => n.setDohEnabled(v),
+                (s, v) => s.copyWith(enableDoh: v),
               ),
             ),
           ],

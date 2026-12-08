@@ -1,6 +1,7 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../auth/account_store.dart';
+import '../paging/feed_page_helpers.dart';
 import '../paging/paged_feed_controller.dart';
 import '../profile/profile_models.dart';
 import 'novel_entity.dart';
@@ -32,36 +33,25 @@ class _UserNovelFeedController extends PagedFeedController {
   int get filterMinVisible => 24;
 
   @override
-  int get filterMaxRefillPages => 3;
-
-  @override
-  Future<FeedPage> fetchPageForContext(FeedRequestContext context) async {
-    ref.watch(accountStoreProvider.select((async) => async.value?.current?.id));
-    final page = await ref
-        .read(novelRepositoryProvider)
-        .fetchUserNovels(
-          userId,
-          cursor: context.cursor,
-          cancelToken: context.cancelToken,
-        );
-    final store = ref.read(novelStoreProvider.notifier);
-    return FeedPage(
-      ids: [for (final novel in page.novels) novel.id],
-      nextCursor: page.nextUrl,
-      incomingNovels: {for (final novel in page.novels) novel.id: novel},
-      commit: (_) => store.mergeAll(page.novels),
-    );
-  }
-
-  @override
-  String? validateCursor(String? rawCursor) {
-    if (rawCursor == null) return null;
-    return ref
+  Future<FeedPage> fetchPageForContext(FeedRequestContext context) =>
+      fetchNovelFeedPage(ref, () async {
+        final page = await ref
             .read(novelRepositoryProvider)
-            .validateUserNovelsCursor(userId, cursor: rawCursor)
-        ? rawCursor
-        : null;
-  }
+            .fetchUserNovels(
+              userId,
+              cursor: context.cursor,
+              cancelToken: context.cancelToken,
+            );
+        return (novels: page.novels, nextUrl: page.nextUrl);
+      });
+
+  @override
+  String? validateCursor(String? rawCursor) => acceptCursor(
+    rawCursor,
+    (cursor) => ref
+        .read(novelRepositoryProvider)
+        .validateUserNovelsCursor(userId, cursor: cursor),
+  );
 }
 
 final userNovelFeedProvider = AsyncNotifierProvider.autoDispose
@@ -82,48 +72,36 @@ class _UserNovelBookmarksFeedController extends PagedFeedController {
   @override
   FeedSnapshotCodec? get snapshotCodec => const NovelSnapshotCodec();
 
-  /// C9: bookmarks are the user's own collection, as for illusts.
-  @override
-  bool get localFilterEnabled => false;
-
   @override
   bool get novelIds => true;
 
   @override
-  Future<FeedPage> fetchPageForContext(FeedRequestContext context) async {
-    ref.watch(accountStoreProvider.select((async) => async.value?.current?.id));
-    final page = await ref
-        .read(novelRepositoryProvider)
-        .fetchUserBookmarks(
-          key.userId,
-          restrict: key.restrict,
-          tag: key.bookmarkTag,
-          cursor: context.cursor,
-          cancelToken: context.cancelToken,
-        );
-    final store = ref.read(novelStoreProvider.notifier);
-    return FeedPage(
-      ids: [for (final novel in page.novels) novel.id],
-      nextCursor: page.nextUrl,
-      incomingNovels: {for (final novel in page.novels) novel.id: novel},
-      commit: (_) => store.mergeAll(page.novels),
-    );
-  }
-
-  @override
-  String? validateCursor(String? rawCursor) {
-    if (rawCursor == null) return null;
-    return ref
+  Future<FeedPage> fetchPageForContext(FeedRequestContext context) =>
+      fetchNovelFeedPage(ref, () async {
+        final page = await ref
             .read(novelRepositoryProvider)
-            .validateUserBookmarksCursor(
+            .fetchUserBookmarks(
               key.userId,
               restrict: key.restrict,
               tag: key.bookmarkTag,
-              cursor: rawCursor,
-            )
-        ? rawCursor
-        : null;
-  }
+              cursor: context.cursor,
+              cancelToken: context.cancelToken,
+            );
+        return (novels: page.novels, nextUrl: page.nextUrl);
+      });
+
+  @override
+  String? validateCursor(String? rawCursor) => acceptCursor(
+    rawCursor,
+    (cursor) => ref
+        .read(novelRepositoryProvider)
+        .validateUserBookmarksCursor(
+          key.userId,
+          restrict: key.restrict,
+          tag: key.bookmarkTag,
+          cursor: cursor,
+        ),
+  );
 }
 
 final userNovelBookmarksFeedProvider = AsyncNotifierProvider.autoDispose
@@ -139,20 +117,11 @@ class _MarkedNovelsFeedController extends PagedFeedController {
   @override
   String get feedKey => 'novel:markers';
 
-  /// A short list of the account's own: no snapshot to restore from.
-  @override
-  FeedSnapshotCodec? get snapshotCodec => null;
-
-  /// C9: bookmarks are the user's own collection.
-  @override
-  bool get localFilterEnabled => false;
-
   @override
   bool get novelIds => true;
 
   @override
   Future<FeedPage> fetchPageForContext(FeedRequestContext context) async {
-    ref.watch(accountStoreProvider.select((async) => async.value?.current?.id));
     final page = await ref
         .read(novelRepositoryProvider)
         .fetchMarkedNovels(
@@ -177,14 +146,12 @@ class _MarkedNovelsFeedController extends PagedFeedController {
   }
 
   @override
-  String? validateCursor(String? rawCursor) {
-    if (rawCursor == null) return null;
-    return ref
-            .read(novelRepositoryProvider)
-            .validateMarkedNovelsCursor(cursor: rawCursor)
-        ? rawCursor
-        : null;
-  }
+  String? validateCursor(String? rawCursor) => acceptCursor(
+    rawCursor,
+    (cursor) => ref
+        .read(novelRepositoryProvider)
+        .validateMarkedNovelsCursor(cursor: cursor),
+  );
 }
 
 final markedNovelsFeedProvider =
@@ -220,16 +187,11 @@ class _NovelSeriesFeedController extends PagedFeedController {
   @override
   String get feedKey => 'novel:series:$seriesId';
 
-  /// Opened on purpose from a name or the watchlist: no snapshot.
-  @override
-  FeedSnapshotCodec? get snapshotCodec => null;
-
   @override
   bool get novelIds => true;
 
   @override
   Future<FeedPage> fetchPageForContext(FeedRequestContext context) async {
-    ref.watch(accountStoreProvider.select((async) => async.value?.current?.id));
     final page = await ref
         .read(novelRepositoryProvider)
         .fetchSeries(
@@ -250,14 +212,12 @@ class _NovelSeriesFeedController extends PagedFeedController {
   }
 
   @override
-  String? validateCursor(String? rawCursor) {
-    if (rawCursor == null) return null;
-    return ref
-            .read(novelRepositoryProvider)
-            .validateSeriesCursor(seriesId, cursor: rawCursor)
-        ? rawCursor
-        : null;
-  }
+  String? validateCursor(String? rawCursor) => acceptCursor(
+    rawCursor,
+    (cursor) => ref
+        .read(novelRepositoryProvider)
+        .validateSeriesCursor(seriesId, cursor: cursor),
+  );
 }
 
 final novelSeriesFeedProvider = AsyncNotifierProvider.autoDispose

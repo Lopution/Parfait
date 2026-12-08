@@ -1,10 +1,6 @@
-import 'dart:convert';
-
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:http/http.dart' as http;
 
 import '../entity/json_read.dart';
-import '../network/api_error.dart';
 import '../network/next_page_parser.dart';
 import '../network/pixiv_client_identity.dart';
 import '../network/pixiv_http_client.dart';
@@ -89,17 +85,15 @@ class BookmarkRepository {
     String? cursor,
     CancelToken? cancelToken,
   }) async {
-    final path = switch (entityType) {
-      BookmarkEntityType.illust => '/v1/user/bookmark-tags/illust',
-      BookmarkEntityType.novel => '/v1/user/bookmark-tags/novel',
-    };
-    final query = {
-      'user_id': '$userId',
-      'restrict': bookmarkRestrictWire(restrict),
-    };
-    final request = _pageRequest(path: path, query: query, cursor: cursor);
+    final (:path, :query) = _tagsSpec(userId, entityType, restrict);
     return _client.getParsed(
-      _target(request),
+      NextPageParser.resolvePage(
+        path: path,
+        query: query,
+        identity: query,
+        cursor: cursor,
+        feedLabel: 'the active tag list',
+      ).toAppApiUri(),
       _parseTagPage,
       cancelToken: cancelToken,
     );
@@ -111,24 +105,25 @@ class BookmarkRepository {
     required BookmarkRestrict restrict,
     required String cursor,
   }) {
-    final path = switch (entityType) {
+    final (:path, :query) = _tagsSpec(userId, entityType, restrict);
+    return NextPageParser.isValidCursor(
+      path: path,
+      identity: query,
+      cursor: cursor,
+    );
+  }
+
+  static ({String path, Map<String, String> query}) _tagsSpec(
+    int userId,
+    BookmarkEntityType entityType,
+    BookmarkRestrict restrict,
+  ) => (
+    path: switch (entityType) {
       BookmarkEntityType.illust => '/v1/user/bookmark-tags/illust',
       BookmarkEntityType.novel => '/v1/user/bookmark-tags/novel',
-    };
-    try {
-      _pageRequest(
-        path: path,
-        query: {
-          'user_id': '$userId',
-          'restrict': bookmarkRestrictWire(restrict),
-        },
-        cursor: cursor,
-      );
-      return true;
-    } on ApiParseError {
-      return false;
-    }
-  }
+    },
+    query: {'user_id': '$userId', 'restrict': bookmarkRestrictWire(restrict)},
+  );
 
   Future<void> _add(
     int id,
@@ -138,20 +133,21 @@ class BookmarkRepository {
     List<String>? tags,
     CancelToken? cancelToken,
   ) async {
-    final response = await _client.post(
-      PixivClientIdentity.appApiBase.replace(path: path),
-      body: {
-        idField: '$id',
-        'restrict': bookmarkRestrictWire(restrict),
-        if (tags != null && tags.isNotEmpty) 'tags[]': tags.join(' '),
-      },
-      cancelToken: cancelToken,
-      // C2: an explicit auth rejection (401 / 400 invalid_grant) refreshes
-      // the credential and replays this operation exactly once; timeouts
-      // and unknown outcomes never replay.
-      allowAuthReplay: true,
+    ensurePostSuccess(
+      await _client.post(
+        PixivClientIdentity.appApiBase.replace(path: path),
+        body: {
+          idField: '$id',
+          'restrict': bookmarkRestrictWire(restrict),
+          if (tags != null && tags.isNotEmpty) 'tags[]': tags.join(' '),
+        },
+        cancelToken: cancelToken,
+        // C2: an explicit auth rejection (401 / 400 invalid_grant) refreshes
+        // the credential and replays this operation exactly once; timeouts
+        // and unknown outcomes never replay.
+        allowAuthReplay: true,
+      ),
     );
-    _ensureSuccess(response);
   }
 
   Future<void> _delete(
@@ -160,50 +156,13 @@ class BookmarkRepository {
     String path,
     CancelToken? cancelToken,
   ) async {
-    final response = await _client.post(
-      PixivClientIdentity.appApiBase.replace(path: path),
-      body: {idField: '$id'},
-      cancelToken: cancelToken,
-      allowAuthReplay: true,
-    );
-    _ensureSuccess(response);
-  }
-
-  NextPageRequest _pageRequest({
-    required String path,
-    required Map<String, String> query,
-    required String? cursor,
-  }) {
-    try {
-      final request = cursor == null
-          ? NextPageParser.firstPage(path, query)
-          : NextPageParser.parse(cursor);
-      if (request == null) {
-        throw const NextPageParseError('missing next page request');
-      }
-      if (request.uri.path != path) {
-        throw NextPageParseError(
-          'next_url endpoint does not match $path: ${request.uri.path}',
-        );
-      }
-      for (final entry in query.entries) {
-        if (request.query[entry.key] != entry.value) {
-          throw NextPageParseError(
-            'next_url ${entry.key} does not match the active tag list',
-          );
-        }
-      }
-      return request;
-    } on NextPageParseError catch (error) {
-      throw ApiParseError(error);
-    }
-  }
-
-  Uri _target(NextPageRequest request) {
-    if (request.uri.hasScheme) return request.uri;
-    return PixivClientIdentity.appApiBase.replace(
-      path: request.uri.path,
-      query: request.uri.query,
+    ensurePostSuccess(
+      await _client.post(
+        PixivClientIdentity.appApiBase.replace(path: path),
+        body: {idField: '$id'},
+        cancelToken: cancelToken,
+        allowAuthReplay: true,
+      ),
     );
   }
 
@@ -233,7 +192,7 @@ class BookmarkRepository {
   static UserBookmarkTagPage _parseTagPage(Map<String, dynamic> json) {
     final raw = json['bookmark_tags'];
     if (raw is! List) {
-      throw const ApiParseError('bookmark_tags is missing or malformed');
+      throw const FormatException('bookmark_tags is missing or malformed');
     }
     return UserBookmarkTagPage(
       tags: [
@@ -246,26 +205,6 @@ class BookmarkRepository {
       ]..removeWhere((tag) => tag.name.isEmpty),
       nextUrl: readNextUrl(json['next_url']),
     );
-  }
-
-  /// The API answers 200 with `{"message": ..., "is_success": false}` for
-  /// logical failures; those must surface as errors, not silent success.
-  void _ensureSuccess(http.Response response) {
-    final statusCode = response.statusCode;
-    if (statusCode < 200 || statusCode >= 300) {
-      throw ApiHttpError(statusCode);
-    }
-    final body = utf8.decode(response.bodyBytes);
-    if (body.isEmpty) return;
-    final dynamic decoded;
-    try {
-      decoded = jsonDecode(body);
-    } on FormatException catch (error) {
-      throw ApiParseError(error);
-    }
-    if (decoded is Map<String, dynamic> && decoded['is_success'] == false) {
-      throw ApiHttpError(statusCode, decoded['message']?.toString());
-    }
   }
 }
 

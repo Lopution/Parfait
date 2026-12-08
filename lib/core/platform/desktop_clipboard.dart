@@ -41,41 +41,15 @@ class FlutterTransferClipboard implements ExpirableTransferClipboard {
   String? _ownedFingerprint;
 
   @override
-  Future<TransferClipboardCapabilities> capabilities() async {
-    try {
-      final raw = await _sensitiveChannel.invokeMethod<Object?>(
+  Future<TransferClipboardCapabilities> capabilities() =>
+      readSensitiveClipboardCapabilities(
+        _sensitiveChannel,
         DesktopSensitiveClipboardMethods.capabilities,
       );
-      if (raw is! Map) {
-        throw const AccountTransferException(
-          AccountTransferErrorCode.clipboardUnavailable,
-          'clipboard capabilities response is malformed',
-        );
-      }
-      return TransferClipboardCapabilities(
-        sensitiveMarkSupported: raw['sensitiveMarkSupported'] == true,
-      );
-    } on AccountTransferException {
-      rethrow;
-    } on MissingPluginException {
-      return const TransferClipboardCapabilities(sensitiveMarkSupported: false);
-    } on Object catch (error) {
-      throw AccountTransferException(
-        AccountTransferErrorCode.clipboardUnavailable,
-        'clipboard capabilities are unavailable',
-        cause: error,
-      );
-    }
-  }
 
   @override
   Future<void> write(String text, {required Duration clearAfter}) async {
-    if (text.isEmpty || text.length > TransferEnvelope.maxEncodedLength) {
-      throw const AccountTransferException(
-        AccountTransferErrorCode.clipboardUnavailable,
-        'clipboard payload is outside the supported size',
-      );
-    }
+    validateTransferClipboardText(text);
     final fingerprint = transferClipboardFingerprint(text);
     try {
       final result = await _sensitiveChannel.invokeMethod<Object?>(

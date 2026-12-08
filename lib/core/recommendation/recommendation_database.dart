@@ -10,18 +10,15 @@ import '../sqlite/sqlite_database.dart';
 /// Owns the single lazy SQLite connection used by the local recommendation
 /// engine. Tests inject an FFI [DatabaseFactory] and unique [databasePath] or
 /// rely on the default isolated in-memory database (`TEST-07`).
-class RecommendationDatabase {
-  RecommendationDatabase({DatabaseFactory? factory, String? databasePath})
-    : _sqlite = SqliteDatabase(
+class RecommendationDatabase extends SqliteDatabase {
+  RecommendationDatabase({super.factory, super.databasePath})
+    : super(
         databaseName: databaseName,
         schemaVersion: schemaVersion,
         closedMessage: 'recommendation database is closed',
-        factory: factory,
-        databasePath: databasePath,
         onConfigure: (db) => db.execute('PRAGMA foreign_keys = ON'),
         onCreate: (db, _) => _createSchema(db),
         onUpgrade: _upgrade,
-        onDowngrade: SqliteDatabase.refuseDowngrade(databaseName),
       );
 
   static const databaseName = 'recommendation.db';
@@ -32,12 +29,6 @@ class RecommendationDatabase {
   static const seedCacheTable = 'rec_seed_cache';
   static const accountMetaTable = 'rec_account_meta';
   static const schemaVersion = 2;
-
-  final SqliteDatabase _sqlite;
-
-  Future<Database> get database => _sqlite.database;
-
-  Future<void> close() => _sqlite.close();
 
   static Future<void> _createSchema(DatabaseExecutor db) async {
     await db.execute('''
