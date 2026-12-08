@@ -13,7 +13,6 @@ import '../../../app/format/app_format.dart';
 import '../../../app/layout/app_breakpoints.dart';
 import '../../../app/layout/input_modality.dart';
 import '../../../app/motion/drag_to_dismiss.dart';
-import '../../../app/widgets/app_spinner.dart';
 import '../../../app/haptics/app_haptics.dart';
 import '../../../app/motion/app_overlays.dart';
 import '../../../app/motion/motion_tokens.dart';
@@ -25,7 +24,6 @@ import '../../../app/motion/hero_transition.dart';
 import '../../../app/person_avatar.dart';
 import '../../../app/pixiv_image.dart';
 import '../../../app/scroll_behavior.dart';
-import '../../../app/widgets/app_slider.dart';
 import '../../../app/widgets/bookmark_switch_button.dart';
 import '../../../app/widgets/display_actions.dart';
 import '../../../core/entity/illust_caption.dart';
@@ -1388,7 +1386,7 @@ class _ImageViewerPageState extends ConsumerState<ImageViewerPage>
                                 _ => AppIcons.download,
                               },
                         iconWidget: saveState == IllustPageSaveState.downloading
-                            ? const AppSpinner(size: 20, strokeWidth: 2)
+                            ? const ParfaitSpinner(size: 20, strokeWidth: 2)
                             : null,
                       ),
                       Builder(

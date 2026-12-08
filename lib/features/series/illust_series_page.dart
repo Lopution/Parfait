@@ -332,8 +332,8 @@ class _SeriesHeader extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final typography = ParfaitTheme.of(context).typography;
-    final tokens = FuncSemanticTokens.of(context);
+    final theme = ParfaitTheme.of(context);
+    final typography = theme.typography;
     final cover = detail.coverUrl;
     final accountId = ref.watch(
       accountStoreProvider.select((async) => async.value?.usableCurrent?.id),
@@ -441,7 +441,7 @@ class _SeriesHeader extends ConsumerWidget {
         ),
         Padding(
           padding: const EdgeInsets.symmetric(horizontal: FuncSpacing.lg),
-          child: ParfaitDivider(color: tokens.divider),
+          child: ParfaitDivider(color: theme.colors.divider),
         ),
       ],
     );

@@ -11,9 +11,7 @@ import '../../../app/motion/removal.dart';
 import '../../../app/navigation/route_facade.dart';
 import '../../../app/person_avatar.dart';
 import '../../../app/theme/func_semantic_tokens.dart';
-import '../../../app/widgets/app_dialog.dart';
 import '../../../app/widgets/app_snack_bar.dart';
-import '../../../app/widgets/app_spinner.dart';
 import '../../../app/widgets/app_top_bar.dart';
 import '../../../app/widgets/feed/feed_states.dart';
 import '../../../app/widgets/settings/settings_action_tile.dart';
@@ -158,7 +156,7 @@ class _AccountSettingsPageState extends ConsumerState<AccountSettingsPage> {
                                         width: 24,
                                         height: 24,
                                         child: Center(
-                                          child: AppSpinner(
+                                          child: ParfaitSpinner(
                                             size: 18,
                                             strokeWidth: 2,
                                             semanticsLabel:
@@ -220,7 +218,7 @@ class _AccountSettingsPageState extends ConsumerState<AccountSettingsPage> {
   Future<void> _confirmRemove(Account account) async {
     final remove = await showAppDialog<bool>(
       context: context,
-      builder: (context) => AppAlertDialog(
+      builder: (context) => ParfaitDialog(
         title: Text(context.l10n.removeAccount),
         content: Text(context.l10n.removeAccountConfirm),
         actions: [
@@ -260,7 +258,7 @@ class _AccountSettingsPageState extends ConsumerState<AccountSettingsPage> {
     final l10n = context.l10n;
     final choice = await showAppDialog<String>(
       context: context,
-      builder: (context) => AppAlertDialog(
+      builder: (context) => ParfaitDialog(
         title: Text(l10n.accountTransferExportTitle),
         content: Text(l10n.accountTransferWarning),
         actions: [
@@ -365,7 +363,7 @@ class _ServerDisplaySection extends ConsumerWidget {
       title: Text(context.l10n.serverDisplaySettings),
       children: settings.when(
         loading: () => const [
-          SettingsGroupContent(child: Center(child: AppSpinner())),
+          SettingsGroupContent(child: Center(child: ParfaitSpinner())),
         ],
         error: (error, _) => [
           SettingsActionTile(

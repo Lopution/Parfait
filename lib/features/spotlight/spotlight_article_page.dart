@@ -6,7 +6,6 @@ import 'package:flutter/gestures.dart';
 import 'package:flutter/widgets.dart';
 import 'package:http/http.dart' as http;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:octo_image/octo_image.dart';
 
 import '../../app/layout/app_breakpoints.dart';
 import '../../app/layout/content_widths.dart';
@@ -19,6 +18,7 @@ import '../../app/widgets/app_top_bar.dart';
 import '../../app/widgets/author_row.dart';
 import '../../app/widgets/errors/error_details.dart';
 import '../../app/widgets/feed/feed_states.dart';
+import '../../app/widgets/pixiv_image_surface.dart';
 import '../../app/widgets/smooth_wheel_scroll.dart';
 import '../../core/network/http_client_providers.dart';
 import '../../core/network/api_error.dart';
@@ -390,13 +390,16 @@ class _ArticleImage extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    final colors = ParfaitTheme.of(context).colors;
     final placeholder = AspectRatio(
       aspectRatio: 1,
-      child: ColoredBox(
-        color: ParfaitTheme.of(context).colors.surfaces.insetDeep,
-      ),
+      child: ColoredBox(color: colors.surfaces.insetDeep),
     );
     final host = Uri.tryParse(url)?.host ?? '';
+    final thirdPartyDecodeWidth = PixivImage.decodeWidthFor(
+      ContentWidths.article - FuncSpacing.lg * 2,
+      devicePixelRatio: MediaQuery.devicePixelRatioOf(context),
+    );
     final image = SpringSize(
       child: host.endsWith('pximg.net')
           ? PixivImage(
@@ -406,16 +409,17 @@ class _ArticleImage extends ConsumerWidget {
               fade: false,
               placeholderWidget: placeholder,
             )
-          : OctoImage(
-              image: _ThirdPartyImage(
-                ref.watch(thirdPartyHttpClientProvider),
-                url,
+          : PixivImageSurface(
+              image: ResizeImage.resizeIfNeeded(
+                thirdPartyDecodeWidth,
+                null,
+                _ThirdPartyImage(ref.watch(thirdPartyHttpClientProvider), url),
               ),
+              placeholderColor: colors.surfaces.insetDeep,
+              customPlaceholderBuilder: (_) => placeholder,
+              errorBuilder: (_, _) => const Icon(AppIcons.illustBroken),
               fit: BoxFit.contain,
-              imageBuilder: (_, child) => AspectFitBox(child: child),
-              placeholderBuilder: (_) => placeholder,
-              errorBuilder: (_, _, _) => const Icon(AppIcons.illustBroken),
-              fadeInDuration: Duration.zero,
+              sizeToImage: true,
               fadeOutDuration: Duration.zero,
             ),
     );

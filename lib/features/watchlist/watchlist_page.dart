@@ -11,7 +11,6 @@ import '../../app/navigation/route_facade.dart';
 import '../../app/pull_to_refresh.dart';
 import '../../app/pixiv_image.dart';
 import '../../app/ui/ui.dart';
-import '../../app/widgets/app_tab_bar.dart';
 import '../../app/widgets/app_top_bar.dart';
 import '../../app/widgets/edge_icon_buttons.dart';
 import '../../app/widgets/entity_row.dart';
@@ -53,7 +52,7 @@ class WatchlistPage extends StatelessWidget {
           // The feeds sit one Scrollable deep inside the ParfaitTabBarView's
           // PageView, so their notifications arrive at depth 1.
           notificationPredicate: (notification) => notification.depth == 1,
-          bottom: AppTabBar(
+          bottom: ParfaitTabBar(
             labels: [context.l10n.watchlistManga, context.l10n.watchlistNovel],
           ),
         ),

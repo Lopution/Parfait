@@ -6,12 +6,10 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../app/widgets/danger_filled_button.dart';
 import '../../../app/motion/app_overlays.dart';
 import '../../../app/motion/reveal.dart';
-import '../../../app/widgets/app_dialog.dart';
 import '../../../app/widgets/app_top_bar.dart';
 import '../../../app/widgets/settings/settings_action_tile.dart';
 import '../../../app/widgets/settings/settings_group.dart';
 import '../../../app/widgets/settings/settings_group_content.dart';
-import '../../../app/widgets/app_spinner.dart';
 import '../../../core/translation/translation_service.dart';
 import '../../../core/translation/translation_credentials.dart';
 import '../../../l10n/context.dart';
@@ -212,7 +210,7 @@ class _TranslationCredentialsPageState
     // re-entered before translation works again, so it asks first.
     final confirmed = await showAppDialog<bool>(
       context: context,
-      builder: (dialogContext) => AppAlertDialog(
+      builder: (dialogContext) => ParfaitDialog(
         title: Text(context.l10n.translateCredentialsClear),
         content: Text(context.l10n.translateCredentialsClearConfirm),
         actions: [
@@ -469,5 +467,5 @@ class _BusyIndicator extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) =>
-      const AppSpinner(size: 16, strokeWidth: 2);
+      const ParfaitSpinner(size: 16, strokeWidth: 2);
 }

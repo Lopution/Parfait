@@ -4,7 +4,6 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../app/motion/app_overlays.dart';
 import '../../../app/theme/func_semantic_tokens.dart';
 import '../../../app/ui/ui.dart';
-import '../../../app/widgets/app_dialog.dart';
 import '../../../app/widgets/app_snack_bar.dart';
 import '../../../app/widgets/app_top_bar.dart';
 import '../../../app/widgets/errors/error_details.dart';
@@ -173,7 +172,7 @@ class _BackupSettingsPageState extends ConsumerState<BackupSettingsPage> {
     final l10n = context.l10n;
     return showAppDialog<BackupImportStrategy>(
       context: context,
-      builder: (dialogContext) => AppAlertDialog(
+      builder: (dialogContext) => ParfaitDialog(
         // Landscape/大字号下标题+说明+按钮可能超过弹窗高度——可滚动避免溢出。
         scrollable: true,
         title: Text(switch (strategy) {
@@ -287,7 +286,7 @@ class _BackupStrategyChoiceDialogState
   @override
   Widget build(BuildContext context) {
     final l10n = context.l10n;
-    return AppAlertDialog(
+    return ParfaitDialog(
       // Same landscape/大字号 overflow guard as the confirm step.
       scrollable: true,
       title: Text(l10n.backupImportStrategyTitle),

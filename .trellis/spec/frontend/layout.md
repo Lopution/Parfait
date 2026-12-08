@@ -73,7 +73,7 @@ reviewed: 2026-12-06
   dense CJK type): full lines ran wider than measured, short mixed-script
   lines taller.
 - **Check:** `test/architecture/l10n_and_errors_test.dart` "fitted labels are measured in the style and locale they paint in"; `test/novel_reader_test.dart` "large system text is laid out as wide as it paints"
-- **Code:** `lib/app/widgets/fit_label.dart`, `lib/app/widgets/func_bottom_nav.dart`, `lib/app/widgets/app_tab_bar.dart`, `lib/app/widgets/follow_switch_button.dart`, `lib/features/search/search_filter_sheet.dart`, `lib/features/novel/novel_layout.dart`
+- **Code:** `lib/app/widgets/fit_label.dart`, `lib/app/widgets/func_bottom_nav.dart`, `lib/app/ui/chrome/parfait_tab_bar.dart`, `lib/app/widgets/follow_switch_button.dart`, `lib/features/search/search_filter_sheet.dart`, `lib/features/novel/novel_layout.dart`
 
 ### LAYOUT-05 The selection bar title is the bare count
 - **Rule:** Lists in selection mode use `selectionAppBar`; its title is

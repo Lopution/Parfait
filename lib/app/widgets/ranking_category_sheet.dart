@@ -133,7 +133,6 @@ class _RankingCategorySheetState<M extends RankingCategory>
     final l10n = context.l10n;
     final parfait = ParfaitTheme.of(context);
     final colors = parfait.colors;
-    final tokens = FuncSemanticTokens.of(context);
     final page = _page;
     final wide = useWideOverlay(context);
     final pointer = usePointerOverlay(context);
@@ -229,7 +228,7 @@ class _RankingCategorySheetState<M extends RankingCategory>
               ),
             ),
             if (_editing) ...[
-              ParfaitDivider(thickness: 1, color: tokens.neutralHairline),
+              ParfaitDivider(thickness: 1, color: colors.neutralHairline),
               ColoredBox(
                 color: footerColor,
                 child: SafeArea(
@@ -697,7 +696,6 @@ class _CategoryTile extends StatelessWidget {
             tileWidth: tileWidth!,
             iconCount: icon != null ? 1 : 0,
           );
-    final tokens = FuncSemanticTokens.of(context);
     return Semantics(
       selected: selected,
       onTapHint: semanticsHint,
@@ -709,7 +707,7 @@ class _CategoryTile extends StatelessWidget {
         borderRadius: FuncShape.control,
         borderSide: selected
             ? BorderSide.none
-            : BorderSide(color: tokens.neutralHairline),
+            : BorderSide(color: colors.neutralHairline),
         clipContent: true,
         child: ParfaitTappable(
           onTap: onTap,
@@ -847,9 +845,7 @@ class _ShownTile<M extends RankingCategory> extends StatelessWidget {
             level: SurfaceLevel.inset,
           ),
           borderRadius: FuncShape.control,
-          borderSide: BorderSide(
-            color: FuncSemanticTokens.of(context).neutralHairline,
-          ),
+          borderSide: BorderSide(color: colors.neutralHairline),
           clipContent: true,
           padding: const EdgeInsets.symmetric(horizontal: FuncSpacing.xxs),
           child: Row(

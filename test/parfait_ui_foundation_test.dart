@@ -1107,20 +1107,14 @@ void main() {
           );
       expect(searchGradients, isEmpty);
 
-      // 1b. ParfaitGroup and SettingsGroup inset dividers symmetrically on both
-      // left and right, and LiquidGlassSurface clips in `none` mode too.
+      // 1b. SettingsGroup insets dividers symmetrically on both left and right,
+      // and LiquidGlassSurface clips in `none` mode too.
       await tester.pumpWidget(
         localizedApp(
           theme: replicaTheme(Brightness.dark),
           home: ParfaitScaffold(
             body: ListView(
               children: const [
-                ParfaitGroup(
-                  children: [
-                    ParfaitRow(title: Text('PG-1')),
-                    ParfaitRow(title: Text('PG-2')),
-                  ],
-                ),
                 SettingsGroup(
                   children: [
                     ParfaitRow(title: Text('SG-1')),
@@ -1137,14 +1131,6 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
-      final pgDivider = tester.widget<ParfaitDivider>(
-        find.descendant(
-          of: find.byType(ParfaitGroup),
-          matching: find.byType(ParfaitDivider),
-        ),
-      );
-      expect(pgDivider.indent, ParfaitSpacing.lg);
-      expect(pgDivider.endIndent, ParfaitSpacing.lg);
       final sgCardRect = tester.getRect(find.byType(SettingsCard));
       final sgDividerRect = tester.getRect(
         find.descendant(

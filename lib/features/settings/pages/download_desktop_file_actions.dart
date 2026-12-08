@@ -135,11 +135,7 @@ class DownloadRowStatusLine extends StatelessWidget {
         Icon(
           downloadVisualIcon(state),
           size: 16,
-          color: downloadVisualIconColor(
-            theme.colors,
-            FuncSemanticTokens.of(context),
-            state,
-          ),
+          color: downloadVisualIconColor(theme.colors, state),
         ),
         const SizedBox(width: FuncSpacing.xs),
         Flexible(

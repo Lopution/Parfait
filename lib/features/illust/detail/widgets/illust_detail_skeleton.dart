@@ -27,7 +27,6 @@ class IllustDetailSkeleton extends StatelessWidget {
       HomeShellChrome.contentSizeOf(context),
     );
     final metrics = wide ? detailTwoPaneMetrics(context) : null;
-    final tokens = FuncSemanticTokens.of(context);
     final colors = ParfaitTheme.colorsOf(context);
     final isModalOverlay = DetailOverlayFrame.isActiveOf(context);
     final safePadding = isModalOverlay
@@ -60,9 +59,9 @@ class IllustDetailSkeleton extends StatelessWidget {
                 decoration: BoxDecoration(
                   color: colors.surfaces.pageGallery,
                   border: isTabletop
-                      ? Border(top: BorderSide(color: tokens.neutralHairline))
+                      ? Border(top: BorderSide(color: colors.neutralHairline))
                       : BorderDirectional(
-                          start: BorderSide(color: tokens.neutralHairline),
+                          start: BorderSide(color: colors.neutralHairline),
                         ),
                 ),
                 child: Column(
@@ -96,7 +95,7 @@ class IllustDetailSkeleton extends StatelessWidget {
                         ],
                       ),
                     ),
-                    ParfaitDivider(color: tokens.neutralHairline),
+                    ParfaitDivider(color: colors.neutralHairline),
                     Expanded(
                       child: Padding(
                         padding: EdgeInsetsDirectional.only(
@@ -160,13 +159,12 @@ class _AuthorCardBone extends StatelessWidget {
   Widget build(BuildContext context) {
     final parfait = ParfaitTheme.of(context);
     final colors = parfait.colors;
-    final tokens = FuncSemanticTokens.of(context);
     return DecoratedBox(
       decoration: ShapeDecoration(
         color: parfait.isDark ? colors.surfaces.inset : colors.surfaces.group,
         shape: RoundedSuperellipseBorder(
           borderRadius: FuncShape.panel,
-          side: BorderSide(color: tokens.neutralHairline),
+          side: BorderSide(color: colors.neutralHairline),
         ),
       ),
       child: Padding(
@@ -181,11 +179,15 @@ class _AuthorCardBone extends StatelessWidget {
                 children: [
                   FractionallySizedBox(
                     widthFactor: 0.6,
-                    child: SkeletonBone.text(style: tokens.title),
+                    child: SkeletonBone.text(
+                      style: parfait.typography.titleMedium,
+                    ),
                   ),
                   FractionallySizedBox(
                     widthFactor: 0.4,
-                    child: SkeletonBone.text(style: tokens.caption),
+                    child: SkeletonBone.text(
+                      style: parfait.typography.bodySmall,
+                    ),
                   ),
                 ],
               ),
@@ -213,7 +215,6 @@ class _MetaBones extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final typography = ParfaitTheme.of(context).typography;
-    final tokens = FuncSemanticTokens.of(context);
     return Padding(
       padding: EdgeInsets.fromLTRB(
         FuncSpacing.lg,
@@ -226,7 +227,7 @@ class _MetaBones extends StatelessWidget {
         children: [
           FractionallySizedBox(
             widthFactor: 0.72,
-            child: SkeletonBone.text(style: tokens.workTitle),
+            child: SkeletonBone.text(style: typography.workTitle),
           ),
           if (!wide) ...[
             const SizedBox(height: FuncSpacing.sm),

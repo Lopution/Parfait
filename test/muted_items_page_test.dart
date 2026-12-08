@@ -6,7 +6,6 @@ import 'package:http/testing.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:parfait/app/motion/removal.dart';
 import 'package:parfait/app/ui/ui.dart';
-import 'package:parfait/app/widgets/app_dialog.dart';
 import 'package:parfait/app/widgets/settings/settings_group.dart';
 import 'package:parfait/core/mute/mute_store.dart';
 import 'package:parfait/core/settings/preference_keys.dart';
@@ -122,7 +121,7 @@ void main() {
     await _settle(tester);
     expect(find.text('已解除屏蔽'), findsOneWidget);
     // No confirmation step: the unmute already landed (D5).
-    expect(find.byType(AppAlertDialog), findsNothing);
+    expect(find.byType(ParfaitDialog), findsNothing);
     expect(container.read(muteStoreProvider).tags, isEmpty);
 
     await tester.tap(promptAction('撤销'));

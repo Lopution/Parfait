@@ -8,7 +8,6 @@ import '../../app/haptics/app_haptics.dart';
 import '../../app/motion/app_overlays.dart';
 import '../../app/motion/removal.dart';
 import '../../app/navigation/route_facade.dart';
-import '../../app/widgets/app_dialog.dart';
 import '../../app/widgets/app_top_bar.dart';
 import '../../app/widgets/feed/feed_states.dart';
 import '../../app/pull_to_refresh.dart';
@@ -166,7 +165,7 @@ class _CommentsPageState extends ConsumerState<CommentsPage> {
   Future<void> _confirmAndDelete(CommentEntity comment) async {
     final confirmed = await showAppDialog<bool>(
       context: context,
-      builder: (context) => AppAlertDialog(
+      builder: (context) => ParfaitDialog(
         title: Text(context.l10n.commentDelete),
         content: Text(context.l10n.commentDeleteConfirm),
         actions: [
@@ -351,7 +350,7 @@ class _CommentRepliesPageState extends ConsumerState<CommentRepliesPage> {
   Future<void> _confirmAndDelete(CommentEntity comment) async {
     final confirmed = await showAppDialog<bool>(
       context: context,
-      builder: (context) => AppAlertDialog(
+      builder: (context) => ParfaitDialog(
         title: Text(context.l10n.commentDelete),
         content: Text(context.l10n.commentDeleteConfirm),
         actions: [
@@ -404,7 +403,7 @@ class _BoundedComposerSlot extends StatelessWidget {
       return child;
     }
     final side = BorderSide(
-      color: FuncSemanticTokens.of(context).neutralHairline,
+      color: ParfaitTheme.colorsOf(context).neutralHairline,
     );
     return DecoratedBox(
       position: DecorationPosition.foreground,

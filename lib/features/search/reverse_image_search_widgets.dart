@@ -42,7 +42,7 @@ class _TaskHeader extends StatelessWidget {
     final theme = ParfaitTheme.of(context);
     final style = theme.typography.titleSmall;
     final Widget? icon = switch (state.status) {
-      ReverseImageFlowStatus.searching => const AppSpinner(
+      ReverseImageFlowStatus.searching => const ParfaitSpinner(
         size: 14,
         strokeWidth: 2,
       ),
@@ -468,7 +468,7 @@ Widget _guardedWebView({
         },
       ),
       if (progress != null && progress < 1.0)
-        AppProgressBar(value: progress, minHeight: 2),
+        ParfaitProgressBar(value: progress, height: 2),
     ],
   );
 }

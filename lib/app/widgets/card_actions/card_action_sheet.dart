@@ -125,7 +125,7 @@ Future<void> showCardActionSheet(BuildContext context, IllustEntity entity) {
                 ),
                 if (wide)
                   ParfaitDivider(
-                    color: FuncSemanticTokens.of(sheetContext).divider,
+                    color: ParfaitTheme.colorsOf(sheetContext).divider,
                   ),
                 if (canSelect)
                   Semantics(
@@ -180,8 +180,8 @@ class _SheetHeader extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final colors = ParfaitTheme.colorsOf(context);
-    final tokens = FuncSemanticTokens.of(context);
+    final theme = ParfaitTheme.of(context);
+    final colors = theme.colors;
     final muted =
         ref.watch(
               effectiveMutesProvider.select((s) => muteHitFor(entity, s)),
@@ -228,13 +228,13 @@ class _SheetHeader extends ConsumerWidget {
                       entity.title,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
-                      style: tokens.title,
+                      style: theme.typography.titleMedium,
                     ),
                     Text(
                       entity.user.name,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
-                      style: tokens.caption,
+                      style: theme.typography.bodySmall,
                     ),
                   ],
                 ),

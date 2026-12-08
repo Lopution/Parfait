@@ -12,7 +12,7 @@ import '../../../core/network/network_restore_signal.dart';
 import '../../../core/paging/paged_feed_controller.dart';
 import '../../../l10n/context.dart';
 import '../../motion/state_fade.dart';
-import '../app_spinner.dart';
+import '../../ui/controls/parfait_spinner.dart';
 import '../errors/error_details.dart';
 import '../../icons/app_icons.dart';
 import '../../icons/ui_icons.dart';
@@ -58,7 +58,7 @@ class FeedTail extends StatelessWidget {
       return const Center(
         child: Padding(
           padding: EdgeInsets.all(FuncSpacing.lg),
-          child: AppSpinner(size: 20),
+          child: ParfaitSpinner(size: 20),
         ),
       );
     }
@@ -144,7 +144,7 @@ class FeedLoading extends StatelessWidget {
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
-          AppSpinner(semanticsLabel: label),
+          ParfaitSpinner(semanticsLabel: label),
           if (label != null) ...[
             const SizedBox(height: FuncSpacing.md),
             Text(

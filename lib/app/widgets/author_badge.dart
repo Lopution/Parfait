@@ -17,10 +17,9 @@ class AuthorBadge extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = ParfaitTheme.of(context);
     final accent = theme.colors.accentText;
-    final tokens = FuncSemanticTokens.of(context);
     return DecoratedBox(
       decoration: BoxDecoration(
-        color: tokens.brandTint,
+        color: theme.colors.brandTint,
         borderRadius: FuncShape.badge,
       ),
       child: Padding(

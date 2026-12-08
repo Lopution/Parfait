@@ -317,7 +317,6 @@ class _SeriesHeaderState extends ConsumerState<_SeriesHeader> {
   Widget build(BuildContext context) {
     final l10n = context.l10n;
     final parfait = ParfaitTheme.of(context);
-    final tokens = FuncSemanticTokens.of(context);
     final series = widget.series;
     final detail = series.detail!;
     final user = detail.user;
@@ -409,7 +408,7 @@ class _SeriesHeaderState extends ConsumerState<_SeriesHeader> {
         ),
         Padding(
           padding: const EdgeInsets.symmetric(horizontal: FuncSpacing.lg),
-          child: ParfaitDivider(color: tokens.divider),
+          child: ParfaitDivider(color: parfait.colors.divider),
         ),
       ],
     );

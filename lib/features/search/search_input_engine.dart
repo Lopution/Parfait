@@ -9,9 +9,7 @@ import '../../app/motion/app_overlays.dart';
 import '../../app/navigation/route_search_facade.dart';
 import '../../app/theme/func_semantic_tokens.dart';
 import '../../app/ui/ui.dart';
-import '../../app/widgets/app_dialog.dart';
 import '../../app/widgets/app_snack_bar.dart';
-import '../../app/widgets/app_tab_bar.dart';
 import '../../app/widgets/display_actions.dart';
 import '../../app/widgets/edge_icon_buttons.dart';
 import '../../app/widgets/feed/feed_states.dart';
@@ -359,7 +357,7 @@ class SearchInputEngineState extends ConsumerState<SearchInputEngine>
       context,
       SearchInputEngineParts(
         field: _buildSearchBar(context),
-        tabs: AppTabBar(
+        tabs: ParfaitTabBar(
           controller: _tabController,
           labels: [
             for (final type in _types) searchText(context, type.labelKey),
@@ -748,7 +746,7 @@ class _SearchStart extends ConsumerWidget {
     final l10n = context.l10n;
     final confirmed = await showAppDialog<bool>(
       context: context,
-      builder: (context) => AppAlertDialog(
+      builder: (context) => ParfaitDialog(
         content: Text(l10n.searchHistoryClearConfirm),
         actions: [
           ParfaitButton.quiet(

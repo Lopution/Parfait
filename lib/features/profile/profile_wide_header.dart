@@ -9,7 +9,6 @@ import '../../app/person_avatar.dart';
 import '../../app/theme/func_semantic_tokens.dart';
 import '../../app/ui/ui.dart';
 import '../../app/widgets/app_menu_button.dart';
-import '../../app/widgets/app_tab_bar.dart';
 import '../../app/widgets/app_top_bar.dart';
 import '../../app/widgets/edge_icon_buttons.dart';
 import '../../app/widgets/expandable_text.dart';
@@ -453,7 +452,7 @@ class WideProfileTabsDelegate extends SliverPersistentHeaderDelegate {
                       ),
                       child: ScrollConfiguration(
                         behavior: dragBehavior,
-                        child: AppTabBar(
+                        child: ParfaitTabBar(
                           controller: controller,
                           onTap: onTabTap,
                           labels: labels,

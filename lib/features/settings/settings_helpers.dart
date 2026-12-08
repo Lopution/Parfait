@@ -11,7 +11,6 @@ import '../../app/motion/motion_tokens.dart';
 import '../../app/navigation/func_page.dart';
 import '../../app/theme/func_semantic_tokens.dart';
 import '../../app/ui/ui.dart';
-import '../../app/widgets/app_dialog.dart';
 import '../../app/widgets/app_top_bar.dart';
 import '../../app/widgets/feed/feed_states.dart';
 import '../../app/widgets/scroll_edge_fade.dart';
@@ -235,7 +234,7 @@ class _DraftGuardState extends State<_DraftGuard> {
 Future<bool> confirmDiscardDraft(BuildContext context) async {
   final leave = await showAppDialog<bool>(
     context: context,
-    builder: (dialogContext) => AppAlertDialog(
+    builder: (dialogContext) => ParfaitDialog(
       title: Text(context.l10n.profileEditLeaveTitle),
       content: Text(context.l10n.profileEditLeaveDetail),
       actions: [

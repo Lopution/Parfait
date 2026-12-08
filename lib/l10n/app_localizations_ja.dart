@@ -600,16 +600,10 @@ class AppLocalizationsJa extends AppLocalizations {
   String get signedOut => '未ログイン';
 
   @override
-  String get currentAccount => '現在のアカウント';
-
-  @override
   String get accountId => 'アカウント ID';
 
   @override
   String get reauthRequired => '再ログインが必要です';
-
-  @override
-  String get accountProfile => 'プロフィール';
 
   @override
   String get accountReadFailed => 'アカウント状態を読み込めませんでした';
@@ -657,9 +651,6 @@ class AppLocalizationsJa extends AppLocalizations {
   String get profileEditImageChoose => '対応する画像を選択してください';
 
   @override
-  String get profileEditImageFailed => '画像の処理に失敗しました';
-
-  @override
   String get profileEditChooseImage => '画像を選択';
 
   @override
@@ -697,9 +688,6 @@ class AppLocalizationsJa extends AppLocalizations {
 
   @override
   String get noAccounts => 'アカウントがありません';
-
-  @override
-  String get profileReadOnly => '保存されたアカウント情報を表示しています。プロフィール編集はプロフィール機能で提供します。';
 
   @override
   String get serverDisplaySettings => 'アカウント表示設定';
@@ -989,12 +977,6 @@ class AppLocalizationsJa extends AppLocalizations {
   String get namingRule => 'ファイル名規則';
 
   @override
-  String get namingRuleHint => '空欄で標準の名前を使用';
-
-  @override
-  String get saveFolder => '保存フォルダー';
-
-  @override
   String get saveLocation => '保存先';
 
   @override
@@ -1144,9 +1126,6 @@ class AppLocalizationsJa extends AppLocalizations {
 
   @override
   String get notConfigured => '未設定';
-
-  @override
-  String get translateProvider => '翻訳サービス';
 
   @override
   String get translateGoogle => 'Google Translate';
@@ -1511,11 +1490,6 @@ class AppLocalizationsJa extends AppLocalizations {
   @override
   String settingsMutedSummary(int count) {
     return 'ミュート項目 $count 件';
-  }
-
-  @override
-  String settingsDownloadTasksSummary(int count) {
-    return 'アクティブなタスク $count 件';
   }
 
   @override
@@ -2299,9 +2273,6 @@ class AppLocalizationsJa extends AppLocalizations {
   String get searchSuggestionFill => '検索欄に入力';
 
   @override
-  String get searchSuggestionSearch => '今すぐ検索';
-
-  @override
   String get searchHistoryTitle => '検索履歴';
 
   @override
@@ -2360,12 +2331,6 @@ class AppLocalizationsJa extends AppLocalizations {
 
   @override
   String get detailCollapsePages => '折りたたむ';
-
-  @override
-  String get detailStatViews => '閲覧';
-
-  @override
-  String get detailStatBookmarks => 'ブックマーク';
 
   @override
   String get detailSectionCaption => 'キャプション';
@@ -2583,9 +2548,6 @@ class AppLocalizationsJa extends AppLocalizations {
   String get recommendedLoadFailed => 'おすすめの読み込みに失敗しました';
 
   @override
-  String get recommendedLoadMoreFailed => '追加コンテンツの読み込みに失敗しました';
-
-  @override
   String get recommendedEnd => 'これ以上はありません';
 
   @override
@@ -2619,22 +2581,7 @@ class AppLocalizationsJa extends AppLocalizations {
   String get profileIntroduction => '紹介';
 
   @override
-  String get profileBirthday => '誕生日';
-
-  @override
-  String get profileGender => '性別';
-
-  @override
-  String get profileRegion => '地域';
-
-  @override
-  String get profileJob => '職業';
-
-  @override
   String get profileWebsite => 'ホームページ';
-
-  @override
-  String get profileWorkspace => '作業環境';
 
   @override
   String get profileStats => '統計';
@@ -2661,19 +2608,10 @@ class AppLocalizationsJa extends AppLocalizations {
   String get profileRetry => '再試行';
 
   @override
-  String get profileNovelPending => '小説一覧は Novel Reader モジュールで接続されます';
-
-  @override
   String get profileShare => 'ユーザーを共有';
 
   @override
   String get profileShareClose => '閉じる';
-
-  @override
-  String get profileSettings => '設定';
-
-  @override
-  String get restrictSelector => '公開範囲を選択';
 
   @override
   String get restrictPublic => '公開';
@@ -2709,9 +2647,6 @@ class AppLocalizationsJa extends AppLocalizations {
   String get followFailed => 'フォロー操作に失敗しました';
 
   @override
-  String get userPreviewFollow => 'フォロー';
-
-  @override
   String get novelLoading => '小説を読み込み中';
 
   @override
@@ -2731,9 +2666,6 @@ class AppLocalizationsJa extends AppLocalizations {
 
   @override
   String get novelRetry => '再試行';
-
-  @override
-  String get novelNoContent => '本文はありません';
 
   @override
   String get novelWords => '文字';

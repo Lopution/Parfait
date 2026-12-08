@@ -13,9 +13,7 @@ import 'package:parfait/core/entity/illust_store.dart';
 import 'package:parfait/core/paging/feed_snapshot_store.dart';
 import 'package:parfait/app/icons/app_icons.dart';
 import 'package:parfait/app/icons/ui_icons.dart';
-import 'package:parfait/app/motion/app_overlays.dart';
 import 'package:parfait/app/widgets/app_date_picker.dart';
-import 'package:parfait/app/ui/chrome/parfait_tab_bar.dart';
 import 'package:parfait/app/widgets/tab_swipe_switcher.dart';
 import 'package:parfait/app/widgets/func_bottom_nav.dart';
 import 'package:parfait/core/illust/ranking_repository.dart';
@@ -454,7 +452,7 @@ void main() {
     // A tile's label follows its icon in one Text.rich, so it is matched
     // without the icon's placeholder.
     Finder inSheet(String text) => find.descendant(
-      of: find.byType(AppBottomSheet),
+      of: find.byType(ParfaitSheet),
       matching: find.byWidgetPredicate(
         (widget) =>
             widget is Text &&
@@ -490,7 +488,7 @@ void main() {
       // Downward drag on a mobile editing sheet must not dismiss it mid-edit.
       await tester.drag(inSheet('我的分类'), const Offset(0, 300));
       await tester.pumpAndSettle();
-      expect(find.byType(AppBottomSheet), findsOneWidget);
+      expect(find.byType(ParfaitSheet), findsOneWidget);
       Finder hideInSheet(String label) => find.descendant(
         of: find.ancestor(of: inSheet(label), matching: find.byType(Row)).first,
         matching: find.byIcon(UiIcons.close),
@@ -520,7 +518,7 @@ void main() {
 
       await tester.tap(inSheet('每月'));
       await tester.pumpAndSettle();
-      expect(find.byType(AppBottomSheet), findsNothing);
+      expect(find.byType(ParfaitSheet), findsNothing);
       expect(router.state.uri.queryParameters['mode'], 'month');
       expect(tabs(tester).index, 1);
     });

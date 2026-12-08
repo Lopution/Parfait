@@ -11,7 +11,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:parfait/app/layout/input_modality.dart';
 import 'package:parfait/app/navigation/keyboard_back.dart';
 import 'package:parfait/app/pull_to_refresh.dart';
-import 'package:parfait/app/widgets/app_slider.dart';
+import 'package:parfait/app/ui/controls/parfait_slider.dart';
 
 import 'helpers/localized_app.dart';
 
@@ -84,60 +84,61 @@ void main() {
     },
   );
 
-  testWidgets('AppSlider pointer drag does not hijack viewer arrow-key focus', (
-    tester,
-  ) async {
-    final viewerFocus = FocusNode();
-    final sliderFocus = FocusNode();
-    addTearDown(viewerFocus.dispose);
-    addTearDown(sliderFocus.dispose);
-    var arrows = 0;
-    var value = 0.5;
+  testWidgets(
+    'ParfaitSlider pointer drag does not hijack viewer arrow-key focus',
+    (tester) async {
+      final viewerFocus = FocusNode();
+      final sliderFocus = FocusNode();
+      addTearDown(viewerFocus.dispose);
+      addTearDown(sliderFocus.dispose);
+      var arrows = 0;
+      var value = 0.5;
 
-    await tester.pumpWidget(
-      MaterialApp(
-        home: Scaffold(
-          body: Focus(
-            focusNode: viewerFocus,
-            autofocus: true,
-            onKeyEvent: (_, event) {
-              if (event is KeyDownEvent &&
-                  event.logicalKey == LogicalKeyboardKey.arrowRight) {
-                arrows++;
-                return KeyEventResult.handled;
-              }
-              return KeyEventResult.ignored;
-            },
-            child: Column(
-              children: [
-                AppSlider(value: value, onChanged: (v) => value = v),
-                AppSlider(
-                  value: 0.2,
-                  focusNode: sliderFocus,
-                  canRequestFocus: true,
-                  onChanged: (_) {},
-                ),
-              ],
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: Focus(
+              focusNode: viewerFocus,
+              autofocus: true,
+              onKeyEvent: (_, event) {
+                if (event is KeyDownEvent &&
+                    event.logicalKey == LogicalKeyboardKey.arrowRight) {
+                  arrows++;
+                  return KeyEventResult.handled;
+                }
+                return KeyEventResult.ignored;
+              },
+              child: Column(
+                children: [
+                  ParfaitSlider(value: value, onChanged: (v) => value = v),
+                  ParfaitSlider(
+                    value: 0.2,
+                    focusNode: sliderFocus,
+                    canRequestFocus: true,
+                    onChanged: (_) {},
+                  ),
+                ],
+              ),
             ),
           ),
         ),
-      ),
-    );
-    await tester.pump();
-    expect(viewerFocus.hasFocus, isTrue);
+      );
+      await tester.pump();
+      expect(viewerFocus.hasFocus, isTrue);
 
-    await tester.drag(find.byType(AppSlider).first, const Offset(80, 0));
-    await tester.pump();
-    expect(viewerFocus.hasFocus, isTrue);
+      await tester.drag(find.byType(ParfaitSlider).first, const Offset(80, 0));
+      await tester.pump();
+      expect(viewerFocus.hasFocus, isTrue);
 
-    await _sendChord(tester, key: LogicalKeyboardKey.arrowRight);
-    await tester.pump();
-    expect(arrows, 1);
+      await _sendChord(tester, key: LogicalKeyboardKey.arrowRight);
+      await tester.pump();
+      expect(arrows, 1);
 
-    sliderFocus.requestFocus();
-    await tester.pump();
-    expect(sliderFocus.hasFocus, isTrue);
-  });
+      sliderFocus.requestFocus();
+      await tester.pump();
+      expect(sliderFocus.hasFocus, isTrue);
+    },
+  );
 
   testWidgets(
     'KeyboardBack handles desktop back, search, refresh, editing guard, and focus loss',

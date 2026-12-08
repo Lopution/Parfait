@@ -15,8 +15,6 @@ import 'package:parfait/core/settings/preference_keys.dart';
 import 'package:parfait/features/home/home_page.dart';
 import 'package:parfait/features/login/login_page.dart';
 import 'package:parfait/app/startup_gate.dart';
-import 'package:parfait/app/widgets/app_spinner.dart';
-import 'package:parfait/app/widgets/replica_button.dart';
 import 'package:parfait/features/onboarding/user_agreement_page.dart';
 import 'package:parfait/features/onboarding/welcome_page.dart';
 import 'dart:async';
@@ -136,7 +134,7 @@ void main() {
       // A slow secure/metadata read must not replace the actionable login
       // surface with StartupGate's full-screen spinner.
       expect(preferences.reads, isPositive, reason: 'accounts are loading');
-      expect(find.widgetWithText(ReplicaButton, '登录'), findsOneWidget);
+      expect(find.widgetWithText(ParfaitButton, '登录'), findsOneWidget);
     },
   );
 
@@ -230,7 +228,7 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.byType(UserAgreementPage), findsOneWidget);
-    expect(find.byType(AppSpinner), findsNothing);
+    expect(find.byType(ParfaitSpinner), findsNothing);
     expect(router.state.uri.path, '/user-agreement');
 
     // Back lands on the login page the agreement was pushed from.
@@ -261,7 +259,9 @@ void main() {
     // Once the WebView reports the account, the login closes back to the
     // page that opened it.
     InAppWebViewPlatform.instance = FakeInAppWebViewPlatform();
-    await tester.tap(find.byType(ReplicaButton).last);
+    await tester.tap(
+      find.byWidgetPredicate((w) => w is ParfaitButton && w.large).last,
+    );
     await tester.pumpAndSettle();
     await tester.tap(find.text('我已开启代理'));
     await tester.pumpAndSettle();

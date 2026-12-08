@@ -158,7 +158,7 @@ abstract final class MotionTokens {
   /// while a refresh is in flight.
   static const refreshSpin = Duration(milliseconds: 900);
 
-  /// Continuous morph-and-rotate cycle of the indeterminate [AppSpinner].
+  /// Continuous morph-and-rotate cycle of the indeterminate [ParfaitSpinner].
   static const morphLoaderPeriod = Duration(milliseconds: 2800);
 
   /// The particle burst around a heart that was just added.

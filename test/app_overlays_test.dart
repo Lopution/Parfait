@@ -6,10 +6,7 @@ import 'package:parfait/app/icons/ui_icons.dart';
 import 'package:parfait/app/motion/app_overlays.dart';
 import 'package:parfait/app/scroll_behavior.dart';
 import 'package:parfait/app/ui/ui.dart';
-import 'package:parfait/app/widgets/app_accordion.dart';
 import 'package:parfait/app/widgets/app_date_picker.dart';
-import 'package:parfait/app/widgets/app_dialog.dart';
-import 'package:parfait/app/widgets/app_progress_bar.dart';
 import 'helpers/localized_app.dart';
 import 'helpers/view_size.dart';
 
@@ -191,29 +188,28 @@ void main() {
     },
   );
 
-  testWidgets(
-    'AppAlertDialog mounts ParfaitDialog with inner Material for TextField',
-    (tester) async {
-      await tester.pumpWidget(
-        localizedApp(
-          body: AppAlertDialog(
-            title: const Text('Title'),
-            content: const TextField(),
-            actions: [TextButton(onPressed: () {}, child: const Text('OK'))],
-          ),
+  testWidgets('ParfaitDialog mounts inner Material for TextField', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      localizedApp(
+        body: ParfaitDialog(
+          title: const Text('Title'),
+          content: const TextField(),
+          actions: [TextButton(onPressed: () {}, child: const Text('OK'))],
         ),
-      );
+      ),
+    );
 
-      expect(find.byType(ParfaitDialog), findsOneWidget);
-      expect(
-        find.descendant(
-          of: find.byType(ParfaitDialog),
-          matching: find.byType(Material),
-        ),
-        findsWidgets,
-      );
-    },
-  );
+    expect(find.byType(ParfaitDialog), findsOneWidget);
+    expect(
+      find.descendant(
+        of: find.byType(ParfaitDialog),
+        matching: find.byType(Material),
+      ),
+      findsWidgets,
+    );
+  });
 
   testWidgets('ParfaitSheet handles scroll handoff, detents and reduced motion', (
     tester,
@@ -261,14 +257,14 @@ void main() {
     await tester.pumpAndSettle();
     await tester.drag(find.text('item 1'), const Offset(0, -180));
     await tester.pumpAndSettle();
-    expect(find.byType(AppBottomSheet), findsOneWidget);
+    expect(find.byType(ParfaitSheet), findsOneWidget);
     await tester.drag(find.text('item 4'), const Offset(0, 600));
     await tester.pumpAndSettle();
-    if (find.byType(AppBottomSheet).evaluate().isNotEmpty) {
+    if (find.byType(ParfaitSheet).evaluate().isNotEmpty) {
       await tester.drag(find.text('item 1'), const Offset(0, 350));
       await tester.pumpAndSettle();
     }
-    expect(find.byType(AppBottomSheet), findsNothing);
+    expect(find.byType(ParfaitSheet), findsNothing);
 
     // Reduced motion opens immediately with floating superellipse chrome.
     await pumpSheetHost(
@@ -349,15 +345,15 @@ void main() {
                   clipContent: true,
                   child: Text('clipped'),
                 ),
-                const AppAccordion(
+                const ParfaitAccordion(
                   items: [
-                    AppAccordionItem(
+                    ParfaitAccordionItem(
                       title: Text('Section A'),
                       child: Text('Hidden body'),
                     ),
                   ],
                 ),
-                const AppProgressBar(value: 0.5, semanticsLabel: 'Half'),
+                const ParfaitProgressBar(value: 0.5, semanticsLabel: 'Half'),
                 AppDatePickerDialog(
                   firstDate: DateTime(2025, 6, 10),
                   lastDate: DateTime(2026, 3, 20),
@@ -371,10 +367,10 @@ void main() {
       await tester.pumpAndSettle();
 
       // ParfaitSurface only inserts ClipRSuperellipse when clipContent is true
-      // (plus 1 inside AppProgressBar).
+      // (plus 1 inside ParfaitProgressBar).
       expect(find.byType(ClipRSuperellipse), findsNWidgets(2));
 
-      // AppAccordion toggles body visibility cleanly.
+      // ParfaitAccordion toggles body visibility cleanly.
       expect(find.text('Hidden body'), findsNothing);
       await tester.tap(find.text('Section A'));
       await tester.pumpAndSettle();
@@ -403,21 +399,21 @@ void main() {
       // Indeterminate progress bar animates normally and stays static under
       // reduced motion.
       await tester.pumpWidget(
-        localizedApp(body: const AppProgressBar(semanticsLabel: 'Loading')),
+        localizedApp(body: const ParfaitProgressBar(semanticsLabel: 'Loading')),
       );
       await tester.pump(const Duration(milliseconds: 100));
-      expect(find.byType(AppProgressBar), findsOneWidget);
+      expect(find.byType(ParfaitProgressBar), findsOneWidget);
 
       await tester.pumpWidget(
         MediaQuery(
           data: const MediaQueryData(disableAnimations: true),
           child: localizedApp(
-            body: const AppProgressBar(semanticsLabel: 'Static'),
+            body: const ParfaitProgressBar(semanticsLabel: 'Static'),
           ),
         ),
       );
       await tester.pump();
-      expect(find.byType(AppProgressBar), findsOneWidget);
+      expect(find.byType(ParfaitProgressBar), findsOneWidget);
     },
   );
 }

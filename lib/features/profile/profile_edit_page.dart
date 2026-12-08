@@ -10,9 +10,7 @@ import '../../app/motion/reveal.dart';
 import '../../app/person_avatar.dart';
 import '../../app/pixiv_image.dart';
 import '../../app/ui/ui.dart';
-import '../../app/widgets/app_dialog.dart';
 import '../../app/widgets/app_top_bar.dart';
-import '../../app/widgets/app_spinner.dart';
 import '../../app/widgets/feed/feed_states.dart';
 import '../../app/window/desktop_command_bar_scope.dart';
 import '../../core/platform/platform_caps.dart';
@@ -164,7 +162,7 @@ class _ProfileEditPageState extends ConsumerState<ProfileEditPage> {
     );
     final leave = await showAppDialog<bool>(
       context: context,
-      builder: (context) => AppAlertDialog(
+      builder: (context) => ParfaitDialog(
         title: Text(context.l10n.profileEditLeaveTitle),
         content: Text(context.l10n.profileEditLeaveDetail),
         actions: [
@@ -288,7 +286,7 @@ class _ProfileEditPageState extends ConsumerState<ProfileEditPage> {
                             mainAxisSize: MainAxisSize.min,
                             children: [
                               if (isSubmitting) ...[
-                                const AppSpinner(size: 18, strokeWidth: 2),
+                                const ParfaitSpinner(size: 18, strokeWidth: 2),
                                 const SizedBox(width: FuncSpacing.sm),
                               ],
                               Text(context.l10n.profileEditSave),
@@ -778,7 +776,7 @@ class _StatusBody extends StatelessWidget {
           mainAxisSize: MainAxisSize.min,
           children: [
             if (busy)
-              const AppSpinner()
+              const ParfaitSpinner()
             else
               const Icon(AppIcons.info, size: 52),
             const SizedBox(height: FuncSpacing.lg),

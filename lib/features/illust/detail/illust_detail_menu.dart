@@ -367,15 +367,15 @@ class DetailInspectorActionRow extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final colors = ParfaitTheme.colorsOf(context);
-    final tokens = FuncSemanticTokens.of(context);
+    final theme = ParfaitTheme.of(context);
+    final colors = theme.colors;
     return Row(
       children: [
         DecoratedBox(
           decoration: BoxDecoration(
-            color: tokens.brandTint,
+            color: colors.brandTint,
             borderRadius: FuncShape.pill,
-            border: Border.all(color: tokens.brandTintStroke),
+            border: Border.all(color: colors.brandTintStroke),
           ),
           child: Padding(
             padding: const EdgeInsetsDirectional.only(
@@ -388,7 +388,7 @@ class DetailInspectorActionRow extends ConsumerWidget {
                 BookmarkSwitchButton(illustId: entity.id, title: entity.title),
                 Text(
                   AppFormat.count(context, entity.totalBookmarks),
-                  style: tokens.numeric.copyWith(
+                  style: theme.typography.numeric.copyWith(
                     fontWeight: FontWeight.w600,
                     color: colors.accentText,
                   ),
@@ -402,7 +402,7 @@ class DetailInspectorActionRow extends ConsumerWidget {
           decoration: BoxDecoration(
             color: colors.surfaces.pageGrouped,
             borderRadius: FuncShape.pill,
-            border: Border.all(color: tokens.neutralHairline),
+            border: Border.all(color: colors.neutralHairline),
           ),
           child: DetailDownloadButton(
             entity: entity,

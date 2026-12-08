@@ -5,7 +5,6 @@ import '../../app/navigation/route_facade.dart';
 import '../../app/theme/func_semantic_tokens.dart';
 import '../../app/ui/ui.dart';
 import '../../app/widgets/feed/feed_states.dart';
-import '../../app/widgets/replica_button.dart';
 import '../../app/widgets/replica_scaffold.dart';
 import '../../app/widgets/scrollable_form_shell.dart';
 import '../../app/widgets/settings/settings_choice_tile.dart';
@@ -81,7 +80,12 @@ class LanguagePage extends ConsumerWidget {
       // Inset like the group's cards, so the two share their edges.
       primaryAction: Padding(
         padding: const EdgeInsets.symmetric(horizontal: FuncSpacing.lg),
-        child: ReplicaButton(label: text('next'), onPressed: next),
+        child: ParfaitButton.primary(
+          large: true,
+          expand: true,
+          onPressed: next,
+          child: Text(text('next'), textAlign: TextAlign.center),
+        ),
       ),
     );
   }

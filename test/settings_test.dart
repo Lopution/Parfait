@@ -7,7 +7,6 @@ import 'package:flutter_riverpod/misc.dart' show Override;
 import 'package:flutter_test/flutter_test.dart';
 
 import 'package:parfait/app/ui/ui.dart';
-import 'package:parfait/app/widgets/app_spinner.dart';
 import 'package:parfait/core/auth/account.dart';
 import 'package:parfait/core/auth/account_store.dart';
 import 'package:parfait/core/auth/account_transfer.dart';
@@ -253,7 +252,7 @@ void main() {
       // Busy: the target row spins (semantics label reads 正在切换) and
       // every row's tap/remove affordances are disabled while the
       // metadata commit is in flight.
-      expect(find.byType(AppSpinner), findsOneWidget);
+      expect(find.byType(ParfaitSpinner), findsOneWidget);
       expect(
         tester
             .widget<ParfaitRow>(find.widgetWithText(ParfaitRow, 'first'))
@@ -280,7 +279,7 @@ void main() {
 
       // After the commit the new current row carries the check and the
       // other row is tappable again.
-      expect(find.byType(AppSpinner), findsNothing);
+      expect(find.byType(ParfaitSpinner), findsNothing);
       expect((await storedAccounts().load()).currentId, '2');
       expect(
         tester

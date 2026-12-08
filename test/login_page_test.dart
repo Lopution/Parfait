@@ -7,9 +7,6 @@ import 'package:http/testing.dart';
 
 import 'package:parfait/app/navigation/routes.dart';
 import 'package:parfait/app/ui/ui.dart';
-import 'package:parfait/app/widgets/app_dialog.dart';
-import 'package:parfait/app/widgets/app_spinner.dart';
-import 'package:parfait/app/widgets/replica_button.dart';
 import 'package:parfait/core/auth/account.dart';
 import 'package:parfait/core/auth/account_store.dart';
 import 'package:parfait/core/auth/account_transfer_service.dart';
@@ -120,7 +117,7 @@ void main() {
       await tester.pump();
       expect(service.importCalls, 1);
       // Busy: progress indicator in the label area and the action disabled.
-      expect(find.byType(AppSpinner), findsOneWidget);
+      expect(find.byType(ParfaitSpinner), findsOneWidget);
       expect(tester.widget<ParfaitButton>(button).onPressed, isNull);
 
       // A second tap during the import must not start another one.
@@ -135,7 +132,7 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
-      expect(find.byType(AppSpinner), findsNothing);
+      expect(find.byType(ParfaitSpinner), findsNothing);
       expect(tester.widget<ParfaitButton>(button).onPressed, isNotNull);
     });
 
@@ -185,10 +182,10 @@ void main() {
         await tester.pumpAndSettle();
         expect(find.byType(Divider), findsNothing);
 
-        await tester.tap(find.widgetWithText(ReplicaButton, '登录'));
+        await tester.tap(find.widgetWithText(ParfaitButton, '登录'));
         await tester.pumpAndSettle();
 
-        final dialog = find.byType(AppAlertDialog);
+        final dialog = find.byType(ParfaitDialog);
         expect(dialog, findsOneWidget);
         expect(find.text('提示'), findsOneWidget);
         expect(find.text('取消'), findsOneWidget);
@@ -200,7 +197,7 @@ void main() {
         expect(pushed, isEmpty);
 
         // Confirm once: pushes /login/web and remembers acknowledgement.
-        await tester.tap(find.widgetWithText(ReplicaButton, '登录'));
+        await tester.tap(find.widgetWithText(ParfaitButton, '登录'));
         await tester.pumpAndSettle();
         await tester.tap(find.text('我已开启代理'));
         await tester.pumpAndSettle();
@@ -211,7 +208,7 @@ void main() {
         await tester.pumpAndSettle();
 
         // Second tap skips the blocking dialog and goes straight to /login/web.
-        await tester.tap(find.widgetWithText(ReplicaButton, '登录'));
+        await tester.tap(find.widgetWithText(ParfaitButton, '登录'));
         await tester.pumpAndSettle();
         expect(dialog, findsNothing);
         expect(pushed, ['/login/web', '/login/web']);
@@ -328,10 +325,10 @@ void main() {
         await tester.pump(const Duration(milliseconds: 600));
         // Top-level /login/callback replaces /login (never 2+ LoginPages stacked).
         expect(find.byType(LoginPage), findsOneWidget);
-        expect(find.byType(AppSpinner), findsOneWidget);
+        expect(find.byType(ParfaitSpinner), findsOneWidget);
         expect(
           tester
-              .widget<ReplicaButton>(find.widgetWithText(ReplicaButton, '登录'))
+              .widget<ParfaitButton>(find.widgetWithText(ParfaitButton, '登录'))
               .onPressed,
           isNull,
         );

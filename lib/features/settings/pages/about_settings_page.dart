@@ -13,10 +13,7 @@ import '../../../app/motion/app_overlays.dart';
 import '../../../app/motion/reveal.dart';
 import '../../../app/theme/func_semantic_tokens.dart';
 import '../../../app/ui/ui.dart';
-import '../../../app/widgets/app_dialog.dart';
-import '../../../app/widgets/app_progress_bar.dart';
 import '../../../app/widgets/app_snack_bar.dart';
-import '../../../app/widgets/app_spinner.dart';
 import '../../../app/widgets/app_top_bar.dart';
 import '../../../app/widgets/edge_icon_buttons.dart';
 import '../../../app/widgets/settings/settings_action_tile.dart';
@@ -463,7 +460,7 @@ class _AboutUpdateSectionState extends ConsumerState<_AboutUpdateSection> {
                 ? Row(
                     mainAxisSize: MainAxisSize.min,
                     children: [
-                      const AppSpinner(size: 14, strokeWidth: 2),
+                      const ParfaitSpinner(size: 14, strokeWidth: 2),
                       const SizedBox(width: FuncSpacing.xs),
                       Text(context.l10n.aboutCheckUpdate),
                     ],
@@ -508,7 +505,7 @@ class _AboutUpdateSectionState extends ConsumerState<_AboutUpdateSection> {
                         FuncSpacing.lg,
                         FuncSpacing.md,
                       ),
-                      child: AppProgressBar(),
+                      child: ParfaitProgressBar(),
                     )
                   : null,
             ),
@@ -678,7 +675,7 @@ class _AboutUpdateSectionState extends ConsumerState<_AboutUpdateSection> {
   ) async {
     final confirmed = await showAppDialog<bool>(
       context: context,
-      builder: (context) => AppAlertDialog(
+      builder: (context) => ParfaitDialog(
         title: Text(context.l10n.aboutUpdateConfirmTitle),
         content: Text(context.l10n.aboutUpdateConfirmDetail),
         actions: [

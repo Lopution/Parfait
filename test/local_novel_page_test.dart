@@ -9,9 +9,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'package:parfait/app/haptics/haptics_driver.dart';
-import 'package:parfait/app/motion/app_overlays.dart';
 import 'package:parfait/app/ui/ui.dart';
-import 'package:parfait/app/widgets/app_dialog.dart';
 import 'package:parfait/core/localnovel/local_novel_database.dart';
 import 'package:parfait/core/localnovel/local_novel_repository.dart';
 import 'package:parfait/core/localnovel/local_novel_store.dart';
@@ -363,16 +361,16 @@ void main() {
     await tester.tap(find.byIcon(UiIcons.more));
     await tester.pumpAndSettle();
     // A row-anchored menu with the one action, not a bottom sheet.
-    expect(find.byType(AppBottomSheet), findsNothing);
+    expect(find.byType(ParfaitSheet), findsNothing);
     expect(find.widgetWithIcon(ParfaitMenuRow, AppIcons.trash), findsOneWidget);
 
     await tester.tap(find.byIcon(AppIcons.trash));
     await tester.pumpAndSettle();
     // The menu closed and the shared confirm dialog (showAppDialog →
-    // AppAlertDialog) is up — its opening fired the explicit vibration;
+    // ParfaitDialog) is up — its opening fired the explicit vibration;
     // the neutral overflow menu itself stayed silent.
     expect(find.byType(ParfaitMenuRow), findsNothing);
-    expect(find.byType(AppAlertDialog), findsOneWidget);
+    expect(find.byType(ParfaitDialog), findsOneWidget);
     expect(haptics.roles, [HapticRole.confirm]);
     expect(
       find.text('Delete "My Story"? The local file will be removed too.'),

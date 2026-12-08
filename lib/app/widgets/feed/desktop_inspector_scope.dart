@@ -7,9 +7,6 @@ import '../../navigation/home_shell_metrics.dart';
 import '../../window/desktop_command_bar_scope.dart';
 import 'illust_pager_source.dart';
 
-/// Minimum viewport width required to mount the desktop side inspector cleanly.
-const double desktopInspectorMinWidth = 1040;
-
 /// Minimum host content width needed so the feed retains >= 320dp alongside
 /// the 420–520dp side inspector panel.
 const double desktopInspectorHostMinWidth = 760;

@@ -39,11 +39,6 @@ abstract final class FuncTokens {
   static const Color transparent = Color(0x00000000);
   static const Color imageOverlay = Color(0x3DFFFFFF);
 
-  /// Structural neutral hairlines for chrome borders, cards, overlays, and
-  /// progress tracks.
-  static const Color lightNeutralHairline = Color(0x14000000);
-  static const Color darkNeutralHairline = Color(0x1AFFFFFF);
-
   /// Pure neutral six-tier surface container ladders (strictly monotonic).
   static const Color lightContainerLowest = Color(0xFFFFFFFF);
   static const Color lightContainerLow = Color(0xFFF4F4F4);
@@ -72,10 +67,6 @@ abstract final class FuncTokens {
   static const Color lightOnInverseSurface = Color(0xFFF5F5F5);
   static const Color darkOnInverseSurface = Color(0xFF1C1C1E);
 
-  /// Neutral hairline dividers.
-  static const Color darkDivider = darkNeutralHairline;
-  static const Color lightDivider = lightNeutralHairline;
-
   /// Soft neutral bar and layer shadows.
   static const List<BoxShadow> lightBarShadow = [
     BoxShadow(color: Color(0x1A000000), offset: Offset(0, -1), blurRadius: 2),
@@ -95,20 +86,9 @@ abstract final class FuncTokens {
     BoxShadow(color: Color(0x8C000000), offset: Offset(0, 8), blurRadius: 24),
   ];
 
-  static const List<BoxShadow> lightCardLift = [
-    BoxShadow(color: Color(0x0F000000), offset: Offset(0, 1), blurRadius: 2),
-    BoxShadow(color: Color(0x0D000000), offset: Offset(0, 3), blurRadius: 10),
-  ];
-  static const List<BoxShadow> darkCardLift = [
-    BoxShadow(color: Color(0x4D000000), offset: Offset(0, 1), blurRadius: 3),
-  ];
-
   /// `colorScheme.shadow`.
   static const Color lightShadow = Color(0xFF000000);
   static const Color darkShadow = Color(0xFF000000);
-
-  /// Scrim/overlay tone for dimming content under floating surfaces.
-  static const Color surfaceOverlay = Color(0x52000000);
 
   /// Pills floating over artwork (page counters, load progress):
   /// dark enough that white glyphs keep 4.5:1 even over a pure white image.
@@ -122,10 +102,6 @@ abstract final class FuncTokens {
   /// Status tones: M3 tone 40 on the light theme, tone 80 on the dark.
   static const Color lightError = Color(0xFFBB1614);
   static const Color darkError = Color(0xFFFFB4A9);
-  static const Color lightWarning = Color(0xFF964900);
-  static const Color darkWarning = Color(0xFFFFB786);
-  static const Color lightSuccess = Color(0xFF106D20);
-  static const Color darkSuccess = Color(0xFF82DB7E);
 
   /// Text on the dark error fill: tone 20 of the same palette. White on
   /// tone 80 read at 1.7:1.

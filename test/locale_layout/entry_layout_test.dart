@@ -1,6 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:parfait/app/widgets/replica_button.dart';
+import 'package:parfait/app/ui/ui.dart';
 import 'package:parfait/core/i18n/replica_language.dart';
 import 'package:parfait/features/login/login_page.dart';
 import 'package:parfait/features/onboarding/language_page.dart';
@@ -40,7 +40,9 @@ void main() {
 
       // The primary actions stay reachable: pinned on tall screens,
       // scrolled to on short ones.
-      final buttons = find.byType(ReplicaButton);
+      final buttons = find.byWidgetPredicate(
+        (w) => w is ParfaitButton && w.large,
+      );
       expect(buttons, findsNWidgets(actions));
       for (var i = 0; i < actions; i++) {
         await tester.ensureVisible(buttons.at(i));

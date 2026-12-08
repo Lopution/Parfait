@@ -9,6 +9,7 @@ import '../../../app/icons/ui_icons.dart';
 import '../../../app/layout/content_widths.dart';
 import '../../../app/motion/reveal.dart';
 import '../../../app/theme/func_semantic_tokens.dart';
+import '../../../app/theme/func_tokens.dart';
 import '../../../app/ui/chrome/parfait_scaffold.dart';
 import '../../../app/ui/controls/parfait_button.dart';
 import '../../../app/ui/theme/parfait_theme_data.dart';
@@ -177,7 +178,7 @@ class _BottomBarEditorState extends ConsumerState<_BottomBarEditor> {
       AnimatedBuilder(
         animation: animation,
         builder: (context, child) {
-          final tokens = FuncSemanticTokens.of(context);
+          final isDark = ParfaitTheme.of(context).isDark;
           return Stack(
             children: [
               Positioned.fill(
@@ -190,7 +191,9 @@ class _BottomBarEditorState extends ConsumerState<_BottomBarEditor> {
                       ),
                       shadows: BoxShadow.lerpList(
                         const [],
-                        tokens.layerLift,
+                        isDark
+                            ? FuncTokens.darkLayerLift
+                            : FuncTokens.lightLayerLift,
                         Curves.easeInOut.transform(animation.value),
                       ),
                     ),

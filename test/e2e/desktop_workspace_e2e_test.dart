@@ -26,7 +26,6 @@ import 'package:parfait/features/settings/pages/download_tasks_page.dart';
 import 'package:parfait/l10n/app_localizations.dart';
 
 import '../helpers/illust_fixtures.dart';
-import '../helpers/leak_tracking.dart';
 import '../helpers/review_support.dart';
 import 'e2e_harness.dart';
 
@@ -48,7 +47,6 @@ Map<String, dynamic> _novelJson(int id, int userId, String title) =>
       ..['user'] = _user(userId, 'Writer');
 
 void main() {
-  ignoreOctoImageFades();
   final desktop = reviewDevices['desktop']!;
 
   group('Desktop workspace tabs real-shell E2E', () {

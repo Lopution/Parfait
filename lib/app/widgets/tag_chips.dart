@@ -74,7 +74,7 @@ class TagChip extends StatefulWidget {
         null,
         inherited: ParfaitTheme.of(context).typography.bodyMedium,
       ),
-      children: [_span(FuncSemanticTokens.of(context), label, translated)],
+      children: [_span(ParfaitTheme.of(context), label, translated)],
     ),
     locale: Localizations.maybeLocaleOf(context),
     strutStyle: null,
@@ -84,18 +84,15 @@ class TagChip extends StatefulWidget {
   /// secondary colour (`THEME-07`: tag chips stay neutral; only keyboard focus
   /// rings them in the accent).
   static TextSpan _span(
-    FuncSemanticTokens tokens,
+    ParfaitThemeData theme,
     String label,
     String? translated,
   ) => TextSpan(
     text: '#$label',
-    style: tokens.label.copyWith(color: tokens.contentPrimary),
+    style: theme.typography.labelLarge,
     children: [
       if (translated != null)
-        TextSpan(
-          text: ' $translated',
-          style: tokens.caption.copyWith(color: tokens.contentSecondary),
-        ),
+        TextSpan(text: ' $translated', style: theme.typography.bodySmall),
     ],
   );
 
@@ -112,7 +109,6 @@ class _TagChipState extends State<TagChip> {
   Widget build(BuildContext context) {
     final parfait = ParfaitTheme.of(context);
     final colors = parfait.colors;
-    final tokens = FuncSemanticTokens.of(context);
     final interactive = widget.onTap != null || widget.onLongPress != null;
     final hovered = interactive && _hovered;
     final side = _focused
@@ -120,12 +116,12 @@ class _TagChipState extends State<TagChip> {
         : BorderSide(
             color: hovered
                 ? colors.textPrimary.withValues(alpha: 0.22)
-                : tokens.neutralHairline,
+                : colors.neutralHairline,
           );
     final radius = widget.borderRadius;
     final pill = DecoratedBox(
       decoration: ShapeDecoration(
-        color: hovered ? tokens.surfaceRaised : tokens.surface,
+        color: hovered ? colors.surfaces.floating : colors.surfaces.inset,
         shape: radius == null
             ? StadiumBorder(side: side)
             : RoundedSuperellipseBorder(borderRadius: radius, side: side),
@@ -143,7 +139,7 @@ class _TagChipState extends State<TagChip> {
           child: Center(
             widthFactor: 1,
             child: Text.rich(
-              TagChip._span(tokens, widget.label, widget.translated),
+              TagChip._span(parfait, widget.label, widget.translated),
               maxLines: 1,
               softWrap: false,
               overflow: TextOverflow.ellipsis,
@@ -218,7 +214,7 @@ class _TagChipState extends State<TagChip> {
                   size: 15,
                   color: widget.blocked
                       ? colors.accentGraphic
-                      : tokens.contentTertiary,
+                      : colors.textTertiary,
                 ),
               ),
             ),

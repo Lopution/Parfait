@@ -20,7 +20,6 @@ import '../../../core/settings/settings_enums.dart';
 import '../../../l10n/app_localizations.dart';
 import '../../../l10n/context.dart';
 import '../settings_helpers.dart';
-import '../../../app/widgets/app_slider.dart';
 import '../settings_catalog.dart';
 import '../../../app/layout/content_widths.dart';
 
@@ -163,7 +162,7 @@ class _DownloadSettingsPageState extends ConsumerState<DownloadSettingsPage> {
                         // `_draftMaxDownloads`, the write commits on release
                         // and a failure rolls the draft back to the
                         // persisted count.
-                        AppSlider(
+                        ParfaitSlider(
                           min: 1,
                           max: 10,
                           divisions: 9,

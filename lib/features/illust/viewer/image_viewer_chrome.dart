@@ -82,7 +82,7 @@ class _PageScrubberState extends State<_PageScrubber> {
                 // No scrim under the chrome: ParfaitSlider.scrubber paints a
                 // white active run over a dark inactive track with a shadowed
                 // thumb, keeping position legible on white and black artwork.
-                child: AppSlider.scrubber(
+                child: ParfaitSlider.scrubber(
                   min: 0,
                   max: (widget.count - 1).toDouble(),
                   divisions: widget.count - 1,
@@ -209,7 +209,6 @@ class _ViewerInfoPanel extends StatelessWidget {
           final parfait = ParfaitTheme.of(context);
           final colors = parfait.colors;
           final typography = parfait.typography;
-          final tokens = FuncSemanticTokens.of(context);
           final showCaptionDivider =
               DesktopChromeMetrics.maybeOf(context)?.showCustomButtons ?? false;
           final infoList = ListView(
@@ -286,7 +285,7 @@ class _ViewerInfoPanel extends StatelessWidget {
             child: DecoratedBox(
               decoration: BoxDecoration(
                 color: colors.surfaces.pageGrouped,
-                border: Border(left: BorderSide(color: tokens.neutralHairline)),
+                border: Border(left: BorderSide(color: colors.neutralHairline)),
               ),
               child: SafeArea(
                 left: false,
@@ -294,7 +293,7 @@ class _ViewerInfoPanel extends StatelessWidget {
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
                     if (showCaptionDivider)
-                      ParfaitDivider(color: tokens.neutralHairline),
+                      ParfaitDivider(color: colors.neutralHairline),
                     Padding(
                       padding: const EdgeInsetsDirectional.fromSTEB(
                         FuncSpacing.md,
@@ -320,9 +319,9 @@ class _ViewerInfoPanel extends StatelessWidget {
                         ],
                       ),
                     ),
-                    ParfaitDivider(color: tokens.neutralHairline),
+                    ParfaitDivider(color: colors.neutralHairline),
                     Expanded(child: ParfaitSelectionArea(child: infoList)),
-                    ParfaitDivider(color: tokens.neutralHairline),
+                    ParfaitDivider(color: colors.neutralHairline),
                     ViewerInfoPanelActions(
                       entity: entity,
                       onSaveAll: onSaveAll,
@@ -669,7 +668,7 @@ class _PageThumbnail extends StatelessWidget {
   Widget build(BuildContext context) {
     // The viewer stage is always black: the brand pink, not the light
     // theme's deeper accent, reads on it (THEME-14).
-    final primary = FuncSemanticTokens.of(context).brand;
+    final primary = ParfaitTheme.colorsOf(context).accentFill;
     return Semantics(
       key: ValueKey('viewer-jump-page-$page'),
       container: true,

@@ -612,16 +612,10 @@ class AppLocalizationsRu extends AppLocalizations {
   String get signedOut => 'Не выполнен вход';
 
   @override
-  String get currentAccount => 'Текущий аккаунт';
-
-  @override
   String get accountId => 'ID аккаунта';
 
   @override
   String get reauthRequired => 'Требуется повторный вход';
-
-  @override
-  String get accountProfile => 'Профиль';
 
   @override
   String get accountReadFailed => 'Не удалось прочитать состояние аккаунта';
@@ -671,9 +665,6 @@ class AppLocalizationsRu extends AppLocalizations {
   String get profileEditImageChoose => 'Выберите поддерживаемое изображение';
 
   @override
-  String get profileEditImageFailed => 'Не удалось обработать изображение';
-
-  @override
   String get profileEditChooseImage => 'Выбрать изображение';
 
   @override
@@ -712,10 +703,6 @@ class AppLocalizationsRu extends AppLocalizations {
 
   @override
   String get noAccounts => 'Нет аккаунтов';
-
-  @override
-  String get profileReadOnly =>
-      'Здесь показаны сохранённые данные аккаунта. Полное редактирование профиля предоставляет модуль профиля.';
 
   @override
   String get serverDisplaySettings => 'Настройки показа аккаунта';
@@ -1012,12 +999,6 @@ class AppLocalizationsRu extends AppLocalizations {
   String get namingRule => 'Правило имени файла';
 
   @override
-  String get namingRuleHint => 'Пусто — использовать имя по умолчанию';
-
-  @override
-  String get saveFolder => 'Папка сохранения';
-
-  @override
   String get saveLocation => 'Место сохранения';
 
   @override
@@ -1169,9 +1150,6 @@ class AppLocalizationsRu extends AppLocalizations {
 
   @override
   String get notConfigured => 'Не настроено';
-
-  @override
-  String get translateProvider => 'Сервис перевода';
 
   @override
   String get translateGoogle => 'Google Translate';
@@ -1544,11 +1522,6 @@ class AppLocalizationsRu extends AppLocalizations {
   @override
   String settingsMutedSummary(int count) {
     return 'Скрытых элементов: $count';
-  }
-
-  @override
-  String settingsDownloadTasksSummary(int count) {
-    return 'Активных задач: $count';
   }
 
   @override
@@ -2354,9 +2327,6 @@ class AppLocalizationsRu extends AppLocalizations {
   String get searchSuggestionFill => 'Подставить в строку поиска';
 
   @override
-  String get searchSuggestionSearch => 'Искать сразу';
-
-  @override
   String get searchHistoryTitle => 'Недавние запросы';
 
   @override
@@ -2415,12 +2385,6 @@ class AppLocalizationsRu extends AppLocalizations {
 
   @override
   String get detailCollapsePages => 'Свернуть';
-
-  @override
-  String get detailStatViews => 'Просмотры';
-
-  @override
-  String get detailStatBookmarks => 'Закладки';
 
   @override
   String get detailSectionCaption => 'Описание';
@@ -2643,9 +2607,6 @@ class AppLocalizationsRu extends AppLocalizations {
   String get recommendedLoadFailed => 'Не удалось загрузить рекомендации';
 
   @override
-  String get recommendedLoadMoreFailed => 'Не удалось загрузить ещё';
-
-  @override
   String get recommendedEnd => 'Больше нет';
 
   @override
@@ -2679,22 +2640,7 @@ class AppLocalizationsRu extends AppLocalizations {
   String get profileIntroduction => 'Описание';
 
   @override
-  String get profileBirthday => 'День рождения';
-
-  @override
-  String get profileGender => 'Пол';
-
-  @override
-  String get profileRegion => 'Регион';
-
-  @override
-  String get profileJob => 'Профессия';
-
-  @override
   String get profileWebsite => 'Сайт';
-
-  @override
-  String get profileWorkspace => 'Рабочее место';
 
   @override
   String get profileStats => 'Статистика';
@@ -2721,20 +2667,10 @@ class AppLocalizationsRu extends AppLocalizations {
   String get profileRetry => 'Повторить';
 
   @override
-  String get profileNovelPending =>
-      'Списки новелл подключит модуль Novel Reader';
-
-  @override
   String get profileShare => 'Поделиться пользователем';
 
   @override
   String get profileShareClose => 'Закрыть';
-
-  @override
-  String get profileSettings => 'Настройки';
-
-  @override
-  String get restrictSelector => 'Выбрать видимость';
 
   @override
   String get restrictPublic => 'Открытый';
@@ -2770,9 +2706,6 @@ class AppLocalizationsRu extends AppLocalizations {
   String get followFailed => 'Не удалось изменить подписку';
 
   @override
-  String get userPreviewFollow => 'Подписаться';
-
-  @override
   String get novelLoading => 'Загрузка новеллы';
 
   @override
@@ -2792,9 +2725,6 @@ class AppLocalizationsRu extends AppLocalizations {
 
   @override
   String get novelRetry => 'Повторить';
-
-  @override
-  String get novelNoContent => 'Нет текста';
 
   @override
   String get novelWords => 'слов';

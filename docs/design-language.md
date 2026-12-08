@@ -100,7 +100,7 @@ Parfait 是天天用的看图工具，不是展示型应用。用户一天在信
 
 | 场景 | 控件 |
 |---|---|
-| 平级的几个视图 | 标签页（`AppTabBar`） |
+| 平级的几个视图 | 标签页（`ParfaitTabBar`） |
 | 有 2～4 个值的设置 | 菜单行（行尾显示当前值）或紧凑无描边 `ParfaitSegmented` 胶囊选择 |
 | 值更多的设置 | 选项列表，选中项打勾 |
 | 开或关 | 开关（`ParfaitSwitch`） |
@@ -171,7 +171,7 @@ Google 的研究发现，有表现力的设计能让人更快找到关键元素�
 - **间距与圆角**（`FuncSpacing` / `ParfaitSpacing`、`FuncShape` / `ParfaitShape`）：只用令牌，不手填数值；核心卡片、悬浮底板、弹窗、菜单与作品缩略图统一采用硬件 `ClipRSuperellipse` / `RoundedSuperellipseBorder` 连续超椭圆。列表、卡片和设置页的水平边距 16dp，作品网格 8dp。
 - **层次与玻璃**：浅色设置页与「我的」页采用柔和中性灰纸面托起无边框纯白超椭圆卡片；深色与一般页面靠中性表面色阶与 `1dp` `neutralHairline` 区分，深色弹层自动 `+1` 提阶（`SurfaceScope(elevated: true)`）。移动端底部栏与详情页居中操作胶囊默认采用不透明中性浮层（零 `BackdropFilterLayer`）；用户显式开启「玻璃效果」后仅对 `<= 12%` 视口面积悬浮胶囊启用 `LiquidGlassSurface`（`BackdropGroup` 批处理 `<= 3` 个离屏层、零每帧 `toImageSync`、零 `ShaderMaskLayer`，紧跟设备原生最高屏幕刷新率；无障碍减弱动效与离屏快照期间自动降级抑制，Hero 飞行避开孤立 `BackdropFilterLayer` 抓拍以杜绝黑边）。作品卡片与缩略图不加阴影、不加静态描边，保持纯净圆角裁切。
 - **图标**：全部图标统一由 `assets/icon.ttf`（`AppIcons` / `UiIcons`）承载，操作和目的地用线性图标，实心图标只表示状态（已开启、已加入），一个图形只对应一个含义。
-- **动效与交互控件**（`lib/app/motion/motion_tokens.dart`、`lib/app/ui/`）：时长令牌按"动的是什么"命名；弹簧分两类，位移类管位置和大小，效果类管透明度和颜色，不能混用。高初速弹簧路由转场（Android/iOS 对等画布跟手侧滑返回与静态虚化长按菜单）、两段悬浮→吸顶 `ParfaitSheet`、液滴展开 `ParfaitMenu`、弹性拉长 `ParfaitSwitch`、断点轨道 `ParfaitSlider`、连续几何变形 `AppSpinner`，以及单树双通道 `DockLensComposite` 滑动透镜。
+- **动效与交互控件**（`lib/app/motion/motion_tokens.dart`、`lib/app/ui/`）：时长令牌按"动的是什么"命名；弹簧分两类，位移类管位置和大小，效果类管透明度和颜色，不能混用。高初速弹簧路由转场（Android/iOS 对等画布跟手侧滑返回与静态虚化长按菜单）、两段悬浮→吸顶 `ParfaitSheet`、液滴展开 `ParfaitMenu`、弹性拉长 `ParfaitSwitch`、断点轨道 `ParfaitSlider`、连续几何变形 `ParfaitSpinner`，以及单树双通道 `DockLensComposite` 滑动透镜。
 - **桌面端与大屏布局**（`lib/app/ui/chrome/parfait_desktop_shell.dart`、`lib/app/layout/`）：五端顶栏统一使用纯净画布基底；600dp 起触控平板将底栏换成可折叠侧栏（在「我的」和「设置」自动收起），PC 桌面端由统一的 `ParfaitDesktopSidebarSurface`（`DesktopTranslucencyPolicy`）承载常驻 204dp 侧栏、顶部命令栏与各平台原生窗口控制（Windows 自定义非客户区与 Snap、macOS 11+ `.unified` 工具栏红绿灯与优雅退出、Linux 原生标题栏），宽屏「我」与「设置」共享左目录右详情无边框双栏工作区。横向空间足够时详情页分成图片和信息两栏，桌面端还可在弹窗舞台与右侧常驻完整详情分栏之间切换；大窗阅读页子页遵循正文栏宽并与顶栏操作对齐。作品瀑布流按可用宽度自动加列；小说、用户等卡片列表每 400dp 一列，最多三列；纯文字列表限制最大宽度。
 
 ## 六、文案

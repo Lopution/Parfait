@@ -5,14 +5,6 @@ import 'settings_controller.dart';
 
 /// Fine-grained appearance providers isolated from [settings_controller.dart]
 /// so toggling glass mode or tab transitions never rebuilds unrelated subtrees.
-final appearanceSettingsProvider = Provider<ThemeAppearanceSettings>((ref) {
-  return ref.watch(
-    settingsProvider.select(
-      (async) => async.value?.appearance ?? ThemeAppearanceSettings.defaults,
-    ),
-  );
-});
-
 final glassMaterialModeProvider = Provider<GlassMaterialMode>((ref) {
   return ref.watch(
     settingsProvider.select(

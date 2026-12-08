@@ -20,7 +20,6 @@ import '../../core/user/follow_models.dart';
 import '../../core/user/user_entity.dart';
 import '../../app/widgets/ambient_wash.dart';
 import '../../app/widgets/app_menu_button.dart';
-import '../../app/widgets/app_tab_bar.dart';
 import '../../app/widgets/artwork_controls.dart';
 import '../../app/widgets/follow_switch_button.dart';
 import '../../core/log.dart';
@@ -1125,7 +1124,6 @@ class ReplicaProfileTabsDelegate extends SliverPersistentHeaderDelegate {
     bool overlapsContent,
   ) {
     final colors = ParfaitTheme.of(context).colors;
-    final tokens = FuncSemanticTokens.of(context);
     final scrollBehavior = ScrollConfiguration.of(context);
     final tabDragBehavior = scrollBehavior.copyWith(
       dragDevices: {
@@ -1145,7 +1143,7 @@ class ReplicaProfileTabsDelegate extends SliverPersistentHeaderDelegate {
             decoration: BoxDecoration(
               border: scrolled
                   ? null
-                  : Border(bottom: BorderSide(color: tokens.neutralHairline)),
+                  : Border(bottom: BorderSide(color: colors.neutralHairline)),
             ),
             child: SafeArea(
               top: false,
@@ -1154,7 +1152,7 @@ class ReplicaProfileTabsDelegate extends SliverPersistentHeaderDelegate {
                 height: _toolbarHeight,
                 child: ScrollConfiguration(
                   behavior: tabDragBehavior,
-                  child: AppTabBar(
+                  child: ParfaitTabBar(
                     controller: controller,
                     onTap: onTabTap,
                     labels: labels,

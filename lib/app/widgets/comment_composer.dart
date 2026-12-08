@@ -11,7 +11,7 @@ import '../motion/motion_tokens.dart';
 import '../motion/state_fade.dart';
 import '../pixiv_image.dart';
 import 'app_snack_bar.dart';
-import 'app_spinner.dart';
+import '../ui/controls/parfait_spinner.dart';
 import 'comment_text.dart';
 import 'edge_icon_buttons.dart';
 import '../../core/auth/account_store.dart';
@@ -20,6 +20,7 @@ import '../../core/comments/comment_assets.dart';
 import '../../core/settings/keyboard_heights.dart';
 import '../../l10n/context.dart';
 import '../theme/func_semantic_tokens.dart';
+import '../theme/func_tokens.dart';
 import '../icons/app_icons.dart';
 import '../icons/ui_icons.dart';
 import '../ui/controls/parfait_button.dart';
@@ -31,13 +32,8 @@ import '../ui/tokens/parfait_spacing.dart';
 
 const double _panelCellSpacing = 8;
 
-/// Says why a comment send failed.
-void showCommentSendError(BuildContext context, Object error) =>
-    deferCommentSendError(context)(error);
-
-/// [showCommentSendError] for a send that ends after an await: the host
-/// and the messages are taken now, so the error still shows once the
-/// context that asked is gone.
+/// Captures the SnackBar host and localized error messages before an await so
+/// a send failure still displays once the initiating context is gone.
 void Function(Object error) deferCommentSendError(BuildContext context) {
   final denied = deferAppSnackBar(
     context,
@@ -498,7 +494,6 @@ class CommentComposerState extends State<CommentComposer>
   Widget build(BuildContext context) {
     final parfait = ParfaitTheme.of(context);
     final colors = parfait.colors;
-    final tokens = FuncSemanticTokens.of(context);
     // Scoped viewInsets read keeps per-frame IME rebuilds inside the composer.
     final keyboard = MediaQuery.viewInsetsOf(context).bottom;
     // Sample only while focused: some OEM IMEs fold nav-bar inset otherwise.
@@ -516,8 +511,10 @@ class CommentComposerState extends State<CommentComposer>
       child: DecoratedBox(
         decoration: BoxDecoration(
           color: colors.surfaces.pageGallery,
-          border: Border(top: BorderSide(color: tokens.neutralHairline)),
-          boxShadow: tokens.barShadow,
+          border: Border(top: BorderSide(color: colors.neutralHairline)),
+          boxShadow: parfait.isDark
+              ? FuncTokens.darkBarShadow
+              : FuncTokens.lightBarShadow,
         ),
         // The bottom slot below takes the bottom inset itself.
         child: SafeArea(
@@ -635,7 +632,10 @@ class CommentComposerState extends State<CommentComposer>
                       iconWidget: _disabled
                           ? Semantics(
                               label: context.l10n.commentSending,
-                              child: const AppSpinner(size: 18, strokeWidth: 2),
+                              child: const ParfaitSpinner(
+                                size: 18,
+                                strokeWidth: 2,
+                              ),
                             )
                           : null,
                     ),
