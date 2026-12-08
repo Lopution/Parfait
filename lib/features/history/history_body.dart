@@ -1,20 +1,16 @@
 import 'dart:async';
 
-import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter/widgets.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../app/icons/app_icons.dart';
 import '../../app/icons/ui_icons.dart';
-import '../../app/layout/deferred_cache_scroll_view.dart';
 import '../../app/motion/removal.dart';
-import '../../app/pull_to_refresh.dart';
 import '../../app/theme/func_semantic_tokens.dart';
 import '../../app/widgets/feed/feed_grid.dart';
 import '../../app/widgets/feed/feed_states.dart';
 import '../../app/widgets/feed/illust_card.dart';
-import '../../app/widgets/feed/load_more_listener.dart';
 import '../../app/widgets/settings/persist_settings.dart';
-import '../../app/widgets/smooth_wheel_scroll.dart';
 import '../../core/entity/illust_store.dart';
 import '../../core/history/history_feed_controller.dart';
 import '../../core/history/history_models.dart';
@@ -50,23 +46,19 @@ class HistoryBody extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final feed = ref.watch(historyFeedControllerProvider(feedQuery));
-    Widget failed(Object? error) => FeedError(
-      title: context.l10n.historyLoadFailed,
-      error: error,
-      retryLabel: context.l10n.retry,
-      onRetry: () => ref
-          .read(historyFeedControllerProvider(feedQuery).notifier)
-          .retryInitial(),
-    );
-    return feed.when(
-      loading: () => const FeedLoading(),
-      error: (error, _) => failed(error),
-      data: (state) {
-        // A failed first read arrives as data with an error phase.
-        if (state.showInitialError) return failed(state.initialError);
+    final provider = historyFeedControllerProvider(feedQuery);
+    controller() => ref.read(provider.notifier);
+    final l10n = context.l10n;
+    return PagedFeedView(
+      provider: provider,
+      controller: controller,
+      errorTitle: l10n.historyLoadFailed,
+      retryLabel: l10n.retry,
+      useBodySnapshot: false,
+      listenRefreshError: false,
+      loadingBuilder: (_) => const FeedLoading(),
+      dataBuilder: (context, ref, state) {
         if (state.ids.isEmpty) {
-          final l10n = context.l10n;
           if (feedQuery.hasFilter) {
             return FeedEmpty(
               icon: feedQuery.query.isNotEmpty
@@ -107,95 +99,67 @@ class HistoryBody extends ConsumerWidget {
         }
         final entries = [
           for (final key in state.ids)
-            if (_controllerRecord(ref, key) != null)
-              (key: key, record: _controllerRecord(ref, key)!),
+            if (controller().recordFor(key) case final record?)
+              (key: key, record: record),
         ];
         final orderedKeys = [for (final entry in entries) entry.key];
         final keyboardInset = MediaQuery.viewInsetsOf(context).bottom;
 
-        return PullToRefresh(
-          onRefresh: () => ref
-              .read(historyFeedControllerProvider(feedQuery).notifier)
-              .refresh(),
-          child: LoadMoreListener(
-            itemCount: state.ids.length,
-            onLoadMore: () => ref
-                .read(historyFeedControllerProvider(feedQuery).notifier)
-                .loadMore(),
-            child: SmoothWheelScroll(
-              builder: (context, controller, physics) =>
-                  DeferredCacheScrollView(
-                    // A new generation or filter starts at the top, not at the
-                    // offset kept for the list it replaced.
-                    key: PageStorageKey(
-                      'history-${feedQuery.accountId}-'
-                      '${feedQuery.contentType?.storageValue ?? 'all'}-'
-                      '${feedQuery.query}-$generation',
-                    ),
-                    controller: controller,
-                    physics: physics,
-                    scrollCacheExtent: kFeedCacheExtent,
-                    restorationId: 'history-${feedQuery.accountId}',
-                    slivers: [
-                      IllustFeedGrid(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: FuncSpacing.lg - FuncSpacing.xxs,
-                          vertical: FuncSpacing.sm,
-                        ),
-                        mainAxisSpacing: IllustFeedGrid.defaultMainAxisSpacing,
-                        itemCount: entries.length,
-                        warmTexts: (context, index) {
-                          final record = entries[index].record;
-                          final entity =
-                              record.contentType == HistoryContentType.illust
-                              ? ref
-                                    .read(illustStoreProvider)
-                                    .get(record.contentId)
-                              : null;
-                          return entity == null
-                              ? const []
-                              : IllustCard.warmTexts(context, entity);
-                        },
-                        itemBuilder: (context, index) => Removable(
-                          id: entries[index].key,
-                          style: RemovalStyle.tile,
-                          child: HistoryEntry(
-                            record: entries[index].record,
-                            recordKey: entries[index].key,
-                            managing: managing,
-                            selected: selectedKeys.contains(entries[index].key),
-                            onToggle: (key) => onToggle(key, orderedKeys),
-                            onEnterManaging: onEnterManaging,
-                          ),
-                        ),
-                      ),
-                      SliverToBoxAdapter(
-                        child: Padding(
-                          padding: EdgeInsets.only(bottom: keyboardInset),
-                          child: FeedTail(
-                            feed: state,
-                            errorTitle: context.l10n.historyLoadFailed,
-                            retryLabel: context.l10n.retry,
-                            onRetry: () => ref
-                                .read(
-                                  historyFeedControllerProvider(
-                                    feedQuery,
-                                  ).notifier,
-                                )
-                                .retryLoadMore(),
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
+        return PagedFeedScrollHost(
+          itemCount: state.ids.length,
+          basePhysics: null,
+          // A new generation or filter starts at the top, not at the offset
+          // kept for the list it replaced.
+          scrollKey: PageStorageKey(
+            'history-${feedQuery.accountId}-'
+            '${feedQuery.contentType?.storageValue ?? 'all'}-'
+            '${feedQuery.query}-$generation',
+          ),
+          restorationId: 'history-${feedQuery.accountId}',
+          onRefresh: () => controller().refresh(),
+          onLoadMore: () => controller().loadMore(),
+          slivers: [
+            IllustFeedGrid(
+              padding: const EdgeInsets.symmetric(
+                horizontal: FuncSpacing.lg - FuncSpacing.xxs,
+                vertical: FuncSpacing.sm,
+              ),
+              mainAxisSpacing: IllustFeedGrid.defaultMainAxisSpacing,
+              itemCount: entries.length,
+              warmTexts: (context, index) {
+                final record = entries[index].record;
+                final entity = record.contentType == HistoryContentType.illust
+                    ? ref.read(illustStoreProvider).get(record.contentId)
+                    : null;
+                return entity == null
+                    ? const []
+                    : IllustCard.warmTexts(context, entity);
+              },
+              itemBuilder: (context, index) => Removable(
+                id: entries[index].key,
+                style: RemovalStyle.tile,
+                child: HistoryEntry(
+                  record: entries[index].record,
+                  recordKey: entries[index].key,
+                  managing: managing,
+                  selected: selectedKeys.contains(entries[index].key),
+                  onToggle: (key) => onToggle(key, orderedKeys),
+                  onEnterManaging: onEnterManaging,
+                ),
+              ),
+            ),
+          ],
+          tail: Padding(
+            padding: EdgeInsets.only(bottom: keyboardInset),
+            child: FeedTail(
+              feed: state,
+              errorTitle: l10n.historyLoadFailed,
+              retryLabel: l10n.retry,
+              onRetry: () => controller().retryLoadMore(),
             ),
           ),
         );
       },
     );
   }
-
-  HistoryRecord? _controllerRecord(WidgetRef ref, int key) => ref
-      .read(historyFeedControllerProvider(feedQuery).notifier)
-      .recordFor(key);
 }

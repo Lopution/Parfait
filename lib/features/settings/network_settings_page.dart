@@ -5,12 +5,14 @@ import 'package:http/http.dart' as http;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../app/format/app_format.dart';
-import '../../app/motion/app_overlays.dart';
+import '../../app/icons/app_icons.dart';
+import '../../app/icons/ui_icons.dart';
 import '../../app/theme/func_semantic_tokens.dart';
 import '../../app/ui/ui.dart';
-import '../../app/widgets/app_top_bar.dart';
+import '../../app/widgets/app_snack_bar.dart';
+import '../../app/widgets/confirm_dialog.dart';
 import '../../app/widgets/edge_icon_buttons.dart';
-import '../../app/widgets/feed/feed_states.dart';
+import '../../app/widgets/errors/error_details.dart';
 import '../../app/widgets/settings/settings_action_tile.dart';
 import '../../app/widgets/settings/settings_anchor.dart';
 import '../../app/widgets/settings/settings_choice_tile.dart';
@@ -18,48 +20,21 @@ import '../../app/widgets/settings/settings_control.dart';
 import '../../app/widgets/settings/settings_group.dart';
 import '../../app/widgets/settings/settings_group_content.dart';
 import '../../app/widgets/settings/settings_tile.dart';
-import '../../app/widgets/errors/error_details.dart';
-import '../../app/widgets/settings_load_error.dart';
-import '../../core/network/compat/network_contracts.dart'
-    show NetworkRouteKind, NetworkRedirectException, PixivDestinationPurpose;
 import '../../core/image/image_worker_protocol.dart' show ImageWorkerRoutes;
 import '../../core/image/image_worker_providers.dart';
+import '../../core/log.dart';
 import '../../core/network/compat/image_route_scores.dart'
     show ImageRouteStanding;
-import '../../core/log.dart';
+import '../../core/network/compat/network_contracts.dart'
+    show NetworkRouteKind, NetworkRedirectException, PixivDestinationPurpose;
 import '../../core/network/compat/network_providers.dart';
 import '../../core/settings/app_settings.dart';
 import '../../core/settings/network_endpoint_validation.dart';
 import '../../core/settings/settings_controller.dart';
-import '../../app/widgets/app_snack_bar.dart';
 import '../../l10n/context.dart';
-import '../../l10n/lookup.dart';
-import 'settings_helpers.dart';
 import 'settings_catalog.dart';
-import '../../app/layout/content_widths.dart';
-import '../../app/icons/app_icons.dart';
-import '../../app/icons/ui_icons.dart';
-
-String _networkText(BuildContext context, String key) {
-  return l10nLookup(context.l10n, key);
-}
-
-ParfaitScaffold _networkScaffold(
-  BuildContext context,
-  String title,
-  Widget body,
-) {
-  final paperSurface = settingsPageSurface(context);
-  return ParfaitScaffold(
-    backgroundColor: paperSurface,
-    appBar: AppTopBar(
-      backgroundColor: paperSurface,
-      contentWidth: ContentWidths.settings,
-      title: Text(title),
-    ),
-    body: body,
-  );
-}
+import 'settings_helpers.dart';
+import 'settings_page_scaffold.dart';
 
 Widget _refreshTitle(
   BuildContext context,
@@ -81,24 +56,6 @@ Widget _refreshTitle(
   ],
 );
 
-Widget _networkUnavailable(
-  BuildContext context,
-  WidgetRef ref,
-  AsyncValue<AppSettings> state, {
-  required String titleKey,
-}) => _networkScaffold(
-  context,
-  _networkText(context, titleKey),
-  state.when(
-    loading: () => const FeedLoading(),
-    error: (error, _) => SettingsLoadError(
-      error: error,
-      onRetry: () => ref.read(settingsProvider.notifier).reload(),
-    ),
-    data: (_) => const SizedBox.shrink(),
-  ),
-);
-
 /// D3 network settings: the normal page only exposes network mode, the
 /// probe entry and the advanced page. Implementation nouns (DoH/ECH/SNI)
 /// live on the advanced page, not here.
@@ -106,74 +63,50 @@ class NetworkSettingsPage extends ConsumerWidget {
   const NetworkSettingsPage({super.key});
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final state = ref.watch(settingsProvider);
-    final settings = state.value;
-    if (settings == null) {
-      return _networkUnavailable(
-        context,
-        ref,
-        state,
-        titleKey: 'networkSettings',
-      );
-    }
-    return _networkScaffold(
-      context,
-      context.l10n.networkSettings,
-      settingsNarrowBody(
-        ListView(
-          padding: const EdgeInsets.only(
-            top: FuncSpacing.sm,
-            bottom: FuncSpacing.xl,
-          ),
-          children: [
-            SettingsGroup(
-              setting: Setting.networkMode,
-              title: Text(context.l10n.networkModeListTitle),
-              children: [
-                for (final mode in const [
-                  NetworkMode.automatic,
-                  NetworkMode.compatPrefer,
-                  NetworkMode.directOnly,
-                ])
-                  _modeTile(
-                    context,
-                    settings.networkMode,
-                    mode,
-                    () => ref
-                        .read(settingsProvider.notifier)
-                        .setNetworkMode(mode),
-                  ),
-              ],
+  Widget build(BuildContext context, WidgetRef ref) => SettingsLoadedPage(
+    titleKey: 'networkSettings',
+    childrenBuilder: (context, ref, settings) => [
+      SettingsGroup(
+        setting: Setting.networkMode,
+        title: Text(context.l10n.networkModeListTitle),
+        children: [
+          for (final mode in const [
+            NetworkMode.automatic,
+            NetworkMode.compatPrefer,
+            NetworkMode.directOnly,
+          ])
+            _modeTile(
+              context,
+              settings.networkMode,
+              mode,
+              () => ref.read(settingsProvider.notifier).setNetworkMode(mode),
             ),
-            const _ImageSourceSection(),
-            SettingsGroup(
-              children: [
-                SettingsTile(
-                  icon: AppIcons.network,
-                  setting: SettingsPageRef.networkProbe,
-                  onTap: () =>
-                      openSettingsPage(context, '/settings/network/probe'),
-                ),
-              ],
-            ),
-            const _ThirdPartyReachabilitySection(),
-            const _EffectiveRoutesSection(),
-            SettingsGroup(
-              children: [
-                SettingsTile(
-                  icon: AppIcons.filter,
-                  setting: SettingsPageRef.networkAdvanced,
-                  onTap: () =>
-                      openSettingsPage(context, '/settings/network/advanced'),
-                ),
-              ],
-            ),
-          ],
-        ),
+        ],
       ),
-    );
-  }
+      const _ImageSourceSection(),
+      SettingsGroup(
+        children: [
+          SettingsTile(
+            icon: AppIcons.network,
+            setting: SettingsPageRef.networkProbe,
+            onTap: () => openSettingsPage(context, '/settings/network/probe'),
+          ),
+        ],
+      ),
+      const _ThirdPartyReachabilitySection(),
+      const _EffectiveRoutesSection(),
+      SettingsGroup(
+        children: [
+          SettingsTile(
+            icon: AppIcons.filter,
+            setting: SettingsPageRef.networkAdvanced,
+            onTap: () =>
+                openSettingsPage(context, '/settings/network/advanced'),
+          ),
+        ],
+      ),
+    ],
+  );
 }
 
 /// Image-source picker: presets plus a custom https origin with save and
@@ -487,24 +420,13 @@ class _NetworkAdvancedSettingsPageState
   /// endpoint override, ECH front host), so it asks first —
   /// destructive-lite like the credentials clear.
   Future<void> _resetDefaults() async {
-    final confirmed = await showAppDialog<bool>(
-      context: context,
-      builder: (dialogContext) => ParfaitDialog(
-        title: Text(context.l10n.networkAdvancedReset),
-        content: Text(context.l10n.networkAdvancedResetConfirm),
-        actions: [
-          ParfaitButton.quiet(
-            onPressed: () => Navigator.pop(dialogContext, false),
-            child: Text(context.l10n.cancel),
-          ),
-          ParfaitButton.primary(
-            onPressed: () => Navigator.pop(dialogContext, true),
-            child: Text(context.l10n.networkAdvancedReset),
-          ),
-        ],
-      ),
+    final confirmed = await showAppConfirmDialog(
+      context,
+      title: context.l10n.networkAdvancedReset,
+      content: context.l10n.networkAdvancedResetConfirm,
+      confirmLabel: context.l10n.networkAdvancedReset,
     );
-    if (confirmed != true || !mounted) return;
+    if (!confirmed || !mounted) return;
     final saved = await persistSettings(context, () async {
       await ref.read(settingsProvider.notifier).setDohEnabled(true);
       await ref.read(settingsProvider.notifier).setDohEndpointOverride(null);
@@ -524,109 +446,86 @@ class _NetworkAdvancedSettingsPageState
   }
 
   @override
-  Widget build(BuildContext context) {
-    final state = ref.watch(settingsProvider);
-    final settings = state.value;
-    if (settings == null) {
-      return _networkUnavailable(
-        context,
-        ref,
-        state,
-        titleKey: 'networkAdvanced',
-      );
-    }
-    final endpoints = ref.watch(dohEndpointsProvider).join(', ');
-    if (!_dohDirty && _dohController.text != endpoints) {
-      _dohController.text = endpoints;
-    }
-    final echHost = settings.echFrontHost;
-    if (!_echHostDirty && _echHostController.text != echHost) {
-      _echHostController.text = echHost;
-    }
-    return guardDraft(
-      dirty: _dirty,
-      child: _networkScaffold(
-        context,
-        context.l10n.networkAdvanced,
-        settingsNarrowBody(
-          ListView(
-            padding: const EdgeInsets.only(
-              top: FuncSpacing.sm,
-              bottom: FuncSpacing.xl,
+  Widget build(BuildContext context) => SettingsLoadedPage(
+    titleKey: 'networkAdvanced',
+    dirty: _dirty,
+    childrenBuilder: (context, ref, settings) {
+      final endpoints = ref.watch(dohEndpointsProvider).join(', ');
+      if (!_dohDirty && _dohController.text != endpoints) {
+        _dohController.text = endpoints;
+      }
+      final echHost = settings.echFrontHost;
+      if (!_echHostDirty && _echHostController.text != echHost) {
+        _echHostController.text = echHost;
+      }
+      return [
+        // Instant-save toggle stays separate from the draft Save card (SET-09).
+        SettingsGroup(
+          children: [
+            SettingsControl(
+              setting: Setting.dohEnabled,
+              subtitle: Text(context.l10n.networkDohHint),
+              value: settings.enableDoh,
+              onChanged: persistSetting(
+                context,
+                ref,
+                (n, v) => n.setDohEnabled(v),
+              ),
             ),
-            children: [
-              // Instant-save toggle stays separate from the draft Save card (SET-09).
-              SettingsGroup(
-                children: [
-                  SettingsControl(
-                    setting: Setting.dohEnabled,
-                    subtitle: Text(context.l10n.networkDohHint),
-                    value: settings.enableDoh,
-                    onChanged: (value) => persistSettings(
-                      context,
-                      () => ref
-                          .read(settingsProvider.notifier)
-                          .setDohEnabled(value),
-                    ),
-                  ),
-                ],
-              ),
-              // One card: Save commits both fields, so they share it.
-              SettingsGroup(
-                children: [
-                  SettingsGroupContent(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.end,
-                      children: [
-                        anchorSettingsRow(
-                          Setting.dohEndpoints,
-                          ParfaitTextField(
-                            controller: _dohController,
-                            focusNode: _dohFocusNode,
-                            minLines: 2,
-                            maxLines: null,
-                            labelText: context.l10n.networkDohEndpoints,
-                            helperText: context.l10n.networkDohEndpointsHint,
-                            onChanged: (_) => setState(() => _dohDirty = true),
-                          ),
-                        ),
-                        const SizedBox(height: FuncSpacing.md),
-                        anchorSettingsRow(
-                          Setting.echFrontHost,
-                          ParfaitTextField(
-                            controller: _echHostController,
-                            focusNode: _echHostFocusNode,
-                            labelText: context.l10n.networkEchFrontHost,
-                            helperText: context.l10n.networkEchFrontHostHint,
-                            onChanged: (_) =>
-                                setState(() => _echHostDirty = true),
-                          ),
-                        ),
-                        const SizedBox(height: FuncSpacing.md),
-                        ParfaitButton.primary(
-                          onPressed: _dirty ? _saveAll : null,
-                          child: Text(context.l10n.save),
-                        ),
-                      ],
-                    ),
-                  ),
-                ],
-              ),
-              SettingsGroup(
-                children: [
-                  SettingsActionTile(
-                    icon: UiIcons.reset,
-                    setting: Setting.networkAdvancedReset,
-                    onTap: _resetDefaults,
-                  ),
-                ],
-              ),
-            ],
-          ),
+          ],
         ),
-      ),
-    );
-  }
+        // One card: Save commits both fields, so they share it.
+        SettingsGroup(
+          children: [
+            SettingsGroupContent(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.end,
+                children: [
+                  anchorSettingsRow(
+                    Setting.dohEndpoints,
+                    ParfaitTextField(
+                      controller: _dohController,
+                      focusNode: _dohFocusNode,
+                      minLines: 2,
+                      maxLines: null,
+                      labelText: context.l10n.networkDohEndpoints,
+                      helperText: context.l10n.networkDohEndpointsHint,
+                      onChanged: (_) => setState(() => _dohDirty = true),
+                    ),
+                  ),
+                  const SizedBox(height: FuncSpacing.md),
+                  anchorSettingsRow(
+                    Setting.echFrontHost,
+                    ParfaitTextField(
+                      controller: _echHostController,
+                      focusNode: _echHostFocusNode,
+                      labelText: context.l10n.networkEchFrontHost,
+                      helperText: context.l10n.networkEchFrontHostHint,
+                      onChanged: (_) => setState(() => _echHostDirty = true),
+                    ),
+                  ),
+                  const SizedBox(height: FuncSpacing.md),
+                  ParfaitButton.primary(
+                    onPressed: _dirty ? _saveAll : null,
+                    child: Text(context.l10n.save),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
+        SettingsGroup(
+          children: [
+            SettingsActionTile(
+              icon: UiIcons.reset,
+              setting: Setting.networkAdvancedReset,
+              onTap: _resetDefaults,
+            ),
+          ],
+        ),
+      ];
+    },
+  );
 }
 
 /// Per-host route kinds the ladder has settled on for this network

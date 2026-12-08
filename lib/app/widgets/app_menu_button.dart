@@ -12,41 +12,10 @@ const double kAppMenuMaxWidth = kParfaitMenuMaxWidth;
 
 /// Which edge of its anchor a menu lines up with. The menu opens below the
 /// anchor either way (or flips above when near the bottom edge).
-enum AppMenuEdge {
-  /// The menu's start edge under the anchor's start edge: a dropdown
-  /// button at the start of a row.
-  start,
-
-  /// The menu's end edge under the anchor's end edge: a ⋮ button or
-  /// a value at the end of a row or toolbar.
-  end,
-}
+typedef AppMenuEdge = ParfaitMenuEdge;
 
 /// One row of an [AppMenuButton].
-@immutable
-class AppMenuEntry<T> {
-  const AppMenuEntry({
-    required this.value,
-    required this.label,
-    this.icon,
-    this.enabled = true,
-    this.checked,
-    this.destructive = false,
-  });
-
-  final T value;
-  final String label;
-  final IconData? icon;
-  final bool enabled;
-
-  /// Non-null makes the row a checkable item: a trailing check while true,
-  /// and checked/unchecked semantics either way.
-  final bool? checked;
-
-  /// Paints the row in the danger color (delete and other irreversible
-  /// actions).
-  final bool destructive;
-}
+typedef AppMenuEntry<T> = ParfaitMenuItem<T>;
 
 /// Overflow or choice menu backed by Parfait's droplet [ParfaitMenuAnchor]
 /// (`0` `material_ui`, `0` `MenuAnchor`):
@@ -93,27 +62,13 @@ class AppMenuButton<T> extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final menuEdge = switch (edge) {
-      AppMenuEdge.start => ParfaitMenuEdge.start,
-      AppMenuEdge.end => ParfaitMenuEdge.end,
-    };
     return ParfaitMenuAnchor<T>(
-      edge: menuEdge,
+      edge: edge,
       minWidth: 152.0,
       maxWidth: kAppMenuMaxWidth,
       enabled: enabled,
       enableDragOpen: enableDragOpen,
-      items: [
-        for (final entry in entries)
-          ParfaitMenuItem<T>(
-            value: entry.value,
-            label: entry.label,
-            icon: entry.icon,
-            enabled: entry.enabled,
-            checked: entry.checked,
-            destructive: entry.destructive,
-          ),
-      ],
+      items: entries,
       onSelected: onSelected,
       builder: (anchorContext, open, _) {
         if (anchorBuilder case final custom?) {

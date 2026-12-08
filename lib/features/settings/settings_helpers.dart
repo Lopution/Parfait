@@ -6,12 +6,12 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../app/layout/content_widths.dart';
-import '../../app/motion/app_overlays.dart';
 import '../../app/motion/motion_tokens.dart';
 import '../../app/navigation/func_page.dart';
 import '../../app/theme/func_semantic_tokens.dart';
 import '../../app/ui/ui.dart';
 import '../../app/widgets/app_top_bar.dart';
+import '../../app/widgets/confirm_dialog.dart';
 import '../../app/widgets/feed/feed_states.dart';
 import '../../app/widgets/scroll_edge_fade.dart';
 import '../../app/widgets/settings_load_error.dart';
@@ -228,29 +228,47 @@ class _DraftGuardState extends State<_DraftGuard> {
   }
 }
 
+/// Persists a value-change callback against [settingsProvider].
+ValueChanged<T> persistSetting<T>(
+  BuildContext context,
+  WidgetRef ref,
+  Future<void> Function(SettingsController notifier, T value) write,
+) =>
+    (value) => unawaited(
+      persistSettings(
+        context,
+        () => write(ref.read(settingsProvider.notifier), value),
+      ),
+    );
+
+/// Persists a tap callback against [settingsProvider].
+VoidCallback persistSettingTap(
+  BuildContext context,
+  WidgetRef ref,
+  Future<void> Function(SettingsController notifier) write,
+) =>
+    () => unawaited(
+      persistSettings(
+        context,
+        () => write(ref.read(settingsProvider.notifier)),
+      ),
+    );
+
+/// Whether [platform] is a desktop OS (Windows, macOS, Linux).
+bool isDesktopPlatform(TargetPlatform platform) =>
+    platform == TargetPlatform.windows ||
+    platform == TargetPlatform.macOS ||
+    platform == TargetPlatform.linux;
+
 /// The dirty-leave dialog: 取消 keeps editing, the filled button discards
 /// the draft. Keys are shared with the profile edit flow so the wording
 /// stays identical wherever the guard appears.
-Future<bool> confirmDiscardDraft(BuildContext context) async {
-  final leave = await showAppDialog<bool>(
-    context: context,
-    builder: (dialogContext) => ParfaitDialog(
-      title: Text(context.l10n.profileEditLeaveTitle),
-      content: Text(context.l10n.profileEditLeaveDetail),
-      actions: [
-        ParfaitButton.quiet(
-          onPressed: () => Navigator.pop(dialogContext, false),
-          child: Text(context.l10n.cancel),
-        ),
-        ParfaitButton.primary(
-          onPressed: () => Navigator.pop(dialogContext, true),
-          child: Text(context.l10n.profileEditLeaveConfirm),
-        ),
-      ],
-    ),
-  );
-  return leave == true;
-}
+Future<bool> confirmDiscardDraft(BuildContext context) => showAppConfirmDialog(
+  context,
+  title: context.l10n.profileEditLeaveTitle,
+  content: context.l10n.profileEditLeaveDetail,
+  confirmLabel: context.l10n.profileEditLeaveConfirm,
+);
 
 Widget settingsUnavailable(
   BuildContext context,
@@ -438,11 +456,7 @@ String downloadDestinationLabel(
   BuildContext context,
   DownloadDestination destination,
 ) {
-  final platform = ParfaitTheme.of(context).platform;
-  final isDesktop =
-      platform == TargetPlatform.windows ||
-      platform == TargetPlatform.macOS ||
-      platform == TargetPlatform.linux;
+  final isDesktop = isDesktopPlatform(ParfaitTheme.of(context).platform);
   return switch (destination.kind) {
     DownloadDestinationKind.pixivAlbum =>
       (isDesktop
@@ -477,11 +491,7 @@ String novelExportDefaultLabel(
   BuildContext context, {
   required DownloadDestination globalDestination,
 }) {
-  final platform = ParfaitTheme.of(context).platform;
-  final isDesktop =
-      platform == TargetPlatform.windows ||
-      platform == TargetPlatform.macOS ||
-      platform == TargetPlatform.linux;
+  final isDesktop = isDesktopPlatform(ParfaitTheme.of(context).platform);
   if (isDesktop || globalDestination.isSafFolder) {
     return context.l10n.novelExportFollowSummary(
       downloadDestinationLabel(context, globalDestination),
@@ -498,8 +508,9 @@ Route<void> buildSettingsDetailRoute(
   required String location,
   required Widget page,
   bool instant = false,
+  bool fadeOnly = false,
 }) {
-  if (ParfaitTheme.of(context).platform == TargetPlatform.iOS) {
+  if (!fadeOnly && ParfaitTheme.of(context).platform == TargetPlatform.iOS) {
     return (instant
             ? FuncPage<void>(
                 name: location,

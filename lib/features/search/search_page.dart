@@ -24,7 +24,6 @@ import '../../app/widgets/feed/feed_states.dart';
 import '../../app/widgets/feed/illust_card.dart';
 import '../../app/widgets/feed/spotlight_article_card.dart';
 import '../../app/widgets/func_bottom_nav.dart';
-import '../../app/widgets/home_branch_stack.dart';
 import '../../app/widgets/page_header.dart';
 import '../../app/widgets/search_field_button.dart';
 import '../../app/widgets/skeleton/func_skeleton.dart';
@@ -56,113 +55,39 @@ class SearchHomePage extends ConsumerStatefulWidget {
 }
 
 class _SearchHomePageState extends ConsumerState<SearchHomePage>
-    with SingleTickerProviderStateMixin {
+    with
+        SingleTickerProviderStateMixin,
+        ManagedTabsMixin<SearchHomePage, SearchResultType> {
   static const _types = [SearchResultType.illust, SearchResultType.novel];
 
-  late final ParfaitTabController _tabController;
-  final _scrollControllers = <SearchResultType, ScrollController>{};
   final _scrollKeys = <SearchResultType, GlobalKey>{};
-  final _loaded = <SearchResultType>{};
-  ReTapChannel? _reTapChannel;
-
-  /// A context inside the Scaffold's notification scope (see
-  /// [announceTabScroll]).
-  late BuildContext _notificationContext;
-
-  SearchResultType get _active => _types[_tabController.index];
 
   @override
-  void initState() {
-    super.initState();
-    final initial = _types.indexOf(ref.read(trendingKindProvider));
-    _tabController = ParfaitTabController(
-      length: _types.length,
-      vsync: this,
-      initialIndex: math.max(0, initial),
-    )..addListener(_onTabChanged);
-    _loaded.add(_active);
+  List<SearchResultType> get tabKeys => _types;
+
+  @override
+  SearchResultType get initialTabKey {
+    final current = ref.read(trendingKindProvider);
+    return _types.contains(current) ? current : _types.first;
   }
 
   @override
-  void didChangeDependencies() {
-    super.didChangeDependencies();
-    final channel = HomeBranchStack.reTapOf(context);
-    if (identical(channel, _reTapChannel)) return;
-    _reTapChannel?.removeListener(_onBranchReTap);
-    _reTapChannel = channel;
-    _reTapChannel?.addListener(_onBranchReTap);
-  }
+  bool get listenBranchReTap => true;
 
   @override
-  void dispose() {
-    _reTapChannel?.removeListener(_onBranchReTap);
-    _tabController
-      ..removeListener(_onTabChanged)
-      ..dispose();
-    for (final controller in _scrollControllers.values) {
-      controller.dispose();
+  void onTabSelected(SearchResultType key) {
+    if (ref.read(trendingKindProvider) != key) {
+      ref.read(trendingKindProvider.notifier).select(key);
     }
-    super.dispose();
-  }
-
-  ScrollController _scrollControllerFor(SearchResultType type) =>
-      _scrollControllers.putIfAbsent(
-        type,
-        () => ScrollController(
-          onAttach: (_) {
-            // A first-visited tab mounts after the switch announcement.
-            if (type == _active) {
-              announceTabScroll(
-                _notificationContext,
-                _scrollControllers[type]!,
-              );
-            }
-          },
-        ),
-      );
-
-  void _onTabChanged() {
-    final type = _active;
-    if (ref.read(trendingKindProvider) == type) return;
-    ref.read(trendingKindProvider.notifier).select(type);
-    setState(() => _loaded.add(type));
-    announceTabScroll(_notificationContext, _scrollControllerFor(type));
-  }
-
-  bool _prepareTab(int index) {
-    final type = _types[index];
-    if (_loaded.contains(type)) return false;
-    setState(() => _loaded.add(type));
-    return true;
-  }
-
-  void _onTabTap(int index) {
-    if (index == _tabController.index && !_tabController.indexIsChanging) {
-      reTapScrollToTop(context, _scrollControllerFor(_active));
-    }
-  }
-
-  /// Branch-level re-tap (bottom bar same-destination tap): the channel
-  /// fired after the branch stack popped, so the scroll lands post-frame
-  /// on the now-visible root — a vetoed pop leaves a pushed route on top
-  /// and `isCurrent` fails the scroll harmlessly.
-  void _onBranchReTap() {
-    if (_reTapChannel?.branch !=
-        BranchRootScope.maybeOf(context)?.branchIndex) {
-      return;
-    }
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (!mounted || ModalRoute.of(context)?.isCurrent != true) return;
-      reTapScrollToTop(context, _scrollControllerFor(_active));
-    });
   }
 
   @override
   Widget build(BuildContext context) {
     final l10n = context.l10n;
+    final active = activeTabKey;
     final tabs = ParfaitTabBar(
-      controller: _tabController,
-      onTap: _onTabTap,
+      controller: tabController,
+      onTap: handleTabBarTap,
       labels: [for (final type in _types) searchText(context, type.labelKey)],
     );
     final camera = ParfaitButton.iconCircle(
@@ -174,7 +99,7 @@ class _SearchHomePageState extends ConsumerState<SearchHomePage>
     final wide = PageHeader.isWide(context);
     final hasCommandBar = DesktopCommandBarScope.isActiveOf(context);
     return bindPrimaryScroll(
-      controller: _scrollControllerFor(_active),
+      controller: scrollControllerFor(active),
       child: ParfaitScaffold(
         resizeToAvoidBottomInset: false,
         appBar: wide
@@ -186,41 +111,26 @@ class _SearchHomePageState extends ConsumerState<SearchHomePage>
                     : [
                         const HeaderRefresh(),
                         camera,
-                        _GuideHeaderSearch(type: _active),
+                        _GuideHeaderSearch(type: active),
                       ],
               )
             : AppTopBar(
                 title: SearchFieldButton(
                   text: l10n.searchBarHint,
                   isHint: true,
-                  onTap: () => openSearchInput(context, type: _active),
+                  onTap: () => openSearchInput(context, type: active),
                 ),
                 actions: [camera],
                 bottom: tabs,
               ),
-        body: Builder(
-          builder: (context) {
-            _notificationContext = context;
-            return TabSwipeSwitcher(
-              tabController: _tabController,
-              prepareTab: _prepareTab,
-              child: TabSlideStack(
-                controller: _tabController,
-                children: [
-                  for (final type in _types)
-                    if (_loaded.contains(type))
-                      _TrendingTab(
-                        key: ValueKey(type),
-                        type: type,
-                        scrollController: _scrollControllerFor(type),
-                        scrollKey: _scrollKeys.putIfAbsent(type, GlobalKey.new),
-                      )
-                    else
-                      const SizedBox.shrink(),
-                ],
-              ),
-            );
-          },
+        body: buildManagedTabSwipeBody(
+          cacheBodies: false,
+          bodyBuilder: (type, scrollController) => _TrendingTab(
+            key: ValueKey(type),
+            type: type,
+            scrollController: scrollController,
+            scrollKey: _scrollKeys.putIfAbsent(type, GlobalKey.new),
+          ),
         ),
       ),
     );

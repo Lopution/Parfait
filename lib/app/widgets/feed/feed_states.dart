@@ -24,6 +24,7 @@ import '../../ui/theme/parfait_theme_data.dart';
 
 export 'feed_body_slice.dart'
     show FeedBodySnapshot, FeedRefreshErrorListener, ProviderFeedTail;
+export 'paged_feed_view.dart' show PagedFeedScrollHost, PagedFeedView;
 
 /// Shared feed-tail widget: load-more spinner, load-more error + retry,
 /// "continue" once automatic paging paused, and the exhausted marker.
@@ -72,19 +73,12 @@ class FeedTail extends StatelessWidget {
             mainAxisSize: MainAxisSize.min,
             children: [
               if (errorTitle != null) Text(errorTitle!),
-              if (loadMoreError != null) ...[
-                Text(
-                  errorCategoryText(context, categorizeError(loadMoreError)),
-                  style: ParfaitTheme.of(context).typography.bodySmall.copyWith(
-                    color: ParfaitTheme.colorsOf(context).textSecondary,
-                  ),
-                  textAlign: TextAlign.center,
-                ),
-                FailureReport(
+              if (loadMoreError != null)
+                ..._errorDetailWidgets(
+                  context,
                   action: errorTitle ?? 'load more',
                   error: loadMoreError,
                 ),
-              ],
               ParfaitButton.quiet(onPressed: onRetry, child: Text(retryLabel)),
             ],
           ),
@@ -222,21 +216,12 @@ class FeedEmpty extends StatelessWidget {
         _StatusTitle(title),
         if (error != null) ...[
           const SizedBox(height: FuncSpacing.sm),
-          Text(
-            errorCategoryText(context, categorizeError(error!)),
-            style: ParfaitTheme.of(context).typography.bodySmall.copyWith(
-              color: ParfaitTheme.colorsOf(context).textSecondary,
-            ),
-            textAlign: TextAlign.center,
-          ),
-          FailureReport(action: title, error: error!),
+          ..._errorDetailWidgets(context, action: title, error: error!),
         ] else if (detail != null) ...[
           const SizedBox(height: FuncSpacing.sm),
           Text(
             detail!,
-            style: ParfaitTheme.of(context).typography.bodySmall.copyWith(
-              color: ParfaitTheme.colorsOf(context).textSecondary,
-            ),
+            style: _secondaryBodyStyle(context),
             textAlign: TextAlign.center,
           ),
         ],
@@ -379,14 +364,12 @@ class FeedError extends StatelessWidget {
         _StatusTitle(title),
         if (error != null) ...[
           const SizedBox(height: FuncSpacing.sm),
-          Text(
-            errorCategoryText(context, category!),
-            style: ParfaitTheme.of(context).typography.bodySmall.copyWith(
-              color: ParfaitTheme.colorsOf(context).textSecondary,
-            ),
-            textAlign: TextAlign.center,
+          ..._errorDetailWidgets(
+            context,
+            action: title,
+            error: error!,
+            category: category,
           ),
-          FailureReport(action: title, error: error!),
         ],
         const SizedBox(height: FuncSpacing.md),
         Wrap(
@@ -447,6 +430,25 @@ class _OverflowScrollPhysics extends ScrollPhysics {
       (position.pixels != 0 ||
           position.minScrollExtent != position.maxScrollExtent);
 }
+
+TextStyle _secondaryBodyStyle(BuildContext context) => ParfaitTheme.of(context)
+    .typography
+    .bodySmall
+    .copyWith(color: ParfaitTheme.colorsOf(context).textSecondary);
+
+List<Widget> _errorDetailWidgets(
+  BuildContext context, {
+  required String action,
+  required Object error,
+  ErrorCategory? category,
+}) => [
+  Text(
+    errorCategoryText(context, category ?? categorizeError(error)),
+    style: _secondaryBodyStyle(context),
+    textAlign: TextAlign.center,
+  ),
+  FailureReport(action: action, error: error),
+];
 
 /// The icon of an empty or error state, sitting on an understated soft-tinted
 /// scalloped polygon badge with a subtle spring entrance (PAGE-20).

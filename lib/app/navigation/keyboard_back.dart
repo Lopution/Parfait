@@ -18,6 +18,7 @@ import '../window/desktop_close_dispatcher.dart';
 import '../window/desktop_workspace_tabs.dart';
 import 'forward_history.dart';
 import 'keyboard_shortcuts_sheet.dart';
+import 'route_facade.dart' show stackRootOf;
 
 const _navigationCommandsChannel = MethodChannel('parfait/navigation_commands');
 
@@ -34,24 +35,8 @@ final _modifierLogicalKeys = <LogicalKeyboardKey>{
 
 const _overlayRoots = <String>['/me', '/reverse-image', '/downloads'];
 
-const _stackRoots = <String>[
-  '/recommended',
-  '/ranking',
-  '/new',
-  '/search',
-  '/settings',
-  ..._overlayRoots,
-];
-
 bool _isContextOnScreen(BuildContext context) =>
     isRenderBoxVisibleOnScreen(context);
-
-String? _stackRootOfPath(String path) {
-  for (final root in _stackRoots) {
-    if (path == root || path.startsWith('$root/')) return root;
-  }
-  return null;
-}
 
 /// Marks a visible search entry (`SearchFieldButton` / narrow header icon) so
 /// `Ctrl/Cmd+F` and `/` trigger it directly when on screen.
@@ -173,13 +158,8 @@ class _KeyboardBackState extends State<KeyboardBack>
   final Set<int> _heldBackPointers = <int>{};
   final Set<int> _heldForwardPointers = <int>{};
 
-  String? _lastPointerNavDir;
-  DateTime? _lastPointerNavAt;
-  int _lastPointerPushGen = -1;
-
-  String? _lastChannelNavDir;
-  DateTime? _lastChannelNavAt;
-  int _lastChannelPushGen = -1;
+  final _pointerNav = _NavStamp();
+  final _channelNav = _NavStamp();
 
   ForwardHistoryStack get _history =>
       ForwardHistoryStack.ofRouter(widget.router);
@@ -196,50 +176,16 @@ class _KeyboardBackState extends State<KeyboardBack>
   }) {
     final now = DateTime.now();
     final gen = _history.pushGeneration;
-    if (fromChannel) {
-      if (_isPointerHeldForDirection(direction)) {
-        return true;
-      }
-      if (_lastPointerNavDir == direction &&
-          _lastPointerPushGen == gen &&
-          _lastPointerNavAt != null &&
-          now.difference(_lastPointerNavAt!) < _hardwareNavDebounce) {
-        _lastPointerNavDir = null;
-        _lastPointerNavAt = null;
-        return true;
-      }
-      _lastChannelNavDir = direction;
-      _lastChannelNavAt = now;
-      _lastChannelPushGen = gen;
-      return false;
-    }
-    if (_lastChannelNavDir == direction &&
-        _lastChannelPushGen == gen &&
-        _lastChannelNavAt != null &&
-        now.difference(_lastChannelNavAt!) < _hardwareNavDebounce) {
-      _lastChannelNavDir = null;
-      _lastChannelNavAt = null;
+    if (fromChannel && _isPointerHeldForDirection(direction)) return true;
+    final other = fromChannel ? _pointerNav : _channelNav;
+    if (other.consumeMatch(direction, gen, now, _hardwareNavDebounce)) {
       return true;
     }
-    _lastPointerNavDir = direction;
-    _lastPointerNavAt = now;
-    _lastPointerPushGen = gen;
+    (fromChannel ? _channelNav : _pointerNav).record(direction, gen, now);
     return false;
   }
 
-  Future<bool> _dispatchBackNavigation() {
-    final tabs = DesktopWorkspaceTabsController.active;
-    if (tabs != null && tabs.isOnSecondaryTab) {
-      if (tabs.hasSecondaryModalOverlay || tabs.canActiveSecondaryPop) {
-        return tabs.popActiveSecondary();
-      }
-      if (hasModalOrRootOverlay(widget.router)) {
-        return widget.router.routerDelegate.popRoute();
-      }
-      return Future<bool>.value(false);
-    }
-    return widget.router.routerDelegate.popRoute();
-  }
+  Future<bool> _dispatchBackNavigation() => _popRouteOrSecondary(widget.router);
 
   Future<bool> _dispatchForwardNavigation() {
     final tabs = DesktopWorkspaceTabsController.active;
@@ -263,9 +209,7 @@ class _KeyboardBackState extends State<KeyboardBack>
               _history.canGoForward;
         }
         final handled = await _dispatchForwardNavigation();
-        if (handled) {
-          _lastChannelPushGen = _history.pushGeneration;
-        }
+        if (handled) _channelNav.pushGen = _history.pushGeneration;
         return handled;
       default:
         return false;
@@ -325,21 +269,17 @@ class _KeyboardBackState extends State<KeyboardBack>
       final tabs = DesktopWorkspaceTabsController.active;
       if ((tabs == null || !tabs.isOnSecondaryTab) && _history.canGoForward) {
         unawaited(_dispatchForwardNavigation());
-        _lastPointerPushGen = _history.pushGeneration;
+        _pointerNav.pushGen = _history.pushGeneration;
       }
     }
   }
 
   void _handlePointerRelease(int pointer) {
     if (_heldBackPointers.remove(pointer)) {
-      _lastPointerNavDir = 'back';
-      _lastPointerNavAt = DateTime.now();
-      _lastPointerPushGen = _history.pushGeneration;
+      _pointerNav.record('back', _history.pushGeneration, DateTime.now());
     }
     if (_heldForwardPointers.remove(pointer)) {
-      _lastPointerNavDir = 'forward';
-      _lastPointerNavAt = DateTime.now();
-      _lastPointerPushGen = _history.pushGeneration;
+      _pointerNav.record('forward', _history.pushGeneration, DateTime.now());
     }
   }
 
@@ -348,6 +288,8 @@ class _KeyboardBackState extends State<KeyboardBack>
     final platform = ParfaitTheme.platformOf(context);
     final isApple =
         platform == TargetPlatform.macOS || platform == TargetPlatform.iOS;
+    SingleActivator primary(LogicalKeyboardKey key) =>
+        SingleActivator(key, meta: isApple, control: !isApple);
     final destinations = widget.destinations;
     final digitCount = destinations.length < _digitKeys.length
         ? destinations.length
@@ -360,62 +302,54 @@ class _KeyboardBackState extends State<KeyboardBack>
         const SingleActivator(LogicalKeyboardKey.bracketLeft, meta: true):
             const _BackIntent(unfocusEditing: false),
         const SingleActivator(LogicalKeyboardKey.bracketRight, meta: true):
-            const _ForwardIntent(),
-        const SingleActivator(LogicalKeyboardKey.keyA, meta: true):
-            const _SelectAllFeedIntent(),
-        const SingleActivator(LogicalKeyboardKey.keyF, meta: true):
-            const _SearchIntent(),
-        const SingleActivator(LogicalKeyboardKey.keyK, meta: true):
-            const _SearchIntent(),
-        const SingleActivator(LogicalKeyboardKey.keyR, meta: true):
-            const _RefreshIntent(),
-        const SingleActivator(LogicalKeyboardKey.comma, meta: true):
-            const _OpenSettingsIntent(),
-        const SingleActivator(LogicalKeyboardKey.keyB, meta: true):
-            const _ToggleRailIntent(),
-        const SingleActivator(LogicalKeyboardKey.slash, meta: true):
-            const _ShowShortcutsIntent(),
-        const SingleActivator(LogicalKeyboardKey.keyW, meta: true):
-            const _CloseActiveIntent(),
-        for (var i = 0; i < digitCount; i++)
-          SingleActivator(_digitKeys[i], meta: true): _GoHomeDestinationIntent(
-            destinations[i],
-          ),
+            const _CommandIntent(_ShortcutCommand.forward),
       } else ...{
         const SingleActivator(LogicalKeyboardKey.arrowLeft, alt: true):
             const _BackIntent(unfocusEditing: false),
         const SingleActivator(LogicalKeyboardKey.arrowRight, alt: true):
-            const _ForwardIntent(),
-        const SingleActivator(LogicalKeyboardKey.keyA, control: true):
-            const _SelectAllFeedIntent(),
-        const SingleActivator(LogicalKeyboardKey.keyF, control: true):
-            const _SearchIntent(),
-        const SingleActivator(LogicalKeyboardKey.keyK, control: true):
-            const _SearchIntent(),
-        const SingleActivator(LogicalKeyboardKey.keyR, control: true):
-            const _RefreshIntent(),
-        const SingleActivator(LogicalKeyboardKey.comma, control: true):
-            const _OpenSettingsIntent(),
-        const SingleActivator(LogicalKeyboardKey.keyB, control: true):
-            const _ToggleRailIntent(),
-        const SingleActivator(LogicalKeyboardKey.slash, control: true):
-            const _ShowShortcutsIntent(),
-        const SingleActivator(LogicalKeyboardKey.keyW, control: true):
-            const _CloseActiveIntent(),
-        for (var i = 0; i < digitCount; i++)
-          SingleActivator(_digitKeys[i], control: true):
-              _GoHomeDestinationIntent(destinations[i]),
+            const _CommandIntent(_ShortcutCommand.forward),
       },
+      primary(LogicalKeyboardKey.keyA): const _CommandIntent(
+        _ShortcutCommand.selectAll,
+      ),
+      primary(LogicalKeyboardKey.keyF): const _CommandIntent(
+        _ShortcutCommand.search,
+      ),
+      primary(LogicalKeyboardKey.keyK): const _CommandIntent(
+        _ShortcutCommand.search,
+      ),
+      primary(LogicalKeyboardKey.keyR): const _CommandIntent(
+        _ShortcutCommand.refresh,
+      ),
+      primary(LogicalKeyboardKey.comma): const _CommandIntent(
+        _ShortcutCommand.openSettings,
+      ),
+      primary(LogicalKeyboardKey.keyB): const _CommandIntent(
+        _ShortcutCommand.toggleRail,
+      ),
+      primary(LogicalKeyboardKey.slash): const _CommandIntent(
+        _ShortcutCommand.showShortcuts,
+      ),
+      primary(LogicalKeyboardKey.keyW): const _CommandIntent(
+        _ShortcutCommand.closeActive,
+      ),
+      for (var i = 0; i < digitCount; i++)
+        primary(_digitKeys[i]): _GoHomeDestinationIntent(destinations[i]),
       const SingleActivator(LogicalKeyboardKey.tab, control: true):
           const _CycleWorkspaceTabIntent(delta: 1),
       const SingleActivator(LogicalKeyboardKey.tab, control: true, shift: true):
           const _CycleWorkspaceTabIntent(delta: -1),
-      const SingleActivator(LogicalKeyboardKey.slash): const _SearchIntent(),
+      const SingleActivator(LogicalKeyboardKey.slash): const _CommandIntent(
+        _ShortcutCommand.search,
+      ),
       const SingleActivator(LogicalKeyboardKey.slash, shift: true):
-          const _ShowShortcutsIntent(),
-      const SingleActivator(LogicalKeyboardKey.question):
-          const _ShowShortcutsIntent(),
-      const SingleActivator(LogicalKeyboardKey.f5): const _RefreshIntent(),
+          const _CommandIntent(_ShortcutCommand.showShortcuts),
+      const SingleActivator(LogicalKeyboardKey.question): const _CommandIntent(
+        _ShortcutCommand.showShortcuts,
+      ),
+      const SingleActivator(LogicalKeyboardKey.f5): const _CommandIntent(
+        _ShortcutCommand.refresh,
+      ),
     };
 
     final envPlatform = WindowEnvironmentOverride.maybeOf(
@@ -437,21 +371,12 @@ class _KeyboardBackState extends State<KeyboardBack>
           child: Actions(
             actions: <Type, Action<Intent>>{
               _BackIntent: _BackAction(widget.router),
-              _ForwardIntent: _ForwardAction(widget.router),
-              _SelectAllFeedIntent: _SelectAllFeedAction(widget.router),
-              _SearchIntent: _SearchAction(widget.router),
-              _RefreshIntent: _RefreshAction(widget.router),
-              _OpenSettingsIntent: _OpenSettingsAction(widget.router),
-              _ToggleRailIntent: _ToggleRailAction(
+              _CommandIntent: _CommandAction(
                 widget.router,
-                widget.onToggleRail,
-              ),
-              _GoHomeDestinationIntent: _GoHomeDestinationAction(widget.router),
-              _ShowShortcutsIntent: _ShowShortcutsAction(widget.router),
-              _CloseActiveIntent: _CloseActiveAction(
-                widget.router,
+                onToggleRail: widget.onToggleRail,
                 isMacOS: platform == TargetPlatform.macOS,
               ),
+              _GoHomeDestinationIntent: _GoHomeDestinationAction(widget.router),
               _CycleWorkspaceTabIntent: _CycleWorkspaceTabAction(),
             },
             child: widget.child,
@@ -462,18 +387,56 @@ class _KeyboardBackState extends State<KeyboardBack>
   }
 }
 
+class _NavStamp {
+  String? dir;
+  DateTime? at;
+  int pushGen = -1;
+
+  bool consumeMatch(
+    String direction,
+    int gen,
+    DateTime now,
+    Duration debounce,
+  ) {
+    if (dir == direction &&
+        pushGen == gen &&
+        at != null &&
+        now.difference(at!) < debounce) {
+      dir = null;
+      at = null;
+      return true;
+    }
+    return false;
+  }
+
+  void record(String direction, int gen, DateTime now) {
+    dir = direction;
+    pushGen = gen;
+    at = now;
+  }
+}
+
+enum _ShortcutCommand {
+  forward,
+  selectAll,
+  search,
+  refresh,
+  openSettings,
+  toggleRail,
+  showShortcuts,
+  closeActive,
+}
+
+class _CommandIntent extends Intent {
+  const _CommandIntent(this.command);
+
+  final _ShortcutCommand command;
+}
+
 class _BackIntent extends Intent {
   const _BackIntent({required this.unfocusEditing});
 
   final bool unfocusEditing;
-}
-
-class _OpenSettingsIntent extends Intent {
-  const _OpenSettingsIntent();
-}
-
-class _ToggleRailIntent extends Intent {
-  const _ToggleRailIntent();
 }
 
 class _GoHomeDestinationIntent extends Intent {
@@ -482,20 +445,36 @@ class _GoHomeDestinationIntent extends Intent {
   final HomeDestination destination;
 }
 
-class _ForwardIntent extends Intent {
-  const _ForwardIntent();
+class _CycleWorkspaceTabIntent extends Intent {
+  const _CycleWorkspaceTabIntent({required this.delta});
+
+  final int delta;
 }
 
-class _SearchIntent extends Intent {
-  const _SearchIntent();
+Future<bool> _popRouteOrSecondary(GoRouter router) {
+  final tabs = DesktopWorkspaceTabsController.active;
+  if (tabs != null && tabs.isOnSecondaryTab) {
+    if (tabs.hasSecondaryModalOverlay || tabs.canActiveSecondaryPop) {
+      return tabs.popActiveSecondary();
+    }
+    if (hasModalOrRootOverlay(router)) {
+      return router.routerDelegate.popRoute();
+    }
+    return Future<bool>.value(false);
+  }
+  return router.routerDelegate.popRoute();
 }
 
-class _RefreshIntent extends Intent {
-  const _RefreshIntent();
-}
-
-class _SelectAllFeedIntent extends Intent {
-  const _SelectAllFeedIntent();
+BuildContext? _activeShortcutContext(
+  GoRouter router, {
+  bool includePrimaryFocus = false,
+}) {
+  final tabs = DesktopWorkspaceTabsController.active;
+  return (tabs != null && tabs.isOnSecondaryTab
+          ? tabs.activeSecondaryContext
+          : null) ??
+      (includePrimaryFocus ? primaryFocus?.context : null) ??
+      router.routerDelegate.navigatorKey.currentContext;
 }
 
 class _BackAction extends Action<_BackIntent> {
@@ -519,36 +498,15 @@ class _BackAction extends Action<_BackIntent> {
       return null;
     }
     final tabs = DesktopWorkspaceTabsController.active;
-    if (tabs != null && tabs.isOnSecondaryTab) {
-      if (tabs.hasSecondaryModalOverlay || tabs.canActiveSecondaryPop) {
-        return tabs.popActiveSecondary();
-      }
-      if (hasModalOrRootOverlay(router)) {
-        return router.routerDelegate.popRoute();
-      }
+    if (tabs != null &&
+        tabs.isOnSecondaryTab &&
+        !tabs.hasSecondaryModalOverlay &&
+        !tabs.canActiveSecondaryPop &&
+        !hasModalOrRootOverlay(router)) {
       return null;
     }
-    // False at the start page's root: nothing left to go back to.
-    return router.routerDelegate.popRoute();
+    return _popRouteOrSecondary(router);
   }
-}
-
-class _ForwardAction extends Action<_ForwardIntent> {
-  _ForwardAction(this.router);
-
-  final GoRouter router;
-
-  @override
-  bool isEnabled(_ForwardIntent intent) {
-    final tabs = DesktopWorkspaceTabsController.active;
-    if (tabs != null && tabs.isOnSecondaryTab) return false;
-    return !isTextEditingFocused() &&
-        ForwardHistoryStack.ofRouter(router).canGoForward;
-  }
-
-  @override
-  Object? invoke(_ForwardIntent intent) =>
-      ForwardHistoryStack.ofRouter(router).goForward();
 }
 
 /// Whether a modal route, popup, or non-shell root overlay (such as the
@@ -586,120 +544,81 @@ bool hasModalOrRootOverlay(GoRouter router, {bool checkFocusRoute = true}) {
   return false;
 }
 
-bool _canOpenSearchShortcut(GoRouter router) {
-  if (hasModalOrRootOverlay(router)) return false;
-  final path = liveRouterUri(router).path;
-  if (path.endsWith('/search/input')) return false;
-  return _stackRootOfPath(path) != null;
-}
-
-class _SelectAllFeedAction extends Action<_SelectAllFeedIntent> {
-  _SelectAllFeedAction(this.router);
-
-  final GoRouter router;
-
-  @override
-  bool isEnabled(_SelectAllFeedIntent intent) =>
-      !isTextEditingFocused() &&
-      !hasModalOrRootOverlay(router) &&
-      FeedSelectionAnchor.hasSelectableHost;
-
-  @override
-  Object? invoke(_SelectAllFeedIntent intent) {
-    FeedSelectionAnchor.selectAllActive();
-    return null;
-  }
-}
-
-class _SearchAction extends Action<_SearchIntent> {
-  _SearchAction(this.router);
-
-  final GoRouter router;
-
-  @override
-  bool isEnabled(_SearchIntent intent) =>
-      !isTextEditingFocused() && _canOpenSearchShortcut(router);
-
-  @override
-  Object? invoke(_SearchIntent intent) {
-    if (!_canOpenSearchShortcut(router)) return null;
-    DesktopWorkspaceTabsController.active?.selectTab(0);
-    if (_SearchShortcutAnchorState.triggerActive()) return null;
-    final path = liveRouterUri(router).path;
-    final root = _stackRootOfPath(path);
-    if (root == null) return null;
-    final location = root == '/search' ? '/search/input' : '$root/search/input';
-    unawaited(router.push<void>(location));
-    return null;
-  }
-}
-
-class _RefreshAction extends Action<_RefreshIntent> {
-  _RefreshAction(this.router);
-
-  final GoRouter router;
-
-  @override
-  bool isEnabled(_RefreshIntent intent) => !isTextEditingFocused();
-
-  @override
-  Object? invoke(_RefreshIntent intent) {
-    final tabs = DesktopWorkspaceTabsController.active;
-    final focusContext =
-        (tabs != null && tabs.isOnSecondaryTab
-            ? tabs.activeSecondaryContext
-            : null) ??
-        primaryFocus?.context ??
-        router.routerDelegate.navigatorKey.currentContext;
-    PullToRefresh.triggerActive(focusContext);
-    return null;
-  }
-}
-
 bool _canUseShellShortcut(GoRouter router) =>
     !hasModalOrRootOverlay(router) &&
-    _stackRootOfPath(liveRouterUri(router).path) != null;
+    stackRootOf(liveRouterUri(router).path) != null;
 
-class _OpenSettingsAction extends Action<_OpenSettingsIntent> {
-  _OpenSettingsAction(this.router);
+bool _canOpenSearchShortcut(GoRouter router) =>
+    _canUseShellShortcut(router) &&
+    !liveRouterUri(router).path.endsWith('/search/input');
 
-  final GoRouter router;
-
-  @override
-  bool isEnabled(_OpenSettingsIntent intent) =>
-      !isTextEditingFocused() && _canUseShellShortcut(router);
-
-  @override
-  Object? invoke(_OpenSettingsIntent intent) {
-    DesktopWorkspaceTabsController.active?.selectTab(0);
-    if (liveRouterUri(router).path != '/settings/all') {
-      router.go('/settings/all');
-    }
-    return null;
-  }
-}
-
-class _ToggleRailAction extends Action<_ToggleRailIntent> {
-  _ToggleRailAction(this.router, this.onToggleRail);
+class _CommandAction extends Action<_CommandIntent> {
+  _CommandAction(this.router, {this.onToggleRail, required this.isMacOS});
 
   final GoRouter router;
   final VoidCallback? onToggleRail;
+  final bool isMacOS;
 
   @override
-  bool isEnabled(_ToggleRailIntent intent) =>
-      !isTextEditingFocused() && _canUseShellShortcut(router);
+  bool isEnabled(_CommandIntent intent) {
+    if (isTextEditingFocused()) return false;
+    return switch (intent.command) {
+      _ShortcutCommand.forward =>
+        !(DesktopWorkspaceTabsController.active?.isOnSecondaryTab ?? false) &&
+            ForwardHistoryStack.ofRouter(router).canGoForward,
+      _ShortcutCommand.selectAll =>
+        !hasModalOrRootOverlay(router) && FeedSelectionAnchor.hasSelectableHost,
+      _ShortcutCommand.search => _canOpenSearchShortcut(router),
+      _ShortcutCommand.refresh => true,
+      _ShortcutCommand.openSettings ||
+      _ShortcutCommand.toggleRail => _canUseShellShortcut(router),
+      _ShortcutCommand.showShortcuts => !hasModalOrRootOverlay(router),
+      _ShortcutCommand.closeActive => canDismissDesktopOverlayOrTab(router),
+    };
+  }
 
   @override
-  Object? invoke(_ToggleRailIntent intent) {
-    if (onToggleRail != null) {
-      onToggleRail!.call();
-      return null;
-    }
-    DesktopWorkspaceTabsController.active?.selectTab(0);
-    // On FormFactor.pc the rail is fixed expanded (onToggleRail == null), so
-    // Ctrl/Cmd+B opens Bookmarks instead of being a dead binding.
-    if (liveRouterUri(router).toString() != '/settings/me?tab=bookmarks') {
-      router.go('/settings/me?tab=bookmarks');
+  Object? invoke(_CommandIntent intent) {
+    switch (intent.command) {
+      case _ShortcutCommand.forward:
+        return ForwardHistoryStack.ofRouter(router).goForward();
+      case _ShortcutCommand.selectAll:
+        FeedSelectionAnchor.selectAllActive();
+      case _ShortcutCommand.search:
+        if (!_canOpenSearchShortcut(router)) return null;
+        DesktopWorkspaceTabsController.active?.selectTab(0);
+        if (_SearchShortcutAnchorState.triggerActive()) return null;
+        final root = stackRootOf(liveRouterUri(router).path);
+        if (root == null) return null;
+        final location = root == '/search'
+            ? '/search/input'
+            : '$root/search/input';
+        unawaited(router.push<void>(location));
+      case _ShortcutCommand.refresh:
+        PullToRefresh.triggerActive(
+          _activeShortcutContext(router, includePrimaryFocus: true),
+        );
+      case _ShortcutCommand.openSettings:
+        DesktopWorkspaceTabsController.active?.selectTab(0);
+        if (liveRouterUri(router).path != '/settings/all') {
+          router.go('/settings/all');
+        }
+      case _ShortcutCommand.toggleRail:
+        if (onToggleRail != null) {
+          onToggleRail!.call();
+          return null;
+        }
+        DesktopWorkspaceTabsController.active?.selectTab(0);
+        // On FormFactor.pc the rail is fixed expanded (onToggleRail == null),
+        // so Ctrl/Cmd+B opens Bookmarks instead of being a dead binding.
+        if (liveRouterUri(router).toString() != '/settings/me?tab=bookmarks') {
+          router.go('/settings/me?tab=bookmarks');
+        }
+      case _ShortcutCommand.showShortcuts:
+        final nav = _activeShortcutContext(router);
+        if (nav != null) unawaited(showKeyboardShortcutsSheet(nav));
+      case _ShortcutCommand.closeActive:
+        dispatchLayeredDesktopClose(router: router, isMacOS: isMacOS);
     }
     return null;
   }
@@ -722,61 +641,6 @@ class _GoHomeDestinationAction extends Action<_GoHomeDestinationIntent> {
     ).selectHomeDestination(intent.destination);
     return null;
   }
-}
-
-class _ShowShortcutsIntent extends Intent {
-  const _ShowShortcutsIntent();
-}
-
-class _ShowShortcutsAction extends Action<_ShowShortcutsIntent> {
-  _ShowShortcutsAction(this.router);
-
-  final GoRouter router;
-
-  @override
-  bool isEnabled(_ShowShortcutsIntent intent) =>
-      !isTextEditingFocused() && !hasModalOrRootOverlay(router);
-
-  @override
-  Object? invoke(_ShowShortcutsIntent intent) {
-    final tabs = DesktopWorkspaceTabsController.active;
-    final nav =
-        (tabs != null && tabs.isOnSecondaryTab
-            ? tabs.activeSecondaryContext
-            : null) ??
-        router.routerDelegate.navigatorKey.currentContext;
-    if (nav != null) {
-      unawaited(showKeyboardShortcutsSheet(nav));
-    }
-    return null;
-  }
-}
-
-class _CloseActiveIntent extends Intent {
-  const _CloseActiveIntent();
-}
-
-class _CloseActiveAction extends Action<_CloseActiveIntent> {
-  _CloseActiveAction(this.router, {required this.isMacOS});
-
-  final GoRouter router;
-  final bool isMacOS;
-
-  @override
-  bool isEnabled(_CloseActiveIntent intent) =>
-      !isTextEditingFocused() && canDismissDesktopOverlayOrTab(router);
-
-  @override
-  Object? invoke(_CloseActiveIntent intent) {
-    dispatchLayeredDesktopClose(router: router, isMacOS: isMacOS);
-    return null;
-  }
-}
-
-class _CycleWorkspaceTabIntent extends Intent {
-  const _CycleWorkspaceTabIntent({required this.delta});
-
-  final int delta;
 }
 
 class _CycleWorkspaceTabAction extends Action<_CycleWorkspaceTabIntent> {

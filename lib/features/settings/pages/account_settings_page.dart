@@ -3,23 +3,23 @@ import 'dart:async';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import '../../../app/ui/ui.dart';
-
-import '../../../app/widgets/danger_filled_button.dart';
+import '../../../app/icons/app_icons.dart';
+import '../../../app/icons/ui_icons.dart';
 import '../../../app/motion/app_overlays.dart';
 import '../../../app/motion/removal.dart';
 import '../../../app/navigation/route_facade.dart';
 import '../../../app/person_avatar.dart';
 import '../../../app/theme/func_semantic_tokens.dart';
+import '../../../app/ui/ui.dart';
 import '../../../app/widgets/app_snack_bar.dart';
-import '../../../app/widgets/app_top_bar.dart';
+import '../../../app/widgets/confirm_dialog.dart';
+import '../../../app/widgets/errors/error_details.dart';
 import '../../../app/widgets/feed/feed_states.dart';
 import '../../../app/widgets/settings/settings_action_tile.dart';
 import '../../../app/widgets/settings/settings_control.dart';
 import '../../../app/widgets/settings/settings_group.dart';
 import '../../../app/widgets/settings/settings_group_content.dart';
 import '../../../app/widgets/settings/settings_tile.dart';
-import '../../../app/widgets/errors/error_details.dart';
 import '../../../app/widgets/settings_load_error.dart';
 import '../../../core/auth/account.dart';
 import '../../../core/auth/account_store.dart';
@@ -28,11 +28,9 @@ import '../../../core/auth/account_transfer_service.dart';
 import '../../../core/errors/error_category.dart';
 import '../../../core/settings/server_display_settings.dart';
 import '../../../l10n/context.dart';
-import '../settings_helpers.dart';
 import '../settings_catalog.dart';
-import '../../../app/layout/content_widths.dart';
-import '../../../app/icons/app_icons.dart';
-import '../../../app/icons/ui_icons.dart';
+import '../settings_helpers.dart';
+import '../settings_page_scaffold.dart';
 
 String _accountSubtitle(BuildContext context, Account account) =>
     context.l10n.labelValue(context.l10n.accountId, account.id);
@@ -95,21 +93,16 @@ class _AccountSettingsPageState extends ConsumerState<AccountSettingsPage> {
   @override
   Widget build(BuildContext context) {
     final accounts = ref.watch(accountStoreProvider);
-    final paperSurface = settingsPageSurface(context);
-    return ParfaitScaffold(
-      backgroundColor: paperSurface,
-      appBar: AppTopBar(
-        backgroundColor: paperSurface,
-        contentWidth: ContentWidths.settings,
-        title: Text(context.l10n.accountManagement),
-        actions: [
-          ParfaitButton.iconCircle(
-            tooltip: context.l10n.addAccount,
-            icon: UiIcons.add,
-            onPressed: () => openLogin(context),
-          ),
-        ],
-      ),
+    return SettingsPageScaffold(
+      title: context.l10n.accountManagement,
+      wrapNarrowBody: false,
+      actions: [
+        ParfaitButton.iconCircle(
+          tooltip: context.l10n.addAccount,
+          icon: UiIcons.add,
+          onPressed: () => openLogin(context),
+        ),
+      ],
       body: accounts.when(
         loading: () => const FeedLoading(),
         error: (error, _) => SettingsLoadError(
@@ -152,17 +145,9 @@ class _AccountSettingsPageState extends ConsumerState<AccountSettingsPage> {
                                   mainAxisSize: MainAxisSize.min,
                                   children: [
                                     if (_switchingTo == account.id)
-                                      SizedBox(
-                                        width: 24,
-                                        height: 24,
-                                        child: Center(
-                                          child: ParfaitSpinner(
-                                            size: 18,
-                                            strokeWidth: 2,
-                                            semanticsLabel:
-                                                context.l10n.accountSwitching,
-                                          ),
-                                        ),
+                                      SettingsRowSpinner(
+                                        semanticsLabel:
+                                            context.l10n.accountSwitching,
                                       )
                                     else if (state.currentId == account.id)
                                       Icon(
@@ -190,10 +175,6 @@ class _AccountSettingsPageState extends ConsumerState<AccountSettingsPage> {
                                     : () => _switchTo(account),
                               ),
                             ),
-                          // Credential export is a visible entry, not a
-                          // hidden gesture: the tile exists only for a
-                          // signed-in account and the warning dialog still
-                          // gates the actual copy.
                           if (state.current != null)
                             SettingsTile(
                               icon: AppIcons.send,
@@ -202,9 +183,6 @@ class _AccountSettingsPageState extends ConsumerState<AccountSettingsPage> {
                             ),
                         ],
                       ),
-                      // Server-side display preferences only exist for a
-                      // usable account; a signed-out/re-auth state shows the
-                      // account rows alone.
                       if (state.usableCurrent != null)
                         const _ServerDisplaySection(),
                     ],
@@ -216,24 +194,14 @@ class _AccountSettingsPageState extends ConsumerState<AccountSettingsPage> {
   }
 
   Future<void> _confirmRemove(Account account) async {
-    final remove = await showAppDialog<bool>(
-      context: context,
-      builder: (context) => ParfaitDialog(
-        title: Text(context.l10n.removeAccount),
-        content: Text(context.l10n.removeAccountConfirm),
-        actions: [
-          ParfaitButton.quiet(
-            onPressed: () => Navigator.pop(context, false),
-            child: Text(context.l10n.cancel),
-          ),
-          DangerFilledButton(
-            onPressed: () => Navigator.pop(context, true),
-            child: Text(context.l10n.downloadRemoveRecord),
-          ),
-        ],
-      ),
+    final remove = await showAppConfirmDialog(
+      context,
+      title: context.l10n.removeAccount,
+      content: context.l10n.removeAccountConfirm,
+      confirmLabel: context.l10n.downloadRemoveRecord,
+      destructive: true,
     );
-    if (remove != true || !mounted) return;
+    if (!remove || !mounted) return;
     // The row leaves first; a failed save brings it back. Confirmed is
     // confirmed: a page closed mid-exit still removes, and its failure
     // still reaches the prompt host taken here.

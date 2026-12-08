@@ -55,21 +55,26 @@ class PullToRefresh extends StatefulWidget {
   /// registrations first, then active visible wrappers attached to a matching
   /// [PrimaryScrollController]. False when no matching [PullToRefresh] is
   /// mounted.
-  static bool trigger(ScrollController controller) {
+  static _PullToRefreshState? _findByController(ScrollController controller) {
     final explicit = _mounted[controller];
     if (explicit != null &&
         explicit.mounted &&
         explicit._isActiveAndVisible()) {
-      return _triggerState(explicit);
+      return explicit;
     }
     for (final state in _instances) {
       if (state.mounted &&
           state._effectiveController == controller &&
           state._isActiveAndVisible()) {
-        return _triggerState(state);
+        return state;
       }
     }
-    return false;
+    return null;
+  }
+
+  static bool trigger(ScrollController controller) {
+    final state = _findByController(controller);
+    return state != null && _triggerState(state);
   }
 
   /// Whether an active visible [PullToRefresh] or [RefreshActionAnchor] is
@@ -77,29 +82,12 @@ class PullToRefresh extends StatefulWidget {
   static bool hasActiveRefresh([BuildContext? focusContext]) {
     if (focusContext != null && focusContext.mounted) {
       final primary = PrimaryScrollController.maybeOf(focusContext);
-      if (primary != null && _hasController(primary)) return true;
+      if (primary != null && _findByController(primary) != null) return true;
     }
     for (final state in _instances) {
       if (state.mounted && state._isActiveAndVisible()) return true;
     }
     return _RefreshActionAnchorState.hasActive(focusContext);
-  }
-
-  static bool _hasController(ScrollController controller) {
-    final explicit = _mounted[controller];
-    if (explicit != null &&
-        explicit.mounted &&
-        explicit._isActiveAndVisible()) {
-      return true;
-    }
-    for (final state in _instances) {
-      if (state.mounted &&
-          state._effectiveController == controller &&
-          state._isActiveAndVisible()) {
-        return true;
-      }
-    }
-    return false;
   }
 
   /// Refreshes the currently active, visible [PullToRefresh], preferring

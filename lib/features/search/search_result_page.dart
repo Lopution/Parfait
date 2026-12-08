@@ -1,51 +1,45 @@
 import 'dart:async';
 
 import 'package:flutter/widgets.dart';
-
-import '../../app/layout/deferred_cache_scroll_view.dart';
-import '../../app/widgets/app_top_bar.dart';
-import '../../app/widgets/feed/desktop_gallery_controls.dart';
-import '../../app/widgets/feed/feed_grid.dart';
-import '../../app/widgets/feed/feed_selection.dart';
-
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import '../../app/widgets/novel_entry.dart';
-import '../../app/widgets/user_preview_row.dart';
+import '../../app/icons/app_icons.dart';
+import '../../app/layout/card_columns.dart';
+import '../../app/layout/deferred_cache_scroll_view.dart';
+import '../../app/motion/motion_tokens.dart';
+import '../../app/navigation/route_search_facade.dart';
 import '../../app/pull_to_refresh.dart';
+import '../../app/theme/func_semantic_tokens.dart';
+import '../../app/ui/ui.dart';
+import '../../app/widgets/app_top_bar.dart';
+import '../../app/widgets/feed/desktop_gallery_controls.dart';
+import '../../app/widgets/feed/desktop_inspectable_gallery.dart';
+import '../../app/widgets/feed/feed_grid.dart';
+import '../../app/widgets/feed/feed_states.dart';
+import '../../app/widgets/feed/illust_card.dart';
+import '../../app/widgets/feed/load_more_listener.dart';
+import '../../app/widgets/novel_entry.dart';
+import '../../app/widgets/page_header.dart';
+import '../../app/widgets/search_field_button.dart';
+import '../../app/widgets/settings/persist_settings.dart';
+import '../../app/widgets/skeleton/illust_grid_skeleton.dart';
+import '../../app/widgets/skeleton/list_skeletons.dart';
+import '../../app/widgets/smooth_wheel_scroll.dart';
+import '../../app/widgets/tab_swipe_switcher.dart';
+import '../../app/widgets/user_preview_row.dart';
 import '../../app/window/desktop_command_bar_scope.dart';
 import '../../core/entity/illust_store.dart';
 import '../../core/entity/stored_entities.dart';
-import '../../core/network/api_error.dart';
 import '../../core/novel/novel_store.dart';
 import '../../core/paging/paged_feed_controller.dart';
 import '../../core/search/search_feed_controller.dart';
 import '../../core/search/search_models.dart';
 import '../../core/settings/settings_controller.dart';
 import '../../core/user/user_store.dart';
-import '../../app/motion/state_fade.dart';
-import '../../app/motion/motion_tokens.dart';
-import '../../app/widgets/feed/feed_states.dart';
-import '../../app/widgets/feed/illust_card.dart';
-import '../../app/widgets/settings/persist_settings.dart';
-import '../../app/widgets/home_branch_stack.dart';
-import '../../app/widgets/page_header.dart';
-import '../../app/widgets/tab_swipe_switcher.dart';
-import '../../app/widgets/skeleton/illust_grid_skeleton.dart';
-import '../../app/widgets/skeleton/list_skeletons.dart';
-import '../../app/navigation/route_search_facade.dart';
-import '../../app/widgets/feed/desktop_inspectable_gallery.dart';
-import '../../app/widgets/search_field_button.dart';
+import '../../l10n/context.dart';
 import 'search_filter_labels.dart';
 import 'search_filter_sheet.dart';
 import 'search_text.dart';
-import '../../l10n/context.dart';
-import '../../app/widgets/smooth_wheel_scroll.dart';
-import '../../app/theme/func_semantic_tokens.dart';
-import '../../app/ui/ui.dart';
-import '../../app/layout/card_columns.dart';
-import '../../app/widgets/feed/load_more_listener.dart';
-import '../../app/icons/app_icons.dart';
 
 /// Grid padding shared by the result sliver and its first-load skeleton.
 const _illustGridPadding = IllustFeedGrid.defaultPadding;
@@ -73,12 +67,10 @@ class SearchResultPage extends ConsumerStatefulWidget {
 }
 
 class _SearchResultPageState extends ConsumerState<SearchResultPage>
-    with TickerProviderStateMixin {
-  late final ParfaitTabController _tabController;
+    with
+        TickerProviderStateMixin,
+        ManagedTabsMixin<SearchResultPage, SearchResultType> {
   late final AnimationController _filterSummaryController;
-  late SearchResultType _selectedType;
-  final _scrollControllers = <SearchResultType, ScrollController>{};
-  final _loadedTypes = <SearchResultType>{};
 
   /// Per-type filter drafts for this search session. Seeded from the
   /// persisted defaults, then the URL's own type overlays it — so a deep
@@ -96,9 +88,13 @@ class _SearchResultPageState extends ConsumerState<SearchResultPage>
   /// unchanged — same reasoning as the ranking page's body cache.
   final _bodies = <SearchResultType, _SearchTabBody>{};
 
-  /// A context inside the Scaffold's notification scope (see
-  /// [announceTabScroll]).
-  late BuildContext _notificationContext;
+  @override
+  List<SearchResultType> get tabKeys => SearchResultType.values;
+
+  @override
+  SearchResultType get initialTabKey => widget.query.type;
+
+  SearchResultType get _selectedType => activeTabKey;
 
   SearchQuery _queryFor(SearchResultType type) => searchQueryForType(
     type,
@@ -134,13 +130,6 @@ class _SearchResultPageState extends ConsumerState<SearchResultPage>
     _illustFilters = ref.read(searchIllustFiltersProvider);
     _novelFilters = ref.read(searchNovelFiltersProvider);
     _acceptQueryFilters(widget.query);
-    _selectedType = widget.query.type;
-    _loadedTypes.add(_selectedType);
-    _tabController = ParfaitTabController(
-      length: SearchResultType.values.length,
-      vsync: this,
-      initialIndex: _selectedType.index,
-    )..addListener(_handleTabChanged);
   }
 
   @override
@@ -164,61 +153,18 @@ class _SearchResultPageState extends ConsumerState<SearchResultPage>
   void didUpdateWidget(SearchResultPage oldWidget) {
     super.didUpdateWidget(oldWidget);
     _acceptQueryFilters(widget.query);
-    final type = widget.query.type;
-    if (type == _selectedType) return;
-    // The route changed type from outside a tab tap: follow it without an
-    // animation. The listener sees the type already selected and stays
-    // quiet, so the route is not replaced a second time.
-    _selectedType = type;
-    _loadedTypes.add(type);
-    _tabController.index = type.index;
-    announceTabScroll(_notificationContext, _scrollControllerFor(type));
+    syncExternalTab(widget.query.type);
   }
 
   @override
   void dispose() {
     _filterSummaryController.dispose();
-    _tabController
-      ..removeListener(_handleTabChanged)
-      ..dispose();
-    for (final controller in _scrollControllers.values) {
-      controller.dispose();
-    }
     super.dispose();
   }
 
-  void _handleTabChanged() {
-    final type = SearchResultType.values[_tabController.index];
-    if (type == _selectedType) return;
-    setState(() {
-      _selectedType = type;
-      _loadedTypes.add(type);
-    });
-    announceTabScroll(_notificationContext, _scrollControllerFor(type));
-    widget.onTypeChanged?.call(_queryFor(type));
-  }
-
-  ScrollController _scrollControllerFor(SearchResultType type) {
-    return _scrollControllers.putIfAbsent(
-      type,
-      () => ScrollController(
-        onAttach: (_) {
-          // A first-visited tab's list mounts after the tab-change
-          // announce has already fired.
-          if (type == _selectedType) {
-            announceTabScroll(_notificationContext, _scrollControllers[type]!);
-          }
-        },
-      ),
-    );
-  }
-
-  bool _prepareTab(int index) {
-    final type = SearchResultType.values[index];
-    if (_loadedTypes.contains(type)) return false;
-    setState(() => _loadedTypes.add(type));
-    return true;
-  }
+  @override
+  void onTabSelected(SearchResultType key) =>
+      widget.onTypeChanged?.call(_queryFor(key));
 
   void _syncFilterSummary(List<String> labels) {
     if (!_filterSummaryInitialized) return;
@@ -239,14 +185,17 @@ class _SearchResultPageState extends ConsumerState<SearchResultPage>
     });
   }
 
-  _SearchTabBody _bodyFor(SearchResultType type) {
+  _SearchTabBody _bodyFor(
+    SearchResultType type,
+    ScrollController scrollController,
+  ) {
     final query = _queryFor(type);
     final cached = _bodies[type];
     if (cached != null && cached.query == query) return cached;
     return _bodies[type] = _SearchTabBody(
       key: ValueKey(type),
       query: query,
-      scrollController: _scrollControllerFor(type),
+      scrollController: scrollController,
     );
   }
 
@@ -312,17 +261,8 @@ class _SearchResultPageState extends ConsumerState<SearchResultPage>
         : const <String>[];
     _syncFilterSummary(filterLabels);
     final tabBar = ParfaitTabBar(
-      controller: _tabController,
-      onTap: (index) {
-        // A same-index tap leaves indexIsChanging false: scroll the
-        // current tab to top, nothing else.
-        if (!_tabController.indexIsChanging) {
-          reTapScrollToTop(
-            context,
-            _scrollControllerFor(SearchResultType.values[index]),
-          );
-        }
-      },
+      controller: tabController,
+      onTap: handleTabBarTap,
       labels: [
         for (final type in SearchResultType.values)
           searchText(context, type.labelKey),
@@ -396,7 +336,7 @@ class _SearchResultPageState extends ConsumerState<SearchResultPage>
             )
           : null,
       child: bindPrimaryScroll(
-        controller: _scrollControllerFor(_selectedType),
+        controller: scrollControllerFor(_selectedType),
         child: ParfaitScaffold(
           // No inline composer: a `true` here would subscribe this page (and
           // every live branch page) to per-frame viewInsets churn while the
@@ -451,24 +391,9 @@ class _SearchResultPageState extends ConsumerState<SearchResultPage>
               children: [
                 ?summary,
                 Expanded(
-                  child: Builder(
-                    builder: (context) {
-                      _notificationContext = context;
-                      return TabSwipeSwitcher(
-                        tabController: _tabController,
-                        prepareTab: _prepareTab,
-                        child: TabSlideStack(
-                          controller: _tabController,
-                          children: [
-                            for (final type in SearchResultType.values)
-                              if (_loadedTypes.contains(type))
-                                _bodyFor(type)
-                              else
-                                const SizedBox.shrink(),
-                          ],
-                        ),
-                      );
-                    },
+                  child: buildManagedTabSwipeBody(
+                    cacheBodies: false,
+                    bodyBuilder: _bodyFor,
                   ),
                 ),
               ],
@@ -493,58 +418,39 @@ class _SearchTabBody extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final body = _body(context, ref);
-    return FeedRefreshErrorListener(
-      provider: searchFeedProvider(query),
-      controller: () => ref.read(searchFeedProvider(query).notifier),
-      action: context.l10n.searchRefreshFailed,
-      child: StateFade(kind: body is _SearchLoading, child: body),
+    final provider = searchFeedProvider(query);
+    controller() => ref.read(provider.notifier);
+    final l10n = context.l10n;
+    return PagedFeedView(
+      provider: provider,
+      controller: controller,
+      errorTitle: l10n.searchLoadFailed,
+      retryLabel: l10n.searchRetry,
+      onAsyncErrorRetry: () => ref.invalidate(provider),
+      checkAllHidden: query is! UserSearchQuery,
+      refreshErrorAction: l10n.searchRefreshFailed,
+      fadeFromLoading: true,
+      loadingBuilder: (_) => switch (query) {
+        IllustSearchQuery() => IllustGridSkeleton(
+          label: l10n.searchLoading,
+          padding: _illustGridPadding,
+        ),
+        NovelSearchQuery() => NovelListSkeleton(label: l10n.searchLoading),
+        UserSearchQuery() => UserListSkeleton(label: l10n.searchLoading),
+      },
+      dataBuilder: (context, _, feed) => switch (query) {
+        UserSearchQuery() => _UserSearchFeed(
+          query: query,
+          feed: feed,
+          scrollController: scrollController,
+        ),
+        IllustSearchQuery() || NovelSearchQuery() => _WorkSearchFeed(
+          query: query,
+          feed: feed,
+          scrollController: scrollController,
+        ),
+      },
     );
-  }
-
-  Widget _body(BuildContext context, WidgetRef ref) {
-    return ref
-        .watch(searchFeedProvider(query).select(FeedBodySnapshot.new))
-        .async
-        .when(
-          loading: () => _SearchLoading(query: query),
-          error: (error, _) => FeedError(
-            title: context.l10n.searchLoadFailed,
-            error: error,
-            retryLabel: context.l10n.searchRetry,
-            onRetry: () => ref.invalidate(searchFeedProvider(query)),
-          ),
-          data: (feed) {
-            if (feed.showInitialError) {
-              return FeedError(
-                title: context.l10n.searchLoadFailed,
-                error:
-                    feed.initialError ?? const ApiParseError('unknown error'),
-                retryLabel: context.l10n.searchRetry,
-                onRetry: () =>
-                    ref.read(searchFeedProvider(query).notifier).retryInitial(),
-              );
-            }
-            if (feed.showInitialSpinner) return _SearchLoading(query: query);
-            return switch (query) {
-              IllustSearchQuery() => _IllustSearchFeed(
-                query: query,
-                feed: feed,
-                scrollController: scrollController,
-              ),
-              NovelSearchQuery() => _NovelSearchFeed(
-                query: query,
-                feed: feed,
-                scrollController: scrollController,
-              ),
-              UserSearchQuery() => _UserSearchFeed(
-                query: query,
-                feed: feed,
-                scrollController: scrollController,
-              ),
-            };
-          },
-        );
   }
 }
 
@@ -587,22 +493,6 @@ class _EmptySearchResult extends StatelessWidget {
   }
 }
 
-class _SearchLoading extends StatelessWidget {
-  const _SearchLoading({required this.query});
-
-  final SearchQuery query;
-
-  @override
-  Widget build(BuildContext context) => switch (query) {
-    IllustSearchQuery() => IllustGridSkeleton(
-      label: context.l10n.searchLoading,
-      padding: _illustGridPadding,
-    ),
-    NovelSearchQuery() => NovelListSkeleton(label: context.l10n.searchLoading),
-    UserSearchQuery() => UserListSkeleton(label: context.l10n.searchLoading),
-  };
-}
-
 Widget _searchFeedTail(
   BuildContext context,
   WidgetRef ref,
@@ -614,8 +504,8 @@ Widget _searchFeedTail(
   retryLabel: context.l10n.searchRetry,
 );
 
-class _IllustSearchFeed extends ConsumerWidget {
-  const _IllustSearchFeed({
+class _WorkSearchFeed extends ConsumerWidget {
+  const _WorkSearchFeed({
     required this.query,
     required this.feed,
     required this.scrollController,
@@ -627,118 +517,58 @@ class _IllustSearchFeed extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final entities = ref.watch(illustStoreProvider).getAll(feed.ids);
-    if (feed.isAllHidden) {
-      return FeedAllHidden(
-        feed: feed,
-        onLoadMore: () =>
-            ref.read(searchFeedProvider(query).notifier).retryLoadMore(),
+    controller() => ref.read(searchFeedProvider(query).notifier);
+    final Widget sliver;
+    final bool isIllust = query is IllustSearchQuery;
+    if (isIllust) {
+      final entities = ref.watch(illustStoreProvider).getAll(feed.ids);
+      if (entities.isEmpty) return _EmptySearchResult(query: query);
+      sliver = IllustFeedGrid(
+        padding: _illustGridPadding,
+        itemIds: [for (final e in entities) e.id],
+        itemCount: entities.length,
+        pagerLoadMore: () => controller().loadMore(),
+        warmTexts: (context, index) =>
+            IllustCard.warmTexts(context, entities[index]),
+        items: entities,
+        itemDeps: query.cacheKey,
+        itemBuilder: (context, index) => IllustCard(
+          entity: entities[index],
+          heroScope: 'search:${query.cacheKey}',
+        ),
       );
-    }
-    if (entities.isEmpty) return _EmptySearchResult(query: query);
-    return SelectableFeedHost(
-      child: PullToRefresh(
-        scrollController: scrollController,
-        onRefresh: () => ref.read(searchFeedProvider(query).notifier).refresh(),
-        child: LoadMoreListener(
-          itemCount: feed.ids.length,
-          onLoadMore: () =>
-              ref.read(searchFeedProvider(query).notifier).loadMore(),
-          child: SmoothWheelScroll(
-            controller: scrollController,
-            basePhysics: const AlwaysScrollableScrollPhysics(),
-            builder: (context, controller, physics) => DeferredCacheScrollView(
-              key: PageStorageKey(query.cacheKey),
-              physics: physics,
-              scrollCacheExtent: kFeedCacheExtent,
-              restorationId: 'search-${query.cacheKey}',
-              controller: controller,
-              slivers: [
-                IllustFeedGrid(
-                  padding: _illustGridPadding,
-                  itemIds: [for (final e in entities) e.id],
-                  itemCount: entities.length,
-                  pagerLoadMore: () =>
-                      ref.read(searchFeedProvider(query).notifier).loadMore(),
-                  warmTexts: (context, index) =>
-                      IllustCard.warmTexts(context, entities[index]),
-                  items: entities,
-                  itemDeps: query.cacheKey,
-                  itemBuilder: (context, index) => IllustCard(
-                    entity: entities[index],
-                    heroScope: 'search:${query.cacheKey}',
-                  ),
-                ),
-                SliverToBoxAdapter(child: _searchFeedTail(context, ref, query)),
-              ],
+    } else {
+      final entities = ref
+          .watch(
+            novelStoreProvider.select(
+              (store) => StoredEntities(store, feed.ids),
             ),
-          ),
+          )
+          .items;
+      if (entities.isEmpty) return _EmptySearchResult(query: query);
+      sliver = SliverPadding(
+        padding: const EdgeInsets.only(top: FuncSpacing.sm),
+        sliver: SliverCardList(
+          itemCount: entities.length,
+          firstId: entities.first.id,
+          warmTexts: (context, index) =>
+              NovelEntry.warmTexts(context, entities[index]),
+          items: entities,
+          itemBuilder: (context, index) =>
+              NovelEntry.regular(entity: entities[index]),
         ),
-      ),
-    );
-  }
-}
-
-class _NovelSearchFeed extends ConsumerWidget {
-  const _NovelSearchFeed({
-    required this.query,
-    required this.feed,
-    required this.scrollController,
-  });
-
-  final SearchQuery query;
-  final PagedFeedState feed;
-  final ScrollController scrollController;
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final entities = ref
-        .watch(
-          novelStoreProvider.select((store) => StoredEntities(store, feed.ids)),
-        )
-        .items;
-    if (feed.isAllHidden) {
-      return FeedAllHidden(
-        feed: feed,
-        onLoadMore: () =>
-            ref.read(searchFeedProvider(query).notifier).retryLoadMore(),
       );
     }
-    if (entities.isEmpty) return _EmptySearchResult(query: query);
-    return PullToRefresh(
+    return PagedFeedScrollHost(
+      itemCount: feed.ids.length,
       scrollController: scrollController,
-      onRefresh: () => ref.read(searchFeedProvider(query).notifier).refresh(),
-      child: LoadMoreListener(
-        itemCount: feed.ids.length,
-        onLoadMore: () =>
-            ref.read(searchFeedProvider(query).notifier).loadMore(),
-        child: SmoothWheelScroll(
-          controller: scrollController,
-          basePhysics: const AlwaysScrollableScrollPhysics(),
-          builder: (context, controller, physics) => DeferredCacheScrollView(
-            key: PageStorageKey(query.cacheKey),
-            controller: controller,
-            physics: physics,
-            scrollCacheExtent: kFeedCacheExtent,
-            restorationId: 'search-${query.cacheKey}',
-            slivers: [
-              SliverPadding(
-                padding: const EdgeInsets.only(top: FuncSpacing.sm),
-                sliver: SliverCardList(
-                  itemCount: entities.length,
-                  firstId: entities.first.id,
-                  warmTexts: (context, index) =>
-                      NovelEntry.warmTexts(context, entities[index]),
-                  items: entities,
-                  itemBuilder: (context, index) =>
-                      NovelEntry.regular(entity: entities[index]),
-                ),
-              ),
-              SliverToBoxAdapter(child: _searchFeedTail(context, ref, query)),
-            ],
-          ),
-        ),
-      ),
+      scrollKey: PageStorageKey(query.cacheKey),
+      restorationId: 'search-${query.cacheKey}',
+      selectable: isIllust,
+      onRefresh: () => controller().refresh(),
+      onLoadMore: () => controller().loadMore(),
+      slivers: [sliver],
+      tail: _searchFeedTail(context, ref, query),
     );
   }
 }

@@ -332,36 +332,20 @@ class _DesktopWindowFrameState extends State<DesktopWindowFrame> {
       _regionPublisher.resetSignature();
       return;
     }
-    _regionPublisher.schedulePublish(
+    _regionPublisher.publishChromeRegions(
       actions,
       isMounted: () => mounted,
+      dragKeys: [_dragKey],
+      maximizeKey: _maximizeKey,
+      captionButtonsKey: _captionButtonsKey,
       resolve: () {
         final currentActions = _lastActions;
         final currentChrome = _lastChrome;
         if (currentActions == null || currentChrome == null) return null;
-        final regions = <DesktopTitleBarRegion>[];
-        if (currentChrome.hasCustomChrome) {
-          DesktopTitleBarRegionPublisher.addRegion(
-            regions,
-            _dragKey,
-            'caption',
-          );
-          if (currentChrome.showCustomButtons) {
-            DesktopTitleBarRegionPublisher.addRegion(
-              regions,
-              _maximizeKey,
-              'maximize',
-            );
-            DesktopTitleBarRegionPublisher.addRegion(
-              regions,
-              _captionButtonsKey,
-              'buttons',
-            );
-          }
-        }
         return (
           actions: currentActions,
-          regions: regions,
+          hasCustomChrome: currentChrome.hasCustomChrome,
+          showCustomButtons: currentChrome.showCustomButtons,
           titleBarHeight: currentChrome.hasCustomChrome
               ? currentChrome.titleBarHeight
               : null,
@@ -409,16 +393,7 @@ class _DesktopWindowFrameState extends State<DesktopWindowFrame> {
 
     final Widget content = MediaQuery(
       data: adjustedMediaQuery,
-      child: DesktopChromeMetrics(
-        titleBarHeight: resolved.titleBarHeight,
-        leadingInset: resolved.leadingInset,
-        trailingInset: resolved.trailingInset,
-        trafficLightSize: resolved.trafficLightSize,
-        isFullScreen: resolved.isFullScreen,
-        isMaximized: resolved.isMaximized,
-        isActive: resolved.isActive,
-        usesSystemTitleBar: resolved.usesSystemTitleBar,
-        showCustomButtons: resolved.showCustomButtons,
+      child: resolved.copyWith(
         hostMetrics: hostMetrics,
         actions: actions,
         showSimulatedTrafficLights: showSimulatedTrafficLights,
@@ -719,36 +694,20 @@ class _DesktopFallbackWindowChromeState
 
   void _scheduleRegionPublish(DesktopChromeMetrics chrome) {
     _lastChrome = chrome;
-    _regionPublisher.schedulePublish(
+    _regionPublisher.publishChromeRegions(
       chrome.actions,
       isMounted: () => mounted && _isActive,
+      dragKeys: [_dragKey],
+      maximizeKey: _maximizeKey,
+      captionButtonsKey: _captionButtonsKey,
       resolve: () {
         final currentChrome = _lastChrome;
         final currentActions = currentChrome?.actions;
         if (currentActions == null || currentChrome == null) return null;
-        final regions = <DesktopTitleBarRegion>[];
-        if (currentChrome.hasCustomChrome) {
-          DesktopTitleBarRegionPublisher.addRegion(
-            regions,
-            _dragKey,
-            'caption',
-          );
-          if (currentChrome.showCustomButtons) {
-            DesktopTitleBarRegionPublisher.addRegion(
-              regions,
-              _maximizeKey,
-              'maximize',
-            );
-            DesktopTitleBarRegionPublisher.addRegion(
-              regions,
-              _captionButtonsKey,
-              'buttons',
-            );
-          }
-        }
         return (
           actions: currentActions,
-          regions: regions,
+          hasCustomChrome: currentChrome.hasCustomChrome,
+          showCustomButtons: currentChrome.showCustomButtons,
           titleBarHeight: currentChrome.hasCustomChrome
               ? currentChrome.titleBarHeight
               : null,

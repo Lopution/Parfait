@@ -5,7 +5,6 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../app/layout/app_breakpoints.dart';
-import '../../app/motion/app_overlays.dart';
 import '../../app/motion/reveal.dart';
 import '../../app/theme/func_semantic_tokens.dart';
 import '../../app/ui/ui.dart';
@@ -16,6 +15,7 @@ import '../../app/widgets/settings/settings_control.dart';
 import '../../app/widgets/settings/settings_group.dart';
 import '../../app/widgets/settings_load_error.dart';
 import '../../app/widgets/app_snack_bar.dart';
+import '../../app/widgets/confirm_dialog.dart';
 import '../../app/widgets/errors/error_details.dart';
 import '../../core/auth/account.dart';
 import '../../core/auth/account_store.dart';
@@ -183,24 +183,14 @@ class _LoginPageState extends ConsumerState<LoginPage> {
     final acknowledged =
         ref.read(settingsProvider).value?.loginProxyNoticeAcknowledged ?? false;
     if (!acknowledged) {
-      final confirmed = await showAppDialog<bool>(
-        context: context,
-        builder: (context) => ParfaitDialog(
-          title: Text(context.l10n.loginProxyNoticeTitle),
-          content: Text(context.l10n.loginProxyNoticeBody),
-          actions: [
-            ParfaitButton.quiet(
-              onPressed: () => Navigator.pop(context, false),
-              child: Text(context.l10n.loginProxyNoticeCancel),
-            ),
-            ParfaitButton.primary(
-              onPressed: () => Navigator.pop(context, true),
-              child: Text(context.l10n.loginProxyNoticeContinue),
-            ),
-          ],
-        ),
+      final confirmed = await showAppConfirmDialog(
+        context,
+        title: context.l10n.loginProxyNoticeTitle,
+        content: context.l10n.loginProxyNoticeBody,
+        cancelLabel: context.l10n.loginProxyNoticeCancel,
+        confirmLabel: context.l10n.loginProxyNoticeContinue,
       );
-      if (confirmed != true || !mounted) return;
+      if (!confirmed || !mounted) return;
       unawaited(
         ref.read(settingsProvider.notifier).acknowledgeLoginProxyNotice(),
       );

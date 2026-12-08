@@ -5,11 +5,11 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../app/haptics/app_haptics.dart';
-import '../../app/motion/app_overlays.dart';
 import '../../app/navigation/route_search_facade.dart';
 import '../../app/theme/func_semantic_tokens.dart';
 import '../../app/ui/ui.dart';
 import '../../app/widgets/app_snack_bar.dart';
+import '../../app/widgets/confirm_dialog.dart';
 import '../../app/widgets/display_actions.dart';
 import '../../app/widgets/edge_icon_buttons.dart';
 import '../../app/widgets/feed/feed_states.dart';
@@ -744,23 +744,13 @@ class _SearchStart extends ConsumerWidget {
   /// Clearing every entry has no undo, so it asks first.
   static Future<void> _confirmClear(BuildContext context, WidgetRef ref) async {
     final l10n = context.l10n;
-    final confirmed = await showAppDialog<bool>(
-      context: context,
-      builder: (context) => ParfaitDialog(
-        content: Text(l10n.searchHistoryClearConfirm),
-        actions: [
-          ParfaitButton.quiet(
-            onPressed: () => Navigator.of(context).pop(false),
-            child: Text(l10n.cancel),
-          ),
-          ParfaitButton.quiet(
-            onPressed: () => Navigator.of(context).pop(true),
-            child: Text(l10n.searchHistoryClear),
-          ),
-        ],
-      ),
+    final confirmed = await showAppConfirmDialog(
+      context,
+      content: l10n.searchHistoryClearConfirm,
+      confirmLabel: l10n.searchHistoryClear,
+      quietConfirm: true,
     );
-    if (confirmed != true) return;
+    if (!confirmed) return;
     await ref.read(searchHistoryProvider.notifier).clear();
   }
 }

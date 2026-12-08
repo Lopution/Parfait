@@ -3,14 +3,14 @@ import 'dart:async';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../app/icons/app_icons.dart';
+import '../../../app/icons/ui_icons.dart';
 import '../../../app/motion/removal.dart';
-import '../../../app/motion/state_fade.dart';
 import '../../../app/navigation/route_facade.dart';
 import '../../../app/person_avatar.dart';
 import '../../../app/pixiv_image.dart';
 import '../../../app/theme/func_semantic_tokens.dart';
 import '../../../app/ui/ui.dart';
-import '../../../app/widgets/app_top_bar.dart';
 import '../../../app/widgets/errors/error_details.dart';
 import '../../../app/widgets/feed/muted_cover.dart';
 import '../../../app/widgets/settings/settings_group.dart';
@@ -20,11 +20,8 @@ import '../../../core/entity/illust_store.dart';
 import '../../../core/mute/mute_models.dart';
 import '../../../core/mute/mute_store.dart';
 import '../../../l10n/context.dart';
-import '../settings_helpers.dart';
 import '../settings_catalog.dart';
-import '../../../app/layout/content_widths.dart';
-import '../../../app/icons/app_icons.dart';
-import '../../../app/icons/ui_icons.dart';
+import '../settings_page_scaffold.dart';
 
 /// Muted items management: tags, users and works are all persisted locally per
 /// account. Removing an entry plays its exit animation, persists the update
@@ -107,13 +104,7 @@ class _MutedItemsPageState extends ConsumerState<MutedItemsPage> {
     required String semanticsLabel,
     required VoidCallback onPressed,
   }) {
-    if (pending) {
-      return const SizedBox(
-        width: 24,
-        height: 24,
-        child: Center(child: ParfaitSpinner(size: 18, strokeWidth: 2)),
-      );
-    }
+    if (pending) return const SettingsRowSpinner();
     return ParfaitButton.quiet(
       onPressed: onPressed,
       child: Text(context.l10n.unmuteTag, semanticsLabel: semanticsLabel),
@@ -132,156 +123,120 @@ class _MutedItemsPageState extends ConsumerState<MutedItemsPage> {
       ..sort((a, b) => a.illustId.compareTo(b.illustId));
     // Works muted before titles were kept fall back to a loaded copy.
     final illusts = ref.watch(illustStoreProvider);
-    final paperSurface = settingsPageSurface(context);
-    return ParfaitScaffold(
-      backgroundColor: paperSurface,
-      appBar: AppTopBar(
-        backgroundColor: paperSurface,
-        contentWidth: ContentWidths.settings,
-        largeTitle: true,
-        title: Text(l10n.mutedItemsSettings),
-      ),
-      body: RemovalScope(
-        controller: _removals,
-        child: settingsNarrowBody(
-          ListView(
-            padding: const EdgeInsets.only(
-              top: FuncSpacing.sm,
-              bottom: FuncSpacing.xl,
+    return SettingsPageScaffold(
+      title: l10n.mutedItemsSettings,
+      largeTitle: true,
+      removals: _removals,
+      children: [
+        SettingsGroup(
+          setting: Setting.mutedTags,
+          title: Text(l10n.mutedTagsSection),
+          children: [
+            SettingsGroupContent(
+              child: ParfaitTextField(
+                controller: _controller,
+                labelText: l10n.muteTagInputHint,
+                suffix: ParfaitButton.iconCircle(
+                  tooltip: l10n.add,
+                  icon: UiIcons.add,
+                  onPressed: () => _addTag(_controller.text),
+                ),
+                onSubmitted: _addTag,
+              ),
             ),
-            children: [
-              SettingsGroup(
-                setting: Setting.mutedTags,
-                title: Text(l10n.mutedTagsSection),
-                children: [
-                  SettingsGroupContent(
-                    child: ParfaitTextField(
-                      controller: _controller,
-                      labelText: l10n.muteTagInputHint,
-                      suffix: ParfaitButton.iconCircle(
-                        tooltip: l10n.add,
-                        icon: UiIcons.add,
-                        onPressed: () => _addTag(_controller.text),
-                      ),
-                      onSubmitted: _addTag,
+            for (final tag in tags)
+              Removable(
+                id: MuteKey.tag(tag),
+                child: ParfaitRow(
+                  dense: true,
+                  title: Text(tag),
+                  onTap: () => openTagSearch(context, tag),
+                  trailing: _unmuteTrailing(
+                    pending: state.pending.contains(MuteKey.tag(tag)),
+                    semanticsLabel: l10n.unmuteTag,
+                    onPressed: () => unawaited(
+                      _unmute(MuteKey.tag(tag), () => store.toggleTag(tag)),
                     ),
                   ),
-                  for (final tag in tags)
-                    Removable(
-                      id: MuteKey.tag(tag),
-                      child: ParfaitRow(
-                        dense: true,
-                        title: Text(tag),
-                        onTap: () => openTagSearch(context, tag),
-                        trailing: _unmuteTrailing(
-                          pending: state.pending.contains(MuteKey.tag(tag)),
-                          semanticsLabel: l10n.unmuteTag,
-                          onPressed: () => unawaited(
-                            _unmute(
-                              MuteKey.tag(tag),
-                              () => store.toggleTag(tag),
-                            ),
-                          ),
-                        ),
-                      ),
-                    ),
-                ],
+                ),
               ),
-              SettingsGroup(
-                setting: Setting.mutedUsers,
-                title: Text(l10n.mutedUsersSection),
-                footer: users.isEmpty ? _EmptyHint(l10n.mutedEmpty) : null,
-                children: [
-                  for (final user in users)
-                    Removable(
-                      id: MuteKey.user(user.userId),
-                      child: ParfaitRow(
-                        leading: PersonAvatar(
-                          imageUrl: user.profileImageUrl,
-                          radius: 20,
-                        ),
-                        title: Text(user.name),
-                        subtitle: user.account == null
-                            ? null
-                            : Text('@${user.account}'),
-                        onTap: () => openUser(context, user.userId),
-                        trailing: _unmuteTrailing(
-                          pending: state.pending.contains(
-                            MuteKey.user(user.userId),
-                          ),
-                          semanticsLabel: l10n.unmuteAuthor,
-                          onPressed: () => unawaited(
-                            _unmute(
-                              MuteKey.user(user.userId),
-                              () => store.toggleUser(user),
-                              user: user,
-                            ),
-                          ),
-                        ),
-                      ),
-                    ),
-                ],
-              ),
-              SettingsGroup(
-                setting: Setting.mutedWorks,
-                title: Text(l10n.mutedWorksSection),
-                footer: works.isEmpty ? _EmptyHint(l10n.mutedEmpty) : null,
-                children: [
-                  for (final work in works)
-                    Removable(
-                      id: MuteKey.work(work.illustId),
-                      child: ParfaitRow(
-                        leading: _MutedThumbnail(
-                          url:
-                              work.thumbnailUrl ??
-                              illusts
-                                  .get(work.illustId)
-                                  ?.imageUrls
-                                  .squareMedium,
-                        ),
-                        title: Text(
-                          work.title ??
-                              illusts.get(work.illustId)?.title ??
-                              '#${work.illustId}',
-                          maxLines: 2,
-                          overflow: TextOverflow.ellipsis,
-                        ),
-                        onTap: () => openIllust(context, work.illustId),
-                        trailing: _unmuteTrailing(
-                          pending: state.pending.contains(
-                            MuteKey.work(work.illustId),
-                          ),
-                          semanticsLabel: l10n.unmuteWork,
-                          onPressed: () => unawaited(
-                            _unmute(
-                              MuteKey.work(work.illustId),
-                              () => store.unmuteWork(work.illustId),
-                              work: work,
-                            ),
-                          ),
-                        ),
-                      ),
-                    ),
-                ],
-              ),
-            ],
-          ),
+          ],
         ),
-      ),
+        SettingsGroup(
+          setting: Setting.mutedUsers,
+          title: Text(l10n.mutedUsersSection),
+          footer: users.isEmpty ? SettingsEmptyHint(l10n.mutedEmpty) : null,
+          children: [
+            for (final user in users)
+              Removable(
+                id: MuteKey.user(user.userId),
+                child: ParfaitRow(
+                  leading: PersonAvatar(
+                    imageUrl: user.profileImageUrl,
+                    radius: 20,
+                  ),
+                  title: Text(user.name),
+                  subtitle: user.account == null
+                      ? null
+                      : Text('@${user.account}'),
+                  onTap: () => openUser(context, user.userId),
+                  trailing: _unmuteTrailing(
+                    pending: state.pending.contains(MuteKey.user(user.userId)),
+                    semanticsLabel: l10n.unmuteAuthor,
+                    onPressed: () => unawaited(
+                      _unmute(
+                        MuteKey.user(user.userId),
+                        () => store.toggleUser(user),
+                        user: user,
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+          ],
+        ),
+        SettingsGroup(
+          setting: Setting.mutedWorks,
+          title: Text(l10n.mutedWorksSection),
+          footer: works.isEmpty ? SettingsEmptyHint(l10n.mutedEmpty) : null,
+          children: [
+            for (final work in works)
+              Removable(
+                id: MuteKey.work(work.illustId),
+                child: ParfaitRow(
+                  leading: _MutedThumbnail(
+                    url:
+                        work.thumbnailUrl ??
+                        illusts.get(work.illustId)?.imageUrls.squareMedium,
+                  ),
+                  title: Text(
+                    work.title ??
+                        illusts.get(work.illustId)?.title ??
+                        '#${work.illustId}',
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                  onTap: () => openIllust(context, work.illustId),
+                  trailing: _unmuteTrailing(
+                    pending: state.pending.contains(
+                      MuteKey.work(work.illustId),
+                    ),
+                    semanticsLabel: l10n.unmuteWork,
+                    onPressed: () => unawaited(
+                      _unmute(
+                        MuteKey.work(work.illustId),
+                        () => store.unmuteWork(work.illustId),
+                        work: work,
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+          ],
+        ),
+      ],
     );
   }
-}
-
-/// The footer of an empty group: that it is empty. Text under the
-/// heading, not a card, so it does not read as a row to press. Fades in
-/// as the last mute of its group leaves.
-class _EmptyHint extends StatelessWidget {
-  const _EmptyHint(this.text);
-
-  final String text;
-
-  @override
-  Widget build(BuildContext context) => StateFade.onMount(child: Text(text));
 }
 
 /// A muted work's square thumbnail, blurred like its card ([MutedCover]):

@@ -89,54 +89,33 @@ class IllustGridSkeleton extends ConsumerWidget {
             leftOrigin: leftOrigin,
           );
           if (bookSplit != null) {
-            final seamPad = crossAxisSpacing / 2;
-            final leftPad = EdgeInsets.fromLTRB(
-              pad.left,
-              pad.top,
-              seamPad,
-              pad.bottom,
-            );
-            final rightPad = EdgeInsets.fromLTRB(
-              seamPad,
-              pad.top,
-              pad.right,
-              pad.bottom,
-            );
-            final leftInner = bookSplit.leftWidth - leftPad.horizontal;
-            final rightInner = bookSplit.rightWidth - rightPad.horizontal;
-            final leftCols = math.max(
-              1,
-              illustColumnsForContext(context, leftInner, density),
-            );
-            final rightCols = math.max(
-              1,
-              illustColumnsForContext(context, rightInner, density),
+            final split = resolveBookSplitColumns(
+              context,
+              split: bookSplit,
+              pad: pad,
+              crossAxisSpacing: crossAxisSpacing,
+              density: density,
             );
             return ClipRect(
               child: Row(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   SizedBox(
-                    width: bookSplit.leftWidth,
+                    width: split.leftWidth,
                     child: buildColumns(
-                      columns: leftCols,
-                      columnWidth:
-                          (leftInner - (leftCols - 1) * crossAxisSpacing) /
-                          leftCols,
-                      resolvedPadding: leftPad,
+                      columns: split.leftCols,
+                      columnWidth: split.leftColWidth,
+                      resolvedPadding: split.leftPad,
                       columnOffset: 0,
                     ),
                   ),
-                  if (bookSplit.hingeGap > 0)
-                    SizedBox(width: bookSplit.hingeGap),
+                  if (split.hingeGap > 0) SizedBox(width: split.hingeGap),
                   Expanded(
                     child: buildColumns(
-                      columns: rightCols,
-                      columnWidth:
-                          (rightInner - (rightCols - 1) * crossAxisSpacing) /
-                          rightCols,
-                      resolvedPadding: rightPad,
-                      columnOffset: leftCols,
+                      columns: split.rightCols,
+                      columnWidth: split.rightColWidth,
+                      resolvedPadding: split.rightPad,
+                      columnOffset: split.leftCols,
                     ),
                   ),
                 ],
