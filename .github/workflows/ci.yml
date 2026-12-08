@@ -104,9 +104,14 @@ jobs:
           tool/dev_workbench/test_assertions.py
           tool/dev_workbench/test_server.py
       - run: python3 tool/affected_tests.py --self-test
+      - run: python3 tool/code_budget.py --self-test
       - run: python3 tool/apk_size_report.py --self-test
       - name: Test budget (spec TEST-05)
         run: python3 tool/test_budget.py --base HEAD^1 --summary "$GITHUB_STEP_SUMMARY"
+      - name: Code budget (spec QUAL-08)
+        env:
+          PR_TITLE: ${{ github.event.pull_request.title }}
+        run: python3 tool/code_budget.py --base HEAD^1 --summary "$GITHUB_STEP_SUMMARY"
       - name: PR size watermark
         if: github.event_name == 'pull_request'
         run: |
