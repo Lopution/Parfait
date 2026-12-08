@@ -3,7 +3,9 @@ prefix: QUAL
 applies_to:
   - lib/**
   - analysis_options.yaml
-reviewed: 2026-12-06
+  - tool/code_budget.py
+  - tool/code_budget.json
+reviewed: 2026-12-08
 ---
 
 # Code quality
@@ -79,3 +81,9 @@ reviewed: 2026-12-06
   from one that is a crash waiting to happen.
 - **Check:** manual
 - **Code:** `lib`
+
+### QUAL-08 Lib code budget, weak clones, unused l10n, and orphan files stay within ratchets
+- **Rule:** User decision: hand-written `lib/` Dart code lines stay within per-domain ceilings (`lib/app`, `lib/core`, `lib/features`, and root/l10n `"lib/other"`), 60-token normalized weak-clone ratio stays at or below ceiling, and zero-reference `lib/l10n/app_en.arb` keys plus unreachable `lib/` Dart files never exceed `tool/code_budget.json` (only the user raises ceilings; slimming changes tighten them downward). Non-`feat` changes (`fix`, `perf`, `refactor`, `chore`) may add at most `+250` net hand-written `lib/` code lines (enforced on non-`dev` PRs by title prefix, on `dev` pushes by merge/commit prefix, and locally on matching branches; `task/*` and `feat/*` warn locally).
+- **Why:** Additive drift, copy-pasted boilerplate, dead ARB keys, and unreachable files silently inflate maintenance cost unless blocked mechanically.
+- **Check:** `tool/code_budget.py`
+- **Code:** `tool/code_budget.py`, `tool/code_budget.json`, `lib`

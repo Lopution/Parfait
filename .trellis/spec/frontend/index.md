@@ -1,5 +1,5 @@
 ---
-reviewed: 2026-12-05
+reviewed: 2026-12-08
 ---
 
 # Frontend
@@ -22,6 +22,7 @@ for every spec file are in the [spec root](../index.md).
 
 | File | Read when |
 |---|---|
+| [shared-components.md](./shared-components.md) | Adding or modifying shared UI controls, overlays, feed blocks, entity rows, settings tiles, or skeletons. |
 | [theme.md](./theme.md) | Touching colours, type, spacing, text fields, chrome over artwork. |
 | [navigation.md](./navigation.md) | Adding routes, pushing pages, the bottom bar, branch switching, top tabs, choice controls, resize and Esc back. |
 | [desktop-shell.md](./desktop-shell.md) | Wide rails, docked search, desktop command bar, workspace tabs, window geometry, macOS Dock and menu bar. |
@@ -45,7 +46,7 @@ Cross-cutting UI files appear in several spec files, but each hotspot has one pr
 | `lib/app/navigation/routes.dart` | `navigation.md` | Route tree, typed facade, branch isolation |
 | `lib/app/navigation/func_page.dart` | `transitions.md` | Page transitions, iOS edge-swipe, back gesture, hidden-route freeze |
 | `lib/app/motion/app_overlays.dart` | `feedback.md` | Modal dialogs, bottom sheets, barriers, adaptive popovers |
-| `lib/app/motion/hero_transition.dart` | `transitions.md` | Scoped Hero tags, flight lifecycle, anomaly logging |
+| `lib/app/motion/hero_transition.dart` | `transitions.md` | Scoped Hero tags, flight lifecycle |
 | `lib/app/layout/two_pane.dart` | `artwork-detail.md` | Adaptive two-pane split, book/tabletop hinge avoidance, resize handle |
 | `lib/app/layout/window_layout_spec.dart` | `pages.md` | Breakpoints, fold posture classification, DPR/input modality |
 | `lib/app/widgets/home_branch_stack.dart` | `navigation.md` | Shell branches, rail scrim, resize preservation |
