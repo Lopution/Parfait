@@ -7,7 +7,6 @@ import base64
 import binascii
 import collections
 import hmac
-import html
 import json
 import mimetypes
 import os
@@ -48,15 +47,12 @@ ALLOWED_COMMANDS = frozenset({
     "setSourceMode",
     "resizeWindow",
     "findBounds",
-    "frameProbe",
     "loopbackSignIn",
     "captureScreenshot",
     "readClipboard",
     "writeClipboard",
     "checkFile",
 })
-
-_WEB_DIR = Path(__file__).resolve().parent / "web"
 
 
 def is_valid_internal_route(path: str) -> bool:
@@ -163,14 +159,6 @@ def validate_command_payload(payload: Any) -> tuple[str, str, dict[str, Any]]:
         if not clean_fb:
             raise ValueError("findBounds requires kind+query or key/semantics/text")
         return client_id.strip(), cmd_type, clean_fb
-
-    if cmd_type == "frameProbe":
-        if set(args.keys()) - {"action"}:
-            raise ValueError("frameProbe allows only 'action'")
-        action = args.get("action", "summary")
-        if action not in ("start", "stop", "summary"):
-            raise ValueError("frameProbe action must be start, stop, or summary")
-        return client_id.strip(), cmd_type, {"action": action}
 
     if cmd_type == "snapshot":
         if set(args.keys()) - {"afterSeq"}:
@@ -425,63 +413,6 @@ class WorkbenchState:
             })
         return items
 
-    def _safe_artifact_root_json(self, filename: str) -> Any | None:
-        if self.artifacts_dir is None or not self.artifacts_dir.exists():
-            return None
-        candidate = self.artifacts_dir / filename
-        if candidate.is_symlink() or not candidate.is_file():
-            latest = self.artifacts_dir / "latest"
-            if latest.is_dir():
-                candidate = latest.resolve() / filename
-        if not candidate.is_file() or candidate.is_symlink():
-            return None
-        resolved = candidate.resolve()
-        root_res = self.artifacts_dir.resolve()
-        if not resolved.is_relative_to(root_res):
-            return None
-        try:
-            return json.loads(resolved.read_text(encoding="utf-8"))
-        except Exception:
-            return None
-
-    def catalog_manifest_payload(self) -> dict[str, Any]:
-        manifest = self._safe_artifact_root_json("manifest.json")
-        report = self._safe_artifact_root_json("coverage_report.json")
-        prefix = ""
-        if self.artifacts_dir is not None and not (self.artifacts_dir / "manifest.json").is_file():
-            latest = self.artifacts_dir / "latest"
-            if latest.is_dir():
-                try:
-                    prefix = latest.resolve().relative_to(self.artifacts_dir.resolve()).as_posix().rstrip("/") + "/"
-                except ValueError:
-                    prefix = ""
-        records_out: list[dict[str, Any]] = []
-        raw_records = manifest.get("records") if isinstance(manifest, dict) else None
-        if isinstance(raw_records, list):
-            for rec in raw_records:
-                if not isinstance(rec, dict):
-                    continue
-                copy = dict(rec)
-                rel = copy.get("artifact_relpath")
-                if isinstance(rel, str) and rel:
-                    copy["artifactUrl"] = f"/artifacts/{urllib.parse.quote(prefix + rel)}"
-                sheet_rels = copy.get("sheet_relpaths")
-                if isinstance(sheet_rels, list) and sheet_rels:
-                    copy["sheetUrls"] = [
-                        f"/artifacts/{urllib.parse.quote(prefix + s)}"
-                        for s in sheet_rels
-                        if isinstance(s, str) and s
-                    ]
-                records_out.append(copy)
-        return {
-            "hasManifest": isinstance(manifest, dict),
-            "runId": manifest.get("run_id") if isinstance(manifest, dict) else None,
-            "gitHead": manifest.get("git_head") if isinstance(manifest, dict) else None,
-            "generatedAt": manifest.get("generated_at") if isinstance(manifest, dict) else None,
-            "records": records_out,
-            "report": report,
-        }
-
     def public_state(self, port: int) -> dict[str, Any]:
         now = time.time()
         with self.lock:
@@ -673,30 +604,11 @@ class _WorkbenchHandler(BaseHTTPRequestHandler):
         if is_gw:
             self._handle_gateway("GET", target_host, gw_path, split.query, b"")
             return
-        if split.path == "/" or split.path == "/index.html":
-            raw = (_WEB_DIR / "index.html").read_text(encoding="utf-8")
-            injected = raw.replace(
-                "{{WORKBENCH_TOKEN}}",
-                html.escape(self._wb.token, quote=True),
-            )
-            self._send_bytes(200, "text/html; charset=utf-8", injected.encode("utf-8"))
-            return
-        if split.path in ("/app.js", "/app.css"):
-            target = _WEB_DIR / split.path.lstrip("/")
-            if not target.is_file():
-                self._send_json(404, {"error": "asset not found"})
-                return
-            mime = "application/javascript; charset=utf-8" if split.path.endswith(".js") else "text/css; charset=utf-8"
-            self._send_bytes(200, mime, target.read_bytes())
-            return
         if split.path == "/api/state":
             self._send_json(200, self._wb.public_state(self._port))
             return
         if split.path == "/api/artifacts":
             self._send_json(200, {"artifacts": self._wb.list_artifacts()})
-            return
-        if split.path == "/api/catalog-manifest":
-            self._send_json(200, self._wb.catalog_manifest_payload())
             return
         if split.path.startswith("/api/screenshots/"):
             name = split.path[len("/api/screenshots/") :]

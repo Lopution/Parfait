@@ -65,15 +65,6 @@ abstract final class PreferenceKeys {
   /// (`AutoImageSource`).
   static const String autoImageSource = 'pixiv.network.auto_image_source.v1';
 
-  /// Whether the user unlocked the developer entries (about-page tap
-  /// gesture). Device-local by design — a UI affordance, not a synced
-  /// preference.
-  static const String developerOptions = 'parfait.developer_options.v1';
-
-  /// The last Hero flights that took an unexpected endpoint, newest first
-  /// (`HeroAnomalyLog`). Device-local diagnostics.
-  static const String heroAnomalies = 'parfait.debug.hero_anomalies.v1';
-
   /// The soft keyboard's height per screen shape (`KeyboardHeights`), so
   /// the comment panels match it before the keyboard has shown. JSON map.
   static const String keyboardHeights = 'parfait.ui.keyboard_heights.v1';

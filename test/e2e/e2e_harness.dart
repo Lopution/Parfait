@@ -6,7 +6,7 @@ import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:parfait/core/history/history_models.dart';
 
-import '../review/review_support.dart';
+import '../helpers/review_support.dart';
 
 Future<bool> settle(WidgetTester tester, [int seconds = 2]) =>
     settleReview(tester, limit: Duration(seconds: seconds));

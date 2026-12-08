@@ -242,9 +242,7 @@ void main() {
     for (final locale in AppLocalizations.supportedLocales) {
       test('in ${locale.languageCode}', () {
         final l10n = lookupAppLocalizations(locale);
-        for (final page in SettingsPageRef.values.where(
-          (p) => p.indexed && p.available,
-        )) {
+        for (final page in SettingsPageRef.values.where((p) => p.available)) {
           final title = page.title(l10n);
           expect(title, isNot(page.titleKey), reason: 'key resolves');
           expect(

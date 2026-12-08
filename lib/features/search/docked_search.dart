@@ -9,7 +9,6 @@ import '../../app/navigation/docked_search_contract.dart';
 import '../../app/theme/func_semantic_tokens.dart';
 import '../../app/ui/ui.dart';
 import '../../app/widgets/page_header.dart';
-import '../../core/debug/frame_probe.dart';
 import '../../core/search/search_models.dart';
 import 'search_filter_labels.dart';
 import 'search_input_engine.dart'
@@ -170,24 +169,6 @@ class DockedSearchPanel extends StatefulWidget {
 class _DockedSearchPanelState extends State<DockedSearchPanel> {
   final _engine = GlobalKey<SearchInputEngineState>();
   var _narrowing = false;
-
-  @override
-  void initState() {
-    super.initState();
-    // QUAL-05: the panel is a scene of its own — its fade is marked by the
-    // route (app_overlays), its whole session here.
-    FrameProbe.instance
-      ..enter('docked search')
-      ..mark('docked search open');
-  }
-
-  @override
-  void dispose() {
-    FrameProbe.instance
-      ..mark('docked search end')
-      ..exit('docked search');
-    super.dispose();
-  }
 
   @override
   void didChangeDependencies() {

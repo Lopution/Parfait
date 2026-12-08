@@ -18,7 +18,7 @@ on:
       - 'test/locale_layout/**'
       - 'test/helpers/locale_layout.dart'
       - 'test/helpers/route_smoke.dart'
-      - 'test/review/**'
+      - 'test/helpers/review_*.dart'
       - 'dart_test.yaml'
       - '.github/workflows/nightly-matrix.yml'
 

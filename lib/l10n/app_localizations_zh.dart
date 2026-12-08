@@ -255,17 +255,6 @@ class AppLocalizationsZh extends AppLocalizations {
   String get settingsGroupLibrary => '我的内容';
 
   @override
-  String get settingsGroupDeveloper => '开发者';
-
-  @override
-  String get developerOptionsUnlocked => '开发者选项已开启';
-
-  @override
-  String developerOptionsCountdown(int count) {
-    return '再点 $count 次开启开发者选项';
-  }
-
-  @override
   String get settingsGroupData => '数据';
 
   @override
@@ -383,40 +372,6 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get networkProbeTitle => '分层连通性探测';
-
-  @override
-  String get frameProbeTitle => '帧探针';
-
-  @override
-  String get frameProbeHint =>
-      '滚动时记录帧耗时。可离开本页去目标页面滚动，回来停止并复制报告。仅 debug/profile 构建可见。';
-
-  @override
-  String get heroAnomalyTitle => 'Hero 异常';
-
-  @override
-  String get heroAnomalyHint => '图片飞行的起点或落点不在卡片上时自动记下，保留最近 20 条，可复制给开发者。';
-
-  @override
-  String get heroAnomalyEmpty => '暂无记录';
-
-  @override
-  String get heroAnomalyRecorded => '已记录一次 Hero 异常';
-
-  @override
-  String get heroAnomalyClear => '清空记录';
-
-  @override
-  String get frameProbeStart => '开始记录';
-
-  @override
-  String get frameProbeRecording => '录制中';
-
-  @override
-  String get frameProbeCapHint => '已达帧数上限，正在丢弃最旧帧。';
-
-  @override
-  String get frameProbeStop => '停止';
 
   @override
   String get networkProbeRun => '开始探测';

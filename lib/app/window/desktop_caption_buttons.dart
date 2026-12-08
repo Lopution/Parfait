@@ -239,8 +239,7 @@ class _CaptionGlyphPainter extends CustomPainter {
       kind != oldDelegate.kind || color != oldDelegate.color;
 }
 
-/// Simulated macOS window traffic lights used by DevShell and multi-platform
-/// visual review runs when emulating macOS on non-Apple hosts.
+/// Simulated macOS window traffic lights when emulating macOS window chrome.
 class SimulatedMacTrafficLights extends StatelessWidget {
   const SimulatedMacTrafficLights({
     super.key,

@@ -4,7 +4,6 @@ import 'package:flutter/widgets.dart';
 
 import '../layout/form_factor.dart';
 import '../../core/auth/account_store.dart';
-import '../../core/debug/trace_marks.dart';
 import '../../core/entity/comment_entity.dart';
 import '../../core/entity/illust_entity.dart';
 import '../../core/entity/illust_store.dart';
@@ -54,7 +53,6 @@ import '../../features/series/illust_series_page.dart';
 import '../../features/settings/me_dashboard_page.dart';
 import '../../features/settings/network_probe_page.dart';
 import '../../features/settings/network_settings_page.dart';
-import '../../features/settings/pages/frame_probe_page.dart';
 import '../../features/settings/pages/translation_credentials_page.dart';
 import '../../features/settings/settings_catalog.dart' show focusQuery;
 import '../../features/settings/settings_page.dart';
@@ -361,18 +359,7 @@ GoRouter createPixivRouter({String initialLocation = '/splash'}) {
     ],
   );
   forwardHistory.attachRouter(router);
-  if (TraceMarks.enabled) _markPages(router);
   return router;
-}
-
-/// Marks each page [router] shows in the system trace.
-void _markPages(GoRouter router) {
-  final delegate = router.routerDelegate;
-  delegate.addListener(() {
-    // The top match, not `uri`: a pushed route never shows in `uri`.
-    final top = delegate.currentConfiguration.lastOrNull;
-    if (top != null) TraceMarks.page(top.matchedLocation);
-  });
 }
 
 /// Builds the root page of a detached secondary desktop workspace tab.

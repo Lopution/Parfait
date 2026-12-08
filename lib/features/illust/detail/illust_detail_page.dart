@@ -23,7 +23,6 @@ import '../../../app/widgets/errors/error_details.dart' show showErrorSnackBar;
 import '../../../app/widgets/feed/desktop_inspector_scope.dart';
 import '../../../app/widgets/feed/feed_states.dart';
 import '../../../core/auth/account_store.dart';
-import '../../../core/debug/frame_probe.dart';
 import '../../../core/download/download_providers.dart';
 import '../../../core/download/download_task.dart' show DownloadEvent;
 import '../../../core/entity/illust_entity.dart';
@@ -275,14 +274,13 @@ class _IllustDetailPageState extends ConsumerState<IllustDetailPage>
       return;
     }
     if (_layoutFade.value >= 1) _layoutFade.value = 0;
-    FrameProbe.instance.enter('detail layout');
-    final fade = _layoutFade.animateTo(
-      1,
-      duration: duration,
-      curve: MotionTokens.branchSwitchCurve,
+    unawaited(
+      _layoutFade.animateTo(
+        1,
+        duration: duration,
+        curve: MotionTokens.branchSwitchCurve,
+      ),
     );
-    fade.whenCompleteOrCancel(() => FrameProbe.instance.exit('detail layout'));
-    unawaited(fade);
   }
 
   void _collapsePages(double firstPageEnd) {

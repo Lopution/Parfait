@@ -8,8 +8,6 @@ import 'dart:isolate';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import '../debug/frame_probe.dart';
-
 /// Runs a pure function on its input and hands back the result.
 ///
 /// [task] and [input] may cross an isolate boundary: [task] must be a
@@ -43,7 +41,7 @@ class InlineDataWorker implements DataWorker {
   }) => Future.sync(() {
     assert(_sendable(task));
     assert(_sendable(input));
-    final result = FrameProbe.instance.measure(label, () => task(input));
+    final result = task(input);
     assert(_sendable(result));
     return result;
   });

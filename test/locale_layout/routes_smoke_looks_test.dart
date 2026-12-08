@@ -9,8 +9,8 @@ import 'package:material_ui/material_ui.dart';
 
 import '../helpers/illust_fixtures.dart';
 import '../helpers/locale_layout.dart';
+import '../helpers/review_support.dart';
 import '../helpers/route_smoke.dart';
-import '../review/review_support.dart';
 
 /// One page of each layout the app has, for the looks a phone can take.
 const _pages = [

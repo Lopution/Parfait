@@ -52,17 +52,12 @@ enum SettingsPageRef implements SettingsEntry {
     parent: SettingsPageRef.download,
   ),
   backup('/settings/backup', 'backupSettings'),
-  about('/settings/about', 'aboutSettings'),
-
-  /// A diagnostics page behind the developer unlock: anchored like the
-  /// others but never offered by the search.
-  frameProbe('/settings/frame-probe', 'frameProbeTitle', indexed: false);
+  about('/settings/about', 'aboutSettings');
 
   const SettingsPageRef(
     this.path,
     this.titleKey, {
     this.parent,
-    this.indexed = true,
     this.searchAliases = const [],
   });
 
@@ -71,7 +66,6 @@ enum SettingsPageRef implements SettingsEntry {
 
   /// The page its row is on; null for the settings index.
   final SettingsPageRef? parent;
-  final bool indexed;
   final List<String> searchAliases;
 
   @override
@@ -529,7 +523,7 @@ class _IndexedSettingItem {
 
   final pages = [
     for (final page in SettingsPageRef.values)
-      if (page.indexed && page.available)
+      if (page.available)
         _IndexedSettingPage(
           page: page,
           title: page.title(l10n),

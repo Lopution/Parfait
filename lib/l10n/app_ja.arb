@@ -83,16 +83,6 @@
   "settingsGroupNetwork": "ネットワークとダウンロード",
   "settingsGroupBrowse": "閲覧",
   "settingsGroupLibrary": "マイコンテンツ",
-  "settingsGroupDeveloper": "開発者向け",
-  "developerOptionsUnlocked": "開発者向けオプションを有効にしました",
-  "developerOptionsCountdown": "あと {count} 回タップで開発者向けオプションを有効化",
-  "@developerOptionsCountdown": {
-    "placeholders": {
-      "count": {
-        "type": "int"
-      }
-    }
-  },
   "settingsGroupData": "データ",
   "accountSettings": "アカウント",
   "networkSettings": "ネットワーク",
@@ -157,17 +147,6 @@
   "networkEchHostInvalid": "フロントホスト名が無効です",
   "networkProbe": "階層接続プローブ",
   "networkProbeTitle": "階層接続プローブ",
-  "frameProbeTitle": "フレームプローブ",
-  "frameProbeHint": "スクロール中のフレーム時間を記録します。このページを離れて対象画面をスクロールし、戻って停止してレポートをコピーできます。debug/profile ビルドのみ。",
-  "heroAnomalyTitle": "Hero の異常",
-  "heroAnomalyHint": "画像の遷移がカードと違う位置から始まったり着地したりすると、最新 20 件まで自動で記録します。コピーして開発者に送れます。",
-  "heroAnomalyEmpty": "記録はありません",
-  "heroAnomalyRecorded": "Hero の異常を記録しました",
-  "heroAnomalyClear": "記録を消去",
-  "frameProbeStart": "記録開始",
-  "frameProbeRecording": "記録中",
-  "frameProbeCapHint": "フレーム上限に達しました。最古のフレームを破棄しています。",
-  "frameProbeStop": "停止",
   "networkProbeRun": "プローブ開始",
   "networkProbeRunning": "実行中…",
   "networkProbeNotRun": "未実行",
