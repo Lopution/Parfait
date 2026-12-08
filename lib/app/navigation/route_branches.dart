@@ -533,12 +533,6 @@ List<RouteBase> _settingsSubRoutes(
         ),
       ],
     ),
-    // The route ships in every build so the release unlock gesture
-    // (about page, 7 taps) can reach it — only the entry is hidden.
-    GoRoute(
-      path: 'frame-probe',
-      pageBuilder: _adaptiveBuilder(observer, const FrameProbePage()),
-    ),
     GoRoute(
       path: 'browse',
       pageBuilder: _adaptiveBuilder(observer, const BrowseSettingsPage()),

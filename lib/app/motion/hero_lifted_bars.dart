@@ -165,7 +165,7 @@ class _LiftedBars {
 
   // The bands alone are captured from the layers last composited, so the
   // takeoff frame rasterizes two strips, not a whole page. Neither layer
-  // has a public accessor (see `LayerCensus`).
+  // exposes a public accessor.
 
   static _LayerSource? _screenLayer(BuildContext card) {
     RenderObject? node = card.findRenderObject();

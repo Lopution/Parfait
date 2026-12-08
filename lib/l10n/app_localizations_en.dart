@@ -266,17 +266,6 @@ class AppLocalizationsEn extends AppLocalizations {
   String get settingsGroupLibrary => 'My content';
 
   @override
-  String get settingsGroupDeveloper => 'Developer';
-
-  @override
-  String get developerOptionsUnlocked => 'Developer options unlocked';
-
-  @override
-  String developerOptionsCountdown(int count) {
-    return '$count more taps to unlock developer options';
-  }
-
-  @override
   String get settingsGroupData => 'Data';
 
   @override
@@ -398,42 +387,6 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get networkProbeTitle => 'Network probe';
-
-  @override
-  String get frameProbeTitle => 'Frame probe';
-
-  @override
-  String get frameProbeHint =>
-      'Records frame timings while you scroll. You can leave this page, scroll the target screen, then come back to stop and copy the report. Dev/profile builds only.';
-
-  @override
-  String get heroAnomalyTitle => 'Hero anomalies';
-
-  @override
-  String get heroAnomalyHint =>
-      'Image flights that start or land away from their card are logged here, the last 20. Copy them for the developer.';
-
-  @override
-  String get heroAnomalyEmpty => 'Nothing logged';
-
-  @override
-  String get heroAnomalyRecorded => 'Logged a Hero anomaly';
-
-  @override
-  String get heroAnomalyClear => 'Clear log';
-
-  @override
-  String get frameProbeStart => 'Start recording';
-
-  @override
-  String get frameProbeRecording => 'Recording';
-
-  @override
-  String get frameProbeCapHint =>
-      'Frame cap reached — the oldest frames are being dropped.';
-
-  @override
-  String get frameProbeStop => 'Stop';
 
   @override
   String get networkProbeRun => 'Run probe';

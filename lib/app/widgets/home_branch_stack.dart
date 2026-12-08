@@ -5,7 +5,6 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
-import '../../core/debug/frame_probe.dart';
 import '../../core/platform/app_root_pipeline_owner.dart';
 import '../../core/log.dart';
 import '../../core/navigation/home_destination.dart';
@@ -292,9 +291,6 @@ class _HomeBranchStackState extends ConsumerState<HomeBranchStack>
       _switch.value = 1;
       return;
     }
-    FrameProbe.instance
-      ..enter('branch switch')
-      ..mark('branch switch $_outgoing→$index');
     // Reset before deferring so rapid back-to-back switches never inherit a
     // live `allowSnapshotting == true` from an interrupted switch on frame 0.
     _switchSnapshot.allowSnapshotting = false;
@@ -312,7 +308,6 @@ class _HomeBranchStackState extends ConsumerState<HomeBranchStack>
       ..duration = duration
       ..forward(from: 0).whenCompleteOrCancel(() {
         releaseSemantics();
-        FrameProbe.instance.exit('branch switch');
         if (!mounted || generation != _switchGeneration) return;
         _switchSnapshot.allowSnapshotting = false;
         setState(() => _outgoing = null);
@@ -744,18 +739,13 @@ class _HomeBranchStackState extends ConsumerState<HomeBranchStack>
         // Reduced motion turned on mid-slide lands the rail at once.
         _railOpen.value = railTarget;
       } else {
-        FrameProbe.instance
-          ..enter('rail switch')
-          ..mark('rail switch ${expanded ? 'open' : 'close'}');
-        final slide = _railOpen.animateTo(
-          railTarget,
-          duration: railDuration,
-          curve: MotionTokens.chromeCurve,
+        unawaited(
+          _railOpen.animateTo(
+            railTarget,
+            duration: railDuration,
+            curve: MotionTokens.chromeCurve,
+          ),
         );
-        slide.whenCompleteOrCancel(
-          () => FrameProbe.instance.exit('rail switch'),
-        );
-        unawaited(slide);
       }
     }
     final bottomBarExtent = _bottomBarExtent = rail

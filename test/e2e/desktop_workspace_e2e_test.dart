@@ -27,7 +27,7 @@ import 'package:parfait/l10n/app_localizations.dart';
 
 import '../helpers/illust_fixtures.dart';
 import '../helpers/leak_tracking.dart';
-import '../review/review_support.dart';
+import '../helpers/review_support.dart';
 import 'e2e_harness.dart';
 
 Map<String, dynamic> _user(int id, String role) => {

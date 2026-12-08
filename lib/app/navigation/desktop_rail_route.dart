@@ -20,7 +20,6 @@ const _settingsSubPathSegments = <String>{
   'backup',
   'tasks',
   'about',
-  'frame-probe',
 };
 
 /// Whether [path] belongs to the full Settings workspace (`/settings/all` or

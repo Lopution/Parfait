@@ -43,7 +43,7 @@ enum FormFactor {
     return choice == InterfaceForm.touch ? touch : pc;
   }
 
-  /// The effective [TargetPlatform] for [context], honoring test/review
+  /// The effective [TargetPlatform] for [context], honoring test
   /// [WindowEnvironmentOverride] before falling back to [defaultTargetPlatform].
   static TargetPlatform targetPlatformOf(BuildContext context) =>
       WindowEnvironmentOverride.maybeOf(context)?.targetPlatform ??

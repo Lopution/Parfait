@@ -11,15 +11,12 @@ import 'package:parfait/app/pixiv_image.dart';
 import 'package:parfait/app/theme/func_semantic_tokens.dart';
 import 'package:parfait/app/ui/theme/material_host_adapter.dart';
 import 'package:parfait/app/widgets/app_top_bar.dart';
-import 'package:parfait/core/debug/hero_anomaly_log.dart';
 import 'package:parfait/core/entity/illust_store.dart';
 import 'package:parfait/core/image/image_worker_providers.dart';
 import 'package:parfait/core/settings/app_settings.dart';
 import 'package:parfait/core/settings/settings_controller.dart';
 import 'package:parfait/features/illust/detail/widgets/page_image.dart';
 import 'package:parfait/features/illust/viewer/image_viewer_page.dart';
-import 'package:shared_preferences/shared_preferences.dart';
-import 'package:shared_preferences_platform_interface/in_memory_shared_preferences_async.dart';
 import 'package:visibility_detector/visibility_detector.dart';
 
 import 'helpers/connectivity_channels.dart';
@@ -29,7 +26,6 @@ import 'helpers/image_network.dart';
 import 'helpers/leak_tracking.dart';
 import 'helpers/localized_app.dart';
 import 'helpers/pixiv_router.dart';
-import 'helpers/test_preferences.dart';
 import 'helpers/view_size.dart';
 import 'helpers/waits.dart';
 
@@ -230,16 +226,6 @@ void main() {
     expect(find.byType(HeroRectClip), findsNothing);
   });
 
-  test('a failed anomaly write is logged and the next one lands', () async {
-    installPreferencesForTest(_ListWriteFailsOnce());
-    final log = HeroAnomalyLog(SharedPreferencesAsync());
-
-    await log.add('lost');
-    await log.add('kept');
-
-    expect(await log.read(), ['kept']);
-  });
-
   testWidgets(
     'IllustHeroCardFrame renders a borderless clip with its configured radius',
     (tester) async {
@@ -373,25 +359,6 @@ void main() {
       expect(vertical.lerp(0.5)!.center, const Offset(200, 400));
     },
   );
-}
-
-/// In-memory preferences whose first `setStringList` fails, as on a full
-/// disk that a later write finds freed.
-final class _ListWriteFailsOnce extends InMemorySharedPreferencesAsync {
-  _ListWriteFailsOnce() : super.empty();
-
-  var _failed = false;
-
-  @override
-  Future<bool> setStringList(
-    String key,
-    List<String> value,
-    SharedPreferencesOptions options,
-  ) {
-    if (_failed) return super.setStringList(key, value, options);
-    _failed = true;
-    return Future.error(StateError('disk full'));
-  }
 }
 
 /// A red Hero flying with the production shuttle builder.

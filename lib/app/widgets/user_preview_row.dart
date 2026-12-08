@@ -249,7 +249,6 @@ class _UserPreviewThumbnail extends StatelessWidget {
                       highlightColor: const Color(0x00000000),
                       focusRingColor: colors.focusRing,
                       onTap: () {
-                        if (hasHero) noteHeroCardOpened(context, heroTag);
                         unawaited(
                           openIllust(
                             context,

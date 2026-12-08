@@ -265,17 +265,6 @@ class AppLocalizationsRu extends AppLocalizations {
   String get settingsGroupLibrary => 'Моё';
 
   @override
-  String get settingsGroupDeveloper => 'Разработчику';
-
-  @override
-  String get developerOptionsUnlocked => 'Режим разработчика включён';
-
-  @override
-  String developerOptionsCountdown(int count) {
-    return 'Ещё $count нажатий до режима разработчика';
-  }
-
-  @override
   String get settingsGroupData => 'Данные';
 
   @override
@@ -397,42 +386,6 @@ class AppLocalizationsRu extends AppLocalizations {
 
   @override
   String get networkProbeTitle => 'Многоуровневый зонд связи';
-
-  @override
-  String get frameProbeTitle => 'Зонд кадров';
-
-  @override
-  String get frameProbeHint =>
-      'Записывает время кадров при прокрутке. Можно уйти со страницы, прокрутить нужный экран, вернуться и остановить запись, затем скопировать отчёт. Только debug/profile-сборки.';
-
-  @override
-  String get heroAnomalyTitle => 'Аномалии Hero';
-
-  @override
-  String get heroAnomalyHint =>
-      'Перелёты изображения, которые начинаются или заканчиваются не на карточке, записываются здесь (последние 20). Скопируйте их для разработчика.';
-
-  @override
-  String get heroAnomalyEmpty => 'Записей нет';
-
-  @override
-  String get heroAnomalyRecorded => 'Аномалия Hero записана';
-
-  @override
-  String get heroAnomalyClear => 'Очистить журнал';
-
-  @override
-  String get frameProbeStart => 'Начать запись';
-
-  @override
-  String get frameProbeRecording => 'Запись';
-
-  @override
-  String get frameProbeCapHint =>
-      'Достигнут лимит кадров — самые старые отбрасываются.';
-
-  @override
-  String get frameProbeStop => 'Стоп';
 
   @override
   String get networkProbeRun => 'Запустить зонд';

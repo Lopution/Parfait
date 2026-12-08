@@ -558,24 +558,6 @@ abstract class AppLocalizations {
   /// **'我的内容'**
   String get settingsGroupLibrary;
 
-  /// No description provided for @settingsGroupDeveloper.
-  ///
-  /// In zh, this message translates to:
-  /// **'开发者'**
-  String get settingsGroupDeveloper;
-
-  /// No description provided for @developerOptionsUnlocked.
-  ///
-  /// In zh, this message translates to:
-  /// **'开发者选项已开启'**
-  String get developerOptionsUnlocked;
-
-  /// No description provided for @developerOptionsCountdown.
-  ///
-  /// In zh, this message translates to:
-  /// **'再点 {count} 次开启开发者选项'**
-  String developerOptionsCountdown(int count);
-
   /// No description provided for @settingsGroupData.
   ///
   /// In zh, this message translates to:
@@ -797,72 +779,6 @@ abstract class AppLocalizations {
   /// In zh, this message translates to:
   /// **'分层连通性探测'**
   String get networkProbeTitle;
-
-  /// No description provided for @frameProbeTitle.
-  ///
-  /// In zh, this message translates to:
-  /// **'帧探针'**
-  String get frameProbeTitle;
-
-  /// No description provided for @frameProbeHint.
-  ///
-  /// In zh, this message translates to:
-  /// **'滚动时记录帧耗时。可离开本页去目标页面滚动，回来停止并复制报告。仅 debug/profile 构建可见。'**
-  String get frameProbeHint;
-
-  /// No description provided for @heroAnomalyTitle.
-  ///
-  /// In zh, this message translates to:
-  /// **'Hero 异常'**
-  String get heroAnomalyTitle;
-
-  /// No description provided for @heroAnomalyHint.
-  ///
-  /// In zh, this message translates to:
-  /// **'图片飞行的起点或落点不在卡片上时自动记下，保留最近 20 条，可复制给开发者。'**
-  String get heroAnomalyHint;
-
-  /// No description provided for @heroAnomalyEmpty.
-  ///
-  /// In zh, this message translates to:
-  /// **'暂无记录'**
-  String get heroAnomalyEmpty;
-
-  /// No description provided for @heroAnomalyRecorded.
-  ///
-  /// In zh, this message translates to:
-  /// **'已记录一次 Hero 异常'**
-  String get heroAnomalyRecorded;
-
-  /// No description provided for @heroAnomalyClear.
-  ///
-  /// In zh, this message translates to:
-  /// **'清空记录'**
-  String get heroAnomalyClear;
-
-  /// No description provided for @frameProbeStart.
-  ///
-  /// In zh, this message translates to:
-  /// **'开始记录'**
-  String get frameProbeStart;
-
-  /// No description provided for @frameProbeRecording.
-  ///
-  /// In zh, this message translates to:
-  /// **'录制中'**
-  String get frameProbeRecording;
-
-  /// No description provided for @frameProbeCapHint.
-  ///
-  /// In zh, this message translates to:
-  /// **'已达帧数上限，正在丢弃最旧帧。'**
-  String get frameProbeCapHint;
-
-  /// No description provided for @frameProbeStop.
-  ///
-  /// In zh, this message translates to:
-  /// **'停止'**
-  String get frameProbeStop;
 
   /// No description provided for @networkProbeRun.
   ///

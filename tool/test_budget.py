@@ -2,8 +2,7 @@
 """Gates each change's test growth against its lib growth (spec TEST-05).
 
 A code line is a line of a .dart file that is neither blank nor a `//`
-comment. The count covers test/ except test/review/ (the screenshot
-review, reported on its own line) and test/fixtures/ (recorded data), and
+comment. The count covers test/ except test/fixtures/ (recorded data), and
 lib/ without the localizations `flutter gen-l10n` writes.
 
 With --base, a change may add `ratio` (tool/test_budget.json) times its
@@ -40,8 +39,7 @@ from pathlib import Path
 REPO = Path(__file__).resolve().parent.parent
 BUDGET = REPO / 'tool/test_budget.json'
 DURATIONS = REPO / 'tool/test_durations.json'
-REVIEW_DIR = 'test/review/'
-UNCOUNTED = (REVIEW_DIR, 'test/fixtures/')
+UNCOUNTED = ('test/fixtures/',)
 UNIT_CASE = re.compile(r'(?<![\w.])test\(')
 WIDGET_CASE = re.compile(r'(?<![\w.])(?:testWidgets|testE2e)\(')
 # `flutter gen-l10n` output: app_localizations.dart and one
@@ -55,7 +53,6 @@ class Count:
     tests: int
     unit_cases: int
     widget_cases: int
-    review: int
     lib: int
 
     @property
@@ -137,8 +134,6 @@ def count(ref: str | None) -> Count:
         tests=sum(code_lines(text) for text in counted),
         unit_cases=unit,
         widget_cases=widget,
-        review=sum(code_lines(text) for path, text in tests.items()
-                   if path.startswith(REVIEW_DIR)),
         lib=sum(code_lines(text)
                 for path, text in dart_sources('lib', ref).items()
                 if not GENERATED_LIB.fullmatch(path)),
@@ -233,7 +228,6 @@ def report(now: Count, base: Count | None, base_name: str | None,
         f'cases: {now.cases:,}{case_change} '
         f'(unit {now.unit_cases:,}, widget {now.widget_cases:,} '
         f'[{now.widget_share:.1f}%]); {per_case:.1f} code lines per case',
-        f'test/review/ (not counted): {now.review:,}; '
         f'unrecorded duration files: {unrecorded}',
     ]
     summary = [
@@ -263,7 +257,6 @@ def report(now: Count, base: Count | None, base_name: str | None,
         f'(unit {now.unit_cases:,}, widget {now.widget_cases:,} '
         f'[{now.widget_share:.1f}%], {per_case:.1f} lines each) |',
         f'| Unrecorded duration files | {unrecorded} |',
-        f'| test/review/ (not counted) | {now.review:,} |',
         '',
     ]
     return log, summary

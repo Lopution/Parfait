@@ -14,8 +14,6 @@ from pathlib import Path
 from typing import Any
 
 REPO_ROOT = Path(__file__).resolve().parents[3]
-CATALOG_PATH = REPO_ROOT / "tool" / "dev_workbench" / "catalog" / "catalog.json"
-ROUTE_MAP_PATH = REPO_ROOT / "tool" / "dev_workbench" / "catalog" / "route_coverage_map.json"
 
 
 class CommandTimeoutError(TimeoutError):
@@ -23,64 +21,7 @@ class CommandTimeoutError(TimeoutError):
 
 
 class TargetNotFoundError(RuntimeError):
-    """Raised when a non-optional catalog target locator cannot be found on screen."""
-
-
-def load_catalog(path: Path = CATALOG_PATH) -> list[dict[str, Any]]:
-    data = json.loads(path.read_text(encoding="utf-8"))
-    return list(data.get("items", []))
-
-
-def is_pre_home_item(item: dict[str, Any]) -> bool:
-    sim_setup = item.get("sim_setup")
-    if isinstance(sim_setup, dict) and sim_setup.get("signedIn") is False:
-        return True
-    rt = str(item.get("route_template") or "")
-    return rt in ("/splash", "/welcome", "/welcome/language", "/user-agreement", "/login", "/login/web", "/login/callback")
-
-
-def split_catalog_phases(
-    items: list[dict[str, Any]],
-    *,
-    platform: str,
-    include_foreground_opt_in: bool = False,
-) -> tuple[list[dict[str, Any]], list[dict[str, Any]], list[dict[str, Any]]]:
-    """Return (pre_home_required, signed_in_required, foreground_or_na_items)."""
-    pre_home: list[dict[str, Any]] = []
-    signed_in: list[dict[str, Any]] = []
-    skipped_or_na: list[dict[str, Any]] = []
-
-    pre_order = {
-        "/splash": 0,
-        "/welcome": 1,
-        "/welcome/language": 2,
-        "/login": 3,
-        "/user-agreement": 4,
-        "/login/web": 5,
-        "/login/callback": 6,
-    }
-
-    for item in items:
-        rule = str((item.get("platforms") or {}).get(platform, "not_applicable:missing"))
-        if rule.startswith("not_applicable:"):
-            skipped_or_na.append(item)
-            continue
-        if rule.startswith("foreground_opt_in:") and not include_foreground_opt_in:
-            skipped_or_na.append(item)
-            continue
-        if is_pre_home_item(item):
-            pre_home.append(item)
-        else:
-            signed_in.append(item)
-
-    pre_home.sort(key=lambda it: pre_order.get(str(it.get("route_template") or ""), 99))
-    # Keep destructive window close item at the end of signed_in phase so remaining items don't restart mid-run.
-    signed_in.sort(
-        key=lambda it: (
-            1 if any(step.get("allow_process_exit") for step in it.get("actions", [])) else 0,
-        )
-    )
-    return pre_home, signed_in, skipped_or_na
+    """Raised when a non-optional OS E2E target locator cannot be found on screen."""
 
 
 class WorkbenchClient:
@@ -182,29 +123,6 @@ class WorkbenchClient:
         if settle_sec > 0:
             time.sleep(settle_sec)
         return res
-
-    def capture_screenshot_png(self, client_id: str, *, timeout: float = 10.0) -> bytes:
-        res = self.send_command(client_id, "captureScreenshot", {}, timeout=timeout)
-        url_path = str(res.get("screenshotUrl") or "")
-        if not url_path.startswith("/"):
-            raise RuntimeError(f"Missing screenshotUrl in captureScreenshot response: {res!r}")
-        conn = http.client.HTTPConnection(self.host, self.port, timeout=timeout)
-        try:
-            conn.request(
-                "GET",
-                url_path,
-                headers={
-                    "Host": f"{self.host}:{self.port}",
-                    "X-Parfait-Workbench-Token": self.token,
-                },
-            )
-            resp = conn.getresponse()
-            data = resp.read()
-            if resp.status < 200 or resp.status >= 300 or not data.startswith(b"\x89PNG"):
-                raise RuntimeError(f"Failed downloading screenshot {url_path}: HTTP {resp.status} ({len(data)}B)")
-            return data
-        finally:
-            conn.close()
 
     def resolve_target(
         self,

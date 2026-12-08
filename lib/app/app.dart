@@ -35,7 +35,6 @@ import '../core/platform/accessibility.dart';
 import '../core/platform/account_transfer_clipboard.dart';
 import '../core/platform/android_intent_channel.dart';
 import '../core/platform/local_network.dart';
-import 'dev_shell/dev_shell.dart';
 import 'external_intent_bridge.dart';
 import 'haptics/app_haptics.dart';
 import 'haptics/haptics_driver.dart';
@@ -448,11 +447,8 @@ class _ParfaitAppState extends ConsumerState<ParfaitApp>
           promptHostKey: _promptHostKey,
           child: PipelineWarmup(child: content),
         );
-        final shellChild = kParfaitDevShell
-            ? DevShellHost(child: chrome)
-            : chrome;
         final built =
-            widget.devWorkbenchBuilder?.call(_router, shellChild) ?? shellChild;
+            widget.devWorkbenchBuilder?.call(_router, chrome) ?? chrome;
         final themeFadeDuration = MotionTokens.resolveWith(
           context,
           MotionTokens.themeChange,

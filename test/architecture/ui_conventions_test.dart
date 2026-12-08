@@ -79,7 +79,6 @@ const _durationCensus = <String, int>{
   'lib/features/illust/detail/illust_detail_pager_page.dart': 1,
   'lib/features/illust/detail/ugoira_viewer.dart': 1,
   'lib/features/novel/novel_reader_stage.dart': 1,
-  'lib/features/settings/pages/frame_probe_page.dart': 1,
 };
 
 // ── Icon style & tooltips ───────────────────────────────────────────────────
@@ -829,29 +828,16 @@ void main() {
     );
   });
 
-  test(
-    'uses-material-design and MaterialIcons font are removed from app & review harness',
-    () {
-      final pubspec = File('pubspec.yaml').readAsStringSync();
-      expect(
-        pubspec.contains('uses-material-design'),
-        isFalse,
-        reason:
-            'Remove uses-material-design from pubspec.yaml — all icons come '
-            'from assets/icon.ttf (AppIcons / UiIcons)',
-      );
-      final reviewConfig = File(
-        'test/review/flutter_test_config.dart',
-      ).readAsStringSync();
-      expect(
-        reviewConfig.contains('MaterialIcons'),
-        isFalse,
-        reason:
-            'Remove MaterialIcons-Regular.otf loading from '
-            'test/review/flutter_test_config.dart',
-      );
-    },
-  );
+  test('uses-material-design is removed from pubspec.yaml', () {
+    final pubspec = File('pubspec.yaml').readAsStringSync();
+    expect(
+      pubspec.contains('uses-material-design'),
+      isFalse,
+      reason:
+          'Remove uses-material-design from pubspec.yaml — all icons come '
+          'from assets/icon.ttf (AppIcons / UiIcons)',
+    );
+  });
 
   test('retired Material widgets stay banned outside lib/app/ui/', () {
     final violations = <String>[];

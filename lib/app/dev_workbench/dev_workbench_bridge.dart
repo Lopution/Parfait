@@ -21,7 +21,6 @@ import '../../core/auth/credential.dart';
 import '../../core/debug/dev_redaction.dart';
 import '../../core/debug/dev_telemetry.dart';
 import '../../core/debug/dev_workbench_agent.dart';
-import '../../core/debug/frame_probe.dart';
 import '../../core/download/download_providers.dart';
 import '../../core/download/download_task.dart';
 import '../../core/image/image_worker_providers.dart';
@@ -402,11 +401,6 @@ class DevWorkbenchHostState extends ConsumerState<DevWorkbenchHost> {
         ],
         'regions': [for (final region in regions) _regionToMap(region)],
       },
-      'frameProbe': {
-        'available': FrameProbe.available,
-        'recording': FrameProbe.instance.recording,
-        'frameCount': FrameProbe.instance.frameCount,
-      },
       'imageWorker': {
         'state': workerSnapshot.state.name,
         'starts': workerSnapshot.starts,
@@ -545,15 +539,6 @@ class DevWorkbenchHostState extends ConsumerState<DevWorkbenchHost> {
               : args['semantics']?.toString(),
           text: kind == 'text' ? query : args['text']?.toString(),
         );
-      case 'frameProbe':
-        final action = args['action']?.toString() ?? 'summary';
-        if (action == 'start') FrameProbe.instance.start();
-        if (action == 'stop') FrameProbe.instance.stop();
-        return {
-          'ok': true,
-          'recording': FrameProbe.instance.recording,
-          'frameCount': FrameProbe.instance.frameCount,
-        };
       case 'loopbackSignIn':
         return _performLoopbackSignIn();
       case 'captureScreenshot':
@@ -714,7 +699,6 @@ class DevWorkbenchHostState extends ConsumerState<DevWorkbenchHost> {
       'setSourceMode',
       'resizeWindow',
       'findBounds',
-      'frameProbe',
       'loopbackSignIn',
       'captureScreenshot',
       'readClipboard',

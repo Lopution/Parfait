@@ -26,7 +26,6 @@ import '../../../core/logging/crash_log.dart';
 import '../../../core/platform/app_storage_paths.dart';
 import '../../../core/platform/platform_caps.dart';
 import '../../../core/settings/settings_controller.dart';
-import '../../../core/settings/shared_preferences.dart';
 import '../../../core/share/share_service.dart';
 import '../../../core/updater/update_manifest.dart';
 import '../../../core/updater/update_providers.dart';
@@ -51,9 +50,7 @@ class AboutSettingsPage extends ConsumerStatefulWidget {
 }
 
 class _AboutSettingsPageState extends ConsumerState<AboutSettingsPage> {
-  static const _unlockTaps = 7;
   static const _sourceRepositoryUrl = 'https://github.com/$updateRepository';
-  int _versionTaps = 0;
 
   /// Version comes from the platform package, not a literal: the pubspec
   /// `version:` line is the single source of truth. The build number is
@@ -69,31 +66,6 @@ class _AboutSettingsPageState extends ConsumerState<AboutSettingsPage> {
       return null;
     } on MissingPluginException {
       return null;
-    }
-  }
-
-  /// Android's build-number gesture: the version tile counts presses and
-  /// unlocks the developer entries after [_unlockTaps]. The countdown only
-  /// surfaces on the last few taps so casual presses stay silent. A failed
-  /// write is reported; the entries stay for this session.
-  void _onVersionTap() {
-    if (ref.read(developerOptionsProvider)) return;
-    _versionTaps++;
-    final remaining = _unlockTaps - _versionTaps;
-    if (remaining <= 0) {
-      _versionTaps = 0;
-      showAppSnackBar(context, context.l10n.developerOptionsUnlocked);
-      unawaited(
-        persistSettings(
-          context,
-          () => ref.read(developerOptionsProvider.notifier).unlock(),
-        ),
-      );
-    } else if (remaining <= 3) {
-      showAppSnackBar(
-        context,
-        context.l10n.developerOptionsCountdown(remaining),
-      );
     }
   }
 
@@ -140,15 +112,12 @@ class _AboutSettingsPageState extends ConsumerState<AboutSettingsPage> {
             ),
             SettingsGroup(
               children: [
-                // The version tile is also the developer-options easter
-                // egg; it looks like any value row on purpose.
                 FutureBuilder<PackageInfo>(
                   future: _packageInfo,
                   builder: (context, snapshot) => SettingsActionTile(
                     icon: AppIcons.info,
                     setting: Setting.aboutVersion,
                     trailing: Text(snapshot.data?.version ?? '—'),
-                    onTap: _onVersionTap,
                   ),
                 ),
                 SettingsTile(

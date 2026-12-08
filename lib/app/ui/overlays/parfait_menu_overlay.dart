@@ -5,7 +5,6 @@ import 'package:flutter/services.dart'
     show KeyDownEvent, KeyEvent, KeyRepeatEvent, LogicalKeyboardKey;
 import 'package:flutter/widgets.dart';
 
-import '../../../core/debug/frame_probe.dart';
 import '../../haptics/app_haptics.dart';
 import '../../icons/ui_icons.dart';
 import '../../layout/form_factor.dart';
@@ -93,29 +92,25 @@ class ParfaitMenuRoute<T> extends PopupRoute<T> {
     return themes.wrap(
       Directionality(
         textDirection: textDirection,
-        child: ProbeScene(
-          scene: 'menu',
-          child: _ParfaitMenuSurface<T>(
-            route: this,
-            anchorRect: anchorRect,
-            items: items,
-            edge: edge,
-            minWidth: minWidth,
-            maxWidth: maxWidth,
-            animation: animation,
-            enterCurve: enterCurve,
-            reduceMotion: reduceMotion,
-            barrierLabel: _barrierLabel,
-            slideBridge: slideBridge,
-          ),
+        child: _ParfaitMenuSurface<T>(
+          route: this,
+          anchorRect: anchorRect,
+          items: items,
+          edge: edge,
+          minWidth: minWidth,
+          maxWidth: maxWidth,
+          animation: animation,
+          enterCurve: enterCurve,
+          reduceMotion: reduceMotion,
+          barrierLabel: _barrierLabel,
+          slideBridge: slideBridge,
         ),
       ),
     );
   }
 }
 
-/// Overlay-entry surface for contexts mounted above a [Navigator] (e.g.
-/// `DevShellHost` inside `MaterialApp.builder`).
+/// Overlay-entry surface for contexts mounted above a [Navigator].
 class ParfaitOverlayMenuSurface<T> extends StatelessWidget {
   const ParfaitOverlayMenuSurface({
     super.key,
