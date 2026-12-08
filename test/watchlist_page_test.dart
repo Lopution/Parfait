@@ -20,6 +20,60 @@ import 'package:parfait/app/icons/ui_icons.dart';
 Widget _app(Widget child) =>
     localizedApp(locale: null, builder: promptHostBuilder, home: child);
 
+Map<String, Object?> _series(
+  int id,
+  String title,
+  int authorId,
+  String author,
+  int? latestId, {
+  int? count,
+  bool includeNullUrl = false,
+}) => {
+  'id': id,
+  'title': title,
+  'user': {'id': authorId, 'name': author},
+  'latest_content_id': latestId,
+  'published_content_count': ?count,
+  if (includeNullUrl) 'url': null,
+};
+
+Future<GoRouter> _pumpWatchlist(
+  WidgetTester tester,
+  ProviderContainer container,
+) async {
+  final router = GoRouter(
+    initialLocation: '/recommended',
+    routes: [
+      GoRoute(path: '/recommended', builder: (_, _) => const WatchlistPage()),
+      GoRoute(
+        path: '/recommended/novel-series/:seriesId',
+        builder: (_, state) =>
+            Text('novel series ${state.pathParameters['seriesId']}'),
+      ),
+      GoRoute(
+        path: '/recommended/novel/:novelId',
+        builder: (_, state) => Text('novel ${state.pathParameters['novelId']}'),
+      ),
+      GoRoute(
+        path: '/recommended/illust/:illustId',
+        builder: (_, state) =>
+            Scaffold(body: Text('illust ${state.pathParameters['illustId']}')),
+      ),
+    ],
+  );
+  addTearDown(router.dispose);
+  await tester.pumpWidget(
+    localizedRouterApp(
+      router,
+      container: container,
+      locale: null,
+      builder: promptHostBuilder,
+    ),
+  );
+  await tester.pumpAndSettle();
+  return router;
+}
+
 void main() {
   testWidgets('watchlist page lists entries under both type tabs; a novel '
       "series' actions open its contents and continue where read", (
@@ -27,52 +81,19 @@ void main() {
   ) async {
     final fixture = WatchlistFixture()
       ..mangaSeries = [
-        {
-          'id': 9,
-          'title': 'Series Nine',
-          'user': {'id': 5, 'name': 'author-a'},
-          'latest_content_id': 777,
-          'published_content_count': 3,
-          'url': null,
-        },
+        _series(
+          9,
+          'Series Nine',
+          5,
+          'author-a',
+          777,
+          count: 3,
+          includeNullUrl: true,
+        ),
       ]
-      ..novelSeries = [
-        {
-          'id': 21,
-          'title': 'Novel Series',
-          'user': {'id': 7, 'name': 'author-b'},
-          'latest_content_id': 900,
-        },
-      ];
+      ..novelSeries = [_series(21, 'Novel Series', 7, 'author-b', 900)];
     final (container, _) = await makeWatchlistWorld(fixture: fixture);
-    final router = GoRouter(
-      initialLocation: '/recommended',
-      routes: [
-        GoRoute(path: '/recommended', builder: (_, _) => const WatchlistPage()),
-        GoRoute(
-          path: '/recommended/novel-series/:seriesId',
-          builder: (_, state) =>
-              Text('novel series ${state.pathParameters['seriesId']}'),
-        ),
-        GoRoute(
-          path: '/recommended/novel/:novelId',
-          builder: (_, state) =>
-              Text('novel ${state.pathParameters['novelId']}'),
-        ),
-      ],
-    );
-    addTearDown(router.dispose);
-    await tester.pumpWidget(
-      UncontrolledProviderScope(
-        container: container,
-        child: localizedRouterApp(
-          router,
-          locale: null,
-          builder: promptHostBuilder,
-        ),
-      ),
-    );
-    await tester.pumpAndSettle();
+    final router = await _pumpWatchlist(tester, container);
 
     expect(find.text('Series Nine'), findsOneWidget);
     expect(find.textContaining('author-a'), findsWidgets);
@@ -80,15 +101,12 @@ void main() {
     expect(find.text('New'), findsOneWidget);
 
     // The novel tab serves the novel watchlist.
-    await tester.tap(find.text('Novel'));
-    await tester.pumpAndSettle();
+    await tester.tapText('Novel');
     expect(find.text('Novel Series'), findsOneWidget);
     // Its actions open the series' contents; nothing read, no continue.
-    await tester.tap(find.byIcon(UiIcons.more));
-    await tester.pumpAndSettle();
+    await tester.tapAndSettle(find.byIcon(UiIcons.more));
     expect(find.text('Continue reading'), findsNothing);
-    await tester.tap(find.text('Open contents'));
-    await tester.pumpAndSettle();
+    await tester.tapText('Open contents');
     expect(find.text('novel series 21'), findsOneWidget);
 
     // A novel of it read before, the actions continue there.
@@ -97,10 +115,8 @@ void main() {
         .read(novelSeriesLastReadStoreProvider)
         .write(testerAccount.id, 21, 905);
     await tester.pumpAndSettle();
-    await tester.tap(find.byIcon(UiIcons.more));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('Continue reading'));
-    await tester.pumpAndSettle();
+    await tester.tapAndSettle(find.byIcon(UiIcons.more));
+    await tester.tapText('Continue reading');
     expect(find.text('novel 905'), findsOneWidget);
   });
 
@@ -150,45 +166,14 @@ void main() {
   ) async {
     final preferences = IntWriteFailingPreferences();
     final fixture = WatchlistFixture()
-      ..mangaSeries = [
-        {
-          'id': 9,
-          'title': 'Series Nine',
-          'user': {'id': 5, 'name': 'author-a'},
-          'latest_content_id': 777,
-        },
-      ];
+      ..mangaSeries = [_series(9, 'Series Nine', 5, 'author-a', 777)];
     final (container, _) = await makeWatchlistWorld(
       fixture: fixture,
       preferences: preferences,
     );
-    final router = GoRouter(
-      initialLocation: '/recommended',
-      routes: [
-        GoRoute(path: '/recommended', builder: (_, _) => const WatchlistPage()),
-        GoRoute(
-          path: '/recommended/illust/:illustId',
-          builder: (_, state) => Scaffold(
-            body: Text('illust ${state.pathParameters['illustId']}'),
-          ),
-        ),
-      ],
-    );
-    addTearDown(router.dispose);
-    await tester.pumpWidget(
-      UncontrolledProviderScope(
-        container: container,
-        child: localizedRouterApp(
-          router,
-          locale: null,
-          builder: promptHostBuilder,
-        ),
-      ),
-    );
-    await tester.pumpAndSettle();
+    await _pumpWatchlist(tester, container);
 
-    await tester.tap(find.text('Series Nine'));
-    await tester.pumpAndSettle();
+    await tester.tapText('Series Nine');
 
     expect(find.text('illust 777'), findsOneWidget);
     expect(preferences.intWrites, [777]);
@@ -199,72 +184,18 @@ void main() {
     (tester) async {
       final fixture = WatchlistFixture()
         ..mangaSeries = [
-          {
-            'id': 9,
-            'title': 'Manga Nine',
-            'user': {'id': 5, 'name': 'author-a'},
-            'latest_content_id': 777,
-          },
-          {
-            'id': 10,
-            'title': 'Manga Ten',
-            'user': {'id': 6, 'name': 'author-b'},
-            'latest_content_id': 778,
-          },
+          _series(9, 'Manga Nine', 5, 'author-a', 777),
+          _series(10, 'Manga Ten', 6, 'author-b', 778),
           for (var i = 1; i <= 6; i++)
-            {
-              'id': 100 + i,
-              'title': 'Manga Extra $i',
-              'user': {'id': 50 + i, 'name': 'author-$i'},
-              'latest_content_id': 800 + i,
-            },
+            _series(100 + i, 'Manga Extra $i', 50 + i, 'author-$i', 800 + i),
         ]
         ..mangaNextUrl = 'https://app-api.pixiv.net/v1/watchlist/manga?offset=2'
-        ..mangaNextSeries = [
-          {
-            'id': 11,
-            'title': 'Manga Eleven',
-            'user': {'id': 7, 'name': 'author-c'},
-            'latest_content_id': 779,
-          },
-        ]
+        ..mangaNextSeries = [_series(11, 'Manga Eleven', 7, 'author-c', 779)]
         ..failNextPageOnce = true
         ..mutationStatus = 400
-        ..novelSeries = [
-          {
-            'id': 33,
-            'title': 'No Latest Novel',
-            'user': {'id': 8, 'name': 'author-d'},
-            'latest_content_id': null,
-          },
-        ];
+        ..novelSeries = [_series(33, 'No Latest Novel', 8, 'author-d', null)];
       final (container, _) = await makeWatchlistWorld(fixture: fixture);
-      final router = GoRouter(
-        initialLocation: '/recommended',
-        routes: [
-          GoRoute(
-            path: '/recommended',
-            builder: (_, _) => const WatchlistPage(),
-          ),
-          GoRoute(
-            path: '/recommended/novel-series/:seriesId',
-            builder: (_, state) =>
-                Text('novel series ${state.pathParameters['seriesId']}'),
-          ),
-        ],
-      );
-      addTearDown(router.dispose);
-      await tester.pumpWidget(
-        UncontrolledProviderScope(
-          container: container,
-          child: localizedRouterApp(
-            router,
-            locale: null,
-            builder: promptHostBuilder,
-          ),
-        ),
-      );
-      await tester.pumpAndSettle();
+      await _pumpWatchlist(tester, container);
 
       // Trigger load-more failure, then retry via FeedTail's Retry button.
       final listScrollable = find.descendant(
@@ -278,8 +209,7 @@ void main() {
       );
       await tester.pumpAndSettle();
       expect(find.text('Retry'), findsOneWidget);
-      await tester.tap(find.text('Retry'));
-      await tester.pumpAndSettle();
+      await tester.tapText('Retry');
       await tester.scrollUntilVisible(
         find.text('Manga Eleven'),
         300,
@@ -297,38 +227,25 @@ void main() {
       expect(find.text('Manga Nine'), findsOneWidget);
 
       // Failed removal restores entry and surfaces error without reloading page 1.
-      final getCountBefore = fixture.requests
-          .where((r) => r.method == 'GET')
-          .length;
-      await tester.tap(find.byIcon(UiIcons.more).first);
-      await tester.pumpAndSettle();
-      await tester.tap(find.text('Unfollow series'));
-      await tester.pumpAndSettle();
+      int getCount() => fixture.requests.where((r) => r.method == 'GET').length;
+      final getCountBefore = getCount();
+      await tester.tapAndSettle(find.byIcon(UiIcons.more).first);
+      await tester.tapText('Unfollow series');
       expect(find.text('Manga Nine'), findsOneWidget);
       expect(find.textContaining('Unfollow series'), findsOneWidget);
-      expect(
-        fixture.requests.where((r) => r.method == 'GET').length,
-        getCountBefore,
-      );
+      expect(getCount(), getCountBefore);
 
       // Confirmed removal drops only that entry in place without re-fetching GET.
       fixture.mutationStatus = 200;
-      await tester.tap(find.byIcon(UiIcons.more).first);
-      await tester.pumpAndSettle();
-      await tester.tap(find.text('Unfollow series'));
-      await tester.pumpAndSettle();
+      await tester.tapAndSettle(find.byIcon(UiIcons.more).first);
+      await tester.tapText('Unfollow series');
       expect(find.text('Manga Nine'), findsNothing);
       expect(find.text('Manga Ten'), findsOneWidget);
-      expect(
-        fixture.requests.where((r) => r.method == 'GET').length,
-        getCountBefore,
-      );
+      expect(getCount(), getCountBefore);
 
       // Novel watchlist entry without latestContentId falls back to novel series.
-      await tester.tap(find.text('Novel'));
-      await tester.pumpAndSettle();
-      await tester.tap(find.text('No Latest Novel'));
-      await tester.pumpAndSettle();
+      await tester.tapText('Novel');
+      await tester.tapText('No Latest Novel');
       expect(find.text('novel series 33'), findsOneWidget);
     },
   );

@@ -74,6 +74,19 @@ const _featureHtml = '''
 </body></html>
 ''';
 
+http.Response _htmlResponse(String html) => http.Response.bytes(
+  utf8.encode(html),
+  200,
+  headers: const {'content-type': 'text/html; charset=utf-8'},
+);
+
+Finder _tappableTooltip(String tooltip) => find
+    .ancestor(
+      of: find.byTooltip(tooltip),
+      matching: find.byType(ParfaitTappable),
+    )
+    .first;
+
 /// Records what the article page hands to the platform share boundary.
 Future<GoRouter> pumpArticle(
   WidgetTester tester, {
@@ -109,13 +122,7 @@ Future<GoRouter> pumpArticle(
   addTearDown(router.dispose);
 
   final webClient = MockClient(
-    (request) async =>
-        images['${request.url}'] ??
-        http.Response.bytes(
-          utf8.encode(html),
-          200,
-          headers: {'content-type': 'text/html; charset=utf-8'},
-        ),
+    (request) async => images['${request.url}'] ?? _htmlResponse(html),
   );
   final (container, _) = await makeSpotlightWorld(webClient: webClient);
   container.read(spotlightArticleStoreProvider.notifier).mergeAll(entries);
@@ -223,23 +230,16 @@ void main() {
     });
 
     test('missing article or empty body raises ApiParseError', () {
-      expect(
-        () => parseSpotlightArticle('<html><body><p>none</p></body></html>'),
-        throwsA(isA<ApiParseError>()),
-      );
-      expect(
-        () => parseSpotlightArticle(
-          '<html><body><article><p>no body</p></article></body></html>',
-        ),
-        throwsA(isA<ApiParseError>()),
-      );
-      expect(
-        () => parseSpotlightArticle(
-          '<html><body><article><div class="am__body"></div></article>'
-          '</body></html>',
-        ),
-        throwsA(isA<ApiParseError>()),
-      );
+      for (final html in const [
+        '<html><body><p>none</p></body></html>',
+        '<html><body><article><p>no body</p></article></body></html>',
+        '<html><body><article><div class="am__body"></div></article></body></html>',
+      ]) {
+        expect(
+          () => parseSpotlightArticle(html),
+          throwsA(isA<ApiParseError>()),
+        );
+      }
     });
   });
 
@@ -327,14 +327,9 @@ void main() {
   });
 
   test('article body provider fetches and parses', () async {
-    final webClient = MockClient(
-      (request) async => http.Response.bytes(
-        utf8.encode(_articleHtml),
-        200,
-        headers: {'content-type': 'text/html; charset=utf-8'},
-      ),
+    final (container, _) = await makeSpotlightWorld(
+      webClient: MockClient((_) async => _htmlResponse(_articleHtml)),
     );
-    final (container, _) = await makeSpotlightWorld(webClient: webClient);
 
     const key = (id: 101, url: 'https://www.pixivision.net/a/101');
     // autoDispose: an active listener keeps the provider alive while the
@@ -372,45 +367,7 @@ void main() {
   testWidgets('article page renders blocks and routes artwork links', (
     tester,
   ) async {
-    final webClient = MockClient(
-      (request) async => http.Response.bytes(
-        utf8.encode(_articleHtml),
-        200,
-        headers: {'content-type': 'text/html; charset=utf-8'},
-      ),
-    );
-    final (container, _) = await makeSpotlightWorld(webClient: webClient);
-
-    final router = GoRouter(
-      initialLocation: '/recommended',
-      routes: [
-        GoRoute(
-          path: '/recommended',
-          builder: (_, _) => const SpotlightArticlePage(articleId: 101),
-        ),
-        GoRoute(
-          path: '/recommended/illust/:illustId',
-          builder: (_, state) => Scaffold(
-            body: Text('illust ${state.pathParameters['illustId']}'),
-          ),
-        ),
-        GoRoute(
-          path: '/recommended/user/:userId',
-          builder: (_, state) =>
-              Scaffold(body: Text('user ${state.pathParameters['userId']}')),
-        ),
-      ],
-    );
-    addTearDown(router.dispose);
-
-    await tester.pumpWidget(
-      localizedRouterApp(
-        router,
-        container: container,
-        builder: promptHostBuilder,
-      ),
-    );
-    await tester.pumpAndSettle();
+    final router = await pumpArticle(tester);
 
     expect(find.text('特辑标题'), findsNWidgets(2));
     expect(find.text('小节标题'), findsOneWidget);
@@ -481,22 +438,13 @@ void main() {
         extraOverrides: [shareServiceProvider.overrideWithValue(share)],
       );
 
-      await tester.tap(find.byTooltip('分享'));
-      await tester.pumpAndSettle();
+      await tester.tapAndSettle(find.byTooltip('分享'));
 
       final payload = share.lastPayload;
       expect(payload, isNotNull);
       expect(payload!.url, 'https://www.pixivision.net/a/101');
       expect(payload.author, 'pixivision');
-      final shareRect = tester.getRect(
-        find
-            .ancestor(
-              of: find.byTooltip('分享'),
-              matching: find.byType(ParfaitTappable),
-            )
-            .first,
-      );
-      expect(share.lastOrigin, shareRect);
+      expect(share.lastOrigin, tester.getRect(_tappableTooltip('分享')));
       // Deep-link falls back to the loaded article body title in app bar & share.
       expect(find.text('特辑标题'), findsWidgets);
       expect(payload.title, '特辑标题');
@@ -512,8 +460,7 @@ void main() {
           tester,
           extraOverrides: [outboundUrlOpenerProvider.overrideWithValue(opener)],
         );
-        await tester.tap(find.byTooltip('在浏览器打开'));
-        await tester.pumpAndSettle();
+        await tester.tapAndSettle(find.byTooltip('在浏览器打开'));
         expect(opener.urls, ['https://www.pixivision.net/a/101']);
 
         opener.urls.clear();
@@ -523,24 +470,14 @@ void main() {
           articleUrl: 'file:///etc/passwd',
           extraOverrides: [outboundUrlOpenerProvider.overrideWithValue(opener)],
         );
-        final openButton = tester.widget<ParfaitTappable>(
-          find
-              .ancestor(
-                of: find.byTooltip('在浏览器打开'),
-                matching: find.byType(ParfaitTappable),
-              )
-              .first,
+        expect(
+          tester.widget<ParfaitTappable>(_tappableTooltip('在浏览器打开')).onTap,
+          isNull,
         );
-        final shareButton = tester.widget<ParfaitTappable>(
-          find
-              .ancestor(
-                of: find.byTooltip('分享'),
-                matching: find.byType(ParfaitTappable),
-              )
-              .first,
+        expect(
+          tester.widget<ParfaitTappable>(_tappableTooltip('分享')).onTap,
+          isNull,
         );
-        expect(openButton.onTap, isNull);
-        expect(shareButton.onTap, isNull);
         expect(opener.urls, isEmpty);
       },
     );
@@ -650,34 +587,29 @@ void main() {
 
     test('validateArticlesCursor pins path and category', () async {
       final repo = await makeRepo(SpotlightFixture());
-      expect(
-        repo.validateArticlesCursor(
-          SpotlightCategory.illust,
-          cursor:
-              'https://app-api.pixiv.net/v1/spotlight/articles'
+      for (final (cursor, valid) in const [
+        (
+          'https://app-api.pixiv.net/v1/spotlight/articles'
               '?filter=for_android&category=illust&offset=10',
+          true,
         ),
-        isTrue,
-      );
-      expect(
-        repo.validateArticlesCursor(
-          SpotlightCategory.illust,
-          cursor:
-              'https://app-api.pixiv.net/v1/spotlight/articles'
+        (
+          'https://app-api.pixiv.net/v1/spotlight/articles'
               '?filter=for_android&category=manga&offset=10',
+          false,
         ),
-        isFalse,
-        reason: 'a cursor for another category must be rejected',
-      );
-      expect(
-        repo.validateArticlesCursor(
-          SpotlightCategory.illust,
-          cursor:
-              'https://app-api.pixiv.net/v1/search/illust'
+        (
+          'https://app-api.pixiv.net/v1/search/illust'
               '?word=x&category=illust&filter=for_android',
+          false,
         ),
-        isFalse,
-      );
+      ]) {
+        expect(
+          repo.validateArticlesCursor(SpotlightCategory.illust, cursor: cursor),
+          valid,
+          reason: cursor,
+        );
+      }
     });
   });
 }

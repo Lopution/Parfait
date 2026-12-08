@@ -4,34 +4,31 @@ import 'package:parfait/core/auth/account_transfer.dart';
 import 'package:parfait/core/platform/account_transfer_clipboard.dart';
 import 'package:parfait/core/platform/desktop_clipboard.dart';
 
+import 'helpers/platform_channels.dart';
+
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
-  final channel = const MethodChannel(TransferClipboardMethods.channel);
+  const channel = MethodChannel(TransferClipboardMethods.channel);
   const sensitiveChannel = MethodChannel(
     DesktopSensitiveClipboardMethods.channel,
   );
-
-  tearDown(() {
-    final messenger =
-        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
-    messenger.setMockMethodCallHandler(channel, null);
-    messenger.setMockMethodCallHandler(sensitiveChannel, null);
-    messenger.setMockMethodCallHandler(SystemChannels.platform, null);
-  });
+  final unavailable = throwsA(
+    isA<AccountTransferException>().having(
+      (e) => e.code,
+      'code',
+      AccountTransferErrorCode.clipboardUnavailable,
+    ),
+  );
 
   test('method channel writes a fingerprint and bounded expiry', () async {
     MethodCall? received;
-    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
-        .setMockMethodCallHandler(channel, (call) async {
-          received = call;
-          return true;
-        });
-    final clipboard = MethodChannelTransferClipboard(channel);
-
-    await clipboard.write(
-      'transfer-payload',
-      clearAfter: const Duration(minutes: 5),
-    );
+    mockMethodChannel(channel, (call) async {
+      received = call;
+      return true;
+    });
+    await MethodChannelTransferClipboard(
+      channel,
+    ).write('transfer-payload', clearAfter: const Duration(minutes: 5));
 
     expect(received?.method, TransferClipboardMethods.write);
     final arguments = received!.arguments as Map<Object?, Object?>;
@@ -44,30 +41,18 @@ void main() {
   });
 
   test('method channel read rejects a platform fingerprint mismatch', () async {
-    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
-        .setMockMethodCallHandler(channel, (call) async {
-          return <String, Object?>{
-            'text': 'transfer-payload',
-            'fingerprint': '0' * 64,
-          };
-        });
-
+    mockMethodChannel(
+      channel,
+      (_) async => {'text': 'transfer-payload', 'fingerprint': '0' * 64},
+    );
     await expectLater(
       MethodChannelTransferClipboard(channel).read(),
-      throwsA(
-        isA<AccountTransferException>().having(
-          (error) => error.code,
-          'code',
-          AccountTransferErrorCode.clipboardUnavailable,
-        ),
-      ),
+      unavailable,
     );
   });
 
   test('conditional clear preserves a platform-reported replacement', () async {
-    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
-        .setMockMethodCallHandler(channel, (call) async => false);
-
+    mockMethodChannel(channel, (_) async => false);
     expect(
       await MethodChannelTransferClipboard(
         channel,
@@ -79,15 +64,13 @@ void main() {
   test(
     'desktop sensitive clipboard uses native privacy channel and falls back honestly when absent',
     () async {
-      final messenger =
-          TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
       final platformCalls = <String>[];
       MethodCall? nativeWrite;
-      messenger.setMockMethodCallHandler(SystemChannels.platform, (call) async {
+      mockMethodChannel(SystemChannels.platform, (call) async {
         platformCalls.add(call.method);
         return null;
       });
-      messenger.setMockMethodCallHandler(sensitiveChannel, (call) async {
+      mockMethodChannel(sensitiveChannel, (call) async {
         if (call.method == DesktopSensitiveClipboardMethods.capabilities) {
           return <String, Object?>{'sensitiveMarkSupported': true};
         }
@@ -105,27 +88,20 @@ void main() {
         'transfer-payload',
         clearAfter: const Duration(minutes: 5),
       );
-      expect(nativeWrite?.arguments, <String, Object?>{
-        'text': 'transfer-payload',
-      });
+      expect(nativeWrite?.arguments, {'text': 'transfer-payload'});
       expect(platformCalls, isEmpty);
 
-      messenger.setMockMethodCallHandler(sensitiveChannel, (call) async {
-        throw PlatformException(code: 'clipboard_unavailable');
-      });
+      mockMethodChannel(
+        sensitiveChannel,
+        (_) async => throw PlatformException(code: 'clipboard_unavailable'),
+      );
       await expectLater(
         clipboard.write('second', clearAfter: const Duration(minutes: 5)),
-        throwsA(
-          isA<AccountTransferException>().having(
-            (e) => e.code,
-            'code',
-            AccountTransferErrorCode.clipboardUnavailable,
-          ),
-        ),
+        unavailable,
       );
       expect(platformCalls, isEmpty);
 
-      messenger.setMockMethodCallHandler(sensitiveChannel, null);
+      mockMethodChannel(sensitiveChannel, null);
       expect((await clipboard.capabilities()).sensitiveMarkSupported, isFalse);
       await clipboard.write('fallback', clearAfter: const Duration(minutes: 5));
       expect(platformCalls, ['Clipboard.setData']);

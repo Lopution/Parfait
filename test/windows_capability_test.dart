@@ -1,15 +1,14 @@
 import 'dart:io';
 
 import 'package:flutter/services.dart';
-import 'package:flutter_test/flutter_test.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'package:parfait/app/haptics/haptics_driver.dart';
 import 'package:parfait/core/auth/account_transfer_service.dart';
 import 'package:parfait/core/download/download_destination.dart';
 import 'package:parfait/core/download/download_recovery.dart';
-import 'package:parfait/core/download/download_request.dart';
 import 'package:parfait/core/download/download_sink.dart';
 import 'package:parfait/core/download/resume_anchor.dart';
 import 'package:parfait/core/platform/account_transfer_clipboard.dart';
@@ -24,10 +23,10 @@ import 'package:parfait/core/platform/saf_tree.dart';
 import 'package:parfait/core/reverse_image/reverse_image_external.dart';
 import 'package:parfait/core/updater/update_platform.dart';
 
+import 'helpers/download_world.dart';
+import 'helpers/platform_channels.dart';
 import 'helpers/test_preferences.dart';
-
-const _windows = PlatformCaps(isWindows: true);
-const _android = PlatformCaps(isAndroid: true);
+import 'helpers/waits.dart';
 
 ProviderContainer _container(PlatformCaps caps) => ProviderContainer.test(
   overrides: [platformCapsProvider.overrideWithValue(caps)],
@@ -38,8 +37,8 @@ void main() {
 
   group('PlatformCaps selection', () {
     test('each capability picks the platform implementation', () {
-      final windows = _container(_windows);
-      final android = _container(_android);
+      final windows = _container(const PlatformCaps(isWindows: true));
+      final android = _container(const PlatformCaps(isAndroid: true));
       for (final (provider, onWindows, onAndroid) in [
         (
           safTreePickerProvider,
@@ -68,7 +67,7 @@ void main() {
     });
 
     test('five-platform capability matrix exposes semantic gates', () {
-      const capsMatrix = [
+      const matrix = [
         (
           PlatformCaps(isAndroid: true),
           true,
@@ -130,7 +129,7 @@ void main() {
           false,
         ),
       ];
-      for (final c in capsMatrix) {
+      for (final c in matrix) {
         final caps = c.$1;
         expect(caps.isMobile, c.$2);
         expect(caps.isApple, c.$3);
@@ -191,13 +190,9 @@ void main() {
     late DesktopFileMediaStoreSession mediaStore;
 
     setUp(() async {
-      dir = await Directory.systemTemp.createTemp('pixiv_sink_test');
+      dir = testTempDir('pixiv_sink_test');
       saf = const DesktopSafDocumentSinkFactory();
       mediaStore = DesktopFileMediaStoreSession(baseDirectory: () async => dir);
-    });
-
-    tearDown(() async {
-      if (await dir.exists()) await dir.delete(recursive: true);
     });
 
     test('saf sink stages into .part and materialises on close', () async {
@@ -207,7 +202,6 @@ void main() {
         mimeType: 'image/png',
       );
       await sink.write([1, 2, 3]);
-      // Pending bytes live in the staged file; the final name must not exist.
       expect(File('${dir.path}/a.png.part').existsSync(), isTrue);
       expect(File('${dir.path}/a.png').existsSync(), isFalse);
       await sink.close();
@@ -241,8 +235,10 @@ void main() {
         await handle.write([4, 5]);
         final uri = await handle.finalize();
         expect(uri.scheme, 'file');
-        final file = File('${dir.path}/$album/c.png');
-        expect(await file.readAsBytes(), [4, 5], reason: album);
+        expect(await File('${dir.path}/$album/c.png').readAsBytes(), [
+          4,
+          5,
+        ], reason: album);
       }
     });
 
@@ -275,23 +271,16 @@ void main() {
           mediaStore: MediaStoreSinkFactory(mediaStore),
           saf: saf,
         );
-        final request = DownloadRequest(
-          illustId: 1,
-          pageIndex: 0,
-          url: Uri.parse('https://i.pximg.net/a.png'),
-          target: DownloadTarget.illustPage,
-        );
         const owner = DownloadOutputOwner(
           ownerId: 'o1',
           jobId: 'j1',
           accountId: 'a1',
         );
-        final destination = DownloadDestination.safFolder(dir.path);
         final sink = await factory.beginOwned(
-          request,
+          downloadRequest(1),
           'resume.png',
           owner,
-          destination: destination,
+          destination: DownloadDestination.safFolder(dir.path),
         );
         await sink.write([1, 2, 3]);
 
@@ -300,7 +289,6 @@ void main() {
         expect(anchor.storedBytes, 3);
         expect(File('${dir.path}/resume.png.part').existsSync(), isTrue);
         expect(File('${dir.path}/resume.png').existsSync(), isFalse);
-        // Dead sink: cleanup must not delete the preserved bytes.
         await sink.abort();
         expect(File('${dir.path}/resume.png.part').existsSync(), isTrue);
 
@@ -326,18 +314,16 @@ void main() {
       'mediastore-path download detaches and resumes by .part path (D8)',
       () async {
         final factory = MediaStoreSinkFactory(mediaStore);
-        final request = DownloadRequest(
-          illustId: 2,
-          pageIndex: 0,
-          url: Uri.parse('https://i.pximg.net/b.png'),
-          target: DownloadTarget.illustPage,
-        );
         const owner = DownloadOutputOwner(
           ownerId: 'o1',
           jobId: 'j2',
           accountId: 'a1',
         );
-        final sink = await factory.beginOwned(request, 'album.png', owner);
+        final sink = await factory.beginOwned(
+          downloadRequest(2),
+          'album.png',
+          owner,
+        );
         await sink.write([7, 8]);
 
         final anchor = await (sink as ResumableDownloadSink).detach();
@@ -358,41 +344,19 @@ void main() {
     );
 
     test('resuming a missing .part is a null refusal', () async {
-      final resumed = await saf.resumeSaf(
-        uri: '${dir.path}/gone.png.part',
-        owner: null,
+      expect(
+        await saf.resumeSaf(uri: '${dir.path}/gone.png.part', owner: null),
+        isNull,
       );
-      expect(resumed, isNull);
-      final item = await mediaStore.resumePendingPath(
-        '${dir.path}/gone.png.part',
+      expect(
+        await mediaStore.resumePendingPath('${dir.path}/gone.png.part'),
+        isNull,
       );
-      expect(item, isNull);
     });
   });
 
   group('FlutterTransferClipboard', () {
-    // External boundary mock: the platform clipboard is an in-memory store.
-    String? clipboardText;
-
-    setUp(() {
-      clipboardText = null;
-      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
-          .setMockMethodCallHandler(SystemChannels.platform, (call) async {
-            switch (call.method) {
-              case 'Clipboard.setData':
-                clipboardText = (call.arguments as Map)['text'] as String?;
-                return null;
-              case 'Clipboard.getData':
-                return <String, dynamic>{'text': clipboardText};
-            }
-            return null;
-          });
-    });
-
-    tearDown(() {
-      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
-          .setMockMethodCallHandler(SystemChannels.platform, null);
-    });
+    setUp(() => mockClipboard());
 
     test(
       'clearIfCurrent only clears while the fingerprint still owns it',
@@ -455,18 +419,12 @@ void main() {
     test(
       'PlatformCaps routes iOS haptics and macOS bookmark providers',
       () async {
-        const channel = MethodChannel('parfait/haptics');
         var replyTier = 'predefined';
-        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
-            .setMockMethodCallHandler(channel, (call) async {
-              if (call.method == 'capabilities') {
-                return {'tier': replyTier, 'systemOff': false};
-              }
-              return null;
-            });
-        addTearDown(() {
-          TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
-              .setMockMethodCallHandler(channel, null);
+        mockMethodChannel(const MethodChannel('parfait/haptics'), (call) async {
+          if (call.method == 'capabilities') {
+            return {'tier': replyTier, 'systemOff': false};
+          }
+          return null;
         });
 
         final ios = _container(const PlatformCaps(isIOS: true));
@@ -496,20 +454,12 @@ void main() {
     test(
       'IosPhotoLibraryMediaStoreSession stages chunks, commits via channel, and resumes detached .part',
       () async {
-        final tempRoot = await Directory.systemTemp.createTemp(
-          'parfait_ios_photo_test_',
-        );
-        addTearDown(() => tempRoot.delete(recursive: true));
+        final tempRoot = testTempDir('parfait_ios_photo_test_');
         const channel = MethodChannel('parfait/ios_photos_test');
         final recordedCalls = <MethodCall>[];
-        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
-            .setMockMethodCallHandler(channel, (call) async {
-              recordedCalls.add(call);
-              return 'ph:///LOCAL-ID-1';
-            });
-        addTearDown(() {
-          TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
-              .setMockMethodCallHandler(channel, null);
+        mockMethodChannel(channel, (call) async {
+          recordedCalls.add(call);
+          return 'ph:///LOCAL-ID-1';
         });
 
         final session = IosPhotoLibraryMediaStoreSession(
@@ -546,28 +496,16 @@ void main() {
     test(
       'MacosBookmarkDirectoryPicker and sink factory require bookmarks and pair startAccess/stopAccess',
       () async {
-        final tempRoot = await Directory.systemTemp.createTemp(
-          'parfait_macos_bm_test_',
-        );
-        addTearDown(() => tempRoot.delete(recursive: true));
+        final tempRoot = testTempDir('parfait_macos_bm_test_');
         const channel = MethodChannel('parfait/macos_bookmarks_test');
         final events = <String>[];
-        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
-            .setMockMethodCallHandler(channel, (call) async {
-              events.add(call.method);
-              switch (call.method) {
-                case 'saveBookmark':
-                  return 'bm_token_v1';
-                case 'startAccess':
-                  return tempRoot.path;
-                case 'stopAccess':
-                  return null;
-              }
-              return null;
-            });
-        addTearDown(() {
-          TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
-              .setMockMethodCallHandler(channel, null);
+        mockMethodChannel(channel, (call) async {
+          events.add(call.method);
+          return switch (call.method) {
+            'saveBookmark' => 'bm_token_v1',
+            'startAccess' => tempRoot.path,
+            _ => null,
+          };
         });
 
         final picker = MacosBookmarkDirectoryPicker(
@@ -627,23 +565,7 @@ void main() {
       'FlutterTransferClipboard sweepExpired clears expired persisted payload across restarts',
       () async {
         installPreferencesForTest(memoryPreferences());
-        String? clipboardText;
-        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
-            .setMockMethodCallHandler(SystemChannels.platform, (call) async {
-              switch (call.method) {
-                case 'Clipboard.setData':
-                  clipboardText = (call.arguments as Map)['text'] as String?;
-                  return null;
-                case 'Clipboard.getData':
-                  return <String, dynamic>{'text': clipboardText};
-              }
-              return null;
-            });
-        addTearDown(() {
-          TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
-              .setMockMethodCallHandler(SystemChannels.platform, null);
-        });
-
+        final clip = mockClipboard();
         var clock = DateTime.utc(2026, 11, 13, 12, 0);
         final prefs = SharedPreferencesAsync();
         final writer = FlutterTransferClipboard(
@@ -654,26 +576,24 @@ void main() {
           'secret-bundle',
           clearAfter: const Duration(minutes: 2),
         );
-        expect(clipboardText, 'secret-bundle');
+        expect(clip.text(), 'secret-bundle');
 
-        // Simulating relaunch before expiry leaves clipboard intact.
         clock = clock.add(const Duration(seconds: 30));
         final earlySweeper = FlutterTransferClipboard(
           preferences: prefs,
           now: () => clock,
         );
         expect(await earlySweeper.sweepExpired(), isFalse);
-        expect(clipboardText, 'secret-bundle');
+        expect(clip.text(), 'secret-bundle');
         earlySweeper.dispose();
 
-        // Simulating resume after expiry clears owned clipboard content.
         clock = clock.add(const Duration(minutes: 2));
         final lateSweeper = FlutterTransferClipboard(
           preferences: prefs,
           now: () => clock,
         );
         expect(await lateSweeper.sweepExpired(), isTrue);
-        expect(clipboardText, '');
+        expect(clip.text(), '');
       },
     );
   });

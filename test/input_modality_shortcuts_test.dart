@@ -16,10 +16,10 @@ import 'package:parfait/app/ui/controls/parfait_slider.dart';
 import 'helpers/localized_app.dart';
 
 Future<void> _sendChord(
-  WidgetTester tester, {
-  required LogicalKeyboardKey key,
+  WidgetTester tester,
+  LogicalKeyboardKey key, [
   LogicalKeyboardKey? modifier,
-}) async {
+]) async {
   if (modifier != null) await tester.sendKeyDownEvent(modifier);
   await tester.sendKeyDownEvent(key);
   await tester.sendKeyUpEvent(key);
@@ -130,7 +130,7 @@ void main() {
       await tester.pump();
       expect(viewerFocus.hasFocus, isTrue);
 
-      await _sendChord(tester, key: LogicalKeyboardKey.arrowRight);
+      await _sendChord(tester, LogicalKeyboardKey.arrowRight);
       await tester.pump();
       expect(arrows, 1);
 
@@ -166,19 +166,22 @@ void main() {
       addTearDown(controller.dispose);
 
       final rootNavKey = GlobalKey<NavigatorState>();
+      GoRoute pageRoute(
+        String path,
+        String text, {
+        GlobalKey<NavigatorState>? navKey,
+      }) => GoRoute(
+        path: path,
+        parentNavigatorKey: navKey,
+        builder: (_, _) => Scaffold(body: Text(text)),
+      );
       late final GoRouter router;
       router = GoRouter(
         navigatorKey: rootNavKey,
         initialLocation: '/recommended',
         routes: [
-          GoRoute(
-            path: '/login',
-            builder: (_, _) => const Scaffold(body: Text('login')),
-          ),
-          GoRoute(
-            path: '/search/input',
-            builder: (_, _) => const Scaffold(body: Text('root search')),
-          ),
+          pageRoute('/login', 'login'),
+          pageRoute('/search/input', 'root search'),
           GoRoute(
             path: '/recommended',
             builder: (ctx, _) => Scaffold(
@@ -216,24 +219,24 @@ void main() {
               ),
             ),
             routes: [
-              GoRoute(
-                path: 'detail',
-                builder: (_, _) => const Scaffold(body: Text('detail page')),
-              ),
-              GoRoute(
-                path: 'search/input',
-                builder: (_, _) => const Scaffold(body: Text('search route')),
-              ),
-              GoRoute(
-                path: 'illust/1/viewer/0',
-                parentNavigatorKey: rootNavKey,
-                builder: (_, _) => const Scaffold(body: Text('viewer')),
-              ),
+              pageRoute('detail', 'detail page'),
+              pageRoute('search/input', 'search route'),
+              pageRoute('illust/1/viewer/0', 'viewer', navKey: rootNavKey),
             ],
           ),
         ],
       );
       addTearDown(router.dispose);
+      Future<void> chord(LogicalKeyboardKey key, [LogicalKeyboardKey? mod]) =>
+          _sendChord(tester, key, mod);
+      Future<void> chordAndSettle(
+        LogicalKeyboardKey key, [
+        LogicalKeyboardKey? mod,
+      ]) async {
+        await chord(key, mod);
+        await tester.pumpAndSettle();
+      }
+
       Future<void> pumpKb(Key key) async {
         await tester.pumpWidget(
           localizedRouterApp(
@@ -249,7 +252,7 @@ void main() {
 
       // Back via keyboard chord, mouse side button, and Windows channel.
       for (final trigger in [
-        () => _sendChord(tester, key: backKey, modifier: backModifier),
+        () => chord(backKey, backModifier),
         () async {
           final mouse = TestPointer(1, PointerDeviceKind.mouse);
           await tester.sendEventToBinding(
@@ -262,8 +265,7 @@ void main() {
           expect(await _invokeNavCommand('back'), isTrue);
         },
       ]) {
-        await tester.tap(find.text('go detail'));
-        await tester.pumpAndSettle();
+        await tester.tapText('go detail');
         expect(find.text('detail page'), findsOneWidget);
         await trigger();
         await tester.pumpAndSettle();
@@ -271,62 +273,41 @@ void main() {
       }
 
       // Search & refresh shortcuts while not editing.
-      await _sendChord(
-        tester,
-        key: LogicalKeyboardKey.keyF,
-        modifier: modifier,
-      );
-      await _sendChord(tester, key: LogicalKeyboardKey.slash);
+      await chord(LogicalKeyboardKey.keyF, modifier);
+      await chord(LogicalKeyboardKey.slash);
       await tester.pump();
       expect(anchorSearches, 2);
 
-      await _sendChord(tester, key: LogicalKeyboardKey.f5);
-      await tester.pumpAndSettle();
-      await _sendChord(
-        tester,
-        key: LogicalKeyboardKey.keyR,
-        modifier: modifier,
-      );
-      await tester.pumpAndSettle();
+      await chordAndSettle(LogicalKeyboardKey.f5);
+      await chordAndSettle(LogicalKeyboardKey.keyR, modifier);
       expect(refreshes, 2);
 
       // Blocked behind modal dialog & root viewer & on /login.
-      await tester.tap(find.text('open dlg'));
-      await tester.pumpAndSettle();
-      await _sendChord(tester, key: LogicalKeyboardKey.slash);
-      await tester.pumpAndSettle();
+      await tester.tapText('open dlg');
+      await chordAndSettle(LogicalKeyboardKey.slash);
       expect(anchorSearches, 2);
       expect(find.text('search route'), findsNothing);
       expect(await _invokeNavCommand('back'), isTrue);
       await tester.pumpAndSettle();
 
       // While editing TextField: `/` does not search, Escape unfocuses only.
+      EditableText? focusedEditor() =>
+          primaryFocus?.context?.findAncestorWidgetOfExactType<EditableText>();
       await tester.tap(find.byType(TextField));
       await tester.pump();
-      await _sendChord(tester, key: LogicalKeyboardKey.slash);
-      await _sendChord(tester, key: backKey, modifier: backModifier);
+      await chord(LogicalKeyboardKey.slash);
+      await chord(backKey, backModifier);
       await tester.pump();
       expect(anchorSearches, 2);
-      expect(
-        primaryFocus?.context?.findAncestorWidgetOfExactType<EditableText>(),
-        isNotNull,
-      );
-      await _sendChord(tester, key: LogicalKeyboardKey.escape);
+      expect(focusedEditor(), isNotNull);
+      await chord(LogicalKeyboardKey.escape);
       await tester.pump();
-      expect(
-        primaryFocus?.context?.findAncestorWidgetOfExactType<EditableText>(),
-        isNull,
-      );
+      expect(focusedEditor(), isNull);
 
       // Root viewer & auth /login block search; replacing KeyboardBack keeps channel alive.
       unawaited(router.push('/recommended/illust/1/viewer/0'));
       await tester.pumpAndSettle();
-      await _sendChord(
-        tester,
-        key: LogicalKeyboardKey.keyF,
-        modifier: modifier,
-      );
-      await tester.pumpAndSettle();
+      await chordAndSettle(LogicalKeyboardKey.keyF, modifier);
       expect(anchorSearches, 2);
       expect(find.text('search route'), findsNothing);
       await pumpKb(const ValueKey('kb2'));
@@ -337,54 +318,33 @@ void main() {
       // Anchor absent falls back to pushing /recommended/search/input.
       showAnchor.value = false;
       await tester.pump();
-      await _sendChord(
-        tester,
-        key: LogicalKeyboardKey.keyF,
-        modifier: modifier,
-      );
-      await tester.pumpAndSettle();
+      await chordAndSettle(LogicalKeyboardKey.keyF, modifier);
       expect(find.text('search route'), findsOneWidget);
 
       router.go('/login');
       await tester.pumpAndSettle();
-      await _sendChord(
-        tester,
-        key: LogicalKeyboardKey.keyF,
-        modifier: modifier,
-      );
-      await _sendChord(tester, key: LogicalKeyboardKey.slash);
-      await tester.pumpAndSettle();
+      await chord(LogicalKeyboardKey.keyF, modifier);
+      await chordAndSettle(LogicalKeyboardKey.slash);
       expect(find.text('login'), findsOneWidget);
       expect(find.text('root search'), findsNothing);
 
       // Focus gain keeps held modifiers; focus loss releases them.
+      bool backModPressed() => isMac
+          ? HardwareKeyboard.instance.isMetaPressed
+          : HardwareKeyboard.instance.isAltPressed;
+      void setViewFocus(ViewFocusState state) =>
+          WidgetsBinding.instance.handleViewFocusChanged(
+            ViewFocusEvent(
+              viewId: 0,
+              state: state,
+              direction: ViewFocusDirection.undefined,
+            ),
+          );
       await tester.sendKeyDownEvent(backModifier);
-      WidgetsBinding.instance.handleViewFocusChanged(
-        const ViewFocusEvent(
-          viewId: 0,
-          state: ViewFocusState.focused,
-          direction: ViewFocusDirection.undefined,
-        ),
-      );
-      expect(
-        isMac
-            ? HardwareKeyboard.instance.isMetaPressed
-            : HardwareKeyboard.instance.isAltPressed,
-        isTrue,
-      );
-      WidgetsBinding.instance.handleViewFocusChanged(
-        const ViewFocusEvent(
-          viewId: 0,
-          state: ViewFocusState.unfocused,
-          direction: ViewFocusDirection.undefined,
-        ),
-      );
-      expect(
-        isMac
-            ? HardwareKeyboard.instance.isMetaPressed
-            : HardwareKeyboard.instance.isAltPressed,
-        isFalse,
-      );
+      setViewFocus(ViewFocusState.focused);
+      expect(backModPressed(), isTrue);
+      setViewFocus(ViewFocusState.unfocused);
+      expect(backModPressed(), isFalse);
     },
   );
 

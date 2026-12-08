@@ -15,6 +15,7 @@ import 'package:parfait/core/updater/update_providers.dart';
 import 'package:parfait/features/settings/pages/about_settings_page.dart';
 
 import 'helpers/localized_app.dart';
+import 'helpers/platform_channels.dart';
 import 'helpers/prompt_host.dart';
 import 'helpers/recording_haptics.dart';
 import 'helpers/recording_share_service.dart';
@@ -51,46 +52,18 @@ void main() {
   group('SystemShareService', () {
     test('missing platform support falls back to the clipboard', () async {
       final payload = SharePayload.user(id: 42, name: 'tester');
-      String? copied;
-      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
-          .setMockMethodCallHandler(SystemChannels.platform, (call) async {
-            if (call.method == 'Clipboard.setData') {
-              copied = (call.arguments as Map)['text'] as String?;
-            }
-            return null;
-          });
-      addTearDown(
-        () => TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
-            .setMockMethodCallHandler(SystemChannels.platform, null),
-      );
+      final clipboard = mockClipboard();
 
       // share_plus has no implementation in the test environment, so the
       // plugin throws and the service must degrade to a clipboard copy
       // instead of surfacing an error.
       final outcome = await const SystemShareService().share(payload);
       expect(outcome, ShareOutcome.copiedToClipboard);
-      expect(copied, payload.text);
+      expect(clipboard.text(), payload.text);
     });
   });
 
   group('copyToClipboard', () {
-    List<String> mockClipboard({bool fail = false}) {
-      final written = <String>[];
-      final messenger =
-          TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
-      messenger.setMockMethodCallHandler(SystemChannels.platform, (call) async {
-        if (call.method == 'Clipboard.setData') {
-          if (fail) throw PlatformException(code: 'clipboard_unavailable');
-          written.add((call.arguments as Map)['text'] as String);
-        }
-        return null;
-      });
-      addTearDown(
-        () => messenger.setMockMethodCallHandler(SystemChannels.platform, null),
-      );
-      return written;
-    }
-
     Future<BuildContext> pumpHost(WidgetTester tester) async {
       late BuildContext context;
       await tester.pumpWidget(
@@ -113,20 +86,20 @@ void main() {
       tester,
     ) async {
       final haptics = recordHaptics();
-      final written = mockClipboard();
+      final clipboard = mockClipboard();
       final context = await pumpHost(tester);
 
       await copyToClipboard(context, 'pixiv.net', message: 'Copied');
       await tester.pump();
 
-      expect(written, ['pixiv.net']);
+      expect(clipboard.written, ['pixiv.net']);
       expect(haptics.roles, [HapticRole.success]);
       expect(find.text('Copied'), findsOneWidget);
     });
 
     testWidgets('a failed write claims nothing', (tester) async {
       final haptics = recordHaptics();
-      mockClipboard(fail: true);
+      mockClipboard(failWrite: true);
       final context = await pumpHost(tester);
 
       await expectLater(

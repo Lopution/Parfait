@@ -27,6 +27,12 @@ import 'helpers/fake_settings.dart';
 
 const String _apiHost = 'app-api.pixiv.net';
 const String _api = 'https://$_apiHost/v1/illust/recommended?offset=0';
+final _apiUri = Uri.parse(_api);
+final _bookmarkUri = Uri.parse('https://$_apiHost/v2/illust/bookmark/add');
+const _importedCred = Credential(
+  accessToken: 'imported-access',
+  refreshToken: 'imported-refresh',
+);
 const _avatar = 'https://i.pximg.net/170.jpg';
 
 /// Mutable fixture shared between the transports and the assertions.
@@ -225,7 +231,7 @@ void main() {
         languageTag: 'ja',
       );
 
-      await client.getJson(Uri.parse(_api));
+      await client.getJson(_apiUri);
 
       final request = fixture.apiRequests.single;
       expect(request.headers['Authorization'], 'Bearer old-access');
@@ -273,13 +279,7 @@ void main() {
     () async {
       final (container, client, credentials, fixture) = await _makeWorld();
 
-      await client.getJsonWithCredential(
-        Uri.parse(_api),
-        credential: const Credential(
-          accessToken: 'imported-access',
-          refreshToken: 'imported-refresh',
-        ),
-      );
+      await client.getJsonWithCredential(_apiUri, credential: _importedCred);
 
       expect(
         fixture.apiRequests.single.headers['Authorization'],
@@ -296,10 +296,7 @@ void main() {
     await expectLater(
       client.getJsonWithCredential(
         Uri.parse('https://evil.example/v1/user/detail'),
-        credential: const Credential(
-          accessToken: 'imported-access',
-          refreshToken: 'imported-refresh',
-        ),
+        credential: _importedCred,
       ),
       throwsA(isA<PixivDestinationException>()),
     );
@@ -317,7 +314,7 @@ void main() {
 
       await expectLater(
         client.getJsonWithCredential(
-          Uri.parse(_api),
+          _apiUri,
           credential: const Credential(
             accessToken: 'old-access',
             refreshToken: 'imported-refresh',
@@ -340,10 +337,7 @@ void main() {
 
       final results = await Future.wait([
         for (var i = 0; i < 20; i++)
-          client
-              .getJson(Uri.parse(_api))
-              .then((_) => 'ok')
-              .onError((_, _) => 'error'),
+          client.getJson(_apiUri).then((_) => 'ok').onError((_, _) => 'error'),
       ]);
 
       expect(results, everyElement('ok'));
@@ -357,10 +351,7 @@ void main() {
     final fixture = _Fixture(apiDelay: const Duration(milliseconds: 20));
     final (container, client, _, fixtureF) = await _makeWorld(fixture: fixture);
 
-    await Future.wait([
-      client.getJson(Uri.parse(_api)),
-      client.getJson(Uri.parse(_api)),
-    ]);
+    await Future.wait([client.getJson(_apiUri), client.getJson(_apiUri)]);
 
     expect(fixtureF.apiRequests, hasLength(1));
   });
@@ -370,10 +361,7 @@ void main() {
     final fixture = _Fixture(rejectAll: true);
     final (container, client, _, _) = await _makeWorld(fixture: fixture);
 
-    await expectLater(
-      client.getJson(Uri.parse(_api)),
-      throwsA(isA<ApiUnauthorized>()),
-    );
+    await expectLater(client.getJson(_apiUri), throwsA(isA<ApiUnauthorized>()));
 
     expect(fixture.apiRequests, hasLength(2));
     expect(fixture.refreshCalls, 1);
@@ -549,7 +537,7 @@ void main() {
       );
 
       final response = await client.post(
-        Uri.parse('https://$_apiHost/v2/illust/bookmark/add'),
+        _bookmarkUri,
         body: const {'illust_id': '42', 'restrict': 'public'},
         allowAuthReplay: true,
       );
@@ -590,7 +578,7 @@ void main() {
       );
 
       final bookmark = client.post(
-        Uri.parse('https://$_apiHost/v2/illust/bookmark/add'),
+        _bookmarkUri,
         body: const {'illust_id': '42', 'restrict': 'public'},
         allowAuthReplay: true,
       );
@@ -621,7 +609,7 @@ void main() {
 
     await expectLater(
       client.post(
-        Uri.parse('https://$_apiHost/v2/illust/bookmark/add'),
+        _bookmarkUri,
         body: const {'illust_id': '42', 'restrict': 'public'},
         allowAuthReplay: true,
       ),
@@ -883,9 +871,13 @@ void main() {
     }
     expect(caught, isNotNull);
     final rendered = '$caught';
-    expect(rendered.contains('old-access'), isFalse);
-    expect(rendered.contains('new-access'), isFalse);
-    expect(rendered.contains('old-refresh'), isFalse);
-    expect(rendered.contains('Bearer'), isFalse);
+    for (final secret in const [
+      'old-access',
+      'new-access',
+      'old-refresh',
+      'Bearer',
+    ]) {
+      expect(rendered.contains(secret), isFalse);
+    }
   });
 }

@@ -102,14 +102,20 @@ void main() {
       if (await dir.exists()) await dir.delete(recursive: true);
     });
 
+    Future<LocalNovel> importText(
+      String name,
+      String text, {
+      Directory? target,
+    }) => repository.importBytes(
+      fileName: name,
+      bytes: Uint8List.fromList(utf8.encode(text)),
+      targetDir: target ?? dir,
+    );
+
     test(
       'import decodes, copies under the directory and indexes a row',
       () async {
-        final novel = await repository.importBytes(
-          fileName: '我的小说.txt',
-          bytes: Uint8List.fromList(utf8.encode('正文一二三')),
-          targetDir: dir,
-        );
+        final novel = await importText('我的小说.txt', '正文一二三');
 
         expect(novel.title, '我的小说');
         expect(novel.charCount, 5);
@@ -193,11 +199,7 @@ void main() {
       final db = await database.database;
       await db.execute('DROP TABLE ${LocalNovelDatabase.table}');
       await expectLater(
-        repository.importBytes(
-          fileName: 'lost.txt',
-          bytes: Uint8List.fromList(utf8.encode('正文')),
-          targetDir: target,
-        ),
+        importText('lost.txt', '正文', target: target),
         throwsA(isA<DatabaseException>()),
       );
       expect(target.listSync(), isEmpty);
@@ -287,23 +289,17 @@ void main() {
     );
 
     test('same file name imports get unique paths, even at once', () async {
-      Future<LocalNovel> import(String text) => repository.importBytes(
-        fileName: 'dup.txt',
-        bytes: Uint8List.fromList(utf8.encode(text)),
-        targetDir: dir,
-      );
-      final [first, second] = await Future.wait([import('一'), import('二')]);
+      final [first, second] = await Future.wait([
+        importText('dup.txt', '一'),
+        importText('dup.txt', '二'),
+      ]);
       expect(first.path, isNot(second.path));
       expect(await File(first.path).readAsString(), '一');
       expect(await File(second.path).readAsString(), '二');
     });
 
     test('delete removes the row and the file together', () async {
-      final novel = await repository.importBytes(
-        fileName: 'gone.txt',
-        bytes: Uint8List.fromList(utf8.encode('删除我')),
-        targetDir: dir,
-      );
+      final novel = await importText('gone.txt', '删除我');
       final path = novel.path;
       await repository.delete(novel);
       expect(await repository.list(), isEmpty);
@@ -311,11 +307,7 @@ void main() {
     });
 
     test('read offset persists through updateReadOffset', () async {
-      final novel = await repository.importBytes(
-        fileName: 'progress.txt',
-        bytes: Uint8List.fromList(utf8.encode('进度')),
-        targetDir: dir,
-      );
+      final novel = await importText('progress.txt', '进度');
       await repository.updateReadOffset(novel.id, 1234);
       final reloaded = await repository.get(novel.id);
       expect(reloaded!.readOffset, 1234);
@@ -506,22 +498,7 @@ void main() {
         final manager = DownloadManager(
           transport: FakeTransport(),
           sinkFactory: sinks,
-          customExecutor:
-              ({
-                required request,
-                required snapshot,
-                required sink,
-                required cancelToken,
-                required checkOwner,
-                required onProgress,
-              }) => executor.execute(
-                request: request,
-                snapshot: snapshot,
-                sink: sink,
-                cancelToken: cancelToken,
-                checkOwner: checkOwner,
-                onProgress: onProgress,
-              ),
+          customExecutor: executor.execute,
           submissionContext: () => const DownloadSubmissionContext(
             accountId: 'acc',
             destination: DownloadDestination.builtin,
@@ -657,41 +634,31 @@ void main() {
         // restart must dispatch by URL shape, never feeding seriesId/localId
         // into fetchNovelDetail.
         final fetchedSingleIds = <int>[];
-        final executor = NovelTxtDownloadExecutor(
-          payloads: NovelTxtPayloadStore(),
-          fetchNovelDetail: (id) async {
-            fetchedSingleIds.add(id);
-            return NovelEntity(
-              id: id,
-              title: 'Wrong Novel $id',
-              caption: '',
-              user: const UserEntity(id: 1, name: 'u', account: 'u'),
-              tags: const [],
-              textLength: 5,
-              contentVersion: 'v1',
-              contentAvailable: true,
-              paragraphs: NovelContentMapper.parse(
-                'WRONG_CONTENT',
-                images: false,
-              ).paragraphs,
-            );
-          },
+        NovelEntity stubNovel(int id, String title, String body) => NovelEntity(
+          id: id,
+          title: title,
+          caption: '',
+          user: const UserEntity(id: 1, name: 'u', account: 'u'),
+          tags: const [],
+          textLength: body.length,
+          contentVersion: 'v1',
+          contentAvailable: true,
+          paragraphs: NovelContentMapper.parse(body, images: false).paragraphs,
         );
-
-        Future<void> runCold(Uri url, int illustId) async {
+        Future<String> run(
+          NovelTxtDownloadExecutor exec,
+          String url,
+          int illustId,
+        ) async {
           final sinks = MemorySinkFactory();
           final req = DownloadRequest(
             illustId: illustId,
             pageIndex: 0,
-            url: url,
+            url: Uri.parse(url),
             target: DownloadTarget.novelTxt,
           );
-          final sink = await sinks.begin(
-            req,
-            'out.txt',
-            destination: DownloadDestination.builtin,
-          );
-          await executor.execute(
+          final sink = await sinks.begin(req, 'out.txt');
+          await exec.execute(
             request: req,
             snapshot: DownloadSubmissionSnapshot(
               snapshotId: 's',
@@ -700,75 +667,6 @@ void main() {
               request: req,
               accountId: 'acc',
               submittedAt: DateTime.utc(2026, 11, 27),
-              destination: DownloadDestination.builtin,
-            ),
-            sink: sink,
-            cancelToken: DownloadCancelToken(),
-            checkOwner: () {},
-            onProgress: ({receivedBytes, totalBytes}) {},
-          );
-        }
-
-        await expectLater(
-          () => runCold(
-            Uri.parse('https://i.pximg.net/novel/series_900.txt'),
-            900,
-          ),
-          throwsA(isA<FormatException>()),
-        );
-        await expectLater(
-          () => runCold(Uri.parse('https://i.pximg.net/novel/local_7.txt'), 7),
-          throwsA(isA<FormatException>()),
-        );
-        expect(fetchedSingleIds, isEmpty);
-
-        // With all three callbacks wired, cold restart rebuilds each URL kind
-        // from its exact source without cross-calling fetchNovelDetail.
-        final wired = NovelTxtDownloadExecutor(
-          payloads: NovelTxtPayloadStore(),
-          fetchNovelDetail: (id) async {
-            fetchedSingleIds.add(id);
-            return NovelEntity(
-              id: id,
-              title: 'Single $id',
-              caption: '',
-              user: const UserEntity(id: 1, name: 'u', account: 'u'),
-              tags: const [],
-              textLength: 6,
-              contentVersion: 'v1',
-              contentAvailable: true,
-              paragraphs: NovelContentMapper.parse(
-                'SINGLE_BODY',
-                images: false,
-              ).paragraphs,
-            );
-          },
-          fetchSeriesTxt: (seriesId) async => 'SERIES_$seriesId',
-          readLocalNovelTxt: (localId) async => 'LOCAL_$localId',
-        );
-        Future<String> runWired(Uri url, int illustId) async {
-          final sinks = MemorySinkFactory();
-          final req = DownloadRequest(
-            illustId: illustId,
-            pageIndex: 0,
-            url: url,
-            target: DownloadTarget.novelTxt,
-          );
-          final sink = await sinks.begin(
-            req,
-            'out.txt',
-            destination: DownloadDestination.builtin,
-          );
-          await wired.execute(
-            request: req,
-            snapshot: DownloadSubmissionSnapshot(
-              snapshotId: 's',
-              jobId: 'j',
-              groupId: null,
-              request: req,
-              accountId: 'acc',
-              submittedAt: DateTime.utc(2026, 11, 27),
-              destination: DownloadDestination.builtin,
             ),
             sink: sink,
             cancelToken: DownloadCancelToken(),
@@ -778,19 +676,43 @@ void main() {
           return utf8.decode(sinks.sinks.single.bytes);
         }
 
+        final cold = NovelTxtDownloadExecutor(
+          payloads: NovelTxtPayloadStore(),
+          fetchNovelDetail: (id) async {
+            fetchedSingleIds.add(id);
+            return stubNovel(id, 'Wrong Novel $id', 'WRONG_CONTENT');
+          },
+        );
+        for (final (url, id) in const [
+          ('https://i.pximg.net/novel/series_900.txt', 900),
+          ('https://i.pximg.net/novel/local_7.txt', 7),
+        ]) {
+          await expectLater(() => run(cold, url, id), throwsFormatException);
+        }
+        expect(fetchedSingleIds, isEmpty);
+
+        // With all three callbacks wired, cold restart rebuilds each URL kind
+        // from its exact source without cross-calling fetchNovelDetail.
+        final wired = NovelTxtDownloadExecutor(
+          payloads: NovelTxtPayloadStore(),
+          fetchNovelDetail: (id) async {
+            fetchedSingleIds.add(id);
+            return stubNovel(id, 'Single $id', 'SINGLE_BODY');
+          },
+          fetchSeriesTxt: (seriesId) async => 'SERIES_$seriesId',
+          readLocalNovelTxt: (localId) async => 'LOCAL_$localId',
+        );
+
         expect(
-          await runWired(
-            Uri.parse('https://i.pximg.net/novel/series_900.txt'),
-            900,
-          ),
+          await run(wired, 'https://i.pximg.net/novel/series_900.txt', 900),
           'SERIES_900',
         );
         expect(
-          await runWired(Uri.parse('https://i.pximg.net/novel/local_7.txt'), 7),
+          await run(wired, 'https://i.pximg.net/novel/local_7.txt', 7),
           'LOCAL_7',
         );
         expect(
-          await runWired(Uri.parse('https://i.pximg.net/novel/42.txt'), 42),
+          await run(wired, 'https://i.pximg.net/novel/42.txt', 42),
           contains('SINGLE_BODY'),
         );
         expect(fetchedSingleIds, [42]);

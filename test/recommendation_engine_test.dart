@@ -38,8 +38,57 @@ IllustEntity _work(
   return parseIllust(json);
 }
 
+typedef _Ranked = ({
+  List<ScoredCandidate> selected,
+  List<ScoredCandidate> remaining,
+});
+
+final _now = DateTime.utc(2026, 12, 3, 12);
+
+RecommendationSignal _signal(
+  int workId,
+  int authorId,
+  List<String> tags, {
+  String authorName = 'author',
+  RecommendationSignalKind kind = RecommendationSignalKind.bookmark,
+  double weight = 3.0,
+  WorkSubtype subtype = WorkSubtype.illust,
+  Duration age = const Duration(days: 1),
+}) => RecommendationSignal(
+  accountId: 'a1',
+  contentType: RecommendationContentType.illust,
+  workSubtype: subtype,
+  workId: workId,
+  authorId: authorId,
+  authorName: authorName,
+  signalKind: kind,
+  weight: weight,
+  tags: tags,
+  occurredAt: _now.subtract(age),
+);
+
+RecommendationCandidate _cand(
+  int id, {
+  int authorId = 99,
+  List<String> tags = const [],
+  CandidateSource source = CandidateSource.officialRecommended,
+  int relatedHitCount = 0,
+  int totalBookmarks = 120,
+  int totalView = 1000,
+}) => RecommendationCandidate(
+  entity: _work(
+    id,
+    authorId: authorId,
+    tags: [for (final t in tags) (t, null)],
+    totalBookmarks: totalBookmarks,
+    totalView: totalView,
+  ),
+  source: source,
+  relatedHitCount: relatedHitCount,
+);
+
 void main() {
-  final now = DateTime.utc(2026, 12, 3, 12);
+  final now = _now;
 
   group('TasteProfileEngine', () {
     test(
@@ -53,10 +102,9 @@ void main() {
           greaterThan(1.0),
         );
 
-        expect(isGenericStopTag('10000users入り'), isTrue);
-        expect(isGenericStopTag('オリジナル'), isTrue);
-        expect(isGenericStopTag('原创'), isTrue);
-        expect(isGenericStopTag('девушка'), isTrue);
+        for (final stop in const ['10000users入り', 'オリジナル', '原创', 'девушка']) {
+          expect(isGenericStopTag(stop), isTrue, reason: stop);
+        }
         expect(isGenericStopTag('初音ミク'), isFalse);
 
         final fold = TagFoldTable()
@@ -65,30 +113,22 @@ void main() {
           ]);
         final profile = TasteProfileEngine.buildProfile(
           signals: [
-            RecommendationSignal(
-              accountId: 'a1',
-              contentType: RecommendationContentType.illust,
-              workSubtype: WorkSubtype.illust,
-              workId: 1,
-              authorId: 10,
-              authorName: 'Alice',
-              signalKind: RecommendationSignalKind.bookmark,
-              weight: 3.0,
-              // Legacy history-style mixed raw + translated tags.
-              tags: const ['初音ミク', '初音未来', '10000users入り', 'オリジナル'],
-              occurredAt: now.subtract(const Duration(days: 1)),
-            ),
-            RecommendationSignal(
-              accountId: 'a1',
-              contentType: RecommendationContentType.illust,
-              workSubtype: WorkSubtype.manga,
-              workId: 2,
-              authorId: 0, // Legacy null author_id fallback
+            // Legacy history-style mixed raw + translated tags.
+            _signal(1, 10, const [
+              '初音ミク',
+              '初音未来',
+              '10000users入り',
+              'オリジナル',
+            ], authorName: 'Alice'),
+            _signal(
+              2,
+              0, // Legacy null author_id fallback
+              const ['サイバーパンク'],
               authorName: '',
-              signalKind: RecommendationSignalKind.dwell,
+              subtype: WorkSubtype.manga,
+              kind: RecommendationSignalKind.dwell,
               weight: 1.0,
-              tags: const ['サイバーパンク'],
-              occurredAt: now.subtract(const Duration(days: 22)),
+              age: const Duration(days: 22),
             ),
           ],
           softDislikes: const [],
@@ -122,29 +162,16 @@ void main() {
     test('respects suppressions and decays older signals', () {
       final profile = TasteProfileEngine.buildProfile(
         signals: [
-          RecommendationSignal(
-            accountId: 'a1',
-            contentType: RecommendationContentType.illust,
-            workSubtype: WorkSubtype.illust,
-            workId: 1,
-            authorId: 11,
-            authorName: 'Recent',
-            signalKind: RecommendationSignalKind.bookmark,
-            weight: 3.0,
-            tags: const ['recent_tag', 'suppressed_tag'],
-            occurredAt: now.subtract(const Duration(days: 1)),
-          ),
-          RecommendationSignal(
-            accountId: 'a1',
-            contentType: RecommendationContentType.illust,
-            workSubtype: WorkSubtype.illust,
-            workId: 2,
-            authorId: 12,
+          _signal(1, 11, const [
+            'recent_tag',
+            'suppressed_tag',
+          ], authorName: 'Recent'),
+          _signal(
+            2,
+            12,
+            const ['stale_tag'],
             authorName: 'Stale',
-            signalKind: RecommendationSignalKind.bookmark,
-            weight: 3.0,
-            tags: const ['stale_tag'],
-            occurredAt: now.subtract(const Duration(days: 42)),
+            age: const Duration(days: 42),
           ),
         ],
         softDislikes: const [],
@@ -183,41 +210,29 @@ void main() {
             // Same author 11 has two top bookmark signals -> seed picker must
             // spread distinct authors before repeating author 11.
             for (var i = 1; i <= 2; i++)
-              RecommendationSignal(
-                accountId: 'a1',
-                contentType: RecommendationContentType.illust,
-                workSubtype: WorkSubtype.illust,
-                workId: i,
-                authorId: 11,
+              _signal(
+                i,
+                11,
+                const ['ブルーアーカイブ', 'ブルアカ', 'BlueArchive', 'イラスト', '女の子'],
                 authorName: 'BA11',
-                signalKind: RecommendationSignalKind.bookmark,
-                weight: 3.0,
-                tags: const ['ブルーアーカイブ', 'ブルアカ', 'BlueArchive', 'イラスト', '女の子'],
-                occurredAt: now.subtract(Duration(hours: i)),
+                age: Duration(hours: i),
               ),
-            RecommendationSignal(
-              accountId: 'a1',
-              contentType: RecommendationContentType.illust,
-              workSubtype: WorkSubtype.illust,
-              workId: 3,
-              authorId: 12,
+            _signal(
+              3,
+              12,
+              const ['ブルーアーカイブ', 'ブルアカ', 'BlueArchive'],
               authorName: 'BA12',
-              signalKind: RecommendationSignalKind.bookmark,
               weight: 2.5,
-              tags: const ['ブルーアーカイブ', 'ブルアカ', 'BlueArchive'],
-              occurredAt: now.subtract(const Duration(hours: 3)),
+              age: const Duration(hours: 3),
             ),
-            RecommendationSignal(
-              accountId: 'a1',
-              contentType: RecommendationContentType.illust,
-              workSubtype: WorkSubtype.illust,
-              workId: 4,
-              authorId: 21,
+            _signal(
+              4,
+              21,
+              const ['夕焼け', '風景画'],
               authorName: 'DLArtist',
-              signalKind: RecommendationSignalKind.download,
+              kind: RecommendationSignalKind.download,
               weight: 2.5,
-              tags: const ['夕焼け', '風景画'],
-              occurredAt: now.subtract(const Duration(hours: 4)),
+              age: const Duration(hours: 4),
             ),
           ],
           softDislikes: const [],
@@ -271,76 +286,41 @@ void main() {
       () {
         final candidates = [
           // Hard-excluded disliked work.
-          RecommendationCandidate(
-            entity: _work(
-              999,
-              authorId: 100,
-              tags: const [('cyberpunk', null)],
-            ),
-            source: CandidateSource.officialRecommended,
-          ),
+          _cand(999, authorId: 100, tags: const ['cyberpunk']),
           // Four works by the same top author to verify author diversity decay.
           for (var i = 1; i <= 4; i++)
-            RecommendationCandidate(
-              entity: _work(
-                i,
-                authorId: 100,
-                tags: const [('cyberpunk', null)],
-              ),
-              source: CandidateSource.officialRecommended,
-            ),
+            _cand(i, authorId: 100, tags: const ['cyberpunk']),
           // Strong matches by two other authors.
-          RecommendationCandidate(
-            entity: _work(
-              10,
-              authorId: 200,
-              tags: const [('cyberpunk', null), ('mecha', null)],
-            ),
+          _cand(
+            10,
+            authorId: 200,
+            tags: const ['cyberpunk', 'mecha'],
             source: CandidateSource.relatedSeed,
           ),
-          RecommendationCandidate(
-            entity: _work(
-              12,
-              authorId: 202,
-              tags: const [('cyberpunk', null), ('mecha', null)],
-            ),
-            source: CandidateSource.officialRecommended,
-          ),
+          _cand(12, authorId: 202, tags: const ['cyberpunk', 'mecha']),
           // Recently viewed match (should be strongly demoted).
-          RecommendationCandidate(
-            entity: _work(11, authorId: 201, tags: const [('cyberpunk', null)]),
-            source: CandidateSource.officialRecommended,
-          ),
+          _cand(11, authorId: 201, tags: const ['cyberpunk']),
           // Out-of-bubble high-quality explore candidates.
           for (var i = 20; i < 25; i++)
-            RecommendationCandidate(
-              entity: _work(
-                i,
-                authorId: 300 + i,
-                tags: [('watercolor_$i', null)],
-                totalBookmarks: 4000,
-                totalView: 18000,
-              ),
-              source: CandidateSource.officialRecommended,
+            _cand(
+              i,
+              authorId: 300 + i,
+              tags: ['watercolor_$i'],
+              totalBookmarks: 4000,
+              totalView: 18000,
             ),
         ];
 
-        final balanced = RecommendationScorer.rank(
+        _Ranked rankWith(ExplorationTilt tilt) => RecommendationScorer.rank(
           candidates,
           profile: warmProfile(),
-          tilt: ExplorationTilt.balanced,
+          tilt: tilt,
           now: now,
           pageSize: 8,
           recentViewedIds: const {11},
         );
-        final explore = RecommendationScorer.rank(
-          candidates,
-          profile: warmProfile(),
-          tilt: ExplorationTilt.explore,
-          now: now,
-          pageSize: 8,
-          recentViewedIds: const {11},
-        );
+        final balanced = rankWith(ExplorationTilt.balanced);
+        final explore = rankWith(ExplorationTilt.explore);
 
         final ids = [for (final s in balanced.selected) s.candidate.entity.id];
         expect(ids, isNot(contains(999)));
@@ -355,13 +335,10 @@ void main() {
           lessThan(ids.contains(11) ? ids.indexOf(11) : 99),
         );
 
-        final balancedExploreCount = balanced.selected
+        int exploreCount(_Ranked page) => page.selected
             .where((s) => s.reason == RecommendationReasonKind.explorePick)
             .length;
-        final exploreModeCount = explore.selected
-            .where((s) => s.reason == RecommendationReasonKind.explorePick)
-            .length;
-        expect(exploreModeCount, greaterThan(balancedExploreCount));
+        expect(exploreCount(explore), greaterThan(exploreCount(balanced)));
       },
     );
 
@@ -371,10 +348,7 @@ void main() {
         // All works have negative rawScore (e.g. recently viewed + blur-muted).
         final candidates = [
           for (var i = 1; i <= 3; i++)
-            RecommendationCandidate(
-              entity: _work(i, authorId: 500, tags: const [('gore', null)]),
-              source: CandidateSource.officialRecommended,
-            ),
+            _cand(i, authorId: 500, tags: const ['gore']),
         ];
         final ranked = RecommendationScorer.rank(
           candidates,
@@ -443,57 +417,23 @@ void main() {
         expect(skipEvidence.authorSkipRates[700] ?? 0, greaterThan(0));
 
         // Multi-head predictions: bounded in (0, 1) and head-specific.
-        final bmPred = ActionProbabilityModel.predict(
-          candidate: RecommendationCandidate(
-            entity: _work(
-              1,
-              authorId: 10,
-              tags: const [('bookmarked_tag', null)],
-            ),
-            source: CandidateSource.officialRecommended,
-          ),
-          canonicalTags: const ['bookmarked_tag'],
-          profile: profile,
-          skipEvidence: skipEvidence,
-          followedAuthorIds: const {},
-          dfMap: const {},
-          corpusSize: 10,
-          now: now,
-        ).predictions;
-        final dlPred = ActionProbabilityModel.predict(
-          candidate: RecommendationCandidate(
-            entity: _work(
-              2,
-              authorId: 20,
-              tags: const [('downloaded_tag', null)],
-            ),
-            source: CandidateSource.officialRecommended,
-          ),
-          canonicalTags: const ['downloaded_tag'],
-          profile: profile,
-          skipEvidence: skipEvidence,
-          followedAuthorIds: const {},
-          dfMap: const {},
-          corpusSize: 10,
-          now: now,
-        ).predictions;
-        final negPred = ActionProbabilityModel.predict(
-          candidate: RecommendationCandidate(
-            entity: _work(
-              3,
-              authorId: 700,
-              tags: const [('disliked_tag', null), ('ignored_theme', null)],
-            ),
-            source: CandidateSource.officialRecommended,
-          ),
-          canonicalTags: const ['disliked_tag', 'ignored_theme'],
-          profile: profile,
-          skipEvidence: skipEvidence,
-          followedAuthorIds: const {},
-          dfMap: const {},
-          corpusSize: 10,
-          now: now,
-        ).predictions;
+        ActionPredictions predict(int id, int authorId, List<String> tags) =>
+            ActionProbabilityModel.predict(
+              candidate: _cand(id, authorId: authorId, tags: tags),
+              canonicalTags: tags,
+              profile: profile,
+              skipEvidence: skipEvidence,
+              followedAuthorIds: const {},
+              dfMap: const {},
+              corpusSize: 10,
+              now: now,
+            ).predictions;
+        final bmPred = predict(1, 10, const ['bookmarked_tag']);
+        final dlPred = predict(2, 20, const ['downloaded_tag']);
+        final negPred = predict(3, 700, const [
+          'disliked_tag',
+          'ignored_theme',
+        ]);
 
         expect(bmPred.pBookmark, inExclusiveRange(0.0, 1.0));
         expect(dlPred.pDownload, inExclusiveRange(0.0, 1.0));
@@ -505,13 +445,17 @@ void main() {
         // Multi-seed CF co-occurrence: 3-seed endorsement beats 1-seed match.
         final cfRanked = RecommendationScorer.rank(
           [
-            RecommendationCandidate(
-              entity: _work(10, authorId: 1, tags: const [('unseen', null)]),
+            _cand(
+              10,
+              authorId: 1,
+              tags: const ['unseen'],
               source: CandidateSource.relatedSeed,
               relatedHitCount: 1,
             ),
-            RecommendationCandidate(
-              entity: _work(11, authorId: 2, tags: const [('unseen', null)]),
+            _cand(
+              11,
+              authorId: 2,
+              tags: const ['unseen'],
               source: CandidateSource.relatedSeed,
               relatedHitCount: 3,
             ),
@@ -526,29 +470,23 @@ void main() {
 
         // OonScorer: focused favors In-Network follow; explore favors OON.
         final oonPair = [
-          RecommendationCandidate(
-            entity: _work(20, authorId: 30, tags: const [('other', null)]),
+          _cand(
+            20,
+            authorId: 30,
+            tags: const ['other'],
             source: CandidateSource.inNetworkFollow,
           ),
-          RecommendationCandidate(
-            entity: _work(21, authorId: 31, tags: const [('other', null)]),
-            source: CandidateSource.officialRecommended,
-          ),
+          _cand(21, authorId: 31, tags: const ['other']),
         ];
-        final focusedOon = RecommendationScorer.rank(
+        _Ranked rankOon(ExplorationTilt tilt) => RecommendationScorer.rank(
           oonPair,
           profile: TasteProfile.empty,
-          tilt: ExplorationTilt.focused,
+          tilt: tilt,
           now: now,
           pageSize: 2,
         );
-        final exploreOon = RecommendationScorer.rank(
-          oonPair,
-          profile: TasteProfile.empty,
-          tilt: ExplorationTilt.explore,
-          now: now,
-          pageSize: 2,
-        );
+        final focusedOon = rankOon(ExplorationTilt.focused);
+        final exploreOon = rankOon(ExplorationTilt.explore);
         expect(focusedOon.selected.first.candidate.entity.id, 20);
         expect(
           focusedOon.selected.first.reason,
@@ -557,7 +495,7 @@ void main() {
         expect(exploreOon.selected.first.candidate.entity.id, 21);
 
         // AuthorDiversityScorer follows `(1 - floor) * decay^k + floor`.
-        final base = 2.0;
+        const base = 2.0;
         final k1 = RecommendationScorer.applyAuthorDiversity(
           base,
           priorCount: 1,

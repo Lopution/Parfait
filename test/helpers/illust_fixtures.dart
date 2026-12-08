@@ -5,6 +5,7 @@ import 'package:parfait/core/entity/illust_entity.dart';
 /// Canonical single-illust JSON for detail/store/viewer tests.
 Map<String, dynamic> illustJson(
   int id, {
+  String? title,
   bool bookmarked = false,
   int pageCount = 1,
   String type = 'illust',
@@ -18,9 +19,12 @@ Map<String, dynamic> illustJson(
   int totalBookmarks = 5,
   int width = 800,
   int height = 600,
+  int userId = 99,
+  String authorName = 'author',
+  List<Object>? tags,
 }) => {
   'id': id,
-  'title': 'illust $id',
+  'title': title ?? 'illust $id',
   'type': type,
   'image_urls': {
     'square_medium': 'https://i.pximg.net/$id/square.jpg',
@@ -31,15 +35,17 @@ Map<String, dynamic> illustJson(
   'caption': caption,
   'restrict': 0,
   'user': {
-    'id': 99,
-    'name': 'author',
-    'account': 'author',
+    'id': userId,
+    'name': authorName,
+    'account': authorName,
     'profile_image_urls': {'medium': 'https://i.pximg.net/u.jpg'},
   },
-  'tags': [
-    {'name': 'original'},
-    {'name': '風景', 'translated_name': 'scenery'},
-  ],
+  'tags':
+      tags ??
+      [
+        {'name': 'original'},
+        {'name': '風景', 'translated_name': 'scenery'},
+      ],
   'page_count': pageCount,
   'width': width,
   'height': height,

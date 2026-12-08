@@ -31,7 +31,6 @@ import 'package:parfait/app/window/desktop_command_bar.dart'
     show isDesktopPreHomePath;
 import 'package:parfait/app/window/desktop_menu_bar.dart';
 import 'package:parfait/app/window/desktop_title_bar.dart';
-import 'package:parfait/core/auth/credential.dart';
 import 'package:parfait/core/entity/illust_store.dart';
 import 'package:parfait/core/navigation/home_destination.dart';
 import 'package:parfait/core/platform/desktop_window_channel.dart';
@@ -84,22 +83,49 @@ Future<Object?> _invokeNavCommand(String method) async {
   return reply == null ? null : codec.decodeEnvelope(reply);
 }
 
-DesktopWindowActions _commandBarActions({
-  void Function(List<DesktopTitleBarRegion>)? onRegionsChanged,
-  void Function(List<DesktopTitleBarRegion>, double)?
-  onRegionsWithHeightChanged,
-  VoidCallback? onRestoreEditMenu,
-}) => DesktopWindowActions(
-  onMinimize: () {},
-  onToggleMaximize: () {},
-  onClose: () {},
-  onToggleFullScreen: () {},
-  onStartDragging: () {},
-  onTitleBarDoubleClick: () {},
-  onRegionsChanged: onRegionsChanged ?? (_) {},
-  onRegionsWithHeightChanged: onRegionsWithHeightChanged,
-  onRestoreEditMenu: onRestoreEditMenu,
+DesktopWindowActions _commandBarActions({VoidCallback? onRestoreEditMenu}) =>
+    DesktopWindowActions(
+      onMinimize: () {},
+      onToggleMaximize: () {},
+      onClose: () {},
+      onToggleFullScreen: () {},
+      onStartDragging: () {},
+      onTitleBarDoubleClick: () {},
+      onRegionsChanged: (_) {},
+      onRestoreEditMenu: onRestoreEditMenu,
+    );
+
+GoRouter _testRouter(
+  Map<String, Widget Function(BuildContext, GoRouterState)> routes, {
+  String initial = '/recommended',
+  List<NavigatorObserver> observers = const [],
+}) {
+  final router = GoRouter(
+    initialLocation: initial,
+    observers: observers,
+    routes: [
+      for (final MapEntry(:key, :value) in routes.entries)
+        GoRoute(path: key, builder: value),
+    ],
+  );
+  addTearDown(router.dispose);
+  return router;
+}
+
+GoRouter _simpleRouter(
+  Map<String, Widget> pages, {
+  String initial = '/recommended',
+  List<NavigatorObserver> observers = const [],
+}) => _testRouter(
+  {for (final MapEntry(:key, :value) in pages.entries) key: (_, _) => value},
+  initial: initial,
+  observers: observers,
 );
+
+Future<void> _unmount(WidgetTester tester) async {
+  await tester.pumpWidget(const SizedBox());
+  await tester.pump();
+}
 
 List<PlatformMenuItem> _allDesktopMenus(
   GoRouter router, {
@@ -171,26 +197,17 @@ void main() {
   testWidgets(
     'DesktopMenuBar gates PlatformMenuBar to macOS and restores Edit menu',
     (tester) async {
-      final router = GoRouter(
-        initialLocation: '/recommended',
-        routes: [
-          GoRoute(
-            path: '/recommended',
-            builder: (_, _) => const SizedBox.shrink(),
-          ),
-        ],
-      );
-      addTearDown(router.dispose);
+      final router = _simpleRouter(const {'/recommended': SizedBox.shrink()});
       final overrides = await signedInAccountOverrides();
 
       var restoredEditMenu = 0;
-      for (final (platform, matcher) in const [
-        (TargetPlatform.windows, findsNothing),
-        (TargetPlatform.linux, findsNothing),
-        (TargetPlatform.macOS, findsOneWidget),
-      ]) {
-        debugDefaultTargetPlatformOverride = platform;
-        try {
+      try {
+        for (final (platform, matcher) in const [
+          (TargetPlatform.windows, findsNothing),
+          (TargetPlatform.linux, findsNothing),
+          (TargetPlatform.macOS, findsOneWidget),
+        ]) {
+          debugDefaultTargetPlatformOverride = platform;
           await tester.pumpWidget(
             localizedRouterApp(
               router,
@@ -217,11 +234,11 @@ void main() {
             matcher,
             reason: 'PlatformMenuBar gating on $platform',
           );
-        } finally {
-          debugDefaultTargetPlatformOverride = null;
         }
+        expect(restoredEditMenu, greaterThanOrEqualTo(1));
+      } finally {
+        debugDefaultTargetPlatformOverride = null;
       }
-      expect(restoredEditMenu, greaterThanOrEqualTo(1));
     },
   );
 
@@ -230,16 +247,7 @@ void main() {
     () {
       debugDefaultTargetPlatformOverride = TargetPlatform.macOS;
       addTearDown(() => debugDefaultTargetPlatformOverride = null);
-      final router = GoRouter(
-        initialLocation: '/recommended',
-        routes: [
-          GoRoute(
-            path: '/recommended',
-            builder: (_, _) => const SizedBox.shrink(),
-          ),
-        ],
-      );
-      addTearDown(router.dispose);
+      final router = _simpleRouter(const {'/recommended': SizedBox.shrink()});
       var closed = 0;
       final l10n = lookupAppLocalizations(zhCN);
       final menus = buildDesktopPlatformMenus(
@@ -265,34 +273,38 @@ void main() {
       final providedTypes = {
         for (final item in all.whereType<PlatformProvidedMenuItem>()) item.type,
       };
-      for (final expectedType in const [
-        PlatformProvidedMenuItemType.about,
-        PlatformProvidedMenuItemType.servicesSubmenu,
-        PlatformProvidedMenuItemType.hide,
-        PlatformProvidedMenuItemType.hideOtherApplications,
-        PlatformProvidedMenuItemType.showAllApplications,
-        PlatformProvidedMenuItemType.quit,
-        PlatformProvidedMenuItemType.arrangeWindowsInFront,
-      ]) {
-        expect(providedTypes, contains(expectedType));
-      }
+      expect(
+        providedTypes,
+        containsAll(const [
+          PlatformProvidedMenuItemType.about,
+          PlatformProvidedMenuItemType.servicesSubmenu,
+          PlatformProvidedMenuItemType.hide,
+          PlatformProvidedMenuItemType.hideOtherApplications,
+          PlatformProvidedMenuItemType.showAllApplications,
+          PlatformProvidedMenuItemType.quit,
+          PlatformProvidedMenuItemType.arrangeWindowsInFront,
+        ]),
+      );
       final labels = {for (final item in all) item.label};
       expect(labels, isNot(contains(l10n.railExpand)));
       expect(labels, isNot(contains(l10n.railCollapse)));
-      for (final expected in [
-        l10n.menuPreferences,
-        l10n.menuEnterFullScreen,
-        l10n.navBack,
-        l10n.navForward,
-        l10n.refresh,
-        l10n.railBookmarks,
-        l10n.railDownloads,
-        l10n.searchTitle,
-        l10n.windowClose,
-      ]) {
-        expect(labels, contains(expected));
-      }
-      final closeItem = all.firstWhere((e) => e.label == l10n.windowClose);
+      expect(
+        labels,
+        containsAll([
+          l10n.menuPreferences,
+          l10n.menuEnterFullScreen,
+          l10n.navBack,
+          l10n.navForward,
+          l10n.refresh,
+          l10n.railBookmarks,
+          l10n.railDownloads,
+          l10n.searchTitle,
+          l10n.windowClose,
+        ]),
+      );
+      PlatformMenuItem itemOf(String label) =>
+          all.firstWhere((e) => e.label == label);
+      final closeItem = itemOf(l10n.windowClose);
       expect(
         closeItem.shortcut,
         const SingleActivator(LogicalKeyboardKey.keyW, meta: true),
@@ -300,11 +312,11 @@ void main() {
       closeItem.onSelected!();
       expect(closed, 1);
       expect(
-        all.firstWhere((e) => e.label == l10n.searchTitle).shortcut,
+        itemOf(l10n.searchTitle).shortcut,
         const SingleActivator(LogicalKeyboardKey.keyK, meta: true),
       );
       expect(
-        all.firstWhere((e) => e.label == l10n.menuPreferences).shortcut,
+        itemOf(l10n.menuPreferences).shortcut,
         const SingleActivator(LogicalKeyboardKey.comma, meta: true),
       );
       expect(HomeDestination.values, hasLength(5));
@@ -316,28 +328,13 @@ void main() {
     (tester) async {
       debugDefaultTargetPlatformOverride = TargetPlatform.windows;
       try {
-        late GoRouter router;
-        router = GoRouter(
-          initialLocation: '/recommended',
-          routes: [
-            GoRoute(path: '/recommended', builder: (_, _) => const Text('rec')),
-            GoRoute(
-              path: '/recommended/work-1',
-              builder: (_, _) => const Text('rec-1'),
-            ),
-            GoRoute(
-              path: '/recommended/work-2',
-              builder: (_, _) => const Text('rec-2'),
-            ),
-            GoRoute(path: '/ranking', builder: (_, _) => const Text('rank')),
-            GoRoute(
-              path: '/ranking/work-9',
-              builder: (_, _) => const Text('rank-9'),
-            ),
-          ],
-        );
-        addTearDown(router.dispose);
-
+        final router = _simpleRouter(const {
+          '/recommended': Text('rec'),
+          '/recommended/work-1': Text('rec-1'),
+          '/recommended/work-2': Text('rec-2'),
+          '/ranking': Text('rank'),
+          '/ranking/work-9': Text('rank-9'),
+        });
         await tester.pumpWidget(
           localizedRouterApp(
             router,
@@ -347,45 +344,42 @@ void main() {
         await tester.pumpAndSettle();
 
         final history = ForwardHistoryStack.ofRouter(router);
-        unawaited(router.push('/recommended/work-1'));
-        await tester.pumpAndSettle();
+        Future<void> push(String path) async {
+          unawaited(router.push(path));
+          await tester.pumpAndSettle();
+        }
+
+        final pointer = TestPointer(7, PointerDeviceKind.mouse);
+        Future<void> mouseClick(int buttons) async {
+          await tester.sendEventToBinding(
+            pointer.down(const Offset(50, 50), buttons: buttons),
+          );
+          await tester.sendEventToBinding(pointer.up());
+        }
+
+        await push('/recommended/work-1');
         expect(find.text('rec-1'), findsOneWidget);
         expect(history.stateListenable.value.canGoBack, isTrue);
         expect(history.stateListenable.value.canGoForward, isFalse);
 
         // Mouse back pops and records forward entry in recommended bucket.
-        final pointer = TestPointer(7, PointerDeviceKind.mouse);
         await tester.sendEventToBinding(pointer.hover(const Offset(50, 50)));
-        await tester.sendEventToBinding(
-          pointer.down(const Offset(50, 50), buttons: kBackMouseButton),
-        );
-        await tester.sendEventToBinding(pointer.up());
+        await mouseClick(kBackMouseButton);
         await tester.pumpAndSettle();
         expect(find.text('rec'), findsOneWidget);
         expect(history.stateListenable.value.canGoForward, isTrue);
 
-        // Cross-source debounce within 120ms: hardware pointer nav immediately
-        // followed by parfait/navigation_commands channel suppresses duplicate.
-        unawaited(router.push('/recommended/work-1'));
-        await tester.pumpAndSettle();
-        unawaited(router.push('/recommended/work-2'));
-        await tester.pumpAndSettle();
+        // Cross-source debounce within 120ms suppresses duplicate nav commands.
+        await push('/recommended/work-1');
+        await push('/recommended/work-2');
         expect(find.text('rec-2'), findsOneWidget);
 
-        await tester.sendEventToBinding(
-          pointer.down(const Offset(50, 50), buttons: kBackMouseButton),
-        );
-        await tester.sendEventToBinding(pointer.up());
+        await mouseClick(kBackMouseButton);
         await _invokeNavCommand('back');
         await tester.pumpAndSettle();
-        // Second cross-source back within 120ms at the same push generation was
-        // suppressed: stays on rec-1 instead of popping all the way to rec.
         expect(find.text('rec-1'), findsOneWidget);
 
-        await tester.sendEventToBinding(
-          pointer.down(const Offset(50, 50), buttons: kForwardMouseButton),
-        );
-        await tester.sendEventToBinding(pointer.up());
+        await mouseClick(kForwardMouseButton);
         await _invokeNavCommand('forward');
         await tester.pumpAndSettle();
         expect(find.text('rec-2'), findsOneWidget);
@@ -399,8 +393,7 @@ void main() {
         await tester.pumpAndSettle();
         expect(history.stateListenable.value.canGoForward, isFalse);
 
-        unawaited(router.push('/ranking/work-9'));
-        await tester.pumpAndSettle();
+        await push('/ranking/work-9');
         await history.goBack();
         await tester.pumpAndSettle();
         expect(history.stateListenable.value.canGoForward, isTrue);
@@ -420,38 +413,10 @@ void main() {
       debugDefaultTargetPlatformOverride = TargetPlatform.windows;
       try {
         await seedSettings(AppSettings.defaults());
-        await seedAccounts([testerAccount], currentId: testerAccount.id);
-        final credStore = FakeCredentialStore(
-          values: {
-            testerAccount.id: const Credential(
-              accessToken: 't',
-              refreshToken: 'r',
-            ),
-          },
-        );
-        final router = GoRouter(
-          initialLocation: '/recommended',
-          routes: [
-            GoRoute(
-              path: '/recommended',
-              builder: (_, _) => const Scaffold(body: Text('home body')),
-            ),
-          ],
-        );
-        addTearDown(router.dispose);
-
-        await tester.pumpWidget(
-          localizedRouterApp(
-            router,
-            overrides: accountProviderOverrides(credentialStore: credStore),
-            builder: (context, child) => AppChrome(
-              settings: AppSettings.defaults(),
-              router: router,
-              child: child!,
-            ),
-          ),
-        );
-        await tester.pumpAndSettle();
+        final router = _simpleRouter(const {
+          '/recommended': Scaffold(body: Text('home body')),
+        });
+        await _pumpDesktopChrome(tester, router, wrapWindowEnv: false);
 
         final refresh = find.byKey(const Key('desktop-command-refresh'));
         expect(refresh, findsOneWidget);
@@ -467,12 +432,8 @@ void main() {
         var reachedButtonFromRoot = false;
         var foundRefreshTooltip = false;
         bool visit(SemanticsNode current) {
-          if (current.id == node.id) {
-            reachedButtonFromRoot = true;
-          }
-          if (current.tooltip.isNotEmpty) {
-            foundRefreshTooltip = true;
-          }
+          if (current.id == node.id) reachedButtonFromRoot = true;
+          if (current.tooltip.isNotEmpty) foundRefreshTooltip = true;
           current.visitChildren(visit);
           return true;
         }
@@ -481,8 +442,8 @@ void main() {
         expect(reachedButtonFromRoot, isTrue);
         expect(foundRefreshTooltip, isTrue);
       } finally {
-        semantics.dispose();
         debugDefaultTargetPlatformOverride = null;
+        semantics.dispose();
       }
     },
   );
@@ -491,46 +452,33 @@ void main() {
     'wide AppChrome keeps HomePage element and state mounted across ImageViewerPage push and pop',
     (tester) async {
       answerConnectivityChannels();
-      for (final platform in const [
-        TargetPlatform.windows,
-        TargetPlatform.macOS,
-      ]) {
-        debugDefaultTargetPlatformOverride = platform;
-        try {
-          setViewSize(tester, const Size(1280, 800));
-          VisibilityDetectorController.instance.updateInterval = Duration.zero;
+      VisibilityDetectorController.instance.updateInterval = Duration.zero;
+      try {
+        for (final platform in const [
+          TargetPlatform.windows,
+          TargetPlatform.macOS,
+        ]) {
+          debugDefaultTargetPlatformOverride = platform;
           await seedSettings(AppSettings.defaults());
           final (container, _, _) = await makeWorld();
           final entity = parseIllust(illustJson(42));
           container.read(illustStoreProvider).mergeAll([entity]);
           final router = pixivRouter('/recommended');
-          final metrics = platform == TargetPlatform.macOS
-              ? const DesktopWindowPlatformMetrics(
-                  usesSystemTitleBar: false,
-                  trafficLightWidth: 78,
-                  trafficLightHeight: 16,
-                )
-              : const DesktopWindowPlatformMetrics(usesSystemTitleBar: false);
-
-          await tester.pumpWidget(
-            localizedRouterApp(
-              router,
-              container: container,
-              builder: (context, child) => WindowEnvironmentOverride(
-                displaySize: const Size(1280, 800),
-                targetPlatform: platform,
-                desktopMetrics: metrics,
-                desktopActions: DesktopWindowActions.noop,
-                showSimulatedTrafficLights: platform == TargetPlatform.macOS,
-                child: AppChrome(
-                  settings: AppSettings.defaults(),
-                  router: router,
-                  child: child!,
-                ),
-              ),
-            ),
+          await _pumpDesktopChrome(
+            tester,
+            router,
+            displaySize: const Size(1280, 800),
+            platform: platform,
+            container: container,
+            showSimulatedTrafficLights: platform == TargetPlatform.macOS,
+            metrics: platform == TargetPlatform.macOS
+                ? const DesktopWindowPlatformMetrics(
+                    usesSystemTitleBar: false,
+                    trafficLightWidth: 78,
+                    trafficLightHeight: 16,
+                  )
+                : null,
           );
-          await tester.pumpAndSettle();
 
           final homeElement = tester.element(find.byType(HomePage));
           final homeState = tester.state(find.byType(HomePage));
@@ -573,11 +521,10 @@ void main() {
             same(homeState),
             reason: '$platform HomePage state identity after viewer close',
           );
-          await tester.pumpWidget(const SizedBox());
-          await tester.pump();
-        } finally {
-          debugDefaultTargetPlatformOverride = null;
+          await _unmount(tester);
         }
+      } finally {
+        debugDefaultTargetPlatformOverride = null;
       }
     },
   );
@@ -651,8 +598,7 @@ void main() {
       Navigator.of(branch0Context, rootNavigator: false).pop();
       await tester.pumpAndSettle();
       expect(history.hasOpenModal, isFalse);
-      await tester.pumpWidget(const SizedBox());
-      await tester.pump();
+      await _unmount(tester);
     },
     variant: TargetPlatformVariant.only(TargetPlatform.windows),
   );
@@ -662,23 +608,16 @@ void main() {
     (tester) async {
       setViewSize(tester, const Size(1280, 800));
       final history = ForwardHistoryStack.detached();
-      final router = GoRouter(
-        initialLocation: '/recommended',
+      final router = _simpleRouter(
+        const {
+          '/recommended': Scaffold(
+            body: TextField(key: Key('home-text-field')),
+          ),
+          '/settings/all': Scaffold(body: Text('settings-body')),
+        },
         observers: [history.rootObserver],
-        routes: [
-          GoRoute(
-            path: '/recommended',
-            builder: (_, _) =>
-                const Scaffold(body: TextField(key: Key('home-text-field'))),
-          ),
-          GoRoute(
-            path: '/settings/all',
-            builder: (_, _) => const Scaffold(body: Text('settings-body')),
-          ),
-        ],
       );
       history.attachRouter(router);
-      addTearDown(router.dispose);
       await tester.pumpWidget(
         localizedRouterApp(
           router,
@@ -728,27 +667,16 @@ void main() {
   testWidgets(
     'pre-home routes deactivate DesktopCommandBarScope so pushed pages keep BackButton',
     (tester) async {
-      setViewSize(tester, const Size(1280, 800));
-      final preHomeRouter = GoRouter(
-        initialLocation: '/user-agreement',
-        routes: [
-          GoRoute(
-            path: '/user-agreement',
-            builder: (_, _) => const Scaffold(
-              appBar: AppTopBar(title: Text('agreement')),
-              body: Text('agreement-body'),
-            ),
-          ),
-          GoRoute(
-            path: '/login',
-            builder: (_, _) => const Scaffold(
-              appBar: AppTopBar(title: Text('login')),
-              body: Text('login-body'),
-            ),
-          ),
-        ],
-      );
-      addTearDown(preHomeRouter.dispose);
+      final preHomeRouter = _simpleRouter(const {
+        '/user-agreement': Scaffold(
+          appBar: AppTopBar(title: Text('agreement')),
+          body: Text('agreement-body'),
+        ),
+        '/login': Scaffold(
+          appBar: AppTopBar(title: Text('login')),
+          body: Text('login-body'),
+        ),
+      }, initial: '/user-agreement');
       await _pumpDesktopChrome(tester, preHomeRouter, wrapWindowEnv: false);
 
       unawaited(preHomeRouter.push('/login'));
@@ -770,16 +698,7 @@ void main() {
       expect(isDesktopPreHomePath('/welcome/language'), isTrue);
       expect(isDesktopPreHomePath('/recommended'), isFalse);
 
-      final router = GoRouter(
-        initialLocation: '/recommended',
-        routes: [
-          GoRoute(
-            path: '/recommended',
-            builder: (_, _) => const SizedBox.shrink(),
-          ),
-        ],
-      );
-      addTearDown(router.dispose);
+      final router = _simpleRouter(const {'/recommended': SizedBox.shrink()});
       final l10n = lookupAppLocalizations(zhCN);
       final customMenus = buildDesktopPlatformMenus(
         l10n: l10n,
@@ -792,18 +711,15 @@ void main() {
       );
       final navItems = <PlatformMenuItem>[];
       _collectMenuItems(navMenu.menus, navItems);
-      final rankShortcut =
-          navItems.firstWhere((e) => e.label == l10n.homeRanking).shortcut!
-              as SingleActivator;
-      final meShortcut =
-          navItems.firstWhere((e) => e.label == l10n.homeMe).shortcut!
+      SingleActivator shortcut(String label) =>
+          navItems.firstWhere((e) => e.label == label).shortcut!
               as SingleActivator;
       expect(
-        (rankShortcut.trigger, rankShortcut.meta),
+        (shortcut(l10n.homeRanking).trigger, shortcut(l10n.homeRanking).meta),
         (LogicalKeyboardKey.digit1, true),
       );
       expect(
-        (meShortcut.trigger, meShortcut.meta),
+        (shortcut(l10n.homeMe).trigger, shortcut(l10n.homeMe).meta),
         (LogicalKeyboardKey.digit2, true),
       );
       expect(navItems.where((e) => e.label == l10n.homeRecommended), isEmpty);
@@ -813,54 +729,38 @@ void main() {
   testWidgets(
     'Account settings menu entry opens AccountSettingsPage and re-targets wide SettingsPage',
     (tester) async {
-      setViewSize(tester, const Size(600, 800));
-      final router = GoRouter(
-        initialLocation: '/recommended',
-        routes: [
-          GoRoute(
-            path: '/recommended',
-            builder: (_, _) => const Scaffold(body: SizedBox.expand()),
-          ),
-          GoRoute(
-            path: '/settings/account',
-            builder: (_, state) => SettingsAdaptiveHost(
-              location: state.uri.toString(),
-              narrowPage: const AccountSettingsPage(),
-            ),
-          ),
-        ],
-      );
-      addTearDown(router.dispose);
-
+      final router = _testRouter({
+        '/recommended': (_, _) => const Scaffold(body: SizedBox.expand()),
+        '/settings/account': (_, state) => SettingsAdaptiveHost(
+          location: state.uri.toString(),
+          narrowPage: const AccountSettingsPage(),
+        ),
+      });
       await _pumpDesktopChrome(tester, router, size: const Size(600, 800));
+      Future<void> openAccountSettings() async {
+        await tester.tap(find.byKey(const Key('desktop-command-account')));
+        await tester.pumpAndSettle();
+        await tester.tap(
+          find.byKey(const Key('desktop-command-account-settings')),
+        );
+        await tester.pumpAndSettle();
+      }
 
       // <1044dp: Account settings opens AccountSettingsPage directly.
-      await tester.tap(find.byKey(const Key('desktop-command-account')));
-      await tester.pumpAndSettle();
-      await tester.tap(
-        find.byKey(const Key('desktop-command-account-settings')),
-      );
-      await tester.pumpAndSettle();
+      await openAccountSettings();
       expect(liveRouterUri(router).path, '/settings/account');
       expect(find.byType(AccountSettingsPage), findsOneWidget);
 
-      // >=1044dp: switching section in wide SettingsPage then clicking
-      // Account settings again re-selects Account despite unchanged route URI.
+      // >=1044dp: switching section then clicking Account settings re-selects Account.
       setViewSize(tester, const Size(1280, 800));
       await tester.pumpAndSettle();
       await tester.tap(find.text('语言').first);
       await tester.pumpAndSettle();
       expect(find.byType(LanguageSettingsPage), findsOneWidget);
 
-      await tester.tap(find.byKey(const Key('desktop-command-account')));
-      await tester.pumpAndSettle();
-      await tester.tap(
-        find.byKey(const Key('desktop-command-account-settings')),
-      );
-      await tester.pumpAndSettle();
+      await openAccountSettings();
       expect(find.byType(AccountSettingsPage), findsOneWidget);
-      await tester.pumpWidget(const SizedBox());
-      await tester.pump();
+      await _unmount(tester);
     },
     variant: TargetPlatformVariant.only(TargetPlatform.windows),
   );
@@ -868,43 +768,28 @@ void main() {
   testWidgets(
     'DesktopCommandBar scrims and disables controls behind blocking modals while layered Cmd+W pops overlays first',
     (tester) async {
-      setViewSize(tester, const Size(1280, 800));
       await seedSettings(AppSettings.defaults());
       final history = ForwardHistoryStack.detached();
-      final router = GoRouter(
-        initialLocation: '/recommended',
+      final router = _simpleRouter(
+        const {'/recommended': Scaffold(body: Text('home body'))},
         observers: [history.rootObserver],
-        routes: [
-          GoRoute(
-            path: '/recommended',
-            builder: (_, _) => const Scaffold(body: Text('home body')),
-          ),
-        ],
       );
       history.attachRouter(router);
-      addTearDown(router.dispose);
-
       await _pumpDesktopChrome(tester, router, wrapWindowEnv: false);
 
       // Transparent filter popover must not trigger the blocking modal scrim.
-      await tester.tap(
-        find.byKey(const Key('desktop-command-filter')),
-        kind: PointerDeviceKind.mouse,
-      );
+      final filter = find.byKey(const Key('desktop-command-filter'));
+      await tester.tap(filter, kind: PointerDeviceKind.mouse);
       await tester.pumpAndSettle();
       expect(history.hasBlockingModal, isFalse);
       expect(
         find.byKey(const Key('desktop-command-bar-modal-scrim')),
         findsNothing,
       );
-      await tester.tap(
-        find.byKey(const Key('desktop-command-filter')),
-        kind: PointerDeviceKind.mouse,
-      );
+      await tester.tap(filter, kind: PointerDeviceKind.mouse);
       await tester.pumpAndSettle();
 
-      // Blocking dialog triggers scrim, disables toolbar controls, and lets
-      // layered Cmd+W pop the dialog before closing the window.
+      // Blocking dialog triggers scrim, disables controls, and layered Cmd+W pops it first.
       final navContext = router.routerDelegate.navigatorKey.currentContext!;
       unawaited(
         showDialog<void>(
@@ -918,20 +803,24 @@ void main() {
         find.byKey(const Key('desktop-command-bar-modal-scrim')),
         findsOneWidget,
       );
-      final refreshBtn = tester.widget<ParfaitTappable>(
-        find.byKey(const Key('desktop-command-refresh')),
+      expect(
+        tester
+            .widget<ParfaitTappable>(
+              find.byKey(const Key('desktop-command-refresh')),
+            )
+            .onTap,
+        isNull,
       );
-      expect(refreshBtn.onTap, isNull);
 
       var closeCount = 0;
       final l10n = AppLocalizations.of(navContext);
-      PlatformMenuItem closeItem() => _allDesktopMenus(
+      void invokeClose() => _allDesktopMenus(
         router,
         l10n: l10n,
         onCloseWindow: () => closeCount++,
-      ).firstWhere((item) => item.label == l10n.windowClose);
+      ).firstWhere((item) => item.label == l10n.windowClose).onSelected?.call();
 
-      closeItem().onSelected?.call();
+      invokeClose();
       await tester.pumpAndSettle();
       expect(closeCount, 0);
       expect(history.hasBlockingModal, isFalse);
@@ -940,11 +829,9 @@ void main() {
         findsNothing,
       );
 
-      closeItem().onSelected?.call();
+      invokeClose();
       expect(closeCount, 1);
-
-      await tester.pumpWidget(const SizedBox());
-      await tester.pump();
+      await _unmount(tester);
     },
     variant: TargetPlatformVariant.only(TargetPlatform.windows),
   );
@@ -956,9 +843,9 @@ void main() {
 
       // Desktop SwipePagingRecognizer rejects mouse drags while keeping touch.
       debugDefaultTargetPlatformOverride = TargetPlatform.windows;
+      final recognizer = SwipePagingRecognizer()..onStart = (_) {};
+      addTearDown(recognizer.dispose);
       try {
-        final recognizer = SwipePagingRecognizer()..onStart = (_) {};
-        addTearDown(recognizer.dispose);
         expect(
           recognizer.isPointerAllowed(
             const PointerDownEvent(kind: PointerDeviceKind.mouse),
@@ -1002,41 +889,35 @@ void main() {
           ),
         );
         await tester.pumpAndSettle();
+        final rail = find.byType(ShellRail);
         final railDecor =
             tester
                     .widget<DecoratedBox>(
                       find
                           .descendant(
-                            of: find.byType(ShellRail),
+                            of: rail,
                             matching: find.byType(DecoratedBox),
                           )
                           .first,
                     )
                     .decoration
                 as BoxDecoration;
-        final parfaitColors = ParfaitTheme.colorsOf(
-          tester.element(find.byType(ShellRail)),
-        );
-        expect(railDecor.color, parfaitColors.surfaces.pageGrouped);
-
-        // Unified M4 selection paints a neutral floating platter + slim 3dp
-        // leading accent bar across platforms with zero Material widgets.
-        final accentBar = find.descendant(
-          of: find.byType(ShellRail),
-          matching: find.byWidgetPredicate(
-            (w) => w is PositionedDirectional && w.width == 3,
-          ),
+        expect(
+          railDecor.color,
+          ParfaitTheme.colorsOf(tester.element(rail)).surfaces.pageGrouped,
         );
         expect(
-          accentBar,
+          find.descendant(
+            of: rail,
+            matching: find.byWidgetPredicate(
+              (w) => w is PositionedDirectional && w.width == 3,
+            ),
+          ),
           findsOneWidget,
           reason: 'Leading accent bar on $platform',
         );
         expect(
-          find.descendant(
-            of: find.byType(ShellRail),
-            matching: find.byType(Material),
-          ),
+          find.descendant(of: rail, matching: find.byType(Material)),
           findsNothing,
           reason: 'Zero Material widgets inside ShellRail on $platform',
         );

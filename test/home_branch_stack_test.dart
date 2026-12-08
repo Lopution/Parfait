@@ -39,6 +39,7 @@ import 'helpers/fake_account.dart';
 import 'helpers/localized_app.dart';
 import 'helpers/view_size.dart';
 import 'helpers/pixiv_router.dart';
+import 'helpers/platform_channels.dart';
 import 'helpers/prompt_host.dart';
 import 'package:parfait/app/icons/ui_icons.dart';
 
@@ -119,6 +120,39 @@ void _select(WidgetTester tester, int index) => tester
     .widget<FuncShellBottomNav>(find.byType(FuncShellBottomNav))
     .onSelected(index);
 
+Future<void> _selectAndPump(
+  WidgetTester tester,
+  int index, {
+  bool settle = false,
+}) async {
+  _select(tester, index);
+  await tester.pump();
+  await tester.pump(const Duration(milliseconds: 400));
+  await tester.pump();
+  if (settle) await tester.pumpAndSettle();
+}
+
+void _expectOpaqueSlidingLens({bool checkNoM3e = true}) {
+  expect(
+    find.descendant(
+      of: find.byType(FuncBottomNav),
+      matching: find.byType(BackdropFilter),
+    ),
+    findsNothing,
+  );
+  expect(find.byKey(const ValueKey('nav-sliding-lens')), findsOneWidget);
+  if (checkNoM3e) {
+    expect(
+      find.byWidgetPredicate(
+        (w) =>
+            w.key is ValueKey<String> &&
+            (w.key! as ValueKey<String>).value.startsWith('m3e-nav-pill-'),
+      ),
+      findsNothing,
+    );
+  }
+}
+
 void main() {
   testWidgets('each branch keeps its stack and scroll position', (
     tester,
@@ -131,11 +165,7 @@ void main() {
     await tester.pump(const Duration(milliseconds: 300));
     expect(find.byType(HistoryPage), findsOneWidget);
 
-    _select(tester, 4);
-    await tester.pump();
-    await tester.pump(const Duration(milliseconds: 400));
-    await tester.pump();
-    await tester.pumpAndSettle();
+    await _selectAndPump(tester, 4, settle: true);
     expect(find.byType(MeDashboardPage), findsOneWidget);
 
     // Open the settings index on this branch, scroll it, then leave.
@@ -157,17 +187,11 @@ void main() {
     expect(position, greaterThan(0));
 
     // Back to recommended: the pushed page is still on top of its stack.
-    _select(tester, 0);
-    await tester.pump();
-    await tester.pump(const Duration(milliseconds: 400));
-    await tester.pump();
+    await _selectAndPump(tester, 0);
     expect(find.byType(HistoryPage), findsOneWidget);
 
     // And the settings list kept its scroll offset.
-    _select(tester, 4);
-    await tester.pump();
-    await tester.pump(const Duration(milliseconds: 400));
-    await tester.pump();
+    await _selectAndPump(tester, 4);
     expect(tester.state<ScrollableState>(scrollable).position.pixels, position);
   });
 
@@ -176,10 +200,7 @@ void main() {
   ) async {
     final router = await _pumpHome(tester);
     final recommended = tester.state(find.byType(RecommendedHomePage));
-    _select(tester, 4);
-    await tester.pump();
-    await tester.pump(const Duration(milliseconds: 400));
-    await tester.pumpAndSettle();
+    await _selectAndPump(tester, 4, settle: true);
     unawaited(router.push<void>('/settings/all'));
     await tester.pumpAndSettle();
     final settings = find.byType(SettingsPage);
@@ -235,19 +256,10 @@ void main() {
 
     // The first destination's root: nothing to go back to, the app stays.
     final calls = <MethodCall>[];
-    tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
-      SystemChannels.platform,
-      (call) async {
-        calls.add(call);
-        return null;
-      },
-    );
-    addTearDown(
-      () => tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
-        SystemChannels.platform,
-        null,
-      ),
-    );
+    mockMethodChannel(SystemChannels.platform, (call) async {
+      calls.add(call);
+      return null;
+    });
     await tester.sendKeyEvent(LogicalKeyboardKey.escape);
     await tester.pump();
     expect(calls.map((c) => c.method), isNot(contains('SystemNavigator.pop')));
@@ -313,11 +325,7 @@ void main() {
 
       // The pushed route covers the bar, so the tap arrives at the stack
       // the same way FuncShellBottomNav sends it.
-      _select(tester, 0);
-      await tester.pump();
-      await tester.pump(const Duration(milliseconds: 400));
-      await tester.pump();
-
+      await _selectAndPump(tester, 0);
       expect(find.byType(HistoryPage), findsNothing);
       expect(find.byType(RecommendedHomePage), findsOneWidget);
       expect(events, [0]);
@@ -493,18 +501,9 @@ void main() {
       );
       final rail = find.byType(ShellRail);
       final container = ProviderScope.containerOf(tester.element(rail));
-      expect(tester.getSize(rail).width, ShellRail.expandedWidth);
-      expect(container.read(appThemeModeProvider), AppThemeMode.system);
-      expect(
-        find.descendant(
-          of: find.byKey(const Key('rail-theme-toggle')),
-          matching: find.byIcon(UiIcons.devices),
-        ),
-        findsOneWidget,
-      );
-
-      // Cycle system -> light -> dark -> system without shifting primary nav label scale.
-      final navLabelScaleBefore = tester
+      final themeToggle = find.byKey(const Key('rail-theme-toggle'));
+      ShellRail railWidget() => tester.widget<ShellRail>(rail);
+      double recScale() => tester
           .widget<FitLabel>(
             find.ancestor(
               of: find.descendant(of: rail, matching: find.text('推荐')),
@@ -513,45 +512,35 @@ void main() {
           )
           .fit
           .scale;
-      await tester.tap(find.byKey(const Key('rail-theme-toggle')));
-      await tester.pumpAndSettle();
-      expect(container.read(appThemeModeProvider), AppThemeMode.light);
-      expect(
-        tester
-            .widget<FitLabel>(
-              find.ancestor(
-                of: find.descendant(of: rail, matching: find.text('推荐')),
-                matching: find.byType(FitLabel),
-              ),
-            )
-            .fit
-            .scale,
-        navLabelScaleBefore,
-      );
-      expect(
-        find.descendant(
-          of: find.byKey(const Key('rail-theme-toggle')),
-          matching: find.byIcon(AppIcons.sun),
-        ),
-        findsOneWidget,
-      );
 
-      await tester.tap(find.byKey(const Key('rail-theme-toggle')));
-      await tester.pumpAndSettle();
-      expect(container.read(appThemeModeProvider), AppThemeMode.dark);
-      expect(
-        find.descendant(
-          of: find.byKey(const Key('rail-theme-toggle')),
-          matching: find.byIcon(AppIcons.moon),
-        ),
-        findsOneWidget,
-      );
-
-      await tester.tap(find.byKey(const Key('rail-theme-toggle')));
-      await tester.pumpAndSettle();
+      expect(tester.getSize(rail).width, ShellRail.expandedWidth);
       expect(container.read(appThemeModeProvider), AppThemeMode.system);
+      expect(
+        find.descendant(
+          of: themeToggle,
+          matching: find.byIcon(UiIcons.devices),
+        ),
+        findsOneWidget,
+      );
 
-      // NAV-03 parity: Back is disabled on start branch root, enabled on non-start branch root.
+      final navLabelScaleBefore = recScale();
+      for (final (mode, icon) in const [
+        (AppThemeMode.light, AppIcons.sun),
+        (AppThemeMode.dark, AppIcons.moon),
+        (AppThemeMode.system, UiIcons.devices),
+      ]) {
+        await tester.tap(themeToggle);
+        await tester.pumpAndSettle();
+        expect(container.read(appThemeModeProvider), mode);
+        if (mode == AppThemeMode.light) {
+          expect(recScale(), navLabelScaleBefore);
+        }
+        expect(
+          find.descendant(of: themeToggle, matching: find.byIcon(icon)),
+          findsOneWidget,
+        );
+      }
+
       final history = ForwardHistoryStack.ofRouter(router);
       expect(history.canGoBack, isFalse);
       history.selectHomeDestination(HomeDestination.ranking);
@@ -563,23 +552,26 @@ void main() {
       expect(router.state.uri.path, '/recommended');
       expect(history.canGoBack, isFalse);
 
-      // From Recommended, clicking Bookmarks / Downloads / Settings highlights
-      // only that entry (never Me simultaneously) and Back returns to Recommended
-      // without polluting the settings branch's forward history.
       await tester.tap(find.byKey(const Key('rail-bookmarks')));
       await tester.pumpAndSettle();
       expect(router.state.uri.toString(), '/settings/me?tab=bookmarks');
-      expect(tester.widget<ShellRail>(rail).bookmarksSelected, isTrue);
-      expect(tester.widget<ShellRail>(rail).downloadsSelected, isFalse);
-      expect(tester.widget<ShellRail>(rail).settingsSelected, isFalse);
+      expect(
+        (
+          railWidget().bookmarksSelected,
+          railWidget().downloadsSelected,
+          railWidget().settingsSelected,
+        ),
+        (true, false, false),
+      );
 
       await tester.tap(find.byKey(const Key('rail-downloads')));
       await tester.pumpAndSettle();
       expect(router.state.uri.toString(), '/settings/downloads');
-      expect(tester.widget<ShellRail>(rail).bookmarksSelected, isFalse);
-      expect(tester.widget<ShellRail>(rail).downloadsSelected, isTrue);
+      expect(
+        (railWidget().bookmarksSelected, railWidget().downloadsSelected),
+        (false, true),
+      );
 
-      // Explicit shortcut/menu selection of Me clears _returnBranch (no bounce-back).
       history.selectHomeDestination(HomeDestination.me);
       await tester.pumpAndSettle();
       expect(router.state.uri.path, '/settings');
@@ -589,7 +581,7 @@ void main() {
       await tester.tap(find.byKey(const Key('rail-settings')));
       await tester.pumpAndSettle();
       expect(router.state.uri.path, '/settings/all');
-      expect(tester.widget<ShellRail>(rail).settingsSelected, isTrue);
+      expect(railWidget().settingsSelected, isTrue);
       expect(tester.getSize(rail).width, ShellRail.expandedWidth);
 
       await router.routerDelegate.popRoute();
@@ -597,8 +589,6 @@ void main() {
       expect(router.state.uri.path, '/recommended');
       expect(history.canGoForward, isFalse);
 
-      // Visiting Me directly omits duplicate Bookmarks & Downloads rows inside
-      // wide desktop MeDashboardPage and keeps no stale forward entry.
       await tester.tap(find.descendant(of: rail, matching: find.text('我的')));
       await tester.pumpAndSettle();
       expect(router.state.uri.path, '/settings');
@@ -619,23 +609,7 @@ void main() {
     'Android and iOS share opaque elastic sliding-lens dock and support drag scrubbing',
     (tester) async {
       final router = await _pumpHome(tester, location: '/settings');
-      expect(
-        find.descendant(
-          of: find.byType(FuncBottomNav),
-          matching: find.byType(BackdropFilter),
-        ),
-        findsNothing,
-      );
-      expect(find.byKey(const ValueKey('nav-sliding-lens')), findsOneWidget);
-      expect(
-        find.byWidgetPredicate(
-          (w) =>
-              w.key is ValueKey<String> &&
-              (w.key! as ValueKey<String>).value.startsWith('m3e-nav-pill-'),
-        ),
-        findsNothing,
-      );
-      // Drag-scrubbing horizontally across the bottom dock switches branches.
+      _expectOpaqueSlidingLens();
       final navRect = tester.getRect(find.byType(FuncBottomNavDock));
       await tester.dragFrom(
         Offset(navRect.right - 20, navRect.center.dy),
@@ -651,14 +625,7 @@ void main() {
     tester,
   ) async {
     await _pumpHome(tester, location: '/settings', floatingBottomBar: false);
-    expect(
-      find.descendant(
-        of: find.byType(FuncBottomNav),
-        matching: find.byType(BackdropFilter),
-      ),
-      findsNothing,
-    );
-    expect(find.byKey(const ValueKey('nav-sliding-lens')), findsOneWidget);
+    _expectOpaqueSlidingLens(checkNoM3e: false);
     expect(
       FuncBottomNav.restingExtent(20, floating: false),
       lessThan(FuncBottomNav.restingExtent(20, floating: true)),
@@ -669,22 +636,7 @@ void main() {
     'iOS bottom nav uses opaque sliding lens and blocks root branch swipe',
     (tester) async {
       final router = await _pumpHome(tester, location: '/settings');
-      expect(
-        find.descendant(
-          of: find.byType(FuncBottomNav),
-          matching: find.byType(BackdropFilter),
-        ),
-        findsNothing,
-      );
-      expect(find.byKey(const ValueKey('nav-sliding-lens')), findsOneWidget);
-      expect(
-        find.byWidgetPredicate(
-          (w) =>
-              w.key is ValueKey<String> &&
-              (w.key! as ValueKey<String>).value.startsWith('m3e-nav-pill-'),
-        ),
-        findsNothing,
-      );
+      _expectOpaqueSlidingLens();
       await tester.drag(find.byType(MeDashboardPage), const Offset(240, 0));
       await tester.pumpAndSettle();
       expect(router.state.uri.path, '/settings');

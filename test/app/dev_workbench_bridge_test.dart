@@ -12,22 +12,16 @@ import 'package:parfait/core/platform/desktop_window_channel.dart';
 
 import '../helpers/fake_account.dart';
 import '../helpers/image_network.dart';
+import '../helpers/platform_channels.dart';
 import '../helpers/waits.dart';
 
 void main() {
   testWidgets(
     'DevWorkbenchHost validates commands, tracks pushed routes, non-client regions, top-most findBounds, and cleans synthetic loopback account on live switch',
     (tester) async {
-      const channel = MethodChannel(kDesktopWindowChannelName);
-      tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
-        channel,
+      mockMethodChannel(
+        const MethodChannel(kDesktopWindowChannelName),
         (_) async => null,
-      );
-      addTearDown(
-        () => tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
-          channel,
-          null,
-        ),
       );
 
       final windowHost = MethodChannelDesktopWindowHost();
@@ -126,14 +120,28 @@ void main() {
       await tester.pump();
 
       final state = hostKey.currentState!;
-      await expectLater(
-        state.dispatchDebugCommand('navigate', {'path': 'https://evil.com'}),
-        throwsArgumentError,
-      );
-      await expectLater(
-        state.dispatchDebugCommand('navigate', {'path': '/foo/../secret'}),
-        throwsArgumentError,
-      );
+      Future<Map<String, Object?>> cmd(
+        String name, [
+        Map<String, Object?> args = const {},
+      ]) => state.dispatchDebugCommand(name, args);
+      Future<Map<String, Object?>> findBounds(String kind, String query) =>
+          cmd('findBounds', {'kind': kind, 'query': query});
+      Future<Map<String, Object?>> pumpCmd(
+        String name, [
+        Map<String, Object?> args = const {},
+      ]) async {
+        Map<String, Object?>? result;
+        unawaited(cmd(name, args).then((r) => result = r));
+        await pumpUntil(tester, () => result != null);
+        return result!;
+      }
+
+      for (final badPath in ['https://evil.com', '/foo/../secret']) {
+        await expectLater(
+          cmd('navigate', {'path': badPath}),
+          throwsArgumentError,
+        );
+      }
 
       // Report non-client regions and verify snapshot outputs window + nonClientRegions.
       await windowHost.setTitleBarMetrics(
@@ -151,59 +159,24 @@ void main() {
       );
 
       // Offstage / Visibility(false) / TickerMode(false) must be ignored; Text.rich matches.
-      expect(
-        (await state.dispatchDebugCommand('findBounds', {
-          'kind': 'text',
-          'query': 'HiddenOffstage',
-        }))['found'],
-        isFalse,
-      );
-      expect(
-        (await state.dispatchDebugCommand('findBounds', {
-          'kind': 'text',
-          'query': 'HiddenVis',
-        }))['found'],
-        isFalse,
-      );
-      expect(
-        (await state.dispatchDebugCommand('findBounds', {
-          'kind': 'text',
-          'query': 'HiddenTicker',
-        }))['found'],
-        isFalse,
-      );
-      expect(
-        (await state.dispatchDebugCommand('findBounds', {
-          'kind': 'text',
-          'query': 'RichLabel',
-        }))['found'],
-        isTrue,
-      );
-      expect(
-        (await state.dispatchDebugCommand('findBounds', {
-          'kind': 'text',
-          'query': '007',
-        }))['found'],
-        isTrue,
-      );
-      final offscreenOnly = await state.dispatchDebugCommand('findBounds', {
-        'kind': 'text',
-        'query': 'OffscreenOnly',
-      });
+      for (final (query, expected) in const [
+        ('HiddenOffstage', false),
+        ('HiddenVis', false),
+        ('HiddenTicker', false),
+        ('RichLabel', true),
+        ('007', true),
+      ]) {
+        expect((await findBounds('text', query))['found'], expected);
+      }
+      final offscreenOnly = await findBounds('text', 'OffscreenOnly');
       expect(offscreenOnly['found'], isTrue);
       expect((offscreenOnly['centerX'] as num) > 1000, isTrue);
 
-      final viewportPrefer = await state.dispatchDebugCommand('findBounds', {
-        'kind': 'text',
-        'query': 'ViewportPrefer',
-      });
+      final viewportPrefer = await findBounds('text', 'ViewportPrefer');
       expect(viewportPrefer['found'], isTrue);
       expect((viewportPrefer['centerX'] as num) < 1000, isTrue);
 
-      final baseBounds = await state.dispatchDebugCommand('findBounds', {
-        'kind': 'key',
-        'query': 'shared_key',
-      });
+      final baseBounds = await findBounds('key', 'shared_key');
       expect(baseBounds['found'], isTrue);
 
       // Push route onto stack: snapshot['route'] reflects top pushed location and
@@ -212,7 +185,7 @@ void main() {
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 500));
 
-      final snap = await state.dispatchDebugCommand('snapshot');
+      final snap = await cmd('snapshot');
       expect(snap['route'], '/illust/900001');
       final nonClient = snap['nonClientRegions'] as Map<String, Object?>;
       expect(nonClient['titleBarHeight'], 36.0);
@@ -220,42 +193,23 @@ void main() {
       expect((nonClient['interactiveRegions'] as List), hasLength(1));
       expect((snap['window'] as Map<String, Object?>)['titleBarHeight'], 36.0);
 
-      final topBounds = await state.dispatchDebugCommand('findBounds', {
-        'kind': 'key',
-        'query': 'shared_key',
-      });
+      final topBounds = await findBounds('key', 'shared_key');
       expect(topBounds['found'], isTrue);
       expect((topBounds['y'] as num) > (baseBounds['y'] as num), isTrue);
 
       // Loopback sign-in writes synthetic 900001 account; switching to live clears it.
-      Map<String, Object?>? signInRes;
-      unawaited(
-        state
-            .dispatchDebugCommand('loopbackSignIn')
-            .then((res) => signInRes = res),
-      );
-      await pumpUntil(tester, () => signInRes != null);
-      expect(signInRes!['accountId'], '900001');
+      final signInRes = await pumpCmd('loopbackSignIn');
+      expect(signInRes['accountId'], '900001');
       expect(await credentialStore.read('900001'), isNotNull);
-      final afterSignIn = await state.dispatchDebugCommand('snapshot');
-      expect(afterSignIn['hasUsableAccount'], isTrue);
+      expect((await cmd('snapshot'))['hasUsableAccount'], isTrue);
 
-      Map<String, Object?>? liveRes;
-      unawaited(
-        state
-            .dispatchDebugCommand('setSourceMode', {'mode': 'live'})
-            .then((res) => liveRes = res),
-      );
-      await pumpUntil(tester, () => liveRes != null);
-      final afterLive = await state.dispatchDebugCommand('snapshot');
+      await pumpCmd('setSourceMode', {'mode': 'live'});
+      final afterLive = await cmd('snapshot');
       expect(afterLive['sourceMode'], 'live');
       expect(afterLive['hasUsableAccount'], isFalse);
       expect(await credentialStore.read('900001'), isNull);
 
-      await expectLater(
-        state.dispatchDebugCommand('loopbackSignIn'),
-        throwsStateError,
-      );
+      await expectLater(cmd('loopbackSignIn'), throwsStateError);
 
       await tester.pumpWidget(const SizedBox.shrink());
       await tester.pump();

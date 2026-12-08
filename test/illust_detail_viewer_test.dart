@@ -1,17 +1,17 @@
 import 'package:flutter/services.dart';
-import 'package:parfait/app/ui/ui.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:visibility_detector/visibility_detector.dart';
-
 import 'package:parfait/app/icons/app_icons.dart';
 import 'package:parfait/app/icons/ui_icons.dart';
 import 'package:parfait/app/navigation/viewer_session.dart';
 import 'package:parfait/app/pixiv_image.dart';
+import 'package:parfait/app/ui/ui.dart';
 import 'package:parfait/app/widgets/feed/feed_states.dart';
 import 'package:parfait/core/download/download_providers.dart';
 import 'package:parfait/core/download/download_task.dart';
 import 'package:parfait/features/illust/viewer/image_viewer_page.dart';
+import 'package:visibility_detector/visibility_detector.dart';
 
 import 'helpers/detail_world.dart';
 import 'helpers/illust_fixtures.dart';
@@ -26,6 +26,13 @@ double _scale(WidgetTester tester) => tester
     .transformationController!
     .value
     .getMaxScaleOnAxis();
+
+Future<void> _doubleTapPage(WidgetTester tester) async {
+  await tester.tap(find.byType(PageView));
+  await tester.pump(const Duration(milliseconds: 80));
+  await tester.tap(find.byType(PageView));
+  await tester.pumpAndSettle();
+}
 
 void main() {
   VisibilityDetectorController.instance.updateInterval = Duration.zero;
@@ -57,6 +64,25 @@ void main() {
         ),
       );
       await tester.pump();
+    }
+
+    Future<ProviderContainer> pumpWorldViewer(
+      WidgetTester tester, {
+      List<String>? requestLog,
+    }) async {
+      final (container, _, _) = await makeWorld(requestLog: requestLog);
+      final entity = parseIllust(
+        illustJson(42, pageCount: 2, withMetaPages: true),
+      );
+      await tester.pumpWidget(
+        localizedApp(
+          container: container,
+          builder: promptHostBuilder,
+          home: ImageViewerPage(urls: twoPages, entity: entity),
+        ),
+      );
+      await tester.pump();
+      return container;
     }
 
     Future<void> pumpPushedViewer(
@@ -130,18 +156,7 @@ void main() {
     });
 
     testWidgets('the save action submits the active page', (tester) async {
-      final (container, _, _) = await makeWorld();
-      final entity = parseIllust(
-        illustJson(42, pageCount: 2, withMetaPages: true),
-      );
-      await tester.pumpWidget(
-        localizedApp(
-          container: container,
-          builder: promptHostBuilder,
-          home: ImageViewerPage(urls: twoPages, entity: entity),
-        ),
-      );
-      await tester.pump();
+      final container = await pumpWorldViewer(tester);
       await tester.tap(find.byIcon(AppIcons.download));
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 50));
@@ -152,18 +167,7 @@ void main() {
 
     testWidgets('the save icon tracks the live download state (manager events '
         'subscription)', (tester) async {
-      final (container, _, _) = await makeWorld();
-      final entity = parseIllust(
-        illustJson(42, pageCount: 2, withMetaPages: true),
-      );
-      await tester.pumpWidget(
-        localizedApp(
-          container: container,
-          builder: promptHostBuilder,
-          home: ImageViewerPage(urls: twoPages, entity: entity),
-        ),
-      );
-      await tester.pump();
+      final container = await pumpWorldViewer(tester);
       await tester.tap(find.byIcon(AppIcons.download));
       await tester.pump();
 
@@ -196,11 +200,7 @@ void main() {
       (tester) async {
         await pumpPushedViewer(tester);
         expect(find.byType(ImageViewerPage), findsOneWidget);
-
-        await tester.tap(find.byType(PageView));
-        await tester.pump(const Duration(milliseconds: 80));
-        await tester.tap(find.byType(PageView));
-        await tester.pumpAndSettle();
+        await _doubleTapPage(tester);
 
         await tester.sendKeyEvent(LogicalKeyboardKey.escape);
         await tester.pumpAndSettle();
@@ -238,11 +238,7 @@ void main() {
       tester,
     ) async {
       await pumpPushedViewer(tester);
-
-      await tester.tap(find.byType(PageView));
-      await tester.pump(const Duration(milliseconds: 80));
-      await tester.tap(find.byType(PageView));
-      await tester.pumpAndSettle();
+      await _doubleTapPage(tester);
       expect(_scale(tester), greaterThan(1.0));
 
       await tester.binding.handlePopRoute();
@@ -271,10 +267,7 @@ void main() {
         );
         await tester.pumpAndSettle();
 
-        await tester.tap(find.byType(PageView));
-        await tester.pump(const Duration(milliseconds: 80));
-        await tester.tap(find.byType(PageView));
-        await tester.pumpAndSettle();
+        await _doubleTapPage(tester);
         expect(_scale(tester), greaterThan(1.0));
 
         await tester.binding.handlePopRoute();
@@ -310,18 +303,7 @@ void main() {
       tester,
     ) async {
       final log = <String>[];
-      final (container, _, _) = await makeWorld(requestLog: log);
-      final entity = parseIllust(
-        illustJson(42, pageCount: 2, withMetaPages: true),
-      );
-      await tester.pumpWidget(
-        localizedApp(
-          container: container,
-          builder: promptHostBuilder,
-          home: ImageViewerPage(urls: twoPages, entity: entity),
-        ),
-      );
-      await tester.pump();
+      final container = await pumpWorldViewer(tester, requestLog: log);
 
       await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
       await tester.sendKeyDownEvent(LogicalKeyboardKey.keyS);

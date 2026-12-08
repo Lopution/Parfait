@@ -31,22 +31,19 @@ class _Harness {
   final flights = <ImageFlight>[];
   List<NetworkCancelSignal> get cancels => flights;
 
-  /// A request whose outcome the case does not read.
-  void submit(
-    int requestId,
-    String url, {
-    required ImageFetchPriority priority,
-  }) {
-    unawaited(scheduler.submit(requestId, url, priority: priority));
-  }
+  _Capture<String> fg(int id, String url) => _Capture(
+    scheduler.submit(id, url, priority: ImageFetchPriority.foreground),
+  );
 
-  void finish(String url, [String result = 'ok']) {
-    pending.remove(url)!.complete(result);
-  }
+  _Capture<String> bg(int id, String url) => _Capture(
+    scheduler.submit(id, url, priority: ImageFetchPriority.background),
+  );
 
-  void fail(String url, Object error) {
-    pending.remove(url)!.completeError(error);
-  }
+  void finish(String url, [String result = 'ok']) =>
+      pending.remove(url)!.complete(result);
+
+  void fail(String url, Object error) =>
+      pending.remove(url)!.completeError(error);
 }
 
 /// Synchronous capture of a future's outcome. Async matchers like
@@ -77,25 +74,13 @@ class _Capture<T> {
 void main() {
   test('requests for the same URL share one flight and one result', () {
     fakeAsync((async) {
-      final harness = _Harness();
-      final a = _Capture(
-        harness.scheduler.submit(
-          1,
-          'a',
-          priority: ImageFetchPriority.background,
-        ),
-      );
-      final b = _Capture(
-        harness.scheduler.submit(
-          2,
-          'a',
-          priority: ImageFetchPriority.background,
-        ),
-      );
+      final h = _Harness();
+      final a = h.bg(1, 'a');
+      final b = h.bg(2, 'a');
       async.flushMicrotasks();
-      expect(harness.started, ['a']);
+      expect(h.started, ['a']);
 
-      harness.finish('a', 'bytes');
+      h.finish('a', 'bytes');
       async.flushMicrotasks();
       expect(a.value, 'bytes');
       expect(b.value, 'bytes');
@@ -104,141 +89,110 @@ void main() {
 
   test('lane caps hold; a finished transfer admits the next waiter', () {
     fakeAsync((async) {
-      final harness = _Harness(foreground: 2, background: 1);
-      harness
-        ..submit(1, 'f1', priority: ImageFetchPriority.foreground)
-        ..submit(2, 'f2', priority: ImageFetchPriority.foreground)
-        ..submit(3, 'f3', priority: ImageFetchPriority.foreground)
-        ..submit(4, 'b1', priority: ImageFetchPriority.background)
-        ..submit(5, 'b2', priority: ImageFetchPriority.background);
+      final h = _Harness(foreground: 2, background: 1);
+      h
+        ..fg(1, 'f1')
+        ..fg(2, 'f2')
+        ..fg(3, 'f3')
+        ..bg(4, 'b1')
+        ..bg(5, 'b2');
       async.flushMicrotasks();
-      expect(harness.started, containsAllInOrder(['f1', 'f2', 'b1']));
-      expect(harness.scheduler.inFlight, 3);
-      expect(harness.scheduler.queued, 2);
+      expect(h.started, containsAllInOrder(['f1', 'f2', 'b1']));
+      expect(h.scheduler.inFlight, 3);
+      expect(h.scheduler.queued, 2);
 
-      harness.finish('b1');
+      h.finish('b1');
       async.flushMicrotasks();
-      expect(harness.started.last, 'b2');
-      harness.finish('f1');
+      expect(h.started.last, 'b2');
+      h.finish('f1');
       async.flushMicrotasks();
-      expect(harness.started.last, 'f3');
+      expect(h.started.last, 'f3');
     });
   });
 
   test('a foreground interest promotes a queued background fetch', () {
     fakeAsync((async) {
-      final harness = _Harness(foreground: 1, background: 1);
-      // Occupy both lanes; queue a background fetch behind them.
-      harness
-        ..submit(1, 'bg', priority: ImageFetchPriority.background)
-        ..submit(2, 'fg', priority: ImageFetchPriority.foreground);
-      final queued = _Capture(
-        harness.scheduler.submit(
-          3,
-          'warm',
-          priority: ImageFetchPriority.background,
-        ),
-      );
+      final h = _Harness(foreground: 1, background: 1);
+      h
+        ..bg(1, 'bg')
+        ..fg(2, 'fg');
+      final queued = h.bg(3, 'warm');
       async.flushMicrotasks();
-      expect(harness.started, isNot(contains('warm')));
+      expect(h.started, isNot(contains('warm')));
 
       // A visible request for the same URL promotes it onto the
       // foreground lane — it overtakes other background waiters.
-      harness.submit(4, 'bg2', priority: ImageFetchPriority.background);
-      final visible = _Capture(
-        harness.scheduler.submit(
-          5,
-          'warm',
-          priority: ImageFetchPriority.foreground,
-        ),
-      );
+      h.bg(4, 'bg2');
+      final visible = h.fg(5, 'warm');
       async.flushMicrotasks();
-      expect(harness.started, isNot(contains('warm')));
+      expect(h.started, isNot(contains('warm')));
 
-      harness.finish('fg');
+      h.finish('fg');
       async.flushMicrotasks();
-      expect(harness.started.last, 'warm');
-      harness.finish('warm');
+      expect(h.started.last, 'warm');
+      h.finish('warm');
       async.flushMicrotasks();
       expect(queued.done && visible.done, isTrue);
       // The promoted fetch is done; 'bg2' still waits behind 'bg' on the
       // background lane — it only runs once 'bg' finishes.
-      harness.finish('bg');
+      h.finish('bg');
       async.flushMicrotasks();
-      expect(harness.started.last, 'bg2');
+      expect(h.started.last, 'bg2');
     });
   });
 
   test('a cancelled queued request drops after the grace window', () {
     fakeAsync((async) {
-      final harness = _Harness(foreground: 1, background: 1);
-      harness
-        ..submit(1, 'fg', priority: ImageFetchPriority.foreground)
-        ..submit(2, 'bg', priority: ImageFetchPriority.background);
-      final dead = _Capture(
-        harness.scheduler.submit(
-          3,
-          'warm',
-          priority: ImageFetchPriority.background,
-        ),
-      );
+      final h = _Harness(foreground: 1, background: 1);
+      h
+        ..fg(1, 'fg')
+        ..bg(2, 'bg');
+      final dead = h.bg(3, 'warm');
       async.flushMicrotasks();
 
       // The caller fails at once when cancelled, not after the grace.
-      harness.scheduler.cancel(3);
+      h.scheduler.cancel(3);
       async.flushMicrotasks();
       expect(dead.error, isA<ImageFetchDropped>());
-      expect(harness.scheduler.queued, 1); // still holding queue position
+      expect(h.scheduler.queued, 1); // still holding queue position
 
       async.elapse(const Duration(milliseconds: 500));
       async.flushMicrotasks();
-      expect(harness.scheduler.queued, 0);
-      expect(harness.started, isNot(contains('warm')));
+      expect(h.scheduler.queued, 0);
+      expect(h.started, isNot(contains('warm')));
 
       // The freed queue position admits the next waiter once a lane slot
       // opens — the drop leaked nothing.
-      harness.submit(4, 'next', priority: ImageFetchPriority.background);
+      h.bg(4, 'next');
       async.flushMicrotasks();
-      expect(harness.scheduler.queued, 1);
-      harness.finish('bg');
+      expect(h.scheduler.queued, 1);
+      h.finish('bg');
       async.flushMicrotasks();
-      expect(harness.started.last, 'next');
+      expect(h.started.last, 'next');
     });
   });
 
   test('a request re-submitted inside the grace keeps its place', () {
     fakeAsync((async) {
-      final harness = _Harness(foreground: 0, background: 1);
-      harness.submit(1, 'bg', priority: ImageFetchPriority.background);
-      final gone = _Capture(
-        harness.scheduler.submit(
-          2,
-          'warm',
-          priority: ImageFetchPriority.background,
-        ),
-      );
+      final h = _Harness(foreground: 0, background: 1);
+      h.bg(1, 'bg');
+      final gone = h.bg(2, 'warm');
       async.flushMicrotasks();
-      harness.scheduler.cancel(2);
+      h.scheduler.cancel(2);
       async.flushMicrotasks();
       expect(gone.error, isA<ImageFetchDropped>());
 
       // A new interest for the same URL lands within the grace window:
       // the queued fetch lives on instead of dropping to the queue tail.
-      final reborn = _Capture(
-        harness.scheduler.submit(
-          3,
-          'warm',
-          priority: ImageFetchPriority.background,
-        ),
-      );
+      final reborn = h.bg(3, 'warm');
       async.elapse(const Duration(milliseconds: 500));
       async.flushMicrotasks();
-      expect(harness.scheduler.queued, 1);
+      expect(h.scheduler.queued, 1);
 
-      harness.finish('bg');
+      h.finish('bg');
       async.flushMicrotasks();
-      expect(harness.started.last, 'warm');
-      harness.finish('warm');
+      expect(h.started.last, 'warm');
+      h.finish('warm');
       async.flushMicrotasks();
       expect(reborn.value, 'ok');
     });
@@ -246,28 +200,22 @@ void main() {
 
   test('a transfer already streaming is never interrupted by a cancel', () {
     fakeAsync((async) {
-      final harness = _Harness(foreground: 1, background: 1);
-      final streaming = _Capture(
-        harness.scheduler.submit(
-          1,
-          'fg',
-          priority: ImageFetchPriority.foreground,
-        ),
-      );
+      final h = _Harness(foreground: 1, background: 1);
+      final streaming = h.fg(1, 'fg');
       async.flushMicrotasks();
-      expect(harness.started, ['fg']);
+      expect(h.started, ['fg']);
 
-      harness.scheduler.cancel(1);
+      h.scheduler.cancel(1);
       async.flushMicrotasks();
       expect(streaming.error, isA<ImageFetchDropped>());
       async.elapse(const Duration(seconds: 1));
       // The flight continues to completion for the disk cache — the gate
       // is released only when the transfer ends.
-      expect(harness.scheduler.inFlight, 1);
-      expect(harness.cancels.single.isCancelled, isFalse);
-      harness.finish('fg');
+      expect(h.scheduler.inFlight, 1);
+      expect(h.cancels.single.isCancelled, isFalse);
+      h.finish('fg');
       async.flushMicrotasks();
-      expect(harness.scheduler.inFlight, 0);
+      expect(h.scheduler.inFlight, 0);
     });
   });
 
@@ -278,190 +226,146 @@ void main() {
     test('a streaming transfer that $name stops and admits the next '
         'waiter', () {
       fakeAsync((async) {
-        final harness = _Harness(foreground: 1);
-        ImageFetchPriority fg() => ImageFetchPriority.foreground;
-        _Capture(harness.scheduler.submit(1, 'a', priority: fg()));
-        _Capture(harness.scheduler.submit(2, 'b', priority: fg()));
+        final h = _Harness(foreground: 1);
+        h
+          ..fg(1, 'a')
+          ..fg(2, 'b');
         async.flushMicrotasks();
-        final flight = harness.flights.single;
+        final flight = h.flights.single;
 
         if (leaveFirst) {
-          harness.scheduler.cancel(1);
+          h.scheduler.cancel(1);
           expect(flight.isCancelled, isFalse);
           flight.stalled(true);
         } else {
           flight.stalled(true);
           expect(flight.isCancelled, isFalse);
-          harness.scheduler.cancel(1);
+          h.scheduler.cancel(1);
         }
         expect(flight.isCancelled, isTrue);
         // Asked again: a fresh flight, not the ending one.
-        _Capture(harness.scheduler.submit(3, 'a', priority: fg()));
-        harness.fail('a', StateError('aborted'));
+        h.fg(3, 'a');
+        h.fail('a', StateError('aborted'));
         async.flushMicrotasks();
-        expect(harness.started, ['a', 'b']);
-        harness.finish('b');
+        expect(h.started, ['a', 'b']);
+        h.finish('b');
         async.flushMicrotasks();
-        expect(harness.started, ['a', 'b', 'a']);
+        expect(h.started, ['a', 'b', 'a']);
       });
     });
   }
 
   test('a stall that moved on again lets the transfer run on', () {
     fakeAsync((async) {
-      final harness = _Harness();
-      _Capture(
-        harness.scheduler.submit(
-          1,
-          'a',
-          priority: ImageFetchPriority.foreground,
-        ),
-      );
+      final h = _Harness();
+      h.fg(1, 'a');
       async.flushMicrotasks();
-      final flight = harness.flights.single
+      final flight = h.flights.single
         ..stalled(true)
         ..stalled(false);
 
-      harness.scheduler.cancel(1);
+      h.scheduler.cancel(1);
       expect(flight.isCancelled, isFalse);
     });
   });
 
   test('a foreground request joining a streaming flight is seen by it', () {
     fakeAsync((async) {
-      final harness = _Harness();
-      _Capture(
-        harness.scheduler.submit(
-          1,
-          'a',
-          priority: ImageFetchPriority.background,
-        ),
-      );
+      final h = _Harness();
+      h.bg(1, 'a');
       async.flushMicrotasks();
-      final flight = harness.flights.single;
+      final flight = h.flights.single;
       var seen = 0;
       flight.onSeen = () => seen++;
       expect((flight.background, flight.seen), (true, false));
 
-      _Capture(
-        harness.scheduler.submit(
-          2,
-          'a',
-          priority: ImageFetchPriority.foreground,
-        ),
-      );
+      h.fg(2, 'a');
       expect((seen, flight.seen), (1, true));
-      harness.scheduler.cancel(2);
+      h.scheduler.cancel(2);
       expect(flight.seen, isFalse);
     });
   });
 
   test('an original nobody wants stops; one still shared runs on', () {
     fakeAsync((async) {
-      final harness = _Harness();
-      ImageFetchPriority fg() => ImageFetchPriority.foreground;
-      _Capture(harness.scheduler.submit(1, 'original', priority: fg()));
-      _Capture(harness.scheduler.submit(2, 'original', priority: fg()));
+      final h = _Harness();
+      h
+        ..fg(1, 'original')
+        ..fg(2, 'original');
       async.flushMicrotasks();
-      final first = harness.cancels.single;
+      final first = h.cancels.single;
 
-      harness.scheduler.cancel(1);
+      h.scheduler.cancel(1);
       expect(first.isCancelled, isFalse);
-      harness.scheduler.cancel(2);
+      h.scheduler.cancel(2);
       expect(first.isCancelled, isTrue);
 
       // Swiped back at once: a fresh flight, not the ending one.
-      final back = _Capture(
-        harness.scheduler.submit(3, 'original', priority: fg()),
-      );
-      harness.fail('original', StateError('aborted'));
+      final back = h.fg(3, 'original');
+      h.fail('original', StateError('aborted'));
       async.flushMicrotasks();
-      expect(harness.started, ['original', 'original']);
-      expect(harness.cancels.last.isCancelled, isFalse);
-      harness.finish('original');
+      expect(h.started, ['original', 'original']);
+      expect(h.cancels.last.isCancelled, isFalse);
+      h.finish('original');
       async.flushMicrotasks();
       expect(back.value, 'ok');
-      expect(harness.scheduler.inFlight, 0);
+      expect(h.scheduler.inFlight, 0);
     });
   });
 
   test('a cancel after the result is a no-op', () {
     fakeAsync((async) {
-      final harness = _Harness();
-      final done = _Capture(
-        harness.scheduler.submit(
-          1,
-          'a',
-          priority: ImageFetchPriority.foreground,
-        ),
-      );
+      final h = _Harness();
+      final done = h.fg(1, 'a');
       async.flushMicrotasks();
-      harness.finish('a', 'bytes');
+      h.finish('a', 'bytes');
       async.flushMicrotasks();
       expect(done.value, 'bytes');
 
       // The provider cancels when its listener leaves, which may be after
       // the worker answered; the settled id must not complete twice.
-      harness.scheduler.cancel(1);
+      h.scheduler.cancel(1);
       async.flushMicrotasks();
       expect(done.error, isNull);
 
       // A later request for the URL starts a fresh flight.
-      harness.submit(2, 'a', priority: ImageFetchPriority.foreground);
+      h.fg(2, 'a');
       async.flushMicrotasks();
-      expect(harness.started, ['a', 'a']);
+      expect(h.started, ['a', 'a']);
     });
   });
 
   test('an execute error reaches every interest on the flight', () {
     fakeAsync((async) {
-      final harness = _Harness();
-      final a = _Capture(
-        harness.scheduler.submit(
-          1,
-          'x',
-          priority: ImageFetchPriority.foreground,
-        ),
-      );
-      final b = _Capture(
-        harness.scheduler.submit(
-          2,
-          'x',
-          priority: ImageFetchPriority.foreground,
-        ),
-      );
+      final h = _Harness();
+      final a = h.fg(1, 'x');
+      final b = h.fg(2, 'x');
       async.flushMicrotasks();
-      harness.fail('x', StateError('boom'));
+      h.fail('x', StateError('boom'));
       async.flushMicrotasks();
       expect(a.error, isA<StateError>());
       expect(b.error, isA<StateError>());
-      expect(harness.scheduler.inFlight, 0);
+      expect(h.scheduler.inFlight, 0);
     });
   });
 
   test('a queued fetch nobody wants is dropped at its turn', () {
     fakeAsync((async) {
-      final harness = _Harness(foreground: 0, background: 1);
-      harness.submit(1, 'bg', priority: ImageFetchPriority.background);
-      final dead = _Capture(
-        harness.scheduler.submit(
-          2,
-          'warm',
-          priority: ImageFetchPriority.background,
-        ),
-      );
+      final h = _Harness(foreground: 0, background: 1);
+      h.bg(1, 'bg');
+      final dead = h.bg(2, 'warm');
       async.flushMicrotasks();
       // The caller already left; the gate must not hand it the freed slot.
-      harness.scheduler.cancel(2);
+      h.scheduler.cancel(2);
       async.flushMicrotasks();
       expect(dead.error, isA<ImageFetchDropped>());
-      harness.finish('bg');
+      h.finish('bg');
       async.flushMicrotasks();
-      expect(harness.started, isNot(contains('warm')));
+      expect(h.started, isNot(contains('warm')));
 
-      harness.submit(3, 'next', priority: ImageFetchPriority.background);
+      h.bg(3, 'next');
       async.flushMicrotasks();
-      expect(harness.started.last, 'next');
+      expect(h.started.last, 'next');
     });
   });
 }

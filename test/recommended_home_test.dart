@@ -1,6 +1,4 @@
-import 'dart:async';
 import 'package:parfait/app/ui/ui.dart';
-import 'dart:convert';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -30,22 +28,6 @@ import 'helpers/pixiv_router.dart';
 import 'helpers/prompt_host.dart';
 import 'helpers/view_size.dart';
 
-String _novelJson(int id) => jsonEncode({
-  'id': id,
-  'title': 'novel $id',
-  'caption': '',
-  'user': {
-    'id': 99,
-    'name': 'author',
-    'account': 'author',
-    'profile_image_urls': {'medium': 'https://i.pximg.net/u.png'},
-  },
-  'tags': <Object?>[],
-  'text_length': 100,
-  'create_date': '2026-08-01T10:00:00+09:00',
-  'image_urls': {'medium': 'https://i.pximg.net/n$id.png'},
-});
-
 /// Preview works per recommended user: user 1 has four (one R-18), user 2
 /// none, user 3 one.
 final _userPreviewIllusts = <int, List<Map<String, dynamic>>>{
@@ -61,77 +43,52 @@ final _userPreviewIllusts = <int, List<Map<String, dynamic>>>{
 class _ApiFixture {
   _ApiFixture({this.illustCount = 5});
 
-  /// First-page size — a scrollable feed needs enough entries to
-  /// overflow the test viewport.
   final int illustCount;
-
-  /// Once set, `/v1/illust/recommended` answers 500 — drives the
-  /// refresh-error path after the first page has already loaded.
   bool failRecommended = false;
-
-  /// When set, `/v1/illust/recommended` awaits it — holds the illust
-  /// feed's initial load in flight.
-  Completer<void>? pendingRecommended;
-
-  /// Once set, every user preview carries a malformed `illusts` field.
-  bool malformedPreviews = false;
-
   final requests = <String>[];
 
-  http.Client build() {
-    return MockClient((request) async {
-      if (request.url.host != 'app-api.pixiv.net') {
-        return http.Response('unknown host', 500);
-      }
-      final path = request.url.path;
-      requests.add('$path?${request.url.query}');
-      if (path == '/v1/illust/recommended') {
-        await pendingRecommended?.future;
-        if (failRecommended) {
-          return http.Response('refresh failed', 500);
-        }
-        return jsonResponse({
-          'illusts': [for (var i = 1; i <= illustCount; i++) illustJson(i)],
-          'next_url': null,
-        });
-      }
-      if (path == '/v1/novel/recommended') {
-        return jsonResponse({
-          'novels': [
-            for (var i = 1; i <= 3; i++)
-              jsonDecode(_novelJson(i)) as Map<String, dynamic>,
-          ],
-          'next_url': null,
-        });
-      }
-      if (path == '/v1/user/recommended' ||
-          path == '/v1/user/following' ||
-          path == '/v1/search/user') {
-        return jsonResponse({
-          'user_previews': [
-            for (var i = 1; i <= 3; i++)
-              {
-                'user': {
-                  'id': i,
-                  'name': 'user $i',
-                  'account': 'user$i',
-                  'profile_image_urls': {
-                    'medium': 'https://i.pximg.net/u$i.png',
-                  },
-                  'is_followed': i == 3,
-                },
-                'illusts': malformedPreviews
-                    ? 'not a list'
-                    : [...?_userPreviewIllusts[i]],
-                'novels': <Object?>[],
+  http.Client build() => MockClient((request) async {
+    if (request.url.host != 'app-api.pixiv.net') {
+      return http.Response('unknown host', 500);
+    }
+    final path = request.url.path;
+    requests.add('$path?${request.url.query}');
+    if (path == '/v1/illust/recommended') {
+      if (failRecommended) return http.Response('refresh failed', 500);
+      return jsonResponse({
+        'illusts': [for (var i = 1; i <= illustCount; i++) illustJson(i)],
+        'next_url': null,
+      });
+    }
+    if (path == '/v1/novel/recommended') {
+      return jsonResponse({
+        'novels': [for (var i = 1; i <= 3; i++) novelJson(i)],
+        'next_url': null,
+      });
+    }
+    if (path == '/v1/user/recommended' ||
+        path == '/v1/user/following' ||
+        path == '/v1/search/user') {
+      return jsonResponse({
+        'user_previews': [
+          for (var i = 1; i <= 3; i++)
+            {
+              'user': {
+                'id': i,
+                'name': 'user $i',
+                'account': 'user$i',
+                'profile_image_urls': {'medium': 'https://i.pximg.net/u$i.png'},
+                'is_followed': i == 3,
               },
-          ],
-          'next_url': null,
-        });
-      }
-      return http.Response('not found', 404);
-    });
-  }
+              'illusts': [...?_userPreviewIllusts[i]],
+              'novels': <Object?>[],
+            },
+        ],
+        'next_url': null,
+      });
+    }
+    return http.Response('not found', 404);
+  });
 }
 
 Future<(ProviderContainer, _ApiFixture)> _makeWorld({
@@ -147,22 +104,45 @@ Future<(ProviderContainer, _ApiFixture)> _makeWorld({
   return (container, fixture);
 }
 
+Future<void> _pumpHome(WidgetTester tester, ProviderContainer container) async {
+  await tester.pumpWidget(
+    localizedApp(
+      container: container,
+      builder: promptHostBuilder,
+      home: RecommendedHomePage(),
+    ),
+  );
+  await tester.pump();
+  await tester.pump();
+  await tester.pumpAndSettle();
+}
+
+Future<GoRouter> _pumpRouted(
+  WidgetTester tester,
+  ProviderContainer container,
+  String location, {
+  Size? size,
+}) async {
+  if (size != null) setViewSize(tester, size);
+  final router = pixivRouter(location);
+  await tester.pumpWidget(
+    localizedRouterApp(
+      router,
+      container: container,
+      builder: promptHostBuilder,
+    ),
+  );
+  await tester.pump();
+  await tester.pump();
+  await tester.pumpAndSettle();
+  return router;
+}
+
 void main() {
   testWidgets('switching to manga requests content_type=manga', (tester) async {
     final (container, fixture) = await _makeWorld();
-    await tester.pumpWidget(
-      localizedApp(
-        container: container,
-        builder: promptHostBuilder,
-        home: RecommendedHomePage(),
-      ),
-    );
-    await tester.pump();
-    await tester.pump();
-    await tester.tap(find.byType(ParfaitTab).at(1));
-    await tester.pump();
-    await tester.pump();
-    await tester.pumpAndSettle();
+    await _pumpHome(tester, container);
+    await tester.tapAndSettle(find.byType(ParfaitTab).at(1));
     expect(
       fixture.requests,
       contains(
@@ -175,17 +155,11 @@ void main() {
     tester,
   ) async {
     final (container, fixture) = await _makeWorld();
-    final router = pixivRouter('/recommended?type=manga');
-    await tester.pumpWidget(
-      localizedRouterApp(
-        router,
-        container: container,
-        builder: promptHostBuilder,
-      ),
+    final router = await _pumpRouted(
+      tester,
+      container,
+      '/recommended?type=manga',
     );
-    await tester.pump();
-    await tester.pump();
-    await tester.pumpAndSettle();
 
     // The URL seeds the selected type.
     expect(
@@ -197,14 +171,12 @@ void main() {
 
     // A tab tap writes back through context.replace — the route rebuild
     // delivers the new initialType while the strip keeps its position.
-    await tester.tap(
+    await tester.tapAndSettle(
       find.descendant(
         of: find.byType(RecommendedHomePage),
         matching: find.byType(ParfaitTab).at(2),
       ),
     );
-    await tester.pump();
-    await tester.pumpAndSettle();
 
     expect(router.state.uri.path, '/recommended');
     expect(router.state.uri.queryParameters['type'], 'novel');
@@ -244,21 +216,7 @@ void main() {
       WidgetTester tester,
       ProviderContainer container, {
       String location = '/recommended?type=user',
-    }) async {
-      final router = pixivRouter(location);
-      setViewSize(tester, const Size(390, 844));
-      await tester.pumpWidget(
-        localizedRouterApp(
-          router,
-          container: container,
-          builder: promptHostBuilder,
-        ),
-      );
-      await tester.pump();
-      await tester.pump();
-      await tester.pumpAndSettle();
-      return router;
-    }
+    }) => _pumpRouted(tester, container, location, size: const Size(390, 844));
 
     test('the feed keeps up to three preview works per user', () async {
       final (container, _) = await _makeWorld();
@@ -350,16 +308,7 @@ void main() {
     tester,
   ) async {
     final (container, fixture) = await _makeWorld();
-    await tester.pumpWidget(
-      localizedApp(
-        container: container,
-        builder: promptHostBuilder,
-        home: RecommendedHomePage(),
-      ),
-    );
-    await tester.pump();
-    await tester.pump();
-    await tester.pumpAndSettle();
+    await _pumpHome(tester, container);
     expect(shownPrompt, findsNothing);
 
     fixture.failRecommended = true;

@@ -9,53 +9,57 @@ import 'package:parfait/core/reverse_image/image_input.dart';
 import 'package:parfait/core/reverse_image/reverse_image_provider.dart';
 import 'package:parfait/core/reverse_image/sauce_nao_provider.dart';
 import 'helpers/image_headers.dart';
+import 'helpers/waits.dart';
+
+typedef _Code = ReverseImageProviderFailureCode;
 
 void main() {
-  late Directory tempDirectory;
   late OwnedReverseImageInput input;
 
   setUp(() async {
-    tempDirectory = Directory.systemTemp.createTempSync('sauce-nao-');
-    final file = File('${tempDirectory.path}/image.png')
+    final dir = testTempDir('sauce-nao-');
+    final file = File('${dir.path}/image.png')
       ..writeAsBytesSync(pngHeader(64, 64));
-    input = await _open(file.path);
+    input = await OwnedReverseImageInput.open(
+      path: file.path,
+      source: ReverseImageInputSource.picker,
+      mimeType: 'image/png',
+      delete: (_) async {},
+    );
+    addTearDown(input.dispose);
   });
 
-  tearDown(() async {
-    await input.dispose();
-    if (tempDirectory.existsSync()) tempDirectory.deleteSync(recursive: true);
-  });
-
-  Future<ReverseImageSearchOutcome> answer(http.Response response) =>
-      SauceNaoWebViewProvider(
-        client: MockClient((_) async => response),
-      ).search(input);
+  Future<ReverseImageSearchOutcome> answer(
+    http.Response response, {
+    CancelToken? cancelToken,
+  }) => SauceNaoWebViewProvider(
+    client: MockClient((_) async => response),
+  ).search(input, cancelToken: cancelToken);
 
   test(
     'posts a multipart file and returns a service-rendered html result',
     () async {
-      String? method;
-      String? url;
-      String? contentType;
-      String? body;
-      final client = MockClient((request) async {
-        method = request.method;
-        url = request.url.toString();
-        contentType = request.headers['content-type'];
-        body = String.fromCharCodes(request.bodyBytes);
-        return http.Response(
-          '<html><body>results</body></html>',
-          200,
-          headers: {'content-type': 'text/html; charset=utf-8'},
-        );
-      });
-      final provider = SauceNaoWebViewProvider(client: client);
+      http.Request? captured;
+      final provider = SauceNaoWebViewProvider(
+        client: MockClient((request) async {
+          captured = request;
+          return http.Response(
+            '<html><body>results</body></html>',
+            200,
+            headers: const {'content-type': 'text/html; charset=utf-8'},
+          );
+        }),
+      );
 
       final outcome = await provider.search(input);
 
-      expect(method, 'POST');
-      expect(url, SauceNaoWebViewProvider.defaultEndpoint);
-      expect(contentType, contains('multipart/form-data'));
+      expect(captured!.method, 'POST');
+      expect(captured!.url.toString(), SauceNaoWebViewProvider.defaultEndpoint);
+      expect(
+        captured!.headers['content-type'],
+        contains('multipart/form-data'),
+      );
+      final body = String.fromCharCodes(captured!.bodyBytes);
       expect(body, contains('dart-http-boundary'));
       expect(body, contains('name="file"'));
       expect(outcome, isA<ReverseImageSearchWebView>());
@@ -66,17 +70,13 @@ void main() {
   );
 
   test('follows a redirect location into a controlled webview', () async {
-    final client = MockClient(
-      (request) async => http.Response(
+    final outcome = await answer(
+      http.Response(
         '',
         302,
-        headers: {'location': 'https://saucenao.com/results?db=999&x=1'},
+        headers: const {'location': 'https://saucenao.com/results?db=999&x=1'},
       ),
     );
-    final provider = SauceNaoWebViewProvider(client: client);
-
-    final outcome = await provider.search(input);
-
     expect(outcome, isA<ReverseImageSearchWebView>());
     final webView = outcome as ReverseImageSearchWebView;
     expect(
@@ -90,22 +90,26 @@ void main() {
   for (final (name, response, code) in [
     (
       'an unsafe redirect target',
-      http.Response('', 302, headers: {'location': 'http://saucenao.com/x'}),
-      ReverseImageProviderFailureCode.malformedResponse,
+      http.Response(
+        '',
+        302,
+        headers: const {'location': 'http://saucenao.com/x'},
+      ),
+      _Code.malformedResponse,
     ),
     (
       'a non-HTML success body',
       http.Response(
         '{"error":"captcha"}',
         200,
-        headers: {'content-type': 'application/json'},
+        headers: const {'content-type': 'application/json'},
       ),
-      ReverseImageProviderFailureCode.malformedResponse,
+      _Code.malformedResponse,
     ),
     (
       'a 200 captcha page',
       _html('<html><body>captcha: verify you are human</body></html>'),
-      ReverseImageProviderFailureCode.challenge,
+      _Code.challenge,
     ),
     (
       'a Cloudflare interstitial',
@@ -115,7 +119,7 @@ void main() {
         '<script src="/cdn-cgi/challenge-platform/h/b/orchestrate/chl_page/v1">'
         '</script></body></html>',
       ),
-      ReverseImageProviderFailureCode.challenge,
+      _Code.challenge,
     ),
     (
       'an Attention Required Cloudflare page',
@@ -126,13 +130,9 @@ void main() {
         '<script src="https://challenges.cloudflare.com/turnstile/v0/api.js">'
         '</script></body></html>',
       ),
-      ReverseImageProviderFailureCode.challenge,
+      _Code.challenge,
     ),
-    (
-      'a 403 response',
-      http.Response('forbidden', 403),
-      ReverseImageProviderFailureCode.challenge,
-    ),
+    ('a 403 response', http.Response('forbidden', 403), _Code.challenge),
   ]) {
     test('$name fails as ${code.name}', () async {
       expect(
@@ -146,8 +146,8 @@ void main() {
   for (final (name, response, code, retryAfter) in [
     (
       'a 429 with retry-after',
-      http.Response('{}', 429, headers: {'retry-after': '27'}),
-      ReverseImageProviderFailureCode.rateLimited,
+      http.Response('{}', 429, headers: const {'retry-after': '27'}),
+      _Code.rateLimited,
       const Duration(seconds: 27),
     ),
     (
@@ -156,7 +156,7 @@ void main() {
         '<html><body>Daily Search Limit Exceeded. Your IP has exceeded the '
         "unregistered user's daily limit of 150 searches.</body></html>",
       ),
-      ReverseImageProviderFailureCode.dailyLimit,
+      _Code.dailyLimit,
       null,
     ),
     (
@@ -165,7 +165,7 @@ void main() {
         '<html><body>Search Rate Too High. Please wait a moment before '
         'trying again.</body></html>',
       ),
-      ReverseImageProviderFailureCode.rateLimited,
+      _Code.rateLimited,
       const Duration(seconds: 30),
     ),
   ]) {
@@ -186,10 +186,9 @@ void main() {
       http.Response.bytes(
         fixture,
         200,
-        headers: {'content-type': 'text/html; charset=UTF-8'},
+        headers: const {'content-type': 'text/html; charset=UTF-8'},
       ),
     );
-
     expect(outcome, isA<ReverseImageSearchWebView>());
     final html = (outcome as ReverseImageSearchWebView).html!;
     expect(html, contains('resulttable'));
@@ -198,60 +197,38 @@ void main() {
 
   test('decodes UTF-8 result HTML without corrupting non-ASCII text', () async {
     final outcome = await answer(_html('<html><body>结果：你好</body></html>'));
-
     expect(outcome, isA<ReverseImageSearchWebView>());
     expect((outcome as ReverseImageSearchWebView).html, contains('结果：你好'));
   });
 
   test('a no-match HTML page is an explicit empty success', () async {
     final outcome = await answer(_html('<html><body>没有匹配结果</body></html>'));
-
     expect(outcome, isA<ReverseImageSearchSuccess>());
   });
 
   test('provider belongs to interactiveWebView and is enabled', () {
     final provider = SauceNaoWebViewProvider(
-      client: MockClient((_) async {
-        return http.Response('', 503);
-      }),
+      client: MockClient((_) async => http.Response('', 503)),
     );
-    final capability = provider.capability;
-    expect(capability.kind, ReverseImageProviderKind.interactiveWebView);
-    expect(capability.enabled, isTrue);
+    expect(
+      provider.capability.kind,
+      ReverseImageProviderKind.interactiveWebView,
+    );
+    expect(provider.capability.enabled, isTrue);
   });
 
   test('a cancelled search reports cancellation', () async {
-    final client = MockClient(
-      (request) async => http.Response(
-        '<html>late</html>',
-        200,
-        headers: {'content-type': 'text/html'},
-      ),
+    final outcome = await answer(
+      _html('<html>late</html>'),
+      cancelToken: CancelToken()..cancel(),
     );
-    final provider = SauceNaoWebViewProvider(client: client);
-    final token = CancelToken()..cancel();
-
-    final outcome = await provider.search(input, cancelToken: token);
-
     expect(outcome, isA<ReverseImageSearchFailure>());
-    expect(
-      (outcome as ReverseImageSearchFailure).code,
-      ReverseImageProviderFailureCode.cancelled,
-    );
+    expect((outcome as ReverseImageSearchFailure).code, _Code.cancelled);
   });
 }
 
 http.Response _html(String body) => http.Response.bytes(
   utf8.encode(body),
   200,
-  headers: {'content-type': 'text/html'},
+  headers: const {'content-type': 'text/html'},
 );
-
-Future<OwnedReverseImageInput> _open(String path) {
-  return OwnedReverseImageInput.open(
-    path: path,
-    source: ReverseImageInputSource.picker,
-    mimeType: 'image/png',
-    delete: (_) async {},
-  );
-}

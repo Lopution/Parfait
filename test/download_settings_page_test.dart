@@ -2,7 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/gestures.dart'
     show PointerDeviceKind, kSecondaryMouseButton;
-import 'package:flutter/services.dart';
+import 'package:flutter_riverpod/misc.dart' show Override;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:parfait/app/icons/app_icons.dart';
@@ -17,11 +17,25 @@ import 'package:parfait/features/settings/network_settings_page.dart';
 import 'package:parfait/features/settings/pages/download_destination_page.dart';
 import 'package:parfait/features/settings/pages/download_settings_page.dart';
 
+import 'helpers/platform_channels.dart';
 import 'helpers/prompt_host.dart';
 import 'helpers/settings_world.dart';
 import 'helpers/test_preferences.dart';
 import 'helpers/localized_app.dart';
 import 'helpers/view_size.dart';
+
+Future<void> _pumpPage(
+  WidgetTester tester,
+  Widget page, {
+  Size size = const Size(800, 1200),
+  List<Override> overrides = const [],
+}) async {
+  setViewSize(tester, size);
+  await tester.pumpWidget(
+    localizedApp(overrides: overrides, builder: promptHostBuilder, home: page),
+  );
+  await tester.pumpAndSettle();
+}
 
 void main() {
   testWidgets('on Android an album greys the caption switch out', (
@@ -31,24 +45,22 @@ void main() {
       (DownloadDestination.builtin, false),
       (DownloadDestination.safFolder('content://tree/x'), true),
     ]) {
-      setViewSize(tester, const Size(800, 4000));
       await seedSettings(
         baseTestSettings().copyWith(
           downloadCaption: true,
           downloadDestination: destination,
         ),
       );
-      await tester.pumpWidget(
-        localizedApp(
-          overrides: [
-            platformCapsProvider.overrideWithValue(
-              const PlatformCaps(isAndroid: true),
-            ),
-          ],
-          home: DownloadSettingsPage(),
-        ),
+      await _pumpPage(
+        tester,
+        const DownloadSettingsPage(),
+        size: const Size(800, 4000),
+        overrides: [
+          platformCapsProvider.overrideWithValue(
+            const PlatformCaps(isAndroid: true),
+          ),
+        ],
       );
-      await tester.pumpAndSettle();
       expect(
         tester.getSemantics(find.widgetWithText(SettingsControl, '同时导出作品简介')),
         isSemantics(
@@ -111,15 +123,7 @@ void main() {
           ),
         ),
       );
-      setViewSize(tester, const Size(800, 4000));
-      await tester.pumpWidget(
-        localizedApp(
-          overrides: const [],
-          builder: promptHostBuilder,
-          home: page,
-        ),
-      );
-      await tester.pumpAndSettle();
+      await _pumpPage(tester, page, size: const Size(800, 4000));
       final input = find.byType(TextField).at(field);
       await tester.enterText(input, draft);
       await tester.pump();
@@ -156,36 +160,13 @@ void main() {
   testWidgets(
     'DownloadDestinationPage clears album to default, offers reset row, and exposes copy button & right-click menu',
     (tester) async {
-      String? copied;
-      tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
-        SystemChannels.platform,
-        (call) async {
-          if (call.method == 'Clipboard.setData') {
-            copied = (call.arguments as Map)['text'] as String?;
-          }
-          return null;
-        },
-      );
-      addTearDown(
-        () => tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
-          SystemChannels.platform,
-          null,
-        ),
-      );
+      final clipboard = mockClipboard();
       await seedSettings(
         baseTestSettings().copyWith(
           downloadDestination: DownloadDestination.customAlbum('MyPixiv'),
         ),
       );
-      setViewSize(tester, const Size(800, 1200));
-      await tester.pumpWidget(
-        localizedApp(
-          overrides: const [],
-          builder: promptHostBuilder,
-          home: const DownloadDestinationPage(),
-        ),
-      );
-      await tester.pumpAndSettle();
+      await _pumpPage(tester, const DownloadDestinationPage());
       expect(find.text('恢复默认'), findsOneWidget);
 
       // Clearing the custom album field enables Save and restores builtin default.
@@ -208,19 +189,12 @@ void main() {
           ),
         ),
       );
-      await tester.pumpWidget(
-        localizedApp(
-          overrides: const [],
-          builder: promptHostBuilder,
-          home: const DownloadDestinationPage(),
-        ),
-      );
-      await tester.pumpAndSettle();
+      await _pumpPage(tester, const DownloadDestinationPage());
       await tester.tap(find.byIcon(AppIcons.copy));
       await tester.pumpAndSettle();
-      expect(copied, r'C:\Users\demo\Pixiv');
+      expect(clipboard.text(), r'C:\Users\demo\Pixiv');
 
-      copied = null;
+      clipboard.setText(null);
       await tester.tap(
         find.text(r'C:\Users\demo\Pixiv').first,
         kind: PointerDeviceKind.mouse,
@@ -229,7 +203,7 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(find.text('复制'));
       await tester.pumpAndSettle();
-      expect(copied, r'C:\Users\demo\Pixiv');
+      expect(clipboard.text(), r'C:\Users\demo\Pixiv');
 
       await tester.tap(find.text('恢复默认'));
       await tester.pumpAndSettle();
@@ -252,15 +226,7 @@ void main() {
           ),
         ),
       );
-      setViewSize(tester, const Size(800, 1200));
-      await tester.pumpWidget(
-        localizedApp(
-          overrides: const [],
-          builder: promptHostBuilder,
-          home: const DownloadSettingsPage(),
-        ),
-      );
-      await tester.pumpAndSettle();
+      await _pumpPage(tester, const DownloadSettingsPage());
 
       expect(find.text('子文件夹归类'), findsOneWidget);
       expect(find.text('多图作品单独建文件夹'), findsOneWidget);
@@ -295,33 +261,9 @@ void main() {
   testWidgets(
     'NovelDestinationPage picks folder, copies path, restores default, and hides on iOS',
     (tester) async {
-      String? copied;
-      tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
-        SystemChannels.platform,
-        (call) async {
-          if (call.method == 'Clipboard.setData') {
-            copied = (call.arguments as Map)['text'] as String?;
-          }
-          return null;
-        },
-      );
-      addTearDown(
-        () => tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
-          SystemChannels.platform,
-          null,
-        ),
-      );
+      final clipboard = mockClipboard();
       await seedSettings(baseTestSettings());
-      setViewSize(tester, const Size(800, 1200));
-
-      await tester.pumpWidget(
-        localizedApp(
-          overrides: const [],
-          builder: promptHostBuilder,
-          home: const DownloadSettingsPage(),
-        ),
-      );
-      await tester.pumpAndSettle();
+      await _pumpPage(tester, const DownloadSettingsPage());
       if (Theme.of(
             tester.element(find.byType(DownloadSettingsPage)),
           ).platform ==
@@ -338,14 +280,11 @@ void main() {
       // On Android, picking a folder updates settings, exposes copy, and resets.
       await tester.pumpWidget(const SizedBox());
       final picker = FakeSafTreePicker(['content://tree/primary:Novels']);
-      await tester.pumpWidget(
-        localizedApp(
-          overrides: [safTreePickerProvider.overrideWithValue(picker)],
-          builder: promptHostBuilder,
-          home: const NovelDestinationPage(),
-        ),
+      await _pumpPage(
+        tester,
+        const NovelDestinationPage(),
+        overrides: [safTreePickerProvider.overrideWithValue(picker)],
       );
-      await tester.pumpAndSettle();
       await tester.tap(find.text('指定文件夹'));
       await tester.pumpAndSettle();
       expect(
@@ -354,7 +293,7 @@ void main() {
       );
       await tester.tap(find.byIcon(AppIcons.copy));
       await tester.pumpAndSettle();
-      expect(copied, 'content://tree/primary:Novels');
+      expect(clipboard.text(), 'content://tree/primary:Novels');
 
       await tester.tap(find.text('恢复默认'));
       await tester.pumpAndSettle();

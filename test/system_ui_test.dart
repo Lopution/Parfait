@@ -32,21 +32,17 @@ import 'helpers/download_world.dart';
 import 'helpers/fake_account.dart';
 import 'helpers/fake_settings.dart';
 import 'helpers/localized_app.dart';
+import 'helpers/platform_channels.dart';
 import 'helpers/test_preferences.dart';
 
 List<String> _recordSystemUiModes() {
   final modes = <String>[];
-  final messenger =
-      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
-  messenger.setMockMethodCallHandler(SystemChannels.platform, (call) async {
+  mockMethodChannel(SystemChannels.platform, (call) async {
     if (call.method == 'SystemChrome.setEnabledSystemUIMode') {
       modes.add(call.arguments as String);
     }
     return null;
   });
-  addTearDown(
-    () => messenger.setMockMethodCallHandler(SystemChannels.platform, null),
-  );
   return modes;
 }
 
@@ -178,17 +174,12 @@ void main() {
   });
 
   test('a platform failure is logged, not thrown or dropped', () async {
-    final messenger =
-        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
-    messenger.setMockMethodCallHandler(SystemChannels.platform, (call) async {
+    mockMethodChannel(SystemChannels.platform, (call) async {
       if (call.method == 'SystemChrome.setEnabledSystemUIMode') {
         throw PlatformException(code: 'unavailable', message: 'no engine');
       }
       return null;
     });
-    addTearDown(
-      () => messenger.setMockMethodCallHandler(SystemChannels.platform, null),
-    );
 
     final printed = <String>[];
     final previousDebugPrint = debugPrint;
@@ -350,10 +341,7 @@ class _NoopReaderProgressBinding implements ReaderProgressBinding {
 /// including the delayed auto-update check.
 Future<void> _pumpApp(WidgetTester tester, AppSettings settings) async {
   // Widget coordinator gate — keeps startup quiet without a native side.
-  tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
-    const MethodChannel('parfait/widget'),
-    (call) async => false,
-  );
+  mockMethodChannel(const MethodChannel('parfait/widget'), (_) async => false);
 
   await seedAccounts([
     const Account(id: '100', userId: 100, name: 't'),

@@ -9,28 +9,41 @@ import 'package:parfait/core/translation/translation_credentials.dart';
 import 'package:parfait/core/platform/local_network.dart';
 import 'package:parfait/core/settings/app_settings.dart';
 
+import 'helpers/fake_account.dart' show jsonResponse;
 import 'helpers/settings_world.dart';
 
 final unrestricted = LocalNetworkGate(const UnrestrictedLocalNetwork());
+const _baiduCreds = BaiduTranslationCredentials(
+  appId: 'app-1',
+  secret: 'sec-1',
+);
+const _llmCreds = LlmTranslationCredentials(
+  baseUrl: 'https://llm.example.com/v1',
+  apiKey: 'key-secret',
+);
+
+Matcher _err(TranslationFailureKind kind) =>
+    isA<TranslationError>().having((e) => e.kind, 'kind', kind);
+
+Matcher _unavail(TranslationFailureKind kind) =>
+    isA<TranslationUnavailable>().having((e) => e.kind, 'kind', kind);
 
 void main() {
   final fixedNow = DateTime(2026, 9, 3, 12, 0, 0);
   late FakeTranslationStore store;
 
-  setUp(() {
-    store = FakeTranslationStore();
-  });
+  setUp(() => store = FakeTranslationStore());
 
   group('BaiduTranslationTransport', () {
+    BaiduTranslationTransport baidu(MockClientHandler handler) =>
+        BaiduTranslationTransport(MockClient(handler), () => fixedNow, store);
+
     test(
       'signs with md5(appid+q+salt+secret) and maps a success response',
       () async {
-        store.baidu = const BaiduTranslationCredentials(
-          appId: 'app-1',
-          secret: 'sec-1',
-        );
+        store.baidu = _baiduCreds;
         String? seenSign;
-        final client = MockClient((request) async {
+        final service = baidu((request) async {
           final body = Uri.splitQueryString(request.body);
           expect(request.url.host, 'fanyi-api.baidu.com');
           expect(
@@ -41,25 +54,15 @@ void main() {
           expect(body['sign'], md5Of('app-1${body['q']}${body['salt']}sec-1'));
           expect(body, isNot(contains('secret')));
           seenSign = body['sign'];
-          return http.Response.bytes(
-            utf8.encode(
-              jsonEncode({
-                'from': 'auto',
-                'to': body['to'],
-                'trans_result': [
-                  {'src': 'hello', 'dst': '你好'},
-                  {'src': 'world', 'dst': '世界'},
-                ],
-              }),
-            ),
-            200,
-          );
+          return jsonResponse({
+            'from': 'auto',
+            'to': body['to'],
+            'trans_result': [
+              {'src': 'hello', 'dst': '你好'},
+              {'src': 'world', 'dst': '世界'},
+            ],
+          });
         });
-        final service = BaiduTranslationTransport(
-          client,
-          () => fixedNow,
-          store,
-        );
 
         final result = await service.translate(
           'hello\nworld',
@@ -74,35 +77,15 @@ void main() {
     test('no credential record or an unsupported language fails without a '
         'request', () async {
       for (final (credentials, language, failure) in [
-        (
-          null,
-          'zh',
-          isA<TranslationUnavailable>().having(
-            (e) => e.kind,
-            'kind',
-            TranslationFailureKind.notConfigured,
-          ),
-        ),
-        (
-          const BaiduTranslationCredentials(appId: 'app-1', secret: 'sec-1'),
-          'xx',
-          isA<TranslationError>().having(
-            (e) => e.kind,
-            'kind',
-            TranslationFailureKind.unsupportedLanguage,
-          ),
-        ),
+        (null, 'zh', _unavail(TranslationFailureKind.notConfigured)),
+        (_baiduCreds, 'xx', _err(TranslationFailureKind.unsupportedLanguage)),
       ]) {
         store.baidu = credentials;
         var called = false;
-        final service = BaiduTranslationTransport(
-          MockClient((_) async {
-            called = true;
-            return http.Response('{}', 200);
-          }),
-          () => fixedNow,
-          store,
-        );
+        final service = baidu((_) async {
+          called = true;
+          return http.Response('{}', 200);
+        });
 
         await expectLater(
           service.translate('hello', targetLanguage: language),
@@ -114,10 +97,7 @@ void main() {
     });
 
     test('maps business error codes into visible classifications', () async {
-      store.baidu = const BaiduTranslationCredentials(
-        appId: 'app-1',
-        secret: 'sec-1',
-      );
+      store.baidu = _baiduCreds;
       final cases = {
         '52003': TranslationFailureKind.invalidCredentials,
         '54001': TranslationFailureKind.invalidCredentials,
@@ -129,19 +109,12 @@ void main() {
         '58002': TranslationFailureKind.other,
       };
       for (final entry in cases.entries) {
-        final service = BaiduTranslationTransport(
-          MockClient(
-            (_) async =>
-                http.Response(jsonEncode({'error_code': entry.key}), 200),
-          ),
-          () => fixedNow,
-          store,
+        final service = baidu(
+          (_) async => jsonResponse({'error_code': entry.key}),
         );
         await expectLater(
           service.translate('hello', targetLanguage: 'zh'),
-          throwsA(
-            isA<TranslationError>().having((e) => e.kind, 'kind', entry.value),
-          ),
+          throwsA(_err(entry.value)),
           reason: 'error code ${entry.key}',
         );
       }
@@ -149,6 +122,9 @@ void main() {
   });
 
   group('LlmTranslationTransport', () {
+    LlmTranslationTransport llm(MockClientHandler handler) =>
+        LlmTranslationTransport(MockClient(handler), store, unrestricted);
+
     test('posts a fixed prompt and extracts the answer', () async {
       store.llm = const LlmTranslationCredentials(
         baseUrl: 'https://llm.example.com/v1',
@@ -157,28 +133,21 @@ void main() {
       );
       String? auth;
       String? body;
-      final client = MockClient((request) async {
+      final service = llm((request) async {
         auth = request.headers['authorization'];
         body = request.body;
         expect(
           request.url.toString(),
           'https://llm.example.com/v1/chat/completions',
         );
-        return http.Response.bytes(
-          utf8.encode(
-            jsonEncode({
-              'choices': [
-                {
-                  'message': {'content': '你好'},
-                },
-              ],
-            }),
-          ),
-          200,
-        );
+        return jsonResponse({
+          'choices': [
+            {
+              'message': {'content': '你好'},
+            },
+          ],
+        });
       });
-
-      final service = LlmTranslationTransport(client, store, unrestricted);
       final result = await service.translate('hello', targetLanguage: 'zh');
 
       expect(result, '你好');
@@ -199,24 +168,14 @@ void main() {
         apiKey: 'key-secret',
       );
       var called = false;
-      final service = LlmTranslationTransport(
-        MockClient((_) async {
-          called = true;
-          return http.Response('{}', 200);
-        }),
-        store,
-        unrestricted,
-      );
+      final service = llm((_) async {
+        called = true;
+        return http.Response('{}', 200);
+      });
 
       await expectLater(
         service.translate('hello', targetLanguage: 'zh'),
-        throwsA(
-          isA<TranslationError>().having(
-            (e) => e.kind,
-            'kind',
-            TranslationFailureKind.invalidCredentials,
-          ),
-        ),
+        throwsA(_err(TranslationFailureKind.invalidCredentials)),
       );
       expect(called, isFalse);
     });
@@ -224,30 +183,17 @@ void main() {
     test(
       'maps 401 and 429 into invalid credentials and rate limited',
       () async {
-        store.llm = const LlmTranslationCredentials(
-          baseUrl: 'https://llm.example.com/v1',
-          apiKey: 'key-secret',
-        );
+        store.llm = _llmCreds;
         final cases = {
           401: TranslationFailureKind.invalidCredentials,
           403: TranslationFailureKind.invalidCredentials,
           429: TranslationFailureKind.rateLimited,
         };
         for (final entry in cases.entries) {
-          final service = LlmTranslationTransport(
-            MockClient((_) async => http.Response('{}', entry.key)),
-            store,
-            unrestricted,
-          );
+          final service = llm((_) async => http.Response('{}', entry.key));
           await expectLater(
             service.translate('hello', targetLanguage: 'zh'),
-            throwsA(
-              isA<TranslationError>().having(
-                (e) => e.kind,
-                'kind',
-                entry.value,
-              ),
-            ),
+            throwsA(_err(entry.value)),
             reason: 'http ${entry.key}',
           );
         }
@@ -255,74 +201,57 @@ void main() {
     );
 
     test('defaults the model and rejects an oversized response', () async {
-      store.llm = const LlmTranslationCredentials(
-        baseUrl: 'https://llm.example.com/v1',
-        apiKey: 'key-secret',
-      );
+      store.llm = _llmCreds;
       var seenModel = '';
-      final service = LlmTranslationTransport(
-        MockClient((request) async {
-          seenModel =
-              (jsonDecode(request.body) as Map<String, dynamic>)['model']
-                  as String;
-          return http.Response(
-            jsonEncode({
-              'choices': [
-                {
-                  'message': {'content': 'hi'},
-                },
-              ],
-            }),
-            200,
-          );
-        }),
-        store,
-        unrestricted,
-      );
+      final service = llm((request) async {
+        seenModel =
+            (jsonDecode(request.body) as Map<String, dynamic>)['model']
+                as String;
+        return jsonResponse({
+          'choices': [
+            {
+              'message': {'content': 'hi'},
+            },
+          ],
+        });
+      });
 
       final result = await service.translate('hello', targetLanguage: 'zh');
 
       expect(seenModel, 'gpt-4o-mini');
       expect(result, 'hi');
       // An oversized response must be rejected as malformed.
-      final oversized = LlmTranslationTransport(
-        MockClient((_) async => http.Response('x' * (256 * 1024 + 1), 200)),
-        store,
-        unrestricted,
+      final oversized = llm(
+        (_) async => http.Response('x' * (256 * 1024 + 1), 200),
       );
       await expectLater(
         oversized.translate('hello', targetLanguage: 'zh'),
-        throwsA(
-          isA<TranslationError>().having(
-            (e) => e.kind,
-            'kind',
-            TranslationFailureKind.malformed,
-          ),
-        ),
+        throwsA(_err(TranslationFailureKind.malformed)),
       );
     });
   });
 
   group('ConfiguredTranslationService dispatch', () {
+    ConfiguredTranslationService configured(
+      TranslationProvider provider,
+      RecordingTranslationEngine other, {
+      RecordingTranslationEngine? baidu,
+      RecordingTranslationEngine? indexTranslate,
+    }) => ConfiguredTranslationService(
+      resolveProvider: () => provider,
+      google: other,
+      baidu: baidu ?? other,
+      llm: other,
+      indexTranslate: indexTranslate ?? other,
+    );
+
     test('disabled path throws without touching the network', () async {
       final engine = RecordingTranslationEngine();
-      final service = ConfiguredTranslationService(
-        resolveProvider: () => TranslationProvider.disabled,
-        google: engine,
-        baidu: engine,
-        llm: engine,
-        indexTranslate: engine,
-      );
+      final service = configured(TranslationProvider.disabled, engine);
 
       await expectLater(
         service.translate('hello', targetLanguage: 'zh'),
-        throwsA(
-          isA<TranslationUnavailable>().having(
-            (e) => e.kind,
-            'kind',
-            TranslationFailureKind.disabled,
-          ),
-        ),
+        throwsA(_unavail(TranslationFailureKind.disabled)),
       );
       expect(engine.sources, isEmpty);
     });
@@ -330,12 +259,10 @@ void main() {
     test('baidu provider is dispatched to the baidu transport', () async {
       final other = RecordingTranslationEngine();
       final baidu = RecordingTranslationEngine((_) => '你好');
-      final service = ConfiguredTranslationService(
-        resolveProvider: () => TranslationProvider.baidu,
-        google: other,
+      final service = configured(
+        TranslationProvider.baidu,
+        other,
         baidu: baidu,
-        llm: other,
-        indexTranslate: other,
       );
 
       expect(await service.translate('hello', targetLanguage: 'zh'), '你好');
@@ -348,11 +275,9 @@ void main() {
       () async {
         final other = RecordingTranslationEngine();
         final index = RecordingTranslationEngine((_) => '你好');
-        final service = ConfiguredTranslationService(
-          resolveProvider: () => TranslationProvider.indexTranslate,
-          google: other,
-          baidu: other,
-          llm: other,
+        final service = configured(
+          TranslationProvider.indexTranslate,
+          other,
           indexTranslate: index,
         );
 
@@ -389,11 +314,11 @@ void main() {
     );
 
     test('never exposes secrets in toString', () {
-      final baidu = const BaiduTranslationCredentials(
+      const baidu = BaiduTranslationCredentials(
         appId: 'app-1',
         secret: 'SECRET-VALUE-xyz',
       );
-      final llm = const LlmTranslationCredentials(
+      const llm = LlmTranslationCredentials(
         baseUrl: 'https://x.example/v1',
         apiKey: 'APIKEY-VALUE-xyz',
       );
@@ -410,6 +335,4 @@ void main() {
   });
 }
 
-String md5Of(String value) {
-  return md5.convert(utf8.encode(value)).toString();
-}
+String md5Of(String value) => md5.convert(utf8.encode(value)).toString();

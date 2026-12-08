@@ -27,48 +27,52 @@ void main() {
     await db.close();
   });
 
+  RecommendationSignal signal(
+    int workId,
+    RecommendationSignalKind kind,
+    double weight,
+    String tag, {
+    String accountId = 'acc1',
+    int authorId = 10,
+    String authorName = 'A',
+    DateTime? occurredAt,
+  }) => RecommendationSignal(
+    accountId: accountId,
+    contentType: RecommendationContentType.illust,
+    workSubtype: WorkSubtype.illust,
+    workId: workId,
+    authorId: authorId,
+    authorName: authorName,
+    signalKind: kind,
+    weight: weight,
+    tags: [tag],
+    occurredAt: occurredAt ?? currentNow,
+  );
+
   test('dwell upsert keeps max decayed weight and isolates accounts', () async {
     await repo.recordSignal(
-      RecommendationSignal(
-        accountId: 'acc1',
-        contentType: RecommendationContentType.illust,
-        workSubtype: WorkSubtype.illust,
-        workId: 42,
+      signal(
+        42,
+        RecommendationSignalKind.dwell,
+        1.6,
+        'cyberpunk',
         authorId: 7,
-        authorName: 'A',
-        signalKind: RecommendationSignalKind.dwell,
-        weight: 1.6,
-        tags: const ['cyberpunk'],
         occurredAt: currentNow.subtract(const Duration(days: 1)),
       ),
     );
     // A brief 3s glance a day later must not clobber the stronger decayed dwell.
     await repo.recordSignal(
-      RecommendationSignal(
-        accountId: 'acc1',
-        contentType: RecommendationContentType.illust,
-        workSubtype: WorkSubtype.illust,
-        workId: 42,
-        authorId: 7,
-        authorName: 'A',
-        signalKind: RecommendationSignalKind.dwell,
-        weight: 0.4,
-        tags: const ['cyberpunk'],
-        occurredAt: currentNow,
-      ),
+      signal(42, RecommendationSignalKind.dwell, 0.4, 'cyberpunk', authorId: 7),
     );
     await repo.recordSignal(
-      RecommendationSignal(
+      signal(
+        99,
+        RecommendationSignalKind.bookmark,
+        3.0,
+        'mecha',
         accountId: 'acc2',
-        contentType: RecommendationContentType.illust,
-        workSubtype: WorkSubtype.illust,
-        workId: 99,
         authorId: 8,
         authorName: 'B',
-        signalKind: RecommendationSignalKind.bookmark,
-        weight: 3.0,
-        tags: const ['mecha'],
-        occurredAt: currentNow,
       ),
     );
 
@@ -261,30 +265,8 @@ void main() {
     'clearAccountData stamps cooldown meta and removeSignalsForWork clears live + warmup bookmarks',
     () async {
       await repo.recordSignalsBatch([
-        RecommendationSignal(
-          accountId: 'acc1',
-          contentType: RecommendationContentType.illust,
-          workSubtype: WorkSubtype.illust,
-          workId: 801,
-          authorId: 10,
-          authorName: 'A',
-          signalKind: RecommendationSignalKind.bookmarkWarmup,
-          weight: 2.2,
-          tags: const ['tagA'],
-          occurredAt: currentNow,
-        ),
-        RecommendationSignal(
-          accountId: 'acc1',
-          contentType: RecommendationContentType.illust,
-          workSubtype: WorkSubtype.illust,
-          workId: 801,
-          authorId: 10,
-          authorName: 'A',
-          signalKind: RecommendationSignalKind.bookmark,
-          weight: 5.0,
-          tags: const ['tagA'],
-          occurredAt: currentNow,
-        ),
+        signal(801, RecommendationSignalKind.bookmarkWarmup, 2.2, 'tagA'),
+        signal(801, RecommendationSignalKind.bookmark, 5.0, 'tagA'),
       ]);
       await repo.removeSignalsForWork(
         accountId: 'acc1',
@@ -298,18 +280,7 @@ void main() {
       expect(await repo.loadRecentSignals(accountId: 'acc1'), isEmpty);
 
       await repo.recordSignal(
-        RecommendationSignal(
-          accountId: 'acc1',
-          contentType: RecommendationContentType.illust,
-          workSubtype: WorkSubtype.illust,
-          workId: 802,
-          authorId: 10,
-          authorName: 'A',
-          signalKind: RecommendationSignalKind.dwell,
-          weight: 2.0,
-          tags: const ['tagB'],
-          occurredAt: currentNow,
-        ),
+        signal(802, RecommendationSignalKind.dwell, 2.0, 'tagB'),
       );
       await repo.clearAccountData('acc1');
       expect(await repo.loadRecentSignals(accountId: 'acc1'), isEmpty);

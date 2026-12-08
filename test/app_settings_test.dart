@@ -19,6 +19,24 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'helpers/settings_world.dart';
 import 'helpers/test_preferences.dart';
 
+AppSettings _fromJson(Map<String, Object?> json, [AppSettings? fallback]) =>
+    AppSettings.fromJson(json, fallback: fallback ?? baseTestSettings());
+
+Future<(GatedPreferences, ProviderContainer, SettingsController)> _gatedWorld({
+  AppSettings? seed,
+  bool waitReady = true,
+  Future<void>? readGate,
+}) async {
+  final preferences = GatedPreferences();
+  installPreferencesForTest(preferences);
+  await seedSettings(seed ?? baseTestSettings());
+  if (readGate != null) preferences.readGate = readGate;
+  final container = ProviderContainer.test();
+  final controller = container.read(settingsProvider.notifier);
+  if (waitReady) await container.read(settingsProvider.future);
+  return (preferences, container, controller);
+}
+
 void main() {
   test('defaults use safe modern values and beta56 setting names', () {
     final settings = AppSettings.defaults();
@@ -57,24 +75,21 @@ void main() {
         indexTranslateModel: IndexTranslateModel.twoB,
         indexTranslateThinking: true,
       );
-      final restored = AppSettings.fromJson(
-        saved.toJson(),
-        fallback: baseTestSettings(),
-      );
+      final restored = _fromJson(saved.toJson());
       expect(restored.indexTranslateModel, IndexTranslateModel.twoB);
       expect(restored.indexTranslateThinking, isTrue);
 
-      final damaged = AppSettings.fromJson({
+      final damaged = _fromJson({
         'indexTranslateModel': 99,
         'indexTranslateThinking': 'yes',
-      }, fallback: saved);
+      }, saved);
       expect(damaged.indexTranslateModel, IndexTranslateModel.twoB);
       expect(damaged.indexTranslateThinking, isTrue);
     },
   );
 
   test('corrupt fields fall back independently and valid fields survive', () {
-    final settings = AppSettings.fromJson({
+    final settings = _fromJson({
       'guideCompleted': true,
       'languageTag': 'ja_JP',
       'themeCode': 99,
@@ -87,7 +102,7 @@ void main() {
       'translateIndex': 99,
       'dohEndpointOverride': 'http://127.0.0.1/dns-query',
       'echFrontHost': '127.0.0.1',
-    }, fallback: baseTestSettings());
+    });
 
     expect(settings.guideCompleted, isTrue);
     expect(settings.languageTag, 'ja-JP');
@@ -103,41 +118,38 @@ void main() {
     expect(settings.dohEndpointOverride, isNull);
     expect(settings.echFrontHost, AppSettings.defaultEchFrontHost);
 
-    final validDoh = AppSettings.fromJson({
+    final validDoh = _fromJson({
       'dohEndpointOverride': 'https://[2606:4700:4700::1111]/dns-query',
       'echFrontHost': 'ECH.Example.COM',
-    }, fallback: baseTestSettings());
+    });
     expect(
       validDoh.dohEndpointOverride,
       'https://[2606:4700:4700::1111]/dns-query',
     );
     expect(validDoh.echFrontHost, 'ech.example.com');
 
-    final commaOnly = AppSettings.fromJson({
-      'dohEndpointOverride': ' , , ',
-    }, fallback: validDoh);
-    expect(commaOnly.dohEndpointOverride, validDoh.dohEndpointOverride);
+    expect(
+      _fromJson({'dohEndpointOverride': ' , , '}, validDoh).dohEndpointOverride,
+      validDoh.dohEndpointOverride,
+    );
 
     final withNovelFolder = baseTestSettings().copyWith(
       novelExportSafTreeUri: 'content://tree/novels',
     );
     expect(
-      AppSettings.fromJson(
-        withNovelFolder.toJson(),
-        fallback: baseTestSettings(),
-      ).novelExportSafTreeUri,
+      _fromJson(withNovelFolder.toJson()).novelExportSafTreeUri,
       'content://tree/novels',
     );
     expect(
-      AppSettings.fromJson({
+      _fromJson({
         'novelExportSafTreeUri': '',
-      }, fallback: withNovelFolder).novelExportSafTreeUri,
+      }, withNovelFolder).novelExportSafTreeUri,
       'content://tree/novels',
     );
     expect(
-      AppSettings.fromJson({
+      _fromJson({
         'novelExportSafTreeUri': null,
-      }, fallback: withNovelFolder).novelExportSafTreeUri,
+      }, withNovelFolder).novelExportSafTreeUri,
       isNull,
     );
     expect(
@@ -291,12 +303,7 @@ void main() {
   test(
     'controller serializes writes and exposes the old value on failure',
     () async {
-      final preferences = GatedPreferences();
-      installPreferencesForTest(preferences);
-      await seedSettings(baseTestSettings());
-      final container = ProviderContainer.test();
-      final controller = container.read(settingsProvider.notifier);
-      await container.read(settingsProvider.future);
+      final (preferences, container, controller) = await _gatedWorld();
 
       await Future.wait([
         controller.selectTheme(AppSettings.darkTheme),
@@ -304,17 +311,15 @@ void main() {
         controller.setDohEnabled(false),
         controller.setDohEndpointOverride('https://9.9.9.9/dns-query'),
       ]);
-      final state = container.read(settingsProvider).requireValue;
-      expect(state.themeCode, AppSettings.darkTheme);
-      expect(state.maxDownloadCount, 7);
-      expect(state.enableDoh, isFalse);
-      expect(state.dohEndpointOverride, 'https://9.9.9.9/dns-query');
-      // Each write starts from the one before: none is lost on disk.
-      final stored = await storedSettings().load();
-      expect(stored.themeCode, AppSettings.darkTheme);
-      expect(stored.maxDownloadCount, 7);
-      expect(stored.enableDoh, isFalse);
-      expect(stored.dohEndpointOverride, 'https://9.9.9.9/dns-query');
+      for (final s in [
+        container.read(settingsProvider).requireValue,
+        await storedSettings().load(),
+      ]) {
+        expect(s.themeCode, AppSettings.darkTheme);
+        expect(s.maxDownloadCount, 7);
+        expect(s.enableDoh, isFalse);
+        expect(s.dohEndpointOverride, 'https://9.9.9.9/dns-query');
+      }
 
       preferences.writeGate = Future<void>.error(StateError('disk full'))
         ..ignore();
@@ -332,14 +337,7 @@ void main() {
   test(
     'controller aborts queued and in-flight writes cleanly when disposed',
     () async {
-      final preferences = GatedPreferences();
-      installPreferencesForTest(preferences);
-      await seedSettings(baseTestSettings());
-      final container = ProviderContainer();
-      addTearDown(container.dispose);
-
-      final controller = container.read(settingsProvider.notifier);
-      await container.read(settingsProvider.future);
+      final (preferences, container, controller) = await _gatedWorld();
       final baselineWrites = preferences.writes;
 
       final firstWrite = Completer<void>();
@@ -362,14 +360,7 @@ void main() {
   test(
     'controller swallows repository errors that resolve after disposal',
     () async {
-      final preferences = GatedPreferences();
-      installPreferencesForTest(preferences);
-      await seedSettings(baseTestSettings());
-      final container = ProviderContainer();
-      addTearDown(container.dispose);
-
-      final controller = container.read(settingsProvider.notifier);
-      await container.read(settingsProvider.future);
+      final (preferences, container, controller) = await _gatedWorld();
 
       final writeGate = Completer<void>();
       preferences.writeGate = writeGate.future;
@@ -385,15 +376,13 @@ void main() {
   test(
     'controller waits for initial load before applying an early write',
     () async {
-      final preferences = GatedPreferences();
-      installPreferencesForTest(preferences);
-      await seedSettings(baseTestSettings().copyWith(maxDownloadCount: 9));
-      final baselineWrites = preferences.writes;
-
       final readGate = Completer<void>();
-      preferences.readGate = readGate.future;
-      final container = ProviderContainer.test();
-      final controller = container.read(settingsProvider.notifier);
+      final (preferences, container, controller) = await _gatedWorld(
+        seed: baseTestSettings().copyWith(maxDownloadCount: 9),
+        waitReady: false,
+        readGate: readGate.future,
+      );
+      final baselineWrites = preferences.writes;
 
       final earlyWrite = controller.selectTheme(AppSettings.darkTheme);
       await pumpEventQueue();
@@ -402,28 +391,25 @@ void main() {
       readGate.complete();
       await earlyWrite;
 
-      final committed = container.read(settingsProvider).requireValue;
-      expect(committed.themeCode, AppSettings.darkTheme);
-      expect(committed.maxDownloadCount, 9);
-      final stored = await storedSettings().load();
-      expect(stored.themeCode, AppSettings.darkTheme);
-      expect(stored.maxDownloadCount, 9);
+      for (final s in [
+        container.read(settingsProvider).requireValue,
+        await storedSettings().load(),
+      ]) {
+        expect(s.themeCode, AppSettings.darkTheme);
+        expect(s.maxDownloadCount, 9);
+      }
     },
   );
 
   test(
     'controller aborts early write cleanly if disposed during initial load',
     () async {
-      final preferences = GatedPreferences();
-      installPreferencesForTest(preferences);
-      await seedSettings(baseTestSettings());
-      final baselineWrites = preferences.writes;
-
       final readGate = Completer<void>();
-      preferences.readGate = readGate.future;
-      final container = ProviderContainer();
-      addTearDown(container.dispose);
-      final controller = container.read(settingsProvider.notifier);
+      final (preferences, container, controller) = await _gatedWorld(
+        waitReady: false,
+        readGate: readGate.future,
+      );
+      final baselineWrites = preferences.writes;
 
       final earlyWrite = controller.selectTheme(AppSettings.darkTheme);
       await pumpEventQueue();
@@ -724,10 +710,9 @@ void main() {
 
   test('preferences that fail leave keyboard heights to this run', () async {
     final preferences = _BrokenPreferences();
-    final container = ProviderContainer(
+    final container = ProviderContainer.test(
       overrides: [sharedPreferencesProvider.overrideWithValue(preferences)],
     );
-    addTearDown(container.dispose);
     const screen = Size(400, 800);
 
     container.read(keyboardHeightsProvider.notifier).record(screen, 300);
@@ -756,8 +741,7 @@ void main() {
       );
 
       installPreferencesForTest(memoryPreferences());
-      final container = ProviderContainer();
-      addTearDown(container.dispose);
+      final container = ProviderContainer.test();
       await container.read(settingsProvider.future);
       final controller = container.read(settingsProvider.notifier);
 

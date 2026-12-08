@@ -41,8 +41,7 @@ Future<GlobalKey<NavigatorState>> _pumpPage(
     ),
   );
   await tester.pumpAndSettle();
-  await tester.tap(find.text('open'));
-  await tester.pumpAndSettle();
+  await tester.tapText('open');
   return navigatorKey;
 }
 
@@ -177,12 +176,10 @@ void main() {
         ),
       );
 
-      await tester.tap(find.text('Pick'));
-      await tester.pumpAndSettle();
+      await tester.tapText('Pick');
       expect(find.byType(ParfaitCalendar), findsOneWidget);
 
-      await tester.tap(find.text(okLabel));
-      await tester.pumpAndSettle();
+      await tester.tapText(okLabel);
       expect(picked, DateTime(2007, 9, 18));
       expect(picked!.isUtc, isFalse);
     },
@@ -246,6 +243,11 @@ void main() {
       ),
     );
 
+    Future<void> dragSettle(Finder target, Offset offset) async {
+      await tester.drag(target, offset);
+      await tester.pumpAndSettle();
+    }
+
     // Scroll down, return to top, then drag downward to close the sheet.
     await pumpSheetHost(
       child: ListView.builder(
@@ -253,16 +255,12 @@ void main() {
         itemBuilder: (_, i) => ListTile(title: Text('item $i')),
       ),
     );
-    await tester.tap(find.text('open-sheet'));
-    await tester.pumpAndSettle();
-    await tester.drag(find.text('item 1'), const Offset(0, -180));
-    await tester.pumpAndSettle();
+    await tester.tapText('open-sheet');
+    await dragSettle(find.text('item 1'), const Offset(0, -180));
     expect(find.byType(ParfaitSheet), findsOneWidget);
-    await tester.drag(find.text('item 4'), const Offset(0, 600));
-    await tester.pumpAndSettle();
+    await dragSettle(find.text('item 4'), const Offset(0, 600));
     if (find.byType(ParfaitSheet).evaluate().isNotEmpty) {
-      await tester.drag(find.text('item 1'), const Offset(0, 350));
-      await tester.pumpAndSettle();
+      await dragSettle(find.text('item 1'), const Offset(0, 350));
     }
     expect(find.byType(ParfaitSheet), findsNothing);
 
@@ -276,21 +274,12 @@ void main() {
     await tester.pump();
     expect(find.text('reduced-sheet'), findsOneWidget);
     expect(find.byType(ParfaitSheet), findsOneWidget);
-    expect(
-      find.descendant(
-        of: find.byType(ParfaitSheet),
-        matching: find.byType(ClipRSuperellipse),
-      ),
-      findsWidgets,
+    final sheetClips = find.descendant(
+      of: find.byType(ParfaitSheet),
+      matching: find.byType(ClipRSuperellipse),
     );
-    final sheetRect = tester.getRect(
-      find
-          .descendant(
-            of: find.byType(ParfaitSheet),
-            matching: find.byType(ClipRSuperellipse),
-          )
-          .first,
-    );
+    expect(sheetClips, findsWidgets);
+    final sheetRect = tester.getRect(sheetClips.first);
     expect(sheetRect.left, greaterThan(0));
     expect(sheetRect.right, lessThan(_page.width));
     expect(sheetRect.bottom, lessThan(_page.height));
@@ -312,20 +301,17 @@ void main() {
         ),
       ),
     );
-    await tester.tap(find.text('open-sheet'));
-    await tester.pumpAndSettle();
-    final startTop = tester.getTopLeft(find.text('safe-sheet')).dy;
-    await tester.drag(find.text('safe-sheet'), const Offset(0, -220));
-    await tester.pumpAndSettle();
+    await tester.tapText('open-sheet');
+    final safeSheet = find.text('safe-sheet');
+    final startTop = tester.getTopLeft(safeSheet).dy;
+    await dragSettle(safeSheet, const Offset(0, -220));
     expect(mounts, 1);
-    expect(tester.getTopLeft(find.text('safe-sheet')).dy, lessThan(startTop));
-    await tester.drag(find.text('safe-sheet'), const Offset(0, 600));
-    await tester.pumpAndSettle();
-    expect(find.text('safe-sheet'), findsOneWidget);
-    final afterVeto = tester.getTopLeft(find.text('safe-sheet')).dy;
-    await tester.drag(find.text('safe-sheet'), const Offset(0, -220));
-    await tester.pumpAndSettle();
-    expect(tester.getTopLeft(find.text('safe-sheet')).dy, lessThan(afterVeto));
+    expect(tester.getTopLeft(safeSheet).dy, lessThan(startTop));
+    await dragSettle(safeSheet, const Offset(0, 600));
+    expect(safeSheet, findsOneWidget);
+    final afterVeto = tester.getTopLeft(safeSheet).dy;
+    await dragSettle(safeSheet, const Offset(0, -220));
+    expect(tester.getTopLeft(safeSheet).dy, lessThan(afterVeto));
   });
 
   testWidgets(
@@ -372,28 +358,25 @@ void main() {
 
       // ParfaitAccordion toggles body visibility cleanly.
       expect(find.text('Hidden body'), findsNothing);
-      await tester.tap(find.text('Section A'));
-      await tester.pumpAndSettle();
+      await tester.tapText('Section A');
       expect(find.text('Hidden body'), findsOneWidget);
 
       // ParfaitCalendar switches to year/month picker, clamps year-step into range, and jumps cleanly.
-      await tester.tap(find.text('16'));
-      await tester.pump();
-      await tester.tap(find.text('2026年3月'));
-      await tester.pump();
+      Future<void> tapPump(Finder target) async {
+        await tester.tap(target);
+        await tester.pump();
+      }
+
+      await tapPump(find.text('16'));
+      await tapPump(find.text('2026年3月'));
       expect(find.text('2026年'), findsOneWidget);
-      await tester.tap(find.byIcon(UiIcons.chevronLeft));
-      await tester.pump();
+      await tapPump(find.byIcon(UiIcons.chevronLeft));
       expect(find.text('2025年'), findsOneWidget);
-      await tester.tap(find.text('2025年'));
-      await tester.pump();
+      await tapPump(find.text('2025年'));
       expect(find.text('2025年6月'), findsOneWidget);
-      await tester.tap(find.text('2025年6月'));
-      await tester.pump();
-      await tester.tap(find.byIcon(UiIcons.chevronRight));
-      await tester.pump();
-      await tester.tap(find.text('2月'));
-      await tester.pump();
+      await tapPump(find.text('2025年6月'));
+      await tapPump(find.byIcon(UiIcons.chevronRight));
+      await tapPump(find.text('2月'));
       expect(find.text('2026年2月'), findsOneWidget);
 
       // Indeterminate progress bar animates normally and stays static under

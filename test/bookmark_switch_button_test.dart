@@ -24,22 +24,33 @@ import 'helpers/localized_app.dart';
 import 'helpers/prompt_host.dart';
 import 'helpers/recording_haptics.dart';
 
+const _workKey = BookmarkKey(BookmarkEntityType.illust, 1);
+
+const _prefillDetail = BookmarkDetail(
+  isBookmarked: true,
+  restrict: BookmarkRestrict.private,
+  tags: [
+    BookmarkTagFacet(name: 'procreate', isRegistered: true),
+    BookmarkTagFacet(name: 'らくがき', isRegistered: false),
+  ],
+);
+
 Future<(ProviderContainer, BookmarkApi)> _pump(
   WidgetTester tester, {
-  Widget? child,
+  Future<void> Function(ProviderContainer, BookmarkApi)? beforePump,
 }) async {
   final repository = BookmarkApi();
   final container = await bookmarkWorld(
     repository,
     others: const [Account(id: '200', userId: 200, name: 'b')],
   );
+  await beforePump?.call(container, repository);
   await tester.pumpWidget(
     localizedApp(
       container: container,
       builder: promptHostBuilder,
-      body: Center(
-        child:
-            child ?? const BookmarkSwitchButton(illustId: 1, title: 'work 1'),
+      body: const Center(
+        child: BookmarkSwitchButton(illustId: 1, title: 'work 1'),
       ),
     ),
   );
@@ -47,9 +58,37 @@ Future<(ProviderContainer, BookmarkApi)> _pump(
   return (container, repository);
 }
 
-/// The edit sheet's "private" switch row.
 SettingsControl _privateSwitch(WidgetTester tester) =>
     tester.widget<SettingsControl>(find.widgetWithText(SettingsControl, '私密'));
+
+Future<void> _openSheet(WidgetTester tester, {bool settle = true}) async {
+  await tester.longPress(find.byType(BookmarkSwitchButton));
+  if (settle) {
+    await tester.pumpAndSettle();
+  } else {
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
+  }
+}
+
+Future<void> _tapAndSettle(WidgetTester tester, Finder finder) async {
+  await tester.ensureVisible(finder);
+  await tester.tap(finder);
+  await tester.pumpAndSettle();
+}
+
+Future<void> _seedBookmarked(
+  WidgetTester tester,
+  ProviderContainer container,
+  BookmarkApi repository, {
+  BookmarkDetail detail = _prefillDetail,
+}) async {
+  repository.detail = detail;
+  container
+      .read(bookmarkStoreProvider.notifier)
+      .observeRemote(_workKey, bookmarked: true, snapshotRevision: 0);
+  await tester.pump();
+}
 
 void main() {
   testWidgets('unknown state shows outline heart; tap sends public add (R3)', (
@@ -76,15 +115,7 @@ void main() {
     expect(repository.adds, hasLength(1));
     expect(repository.adds.single.$1, 1);
     expect(repository.adds.single.$2, 'public');
-    expect(
-      container
-          .read(bookmarkStoreProvider)[const BookmarkKey(
-            BookmarkEntityType.illust,
-            1,
-          )]!
-          .bookmarked,
-      isTrue,
-    );
+    expect(container.read(bookmarkStoreProvider)[_workKey]!.bookmarked, isTrue);
     await tester.pump();
     expect(find.byIcon(AppIcons.heartFilled), findsOneWidget);
     expect(
@@ -108,7 +139,6 @@ void main() {
 
     await tester.tap(find.byType(BookmarkSwitchButton));
     await tester.pump();
-    // A refresh or a scroll takes the card before the answer.
     await tester.pumpWidget(
       localizedApp(
         container: container,
@@ -127,33 +157,14 @@ void main() {
     'bookmarked long press opens the edit sheet prefilled from detail',
     (tester) async {
       final (container, repository) = await _pump(tester);
-      const key = BookmarkKey(BookmarkEntityType.illust, 1);
-      repository.detail = const BookmarkDetail(
-        isBookmarked: true,
-        restrict: BookmarkRestrict.private,
-        tags: [
-          BookmarkTagFacet(name: 'procreate', isRegistered: true),
-          BookmarkTagFacet(name: 'らくがき', isRegistered: false),
-        ],
-      );
-      container
-          .read(bookmarkStoreProvider.notifier)
-          .observeRemote(key, bookmarked: true, snapshotRevision: 0);
-      await tester.pump();
-
-      await tester.longPress(find.byType(BookmarkSwitchButton));
-      await tester.pumpAndSettle();
+      await _seedBookmarked(tester, container, repository);
+      await _openSheet(tester);
 
       expect(find.text('编辑收藏'), findsOneWidget);
       expect(find.text('procreate'), findsOneWidget);
       expect(find.text('らくがき'), findsOneWidget);
 
-      // Prefilled restrict is private; confirming overwrites with the same
-      // tag set.
-      await tester.ensureVisible(find.text('确定'));
-      await tester.tap(find.text('确定'));
-      await tester.pumpAndSettle();
-
+      await _tapAndSettle(tester, find.text('确定'));
       expect(repository.adds, hasLength(1));
       expect(repository.adds.single.$2, 'private');
       expect(repository.adds.single.$3, ['procreate', 'らくがき']);
@@ -164,37 +175,18 @@ void main() {
     tester,
   ) async {
     final (container, repository) = await _pump(tester);
-    const key = BookmarkKey(BookmarkEntityType.illust, 1);
     repository.detailGate = Completer<void>();
-    repository.detail = const BookmarkDetail(
-      isBookmarked: true,
-      restrict: BookmarkRestrict.private,
-      tags: [
-        BookmarkTagFacet(name: 'procreate', isRegistered: true),
-        BookmarkTagFacet(name: 'らくがき', isRegistered: false),
-      ],
-    );
-    container
-        .read(bookmarkStoreProvider.notifier)
-        .observeRemote(key, bookmarked: true, snapshotRevision: 0);
-    await tester.pump();
+    await _seedBookmarked(tester, container, repository);
+    await _openSheet(tester, settle: false);
 
-    await tester.longPress(find.byType(BookmarkSwitchButton));
-    await tester.pump();
-    await tester.pump(const Duration(milliseconds: 400));
-
-    // Detail still in flight: every editable control is inert — the tag
-    // editor is replaced by the spinner and the restrict selector is
-    // disabled. A mid-load restrict change used to flip the draft dirty,
-    // which made the arriving prefill keep the empty tag list.
+    // Detail still in flight: every editable control is inert.
     expect(find.byType(ParfaitSpinner), findsOneWidget);
     expect(_privateSwitch(tester).onChanged, isNull);
     await tester.tap(find.text('私密'));
     await tester.pump();
     expect(_privateSwitch(tester).value, isFalse);
 
-    // The arriving detail fully populates the persisted state and editing
-    // resumes.
+    // Arriving detail populates the persisted state and resumes editing.
     repository.detailGate!.complete();
     await tester.pumpAndSettle();
     expect(_privateSwitch(tester).onChanged, isNotNull);
@@ -202,10 +194,7 @@ void main() {
     expect(find.text('procreate'), findsOneWidget);
     expect(find.text('らくがき'), findsOneWidget);
 
-    // Submission stays possible afterwards with the prefilled values.
-    await tester.ensureVisible(find.text('确定'));
-    await tester.tap(find.text('确定'));
-    await tester.pumpAndSettle();
+    await _tapAndSettle(tester, find.text('确定'));
     expect(repository.adds, hasLength(1));
     expect(repository.adds.single.$2, 'private');
     expect(repository.adds.single.$3, ['procreate', 'らくがき']);
@@ -215,37 +204,28 @@ void main() {
     tester,
   ) async {
     final (_, repository) = await _pump(tester);
-    await tester.longPress(find.byType(BookmarkSwitchButton));
-    await tester.pumpAndSettle();
+    await _openSheet(tester);
 
     // Clean draft: cancel closes directly.
-    await tester.tap(find.text('取消'));
-    await tester.pumpAndSettle();
+    await _tapAndSettle(tester, find.text('取消'));
     expect(find.text('收藏插画'), findsNothing);
 
     // Dirty draft: cancel asks first.
-    await tester.longPress(find.byType(BookmarkSwitchButton));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('私密'));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('取消'));
-    await tester.pumpAndSettle();
-
+    await _openSheet(tester);
+    await _tapAndSettle(tester, find.text('私密'));
+    await _tapAndSettle(tester, find.text('取消'));
     expect(find.text('放弃未保存的修改？'), findsOneWidget);
     expect(find.text('收藏插画'), findsOneWidget);
     expect(repository.adds, isEmpty);
 
     // Stay: dialog cancel keeps the sheet and its draft.
-    await tester.tap(find.text('取消').last);
-    await tester.pumpAndSettle();
+    await _tapAndSettle(tester, find.text('取消').last);
     expect(find.text('收藏插画'), findsOneWidget);
     expect(_privateSwitch(tester).value, isTrue);
 
     // Leave: discard confirms and pops the sheet.
-    await tester.tap(find.text('取消'));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('放弃修改'));
-    await tester.pumpAndSettle();
+    await _tapAndSettle(tester, find.text('取消'));
+    await _tapAndSettle(tester, find.text('放弃修改'));
     expect(find.text('收藏插画'), findsNothing);
     expect(repository.adds, isEmpty);
   });
@@ -256,10 +236,6 @@ void main() {
     final haptics = recordHaptics();
     final (container, repository) = await _pump(tester);
     final accounts = container.read(accountStoreProvider.notifier);
-    const key = BookmarkKey(BookmarkEntityType.illust, 1);
-    // Closed during the submit: the outcome is still felt. Then across a
-    // switch, and back again: the entry the store holds for the key by
-    // then is not this submit's, so nothing is.
     for (final switches in [
       <String>[],
       ['200'],
@@ -267,8 +243,7 @@ void main() {
     ]) {
       await accounts.future;
       final gate = repository.addGate = Completer<void>();
-      await tester.longPress(find.byType(BookmarkSwitchButton));
-      await tester.pumpAndSettle();
+      await _openSheet(tester);
       await tester.tap(find.text('确定'));
       await tester.pump();
       for (final id in switches) {
@@ -279,7 +254,7 @@ void main() {
       } else {
         container
             .read(bookmarkStoreProvider.notifier)
-            .observeRemote(key, bookmarked: true);
+            .observeRemote(_workKey, bookmarked: true);
       }
       final felt = haptics.roles.length;
       gate.complete();
@@ -305,29 +280,21 @@ void main() {
     final (_, repository) = await _pump(tester);
     repository.addFailure = failing(400);
 
-    await tester.longPress(find.byType(BookmarkSwitchButton));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('私密'));
-    await tester.pumpAndSettle();
+    await _openSheet(tester);
+    await _tapAndSettle(tester, find.text('私密'));
     await tester.enterText(find.byType(TextField), '新タグ');
     await tester.testTextInput.receiveAction(TextInputAction.done);
     await tester.pump();
+    await _tapAndSettle(tester, find.text('确定'));
 
-    await tester.tap(find.text('确定'));
-    await tester.pumpAndSettle();
-
-    // Sheet stays open, the inline error is visible, and the draft is
-    // untouched.
     expect(find.text('收藏插画'), findsOneWidget);
     expect(find.textContaining('收藏操作失败'), findsOneWidget);
     expect(repository.adds, hasLength(1));
     expect(_privateSwitch(tester).value, isTrue);
     expect(find.text('新タグ'), findsOneWidget);
 
-    // Retrying after the repository recovers submits the same draft.
     repository.addFailure = null;
-    await tester.tap(find.text('确定'));
-    await tester.pumpAndSettle();
+    await _tapAndSettle(tester, find.text('确定'));
     expect(find.text('收藏插画'), findsNothing);
     expect(repository.adds, hasLength(2));
     for (final (_, restrict, tags) in repository.adds) {
@@ -340,14 +307,10 @@ void main() {
     tester,
   ) async {
     final (_, repository) = await _pump(tester);
-    await tester.longPress(find.byType(BookmarkSwitchButton));
-    await tester.pumpAndSettle();
+    await _openSheet(tester);
 
-    // Type but never commit via the keyboard: confirm still folds the
-    // pending text into the tag list.
     await tester.enterText(find.byType(TextField), '途中タグ');
-    await tester.tap(find.text('确定'));
-    await tester.pumpAndSettle();
+    await _tapAndSettle(tester, find.text('确定'));
 
     expect(find.text('收藏插画'), findsNothing);
     expect(repository.adds, hasLength(1));
@@ -358,8 +321,7 @@ void main() {
     tester,
   ) async {
     await _pump(tester);
-    await tester.longPress(find.byType(BookmarkSwitchButton));
-    await tester.pumpAndSettle();
+    await _openSheet(tester);
 
     await tester.enterText(find.byType(TextField), '未提交标签');
     await tester.pump();
@@ -367,8 +329,7 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('放弃未保存的修改？'), findsOneWidget);
-    await tester.tap(find.text('取消').last);
-    await tester.pumpAndSettle();
+    await _tapAndSettle(tester, find.text('取消').last);
     expect(find.text('收藏插画'), findsOneWidget);
   });
 
@@ -376,34 +337,29 @@ void main() {
     'prefill failure keeps private switch locked so retry preserves tags',
     (tester) async {
       final (container, repository) = await _pump(tester);
-      const key = BookmarkKey(BookmarkEntityType.illust, 1);
       repository.detailFailure = failing(500);
-      repository.detail = const BookmarkDetail(
-        isBookmarked: true,
-        restrict: BookmarkRestrict.public,
-        tags: [BookmarkTagFacet(name: 'keep-tag', isRegistered: true)],
+      await _seedBookmarked(
+        tester,
+        container,
+        repository,
+        detail: const BookmarkDetail(
+          isBookmarked: true,
+          restrict: BookmarkRestrict.public,
+          tags: [BookmarkTagFacet(name: 'keep-tag', isRegistered: true)],
+        ),
       );
-      container
-          .read(bookmarkStoreProvider.notifier)
-          .observeRemote(key, bookmarked: true, snapshotRevision: 0);
-      await tester.pump();
 
-      await tester.longPress(find.byType(BookmarkSwitchButton));
-      await tester.pumpAndSettle();
+      await _openSheet(tester);
       expect(find.text('重试'), findsOneWidget);
       expect(_privateSwitch(tester).onChanged, isNull);
 
       repository.detailFailure = null;
-      await tester.tap(find.text('重试'));
-      await tester.pumpAndSettle();
+      await _tapAndSettle(tester, find.text('重试'));
       expect(_privateSwitch(tester).onChanged, isNotNull);
       expect(find.text('keep-tag'), findsOneWidget);
 
-      await tester.tap(find.text('私密'));
-      await tester.pumpAndSettle();
-      await tester.ensureVisible(find.text('确定'));
-      await tester.tap(find.text('确定'));
-      await tester.pumpAndSettle();
+      await _tapAndSettle(tester, find.text('私密'));
+      await _tapAndSettle(tester, find.text('确定'));
       expect(repository.adds.single.$2, 'private');
       expect(repository.adds.single.$3, ['keep-tag']);
     },
@@ -412,46 +368,32 @@ void main() {
   testWidgets(
     'bookmark sheet offers work tags and seeds new bookmarks from defaults',
     (tester) async {
-      final repository = BookmarkApi();
-      final container = await bookmarkWorld(repository);
-      addTearDown(container.dispose);
-      await container.read(settingsProvider.future);
-      await container
-          .read(settingsProvider.notifier)
-          .setDefaultBookmarkRestrict(BookmarkRestrict.private);
-      container.read(illustStoreProvider).mergeAll([
-        parseIllust({
-          ...illustJson(1),
-          'tags': [
-            {'name': '風景', 'translated_name': 'scenery'},
-            {'name': 'オリジナル', 'translated_name': 'original'},
-          ],
-        }),
-      ]);
-
-      await tester.pumpWidget(
-        localizedApp(
-          container: container,
-          builder: promptHostBuilder,
-          body: const Center(
-            child: BookmarkSwitchButton(illustId: 1, title: 'work 1'),
-          ),
-        ),
+      final (_, repository) = await _pump(
+        tester,
+        beforePump: (container, _) async {
+          await container.read(settingsProvider.future);
+          await container
+              .read(settingsProvider.notifier)
+              .setDefaultBookmarkRestrict(BookmarkRestrict.private);
+          container.read(illustStoreProvider).mergeAll([
+            parseIllust({
+              ...illustJson(1),
+              'tags': [
+                {'name': '風景', 'translated_name': 'scenery'},
+                {'name': 'オリジナル', 'translated_name': 'original'},
+              ],
+            }),
+          ]);
+        },
       );
-      await tester.pumpAndSettle();
 
-      await tester.longPress(find.byType(BookmarkSwitchButton));
-      await tester.pumpAndSettle();
-
+      await _openSheet(tester);
       expect(_privateSwitch(tester).value, isTrue);
       expect(find.text('作品标签'), findsOneWidget);
       expect(find.byType(TagChip), findsNWidgets(2));
 
-      await tester.tap(find.byType(TagChip).first);
-      await tester.pumpAndSettle();
-      await tester.tap(find.text('确定'));
-      await tester.pumpAndSettle();
-
+      await _tapAndSettle(tester, find.byType(TagChip).first);
+      await _tapAndSettle(tester, find.text('确定'));
       expect(repository.adds.single.$2, 'private');
       expect(repository.adds.single.$3, ['風景']);
     },

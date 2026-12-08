@@ -1,3 +1,5 @@
+import 'dart:io';
+
 import 'package:flutter_test/flutter_test.dart';
 
 // Waits shared by every test (TEST-10, TEST-11). Each one that waits for a
@@ -56,4 +58,13 @@ Future<void> pumpIoUntil(
     await tester.runAsync(() => Future<void>.delayed(io));
     await tester.pump(step);
   }
+}
+
+/// Creates a system temp directory and removes it recursively in `addTearDown`.
+Directory testTempDir(String prefix) {
+  final dir = Directory.systemTemp.createTempSync(prefix);
+  addTearDown(() {
+    if (dir.existsSync()) dir.deleteSync(recursive: true);
+  });
+  return dir;
 }

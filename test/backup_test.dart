@@ -13,8 +13,6 @@ import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 import 'package:parfait/app/ui/ui.dart';
 import 'package:parfait/core/auth/account.dart';
 import 'package:parfait/core/auth/account_store.dart';
-import 'package:parfait/core/auth/credential.dart';
-import 'package:parfait/core/auth/oauth_service.dart';
 import 'package:parfait/core/backup/backup_envelope.dart';
 import 'package:parfait/core/backup/backup_service.dart';
 import 'package:parfait/core/history/history_database.dart';
@@ -22,7 +20,6 @@ import 'package:parfait/core/history/history_models.dart';
 import 'package:parfait/core/history/history_repository.dart';
 import 'package:parfait/core/mute/mute_models.dart';
 import 'package:parfait/core/mute/mute_store.dart';
-import 'package:parfait/core/network/pixiv_http_client.dart';
 import 'package:parfait/core/platform/desktop_file_sink.dart';
 import 'package:parfait/core/platform/saf_tree.dart';
 import 'package:parfait/core/settings/app_settings.dart';
@@ -135,41 +132,17 @@ Future<_World> _world({
     }
     fail('unexpected ${request.method} ${request.url}');
   });
-  final accounts = accountId == null
-      ? const <Account>[]
-      : [Account(id: accountId, userId: 100, name: 'tester')];
-  final credentials = FakeCredentialStore();
+  final ProviderContainer container;
   if (accountId != null) {
-    credentials.seed(
-      accountId,
-      const Credential(accessToken: 'access', refreshToken: 'refresh'),
+    container = await signedInApiContainer(
+      transport,
+      account: Account(id: accountId, userId: 100, name: 'tester'),
     );
+  } else {
+    await seedAccounts(const []);
+    container = ProviderContainer.test(overrides: accountProviderOverrides());
+    await container.read(accountStoreProvider.future);
   }
-
-  await seedAccounts(accounts, currentId: accountId);
-  final clientRef = <PixivHttpClient?>[null];
-  final container = ProviderContainer.test(
-    overrides: [
-      ...accountProviderOverrides(credentialStore: credentials),
-      oauthServiceProvider.overrideWithValue(
-        OAuthService(
-          client: MockClient((_) async => fail('no refresh expected')),
-        ),
-      ),
-      pixivHttpClientProvider.overrideWith((ref) {
-        final client = clientRef[0];
-        if (client == null) throw StateError('client not wired');
-        return client;
-      }),
-    ],
-  );
-  clientRef[0] = PixivHttpClient(
-    client: transport,
-    accountStore: container.read(accountStoreProvider.notifier),
-    credentialStore: credentials,
-    oauthService: container.read(oauthServiceProvider),
-  );
-  await container.read(accountStoreProvider.future);
 
   final dir = await Directory.systemTemp.createTemp('pixiv-backup-test-');
   addTearDown(() => dir.delete(recursive: true));
@@ -230,6 +203,27 @@ Map<int, MutedWork> _works(Iterable<int> ids) => {
   for (final id in ids) id: MutedWork(illustId: id),
 };
 
+BackupEnvelope _envelope({
+  DateTime? exportedAt,
+  String? accountId,
+  Map<String, Object?> settings = const {},
+  Set<String> muteTags = const {},
+  List<MutedUser> muteUsers = const [],
+  Map<int, MutedWork> muteWorks = const {},
+  List<HistoryRecord> history = const [],
+}) => BackupEnvelope(
+  exportedAt: exportedAt ?? DateTime.utc(2026, 9, 20),
+  accountId: accountId,
+  settings: settings,
+  muteTags: muteTags,
+  muteUsers: muteUsers,
+  muteWorks: muteWorks,
+  history: history,
+);
+
+Matcher _throwsImportCode(BackupImportErrorCode code) =>
+    throwsA(isA<BackupImportException>().having((e) => e.code, 'code', code));
+
 void main() {
   setUpAll(sqfliteFfiInit);
 
@@ -274,15 +268,7 @@ void main() {
 
     test('reads work mutes from files made before titles were kept', () {
       final json =
-          jsonDecode(
-                utf8.decode(
-                  BackupEnvelope(
-                    exportedAt: DateTime.utc(2026, 9, 20),
-                    settings: const {},
-                  ).encode(),
-                ),
-              )
-              as Map<String, dynamic>;
+          jsonDecode(utf8.decode(_envelope().encode())) as Map<String, dynamic>;
       (json['mutes'] as Map<String, dynamic>)
         ..remove('works')
         ..['workIds'] = [7, 9];
@@ -298,13 +284,7 @@ void main() {
     test('rejects garbage bytes', () {
       expect(
         () => BackupEnvelope.parse(utf8.encode('not json {')),
-        throwsA(
-          isA<BackupImportException>().having(
-            (e) => e.code,
-            'code',
-            BackupImportErrorCode.notJson,
-          ),
-        ),
+        _throwsImportCode(BackupImportErrorCode.notJson),
       );
     });
 
@@ -312,13 +292,7 @@ void main() {
       final bytes = utf8.encode(jsonEncode({'schema': 'other.v9'}));
       expect(
         () => BackupEnvelope.parse(bytes),
-        throwsA(
-          isA<BackupImportException>().having(
-            (e) => e.code,
-            'code',
-            BackupImportErrorCode.unknownSchema,
-          ),
-        ),
+        _throwsImportCode(BackupImportErrorCode.unknownSchema),
       );
     });
 
@@ -519,24 +493,18 @@ void main() {
             return null;
           },
         );
-        await picker.pickDocument(
-          label: 'JSON',
-          extensions: const ['json'],
-          mimeTypes: const ['application/json'],
-          maxBytes: 1024,
-        );
-        await picker.pickDocument(
-          label: 'TXT',
-          extensions: const ['txt'],
-          mimeTypes: const ['text/plain'],
-          maxBytes: 1024,
-        );
-        await picker.pickDocument(
-          label: 'Custom',
-          extensions: const ['bin'],
-          mimeTypes: const ['application/octet-stream'],
-          maxBytes: 1024,
-        );
+        for (final (label, ext, mime) in const [
+          ('JSON', 'json', 'application/json'),
+          ('TXT', 'txt', 'text/plain'),
+          ('Custom', 'bin', 'application/octet-stream'),
+        ]) {
+          await picker.pickDocument(
+            label: label,
+            extensions: [ext],
+            mimeTypes: [mime],
+            maxBytes: 1024,
+          );
+        }
         expect(recorded, [
           ['public.json'],
           ['public.plain-text'],
@@ -724,11 +692,7 @@ void main() {
 
     test('a row overwrite cannot store leaves the old history whole', () async {
       final world = await _world(seededHistory: [_record(1), _record(2)]);
-      final envelope = BackupEnvelope(
-        exportedAt: DateTime.utc(2026, 9, 20),
-        settings: const {},
-        history: [_record(9), _record(0)],
-      );
+      final envelope = _envelope(history: [_record(9), _record(0)]);
 
       await expectLater(
         world.service.apply(envelope, BackupImportStrategy.overwrite),
@@ -741,19 +705,9 @@ void main() {
     test('import without a usable account fails visibly', () async {
       final world = await _world(accountId: null);
 
-      final envelope = BackupEnvelope(
-        exportedAt: DateTime.utc(2026, 9, 20),
-        settings: const {},
-      );
       await expectLater(
-        world.service.apply(envelope, BackupImportStrategy.merge),
-        throwsA(
-          isA<BackupImportException>().having(
-            (e) => e.code,
-            'code',
-            BackupImportErrorCode.accountRequired,
-          ),
-        ),
+        world.service.apply(_envelope(), BackupImportStrategy.merge),
+        _throwsImportCode(BackupImportErrorCode.accountRequired),
       );
     });
 
@@ -824,6 +778,25 @@ void main() {
       return service;
     }
 
+    Future<void> tapSettle(WidgetTester tester, Finder finder) async {
+      await tester.tap(finder);
+      await tester.pumpAndSettle();
+    }
+
+    Future<void> tapButton(WidgetTester tester, String label) =>
+        tapSettle(tester, find.widgetWithText(ParfaitButton, label));
+
+    Future<void> pickImportStep(
+      WidgetTester tester,
+      String strategy, {
+      String? confirm,
+    }) async {
+      await tapSettle(tester, find.text('导入备份'));
+      await tapSettle(tester, find.text(strategy));
+      await tapButton(tester, '继续');
+      if (confirm != null) await tapButton(tester, confirm);
+    }
+
     testWidgets('a picked file over the limit is refused with the limit', (
       tester,
     ) async {
@@ -834,8 +807,7 @@ void main() {
         ),
       );
 
-      await tester.tap(find.text('导入备份'));
-      await tester.pumpAndSettle();
+      await tapSettle(tester, find.text('导入备份'));
 
       expect(find.textContaining('文件超过 64 MB'), findsOneWidget);
       expect(service.lastEnvelope, isNull);
@@ -844,18 +816,15 @@ void main() {
     testWidgets('import picks a strategy, then confirms before applying', (
       tester,
     ) async {
-      final bytes = BackupEnvelope(
-        exportedAt: DateTime.utc(2026, 9, 20),
+      final bytes = _envelope(
         accountId: 'other',
-        settings: const {},
         muteTags: {'t1', 't2'},
         muteWorks: _works([1]),
         history: [_record(3)],
       ).encode();
       final service = await pumpPage(tester, fileBytes: bytes);
 
-      await tester.tap(find.text('导入备份'));
-      await tester.pumpAndSettle();
+      await tapSettle(tester, find.text('导入备份'));
 
       // Step 1 states scope and origin account; 继续 stays disabled until
       // a strategy is picked.
@@ -869,15 +838,12 @@ void main() {
       );
       expect(service.lastEnvelope, isNull);
 
-      await tester.tap(find.text('合并'));
-      await tester.pumpAndSettle();
-      await tester.tap(find.widgetWithText(ParfaitButton, '继续'));
-      await tester.pumpAndSettle();
+      await tapSettle(tester, find.text('合并'));
+      await tapButton(tester, '继续');
 
       // Step 2 restates the merge consequence in the title.
       expect(find.textContaining('将添加 2 个屏蔽标签'), findsOneWidget);
-      await tester.tap(find.widgetWithText(ParfaitButton, '确定'));
-      await tester.pumpAndSettle();
+      await tapButton(tester, '确定');
 
       expect(service.lastStrategy, BackupImportStrategy.merge);
       expect(service.lastEnvelope, isNotNull);
@@ -887,53 +853,30 @@ void main() {
     testWidgets('overwrite confirms against the destructive consequence', (
       tester,
     ) async {
-      final bytes = BackupEnvelope(
-        exportedAt: DateTime.utc(2026, 9, 20),
-        settings: const {},
-      ).encode();
-      final service = await pumpPage(tester, fileBytes: bytes);
+      final service = await pumpPage(tester, fileBytes: _envelope().encode());
 
-      await tester.tap(find.text('导入备份'));
-      await tester.pumpAndSettle();
-      await tester.tap(find.text('覆盖'));
-      await tester.pumpAndSettle();
-      await tester.tap(find.widgetWithText(ParfaitButton, '继续'));
-      await tester.pumpAndSettle();
+      await pickImportStep(tester, '覆盖');
 
       // The overwrite consequence names history, full local mute list and settings.
       expect(find.textContaining('将清空本地历史'), findsOneWidget);
       expect(find.textContaining('替换全部本地屏蔽列表'), findsOneWidget);
 
-      await tester.tap(find.widgetWithText(ParfaitButton, '确定'));
-      await tester.pumpAndSettle();
+      await tapButton(tester, '确定');
 
       expect(service.lastStrategy, BackupImportStrategy.overwrite);
     });
 
     testWidgets('cancelling either step aborts the import', (tester) async {
-      final bytes = BackupEnvelope(
-        exportedAt: DateTime.utc(2026, 9, 20),
-        settings: const {},
-      ).encode();
-      final service = await pumpPage(tester, fileBytes: bytes);
+      final service = await pumpPage(tester, fileBytes: _envelope().encode());
 
       // Step 1 cancel.
-      await tester.tap(find.text('导入备份'));
-      await tester.pumpAndSettle();
-      await tester.tap(find.widgetWithText(ParfaitButton, '取消'));
-      await tester.pumpAndSettle();
+      await tapSettle(tester, find.text('导入备份'));
+      await tapButton(tester, '取消');
       expect(service.lastEnvelope, isNull);
       expect(find.text('选择导入方式'), findsNothing);
 
       // Step 2 cancel.
-      await tester.tap(find.text('导入备份'));
-      await tester.pumpAndSettle();
-      await tester.tap(find.text('合并'));
-      await tester.pumpAndSettle();
-      await tester.tap(find.widgetWithText(ParfaitButton, '继续'));
-      await tester.pumpAndSettle();
-      await tester.tap(find.widgetWithText(ParfaitButton, '取消'));
-      await tester.pumpAndSettle();
+      await pickImportStep(tester, '合并', confirm: '取消');
       expect(service.lastEnvelope, isNull);
     });
 
@@ -941,30 +884,17 @@ void main() {
       tester,
     ) async {
       await pumpPage(tester, fileBytes: utf8.encode('{"schema":"nope"}'));
-      await tester.tap(find.text('导入备份'));
-      await tester.pumpAndSettle();
+      await tapSettle(tester, find.text('导入备份'));
 
       expect(find.textContaining('备份文件无效'), findsOneWidget);
       expect(find.text('选择导入方式'), findsNothing);
     });
 
     testWidgets('apply failure surfaces a visible error', (tester) async {
-      final bytes = BackupEnvelope(
-        exportedAt: DateTime.utc(2026, 9, 20),
-        settings: const {},
-      ).encode();
-      (await pumpPage(tester, fileBytes: bytes)).applyError = StateError(
-        'boom',
-      );
+      (await pumpPage(tester, fileBytes: _envelope().encode())).applyError =
+          StateError('boom');
 
-      await tester.tap(find.text('导入备份'));
-      await tester.pumpAndSettle();
-      await tester.tap(find.text('合并'));
-      await tester.pumpAndSettle();
-      await tester.tap(find.widgetWithText(ParfaitButton, '继续'));
-      await tester.pumpAndSettle();
-      await tester.tap(find.widgetWithText(ParfaitButton, '确定'));
-      await tester.pumpAndSettle();
+      await pickImportStep(tester, '合并', confirm: '确定');
 
       expect(find.textContaining('导入失败'), findsOneWidget);
     });
@@ -973,8 +903,7 @@ void main() {
       tester,
     ) async {
       final service = await pumpPage(tester);
-      await tester.tap(find.text('导出备份'));
-      await tester.pumpAndSettle();
+      await tapSettle(tester, find.text('导出备份'));
 
       expect(service.exportCalls, 1);
       expect(service.lastShareOrigin, isNotNull);

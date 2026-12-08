@@ -28,7 +28,7 @@ class _Starts {
   final List<void Function(Map<String, Object?>)?> script;
   final hosts = <ImageWorkerHost>[];
   final configs = <ImageWorkerConfig>[];
-  late final dir = Directory.systemTemp.createTempSync('parfait-handle-');
+  final Directory dir = testTempDir('parfait-handle-');
 
   Future<ImageWorkerClient> call(ImageWorkerConfig config, ImageDemand demand) {
     final entry = script[configs.length];
@@ -59,7 +59,6 @@ class _Starts {
     for (final host in hosts) {
       await host.close();
     }
-    await dir.delete(recursive: true);
   }
 }
 
@@ -75,6 +74,14 @@ ImageWorker _worker(
   return worker;
 }
 
+ImageWorker _scriptedWorker([
+  List<void Function(Map<String, Object?>)?> script = const [null],
+]) {
+  final starts = _Starts(script);
+  addTearDown(starts.close);
+  return _worker(starts.call);
+}
+
 Future<FetchResult> _fetch(ImageWorker worker, [String url = _url]) =>
     worker.fetch(url, priority: ImageFetchPriority.foreground);
 
@@ -83,9 +90,7 @@ const _exitBound = Duration(seconds: 5);
 
 void main() {
   test('requests during a start share one worker', () async {
-    final starts = _Starts([null]);
-    addTearDown(starts.close);
-    final worker = _worker(starts.call);
+    final worker = _scriptedWorker();
 
     final results = await Future.wait([
       _fetch(worker),
@@ -96,9 +101,7 @@ void main() {
   });
 
   test('a worker that dies is replaced on the next request', () async {
-    final starts = _Starts([readyThenExitWorkerEntry, null]);
-    addTearDown(starts.close);
-    final worker = _worker(starts.call);
+    final worker = _scriptedWorker([readyThenExitWorkerEntry, null]);
 
     // The first worker exits on its first message: that request fails
     // loudly, it is not retried behind the caller's back.
@@ -111,9 +114,7 @@ void main() {
   });
 
   test('progress reaches each watcher of a URL until it stops', () async {
-    final starts = _Starts([null]);
-    addTearDown(starts.close);
-    final worker = _worker(starts.call);
+    final worker = _scriptedWorker();
     final first = <(int, int?)>[];
     final second = <(int, int?)>[];
     final stopFirst = worker.watchProgress(_url, (r, t) => first.add((r, t)));
@@ -128,9 +129,7 @@ void main() {
 
   test('every worker that starts is told the watched URLs, a replacement '
       'included', () async {
-    final starts = _Starts([readyThenExitWorkerEntry, null]);
-    addTearDown(starts.close);
-    final worker = _worker(starts.call);
+    final worker = _scriptedWorker([readyThenExitWorkerEntry, null]);
     final reports = <int>[];
     addTearDown(
       worker.watchProgress(_url, (received, _) => reports.add(received)),
@@ -145,9 +144,7 @@ void main() {
   });
 
   test('a cache lookup starts the worker and answers from its disk', () async {
-    final starts = _Starts([null]);
-    addTearDown(starts.close);
-    final worker = _worker(starts.call);
+    final worker = _scriptedWorker();
 
     expect(await worker.cachedFile(_url), isNull);
     expect(worker.starts, 1);
@@ -246,9 +243,7 @@ void main() {
   });
 
   test('a snapshot reports the running worker\'s queue and disk', () async {
-    final starts = _Starts([null]);
-    addTearDown(starts.close);
-    final worker = _worker(starts.call);
+    final worker = _scriptedWorker();
     await _fetch(worker);
 
     final snapshot = await worker.snapshot();

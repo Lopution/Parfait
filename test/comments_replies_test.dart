@@ -41,16 +41,10 @@ import 'helpers/view_size.dart';
 
 Future<ProviderContainer> _apiContainer(
   Future<http.Response> Function(http.Request) handler,
-) async {
-  return signedInApiContainer(
-    MockClient(handler),
-    account: const Account(id: 'account', userId: 10, name: 'tester'),
-  );
-}
-
-http.Response _jsonValue(Object value) => jsonResponse(value);
-
-http.Response _json(Map<String, dynamic> value) => _jsonValue(value);
+) => signedInApiContainer(
+  MockClient(handler),
+  account: const Account(id: 'account', userId: 10, name: 'tester'),
+);
 
 Map<String, dynamic> _commentJson(
   int id, {
@@ -148,13 +142,13 @@ void main() {
         switch (request.url.path.replaceFirst(word, '*')) {
           case '/v3/*/comments':
             expect(request.url.queryParameters, {'${word}_id': '$id'});
-            return _json({
+            return jsonResponse({
               'comments': [_commentJson(100, replyCount: 1)],
               'next_url': null,
             });
           case '/v2/*/comment/replies':
             expect(request.url.queryParameters, {'comment_id': '100'});
-            return _json({
+            return jsonResponse({
               'comments': [_commentJson(101, userId: 11)],
               'next_url': null,
             });
@@ -165,11 +159,11 @@ void main() {
               'comment': 'new comment',
               'parent_comment_id': '100',
             });
-            return _json({'comment': _commentJson(102)});
+            return jsonResponse({'comment': _commentJson(102)});
           case '/v1/*/comment/delete':
             expect(request.method, 'POST');
             expect(request.bodyFields, {'comment_id': '102'});
-            return _json({'is_success': true});
+            return jsonResponse({'is_success': true});
           default:
             return http.Response('unexpected path', 404);
         }
@@ -218,7 +212,7 @@ void main() {
       final malformed = _commentJson(104);
       (malformed['user'] as Map<String, dynamic>)['name'] = 42;
       final container = await _apiContainer(
-        (request) async => _json({
+        (request) async => jsonResponse({
           'comments': [deleted, unnamed, malformed, _commentJson(105)],
           'next_url': null,
         }),
@@ -240,7 +234,7 @@ void main() {
 
   test('a closed work keeps pixiv\'s notice out of its feed', () async {
     final container = await _apiContainer(
-      (request) async => _json({
+      (request) async => jsonResponse({
         'comments': [_commentJson(15, userId: 11)],
         'next_url': null,
         'comment_access_control': 1,
@@ -255,43 +249,35 @@ void main() {
 
   test('comment cursors are pinned to their endpoint and thread', () async {
     final container = await _apiContainer(
-      (_) async => _json({'comments': <Object?>[], 'next_url': null}),
+      (_) async => jsonResponse({'comments': <Object?>[], 'next_url': null}),
     );
     final repository = container.read(commentRepositoryProvider);
     const root = CommentFeedQuery.root(workId: 50);
     const replies = CommentFeedQuery.replies(workId: 50, rootCommentId: 100);
-    expect(
-      repository.validateCursor(
+    for (final (query, cursor, valid) in const [
+      (
         root,
-        cursor:
-            'https://app-api.pixiv.net/v3/illust/comments?illust_id=50&offset=30',
+        'https://app-api.pixiv.net/v3/illust/comments?illust_id=50&offset=30',
+        true,
       ),
-      isTrue,
-    );
-    expect(
-      repository.validateCursor(
+      (
         replies,
-        cursor:
-            'https://app-api.pixiv.net/v2/illust/comment/replies?comment_id=100&offset=30',
+        'https://app-api.pixiv.net/v2/illust/comment/replies?comment_id=100&offset=30',
+        true,
       ),
-      isTrue,
-    );
-    expect(
-      repository.validateCursor(
+      (
         root,
-        cursor:
-            'https://app-api.pixiv.net/v3/illust/comments?illust_id=999&offset=30',
+        'https://app-api.pixiv.net/v3/illust/comments?illust_id=999&offset=30',
+        false,
       ),
-      isFalse,
-    );
-    expect(
-      repository.validateCursor(
+      (
         root,
-        cursor:
-            'https://app-api.pixiv.net/v2/illust/comment/replies?illust_id=50',
+        'https://app-api.pixiv.net/v2/illust/comment/replies?illust_id=50',
+        false,
       ),
-      isFalse,
-    );
+    ]) {
+      expect(repository.validateCursor(query, cursor: cursor), valid);
+    }
   });
 
   test(
@@ -432,7 +418,7 @@ void main() {
       expect(request.url.host, 'translate.googleapis.com');
       expect(request.url.queryParameters['q'], 'hello');
       expect(request.url.queryParameters['tl'], 'zh');
-      return _jsonValue([
+      return jsonResponse([
         [
           ['你好', 'hello', null, null, 1],
         ],
@@ -450,16 +436,14 @@ void main() {
   });
 
   test('keyboard heights persist per screen shape', () async {
-    final first = ProviderContainer();
-    addTearDown(first.dispose);
+    final first = ProviderContainer.test();
     first.read(keyboardHeightsProvider.notifier)
       ..record(const Size(400, 800), 300)
       ..record(const Size(400, 800), 90)
       ..record(const Size(800, 400), 200);
     await pumpEventQueue();
 
-    final second = ProviderContainer();
-    addTearDown(second.dispose);
+    final second = ProviderContainer.test();
     second.read(keyboardHeightsProvider);
     await pumpEventQueue();
     final heights = second.read(keyboardHeightsProvider.notifier);
@@ -514,7 +498,7 @@ void main() {
           await gate.future;
           return fails
               ? http.Response('{}', 500)
-              : _json({'comment': _commentJson(5)});
+              : jsonResponse({'comment': _commentJson(5)});
         }),
         others: const [Account(id: '200', userId: 200, name: 'b')],
       );
@@ -601,34 +585,15 @@ void main() {
     expect(find.byType(CommentComposer), findsNothing);
   });
 
-  Future<void> pumpCommentsPage(
+  Future<void> pumpCommentPage(
     WidgetTester tester,
     CommentApi comments,
+    Widget page,
   ) async {
     await tester.pumpWidget(
       UncontrolledProviderScope(
         container: await commentWorld(comments),
-        child: composerApp(const CommentsPage(workId: 1)),
-      ),
-    );
-    await tester.pumpAndSettle();
-  }
-
-  Future<void> pumpRepliesPage(
-    WidgetTester tester,
-    CommentApi comments, {
-    CommentEntity? root,
-  }) async {
-    await tester.pumpWidget(
-      UncontrolledProviderScope(
-        container: await commentWorld(comments),
-        child: composerApp(
-          CommentRepliesPage(
-            workId: 1,
-            rootCommentId: 11,
-            rootComment: root ?? sampleComment(11, replyCount: 1),
-          ),
-        ),
+        child: composerApp(page),
       ),
     );
     await tester.pumpAndSettle();
@@ -642,7 +607,7 @@ void main() {
         sampleComment(12, userId: 21),
       ]
       ..addGate = Completer<void>();
-    await pumpCommentsPage(tester, comments);
+    await pumpCommentPage(tester, comments, const CommentsPage(workId: 1));
     Finder inComposer(Finder finder) =>
         find.descendant(of: find.byType(CommentComposer), matching: finder);
 
@@ -670,7 +635,15 @@ void main() {
     'plays no haptic',
     (tester) async {
       final haptics = recordHaptics();
-      await pumpRepliesPage(tester, CommentApi()..addFailure = failing(400));
+      await pumpCommentPage(
+        tester,
+        CommentApi()..addFailure = failing(400),
+        CommentRepliesPage(
+          workId: 1,
+          rootCommentId: 11,
+          rootComment: sampleComment(11, replyCount: 1),
+        ),
+      );
 
       await tester.enterText(find.byType(TextField), 'keep me');
       await tester.pump();

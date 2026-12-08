@@ -193,48 +193,22 @@ void main() {
     'account page toggles server settings and rolls back on failure',
     (tester) async {
       var restricted = false;
-      final script = _ApiScript({
-        'GET /v1/user/ai-show-settings': (_) =>
-            http.Response('{"show_ai":true}', 200),
-        'GET /v1/user/restricted-mode-settings': (_) => http.Response(
-          jsonEncode({'is_restricted_mode_enabled': restricted}),
-          200,
-        ),
-        'POST /v1/user/restricted-mode-settings': (_) {
-          restricted = true;
-          return http.Response('{"is_restricted_mode_enabled":true}', 200);
-        },
-        'POST /v1/user/ai-show-settings/edit': (_) =>
-            http.Response('{"error":"nope"}', 500),
-      });
-      await seedAccounts([
-        const Account(id: '100', userId: 100, name: 'user100'),
-      ], currentId: '100');
-      final container = ProviderContainer.test(
-        overrides: [
-          ...accountProviderOverrides(
-            credentialStore: FakeCredentialStore(
-              values: const {
-                '100': Credential(
-                  accessToken: 'access',
-                  refreshToken: 'refresh',
-                ),
-              },
-            ),
+      final (container, _) = await _world(
+        _ApiScript({
+          'GET /v1/user/ai-show-settings': (_) =>
+              http.Response('{"show_ai":true}', 200),
+          'GET /v1/user/restricted-mode-settings': (_) => http.Response(
+            jsonEncode({'is_restricted_mode_enabled': restricted}),
+            200,
           ),
-          // The app's isolate worker answers outside fake time.
-          dataWorkerProvider.overrideWithValue(const InlineDataWorker()),
-          pixivNetworkFactoryProvider.overrideWithValue(
-            PixivNetworkFactory(
-              NetworkAccessPolicy(
-                resolver: FakeResolver([InternetAddress('93.184.216.34')]),
-                clientFactory: (route, host, purpose) => script.asClient(),
-              ),
-            ),
-          ),
-        ],
+          'POST /v1/user/restricted-mode-settings': (_) {
+            restricted = true;
+            return http.Response('{"is_restricted_mode_enabled":true}', 200);
+          },
+          'POST /v1/user/ai-show-settings/edit': (_) =>
+              http.Response('{"error":"nope"}', 500),
+        }),
       );
-      await container.read(accountStoreProvider.future);
       await tester.pumpWidget(
         localizedApp(
           container: container,
@@ -249,41 +223,26 @@ void main() {
         200,
         scrollable: find.byType(Scrollable).first,
       );
-      final aiSwitch = tester.widget<SettingsControl>(
-        find.widgetWithText(SettingsControl, '显示 AI 生成作品'),
-      );
-      expect(aiSwitch.value, isTrue);
-      final restrictedSwitch = tester.widget<SettingsControl>(
-        find.widgetWithText(SettingsControl, '受限模式'),
-      );
-      expect(restrictedSwitch.value, isFalse);
+      Finder control(String label) =>
+          find.widgetWithText(SettingsControl, label);
+      bool controlValue(String label) =>
+          tester.widget<SettingsControl>(control(label)).value;
+      Future<void> tapControl(String label) async {
+        await tester.ensureVisible(control(label));
+        await tester.pump();
+        await tester.tapAndSettle(control(label));
+      }
 
-      await tester.ensureVisible(find.widgetWithText(SettingsControl, '受限模式'));
-      await tester.pump();
-      await tester.tap(find.widgetWithText(SettingsControl, '受限模式'));
-      await tester.pumpAndSettle();
-      expect(
-        tester
-            .widget<SettingsControl>(
-              find.widgetWithText(SettingsControl, '受限模式'),
-            )
-            .value,
-        isTrue,
-      );
+      expect(controlValue('显示 AI 生成作品'), isTrue);
+      expect(controlValue('受限模式'), isFalse);
 
-      await tester.ensureVisible(
-        find.widgetWithText(SettingsControl, '显示 AI 生成作品'),
-      );
-      await tester.pump();
-      await tester.tap(find.widgetWithText(SettingsControl, '显示 AI 生成作品'));
-      await tester.pumpAndSettle();
+      await tapControl('受限模式');
+      expect(controlValue('受限模式'), isTrue);
+
+      await tapControl('显示 AI 生成作品');
       expect(shownPrompt, findsOneWidget);
       expect(
-        tester
-            .widget<SettingsControl>(
-              find.widgetWithText(SettingsControl, '显示 AI 生成作品'),
-            )
-            .value,
+        controlValue('显示 AI 生成作品'),
         isTrue,
         reason: 'the failed write restores the previous value',
       );

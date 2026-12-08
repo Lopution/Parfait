@@ -13,6 +13,19 @@ import 'helpers/localized_app.dart';
 import 'helpers/profile_world.dart';
 import 'helpers/prompt_host.dart';
 
+Future<void> _pumpProfile(
+  WidgetTester tester,
+  Widget home, {
+  UserApi? users,
+  BookmarkApi? bookmarks,
+}) async {
+  final container = await makeProfileWorld(users: users, bookmarks: bookmarks);
+  await tester.pumpWidget(
+    localizedApp(container: container, builder: promptHostBuilder, home: home),
+  );
+  await tester.pumpAndSettle();
+}
+
 void main() {
   testWidgets('a long tag list sends the rest to the tag page', (tester) async {
     final bookmarks = BookmarkApi()
@@ -23,20 +36,13 @@ void main() {
         ],
         nextUrl: null,
       );
-    final container = await makeProfileWorld(
+    await _pumpProfile(
+      tester,
+      MePage(onEditProfile: () {}),
       users: UserApi(detail: sampleUser(100).copyWith(hasDetail: true)),
       bookmarks: bookmarks,
     );
-    await tester.pumpWidget(
-      localizedApp(
-        container: container,
-        builder: promptHostBuilder,
-        home: MePage(onEditProfile: () {}),
-      ),
-    );
-    await tester.pumpAndSettle();
-    await tester.tap(find.byKey(const ValueKey('profile-filter-tag')));
-    await tester.pumpAndSettle();
+    await tester.tapAndSettle(find.byKey(const ValueKey('profile-filter-tag')));
     Finder menuItem(String label) => find.descendant(
       of: find.byType(ParfaitMenuRow),
       matching: find.text(label),
@@ -58,18 +64,12 @@ void main() {
         tags: [UserBookmarkTag(name: 'tag 0', count: 1)],
         nextUrl: null,
       );
-    final container = await makeProfileWorld(
+    await _pumpProfile(
+      tester,
+      MePage(onEditProfile: () {}),
       users: users,
       bookmarks: bookmarks,
     );
-    await tester.pumpWidget(
-      localizedApp(
-        container: container,
-        builder: promptHostBuilder,
-        home: MePage(onEditProfile: () {}),
-      ),
-    );
-    await tester.pumpAndSettle();
     await pickFilterMenu(tester, 'profile-filter-tag', 'tag 0');
     expect(users.requests, contains('bookmarks:100:public:tag 0'));
 
@@ -111,15 +111,7 @@ void main() {
           },
         ],
       );
-      final container = await makeProfileWorld(users: users);
-      await tester.pumpWidget(
-        localizedApp(
-          container: container,
-          builder: promptHostBuilder,
-          home: const UserPage(id: 42),
-        ),
-      );
-      await tester.pumpAndSettle();
+      await _pumpProfile(tester, const UserPage(id: 42), users: users);
 
       const filterKey = ValueKey('profile-work-tag-filter-illust');
       expect(find.byKey(filterKey), findsOneWidget);
@@ -137,8 +129,7 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('清除筛选'), findsOneWidget);
 
-      await tester.tap(find.text('清除筛选'));
-      await tester.pumpAndSettle();
+      await tester.tapText('清除筛选');
       expect(find.text('City Cat'), findsOneWidget);
     },
   );

@@ -11,8 +11,13 @@ import 'package:parfait/app/widgets/app_snack_bar.dart';
 import 'helpers/localized_app.dart';
 import 'helpers/prompt_host.dart';
 
-Widget _app({required Widget home}) => ProviderScope(
-  child: localizedApp(builder: promptHostBuilder, home: home),
+Future<void> _pumpButtons(
+  WidgetTester tester,
+  Map<String, void Function(BuildContext context)> buttons,
+) => tester.pumpWidget(
+  ProviderScope(
+    child: localizedApp(builder: promptHostBuilder, home: _Buttons(buttons)),
+  ),
 );
 
 class _Buttons extends StatelessWidget {
@@ -52,25 +57,19 @@ void main() {
   testWidgets('a new prompt replaces the current one and drops the queue', (
     tester,
   ) async {
-    await tester.pumpWidget(
-      _app(
-        home: _Buttons({
-          'old': (c) =>
-              showAppSnackBar(c, '旧提示', duration: const Duration(seconds: 30)),
-          'queue': (c) => showAppSnackBar(c, '排队提示', replaceCurrent: false),
-          'latest': (c) => showAppSnackBar(c, '最新提示'),
-        }),
-      ),
-    );
-    await tester.tap(find.text('old'));
-    await tester.pumpAndSettle();
+    await _pumpButtons(tester, {
+      'old': (c) =>
+          showAppSnackBar(c, '旧提示', duration: const Duration(seconds: 30)),
+      'queue': (c) => showAppSnackBar(c, '排队提示', replaceCurrent: false),
+      'latest': (c) => showAppSnackBar(c, '最新提示'),
+    });
+    await tester.tapText('old');
     await tester.tap(find.text('queue'));
     await tester.pump();
     expect(find.text('旧提示'), findsOneWidget);
     expect(find.text('排队提示'), findsNothing);
 
-    await tester.tap(find.text('latest'));
-    await tester.pumpAndSettle();
+    await tester.tapText('latest');
     expect(find.text('旧提示'), findsNothing);
     expect(find.text('排队提示'), findsNothing);
     expect(find.text('最新提示'), findsOneWidget);
@@ -78,19 +77,14 @@ void main() {
 
   testWidgets('the action fires once and hides the prompt', (tester) async {
     var taps = 0;
-    await tester.pumpWidget(
-      _app(
-        home: _Buttons({
-          'show': (c) => showAppSnackBar(
-            c,
-            '提示',
-            action: PromptAction(label: '打开', onPressed: () => taps++),
-          ),
-        }),
+    await _pumpButtons(tester, {
+      'show': (c) => showAppSnackBar(
+        c,
+        '提示',
+        action: PromptAction(label: '打开', onPressed: () => taps++),
       ),
-    );
-    await tester.tap(find.text('show'));
-    await tester.pumpAndSettle();
+    });
+    await tester.tapText('show');
     await tester.tap(promptAction('打开'));
     await tester.pump();
     await tester.tap(promptAction('打开'), warnIfMissed: false);
@@ -103,16 +97,11 @@ void main() {
     tester,
   ) async {
     final handle = tester.ensureSemantics();
-    await tester.pumpWidget(
-      _app(
-        home: _Buttons({
-          'show': (c) =>
-              showAppSnackBar(c, '提示', duration: const Duration(seconds: 30)),
-        }),
-      ),
-    );
-    await tester.tap(find.text('show'));
-    await tester.pumpAndSettle();
+    await _pumpButtons(tester, {
+      'show': (c) =>
+          showAppSnackBar(c, '提示', duration: const Duration(seconds: 30)),
+    });
+    await tester.tapText('show');
     expect(
       tester.getSemantics(find.text('提示')),
       isSemantics(label: '提示', isLiveRegion: true, hasDismissAction: true),
@@ -131,37 +120,31 @@ void main() {
     tester,
   ) async {
     var tapped = false;
-    await tester.pumpWidget(
-      _app(
-        home: _Buttons({
-          'show': (c) => showAppSnackBar(
-            c,
-            '提示',
-            duration: const Duration(seconds: 30),
-            action: PromptAction(label: '打开', onPressed: () => tapped = true),
-          ),
-          'sheet': (c) => unawaited(
-            showAppBottomSheet<void>(
-              context: c,
-              builder: (_) => const SizedBox(height: 120),
-            ),
-          ),
-          'dialog': (c) => unawaited(
-            showAppDialog<void>(
-              context: c,
-              builder: (_) => const AlertDialog(content: Text('对话框')),
-            ),
-          ),
-        }),
+    await _pumpButtons(tester, {
+      'show': (c) => showAppSnackBar(
+        c,
+        '提示',
+        duration: const Duration(seconds: 30),
+        action: PromptAction(label: '打开', onPressed: () => tapped = true),
       ),
-    );
-    await tester.tap(find.text('show'));
-    await tester.pumpAndSettle();
+      'sheet': (c) => unawaited(
+        showAppBottomSheet<void>(
+          context: c,
+          builder: (_) => const SizedBox(height: 120),
+        ),
+      ),
+      'dialog': (c) => unawaited(
+        showAppDialog<void>(
+          context: c,
+          builder: (_) => const AlertDialog(content: Text('对话框')),
+        ),
+      ),
+    });
+    await tester.tapText('show');
     final action = tester.getCenter(promptAction('打开'));
 
     for (final modal in ['sheet', 'dialog']) {
-      await tester.tap(find.text(modal));
-      await tester.pumpAndSettle();
+      await tester.tapText(modal);
       expect(_opacity(tester, '提示'), 0, reason: modal);
       await tester.tapAt(action);
       await tester.pumpAndSettle();
@@ -179,65 +162,57 @@ void main() {
     'a prompt shown after a modal opens stays visible and clickable until a newer modal covers it',
     (tester) async {
       var tapped = false;
-      await tester.pumpWidget(
-        _app(
-          home: _Buttons({
-            'sheet': (c) => unawaited(
-              showAppBottomSheet<void>(
-                context: c,
-                builder: (s) => SizedBox(
-                  height: 260,
-                  child: Align(
-                    alignment: Alignment.topCenter,
-                    child: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        TextButton(
-                          onPressed: () => showAppSnackBar(
-                            s,
-                            '内层提示',
-                            duration: const Duration(seconds: 30),
-                            action: PromptAction(
-                              label: '重试',
-                              onPressed: () => tapped = true,
-                            ),
-                          ),
-                          child: const Text('toast'),
+      await _pumpButtons(tester, {
+        'sheet': (c) => unawaited(
+          showAppBottomSheet<void>(
+            context: c,
+            builder: (s) => SizedBox(
+              height: 260,
+              child: Align(
+                alignment: Alignment.topCenter,
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    TextButton(
+                      onPressed: () => showAppSnackBar(
+                        s,
+                        '内层提示',
+                        duration: const Duration(seconds: 30),
+                        action: PromptAction(
+                          label: '重试',
+                          onPressed: () => tapped = true,
                         ),
-                        TextButton(
-                          onPressed: () => unawaited(
-                            showAppDialog<void>(
-                              context: s,
-                              builder: (_) =>
-                                  const AlertDialog(content: Text('二层弹窗')),
-                            ),
-                          ),
-                          child: const Text('dialog2'),
-                        ),
-                      ],
+                      ),
+                      child: const Text('toast'),
                     ),
-                  ),
+                    TextButton(
+                      onPressed: () => unawaited(
+                        showAppDialog<void>(
+                          context: s,
+                          builder: (_) =>
+                              const AlertDialog(content: Text('二层弹窗')),
+                        ),
+                      ),
+                      child: const Text('dialog2'),
+                    ),
+                  ],
                 ),
               ),
             ),
-          }),
+          ),
         ),
-      );
-      await tester.tap(find.text('sheet'));
-      await tester.pumpAndSettle();
-      await tester.tap(find.text('toast'));
-      await tester.pumpAndSettle();
+      });
+      await tester.tapText('sheet');
+      await tester.tapText('toast');
       expect(_opacity(tester, '内层提示'), 1);
 
-      await tester.tap(find.text('dialog2'));
-      await tester.pumpAndSettle();
+      await tester.tapText('dialog2');
       expect(_opacity(tester, '内层提示'), 0);
       await tester.binding.handlePopRoute();
       await tester.pumpAndSettle();
       expect(_opacity(tester, '内层提示'), 1);
 
-      await tester.tap(promptAction('重试'));
-      await tester.pumpAndSettle();
+      await tester.tapAndSettle(promptAction('重试'));
       expect(tapped, isTrue);
     },
   );

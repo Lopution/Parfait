@@ -89,6 +89,8 @@ DownloadGroupSnapshot _group({
   );
 }
 
+typedef _VS = DownloadVisualState;
+
 void main() {
   final l10n = lookupAppLocalizations(const Locale('zh'));
   final light = replicaTheme(Brightness.light);
@@ -191,58 +193,24 @@ void main() {
 
     test('icon and icon color follow the state table', () {
       final colors = light.extension<ParfaitThemeExtension>()!.data.colors;
-      Color iconColor(DownloadVisualState state) =>
-          downloadVisualIconColor(colors, state);
-
-      expect(downloadVisualIcon(DownloadVisualState.queued), UiIcons.clock);
-      expect(
-        downloadVisualIcon(DownloadVisualState.running),
-        AppIcons.downloading,
-      );
-      expect(
-        downloadVisualIcon(DownloadVisualState.processing),
-        UiIcons.hourglass,
-      );
-      expect(
-        downloadVisualIcon(DownloadVisualState.canceling),
-        UiIcons.hourglass,
-      );
-      expect(
-        downloadVisualIcon(DownloadVisualState.succeeded),
-        UiIcons.checkCircle,
-      );
-      expect(
-        downloadVisualIcon(DownloadVisualState.paused),
-        UiIcons.pauseCircle,
-      );
-      expect(
-        downloadVisualIcon(DownloadVisualState.retryable),
-        UiIcons.errorOutline,
-      );
-      expect(
-        downloadVisualIcon(DownloadVisualState.failed),
-        UiIcons.errorFatal,
-      );
-      expect(
-        downloadVisualIcon(DownloadVisualState.canceled),
-        AppIcons.banFilled,
-      );
-
-      expect(iconColor(DownloadVisualState.running), colors.accentGraphic);
-      expect(iconColor(DownloadVisualState.succeeded), colors.success);
-      expect(iconColor(DownloadVisualState.paused), colors.warning);
-      expect(iconColor(DownloadVisualState.retryable), colors.warning);
-      expect(iconColor(DownloadVisualState.failed), colors.danger);
-      for (final state in [
-        DownloadVisualState.queued,
-        DownloadVisualState.processing,
-        DownloadVisualState.canceling,
-        DownloadVisualState.canceled,
-      ]) {
+      final expected = {
+        _VS.queued: (UiIcons.clock, colors.textSecondary),
+        _VS.running: (AppIcons.downloading, colors.accentGraphic),
+        _VS.processing: (UiIcons.hourglass, colors.textSecondary),
+        _VS.canceling: (UiIcons.hourglass, colors.textSecondary),
+        _VS.succeeded: (UiIcons.checkCircle, colors.success),
+        _VS.paused: (UiIcons.pauseCircle, colors.warning),
+        _VS.retryable: (UiIcons.errorOutline, colors.warning),
+        _VS.failed: (UiIcons.errorFatal, colors.danger),
+        _VS.canceled: (AppIcons.banFilled, colors.textSecondary),
+      };
+      for (final MapEntry(key: state, value: (icon, color))
+          in expected.entries) {
+        expect(downloadVisualIcon(state), icon, reason: '$state icon');
         expect(
-          iconColor(state),
-          colors.textSecondary,
-          reason: '$state icon stays on the secondary color',
+          downloadVisualIconColor(colors, state),
+          color,
+          reason: '$state color',
         );
       }
     });
@@ -340,101 +308,77 @@ void main() {
     });
 
     test('status detail carries percent, size or nothing', () {
-      expect(
-        downloadTaskStatusDetail(
-          DownloadVisualState.running,
+      for (final (state, task, expected) in [
+        (
+          _VS.running,
           _task(
             status: DownloadStatus.running,
             receivedBytes: 4,
             totalBytes: 10,
           ),
+          '40%',
         ),
-        '40%',
-      );
-      expect(
-        downloadTaskStatusDetail(
-          DownloadVisualState.running,
+        (
+          _VS.running,
           _task(status: DownloadStatus.running, receivedBytes: 2048),
+          '2.0 KiB',
         ),
-        '2.0 KiB',
-        reason: 'unknown total shows the downloaded size',
-      );
-      expect(
-        downloadTaskStatusDetail(
-          DownloadVisualState.succeeded,
+        (
+          _VS.succeeded,
           _task(
             status: DownloadStatus.succeeded,
             receivedBytes: 3,
             totalBytes: 3,
           ),
+          '3 B',
         ),
-        '3 B',
-      );
-      expect(
-        downloadTaskStatusDetail(
-          DownloadVisualState.succeeded,
-          _task(status: DownloadStatus.succeeded),
-        ),
-        isNull,
-        reason: 'zero-byte records show no size',
-      );
-      expect(
-        downloadTaskStatusDetail(DownloadVisualState.failed, _task()),
-        isNull,
-      );
+        (_VS.succeeded, _task(status: DownloadStatus.succeeded), null),
+        (_VS.failed, _task(), null),
+      ]) {
+        expect(downloadTaskStatusDetail(state, task), expected);
+      }
     });
 
     test('group detail is the done counter plus running percentage', () {
-      expect(
-        downloadGroupStatusDetail(
-          l10n,
-          DownloadVisualState.succeeded,
+      for (final (state, group, expected) in [
+        (
+          _VS.succeeded,
           _group(status: DownloadGroupStatus.succeeded, succeededCount: 2),
+          '已完成 2/2',
         ),
-        '已完成 2/2',
-      );
-      expect(
-        downloadGroupStatusDetail(
-          l10n,
-          DownloadVisualState.running,
+        (
+          _VS.running,
           _group(receivedBytes: 5, totalBytes: 10),
+          '已完成 0/2 · 50%',
         ),
-        '已完成 0/2 · 50%',
-      );
-      expect(
-        downloadGroupStatusDetail(l10n, DownloadVisualState.running, _group()),
-        '已完成 0/2',
-        reason: 'unknown group total drops the percentage',
-      );
+        (_VS.running, _group(), '已完成 0/2'),
+      ]) {
+        expect(downloadGroupStatusDetail(l10n, state, group), expected);
+      }
     });
 
     test('group status line folds the counter into one line', () {
       // A finished group reads "已完成 2/2" once — the old card printed
       // 已完成 on both the status row and the counter row (R4).
-      expect(
-        downloadGroupStatusLine(
-          l10n,
-          DownloadVisualState.succeeded,
+      for (final (state, group, expected) in [
+        (
+          _VS.succeeded,
           _group(status: DownloadGroupStatus.succeeded, succeededCount: 2),
+          '已完成 2/2',
         ),
-        '已完成 2/2',
-      );
-      expect(
-        downloadGroupStatusLine(
-          l10n,
-          DownloadVisualState.running,
+        (
+          _VS.running,
           _group(receivedBytes: 5, totalBytes: 10),
+          '下载中 · 已完成 0/2 · 50%',
         ),
-        '下载中 · 已完成 0/2 · 50%',
-      );
-      expect(
-        downloadGroupStatusLine(
-          l10n,
-          DownloadVisualState.paused,
+        (
+          _VS.paused,
           _group(status: DownloadGroupStatus.retryable),
+          '已暂停 · 已完成 0/2',
         ),
-        '已暂停 · 已完成 0/2',
-      );
+      ]) {
+        expect(downloadGroupStatusLine(l10n, state, group), expected);
+      }
     });
 
     test('group title reads the work, the author, or the item count', () {

@@ -27,12 +27,18 @@ import 'helpers/illust_fixtures.dart';
 import 'helpers/localized_app.dart';
 import 'helpers/prompt_host.dart';
 import 'helpers/recording_haptics.dart';
+import 'helpers/recording_outbound_url_opener.dart';
 
-class _RecordingOpener implements OutboundUrlOpener {
-  final urls = <String>[];
+Future<void> _scrollTo(WidgetTester tester, Finder target) => tester
+    .scrollUntilVisible(target, 300, scrollable: find.byType(Scrollable).first);
 
-  @override
-  Future<void> openExternal(String url) async => urls.add(url);
+Future<void> _rightClick(WidgetTester tester, Finder target) async {
+  await tester.tap(
+    target,
+    kind: PointerDeviceKind.mouse,
+    buttons: kSecondaryMouseButton,
+  );
+  await tester.pumpAndSettle();
 }
 
 void main() {
@@ -114,7 +120,7 @@ void main() {
       testWidgets(
         'U6: caption renders as rich clickable text, not literal HTML ($href)',
         (tester) async {
-          final seen = _RecordingOpener();
+          final seen = RecordingOutboundUrlOpener();
           final (container, _, _) = await makeWorld(
             detailOverrides: {
               42: illustJson(
@@ -128,11 +134,7 @@ void main() {
             extraOverrides: [outboundUrlOpenerProvider.overrideWithValue(seen)],
           );
           await pumpDetail(tester, container, useRouter: true);
-          await tester.scrollUntilVisible(
-            find.textContaining('line1'),
-            300,
-            scrollable: find.byType(Scrollable).first,
-          );
+          await _scrollTo(tester, find.textContaining('line1'));
           await tester.pump();
 
           expect(find.textContaining('<br>'), findsNothing);
@@ -162,20 +164,13 @@ void main() {
     ) async {
       final (container, _, _) = await makeWorld();
       await pumpDetail(tester, container, useRouter: true);
-      await tester.scrollUntilVisible(
-        find.byKey(const Key('illust-author-row')),
-        300,
-        scrollable: find.byType(Scrollable).first,
-      );
-      await Scrollable.ensureVisible(
-        tester.element(find.byKey(const Key('illust-author-row'))),
-        alignment: 0.5,
-      );
+      final authorRow = find.byKey(const Key('illust-author-row'));
+      await _scrollTo(tester, authorRow);
+      await Scrollable.ensureVisible(tester.element(authorRow), alignment: 0.5);
       await tester.pump();
 
       expect(find.byType(UserPage), findsNothing);
-      await tester.tap(find.byKey(const Key('illust-author-row')));
-      await tester.pumpAndSettle();
+      await tester.tapAndSettle(authorRow);
       expect(find.byType(UserPage), findsOneWidget);
     });
   });
@@ -229,8 +224,7 @@ void main() {
       );
       expect(tester.getSize(expand).height, greaterThanOrEqualTo(48));
 
-      await tester.tap(expand);
-      await tester.pumpAndSettle();
+      await tester.tapAndSettle(expand);
       expect(page(1), findsOneWidget);
       expect(page(2), findsOneWidget);
       expect(expand, findsNothing);
@@ -239,8 +233,7 @@ void main() {
         tester.getSemantics(collapse),
         isSemantics(label: 'Collapse', isButton: true, isExpanded: true),
       );
-      await tester.tap(collapse);
-      await tester.pumpAndSettle();
+      await tester.tapAndSettle(collapse);
       expect(page(1), findsNothing);
       expect(expand, findsOneWidget);
     });
@@ -257,11 +250,7 @@ void main() {
       );
       await pumpDetail(tester, container, useRouter: true);
       await scrollToRelated(tester);
-      await tester.scrollUntilVisible(
-        find.text('illust 901'),
-        300,
-        scrollable: find.byType(Scrollable).first,
-      );
+      await _scrollTo(tester, find.text('illust 901'));
       await tester.pump(const Duration(milliseconds: 50));
       final relatedHero = find.byWidgetPredicate(
         (w) => w is Hero && '${w.tag}'.contains('901'),
@@ -420,32 +409,19 @@ void main() {
         await tester.ensureVisible(tagChip);
         await tester.pumpAndSettle();
         final haptics = recordHaptics();
-        await tester.tap(
-          tagChip,
-          kind: PointerDeviceKind.mouse,
-          buttons: kSecondaryMouseButton,
-        );
-        await tester.pumpAndSettle();
+        await _rightClick(tester, tagChip);
         expect(haptics.roles, isEmpty);
-        await tester.tap(find.text('屏蔽该标签'));
-        await tester.pumpAndSettle();
+        await tester.tapText('屏蔽该标签');
         expect(find.text('已屏蔽'), findsOneWidget);
 
-        await tester.tap(
-          tagChip,
-          kind: PointerDeviceKind.mouse,
-          buttons: kSecondaryMouseButton,
-        );
-        await tester.pumpAndSettle();
-        await tester.tap(find.text('批量屏蔽标签'));
-        await tester.pumpAndSettle();
+        await _rightClick(tester, tagChip);
+        await tester.tapText('批量屏蔽标签');
         expect(find.text('完成'), findsOneWidget);
         final pop = tester.widget<PopScope>(
           find.byWidgetPredicate((w) => w is PopScope).first,
         );
         expect(pop.canPop, isFalse);
-        await tester.tap(find.text('完成'));
-        await tester.pumpAndSettle();
+        await tester.tapText('完成');
         expect(find.text('完成'), findsNothing);
       },
     );

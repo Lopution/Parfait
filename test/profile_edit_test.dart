@@ -30,7 +30,22 @@ import 'helpers/prompt_host.dart';
 import 'helpers/image_headers.dart';
 import 'helpers/reverse_image_world.dart' show FakeReverseImagePlatform;
 import 'helpers/view_size.dart';
+import 'helpers/waits.dart';
 import 'package:parfait/app/icons/app_icons.dart';
+
+ProfileImageSelection _imageSelection(
+  String path, {
+  int width = 10,
+  int height = 10,
+  Future<void> Function()? cleanup,
+}) => ProfileImageSelection(
+  path: path,
+  mimeType: 'image/png',
+  sizeBytes: 128,
+  width: width,
+  height: height,
+  cleanup: cleanup,
+);
 
 ProfileEditSession _session(
   ProfileEditRepository repository, {
@@ -45,16 +60,11 @@ ProfileEditSession _session(
 );
 
 /// A container whose profile editor runs the real controller.
-ProviderContainer _editorContainer() {
-  final container = ProviderContainer.test(
-    overrides: [
-      profileEditControllerProvider.overrideWith2(
-        (arguments) => ProfileEditController(arguments),
-      ),
-    ],
-  );
-  return container;
-}
+ProviderContainer _editorContainer() => ProviderContainer.test(
+  overrides: [
+    profileEditControllerProvider.overrideWith2(ProfileEditController.new),
+  ],
+);
 
 /// [session]'s controller after its first load, listened to as the page
 /// does: unlistened, the auto-dispose controller goes mid-load.
@@ -144,10 +154,8 @@ void main() {
           values: ProfileValues.fromUser(
             user,
           ).copyWith(displayName: 'New name', comment: 'New bio'),
-          avatar: ProfileImageSelection(
-            path: '/private/profile-avatar.png',
-            mimeType: 'image/png',
-            sizeBytes: 128,
+          avatar: _imageSelection(
+            '/private/profile-avatar.png',
             width: 320,
             height: 320,
           ),
@@ -225,13 +233,7 @@ void main() {
       final api = _ProfileApi();
       final controller = await _loaded(_session(await _repository(api)));
 
-      final background = ProfileImageSelection(
-        path: '/private/background.png',
-        mimeType: 'image/png',
-        sizeBytes: 128,
-        width: 10,
-        height: 10,
-      );
+      final background = _imageSelection('/private/background.png');
       await controller.selectImage(ProfileField.background, background);
       await controller.submit();
 
@@ -250,12 +252,8 @@ void main() {
 
     await controller.selectImage(
       ProfileField.avatar,
-      ProfileImageSelection(
-        path: '/private/avatar.png',
-        mimeType: 'image/png',
-        sizeBytes: 128,
-        width: 10,
-        height: 10,
+      _imageSelection(
+        '/private/avatar.png',
         cleanup: () async => cleanupCount++,
       ),
     );
@@ -316,48 +314,54 @@ void main() {
   test(
     'profile image preparation validates metadata and cleans up once',
     () async {
-      final directory = await Directory.systemTemp.createTemp('profile-image-');
-      addTearDown(() => directory.delete(recursive: true));
+      final directory = testTempDir('profile-image-');
       final file = File('${directory.path}/avatar.png')
         ..writeAsBytesSync(pngHeader(320, 240));
       final platform = FakeReverseImagePlatform(file);
 
       final selection = await ProfileImagePreprocessor.prepare(
         platform: platform,
-        reference: const ReverseImageInputReference(
-          contentUri: 'content://picker/1',
-          mimeType: 'image/png',
-          sizeBytes: 128,
-          hasReadUriPermission: true,
-          source: ReverseImageInputSource.picker,
-        ),
+        reference: _pickerRef,
       );
 
-      expect(selection.width, 320);
-      expect(selection.height, 240);
+      expect((selection.width, selection.height), (320, 240));
       await selection.dispose();
       await selection.dispose();
       expect(platform.deletedPaths, [file.path]);
     },
   );
 
-  testWidgets('renders beta56 field order and asks before leaving dirty form', (
-    tester,
-  ) async {
+  Future<void> pumpProfileEditor(
+    WidgetTester tester, {
+    bool webSession = false,
+    ReverseImageInputPlatform? imagePlatform,
+    Size? size,
+  }) async {
+    if (size != null) setViewSize(tester, size);
     final session = _session(
-      await _repository(_ProfileApi(), webSession: true),
+      await _repository(_ProfileApi(), webSession: webSession),
     );
     final container = _editorContainer();
     await _loaded(session, container);
-
     await tester.pumpWidget(
       localizedApp(
         container: container,
         locale: const Locale('en', 'US'),
-        home: ProfileEditPage(userId: 42, session: session),
+        builder: promptHostBuilder,
+        home: ProfileEditPage(
+          userId: 42,
+          session: session,
+          imagePlatform: imagePlatform,
+        ),
       ),
     );
     await tester.pumpAndSettle();
+  }
+
+  testWidgets('renders beta56 field order and asks before leaving dirty form', (
+    tester,
+  ) async {
+    await pumpProfileEditor(tester, webSession: true);
 
     expect(find.text('Display name'), findsOneWidget);
     expect(find.text('Bio'), findsOneWidget);
@@ -390,12 +394,10 @@ void main() {
     await tester.pumpAndSettle();
     await tester.enterText(find.byType(ParfaitTextField).first, 'changed');
     // The leading control is a back affordance, not a "cancel" action.
-    await tester.tap(find.byIcon(UiIcons.arrowBack));
-    await tester.pumpAndSettle();
+    await tester.tapAndSettle(find.byIcon(UiIcons.arrowBack));
     expect(find.text('Discard unsaved changes?'), findsOneWidget);
 
-    await tester.tap(find.text('Cancel').last);
-    await tester.pumpAndSettle();
+    await tester.tapAndSettle(find.text('Cancel').last);
     await tester.binding.handlePopRoute();
     await tester.pumpAndSettle();
     expect(find.text('Discard unsaved changes?'), findsOneWidget);
@@ -404,30 +406,14 @@ void main() {
   group('images are tapped to change them', () {
     late _CountingImagePlatform platform;
 
-    Future<void> pumpEditor(
-      WidgetTester tester, {
-      bool webSession = false,
-    }) async {
-      setViewSize(tester, const Size(800, 1600));
+    Future<void> pumpEditor(WidgetTester tester, {bool webSession = false}) {
       platform = _CountingImagePlatform();
-      final session = _session(
-        await _repository(_ProfileApi(), webSession: webSession),
+      return pumpProfileEditor(
+        tester,
+        webSession: webSession,
+        imagePlatform: platform,
+        size: const Size(800, 1600),
       );
-      final container = _editorContainer();
-      await _loaded(session, container);
-      await tester.pumpWidget(
-        localizedApp(
-          container: container,
-          locale: const Locale('en', 'US'),
-          builder: promptHostBuilder,
-          home: ProfileEditPage(
-            userId: 42,
-            session: session,
-            imagePlatform: platform,
-          ),
-        ),
-      );
-      await tester.pumpAndSettle();
     }
 
     final avatar = find.byKey(const ValueKey('profile-edit-avatar-preview'));
@@ -444,28 +430,19 @@ void main() {
       expect(find.byType(OutlinedButton), findsNothing);
       expect(find.byIcon(AppIcons.edit), findsNWidgets(2));
 
-      await tester.tap(avatar);
-      await tester.pumpAndSettle();
+      await tester.tapAndSettle(avatar);
       expect(platform.picks, 1);
-      await tester.tap(background);
-      await tester.pumpAndSettle();
+      await tester.tapAndSettle(background);
       expect(platform.picks, 2);
 
-      expect(
-        tester.getSemantics(find.bySemanticsLabel('Change avatar')),
-        isSemantics(label: 'Change avatar', isButton: true, hasTapAction: true),
-      );
-      expect(
-        tester.getSemantics(find.bySemanticsLabel('Change background')),
-        isSemantics(
-          label: 'Change background',
-          isButton: true,
-          hasTapAction: true,
-        ),
-      );
+      for (final label in const ['Change avatar', 'Change background']) {
+        expect(
+          tester.getSemantics(find.bySemanticsLabel(label)),
+          isSemantics(label: label, isButton: true, hasTapAction: true),
+        );
+      }
       // Both targets are well past 48dp.
-      final avatarSize = tester.getSize(avatar);
-      expect(avatarSize.shortestSide, greaterThanOrEqualTo(48));
+      expect(tester.getSize(avatar).shortestSide, greaterThanOrEqualTo(48));
       expect(tester.getSize(background).height, greaterThanOrEqualTo(48));
     });
 
@@ -495,8 +472,7 @@ void main() {
     ) async {
       await pumpEditor(tester);
       platform.pickError = ArgumentError('missing UTIs');
-      await tester.tap(avatar);
-      await tester.pumpAndSettle();
+      await tester.tapAndSettle(avatar);
       expect(tester.takeException(), isNull);
       expect(find.textContaining('Choose image'), findsOneWidget);
     });
@@ -510,14 +486,7 @@ void main() {
     var released = 0;
     await controller.selectImage(
       ProfileField.avatar,
-      ProfileImageSelection(
-        path: '/private/avatar.png',
-        mimeType: 'image/png',
-        sizeBytes: 128,
-        width: 10,
-        height: 10,
-        cleanup: () async => released++,
-      ),
+      _imageSelection('/private/avatar.png', cleanup: () async => released++),
     );
 
     expect(controller.state.status, ProfileEditStatus.submitting);
@@ -568,13 +537,20 @@ void main() {
     expect(api.users.requests, ['detail:42']);
 
     api.users.detailFailure = null;
-    await tester.tap(find.text('Retry'));
-    await tester.pumpAndSettle();
+    await tester.tapText('Retry');
     // Each load reads the user once: the editor's draft is the read.
     expect(api.users.requests, ['detail:42', 'detail:42']);
     expect(find.text('Display name'), findsOneWidget);
   });
 }
+
+const _pickerRef = ReverseImageInputReference(
+  contentUri: 'content://picker/1',
+  mimeType: 'image/png',
+  sizeBytes: 128,
+  hasReadUriPermission: true,
+  source: ReverseImageInputSource.picker,
+);
 
 UserEntity _user() => const UserEntity(
   id: 42,
@@ -600,14 +576,7 @@ class _CountingImagePlatform implements ReverseImageInputPlatform {
   Future<ReverseImageInputReference?> pickImage() async {
     picks++;
     if (pickError != null) throw pickError!;
-    if (copy == null) return null;
-    return const ReverseImageInputReference(
-      contentUri: 'content://picker/1',
-      mimeType: 'image/png',
-      sizeBytes: 128,
-      hasReadUriPermission: true,
-      source: ReverseImageInputSource.picker,
-    );
+    return copy == null ? null : _pickerRef;
   }
 
   @override

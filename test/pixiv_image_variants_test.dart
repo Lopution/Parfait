@@ -24,12 +24,11 @@ double? _layoutWidthOf(WidgetTester tester) =>
 
 /// The fades of the image on screen. The fade is the contract here; it
 /// only becomes visible once a frame loads.
-(Duration? fadeIn, Duration? fadeOut) _fadesOf(WidgetTester tester) {
-  final image = tester.widget<PixivImageSurface>(
-    find.byType(PixivImageSurface),
-  );
-  return (Duration.zero, image.fadeOutDuration);
-}
+PixivImageSurface _surface(WidgetTester tester, [int index = 0]) =>
+    tester.widget<PixivImageSurface>(find.byType(PixivImageSurface).at(index));
+
+(Duration? fadeIn, Duration? fadeOut) _fadesOf(WidgetTester tester) =>
+    (Duration.zero, _surface(tester).fadeOutDuration);
 
 /// Slot and fade policy must not depend on the kind of image: an original
 /// file (fetched in ranges, decoded uncapped) or a capped one.
@@ -44,22 +43,33 @@ void main() {
     // The decode target is layout x DPR — capping it at 1.5x *logical* pixels
     // decoded high-DPR devices at half resolution and upscaled them (the
     // blurry/jagged thumbnail regression).
-    expect(PixivImage.decodeWidthFor(200, devicePixelRatio: 1), 200);
-    expect(PixivImage.decodeWidthFor(200, devicePixelRatio: 2), 400);
-    expect(PixivImage.decodeWidthFor(200, devicePixelRatio: 3), 600);
-    // Tiny boxes never decode below 1px.
-    expect(PixivImage.decodeWidthFor(0.1, devicePixelRatio: 2), 1);
+    for (final (width, dpr, expected) in const [
+      (200.0, 1.0, 200),
+      (200.0, 2.0, 400),
+      (200.0, 3.0, 600),
+      // Tiny boxes never decode below 1px.
+      (0.1, 2.0, 1),
+    ]) {
+      expect(PixivImage.decodeWidthFor(width, devicePixelRatio: dpr), expected);
+    }
   });
 
   test('feedDecodeWidthFor quantizes widths above 64px into 64px buckets', () {
-    expect(PixivImage.feedDecodeWidthFor(48, devicePixelRatio: 1), 48);
-    expect(PixivImage.feedDecodeWidthFor(64, devicePixelRatio: 1), 64);
-    expect(PixivImage.feedDecodeWidthFor(65, devicePixelRatio: 1), 128);
-    expect(PixivImage.feedDecodeWidthFor(200, devicePixelRatio: 1), 256);
-    expect(PixivImage.feedDecodeWidthFor(215, devicePixelRatio: 1), 256);
-    expect(PixivImage.feedDecodeWidthFor(256, devicePixelRatio: 1), 256);
-    expect(PixivImage.feedDecodeWidthFor(257, devicePixelRatio: 1), 320);
-    expect(PixivImage.feedDecodeWidthFor(200, devicePixelRatio: 2), 448);
+    for (final (width, dpr, expected) in const [
+      (48.0, 1.0, 48),
+      (64.0, 1.0, 64),
+      (65.0, 1.0, 128),
+      (200.0, 1.0, 256),
+      (215.0, 1.0, 256),
+      (256.0, 1.0, 256),
+      (257.0, 1.0, 320),
+      (200.0, 2.0, 448),
+    ]) {
+      expect(
+        PixivImage.feedDecodeWidthFor(width, devicePixelRatio: dpr),
+        expected,
+      );
+    }
   });
 
   testWidgets(
@@ -87,8 +97,7 @@ void main() {
   testWidgets('a shrunk JPEG decodes clear of its edge padding', (
     tester,
   ) async {
-    ImageProvider decoded() =>
-        tester.widget<PixivImageSurface>(find.byType(PixivImageSurface)).image;
+    ImageProvider decoded() => _surface(tester).image;
     await tester.pumpWidget(
       _host(PixivImage.feed('https://i.pximg.net/a.jpg', layoutWidth: 90)),
     );
@@ -126,9 +135,7 @@ void main() {
     );
     await tester.pump();
 
-    final image = tester.widget<PixivImageSurface>(
-      find.byType(PixivImageSurface),
-    );
+    final image = _surface(tester);
     expect(image.gaplessPlayback, isTrue);
     // A URL swap on a live element is a slot hand-off regardless of
     // whether the previous frame resolved — Glide replaces instantly on a
@@ -189,9 +196,6 @@ void main() {
       ),
     );
 
-    PixivImageSurface image(WidgetTester tester) =>
-        tester.widget<PixivImageSurface>(find.byType(PixivImageSurface));
-
     testWidgets('a cold load in flight disarms and rearms its fade', (
       tester,
     ) async {
@@ -203,16 +207,16 @@ void main() {
           const PixivImage(url: 'https://i.pximg.net/cold-flip.jpg'),
         ),
       );
-      expect(image(tester).fadeOutDuration, MotionTokens.imageFade);
+      expect(_surface(tester).fadeOutDuration, MotionTokens.imageFade);
 
       // A transition starts: the snapshot must not bake a half fade.
       tickers.value = false;
       await tester.pump();
-      expect(image(tester).fadeOutDuration, Duration.zero);
+      expect(_surface(tester).fadeOutDuration, Duration.zero);
 
       tickers.value = true;
       await tester.pump();
-      expect(image(tester).fadeOutDuration, MotionTokens.imageFade);
+      expect(_surface(tester).fadeOutDuration, MotionTokens.imageFade);
     });
   });
 
@@ -314,31 +318,15 @@ void main() {
       );
 
       int decodeWidthAt(int index) =>
-          (tester
-                      .widget<PixivImageSurface>(
-                        find.byType(PixivImageSurface).at(index),
-                      )
-                      .image
-                  as ResizeImage)
-              .width!;
+          (_surface(tester, index).image as ResizeImage).width!;
 
       expect(decodeWidthAt(0), 200);
       expect(decodeWidthAt(1), 333);
-      final beforeInsets = tester.widget<PixivImageSurface>(
-        find.byType(PixivImageSurface).at(0),
-      );
+      final beforeInsets = _surface(tester, 0);
 
       updateMetrics(() => insets = const EdgeInsets.only(bottom: 300));
       await tester.pump();
-      expect(
-        identical(
-          tester.widget<PixivImageSurface>(
-            find.byType(PixivImageSurface).at(0),
-          ),
-          beforeInsets,
-        ),
-        isTrue,
-      );
+      expect(identical(_surface(tester, 0), beforeInsets), isTrue);
 
       updateMetrics(() => dpr = 2.0);
       await tester.pump();
