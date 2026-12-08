@@ -25,6 +25,7 @@ import 'helpers/fake_account.dart';
 import 'helpers/fake_settings.dart';
 import 'helpers/fake_webview.dart';
 import 'helpers/localized_app.dart';
+import 'helpers/platform_channels.dart';
 import 'helpers/profile_world.dart';
 import 'helpers/prompt_host.dart';
 import 'helpers/test_preferences.dart';
@@ -102,16 +103,12 @@ class _HeldExchange extends OAuthService {
 /// Taps the error card's diagnostics button and returns what it copied.
 Future<String?> _copyDiagnostics(WidgetTester tester) async {
   String? copied;
-  final messenger = tester.binding.defaultBinaryMessenger;
-  messenger.setMockMethodCallHandler(SystemChannels.platform, (call) async {
+  mockMethodChannel(SystemChannels.platform, (call) async {
     if (call.method == 'Clipboard.setData') {
       copied = (call.arguments as Map)['text'] as String;
     }
     return null;
   });
-  addTearDown(
-    () => messenger.setMockMethodCallHandler(SystemChannels.platform, null),
-  );
   await tester.tap(find.text('复制诊断信息'));
   await tester.pump();
   return copied;
@@ -516,8 +513,7 @@ void main() {
       await tester.pumpAndSettle();
 
       preferences.readGate = null;
-      await tester.tap(find.byKey(const Key('settings-load-retry')));
-      await tester.pumpAndSettle();
+      await tester.tapAndSettle(find.byKey(const Key('settings-load-retry')));
 
       expect(preferences.reads, 2, reason: 'retry re-reads storage');
       expect(find.byKey(const Key('settings-load-error')), findsNothing);

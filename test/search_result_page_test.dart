@@ -86,8 +86,7 @@ void main() {
     final state = tester.state(find.byType(SearchResultPage));
     expect(find.text('收藏数 100 以上'), findsOneWidget);
 
-    await tester.tap(_tab('用户'));
-    await tester.pumpAndSettle();
+    await tester.tapAndSettle(_tab('用户'));
     final params = router.state.uri.queryParameters;
     expect(params['type'], 'user');
     expect(params['q'], 'cat');
@@ -101,16 +100,14 @@ void main() {
     expect(tester.state(find.byType(SearchResultPage)), same(state));
 
     // Back on the artwork tab the session's illust set is still there.
-    await tester.tap(_tab('插画 & 漫画'));
-    await tester.pumpAndSettle();
+    await tester.tapAndSettle(_tab('插画 & 漫画'));
     expect(router.state.uri.queryParameters['type'], 'illust');
     expect(router.state.uri.queryParameters['bmin'], '100');
     expect(find.text('收藏数 100 以上'), findsOneWidget);
 
     // The novel tab gets its own set — the persisted novel defaults, not
     // the illust session edits.
-    await tester.tap(_tab('小说'));
-    await tester.pumpAndSettle();
+    await tester.tapAndSettle(_tab('小说'));
     final novelParams = router.state.uri.queryParameters;
     expect(novelParams['type'], 'novel');
     expect(novelParams['sort'], 'date_desc');
@@ -118,8 +115,7 @@ void main() {
     expect(find.text('收藏数 100 以上'), findsNothing);
 
     // ...and the illust set survives the round trip either way.
-    await tester.tap(_tab('插画 & 漫画'));
-    await tester.pumpAndSettle();
+    await tester.tapAndSettle(_tab('插画 & 漫画'));
     expect(router.state.uri.queryParameters['bmin'], '100');
     expect(find.text('收藏数 100 以上'), findsOneWidget);
 
@@ -144,8 +140,7 @@ void main() {
     expect(page.query.filtersOrNull, isNull);
     expect(find.byTooltip('筛选'), findsNothing);
 
-    await tester.tap(_tab('小说'));
-    await tester.pumpAndSettle();
+    await tester.tapAndSettle(_tab('小说'));
     expect(router.state.uri.queryParameters['type'], 'novel');
     expect(router.state.uri.queryParameters.containsKey('wmin'), isFalse);
     expect(find.text('宽 800 以上'), findsNothing);
@@ -164,8 +159,7 @@ void main() {
         .hitTestable();
     expect(inEmpty('修改搜索'), findsNothing);
 
-    await tester.tap(inEmpty('重置筛选'));
-    await tester.pumpAndSettle();
+    await tester.tapAndSettle(inEmpty('重置筛选'));
     expect(find.byType(ActionChip), findsNothing);
     expect(inEmpty('修改搜索'), findsOneWidget);
   });
@@ -185,8 +179,7 @@ void main() {
     // A failed load scrolls to its buttons and retries by itself once the
     // network is back.
     search.failure = offline;
-    await tester.tap(find.text('继续加载'));
-    await tester.pumpAndSettle();
+    await tester.tapText('继续加载');
     final hidden = find.byType(FeedAllHidden);
     expect(
       find.descendant(of: hidden, matching: find.byType(Scrollable)),
@@ -217,8 +210,7 @@ void main() {
               '/search/results?q=cat&type=illust&sort=date_asc&bmin=100',
           view: view,
         );
-        await tester.tap(find.byType(SearchFieldButton));
-        await tester.pumpAndSettle();
+        await tester.tapAndSettle(find.byType(SearchFieldButton));
         expect(find.byType(surface), findsOneWidget);
         await tester.enterText(
           find.descendant(
@@ -265,13 +257,11 @@ void main() {
         },
       );
       fail = true;
-      await tester.tap(_tab('插画 & 漫画'));
-      await tester.pumpAndSettle();
+      await tester.tapAndSettle(_tab('插画 & 漫画'));
       expect(calls, 2);
       expect(find.textContaining('刷新失败'), findsOneWidget);
       fail = false;
-      await tester.tap(promptAction('重试'));
-      await tester.pumpAndSettle();
+      await tester.tapAndSettle(promptAction('重试'));
       expect(calls, 3);
       await tester.pump(const Duration(seconds: 5));
 
@@ -282,14 +272,12 @@ void main() {
       fail = true;
       await tester.tap(_tab('插画 & 漫画'));
       await tester.pump();
-      await tester.tap(_tab('用户'));
-      await tester.pumpAndSettle();
+      await tester.tapAndSettle(_tab('用户'));
       pendingGate.complete();
       await tester.pumpAndSettle();
       expect(find.textContaining('刷新失败'), findsNothing);
 
-      await tester.tap(_tab('插画 & 漫画'));
-      await tester.pumpAndSettle();
+      await tester.tapAndSettle(_tab('插画 & 漫画'));
       expect(find.textContaining('刷新失败'), findsOneWidget);
     },
   );

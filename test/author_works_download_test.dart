@@ -176,10 +176,17 @@ void main() {
     late Future<int?> dialogResult;
     late _HeldRawSinks sinks;
 
-    Future<(ProviderContainer, DownloadManager)> pumpDialog(
+    Future<DownloadManager> pumpDialog(
       WidgetTester tester,
-      _WorksPages repository,
-    ) async {
+      List<Map<String, dynamic>> illusts, {
+      List<Map<String, dynamic>> manga = const [],
+      bool failOnce = false,
+      bool settle = true,
+    }) async {
+      final repository = _WorksPages()
+        ..failOnce = failOnce
+        ..script('illust', [illusts])
+        ..script('manga', [manga]);
       final enumerator = await repository.enumerator();
       sinks = _HeldRawSinks();
       final manager = DownloadManager(
@@ -214,19 +221,17 @@ void main() {
             AuthorWorksDownloadDialog(userId: 9, enumerator: enumerator),
       );
       await tester.pump();
-      return (container, manager);
+      if (settle) await tester.pumpAndSettle();
+      return manager;
     }
 
     testWidgets('confirm submits one group covering every page', (
       tester,
     ) async {
-      final repository = _WorksPages()
-        ..script('illust', [
-          [_work(1), _work(2, pageCount: 2)],
-        ])
-        ..script('manga', [[]]);
-      final (_, manager) = await pumpDialog(tester, repository);
-      await tester.pumpAndSettle();
+      final manager = await pumpDialog(tester, [
+        _work(1),
+        _work(2, pageCount: 2),
+      ]);
 
       // 2 works, 1+2 = 3 downloadable pages.
       expect(find.textContaining('2 个作品'), findsOneWidget);
@@ -255,13 +260,7 @@ void main() {
     testWidgets('a submit that ends under another page closes the dialog', (
       tester,
     ) async {
-      final repository = _WorksPages()
-        ..script('illust', [
-          [_work(1)],
-        ])
-        ..script('manga', [[]]);
-      await pumpDialog(tester, repository);
-      await tester.pumpAndSettle();
+      await pumpDialog(tester, [_work(1)]);
       await tester.tap(find.text('确定'));
       await tester.pump();
       // A share opens a page over the dialog while the submission runs.
@@ -288,50 +287,31 @@ void main() {
     testWidgets('cancel during enumeration pops without submitting', (
       tester,
     ) async {
-      final repository = _WorksPages()
-        ..script('illust', [
-          [_work(1)],
-        ])
-        ..script('manga', [
-          [_work(2)],
-        ]);
-      final (_, manager) = await pumpDialog(tester, repository);
-
+      final manager = await pumpDialog(
+        tester,
+        [_work(1)],
+        manga: [_work(2)],
+        settle: false,
+      );
       // Cancel while still enumerating (before the first frame settles).
-      await tester.tap(find.text('取消'));
-      await tester.pumpAndSettle();
-
+      await tester.tapText('取消');
       expect(manager.groups, isEmpty);
     });
 
     testWidgets('enumeration failure offers Retry and recovers on retry', (
       tester,
     ) async {
-      final repository = _WorksPages()
-        ..failOnce = true
-        ..script('illust', [
-          [_work(1)],
-        ])
-        ..script('manga', [[]]);
-      await pumpDialog(tester, repository);
-      await tester.pumpAndSettle();
+      await pumpDialog(tester, [_work(1)], failOnce: true);
       expect(find.text('重试'), findsOneWidget);
 
-      await tester.tap(find.text('重试'));
-      await tester.pumpAndSettle();
+      await tester.tapText('重试');
       expect(find.text('确定'), findsOneWidget);
     });
 
     testWidgets(
       'author bulk dialog separates ugoira works and supports opt-in GIF export',
       (tester) async {
-        final repository = _WorksPages()
-          ..script('illust', [
-            [_work(10, type: 'ugoira')],
-          ])
-          ..script('manga', [[]]);
-        final (_, manager) = await pumpDialog(tester, repository);
-        await tester.pumpAndSettle();
+        final manager = await pumpDialog(tester, [_work(10, type: 'ugoira')]);
 
         expect(find.textContaining('动图'), findsWidgets);
         // Ugoira-only author requires opting in before Confirm enables.
@@ -341,8 +321,7 @@ void main() {
               .onPressed,
           isNull,
         );
-        await tester.tap(find.textContaining('同时下载动图'));
-        await tester.pumpAndSettle();
+        await tester.tapAndSettle(find.textContaining('同时下载动图'));
         await tester.tap(find.text('确定'));
         await tester.pump();
         sinks.gate.complete();

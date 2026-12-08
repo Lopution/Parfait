@@ -100,12 +100,38 @@ class _World {
   _HeldSnapshotStore get snapshots =>
       container.read(feedSnapshotStoreProvider) as _HeldSnapshotStore;
 
+  Future<void> seedNovels(
+    List<int> ids, {
+    String owner = '100',
+    String? cursor,
+    Set<int> r18 = const {},
+  }) => snapshots.write(
+    owner,
+    _feedKey,
+    ids: ids,
+    entities: {
+      'novel': {
+        for (final id in ids)
+          '$id': {
+            ..._novelSnapshotJson(id),
+            if (r18.contains(id)) 'x_restrict': 1,
+          },
+      },
+    },
+    cursor: cursor,
+  );
+
   Future<void> dispose() async {
     container.dispose();
     await database.close();
     await directory.delete(recursive: true);
   }
 }
+
+const _feedKey = 'novel-ranking:day';
+const _dayOffsetCursor =
+    'https://app-api.pixiv.net/v1/novel/ranking'
+    '?filter=for_android&mode=day&offset=77';
 
 Future<_World> _makeWorld({
   bool blockR18 = false,
@@ -125,7 +151,9 @@ Future<_World> _makeWorld({
       feedSnapshotStoreProvider.overrideWithValue(_HeldSnapshotStore(database)),
     ],
   );
-  return _World(container, fixture, database, directory);
+  final world = _World(container, fixture, database, directory);
+  addTearDown(world.dispose);
+  return world;
 }
 
 void main() {
@@ -135,17 +163,15 @@ void main() {
     mode: NovelRankingMode.day,
     date: null,
   ));
-  const feedKey = 'novel-ranking:day';
 
   test('successful first load persists a snapshot row', () async {
     final world = await _makeWorld();
-    addTearDown(world.dispose);
 
     final state = await world.container.read(provider.future);
     expect(state.ids, [1, 2]);
     await pumpEventQueue();
 
-    final snapshot = await world.snapshots.read('100', feedKey);
+    final snapshot = await world.snapshots.read('100', _feedKey);
     expect(snapshot, isNotNull);
     expect(snapshot!.ids, [1, 2]);
     expect(snapshot.cursor, contains('offset=30'));
@@ -155,18 +181,7 @@ void main() {
 
   test('cold start renders the snapshot before the network answers', () async {
     final world = await _makeWorld();
-    addTearDown(world.dispose);
-    await world.snapshots.write(
-      '100',
-      feedKey,
-      ids: const [10, 11],
-      entities: {
-        'novel': {'10': _novelSnapshotJson(10), '11': _novelSnapshotJson(11)},
-      },
-      cursor:
-          'https://app-api.pixiv.net/v1/novel/ranking'
-          '?filter=for_android&mode=day&offset=77',
-    );
+    await world.seedNovels(const [10, 11], cursor: _dayOffsetCursor);
 
     // The build future resolves with restored content — no fetch happened
     // yet for this generation.
@@ -191,18 +206,7 @@ void main() {
 
   test('a restored snapshot passes the filters switched on since', () async {
     final world = await _makeWorld(blockR18: true);
-    addTearDown(world.dispose);
-    await world.snapshots.write(
-      '100',
-      feedKey,
-      ids: const [10, 11],
-      entities: {
-        'novel': {
-          '10': {..._novelSnapshotJson(10), 'x_restrict': 1},
-          '11': _novelSnapshotJson(11),
-        },
-      },
-    );
+    await world.seedNovels(const [10, 11], r18: const {10});
     await world.container.read(settingsProvider.future);
 
     final restored = await world.container.read(provider.future);
@@ -211,18 +215,7 @@ void main() {
 
   test('restored cursor continues pagination from the snapshot', () async {
     final world = await _makeWorld();
-    addTearDown(world.dispose);
-    await world.snapshots.write(
-      '100',
-      feedKey,
-      ids: const [10],
-      entities: {
-        'novel': {'10': _novelSnapshotJson(10)},
-      },
-      cursor:
-          'https://app-api.pixiv.net/v1/novel/ranking'
-          '?filter=for_android&mode=day&offset=77',
-    );
+    await world.seedNovels(const [10], cursor: _dayOffsetCursor);
 
     final restored = await world.container.read(provider.future);
     expect(restored.ids, [10]);
@@ -255,10 +248,9 @@ void main() {
       ),
     ]) {
       final world = await _makeWorld();
-      addTearDown(world.dispose);
       await world.snapshots.write(
         owner,
-        feedKey,
+        _feedKey,
         ids: const [10],
         entities: entities,
       );
@@ -280,7 +272,6 @@ void main() {
         });
       }),
     );
-    addTearDown(world.dispose);
     final first = world.container.listen(userNovelFeedProvider(1), (_, _) {});
     await world.container.read(userNovelFeedProvider(1).future);
     await pumpEventQueue();
@@ -302,15 +293,7 @@ void main() {
 
   test('a snapshot read landing after a switch restores nothing', () async {
     final world = await _makeWorld();
-    addTearDown(world.dispose);
-    await world.snapshots.write(
-      '100',
-      feedKey,
-      ids: const [10],
-      entities: {
-        'novel': {'10': _novelSnapshotJson(10)},
-      },
-    );
+    await world.seedNovels(const [10]);
     final reads = world.snapshots.reads = Completer<void>();
     world.container.listen(provider, (_, _) {});
     final accounts = world.container.read(accountStoreProvider.notifier);
@@ -330,7 +313,6 @@ void main() {
 
   test('IllustSnapshotCodec round-trips through the shared store', () async {
     final world = await _makeWorld();
-    addTearDown(world.dispose);
     final refProvider = Provider<Ref>((ref) => ref);
     final ref = world.container.read(refProvider);
 

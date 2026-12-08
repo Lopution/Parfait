@@ -31,6 +31,15 @@ import 'helpers/localized_app.dart';
 import 'helpers/prompt_host.dart';
 import 'helpers/view_size.dart';
 
+Widget _lightApp(Widget home, {TransitionBuilder? builder}) => localizedApp(
+  theme: replicaTheme(Brightness.light),
+  builder: builder,
+  home: home,
+);
+
+Map<String, int> _offscreen(WidgetTester tester) =>
+    _countOffscreenLayers(tester.binding.renderViews.first.debugLayer!);
+
 void main() {
   test(
     'ParfaitColorEngine enforces WCAG AA & tinted chroma cap across full matrix',
@@ -325,8 +334,7 @@ void main() {
       scroll.jumpTo(120);
       await tester.pumpAndSettle();
 
-      final rootLayer = tester.binding.renderViews.first.debugLayer!;
-      final offscreen = _countOffscreenLayers(rootLayer);
+      final offscreen = _offscreen(tester);
       expect(offscreen['shaderMask'] ?? 0, 0);
       expect(offscreen['saveLayerClip'] ?? 0, 0);
     },
@@ -463,8 +471,7 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(find.byType(ParfaitCardContextMenu), findsOneWidget);
-      final rootLayer = tester.binding.renderViews.first.debugLayer!;
-      final offscreen = _countOffscreenLayers(rootLayer);
+      final offscreen = _offscreen(tester);
       expect(offscreen['backdrop'] ?? 0, 0);
       expect(offscreen['saveLayerClip'] ?? 0, 0);
     },
@@ -496,11 +503,7 @@ void main() {
       await tester.tap(find.text('OpenSheet'));
       await tester.pumpAndSettle();
 
-      final sheetState = tester.state<ParfaitSheetState>(
-        find.byType(ParfaitSheet),
-      );
-      expect(sheetState.expandProgress, 0.0);
-      final floatingRect = tester.getRect(
+      Rect sheetRect() => tester.getRect(
         find
             .descendant(
               of: find.byType(ParfaitSheet),
@@ -508,20 +511,18 @@ void main() {
             )
             .first,
       );
+      final sheetState = tester.state<ParfaitSheetState>(
+        find.byType(ParfaitSheet),
+      );
+      expect(sheetState.expandProgress, 0.0);
+      final floatingRect = sheetRect();
       expect(floatingRect.left, greaterThan(0));
       expect(floatingRect.right, lessThan(390));
 
       sheetState.setExpanded(true);
       await tester.pumpAndSettle();
       expect(sheetState.expandProgress, closeTo(1.0, 0.01));
-      final dockedRect = tester.getRect(
-        find
-            .descendant(
-              of: find.byType(ParfaitSheet),
-              matching: find.byType(ClipRSuperellipse),
-            )
-            .first,
-      );
+      final dockedRect = sheetRect();
       expect(dockedRect.left, closeTo(0, 0.5));
       expect(dockedRect.right, closeTo(390, 0.5));
     },
@@ -688,45 +689,38 @@ void main() {
         ),
       );
 
-      Map<String, int> readOffscreen() =>
-          _countOffscreenLayers(tester.binding.renderViews.first.debugLayer!);
-
-      // Default `none`: zero BackdropFilterLayer, zero saveLayerClip.
-      await tester.pumpWidget(harness(mode: GlassMaterialMode.none));
-      await tester.pump();
-      final noneOffscreen = readOffscreen();
-      expect(noneOffscreen['backdrop'] ?? 0, 0);
-      expect(noneOffscreen['saveLayerClip'] ?? 0, 0);
-
-      // `standard`: grouped BackdropFilter, <= 3 backdrop layers, zero saveLayerClip.
-      await tester.pumpWidget(harness(mode: GlassMaterialMode.standard));
-      await tester.pump();
-      final stdOffscreen = readOffscreen();
-      expect(stdOffscreen['backdrop'] ?? 0, inInclusiveRange(1, 3));
-      expect(stdOffscreen['saveLayerClip'] ?? 0, 0);
-
-      // `ultra` on test Skia backend falls back cleanly to `standard` (never throws).
-      await tester.pumpWidget(harness(mode: GlassMaterialMode.ultra));
-      await tester.pump();
-      final ultraFallbackOffscreen = readOffscreen();
-      expect(ultraFallbackOffscreen['backdrop'] ?? 0, inInclusiveRange(1, 3));
-      expect(ultraFallbackOffscreen['saveLayerClip'] ?? 0, 0);
-
-      // `reduceMotion` forces `none` -> zero backdrop layers.
-      await tester.pumpWidget(
-        harness(mode: GlassMaterialMode.standard, reduceMotion: true),
-      );
-      await tester.pump();
-      final reducedOffscreen = readOffscreen();
-      expect(reducedOffscreen['backdrop'] ?? 0, 0);
-
-      // `LiquidGlassSuppressionScope` (SnapshotWidget) forces `none`.
-      await tester.pumpWidget(
-        harness(mode: GlassMaterialMode.standard, suppressed: true),
-      );
-      await tester.pump();
-      final suppressedOffscreen = readOffscreen();
-      expect(suppressedOffscreen['backdrop'] ?? 0, 0);
+      for (final (mode, reduceMotion, suppressed, backdropMatcher, checkClip)
+          in [
+            (GlassMaterialMode.none, false, false, equals(0), true),
+            (
+              GlassMaterialMode.standard,
+              false,
+              false,
+              inInclusiveRange(1, 3),
+              true,
+            ),
+            (
+              GlassMaterialMode.ultra,
+              false,
+              false,
+              inInclusiveRange(1, 3),
+              true,
+            ),
+            (GlassMaterialMode.standard, true, false, equals(0), false),
+            (GlassMaterialMode.standard, false, true, equals(0), false),
+          ]) {
+        await tester.pumpWidget(
+          harness(
+            mode: mode,
+            reduceMotion: reduceMotion,
+            suppressed: suppressed,
+          ),
+        );
+        await tester.pump();
+        final counts = _offscreen(tester);
+        expect(counts['backdrop'] ?? 0, backdropMatcher);
+        if (checkClip) expect(counts['saveLayerClip'] ?? 0, 0);
+      }
     },
   );
 
@@ -766,13 +760,10 @@ void main() {
         ),
       );
 
-      // Default `none`: isolated floating RepaintBoundary captures cleanly
-      // including shadow outset so the capsule's top shadow is never clipped.
       await tester.pumpWidget(buildHarness(GlassMaterialMode.none));
       await tester.pump();
-      final noneRoute = ModalRoute.of(barContext)!;
       final noneCapture = LiftableBar.captureFloatingIn(
-        [noneRoute],
+        [ModalRoute.of(barContext)!],
         const Rect.fromLTWH(0, 500, 800, 100),
         1.0,
       );
@@ -780,19 +771,17 @@ void main() {
       expect(noneCapture!.rect.height, greaterThan(56));
       noneCapture.image.dispose();
 
-      // Active `standard` glass: isolated capture returns null while
-      // describeFloatingIn exposes exact capsule bounds, radius, and shadows
-      // so Hero flights clip only the rounded glass capsule instead of a
-      // full-width opaque strip.
       await tester.pumpWidget(buildHarness(GlassMaterialMode.standard));
       await tester.pump();
       final glassRoute = ModalRoute.of(barContext)!;
-      final glassCapture = LiftableBar.captureFloatingIn(
-        [glassRoute],
-        const Rect.fromLTWH(0, 500, 800, 100),
-        1.0,
+      expect(
+        LiftableBar.captureFloatingIn(
+          [glassRoute],
+          const Rect.fromLTWH(0, 500, 800, 100),
+          1.0,
+        ),
+        isNull,
       );
-      expect(glassCapture, isNull);
       final capsule = LiftableBar.describeFloatingIn([glassRoute]);
       expect(capsule, isNotNull);
       expect(capsule!.rect.size, const Size(240, 56));
@@ -804,61 +793,33 @@ void main() {
   test(
     'DesktopTranslucencyPolicy guards focus loss, reduceTransparency, OS support, and Windows maximize corners',
     () {
-      final macActive = DesktopTranslucencyPolicy.resolve(
-        platform: TargetPlatform.macOS,
-        isActive: true,
-        isMaximized: false,
-        reduceTransparency: false,
+      DesktopTranslucencyPolicy resolve(
+        TargetPlatform platform, {
+        bool active = true,
+        bool max = false,
+        bool reduce = false,
+      }) => DesktopTranslucencyPolicy.resolve(
+        platform: platform,
+        isActive: active,
+        isMaximized: max,
+        reduceTransparency: reduce,
       );
+
+      final macActive = resolve(TargetPlatform.macOS);
       expect(macActive.useNativeTranslucency, isTrue);
       expect(macActive.useRoundedWindowCorners, isFalse);
-
-      // Focus loss & reduceTransparency force opaque fallback.
       expect(
-        DesktopTranslucencyPolicy.resolve(
-          platform: TargetPlatform.macOS,
-          isActive: false,
-          isMaximized: false,
-          reduceTransparency: false,
-        ).useNativeTranslucency,
+        resolve(TargetPlatform.macOS, active: false).useNativeTranslucency,
         isFalse,
       );
       expect(
-        DesktopTranslucencyPolicy.resolve(
-          platform: TargetPlatform.windows,
-          isActive: true,
-          isMaximized: false,
-          reduceTransparency: true,
-        ).useNativeTranslucency,
+        resolve(TargetPlatform.windows, reduce: true).useNativeTranslucency,
         isFalse,
       );
-      // Linux stays opaque.
+      expect(resolve(TargetPlatform.linux).useNativeTranslucency, isFalse);
+      expect(resolve(TargetPlatform.windows).useRoundedWindowCorners, isTrue);
       expect(
-        DesktopTranslucencyPolicy.resolve(
-          platform: TargetPlatform.linux,
-          isActive: true,
-          isMaximized: false,
-          reduceTransparency: false,
-        ).useNativeTranslucency,
-        isFalse,
-      );
-      // Windows 11 toggles rounded corners off when maximized and restores them.
-      expect(
-        DesktopTranslucencyPolicy.resolve(
-          platform: TargetPlatform.windows,
-          isActive: true,
-          isMaximized: false,
-          reduceTransparency: false,
-        ).useRoundedWindowCorners,
-        isTrue,
-      );
-      expect(
-        DesktopTranslucencyPolicy.resolve(
-          platform: TargetPlatform.windows,
-          isActive: true,
-          isMaximized: true,
-          reduceTransparency: false,
-        ).useRoundedWindowCorners,
+        resolve(TargetPlatform.windows, max: true).useRoundedWindowCorners,
         isFalse,
       );
     },
@@ -1053,9 +1014,8 @@ void main() {
       double? reportedInset;
       double? inlineTopBarHeight;
       await tester.pumpWidget(
-        localizedApp(
-          theme: replicaTheme(Brightness.light),
-          home: MediaQuery(
+        _lightApp(
+          MediaQuery(
             data: const MediaQueryData(
               size: Size(390, 800),
               viewInsets: EdgeInsets.only(bottom: 260),
@@ -1157,9 +1117,8 @@ void main() {
       // 2. Disabled / scroll-safe ParfaitMenuAnchor never opens on downward drag.
       var opened = 0;
       await tester.pumpWidget(
-        localizedApp(
-          theme: replicaTheme(Brightness.light),
-          home: ParfaitScaffold(
+        _lightApp(
+          ParfaitScaffold(
             body: ListView(
               children: [
                 ParfaitMenuAnchor<int>(

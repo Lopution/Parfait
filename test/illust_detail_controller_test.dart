@@ -22,18 +22,21 @@ import 'helpers/waits.dart';
 /// scripts the `/ajax/illust/{id}/pages` web transport separately — it is a
 /// different client (pixivWeb policy), not the app API one.
 Future<ProviderContainer> makeContainer(
-  Future<http.Response> Function(http.Request request) handler, {
-  Future<http.Response> Function(http.Request request)? webHandler,
-}) async {
-  final container = await signedInApiContainer(
-    MockClient(handler),
-    overrides: [
-      if (webHandler != null)
-        illustDetailWebClientProvider.overrideWithValue(MockClient(webHandler)),
-    ],
-  );
-  return container;
-}
+  MockClientHandler handler, {
+  MockClientHandler? webHandler,
+}) => signedInApiContainer(
+  MockClient(handler),
+  overrides: [
+    if (webHandler != null)
+      illustDetailWebClientProvider.overrideWithValue(MockClient(webHandler)),
+  ],
+);
+
+Future<IllustDetailState> _detail(ProviderContainer c, int id) =>
+    c.read(illustDetailControllerProvider(id).future);
+
+void _seed(ProviderContainer c, Map<String, dynamic> json) =>
+    c.read(illustStoreProvider).mergeAll([parseIllust(json)]);
 
 http.Response okJson(Map<String, dynamic> json) => jsonResponse(json);
 
@@ -47,10 +50,7 @@ void main() {
       });
     });
 
-    final state = await container.read(
-      illustDetailControllerProvider(42).future,
-    );
-    expect(state, isA<IllustDetailReady>());
+    expect(await _detail(container, 42), isA<IllustDetailReady>());
     final entity = container.read(illustStoreProvider).get(42)!;
     expect(entity.metaPages, hasLength(2));
     expect(entity.title, 'illust 42');
@@ -60,12 +60,11 @@ void main() {
     'multi-page detail merges per-page dimensions from the web endpoint',
     () async {
       // Snapshot's page_count lets the pages call race the detail fetch.
+      final json = illustJson(50, pageCount: 3, withMetaPages: true);
       final container = await makeContainer(
         (request) async {
           expect(request.url.path, '/v1/illust/detail');
-          return okJson({
-            'illust': illustJson(50, pageCount: 3, withMetaPages: true),
-          });
+          return okJson({'illust': json});
         },
         webHandler: (request) async {
           expect(request.url.host, 'www.pixiv.net');
@@ -80,14 +79,9 @@ void main() {
           });
         },
       );
-      container.read(illustStoreProvider).mergeAll([
-        parseIllust(illustJson(50, pageCount: 3, withMetaPages: true)),
-      ]);
+      _seed(container, json);
 
-      final state = await container.read(
-        illustDetailControllerProvider(50).future,
-      );
-      expect(state, isA<IllustDetailReady>());
+      expect(await _detail(container, 50), isA<IllustDetailReady>());
       // The dims seed lands asynchronously behind Ready — wait for the
       // merge instead of racing.
       await pollUntil(
@@ -116,10 +110,7 @@ void main() {
         webHandler: (request) async => http.Response('forbidden', 403),
       );
 
-      final state = await container.read(
-        illustDetailControllerProvider(51).future,
-      );
-      expect(state, isA<IllustDetailReady>());
+      expect(await _detail(container, 51), isA<IllustDetailReady>());
       final entity = container.read(illustStoreProvider).get(51)!;
       expect(entity.metaPages[1].width, isNull);
       // Falls back to the work-level ratio exactly like before.
@@ -137,10 +128,7 @@ void main() {
       },
     );
 
-    final state = await container.read(
-      illustDetailControllerProvider(52).future,
-    );
-    expect(state, isA<IllustDetailReady>());
+    expect(await _detail(container, 52), isA<IllustDetailReady>());
     expect(webCalls, 0);
   });
 
@@ -153,9 +141,7 @@ void main() {
       });
 
       // Seed the store snapshot: the page renders this while loading.
-      container.read(illustStoreProvider).mergeAll([
-        parseIllust(illustJson(7, bookmarked: true)),
-      ]);
+      _seed(container, illustJson(7, bookmarked: true));
 
       // Start the fetch without awaiting it.
       final provider = illustDetailControllerProvider(7);
@@ -183,10 +169,7 @@ void main() {
       ),
     ]) {
       final container = await makeContainer((request) async => response);
-      expect(
-        await container.read(illustDetailControllerProvider(id).future),
-        state,
-      );
+      expect(await _detail(container, id), state);
     }
   });
 
@@ -196,12 +179,8 @@ void main() {
       final container = await makeContainer((request) async {
         throw http.ClientException('offline');
       });
-      container.read(illustStoreProvider).mergeAll([
-        parseIllust(illustJson(5, bookmarked: true)),
-      ]);
-      final state = await container.read(
-        illustDetailControllerProvider(5).future,
-      );
+      _seed(container, illustJson(5, bookmarked: true));
+      final state = await _detail(container, 5);
       expect(state, isA<IllustDetailError>());
       final error = state as IllustDetailError;
       expect(error.hasSnapshot, isTrue);
@@ -226,11 +205,10 @@ void main() {
             ),
           });
         });
-        container.read(illustStoreProvider).mergeAll([
-          parseIllust(
-            illustJson(7, withMetaSinglePage: true, caption: 'caption'),
-          ),
-        ]);
+        _seed(
+          container,
+          illustJson(7, withMetaSinglePage: true, caption: 'caption'),
+        );
         final provider = illustDetailControllerProvider(7);
         final visit = container.listen(provider, (_, _) {});
 
@@ -264,9 +242,7 @@ void main() {
     final controller = container.read(
       illustDetailControllerProvider(6).notifier,
     );
-    final state = await container.read(
-      illustDetailControllerProvider(6).future,
-    );
+    final state = await _detail(container, 6);
     expect(state, isA<IllustDetailError>());
     expect((state as IllustDetailError).hasSnapshot, isFalse);
 
@@ -315,29 +291,29 @@ void main() {
   );
 
   group('PixivRelatedIllustRepository', () {
-    Future<PixivRelatedIllustRepository> makeRepo(MockClient client) async {
-      final container = await signedInApiContainer(client);
-      return PixivRelatedIllustRepository(
-        container.read(pixivHttpClientProvider),
-      );
-    }
+    Future<PixivRelatedIllustRepository> makeRepo(
+      MockClientHandler handler,
+    ) async => PixivRelatedIllustRepository(
+      (await signedInApiContainer(
+        MockClient(handler),
+      )).read(pixivHttpClientProvider),
+    );
 
     test('requests /v2/illust/related with illust_id and filter', () async {
-      final client = MockClient((request) async {
+      final repo = await makeRepo((request) async {
         expect(request.url.path, '/v2/illust/related');
         expect(request.url.queryParameters['illust_id'], '42');
         expect(request.url.queryParameters['filter'], 'for_android');
-        return jsonResponse({'illusts': <Object?>[], 'next_url': null});
+        return okJson({'illusts': <Object?>[], 'next_url': null});
       });
-      final repo = await makeRepo(client);
       final page = await repo.fetchPage(42);
       expect(page.illusts, isEmpty);
       expect(page.nextUrl, isNull);
     });
 
     test('parses illusts and next_url', () async {
-      final client = MockClient(
-        (request) async => jsonResponse({
+      final repo = await makeRepo(
+        (_) async => okJson({
           'illusts': [
             illustJson(901, pageCount: 1),
             illustJson(902, pageCount: 2, withMetaPages: true),
@@ -347,7 +323,6 @@ void main() {
               '?illust_id=42&filter=for_ios&offset=2',
         }),
       );
-      final repo = await makeRepo(client);
       final page = await repo.fetchPage(42);
       expect(page.illusts.map((e) => e.id), [901, 902]);
       expect(page.illusts[1].pageCount, 2);
@@ -355,10 +330,7 @@ void main() {
     });
 
     test('malformed envelope raises ApiParseError', () async {
-      final client = MockClient(
-        (request) async => jsonResponse({'bogus': true}),
-      );
-      final repo = await makeRepo(client);
+      final repo = await makeRepo((_) async => okJson({'bogus': true}));
       expect(() => repo.fetchPage(42), throwsA(isA<ApiParseError>()));
     });
   });

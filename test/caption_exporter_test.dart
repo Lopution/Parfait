@@ -12,8 +12,6 @@ import 'package:parfait/core/download/download_recovery.dart';
 import 'package:parfait/core/download/download_request.dart';
 import 'package:parfait/core/download/download_sink.dart';
 import 'package:parfait/core/download/download_subfolders.dart';
-import 'package:parfait/core/download/download_task.dart';
-import 'package:parfait/core/download/download_transport.dart';
 import 'package:parfait/core/download/illust_download_coordinator.dart';
 import 'package:parfait/core/download/naming_rule.dart';
 import 'package:parfait/core/platform/ios_photo_library.dart';
@@ -23,7 +21,11 @@ import 'package:parfait/core/series/series_repository.dart';
 import 'package:parfait/core/settings/settings_controller.dart';
 import 'package:parfait/core/settings/settings_enums.dart';
 
+import 'helpers/download_world.dart';
 import 'helpers/illust_fixtures.dart';
+
+NamingRule _customRule(String template) =>
+    NamingRule(preset: NamingPreset.custom, template: template);
 
 DownloadSubmissionSnapshot _submission({
   String? accountId = 'acc-1',
@@ -86,12 +88,10 @@ void main() {
   group('CaptionExporter', () {
     test('writes <stem>.txt with the info header', () async {
       final sinks = MemorySinkFactory();
-      final illust = parseIllust(
-        illustJson(7, caption: 'first<br>second<br/>third<br />fourth'),
-      );
-
       await _exporter(sinks).export(
-        illust: illust,
+        illust: parseIllust(
+          illustJson(7, caption: 'first<br>second<br/>third<br />fourth'),
+        ),
         submission: _submission(),
         pageZeroName: '7_p0.jpg',
       );
@@ -100,49 +100,42 @@ void main() {
       final sink = sinks.sinks.single;
       expect(sink.finalized, isTrue);
       final content = utf8.decode(sink.bytes);
-      expect(content, contains('标题：illust 7\n\n'));
-      expect(content, contains('作者：author\n\n'));
-      expect(content, contains('作者ID：99\n\n'));
-      expect(content, contains('作品ID：7\n\n'));
-      expect(content, contains('作品链接：https://www.pixiv.net/artworks/7\n\n'));
-      expect(content, contains('标签：original, 風景\n\n'));
-      expect(content, contains('简介：\nfirst\nsecond\nthird\nfourth\n'));
+      for (final line in const [
+        '标题：illust 7\n\n',
+        '作者：author\n\n',
+        '作者ID：99\n\n',
+        '作品ID：7\n\n',
+        '作品链接：https://www.pixiv.net/artworks/7\n\n',
+        '标签：original, 風景\n\n',
+        '简介：\nfirst\nsecond\nthird\nfourth\n',
+      ]) {
+        expect(content, contains(line));
+      }
     });
 
     test('dedupes per (account, illust, destination)', () async {
-      final prefs = SharedPreferencesAsync();
       final sinks = MemorySinkFactory();
-      final exporter = _exporter(sinks, prefs: prefs);
+      final exporter = _exporter(sinks);
       final illust = parseIllust(illustJson(7));
+      Future<void> run({
+        String? accountId = 'acc-1',
+        DownloadDestination destination = DownloadDestination.builtin,
+      }) => exporter.export(
+        illust: illust,
+        submission: _submission(accountId: accountId, destination: destination),
+        pageZeroName: '7_p0.jpg',
+      );
 
-      await exporter.export(
-        illust: illust,
-        submission: _submission(),
-        pageZeroName: '7_p0.jpg',
-      );
-      await exporter.export(
-        illust: illust,
-        submission: _submission(),
-        pageZeroName: '7_p0.jpg',
-      );
+      await run();
+      await run();
       expect(sinks.sinks, hasLength(1));
 
       // A different account identity exports again.
-      await exporter.export(
-        illust: illust,
-        submission: _submission(accountId: 'acc-2'),
-        pageZeroName: '7_p0.jpg',
-      );
+      await run(accountId: 'acc-2');
       expect(sinks.sinks, hasLength(2));
 
       // Same account, different destination also exports again.
-      await exporter.export(
-        illust: illust,
-        submission: _submission(
-          destination: const DownloadDestination.customAlbum('Manga'),
-        ),
-        pageZeroName: '7_p0.jpg',
-      );
+      await run(destination: const DownloadDestination.customAlbum('Manga'));
       expect(sinks.sinks, hasLength(3));
     });
 
@@ -237,9 +230,8 @@ void main() {
     });
 
     test('absent series metadata renders empty and folds separators', () {
-      const withSeries = NamingRule(
-        preset: NamingPreset.custom,
-        template: '{id}_{series}_{series_order}of{chapters}_p{page}.{ext}',
+      final withSeries = _customRule(
+        '{id}_{series}_{series_order}of{chapters}_p{page}.{ext}',
       );
       expect(
         withSeries.resolve(illustId: 5, pageIndex: 0, extension: 'png'),
@@ -256,17 +248,10 @@ void main() {
         ),
         '5_Road_3of12_p0.png',
       );
-      const nonMediaSuffix = NamingRule(
-        preset: NamingPreset.custom,
-        template: '{title}.canary',
-      );
       expect(
-        nonMediaSuffix.resolve(
-          illustId: 5,
-          pageIndex: 0,
-          extension: 'jpg',
-          title: 'art',
-        ),
+        _customRule(
+          '{title}.canary',
+        ).resolve(illustId: 5, pageIndex: 0, extension: 'jpg', title: 'art'),
         'art.canary.jpg',
       );
     });
@@ -277,9 +262,8 @@ void main() {
         pageIndex: 1,
         url: Uri.parse('https://i.pximg.net/7_p1.png'),
         target: DownloadTarget.illustPage,
-        namingRule: NamingRule(
-          preset: NamingPreset.custom,
-          template: '{author_id}_{id}_{pages}p{page1}_{w}x{h}.{ext}',
+        namingRule: _customRule(
+          '{author_id}_{id}_{pages}p{page1}_{w}x{h}.{ext}',
         ),
         authorId: 55,
         totalPages: 4,
@@ -294,10 +278,7 @@ void main() {
     test(
       'padPageNumbers pads page, page1, and series_order to total width',
       () {
-        const rule = NamingRule(
-          preset: NamingPreset.custom,
-          template: '{id}_s{series_order}_p{page}_{page1}.{ext}',
-        );
+        final rule = _customRule('{id}_s{series_order}_p{page}_{page1}.{ext}');
         expect(
           rule.resolve(
             illustId: 7,
@@ -370,8 +351,17 @@ void main() {
       'IllustDownloadCoordinator resolves series metadata, subfolders, and caption routing',
       () async {
         final sinks = MemorySinkFactory();
+        final transport = FakeTransport()
+          ..responses.add(
+            ScriptedResponse(
+              contentLength: 2,
+              chunks: const [
+                [1, 2],
+              ],
+            ),
+          );
         final manager = DownloadManager(
-          transport: _NoopDownloadTransport(),
+          transport: transport,
           sinkFactory: sinks,
           submissionContext: () => const DownloadSubmissionContext(
             accountId: 'acc',
@@ -514,27 +504,4 @@ class _MediaOnlySinkFactory extends MemorySinkFactory
     owner: owner,
     subdirectories: subdirectories,
   );
-}
-
-class _NoopDownloadTransport implements DownloadTransport {
-  @override
-  Future<DownloadResponse> open(
-    Uri url, {
-    required Map<String, String> headers,
-    required DownloadCancelToken cancelToken,
-  }) async => _NoopDownloadResponse();
-}
-
-class _NoopDownloadResponse implements DownloadResponse {
-  @override
-  int get statusCode => 200;
-
-  @override
-  int? get contentLength => 2;
-
-  @override
-  Stream<List<int>> get stream => Stream<List<int>>.value(const [1, 2]);
-
-  @override
-  Future<void> close() async {}
 }

@@ -102,15 +102,47 @@ class _Verifier implements TransferCredentialVerifier {
   }
 }
 
-(ProviderContainer, AccountStore, FakeCredentialStore, GatedPreferences)
-_container() {
+const _payload = TransferAccountPayload(
+  accountId: '42',
+  userId: 42,
+  credential: _credential,
+);
+
+class _World {
+  _World(this.container, this.accounts, this.credentials, this.preferences);
+
+  final ProviderContainer container;
+  final AccountStore accounts;
+  final FakeCredentialStore credentials;
+  final GatedPreferences preferences;
+  final clipboard = _Clipboard();
+
+  AccountTransferService service([TransferCredentialVerifier? verifier]) =>
+      AccountTransferService(
+        accountStore: accounts,
+        credentialStore: credentials,
+        verifier:
+            verifier ?? _Verifier((_) async => throw StateError('unused')),
+        clipboard: clipboard,
+      );
+
+  void seedEnvelope() {
+    clipboard.text = TransferEnvelope.create(
+      account: _sourceAccount,
+      credential: _credential,
+    ).encode();
+  }
+}
+
+Future<_World> _world() async {
   final credentials = FakeCredentialStore();
   final preferences = GatedPreferences();
   installPreferencesForTest(preferences);
   final container = ProviderContainer.test(
     overrides: [credentialStoreProvider.overrideWithValue(credentials)],
   );
-  return (
+  await container.read(accountStoreProvider.future);
+  return _World(
     container,
     container.read(accountStoreProvider.notifier),
     credentials,
@@ -118,16 +150,8 @@ _container() {
   );
 }
 
-AccountTransferService _service({
-  required AccountStore accountStore,
-  required FakeCredentialStore credentials,
-  required _Clipboard clipboard,
-  required TransferCredentialVerifier verifier,
-}) => AccountTransferService(
-  accountStore: accountStore,
-  credentialStore: credentials,
-  verifier: verifier,
-  clipboard: clipboard,
+Matcher _throwsTransferError(AccountTransferErrorCode code) => throwsA(
+  isA<AccountTransferException>().having((e) => e.code, 'code', code),
 );
 
 Map<String, dynamic> _authoritativeDetail({int id = 42}) => {
@@ -137,7 +161,7 @@ Map<String, dynamic> _authoritativeDetail({int id = 42}) => {
     'account': 'server-account',
     'profile_image_urls': {'medium': 'https://i.pximg.net/server-avatar.jpg'},
   },
-  'profile': {
+  'profile': const {
     'background_image_url': null,
     'webpage': null,
     'twitter_url': null,
@@ -157,14 +181,8 @@ void main() {
   test(
     'successful import uses server-authoritative metadata and clears owned clipboard',
     () async {
-      final (container, accounts, credentials, _) = _container();
-      await container.read(accountStoreProvider.future);
-      final clipboard = _Clipboard();
-      final envelope = TransferEnvelope.create(
-        account: _sourceAccount,
-        credential: _credential,
-      );
-      clipboard.text = envelope.encode();
+      final w = await _world()
+        ..seedEnvelope();
       final verifier = _Verifier((payload) async {
         expect(payload.accountId, '42');
         return const VerifiedTransferAccount(
@@ -178,22 +196,17 @@ void main() {
         );
       });
 
-      final result = await _service(
-        accountStore: accounts,
-        credentials: credentials,
-        clipboard: clipboard,
-        verifier: verifier,
-      ).importFromClipboard();
+      final result = await w.service(verifier).importFromClipboard();
 
       expect(result.account.name, 'authoritative server name');
       expect(result.clipboardCleared, isTrue);
-      expect(clipboard.text, isNull);
+      expect(w.clipboard.text, isNull);
       expect(verifier.calls, 1);
       expect(
         (await storedAccounts().load()).accounts.single.name,
         'authoritative server name',
       );
-      expect(await credentials.read('42'), same(_credential));
+      expect(await w.credentials.read('42'), same(_credential));
     },
   );
 
@@ -204,58 +217,41 @@ void main() {
         credential: _credential,
       ),
     );
-    final rejecting = _Verifier((_) async {
-      throw const AccountTransferException(
+    final rejecting = _Verifier(
+      (_) async => throw const AccountTransferException(
         AccountTransferErrorCode.credentialInvalid,
         'credential rejected',
-      );
-    });
+      ),
+    );
     // A rejected credential; a metadata write that fails after verifying.
     for (final (verifier, failSave, code) in [
       (rejecting, false, AccountTransferErrorCode.credentialInvalid),
       (verified, true, AccountTransferErrorCode.storageFailure),
     ]) {
-      final (container, accounts, credentials, preferences) = _container();
-      await container.read(accountStoreProvider.future);
+      final w = await _world()
+        ..seedEnvelope();
       if (failSave) {
-        preferences.writeGate = Future<void>.error(StateError('disk full'))
+        w.preferences.writeGate = Future<void>.error(StateError('disk full'))
           ..ignore();
       }
-      final clipboard = _Clipboard()
-        ..text = TransferEnvelope.create(
-          account: _sourceAccount,
-          credential: _credential,
-        ).encode();
 
       await expectLater(
-        _service(
-          accountStore: accounts,
-          credentials: credentials,
-          clipboard: clipboard,
-          verifier: verifier,
-        ).importFromClipboard(),
-        throwsA(
-          isA<AccountTransferException>().having((e) => e.code, 'code', code),
-        ),
+        w.service(verifier).importFromClipboard(),
+        _throwsTransferError(code),
       );
-      preferences.writeGate = null;
+      w.preferences.writeGate = null;
       expect((await storedAccounts().load()).accounts, isEmpty);
-      expect(credentials.values, isEmpty);
-      expect(clipboard.text, isNull);
+      expect(w.credentials.values, isEmpty);
+      expect(w.clipboard.text, isNull);
     }
   });
 
   test(
     'conditional clear does not erase content copied after import started',
     () async {
-      final (container, accounts, credentials, _) = _container();
-      await container.read(accountStoreProvider.future);
-      final clipboard = _Clipboard()..replaceBeforeClear = true;
-      final envelope = TransferEnvelope.create(
-        account: _sourceAccount,
-        credential: _credential,
-      );
-      clipboard.text = envelope.encode();
+      final w = await _world()
+        ..seedEnvelope()
+        ..clipboard.replaceBeforeClear = true;
       final verifier = _Verifier(
         (_) async => const VerifiedTransferAccount(
           account: Account(id: '42', userId: 42, name: 'server'),
@@ -263,34 +259,22 @@ void main() {
         ),
       );
 
-      final result = await _service(
-        accountStore: accounts,
-        credentials: credentials,
-        clipboard: clipboard,
-        verifier: verifier,
-      ).importFromClipboard();
+      final result = await w.service(verifier).importFromClipboard();
 
       expect(result.clipboardCleared, isFalse);
-      expect(clipboard.text, 'user copied something else');
+      expect(w.clipboard.text, 'user copied something else');
     },
   );
 
   test(
     'export reads the current secure credential and schedules bounded clipboard expiry',
     () async {
-      final (container, accounts, credentials, _) = _container();
-      await container.read(accountStoreProvider.future);
-      await accounts.upsertAccount(_sourceAccount, _credential);
-      final clipboard = _Clipboard();
-      await _service(
-        accountStore: accounts,
-        credentials: credentials,
-        clipboard: clipboard,
-        verifier: _Verifier((_) async => throw StateError('unused')),
-      ).exportCurrentToClipboard();
+      final w = await _world();
+      await w.accounts.upsertAccount(_sourceAccount, _credential);
+      await w.service().exportCurrentToClipboard();
 
-      expect(clipboard.writeCount, 1);
-      final parsed = TransferEnvelope.parse(clipboard.text!);
+      expect(w.clipboard.writeCount, 1);
+      final parsed = TransferEnvelope.parse(w.clipboard.text!);
       expect(parsed.payload.accountId, '42');
       expect(parsed.payload.credential, isNotNull);
     },
@@ -299,18 +283,11 @@ void main() {
   test(
     'exported envelope carries only the account credential, never translation secrets',
     () async {
-      final (container, accounts, credentials, _) = _container();
-      await container.read(accountStoreProvider.future);
-      await accounts.upsertAccount(_sourceAccount, _credential);
-      final clipboard = _Clipboard();
-      await _service(
-        accountStore: accounts,
-        credentials: credentials,
-        clipboard: clipboard,
-        verifier: _Verifier((_) async => throw StateError('unused')),
-      ).exportCurrentToClipboard();
+      final w = await _world();
+      await w.accounts.upsertAccount(_sourceAccount, _credential);
+      await w.service().exportCurrentToClipboard();
 
-      final decoded = utf8.decode(base64Decode(clipboard.text!));
+      final decoded = utf8.decode(base64Decode(w.clipboard.text!));
       final envelope = jsonDecode(decoded) as Map<String, Object?>;
       expect(envelope.keys.toSet(), {
         'version',
@@ -334,63 +311,41 @@ void main() {
   test(
     'clipboard read is explicit and malformed input is not cleared',
     () async {
-      final (container, accounts, credentials, _) = _container();
-      await container.read(accountStoreProvider.future);
-      final clipboard = _Clipboard()..text = 'external clipboard text';
+      final w = await _world()
+        ..clipboard.text = 'external clipboard text';
 
       await expectLater(
-        _service(
-          accountStore: accounts,
-          credentials: credentials,
-          clipboard: clipboard,
-          verifier: _Verifier((_) async => throw StateError('unused')),
-        ).importFromClipboard(),
-        throwsA(
-          isA<AccountTransferException>().having(
-            (error) => error.code,
-            'code',
-            AccountTransferErrorCode.corrupt,
-          ),
-        ),
+        w.service().importFromClipboard(),
+        _throwsTransferError(AccountTransferErrorCode.corrupt),
       );
-      expect(clipboard.readCount, 1);
-      expect(clipboard.clearCount, 0);
-      expect(clipboard.text, 'external clipboard text');
+      expect(w.clipboard.readCount, 1);
+      expect(w.clipboard.clearCount, 0);
+      expect(w.clipboard.text, 'external clipboard text');
     },
   );
 
   test(
     'production verifier sends supplied credential and trusts server metadata',
     () async {
-      final (container, accounts, credentials, _) = _container();
-      await container.read(accountStoreProvider.future);
+      final w = await _world();
       final requests = <http.Request>[];
-      final apiClient = PixivHttpClient(
-        client: MockClient((request) async {
-          requests.add(request);
-          return http.Response(jsonEncode(_authoritativeDetail()), 200);
-        }),
-        accountStore: accounts,
-        credentialStore: credentials,
-        oauthService: OAuthService(
-          client: MockClient((_) async => http.Response('{}', 500)),
-        ),
-      );
       final oauthService = OAuthService(
         client: MockClient((_) async => http.Response('{}', 500)),
       );
       final verifier = PixivTransferCredentialVerifier(
-        apiClient: apiClient,
+        apiClient: PixivHttpClient(
+          client: MockClient((request) async {
+            requests.add(request);
+            return jsonResponse(_authoritativeDetail());
+          }),
+          accountStore: w.accounts,
+          credentialStore: w.credentials,
+          oauthService: oauthService,
+        ),
         oauthService: oauthService,
       );
 
-      final result = await verifier.verify(
-        const TransferAccountPayload(
-          accountId: '42',
-          userId: 42,
-          credential: _credential,
-        ),
-      );
+      final result = await verifier.verify(_payload);
 
       expect(requests.single.url.path, '/v1/user/detail');
       expect(requests.single.url.queryParameters['user_id'], '42');
@@ -417,8 +372,7 @@ void main() {
     test(
       'a $refreshStatus refresh during verification reports $expected',
       () async {
-        final (container, accounts, credentials, _) = _container();
-        await container.read(accountStoreProvider.future);
+        final w = await _world();
         final oauthService = OAuthService(
           client: MockClient(
             (_) async => http.Response('{"error":"x"}', refreshStatus),
@@ -427,28 +381,16 @@ void main() {
         final verifier = PixivTransferCredentialVerifier(
           apiClient: PixivHttpClient(
             client: MockClient((_) async => http.Response('{}', 401)),
-            accountStore: accounts,
-            credentialStore: credentials,
+            accountStore: w.accounts,
+            credentialStore: w.credentials,
             oauthService: oauthService,
           ),
           oauthService: oauthService,
         );
 
         await expectLater(
-          verifier.verify(
-            const TransferAccountPayload(
-              accountId: '42',
-              userId: 42,
-              credential: _credential,
-            ),
-          ),
-          throwsA(
-            isA<AccountTransferException>().having(
-              (error) => error.code,
-              'code',
-              expected,
-            ),
-          ),
+          verifier.verify(_payload),
+          _throwsTransferError(expected),
         );
       },
     );
@@ -458,8 +400,8 @@ void main() {
     'clipboard and text import accept bare refresh_token and peer JSON while ignoring unrelated text',
     () async {
       const rawToken = 'abcdefghijklmnopqrstuvwxyz0123456789ABCDEFG';
-      final (container, accounts, credentials, _) = _container();
-      await container.read(accountStoreProvider.future);
+      final w = await _world()
+        ..clipboard.text = rawToken;
       final verified = VerifiedTransferAccount(
         account: const Account(id: '42', userId: 42, name: 'alice'),
         credential: const Credential(
@@ -467,49 +409,38 @@ void main() {
           refreshToken: rawToken,
         ),
       );
-      final verifier = _Verifier(
-        (_) async => verified,
-        tokenResult: (token) async {
-          expect(token, rawToken);
-          return verified;
-        },
-      );
-      final clipboard = _Clipboard()..text = rawToken;
-      final service = _service(
-        accountStore: accounts,
-        credentials: credentials,
-        verifier: verifier,
-        clipboard: clipboard,
+      final service = w.service(
+        _Verifier(
+          (_) async => verified,
+          tokenResult: (token) async {
+            expect(token, rawToken);
+            return verified;
+          },
+        ),
       );
 
       final bareResult = await service.importFromClipboard();
       expect(bareResult.account.userId, 42);
       expect(bareResult.clipboardCleared, isTrue);
-      expect(clipboard.text, isNull);
+      expect(w.clipboard.text, isNull);
 
       // Peer JSON export carrying refresh_token succeeds too.
-      clipboard.text = '{"response":{"refresh_token":"$rawToken"}}';
+      w.clipboard.text = '{"response":{"refresh_token":"$rawToken"}}';
       final jsonResult = await service.importFromClipboard();
       expect(jsonResult.account.userId, 42);
       expect(jsonResult.clipboardCleared, isTrue);
 
       // Unrelated text fails with corrupt and leaves clipboard untouched.
-      clipboard.text = 'hello world not a token';
+      w.clipboard.text = 'hello world not a token';
       await expectLater(
         service.importFromClipboard(),
-        throwsA(
-          isA<AccountTransferException>().having(
-            (e) => e.code,
-            'code',
-            AccountTransferErrorCode.corrupt,
-          ),
-        ),
+        _throwsTransferError(AccountTransferErrorCode.corrupt),
       );
-      expect(clipboard.text, 'hello world not a token');
+      expect(w.clipboard.text, 'hello world not a token');
 
       // Plain refresh_token export writes the raw token with auto-clear.
       await service.exportRefreshTokenToClipboard();
-      expect(clipboard.text, rawToken);
+      expect(w.clipboard.text, rawToken);
     },
   );
 }

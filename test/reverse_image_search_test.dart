@@ -19,6 +19,20 @@ import 'package:parfait/core/reverse_image/reverse_image_provider.dart';
 import 'helpers/image_headers.dart';
 import 'helpers/reverse_image_world.dart' show OutcomeReverseImageProvider;
 
+ReverseImageInputReference _ref({
+  String contentUri = 'content://share/1',
+  String mimeType = 'image/png',
+  int sizeBytes = 128,
+  bool hasReadUriPermission = true,
+  ReverseImageInputSource source = ReverseImageInputSource.picker,
+}) => ReverseImageInputReference(
+  contentUri: contentUri,
+  mimeType: mimeType,
+  sizeBytes: sizeBytes,
+  hasReadUriPermission: hasReadUriPermission,
+  source: source,
+);
+
 const _picked = ReverseImageInputReference(
   contentUri: 'content://share/1',
   mimeType: 'image/png',
@@ -47,17 +61,48 @@ void main() {
     tempDirectory = Directory.systemTemp.createTempSync('reverse-image-');
   });
 
-  // A single-engine flow over a 12×8 PNG in the temp directory.
+  File writeImage(List<int> bytes, [String name = 'image.png']) =>
+      File('${tempDirectory.path}/$name')..writeAsBytesSync(bytes);
+
+  Future<OwnedReverseImageInput> openInput(
+    File file, {
+    ReverseImageInputSource source = ReverseImageInputSource.picker,
+    String mimeType = 'image/png',
+    Future<void> Function(String)? delete,
+  }) => OwnedReverseImageInput.open(
+    path: file.path,
+    source: source,
+    mimeType: mimeType,
+    delete: delete ?? (_) async {},
+  );
+
+  // A flow over an image (12×8 PNG by default) in the temp directory.
   (ReverseImageSearchController, _FakeReverseImageInputPlatform, File) flowOver(
-    ReverseImageProvider provider,
-  ) {
-    final file = File('${tempDirectory.path}/image.png')
-      ..writeAsBytesSync(pngHeader(12, 8));
+    ReverseImageProvider? provider, {
+    Map<ReverseImageEngine, ReverseImageProvider>? providers,
+    ReverseImageEngine initialEngine = ReverseImageEngine.sauceNao,
+    ReverseImageUploadArmer uploadArmer = const NoopReverseImageUploadArmer(),
+    List<int>? bytes,
+    String fileName = 'image.png',
+  }) {
+    final file = writeImage(bytes ?? pngHeader(12, 8), fileName);
     final platform = _FakeReverseImageInputPlatform(file);
-    final controller = _flowController(
-      ReverseImageSearchSession.single(platform: platform, provider: provider),
-    );
-    return (controller, platform, file);
+    final session = providers != null
+        ? ReverseImageSearchSession(
+            platform: platform,
+            providers: providers,
+            initialEngine: initialEngine,
+            uploadArmer: uploadArmer,
+          )
+        : ReverseImageSearchSession.single(
+            platform: platform,
+            provider:
+                provider ??
+                OutcomeReverseImageProvider(const ReverseImageSearchSuccess()),
+            initialEngine: initialEngine,
+            uploadArmer: uploadArmer,
+          );
+    return (_flowController(session), platform, file);
   }
 
   tearDown(() {
@@ -79,14 +124,8 @@ void main() {
         20,
       ),
     ]) {
-      final file = File('${tempDirectory.path}/image.bin')
-        ..writeAsBytesSync(bytes);
-      final input = await OwnedReverseImageInput.open(
-        path: file.path,
-        source: ReverseImageInputSource.picker,
-        mimeType: mime,
-        delete: (_) async {},
-      );
+      final file = writeImage(bytes, 'image.bin');
+      final input = await openInput(file, mimeType: mime);
 
       final info = input.info;
       expect((info.format, info.width, info.height), (format, width, height));
@@ -96,15 +135,13 @@ void main() {
   });
 
   test('rejects a MIME declaration that does not match the file bytes', () {
-    final file = File('${tempDirectory.path}/image.png')
-      ..writeAsBytesSync(pngHeader(1, 1));
+    final file = writeImage(pngHeader(1, 1));
 
     expect(
-      () => OwnedReverseImageInput.open(
-        path: file.path,
+      () => openInput(
+        file,
         source: ReverseImageInputSource.androidSend,
         mimeType: 'image/jpeg',
-        delete: (_) async {},
       ),
       throwsA(
         isA<ReverseImageInputException>().having(
@@ -117,16 +154,10 @@ void main() {
   });
 
   test('rejects a pixel bomb before any full image decode', () async {
-    final file = File('${tempDirectory.path}/bomb.png')
-      ..writeAsBytesSync(pngHeader(100000, 100000));
+    final file = writeImage(pngHeader(100000, 100000), 'bomb.png');
 
     await expectLater(
-      OwnedReverseImageInput.open(
-        path: file.path,
-        source: ReverseImageInputSource.picker,
-        mimeType: 'image/png',
-        delete: (_) async {},
-      ),
+      openInput(file),
       throwsA(
         isA<ReverseImageInputException>().having(
           (error) => error.code,
@@ -139,14 +170,8 @@ void main() {
 
   test('owned input cleanup is idempotent and path-free in errors', () async {
     final deleted = <String>[];
-    final file = File('${tempDirectory.path}/image.png')
-      ..writeAsBytesSync(pngHeader(1, 1));
-    final input = await OwnedReverseImageInput.open(
-      path: file.path,
-      source: ReverseImageInputSource.picker,
-      mimeType: 'image/png',
-      delete: (path) async => deleted.add(path),
-    );
+    final file = writeImage(pngHeader(1, 1));
+    final input = await openInput(file, delete: (p) async => deleted.add(p));
 
     await input.dispose();
     await input.dispose();
@@ -174,14 +199,7 @@ void main() {
     final provider = UnavailableReverseImageProvider(
       reason: 'structured provider credentials and terms are not approved',
     );
-    final file = File('${tempDirectory.path}/image.png')
-      ..writeAsBytesSync(pngHeader(1, 1));
-    final input = await OwnedReverseImageInput.open(
-      path: file.path,
-      source: ReverseImageInputSource.picker,
-      mimeType: 'image/png',
-      delete: (_) async {},
-    );
+    final input = await openInput(writeImage(pngHeader(1, 1)));
 
     expect(provider.capability.kind, ReverseImageProviderKind.unavailable);
     final outcome = await provider.search(input);
@@ -194,20 +212,13 @@ void main() {
   });
 
   test('permission loss fails before copying the shared input', () async {
-    final file = File('${tempDirectory.path}/image.png')
-      ..writeAsBytesSync(pngHeader(1, 1));
-    final platform = _FakeReverseImageInputPlatform(file);
-    final sessionController = ReverseImageSearchSession.single(
-      platform: platform,
-      provider: UnavailableReverseImageProvider(reason: 'not approved'),
+    final (controller, platform, _) = flowOver(
+      UnavailableReverseImageProvider(reason: 'not approved'),
+      bytes: pngHeader(1, 1),
     );
-    final controller = _flowController(sessionController);
 
     await controller.prepare(
-      const ReverseImageInputReference(
-        contentUri: 'content://share/1',
-        mimeType: 'image/png',
-        sizeBytes: 128,
+      _ref(
         hasReadUriPermission: false,
         source: ReverseImageInputSource.androidSend,
       ),
@@ -305,18 +316,12 @@ void main() {
   test(
     'picker and SEND references share preparation and terminal cleanup',
     () async {
-      final (controller, platform, file) = flowOver(
+      final (controller, platform, _) = flowOver(
         UnavailableReverseImageProvider(reason: 'not approved'),
       );
-      const reference = ReverseImageInputReference(
-        contentUri: 'content://share/1',
-        mimeType: 'image/png',
-        sizeBytes: 128,
-        hasReadUriPermission: true,
-        source: ReverseImageInputSource.androidSend,
+      await controller.prepare(
+        _ref(source: ReverseImageInputSource.androidSend),
       );
-
-      await controller.prepare(reference);
       expect(controller.state.status, ReverseImageFlowStatus.ready);
       await controller.search();
       expect(controller.state.status, ReverseImageFlowStatus.failure);
@@ -332,32 +337,19 @@ void main() {
   test(
     'picker accepts local paths on desktop/iOS while androidSend rejects them',
     () async {
-      final (controller, _, _) = flowOver(
-        OutcomeReverseImageProvider(const ReverseImageSearchSuccess()),
-      );
+      final (controller, _, _) = flowOver(null);
       for (final path in [
         '/tmp/sample.png',
         'file:///tmp/sample.png',
         r'C:\Users\demo\sample.png',
       ]) {
-        await controller.prepare(
-          ReverseImageInputReference(
-            contentUri: path,
-            mimeType: 'image/png',
-            sizeBytes: 128,
-            hasReadUriPermission: true,
-            source: ReverseImageInputSource.picker,
-          ),
-        );
+        await controller.prepare(_ref(contentUri: path));
         expect(controller.state.status, ReverseImageFlowStatus.ready);
       }
 
       await controller.prepare(
-        const ReverseImageInputReference(
+        _ref(
           contentUri: '/tmp/sample.png',
-          mimeType: 'image/png',
-          sizeBytes: 128,
-          hasReadUriPermission: true,
           source: ReverseImageInputSource.androidSend,
         ),
       );
@@ -370,26 +362,20 @@ void main() {
   );
 
   test('a failed engine keeps the input and switches to another', () async {
-    final file = File('${tempDirectory.path}/image.png')
-      ..writeAsBytesSync(pngHeader(12, 8));
-    final platform = _FakeReverseImageInputPlatform(file);
-    final failing = OutcomeReverseImageProvider(
-      const ReverseImageSearchFailure(
-        code: ReverseImageProviderFailureCode.challenge,
-        message: 'challenged',
-      ),
-    );
-    final succeeding = OutcomeReverseImageProvider(
-      const ReverseImageSearchSuccess(),
-    );
-    final session = ReverseImageSearchSession(
-      platform: platform,
+    final (controller, platform, _) = flowOver(
+      null,
       providers: {
-        ReverseImageEngine.sauceNao: failing,
-        ReverseImageEngine.iqdb: succeeding,
+        ReverseImageEngine.sauceNao: OutcomeReverseImageProvider(
+          const ReverseImageSearchFailure(
+            code: ReverseImageProviderFailureCode.challenge,
+            message: 'challenged',
+          ),
+        ),
+        ReverseImageEngine.iqdb: OutcomeReverseImageProvider(
+          const ReverseImageSearchSuccess(),
+        ),
       },
     );
-    final controller = _flowController(session);
 
     await controller.prepare(_picked);
     await controller.search();
@@ -424,11 +410,10 @@ void main() {
 
   test('the next engine skips failed, empty and unfit engines', () async {
     // WebP: IQDB does not take it.
-    final file = File('${tempDirectory.path}/image.webp')
-      ..writeAsBytesSync(_webpHeader(12, 8));
-    final platform = _FakeReverseImageInputPlatform(file);
-    final session = ReverseImageSearchSession(
-      platform: platform,
+    final (controller, _, _) = flowOver(
+      null,
+      bytes: _webpHeader(12, 8),
+      fileName: 'image.webp',
       providers: {
         ReverseImageEngine.sauceNao: OutcomeReverseImageProvider(
           const ReverseImageSearchSuccess(),
@@ -444,16 +429,7 @@ void main() {
         ),
       },
     );
-    final controller = _flowController(session);
-    await controller.prepare(
-      const ReverseImageInputReference(
-        contentUri: 'content://share/1',
-        mimeType: 'image/webp',
-        sizeBytes: 128,
-        hasReadUriPermission: true,
-        source: ReverseImageInputSource.picker,
-      ),
-    );
+    await controller.prepare(_ref(mimeType: 'image/webp'));
     expect(controller.state.nextEngine, ReverseImageEngine.ascii2d);
 
     await controller.search();
@@ -478,21 +454,16 @@ void main() {
   test(
     'a challenge falls back to the engine upload form in the browser',
     () async {
-      final file = File('${tempDirectory.path}/image.png')
-        ..writeAsBytesSync(pngHeader(12, 8));
-      final platform = _FakeReverseImageInputPlatform(file);
       final armer = _RecordingUploadArmer();
-      final session = ReverseImageSearchSession.single(
-        platform: platform,
-        uploadArmer: armer,
-        provider: OutcomeReverseImageProvider(
+      final (controller, _, file) = flowOver(
+        OutcomeReverseImageProvider(
           const ReverseImageSearchFailure(
             code: ReverseImageProviderFailureCode.challenge,
             message: 'challenge',
           ),
         ),
+        uploadArmer: armer,
       );
-      final controller = _flowController(session);
       await controller.prepare(_picked);
       await controller.search();
       expect(
@@ -519,25 +490,12 @@ void main() {
     () async {
       final source = img.Image(width: 3000, height: 1500);
       img.fill(source, color: img.ColorRgb8(200, 80, 120));
-      final file = File('${tempDirectory.path}/large.png')
-        ..writeAsBytesSync(img.encodePng(source));
-      final platform = _FakeReverseImageInputPlatform(file);
-      final session = ReverseImageSearchSession.single(
-        platform: platform,
-        provider: OutcomeReverseImageProvider(
-          const ReverseImageSearchSuccess(),
-        ),
+      final (controller, platform, file) = flowOver(
+        null,
+        bytes: img.encodePng(source),
+        fileName: 'large.png',
       );
-      final controller = _flowController(session);
-      await controller.prepare(
-        ReverseImageInputReference(
-          contentUri: 'content://share/1',
-          mimeType: 'image/png',
-          sizeBytes: file.lengthSync(),
-          hasReadUriPermission: true,
-          source: ReverseImageInputSource.picker,
-        ),
-      );
+      await controller.prepare(_ref(sizeBytes: file.lengthSync()));
 
       final state = controller.state;
       expect(state.status, ReverseImageFlowStatus.ready);
@@ -551,14 +509,7 @@ void main() {
   );
 
   test('selectEngine without a held image only moves the selection', () async {
-    final file = File('${tempDirectory.path}/image.png')
-      ..writeAsBytesSync(pngHeader(12, 8));
-    final platform = _FakeReverseImageInputPlatform(file);
-    final session = ReverseImageSearchSession(
-      platform: platform,
-      providers: const {},
-    );
-    final controller = _flowController(session);
+    final (controller, _, _) = flowOver(null, providers: const {});
 
     await controller.selectEngine(ReverseImageEngine.iqdb);
     final state = controller.state;
@@ -569,18 +520,14 @@ void main() {
   test(
     'a missing engine in the map is an explicit unavailable failure',
     () async {
-      final file = File('${tempDirectory.path}/image.png')
-        ..writeAsBytesSync(pngHeader(12, 8));
-      final platform = _FakeReverseImageInputPlatform(file);
-      final session = ReverseImageSearchSession(
-        platform: platform,
+      final (controller, _, _) = flowOver(
+        null,
         providers: {
           ReverseImageEngine.sauceNao: OutcomeReverseImageProvider(
             const ReverseImageSearchSuccess(),
           ),
         },
       );
-      final controller = _flowController(session);
       await controller.prepare(_picked);
 
       await controller.selectEngine(ReverseImageEngine.ascii2d);
@@ -597,13 +544,9 @@ void main() {
   );
 
   test('a web-upload outcome arms the file and keeps it owned', () async {
-    final file = File('${tempDirectory.path}/image.png')
-      ..writeAsBytesSync(pngHeader(12, 8));
-    final platform = _FakeReverseImageInputPlatform(file);
     final armer = _RecordingUploadArmer();
-    final session = ReverseImageSearchSession.single(
-      platform: platform,
-      provider: OutcomeReverseImageProvider(
+    final (controller, platform, file) = flowOver(
+      OutcomeReverseImageProvider(
         ReverseImageSearchWebUpload(
           engine: ReverseImageEngine.ascii2d,
           uploadPageUrl: Uri.parse('https://ascii2d.net/'),
@@ -615,7 +558,6 @@ void main() {
       initialEngine: ReverseImageEngine.ascii2d,
       uploadArmer: armer,
     );
-    final controller = _flowController(session);
     await controller.prepare(_picked);
     await controller.search();
 
@@ -634,13 +576,8 @@ void main() {
   test(
     'an arming failure is a visible engine failure keeping the input',
     () async {
-      final file = File('${tempDirectory.path}/image.png')
-        ..writeAsBytesSync(pngHeader(12, 8));
-      final platform = _FakeReverseImageInputPlatform(file);
-      final armer = _RecordingUploadArmer(failArm: true);
-      final session = ReverseImageSearchSession.single(
-        platform: platform,
-        provider: OutcomeReverseImageProvider(
+      final (controller, platform, _) = flowOver(
+        OutcomeReverseImageProvider(
           ReverseImageSearchWebUpload(
             engine: ReverseImageEngine.tinEye,
             uploadPageUrl: Uri.parse('https://tineye.com/'),
@@ -650,9 +587,8 @@ void main() {
           ),
         ),
         initialEngine: ReverseImageEngine.tinEye,
-        uploadArmer: armer,
+        uploadArmer: _RecordingUploadArmer(failArm: true),
       );
-      final controller = _flowController(session);
       await controller.prepare(_picked);
       await controller.search();
 
@@ -668,17 +604,10 @@ void main() {
     test(
       'stopping a running search returns to ready and keeps the image',
       () async {
-        final file = File('${tempDirectory.path}/image.png')
-          ..writeAsBytesSync(pngHeader(12, 8));
-        final platform = _FakeReverseImageInputPlatform(file);
         final provider = OutcomeReverseImageProvider(
           const ReverseImageSearchSuccess(),
         )..blocker = Completer<ReverseImageSearchOutcome>();
-        final session = ReverseImageSearchSession.single(
-          platform: platform,
-          provider: provider,
-        );
-        final controller = _flowController(session);
+        final (controller, platform, _) = flowOver(provider);
 
         await controller.prepare(_picked);
         unawaited(controller.search());
@@ -706,17 +635,8 @@ void main() {
     test(
       'stopping during prepare returns to idle and drops the late copy',
       () async {
-        final file = File('${tempDirectory.path}/image.png')
-          ..writeAsBytesSync(pngHeader(12, 8));
-        final platform = _FakeReverseImageInputPlatform(file)
-          ..copyBlocker = Completer<String>();
-        final session = ReverseImageSearchSession.single(
-          platform: platform,
-          provider: OutcomeReverseImageProvider(
-            const ReverseImageSearchSuccess(),
-          ),
-        );
-        final controller = _flowController(session);
+        final (controller, platform, file) = flowOver(null);
+        platform.copyBlocker = Completer<String>();
 
         unawaited(controller.prepare(_picked));
         await Future<void>.delayed(Duration.zero);
@@ -736,17 +656,8 @@ void main() {
     );
 
     test('stopping during pick discards the late picker result', () async {
-      final file = File('${tempDirectory.path}/image.png')
-        ..writeAsBytesSync(pngHeader(12, 8));
-      final platform = _FakeReverseImageInputPlatform(file)
-        ..pickBlocker = Completer<ReverseImageInputReference?>();
-      final session = ReverseImageSearchSession.single(
-        platform: platform,
-        provider: OutcomeReverseImageProvider(
-          const ReverseImageSearchSuccess(),
-        ),
-      );
-      final controller = _flowController(session);
+      final (controller, platform, _) = flowOver(null);
+      platform.pickBlocker = Completer<ReverseImageInputReference?>();
 
       unawaited(controller.pick());
       await Future<void>.delayed(Duration.zero);

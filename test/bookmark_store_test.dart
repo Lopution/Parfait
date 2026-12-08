@@ -8,6 +8,11 @@ import 'package:parfait/core/user/follow_store.dart';
 import 'helpers/fake_account.dart';
 import 'helpers/illust_fixtures.dart';
 
+BookmarkKey _k(int id) => BookmarkKey(BookmarkEntityType.illust, id);
+
+BookmarkSnapshot _snap(BookmarkKey key, bool bookmarked) =>
+    (key: key, bookmarked: bookmarked, restrict: null);
+
 void main() {
   late ProviderContainer container;
 
@@ -23,12 +28,15 @@ void main() {
   });
 
   BookmarkStore store() => container.read(bookmarkStoreProvider.notifier);
+  void switchAccount(String id) =>
+      (container.read(accountStoreProvider.notifier) as StubAccountStore)
+          .switchCurrentTo(id);
 
   group('BookmarkStore mutation lifecycle', () {
     test(
       'begin is non-optimistic and pending suppresses duplicates (R4/R5)',
       () {
-        const key = BookmarkKey(BookmarkEntityType.illust, 1);
+        final key = _k(1);
 
         final op = store().beginAdd(key, BookmarkRestrict.public)!;
         expect(op, isNotNull);
@@ -55,7 +63,7 @@ void main() {
     );
 
     test('commit flips confirmed state and bumps the revision gate (R4)', () {
-      const key = BookmarkKey(BookmarkEntityType.illust, 1);
+      final key = _k(1);
       final s = store();
       final revisionAtFetch = s.revisionNow();
 
@@ -72,7 +80,7 @@ void main() {
     });
 
     test('delete commit clears bookmark and restrict', () {
-      const key = BookmarkKey(BookmarkEntityType.illust, 9);
+      final key = _k(9);
       final s = store();
       s.observeRemote(key, bookmarked: true, snapshotRevision: 0);
 
@@ -85,7 +93,7 @@ void main() {
     });
 
     test('fail restores confirmed view and surfaces the error (R5)', () {
-      const key = BookmarkKey(BookmarkEntityType.illust, 2);
+      final key = _k(2);
       final s = store();
 
       final op = s.beginDelete(key)!;
@@ -98,7 +106,7 @@ void main() {
     });
 
     test('late completion of a superseded op is dropped (R5)', () {
-      const key = BookmarkKey(BookmarkEntityType.illust, 3);
+      final key = _k(3);
       final s = store();
 
       final first = s.beginAdd(key, BookmarkRestrict.public)!;
@@ -122,13 +130,13 @@ void main() {
 
   group('BookmarkStore remote snapshot merge (R2)', () {
     test('seeds unknown keys from remote values', () {
-      const key = BookmarkKey(BookmarkEntityType.illust, 10);
+      final key = _k(10);
       store().observeRemote(key, bookmarked: true, snapshotRevision: 0);
       expect(store().entryOf(key)!.bookmarked, isTrue);
     });
 
     test('ignores snapshots older than the local confirmation', () {
-      const key = BookmarkKey(BookmarkEntityType.illust, 11);
+      final key = _k(11);
       final s = store();
 
       final op = s.beginAdd(key, BookmarkRestrict.public)!;
@@ -153,7 +161,7 @@ void main() {
     });
 
     test('ignores snapshots while an operation is pending', () {
-      const key = BookmarkKey(BookmarkEntityType.illust, 12);
+      final key = _k(12);
       final s = store();
       s.beginAdd(key, BookmarkRestrict.public);
       s.observeRemote(key, bookmarked: false, snapshotRevision: 999);
@@ -174,55 +182,36 @@ void main() {
         (_, _) => writes++,
         fireImmediately: false,
       );
-      final page = <BookmarkSnapshot>[
-        for (var id = 100; id < 130; id++)
-          (
-            key: BookmarkKey(BookmarkEntityType.illust, id),
-            bookmarked: id.isEven,
-            restrict: null,
-          ),
+      final page = [
+        for (var id = 100; id < 130; id++) _snap(_k(id), id.isEven),
       ];
 
       store().observeRemoteAll(page, snapshotRevision: 0);
       expect(writes, 1);
       // Unseen default-false items stay sparse (omitted from state map).
-      expect(
-        store().entryOf(const BookmarkKey(BookmarkEntityType.illust, 101)),
-        isNull,
-      );
-      expect(
-        store()
-            .entryOf(const BookmarkKey(BookmarkEntityType.illust, 102))!
-            .bookmarked,
-        isTrue,
-      );
+      expect(store().entryOf(_k(101)), isNull);
+      expect(store().entryOf(_k(102))!.bookmarked, isTrue);
 
       store().observeRemoteAll(page, snapshotRevision: 0);
       expect(writes, 1, reason: 'an unchanged page must not notify');
 
-      store().observeRemoteAll(const [
-        (
-          key: BookmarkKey(BookmarkEntityType.illust, 999),
-          bookmarked: false,
-          restrict: null,
-        ),
-      ], snapshotRevision: 0);
+      store().observeRemoteAll([_snap(_k(999), false)], snapshotRevision: 0);
       expect(writes, 1, reason: 'unseen false snapshots emit zero writes');
     });
 
     test('a batch still gates each snapshot on its own entry', () {
-      const pending = BookmarkKey(BookmarkEntityType.illust, 140);
-      const confirmed = BookmarkKey(BookmarkEntityType.illust, 141);
-      const fresh = BookmarkKey(BookmarkEntityType.illust, 142);
+      final pending = _k(140);
+      final confirmed = _k(141);
+      final fresh = _k(142);
       final s = store();
       s.beginAdd(pending, BookmarkRestrict.public);
       s.commit(s.beginAdd(confirmed, BookmarkRestrict.public)!);
       final staleRevision = s.revisionNow() - 1;
 
       s.observeRemoteAll([
-        (key: pending, bookmarked: true, restrict: null),
-        (key: confirmed, bookmarked: false, restrict: null),
-        (key: fresh, bookmarked: true, restrict: null),
+        _snap(pending, true),
+        _snap(confirmed, false),
+        _snap(fresh, true),
       ], snapshotRevision: staleRevision);
 
       expect(s.entryOf(pending)!.isPending, isTrue);
@@ -234,8 +223,8 @@ void main() {
     test(
       'keyed listeners fire only for mutated keys and confirmed matches are no-ops',
       () {
-        const k1 = BookmarkKey(BookmarkEntityType.illust, 101);
-        const k2 = BookmarkKey(BookmarkEntityType.illust, 102);
+        final k1 = _k(101);
+        final k2 = _k(102);
         final s = store();
         var k1Hits = 0;
         var k2Hits = 0;
@@ -254,8 +243,7 @@ void main() {
           sub.close();
         });
 
-        final op = s.beginAdd(k1, BookmarkRestrict.public)!;
-        s.commit(op);
+        s.commit(s.beginAdd(k1, BookmarkRestrict.public)!);
         expect(k1Hits, 2);
         expect(k2Hits, 0);
 
@@ -264,15 +252,13 @@ void main() {
         final rev = s.revisionNow();
         final writesBefore = stateWrites;
         k1Hits = 0;
-        s.observeRemoteAll([
-          (key: k1, bookmarked: true, restrict: null),
-        ], snapshotRevision: rev);
+        s.observeRemoteAll([_snap(k1, true)], snapshotRevision: rev);
         expect(stateWrites, writesBefore);
         expect(k1Hits, 0);
 
         // Mutating k2 notifies only k2, never k1.
         s.observeRemoteAll([
-          (key: k2, bookmarked: true, restrict: null),
+          _snap(k2, true),
         ], snapshotRevision: s.revisionNow());
         expect(k1Hits, 0);
         expect(k2Hits, 1);
@@ -282,13 +268,11 @@ void main() {
 
   group('BookmarkStore account scoping (R8)', () {
     test('state resets when the current account changes', () {
-      const key = BookmarkKey(BookmarkEntityType.illust, 20);
-      final op = store().beginAdd(key, BookmarkRestrict.public)!;
-      store().commit(op);
+      final key = _k(20);
+      store().commit(store().beginAdd(key, BookmarkRestrict.public)!);
       expect(container.read(bookmarkStoreProvider)[key]!.bookmarked, isTrue);
 
-      (container.read(accountStoreProvider.notifier) as StubAccountStore)
-          .switchCurrentTo('200');
+      switchAccount('200');
       container.invalidate(bookmarkStoreProvider);
 
       expect(
@@ -299,14 +283,13 @@ void main() {
     });
 
     test('a payload fetched under account A stays out of account B', () {
-      const key = BookmarkKey(BookmarkEntityType.illust, 21);
+      final key = _k(21);
       final old = container.read(illustStoreProvider)
         ..mergeAll([parseIllust(illustJson(21, pageCount: 2))]);
       final revision = old.revisionNow();
       final follows = container.read(followStoreProvider.notifier);
 
-      (container.read(accountStoreProvider.notifier) as StubAccountStore)
-          .switchCurrentTo('200');
+      switchAccount('200');
       container.read(illustStoreProvider);
       container.read(followStoreProvider);
       store().observeRemote(

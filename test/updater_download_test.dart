@@ -16,23 +16,27 @@ import 'package:parfait/core/updater/update_manifest.dart';
 import 'package:parfait/core/updater/update_service.dart';
 import 'helpers/updater_fakes.dart';
 import 'helpers/download_world.dart';
+import 'helpers/waits.dart';
+
+const _certSha =
+    'abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789';
+
+FakeTransport _bytesTransport(List<int> bytes) => FakeTransport()
+  ..responses.add(
+    ScriptedResponse(contentLength: bytes.length, chunks: [bytes]),
+  );
 
 void main() {
   late Directory directory;
 
-  setUp(() async {
-    directory = await Directory.systemTemp.createTemp('pixiv-updater-test-');
-  });
-
-  tearDown(() async {
-    if (directory.existsSync()) await directory.delete(recursive: true);
-  });
+  setUp(() => directory = testTempDir('pixiv-updater-test-'));
 
   // A coordinator downloading through [transport] into the test directory.
   UpdateDownloadCoordinator coordinatorOver(
-    DownloadTransport transport, [
+    DownloadTransport transport, {
     FakeUpdatePlatform? platform,
-  ]) {
+    UpdateDownloadStateStore? stateStore,
+  }) {
     final manager = DownloadManager(
       transport: transport,
       sinkFactory: UpdateFileSinkFactory(directory),
@@ -42,7 +46,7 @@ void main() {
       manager: manager,
       platform: platform ?? FakeUpdatePlatform(),
       directory: directory,
-      stateStore: MemoryUpdateDownloadStateStore(),
+      stateStore: stateStore ?? MemoryUpdateDownloadStateStore(),
     );
   }
 
@@ -115,12 +119,14 @@ void main() {
   test(
     'streams APK to an owned file and verifies exact size/hash/signer',
     () async {
-      final bytes = <int>[1, 2, 3, 4];
-      final release = _release(bytes);
+      const bytes = <int>[1, 2, 3, 4];
       final platform = FakeUpdatePlatform();
-      final coordinator = coordinatorOver(_BytesTransport(bytes), platform);
+      final coordinator = coordinatorOver(
+        _bytesTransport(bytes),
+        platform: platform,
+      );
 
-      final result = await coordinator.download(release);
+      final result = await coordinator.download(_release(bytes));
 
       expect(result.status, UpdateApplyStatus.downloaded);
       expect(result.path, isNotNull);
@@ -130,15 +136,15 @@ void main() {
   );
 
   test('hash or exact-size mismatch fails closed and cleans the APK', () async {
-    final release = _release(<int>[
+    final release = _release(const [
       1,
       2,
       3,
       4,
     ], expectedHash: List.filled(64, '0').join());
-    final coordinator = coordinatorOver(_BytesTransport(<int>[1, 2, 3, 4]));
-
-    final result = await coordinator.download(release);
+    final result = await coordinatorOver(
+      _bytesTransport(const [1, 2, 3, 4]),
+    ).download(release);
 
     expect(result.status, UpdateApplyStatus.failed);
     expect(result.errorCode, 'apk_hash_mismatch');
@@ -150,20 +156,18 @@ void main() {
     () async {
       final transport = _BlockingTransport();
       final coordinator = coordinatorOver(transport);
-      final download = coordinator.download(_release(<int>[1, 2, 3, 4]));
+      final download = coordinator.download(_release(const [1, 2, 3, 4]));
 
       await transport.opened.future;
       await coordinator.cancel();
 
-      final result = await download;
-
-      expect(result.status, UpdateApplyStatus.canceled);
+      expect((await download).status, UpdateApplyStatus.canceled);
       expect(directory.listSync(), isEmpty);
     },
   );
 
   test('cancel stops a recovered updater download too', () async {
-    final bytes = <int>[1, 2, 3, 4];
+    const bytes = <int>[1, 2, 3, 4];
     final release = _release(bytes);
     final transport = _BlockingTransport(bytes);
     final (coordinator, _) = await recoveredOver(
@@ -177,17 +181,16 @@ void main() {
     await coordinator.cancel();
     transport.release();
 
-    final result = await recovering;
-    expect(result.status, UpdateApplyStatus.canceled);
+    expect((await recovering).status, UpdateApplyStatus.canceled);
     expect(directory.listSync(), isEmpty);
   });
 
   test('a recovered download that ends before its state is saved', () async {
-    final bytes = <int>[1, 2, 3, 4];
+    const bytes = <int>[1, 2, 3, 4];
     final release = _release(bytes);
     final store = _HeldStateStore();
     final (coordinator, manager) = await recoveredOver(
-      _BytesTransport(bytes),
+      _bytesTransport(bytes),
       release,
       store,
     );
@@ -307,50 +310,54 @@ void main() {
     });
   }
 
+  UpdateDownloadState seedPrior(
+    String fileName,
+    List<int> bytes, {
+    required String version,
+    required int versionCode,
+    required String assetUrl,
+  }) {
+    final file = File(p.join(directory.path, fileName))
+      ..writeAsBytesSync(bytes);
+    return UpdateDownloadState(
+      downloadId: 'old-job',
+      version: version,
+      versionCode: versionCode,
+      assetUrl: assetUrl,
+      exactSize: bytes.length,
+      sha256: sha256.convert(bytes).toString(),
+      packageName: updatePackageName,
+      signingCertificateSha256: _certSha,
+      path: file.path,
+    );
+  }
+
   test(
     'first apply after a prior release cleans stale state and downloads on tap 1',
     () async {
-      final oldFile = File(p.join(directory.path, '1_p0.apk'))
-        ..writeAsBytesSync(<int>[9, 9, 9]);
-      final store = MemoryUpdateDownloadStateStore()
-        ..value = UpdateDownloadState(
-          downloadId: 'old-job',
-          version: '0.1.0',
-          versionCode: 1,
-          assetUrl:
-              'https://github.com/Lopution/Parfait/releases/download/v0.1.0/parfait-v0.1.0-github-arm64-v8a.apk',
-          exactSize: 3,
-          sha256: sha256.convert(<int>[9, 9, 9]).toString(),
-          packageName: updatePackageName,
-          signingCertificateSha256:
-              'abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789',
-          path: oldFile.path,
-        );
-      final bytes = <int>[1, 2, 3, 4];
-      final release = _release(bytes);
-      final platform = FakeUpdatePlatform();
-      final manager = DownloadManager(
-        transport: _BytesTransport(bytes),
-        sinkFactory: UpdateFileSinkFactory(directory),
+      final prior = seedPrior(
+        '1_p0.apk',
+        const [9, 9, 9],
+        version: '0.1.0',
+        versionCode: 1,
+        assetUrl:
+            'https://github.com/Lopution/Parfait/releases/download/v0.1.0/parfait-v0.1.0-github-arm64-v8a.apk',
       );
-      addTearDown(manager.dispose);
-      final coordinator = UpdateDownloadCoordinator(
-        manager: manager,
+      final store = MemoryUpdateDownloadStateStore()..value = prior;
+      const bytes = <int>[1, 2, 3, 4];
+      final platform = FakeUpdatePlatform();
+      final coordinator = coordinatorOver(
+        _bytesTransport(bytes),
         platform: platform,
-        directory: directory,
         stateStore: store,
       );
-      final service = UpdateService(
-        manifestTransport: UnusedManifestTransport(),
-        platform: platform,
-        signatureVerifier: _AlwaysValidSignature(),
-        downloader: coordinator,
-      );
-
-      final result = await service.apply(release, confirmed: true);
+      final result = await _service(
+        coordinator,
+        platform,
+      ).apply(_release(bytes), confirmed: true);
 
       expect(result.status, UpdateApplyStatus.installStarted);
-      expect(oldFile.existsSync(), isFalse);
+      expect(File(prior.path).existsSync(), isFalse);
       expect(platform.installCalls, 1);
       expect((await store.read())?.version, '0.1.1');
     },
@@ -359,36 +366,20 @@ void main() {
   test(
     'pruneInstalled deletes a leftover APK once that version is installed',
     () async {
-      final oldFile = File(p.join(directory.path, '2_p0.apk'))
-        ..writeAsBytesSync(<int>[1, 2, 3, 4]);
-      final store = MemoryUpdateDownloadStateStore()
-        ..value = UpdateDownloadState(
-          downloadId: 'old-job',
-          version: '0.1.1',
-          versionCode: 2,
-          assetUrl: _apkUrl,
-          exactSize: 4,
-          sha256: sha256.convert(<int>[1, 2, 3, 4]).toString(),
-          packageName: updatePackageName,
-          signingCertificateSha256:
-              'abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789',
-          path: oldFile.path,
-        );
-      final manager = DownloadManager(
-        transport: _BytesTransport(const [1, 2, 3, 4]),
-        sinkFactory: UpdateFileSinkFactory(directory),
+      final prior = seedPrior(
+        '2_p0.apk',
+        const [1, 2, 3, 4],
+        version: '0.1.1',
+        versionCode: 2,
+        assetUrl: _apkUrl,
       );
-      addTearDown(manager.dispose);
-      final coordinator = UpdateDownloadCoordinator(
-        manager: manager,
-        platform: FakeUpdatePlatform(),
-        directory: directory,
+      final store = MemoryUpdateDownloadStateStore()..value = prior;
+      await coordinatorOver(
+        _bytesTransport(const [1, 2, 3, 4]),
         stateStore: store,
-      );
+      ).pruneInstalled(2);
 
-      await coordinator.pruneInstalled(2);
-
-      expect(oldFile.existsSync(), isFalse);
+      expect(File(prior.path).existsSync(), isFalse);
       expect(await store.read(), isNull);
     },
   );
@@ -397,37 +388,40 @@ void main() {
     'strict updater transport with mirror prefix accepts wrapped CDN hops and rejects escape redirects',
     () async {
       const proxy = 'https://gh-proxy.org';
-      final ok = _ScriptedUpdaterTransport([
-        ScriptedHop(
-          contentLength: 0,
-          statusCode: 302,
-          location:
-              '$proxy/https://release-assets.githubusercontent.com/github-production-release-asset/1/2?sig=abc',
-        ),
-        ScriptedHop(contentLength: 0, statusCode: 200),
-      ], proxyPrefix: proxy);
-      addTearDown(ok.dispose);
-      expect((await _openApk(ok)).statusCode, 200);
+      Future<DownloadResponse> openMirrored(List<ScriptedHop> hops) {
+        final transport = _ScriptedUpdaterTransport(hops, proxyPrefix: proxy);
+        addTearDown(transport.dispose);
+        return _openApk(transport);
+      }
 
-      final bad = _ScriptedUpdaterTransport([
-        ScriptedHop(
-          contentLength: 0,
-          statusCode: 302,
-          location: 'https://evil.example/app.apk',
-        ),
-      ], proxyPrefix: proxy);
-      addTearDown(bad.dispose);
-      expect(_openApk(bad), throwsA(isA<DownloadTransportException>()));
+      expect(
+        (await openMirrored([
+          ScriptedHop(
+            contentLength: 0,
+            statusCode: 302,
+            location:
+                '$proxy/https://release-assets.githubusercontent.com/github-production-release-asset/1/2?sig=abc',
+          ),
+          ScriptedHop(contentLength: 0, statusCode: 200),
+        ])).statusCode,
+        200,
+      );
 
-      final badWrapped = _ScriptedUpdaterTransport([
-        ScriptedHop(
-          contentLength: 0,
-          statusCode: 302,
-          location: '$proxy/https://evil.example/app.apk',
-        ),
-      ], proxyPrefix: proxy);
-      addTearDown(badWrapped.dispose);
-      expect(_openApk(badWrapped), throwsA(isA<DownloadTransportException>()));
+      for (final badLocation in const [
+        'https://evil.example/app.apk',
+        '$proxy/https://evil.example/app.apk',
+      ]) {
+        expect(
+          openMirrored([
+            ScriptedHop(
+              contentLength: 0,
+              statusCode: 302,
+              location: badLocation,
+            ),
+          ]),
+          throwsA(isA<DownloadTransportException>()),
+        );
+      }
     },
   );
 }
@@ -443,12 +437,12 @@ Future<DownloadResponse> _openApk(DownloadTransport transport) =>
     );
 
 UpdateService _service(
-  _FakeDownloader downloader, [
+  UpdateApkDownloader downloader, [
   FakeUpdatePlatform? platform,
 ]) => UpdateService(
   manifestTransport: UnusedManifestTransport(),
   platform: platform ?? FakeUpdatePlatform(),
-  signatureVerifier: _AlwaysValidSignature(),
+  signatureVerifier: FakeUpdateSignatureVerifier(valid: true),
   downloader: downloader,
 );
 
@@ -469,25 +463,20 @@ UpdateRelease _release(List<int> bytes, {String? expectedHash}) {
     'version': '0.1.1',
     'versionCode': 2,
     'packageName': updatePackageName,
-    'signingCertificateSha256':
-        'abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789',
+    'signingCertificateSha256': _certSha,
     'assets': <Map<String, Object?>>[
-      <String, Object?>{
-        'abi': 'arm64-v8a',
-        'url':
-            'https://github.com/Lopution/Parfait/releases/download/v0.1.1/parfait-v0.1.1-github-arm64-v8a.apk',
-        'size': bytes.length,
-        'sha256': hash,
-        'versionCode': 2002,
-      },
-      <String, Object?>{
-        'abi': 'armeabi-v7a',
-        'url':
-            'https://github.com/Lopution/Parfait/releases/download/v0.1.1/parfait-v0.1.1-github-armeabi-v7a.apk',
-        'size': bytes.length,
-        'sha256': hash,
-        'versionCode': 1002,
-      },
+      for (final (abi, code) in const [
+        ('arm64-v8a', 2002),
+        ('armeabi-v7a', 1002),
+      ])
+        {
+          'abi': abi,
+          'url':
+              'https://github.com/Lopution/Parfait/releases/download/v0.1.1/parfait-v0.1.1-github-$abi.apk',
+          'size': bytes.length,
+          'sha256': hash,
+          'versionCode': code,
+        },
     ],
   };
   final raw = jsonEncode(value).codeUnits;
@@ -495,19 +484,6 @@ UpdateRelease _release(List<int> bytes, {String? expectedHash}) {
     manifest: UpdateManifest.parse(String.fromCharCodes(raw)),
     rawManifest: raw,
   );
-}
-
-class _BytesTransport implements DownloadTransport {
-  _BytesTransport(this.bytes);
-
-  final List<int> bytes;
-
-  @override
-  Future<DownloadResponse> open(
-    Uri url, {
-    required Map<String, String> headers,
-    required DownloadCancelToken cancelToken,
-  }) async => _BytesResponse(bytes);
 }
 
 /// Holds the response until cancelled, or until [release] serves [bytes].
@@ -529,7 +505,9 @@ class _BlockingTransport implements DownloadTransport {
     opened.complete();
     await Future.any([cancelToken.whenCancel, _released.future]);
     if (cancelToken.isCancelled) throw const DownloadCancelledException();
-    return _BytesResponse(bytes!);
+    return _bytesTransport(
+      bytes!,
+    ).open(url, headers: headers, cancelToken: cancelToken);
   }
 }
 
@@ -542,24 +520,6 @@ class _HeldStateStore extends MemoryUpdateDownloadStateStore {
     await hold;
     await super.write(state);
   }
-}
-
-class _BytesResponse implements DownloadResponse {
-  _BytesResponse(this.bytes);
-
-  final List<int> bytes;
-
-  @override
-  int get statusCode => 200;
-
-  @override
-  int get contentLength => bytes.length;
-
-  @override
-  Stream<List<int>> get stream => Stream<List<int>>.value(bytes);
-
-  @override
-  Future<void> close() async {}
 }
 
 class _FakeDownloader implements UpdateApkDownloader {
@@ -590,20 +550,10 @@ class _FakeDownloader implements UpdateApkDownloader {
   }
 
   @override
-  Future<void> cancel() async {
-    cancelCalls++;
-  }
+  Future<void> cancel() async => cancelCalls++;
 
   @override
   Future<void> pruneInstalled(int installedBaseVersionCode) async {}
-}
-
-class _AlwaysValidSignature implements UpdateSignatureVerifier {
-  @override
-  Future<UpdateManifestVerification> verify({
-    required List<int> message,
-    required List<int> signature,
-  }) async => const UpdateManifestVerification.valid();
 }
 
 class _ScriptedUpdaterTransport extends HttpDownloadTransport {

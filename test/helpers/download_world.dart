@@ -7,6 +7,7 @@ import 'package:parfait/core/download/download_manager.dart';
 import 'package:parfait/core/download/download_providers.dart';
 import 'package:parfait/core/download/download_request.dart';
 import 'package:parfait/core/download/download_sink.dart';
+import 'package:parfait/core/download/download_task.dart';
 import 'package:parfait/core/download/download_transport.dart';
 import 'package:parfait/core/download/naming_rule.dart';
 import 'package:parfait/core/download/pixiv_download_transport.dart'
@@ -152,14 +153,60 @@ DownloadRequest downloadRequest(
   namingRule: namingRule,
 );
 
+ScriptedResponse okResponse([
+  List<int> bytes = const [1],
+  Completer<void>? gate,
+  Object? error,
+]) => ScriptedResponse(
+  contentLength: bytes.length,
+  chunks: [bytes],
+  completers: gate == null ? null : [gate],
+  error: error,
+);
+
 ScriptedResponse gatedResponse(Completer<void> gate, {int byte = 1}) =>
-    ScriptedResponse(
-      contentLength: 1,
-      chunks: [
-        [byte],
-      ],
-      completers: [gate],
-    );
+    okResponse([byte], gate);
+
+DownloadRecoveryRecord recoveryRecord(
+  String jobId, {
+  DownloadRequest? request,
+  String? dedupeKey,
+  String? groupId,
+  String accountId = 'account-a',
+  DownloadDestination destination = DownloadDestination.builtin,
+  DownloadStatus status = DownloadStatus.running,
+  DateTime? submittedAt,
+  int receivedBytes = 0,
+  int? pendingMediaStoreId,
+  String? finalUri,
+  ResumeAnchor? resumeAnchor,
+  String? ownerId,
+}) {
+  final req = request ?? downloadRequest(900);
+  return DownloadRecoveryRecord(
+    jobId: jobId,
+    dedupeKey: dedupeKey ?? req.dedupeKey,
+    snapshot: DownloadSubmissionSnapshot(
+      snapshotId: 'submission-$jobId',
+      jobId: jobId,
+      groupId: groupId,
+      request: req,
+      accountId: accountId,
+      submittedAt: submittedAt ?? DateTime.utc(2026, 8, 28),
+      destination: destination,
+    ),
+    owner: DownloadOutputOwner(
+      ownerId: ownerId ?? 'output-$jobId',
+      jobId: jobId,
+      accountId: accountId,
+    ),
+    status: status,
+    receivedBytes: receivedBytes,
+    pendingMediaStoreId: pendingMediaStoreId,
+    finalUri: finalUri,
+    resumeAnchor: resumeAnchor,
+  );
+}
 
 /// A raw redirect hop with a scripted status, location and body; each
 /// body chunk can wait on its gate.

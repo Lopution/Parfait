@@ -1,7 +1,6 @@
 import 'dart:async';
 import 'dart:io';
 
-import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -14,28 +13,24 @@ import 'package:parfait/core/network/api_error.dart';
 import 'package:parfait/core/network/compat/network_contracts.dart';
 import 'package:parfait/core/network/next_page_parser.dart';
 import 'package:parfait/l10n/context.dart';
+import 'helpers/platform_channels.dart';
 import 'helpers/prompt_host.dart';
 import 'helpers/localized_app.dart';
 
-Widget _host(Widget child) {
-  return localizedApp(
-    builder: promptHostBuilder,
-    body: Center(child: child),
-  );
-}
+Widget _host(Widget child) => localizedApp(
+  builder: promptHostBuilder,
+  body: Center(child: child),
+);
 
-void _mockClipboard(Map<String, String> store) {
-  final messenger =
-      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
-  messenger.setMockMethodCallHandler(SystemChannels.platform, (call) async {
-    if (call.method == 'Clipboard.setData') {
-      store['text'] = (call.arguments as Map)['text'] as String;
-    }
-    return null;
+File _useTempCrashLog(String prefix) {
+  final dir = Directory.systemTemp.createTempSync(prefix);
+  final file = File('${dir.path}/crash.log');
+  CrashLog.useFile(file);
+  addTearDown(() {
+    CrashLog.useFile(null);
+    dir.deleteSync(recursive: true);
   });
-  addTearDown(
-    () => messenger.setMockMethodCallHandler(SystemChannels.platform, null),
-  );
+  return file;
 }
 
 /// Two failures with the same value: equal, but not the same object.
@@ -49,23 +44,10 @@ class _EqualError {
 
 void main() {
   group('FailureReport', () {
-    late Directory dir;
-    late File file;
-
-    setUp(() {
-      dir = Directory.systemTemp.createTempSync('failure_report_test');
-      file = File('${dir.path}/crash.log');
-      CrashLog.useFile(file);
-    });
-
-    tearDown(() {
-      CrashLog.useFile(null);
-      dir.deleteSync(recursive: true);
-    });
-
     testWidgets('records an error once however often it is mounted', (
       tester,
     ) async {
+      final file = _useTempCrashLog('failure_report_test');
       final first = StateError('boom');
       final second = StateError('again');
       final retried = _EqualError();
@@ -106,8 +88,7 @@ void main() {
   testWidgets('copy diagnostics puts the raw text on the clipboard only', (
     tester,
   ) async {
-    final clipboard = <String, String>{};
-    _mockClipboard(clipboard);
+    final clipboard = mockClipboard();
     await tester.pumpWidget(
       _host(CopyDiagnosticsButton(error: StateError('boom'))),
     );
@@ -116,7 +97,7 @@ void main() {
     await tester.tap(find.text('复制诊断信息'));
     await tester.pump();
 
-    expect(clipboard['text'], 'Bad state: boom');
+    expect(clipboard.text(), 'Bad state: boom');
     expect(find.text('已复制诊断信息'), findsOneWidget);
   });
 
@@ -146,23 +127,10 @@ void main() {
   });
 
   group('showErrorSnackBar', () {
-    late Directory dir;
-    late File file;
-
-    setUp(() {
-      dir = Directory.systemTemp.createTempSync('error_snackbar_test');
-      file = File('${dir.path}/crash.log');
-      CrashLog.useFile(file);
-    });
-
-    tearDown(() {
-      CrashLog.useFile(null);
-      dir.deleteSync(recursive: true);
-    });
-
     testWidgets('shows action + category and records the raw error', (
       tester,
     ) async {
+      final file = _useTempCrashLog('error_snackbar_test');
       await tester.pumpWidget(
         _host(
           Builder(
@@ -292,19 +260,9 @@ void main() {
   });
 
   group('CrashLog', () {
-    late Directory dir;
     late File file;
 
-    setUp(() {
-      dir = Directory.systemTemp.createTempSync('crashlog_test');
-      file = File('${dir.path}/crash.log');
-      CrashLog.useFile(file);
-    });
-
-    tearDown(() {
-      CrashLog.useFile(null);
-      dir.deleteSync(recursive: true);
-    });
+    setUp(() => file = _useTempCrashLog('crashlog_test'));
 
     test('record appends timestamped entries with error and stack', () async {
       CrashLog.record(StateError('boom'), StackTrace.current);

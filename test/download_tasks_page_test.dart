@@ -17,10 +17,10 @@ import 'package:parfait/core/platform/desktop_file_actions.dart';
 import 'package:parfait/core/platform/platform_caps.dart';
 import 'package:parfait/core/settings/settings_controller.dart';
 import 'package:parfait/features/settings/pages/download_tasks_page.dart';
-import 'package:parfait/l10n/app_localizations_delegates.dart';
 import 'package:parfait/app/widgets/prompt_host.dart';
 
 import 'helpers/download_world.dart';
+import 'helpers/localized_app.dart';
 import 'helpers/recording_haptics.dart';
 import 'helpers/prompt_host.dart';
 import 'helpers/waits.dart';
@@ -46,24 +46,22 @@ class _SlowCancelManager extends DownloadManager {
 
 Future<void> _pumpPage(WidgetTester tester, ProviderContainer container) async {
   await tester.pumpWidget(
-    UncontrolledProviderScope(
+    localizedApp(
       container: container,
-      child: const MaterialApp(
-        builder: promptHostBuilder,
-        localizationsDelegates: appLocalizationsDelegates,
-        supportedLocales: [
-          Locale('zh'),
-          Locale('en'),
-          Locale('ja'),
-          Locale('ru'),
-        ],
-        locale: Locale('zh'),
-        home: DownloadTasksPage(),
-      ),
+      builder: promptHostBuilder,
+      home: const DownloadTasksPage(),
     ),
   );
   await tester.pump();
 }
+
+Finder _in(Finder parent, Finder match) =>
+    find.descendant(of: parent, matching: match);
+
+Finder _iconIn(Finder parent, IconData icon) => _in(parent, find.byIcon(icon));
+
+Finder _textIn(Finder parent, String text) =>
+    _in(parent, find.textContaining(text));
 
 /// A built row's `download-task-*`/`download-group-*` key, onstage or in the
 /// lazy cache — this is how we prove the list builds on demand (R6).
@@ -90,6 +88,39 @@ Future<void> _tapUndo(WidgetTester tester) async {
   await tester.tap(promptAction('撤销'));
 }
 
+Future<(DownloadManager, DownloadRecoveryReport)> _recoveredDownloadManager(
+  List<int> ids, {
+  String? groupId,
+  String jobPrefix = 'job',
+}) async {
+  final store = MemoryDownloadRecoveryStore();
+  for (final id in ids) {
+    final jobId = '$jobPrefix-$id';
+    await store.upsert(
+      recoveryRecord(
+        jobId,
+        request: downloadRequest(id),
+        groupId: groupId,
+        submittedAt: DateTime.utc(2026, 9, 30),
+        ownerId: 'out-$jobId',
+      ),
+    );
+  }
+  final manager = DownloadManager(
+    transport: FakeTransport(),
+    sinkFactory: MemorySinkFactory(),
+    submissionContext: () =>
+        const DownloadSubmissionContext(accountId: 'account-a'),
+    recoveryStore: store,
+  );
+  // Inside testWidgets, awaiting an async addTearDown deadlocks on the
+  // retired FakeAsync microtask queue; fire-and-forget matches
+  // downloadManagerProvider's ref.onDispose(manager.dispose).
+  addTearDown(() => unawaited(manager.dispose()));
+  final report = await manager.recover();
+  return (manager, report);
+}
+
 void main() {
   testWidgets('group header pauses, resumes and cancels children', (
     tester,
@@ -112,26 +143,13 @@ void main() {
     );
 
     final header = _groupHeader(group.id);
-    expect(
-      find.descendant(of: header, matching: find.text('批量下载 · 2 项')),
-      findsOneWidget,
-    );
+    expect(_in(header, find.text('批量下载 · 2 项')), findsOneWidget);
     // Collapsed by default (D1) — children stay out of the list entirely.
     expect(_taskRows(skipOffstage: false), findsNothing);
-    expect(
-      find.descendant(of: header, matching: find.byIcon(UiIcons.expandMore)),
-      findsOneWidget,
-    );
-    expect(
-      find.descendant(of: header, matching: find.byIcon(UiIcons.pause)),
-      findsOneWidget,
-    );
+    expect(_iconIn(header, UiIcons.expandMore), findsOneWidget);
+    expect(_iconIn(header, UiIcons.pause), findsOneWidget);
 
-    // Pause the whole group without expanding it; the running children
-    // unwind once their gated chunk completes, queued ones flip directly.
-    await tester.tap(
-      find.descendant(of: header, matching: find.byIcon(UiIcons.pause)),
-    );
+    await tester.tap(_iconIn(header, UiIcons.pause));
     for (final gate in gates) {
       gate.complete();
     }
@@ -140,29 +158,17 @@ void main() {
       () => manager.tasks.every((t) => t.status == DownloadStatus.retryable),
     );
     await tester.pump();
-    expect(
-      find.descendant(of: header, matching: find.textContaining('已暂停')),
-      findsOneWidget,
-    );
-    expect(
-      find.descendant(of: header, matching: find.byIcon(UiIcons.play)),
-      findsOneWidget,
-    );
+    expect(_textIn(header, '已暂停'), findsOneWidget);
+    expect(_iconIn(header, UiIcons.play), findsOneWidget);
 
-    // Resume re-submits every child; the group tracks the new job ids.
-    await tester.tap(
-      find.descendant(of: header, matching: find.byIcon(UiIcons.play)),
-    );
+    await tester.tap(_iconIn(header, UiIcons.play));
     await pumpUntil(
       tester,
       () => manager.tasks.every((t) => t.status == DownloadStatus.running),
     );
     expect(transport.openedUrls, hasLength(4));
 
-    // Cancel lands every child in canceled — preserved output is dropped.
-    await tester.tap(
-      find.descendant(of: header, matching: find.byIcon(UiIcons.close)),
-    );
+    await tester.tap(_iconIn(header, UiIcons.close));
     for (final gate in resumeGates) {
       gate.complete();
     }
@@ -171,16 +177,8 @@ void main() {
       () => manager.tasks.every((t) => t.status == DownloadStatus.canceled),
     );
     await tester.pump();
-    // A canceled group offers 重试 (refresh) — retry accepts canceled
-    // work; 继续 (play_arrow) is reserved for the paused state.
-    expect(
-      find.descendant(of: header, matching: find.byIcon(UiIcons.refresh)),
-      findsOneWidget,
-    );
-    expect(
-      find.descendant(of: header, matching: find.byIcon(UiIcons.play)),
-      findsNothing,
-    );
+    expect(_iconIn(header, UiIcons.refresh), findsOneWidget);
+    expect(_iconIn(header, UiIcons.play), findsNothing);
   });
 
   testWidgets('failed row offers retry and remove', (tester) async {
@@ -188,7 +186,7 @@ void main() {
       responses: [
         ScriptedResponse(
           contentLength: 1,
-          chunks: [
+          chunks: const [
             [1],
           ],
           error: StateError('boom'),
@@ -203,37 +201,14 @@ void main() {
     );
 
     final row = _taskRow(task.id);
-    expect(
-      find.descendant(of: row, matching: find.textContaining('失败')),
-      findsOneWidget,
-    );
-    // C8/D1: the status line carries the localized reason (StateError →
-    // 未知错误), never the raw exception — that goes to the crash log.
-    expect(
-      find.descendant(of: row, matching: find.textContaining('未知错误')),
-      findsOneWidget,
-    );
-    expect(
-      find.descendant(of: row, matching: find.textContaining('boom')),
-      findsNothing,
-    );
-    expect(
-      find.descendant(of: row, matching: find.byType(ParfaitProgressBar)),
-      findsNothing,
-    );
-    expect(
-      find.descendant(of: row, matching: find.byIcon(UiIcons.refresh)),
-      findsOneWidget,
-    );
-    expect(
-      find.descendant(of: row, matching: find.byIcon(UiIcons.removeCircle)),
-      findsOneWidget,
-    );
+    expect(_textIn(row, '失败'), findsOneWidget);
+    expect(_textIn(row, '未知错误'), findsOneWidget);
+    expect(_textIn(row, 'boom'), findsNothing);
+    expect(_in(row, find.byType(ParfaitProgressBar)), findsNothing);
+    expect(_iconIn(row, UiIcons.refresh), findsOneWidget);
+    expect(_iconIn(row, UiIcons.removeCircle), findsOneWidget);
 
-    // Remove dismisses the failed record.
-    await tester.tap(
-      find.descendant(of: row, matching: find.byIcon(UiIcons.removeCircle)),
-    );
+    await tester.tap(_iconIn(row, UiIcons.removeCircle));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 300));
     expect(manager.tasks, isEmpty);
@@ -242,60 +217,18 @@ void main() {
   testWidgets('a task interrupted by a restart says so, not unknown error', (
     tester,
   ) async {
-    // A running record carries no failure kind; recovery turns it into a
-    // kindless retryable task that must not read as 未知错误.
-    final request = downloadRequest(7);
-    final snapshot = DownloadSubmissionSnapshot(
-      snapshotId: 'submission-7',
-      jobId: 'job-7',
-      groupId: null,
-      request: request,
-      accountId: 'account-a',
-      submittedAt: DateTime.utc(2026, 9, 30),
-    );
-    final store = MemoryDownloadRecoveryStore();
-    await store.upsert(
-      DownloadRecoveryRecord(
-        jobId: 'job-7',
-        dedupeKey: request.dedupeKey,
-        snapshot: snapshot,
-        owner: const DownloadOutputOwner(
-          ownerId: 'output-7',
-          jobId: 'job-7',
-          accountId: 'account-a',
-        ),
-        status: DownloadStatus.running,
-      ),
-    );
-    final manager = DownloadManager(
-      transport: FakeTransport(),
-      sinkFactory: MemorySinkFactory(),
-      submissionContext: () =>
-          const DownloadSubmissionContext(accountId: 'account-a'),
-      recoveryStore: store,
-    );
-    final report = await manager.recover();
+    final (manager, report) = await _recoveredDownloadManager(const [7]);
     expect(report.retryableJobIds, ['job-7']);
     expect(manager.taskById('job-7')!.failureKind, isNull);
     final container = ProviderContainer.test(
       overrides: [downloadManagerProvider.overrideWithValue(manager)],
     );
-
     await _pumpPage(tester, container);
 
     final row = _taskRow('job-7');
-    expect(
-      find.descendant(
-        of: row,
-        matching: find.textContaining('应用重启时下载中断，点重试继续'),
-      ),
-      findsOneWidget,
-    );
-    expect(
-      find.descendant(of: row, matching: find.textContaining('未知错误')),
-      findsNothing,
-    );
-    expect(find.descendant(of: row, matching: find.text('详情')), findsNothing);
+    expect(_textIn(row, '应用重启时下载中断，点重试继续'), findsOneWidget);
+    expect(_textIn(row, '未知错误'), findsNothing);
+    expect(_in(row, find.text('详情')), findsNothing);
   });
 
   testWidgets(
@@ -515,12 +448,7 @@ void main() {
       );
       await tester.pump();
 
-      await tester.tap(
-        find.descendant(
-          of: _groupHeader(group.id),
-          matching: find.byIcon(UiIcons.removeCircle),
-        ),
-      );
+      await tester.tap(_iconIn(_groupHeader(group.id), UiIcons.removeCircle));
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 300));
       expect(manager.groups, isEmpty);
@@ -537,9 +465,6 @@ void main() {
     testWidgets(
       'failed/canceled group header offers retry and remove with undo; retryable error group offers retry and cancel',
       (tester) async {
-        Finder iconIn(Finder parent, IconData icon) =>
-            find.descendant(of: parent, matching: find.byIcon(icon));
-
         // 1. Failed group header: Retry + Remove Record (with Undo), never Cancel.
         final (failedContainer, failedManager, _) = await makeDownloadWorld(
           responses: [
@@ -567,10 +492,10 @@ void main() {
         await tester.pump();
 
         final failedHeader = _groupHeader(failedGroup.id);
-        expect(iconIn(failedHeader, UiIcons.refresh), findsOneWidget);
-        expect(iconIn(failedHeader, UiIcons.removeCircle), findsOneWidget);
-        expect(iconIn(failedHeader, UiIcons.close), findsNothing);
-        await tester.tap(iconIn(failedHeader, UiIcons.removeCircle));
+        expect(_iconIn(failedHeader, UiIcons.refresh), findsOneWidget);
+        expect(_iconIn(failedHeader, UiIcons.removeCircle), findsOneWidget);
+        expect(_iconIn(failedHeader, UiIcons.close), findsNothing);
+        await tester.tap(_iconIn(failedHeader, UiIcons.removeCircle));
         await tester.pump();
         await tester.pump(const Duration(milliseconds: 300));
         expect(failedManager.groups, isEmpty);
@@ -582,41 +507,12 @@ void main() {
         await tester.pumpWidget(const SizedBox());
         await tester.pump();
 
-        // 2. Non-paused retryable group (interrupted across restart) shows
-        //    Retry instead of paused Resume, while keeping Cancel; canceling
-        //    transitions its secondary action to Remove.
-        final store = MemoryDownloadRecoveryStore();
-        for (final id in const [3, 4]) {
-          final request = downloadRequest(id);
-          await store.upsert(
-            DownloadRecoveryRecord(
-              jobId: 'job-r-$id',
-              dedupeKey: request.dedupeKey,
-              snapshot: DownloadSubmissionSnapshot(
-                snapshotId: 'sub-r-$id',
-                jobId: 'job-r-$id',
-                groupId: 'group-r',
-                request: request,
-                accountId: 'account-a',
-                submittedAt: DateTime.utc(2026, 9, 30),
-              ),
-              owner: DownloadOutputOwner(
-                ownerId: 'out-r-$id',
-                jobId: 'job-r-$id',
-                accountId: 'account-a',
-              ),
-              status: DownloadStatus.running,
-            ),
-          );
-        }
-        final retryManager = DownloadManager(
-          transport: FakeTransport(),
-          sinkFactory: MemorySinkFactory(),
-          submissionContext: () =>
-              const DownloadSubmissionContext(accountId: 'account-a'),
-          recoveryStore: store,
+        // 2. Non-paused retryable group (interrupted across restart).
+        final (retryManager, _) = await _recoveredDownloadManager(
+          const [3, 4],
+          groupId: 'group-r',
+          jobPrefix: 'job-r',
         );
-        await retryManager.recover();
         final retryContainer = ProviderContainer.test(
           overrides: [downloadManagerProvider.overrideWithValue(retryManager)],
         );
@@ -624,11 +520,11 @@ void main() {
         await tester.pump();
 
         final retryHeader = _groupHeader('group-r');
-        expect(iconIn(retryHeader, UiIcons.refresh), findsOneWidget);
-        expect(iconIn(retryHeader, UiIcons.play), findsNothing);
-        expect(iconIn(retryHeader, UiIcons.close), findsOneWidget);
+        expect(_iconIn(retryHeader, UiIcons.refresh), findsOneWidget);
+        expect(_iconIn(retryHeader, UiIcons.play), findsNothing);
+        expect(_iconIn(retryHeader, UiIcons.close), findsOneWidget);
 
-        await tester.tap(iconIn(retryHeader, UiIcons.close));
+        await tester.tap(_iconIn(retryHeader, UiIcons.close));
         await pumpUntil(
           tester,
           () => retryManager.tasks.every(
@@ -636,7 +532,7 @@ void main() {
           ),
         );
         await tester.pump();
-        expect(iconIn(retryHeader, UiIcons.removeCircle), findsOneWidget);
+        expect(_iconIn(retryHeader, UiIcons.removeCircle), findsOneWidget);
       },
     );
 
@@ -653,10 +549,9 @@ void main() {
             return nextResult;
           },
         );
-        final sinkFactory = _FileUriMemorySinkFactory();
         final manager = DownloadManager(
           transport: FakeTransport()..responses.addAll(done(1)),
-          sinkFactory: sinkFactory,
+          sinkFactory: _FileUriMemorySinkFactory(),
           enforceDefaultDestination: false,
           submissionContext: () => const DownloadSubmissionContext(
             accountId: 'a',
@@ -684,16 +579,9 @@ void main() {
         await tester.pump();
 
         final row = _taskRow(task.id);
-        await tester.tap(
-          find.descendant(
-            of: row,
-            matching: find.byIcon(AppIcons.externalLink),
-          ),
-        );
+        await tester.tap(_iconIn(row, AppIcons.externalLink));
         await tester.pump();
-        await tester.tap(
-          find.descendant(of: row, matching: find.byIcon(AppIcons.folderOpen)),
-        );
+        await tester.tap(_iconIn(row, AppIcons.folderOpen));
         await tester.pump();
         expect(calls, [
           ('openFile', '/tmp/9_p0.jpg', bookmark),
@@ -701,12 +589,7 @@ void main() {
         ]);
 
         nextResult = DesktopFileActionResult.notFound;
-        await tester.tap(
-          find.descendant(
-            of: row,
-            matching: find.byIcon(AppIcons.externalLink),
-          ),
-        );
+        await tester.tap(_iconIn(row, AppIcons.externalLink));
         await tester.pump();
         expect(find.text('文件已不存在'), findsOneWidget);
       },

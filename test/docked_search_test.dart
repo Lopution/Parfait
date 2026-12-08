@@ -67,6 +67,19 @@ Future<void> _openDocked(WidgetTester tester, {Finder? field}) async {
 String _fieldText(WidgetTester tester) =>
     tester.widget<TextField>(find.byType(TextField)).controller!.text;
 
+Future<void> _settleClose(WidgetTester tester) async {
+  await tester.pump();
+  await tester.pump(const Duration(milliseconds: 300));
+}
+
+Future<void> _narrowToPhone(WidgetTester tester) async {
+  setViewSize(tester, const Size(390, 844));
+  for (var i = 0; i < 3; i++) {
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 500));
+  }
+}
+
 void main() {
   testWidgets('Esc leaves the field first, a second Esc closes the panel', (
     tester,
@@ -82,8 +95,7 @@ void main() {
     expect(tester.widget<TextField>(field).focusNode!.hasFocus, isFalse);
 
     await tester.sendKeyEvent(LogicalKeyboardKey.escape);
-    await tester.pump();
-    await tester.pump(const Duration(milliseconds: 300));
+    await _settleClose(tester);
     expect(find.byType(DockedSearchPanel), findsNothing);
     expect(router.state.uri.path, '/recommended');
   });
@@ -93,15 +105,13 @@ void main() {
     await _openDocked(tester);
     // Over the dimmed page, inside the content area and clear of the panel.
     await tester.tapAt(const Offset(400, 400));
-    await tester.pump();
-    await tester.pump(const Duration(milliseconds: 300));
+    await _settleClose(tester);
     expect(find.byType(DockedSearchPanel), findsNothing);
     expect(router.state.uri.path, '/recommended');
 
     await _openDocked(tester);
     await tester.binding.handlePopRoute();
-    await tester.pump();
-    await tester.pump(const Duration(milliseconds: 300));
+    await _settleClose(tester);
     expect(find.byType(DockedSearchPanel), findsNothing);
     expect(router.state.uri.path, '/recommended');
   });
@@ -115,37 +125,22 @@ void main() {
     await tester.pump(const Duration(milliseconds: 300));
 
     final panel = find.byType(DockedSearchPanel);
-    expect(
-      find.descendant(of: panel, matching: findTooltip('筛选')),
-      findsOneWidget,
-    );
+    Finder inPanel(Finder f) => find.descendant(of: panel, matching: f);
+    expect(inPanel(findTooltip('筛选')), findsOneWidget);
     // Switching docked search to User hides the unsupported filter button.
-    await tester.tap(find.descendant(of: panel, matching: find.text('用户')));
-    await tester.pumpAndSettle();
-    expect(
-      find.descendant(of: panel, matching: findTooltip('筛选')),
-      findsNothing,
-    );
-    await tester.tap(
-      find.descendant(of: panel, matching: find.text('插画 & 漫画')),
-    );
-    await tester.pumpAndSettle();
-    await tester.tap(find.descendant(of: panel, matching: findTooltip('筛选')));
-    await tester.pumpAndSettle();
+    await tester.tapAndSettle(inPanel(find.text('用户')));
+    expect(inPanel(findTooltip('筛选')), findsNothing);
+    await tester.tapAndSettle(inPanel(find.text('插画 & 漫画')));
+    await tester.tapAndSettle(inPanel(findTooltip('筛选')));
     await tester.ensureVisible(find.text('纵向'));
     await tester.pump();
     await tester.tap(find.text('纵向'));
     await tester.pump();
     await tester.ensureVisible(find.text('应用'));
     await tester.pump();
-    await tester.tap(find.text('应用'));
-    await tester.pumpAndSettle();
+    await tester.tapText('应用');
 
-    setViewSize(tester, const Size(390, 844));
-    await tester.pump();
-    await tester.pump(const Duration(milliseconds: 500));
-    await tester.pump();
-    await tester.pump(const Duration(milliseconds: 500));
+    await _narrowToPhone(tester);
 
     expect(find.byType(DockedSearchPanel), findsNothing);
     expect(find.byType(SearchInputPage), findsOneWidget);
@@ -166,12 +161,7 @@ void main() {
     await tester.pump(const Duration(milliseconds: 400));
     expect(find.text('应用'), findsOneWidget);
 
-    setViewSize(tester, const Size(390, 844));
-    await tester.pump();
-    await tester.pump(const Duration(milliseconds: 500));
-    await tester.pump();
-    await tester.pump(const Duration(milliseconds: 500));
-    await tester.pump(const Duration(milliseconds: 500));
+    await _narrowToPhone(tester);
 
     expect(find.text('应用'), findsNothing);
     expect(find.byType(DockedSearchPanel), findsNothing);

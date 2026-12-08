@@ -54,38 +54,27 @@ Future<ProviderContainer> _apiContainer({
         // Account B ('200') has no detail.
         final b = request.headers['authorization']!.contains('access-200');
         if (detailFails || b) return http.Response('{}', 503);
-        return http.Response.bytes(
-          utf8.encode(
-            jsonEncode({
-              'novel': {
-                'id': 1,
-                'title': 'novel 1',
-                'caption': 'line one<br />line two<br>line three',
-                'restrict': 0,
-                'x_restrict': 0,
-                'is_bookmarked': false,
-                'text_length': 4000,
-                'total_view': 1234,
-                'total_bookmarks': 56,
-                'create_date': '2026-10-01T12:34:00+09:00',
-                'visible': true,
-                'user': {
-                  'id': 10,
-                  'name': 'user 10',
-                  'account': 'user_10',
-                  'profile_image_urls': <String, String>{},
-                },
-                'tags': [
-                  {'name': 'tag1', 'translated_name': 't1'},
-                ],
-                'image_urls': <String, String>{},
-                if (withSeries) 'series': {'id': 5, 'title': 'series five'},
-              },
-            }),
-          ),
-          200,
-          headers: {'content-type': 'application/json'},
-        );
+        return jsonResponse({
+          'novel': {
+            ...novelJson(1, title: 'novel 1'),
+            'caption': 'line one<br />line two<br>line three',
+            'text_length': 4000,
+            'total_view': 1234,
+            'total_bookmarks': 56,
+            'create_date': '2026-10-01T12:34:00+09:00',
+            'user': {
+              'id': 10,
+              'name': 'user 10',
+              'account': 'user_10',
+              'profile_image_urls': <String, String>{},
+            },
+            'tags': [
+              {'name': 'tag1', 'translated_name': 't1'},
+            ],
+            'image_urls': <String, String>{},
+            if (withSeries) 'series': {'id': 5, 'title': 'series five'},
+          },
+        });
       }
       if (request.url.path.startsWith('/v1/novel/marker/')) {
         markerWrites?.add(request);
@@ -210,11 +199,16 @@ Map<String, Object> _seriesJson(
 http.Response _seriesResponse(
   List<Map<String, dynamic>> novels, {
   String? nextUrl,
-}) => http.Response.bytes(
-  utf8.encode(jsonEncode(_seriesJson(novels, nextUrl: nextUrl))),
-  200,
-  headers: {'content-type': 'application/json'},
-);
+}) => jsonResponse(_seriesJson(novels, nextUrl: nextUrl));
+
+Future<void> _tapCenter(WidgetTester tester) async {
+  await tester.tapAt(const Offset(400, 300));
+  await tester.pumpAndSettle();
+}
+
+VoidCallback? _chevronTap(WidgetTester tester, IconData icon) => tester
+    .widget<ParfaitTappable>(find.widgetWithIcon(ParfaitTappable, icon))
+    .onTap;
 
 void main() {
   testWidgets('immersive reader: chrome toggles, back closes chrome first', (
@@ -242,8 +236,7 @@ void main() {
     expect(find.byIcon(UiIcons.arrowBack), findsNothing);
 
     // Center tap reveals the chrome; the title appears exactly once.
-    await tester.tapAt(const Offset(400, 300));
-    await tester.pumpAndSettle();
+    await _tapCenter(tester);
     expect(barTitle(), findsOneWidget);
     expect(_progressHint(), findsNothing);
     expect(find.byIcon(UiIcons.arrowBack), findsOneWidget);
@@ -269,8 +262,7 @@ void main() {
     // (the passive hint merges `' · page/total'` onto a second line).
     final titleNodes = find.semantics.byLabel(RegExp(r'^novel 1(\n[^ ]|$)'));
     expect(titleNodes, findsOne);
-    await tester.tapAt(const Offset(400, 300));
-    await tester.pumpAndSettle();
+    await _tapCenter(tester);
     expect(tester.renderObject(barTitle()), same(paragraph));
     expect(titleNodes, findsExactly(2));
     semantics.dispose();
@@ -307,8 +299,7 @@ void main() {
     // the page instead of only hiding the bars. The PopScope's chrome-first
     // interception covers the system back gesture; an imperative pop()
     // bypasses it (flutter/flutter#163052).
-    await tester.tapAt(const Offset(400, 300));
-    await tester.pumpAndSettle();
+    await _tapCenter(tester);
     expect(find.byIcon(UiIcons.arrowBack), findsOneWidget);
 
     await tester.tap(find.byIcon(UiIcons.arrowBack));
@@ -367,8 +358,7 @@ void main() {
       },
     );
     await _openReader(tester, container);
-    await tester.tapAt(const Offset(400, 300));
-    await tester.pumpAndSettle();
+    await _tapCenter(tester);
 
     final strip = find.textContaining('系列信息暂不可用');
     expect(strip, findsOneWidget);
@@ -399,26 +389,11 @@ void main() {
           _seriesResponse([_seriesNovel(2, 'two'), _seriesNovel(3, 'three')]),
     );
     await _openReader(tester, container);
-    await tester.tapAt(const Offset(400, 300));
-    await tester.pumpAndSettle();
+    await _tapCenter(tester);
 
     expect(find.text('series five'), findsOneWidget);
-    expect(
-      tester
-          .widget<ParfaitTappable>(
-            find.widgetWithIcon(ParfaitTappable, UiIcons.chevronLeft),
-          )
-          .onTap,
-      isNull,
-    );
-    expect(
-      tester
-          .widget<ParfaitTappable>(
-            find.widgetWithIcon(ParfaitTappable, UiIcons.chevronRight),
-          )
-          .onTap,
-      isNull,
-    );
+    expect(_chevronTap(tester, UiIcons.chevronLeft), isNull);
+    expect(_chevronTap(tester, UiIcons.chevronRight), isNull);
 
     final cursor = await container
         .read(watchlistReadCursorProvider)
@@ -441,8 +416,7 @@ void main() {
           _seriesResponse([_seriesNovel(1, 'one'), _seriesNovel(2, 'two')]),
     );
     await _openReader(tester, container);
-    await tester.tapAt(const Offset(400, 300));
-    await tester.pumpAndSettle();
+    await _tapCenter(tester);
     expect(find.text('series five'), findsOneWidget);
     expect(preferences.intWrites, [1], reason: 'the open novel');
   });
@@ -479,8 +453,7 @@ void main() {
         );
         await tester.pump();
         await _settleReader(tester);
-        await tester.tapAt(const Offset(400, 300));
-        await tester.pumpAndSettle();
+        await _tapCenter(tester);
 
         final barElement = tester.element(
           find.byKey(const Key('novel-series-bar-title')),
@@ -525,26 +498,11 @@ void main() {
             ]),
     );
     await _openReader(tester, container);
-    await tester.tapAt(const Offset(400, 300));
-    await tester.pumpAndSettle();
+    await _tapCenter(tester);
 
     expect(requests.length, 2);
-    expect(
-      tester
-          .widget<ParfaitTappable>(
-            find.widgetWithIcon(ParfaitTappable, UiIcons.chevronLeft),
-          )
-          .onTap,
-      isNotNull,
-    );
-    expect(
-      tester
-          .widget<ParfaitTappable>(
-            find.widgetWithIcon(ParfaitTappable, UiIcons.chevronRight),
-          )
-          .onTap,
-      isNotNull,
-    );
+    expect(_chevronTap(tester, UiIcons.chevronLeft), isNotNull);
+    expect(_chevronTap(tester, UiIcons.chevronRight), isNotNull);
     final cursor = await container
         .read(watchlistReadCursorProvider)
         .read('account', const WatchlistKey(WatchlistType.novel, 5));
@@ -558,25 +516,10 @@ void main() {
       seriesHandler: (_) async => http.Response('err', 503),
     );
     await _openReader(tester, failContainer);
-    await tester.tapAt(const Offset(400, 300));
-    await tester.pumpAndSettle();
+    await _tapCenter(tester);
     expect(find.text('重试'), findsOneWidget);
-    expect(
-      tester
-          .widget<ParfaitTappable>(
-            find.widgetWithIcon(ParfaitTappable, UiIcons.chevronLeft),
-          )
-          .onTap,
-      isNotNull,
-    );
-    expect(
-      tester
-          .widget<ParfaitTappable>(
-            find.widgetWithIcon(ParfaitTappable, UiIcons.chevronRight),
-          )
-          .onTap,
-      isNotNull,
-    );
+    expect(_chevronTap(tester, UiIcons.chevronLeft), isNotNull);
+    expect(_chevronTap(tester, UiIcons.chevronRight), isNotNull);
   });
 
   testWidgets('reader keyboard handler ignores Alt/Ctrl/Meta modifier chords', (
@@ -630,8 +573,7 @@ void main() {
     expect(await places.read('account', 1), isNull);
 
     Future<void> openSheet() async {
-      await tester.tapAt(const Offset(400, 300));
-      await tester.pumpAndSettle();
+      await _tapCenter(tester);
       await tester.tap(find.bySemanticsLabel('阅读进度'));
       await tester.pumpAndSettle();
     }
@@ -670,8 +612,7 @@ void main() {
     // Scrolling to page 1 lets the bookmark move there.
     await tester.tapAt(const Offset(100, 40));
     await tester.pumpAndSettle();
-    await tester.tapAt(const Offset(400, 300));
-    await tester.pumpAndSettle();
+    await _tapCenter(tester);
     await tester.drag(find.byType(ListView), const Offset(0, 4000));
     await tester.pumpAndSettle();
     await openSheet();

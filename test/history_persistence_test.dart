@@ -11,6 +11,69 @@ import 'package:parfait/core/history/history_snapshot.dart';
 import 'package:parfait/core/history/history_tracker.dart';
 import 'package:parfait/core/network/api_error.dart';
 
+const _illust = HistoryContentType.illust;
+const _novel = HistoryContentType.novel;
+
+DateTime _at([int minute = 0]) => DateTime.utc(2026, 8, 27, 12, minute);
+
+Future<({Directory dir, HistoryDatabase db, HistoryRepository repo})>
+_openHistoryWorld(String prefix, DateTime Function() now) async {
+  final dir = await Directory.systemTemp.createTemp(prefix);
+  final db = HistoryDatabase(
+    factory: databaseFactoryFfi,
+    databasePath: path.join(dir.path, 'history.db'),
+  );
+  addTearDown(() async {
+    await db.close();
+    await dir.delete(recursive: true);
+  });
+  return (dir: dir, db: db, repo: HistoryRepository(database: db, now: now));
+}
+
+Future<void> _seedLegacyDb(
+  Directory dir,
+  int version, {
+  String extraColumns = '',
+  Future<void> Function(Database db)? afterCreate,
+}) async {
+  final legacy = await databaseFactoryFfi.openDatabase(
+    path.join(dir.path, 'history.db'),
+    options: OpenDatabaseOptions(
+      version: version,
+      onCreate: (db, _) async {
+        await db.execute('''
+          CREATE TABLE history_records (
+            id INTEGER NOT NULL PRIMARY KEY AUTOINCREMENT,
+            account_id TEXT NOT NULL,
+            content_type TEXT NOT NULL,
+            content_id INTEGER NOT NULL,
+            last_viewed_at INTEGER NOT NULL,
+            title TEXT NOT NULL,
+            author_name TEXT NOT NULL,
+            author_id INTEGER,
+            cover_url TEXT,
+            content_version TEXT,
+            anchor_paragraph_id TEXT,
+            anchor_offset INTEGER,
+            visible_duration_ms INTEGER NOT NULL DEFAULT 0$extraColumns
+          )
+        ''');
+        await afterCreate?.call(db);
+      },
+    ),
+  );
+  await legacy.close();
+}
+
+Future<List<String>> _explain(
+  Database db,
+  String sql, [
+  List<Object?> args = const [],
+]) async {
+  final rows = await db.rawQuery('EXPLAIN QUERY PLAN $sql', args);
+  return [for (final row in rows) row['detail']! as String];
+}
+
 void main() {
   setUpAll(sqfliteFfiInit);
 
@@ -21,71 +84,64 @@ void main() {
     late DateTime now;
 
     setUp(() async {
-      directory = await Directory.systemTemp.createTemp('pixiv-history-test-');
-      database = HistoryDatabase(
-        factory: databaseFactoryFfi,
-        databasePath: path.join(directory.path, 'history.db'),
-      );
-      now = DateTime.utc(2026, 8, 27, 12);
-      repository = HistoryRepository(database: database, now: () => now);
+      now = _at();
+      final world = await _openHistoryWorld('pixiv-history-test-', () => now);
+      directory = world.dir;
+      database = world.db;
+      repository = world.repo;
     });
 
-    tearDown(() async {
-      await database.close();
-      await directory.delete(recursive: true);
-    });
+    Future<void> enqueue(
+      int id, {
+      String account = 'a',
+      bool local = false,
+      int seconds = 10,
+      DateTime? viewedAt,
+    }) => repository.commitView(
+      record: _record(account, _illust, id, viewedAt: viewedAt),
+      writeLocal: local,
+      enqueuePixiv: true,
+      unsubmittedPixivDuration: Duration(seconds: seconds),
+    );
+
+    Future<HistoryRecord?> findRow(
+      int id, {
+      String account = 'a',
+      HistoryContentType type = _illust,
+    }) => repository.find(accountId: account, contentType: type, contentId: id);
+
+    Future<int> deleteRow(
+      int id, {
+      String account = 'a',
+      HistoryContentType type = _illust,
+    }) =>
+        repository.delete(accountId: account, contentType: type, contentId: id);
 
     test('opens one versioned schema and upgrades v1 rows', () async {
-      final databasePath = path.join(directory.path, 'history.db');
-      final legacy = await databaseFactoryFfi.openDatabase(
-        databasePath,
-        options: OpenDatabaseOptions(
-          version: 1,
-          onCreate: (db, _) async {
-            await db.execute('''
-              CREATE TABLE history_records (
-                id INTEGER NOT NULL PRIMARY KEY AUTOINCREMENT,
-                account_id TEXT NOT NULL,
-                content_type TEXT NOT NULL,
-                content_id INTEGER NOT NULL,
-                last_viewed_at INTEGER NOT NULL,
-                title TEXT NOT NULL,
-                author_name TEXT NOT NULL,
-                author_id INTEGER,
-                cover_url TEXT,
-                content_version TEXT,
-                anchor_paragraph_id TEXT,
-                anchor_offset INTEGER,
-                visible_duration_ms INTEGER NOT NULL DEFAULT 0
-              )
-            ''');
-            await db.execute(
-              'CREATE UNIQUE INDEX history_records_identity ON '
-              'history_records(account_id, content_type, content_id)',
-            );
-            await db.execute('''
-              CREATE TABLE pixiv_history_outbox (
-                account_id TEXT NOT NULL,
-                content_type TEXT NOT NULL,
-                content_id INTEGER NOT NULL,
-                duration_ms INTEGER NOT NULL DEFAULT 0,
-                last_viewed_at INTEGER NOT NULL,
-                attempts INTEGER NOT NULL DEFAULT 0,
-                next_attempt_at INTEGER,
-                PRIMARY KEY(account_id, content_type, content_id)
-              )
-            ''');
-          },
-        ),
+      await _seedLegacyDb(
+        directory,
+        1,
+        afterCreate: (db) async {
+          await db.execute(
+            'CREATE UNIQUE INDEX history_records_identity ON '
+            'history_records(account_id, content_type, content_id)',
+          );
+          await db.execute('''
+            CREATE TABLE pixiv_history_outbox (
+              account_id TEXT NOT NULL, content_type TEXT NOT NULL,
+              content_id INTEGER NOT NULL, duration_ms INTEGER NOT NULL DEFAULT 0,
+              last_viewed_at INTEGER NOT NULL, attempts INTEGER NOT NULL DEFAULT 0,
+              next_attempt_at INTEGER, PRIMARY KEY(account_id, content_type, content_id)
+            )
+          ''');
+        },
       );
-      await legacy.close();
-
       final opened = await database.database;
       final columns = await opened.rawQuery(
         'PRAGMA table_info(${HistoryDatabase.historyTable})',
       );
-      expect(columns.any((row) => row['name'] == 'snapshot_version'), isTrue);
-      expect(columns.any((row) => row['name'] == 'tags_text'), isTrue);
+      expect(columns.any((r) => r['name'] == 'snapshot_version'), isTrue);
+      expect(columns.any((r) => r['name'] == 'tags_text'), isTrue);
       final version = await opened.rawQuery('PRAGMA user_version');
       expect(
         (version.single['user_version'] as num).toInt(),
@@ -96,52 +152,20 @@ void main() {
     test(
       'upgrades v2 rows to v3 with null tags_text and preserves data',
       () async {
-        final databasePath = path.join(directory.path, 'history.db');
-        final legacy = await databaseFactoryFfi.openDatabase(
-          databasePath,
-          options: OpenDatabaseOptions(
-            version: 2,
-            onCreate: (db, _) async {
-              await db.execute('''
-              CREATE TABLE history_records (
-                id INTEGER NOT NULL PRIMARY KEY AUTOINCREMENT,
-                account_id TEXT NOT NULL,
-                content_type TEXT NOT NULL,
-                content_id INTEGER NOT NULL,
-                last_viewed_at INTEGER NOT NULL,
-                title TEXT NOT NULL,
-                author_name TEXT NOT NULL,
-                author_id INTEGER,
-                cover_url TEXT,
-                content_version TEXT,
-                anchor_paragraph_id TEXT,
-                anchor_offset INTEGER,
-                visible_duration_ms INTEGER NOT NULL DEFAULT 0,
-                snapshot_version INTEGER NOT NULL DEFAULT 1
-              )
-            ''');
-              await db.insert('history_records', {
-                'account_id': 'a',
-                'content_type': 'illust',
-                'content_id': 42,
-                'last_viewed_at': DateTime.utc(
-                  2026,
-                  8,
-                  27,
-                ).microsecondsSinceEpoch,
-                'title': 'legacy art',
-                'author_name': 'legacy artist',
-              });
-            },
-          ),
+        await _seedLegacyDb(
+          directory,
+          2,
+          extraColumns: ', snapshot_version INTEGER NOT NULL DEFAULT 1',
+          afterCreate: (db) => db.insert('history_records', {
+            'account_id': 'a',
+            'content_type': 'illust',
+            'content_id': 42,
+            'last_viewed_at': DateTime.utc(2026, 8, 27).microsecondsSinceEpoch,
+            'title': 'legacy art',
+            'author_name': 'legacy artist',
+          }),
         );
-        await legacy.close();
-
-        final row = await repository.find(
-          accountId: 'a',
-          contentType: HistoryContentType.illust,
-          contentId: 42,
-        );
+        final row = await findRow(42);
         expect(row, isNotNull);
         expect(row!.snapshot.title, 'legacy art');
         expect(row.snapshot.tagsText, isNull);
@@ -161,12 +185,12 @@ void main() {
         );
         expect(formatHistoryTagsText(const []), isNull);
 
-        final rows = [
+        for (final row in [
           HistoryRecord(
             accountId: 'a',
-            contentType: HistoryContentType.illust,
+            contentType: _illust,
             contentId: 1001,
-            lastViewedAt: DateTime.utc(2026, 8, 27, 12, 1),
+            lastViewedAt: _at(1),
             snapshot: const HistorySnapshot(
               title: 'Sunset Sketch',
               authorName: 'Alice',
@@ -176,11 +200,11 @@ void main() {
           ),
           HistoryRecord(
             accountId: 'a',
-            contentType: HistoryContentType.novel,
+            contentType: _novel,
             contentId: 2002,
-            lastViewedAt: DateTime.utc(2026, 8, 27, 12, 2),
+            lastViewedAt: _at(2),
             snapshot: const HistorySnapshot(
-              title: '100% Pure_Rain\\Story',
+              title: r'100% Pure_Rain\Story',
               authorName: 'Bob',
               authorId: 5002,
               tagsText: 'オリジナル\n原创',
@@ -188,63 +212,35 @@ void main() {
           ),
           HistoryRecord(
             accountId: 'a',
-            contentType: HistoryContentType.illust,
+            contentType: _illust,
             contentId: 3003,
-            lastViewedAt: DateTime.utc(2026, 8, 27, 12, 3),
+            lastViewedAt: _at(3),
             snapshot: const HistorySnapshot(
               title: 'No Tags Legacy',
               authorName: 'Alice',
               authorId: 5001,
             ),
           ),
-        ];
-        for (final row in rows) {
+        ]) {
           await repository.upsert(row);
         }
 
-        // Multi-token AND with full-width space across author + translated tag.
-        final byTagAndAuthor = await repository.page(
+        Future<List<int>> searchIds(String q) async => (await repository.page(
           accountId: 'a',
-          query: 'alice\u3000未花',
-        );
-        expect(byTagAndAuthor.records.map((r) => r.contentId), [1001]);
+          query: q,
+        )).records.map((r) => r.contentId).toList();
 
-        // Exact positive ID matches content_id and author_id without partial hits.
-        expect(
-          (await repository.page(
-            accountId: 'a',
-            query: '2002',
-          )).records.map((r) => r.contentId),
-          [2002],
-        );
-        expect(
-          (await repository.page(
-            accountId: 'a',
-            query: '5001',
-          )).records.map((r) => r.contentId),
-          [3003, 1001],
-        );
-        expect(
-          (await repository.page(
-            accountId: 'a',
-            query: '100',
-          )).records.map((r) => r.contentId),
-          [2002], // matches "100%" in title, NOT content_id 1001
-        );
-
-        // LIKE wildcards %, _, \ are matched literally.
-        expect(
-          (await repository.page(
-            accountId: 'a',
-            query: r'100% Pure_Rain\',
-          )).records.map((r) => r.contentId),
-          [2002],
-        );
+        // Multi-token AND, exact IDs, and literal LIKE wildcards %, _, \.
+        expect(await searchIds('alice\u3000未花'), [1001]);
+        expect(await searchIds('2002'), [2002]);
+        expect(await searchIds('5001'), [3003, 1001]);
+        expect(await searchIds('100'), [2002]);
+        expect(await searchIds(r'100% Pure_Rain\'), [2002]);
 
         // Combined contentType + query + keyset pagination.
         final first = await repository.page(
           accountId: 'a',
-          contentType: HistoryContentType.illust,
+          contentType: _illust,
           query: 'alice',
           limit: 1,
         );
@@ -252,7 +248,7 @@ void main() {
         expect(first.hasMore, isTrue);
         final second = await repository.page(
           accountId: 'a',
-          contentType: HistoryContentType.illust,
+          contentType: _illust,
           query: 'alice',
           after: (
             viewedAt: first.records.single.lastViewedAt,
@@ -266,16 +262,9 @@ void main() {
     );
 
     test('upserts, orders and isolates records by account', () async {
-      await repository.upsert(_record('a', HistoryContentType.illust, 1));
-      await repository.upsert(
-        _record(
-          'a',
-          HistoryContentType.novel,
-          2,
-          viewedAt: DateTime.utc(2026, 8, 27, 12, 1),
-        ),
-      );
-      await repository.upsert(_record('b', HistoryContentType.illust, 3));
+      await repository.upsert(_record('a', _illust, 1));
+      await repository.upsert(_record('a', _novel, 2, viewedAt: _at(1)));
+      await repository.upsert(_record('b', _illust, 3));
 
       final page = await repository.page(accountId: 'a', limit: 1);
       expect(await repository.count(accountId: 'a'), 2);
@@ -283,14 +272,7 @@ void main() {
       expect(page.hasMore, isTrue);
       expect(await repository.count(accountId: 'b'), 1);
 
-      await repository.upsert(
-        _record(
-          'a',
-          HistoryContentType.illust,
-          1,
-          viewedAt: DateTime.utc(2026, 8, 27, 12, 2),
-        ),
-      );
+      await repository.upsert(_record('a', _illust, 1, viewedAt: _at(2)));
       expect(await repository.count(accountId: 'a'), 2);
       expect(
         (await repository.page(accountId: 'a')).records.first.contentId,
@@ -300,22 +282,11 @@ void main() {
 
     test('a delete while a page is read leaves the rest reachable', () async {
       for (var id = 1; id <= 3; id++) {
-        await repository.upsert(
-          _record(
-            'a',
-            HistoryContentType.illust,
-            id,
-            viewedAt: DateTime.utc(2026, 8, 27, 12, id),
-          ),
-        );
+        await repository.upsert(_record('a', _illust, id, viewedAt: _at(id)));
       }
       // Started together, the delete lands after the page's first read.
       final page = repository.page(accountId: 'a', limit: 2);
-      final deleted = repository.delete(
-        accountId: 'a',
-        contentType: HistoryContentType.illust,
-        contentId: 3,
-      );
+      final deleted = deleteRow(3);
       expect(await deleted, 1);
       final result = await page;
       expect([for (final r in result.records) r.contentId], [3, 2]);
@@ -323,101 +294,76 @@ void main() {
     });
 
     test('history read plans use indexes instead of table scans', () async {
-      await repository.upsert(_record('a', HistoryContentType.illust, 1));
-      await repository.commitView(
-        record: _record('a', HistoryContentType.illust, 2),
-        writeLocal: false,
-        enqueuePixiv: true,
-        unsubmittedPixivDuration: const Duration(seconds: 10),
-      );
+      await repository.upsert(_record('a', _illust, 1));
+      await enqueue(2);
       final db = await database.database;
 
-      Future<List<String>> explain(
-        String sql, [
-        List<Object?> args = const [],
-      ]) async {
-        final rows = await db.rawQuery('EXPLAIN QUERY PLAN $sql', args);
-        return [for (final row in rows) row['detail']! as String];
-      }
-
-      final pagePlan = await explain(
-        'SELECT * FROM ${HistoryDatabase.historyTable} '
-        'WHERE account_id = ? '
-        'ORDER BY last_viewed_at DESC, id DESC LIMIT 30 OFFSET 0',
-        ['a'],
-      );
-      final countPlan = await explain(
-        'SELECT COUNT(*) FROM ${HistoryDatabase.historyTable} '
-        'WHERE account_id = ?',
-        ['a'],
-      );
-      final findPlan = await explain(
-        'SELECT * FROM ${HistoryDatabase.historyTable} '
-        'WHERE account_id = ? AND content_type = ? AND content_id = ? '
-        'LIMIT 1',
-        ['a', HistoryContentType.illust.storageValue, 1],
-      );
-      final outboxPlan = await explain(
-        'SELECT * FROM ${HistoryDatabase.outboxTable} '
-        'WHERE account_id = ? AND '
-        '(next_attempt_at IS NULL OR next_attempt_at <= ?) '
-        'ORDER BY last_viewed_at ASC LIMIT 10',
-        ['a', now.microsecondsSinceEpoch],
-      );
-
-      expect(pagePlan.join('\n'), contains('history_records_order'));
-      expect(countPlan.join('\n'), contains('COVERING INDEX history_records_'));
-      expect(findPlan.join('\n'), contains('history_records_identity'));
-      expect(outboxPlan.join('\n'), contains('pixiv_history_outbox_ready'));
-      for (final detail in [
-        ...pagePlan,
-        ...countPlan,
-        ...findPlan,
-        ...outboxPlan,
-      ]) {
-        expect(detail.toUpperCase(), isNot(contains('SCAN TABLE')));
+      final plans = [
+        (
+          await _explain(
+            db,
+            'SELECT * FROM ${HistoryDatabase.historyTable} '
+            'WHERE account_id = ? ORDER BY last_viewed_at DESC, id DESC LIMIT 30 OFFSET 0',
+            ['a'],
+          ),
+          'history_records_order',
+        ),
+        (
+          await _explain(
+            db,
+            'SELECT COUNT(*) FROM ${HistoryDatabase.historyTable} WHERE account_id = ?',
+            ['a'],
+          ),
+          'COVERING INDEX history_records_',
+        ),
+        (
+          await _explain(
+            db,
+            'SELECT * FROM ${HistoryDatabase.historyTable} '
+            'WHERE account_id = ? AND content_type = ? AND content_id = ? LIMIT 1',
+            ['a', _illust.storageValue, 1],
+          ),
+          'history_records_identity',
+        ),
+        (
+          await _explain(
+            db,
+            'SELECT * FROM ${HistoryDatabase.outboxTable} WHERE account_id = ? AND '
+            '(next_attempt_at IS NULL OR next_attempt_at <= ?) '
+            'ORDER BY last_viewed_at ASC LIMIT 10',
+            ['a', now.microsecondsSinceEpoch],
+          ),
+          'pixiv_history_outbox_ready',
+        ),
+      ];
+      for (final (plan, expectedIndex) in plans) {
+        expect(plan.join('\n'), contains(expectedIndex));
+        for (final detail in plan) {
+          expect(detail.toUpperCase(), isNot(contains('SCAN TABLE')));
+        }
       }
     });
 
     test(
       'deletes one typed record without crossing account boundaries',
       () async {
-        await repository.upsert(_record('a', HistoryContentType.illust, 1));
-        await repository.upsert(_record('a', HistoryContentType.novel, 2));
-        await repository.upsert(_record('b', HistoryContentType.illust, 1));
+        await repository.upsert(_record('a', _illust, 1));
+        await repository.upsert(_record('a', _novel, 2));
+        await repository.upsert(_record('b', _illust, 1));
 
-        expect(
-          await repository.delete(
-            accountId: 'a',
-            contentType: HistoryContentType.illust,
-            contentId: 1,
-          ),
-          1,
-        );
-        expect(
-          await repository.find(
-            accountId: 'a',
-            contentType: HistoryContentType.illust,
-            contentId: 1,
-          ),
-          isNull,
-        );
+        expect(await deleteRow(1), 1);
+        expect(await findRow(1), isNull);
         expect(await repository.count(accountId: 'a'), 1);
         expect(await repository.count(accountId: 'b'), 1);
       },
     );
 
     test('commits local row and merged outbox duration atomically', () async {
-      final record = _record('a', HistoryContentType.illust, 42);
-      await repository.commitView(
-        record: record,
-        writeLocal: true,
-        enqueuePixiv: true,
-        unsubmittedPixivDuration: const Duration(seconds: 10),
-      );
+      final record = _record('a', _illust, 42);
+      await enqueue(42, local: true);
       await repository.commitView(
         record: record.copyWith(
-          lastViewedAt: DateTime.utc(2026, 8, 27, 12, 2),
+          lastViewedAt: _at(2),
           visibleDuration: const Duration(seconds: 14),
         ),
         writeLocal: true,
@@ -428,23 +374,11 @@ void main() {
       final pending = await repository.pendingOutbox(accountId: 'a');
       expect(pending, hasLength(1));
       expect(pending.single.unsubmittedDuration, const Duration(seconds: 14));
-      expect(
-        (await repository.find(
-          accountId: 'a',
-          contentType: HistoryContentType.illust,
-          contentId: 42,
-        ))!.visibleDuration,
-        const Duration(seconds: 14),
-      );
+      expect((await findRow(42))!.visibleDuration, const Duration(seconds: 14));
     });
 
     test('flushes successful work and retains failures with backoff', () async {
-      await repository.commitView(
-        record: _record('a', HistoryContentType.illust, 1),
-        writeLocal: false,
-        enqueuePixiv: true,
-        unsubmittedPixivDuration: const Duration(seconds: 10),
-      );
+      await enqueue(1);
       final remote = _FakeRemote()..shouldFail = true;
       await expectLater(
         repository.flushOutbox(accountId: 'a', remote: remote),
@@ -452,10 +386,7 @@ void main() {
       );
       expect(remote.calls, [1]);
       expect(
-        await repository.pendingOutbox(
-          accountId: 'a',
-          now: DateTime.utc(2026, 8, 27, 12),
-        ),
+        await repository.pendingOutbox(accountId: 'a', now: _at()),
         isEmpty,
       );
 
@@ -475,16 +406,10 @@ void main() {
     });
 
     test('a visit made while its POST is in flight stays queued', () async {
-      final record = _record('a', HistoryContentType.illust, 1);
-      Future<void> visit(DateTime at) => repository.commitView(
-        record: record.copyWith(lastViewedAt: at),
-        writeLocal: false,
-        enqueuePixiv: true,
-        unsubmittedPixivDuration: const Duration(seconds: 10),
-      );
-      await visit(DateTime.utc(2026, 8, 27, 12));
-      final later = DateTime.utc(2026, 8, 27, 12, 1);
-      final remote = _FakeRemote()..inFlight = () => visit(later);
+      await enqueue(1, viewedAt: _at());
+      final later = _at(1);
+      final remote = _FakeRemote()
+        ..inFlight = () => enqueue(1, viewedAt: later);
 
       await repository.flushOutbox(accountId: 'a', remote: remote);
       final pending = await repository.pendingOutbox(accountId: 'a');
@@ -492,50 +417,34 @@ void main() {
     });
 
     test('a server error waits out its backoff without a report', () async {
-      await repository.commitView(
-        record: _record('a', HistoryContentType.illust, 1),
-        writeLocal: false,
-        enqueuePixiv: true,
-        unsubmittedPixivDuration: const Duration(seconds: 10),
-      );
+      await enqueue(1);
       final remote = _FakeRemote()
         ..shouldFail = true
         ..failure = const ApiHttpError(503);
-      await repository.flushOutbox(accountId: 'a', remote: remote);
+      Future<void> flush() =>
+          repository.flushOutbox(accountId: 'a', remote: remote);
+
+      await flush();
       expect(remote.calls, [1]);
       expect(await repository.pendingOutbox(accountId: 'a'), isEmpty);
       // Still inside backoff: a repeated flush stays quiet without calling remote.
-      await repository.flushOutbox(accountId: 'a', remote: remote);
+      await flush();
       expect(remote.calls, [1]);
-      // A newly enqueued ready row must flush immediately despite item 1's backoff,
-      // even if enqueued concurrently with a backoff-hint refresh.
+      // A newly enqueued ready row flushes immediately despite item 1's backoff.
       remote.shouldFail = false;
-      final racingFlush = repository.flushOutbox(
-        accountId: 'a',
-        remote: remote,
-      );
-      await repository.commitView(
-        record: _record('a', HistoryContentType.illust, 99),
-        writeLocal: false,
-        enqueuePixiv: true,
-        unsubmittedPixivDuration: const Duration(seconds: 10),
-      );
+      final racingFlush = flush();
+      await enqueue(99);
       await racingFlush;
-      await repository.flushOutbox(accountId: 'a', remote: remote);
+      await flush();
       expect(remote.calls, [1, 99]);
       now = now.add(const Duration(seconds: 2));
       expect(await repository.pendingOutbox(accountId: 'a'), hasLength(1));
-      await repository.flushOutbox(accountId: 'a', remote: remote);
+      await flush();
       expect(remote.calls, [1, 99, 1]);
       // Empty hint clears when a new item is enqueued later.
-      await repository.flushOutbox(accountId: 'a', remote: remote);
-      await repository.commitView(
-        record: _record('a', HistoryContentType.illust, 2),
-        writeLocal: false,
-        enqueuePixiv: true,
-        unsubmittedPixivDuration: const Duration(seconds: 10),
-      );
-      await repository.flushOutbox(accountId: 'a', remote: remote);
+      await flush();
+      await enqueue(2);
+      await flush();
       expect(remote.calls, [1, 99, 1, 2]);
     });
 
@@ -568,22 +477,13 @@ void main() {
         return changes;
       }
 
-      final record = _record('a', HistoryContentType.illust, 1);
+      final record = _record('a', _illust, 1);
       await repository.upsert(record);
       expect(await announced(), 1);
 
-      await repository.commitView(
-        record: record,
-        writeLocal: false,
-        enqueuePixiv: true,
-        unsubmittedPixivDuration: const Duration(seconds: 10),
-      );
+      await enqueue(1);
       await repository.clearOutbox('a');
-      await repository.delete(
-        accountId: 'a',
-        contentType: HistoryContentType.novel,
-        contentId: 1,
-      );
+      await deleteRow(1, type: _novel);
       expect(await announced(), 1, reason: 'no row changed');
 
       await repository.commitView(
@@ -592,23 +492,14 @@ void main() {
         enqueuePixiv: false,
         unsubmittedPixivDuration: Duration.zero,
       );
-      await repository.delete(
-        accountId: 'a',
-        contentType: HistoryContentType.illust,
-        contentId: 1,
-      );
+      await deleteRow(1);
       await repository.clear('a');
       expect(await announced(), 4);
     });
 
     test('clear removes only the selected account and its outbox', () async {
       for (final account in ['a', 'b']) {
-        await repository.commitView(
-          record: _record(account, HistoryContentType.illust, 1),
-          writeLocal: true,
-          enqueuePixiv: true,
-          unsubmittedPixivDuration: const Duration(seconds: 10),
-        );
+        await enqueue(1, account: account, local: true);
       }
       await repository.clear('a');
       expect(await repository.count(accountId: 'a'), 0);
@@ -621,22 +512,20 @@ void main() {
       'mergeAll, deleteAll, v4 indexes, and search coalescing keep history fast and atomic',
       () async {
         final db = await database.database;
-        final typePlan = await db.rawQuery(
-          'EXPLAIN QUERY PLAN SELECT id FROM history_records '
-          "WHERE account_id = 'a' AND content_type = 'novel' "
-          'ORDER BY last_viewed_at DESC, id DESC LIMIT 30',
-        );
         expect(
-          typePlan.map((r) => '${r['detail']}').join(' '),
+          (await _explain(
+            db,
+            "SELECT id FROM history_records WHERE account_id = 'a' "
+            "AND content_type = 'novel' ORDER BY last_viewed_at DESC, id DESC LIMIT 30",
+          )).join(' '),
           contains('history_records_type_order'),
         );
-        final authorPlan = await db.rawQuery(
-          'EXPLAIN QUERY PLAN SELECT id FROM history_records '
-          "WHERE account_id = 'a' AND author_id = 42 "
-          'ORDER BY last_viewed_at DESC, id DESC LIMIT 30',
-        );
         expect(
-          authorPlan.map((r) => '${r['detail']}').join(' '),
+          (await _explain(
+            db,
+            "SELECT id FROM history_records WHERE account_id = 'a' "
+            'AND author_id = 42 ORDER BY last_viewed_at DESC, id DESC LIMIT 30',
+          )).join(' '),
           contains('history_records_author'),
         );
 
@@ -647,44 +536,36 @@ void main() {
         final t1 = DateTime.utc(2026, 9, 1);
         final t2 = DateTime.utc(2026, 9, 2);
         final t3 = DateTime.utc(2026, 9, 3);
-        await repository.upsert(
-          _record('a', HistoryContentType.illust, 1, viewedAt: t2),
-        );
+        await repository.upsert(_record('a', _illust, 1, viewedAt: t2));
         await Future<void>.delayed(Duration.zero);
         changeEvents = 0;
 
         // Deduplicates duplicate identities, skips older row 1, writes 2 & 3 once.
         final written = await repository.mergeAll('a', [
-          _record('a', HistoryContentType.illust, 1, viewedAt: t1),
-          _record('a', HistoryContentType.illust, 2, viewedAt: t1),
-          _record('a', HistoryContentType.illust, 2, viewedAt: t3),
-          _record('a', HistoryContentType.novel, 3, viewedAt: t2),
+          _record('a', _illust, 1, viewedAt: t1),
+          _record('a', _illust, 2, viewedAt: t1),
+          _record('a', _illust, 2, viewedAt: t3),
+          _record('a', _novel, 3, viewedAt: t2),
         ]);
         await Future<void>.delayed(Duration.zero);
         expect(written, 2);
         expect(changeEvents, 1);
-        expect(
-          (await repository.find(
-            accountId: 'a',
-            contentType: HistoryContentType.illust,
-            contentId: 2,
-          ))!.lastViewedAt,
-          t3,
-        );
+        expect((await findRow(2))!.lastViewedAt, t3);
 
         // Overlapping searches coalesce superseded unstarted queries.
-        final f1 = repository.page(accountId: 'a', query: 'title');
-        final f2 = repository.page(accountId: 'a', query: 'nonexistent-mid');
-        final f3 = repository.page(accountId: 'a', query: '3');
-        final results = await Future.wait([f1, f2, f3]);
+        final results = await Future.wait([
+          repository.page(accountId: 'a', query: 'title'),
+          repository.page(accountId: 'a', query: 'nonexistent-mid'),
+          repository.page(accountId: 'a', query: '3'),
+        ]);
         expect(results[1].records.map((r) => r.contentId), [3]);
         expect(results[2].records.map((r) => r.contentId), [3]);
 
         // deleteAll removes multiple rows in one transaction with one change event.
         changeEvents = 0;
         final deleted = await repository.deleteAll('a', const [
-          (contentType: HistoryContentType.illust, contentId: 1),
-          (contentType: HistoryContentType.illust, contentId: 2),
+          (contentType: _illust, contentId: 1),
+          (contentType: _illust, contentId: 2),
         ]);
         await Future<void>.delayed(Duration.zero);
         expect(deleted, 2);
@@ -697,26 +578,12 @@ void main() {
   test(
     'HistoryTracker counts only elapsed visible segments and no timer',
     () async {
-      final directory = await Directory.systemTemp.createTemp(
-        'pixiv-history-tracker-',
-      );
-      final database = HistoryDatabase(
-        factory: databaseFactoryFfi,
-        databasePath: path.join(directory.path, 'history.db'),
-      );
-      addTearDown(() async {
-        await database.close();
-        await directory.delete(recursive: true);
-      });
-      final repository = HistoryRepository(
-        database: database,
-        now: () => DateTime.utc(2026, 8, 27, 12),
-      );
+      final world = await _openHistoryWorld('pixiv-history-tracker-', _at);
       final clock = _ManualClock();
       final tracker = HistoryTracker(
-        repository: repository,
+        repository: world.repo,
         accountId: 'a',
-        contentType: HistoryContentType.illust,
+        contentType: _illust,
         contentId: 7,
         snapshot: const HistorySnapshot(title: 'work', authorName: 'artist'),
         localHistoryEnabled: true,
@@ -731,14 +598,14 @@ void main() {
       clock.advance(const Duration(seconds: 8));
       await tracker.finish();
 
-      final record = await repository.find(
+      final record = await world.repo.find(
         accountId: 'a',
-        contentType: HistoryContentType.illust,
+        contentType: _illust,
         contentId: 7,
       );
       expect(record!.visibleDuration, const Duration(seconds: 11));
       expect(
-        (await repository.pendingOutbox(
+        (await world.repo.pendingOutbox(
           accountId: 'a',
         )).single.unsubmittedDuration,
         const Duration(seconds: 11),
@@ -752,19 +619,17 @@ HistoryRecord _record(
   HistoryContentType contentType,
   int contentId, {
   DateTime? viewedAt,
-}) {
-  return HistoryRecord(
-    accountId: accountId,
-    contentType: contentType,
-    contentId: contentId,
-    lastViewedAt: viewedAt ?? DateTime.utc(2026, 8, 27, 12),
-    snapshot: const HistorySnapshot(
-      title: 'title',
-      authorName: 'author',
-      coverUrl: 'https://i.pximg.net/cover.jpg',
-    ),
-  );
-}
+}) => HistoryRecord(
+  accountId: accountId,
+  contentType: contentType,
+  contentId: contentId,
+  lastViewedAt: viewedAt ?? _at(),
+  snapshot: const HistorySnapshot(
+    title: 'title',
+    authorName: 'author',
+    coverUrl: 'https://i.pximg.net/cover.jpg',
+  ),
+);
 
 class _FakeRemote implements PixivHistoryRemote {
   final List<int> calls = [];

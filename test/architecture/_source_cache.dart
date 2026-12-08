@@ -2,8 +2,9 @@ import 'dart:io';
 
 /// Strips `//` line comments and nested `/* ... */` block comments while
 /// skipping string literals (`'...'`, `"..."`, triple-quoted, raw `r'...'`),
-/// preserving newlines so reported line numbers remain exact.
-String _stripComments(String src) {
+/// preserving newlines so reported line numbers remain exact. When
+/// [blankStrings] is true, string literal interiors are blanked to spaces too.
+String stripDartComments(String src, {bool blankStrings = false}) {
   final out = StringBuffer();
   void emitSpaces(int from, int to) {
     for (var j = from; j < to; j++) {
@@ -41,8 +42,15 @@ String _stripComments(String src) {
       while (j < src.length && !src.startsWith(quote, j)) {
         j += !raw && src[j] == r'\' ? 2 : 1;
       }
-      final end = j < src.length ? j + quote.length : src.length;
-      out.write(src.substring(i, end));
+      final to = j < src.length ? j : src.length;
+      final end = to < src.length ? to + quote.length : src.length;
+      if (blankStrings) {
+        out.write(quote);
+        emitSpaces(i + quote.length, to);
+        if (to < src.length) out.write(quote);
+      } else {
+        out.write(src.substring(i, end));
+      }
       i = end;
     } else {
       out.write(c);
@@ -82,7 +90,7 @@ class ArchSourceCache {
   /// All `lib/**/*.dart` files mapped to comment-stripped source text.
   static Map<String, String> libNoComments() => _libNoComments ??= {
     for (final MapEntry(key: path, value: src) in libRaw().entries)
-      path: _stripComments(src),
+      path: stripDartComments(src),
   };
 
   /// All `test/**/*.dart` files (excluding `test/fixtures/`) mapped to raw text.

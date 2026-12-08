@@ -1,5 +1,4 @@
 import 'dart:async';
-import 'dart:convert';
 import 'dart:io';
 
 import 'package:archive/archive.dart';
@@ -29,6 +28,22 @@ import 'helpers/localized_app.dart';
 import 'helpers/prompt_host.dart';
 import 'helpers/waits.dart';
 
+const _viewer = UgoiraViewer(
+  illustId: 42,
+  previewUrl: 'https://i.pximg.net/42/large.jpg',
+  width: 800,
+  height: 600,
+);
+
+Map<String, Object?> _metadataJson([String file = '0.jpg']) => {
+  'ugoira_metadata': {
+    'frames': [
+      {'file': file, 'delay': 100},
+    ],
+    'zip_urls': {'medium': 'https://i.pximg.net/42/ugoira.zip'},
+  },
+};
+
 void main() {
   VisibilityDetectorController.instance.updateInterval = Duration.zero;
 
@@ -38,16 +53,7 @@ void main() {
     (tester) async {
       await tester.pumpWidget(
         ProviderScope(
-          child: localizedApp(
-            home: const Scaffold(
-              body: UgoiraViewer(
-                illustId: 42,
-                previewUrl: 'https://i.pximg.net/42/large.jpg',
-                width: 800,
-                height: 600,
-              ),
-            ),
-          ),
+          child: localizedApp(home: const Scaffold(body: _viewer)),
         ),
       );
       await tester.pump();
@@ -84,17 +90,7 @@ void main() {
     navigatorKey.currentState!.push<void>(
       MaterialPageRoute<void>(
         builder: (_) => Scaffold(
-          body: ListView(
-            children: const [
-              UgoiraViewer(
-                illustId: 42,
-                previewUrl: 'https://i.pximg.net/42/large.jpg',
-                width: 800,
-                height: 600,
-              ),
-              SizedBox(height: 2000),
-            ],
-          ),
+          body: ListView(children: const [_viewer, SizedBox(height: 2000)]),
         ),
       ),
     );
@@ -113,18 +109,7 @@ void main() {
   testWidgets('a disposed viewer ignores a late visibility callback', (
     tester,
   ) async {
-    await tester.pumpWidget(
-      withStalledImages(
-        localizedApp(
-          body: UgoiraViewer(
-            illustId: 42,
-            previewUrl: 'https://i.pximg.net/42/large.jpg',
-            width: 800,
-            height: 600,
-          ),
-        ),
-      ),
-    );
+    await tester.pumpWidget(withStalledImages(localizedApp(body: _viewer)));
     await tester.pump();
     await tester.pumpWidget(const SizedBox.shrink());
     await tester.pump();
@@ -146,16 +131,7 @@ void main() {
         ),
       );
     final container = await signedInApiContainer(
-      PixivApi({
-        '/v1/ugoira/metadata': answer({
-          'ugoira_metadata': {
-            'frames': [
-              {'file': '0.jpg', 'delay': 100},
-            ],
-            'zip_urls': {'medium': 'https://i.pximg.net/42/ugoira.zip'},
-          },
-        }),
-      }).client,
+      PixivApi({'/v1/ugoira/metadata': answer(_metadataJson())}).client,
       overrides: [
         // The platform's temporary directory, here one of the test's own.
         ugoiraRepositoryProvider.overrideWith(
@@ -167,17 +143,7 @@ void main() {
         ),
       ],
     );
-    await tester.pumpWidget(
-      localizedApp(
-        container: container,
-        body: UgoiraViewer(
-          illustId: 42,
-          previewUrl: 'https://i.pximg.net/42/large.jpg',
-          width: 800,
-          height: 600,
-        ),
-      ),
-    );
+    await tester.pumpWidget(localizedApp(container: container, body: _viewer));
     await tester.pump();
     await tester.tap(find.byType(UgoiraViewer));
     // The load creates and removes its file on real IO.
@@ -220,11 +186,9 @@ void main() {
       answerConnectivityChannels();
       final tempDir = Directory.systemTemp.createTempSync('ugoira-ui-');
       addTearDown(() => tempDir.deleteSync(recursive: true));
-      final png = base64Decode(
-        'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=',
-      );
       final zipBytes = ZipEncoder().encode(
-        Archive()..addFile(ArchiveFile('0.png', png.length, png)),
+        Archive()
+          ..addFile(ArchiveFile('0.png', onePixelPng.length, onePixelPng)),
       );
       final transport = FakeTransport()
         ..responses.addAll([
@@ -235,14 +199,7 @@ void main() {
       var gate = Completer<void>();
       final container = await signedInApiContainer(
         PixivApi({
-          '/v1/ugoira/metadata': answer({
-            'ugoira_metadata': {
-              'frames': [
-                {'file': '0.png', 'delay': 100},
-              ],
-              'zip_urls': {'medium': 'https://i.pximg.net/42/ugoira.zip'},
-            },
-          }),
+          '/v1/ugoira/metadata': answer(_metadataJson('0.png')),
         }).client,
         overrides: [
           downloadSinkFactoryProvider.overrideWithValue(sinks),
@@ -271,14 +228,8 @@ void main() {
             home: Scaffold(
               body: ValueListenableBuilder<bool>(
                 valueListenable: showViewer,
-                builder: (_, visible, _) => visible
-                    ? const UgoiraViewer(
-                        illustId: 42,
-                        previewUrl: 'https://i.pximg.net/42/large.jpg',
-                        width: 800,
-                        height: 600,
-                      )
-                    : const Text('left-page'),
+                builder: (_, visible, _) =>
+                    visible ? _viewer : const Text('left-page'),
               ),
             ),
           ),
@@ -329,14 +280,7 @@ void main() {
       final api = PixivApi({
         '/v1/ugoira/metadata': (request) {
           metadataCalls++;
-          return answer({
-            'ugoira_metadata': {
-              'frames': [
-                {'file': '0.jpg', 'delay': 100},
-              ],
-              'zip_urls': {'medium': 'https://i.pximg.net/42/ugoira.zip'},
-            },
-          })(request);
+          return answer(_metadataJson())(request);
         },
       });
       final container = await signedInApiContainer(api.client);
@@ -346,14 +290,7 @@ void main() {
           withStalledImages(
             localizedApp(
               container: container,
-              home: const Scaffold(
-                body: UgoiraViewer(
-                  illustId: 42,
-                  previewUrl: 'https://i.pximg.net/42/large.jpg',
-                  width: 800,
-                  height: 600,
-                ),
-              ),
+              home: const Scaffold(body: _viewer),
             ),
           ),
         );

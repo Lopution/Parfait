@@ -184,16 +184,13 @@ void main() {
       });
 
       // Category tabs drive independent family feeds.
-      await tester.tap(find.widgetWithText(ParfaitTab, '插画'));
-      await tester.pumpAndSettle();
+      await tester.tapAndSettle(find.widgetWithText(ParfaitTab, '插画'));
       expect(fixture.requests.last.queryParameters['category'], 'illust');
-      await tester.tap(find.widgetWithText(ParfaitTab, '全部'));
-      await tester.pumpAndSettle();
+      await tester.tapAndSettle(find.widgetWithText(ParfaitTab, '全部'));
 
       // A card opens the in-app article route with its pixivision URL.
       // The illust tab keeps its list beside this one; tap the visible card.
-      await tester.tap(find.text('spotlight 101').hitTestable());
-      await tester.pumpAndSettle();
+      await tester.tapAndSettle(find.text('spotlight 101').hitTestable());
       expect(router.state.uri.path, '/recommended/spotlight/article/101');
       expect(
         router.state.uri.queryParameters['url'],
@@ -217,14 +214,12 @@ void main() {
       final before = fixture.requests.length;
 
       fixture.failRequests = true;
-      await tester.tap(find.widgetWithText(ParfaitTab, '全部'));
-      await tester.pumpAndSettle();
+      await tester.tapAndSettle(find.widgetWithText(ParfaitTab, '全部'));
       expect(fixture.requests.length, before + 1);
       expect(find.textContaining('刷新失败'), findsOneWidget);
 
       fixture.failRequests = false;
-      await tester.tap(promptAction('重试'));
-      await tester.pumpAndSettle();
+      await tester.tapAndSettle(promptAction('重试'));
       expect(fixture.requests.length, before + 2);
     },
   );

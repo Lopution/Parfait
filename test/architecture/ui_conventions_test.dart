@@ -661,108 +661,83 @@ void main() {
     );
   });
 
-  test('SettingsSection is gone from lib/', () {
+  void expectNoFiles(
+    Map<String, String> sources,
+    Pattern pattern,
+    String reason, {
+    bool Function(String file)? where,
+  }) {
     final hits = [
-      for (final MapEntry(key: file, value: src) in libRaw.entries)
-        if (src.contains('SettingsSection')) file,
+      for (final MapEntry(key: file, value: src) in sources.entries)
+        if ((where == null || where(file)) &&
+            pattern.allMatches(src).isNotEmpty)
+          file,
     ];
-    expect(
-      hits,
-      isEmpty,
-      reason: 'SET-01 SettingsSection was removed — use SettingsGroup',
+    expect(hits, isEmpty, reason: '$reason:\n${hits.join('\n')}');
+  }
+
+  test('SettingsSection is gone from lib/', () {
+    expectNoFiles(
+      libRaw,
+      'SettingsSection',
+      'SET-01 SettingsSection was removed — use SettingsGroup',
     );
   });
 
   test('no segmented buttons', () {
-    final hits = {
-      for (final MapEntry(key: file, value: src) in libRaw.entries)
-        if (_segmented.hasMatch(src)) file,
-    };
-    expect(
-      hits,
-      isEmpty,
-      reason:
-          'NAV-17 segmented button in lib — use tabs, SettingsMenuTile, a '
-          'switch or buttons instead',
+    expectNoFiles(
+      libRaw,
+      _segmented,
+      'NAV-17 segmented button in lib — use tabs, SettingsMenuTile, a '
+      'switch or buttons instead',
     );
   });
 
   test('page top bars are AppTopBar', () {
-    final hits = {
-      for (final MapEntry(key: file, value: src) in libRaw.entries)
-        if (file != _topBarOwner && _rawBar.hasMatch(src)) file,
-    };
-    expect(
-      hits,
-      isEmpty,
-      reason: 'NAV-18 raw AppBar in a page — use AppTopBar instead',
+    expectNoFiles(
+      libRaw,
+      _rawBar,
+      'NAV-18 raw AppBar in a page — use AppTopBar instead',
+      where: (f) => f != _topBarOwner,
     );
   });
 
   test('spinners go through ParfaitSpinner', () {
-    const owner = 'lib/app/ui/controls/parfait_spinner.dart';
-    final pattern = RegExp(r'(?<![A-Za-z_])CircularProgressIndicator\(');
-    final hits = [
-      for (final MapEntry(key: file, value: src) in libNoComments.entries)
-        if (file != owner && pattern.hasMatch(src)) file,
-    ];
-    expect(
-      hits,
-      isEmpty,
-      reason:
-          'Use ParfaitSpinner instead of raw CircularProgressIndicator:\n'
-          '${hits.join('\n')}',
+    expectNoFiles(
+      libNoComments,
+      RegExp(r'(?<![A-Za-z_])CircularProgressIndicator\('),
+      'Use ParfaitSpinner instead of raw CircularProgressIndicator',
+      where: (f) => f != 'lib/app/ui/controls/parfait_spinner.dart',
     );
   });
 
   test('package:forui is completely removed from lib/, test/, and pubspec', () {
-    final pattern = RegExp(r'''import\s+['"]package:forui/''');
-    final hits = [
-      for (final MapEntry(key: file, value: src) in {
-        ...libNoComments,
-        ...ArchSourceCache.testRaw(),
-      }.entries)
-        if (file != 'test/architecture/ui_conventions_test.dart' &&
-            pattern.hasMatch(src))
-          file,
-    ];
     final pubspec = File('pubspec.yaml').readAsStringSync();
     expect(
       RegExp(r'^\s*forui:', multiLine: true).hasMatch(pubspec),
       isFalse,
       reason: 'Remove forui from pubspec.yaml — UI lives in lib/app/ui/',
     );
-    expect(
-      hits,
-      isEmpty,
-      reason:
-          'package:forui/ has been removed — use lib/app/ui/ primitives:\n'
-          '${hits.join('\n')}',
+    expectNoFiles(
+      {...libNoComments, ...ArchSourceCache.testRaw()},
+      RegExp(r'''import\s+['"]package:forui/'''),
+      'package:forui/ has been removed — use lib/app/ui/ primitives',
+      where: (f) => f != 'test/architecture/ui_conventions_test.dart',
     );
   });
 
   test(
     'lib/core, lib/app/icons, system_colors, and context menu bar stay free of Material',
     () {
-      final pattern = RegExp(
-        r'''import\s+['"]package:(?:material_ui|flutter/material)''',
-      );
-      final hits = [
-        for (final MapEntry(key: file, value: src) in libNoComments.entries)
-          if ((file.startsWith('lib/core/') ||
-                  file.startsWith('lib/app/icons/') ||
-                  file == 'lib/app/theme/system_colors.dart' ||
-                  file ==
-                      'lib/app/ui/overlays/parfait_context_menu_bar.dart') &&
-              pattern.hasMatch(src))
-            file,
-      ];
-      expect(
-        hits,
-        isEmpty,
-        reason:
-            'Keep core, icons, system_colors, and parfait_context_menu_bar free of Material imports:\n'
-            '${hits.join('\n')}',
+      expectNoFiles(
+        libNoComments,
+        RegExp(r'''import\s+['"]package:(?:material_ui|flutter/material)'''),
+        'Keep core, icons, system_colors, and parfait_context_menu_bar free of Material imports',
+        where: (f) =>
+            f.startsWith('lib/core/') ||
+            f.startsWith('lib/app/icons/') ||
+            f == 'lib/app/theme/system_colors.dart' ||
+            f == 'lib/app/ui/overlays/parfait_context_menu_bar.dart',
       );
     },
   );
@@ -770,19 +745,11 @@ void main() {
   test(
     'superellipse clipping uses ClipRSuperellipse, not ShapeBorderClipper',
     () {
-      final pattern = RegExp(
-        r'ShapeBorderClipper\([\s\S]{0,160}RoundedSuperellipseBorder',
-      );
-      final hits = [
-        for (final MapEntry(key: file, value: src) in libNoComments.entries)
-          if (pattern.hasMatch(src)) file,
-      ];
-      expect(
-        hits,
-        isEmpty,
-        reason:
-            'Use hardware ClipRSuperellipse instead of ClipPath(ShapeBorderClipper('
-            'RoundedSuperellipseBorder)):\n${hits.join('\n')}',
+      expectNoFiles(
+        libNoComments,
+        RegExp(r'ShapeBorderClipper\([\s\S]{0,160}RoundedSuperellipseBorder'),
+        'Use hardware ClipRSuperellipse instead of ClipPath(ShapeBorderClipper('
+        'RoundedSuperellipseBorder))',
       );
     },
   );
@@ -873,16 +840,10 @@ void main() {
   });
 
   test('SettingsPaperScope is retired in favor of SurfaceScope', () {
-    final hits = [
-      for (final MapEntry(key: file, value: src) in libNoComments.entries)
-        if (src.contains('SettingsPaperScope')) file,
-    ];
-    expect(
-      hits,
-      isEmpty,
-      reason:
-          'SettingsPaperScope has been retired — use SurfaceScope:\n'
-          '${hits.join('\n')}',
+    expectNoFiles(
+      libNoComments,
+      'SettingsPaperScope',
+      'SettingsPaperScope has been retired — use SurfaceScope',
     );
   });
 
@@ -910,20 +871,11 @@ void main() {
   test(
     'build() never constructs FutureBuilder(future: PackageInfo.fromPlatform())',
     () {
-      final pattern = RegExp(
-        r'FutureBuilder[\s\S]{0,200}PackageInfo\.fromPlatform\s*\(',
-      );
-      final hits = [
-        for (final MapEntry(key: file, value: src) in libNoComments.entries)
-          if (pattern.hasMatch(src)) file,
-      ];
-      expect(
-        hits,
-        isEmpty,
-        reason:
-            'Use packageInfoProvider in widget builds instead of constructing '
-            'FutureBuilder(future: PackageInfo.fromPlatform()):\n'
-            '${hits.join('\n')}',
+      expectNoFiles(
+        libNoComments,
+        RegExp(r'FutureBuilder[\s\S]{0,200}PackageInfo\.fromPlatform\s*\('),
+        'Use packageInfoProvider in widget builds instead of constructing '
+        'FutureBuilder(future: PackageInfo.fromPlatform())',
       );
     },
   );

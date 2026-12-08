@@ -21,18 +21,52 @@ import 'package:parfait/core/network/compat/route_kind_store.dart';
 import 'package:parfait/core/network/compat/route_memory.dart';
 import 'package:parfait/core/settings/image_mirror.dart';
 
+import 'package:parfait/core/network/compat/secure_resolver.dart';
 import 'package:shared_preferences_platform_interface/in_memory_shared_preferences_async.dart';
 
 import 'helpers/restricted_compat_support.dart';
 import 'helpers/test_preferences.dart';
 
-/// An image client over [policy], which the test disposes.
-PixivPolicyHttpClient _imageClient(NetworkAccessPolicy policy) {
-  addTearDown(policy.dispose);
-  return PixivPolicyHttpClient(
-    policy: policy,
-    purpose: PixivDestinationPurpose.image,
+/// An image client over [policy].
+PixivPolicyHttpClient _imageClient(
+  NetworkAccessPolicy policy, {
+  Uri Function(Uri)? urlRewriter,
+}) => PixivPolicyHttpClient(
+  policy: policy,
+  purpose: PixivDestinationPurpose.image,
+  urlRewriter: urlRewriter,
+);
+
+NetworkAccessPolicy _policy({
+  PixivDestinationRegistry? registry,
+  SecureResolver? resolver,
+  NetworkMode mode = NetworkMode.automatic,
+  NetworkRevision revision = const NetworkRevision(0),
+  RouteKindMemory? routeKindStore,
+  ImageRouteScoreMemory? imageRouteScoreStore,
+  bool bootstrapNoSniEnabled = false,
+  Duration? imageHeadersTimeout,
+  Duration? imageIdleTimeout,
+  Duration imageHeadersStall = ImageStall.headers,
+  Duration imageBodyStall = ImageStall.body,
+  required NetworkClientFactory clientFactory,
+}) {
+  final policy = NetworkAccessPolicy(
+    registry: registry,
+    resolver: resolver,
+    mode: mode,
+    revision: revision,
+    routeKindStore: routeKindStore,
+    imageRouteScoreStore: imageRouteScoreStore,
+    bootstrapNoSniEnabled: bootstrapNoSniEnabled,
+    imageHeadersTimeout: imageHeadersTimeout,
+    imageIdleTimeout: imageIdleTimeout,
+    imageHeadersStall: imageHeadersStall,
+    imageBodyStall: imageBodyStall,
+    clientFactory: clientFactory,
   );
+  addTearDown(policy.dispose);
+  return policy;
 }
 
 void main() {
@@ -79,16 +113,11 @@ void main() {
       'the image client rewrites to the mirror before destination resolution',
       () async {
         final mirror = ImageMirror.of('i.pixiv.cat');
-        final direct = FakeClient(
-          failure: SocketException('Connection refused'),
-        );
+        final direct = refusedClient();
         final ech = FakeClient(body: 'must-not-send');
         final secure = FakeClient(body: '{"ok":true}');
-        final resolver = FakeEchResolver(
-          [InternetAddress('1.2.3.60')],
-          frontAddresses: [InternetAddress('1.2.3.61')],
-        );
-        final policy = NetworkAccessPolicy(
+        final resolver = echResolver('1.2.3.60', '1.2.3.61');
+        final policy = _policy(
           registry: PixivDestinationRegistry(
             extraImageHosts: mirror.extraHosts,
           ),
@@ -99,12 +128,7 @@ void main() {
             _ => secure,
           },
         );
-        addTearDown(policy.dispose);
-        final client = PixivPolicyHttpClient(
-          policy: policy,
-          purpose: PixivDestinationPurpose.image,
-          urlRewriter: mirror.rewrite,
-        );
+        final client = _imageClient(policy, urlRewriter: mirror.rewrite);
 
         final response = await client.get(
           Uri.parse('https://i.pximg.net/img-original/img/1_p0.jpg?x=1'),
@@ -137,12 +161,11 @@ void main() {
     test('the factory only rewrites image-purpose requests', () async {
       final mirror = ImageMirror.of('i.pixiv.cat');
       final backend = FakeClient(body: '{}');
-      final policy = NetworkAccessPolicy(
+      final policy = _policy(
         registry: PixivDestinationRegistry(extraImageHosts: mirror.extraHosts),
-        resolver: FakeResolver([InternetAddress('1.2.3.62')]),
+        resolver: hostResolver('1.2.3.62'),
         clientFactory: (route, canonicalHost, _) => backend,
       );
-      addTearDown(policy.dispose);
       final factory = PixivNetworkFactory(
         policy,
         imageUrlRewriter: mirror.rewrite,
@@ -160,13 +183,8 @@ void main() {
     });
 
     test('a rewritten host missing from the registry fails loudly', () async {
-      final policy = NetworkAccessPolicy(
-        clientFactory: (_, _, _) => FakeClient(),
-      );
-      addTearDown(policy.dispose);
-      final client = PixivPolicyHttpClient(
-        policy: policy,
-        purpose: PixivDestinationPurpose.image,
+      final client = _imageClient(
+        _policy(clientFactory: (_, _, _) => FakeClient()),
         urlRewriter: ImageMirror.of('i.pixiv.cat').rewrite,
       );
 
@@ -181,21 +199,18 @@ void main() {
       () async {
         final mirror = ImageMirror.of('https://proxy.example.com/pixiv');
         final backend = FakeClient(body: 'bytes');
-        final policy = NetworkAccessPolicy(
+        final policy = _policy(
           registry: PixivDestinationRegistry(
             extraImageHosts: mirror.extraHosts,
           ),
-          resolver: FakeResolver([InternetAddress('1.2.3.63')]),
+          resolver: hostResolver('1.2.3.63'),
           clientFactory: (route, canonicalHost, _) => backend,
         );
         final transport = PolicyDownloadTransport(
           policy: policy,
           imageMirror: mirror,
         );
-        addTearDown(() async {
-          await transport.dispose();
-          await policy.dispose();
-        });
+        addTearDown(transport.dispose);
 
         final response = await transport.open(
           Uri.parse('https://i.pximg.net/img-original/img/2_p0.jpg'),
@@ -222,15 +237,13 @@ void main() {
           message: 'default vhost certificate does not match i.pixiv.re',
         );
         final attempts = <NetworkRouteKind>[];
-        final policy = NetworkAccessPolicy(
+        final policy = _policy(
           registry: PixivDestinationRegistry(extraImageHosts: {'i.pixiv.re'}),
-          resolver: FakeResolver([InternetAddress('1.2.3.65')]),
+          resolver: hostResolver('1.2.3.65'),
           clientFactory: (route, canonicalHost, _) {
             attempts.add(route.kind);
             return switch (route.kind) {
-              NetworkRouteKind.direct => FakeClient(
-                failure: const SocketException('Connection refused'),
-              ),
+              NetworkRouteKind.direct => refusedClient(),
               NetworkRouteKind.noSni => FakeClient(failure: certError),
               _ => FakeClient(body: 'ok'),
             };
@@ -263,9 +276,9 @@ void main() {
         message: 'hostname mismatch',
       );
       final attempts = <NetworkRouteKind>[];
-      final policy = NetworkAccessPolicy(
+      final policy = _policy(
         registry: PixivDestinationRegistry(extraImageHosts: {'i.pixiv.re'}),
-        resolver: FakeResolver([InternetAddress('1.2.3.66')]),
+        resolver: hostResolver('1.2.3.66'),
         clientFactory: (route, canonicalHost, _) {
           attempts.add(route.kind);
           return switch (route.kind) {
@@ -273,9 +286,7 @@ void main() {
               FakeClient(failure: certError),
               const Duration(milliseconds: 20),
             ),
-            NetworkRouteKind.noSni => FakeClient(
-              failure: SocketException('Connection refused'),
-            ),
+            NetworkRouteKind.noSni => refusedClient(),
             // Brought in when noSni fails first; still running when the
             // mismatch arrives.
             _ => DelayedClient(
@@ -311,11 +322,10 @@ void main() {
     test('send() surfaces a headers timeout for image clients, aborting '
         'the request', () async {
       final inner = NeverSendClient();
-      final policy = NetworkAccessPolicy(
+      final policy = _policy(
         imageHeadersTimeout: const Duration(milliseconds: 50),
         clientFactory: (_, _, _) => inner,
       );
-      addTearDown(policy.dispose);
       final client = policy.clientFor(
         PixivDestinationPurpose.image,
         NetworkRoute.direct(policy.revision),
@@ -331,11 +341,10 @@ void main() {
 
     // An image body from [inner], behind a 50 ms idle timeout.
     Future<Stream<List<int>>> guardedBody(http.Client inner) async {
-      final policy = NetworkAccessPolicy(
+      final policy = _policy(
         imageIdleTimeout: const Duration(milliseconds: 50),
         clientFactory: (_, _, _) => inner,
       );
-      addTearDown(policy.dispose);
       final client = policy.clientFor(
         PixivDestinationPurpose.image,
         NetworkRoute.direct(policy.revision),
@@ -476,9 +485,9 @@ void main() {
           FakeClient(body: 'realSni'),
           const Duration(milliseconds: 200),
         );
-        final policy = NetworkAccessPolicy(
+        final policy = _policy(
           registry: mirrorRegistry(),
-          resolver: FakeResolver([InternetAddress('1.2.3.4')]),
+          resolver: hostResolver('1.2.3.4'),
           clientFactory: (route, _, _) => switch (route.kind) {
             NetworkRouteKind.noSni => noSni,
             _ => realSni,
@@ -504,16 +513,12 @@ void main() {
       'a warm host does not race — the remembered route is used alone',
       () async {
         final client = FakeClient(body: 'ok');
-        final policy = NetworkAccessPolicy(
+        final policy = _policy(
           registry: mirrorRegistry(),
-          resolver: FakeResolver([InternetAddress('1.2.3.4')]),
+          resolver: hostResolver('1.2.3.4'),
           clientFactory: (_, _, _) => client,
         );
-        addTearDown(policy.dispose);
-        final httpClient = PixivPolicyHttpClient(
-          policy: policy,
-          purpose: PixivDestinationPurpose.image,
-        );
+        final httpClient = _imageClient(policy);
 
         await httpClient.get(imageUri);
         final coldSends = client.requests.length;
@@ -527,11 +532,10 @@ void main() {
 
     test('a cold API GET stays serial — racing is image-only', () async {
       final client = FakeClient(body: 'ok');
-      final policy = NetworkAccessPolicy(
-        resolver: FakeResolver([InternetAddress('1.2.3.4')]),
+      final policy = _policy(
+        resolver: hostResolver('1.2.3.4'),
         clientFactory: (_, _, _) => client,
       );
-      addTearDown(policy.dispose);
       final httpClient = PixivPolicyHttpClient(
         policy: policy,
         purpose: PixivDestinationPurpose.appApi,
@@ -545,7 +549,7 @@ void main() {
 
     test('a raced tier that fails gives its place to the next while the '
         'other hangs', () async {
-      final noSni = FakeClient(failure: const SocketException('handshake'));
+      final noSni = refusedClient('handshake');
       final realSni = FakeClient(body: 'realSni');
       // The direct leg answers long after the test: the request must not
       // wait for it once noSni has failed.
@@ -553,9 +557,9 @@ void main() {
         FakeClient(body: 'direct'),
         const Duration(hours: 1),
       );
-      final policy = NetworkAccessPolicy(
+      final policy = _policy(
         registry: mirrorRegistry(),
-        resolver: FakeResolver([InternetAddress('1.2.3.4')]),
+        resolver: hostResolver('1.2.3.4'),
         clientFactory: (route, _, _) => switch (route.kind) {
           NetworkRouteKind.direct => direct,
           NetworkRouteKind.noSni => noSni,
@@ -576,14 +580,12 @@ void main() {
 
     test('a cold mirror answers from direct while DoH hangs', () async {
       for (final resolver in [
-        FakeResolver([
-          InternetAddress('1.2.3.4'),
-        ], answered: Completer<void>().future),
+        hostResolver('1.2.3.4', answered: Completer<void>().future),
         // Rejected as private: no DoH tier can be built.
-        FakeResolver([InternetAddress('192.168.1.10')]),
+        hostResolver('192.168.1.10'),
       ]) {
         final sends = <NetworkRouteKind>[];
-        final policy = NetworkAccessPolicy(
+        final policy = _policy(
           registry: mirrorRegistry(),
           resolver: resolver,
           mode: NetworkMode.compatPrefer,
@@ -615,27 +617,22 @@ void main() {
         // A previous session learned that dohRealSni works for mirrors.
         await store.remember('initial', 'imageMirror', 'dohRealSni');
 
-        final noSni = FakeClient(failure: const SocketException('refused'));
+        final noSni = refusedClient('refused');
         final realSni = FakeClient(body: 'realSni');
-        final policy = NetworkAccessPolicy(
+        final policy = _policy(
           registry: mirrorRegistry(),
-          resolver: FakeResolver([InternetAddress('1.2.3.4')]),
+          resolver: hostResolver('1.2.3.4'),
           routeKindStore: store,
           clientFactory: (route, _, _) => switch (route.kind) {
             NetworkRouteKind.noSni => noSni,
             _ => realSni,
           },
         );
-        addTearDown(policy.dispose);
         await policy.warmUp();
         // warmUp's seeding is fire-and-forget; let it land before racing.
         await Future<void>.delayed(Duration.zero);
 
-        final client = PixivPolicyHttpClient(
-          policy: policy,
-          purpose: PixivDestinationPurpose.image,
-        );
-        final response = await client.get(imageUri);
+        final response = await _imageClient(policy).get(imageUri);
 
         expect(response.statusCode, 200);
         // The seeded preference made dohRealSni the first tier — noSni was
@@ -649,16 +646,13 @@ void main() {
   group('auto image source', () {
     NetworkAccessPolicy autoPolicy(
       http.Client Function(String host) clientFor,
-    ) {
-      return NetworkAccessPolicy(
-        registry: PixivDestinationRegistry(
-          extraImageHosts: Set<String>.of(ImageMirror.autoCandidates),
-        ),
-        resolver: FakeResolver([InternetAddress('1.2.3.62')]),
-        clientFactory: (route, canonicalHost, purpose) =>
-            clientFor(canonicalHost),
-      );
-    }
+    ) => _policy(
+      registry: PixivDestinationRegistry(
+        extraImageHosts: Set<String>.of(ImageMirror.autoCandidates),
+      ),
+      resolver: hostResolver('1.2.3.62'),
+      clientFactory: (_, canonicalHost, _) => clientFor(canonicalHost),
+    );
 
     test('the winner persists scoped to the network identity', () async {
       final source = AutoImageSource(preferences: SharedPreferencesAsync());
@@ -807,10 +801,9 @@ void main() {
             const Duration(milliseconds: 300),
           ),
           'i.pixiv.re' => FakeClient(body: utf8.decode(big)),
-          _ => FakeClient(failure: const SocketException('refused')),
+          _ => refusedClient('refused'),
         },
       );
-      addTearDown(policy.dispose);
 
       final result = await AutoImageSource.race(policy);
       expect(result?.host, 'i.pixiv.re');
@@ -823,10 +816,9 @@ void main() {
         final policy = autoPolicy(
           (host) => switch (host) {
             'i.pixiv.re' => FakeClient(body: '{}'), // reachable, unmeasurable
-            _ => FakeClient(failure: const SocketException('refused')),
+            _ => refusedClient('refused'),
           },
         );
-        addTearDown(policy.dispose);
 
         final result = await AutoImageSource.race(policy);
         expect(result?.host, 'i.pixiv.re');
@@ -835,10 +827,7 @@ void main() {
     );
 
     test('race returns null when every candidate fails', () async {
-      final policy = autoPolicy(
-        (_) => FakeClient(failure: const SocketException('refused')),
-      );
-      addTearDown(policy.dispose);
+      final policy = autoPolicy((_) => refusedClient('refused'));
 
       expect(await AutoImageSource.race(policy), isNull);
     });
@@ -850,10 +839,9 @@ void main() {
           'i.pximg.net' => StallClient(40 * 1024),
           // Answered, but too little data to measure.
           'i.pixiv.re' => StallClient(1024),
-          _ => FakeClient(failure: const SocketException('refused')),
+          _ => refusedClient('refused'),
         },
       );
-      addTearDown(policy.dispose);
 
       final result = await AutoImageSource.race(
         policy,
@@ -865,11 +853,9 @@ void main() {
 
     test('a probe cut off below the measurable minimum loses', () async {
       final policy = autoPolicy(
-        (host) => host == 'i.pixiv.re'
-            ? StallClient(1024)
-            : FakeClient(failure: const SocketException('refused')),
+        (host) =>
+            host == 'i.pixiv.re' ? StallClient(1024) : refusedClient('refused'),
       );
-      addTearDown(policy.dispose);
 
       expect(
         await AutoImageSource.race(
@@ -884,10 +870,8 @@ void main() {
     test('only a mirror host exhausting its ladder reports '
         'onImageHostExhausted', () async {
       final exhausted = <String>[];
-      final policy = autoPolicy(
-        (_) => FakeClient(failure: const SocketException('refused')),
-      );
-      policy.onImageHostExhausted = exhausted.add;
+      final policy = autoPolicy((_) => refusedClient('refused'))
+        ..onImageHostExhausted = exhausted.add;
       final client = _imageClient(policy);
 
       for (final host in ['i.pximg.net', 'i.pixiv.re']) {
@@ -904,7 +888,7 @@ void main() {
     /// The routes one pixiv image GET walks when every one is refused.
     Future<List<String>> runExhaustingLadder(NetworkMode mode) async {
       final order = <String>[];
-      final policy = NetworkAccessPolicy(
+      final policy = _policy(
         resolver: FakeEchResolver(
           [InternetAddress('1.2.3.70')],
           frontAddresses: [InternetAddress('1.2.3.81')],
@@ -938,6 +922,35 @@ void main() {
     });
 
     group('pixiv image route scores', () {
+      final masterUri = Uri.parse(
+        'https://i.pximg.net/img-master/img/x_p0.jpg',
+      );
+      final originalUri = Uri.parse(
+        'https://i.pximg.net/img-original/img/x_p0.png',
+      );
+
+      (NetworkAccessPolicy, PixivPolicyHttpClient) echImage(
+        List<String> sent,
+        http.Client Function(NetworkRoute route) innerFor, {
+        ImageRouteScoreMemory? scores,
+        String network = 'initial',
+        Duration? idleTimeout,
+        Duration headersStall = ImageStall.headers,
+        Duration bodyStall = ImageStall.body,
+      }) {
+        final policy = _policy(
+          revision: NetworkRevision(0, networkIdentity: network),
+          imageRouteScoreStore: scores,
+          resolver: echResolver('1.2.3.80', '1.2.3.81'),
+          imageIdleTimeout: idleTimeout,
+          imageHeadersStall: headersStall,
+          imageBodyStall: bodyStall,
+          clientFactory: (route, _, _) =>
+              RouteLogClient(route, sent, innerFor(route)),
+        );
+        return (policy, _imageClient(policy));
+      }
+
       // An image body behind a 50 ms idle timeout on the front 1.2.3.81 or
       // the seed front; [sent] logs which one each GET went to.
       ({
@@ -950,24 +963,18 @@ void main() {
         String network = 'initial',
         Duration stall = ImageStall.body,
       }) {
-        final policy = NetworkAccessPolicy(
-          revision: NetworkRevision(0, networkIdentity: network),
-          imageRouteScoreStore: scores,
-          resolver: FakeEchResolver(
-            [InternetAddress('1.2.3.80')],
-            frontAddresses: [InternetAddress('1.2.3.81')],
-          ),
-          imageIdleTimeout: const Duration(milliseconds: 50),
-          imageBodyStall: stall,
-          clientFactory: (route, _, _) =>
-              RouteLogClient(route, sent, StallClient()),
+        final (policy, client) = echImage(
+          sent,
+          (_) => StallClient(),
+          scores: scores,
+          network: network,
+          idleTimeout: const Duration(milliseconds: 50),
+          bodyStall: stall,
         );
-        final client = _imageClient(policy);
-        final uri = Uri.parse('https://i.pximg.net/img-master/img/x_p0.jpg');
         return (
           policy: policy,
           get: ({bool background = false}) async => (await client.send(
-            ImageRequest('GET', uri, background: background),
+            ImageRequest('GET', masterUri, background: background),
           )).stream,
         );
       }
@@ -998,21 +1005,15 @@ void main() {
       test('a request aborted with no headers after the stall gap counts '
           'against its route; one aborted sooner does not', () async {
         final sent = <String>[];
-        final policy = NetworkAccessPolicy(
-          resolver: FakeEchResolver(
-            [InternetAddress('1.2.3.80')],
-            frontAddresses: [InternetAddress('1.2.3.81')],
-          ),
-          imageHeadersStall: const Duration(milliseconds: 50),
-          clientFactory: (route, _, _) =>
-              RouteLogClient(route, sent, HangingClient()),
+        final (_, client) = echImage(
+          sent,
+          (_) => HangingClient(),
+          headersStall: const Duration(milliseconds: 50),
         );
-        final client = _imageClient(policy);
-        final uri = Uri.parse('https://i.pximg.net/img-master/img/x_p0.jpg');
         Future<void> abortAfter(Duration wait) async {
           final abort = Completer<void>();
           final response = client.send(
-            ImageRequest('GET', uri, abortTrigger: abort.future),
+            ImageRequest('GET', masterUri, abortTrigger: abort.future),
           );
           await Future<void>.delayed(wait);
           abort.complete();
@@ -1043,24 +1044,13 @@ void main() {
             null,
             const SocketException('refused'),
           ]);
-          final policy = NetworkAccessPolicy(
-            resolver: FakeEchResolver(
-              [InternetAddress('1.2.3.80')],
-              frontAddresses: [InternetAddress('1.2.3.81')],
-            ),
-            clientFactory: (route, _, _) => RouteLogClient(
-              route,
-              sent,
-              route.address?.address == '1.2.3.81' ? front : FakeClient(),
-            ),
-          );
-          final client = _imageClient(policy);
-          final uri = Uri.parse(
-            'https://i.pximg.net/img-original/img/x_p0.png',
+          final (policy, client) = echImage(
+            sent,
+            (r) => r.address?.address == '1.2.3.81' ? front : FakeClient(),
           );
           final pin = ImageRoutePin();
           Future<void> get([ImageRoutePin? pin]) =>
-              client.send(ImageRequest('GET', uri, pin: pin));
+              client.send(ImageRequest('GET', originalUri, pin: pin));
 
           await get(pin);
           // The route turns bad: other loads leave it, the transfer stays,
@@ -1080,19 +1070,11 @@ void main() {
           'for a range, until it serves one', () async {
         final sent = <String>[];
         final upstream = FakeClient();
-        final policy = NetworkAccessPolicy(
-          resolver: FakeEchResolver(
-            [InternetAddress('1.2.3.80')],
-            frontAddresses: [InternetAddress('1.2.3.81')],
-          ),
-          clientFactory: (route, _, _) => RouteLogClient(route, sent, upstream),
-        );
-        final client = _imageClient(policy);
-        final uri = Uri.parse('https://i.pximg.net/img-original/img/x_p0.png');
+        final (_, client) = echImage(sent, (_) => upstream);
         Future<void> get(String range, {bool resuming = false}) async {
           final request = ImageRequest(
             'GET',
-            uri,
+            originalUri,
             pin: ImageRoutePin(resuming: resuming),
           )..headers['range'] = range;
           await (await client.send(request)).stream.drain<void>();
@@ -1111,18 +1093,9 @@ void main() {
       test('a second send goes to a candidate the first did not use, and '
           'finds none once every one was', () async {
         final sent = <String>[];
-        final policy = NetworkAccessPolicy(
-          resolver: FakeEchResolver(
-            [InternetAddress('1.2.3.80')],
-            frontAddresses: [InternetAddress('1.2.3.81')],
-          ),
-          clientFactory: (route, _, _) =>
-              RouteLogClient(route, sent, FakeClient()),
-        );
-        final client = _imageClient(policy);
-        final uri = Uri.parse('https://i.pximg.net/img-master/img/x_p0.jpg');
+        final (_, client) = echImage(sent, (_) => FakeClient());
         Future<void> get(ImageRouteTrack track) async => (await client.send(
-          ImageRequest('GET', uri, track: track),
+          ImageRequest('GET', masterUri, track: track),
         )).stream.drain<void>();
 
         final first = ImageRouteTrack();
@@ -1143,23 +1116,14 @@ void main() {
       test('a restarted range goes to another candidate that serves ranges, '
           'else back to its own', () async {
         final sent = <String>[];
-        final policy = NetworkAccessPolicy(
-          resolver: FakeEchResolver(
-            [InternetAddress('1.2.3.80')],
-            frontAddresses: [InternetAddress('1.2.3.81')],
-          ),
-          clientFactory: (route, _, _) => RouteLogClient(
-            route,
-            sent,
-            FakeClient(
-              statusCode: route.address?.address == '1.2.3.81' ? 206 : 200,
-            ),
+        final (_, client) = echImage(
+          sent,
+          (r) => FakeClient(
+            statusCode: r.address?.address == '1.2.3.81' ? 206 : 200,
           ),
         );
-        final client = _imageClient(policy);
-        final uri = Uri.parse('https://i.pximg.net/img-original/img/x_p0.png');
         Future<void> get(ImageRoutePin pin, String range) async {
-          final request = ImageRequest('GET', uri, pin: pin)
+          final request = ImageRequest('GET', originalUri, pin: pin)
             ..headers['range'] = range;
           await (await client.send(request)).stream.drain<void>();
         }
@@ -1211,12 +1175,11 @@ void main() {
     });
 
     test('effectiveRouteSnapshot reports settled per-host kinds', () async {
-      final policy = NetworkAccessPolicy(
+      final policy = _policy(
         resolver: FakeResolver([InternetAddress('1.2.3.71')]),
         clientFactory: (route, canonicalHost, purpose) =>
             FakeClient(body: '{}'),
       );
-      addTearDown(policy.dispose);
       expect(policy.effectiveRouteSnapshot(), isEmpty);
 
       final client = PixivPolicyHttpClient(

@@ -5,6 +5,7 @@ import 'package:parfait/app/haptics/app_haptics.dart';
 import 'package:parfait/app/haptics/haptics_driver.dart';
 import 'package:parfait/core/settings/app_settings.dart';
 
+import 'helpers/platform_channels.dart';
 import 'helpers/recording_haptics.dart';
 
 void main() {
@@ -120,25 +121,22 @@ void main() {
     AppHaptics.preview(HapticStrength.light);
   });
 
-  group('AndroidHapticsDriver', () {
-    const channel = MethodChannel('parfait/haptics');
-    final calls = <MethodCall>[];
-    Object? Function(MethodCall call) reply = (_) => null;
-
+  const channel = MethodChannel('parfait/haptics');
+  final calls = <MethodCall>[];
+  Object? Function(MethodCall call) reply = (_) => null;
+  void wireHapticsChannel() {
     setUp(() {
       calls.clear();
       reply = (_) => null;
-      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
-          .setMockMethodCallHandler(channel, (call) async {
-            calls.add(call);
-            return reply(call);
-          });
+      mockMethodChannel(channel, (call) async {
+        calls.add(call);
+        return reply(call);
+      });
     });
+  }
 
-    tearDown(() {
-      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
-          .setMockMethodCallHandler(channel, null);
-    });
+  group('AndroidHapticsDriver', () {
+    wireHapticsChannel();
 
     test('play sends wire names', () async {
       const AndroidHapticsDriver().play(
@@ -181,24 +179,7 @@ void main() {
   });
 
   group('IosHapticsDriver', () {
-    const channel = MethodChannel('parfait/haptics');
-    final calls = <MethodCall>[];
-    Object? Function(MethodCall call) reply = (_) => null;
-
-    setUp(() {
-      calls.clear();
-      reply = (_) => null;
-      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
-          .setMockMethodCallHandler(channel, (call) async {
-            calls.add(call);
-            return reply(call);
-          });
-    });
-
-    tearDown(() {
-      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
-          .setMockMethodCallHandler(channel, null);
-    });
+    wireHapticsChannel();
 
     test('notification waveforms map success, warning, and error', () async {
       const driver = IosHapticsDriver();

@@ -11,6 +11,7 @@ import 'package:parfait/core/auth/account.dart';
 import 'package:parfait/core/auth/account_store.dart';
 import 'package:parfait/core/entity/illust_store.dart';
 import 'package:parfait/core/paging/feed_snapshot_store.dart';
+import 'package:parfait/core/paging/paged_feed_controller.dart';
 import 'package:parfait/app/icons/app_icons.dart';
 import 'package:parfait/app/icons/ui_icons.dart';
 import 'package:parfait/app/widgets/app_date_picker.dart';
@@ -25,54 +26,23 @@ import 'package:parfait/core/ranking/ranking_catalog.dart';
 import 'package:parfait/core/settings/settings_controller.dart';
 
 import 'helpers/fake_account.dart';
+import 'helpers/illust_fixtures.dart';
 import 'helpers/memory_feed_snapshot_store.dart';
 import 'helpers/localized_app.dart';
 import 'helpers/prompt_host.dart';
 import 'helpers/view_size.dart';
 import 'helpers/pixiv_router.dart';
 
-Map<String, dynamic> _illust(int id) => {
-  'id': id,
-  'title': 'ranking $id',
-  'type': 'illust',
-  'image_urls': {
-    'square_medium': 'https://i.pximg.net/$id/s.png',
-    'medium': 'https://i.pximg.net/$id/m.png',
-    'large': 'https://i.pximg.net/$id/l.png',
-  },
-  'user': {
-    'id': 99,
-    'name': 'author',
-    'account': 'author',
-    'profile_image_urls': {'medium': 'https://i.pximg.net/u.png'},
-  },
-  'tags': <Object>[],
-  'page_count': 1,
-  'width': 100,
-  'height': 140,
-  'x_restrict': 0,
-  'illust_ai_type': 0,
-  'is_bookmarked': false,
-  'visible': true,
-};
-
 class _RankingFixture {
-  _RankingFixture();
-
   final int itemsPerPage = 2;
   final requests = <Uri>[];
-
-  /// Re-armable gate: a pending request holds until [release]
-  /// completes; assign a fresh Completer to block the next window
-  /// (initial load vs. pull-to-refresh).
   Completer<void> release = Completer<void>();
   RankingMode? mismatchedNextMode;
   bool blockResponses = false;
   bool failRequests = false;
 
   http.Client client() => MockClient((request) async {
-    // Feed builds hydrate MuteStore; the mute list is housekeeping, not a
-    // ranking request, so it stays out of `requests`.
+    // Feed builds hydrate MuteStore; keep it out of ranking `requests`.
     if (request.url.path.endsWith('/v1/mute/list')) {
       return jsonResponse({
         'muted_tags': <dynamic>[],
@@ -89,11 +59,17 @@ class _RankingFixture {
         request.headers['authorization'] == 'Bearer access-200' ? 100 : 0;
     final start = accountOffset + (isFirst ? 1 : 3);
     final nextMode = mismatchedNextMode?.apiValue ?? mode;
-    // Pixiv echoes a past ranking's date into next_url.
     final date = request.url.queryParameters['date'];
     return jsonResponse({
       'illusts': [
-        for (var id = start; id < start + itemsPerPage; id++) _illust(id),
+        for (var id = start; id < start + itemsPerPage; id++)
+          illustJson(
+            id,
+            title: 'ranking $id',
+            tags: const [],
+            width: 100,
+            height: 140,
+          ),
       ],
       'next_url': isFirst
           ? 'https://app-api.pixiv.net/v1/illust/ranking'
@@ -103,6 +79,11 @@ class _RankingFixture {
     });
   });
 }
+
+AsyncNotifierProvider<PagedFeedController, PagedFeedState> _feed(
+  RankingMode mode, [
+  DateTime? date,
+]) => rankingFeedControllerProvider((mode: mode, date: date));
 
 Future<(ProviderContainer, _RankingFixture)> _makeWorld({
   _RankingFixture? fixture,
@@ -124,23 +105,19 @@ Future<(ProviderContainer, _RankingFixture)> _makeWorld({
   return (container, activeFixture);
 }
 
-/// The ranking route on a compact phone, settled, under the app's prompt
-/// host and [builder].
+/// The ranking route on a compact phone, settled, under the app's prompt host.
 Future<GoRouter> _pumpRanking(
   WidgetTester tester,
-  ProviderContainer container, {
-  TransitionBuilder? builder,
-}) async {
-  // Compact viewport: at ≥600px the shell swaps the bottom bar for a rail
-  // and FuncShellBottomNav leaves the tree.
+  ProviderContainer container, [
+  String location = '/ranking',
+]) async {
   setViewSize(tester, const Size(390, 844));
-  final router = pixivRouter('/ranking');
+  final router = pixivRouter(location);
   await tester.pumpWidget(
     localizedRouterApp(
       router,
       container: container,
-      builder: (context, child) =>
-          promptHostBuilder(context, builder?.call(context, child) ?? child),
+      builder: promptHostBuilder,
     ),
   );
   await tester.pump();
@@ -152,41 +129,19 @@ Future<GoRouter> _pumpRanking(
 void main() {
   test('each mode has independent first page and load-more state', () async {
     final (container, fixture) = await _makeWorld();
+    final dayFeed = _feed(RankingMode.day);
+    final weekFeed = _feed(RankingMode.week);
 
-    final day = await container.read(
-      rankingFeedControllerProvider((mode: RankingMode.day, date: null)).future,
-    );
-    final week = await container.read(
-      rankingFeedControllerProvider((
-        mode: RankingMode.week,
-        date: null,
-      )).future,
-    );
-    expect(day.ids, [1, 2]);
-    expect(week.ids, [1, 2]);
-    expect(fixture.requests.map((uri) => uri.queryParameters['mode']), [
+    expect((await container.read(dayFeed.future)).ids, [1, 2]);
+    expect((await container.read(weekFeed.future)).ids, [1, 2]);
+    expect(fixture.requests.map((u) => u.queryParameters['mode']), [
       'day',
       'week',
     ]);
 
-    await container
-        .read(
-          rankingFeedControllerProvider((
-            mode: RankingMode.day,
-            date: null,
-          )).notifier,
-        )
-        .loadMore();
-    final dayAfter = container
-        .read(
-          rankingFeedControllerProvider((mode: RankingMode.day, date: null)),
-        )
-        .requireValue;
-    final weekAfter = container
-        .read(
-          rankingFeedControllerProvider((mode: RankingMode.week, date: null)),
-        )
-        .requireValue;
+    await container.read(dayFeed.notifier).loadMore();
+    final dayAfter = container.read(dayFeed).requireValue;
+    final weekAfter = container.read(weekFeed).requireValue;
     expect(dayAfter.ids, [1, 2, 3, 4]);
     expect(weekAfter.ids, [1, 2]);
     expect(weekAfter.exhausted, isFalse);
@@ -194,45 +149,27 @@ void main() {
 
   test('mismatched next mode is an observable parse error', () async {
     final (container, _) = await _makeWorld(
-      fixture: (_RankingFixture()..mismatchedNextMode = RankingMode.week),
+      fixture: _RankingFixture()..mismatchedNextMode = RankingMode.week,
     );
-
-    final state = await container.read(
-      rankingFeedControllerProvider((mode: RankingMode.day, date: null)).future,
-    );
+    final dayFeed = _feed(RankingMode.day);
+    final state = await container.read(dayFeed.future);
     expect(state.showInitialError, isTrue);
     expect(state.initialError, isNotNull);
-    expect(
-      container
-          .read(
-            rankingFeedControllerProvider((
-              mode: RankingMode.day,
-              date: null,
-            )).notifier,
-          )
-          .nextCursor,
-      isNull,
-    );
+    expect(container.read(dayFeed.notifier).nextCursor, isNull);
   });
 
   test(
     'account switching resets the mode controller and entity store',
     () async {
       final (container, fixture) = await _makeWorld(twoAccounts: true);
-
-      final provider = rankingFeedControllerProvider((
-        mode: RankingMode.day,
-        date: null,
-      ));
+      final provider = _feed(RankingMode.day);
       final firstStore = container.read(illustStoreProvider);
       expect((await container.read(provider.future)).ids, [1, 2]);
 
       await container.read(accountStoreProvider.notifier).switchAccount('200');
       final second = await container.read(provider.future);
-      final secondStore = container.read(illustStoreProvider);
-
       expect(second.ids, [101, 102]);
-      expect(secondStore, isNot(same(firstStore)));
+      expect(container.read(illustStoreProvider), isNot(same(firstStore)));
       expect(fixture.requests, hasLength(2));
       expect(fixture.requests.last, isNotNull);
     },
@@ -243,11 +180,7 @@ void main() {
 
     test('a past day is requested and paged with its date', () async {
       final (container, fixture) = await _makeWorld();
-      final provider = rankingFeedControllerProvider((
-        mode: RankingMode.day,
-        date: pastDay,
-      ));
-
+      final provider = _feed(RankingMode.day, pastDay);
       await container.read(provider.future);
       await container.read(provider.notifier).loadMore();
 
@@ -267,51 +200,32 @@ void main() {
         RankingMode.day,
         date: pastDay,
       );
-      expect(
-        () => RankingRepository.validateModeCursor(
-          cursor('&date=2025-09-30'),
-          RankingMode.day,
-          date: pastDay,
-        ),
-        throwsA(isA<NextPageParseError>()),
-      );
-      expect(
-        () => RankingRepository.validateModeCursor(
-          cursor(''),
-          RankingMode.day,
-          date: pastDay,
-        ),
-        throwsA(isA<NextPageParseError>()),
-      );
-      expect(
-        () => RankingRepository.validateModeCursor(
-          cursor('&date=2025-10-01'),
-          RankingMode.day,
-        ),
-        throwsA(isA<NextPageParseError>()),
-      );
+      for (final (q, d) in [
+        ('&date=2025-09-30', pastDay),
+        ('', pastDay),
+        ('&date=2025-10-01', null),
+      ]) {
+        expect(
+          () => RankingRepository.validateModeCursor(
+            cursor(q),
+            RankingMode.day,
+            date: d,
+          ),
+          throwsA(isA<NextPageParseError>()),
+        );
+      }
     });
 
     test('only the latest ranking writes the cold-start snapshot', () async {
       final snapshots = MemoryFeedSnapshotStore();
       final (container, _) = await _makeWorld(snapshots: snapshots);
 
-      await container.read(
-        rankingFeedControllerProvider((
-          mode: RankingMode.day,
-          date: pastDay,
-        )).future,
-      );
+      await container.read(_feed(RankingMode.day, pastDay).future);
       await Future<void>.delayed(Duration.zero);
       expect(await snapshots.read('100', 'ranking:day'), isNull);
       expect(await snapshots.read('100', 'ranking:day@2025-10-01'), isNull);
 
-      await container.read(
-        rankingFeedControllerProvider((
-          mode: RankingMode.day,
-          date: null,
-        )).future,
-      );
+      await container.read(_feed(RankingMode.day).future);
       await Future<void>.delayed(Duration.zero);
       expect(await snapshots.read('100', 'ranking:day'), isNotNull);
     });
@@ -326,26 +240,11 @@ void main() {
       expect(rankingDateOrLatest(DateTime(2007, 9, 12), now: now), isNull);
     });
 
-    Future<GoRouter> pumpRanking(
-      WidgetTester tester,
-      ProviderContainer container,
-      String location,
-    ) async {
-      final router = pixivRouter(location);
-      setViewSize(tester, const Size(390, 844));
-      await tester.pumpWidget(localizedRouterApp(router, container: container));
-      await tester.pump();
-      await tester.pump();
-      await tester.pumpAndSettle();
-      return router;
-    }
-
     testWidgets('the route carries the day across modes and back to latest', (
       tester,
     ) async {
       final (container, fixture) = await _makeWorld();
-
-      final router = await pumpRanking(
+      final router = await _pumpRanking(
         tester,
         container,
         '/ranking?mode=day&date=2025-10-01',
@@ -386,9 +285,11 @@ void main() {
 
     testWidgets('invalid date query opens the latest ranking', (tester) async {
       final (container, fixture) = await _makeWorld();
-
-      await pumpRanking(tester, container, '/ranking?mode=day&date=2999-01-01');
-      // The week tab next to it builds on a still screen, undated.
+      await _pumpRanking(
+        tester,
+        container,
+        '/ranking?mode=day&date=2999-01-01',
+      );
       expect(
         fixture.requests
             .firstWhere((u) => u.queryParameters['mode'] == 'day')
@@ -401,9 +302,7 @@ void main() {
 
     testWidgets('the picker stops at yesterday in Japan', (tester) async {
       final (container, _) = await _makeWorld();
-
-      final router = await pumpRanking(tester, container, '/ranking');
-      // The date row of the category sheet.
+      final router = await _pumpRanking(tester, container);
       await tester.tap(find.byTooltip('全部分类'));
       await tester.pumpAndSettle();
       await tester.tap(find.text('选择日期'));
@@ -414,7 +313,6 @@ void main() {
       );
       expect(picker.firstDate, DateTime(2007, 9, 13));
       expect(picker.lastDate, rankingLastDate());
-      // Nothing picked yet: the dialog opens on the newest pickable day.
       expect(picker.initialDate, rankingLastDate());
 
       await tester.tap(find.text('确定'));
@@ -428,21 +326,13 @@ void main() {
   });
 
   test('cancel returns an active feed to idle without an error', () async {
-    final fixture = _RankingFixture()..blockResponses = true;
-    final (container, _) = await _makeWorld(fixture: fixture);
-
-    final future = container.read(
-      rankingFeedControllerProvider((mode: RankingMode.day, date: null)).future,
+    final (container, _) = await _makeWorld(
+      fixture: _RankingFixture()..blockResponses = true,
     );
+    final dayFeed = _feed(RankingMode.day);
+    final future = container.read(dayFeed.future);
     await Future<void>.delayed(Duration.zero);
-    container
-        .read(
-          rankingFeedControllerProvider((
-            mode: RankingMode.day,
-            date: null,
-          )).notifier,
-        )
-        .cancel();
+    container.read(dayFeed.notifier).cancel();
     final state = await future;
     expect(state.initialPhase.name, 'idle');
     expect(state.initialError, isNull);
@@ -468,17 +358,11 @@ void main() {
       tester,
     ) async {
       final (container, _) = await _makeWorld();
-      // R-18G is hidden by default: the link shows it first for the visit.
-      final router = pixivRouter('/ranking?mode=weekR18G');
-      setViewSize(tester, const Size(390, 844));
-      await tester.pumpWidget(
-        localizedRouterApp(
-          router,
-          container: container,
-          builder: promptHostBuilder,
-        ),
+      final router = await _pumpRanking(
+        tester,
+        container,
+        '/ranking?mode=weekR18G',
       );
-      await tester.pumpAndSettle();
       expect(tabs(tester).index, 0);
 
       await tester.tap(find.byTooltip('全部分类'));
@@ -585,14 +469,7 @@ void main() {
       final before = fixture.requests.length;
 
       fixture.failRequests = true;
-      await container
-          .read(
-            rankingFeedControllerProvider((
-              mode: RankingMode.day,
-              date: null,
-            )).notifier,
-          )
-          .refresh();
+      await container.read(_feed(RankingMode.day).notifier).refresh();
       await tester.pumpAndSettle();
       expect(find.textContaining('刷新失败'), findsOneWidget);
       expect(find.text('ranking 1'), findsOneWidget);
@@ -606,44 +483,28 @@ void main() {
     testWidgets(
       'mounts editorial podium for top 3 ranking works across compact and wide viewports',
       (tester) async {
-        final fixture = _RankingFixture();
-        final (container, _) = await _makeWorld(fixture: fixture);
-        // Load page 1 (items 1-2) and page 2 (items 3-4) so >= 3 works exist.
-        await container.read(
-          rankingFeedControllerProvider((
-            mode: RankingMode.day,
-            date: null,
-          )).future,
-        );
-        await container
-            .read(
-              rankingFeedControllerProvider((
-                mode: RankingMode.day,
-                date: null,
-              )).notifier,
-            )
-            .loadMore();
+        final (container, _) = await _makeWorld();
+        final dayFeed = _feed(RankingMode.day);
+        await container.read(dayFeed.future);
+        await container.read(dayFeed.notifier).loadMore();
 
         await _pumpRanking(tester, container);
-        expect(
-          find.byKey(const Key('ranking-editorial-podium')),
-          findsOneWidget,
-        );
-        expect(find.text('#01'), findsOneWidget);
-        expect(find.text('#02'), findsOneWidget);
-        expect(find.text('#03'), findsOneWidget);
-        expect(find.text('4'), findsOneWidget);
+        void expectPodium({bool hasFourth = false}) {
+          expect(
+            find.byKey(const Key('ranking-editorial-podium')),
+            findsOneWidget,
+          );
+          for (final rank in const ['#01', '#02', '#03']) {
+            expect(find.text(rank), findsOneWidget);
+          }
+          if (hasFourth) expect(find.text('4'), findsOneWidget);
+        }
 
-        // Wide viewport keeps the same podium key in asymmetric hero+stack form.
+        expectPodium(hasFourth: true);
+
         setViewSize(tester, const Size(1280, 800));
         await tester.pumpAndSettle();
-        expect(
-          find.byKey(const Key('ranking-editorial-podium')),
-          findsOneWidget,
-        );
-        expect(find.text('#01'), findsOneWidget);
-        expect(find.text('#02'), findsOneWidget);
-        expect(find.text('#03'), findsOneWidget);
+        expectPodium();
       },
     );
   });

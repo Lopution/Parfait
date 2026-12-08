@@ -11,7 +11,6 @@ import 'package:parfait/app/icons/ui_icons.dart';
 import 'package:parfait/app/widgets/feed/feed_states.dart';
 import 'package:parfait/core/auth/account_store.dart';
 import 'package:parfait/core/network/api_error.dart';
-import 'package:parfait/core/platform/android_intent_channel.dart';
 import 'package:parfait/core/user/follow_actions.dart';
 import 'package:parfait/core/user/follow_store.dart';
 import 'package:parfait/core/user/user_detail_controller.dart';
@@ -25,20 +24,10 @@ import 'package:parfait/features/profile/user_page.dart';
 import 'helpers/api_responses.dart';
 import 'helpers/illust_fixtures.dart';
 import 'helpers/localized_app.dart';
+import 'helpers/platform_channels.dart';
 import 'helpers/profile_world.dart';
 import 'helpers/prompt_host.dart';
-
-class _FakeOutboundUrlOpener implements OutboundUrlOpener {
-  final requests = <String>[];
-  Object? failure;
-
-  @override
-  Future<void> openExternal(String url) async {
-    requests.add(url);
-    final error = failure;
-    if (error != null) throw error;
-  }
-}
+import 'helpers/recording_outbound_url_opener.dart';
 
 class _MeasuredProfileHeader extends StatefulWidget {
   const _MeasuredProfileHeader({required this.delegateFor});
@@ -87,6 +76,29 @@ List<String> _tabLabels(WidgetTester tester) =>
 
 int _selectedTabIndex(WidgetTester tester) =>
     tester.widget<ParfaitTabBar>(find.byType(ParfaitTabBar)).controller!.index;
+
+Future<void> _pumpPushButton(
+  WidgetTester tester,
+  WidgetBuilder target, {
+  ProviderContainer? container,
+}) => tester.pumpWidget(
+  localizedApp(
+    container: container,
+    builder: promptHostBuilder,
+    home: Builder(
+      builder: (context) => Scaffold(
+        body: Center(
+          child: TextButton(
+            onPressed: () => Navigator.of(
+              context,
+            ).push(MaterialPageRoute<void>(builder: target)),
+            child: const Text('open'),
+          ),
+        ),
+      ),
+    ),
+  ),
+);
 
 void main() {
   test('detail and preview payloads normalize without losing profile data', () {
@@ -210,62 +222,41 @@ void main() {
         ],
       ),
     );
-    Future<void> openMenu() async {
-      await tester.tap(find.byIcon(UiIcons.more));
-      await tester.pumpAndSettle();
-    }
-
     await tester.pumpWidget(app());
     await tester.pump();
-    await openMenu();
-    await tester.tap(find.text('屏蔽作者'));
-    await tester.pumpAndSettle();
+    await tester.tapAndSettle(find.byIcon(UiIcons.more));
+    await tester.tapText('屏蔽作者');
     expect(muted, isTrue);
 
     await tester.pumpWidget(app());
-    await openMenu();
+    await tester.tapAndSettle(find.byIcon(UiIcons.more));
     expect(find.text('解除屏蔽作者'), findsOneWidget);
   });
 
   testWidgets('header back button stays mounted through the pop animation', (
     tester,
   ) async {
-    Widget header() => Scaffold(
-      body: CustomScrollView(
-        slivers: [
-          _MeasuredProfileHeader(
-            delegateFor: (extent, onMeasured) => ReplicaProfileHeaderDelegate(
-              user: sampleUser(42),
-              isMe: true,
-              selectedTabIndex: 0,
-              onShare: (_) {},
-              expandedExtent: extent,
-              onExpandedExtentMeasured: onMeasured,
-            ),
-          ),
-          const SliverToBoxAdapter(child: SizedBox(height: 1000)),
-        ],
-      ),
-    );
-    await tester.pumpWidget(
-      localizedApp(
-        builder: promptHostBuilder,
-        home: Builder(
-          builder: (context) => Scaffold(
-            body: Center(
-              child: TextButton(
-                onPressed: () => Navigator.of(
-                  context,
-                ).push(MaterialPageRoute<void>(builder: (_) => header())),
-                child: const Text('open'),
+    await _pumpPushButton(
+      tester,
+      (_) => Scaffold(
+        body: CustomScrollView(
+          slivers: [
+            _MeasuredProfileHeader(
+              delegateFor: (extent, onMeasured) => ReplicaProfileHeaderDelegate(
+                user: sampleUser(42),
+                isMe: true,
+                selectedTabIndex: 0,
+                onShare: (_) {},
+                expandedExtent: extent,
+                onExpandedExtentMeasured: onMeasured,
               ),
             ),
-          ),
+            const SliverToBoxAdapter(child: SizedBox(height: 1000)),
+          ],
         ),
       ),
     );
-    await tester.tap(find.text('open'));
-    await tester.pumpAndSettle();
+    await tester.tapText('open');
     expect(find.byType(ParfaitBackButton), findsOneWidget);
 
     tester.state<NavigatorState>(find.byType(Navigator)).pop();
@@ -296,10 +287,9 @@ void main() {
       expect(find.text('ApiNetworkError(network error)'), findsNothing);
       expect(find.text('sample user'), findsOneWidget);
 
-      await tester.tap(
+      await tester.tapAndSettle(
         find.byKey(const ValueKey('profile-stale-error-dismiss')),
       );
-      await tester.pumpAndSettle();
 
       expect(find.byType(ParfaitInlineBanner), findsNothing);
       expect(find.text('sample user'), findsOneWidget);
@@ -315,7 +305,7 @@ void main() {
         totalNovelSeries: 2,
         hasDetail: true,
       ),
-      works: [_illust(1)],
+      works: [illustJson(1, width: 300, height: 400)],
     );
     final novels = answer(pageJson('novels', [novelJson(1)]));
     final container = await makeProfileWorld(
@@ -326,22 +316,19 @@ void main() {
 
     expect(_tabLabels(tester), ['插画', '小说', '收藏', '关注', '关于']);
     expect(find.text('共 1.2万 件'), findsOneWidget);
-    await tester.tap(find.text('收藏'));
-    await tester.pumpAndSettle();
+    await tester.tapText('收藏');
     expect(find.byKey(const ValueKey('profile-filter-restrict')), findsNothing);
     expect(find.byKey(const ValueKey('profile-filter-tag')), findsNothing);
     expect(find.textContaining('共 '), findsNothing);
     await pickFilterMenu(tester, 'profile-filter-kind', '小说');
     expect(repository.requests, contains('novel-bookmarks:42:public:'));
     expect(find.byType(ProfileNovelFeed), findsOneWidget);
-    await tester.tap(find.text('插画'));
-    await tester.pumpAndSettle();
+    await tester.tapText('插画');
     expect(find.byType(ChoiceChip), findsNothing);
     expect(repository.requests, contains('works:42:illust:first'));
     expect(find.byType(EasyRefresh), findsOneWidget);
 
-    await tester.tap(find.text('小说'));
-    await tester.pumpAndSettle();
+    await tester.tapText('小说');
     expect(find.byType(ProfileNovelFeed), findsOneWidget);
     expect(find.text('共 3 件'), findsOneWidget);
     expect(_selectedTabIndex(tester), 1);
@@ -376,16 +363,14 @@ void main() {
     final container = await makeProfileWorld(users: repository);
     await _pumpProfile(tester, container);
 
-    await tester.tap(find.text('收藏'));
-    await tester.pumpAndSettle();
+    await tester.tapText('收藏');
     repository.detail = repository.detail.copyWith(totalNovels: 1);
     await container.read(userDetailControllerProvider(42).notifier).reload();
     await tester.pumpAndSettle();
     expect(_tabLabels(tester), ['插画', '漫画', '小说', '收藏', '关注', '关于']);
     expect(_selectedTabIndex(tester), 3);
 
-    await tester.tap(find.text('漫画'));
-    await tester.pumpAndSettle();
+    await tester.tapText('漫画');
     repository.detail = repository.detail.copyWith(totalManga: 0);
     await container.read(userDetailControllerProvider(42).notifier).reload();
     await tester.pumpAndSettle();
@@ -401,28 +386,14 @@ void main() {
       addTearDown(() {
         if (!gate.isCompleted) gate.complete();
       });
-      final repository = UserApi()..detailGate = gate;
-      final container = await makeProfileWorld(users: repository);
+      final container = await makeProfileWorld(
+        users: UserApi()..detailGate = gate,
+      );
 
-      await tester.pumpWidget(
-        localizedApp(
-          container: container,
-          builder: promptHostBuilder,
-          home: Builder(
-            builder: (context) => Scaffold(
-              body: Center(
-                child: TextButton(
-                  onPressed: () => Navigator.of(context).push(
-                    MaterialPageRoute<void>(
-                      builder: (_) => const UserPage(userId: 42),
-                    ),
-                  ),
-                  child: const Text('open'),
-                ),
-              ),
-            ),
-          ),
-        ),
+      await _pumpPushButton(
+        tester,
+        (_) => const UserPage(userId: 42),
+        container: container,
       );
       await tester.tap(find.text('open'));
       await tester.pump();
@@ -446,19 +417,14 @@ void main() {
   testWidgets('profile social links open, report failures, and copy', (
     tester,
   ) async {
-    final opener = _FakeOutboundUrlOpener();
+    final opener = RecordingOutboundUrlOpener();
     final clipboardWrites = <String>[];
-    final messenger =
-        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
-    messenger.setMockMethodCallHandler(SystemChannels.platform, (call) async {
+    mockMethodChannel(SystemChannels.platform, (call) async {
       if (call.method == 'Clipboard.setData') {
         clipboardWrites.add((call.arguments as Map)['text'] as String);
       }
       return null;
     });
-    addTearDown(
-      () => messenger.setMockMethodCallHandler(SystemChannels.platform, null),
-    );
     final user = sampleUser(42).copyWith(
       webpage: 'https://example.test/portfolio',
       twitterUrl: 'https://social.test/sample',
@@ -469,36 +435,29 @@ void main() {
       outboundUrlOpener: opener,
     );
     await _pumpProfile(tester, container);
-    await tester.tap(
+    await tester.tapAndSettle(
       find.descendant(
         of: find.byType(ParfaitTabBar),
         matching: find.text('关于'),
       ),
     );
-    await tester.pumpAndSettle();
+    Future<void> tapKey(String key) async {
+      final finder = find.byKey(ValueKey(key));
+      await tester.ensureVisible(finder);
+      await tester.tapAndSettle(finder);
+    }
 
-    final openWebsite = find.byKey(const ValueKey('profile-link-open-website'));
-    await tester.ensureVisible(openWebsite);
-    await tester.tap(openWebsite);
-    await tester.pumpAndSettle();
-    expect(opener.requests, contains('https://example.test/portfolio'));
+    await tapKey('profile-link-open-website');
+    expect(opener.urls, contains('https://example.test/portfolio'));
 
-    opener.failure = StateError('no activity');
-    final openTwitter = find.byKey(const ValueKey('profile-link-open-twitter'));
-    await tester.ensureVisible(openTwitter);
-    await tester.tap(openTwitter);
-    await tester.pumpAndSettle();
+    opener.error = StateError('no activity');
+    await tapKey('profile-link-open-twitter');
     expect(find.textContaining('无法打开链接'), findsOneWidget);
 
-    final copyPawoo = find.byKey(const ValueKey('profile-link-copy-pawoo'));
-    await tester.ensureVisible(copyPawoo);
-    await tester.tap(copyPawoo);
-    await tester.pumpAndSettle();
+    await tapKey('profile-link-copy-pawoo');
     expect(clipboardWrites, contains('https://pawoo.test/sample'));
   });
 }
-
-Map<String, dynamic> _illust(int id) => illustJson(id, width: 300, height: 400);
 
 Map<String, dynamic> _detailJson() => {
   'user': {

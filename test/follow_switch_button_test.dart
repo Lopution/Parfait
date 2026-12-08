@@ -3,7 +3,6 @@ import 'dart:async';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:cupertino_ui/cupertino_ui.dart';
-import 'package:material_ui/material_ui.dart';
 
 import 'package:parfait/app/ui/controls/parfait_button.dart';
 import 'package:parfait/app/widgets/follow_switch_button.dart';
@@ -25,28 +24,16 @@ Future<ProviderContainer> _world({required FollowApi follows}) =>
 
 Future<void> _pump(
   WidgetTester tester,
-  ProviderContainer container, {
-  required Widget home,
-  Locale locale = const Locale('zh', 'CN'),
-  double textScale = 1,
-}) {
-  return tester.pumpWidget(
-    localizedApp(
-      container: container,
-      locale: locale,
-      builder: (context, child) => promptHostBuilder(
-        context,
-        MediaQuery(
-          data: MediaQuery.of(
-            context,
-          ).copyWith(textScaler: TextScaler.linear(textScale)),
-          child: child!,
-        ),
-      ),
-      home: home,
-    ),
-  );
-}
+  ProviderContainer container,
+  Widget child,
+) => tester.pumpWidget(
+  localizedApp(
+    container: container,
+    locale: const Locale('zh', 'CN'),
+    builder: promptHostBuilder,
+    body: Center(child: child),
+  ),
+);
 
 void main() {
   testWidgets('the button flips before the server answers and rolls back on '
@@ -56,9 +43,7 @@ void main() {
     await _pump(
       tester,
       container,
-      home: const Scaffold(
-        body: Center(child: FollowSwitchButton(userId: 7, userName: 'u')),
-      ),
+      const FollowSwitchButton(userId: 7, userName: 'u'),
     );
     final gate = follows.gate = Completer<void>();
     follows.failure = failing(400);
@@ -90,15 +75,11 @@ void main() {
     await _pump(
       tester,
       container,
-      home: Scaffold(
-        body: Center(
-          child: ValueListenableBuilder(
-            valueListenable: shown,
-            builder: (_, show, _) => show
-                ? const FollowSwitchButton(userId: 7, userName: 'u')
-                : const SizedBox(),
-          ),
-        ),
+      ValueListenableBuilder(
+        valueListenable: shown,
+        builder: (_, show, _) => show
+            ? const FollowSwitchButton(userId: 7, userName: 'u')
+            : const SizedBox(),
       ),
     );
     Future<void> openSheet() async {
@@ -130,8 +111,7 @@ void main() {
     for (final button in [action('公开关注'), action('私密关注')]) {
       expect(tester.getSize(button).height, greaterThanOrEqualTo(48));
     }
-    await tester.tap(action('私密关注'));
-    await tester.pumpAndSettle();
+    await tester.tapAndSettle(action('私密关注'));
     expect(follows.requests, ['add:7:private']);
     expect(restrict(), FollowRestrict.private);
 
@@ -139,8 +119,7 @@ void main() {
     await openSheet();
     expect(action('改为私密关注'), findsNothing);
     expect(action('取消关注'), findsOneWidget);
-    await tester.tap(action('改为公开关注'));
-    await tester.pumpAndSettle();
+    await tester.tapAndSettle(action('改为公开关注'));
     expect(follows.requests.last, 'add:7:public');
     expect(restrict(), FollowRestrict.public);
 
@@ -148,11 +127,9 @@ void main() {
     await openSheet();
     expect(action('改为公开关注'), findsNothing);
     expect(action('改为私密关注'), findsOneWidget);
-    await tester.tap(action('取消关注'));
-    await tester.pumpAndSettle();
+    await tester.tapAndSettle(action('取消关注'));
     expect(follows.requests.last, 'delete:7');
-    await tester.tap(promptAction('撤销'));
-    await tester.pumpAndSettle();
+    await tester.tapAndSettle(promptAction('撤销'));
     expect(follows.requests.last, 'add:7:public');
     expect(container.read(followStoreProvider)[7]?.followed, isTrue);
 
@@ -162,8 +139,7 @@ void main() {
     shown.value = false;
     await tester.pump();
     follows.failure = failing(400);
-    await tester.tap(action('改为私密关注'));
-    await tester.pumpAndSettle();
+    await tester.tapAndSettle(action('改为私密关注'));
     expect(follows.requests.last, 'add:7:private');
     expect(find.textContaining('关注操作失败'), findsOneWidget);
   });

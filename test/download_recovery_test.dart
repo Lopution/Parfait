@@ -3,6 +3,7 @@ import 'dart:convert';
 
 import 'package:flutter_test/flutter_test.dart';
 
+import 'helpers/download_world.dart' show recoveryRecord;
 import 'helpers/waits.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:parfait/core/download/download_manager.dart';
@@ -29,34 +30,32 @@ DownloadSubmissionContext _context({String accountId = 'account-a'}) =>
 DownloadRecoveryRecord _record(
   String jobId, {
   DownloadRequest? request,
+  String? dedupeKey,
   String? groupId,
+  DownloadDestination destination = DownloadDestination.builtin,
   DownloadStatus status = DownloadStatus.running,
   DateTime? submittedAt,
   int? pendingMediaStoreId,
   String? finalUri,
-}) {
-  final snapshot = DownloadSubmissionSnapshot(
-    snapshotId: 'submission-$jobId',
-    jobId: jobId,
-    groupId: groupId,
-    request: request ?? _request(),
-    accountId: 'account-a',
-    submittedAt: submittedAt ?? DateTime.utc(2026, 8, 28),
-  );
-  return DownloadRecoveryRecord(
-    jobId: jobId,
-    dedupeKey: snapshot.request.dedupeKey,
-    snapshot: snapshot,
-    owner: DownloadOutputOwner(
-      ownerId: 'output-$jobId',
-      jobId: jobId,
-      accountId: snapshot.accountId,
-    ),
-    status: status,
-    pendingMediaStoreId: pendingMediaStoreId,
-    finalUri: finalUri,
-  );
-}
+  String? ownerId,
+}) => recoveryRecord(
+  jobId,
+  request: request ?? _request(),
+  dedupeKey: dedupeKey,
+  groupId: groupId,
+  destination: destination,
+  status: status,
+  submittedAt: submittedAt,
+  pendingMediaStoreId: pendingMediaStoreId,
+  finalUri: finalUri,
+  ownerId: ownerId,
+);
+
+Map<String, dynamic> _jsonCopy(DownloadRecoveryRecord record) =>
+    (jsonDecode(jsonEncode(record.toJson())) as Map).cast<String, dynamic>();
+
+DownloadRecoveryRecord _roundTrip(DownloadRecoveryRecord record) =>
+    DownloadRecoveryRecord.fromJson(_jsonCopy(record));
 
 DownloadRecoveryRecord _recoveryRecord(
   int index, {
@@ -100,12 +99,25 @@ DownloadManager _manager({
   DownloadSinkFactory? sinks,
   DownloadTransport? transport,
   String accountId = 'account-a',
+  DownloadSubmissionContext? Function(DownloadTarget target)?
+  submissionContextForTarget,
+  bool requireOwnedSubmissions = false,
+  bool enforceDefaultDestination = true,
+  DownloadTargetExecutor? customExecutor,
+  DateTime Function()? now,
 }) {
   final manager = DownloadManager(
     transport: transport ?? _Transport(_Response()),
     sinkFactory: sinks ?? MemorySinkFactory(),
-    submissionContext: () => _context(accountId: accountId),
+    submissionContext: submissionContextForTarget == null
+        ? () => _context(accountId: accountId)
+        : null,
+    submissionContextForTarget: submissionContextForTarget,
     recoveryStore: store,
+    requireOwnedSubmissions: requireOwnedSubmissions,
+    enforceDefaultDestination: enforceDefaultDestination,
+    customExecutor: customExecutor,
+    now: now,
   );
   addTearDown(manager.dispose);
   return manager;
@@ -116,7 +128,10 @@ class _Response implements DownloadResponse, DownloadResponseMetadata {
     this.statusCode = 200,
     this.headers = const {},
     this.body = const [],
-  });
+    Stream<List<int>>? stream,
+    int? contentLength,
+  }) : _stream = stream,
+       _contentLength = contentLength;
 
   @override
   final int statusCode;
@@ -125,13 +140,16 @@ class _Response implements DownloadResponse, DownloadResponseMetadata {
   final Map<String, String> headers;
 
   final List<List<int>> body;
+  final Stream<List<int>>? _stream;
+  final int? _contentLength;
 
   @override
-  int get contentLength =>
-      body.fold<int>(0, (total, chunk) => total + chunk.length);
+  int? get contentLength => _stream != null
+      ? _contentLength
+      : body.fold<int>(0, (total, chunk) => total + chunk.length);
 
   @override
-  Stream<List<int>> get stream => Stream.fromIterable(body);
+  Stream<List<int>> get stream => _stream ?? Stream.fromIterable(body);
 
   @override
   Future<void> close() async {}
@@ -203,22 +221,44 @@ class _FinalizeGateSinkFactory implements DownloadSinkFactory {
 }
 
 class _RecoverableSinkFactory extends MemorySinkFactory
-    implements RecoverableDownloadSinkFactory {
-  _RecoverableSinkFactory(this.pending, {this.cleanupSucceeds = true});
+    implements OwnedDownloadSinkFactory, RecoverableDownloadSinkFactory {
+  _RecoverableSinkFactory(
+    List<PendingMediaStoreItem> pending, {
+    this.cleanupSucceeds = true,
+    this.matchOwner = false,
+  }) : _pending = List.of(pending);
 
-  final List<PendingMediaStoreItem> pending;
+  final List<PendingMediaStoreItem> _pending;
   final bool cleanupSucceeds;
+  final bool matchOwner;
   final cleaned = <String>[];
+  final cleanedIds = <int>[];
 
   @override
-  Future<List<PendingMediaStoreItem>> listPending() async => pending;
+  Future<DownloadSink> beginOwned(
+    DownloadRequest request,
+    String displayName,
+    DownloadOutputOwner owner, {
+    DownloadDestination destination = DownloadDestination.builtin,
+  }) => begin(request, displayName, destination: destination);
+
+  @override
+  Future<List<PendingMediaStoreItem>> listPending() async => _pending;
 
   @override
   Future<bool> cleanupPending(
     int id, {
     required DownloadOutputOwner owner,
   }) async {
+    if (matchOwner) {
+      final index = _pending.indexWhere(
+        (item) => item.id == id && item.ownerId == owner.ownerId,
+      );
+      if (index < 0) return false;
+      _pending.removeAt(index);
+    }
     cleaned.add('$id:${owner.ownerId}');
+    cleanedIds.add(id);
     return cleanupSucceeds;
   }
 }
@@ -251,28 +291,17 @@ void main() {
   test(
     'recovery round-trips frozen subdirectories and rejects traversal segments',
     () {
-      final original = DownloadRecoveryRecord(
-        jobId: 'job-subdirs',
+      final original = _record(
+        'job-subdirs',
         dedupeKey: 'key-subdirs',
-        snapshot: DownloadSubmissionSnapshot(
-          snapshotId: 'snap-subdirs',
-          jobId: 'job-subdirs',
-          groupId: null,
-          request: DownloadRequest(
-            illustId: 42,
-            pageIndex: 0,
-            url: Uri.parse('https://i.pximg.net/42_p0.jpg'),
-            target: DownloadTarget.illustPage,
-            subdirectories: const ['ArtistA', 'SeriesB', '42'],
-          ),
-          accountId: 'account-a',
-          submittedAt: DateTime.utc(2026, 11, 25),
+        request: DownloadRequest(
+          illustId: 42,
+          pageIndex: 0,
+          url: Uri.parse('https://i.pximg.net/42_p0.jpg'),
+          target: DownloadTarget.illustPage,
+          subdirectories: const ['ArtistA', 'SeriesB', '42'],
         ),
-        owner: const DownloadOutputOwner(
-          ownerId: 'owner-subdirs',
-          jobId: 'job-subdirs',
-          accountId: 'account-a',
-        ),
+        submittedAt: DateTime.utc(2026, 11, 25),
         status: DownloadStatus.retryable,
       );
       final encoded = original.toJson();
@@ -430,9 +459,7 @@ void main() {
       ),
     );
 
-    final restored = DownloadRecoveryRecord.fromJson(
-      record.toJson().cast<String, dynamic>(),
-    );
+    final restored = _roundTrip(record);
 
     expect(restored.snapshot.request.namingRule, namingRule);
     expect(restored.snapshot.request.artist, 'artist');
@@ -748,9 +775,9 @@ void main() {
     () async {
       final store = _CountingRecoveryStore();
       final gate = Completer<void>();
-      final manager = DownloadManager(
-        transport: _StreamTransport(
-          _StreamResponse(
+      final manager = _manager(
+        transport: _Transport(
+          _Response(
             stream: Stream<List<int>>.multi((controller) async {
               await gate.future;
               controller.add(const [1]);
@@ -759,11 +786,8 @@ void main() {
             contentLength: 1,
           ),
         ),
-        sinkFactory: MemorySinkFactory(),
-        submissionContext: _context,
-        recoveryStore: store,
+        store: store,
       );
-      addTearDown(manager.dispose);
 
       var changeCount = 0;
       final sub = manager.changes.listen((_) => changeCount++);
@@ -799,17 +823,13 @@ void main() {
       status: DownloadStatus.queued,
     );
 
-    final restored = DownloadRecoveryRecord.fromJson(
-      (jsonDecode(jsonEncode(record.toJson())) as Map).cast<String, dynamic>(),
-    );
+    final restored = _roundTrip(record);
 
     expect(restored.snapshot.displayName, '42_100x200_123_p0.jpg');
   });
 
   test('a stored name with traversal segments is rejected', () {
-    final record = _recoveryRecord(0, status: DownloadStatus.queued);
-    final json = (jsonDecode(jsonEncode(record.toJson())) as Map)
-        .cast<String, dynamic>();
+    final json = _jsonCopy(_recoveryRecord(0, status: DownloadStatus.queued));
     (json['snapshot'] as Map<String, dynamic>)['displayName'] = '../evil.jpg';
 
     expect(
@@ -826,8 +846,7 @@ void main() {
 
   test('a record without a stored name falls back to the request', () {
     final record = _recoveryRecord(0, status: DownloadStatus.queued);
-    final json = (jsonDecode(jsonEncode(record.toJson())) as Map)
-        .cast<String, dynamic>();
+    final json = _jsonCopy(record);
     (json['snapshot'] as Map<String, dynamic>).remove('displayName');
 
     final restored = DownloadRecoveryRecord.fromJson(json);
@@ -838,12 +857,8 @@ void main() {
   test('retrying a recovered task writes the stored name', () async {
     // The recovered request lacks `{author_id}`/`{w}`/`{h}`, so a retry that
     // recomputed the name would hand the sink `_x_123_p0`.
-    final record = _record('job-retry', request: _customNamedRequest());
     final store = await _storeWith([
-      DownloadRecoveryRecord.fromJson(
-        (jsonDecode(jsonEncode(record.toJson())) as Map)
-            .cast<String, dynamic>(),
-      ),
+      _roundTrip(_record('job-retry', request: _customNamedRequest())),
     ]);
     final sinkFactory = _NameRecordingSinkFactory();
     final manager = _manager(
@@ -878,16 +893,14 @@ void main() {
       final chunks = StreamController<List<int>>();
       addTearDown(chunks.close);
 
-      final manager = DownloadManager(
-        transport: _StreamTransport(
-          _StreamResponse(stream: chunks.stream, contentLength: 100),
+      final manager = _manager(
+        transport: _Transport(
+          _Response(stream: chunks.stream, contentLength: 100),
         ),
-        sinkFactory: _PendingIdSinkFactory(pendingId: 42),
-        submissionContext: _context,
-        recoveryStore: store,
+        sinks: _PendingIdSinkFactory(pendingId: 42),
+        store: store,
         now: () => now,
       );
-      addTearDown(manager.dispose);
 
       final submitted = manager.submit(_request());
       await turnUntil(
@@ -945,54 +958,39 @@ void main() {
     test(
       'interrupted Ugoira output is orphaned and its owned pending row is cleaned',
       () async {
-        final store = MemoryDownloadRecoveryStore();
-        final factory = _RecoverySinkFactory(
-          pending: [
-            const PendingMediaStoreItem(
-              id: 71,
-              ownerId: 'ugoira-output-ugoira-1',
-              displayName: '1.gif',
-            ),
-            const PendingMediaStoreItem(
-              id: 72,
-              ownerId: 'ugoira-output-unknown',
-              displayName: 'unknown.gif',
-            ),
-            const PendingMediaStoreItem(
-              id: 73,
-              ownerId: 'output-download-1',
-              displayName: 'download.jpg',
-            ),
-          ],
-        );
-        final submission = DownloadSubmissionSnapshot(
-          snapshotId: 'submission-ugoira-1',
-          jobId: 'ugoira-1',
-          groupId: 'group-1',
-          request: DownloadRequest(
-            illustId: 1,
-            pageIndex: 0,
-            url: Uri.parse('https://i.pximg.net/img-ugoira-export/1.gif'),
-            target: DownloadTarget.ugoiraGif,
+        final factory = _RecoverableSinkFactory(const [
+          PendingMediaStoreItem(
+            id: 71,
+            ownerId: 'ugoira-output-ugoira-1',
+            displayName: '1.gif',
           ),
-          accountId: 'account-a',
-          submittedAt: DateTime.utc(2026, 8, 28),
-        );
-        final owner = const DownloadOutputOwner(
-          ownerId: 'ugoira-output-ugoira-1',
-          jobId: 'ugoira-1',
-          accountId: 'account-a',
-        );
-        await store.upsert(
-          DownloadRecoveryRecord(
-            jobId: 'ugoira-1',
+          PendingMediaStoreItem(
+            id: 72,
+            ownerId: 'ugoira-output-unknown',
+            displayName: 'unknown.gif',
+          ),
+          PendingMediaStoreItem(
+            id: 73,
+            ownerId: 'output-download-1',
+            displayName: 'download.jpg',
+          ),
+        ], matchOwner: true);
+        final store = await _storeWith([
+          _record(
+            'ugoira-1',
             dedupeKey: 'ugoira/ugoira-1',
-            snapshot: submission,
-            owner: owner,
+            groupId: 'group-1',
+            request: DownloadRequest(
+              illustId: 1,
+              pageIndex: 0,
+              url: Uri.parse('https://i.pximg.net/img-ugoira-export/1.gif'),
+              target: DownloadTarget.ugoiraGif,
+            ),
+            ownerId: 'ugoira-output-ugoira-1',
             status: DownloadStatus.finalizing,
             pendingMediaStoreId: 71,
           ),
-        );
+        ]);
 
         final report = await recoverUgoiraExports(
           store: store,
@@ -1001,7 +999,7 @@ void main() {
 
         expect(report.orphanedJobIds, ['ugoira-1']);
         expect(report.orphanedPendingOutputIds, [72]);
-        expect(factory.cleaned, [71]);
+        expect(factory.cleanedIds, [71]);
         final recovered = (await store.load()).single;
         expect(recovered.status, DownloadStatus.orphaned);
         expect(recovered.pendingMediaStoreId, isNull);
@@ -1024,11 +1022,8 @@ void main() {
 
         final illustController = StreamController<List<int>>();
         final novelGate = Completer<void>();
-        final manager = DownloadManager(
-          transport: _StreamTransport(
-            _StreamResponse(stream: illustController.stream),
-          ),
-          sinkFactory: MemorySinkFactory(),
+        final manager = _manager(
+          transport: _Transport(_Response(stream: illustController.stream)),
           submissionContextForTarget: resolveContext,
           requireOwnedSubmissions: true,
           enforceDefaultDestination: false,
@@ -1048,7 +1043,6 @@ void main() {
         addTearDown(() async {
           if (!novelGate.isCompleted) novelGate.complete();
           await illustController.close();
-          await manager.dispose();
         });
 
         final illustReq = _request(pageIndex: 0);
@@ -1089,35 +1083,19 @@ void main() {
             request: illustReq,
             status: DownloadStatus.queued,
           ),
-          DownloadRecoveryRecord(
-            jobId: 'novel-job',
+          _record(
+            'novel-job',
             dedupeKey: '${novelReq.dedupeKey}|account-a|${novelDest.identity}',
-            snapshot: DownloadSubmissionSnapshot(
-              snapshotId: 's-novel',
-              jobId: 'novel-job',
-              groupId: null,
-              request: novelReq,
-              accountId: 'account-a',
-              submittedAt: DateTime.utc(2026, 8, 28),
-              destination: DownloadDestination.builtin,
-            ),
-            owner: const DownloadOutputOwner(
-              ownerId: 'output-novel-job',
-              jobId: 'novel-job',
-              accountId: 'account-a',
-            ),
+            request: novelReq,
             status: DownloadStatus.queued,
           ),
         ]);
-        final cold = DownloadManager(
-          transport: _Transport(_Response()),
-          sinkFactory: MemorySinkFactory(),
+        final cold = _manager(
           submissionContextForTarget: resolveContext,
-          recoveryStore: store,
+          store: store,
           requireOwnedSubmissions: true,
           enforceDefaultDestination: false,
         );
-        addTearDown(cold.dispose);
         final report = await cold.recover();
         expect(report.retryableJobIds, ['illust-job']);
         expect(report.orphanedJobIds, ['novel-job']);
@@ -1162,35 +1140,6 @@ class _PendingIdSinkFactory extends MemorySinkFactory {
   }) async => _PendingIdSink(pendingId);
 }
 
-class _StreamResponse implements DownloadResponse {
-  _StreamResponse({required this.stream, this.contentLength});
-
-  @override
-  final int statusCode = 200;
-
-  @override
-  final int? contentLength;
-
-  @override
-  final Stream<List<int>> stream;
-
-  @override
-  Future<void> close() async {}
-}
-
-class _StreamTransport implements DownloadTransport {
-  _StreamTransport(this._response);
-
-  final DownloadResponse _response;
-
-  @override
-  Future<DownloadResponse> open(
-    Uri url, {
-    required Map<String, String> headers,
-    required DownloadCancelToken cancelToken,
-  }) async => _response;
-}
-
 class _NameRecordingSinkFactory extends MemorySinkFactory {
   final names = <String>[];
 
@@ -1202,49 +1151,5 @@ class _NameRecordingSinkFactory extends MemorySinkFactory {
   }) {
     names.add(displayName);
     return super.begin(request, displayName, destination: destination);
-  }
-}
-
-class _RecoverySinkFactory
-    implements
-        DownloadSinkFactory,
-        OwnedDownloadSinkFactory,
-        RecoverableDownloadSinkFactory {
-  _RecoverySinkFactory({required List<PendingMediaStoreItem> pending})
-    : _pending = pending;
-
-  final List<PendingMediaStoreItem> _pending;
-  final cleaned = <int>[];
-
-  @override
-  Future<DownloadSink> begin(
-    DownloadRequest request,
-    String displayName, {
-    DownloadDestination destination = DownloadDestination.builtin,
-  }) async => MemorySink();
-
-  @override
-  Future<DownloadSink> beginOwned(
-    DownloadRequest request,
-    String displayName,
-    DownloadOutputOwner owner, {
-    DownloadDestination destination = DownloadDestination.builtin,
-  }) => begin(request, displayName, destination: destination);
-
-  @override
-  Future<List<PendingMediaStoreItem>> listPending() async => _pending;
-
-  @override
-  Future<bool> cleanupPending(
-    int id, {
-    required DownloadOutputOwner owner,
-  }) async {
-    final index = _pending.indexWhere(
-      (item) => item.id == id && item.ownerId == owner.ownerId,
-    );
-    if (index < 0) return false;
-    _pending.removeAt(index);
-    cleaned.add(id);
-    return true;
   }
 }

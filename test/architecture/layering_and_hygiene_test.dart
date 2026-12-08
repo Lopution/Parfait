@@ -488,132 +488,126 @@ void main() {
     );
   });
 
-  test('no skipped cases', () {
+  void expectNoTestFiles(
+    bool Function(String path, String source) bad,
+    String reason,
+  ) {
     expect(
       [
         for (final MapEntry(key: path, value: source) in testSources.entries)
-          if (_skip.hasMatch(source)) path,
+          if (bad(path, source)) path,
       ],
       isEmpty,
-      reason: 'TEST-04 fix or delete the case instead of skipping it',
+      reason: reason,
+    );
+  }
+
+  test('no skipped cases', () {
+    expectNoTestFiles(
+      (_, source) => _skip.hasMatch(source),
+      'TEST-04 fix or delete the case instead of skipping it',
     );
   });
 
   test('socket tests carry the socket tag', () {
-    final untagged = [
-      for (final MapEntry(key: path, value: source) in testSources.entries)
-        if (_socket.hasMatch(source) &&
-            !(path.endsWith('_test.dart') && _socketTag.hasMatch(source)))
-          path,
-    ];
-    expect(
-      untagged,
-      isEmpty,
-      reason:
-          'TEST-07 open real sockets in the test file and tag it '
-          "@Tags(['socket']) above `library;`",
+    expectNoTestFiles(
+      (path, source) =>
+          _socket.hasMatch(source) &&
+          !(path.endsWith('_test.dart') && _socketTag.hasMatch(source)),
+      'TEST-07 open real sockets in the test file and tag it '
+      "@Tags(['socket']) above `library;`",
     );
   });
 
   test('no file sets empty preferences of its own', () {
-    expect(
-      [
-        for (final MapEntry(key: path, value: source) in testSources.entries)
-          if (path != _preferencesHelper &&
-              !path.endsWith('/flutter_test_config.dart') &&
-              _ownPreferences.hasMatch(source))
-            path,
-      ],
-      isEmpty,
-      reason:
-          'TEST-09 install values with installMemoryPreferences(data), a '
-          'failing or gated platform with installPreferencesForTest',
+    expectNoTestFiles(
+      (path, source) =>
+          path != _preferencesHelper &&
+          !path.endsWith('/flutter_test_config.dart') &&
+          _ownPreferences.hasMatch(source),
+      'TEST-09 install values with installMemoryPreferences(data), a '
+      'failing or gated platform with installPreferencesForTest',
     );
   });
 
   test('no real sleeps', () {
-    expect(
-      [
-        for (final MapEntry(key: path, value: source) in testSources.entries)
-          if (_sleep.hasMatch(source)) path,
-      ],
-      isEmpty,
-      reason:
-          'TEST-11 sleep blocks the isolate; advance fake time with '
-          'fakeAsync or tester.pump(duration)',
+    expectNoTestFiles(
+      (_, source) => _sleep.hasMatch(source),
+      'TEST-11 sleep blocks the isolate; advance fake time with '
+      'fakeAsync or tester.pump(duration)',
     );
   });
 
   test('no roadmap-phase test filenames', () {
-    final bad = [
-      for (final path in testSources.keys)
-        if (_phaseTestName.hasMatch(path)) path,
-    ];
-    expect(
-      bad,
-      isEmpty,
-      reason:
-          'TEST-05 name test files after the module or feature they verify, '
-          'not roadmap phases or audit passes',
+    expectNoTestFiles(
+      (path, _) => _phaseTestName.hasMatch(path),
+      'TEST-05 name test files after the module or feature they verify, '
+      'not roadmap phases or audit passes',
     );
   });
 
   test('no fixed-round Future.delayed polling loops', () {
-    final bad = [
-      for (final MapEntry(key: path, value: source) in testSources.entries)
-        if (!_delayedLoopAllowList.contains(path) &&
-            _fixedDelayLoop.hasMatch(source))
-          path,
-    ];
-    expect(
-      bad,
-      isEmpty,
-      reason:
-          'TEST-11 wait on a condition with pumpIoUntil or yield with '
-          'Duration.zero instead of looping fixed Future.delayed durations',
+    expectNoTestFiles(
+      (path, source) =>
+          !_delayedLoopAllowList.contains(path) &&
+          _fixedDelayLoop.hasMatch(source),
+      'TEST-11 wait on a condition with pumpIoUntil or yield with '
+      'Duration.zero instead of looping fixed Future.delayed durations',
     );
   });
 
   test('no raw databaseFactoryFfi in widget tests', () {
-    final bad = [
-      for (final MapEntry(key: path, value: source) in testSources.entries)
-        if (path != 'test/flutter_test_config.dart' &&
-            !_widgetFfiDbAllowList.contains(path) &&
-            source.contains('testWidgets(') &&
-            _rawFfiDb.hasMatch(source))
-          path,
-    ];
-    expect(
-      bad,
-      isEmpty,
-      reason:
-          'TEST-07 widget tests must use default in-memory no-isolate SQLite '
-          '(databaseFactoryFfiNoIsolate); keep on-disk isolate FFI databases '
-          'in dedicated persistence unit tests',
+    expectNoTestFiles(
+      (path, source) =>
+          path != 'test/flutter_test_config.dart' &&
+          !_widgetFfiDbAllowList.contains(path) &&
+          source.contains('testWidgets(') &&
+          _rawFfiDb.hasMatch(source),
+      'TEST-07 widget tests must use default in-memory no-isolate SQLite '
+      '(databaseFactoryFfiNoIsolate); keep on-disk isolate FFI databases '
+      'in dedicated persistence unit tests',
     );
   });
 
   test('lib file and logical-library size ratchet (800L / 1200L)', () {
+    void checkCaps({
+      required Map<String, int> totals,
+      required Map<String, int> caps,
+      required int maxLines,
+      required String unitLabel,
+      required String capMapName,
+      required String overCapReason,
+    }) {
+      final violations = [
+        for (final MapEntry(key: path, value: lines) in totals.entries)
+          if (lines > (caps[path] ?? maxLines))
+            '  $path$unitLabel: $lines lines (cap ${caps[path] ?? maxLines})',
+      ];
+      final stale = [
+        for (final MapEntry(key: path, value: cap) in caps.entries)
+          if ((totals[path] ?? 0) <= maxLines)
+            '  $path (${totals[path] ?? 0} lines <= $maxLines; remove entry)'
+          else if (totals[path]! + _grandfatheredSlackLines < cap)
+            '  $path (${totals[path]} lines; lower cap from $cap to ${totals[path]! + _grandfatheredSlackLines})',
+      ];
+      expect(
+        violations,
+        isEmpty,
+        reason: '$overCapReason:\n${violations.join('\n')}',
+      );
+      expect(
+        stale,
+        isEmpty,
+        reason:
+            'Remove shrunk/deleted entries from $capMapName so the '
+            'ratchet tightens:\n${stale.join('\n')}',
+      );
+    }
+
     final counts = <String, int>{
       for (final MapEntry(key: path, value: src) in libSources.entries)
         if (!_isGeneratedLibFile(path)) path: _lineCount(src),
     };
-    final fileViolations = <String>[];
-    for (final MapEntry(key: path, value: lines) in counts.entries) {
-      final cap = _grandfatheredFileLineCaps[path] ?? _maxLibFileLines;
-      if (lines > cap) {
-        fileViolations.add('  $path: $lines lines (cap $cap)');
-      }
-    }
-    final staleFileCaps = <String>[
-      for (final MapEntry(key: path, value: cap)
-          in _grandfatheredFileLineCaps.entries)
-        if ((counts[path] ?? 0) <= _maxLibFileLines)
-          '  $path (${counts[path] ?? 0} lines <= $_maxLibFileLines; remove entry)'
-        else if (counts[path]! + _grandfatheredSlackLines < cap)
-          '  $path (${counts[path]} lines; lower cap from $cap to ${counts[path]! + _grandfatheredSlackLines})',
-    ];
-
     final libraryTotals = <String, int>{};
     for (final MapEntry(key: path, value: src) in libSources.entries) {
       if (_isGeneratedLibFile(path) || _partOfRegExp.hasMatch(src)) continue;
@@ -628,50 +622,25 @@ void main() {
       }
       libraryTotals[path] = total;
     }
-    final libViolations = <String>[];
-    for (final MapEntry(key: path, value: total) in libraryTotals.entries) {
-      final cap =
-          _grandfatheredLibraryLineCaps[path] ?? _maxLibLogicalLibraryLines;
-      if (total > cap) {
-        libViolations.add('  $path (+ parts): $total lines (cap $cap)');
-      }
-    }
-    final staleLibCaps = <String>[
-      for (final MapEntry(key: path, value: cap)
-          in _grandfatheredLibraryLineCaps.entries)
-        if ((libraryTotals[path] ?? 0) <= _maxLibLogicalLibraryLines)
-          '  $path (${libraryTotals[path] ?? 0} lines <= $_maxLibLogicalLibraryLines; remove entry)'
-        else if (libraryTotals[path]! + _grandfatheredSlackLines < cap)
-          '  $path (${libraryTotals[path]} lines; lower cap from $cap to ${libraryTotals[path]! + _grandfatheredSlackLines})',
-    ];
 
-    expect(
-      fileViolations,
-      isEmpty,
-      reason:
+    checkCaps(
+      totals: counts,
+      caps: _grandfatheredFileLineCaps,
+      maxLines: _maxLibFileLines,
+      unitLabel: '',
+      capMapName: '_grandfatheredFileLineCaps',
+      overCapReason:
           'lib/ files must stay <= $_maxLibFileLines lines (extract real '
-          'modules, not part files):\n${fileViolations.join('\n')}',
+          'modules, not part files)',
     );
-    expect(
-      staleFileCaps,
-      isEmpty,
-      reason:
-          'Remove shrunk/deleted files from _grandfatheredFileLineCaps so the '
-          'ratchet tightens:\n${staleFileCaps.join('\n')}',
-    );
-    expect(
-      libViolations,
-      isEmpty,
-      reason:
-          'Logical part libraries must stay <= $_maxLibLogicalLibraryLines '
-          'lines:\n${libViolations.join('\n')}',
-    );
-    expect(
-      staleLibCaps,
-      isEmpty,
-      reason:
-          'Remove shrunk/unsplit libraries from _grandfatheredLibraryLineCaps '
-          'so the ratchet tightens:\n${staleLibCaps.join('\n')}',
+    checkCaps(
+      totals: libraryTotals,
+      caps: _grandfatheredLibraryLineCaps,
+      maxLines: _maxLibLogicalLibraryLines,
+      unitLabel: ' (+ parts)',
+      capMapName: '_grandfatheredLibraryLineCaps',
+      overCapReason:
+          'Logical part libraries must stay <= $_maxLibLogicalLibraryLines lines',
     );
   });
 

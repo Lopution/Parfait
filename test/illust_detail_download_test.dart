@@ -1,5 +1,6 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter/gestures.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -27,8 +28,35 @@ import 'helpers/illust_fixtures.dart';
 import 'package:visibility_detector/visibility_detector.dart';
 
 import 'helpers/illust_detail_page_support.dart';
+import 'helpers/localized_app.dart';
 import 'helpers/waits.dart';
 import 'package:parfait/app/icons/ui_icons.dart';
+
+Future<ProviderContainer> _pumpCustomWork(
+  WidgetTester tester,
+  Map<String, dynamic> json, {
+  Size surface = const Size(500, 900),
+}) async {
+  final (container, _, _) = await makeWorld(detailOverrides: {42: json});
+  container.read(illustStoreProvider).mergeAll([parseIllust(json)]);
+  await pumpDetail(
+    tester,
+    container,
+    seedStore: false,
+    surface: surface,
+    locale: const Locale('zh', 'CN'),
+  );
+  return container;
+}
+
+Future<void> _rightClickFirst(WidgetTester tester) async {
+  await tester.tap(
+    workImages.first,
+    kind: PointerDeviceKind.mouse,
+    buttons: kSecondaryMouseButton,
+  );
+  await tester.pumpAndSettle();
+}
 
 void main() {
   // The detail page tracks the visible image page through
@@ -43,16 +71,14 @@ void main() {
       final (container, _, _) = await makeWorld();
       await pumpDetail(tester, container, useRouter: true);
       await tester.pumpAndSettle();
-      await tester.tap(find.byTooltip('Download All'));
-      await tester.pumpAndSettle();
+      await tester.tapAndSettle(find.byTooltip('Download All'));
       expect(container.read(downloadManagerProvider).tasks, hasLength(2));
       expect(find.text('View'), findsOneWidget);
 
       await tester.binding.handlePopRoute();
       await tester.pumpAndSettle();
       expect(find.byType(IllustDetailPage), findsNothing);
-      await tester.tap(find.text('View'));
-      await tester.pumpAndSettle();
+      await tester.tapText('View');
       expect(find.byType(DownloadTasksPage), findsOneWidget);
       expect(tester.takeException(), isNull);
     });
@@ -65,8 +91,7 @@ void main() {
 
       // The selection entry lives in the ⋮ menu with its text label.
       await openDetailMenu(tester);
-      await tester.tap(find.text('Select pages to download'));
-      await tester.pumpAndSettle();
+      await tester.tapText('Select pages to download');
 
       expect(selectionCount(tester), isNotNull);
       expect(selectionCount(tester), '0');
@@ -162,26 +187,15 @@ void main() {
         await pumpDetail(tester, container, surface: const Size(1000, 800));
 
         // Outside the mode the menu offers entering it (R11).
-        await tester.tap(
-          workImages.first,
-          kind: PointerDeviceKind.mouse,
-          buttons: kSecondaryMouseButton,
-        );
-        await tester.pumpAndSettle();
+        await _rightClickFirst(tester);
         final entry = find.text('Select pages to download');
         expect(entry, findsOneWidget);
-        await tester.tap(entry);
-        await tester.pumpAndSettle();
+        await tester.tapAndSettle(entry);
         expect(selectionCount(tester), '0');
 
         // In the mode the right-click toggles the page, as a tap does, and
         // offers no entry that would only re-enter the mode.
-        await tester.tap(
-          workImages.first,
-          kind: PointerDeviceKind.mouse,
-          buttons: kSecondaryMouseButton,
-        );
-        await tester.pumpAndSettle();
+        await _rightClickFirst(tester);
         expect(selectionCount(tester), '1');
         expect(find.text('Select pages to download'), findsNothing);
       } finally {
@@ -237,17 +251,9 @@ void main() {
       'a ugoira work never enters selection mode and keeps the export '
       'entry visible (W4 gate: Ugoira)',
       (tester) async {
-        final (container, _, _) = await makeWorld(
-          detailOverrides: {42: illustJson(42, type: 'ugoira')},
-        );
-        container.read(illustStoreProvider).mergeAll([
-          parseIllust(illustJson(42, type: 'ugoira')),
-        ]);
-        await pumpDetail(
+        final container = await _pumpCustomWork(
           tester,
-          container,
-          seedStore: false,
-          locale: const Locale('zh', 'CN'),
+          illustJson(42, type: 'ugoira'),
         );
         await tester.pump(const Duration(milliseconds: 50));
 
@@ -391,18 +397,10 @@ void main() {
         // 2. Single-page work hides "Select pages" in hover quick-actions & right-click.
         debugDefaultTargetPlatformOverride = TargetPlatform.windows;
         try {
-          final (singleContainer, _, _) = await makeWorld(
-            detailOverrides: {42: illustJson(42, pageCount: 1)},
-          );
-          singleContainer.read(illustStoreProvider).mergeAll([
-            parseIllust(illustJson(42, pageCount: 1)),
-          ]);
-          await pumpDetail(
+          await _pumpCustomWork(
             tester,
-            singleContainer,
-            seedStore: false,
+            illustJson(42, pageCount: 1),
             surface: const Size(1000, 800),
-            locale: const Locale('zh', 'CN'),
           );
           final mouse = await tester.createGesture(
             kind: PointerDeviceKind.mouse,
@@ -418,17 +416,9 @@ void main() {
         }
 
         // 3. Ugoira bottom download button routes to GIF export (not DownloadManager JPG).
-        final (ugoiraContainer, _, _) = await makeWorld(
-          detailOverrides: {42: illustJson(42, type: 'ugoira')},
-        );
-        ugoiraContainer.read(illustStoreProvider).mergeAll([
-          parseIllust(illustJson(42, type: 'ugoira')),
-        ]);
-        await pumpDetail(
+        final ugoiraContainer = await _pumpCustomWork(
           tester,
-          ugoiraContainer,
-          seedStore: false,
-          locale: const Locale('zh', 'CN'),
+          illustJson(42, type: 'ugoira'),
         );
         await tester.pump(const Duration(milliseconds: 50));
         final bottomSave = find.descendant(

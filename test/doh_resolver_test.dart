@@ -12,16 +12,13 @@ import 'package:parfait/core/network/local_network_address.dart';
 
 /// Scripted DoH server standing in for `https://1.1.1.1/dns-query`.
 class _FakeDohServer {
-  _FakeDohServer({String? address, this.statusCode = 200, this.rcode = 0}) {
-    ip = address == null
-        ? InternetAddress('1.2.3.4')
-        : InternetAddress(address);
-  }
+  _FakeDohServer({
+    String address = '1.1.1.1',
+    this.statusCode = 200,
+    this.rcode = 0,
+  }) : ip = InternetAddress(address);
 
-  late final InternetAddress ip;
-
-  /// The hostname the endpoint URL carries (e.g. `dns.alidns.com`); when set,
-  /// [_DohServerClient] matches on it in addition to [ip].
+  final InternetAddress ip;
   String? host;
   final int statusCode;
   final int rcode;
@@ -29,22 +26,16 @@ class _FakeDohServer {
   final requests = <http.Request>[];
   Completer<void>? block;
   Duration delay = Duration.zero;
-
-  /// When set, HTTPS (type 65) queries for this host return an answer whose
-  /// RDATA carries this ech SvcParam body. When null, type 65 queries
-  /// return NOERROR with zero answers.
   Uint8List? httpsEchRdata;
   int httpsTtl = 60;
 
   Future<http.StreamedResponse> handle(http.Request request) async {
     requests.add(request);
-    if (delay > Duration.zero) {
-      await Future<void>.delayed(delay);
-    }
+    if (delay > Duration.zero) await Future<void>.delayed(delay);
     if (block != null) await block!.future;
     if (statusCode != 200) {
       return http.StreamedResponse(
-        Stream<List<int>>.value(const []),
+        const Stream.empty(),
         statusCode,
         request: request,
       );
@@ -53,119 +44,79 @@ class _FakeDohServer {
     final id = query.id;
     final name = query.question?.name ?? '';
     final qtype = query.question?.type ?? 1;
-    if (qtype == 65) {
-      final answer = _httpsRecord(id, name, httpsEchRdata, ttl: httpsTtl);
-      if (answer == null) {
-        // NOERROR, zero answers.
-        return http.StreamedResponse(
-          Stream<List<int>>.value([
-            ..._header(id, 0x8180 | (rcode & 0x0f), 1, 0),
-            ..._question(name, type: 65),
-          ]),
-          200,
-          request: request,
-        );
-      }
-      return http.StreamedResponse(
-        Stream<List<int>>.value([
-          ..._header(id, 0x8180 | (rcode & 0x0f), 1, 1),
-          ..._question(name, type: 65),
-          ...answer,
-        ]),
-        200,
-        request: request,
-      );
-    }
-    // A single A answer pointing at this server's IP, with the scripted TTL.
-    final answer = _aRecord(id, name, ip, ttl: ttl);
     final flags = 0x8180 | (rcode & 0x0f);
-    final header = _header(id, flags, 1, 1);
-    final question = _question(name);
+    final answer = qtype == 65
+        ? (httpsEchRdata == null ? null : _rr(65, httpsTtl, httpsEchRdata!))
+        : _rr(
+            1,
+            ttl,
+            ip.rawAddress.isNotEmpty ? ip.rawAddress : const [9, 9, 9, 9],
+          );
     return http.StreamedResponse(
-      Stream<List<int>>.value([...header, ...question, ...answer]),
+      Stream.value([
+        ..._header(id, flags, 1, answer == null ? 0 : 1),
+        ..._question(name, type: qtype),
+        ...?answer,
+      ]),
       200,
       request: request,
     );
   }
 }
 
-/// HTTPS record answer: pointer to question name, type 65, class IN.
-List<int>? _httpsRecord(
-  int id,
-  String name,
-  Uint8List? echRdata, {
-  int ttl = 60,
-}) {
-  if (echRdata == null) return null;
-  final out = <int>[];
-  out.addAll([0xc0, 0x0c]);
-  out.addAll([0, 65, 0, 1]);
-  out.addAll([
-    (ttl >> 24) & 0xff,
-    (ttl >> 16) & 0xff,
-    (ttl >> 8) & 0xff,
-    ttl & 0xff,
-  ]);
-  out.addAll([(echRdata.length >> 8) & 0xff, echRdata.length & 0xff]);
-  out.addAll(echRdata);
-  return out;
-}
+List<int> _u16(int v) => [(v >> 8) & 0xff, v & 0xff];
+
+List<int> _u32(int v) => [
+  (v >> 24) & 0xff,
+  (v >> 16) & 0xff,
+  (v >> 8) & 0xff,
+  v & 0xff,
+];
+
+List<int> _labels(String name) => [
+  for (final label in name.split('.')) ...[label.length, ...label.codeUnits],
+  0,
+];
+
+List<int> _rr(int type, int ttl, List<int> rdata) => [
+  0xc0,
+  0x0c,
+  ..._u16(type),
+  0,
+  1,
+  ..._u32(ttl),
+  ..._u16(rdata.length),
+  ...rdata,
+];
 
 /// HTTPS RDATA with the `ech` SvcParam (key 5).
-Uint8List _echRdata(List<int> echBytes) {
-  final out = <int>[0, 1]; // priority (16-bit, RFC 9460 §2.2)
-  for (final label in 'cloudflare-ech.com'.split('.')) {
-    out.add(label.length);
-    out.addAll(label.codeUnits);
-  }
-  out.add(0);
-  out.addAll([0, 5]); // key 5
-  out.addAll([(echBytes.length >> 8) & 0xff, echBytes.length & 0xff]);
-  out.addAll(echBytes);
-  return Uint8List.fromList(out);
-}
+Uint8List _echRdata(List<int> echBytes) => Uint8List.fromList([
+  0,
+  1,
+  ..._labels('cloudflare-ech.com'),
+  0,
+  5,
+  ..._u16(echBytes.length),
+  ...echBytes,
+]);
 
-List<int> _header(int id, int flags, int qd, int an) {
-  final out = <int>[];
-  void u16(int v) {
-    out.add((v >> 8) & 0xff);
-    out.add(v & 0xff);
-  }
+List<int> _header(int id, int flags, int qd, int an) => [
+  ..._u16(id),
+  ..._u16(flags),
+  ..._u16(qd),
+  ..._u16(an),
+  0,
+  0,
+  0,
+  0,
+];
 
-  u16(id);
-  u16(flags);
-  u16(qd);
-  u16(an);
-  u16(0);
-  u16(0);
-  return out;
-}
-
-List<int> _question(String name, {int type = 1}) {
-  final out = <int>[];
-  for (final label in name.split('.')) {
-    out.add(label.length);
-    out.addAll(label.codeUnits);
-  }
-  out.add(0);
-  out.addAll([0, type, 0, 1]);
-  return out;
-}
-
-List<int> _aRecord(int id, String name, InternetAddress ip, {int ttl = 60}) {
-  final out = <int>[];
-  out.addAll([0xc0, 0x0c]); // pointer to question name
-  out.addAll([0, 1, 0, 1]); // A, IN
-  out.addAll([
-    (ttl >> 24) & 0xff,
-    (ttl >> 16) & 0xff,
-    (ttl >> 8) & 0xff,
-    ttl & 0xff,
-  ]);
-  out.addAll([0, 4]);
-  out.addAll(ip.rawAddress.isNotEmpty ? ip.rawAddress : [9, 9, 9, 9]);
-  return out;
-}
+List<int> _question(String name, {int type = 1}) => [
+  ..._labels(name),
+  ..._u16(type),
+  0,
+  1,
+];
 
 class _DohServerClient extends http.BaseClient {
   _DohServerClient(this.servers);
@@ -191,13 +142,24 @@ class _DohServerClient extends http.BaseClient {
 
 const _revision = NetworkRevision(0);
 
-/// A resolver asking [endpoints] in order through [client], disposed when
-/// the test ends.
 DohResolver _resolver(
-  http.Client client, [
+  http.Client client, {
   List<String> endpoints = const ['https://1.1.1.1/dns-query'],
-]) {
-  final resolver = DohResolver(endpointUrls: endpoints, client: client);
+  List<String>? echEndpoints,
+  Set<String> blockedHosts = const {},
+  DateTime Function() clock = DateTime.now,
+  Duration requestTimeout = const Duration(seconds: 5),
+  int maxResponseBytes = 65536,
+}) {
+  final resolver = DohResolver(
+    endpointUrls: endpoints,
+    echEndpointUrls: echEndpoints,
+    blockedHosts: blockedHosts,
+    client: client,
+    clock: clock,
+    requestTimeout: requestTimeout,
+    maxResponseBytes: maxResponseBytes,
+  );
   addTearDown(resolver.dispose);
   return resolver;
 }
@@ -246,13 +208,8 @@ void main() {
     () async {
       final base = DateTime(2026, 8, 31, 12);
       var now = base;
-      final server = _FakeDohServer(address: '1.1.1.1')..ttl = 30;
-      final resolver = DohResolver(
-        endpointUrls: ['https://1.1.1.1/dns-query'],
-        client: _DohServerClient([server]),
-        clock: () => now,
-      );
-      addTearDown(resolver.dispose);
+      final server = _FakeDohServer()..ttl = 30;
+      final resolver = _resolver(_DohServerClient([server]), clock: () => now);
 
       final first = await resolver.pixiv();
       final cached = await resolver.pixiv();
@@ -300,10 +257,10 @@ void main() {
     final broken = _FakeDohServer(address: '1.1.1.1', statusCode: 503);
     final healthy = _FakeDohServer(address: '8.8.8.8');
     final client = _DohServerClient([broken, healthy]);
-    final resolver = _resolver(client, [
-      'https://1.1.1.1/dns-query',
-      'https://8.8.8.8/dns-query',
-    ]);
+    final resolver = _resolver(
+      client,
+      endpoints: ['https://1.1.1.1/dns-query', 'https://8.8.8.8/dns-query'],
+    );
 
     final result = await resolver.pixiv();
     expect(result.addresses.single.address, healthy.ip.address);
@@ -318,15 +275,14 @@ void main() {
   test('a blocked local endpoint is skipped without a request', () async {
     final local = _FakeDohServer(address: '192.168.1.2');
     final public = _FakeDohServer(address: '8.8.8.8');
-    final resolver = DohResolver(
-      endpointUrls: [
+    final resolver = _resolver(
+      _DohServerClient([local, public]),
+      endpoints: const [
         'https://192.168.1.2/dns-query',
         'https://8.8.8.8/dns-query',
       ],
-      blockedHosts: {'192.168.1.2'},
-      client: _DohServerClient([local, public]),
+      blockedHosts: const {'192.168.1.2'},
     );
-    addTearDown(resolver.dispose);
 
     final result = await resolver.pixiv();
     expect(result.addresses.single.address, public.ip.address);
@@ -346,30 +302,25 @@ void main() {
         'https://[::ffff:127.0.0.1]/dns-query',
         'https://localhost/dns-query',
       ]) {
-        final resolver = DohResolver(endpointUrls: [bad], client: client);
-        addTearDown(resolver.dispose);
+        final resolver = _resolver(client, endpoints: [bad]);
         await expectLater(
           resolver.pixiv(),
           throwsA(isA<SecureResolutionException>()),
           reason: bad,
         );
         await expectLater(
-          resolver.lookupEchConfig('cloudflare-ech.com', revision: _revision),
+          resolver.ech(),
           throwsA(isA<SecureResolutionException>()),
           reason: 'ech:$bad',
         );
       }
 
-      final blockedEch = DohResolver(
-        endpointUrls: const ['https://192.168.1.2/dns-query'],
+      final blockedEch = _resolver(
+        client,
+        endpoints: const ['https://192.168.1.2/dns-query'],
         blockedHosts: const {'192.168.1.2'},
-        client: client,
       );
-      addTearDown(blockedEch.dispose);
-      await expectLater(
-        blockedEch.lookupEchConfig('cloudflare-ech.com', revision: _revision),
-        throwsA(isA<LocalNetworkBlocked>()),
-      );
+      await expectLater(blockedEch.ech(), throwsA(isA<LocalNetworkBlocked>()));
       expect(fake.requests, isEmpty);
     },
   );
@@ -379,10 +330,10 @@ void main() {
       _FakeDohServer(address: '1.1.1.1', statusCode: 500),
       _FakeDohServer(address: '8.8.8.8', statusCode: 500),
     ]);
-    final resolver = _resolver(client, [
-      'https://1.1.1.1/dns-query',
-      'https://8.8.8.8/dns-query',
-    ]);
+    final resolver = _resolver(
+      client,
+      endpoints: ['https://1.1.1.1/dns-query', 'https://8.8.8.8/dns-query'],
+    );
 
     await expectLater(
       resolver.pixiv(),
@@ -453,28 +404,17 @@ void main() {
   );
 
   test('requests time out and surface as a resolution failure', () async {
-    final server = _FakeDohServer(address: '1.1.1.1')
-      ..delay = const Duration(milliseconds: 200);
-    final resolver = DohResolver(
-      endpointUrls: ['https://1.1.1.1/dns-query'],
-      client: _DohServerClient([server]),
+    final server = _FakeDohServer()..delay = const Duration(milliseconds: 200);
+    final resolver = _resolver(
+      _DohServerClient([server]),
       requestTimeout: const Duration(milliseconds: 20),
     );
-    addTearDown(resolver.dispose);
-
     await expectLater(resolver.pixiv(), throwsA(isA<TimeoutException>()));
   });
 
   test('oversized responses are rejected', () async {
     // A fake server that returns a body larger than the cap.
-    final client = _HugeClient();
-    final resolver = DohResolver(
-      endpointUrls: ['https://1.1.1.1/dns-query'],
-      client: client,
-      maxResponseBytes: 512,
-    );
-    addTearDown(resolver.dispose);
-
+    final resolver = _resolver(_HugeClient(), maxResponseBytes: 512);
     await expectLater(
       resolver.pixiv(),
       throwsA(isA<SecureResolutionException>()),
@@ -510,13 +450,11 @@ void main() {
           ..host = 'dns.alidns.com'
           ..httpsEchRdata = _echRdata([0xfe, 0x0d])
           ..httpsTtl = 60;
-        final aServer = _FakeDohServer(address: '1.1.1.1');
-        final resolver = DohResolver(
-          endpointUrls: ['https://1.1.1.1/dns-query'],
-          echEndpointUrls: ['https://dns.alidns.com/dns-query'],
-          client: _DohServerClient([echServer, aServer]),
+        final aServer = _FakeDohServer();
+        final resolver = _resolver(
+          _DohServerClient([echServer, aServer]),
+          echEndpoints: const ['https://dns.alidns.com/dns-query'],
         );
-        addTearDown(resolver.dispose);
 
         final result = await resolver.ech();
 
@@ -556,15 +494,10 @@ void main() {
     test('caches ECH config until TTL and returns defensive copies', () async {
       final base = DateTime(2026, 8, 31, 12);
       var now = base;
-      final server = _FakeDohServer(address: '1.1.1.1')
+      final server = _FakeDohServer()
         ..httpsEchRdata = _echRdata([1, 2, 3])
         ..httpsTtl = 30;
-      final resolver = DohResolver(
-        endpointUrls: ['https://1.1.1.1/dns-query'],
-        client: _DohServerClient([server]),
-        clock: () => now,
-      );
-      addTearDown(resolver.dispose);
+      final resolver = _resolver(_DohServerClient([server]), clock: () => now);
 
       final first = await resolver.ech();
       first.echConfig[0] = 99;
@@ -636,17 +569,16 @@ void main() {
     );
 
     test('endpoint failover applies to ECH lookups', () async {
-      final broken = _FakeDohServer(address: '1.1.1.1', statusCode: 503);
+      final broken = _FakeDohServer(statusCode: 503);
       final healthy = _FakeDohServer(address: '8.8.8.8')
         ..httpsEchRdata = _echRdata([9, 9]);
-      final resolver = DohResolver(
-        endpointUrls: [
+      final resolver = _resolver(
+        _DohServerClient([broken, healthy]),
+        endpoints: const [
           'https://1.1.1.1/dns-query',
           'https://8.8.8.8/dns-query',
         ],
-        client: _DohServerClient([broken, healthy]),
       );
-      addTearDown(resolver.dispose);
 
       final result = await resolver.ech();
       expect(result.echConfig, [9, 9]);

@@ -1,6 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
 
-import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:parfait/core/network/api_error.dart';
 import 'package:parfait/core/network/pixiv_http_client.dart';
@@ -8,8 +7,6 @@ import 'package:parfait/core/series/series_repository.dart';
 
 import 'helpers/fake_account.dart';
 import 'helpers/illust_fixtures.dart';
-
-http.Response _ok(Map<String, dynamic> body) => jsonResponse(body);
 
 Map<String, dynamic> _seriesDetailJson(
   int id, {
@@ -30,8 +27,13 @@ Map<String, dynamic> _seriesDetailJson(
   'display_text': '',
 };
 
-Future<PixivSeriesRepository> _repo(MockClient client) async {
-  final container = await signedInApiContainer(client);
+Future<PixivSeriesRepository> _repo([MockClientHandler? handler]) async {
+  final container = await signedInApiContainer(
+    MockClient(
+      handler ??
+          (_) async => jsonResponse({'illusts': <Object?>[], 'next_url': null}),
+    ),
+  );
   return PixivSeriesRepository(container.read(pixivHttpClientProvider));
 }
 
@@ -40,11 +42,11 @@ void main() {
     test(
       'requests /v1/illust/series with illust_series_id and filter',
       () async {
-        final client = MockClient((request) async {
+        final repo = await _repo((request) async {
           expect(request.url.path, '/v1/illust/series');
           expect(request.url.queryParameters['illust_series_id'], '55');
           expect(request.url.queryParameters['filter'], 'for_android');
-          return _ok({
+          return jsonResponse({
             'illust_series_detail': _seriesDetailJson(55),
             'illust_series_first_illust': illustJson(901),
             'illust_series_latest_illust': illustJson(912),
@@ -52,7 +54,6 @@ void main() {
             'next_url': null,
           });
         });
-        final repo = await _repo(client);
         final page = await repo.fetchSeriesWorks(55);
         expect(page.detail?.id, 55);
         expect(page.detail?.title, 'series 55');
@@ -69,24 +70,22 @@ void main() {
       const cursor =
           'https://app-api.pixiv.net/v1/illust/series'
           '?filter=for_android&illust_series_id=55&last_order=10';
-      final client = MockClient((request) async {
+      final repo = await _repo((request) async {
         expect(request.url.path, '/v1/illust/series');
         expect(request.url.queryParameters['last_order'], '10');
         expect(request.url.queryParameters['illust_series_id'], '55');
-        return _ok({
+        return jsonResponse({
           'illust_series_detail': _seriesDetailJson(55),
           'illusts': [illustJson(910)],
           'next_url': null,
         });
       });
-      final repo = await _repo(client);
       final page = await repo.fetchSeriesWorks(55, cursor: cursor);
       expect(page.illusts.map((e) => e.id), [910]);
     });
 
     test('malformed envelope raises ApiParseError', () async {
-      final client = MockClient((request) async => _ok({'bogus': true}));
-      final repo = await _repo(client);
+      final repo = await _repo((_) async => jsonResponse({'bogus': true}));
       expect(() => repo.fetchSeriesWorks(55), throwsA(isA<ApiParseError>()));
     });
 
@@ -94,11 +93,10 @@ void main() {
       'a cursor for another series is rejected before the request',
       () async {
         var requested = false;
-        final client = MockClient((request) async {
+        final repo = await _repo((_) async {
           requested = true;
-          return _ok({'illusts': <Object?>[], 'next_url': null});
+          return jsonResponse({'illusts': <Object?>[], 'next_url': null});
         });
-        final repo = await _repo(client);
         expect(
           () => repo.fetchSeriesWorks(
             55,
@@ -115,10 +113,10 @@ void main() {
 
   group('PixivSeriesRepository.fetchIllustSeriesContext', () {
     test('parses detail, content order and prev/next works', () async {
-      final client = MockClient((request) async {
+      final repo = await _repo((request) async {
         expect(request.url.path, '/v1/illust-series/illust');
         expect(request.url.queryParameters['illust_id'], '910');
-        return _ok({
+        return jsonResponse({
           'illust_series_detail': _seriesDetailJson(55),
           'illust_series_context': {
             'content_order': '3',
@@ -127,7 +125,6 @@ void main() {
           },
         });
       });
-      final repo = await _repo(client);
       final result = await repo.fetchIllustSeriesContext(910);
       expect(result.detail?.id, 55);
       expect(result.context?.seriesId, 55);
@@ -138,13 +135,12 @@ void main() {
     });
 
     test('non-series work returns null context and detail', () async {
-      final client = MockClient(
-        (request) async => _ok(<String, dynamic>{
+      final repo = await _repo(
+        (_) async => jsonResponse({
           'illust_series_detail': null,
           'illust_series_context': null,
         }),
       );
-      final repo = await _repo(client);
       final result = await repo.fetchIllustSeriesContext(42);
       expect(result.detail, isNull);
       expect(result.context, isNull);
@@ -157,11 +153,11 @@ void main() {
     test(
       'requests /v1/user/illust-series and parses the details list',
       () async {
-        final client = MockClient((request) async {
+        final repo = await _repo((request) async {
           expect(request.url.path, '/v1/user/illust-series');
           expect(request.url.queryParameters['user_id'], '7');
           expect(request.url.queryParameters['filter'], 'for_android');
-          return _ok({
+          return jsonResponse({
             'illust_series_details': [
               _seriesDetailJson(55, workCount: 12),
               _seriesDetailJson(56, workCount: 3, title: 'another'),
@@ -171,7 +167,6 @@ void main() {
                 '?filter=for_android&user_id=7&offset=30',
           });
         });
-        final repo = await _repo(client);
         final page = await repo.fetchUserSeries(7);
         expect(page.series.map((e) => e.id), [55, 56]);
         expect(page.series[1].workCount, 3);
@@ -180,75 +175,60 @@ void main() {
     );
 
     test('malformed envelope raises ApiParseError', () async {
-      final client = MockClient((request) async => _ok({'bogus': true}));
-      final repo = await _repo(client);
+      final repo = await _repo((_) async => jsonResponse({'bogus': true}));
       expect(() => repo.fetchUserSeries(7), throwsA(isA<ApiParseError>()));
     });
   });
 
   group('cursor validation', () {
     test('validateSeriesCursor pins path and series id', () async {
-      final client = MockClient(
-        (request) async => _ok({'illusts': <Object?>[], 'next_url': null}),
-      );
-      final repo = await _repo(client);
-      expect(
-        repo.validateSeriesCursor(
-          55,
-          cursor:
-              'https://app-api.pixiv.net/v1/illust/series'
+      final repo = await _repo();
+      for (final (cursor, valid) in const [
+        (
+          'https://app-api.pixiv.net/v1/illust/series'
               '?filter=for_android&illust_series_id=55&last_order=9',
+          true,
         ),
-        isTrue,
-      );
-      expect(
-        repo.validateSeriesCursor(
-          55,
-          cursor:
-              'https://app-api.pixiv.net/v1/illust/series'
+        (
+          'https://app-api.pixiv.net/v1/illust/series'
               '?filter=for_android&illust_series_id=56&last_order=9',
+          false,
         ),
-        isFalse,
-        reason: 'a cursor pointing at another series must be rejected',
-      );
-      expect(
-        repo.validateSeriesCursor(
-          55,
-          cursor:
-              'https://app-api.pixiv.net/v1/search/illust'
+        (
+          'https://app-api.pixiv.net/v1/search/illust'
               '?word=x&illust_series_id=55&filter=for_android',
+          false,
         ),
-        isFalse,
-      );
-      expect(
-        repo.validateSeriesCursor(55, cursor: 'https://evil.example.com/x'),
-        isFalse,
-      );
+        ('https://evil.example.com/x', false),
+      ]) {
+        expect(
+          repo.validateSeriesCursor(55, cursor: cursor),
+          valid,
+          reason: cursor,
+        );
+      }
     });
 
     test('validateUserSeriesCursor pins path and user id', () async {
-      final client = MockClient(
-        (request) async => _ok({'illusts': <Object?>[], 'next_url': null}),
-      );
-      final repo = await _repo(client);
-      expect(
-        repo.validateUserSeriesCursor(
-          7,
-          cursor:
-              'https://app-api.pixiv.net/v1/user/illust-series'
+      final repo = await _repo();
+      for (final (cursor, valid) in const [
+        (
+          'https://app-api.pixiv.net/v1/user/illust-series'
               '?filter=for_android&user_id=7&offset=30',
+          true,
         ),
-        isTrue,
-      );
-      expect(
-        repo.validateUserSeriesCursor(
-          7,
-          cursor:
-              'https://app-api.pixiv.net/v1/user/illust-series'
+        (
+          'https://app-api.pixiv.net/v1/user/illust-series'
               '?filter=for_android&user_id=8&offset=30',
+          false,
         ),
-        isFalse,
-      );
+      ]) {
+        expect(
+          repo.validateUserSeriesCursor(7, cursor: cursor),
+          valid,
+          reason: cursor,
+        );
+      }
     });
   });
 }

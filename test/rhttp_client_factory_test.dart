@@ -6,31 +6,64 @@ import 'package:parfait/core/network/compat/rhttp_client_factory.dart';
 import 'package:rhttp/rhttp.dart' as rhttp;
 
 const _revision = NetworkRevision(0);
+const _ech = [0xfe, 0x0d];
+final _cdn = InternetAddress('104.18.42.239');
+final _echFront = InternetAddress('104.18.10.118');
+final _origin = InternetAddress('210.140.139.129');
+final _bootstrap = InternetAddress('210.140.139.155');
+const _nonImagePurposes = [
+  PixivDestinationPurpose.appApi,
+  PixivDestinationPurpose.oauth,
+  PixivDestinationPurpose.accountsWeb,
+  PixivDestinationPurpose.pixivWeb,
+];
+
+rhttp.ClientSettings _settings(
+  NetworkRoute route, {
+  String host = 'app-api.pixiv.net',
+  PixivDestinationPurpose purpose = PixivDestinationPurpose.appApi,
+}) => RhttpClientFactory.settingsFor(
+  route,
+  destinationHost: host,
+  purpose: purpose,
+);
+
+rhttp.TimeoutSettings _timeouts(
+  NetworkRoute route, {
+  String host = 'app-api.pixiv.net',
+  PixivDestinationPurpose purpose = PixivDestinationPurpose.appApi,
+}) => RhttpClientFactory.timeoutsFor(
+  route,
+  destinationHost: host,
+  purpose: purpose,
+);
 
 void main() {
   group('RhttpClientFactory.settingsFor', () {
     test('each route sets its SNI and ECH and keeps verification on', () {
       const ech = [0xfe, 0x0d, 1, 2, 3];
-      final cdn = InternetAddress('104.18.42.239');
-      final origin = InternetAddress('210.140.139.129');
-      final bootstrap = InternetAddress('210.140.139.155');
       for (final (route, image, sni, echConfig) in [
         (NetworkRoute.direct(_revision), false, true, null),
-        (NetworkRoute.ech(_revision, cdn, ech), false, true, ech),
-        (NetworkRoute.secureDns(_revision, cdn), false, true, null),
-        (NetworkRoute.noSni(_revision, origin), true, false, null),
-        (NetworkRoute.bootstrapNoSni(_revision, bootstrap), false, false, null),
+        (NetworkRoute.ech(_revision, _cdn, ech), false, true, ech),
+        (NetworkRoute.secureDns(_revision, _cdn), false, true, null),
+        (NetworkRoute.noSni(_revision, _origin), true, false, null),
+        (
+          NetworkRoute.bootstrapNoSni(_revision, _bootstrap),
+          false,
+          false,
+          null,
+        ),
         // A remembered kind keeps its tier's semantics.
         (
-          NetworkRoute.remembered(_revision, NetworkRouteKind.noSni, origin),
+          NetworkRoute.remembered(_revision, NetworkRouteKind.noSni, _origin),
           true,
           false,
           null,
         ),
       ]) {
-        final settings = RhttpClientFactory.settingsFor(
+        final settings = _settings(
           route,
-          destinationHost: image ? 'i.pximg.net' : 'app-api.pixiv.net',
+          host: image ? 'i.pximg.net' : 'app-api.pixiv.net',
           purpose: image
               ? PixivDestinationPurpose.image
               : PixivDestinationPurpose.appApi,
@@ -55,14 +88,12 @@ void main() {
         final route = NetworkRoute.remembered(
           _revision,
           kind,
-          kind == NetworkRouteKind.direct
-              ? null
-              : InternetAddress('210.140.139.155'),
-          echConfig: kind == NetworkRouteKind.ech ? const [0xfe, 0x0d] : null,
+          kind == NetworkRouteKind.direct ? null : _bootstrap,
+          echConfig: kind == NetworkRouteKind.ech ? _ech : null,
         );
-        final settings = RhttpClientFactory.settingsFor(
+        final settings = _settings(
           route,
-          destinationHost: 'oauth.secure.pixiv.net',
+          host: 'oauth.secure.pixiv.net',
           purpose: PixivDestinationPurpose.oauth,
         );
         expect(
@@ -78,14 +109,8 @@ void main() {
       // guard is exercised through the remembered factory with a mismatched
       // kind (simulated invalid state).
       expect(
-        () => RhttpClientFactory.settingsFor(
-          NetworkRoute.remembered(
-            _revision,
-            NetworkRouteKind.ech,
-            InternetAddress('104.18.42.239'),
-          ),
-          destinationHost: 'app-api.pixiv.net',
-          purpose: PixivDestinationPurpose.appApi,
+        () => _settings(
+          NetworkRoute.remembered(_revision, NetworkRouteKind.ech, _cdn),
         ),
         throwsArgumentError,
       );
@@ -94,18 +119,14 @@ void main() {
     test('image exits use HTTP/1.1, every other exit negotiates', () {
       // One h2 connection carried every image, so one throttled flow stalled
       // the whole feed; HTTP/1.1 gives each transfer its own connection.
-      final imageRoutes = [
-        NetworkRoute.ech(_revision, InternetAddress('104.18.10.118'), [
-          0xfe,
-          0x0d,
-        ]),
-        NetworkRoute.noSni(_revision, InternetAddress('210.140.139.129')),
+      for (final route in [
+        NetworkRoute.ech(_revision, _echFront, _ech),
+        NetworkRoute.noSni(_revision, _origin),
         NetworkRoute.secureDns(_revision, InternetAddress('104.21.26.66')),
-      ];
-      for (final route in imageRoutes) {
-        final settings = RhttpClientFactory.settingsFor(
+      ]) {
+        final settings = _settings(
           route,
-          destinationHost: 'i.pximg.net',
+          host: 'i.pximg.net',
           purpose: PixivDestinationPurpose.image,
         );
         expect(
@@ -114,12 +135,7 @@ void main() {
           reason: route.kind.name,
         );
       }
-      for (final purpose in [
-        PixivDestinationPurpose.appApi,
-        PixivDestinationPurpose.oauth,
-        PixivDestinationPurpose.accountsWeb,
-        PixivDestinationPurpose.pixivWeb,
-      ]) {
+      for (final purpose in _nonImagePurposes) {
         expect(
           RhttpClientFactory.httpVersionFor(purpose),
           rhttp.HttpVersionPref.all,
@@ -129,11 +145,7 @@ void main() {
     });
 
     test('redirects are disabled (manual policy owns redirect semantics)', () {
-      final settings = RhttpClientFactory.settingsFor(
-        NetworkRoute.direct(_revision),
-        destinationHost: 'app-api.pixiv.net',
-        purpose: PixivDestinationPurpose.appApi,
-      );
+      final settings = _settings(NetworkRoute.direct(_revision));
       expect(settings.redirectSettings, isA<rhttp.RedirectSettings>());
     });
   });
@@ -146,24 +158,13 @@ void main() {
     test('every tier carries a connect budget', () {
       for (final route in [
         NetworkRoute.direct(_revision),
-        NetworkRoute.secureDns(_revision, InternetAddress('104.18.42.239')),
-        NetworkRoute.ech(_revision, InternetAddress('104.18.10.118'), [
-          0xfe,
-          0x0d,
-        ]),
-        NetworkRoute.noSni(_revision, InternetAddress('210.140.139.129')),
-        NetworkRoute.bootstrapNoSni(
-          _revision,
-          InternetAddress('210.140.139.129'),
-        ),
+        NetworkRoute.secureDns(_revision, _cdn),
+        NetworkRoute.ech(_revision, _echFront, _ech),
+        NetworkRoute.noSni(_revision, _origin),
+        NetworkRoute.bootstrapNoSni(_revision, _origin),
       ]) {
-        final timeouts = RhttpClientFactory.timeoutsFor(
-          route,
-          destinationHost: 'app-api.pixiv.net',
-          purpose: PixivDestinationPurpose.appApi,
-        );
         expect(
-          timeouts.connectTimeout,
+          _timeouts(route).connectTimeout,
           isNotNull,
           reason: '${route.kind.name} must not be able to hang on connect',
         );
@@ -171,25 +172,14 @@ void main() {
     });
 
     test('direct fails faster than the fallback tiers', () {
-      final direct = RhttpClientFactory.timeoutsFor(
-        NetworkRoute.direct(_revision),
-        destinationHost: 'app-api.pixiv.net',
-        purpose: PixivDestinationPurpose.appApi,
-      );
-      final ech = RhttpClientFactory.timeoutsFor(
-        NetworkRoute.ech(_revision, InternetAddress('104.18.10.118'), [
-          0xfe,
-          0x0d,
-        ]),
-        destinationHost: 'app-api.pixiv.net',
-        purpose: PixivDestinationPurpose.appApi,
-      );
+      final direct = _timeouts(NetworkRoute.direct(_revision));
+      final ech = _timeouts(NetworkRoute.ech(_revision, _echFront, _ech));
       expect(direct.connectTimeout!, lessThan(ech.connectTimeout!));
       expect(direct.timeout!, lessThan(ech.timeout!));
 
-      final mirror = RhttpClientFactory.timeoutsFor(
+      final mirror = _timeouts(
         NetworkRoute.direct(_revision),
-        destinationHost: 'i.pixiv.re',
+        host: 'i.pixiv.re',
         purpose: PixivDestinationPurpose.image,
       );
       expect(
@@ -211,9 +201,9 @@ void main() {
     test('streaming exits carry no total timeout', () {
       // A total timeout covers the body too, so it would abort a large image
       // or download mid-transfer.
-      final timeouts = RhttpClientFactory.timeoutsFor(
-        NetworkRoute.noSni(_revision, InternetAddress('210.140.139.129')),
-        destinationHost: 'i.pximg.net',
+      final timeouts = _timeouts(
+        NetworkRoute.noSni(_revision, _origin),
+        host: 'i.pximg.net',
         purpose: PixivDestinationPurpose.image,
       );
       expect(timeouts.timeout, isNull);
@@ -221,27 +211,17 @@ void main() {
     });
 
     test('non-streaming exits carry a total timeout', () {
-      for (final purpose in [
-        PixivDestinationPurpose.appApi,
-        PixivDestinationPurpose.oauth,
-        PixivDestinationPurpose.accountsWeb,
-        PixivDestinationPurpose.pixivWeb,
-      ]) {
-        final timeouts = RhttpClientFactory.timeoutsFor(
-          NetworkRoute.direct(_revision),
-          destinationHost: 'app-api.pixiv.net',
-          purpose: purpose,
+      for (final purpose in _nonImagePurposes) {
+        expect(
+          _timeouts(NetworkRoute.direct(_revision), purpose: purpose).timeout,
+          isNotNull,
+          reason: purpose.name,
         );
-        expect(timeouts.timeout, isNotNull, reason: purpose.name);
       }
     });
 
     test('settingsFor wires the budget through', () {
-      final settings = RhttpClientFactory.settingsFor(
-        NetworkRoute.direct(_revision),
-        destinationHost: 'app-api.pixiv.net',
-        purpose: PixivDestinationPurpose.appApi,
-      );
+      final settings = _settings(NetworkRoute.direct(_revision));
       expect(settings.timeoutSettings, isNotNull);
       expect(
         settings.timeoutSettings!.connectTimeout,

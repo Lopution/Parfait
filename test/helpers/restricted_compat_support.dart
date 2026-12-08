@@ -271,3 +271,26 @@ class DelayedClient extends http.BaseClient {
 final apiUri = Uri.parse(
   'https://app-api.pixiv.net/v1/illust/recommended?offset=0',
 );
+
+FakeClient refusedClient([String message = 'Connection refused']) =>
+    FakeClient(failure: SocketException(message));
+
+FakeResolver hostResolver(
+  String address, {
+  Future<void>? answered,
+  DnsSource source = DnsSource.system,
+}) => FakeResolver(
+  [InternetAddress(address)],
+  answered: answered,
+  source: source,
+);
+
+FakeEchResolver echResolver(
+  String address,
+  String frontAddress, {
+  Duration ttl = const Duration(seconds: 30),
+}) => FakeEchResolver(
+  [InternetAddress(address)],
+  frontAddresses: [InternetAddress(frontAddress)],
+  ttl: ttl,
+);
