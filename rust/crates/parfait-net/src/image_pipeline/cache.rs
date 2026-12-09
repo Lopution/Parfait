@@ -938,7 +938,7 @@ fn run_deferred_scan(inner: &CacheInner) {
         let _ = fs::remove_file(evicted_path);
     }
 
-    let _ = inner.scan_done_tx.send(true);
+    let _ = inner.scan_done_tx.send_replace(true);
 }
 
 fn collect_evictions(state: &mut CacheState, dir: &Path, max_bytes: u64) -> Vec<PathBuf> {
