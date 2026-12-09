@@ -545,21 +545,25 @@ where
             if stop_now {
                 token_to_cancel = stop_locked(&mut state, &url, flight_id);
             } else if arm_grace {
-                let inner = Arc::clone(&self.inner);
-                let deadline = tokio::time::Instant::now() + self.inner.cancel_grace;
-                let url_for_timer = url.clone();
-                let handle = tokio::spawn(async move {
-                    tokio::time::sleep_until(deadline).await;
-                    drop_queued_if_unwanted(&inner, &url_for_timer, flight_id);
-                });
-                if let Some(fetch) = state.fetches.get_mut(&url) {
-                    if fetch.flight_id == flight_id {
-                        fetch.drop_timer = Some(handle);
+                if let Ok(rt) = tokio::runtime::Handle::try_current() {
+                    let inner = Arc::clone(&self.inner);
+                    let deadline = tokio::time::Instant::now() + self.inner.cancel_grace;
+                    let url_for_timer = url.clone();
+                    let handle = rt.spawn(async move {
+                        tokio::time::sleep_until(deadline).await;
+                        drop_queued_if_unwanted(&inner, &url_for_timer, flight_id);
+                    });
+                    if let Some(fetch) = state.fetches.get_mut(&url) {
+                        if fetch.flight_id == flight_id {
+                            fetch.drop_timer = Some(handle);
+                        } else {
+                            handle.abort();
+                        }
                     } else {
                         handle.abort();
                     }
                 } else {
-                    handle.abort();
+                    token_to_cancel = stop_locked(&mut state, &url, flight_id);
                 }
             }
         }

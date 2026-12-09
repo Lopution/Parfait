@@ -32,7 +32,20 @@ use serde_json::{json, Value};
 
 use crate::api::policy::NativeNetworkPolicy;
 use crate::api::transport::NativeCancelToken;
-use crate::frb_generated::StreamSink;
+use crate::frb_generated::{StreamSink, FLUTTER_RUST_BRIDGE_HANDLER};
+
+/// Enters FRB's shared Tokio runtime when invoked from a `#[frb(sync)]` call
+/// on a non-Tokio thread (e.g. Android/Flutter UI isolate), so background
+/// pipeline tasks (`DiskImageCache` deferred scan, `FrontDiscovery`,
+/// `OriginRefresh`) schedule onto Tokio instead of panicking with
+/// "there is no reactor running".
+fn enter_runtime_if_needed() -> Option<tokio::runtime::EnterGuard<'static>> {
+    if tokio::runtime::Handle::try_current().is_ok() {
+        None
+    } else {
+        Some(FLUTTER_RUST_BRIDGE_HANDLER.async_runtime().0.enter())
+    }
+}
 
 #[frb(opaque)]
 pub struct NativeImagePipeline {
@@ -212,6 +225,7 @@ pub fn image_pipeline_new(
     policy: &NativeNetworkPolicy,
     config_json: String,
 ) -> Result<NativeImagePipeline, ImagePipelineFfiError> {
+    let _rt = enter_runtime_if_needed();
     let init: PipelineInitJson = serde_json::from_str(&config_json).map_err(|e| {
         ImagePipelineFfiError::invalid(format!("invalid pipeline config JSON: {e}"))
     })?;
@@ -399,6 +413,7 @@ pub fn image_pipeline_control_sync(
     pipeline: &NativeImagePipeline,
     request_json: String,
 ) -> Result<String, ImagePipelineFfiError> {
+    let _rt = enter_runtime_if_needed();
     let req: Value = serde_json::from_str(&request_json)
         .map_err(|e| ImagePipelineFfiError::invalid(format!("invalid control JSON: {e}")))?;
     let op = req
@@ -615,6 +630,7 @@ pub async fn image_pipeline_control_async(
 /// `Arc<ParfaitNetworkPolicy>`.
 #[frb(sync)]
 pub fn image_pipeline_dispose(pipeline: &NativeImagePipeline) {
+    let _rt = enter_runtime_if_needed();
     pipeline.inner.set_progress_listener(None);
     pipeline.inner.dispose();
 }
@@ -1541,5 +1557,90 @@ mod debug_ops {
             "saved": saved.map(proven_origins_to_json),
             "snapshots": snapshots,
         }))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::api::policy::{
+        policy_dispose, policy_doh_dispose, policy_doh_resolver_new, policy_new_with_doh,
+    };
+
+    /// Regression test: calling `#[frb(sync)]` image pipeline entry points
+    /// directly from a non-Tokio OS thread (mirroring Android/Flutter UI
+    /// isolate calls) must enter FRB's Tokio runtime and never abort with
+    /// "there is no reactor running" during `on_idle` / `drain_side_effects`.
+    #[test]
+    fn sync_ffi_on_idle_and_drain_work_outside_tokio_runtime() {
+        assert!(
+            tokio::runtime::Handle::try_current().is_err(),
+            "test must run outside any Tokio runtime"
+        );
+        let dir = std::env::temp_dir().join(format!(
+            "parfait-ffi-sync-rt-{}",
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .unwrap_or_default()
+                .as_nanos()
+        ));
+        std::fs::create_dir_all(&dir).unwrap();
+
+        let doh_cfg = json!({
+            "endpointUrls": ["https://1.1.1.1/dns-query"],
+            "echEndpointUrls": [],
+            "hostOverrides": {},
+            "blockedHosts": ["i.pximg.net"],
+            "maxResponseBytes": 65536,
+            "minTtlMs": 1000,
+            "maxTtlMs": 60000,
+            "requestTimeoutMs": 1000,
+            "maxAddresses": 4,
+            "endpointFailureWindowMs": 1000,
+        })
+        .to_string();
+        let doh = policy_doh_resolver_new(doh_cfg).unwrap();
+
+        let policy_cfg = json!({
+            "extraImageHosts": [],
+            "mode": "automatic",
+            "revisionValue": 1,
+            "networkIdentity": "wifi-sync-test",
+            "echFrontHost": "i.pximg.net",
+            "bootstrapNoSniEnabled": true,
+            "localNetworkBlockedHosts": [],
+            "maxDiagnosticEvents": 32,
+            "imageHeadersTimeoutMs": 5000,
+            "imageIdleTimeoutMs": 5000,
+            "imageHeadersStallMs": 5000,
+            "imageBodyStallMs": 5000,
+        })
+        .to_string();
+        let policy = policy_new_with_doh(policy_cfg, &doh).unwrap();
+
+        let pipe_cfg = json!({
+            "cacheDir": dir.to_string_lossy(),
+            "maxCacheBytes": 1024 * 1024,
+            "deferredCacheScan": true,
+            "bootstrapNoSniEnabled": true,
+        })
+        .to_string();
+        let pipeline = image_pipeline_new(&policy, pipe_cfg).unwrap();
+
+        // Both on_idle (triggers OriginRefresh / FrontDiscovery) and
+        // drain_side_effects must succeed cleanly from a non-Tokio thread.
+        let idle_resp = image_pipeline_control_sync(&pipeline, r#"{"op":"on_idle"}"#.to_owned())
+            .expect("on_idle from non-Tokio thread must not fail");
+        assert!(idle_resp.contains("\"ok\":true"));
+
+        let drain_resp =
+            image_pipeline_control_sync(&pipeline, r#"{"op":"drain_side_effects"}"#.to_owned())
+                .expect("drain_side_effects from non-Tokio thread must not fail");
+        assert!(drain_resp.contains("\"effects\""));
+
+        image_pipeline_dispose(&pipeline);
+        policy_dispose(&policy);
+        policy_doh_dispose(&doh);
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }
