@@ -1,4 +1,4 @@
-import 'package:flutter/foundation.dart';
+import 'package:meta/meta.dart';
 
 /// The entities of [ids] a store map holds, in order. Equal while each is
 /// the same instance, so a list that selects them from a store does not

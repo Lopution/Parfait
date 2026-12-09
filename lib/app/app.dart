@@ -31,7 +31,7 @@ import '../core/settings/shared_preferences.dart';
 import '../core/log.dart';
 import '../core/translation/translation_service.dart';
 import '../core/translation/legacy_translation_cleanup.dart';
-import '../core/updater/update_auto_check.dart';
+import '../core/updater/update_providers.dart';
 import '../core/updater/update_service.dart';
 import '../core/download/download_providers.dart';
 import '../core/network/compat/network_providers.dart';

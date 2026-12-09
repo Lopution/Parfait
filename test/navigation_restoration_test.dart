@@ -22,6 +22,7 @@ import 'package:parfait/core/history/history_database.dart';
 import 'package:parfait/core/history/history_repository.dart';
 import 'package:parfait/core/illust/ranking_repository.dart';
 import 'package:parfait/core/illust/recommended_repository.dart';
+import 'package:parfait/core/network/http_client_providers.dart';
 import 'package:parfait/core/network/pixiv_http_client.dart';
 import 'package:parfait/core/novel/reader_settings.dart';
 import 'package:parfait/core/search/search_models.dart';
@@ -73,9 +74,11 @@ Widget _routerApp(
       pixivHttpClientProvider.overrideWith(
         (ref) => PixivHttpClient(
           client: client,
-          accountStore: ref.read(accountStoreProvider.notifier),
-          credentialStore: ref.read(credentialStoreProvider),
-          oauthService: ref.read(oauthServiceProvider),
+          authSession: AccountStoreAuthSession(
+            accountStore: ref.read(accountStoreProvider.notifier),
+            credentialStore: ref.read(credentialStoreProvider),
+            oauthService: ref.read(oauthServiceProvider),
+          ),
         ),
       ),
   ],

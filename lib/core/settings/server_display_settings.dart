@@ -6,6 +6,7 @@ import '../auth/account_store.dart';
 import '../errors/no_retry.dart';
 import '../network/api_error.dart';
 import '../network/pixiv_client_identity.dart';
+import '../network/http_client_providers.dart';
 import '../network/pixiv_http_client.dart';
 
 /// Server-authoritative display preferences of the current Pixiv account.

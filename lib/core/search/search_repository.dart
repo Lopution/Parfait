@@ -1,4 +1,4 @@
-import 'package:flutter/foundation.dart';
+import 'package:meta/meta.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../auth/account_store.dart';
@@ -6,6 +6,7 @@ import '../entity/illust_entity.dart';
 import '../network/api_error.dart';
 import '../network/next_page_parser.dart';
 import '../network/pixiv_client_identity.dart';
+import '../network/http_client_providers.dart';
 import '../network/pixiv_http_client.dart';
 import '../novel/novel_entity.dart';
 import '../user/user_entity.dart';
@@ -228,55 +229,42 @@ class _PixivSearchRepository implements SearchRepository {
     Map<String, String> requestQuery,
     Map<String, String> requiredQuery,
   })
-  _spec(SearchQuery query) {
-    return switch (query) {
-      IllustSearchQuery(:final filters)
-          when filters.sort.isPopular && !isPremium =>
-        (
-          path: '/v1/search/popular-preview/illust',
-          requestQuery: filters.toPreviewQuery(word: query.keyword),
-          // The preview endpoint's next_url is not guaranteed to echo our
-          // filter params, so only the keyword is pinned — the cursor itself
-          // carries the rest of the paging state.
-          requiredQuery: {'word': query.keyword.trim()},
-        ),
-      IllustSearchQuery(:final filters) => () {
-        final rawQuery = applyFreeAccountBookmarkSynthesis(
-          query.toQuery(),
-          filters: filters,
-          isPremium: isPremium,
-        );
-        return (
-          path: '/v1/search/illust',
-          requestQuery: rawQuery,
-          requiredQuery: _pinned(rawQuery, filters),
-        );
-      }(),
-      NovelSearchQuery(:final filters)
-          when filters.sort.isPopular && !isPremium =>
-        (
-          path: '/v1/search/popular-preview/novel',
-          requestQuery: filters.toPreviewQuery(word: query.keyword),
-          requiredQuery: {'word': query.keyword.trim()},
-        ),
-      NovelSearchQuery(:final filters) => () {
-        final rawQuery = applyFreeAccountBookmarkSynthesis(
-          query.toQuery(),
-          filters: filters,
-          isPremium: isPremium,
-        );
-        return (
-          path: '/v1/search/novel',
-          requestQuery: rawQuery,
-          requiredQuery: _pinned(rawQuery, filters),
-        );
-      }(),
-      UserSearchQuery() => (
-        path: '/v1/search/user',
-        requestQuery: query.toQuery(),
-        requiredQuery: query.toQuery(),
-      ),
-    };
+  _spec(SearchQuery query) => switch (query) {
+    IllustSearchQuery(:final filters) => _workSpec('illust', query, filters),
+    NovelSearchQuery(:final filters) => _workSpec('novel', query, filters),
+    UserSearchQuery() => (
+      path: '/v1/search/user',
+      requestQuery: query.toQuery(),
+      requiredQuery: query.toQuery(),
+    ),
+  };
+
+  ({
+    String path,
+    Map<String, String> requestQuery,
+    Map<String, String> requiredQuery,
+  })
+  _workSpec(String kind, SearchQuery query, SearchFilters filters) {
+    if (filters.sort.isPopular && !isPremium) {
+      return (
+        path: '/v1/search/popular-preview/$kind',
+        requestQuery: filters.toPreviewQuery(word: query.keyword),
+        // The preview endpoint's next_url is not guaranteed to echo our
+        // filter params, so only the keyword is pinned — the cursor itself
+        // carries the rest of the paging state.
+        requiredQuery: {'word': query.keyword.trim()},
+      );
+    }
+    final rawQuery = applyFreeAccountBookmarkSynthesis(
+      query.toQuery(),
+      filters: filters,
+      isPremium: isPremium,
+    );
+    return (
+      path: '/v1/search/$kind',
+      requestQuery: rawQuery,
+      requiredQuery: _pinned(rawQuery, filters),
+    );
   }
 
   /// What a next_url must echo: the whole request, except a duration

@@ -30,7 +30,7 @@ reviewed: 2026-12-09
 - **Rule:** Refresh runs on 401 or 400 containing `invalid_grant` (never plain 400), coalesced per account. POST replays once after refresh only when `allowAuthReplay: true` (bookmark, follow, comment). Requests stay bound to their starting account across switches; removed/signed-out accounts never refresh.
 - **Why:** `/v1/illust/recommended` returns 400 `invalid_grant` on expiry; unpinned requests replayed Account A writes with Account B tokens.
 - **Check:** `test/pixiv_http_client_test.dart` "plain 400 without invalid_grant never triggers refresh" "opt-in POST surfaces a second 401 without another replay" "a request keeps its account through a switch, its refresh too", `test/token_refresh_gate_test.dart` "20 concurrent callers share exactly one refresh per account"
-- **Code:** `lib/core/network/pixiv_http_client.dart`
+- **Code:** `lib/core/network/pixiv_http_client.dart`, `lib/core/network/http_client_providers.dart`
 
 ### NET-09 Rate limits pause reads, not writes
 - **Rule:** 429 maps to `ApiRateLimited` with `Retry-After`; reads respect the cooldown scoped per `accountId` while writes still proceed.

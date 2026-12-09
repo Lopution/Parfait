@@ -1,4 +1,4 @@
-import 'package:flutter/foundation.dart';
+import 'package:meta/meta.dart';
 
 import '../entity/comment_entity.dart';
 import '../mutation/mutation_models.dart';

@@ -4,6 +4,7 @@ import '../entity/illust_entity.dart';
 import '../network/api_error.dart';
 import '../network/next_page_parser.dart';
 import '../network/pixiv_client_identity.dart';
+import '../network/http_client_providers.dart';
 import '../network/pixiv_http_client.dart';
 import 'user_entity.dart';
 import '../entity/json_read.dart';

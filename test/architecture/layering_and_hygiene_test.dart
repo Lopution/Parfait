@@ -1020,4 +1020,43 @@ void main() {
           '${violations.join('\n')}',
     );
   });
+
+  test(
+    'ARCH-01 lib/core foundation imports and PixivHttpClient stay decoupled',
+    () {
+      const maxCoreFoundationImports = 14;
+      final foundationImports = <String>[
+        for (final MapEntry(key: path, value: src) in libNoComments.entries)
+          if (path.startsWith('lib/core/') &&
+              src.contains('package:flutter/foundation.dart'))
+            path,
+      ]..sort();
+      expect(
+        foundationImports.length,
+        lessThanOrEqualTo(maxCoreFoundationImports),
+        reason:
+            'ARCH-01 use package:meta/meta.dart for @immutable/'
+            '@visibleForTesting/@protected in lib/core/ instead of '
+            'package:flutter/foundation.dart (${foundationImports.length} > '
+            '$maxCoreFoundationImports):\n${foundationImports.join('\n')}',
+      );
+
+      final httpClientSrc =
+          libNoComments['lib/core/network/pixiv_http_client.dart']!;
+      expect(
+        httpClientSrc,
+        isNot(contains('account_store.dart')),
+        reason:
+            'ARCH-01 pixiv_http_client.dart must depend on PixivAuthSession, '
+            'never AccountStore directly',
+      );
+      expect(
+        httpClientSrc,
+        isNot(contains('package:flutter_riverpod/')),
+        reason:
+            'ARCH-01 pixiv_http_client.dart must stay free of flutter_riverpod '
+            '(wire providers in http_client_providers.dart)',
+      );
+    },
+  );
 }

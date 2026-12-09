@@ -1,4 +1,4 @@
-import 'package:flutter/foundation.dart' show immutable;
+import 'package:meta/meta.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../auth/account_store.dart';
@@ -119,40 +119,41 @@ class _IllustDownloadController {
     if (entity.isUgoira) {
       return downloadUgoira(entity);
     }
-    final accountId = _ref.read(accountStoreProvider).value?.usableCurrent?.id;
     final url = entity.originalUrlAt(pageIndex);
     if (url == null) {
       throw const FormatException('work has no original image URL');
     }
     // A failed/canceled task must be re-enqueued via retry, not deduped.
-    final existing = _coordinator.taskFor(
-      illustId: entity.id,
-      pageIndex: pageIndex,
+    return _retryOrSubmit(
+      entity,
+      _coordinator.taskFor(illustId: entity.id, pageIndex: pageIndex),
+      () => _coordinator.downloadPage(
+        work: entity,
+        pageIndex: pageIndex,
+        url: Uri.parse(url),
+        namingRule: _ref.read(namingRuleProvider),
+      ),
     );
-    if (existing != null &&
-        (existing.status == DownloadStatus.failed ||
-            existing.status == DownloadStatus.canceled)) {
-      final retried = _manager.retry(existing.id);
-      if (retried != null) {
-        _recordDownloadSignal(entity, accountId);
-        return retried;
-      }
-    }
-    final result = await _coordinator.downloadPage(
-      work: entity,
-      pageIndex: pageIndex,
-      url: Uri.parse(url),
-      namingRule: _ref.read(namingRuleProvider),
-    );
-    _recordDownloadSignal(entity, accountId);
-    return result;
   }
 
   /// Submits (or retries) an animated GIF export for an ugoira [entity] into
   /// [DownloadManager].
-  Future<DownloadTaskSnapshot> downloadUgoira(IllustEntity entity) async {
+  Future<DownloadTaskSnapshot> downloadUgoira(IllustEntity entity) =>
+      _retryOrSubmit(
+        entity,
+        _coordinator.ugoiraTaskFor(entity.id),
+        () => _coordinator.downloadUgoiraGif(
+          work: entity,
+          namingRule: _ref.read(namingRuleProvider),
+        ),
+      );
+
+  Future<DownloadTaskSnapshot> _retryOrSubmit(
+    IllustEntity entity,
+    DownloadTaskSnapshot? existing,
+    Future<DownloadTaskSnapshot> Function() submit,
+  ) async {
     final accountId = _ref.read(accountStoreProvider).value?.usableCurrent?.id;
-    final existing = _coordinator.ugoiraTaskFor(entity.id);
     if (existing != null &&
         (existing.status == DownloadStatus.failed ||
             existing.status == DownloadStatus.canceled)) {
@@ -162,10 +163,7 @@ class _IllustDownloadController {
         return retried;
       }
     }
-    final result = await _coordinator.downloadUgoiraGif(
-      work: entity,
-      namingRule: _ref.read(namingRuleProvider),
-    );
+    final result = await submit();
     _recordDownloadSignal(entity, accountId);
     return result;
   }

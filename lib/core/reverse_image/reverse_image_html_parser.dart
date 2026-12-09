@@ -1,4 +1,4 @@
-import 'package:flutter/foundation.dart';
+import 'package:meta/meta.dart';
 
 import '../platform/intent_router.dart';
 import 'reverse_image_engine.dart';
@@ -117,15 +117,9 @@ List<ReverseImageHtmlMatch> _parseSauceNao(
     if (best == null) continue;
     seen.add(best.uri.toString());
     out.add(
-      ReverseImageHtmlMatch(
-        uri: best.uri,
-        action: best.action,
-        title: title.isNotEmpty
-            ? title
-            : (best.anchorText.isNotEmpty ? best.anchorText : best.uri.host),
+      best.toMatch(
+        title: title.isNotEmpty ? title : null,
         similarity: similarity.isNotEmpty ? similarity : null,
-        illustId: best.illustId,
-        userId: best.userId,
       ),
     );
   }
@@ -148,21 +142,13 @@ List<ReverseImageHtmlMatch> _parseIqdb(
       continue;
     }
     final simRaw = _iqdbSimPattern.firstMatch(table)?.group(1);
-    final similarity = simRaw != null ? '$simRaw%' : null;
     final best = _pickBestCandidate(table, policy, seen);
     if (best == null) continue;
     seen.add(best.uri.toString());
-    final label = heading.isNotEmpty
-        ? '$heading · ${best.uri.host}'
-        : (best.anchorText.isNotEmpty ? best.anchorText : best.uri.host);
     out.add(
-      ReverseImageHtmlMatch(
-        uri: best.uri,
-        action: best.action,
-        title: label,
-        similarity: similarity,
-        illustId: best.illustId,
-        userId: best.userId,
+      best.toMatch(
+        title: heading.isNotEmpty ? '$heading · ${best.uri.host}' : null,
+        similarity: simRaw != null ? '$simRaw%' : null,
       ),
     );
   }
@@ -181,19 +167,8 @@ List<ReverseImageHtmlMatch> _parseFallbackAnchors(
     final anchorText = _cleanText(match.group(3));
     final candidate = _classifyHref(rawHref, anchorText, policy);
     if (candidate == null) continue;
-    final key = candidate.uri.toString();
-    if (!seen.add(key)) continue;
-    out.add(
-      ReverseImageHtmlMatch(
-        uri: candidate.uri,
-        action: candidate.action,
-        title: candidate.anchorText.isNotEmpty
-            ? candidate.anchorText
-            : candidate.uri.host,
-        illustId: candidate.illustId,
-        userId: candidate.userId,
-      ),
-    );
+    if (!seen.add(candidate.uri.toString())) continue;
+    out.add(candidate.toMatch());
   }
   return out;
 }
@@ -214,6 +189,16 @@ class _CandidateLink {
   final int priority;
   final int? illustId;
   final int? userId;
+
+  ReverseImageHtmlMatch toMatch({String? title, String? similarity}) =>
+      ReverseImageHtmlMatch(
+        uri: uri,
+        action: action,
+        title: title ?? (anchorText.isNotEmpty ? anchorText : uri.host),
+        similarity: similarity,
+        illustId: illustId,
+        userId: userId,
+      );
 }
 
 _CandidateLink? _pickBestCandidate(

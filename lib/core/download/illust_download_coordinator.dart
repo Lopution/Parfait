@@ -1,14 +1,9 @@
-import 'package:flutter_riverpod/flutter_riverpod.dart';
-
 import '../entity/illust_entity.dart';
 import '../series/series_models.dart';
-import '../series/series_repository.dart';
-import '../series/series_store.dart';
-import '../settings/settings_controller.dart';
+import '../series/series_repository.dart' show IllustSeriesContextResult;
 import '../settings/settings_enums.dart';
 import 'caption_exporter.dart';
 import 'download_manager.dart';
-import 'download_providers.dart';
 import 'download_request.dart';
 import 'download_subfolders.dart';
 import 'download_task.dart';
@@ -399,25 +394,3 @@ class IllustDownloadCoordinator {
     );
   }
 }
-
-/// Riverpod-facing coordinator.
-final illustDownloadCoordinatorProvider = Provider<IllustDownloadCoordinator>(
-  (ref) => IllustDownloadCoordinator(
-    ref.watch(downloadManagerProvider),
-    captionExporter: ref.watch(captionExporterProvider),
-    readSubfolderMode: () => ref.read(downloadSubfolderModeProvider),
-    readMultiPageSubfolder: () => ref.read(downloadMultiPageSubfolderProvider),
-    readPadPageNumbers: () => ref.read(downloadPadPageNumbersProvider),
-    lookupSeries: (seriesId) => ref.read(illustSeriesStoreProvider)[seriesId],
-    resolveSeriesContext: (illustId) async {
-      final result = await ref
-          .read(seriesRepositoryProvider)
-          .fetchIllustSeriesContext(illustId);
-      final detail = result.detail;
-      if (detail != null) {
-        ref.read(illustSeriesStoreProvider.notifier).mergeAll([detail]);
-      }
-      return result;
-    },
-  ),
-);
