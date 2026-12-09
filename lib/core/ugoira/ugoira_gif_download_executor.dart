@@ -1,7 +1,5 @@
 import 'dart:async';
 import 'dart:collection';
-import 'dart:typed_data';
-import 'dart:ui' as ui;
 
 import '../download/download_custom_executor.dart';
 import '../download/download_recovery.dart';
@@ -16,7 +14,7 @@ import 'ugoira_export.dart';
 import 'ugoira_limits.dart';
 import 'ugoira_repository.dart';
 
-/// Single-permit FIFO mutex ensuring at most one GIF worker isolate encodes at
+/// Single-permit FIFO mutex ensuring at most one GIF export encodes at
 /// a time, even when multiple ugoira works are queued in [DownloadManager].
 class _SingleGifEncodeLock {
   var _locked = false;
@@ -118,49 +116,27 @@ class UgoiraGifDownloadExecutor {
       for (var index = 0; index < totalFrames; index++) {
         if (cancelToken.isCancelled) throw const DownloadCancelledException();
         checkOwner();
-        final delay = Duration(
-          milliseconds: asset.metadata.delayForIndex(index),
+        await encodeUgoiraAssetFrame(
+          encoder: encoder,
+          asset: asset,
+          index: index,
+          runCancelable: (op) => _awaitCancelable(op, cancelToken),
         );
-        if (encoder is ImagePackageUgoiraGifEncoder) {
-          final raw = await _awaitCancelable(
-            asset.readFrameBytes(index),
-            cancelToken,
-          );
-          final bytes = raw is Uint8List ? raw : Uint8List.fromList(raw);
-          await _awaitCancelable(
-            encoder.addEncodedFrame(bytes, delay: delay),
-            cancelToken,
-          );
-        } else {
-          ui.Image? image;
-          try {
-            image = await asset.decodeFrame(index);
-            await _awaitCancelable(
-              encoder.addFrame(image, delay: delay),
-              cancelToken,
-            );
-          } finally {
-            image?.dispose();
-          }
-        }
         if (cancelToken.isCancelled) throw const DownloadCancelledException();
         onProgress(receivedBytes: index + 1, totalBytes: totalFrames);
         await Future<void>.delayed(Duration.zero);
       }
 
       final output = await _awaitCancelable(encoder.finish(), cancelToken);
-      if (output.length > asset.limits.maxExportBytes) {
-        throw const FormatException('GIF output exceeds limit');
-      }
-      final outputBytes = output is Uint8List
-          ? output
-          : Uint8List.fromList(output);
-      for (var offset = 0; offset < outputBytes.length; offset += 64 * 1024) {
-        if (cancelToken.isCancelled) throw const DownloadCancelledException();
-        checkOwner();
-        final end = (offset + 64 * 1024).clamp(0, outputBytes.length);
-        await sink.write(Uint8List.sublistView(outputBytes, offset, end));
-      }
+      await writeUgoiraGifOutput(
+        output: output,
+        maxExportBytes: asset.limits.maxExportBytes,
+        sink: sink,
+        beforeChunk: () {
+          if (cancelToken.isCancelled) throw const DownloadCancelledException();
+          checkOwner();
+        },
+      );
       if (cancelToken.isCancelled) throw const DownloadCancelledException();
       checkOwner();
     } finally {

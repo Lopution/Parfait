@@ -5,7 +5,6 @@ import 'dart:typed_data';
 import 'package:file_selector/file_selector.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:image/image.dart' as img;
 import 'package:parfait/core/platform/shared_image.dart';
 import 'package:parfait/core/reverse_image/desktop_image_input.dart';
 import 'package:parfait/core/reverse_image/image_input.dart';
@@ -16,6 +15,7 @@ import 'package:parfait/core/reverse_image/reverse_image_html_parser.dart';
 import 'package:parfait/core/reverse_image/reverse_image_navigation_policy.dart';
 import 'package:parfait/core/reverse_image/reverse_image_platform.dart';
 import 'package:parfait/core/reverse_image/reverse_image_provider.dart';
+import 'package:parfait_native/parfait_native.dart' as native;
 import 'helpers/image_headers.dart';
 import 'helpers/reverse_image_world.dart' show OutcomeReverseImageProvider;
 
@@ -111,7 +111,12 @@ void main() {
 
   test('reads the format and size; EXIF cannot push a JPEG frame out of '
       'reach', () async {
-    final jpeg = img.encodeJpg(img.Image(width: 30, height: 20));
+    final jpeg = await native.mediaEncodeJpegRgba(
+      width: 30,
+      height: 20,
+      rgba: Uint8List(30 * 20 * 4),
+      quality: 90,
+    );
     // A maximal APP1 segment, twice: the frame header lands past 128 KiB.
     final app1 = [0xff, 0xe1, 0xff, 0xff, ...List.filled(0xfffd, 0)];
     for (final (bytes, mime, format, width, height) in [
@@ -488,11 +493,9 @@ void main() {
   test(
     'a large image is scaled to a 2048 long edge JPEG, not refused',
     () async {
-      final source = img.Image(width: 3000, height: 1500);
-      img.fill(source, color: img.ColorRgb8(200, 80, 120));
       final (controller, platform, file) = flowOver(
         null,
-        bytes: img.encodePng(source),
+        bytes: solidPng(3000, 1500, r: 200, g: 80, b: 120),
         fileName: 'large.png',
       );
       await controller.prepare(_ref(sizeBytes: file.lengthSync()));

@@ -17,13 +17,17 @@ license = "AGPL-3.0-or-later"
 base64 = "0.23"
 crc32fast = "1.5.2"
 flate2 = { version = "1.1.10", default-features = false, features = ["rust_backend"] }
+gif = "0.14.2"
+jpeg-encoder = { version = "0.7.1", default-features = false, features = ["std"] }
 parfait-core = { path = "crates/parfait-core" }
 parfait-net = { path = "crates/parfait-net" }
 parfait-storage = { path = "crates/parfait-storage" }
+png = { version = "0.18.1", default-features = false }
 rusqlite = { version = "0.43", default-features = false, features = ["bundled"] }
 serde = { version = "1.0", features = ["derive"] }
 serde_json = "1.0"
 sha2 = "0.10"
+zune-jpeg = "0.4.21"
 
 # Release optimization and size profile for the unified libparfait_native
 # cdylib (RHTTP-06).

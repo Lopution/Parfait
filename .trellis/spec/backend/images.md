@@ -254,17 +254,15 @@ reviewed: 2026-12-06
 
 ### IMG-15 A ugoira entry never inflates past its declared size
 - **Rule:** `SafeZipIndex` opens and validates file-backed ZIP metadata/local
-  headers in a background isolate (`Isolate.run`), checks every entry against
-  the metadata, its local header and the compression-ratio limit, and inflates
-  in 64 KiB chunks inside a cancellable worker isolate (`UgoiraZipWorker` for
-  file-backed archives) into a sink that fails as soon as the output passes the
-  declared size; the size and CRC checks follow before returning
-  `TransferableTypedData`.
+  headers on Rust's blocking pool (`parfait-core::ugoira`), checks every entry
+  against the metadata, its local header and the compression-ratio limit, and
+  inflates in 64 KiB chunks while failing as soon as output passes the declared
+  size; the size and CRC checks follow before returning bytes.
 - **Why:** Opening 100+ local headers or inflating whole entries on the UI
   isolate stalled playback start and frames, and let forged entries expand
   unboundedly before size checks ran.
 - **Check:** `test/ugoira_test.dart` "a forged entry fails once it inflates past its declared size" "rejects metadata count mismatch and forged local sizes"
-- **Code:** `lib/core/ugoira/ugoira_zip.dart`, `lib/core/ugoira/ugoira_zip_worker.dart`
+- **Code:** `lib/core/ugoira/ugoira_zip.dart`, `rust/crates/parfait-core/src/ugoira/zip_index.rs`
 
 ### IMG-11 GIF export is a cancellable DownloadManager worker job with one terminal state
 - **Rule:** GIF export runs as `DownloadTarget.ugoiraGif` inside
@@ -273,10 +271,11 @@ reviewed: 2026-12-06
   invoked across card actions, multi-select, detail bar, `UgoiraViewer`, and
   opt-in bulk author downloads without ever falling back to a static cover
   JPEG). It populates full `NamingRule` metadata and `CaptionExporter`
-  sidecars, caps active GIF worker isolates to one, decodes/quantizes with
-  `QuantizerType.octree` inside the worker isolate (zero UI-isolate `ui.Image`
-  decode), writes chunks via `Uint8List.sublistView`, checks cancellation and
-  ownership throughout, owns its temporary archive and cleans it on every
+  sidecars, caps active GIF exports to one, decodes/quantizes frames directly
+  from the native archive inside `parfait-core::media` on Rust's blocking pool
+  (zero UI-isolate `ui.Image` decode for JPEG/PNG frames, WebP/GIF fallback via
+  `addFrame`), writes chunks via `Uint8List.sublistView`, checks cancellation
+  and ownership throughout, owns its temporary archive and cleans it on every
   terminal path, and surfaces live progress, cancel, explicit retry, and
   desktop reveal in `DownloadTasksPage`. Interrupted `ugoiraGif` records
   never use HTTP `Range` resume and become `orphaned` on restart (`DL-02`/`DL-05`).
@@ -284,4 +283,4 @@ reviewed: 2026-12-06
   risked OOM, card/multi-select paths saved static JPEGs, and standalone
   exports bypassed templates, captions, and task history.
 - **Check:** `test/ugoira_test.dart` "GIF quantization runs through the bounded worker and is decodable" "cancellation aborts only the owned pending output" "UgoiraExportController owns its temp ZIP independently, deduplicates, cancels, and cleans up on every terminal state", `test/ugoira_viewer_test.dart` "UgoiraViewer exports GIF on demand without prior playback, survives leaving page, and shows progress/cancel on re-entry", `test/illust_detail_download_test.dart` "blank-area tap keeps page selection, single-page hides select-pages, and ugoira bottom button routes to GIF export", `test/download_recovery_test.dart` "interrupted Ugoira output is orphaned and its owned pending row is cleaned", `test/author_works_download_test.dart` "author bulk dialog separates ugoira works and supports opt-in GIF export"
-- **Code:** `lib/core/ugoira/ugoira_export.dart`, `lib/core/ugoira/ugoira_gif_download_executor.dart`, `lib/core/ugoira/ugoira_export_controller.dart`, `lib/core/download/illust_download_coordinator.dart`, `lib/core/illust/illust_download_controller.dart`, `lib/features/illust/detail/ugoira_export_action.dart`, `lib/features/illust/detail/ugoira_viewer.dart`, `lib/features/illust/detail/widgets/detail_action_bar.dart`
+- **Code:** `lib/core/ugoira/ugoira_export.dart`, `lib/core/ugoira/ugoira_gif_download_executor.dart`, `lib/core/ugoira/ugoira_export_controller.dart`, `rust/crates/parfait-core/src/media/gif.rs`, `lib/core/download/illust_download_coordinator.dart`, `lib/core/illust/illust_download_controller.dart`, `lib/features/illust/detail/ugoira_export_action.dart`, `lib/features/illust/detail/ugoira_viewer.dart`, `lib/features/illust/detail/widgets/detail_action_bar.dart`

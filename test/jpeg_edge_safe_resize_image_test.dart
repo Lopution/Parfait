@@ -3,23 +3,32 @@ import 'dart:typed_data';
 import 'dart:ui' as ui;
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:image/image.dart' as img;
 import 'package:material_ui/material_ui.dart';
 import 'package:parfait/core/image/jpeg_edge_safe_resize_image.dart';
+import 'package:parfait_native/parfait_native.dart' as native;
 
 import 'helpers/image_network.dart';
 
 /// A white JPEG 62 pixels wide whose last block pads its right edge with
 /// black, the way pixiv pads with zeros: encoded 64 wide, then declared 62.
-Uint8List _paddedJpeg() {
-  final image = img.Image(width: 64, height: 8);
-  img.fill(image, color: img.ColorRgb8(255, 255, 255));
+Future<Uint8List> _paddedJpeg() async {
+  final pixels = Uint8List(64 * 8 * 4)..fillRange(0, 64 * 8 * 4, 255);
   for (final x in [62, 63]) {
     for (var y = 0; y < 8; y++) {
-      image.setPixelRgb(x, y, 0, 0, 0);
+      final offset = (y * 64 + x) * 4;
+      pixels[offset] = 0;
+      pixels[offset + 1] = 0;
+      pixels[offset + 2] = 0;
     }
   }
-  final bytes = img.encodeJpg(image, quality: 100);
+  final bytes = Uint8List.fromList(
+    await native.mediaEncodeJpegRgba(
+      width: 64,
+      height: 8,
+      rgba: pixels,
+      quality: 100,
+    ),
+  );
   for (var i = 0; i + 8 < bytes.length; i++) {
     if (bytes[i] == 0xFF && bytes[i + 1] == 0xC0) {
       bytes[i + 8] = 62; // The frame width's low byte.
@@ -44,7 +53,7 @@ void main() {
     tester,
   ) async {
     await tester.runAsync(() async {
-      final bytes = _paddedJpeg();
+      final bytes = await _paddedJpeg();
       // 54 of 62 shrinks by 7/8, 23 by 3/8: the last pixel of either
       // spans the padding.
       for (final width in [54, 23]) {

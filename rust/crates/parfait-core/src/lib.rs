@@ -6,6 +6,7 @@
 
 pub mod auth;
 pub mod host;
+pub mod media;
 pub mod net;
 pub mod recommend;
 pub mod ugoira;
