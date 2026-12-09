@@ -34,5 +34,5 @@ text is set in Noto Sans SC, licensed under the SIL Open Font License 1.1.
 The project license is AGPL-3.0-only. See `LICENSE` for the complete license
 text. Third-party package and asset notices remain governed by their own
 licenses; the resolved dependency set is pinned in `pubspec.lock` and
-`plugins/rhttp/rhttp/rust/Cargo.lock`, and each vendored plugin keeps its
+`rust/Cargo.lock`, and each vendored plugin keeps its
 upstream `LICENSE` under `plugins/`.
