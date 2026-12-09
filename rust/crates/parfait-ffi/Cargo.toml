@@ -9,7 +9,16 @@ description = "Single unified Flutter FFI binary for Parfait (parfait-core + par
 crate-type = ["cdylib", "staticlib"]
 
 [dependencies]
-flutter_rust_bridge = { version = "=2.13.0" }
+# Disable default `user-utils` (`android_logger` -> `env_filter` -> `regex` /
+# `regex-automata` / `aho-corasick`) and `wasm-start`; Parfait returns
+# structured errors across FFI instead of filtering Rust log macros on Android.
+flutter_rust_bridge = { version = "=2.13.0", default-features = false, features = [
+    "anyhow",
+    "dart-opaque",
+    "portable-atomic",
+    "rust-async",
+    "thread-pool",
+] }
 parfait-core.workspace = true
 parfait-net.workspace = true
 parfait-storage.workspace = true

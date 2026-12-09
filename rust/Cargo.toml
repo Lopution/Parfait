@@ -37,3 +37,9 @@ strip = true
 panic = "abort"
 lto = true
 codegen-units = 1
+
+# Compile the bundled SQLite C amalgamation for size (`-Os`, matching Android's
+# system `libsqlite.so`) while keeping all Rust crates, TLS, HTTP, and media
+# codecs at workspace `opt-level = 3` (`RHTTP-06`).
+[profile.release.package.libsqlite3-sys]
+opt-level = "s"
