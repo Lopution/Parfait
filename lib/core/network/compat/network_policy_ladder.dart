@@ -17,6 +17,9 @@ extension NetworkAccessPolicyLadder on NetworkAccessPolicy {
     }
     final rhttpReady = RhttpGate.ready;
     if (rhttpReady != null) await rhttpReady;
+    if (!native.ParfaitTransport.isLiveEnabled) {
+      throw StateError('ParfaitTransport.init() has not been called');
+    }
     final isPixivImg = _isPixivImage(destination);
     if (isPixivImg && bootstrapNoSniEnabled && fastRouteStore != null) {
       await _ensureNativeOriginsSeeded(destination.canonicalHost);
