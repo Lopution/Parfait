@@ -57,6 +57,7 @@ WHOLE_SUITE_FILES = frozenset({
 NATIVE_WHOLE_SUITE_PREFIXES = (
     "rust/crates/parfait-core/",
     "rust/crates/parfait-net/",
+    "rust/crates/parfait-storage/",
     "rust/crates/parfait-ffi/",
     "plugins/parfait_native/lib/",
 )
@@ -484,6 +485,7 @@ def self_test() -> int:
             "rust/Cargo.toml",
             "rust/crates/parfait-core/src/ugoira/zip_index.rs",
             "rust/crates/parfait-net/src/client.rs",
+            "rust/crates/parfait-storage/src/history.rs",
             "rust/crates/parfait-ffi/src/api/ugoira.rs",
             "plugins/parfait_native/lib/src/parfait_native.dart",
         ):

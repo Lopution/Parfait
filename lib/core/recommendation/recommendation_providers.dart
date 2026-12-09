@@ -234,7 +234,7 @@ class RecommendationProfileController
         suppressions: [],
       );
     } else {
-      profile = await worker.run(buildTasteProfileTask, (
+      profile = await runBuildTasteProfile(worker, (
         signals: signals,
         softDislikes: dislikes,
         suppressions: suppressions,

@@ -8,11 +8,15 @@
 
 import 'api/auth.dart';
 import 'api/net.dart';
+import 'api/recommend.dart';
 import 'api/transport.dart';
 import 'api/ugoira.dart';
+
 import 'dart:async';
 import 'dart:convert';
+
 import 'frb_generated.dart';
+
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated_web.dart';
 
 abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
@@ -91,6 +95,26 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  Map<String, String> dco_decode_Map_String_String_None(dynamic raw);
+
+  @protected
+  Map<String, double> dco_decode_Map_String_f_64_None(dynamic raw);
+
+  @protected
+  Map<String, PlatformInt64> dco_decode_Map_String_i_64_None(dynamic raw);
+
+  @protected
+  Map<PlatformInt64, double> dco_decode_Map_i_64_f_64_None(dynamic raw);
+
+  @protected
+  Map<PlatformInt64, PlatformInt64> dco_decode_Map_i_64_i_64_None(dynamic raw);
+
+  @protected
+  Map<PlatformInt64, List<String>> dco_decode_Map_i_64_list_String_None(
+    dynamic raw,
+  );
+
+  @protected
   NativeCancelToken
   dco_decode_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerNativeCancelToken(
     dynamic raw,
@@ -137,6 +161,32 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   ImageRouteSampleDto dco_decode_box_autoadd_image_route_sample_dto(
     dynamic raw,
   );
+
+  @protected
+  RecBuildProfileAndSkipInputDto
+  dco_decode_box_autoadd_rec_build_profile_and_skip_input_dto(dynamic raw);
+
+  @protected
+  RecBuildProfileInputDto dco_decode_box_autoadd_rec_build_profile_input_dto(
+    dynamic raw,
+  );
+
+  @protected
+  RecBuildSkipInputDto dco_decode_box_autoadd_rec_build_skip_input_dto(
+    dynamic raw,
+  );
+
+  @protected
+  RecMuteFilterDto dco_decode_box_autoadd_rec_mute_filter_dto(dynamic raw);
+
+  @protected
+  RecPredictInputDto dco_decode_box_autoadd_rec_predict_input_dto(dynamic raw);
+
+  @protected
+  RecRankInputDto dco_decode_box_autoadd_rec_rank_input_dto(dynamic raw);
+
+  @protected
+  RecTagFoldDto dco_decode_box_autoadd_rec_tag_fold_dto(dynamic raw);
 
   @protected
   TransferEnvelopeDto dco_decode_box_autoadd_transfer_envelope_dto(dynamic raw);
@@ -219,10 +269,67 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   List<Uint8List> dco_decode_list_list_prim_u_8_strict(dynamic raw);
 
   @protected
+  Int64List dco_decode_list_prim_i_64_strict(dynamic raw);
+
+  @protected
   List<int> dco_decode_list_prim_u_8_loose(dynamic raw);
 
   @protected
   Uint8List dco_decode_list_prim_u_8_strict(dynamic raw);
+
+  @protected
+  List<RecCandidateWorkDto> dco_decode_list_rec_candidate_work_dto(dynamic raw);
+
+  @protected
+  List<RecImpressionDto> dco_decode_list_rec_impression_dto(dynamic raw);
+
+  @protected
+  List<RecRankedAuthorDto> dco_decode_list_rec_ranked_author_dto(dynamic raw);
+
+  @protected
+  List<RecRankedTagDto> dco_decode_list_rec_ranked_tag_dto(dynamic raw);
+
+  @protected
+  List<RecScoredCandidateRefDto> dco_decode_list_rec_scored_candidate_ref_dto(
+    dynamic raw,
+  );
+
+  @protected
+  List<RecSeedCandidateDto> dco_decode_list_rec_seed_candidate_dto(dynamic raw);
+
+  @protected
+  List<RecSignalDto> dco_decode_list_rec_signal_dto(dynamic raw);
+
+  @protected
+  List<RecSoftDislikeDto> dco_decode_list_rec_soft_dislike_dto(dynamic raw);
+
+  @protected
+  List<RecSuppressionDto> dco_decode_list_rec_suppression_dto(dynamic raw);
+
+  @protected
+  List<RecTagDisplayDto> dco_decode_list_rec_tag_display_dto(dynamic raw);
+
+  @protected
+  List<(PlatformInt64, double)> dco_decode_list_record_i_64_f_64(dynamic raw);
+
+  @protected
+  List<(PlatformInt64, PlatformInt64)> dco_decode_list_record_i_64_i_64(
+    dynamic raw,
+  );
+
+  @protected
+  List<(PlatformInt64, List<String>)> dco_decode_list_record_i_64_list_string(
+    dynamic raw,
+  );
+
+  @protected
+  List<(String, double)> dco_decode_list_record_string_f_64(dynamic raw);
+
+  @protected
+  List<(String, PlatformInt64)> dco_decode_list_record_string_i_64(dynamic raw);
+
+  @protected
+  List<(String, String)> dco_decode_list_record_string_string(dynamic raw);
 
   @protected
   List<TransportDnsOverrideDto> dco_decode_list_transport_dns_override_dto(
@@ -246,6 +353,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   PlatformInt64? dco_decode_opt_box_autoadd_i_64(dynamic raw);
+
+  @protected
+  RecMuteFilterDto? dco_decode_opt_box_autoadd_rec_mute_filter_dto(dynamic raw);
+
+  @protected
+  RecTagFoldDto? dco_decode_opt_box_autoadd_rec_tag_fold_dto(dynamic raw);
 
   @protected
   TransferEnvelopeDto? dco_decode_opt_box_autoadd_transfer_envelope_dto(
@@ -281,6 +394,125 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   PixivCallbackKindDto dco_decode_pixiv_callback_kind_dto(dynamic raw);
+
+  @protected
+  RecActionHeadEvidenceDto dco_decode_rec_action_head_evidence_dto(dynamic raw);
+
+  @protected
+  RecActionPredictionsDto dco_decode_rec_action_predictions_dto(dynamic raw);
+
+  @protected
+  RecBuildProfileAndSkipInputDto
+  dco_decode_rec_build_profile_and_skip_input_dto(dynamic raw);
+
+  @protected
+  RecBuildProfileInputDto dco_decode_rec_build_profile_input_dto(dynamic raw);
+
+  @protected
+  RecBuildSkipInputDto dco_decode_rec_build_skip_input_dto(dynamic raw);
+
+  @protected
+  RecCandidateSourceDto dco_decode_rec_candidate_source_dto(dynamic raw);
+
+  @protected
+  RecCandidateWorkDto dco_decode_rec_candidate_work_dto(dynamic raw);
+
+  @protected
+  RecContentTypeDto dco_decode_rec_content_type_dto(dynamic raw);
+
+  @protected
+  RecExplorationTiltDto dco_decode_rec_exploration_tilt_dto(dynamic raw);
+
+  @protected
+  RecImpressionDto dco_decode_rec_impression_dto(dynamic raw);
+
+  @protected
+  RecMuteFilterDto dco_decode_rec_mute_filter_dto(dynamic raw);
+
+  @protected
+  RecNegativeSkipEvidenceDto dco_decode_rec_negative_skip_evidence_dto(
+    dynamic raw,
+  );
+
+  @protected
+  RecPredictInputDto dco_decode_rec_predict_input_dto(dynamic raw);
+
+  @protected
+  RecPredictOutputDto dco_decode_rec_predict_output_dto(dynamic raw);
+
+  @protected
+  RecProfileAndSkipOutputDto dco_decode_rec_profile_and_skip_output_dto(
+    dynamic raw,
+  );
+
+  @protected
+  RecRankInputDto dco_decode_rec_rank_input_dto(dynamic raw);
+
+  @protected
+  RecRankOutputDto dco_decode_rec_rank_output_dto(dynamic raw);
+
+  @protected
+  RecRankedAuthorDto dco_decode_rec_ranked_author_dto(dynamic raw);
+
+  @protected
+  RecRankedTagDto dco_decode_rec_ranked_tag_dto(dynamic raw);
+
+  @protected
+  RecReasonKindDto dco_decode_rec_reason_kind_dto(dynamic raw);
+
+  @protected
+  RecScoredCandidateRefDto dco_decode_rec_scored_candidate_ref_dto(dynamic raw);
+
+  @protected
+  RecSeedCandidateDto dco_decode_rec_seed_candidate_dto(dynamic raw);
+
+  @protected
+  RecSignalDto dco_decode_rec_signal_dto(dynamic raw);
+
+  @protected
+  RecSignalKindDto dco_decode_rec_signal_kind_dto(dynamic raw);
+
+  @protected
+  RecSoftDislikeDto dco_decode_rec_soft_dislike_dto(dynamic raw);
+
+  @protected
+  RecSoftDislikeKindDto dco_decode_rec_soft_dislike_kind_dto(dynamic raw);
+
+  @protected
+  RecSuppressionDto dco_decode_rec_suppression_dto(dynamic raw);
+
+  @protected
+  RecSuppressionKindDto dco_decode_rec_suppression_kind_dto(dynamic raw);
+
+  @protected
+  RecTagDisplayDto dco_decode_rec_tag_display_dto(dynamic raw);
+
+  @protected
+  RecTagFoldDto dco_decode_rec_tag_fold_dto(dynamic raw);
+
+  @protected
+  RecTasteProfileDto dco_decode_rec_taste_profile_dto(dynamic raw);
+
+  @protected
+  RecWorkSubtypeDto dco_decode_rec_work_subtype_dto(dynamic raw);
+
+  @protected
+  (PlatformInt64, double) dco_decode_record_i_64_f_64(dynamic raw);
+
+  @protected
+  (PlatformInt64, PlatformInt64) dco_decode_record_i_64_i_64(dynamic raw);
+
+  @protected
+  (PlatformInt64, List<String>) dco_decode_record_i_64_list_string(dynamic raw);
+
+  @protected
+  (String, double) dco_decode_record_string_f_64(dynamic raw);
+
+  @protected
+  (String, PlatformInt64) dco_decode_record_string_i_64(dynamic raw);
+
+  @protected
+  (String, String) dco_decode_record_string_string(dynamic raw);
 
   @protected
   TransferEnvelopeDto dco_decode_transfer_envelope_dto(dynamic raw);
@@ -411,6 +643,36 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  Map<String, String> sse_decode_Map_String_String_None(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  Map<String, double> sse_decode_Map_String_f_64_None(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  Map<String, PlatformInt64> sse_decode_Map_String_i_64_None(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  Map<PlatformInt64, double> sse_decode_Map_i_64_f_64_None(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  Map<PlatformInt64, PlatformInt64> sse_decode_Map_i_64_i_64_None(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  Map<PlatformInt64, List<String>> sse_decode_Map_i_64_list_String_None(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   NativeCancelToken
   sse_decode_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerNativeCancelToken(
     SseDeserializer deserializer,
@@ -461,6 +723,42 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   ImageRouteSampleDto sse_decode_box_autoadd_image_route_sample_dto(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  RecBuildProfileAndSkipInputDto
+  sse_decode_box_autoadd_rec_build_profile_and_skip_input_dto(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  RecBuildProfileInputDto sse_decode_box_autoadd_rec_build_profile_input_dto(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  RecBuildSkipInputDto sse_decode_box_autoadd_rec_build_skip_input_dto(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  RecMuteFilterDto sse_decode_box_autoadd_rec_mute_filter_dto(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  RecPredictInputDto sse_decode_box_autoadd_rec_predict_input_dto(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  RecRankInputDto sse_decode_box_autoadd_rec_rank_input_dto(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  RecTagFoldDto sse_decode_box_autoadd_rec_tag_fold_dto(
     SseDeserializer deserializer,
   );
 
@@ -561,10 +859,93 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  Int64List sse_decode_list_prim_i_64_strict(SseDeserializer deserializer);
+
+  @protected
   List<int> sse_decode_list_prim_u_8_loose(SseDeserializer deserializer);
 
   @protected
   Uint8List sse_decode_list_prim_u_8_strict(SseDeserializer deserializer);
+
+  @protected
+  List<RecCandidateWorkDto> sse_decode_list_rec_candidate_work_dto(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  List<RecImpressionDto> sse_decode_list_rec_impression_dto(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  List<RecRankedAuthorDto> sse_decode_list_rec_ranked_author_dto(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  List<RecRankedTagDto> sse_decode_list_rec_ranked_tag_dto(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  List<RecScoredCandidateRefDto> sse_decode_list_rec_scored_candidate_ref_dto(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  List<RecSeedCandidateDto> sse_decode_list_rec_seed_candidate_dto(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  List<RecSignalDto> sse_decode_list_rec_signal_dto(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  List<RecSoftDislikeDto> sse_decode_list_rec_soft_dislike_dto(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  List<RecSuppressionDto> sse_decode_list_rec_suppression_dto(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  List<RecTagDisplayDto> sse_decode_list_rec_tag_display_dto(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  List<(PlatformInt64, double)> sse_decode_list_record_i_64_f_64(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  List<(PlatformInt64, PlatformInt64)> sse_decode_list_record_i_64_i_64(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  List<(PlatformInt64, List<String>)> sse_decode_list_record_i_64_list_string(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  List<(String, double)> sse_decode_list_record_string_f_64(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  List<(String, PlatformInt64)> sse_decode_list_record_string_i_64(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  List<(String, String)> sse_decode_list_record_string_string(
+    SseDeserializer deserializer,
+  );
 
   @protected
   List<TransportDnsOverrideDto> sse_decode_list_transport_dns_override_dto(
@@ -596,6 +977,16 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   PlatformInt64? sse_decode_opt_box_autoadd_i_64(SseDeserializer deserializer);
+
+  @protected
+  RecMuteFilterDto? sse_decode_opt_box_autoadd_rec_mute_filter_dto(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  RecTagFoldDto? sse_decode_opt_box_autoadd_rec_tag_fold_dto(
+    SseDeserializer deserializer,
+  );
 
   @protected
   TransferEnvelopeDto? sse_decode_opt_box_autoadd_transfer_envelope_dto(
@@ -633,6 +1024,173 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   PixivCallbackKindDto sse_decode_pixiv_callback_kind_dto(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  RecActionHeadEvidenceDto sse_decode_rec_action_head_evidence_dto(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  RecActionPredictionsDto sse_decode_rec_action_predictions_dto(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  RecBuildProfileAndSkipInputDto
+  sse_decode_rec_build_profile_and_skip_input_dto(SseDeserializer deserializer);
+
+  @protected
+  RecBuildProfileInputDto sse_decode_rec_build_profile_input_dto(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  RecBuildSkipInputDto sse_decode_rec_build_skip_input_dto(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  RecCandidateSourceDto sse_decode_rec_candidate_source_dto(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  RecCandidateWorkDto sse_decode_rec_candidate_work_dto(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  RecContentTypeDto sse_decode_rec_content_type_dto(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  RecExplorationTiltDto sse_decode_rec_exploration_tilt_dto(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  RecImpressionDto sse_decode_rec_impression_dto(SseDeserializer deserializer);
+
+  @protected
+  RecMuteFilterDto sse_decode_rec_mute_filter_dto(SseDeserializer deserializer);
+
+  @protected
+  RecNegativeSkipEvidenceDto sse_decode_rec_negative_skip_evidence_dto(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  RecPredictInputDto sse_decode_rec_predict_input_dto(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  RecPredictOutputDto sse_decode_rec_predict_output_dto(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  RecProfileAndSkipOutputDto sse_decode_rec_profile_and_skip_output_dto(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  RecRankInputDto sse_decode_rec_rank_input_dto(SseDeserializer deserializer);
+
+  @protected
+  RecRankOutputDto sse_decode_rec_rank_output_dto(SseDeserializer deserializer);
+
+  @protected
+  RecRankedAuthorDto sse_decode_rec_ranked_author_dto(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  RecRankedTagDto sse_decode_rec_ranked_tag_dto(SseDeserializer deserializer);
+
+  @protected
+  RecReasonKindDto sse_decode_rec_reason_kind_dto(SseDeserializer deserializer);
+
+  @protected
+  RecScoredCandidateRefDto sse_decode_rec_scored_candidate_ref_dto(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  RecSeedCandidateDto sse_decode_rec_seed_candidate_dto(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  RecSignalDto sse_decode_rec_signal_dto(SseDeserializer deserializer);
+
+  @protected
+  RecSignalKindDto sse_decode_rec_signal_kind_dto(SseDeserializer deserializer);
+
+  @protected
+  RecSoftDislikeDto sse_decode_rec_soft_dislike_dto(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  RecSoftDislikeKindDto sse_decode_rec_soft_dislike_kind_dto(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  RecSuppressionDto sse_decode_rec_suppression_dto(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  RecSuppressionKindDto sse_decode_rec_suppression_kind_dto(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  RecTagDisplayDto sse_decode_rec_tag_display_dto(SseDeserializer deserializer);
+
+  @protected
+  RecTagFoldDto sse_decode_rec_tag_fold_dto(SseDeserializer deserializer);
+
+  @protected
+  RecTasteProfileDto sse_decode_rec_taste_profile_dto(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  RecWorkSubtypeDto sse_decode_rec_work_subtype_dto(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  (PlatformInt64, double) sse_decode_record_i_64_f_64(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  (PlatformInt64, PlatformInt64) sse_decode_record_i_64_i_64(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  (PlatformInt64, List<String>) sse_decode_record_i_64_list_string(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  (String, double) sse_decode_record_string_f_64(SseDeserializer deserializer);
+
+  @protected
+  (String, PlatformInt64) sse_decode_record_string_i_64(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  (String, String) sse_decode_record_string_string(
     SseDeserializer deserializer,
   );
 
@@ -806,6 +1364,42 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_Map_String_String_None(
+    Map<String, String> self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_Map_String_f_64_None(
+    Map<String, double> self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_Map_String_i_64_None(
+    Map<String, PlatformInt64> self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_Map_i_64_f_64_None(
+    Map<PlatformInt64, double> self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_Map_i_64_i_64_None(
+    Map<PlatformInt64, PlatformInt64> self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_Map_i_64_list_String_None(
+    Map<PlatformInt64, List<String>> self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void
   sse_encode_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerNativeCancelToken(
     NativeCancelToken self,
@@ -866,6 +1460,48 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_box_autoadd_image_route_sample_dto(
     ImageRouteSampleDto self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_box_autoadd_rec_build_profile_and_skip_input_dto(
+    RecBuildProfileAndSkipInputDto self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_box_autoadd_rec_build_profile_input_dto(
+    RecBuildProfileInputDto self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_box_autoadd_rec_build_skip_input_dto(
+    RecBuildSkipInputDto self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_box_autoadd_rec_mute_filter_dto(
+    RecMuteFilterDto self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_box_autoadd_rec_predict_input_dto(
+    RecPredictInputDto self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_box_autoadd_rec_rank_input_dto(
+    RecRankInputDto self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_box_autoadd_rec_tag_fold_dto(
+    RecTagFoldDto self,
     SseSerializer serializer,
   );
 
@@ -993,11 +1629,113 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_list_prim_i_64_strict(
+    Int64List self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_list_prim_u_8_loose(List<int> self, SseSerializer serializer);
 
   @protected
   void sse_encode_list_prim_u_8_strict(
     Uint8List self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_list_rec_candidate_work_dto(
+    List<RecCandidateWorkDto> self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_list_rec_impression_dto(
+    List<RecImpressionDto> self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_list_rec_ranked_author_dto(
+    List<RecRankedAuthorDto> self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_list_rec_ranked_tag_dto(
+    List<RecRankedTagDto> self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_list_rec_scored_candidate_ref_dto(
+    List<RecScoredCandidateRefDto> self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_list_rec_seed_candidate_dto(
+    List<RecSeedCandidateDto> self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_list_rec_signal_dto(
+    List<RecSignalDto> self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_list_rec_soft_dislike_dto(
+    List<RecSoftDislikeDto> self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_list_rec_suppression_dto(
+    List<RecSuppressionDto> self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_list_rec_tag_display_dto(
+    List<RecTagDisplayDto> self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_list_record_i_64_f_64(
+    List<(PlatformInt64, double)> self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_list_record_i_64_i_64(
+    List<(PlatformInt64, PlatformInt64)> self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_list_record_i_64_list_string(
+    List<(PlatformInt64, List<String>)> self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_list_record_string_f_64(
+    List<(String, double)> self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_list_record_string_i_64(
+    List<(String, PlatformInt64)> self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_list_record_string_string(
+    List<(String, String)> self,
     SseSerializer serializer,
   );
 
@@ -1037,6 +1775,18 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_opt_box_autoadd_i_64(
     PlatformInt64? self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_opt_box_autoadd_rec_mute_filter_dto(
+    RecMuteFilterDto? self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_opt_box_autoadd_rec_tag_fold_dto(
+    RecTagFoldDto? self,
     SseSerializer serializer,
   );
 
@@ -1088,6 +1838,231 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_pixiv_callback_kind_dto(
     PixivCallbackKindDto self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_rec_action_head_evidence_dto(
+    RecActionHeadEvidenceDto self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_rec_action_predictions_dto(
+    RecActionPredictionsDto self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_rec_build_profile_and_skip_input_dto(
+    RecBuildProfileAndSkipInputDto self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_rec_build_profile_input_dto(
+    RecBuildProfileInputDto self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_rec_build_skip_input_dto(
+    RecBuildSkipInputDto self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_rec_candidate_source_dto(
+    RecCandidateSourceDto self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_rec_candidate_work_dto(
+    RecCandidateWorkDto self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_rec_content_type_dto(
+    RecContentTypeDto self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_rec_exploration_tilt_dto(
+    RecExplorationTiltDto self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_rec_impression_dto(
+    RecImpressionDto self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_rec_mute_filter_dto(
+    RecMuteFilterDto self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_rec_negative_skip_evidence_dto(
+    RecNegativeSkipEvidenceDto self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_rec_predict_input_dto(
+    RecPredictInputDto self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_rec_predict_output_dto(
+    RecPredictOutputDto self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_rec_profile_and_skip_output_dto(
+    RecProfileAndSkipOutputDto self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_rec_rank_input_dto(
+    RecRankInputDto self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_rec_rank_output_dto(
+    RecRankOutputDto self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_rec_ranked_author_dto(
+    RecRankedAuthorDto self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_rec_ranked_tag_dto(
+    RecRankedTagDto self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_rec_reason_kind_dto(
+    RecReasonKindDto self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_rec_scored_candidate_ref_dto(
+    RecScoredCandidateRefDto self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_rec_seed_candidate_dto(
+    RecSeedCandidateDto self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_rec_signal_dto(RecSignalDto self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_rec_signal_kind_dto(
+    RecSignalKindDto self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_rec_soft_dislike_dto(
+    RecSoftDislikeDto self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_rec_soft_dislike_kind_dto(
+    RecSoftDislikeKindDto self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_rec_suppression_dto(
+    RecSuppressionDto self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_rec_suppression_kind_dto(
+    RecSuppressionKindDto self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_rec_tag_display_dto(
+    RecTagDisplayDto self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_rec_tag_fold_dto(
+    RecTagFoldDto self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_rec_taste_profile_dto(
+    RecTasteProfileDto self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_rec_work_subtype_dto(
+    RecWorkSubtypeDto self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_record_i_64_f_64(
+    (PlatformInt64, double) self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_record_i_64_i_64(
+    (PlatformInt64, PlatformInt64) self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_record_i_64_list_string(
+    (PlatformInt64, List<String>) self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_record_string_f_64(
+    (String, double) self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_record_string_i_64(
+    (String, PlatformInt64) self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_record_string_string(
+    (String, String) self,
     SseSerializer serializer,
   );
 

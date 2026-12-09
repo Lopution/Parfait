@@ -177,7 +177,7 @@ loadMixerAccountContext(
   final impressionCounts = session.cachedImpressionCounts;
 
   if (needProfile) {
-    final built = await worker.run(buildProfileAndSkipEvidenceTask, (
+    final built = await runBuildProfileAndSkipEvidence(worker, (
       signals: signals!,
       softDislikes: dislikes!,
       suppressions: suppressions!,
@@ -201,7 +201,7 @@ loadMixerAccountContext(
   final NegativeSkipEvidence skipEvidence;
   final existingSkip = session.cachedSkipEvidence;
   if (existingSkip == null || needViewed || session.impressionsDirty) {
-    skipEvidence = await worker.run(buildSkipEvidenceTask, (
+    skipEvidence = await runBuildSkipEvidence(worker, (
       impressions: impressionList,
       recentViewedIds: viewedIds,
       profile: cachedProfile,

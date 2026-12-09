@@ -1,5 +1,7 @@
 library parfait_native;
 
+export 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart'
+    show Int64List;
 export 'src/parfait_native.dart' show ParfaitNative;
 export 'src/transport.dart'
     show
@@ -71,6 +73,58 @@ export 'src/rust/api/net.dart'
         netIsLocalNetworkIp,
         netIsPublicNetworkIp,
         netParseContentRange;
+export 'src/rust/api/recommend.dart'
+    show
+        RecActionHeadEvidenceDto,
+        RecActionPredictionsDto,
+        RecBuildProfileAndSkipInputDto,
+        RecBuildProfileInputDto,
+        RecBuildSkipInputDto,
+        RecCandidateSourceDto,
+        RecCandidateWorkDto,
+        RecContentTypeDto,
+        RecExplorationTiltDto,
+        RecImpressionDto,
+        RecMuteFilterDto,
+        RecNegativeSkipEvidenceDto,
+        RecPredictInputDto,
+        RecPredictOutputDto,
+        RecProfileAndSkipOutputDto,
+        RecRankInputDto,
+        RecRankOutputDto,
+        RecRankedAuthorDto,
+        RecRankedTagDto,
+        RecReasonKindDto,
+        RecScoredCandidateRefDto,
+        RecSeedCandidateDto,
+        RecSignalDto,
+        RecSignalKindDto,
+        RecSoftDislikeDto,
+        RecSoftDislikeKindDto,
+        RecSuppressionDto,
+        RecSuppressionKindDto,
+        RecTagDisplayDto,
+        RecTagFoldDto,
+        RecTasteProfileDto,
+        RecWorkSubtypeDto,
+        recommendApplyAuthorDiversity,
+        recommendApplyOonMultiplier,
+        recommendBuildProfileAndSkip,
+        recommendBuildProfileAndSkipAsync,
+        recommendBuildSkipEvidence,
+        recommendBuildSkipEvidenceAsync,
+        recommendBuildTagAliasMap,
+        recommendBuildTasteProfile,
+        recommendBuildTasteProfileAsync,
+        recommendDwellWeightForDurationMs,
+        recommendExtractRareWorkTags,
+        recommendIsGenericStopTag,
+        recommendPredictActionProbabilities,
+        recommendRankCandidates,
+        recommendRankCandidatesAsync,
+        recommendRecencyDecayMicros,
+        recommendSelectDiverseAuthorSeeds,
+        recommendTagSpecificityMultiplier;
 export 'src/rust/api/ugoira.dart'
     show
         NativeUgoiraArchive,

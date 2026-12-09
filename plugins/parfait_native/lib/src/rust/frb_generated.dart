@@ -5,13 +5,17 @@
 
 import 'api/auth.dart';
 import 'api/net.dart';
+import 'api/recommend.dart';
 import 'api/transport.dart';
 import 'api/ugoira.dart';
+
 import 'dart:async';
 import 'dart:convert';
+
 import 'frb_generated.dart';
 import 'frb_generated.io.dart'
     if (dart.library.js_interop) 'frb_generated.web.dart';
+
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
 /// Main entrypoint of the Rust API
@@ -38,12 +42,8 @@ class RustLib extends BaseEntrypoint<RustLibApi, RustLibApiImpl, RustLibWire> {
 
   /// Initialize flutter_rust_bridge in mock mode.
   /// No libraries for FFI are loaded.
-  static void initMock({
-    required RustLibApi api,
-  }) {
-    instance.initMockImpl(
-      api: api,
-    );
+  static void initMock({required RustLibApi api}) {
+    instance.initMockImpl(api: api);
   }
 
   /// Dispose flutter_rust_bridge
@@ -73,7 +73,7 @@ class RustLib extends BaseEntrypoint<RustLibApi, RustLibApiImpl, RustLibWire> {
   String get codegenVersion => '2.13.0';
 
   @override
-  int get rustContentHash => -581806670;
+  int get rustContentHash => -647901166;
 
   static const kDefaultExternalLibraryLoaderConfig =
       ExternalLibraryLoaderConfig(
@@ -204,6 +204,91 @@ abstract class RustLibApi extends BaseApi {
   bool crateApiNetNetIsPublicNetworkIp({required List<int> rawBytes});
 
   ContentRangeDto? crateApiNetNetParseContentRange({required String value});
+
+  double crateApiRecommendRecommendApplyAuthorDiversity({
+    required double score,
+    required PlatformInt64 priorCount,
+  });
+
+  double crateApiRecommendRecommendApplyOonMultiplier({
+    required double score,
+    required bool isInNetwork,
+    required RecExplorationTiltDto tilt,
+  });
+
+  RecProfileAndSkipOutputDto crateApiRecommendRecommendBuildProfileAndSkip({
+    required RecBuildProfileAndSkipInputDto input,
+  });
+
+  Future<RecProfileAndSkipOutputDto>
+  crateApiRecommendRecommendBuildProfileAndSkipAsync({
+    required RecBuildProfileAndSkipInputDto input,
+  });
+
+  RecNegativeSkipEvidenceDto crateApiRecommendRecommendBuildSkipEvidence({
+    required RecBuildSkipInputDto input,
+  });
+
+  Future<RecNegativeSkipEvidenceDto>
+  crateApiRecommendRecommendBuildSkipEvidenceAsync({
+    required RecBuildSkipInputDto input,
+  });
+
+  Map<String, String> crateApiRecommendRecommendBuildTagAliasMap({
+    required Map<PlatformInt64, List<String>> workTags,
+    required Map<String, PlatformInt64> dfMap,
+    required Map<String, double> rawTagScores,
+  });
+
+  RecTasteProfileDto crateApiRecommendRecommendBuildTasteProfile({
+    required RecBuildProfileInputDto input,
+  });
+
+  Future<RecTasteProfileDto> crateApiRecommendRecommendBuildTasteProfileAsync({
+    required RecBuildProfileInputDto input,
+  });
+
+  double crateApiRecommendRecommendDwellWeightForDurationMs({
+    required PlatformInt64 durationMs,
+  });
+
+  List<RecTagDisplayDto> crateApiRecommendRecommendExtractRareWorkTags({
+    required List<String> rawTags,
+    RecTagFoldDto? tagFold,
+    required PlatformInt64 maxCount,
+  });
+
+  bool crateApiRecommendRecommendIsGenericStopTag({
+    required String normalizedKey,
+  });
+
+  RecPredictOutputDto crateApiRecommendRecommendPredictActionProbabilities({
+    required RecPredictInputDto input,
+  });
+
+  RecRankOutputDto crateApiRecommendRecommendRankCandidates({
+    required RecRankInputDto input,
+  });
+
+  Future<RecRankOutputDto> crateApiRecommendRecommendRankCandidatesAsync({
+    required RecRankInputDto input,
+  });
+
+  double crateApiRecommendRecommendRecencyDecayMicros({
+    required PlatformInt64 ageMicros,
+    required double halfLifeDays,
+  });
+
+  List<RecSeedCandidateDto> crateApiRecommendRecommendSelectDiverseAuthorSeeds({
+    required List<RecSeedCandidateDto> seeds,
+    required PlatformInt64 maxSeeds,
+  });
+
+  double crateApiRecommendRecommendTagSpecificityMultiplier({
+    required String normalizedKey,
+    required PlatformInt64 df,
+    required PlatformInt64 corpusSize,
+  });
 
   void crateApiTransportTransportCancelTokenCancel({
     required NativeCancelToken token,
@@ -599,10 +684,8 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     );
   }
 
-  TaskConstMeta get kCrateApiInitInitAppConstMeta => const TaskConstMeta(
-    debugName: "init_app",
-    argNames: [],
-  );
+  TaskConstMeta get kCrateApiInitInitAppConstMeta =>
+      const TaskConstMeta(debugName: "init_app", argNames: []);
 
   @override
   String? crateApiNetNetCanonicalHttpsHost({required String url}) {
@@ -1183,6 +1266,568 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       );
 
   @override
+  double crateApiRecommendRecommendApplyAuthorDiversity({
+    required double score,
+    required PlatformInt64 priorCount,
+  }) {
+    return handler.executeSync(
+      SyncTask(
+        callFfi: () {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_f_64(score, serializer);
+          sse_encode_i_64(priorCount, serializer);
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 29)!;
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_f_64,
+          decodeErrorData: null,
+        ),
+        constMeta: kCrateApiRecommendRecommendApplyAuthorDiversityConstMeta,
+        argValues: [score, priorCount],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiRecommendRecommendApplyAuthorDiversityConstMeta =>
+      const TaskConstMeta(
+        debugName: "recommend_apply_author_diversity",
+        argNames: ["score", "priorCount"],
+      );
+
+  @override
+  double crateApiRecommendRecommendApplyOonMultiplier({
+    required double score,
+    required bool isInNetwork,
+    required RecExplorationTiltDto tilt,
+  }) {
+    return handler.executeSync(
+      SyncTask(
+        callFfi: () {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_f_64(score, serializer);
+          sse_encode_bool(isInNetwork, serializer);
+          sse_encode_rec_exploration_tilt_dto(tilt, serializer);
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 30)!;
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_f_64,
+          decodeErrorData: null,
+        ),
+        constMeta: kCrateApiRecommendRecommendApplyOonMultiplierConstMeta,
+        argValues: [score, isInNetwork, tilt],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiRecommendRecommendApplyOonMultiplierConstMeta =>
+      const TaskConstMeta(
+        debugName: "recommend_apply_oon_multiplier",
+        argNames: ["score", "isInNetwork", "tilt"],
+      );
+
+  @override
+  RecProfileAndSkipOutputDto crateApiRecommendRecommendBuildProfileAndSkip({
+    required RecBuildProfileAndSkipInputDto input,
+  }) {
+    return handler.executeSync(
+      SyncTask(
+        callFfi: () {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_box_autoadd_rec_build_profile_and_skip_input_dto(
+            input,
+            serializer,
+          );
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 31)!;
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_rec_profile_and_skip_output_dto,
+          decodeErrorData: null,
+        ),
+        constMeta: kCrateApiRecommendRecommendBuildProfileAndSkipConstMeta,
+        argValues: [input],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiRecommendRecommendBuildProfileAndSkipConstMeta =>
+      const TaskConstMeta(
+        debugName: "recommend_build_profile_and_skip",
+        argNames: ["input"],
+      );
+
+  @override
+  Future<RecProfileAndSkipOutputDto>
+  crateApiRecommendRecommendBuildProfileAndSkipAsync({
+    required RecBuildProfileAndSkipInputDto input,
+  }) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_box_autoadd_rec_build_profile_and_skip_input_dto(
+            input,
+            serializer,
+          );
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 32,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_rec_profile_and_skip_output_dto,
+          decodeErrorData: null,
+        ),
+        constMeta: kCrateApiRecommendRecommendBuildProfileAndSkipAsyncConstMeta,
+        argValues: [input],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta
+  get kCrateApiRecommendRecommendBuildProfileAndSkipAsyncConstMeta =>
+      const TaskConstMeta(
+        debugName: "recommend_build_profile_and_skip_async",
+        argNames: ["input"],
+      );
+
+  @override
+  RecNegativeSkipEvidenceDto crateApiRecommendRecommendBuildSkipEvidence({
+    required RecBuildSkipInputDto input,
+  }) {
+    return handler.executeSync(
+      SyncTask(
+        callFfi: () {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_box_autoadd_rec_build_skip_input_dto(input, serializer);
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 33)!;
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_rec_negative_skip_evidence_dto,
+          decodeErrorData: null,
+        ),
+        constMeta: kCrateApiRecommendRecommendBuildSkipEvidenceConstMeta,
+        argValues: [input],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiRecommendRecommendBuildSkipEvidenceConstMeta =>
+      const TaskConstMeta(
+        debugName: "recommend_build_skip_evidence",
+        argNames: ["input"],
+      );
+
+  @override
+  Future<RecNegativeSkipEvidenceDto>
+  crateApiRecommendRecommendBuildSkipEvidenceAsync({
+    required RecBuildSkipInputDto input,
+  }) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_box_autoadd_rec_build_skip_input_dto(input, serializer);
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 34,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_rec_negative_skip_evidence_dto,
+          decodeErrorData: null,
+        ),
+        constMeta: kCrateApiRecommendRecommendBuildSkipEvidenceAsyncConstMeta,
+        argValues: [input],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta
+  get kCrateApiRecommendRecommendBuildSkipEvidenceAsyncConstMeta =>
+      const TaskConstMeta(
+        debugName: "recommend_build_skip_evidence_async",
+        argNames: ["input"],
+      );
+
+  @override
+  Map<String, String> crateApiRecommendRecommendBuildTagAliasMap({
+    required Map<PlatformInt64, List<String>> workTags,
+    required Map<String, PlatformInt64> dfMap,
+    required Map<String, double> rawTagScores,
+  }) {
+    return handler.executeSync(
+      SyncTask(
+        callFfi: () {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_Map_i_64_list_String_None(workTags, serializer);
+          sse_encode_Map_String_i_64_None(dfMap, serializer);
+          sse_encode_Map_String_f_64_None(rawTagScores, serializer);
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 35)!;
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_Map_String_String_None,
+          decodeErrorData: null,
+        ),
+        constMeta: kCrateApiRecommendRecommendBuildTagAliasMapConstMeta,
+        argValues: [workTags, dfMap, rawTagScores],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiRecommendRecommendBuildTagAliasMapConstMeta =>
+      const TaskConstMeta(
+        debugName: "recommend_build_tag_alias_map",
+        argNames: ["workTags", "dfMap", "rawTagScores"],
+      );
+
+  @override
+  RecTasteProfileDto crateApiRecommendRecommendBuildTasteProfile({
+    required RecBuildProfileInputDto input,
+  }) {
+    return handler.executeSync(
+      SyncTask(
+        callFfi: () {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_box_autoadd_rec_build_profile_input_dto(input, serializer);
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 36)!;
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_rec_taste_profile_dto,
+          decodeErrorData: null,
+        ),
+        constMeta: kCrateApiRecommendRecommendBuildTasteProfileConstMeta,
+        argValues: [input],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiRecommendRecommendBuildTasteProfileConstMeta =>
+      const TaskConstMeta(
+        debugName: "recommend_build_taste_profile",
+        argNames: ["input"],
+      );
+
+  @override
+  Future<RecTasteProfileDto> crateApiRecommendRecommendBuildTasteProfileAsync({
+    required RecBuildProfileInputDto input,
+  }) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_box_autoadd_rec_build_profile_input_dto(input, serializer);
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 37,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_rec_taste_profile_dto,
+          decodeErrorData: null,
+        ),
+        constMeta: kCrateApiRecommendRecommendBuildTasteProfileAsyncConstMeta,
+        argValues: [input],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta
+  get kCrateApiRecommendRecommendBuildTasteProfileAsyncConstMeta =>
+      const TaskConstMeta(
+        debugName: "recommend_build_taste_profile_async",
+        argNames: ["input"],
+      );
+
+  @override
+  double crateApiRecommendRecommendDwellWeightForDurationMs({
+    required PlatformInt64 durationMs,
+  }) {
+    return handler.executeSync(
+      SyncTask(
+        callFfi: () {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_i_64(durationMs, serializer);
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 38)!;
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_f_64,
+          decodeErrorData: null,
+        ),
+        constMeta: kCrateApiRecommendRecommendDwellWeightForDurationMsConstMeta,
+        argValues: [durationMs],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta
+  get kCrateApiRecommendRecommendDwellWeightForDurationMsConstMeta =>
+      const TaskConstMeta(
+        debugName: "recommend_dwell_weight_for_duration_ms",
+        argNames: ["durationMs"],
+      );
+
+  @override
+  List<RecTagDisplayDto> crateApiRecommendRecommendExtractRareWorkTags({
+    required List<String> rawTags,
+    RecTagFoldDto? tagFold,
+    required PlatformInt64 maxCount,
+  }) {
+    return handler.executeSync(
+      SyncTask(
+        callFfi: () {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_list_String(rawTags, serializer);
+          sse_encode_opt_box_autoadd_rec_tag_fold_dto(tagFold, serializer);
+          sse_encode_i_64(maxCount, serializer);
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 39)!;
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_list_rec_tag_display_dto,
+          decodeErrorData: null,
+        ),
+        constMeta: kCrateApiRecommendRecommendExtractRareWorkTagsConstMeta,
+        argValues: [rawTags, tagFold, maxCount],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiRecommendRecommendExtractRareWorkTagsConstMeta =>
+      const TaskConstMeta(
+        debugName: "recommend_extract_rare_work_tags",
+        argNames: ["rawTags", "tagFold", "maxCount"],
+      );
+
+  @override
+  bool crateApiRecommendRecommendIsGenericStopTag({
+    required String normalizedKey,
+  }) {
+    return handler.executeSync(
+      SyncTask(
+        callFfi: () {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_String(normalizedKey, serializer);
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 40)!;
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_bool,
+          decodeErrorData: null,
+        ),
+        constMeta: kCrateApiRecommendRecommendIsGenericStopTagConstMeta,
+        argValues: [normalizedKey],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiRecommendRecommendIsGenericStopTagConstMeta =>
+      const TaskConstMeta(
+        debugName: "recommend_is_generic_stop_tag",
+        argNames: ["normalizedKey"],
+      );
+
+  @override
+  RecPredictOutputDto crateApiRecommendRecommendPredictActionProbabilities({
+    required RecPredictInputDto input,
+  }) {
+    return handler.executeSync(
+      SyncTask(
+        callFfi: () {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_box_autoadd_rec_predict_input_dto(input, serializer);
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 41)!;
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_rec_predict_output_dto,
+          decodeErrorData: null,
+        ),
+        constMeta:
+            kCrateApiRecommendRecommendPredictActionProbabilitiesConstMeta,
+        argValues: [input],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta
+  get kCrateApiRecommendRecommendPredictActionProbabilitiesConstMeta =>
+      const TaskConstMeta(
+        debugName: "recommend_predict_action_probabilities",
+        argNames: ["input"],
+      );
+
+  @override
+  RecRankOutputDto crateApiRecommendRecommendRankCandidates({
+    required RecRankInputDto input,
+  }) {
+    return handler.executeSync(
+      SyncTask(
+        callFfi: () {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_box_autoadd_rec_rank_input_dto(input, serializer);
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 42)!;
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_rec_rank_output_dto,
+          decodeErrorData: null,
+        ),
+        constMeta: kCrateApiRecommendRecommendRankCandidatesConstMeta,
+        argValues: [input],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiRecommendRecommendRankCandidatesConstMeta =>
+      const TaskConstMeta(
+        debugName: "recommend_rank_candidates",
+        argNames: ["input"],
+      );
+
+  @override
+  Future<RecRankOutputDto> crateApiRecommendRecommendRankCandidatesAsync({
+    required RecRankInputDto input,
+  }) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_box_autoadd_rec_rank_input_dto(input, serializer);
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 43,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_rec_rank_output_dto,
+          decodeErrorData: null,
+        ),
+        constMeta: kCrateApiRecommendRecommendRankCandidatesAsyncConstMeta,
+        argValues: [input],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiRecommendRecommendRankCandidatesAsyncConstMeta =>
+      const TaskConstMeta(
+        debugName: "recommend_rank_candidates_async",
+        argNames: ["input"],
+      );
+
+  @override
+  double crateApiRecommendRecommendRecencyDecayMicros({
+    required PlatformInt64 ageMicros,
+    required double halfLifeDays,
+  }) {
+    return handler.executeSync(
+      SyncTask(
+        callFfi: () {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_i_64(ageMicros, serializer);
+          sse_encode_f_64(halfLifeDays, serializer);
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 44)!;
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_f_64,
+          decodeErrorData: null,
+        ),
+        constMeta: kCrateApiRecommendRecommendRecencyDecayMicrosConstMeta,
+        argValues: [ageMicros, halfLifeDays],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiRecommendRecommendRecencyDecayMicrosConstMeta =>
+      const TaskConstMeta(
+        debugName: "recommend_recency_decay_micros",
+        argNames: ["ageMicros", "halfLifeDays"],
+      );
+
+  @override
+  List<RecSeedCandidateDto> crateApiRecommendRecommendSelectDiverseAuthorSeeds({
+    required List<RecSeedCandidateDto> seeds,
+    required PlatformInt64 maxSeeds,
+  }) {
+    return handler.executeSync(
+      SyncTask(
+        callFfi: () {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_list_rec_seed_candidate_dto(seeds, serializer);
+          sse_encode_i_64(maxSeeds, serializer);
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 45)!;
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_list_rec_seed_candidate_dto,
+          decodeErrorData: null,
+        ),
+        constMeta: kCrateApiRecommendRecommendSelectDiverseAuthorSeedsConstMeta,
+        argValues: [seeds, maxSeeds],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta
+  get kCrateApiRecommendRecommendSelectDiverseAuthorSeedsConstMeta =>
+      const TaskConstMeta(
+        debugName: "recommend_select_diverse_author_seeds",
+        argNames: ["seeds", "maxSeeds"],
+      );
+
+  @override
+  double crateApiRecommendRecommendTagSpecificityMultiplier({
+    required String normalizedKey,
+    required PlatformInt64 df,
+    required PlatformInt64 corpusSize,
+  }) {
+    return handler.executeSync(
+      SyncTask(
+        callFfi: () {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_String(normalizedKey, serializer);
+          sse_encode_i_64(df, serializer);
+          sse_encode_i_64(corpusSize, serializer);
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 46)!;
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_f_64,
+          decodeErrorData: null,
+        ),
+        constMeta: kCrateApiRecommendRecommendTagSpecificityMultiplierConstMeta,
+        argValues: [normalizedKey, df, corpusSize],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta
+  get kCrateApiRecommendRecommendTagSpecificityMultiplierConstMeta =>
+      const TaskConstMeta(
+        debugName: "recommend_tag_specificity_multiplier",
+        argNames: ["normalizedKey", "df", "corpusSize"],
+      );
+
+  @override
   void crateApiTransportTransportCancelTokenCancel({
     required NativeCancelToken token,
   }) {
@@ -1194,7 +1839,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
             token,
             serializer,
           );
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 29)!;
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 47)!;
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_unit,
@@ -1219,7 +1864,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       SyncTask(
         callFfi: () {
           final serializer = SseSerializer(generalizedFrbRustBinding);
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 30)!;
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 48)!;
         },
         codec: SseCodec(
           decodeSuccessData:
@@ -1251,7 +1896,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
             config,
             serializer,
           );
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 31)!;
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 49)!;
         },
         codec: SseCodec(
           decodeSuccessData:
@@ -1285,7 +1930,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
             serializer,
           );
           sse_encode_bool(cancelRunning, serializer);
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 32)!;
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 50)!;
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_unit,
@@ -1316,7 +1961,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
             client,
             serializer,
           );
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 33)!;
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 51)!;
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_bool,
@@ -1357,7 +2002,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 34,
+            funcId: 52,
             port: port_,
           );
         },
@@ -1406,7 +2051,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
             pdeCallFfi(
               generalizedFrbRustBinding,
               serializer,
-              funcId: 35,
+              funcId: 53,
               port: port_,
             );
           },
@@ -1441,7 +2086,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
             archive,
             serializer,
           );
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 36)!;
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 54)!;
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_list_ugoira_zip_entry_dto,
@@ -1472,7 +2117,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
             archive,
             serializer,
           );
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 37)!;
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 55)!;
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_unit,
@@ -1502,7 +2147,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           final serializer = SseSerializer(generalizedFrbRustBinding);
           sse_encode_list_prim_u_8_loose(compressed, serializer);
           sse_encode_u_64(declaredSize, serializer);
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 38)!;
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 56)!;
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_list_prim_u_8_strict,
@@ -1538,7 +2183,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 39,
+            funcId: 57,
             port: port_,
           );
         },
@@ -1572,7 +2217,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           sse_encode_list_prim_u_8_loose(bytes, serializer);
           sse_encode_list_String(expectedFrames, serializer);
           sse_encode_box_autoadd_ugoira_limits_dto(limits, serializer);
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 40)!;
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 58)!;
         },
         codec: SseCodec(
           decodeSuccessData:
@@ -1608,7 +2253,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 41,
+            funcId: 59,
             port: port_,
           );
         },
@@ -1639,7 +2284,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
         callFfi: () {
           final serializer = SseSerializer(generalizedFrbRustBinding);
           sse_encode_list_prim_u_8_loose(bytes, serializer);
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 42)!;
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 60)!;
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_ugoira_frame_header_dto,
@@ -1675,7 +2320,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 43,
+            funcId: 61,
             port: port_,
           );
         },
@@ -1707,7 +2352,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           final serializer = SseSerializer(generalizedFrbRustBinding);
           sse_encode_box_autoadd_ugoira_frame_header_dto(header, serializer);
           sse_encode_box_autoadd_ugoira_limits_dto(limits, serializer);
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 44)!;
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 62)!;
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_unit,
@@ -1841,6 +2486,58 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  Map<String, String> dco_decode_Map_String_String_None(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return Map.fromEntries(
+      dco_decode_list_record_string_string(raw)
+          .map((e) => MapEntry(e.$1, e.$2)),
+    );
+  }
+
+  @protected
+  Map<String, double> dco_decode_Map_String_f_64_None(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return Map.fromEntries(
+      dco_decode_list_record_string_f_64(raw).map((e) => MapEntry(e.$1, e.$2)),
+    );
+  }
+
+  @protected
+  Map<String, PlatformInt64> dco_decode_Map_String_i_64_None(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return Map.fromEntries(
+      dco_decode_list_record_string_i_64(raw).map((e) => MapEntry(e.$1, e.$2)),
+    );
+  }
+
+  @protected
+  Map<PlatformInt64, double> dco_decode_Map_i_64_f_64_None(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return Map.fromEntries(
+      dco_decode_list_record_i_64_f_64(raw).map((e) => MapEntry(e.$1, e.$2)),
+    );
+  }
+
+  @protected
+  Map<PlatformInt64, PlatformInt64> dco_decode_Map_i_64_i_64_None(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return Map.fromEntries(
+      dco_decode_list_record_i_64_i_64(raw).map((e) => MapEntry(e.$1, e.$2)),
+    );
+  }
+
+  @protected
+  Map<PlatformInt64, List<String>> dco_decode_Map_i_64_list_String_None(
+    dynamic raw,
+  ) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return Map.fromEntries(
+      dco_decode_list_record_i_64_list_string(raw)
+          .map((e) => MapEntry(e.$1, e.$2)),
+    );
+  }
+
+  @protected
   NativeCancelToken
   dco_decode_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerNativeCancelToken(
     dynamic raw,
@@ -1921,6 +2618,53 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   ) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     return dco_decode_image_route_sample_dto(raw);
+  }
+
+  @protected
+  RecBuildProfileAndSkipInputDto
+  dco_decode_box_autoadd_rec_build_profile_and_skip_input_dto(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return dco_decode_rec_build_profile_and_skip_input_dto(raw);
+  }
+
+  @protected
+  RecBuildProfileInputDto dco_decode_box_autoadd_rec_build_profile_input_dto(
+    dynamic raw,
+  ) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return dco_decode_rec_build_profile_input_dto(raw);
+  }
+
+  @protected
+  RecBuildSkipInputDto dco_decode_box_autoadd_rec_build_skip_input_dto(
+    dynamic raw,
+  ) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return dco_decode_rec_build_skip_input_dto(raw);
+  }
+
+  @protected
+  RecMuteFilterDto dco_decode_box_autoadd_rec_mute_filter_dto(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return dco_decode_rec_mute_filter_dto(raw);
+  }
+
+  @protected
+  RecPredictInputDto dco_decode_box_autoadd_rec_predict_input_dto(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return dco_decode_rec_predict_input_dto(raw);
+  }
+
+  @protected
+  RecRankInputDto dco_decode_box_autoadd_rec_rank_input_dto(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return dco_decode_rec_rank_input_dto(raw);
+  }
+
+  @protected
+  RecTagFoldDto dco_decode_box_autoadd_rec_tag_fold_dto(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return dco_decode_rec_tag_fold_dto(raw);
   }
 
   @protected
@@ -2144,6 +2888,12 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  Int64List dco_decode_list_prim_i_64_strict(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return dcoDecodeInt64List(raw);
+  }
+
+  @protected
   List<int> dco_decode_list_prim_u_8_loose(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     return raw as List<int>;
@@ -2153,6 +2903,124 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   Uint8List dco_decode_list_prim_u_8_strict(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     return raw as Uint8List;
+  }
+
+  @protected
+  List<RecCandidateWorkDto> dco_decode_list_rec_candidate_work_dto(
+    dynamic raw,
+  ) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return (raw as List<dynamic>)
+        .map(dco_decode_rec_candidate_work_dto)
+        .toList();
+  }
+
+  @protected
+  List<RecImpressionDto> dco_decode_list_rec_impression_dto(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return (raw as List<dynamic>).map(dco_decode_rec_impression_dto).toList();
+  }
+
+  @protected
+  List<RecRankedAuthorDto> dco_decode_list_rec_ranked_author_dto(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return (raw as List<dynamic>)
+        .map(dco_decode_rec_ranked_author_dto)
+        .toList();
+  }
+
+  @protected
+  List<RecRankedTagDto> dco_decode_list_rec_ranked_tag_dto(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return (raw as List<dynamic>).map(dco_decode_rec_ranked_tag_dto).toList();
+  }
+
+  @protected
+  List<RecScoredCandidateRefDto> dco_decode_list_rec_scored_candidate_ref_dto(
+    dynamic raw,
+  ) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return (raw as List<dynamic>)
+        .map(dco_decode_rec_scored_candidate_ref_dto)
+        .toList();
+  }
+
+  @protected
+  List<RecSeedCandidateDto> dco_decode_list_rec_seed_candidate_dto(
+    dynamic raw,
+  ) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return (raw as List<dynamic>)
+        .map(dco_decode_rec_seed_candidate_dto)
+        .toList();
+  }
+
+  @protected
+  List<RecSignalDto> dco_decode_list_rec_signal_dto(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return (raw as List<dynamic>).map(dco_decode_rec_signal_dto).toList();
+  }
+
+  @protected
+  List<RecSoftDislikeDto> dco_decode_list_rec_soft_dislike_dto(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return (raw as List<dynamic>).map(dco_decode_rec_soft_dislike_dto).toList();
+  }
+
+  @protected
+  List<RecSuppressionDto> dco_decode_list_rec_suppression_dto(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return (raw as List<dynamic>).map(dco_decode_rec_suppression_dto).toList();
+  }
+
+  @protected
+  List<RecTagDisplayDto> dco_decode_list_rec_tag_display_dto(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return (raw as List<dynamic>).map(dco_decode_rec_tag_display_dto).toList();
+  }
+
+  @protected
+  List<(PlatformInt64, double)> dco_decode_list_record_i_64_f_64(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return (raw as List<dynamic>).map(dco_decode_record_i_64_f_64).toList();
+  }
+
+  @protected
+  List<(PlatformInt64, PlatformInt64)> dco_decode_list_record_i_64_i_64(
+    dynamic raw,
+  ) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return (raw as List<dynamic>).map(dco_decode_record_i_64_i_64).toList();
+  }
+
+  @protected
+  List<(PlatformInt64, List<String>)> dco_decode_list_record_i_64_list_string(
+    dynamic raw,
+  ) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return (raw as List<dynamic>)
+        .map(dco_decode_record_i_64_list_string)
+        .toList();
+  }
+
+  @protected
+  List<(String, double)> dco_decode_list_record_string_f_64(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return (raw as List<dynamic>).map(dco_decode_record_string_f_64).toList();
+  }
+
+  @protected
+  List<(String, PlatformInt64)> dco_decode_list_record_string_i_64(
+    dynamic raw,
+  ) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return (raw as List<dynamic>).map(dco_decode_record_string_i_64).toList();
+  }
+
+  @protected
+  List<(String, String)> dco_decode_list_record_string_string(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return (raw as List<dynamic>).map(dco_decode_record_string_string).toList();
   }
 
   @protected
@@ -2199,6 +3067,20 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   PlatformInt64? dco_decode_opt_box_autoadd_i_64(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     return raw == null ? null : dco_decode_box_autoadd_i_64(raw);
+  }
+
+  @protected
+  RecMuteFilterDto? dco_decode_opt_box_autoadd_rec_mute_filter_dto(
+    dynamic raw,
+  ) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return raw == null ? null : dco_decode_box_autoadd_rec_mute_filter_dto(raw);
+  }
+
+  @protected
+  RecTagFoldDto? dco_decode_opt_box_autoadd_rec_tag_fold_dto(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return raw == null ? null : dco_decode_box_autoadd_rec_tag_fold_dto(raw);
   }
 
   @protected
@@ -2283,6 +3165,492 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  RecActionHeadEvidenceDto dco_decode_rec_action_head_evidence_dto(
+    dynamic raw,
+  ) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    final arr = raw as List<dynamic>;
+    if (arr.length != 2)
+      throw Exception('unexpected arr length: expect 2 but see ${arr.length}');
+    return RecActionHeadEvidenceDto(
+      tagWeights: dco_decode_Map_String_f_64_None(arr[0]),
+      authorWeights: dco_decode_Map_i_64_f_64_None(arr[1]),
+    );
+  }
+
+  @protected
+  RecActionPredictionsDto dco_decode_rec_action_predictions_dto(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    final arr = raw as List<dynamic>;
+    if (arr.length != 4)
+      throw Exception('unexpected arr length: expect 4 but see ${arr.length}');
+    return RecActionPredictionsDto(
+      pDwell: dco_decode_f_64(arr[0]),
+      pBookmark: dco_decode_f_64(arr[1]),
+      pDownload: dco_decode_f_64(arr[2]),
+      pNegative: dco_decode_f_64(arr[3]),
+    );
+  }
+
+  @protected
+  RecBuildProfileAndSkipInputDto
+  dco_decode_rec_build_profile_and_skip_input_dto(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    final arr = raw as List<dynamic>;
+    if (arr.length != 8)
+      throw Exception('unexpected arr length: expect 8 but see ${arr.length}');
+    return RecBuildProfileAndSkipInputDto(
+      signals: dco_decode_list_rec_signal_dto(arr[0]),
+      softDislikes: dco_decode_list_rec_soft_dislike_dto(arr[1]),
+      suppressions: dco_decode_list_rec_suppression_dto(arr[2]),
+      impressions: dco_decode_list_rec_impression_dto(arr[3]),
+      recentViewedIds: dco_decode_list_prim_i_64_strict(arr[4]),
+      nowMicros: dco_decode_i_64(arr[5]),
+      tagFold: dco_decode_opt_box_autoadd_rec_tag_fold_dto(arr[6]),
+      mutes: dco_decode_opt_box_autoadd_rec_mute_filter_dto(arr[7]),
+    );
+  }
+
+  @protected
+  RecBuildProfileInputDto dco_decode_rec_build_profile_input_dto(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    final arr = raw as List<dynamic>;
+    if (arr.length != 6)
+      throw Exception('unexpected arr length: expect 6 but see ${arr.length}');
+    return RecBuildProfileInputDto(
+      signals: dco_decode_list_rec_signal_dto(arr[0]),
+      softDislikes: dco_decode_list_rec_soft_dislike_dto(arr[1]),
+      suppressions: dco_decode_list_rec_suppression_dto(arr[2]),
+      nowMicros: dco_decode_i_64(arr[3]),
+      tagFold: dco_decode_opt_box_autoadd_rec_tag_fold_dto(arr[4]),
+      mutes: dco_decode_opt_box_autoadd_rec_mute_filter_dto(arr[5]),
+    );
+  }
+
+  @protected
+  RecBuildSkipInputDto dco_decode_rec_build_skip_input_dto(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    final arr = raw as List<dynamic>;
+    if (arr.length != 4)
+      throw Exception('unexpected arr length: expect 4 but see ${arr.length}');
+    return RecBuildSkipInputDto(
+      impressions: dco_decode_list_rec_impression_dto(arr[0]),
+      engagedWorkIds: dco_decode_list_prim_i_64_strict(arr[1]),
+      profile: dco_decode_rec_taste_profile_dto(arr[2]),
+      tagFold: dco_decode_opt_box_autoadd_rec_tag_fold_dto(arr[3]),
+    );
+  }
+
+  @protected
+  RecCandidateSourceDto dco_decode_rec_candidate_source_dto(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return RecCandidateSourceDto.values[raw as int];
+  }
+
+  @protected
+  RecCandidateWorkDto dco_decode_rec_candidate_work_dto(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    final arr = raw as List<dynamic>;
+    if (arr.length != 9)
+      throw Exception('unexpected arr length: expect 9 but see ${arr.length}');
+    return RecCandidateWorkDto(
+      workId: dco_decode_i_64(arr[0]),
+      authorId: dco_decode_i_64(arr[1]),
+      authorIsFollowed: dco_decode_bool(arr[2]),
+      tags: dco_decode_list_String(arr[3]),
+      totalBookmarks: dco_decode_i_64(arr[4]),
+      totalView: dco_decode_i_64(arr[5]),
+      createDate: dco_decode_opt_String(arr[6]),
+      source: dco_decode_rec_candidate_source_dto(arr[7]),
+      relatedHitCount: dco_decode_i_64(arr[8]),
+    );
+  }
+
+  @protected
+  RecContentTypeDto dco_decode_rec_content_type_dto(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return RecContentTypeDto.values[raw as int];
+  }
+
+  @protected
+  RecExplorationTiltDto dco_decode_rec_exploration_tilt_dto(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return RecExplorationTiltDto.values[raw as int];
+  }
+
+  @protected
+  RecImpressionDto dco_decode_rec_impression_dto(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    final arr = raw as List<dynamic>;
+    if (arr.length != 4)
+      throw Exception('unexpected arr length: expect 4 but see ${arr.length}');
+    return RecImpressionDto(
+      workId: dco_decode_i_64(arr[0]),
+      showCount: dco_decode_i_64(arr[1]),
+      authorId: dco_decode_i_64(arr[2]),
+      tags: dco_decode_list_String(arr[3]),
+    );
+  }
+
+  @protected
+  RecMuteFilterDto dco_decode_rec_mute_filter_dto(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    final arr = raw as List<dynamic>;
+    if (arr.length != 3)
+      throw Exception('unexpected arr length: expect 3 but see ${arr.length}');
+    return RecMuteFilterDto(
+      tags: dco_decode_list_String(arr[0]),
+      userIds: dco_decode_list_prim_i_64_strict(arr[1]),
+      workIds: dco_decode_list_prim_i_64_strict(arr[2]),
+    );
+  }
+
+  @protected
+  RecNegativeSkipEvidenceDto dco_decode_rec_negative_skip_evidence_dto(
+    dynamic raw,
+  ) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    final arr = raw as List<dynamic>;
+    if (arr.length != 2)
+      throw Exception('unexpected arr length: expect 2 but see ${arr.length}');
+    return RecNegativeSkipEvidenceDto(
+      tagSkipRates: dco_decode_Map_String_f_64_None(arr[0]),
+      authorSkipRates: dco_decode_Map_i_64_f_64_None(arr[1]),
+    );
+  }
+
+  @protected
+  RecPredictInputDto dco_decode_rec_predict_input_dto(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    final arr = raw as List<dynamic>;
+    if (arr.length != 8)
+      throw Exception('unexpected arr length: expect 8 but see ${arr.length}');
+    return RecPredictInputDto(
+      candidate: dco_decode_rec_candidate_work_dto(arr[0]),
+      canonicalTags: dco_decode_list_String(arr[1]),
+      profile: dco_decode_rec_taste_profile_dto(arr[2]),
+      skipEvidence: dco_decode_rec_negative_skip_evidence_dto(arr[3]),
+      followedAuthorIds: dco_decode_list_prim_i_64_strict(arr[4]),
+      dfMap: dco_decode_Map_String_i_64_None(arr[5]),
+      corpusSize: dco_decode_i_64(arr[6]),
+      nowMicros: dco_decode_i_64(arr[7]),
+    );
+  }
+
+  @protected
+  RecPredictOutputDto dco_decode_rec_predict_output_dto(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    final arr = raw as List<dynamic>;
+    if (arr.length != 4)
+      throw Exception('unexpected arr length: expect 4 but see ${arr.length}');
+    return RecPredictOutputDto(
+      predictions: dco_decode_rec_action_predictions_dto(arr[0]),
+      matchedTags: dco_decode_list_String(arr[1]),
+      tagEvidence: dco_decode_f_64(arr[2]),
+      authorEvidence: dco_decode_f_64(arr[3]),
+    );
+  }
+
+  @protected
+  RecProfileAndSkipOutputDto dco_decode_rec_profile_and_skip_output_dto(
+    dynamic raw,
+  ) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    final arr = raw as List<dynamic>;
+    if (arr.length != 2)
+      throw Exception('unexpected arr length: expect 2 but see ${arr.length}');
+    return RecProfileAndSkipOutputDto(
+      profile: dco_decode_rec_taste_profile_dto(arr[0]),
+      skipEvidence: dco_decode_rec_negative_skip_evidence_dto(arr[1]),
+    );
+  }
+
+  @protected
+  RecRankInputDto dco_decode_rec_rank_input_dto(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    final arr = raw as List<dynamic>;
+    if (arr.length != 11)
+      throw Exception('unexpected arr length: expect 11 but see ${arr.length}');
+    return RecRankInputDto(
+      candidates: dco_decode_list_rec_candidate_work_dto(arr[0]),
+      profile: dco_decode_rec_taste_profile_dto(arr[1]),
+      tilt: dco_decode_rec_exploration_tilt_dto(arr[2]),
+      nowMicros: dco_decode_i_64(arr[3]),
+      pageSize: dco_decode_i_64(arr[4]),
+      recentViewedIds: dco_decode_list_prim_i_64_strict(arr[5]),
+      recentImpressionCounts: dco_decode_Map_i_64_i_64_None(arr[6]),
+      skipEvidence: dco_decode_rec_negative_skip_evidence_dto(arr[7]),
+      followedAuthorIds: dco_decode_list_prim_i_64_strict(arr[8]),
+      blurMutes: dco_decode_opt_box_autoadd_rec_mute_filter_dto(arr[9]),
+      tagFold: dco_decode_opt_box_autoadd_rec_tag_fold_dto(arr[10]),
+    );
+  }
+
+  @protected
+  RecRankOutputDto dco_decode_rec_rank_output_dto(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    final arr = raw as List<dynamic>;
+    if (arr.length != 2)
+      throw Exception('unexpected arr length: expect 2 but see ${arr.length}');
+    return RecRankOutputDto(
+      selected: dco_decode_list_rec_scored_candidate_ref_dto(arr[0]),
+      remaining: dco_decode_list_rec_scored_candidate_ref_dto(arr[1]),
+    );
+  }
+
+  @protected
+  RecRankedAuthorDto dco_decode_rec_ranked_author_dto(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    final arr = raw as List<dynamic>;
+    if (arr.length != 3)
+      throw Exception('unexpected arr length: expect 3 but see ${arr.length}');
+    return RecRankedAuthorDto(
+      authorId: dco_decode_i_64(arr[0]),
+      authorName: dco_decode_String(arr[1]),
+      weight: dco_decode_f_64(arr[2]),
+    );
+  }
+
+  @protected
+  RecRankedTagDto dco_decode_rec_ranked_tag_dto(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    final arr = raw as List<dynamic>;
+    if (arr.length != 3)
+      throw Exception('unexpected arr length: expect 3 but see ${arr.length}');
+    return RecRankedTagDto(
+      canonicalKey: dco_decode_String(arr[0]),
+      displayLabel: dco_decode_String(arr[1]),
+      weight: dco_decode_f_64(arr[2]),
+    );
+  }
+
+  @protected
+  RecReasonKindDto dco_decode_rec_reason_kind_dto(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return RecReasonKindDto.values[raw as int];
+  }
+
+  @protected
+  RecScoredCandidateRefDto dco_decode_rec_scored_candidate_ref_dto(
+    dynamic raw,
+  ) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    final arr = raw as List<dynamic>;
+    if (arr.length != 6)
+      throw Exception('unexpected arr length: expect 6 but see ${arr.length}');
+    return RecScoredCandidateRefDto(
+      candidateIndex: dco_decode_i_64(arr[0]),
+      rawScore: dco_decode_f_64(arr[1]),
+      finalScore: dco_decode_f_64(arr[2]),
+      reason: dco_decode_rec_reason_kind_dto(arr[3]),
+      predictions: dco_decode_rec_action_predictions_dto(arr[4]),
+      matchedTags: dco_decode_list_String(arr[5]),
+    );
+  }
+
+  @protected
+  RecSeedCandidateDto dco_decode_rec_seed_candidate_dto(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    final arr = raw as List<dynamic>;
+    if (arr.length != 4)
+      throw Exception('unexpected arr length: expect 4 but see ${arr.length}');
+    return RecSeedCandidateDto(
+      workId: dco_decode_i_64(arr[0]),
+      subtype: dco_decode_rec_work_subtype_dto(arr[1]),
+      score: dco_decode_f_64(arr[2]),
+      authorId: dco_decode_i_64(arr[3]),
+    );
+  }
+
+  @protected
+  RecSignalDto dco_decode_rec_signal_dto(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    final arr = raw as List<dynamic>;
+    if (arr.length != 10)
+      throw Exception('unexpected arr length: expect 10 but see ${arr.length}');
+    return RecSignalDto(
+      accountId: dco_decode_String(arr[0]),
+      contentType: dco_decode_rec_content_type_dto(arr[1]),
+      workSubtype: dco_decode_rec_work_subtype_dto(arr[2]),
+      workId: dco_decode_i_64(arr[3]),
+      authorId: dco_decode_i_64(arr[4]),
+      authorName: dco_decode_String(arr[5]),
+      signalKind: dco_decode_rec_signal_kind_dto(arr[6]),
+      weight: dco_decode_f_64(arr[7]),
+      tags: dco_decode_list_String(arr[8]),
+      occurredAtMicros: dco_decode_i_64(arr[9]),
+    );
+  }
+
+  @protected
+  RecSignalKindDto dco_decode_rec_signal_kind_dto(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return RecSignalKindDto.values[raw as int];
+  }
+
+  @protected
+  RecSoftDislikeDto dco_decode_rec_soft_dislike_dto(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    final arr = raw as List<dynamic>;
+    if (arr.length != 6)
+      throw Exception('unexpected arr length: expect 6 but see ${arr.length}');
+    return RecSoftDislikeDto(
+      contentType: dco_decode_rec_content_type_dto(arr[0]),
+      targetKind: dco_decode_rec_soft_dislike_kind_dto(arr[1]),
+      targetKey: dco_decode_String(arr[2]),
+      displayLabel: dco_decode_String(arr[3]),
+      penalty: dco_decode_f_64(arr[4]),
+      createdAtMicros: dco_decode_i_64(arr[5]),
+    );
+  }
+
+  @protected
+  RecSoftDislikeKindDto dco_decode_rec_soft_dislike_kind_dto(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return RecSoftDislikeKindDto.values[raw as int];
+  }
+
+  @protected
+  RecSuppressionDto dco_decode_rec_suppression_dto(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    final arr = raw as List<dynamic>;
+    if (arr.length != 5)
+      throw Exception('unexpected arr length: expect 5 but see ${arr.length}');
+    return RecSuppressionDto(
+      contentType: dco_decode_rec_content_type_dto(arr[0]),
+      targetKind: dco_decode_rec_suppression_kind_dto(arr[1]),
+      targetKey: dco_decode_String(arr[2]),
+      displayLabel: dco_decode_String(arr[3]),
+      createdAtMicros: dco_decode_i_64(arr[4]),
+    );
+  }
+
+  @protected
+  RecSuppressionKindDto dco_decode_rec_suppression_kind_dto(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return RecSuppressionKindDto.values[raw as int];
+  }
+
+  @protected
+  RecTagDisplayDto dco_decode_rec_tag_display_dto(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    final arr = raw as List<dynamic>;
+    if (arr.length != 2)
+      throw Exception('unexpected arr length: expect 2 but see ${arr.length}');
+    return RecTagDisplayDto(
+      canonicalKey: dco_decode_String(arr[0]),
+      displayLabel: dco_decode_String(arr[1]),
+    );
+  }
+
+  @protected
+  RecTagFoldDto dco_decode_rec_tag_fold_dto(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    final arr = raw as List<dynamic>;
+    if (arr.length != 2)
+      throw Exception('unexpected arr length: expect 2 but see ${arr.length}');
+    return RecTagFoldDto(
+      translatedToCanonical: dco_decode_Map_String_String_None(arr[0]),
+      canonicalDisplay: dco_decode_Map_String_String_None(arr[1]),
+    );
+  }
+
+  @protected
+  RecTasteProfileDto dco_decode_rec_taste_profile_dto(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    final arr = raw as List<dynamic>;
+    if (arr.length != 17)
+      throw Exception('unexpected arr length: expect 17 but see ${arr.length}');
+    return RecTasteProfileDto(
+      positiveSignalCount: dco_decode_i_64(arr[0]),
+      topTags: dco_decode_list_rec_ranked_tag_dto(arr[1]),
+      tagWeights: dco_decode_Map_String_f_64_None(arr[2]),
+      topAuthors: dco_decode_list_rec_ranked_author_dto(arr[3]),
+      authorWeights: dco_decode_Map_i_64_f_64_None(arr[4]),
+      dwellEvidence: dco_decode_rec_action_head_evidence_dto(arr[5]),
+      bookmarkEvidence: dco_decode_rec_action_head_evidence_dto(arr[6]),
+      downloadEvidence: dco_decode_rec_action_head_evidence_dto(arr[7]),
+      dislikedWorkIds: dco_decode_list_prim_i_64_strict(arr[8]),
+      dislikedTagPenalties: dco_decode_Map_String_f_64_None(arr[9]),
+      dislikedAuthorPenalties: dco_decode_Map_i_64_f_64_None(arr[10]),
+      illustSeeds: dco_decode_list_rec_seed_candidate_dto(arr[11]),
+      mangaSeeds: dco_decode_list_rec_seed_candidate_dto(arr[12]),
+      tagDocumentFrequency: dco_decode_Map_String_i_64_None(arr[13]),
+      observedWorkCount: dco_decode_i_64(arr[14]),
+      aliasToCanonical: dco_decode_Map_String_String_None(arr[15]),
+      positiveWorkIds: dco_decode_list_prim_i_64_strict(arr[16]),
+    );
+  }
+
+  @protected
+  RecWorkSubtypeDto dco_decode_rec_work_subtype_dto(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return RecWorkSubtypeDto.values[raw as int];
+  }
+
+  @protected
+  (PlatformInt64, double) dco_decode_record_i_64_f_64(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    final arr = raw as List<dynamic>;
+    if (arr.length != 2) {
+      throw Exception('Expected 2 elements, got ${arr.length}');
+    }
+    return (dco_decode_i_64(arr[0]), dco_decode_f_64(arr[1]));
+  }
+
+  @protected
+  (PlatformInt64, PlatformInt64) dco_decode_record_i_64_i_64(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    final arr = raw as List<dynamic>;
+    if (arr.length != 2) {
+      throw Exception('Expected 2 elements, got ${arr.length}');
+    }
+    return (dco_decode_i_64(arr[0]), dco_decode_i_64(arr[1]));
+  }
+
+  @protected
+  (PlatformInt64, List<String>) dco_decode_record_i_64_list_string(
+    dynamic raw,
+  ) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    final arr = raw as List<dynamic>;
+    if (arr.length != 2) {
+      throw Exception('Expected 2 elements, got ${arr.length}');
+    }
+    return (dco_decode_i_64(arr[0]), dco_decode_list_String(arr[1]));
+  }
+
+  @protected
+  (String, double) dco_decode_record_string_f_64(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    final arr = raw as List<dynamic>;
+    if (arr.length != 2) {
+      throw Exception('Expected 2 elements, got ${arr.length}');
+    }
+    return (dco_decode_String(arr[0]), dco_decode_f_64(arr[1]));
+  }
+
+  @protected
+  (String, PlatformInt64) dco_decode_record_string_i_64(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    final arr = raw as List<dynamic>;
+    if (arr.length != 2) {
+      throw Exception('Expected 2 elements, got ${arr.length}');
+    }
+    return (dco_decode_String(arr[0]), dco_decode_i_64(arr[1]));
+  }
+
+  @protected
+  (String, String) dco_decode_record_string_string(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    final arr = raw as List<dynamic>;
+    if (arr.length != 2) {
+      throw Exception('Expected 2 elements, got ${arr.length}');
+    }
+    return (dco_decode_String(arr[0]), dco_decode_String(arr[1]));
+  }
+
+  @protected
   TransferEnvelopeDto dco_decode_transfer_envelope_dto(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     final arr = raw as List<dynamic>;
@@ -2306,9 +3674,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     final arr = raw as List<dynamic>;
     if (arr.length != 1)
       throw Exception('unexpected arr length: expect 1 but see ${arr.length}');
-    return TransferFfiError(
-      message: dco_decode_String(arr[0]),
-    );
+    return TransferFfiError(message: dco_decode_String(arr[0]));
   }
 
   @protected
@@ -2648,6 +4014,60 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  Map<String, String> sse_decode_Map_String_String_None(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var inner = sse_decode_list_record_string_string(deserializer);
+    return Map.fromEntries(inner.map((e) => MapEntry(e.$1, e.$2)));
+  }
+
+  @protected
+  Map<String, double> sse_decode_Map_String_f_64_None(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var inner = sse_decode_list_record_string_f_64(deserializer);
+    return Map.fromEntries(inner.map((e) => MapEntry(e.$1, e.$2)));
+  }
+
+  @protected
+  Map<String, PlatformInt64> sse_decode_Map_String_i_64_None(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var inner = sse_decode_list_record_string_i_64(deserializer);
+    return Map.fromEntries(inner.map((e) => MapEntry(e.$1, e.$2)));
+  }
+
+  @protected
+  Map<PlatformInt64, double> sse_decode_Map_i_64_f_64_None(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var inner = sse_decode_list_record_i_64_f_64(deserializer);
+    return Map.fromEntries(inner.map((e) => MapEntry(e.$1, e.$2)));
+  }
+
+  @protected
+  Map<PlatformInt64, PlatformInt64> sse_decode_Map_i_64_i_64_None(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var inner = sse_decode_list_record_i_64_i_64(deserializer);
+    return Map.fromEntries(inner.map((e) => MapEntry(e.$1, e.$2)));
+  }
+
+  @protected
+  Map<PlatformInt64, List<String>> sse_decode_Map_i_64_list_String_None(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var inner = sse_decode_list_record_i_64_list_string(deserializer);
+    return Map.fromEntries(inner.map((e) => MapEntry(e.$1, e.$2)));
+  }
+
+  @protected
   NativeCancelToken
   sse_decode_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerNativeCancelToken(
     SseDeserializer deserializer,
@@ -2745,6 +4165,63 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   ) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     return (sse_decode_image_route_sample_dto(deserializer));
+  }
+
+  @protected
+  RecBuildProfileAndSkipInputDto
+  sse_decode_box_autoadd_rec_build_profile_and_skip_input_dto(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    return (sse_decode_rec_build_profile_and_skip_input_dto(deserializer));
+  }
+
+  @protected
+  RecBuildProfileInputDto sse_decode_box_autoadd_rec_build_profile_input_dto(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    return (sse_decode_rec_build_profile_input_dto(deserializer));
+  }
+
+  @protected
+  RecBuildSkipInputDto sse_decode_box_autoadd_rec_build_skip_input_dto(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    return (sse_decode_rec_build_skip_input_dto(deserializer));
+  }
+
+  @protected
+  RecMuteFilterDto sse_decode_box_autoadd_rec_mute_filter_dto(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    return (sse_decode_rec_mute_filter_dto(deserializer));
+  }
+
+  @protected
+  RecPredictInputDto sse_decode_box_autoadd_rec_predict_input_dto(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    return (sse_decode_rec_predict_input_dto(deserializer));
+  }
+
+  @protected
+  RecRankInputDto sse_decode_box_autoadd_rec_rank_input_dto(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    return (sse_decode_rec_rank_input_dto(deserializer));
+  }
+
+  @protected
+  RecTagFoldDto sse_decode_box_autoadd_rec_tag_fold_dto(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    return (sse_decode_rec_tag_fold_dto(deserializer));
   }
 
   @protected
@@ -3006,6 +4483,13 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  Int64List sse_decode_list_prim_i_64_strict(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var len_ = sse_decode_i_32(deserializer);
+    return deserializer.buffer.getInt64List(len_);
+  }
+
+  @protected
   List<int> sse_decode_list_prim_u_8_loose(SseDeserializer deserializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     var len_ = sse_decode_i_32(deserializer);
@@ -3017,6 +4501,230 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     // Codec=Sse (Serialization based), see doc to use other codecs
     var len_ = sse_decode_i_32(deserializer);
     return deserializer.buffer.getUint8List(len_);
+  }
+
+  @protected
+  List<RecCandidateWorkDto> sse_decode_list_rec_candidate_work_dto(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+
+    var len_ = sse_decode_i_32(deserializer);
+    var ans_ = <RecCandidateWorkDto>[];
+    for (var idx_ = 0; idx_ < len_; ++idx_) {
+      ans_.add(sse_decode_rec_candidate_work_dto(deserializer));
+    }
+    return ans_;
+  }
+
+  @protected
+  List<RecImpressionDto> sse_decode_list_rec_impression_dto(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+
+    var len_ = sse_decode_i_32(deserializer);
+    var ans_ = <RecImpressionDto>[];
+    for (var idx_ = 0; idx_ < len_; ++idx_) {
+      ans_.add(sse_decode_rec_impression_dto(deserializer));
+    }
+    return ans_;
+  }
+
+  @protected
+  List<RecRankedAuthorDto> sse_decode_list_rec_ranked_author_dto(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+
+    var len_ = sse_decode_i_32(deserializer);
+    var ans_ = <RecRankedAuthorDto>[];
+    for (var idx_ = 0; idx_ < len_; ++idx_) {
+      ans_.add(sse_decode_rec_ranked_author_dto(deserializer));
+    }
+    return ans_;
+  }
+
+  @protected
+  List<RecRankedTagDto> sse_decode_list_rec_ranked_tag_dto(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+
+    var len_ = sse_decode_i_32(deserializer);
+    var ans_ = <RecRankedTagDto>[];
+    for (var idx_ = 0; idx_ < len_; ++idx_) {
+      ans_.add(sse_decode_rec_ranked_tag_dto(deserializer));
+    }
+    return ans_;
+  }
+
+  @protected
+  List<RecScoredCandidateRefDto> sse_decode_list_rec_scored_candidate_ref_dto(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+
+    var len_ = sse_decode_i_32(deserializer);
+    var ans_ = <RecScoredCandidateRefDto>[];
+    for (var idx_ = 0; idx_ < len_; ++idx_) {
+      ans_.add(sse_decode_rec_scored_candidate_ref_dto(deserializer));
+    }
+    return ans_;
+  }
+
+  @protected
+  List<RecSeedCandidateDto> sse_decode_list_rec_seed_candidate_dto(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+
+    var len_ = sse_decode_i_32(deserializer);
+    var ans_ = <RecSeedCandidateDto>[];
+    for (var idx_ = 0; idx_ < len_; ++idx_) {
+      ans_.add(sse_decode_rec_seed_candidate_dto(deserializer));
+    }
+    return ans_;
+  }
+
+  @protected
+  List<RecSignalDto> sse_decode_list_rec_signal_dto(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+
+    var len_ = sse_decode_i_32(deserializer);
+    var ans_ = <RecSignalDto>[];
+    for (var idx_ = 0; idx_ < len_; ++idx_) {
+      ans_.add(sse_decode_rec_signal_dto(deserializer));
+    }
+    return ans_;
+  }
+
+  @protected
+  List<RecSoftDislikeDto> sse_decode_list_rec_soft_dislike_dto(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+
+    var len_ = sse_decode_i_32(deserializer);
+    var ans_ = <RecSoftDislikeDto>[];
+    for (var idx_ = 0; idx_ < len_; ++idx_) {
+      ans_.add(sse_decode_rec_soft_dislike_dto(deserializer));
+    }
+    return ans_;
+  }
+
+  @protected
+  List<RecSuppressionDto> sse_decode_list_rec_suppression_dto(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+
+    var len_ = sse_decode_i_32(deserializer);
+    var ans_ = <RecSuppressionDto>[];
+    for (var idx_ = 0; idx_ < len_; ++idx_) {
+      ans_.add(sse_decode_rec_suppression_dto(deserializer));
+    }
+    return ans_;
+  }
+
+  @protected
+  List<RecTagDisplayDto> sse_decode_list_rec_tag_display_dto(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+
+    var len_ = sse_decode_i_32(deserializer);
+    var ans_ = <RecTagDisplayDto>[];
+    for (var idx_ = 0; idx_ < len_; ++idx_) {
+      ans_.add(sse_decode_rec_tag_display_dto(deserializer));
+    }
+    return ans_;
+  }
+
+  @protected
+  List<(PlatformInt64, double)> sse_decode_list_record_i_64_f_64(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+
+    var len_ = sse_decode_i_32(deserializer);
+    var ans_ = <(PlatformInt64, double)>[];
+    for (var idx_ = 0; idx_ < len_; ++idx_) {
+      ans_.add(sse_decode_record_i_64_f_64(deserializer));
+    }
+    return ans_;
+  }
+
+  @protected
+  List<(PlatformInt64, PlatformInt64)> sse_decode_list_record_i_64_i_64(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+
+    var len_ = sse_decode_i_32(deserializer);
+    var ans_ = <(PlatformInt64, PlatformInt64)>[];
+    for (var idx_ = 0; idx_ < len_; ++idx_) {
+      ans_.add(sse_decode_record_i_64_i_64(deserializer));
+    }
+    return ans_;
+  }
+
+  @protected
+  List<(PlatformInt64, List<String>)> sse_decode_list_record_i_64_list_string(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+
+    var len_ = sse_decode_i_32(deserializer);
+    var ans_ = <(PlatformInt64, List<String>)>[];
+    for (var idx_ = 0; idx_ < len_; ++idx_) {
+      ans_.add(sse_decode_record_i_64_list_string(deserializer));
+    }
+    return ans_;
+  }
+
+  @protected
+  List<(String, double)> sse_decode_list_record_string_f_64(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+
+    var len_ = sse_decode_i_32(deserializer);
+    var ans_ = <(String, double)>[];
+    for (var idx_ = 0; idx_ < len_; ++idx_) {
+      ans_.add(sse_decode_record_string_f_64(deserializer));
+    }
+    return ans_;
+  }
+
+  @protected
+  List<(String, PlatformInt64)> sse_decode_list_record_string_i_64(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+
+    var len_ = sse_decode_i_32(deserializer);
+    var ans_ = <(String, PlatformInt64)>[];
+    for (var idx_ = 0; idx_ < len_; ++idx_) {
+      ans_.add(sse_decode_record_string_i_64(deserializer));
+    }
+    return ans_;
+  }
+
+  @protected
+  List<(String, String)> sse_decode_list_record_string_string(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+
+    var len_ = sse_decode_i_32(deserializer);
+    var ans_ = <(String, String)>[];
+    for (var idx_ = 0; idx_ < len_; ++idx_) {
+      ans_.add(sse_decode_record_string_string(deserializer));
+    }
+    return ans_;
   }
 
   @protected
@@ -3104,6 +4812,32 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
 
     if (sse_decode_bool(deserializer)) {
       return (sse_decode_box_autoadd_i_64(deserializer));
+    } else {
+      return null;
+    }
+  }
+
+  @protected
+  RecMuteFilterDto? sse_decode_opt_box_autoadd_rec_mute_filter_dto(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+
+    if (sse_decode_bool(deserializer)) {
+      return (sse_decode_box_autoadd_rec_mute_filter_dto(deserializer));
+    } else {
+      return null;
+    }
+  }
+
+  @protected
+  RecTagFoldDto? sse_decode_opt_box_autoadd_rec_tag_fold_dto(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+
+    if (sse_decode_bool(deserializer)) {
+      return (sse_decode_box_autoadd_rec_tag_fold_dto(deserializer));
     } else {
       return null;
     }
@@ -3218,6 +4952,626 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     // Codec=Sse (Serialization based), see doc to use other codecs
     var inner = sse_decode_i_32(deserializer);
     return PixivCallbackKindDto.values[inner];
+  }
+
+  @protected
+  RecActionHeadEvidenceDto sse_decode_rec_action_head_evidence_dto(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var var_tagWeights = sse_decode_Map_String_f_64_None(deserializer);
+    var var_authorWeights = sse_decode_Map_i_64_f_64_None(deserializer);
+    return RecActionHeadEvidenceDto(
+      tagWeights: var_tagWeights,
+      authorWeights: var_authorWeights,
+    );
+  }
+
+  @protected
+  RecActionPredictionsDto sse_decode_rec_action_predictions_dto(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var var_pDwell = sse_decode_f_64(deserializer);
+    var var_pBookmark = sse_decode_f_64(deserializer);
+    var var_pDownload = sse_decode_f_64(deserializer);
+    var var_pNegative = sse_decode_f_64(deserializer);
+    return RecActionPredictionsDto(
+      pDwell: var_pDwell,
+      pBookmark: var_pBookmark,
+      pDownload: var_pDownload,
+      pNegative: var_pNegative,
+    );
+  }
+
+  @protected
+  RecBuildProfileAndSkipInputDto
+  sse_decode_rec_build_profile_and_skip_input_dto(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var var_signals = sse_decode_list_rec_signal_dto(deserializer);
+    var var_softDislikes = sse_decode_list_rec_soft_dislike_dto(deserializer);
+    var var_suppressions = sse_decode_list_rec_suppression_dto(deserializer);
+    var var_impressions = sse_decode_list_rec_impression_dto(deserializer);
+    var var_recentViewedIds = sse_decode_list_prim_i_64_strict(deserializer);
+    var var_nowMicros = sse_decode_i_64(deserializer);
+    var var_tagFold = sse_decode_opt_box_autoadd_rec_tag_fold_dto(deserializer);
+    var var_mutes = sse_decode_opt_box_autoadd_rec_mute_filter_dto(
+      deserializer,
+    );
+    return RecBuildProfileAndSkipInputDto(
+      signals: var_signals,
+      softDislikes: var_softDislikes,
+      suppressions: var_suppressions,
+      impressions: var_impressions,
+      recentViewedIds: var_recentViewedIds,
+      nowMicros: var_nowMicros,
+      tagFold: var_tagFold,
+      mutes: var_mutes,
+    );
+  }
+
+  @protected
+  RecBuildProfileInputDto sse_decode_rec_build_profile_input_dto(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var var_signals = sse_decode_list_rec_signal_dto(deserializer);
+    var var_softDislikes = sse_decode_list_rec_soft_dislike_dto(deserializer);
+    var var_suppressions = sse_decode_list_rec_suppression_dto(deserializer);
+    var var_nowMicros = sse_decode_i_64(deserializer);
+    var var_tagFold = sse_decode_opt_box_autoadd_rec_tag_fold_dto(deserializer);
+    var var_mutes = sse_decode_opt_box_autoadd_rec_mute_filter_dto(
+      deserializer,
+    );
+    return RecBuildProfileInputDto(
+      signals: var_signals,
+      softDislikes: var_softDislikes,
+      suppressions: var_suppressions,
+      nowMicros: var_nowMicros,
+      tagFold: var_tagFold,
+      mutes: var_mutes,
+    );
+  }
+
+  @protected
+  RecBuildSkipInputDto sse_decode_rec_build_skip_input_dto(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var var_impressions = sse_decode_list_rec_impression_dto(deserializer);
+    var var_engagedWorkIds = sse_decode_list_prim_i_64_strict(deserializer);
+    var var_profile = sse_decode_rec_taste_profile_dto(deserializer);
+    var var_tagFold = sse_decode_opt_box_autoadd_rec_tag_fold_dto(deserializer);
+    return RecBuildSkipInputDto(
+      impressions: var_impressions,
+      engagedWorkIds: var_engagedWorkIds,
+      profile: var_profile,
+      tagFold: var_tagFold,
+    );
+  }
+
+  @protected
+  RecCandidateSourceDto sse_decode_rec_candidate_source_dto(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var inner = sse_decode_i_32(deserializer);
+    return RecCandidateSourceDto.values[inner];
+  }
+
+  @protected
+  RecCandidateWorkDto sse_decode_rec_candidate_work_dto(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var var_workId = sse_decode_i_64(deserializer);
+    var var_authorId = sse_decode_i_64(deserializer);
+    var var_authorIsFollowed = sse_decode_bool(deserializer);
+    var var_tags = sse_decode_list_String(deserializer);
+    var var_totalBookmarks = sse_decode_i_64(deserializer);
+    var var_totalView = sse_decode_i_64(deserializer);
+    var var_createDate = sse_decode_opt_String(deserializer);
+    var var_source = sse_decode_rec_candidate_source_dto(deserializer);
+    var var_relatedHitCount = sse_decode_i_64(deserializer);
+    return RecCandidateWorkDto(
+      workId: var_workId,
+      authorId: var_authorId,
+      authorIsFollowed: var_authorIsFollowed,
+      tags: var_tags,
+      totalBookmarks: var_totalBookmarks,
+      totalView: var_totalView,
+      createDate: var_createDate,
+      source: var_source,
+      relatedHitCount: var_relatedHitCount,
+    );
+  }
+
+  @protected
+  RecContentTypeDto sse_decode_rec_content_type_dto(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var inner = sse_decode_i_32(deserializer);
+    return RecContentTypeDto.values[inner];
+  }
+
+  @protected
+  RecExplorationTiltDto sse_decode_rec_exploration_tilt_dto(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var inner = sse_decode_i_32(deserializer);
+    return RecExplorationTiltDto.values[inner];
+  }
+
+  @protected
+  RecImpressionDto sse_decode_rec_impression_dto(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var var_workId = sse_decode_i_64(deserializer);
+    var var_showCount = sse_decode_i_64(deserializer);
+    var var_authorId = sse_decode_i_64(deserializer);
+    var var_tags = sse_decode_list_String(deserializer);
+    return RecImpressionDto(
+      workId: var_workId,
+      showCount: var_showCount,
+      authorId: var_authorId,
+      tags: var_tags,
+    );
+  }
+
+  @protected
+  RecMuteFilterDto sse_decode_rec_mute_filter_dto(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var var_tags = sse_decode_list_String(deserializer);
+    var var_userIds = sse_decode_list_prim_i_64_strict(deserializer);
+    var var_workIds = sse_decode_list_prim_i_64_strict(deserializer);
+    return RecMuteFilterDto(
+      tags: var_tags,
+      userIds: var_userIds,
+      workIds: var_workIds,
+    );
+  }
+
+  @protected
+  RecNegativeSkipEvidenceDto sse_decode_rec_negative_skip_evidence_dto(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var var_tagSkipRates = sse_decode_Map_String_f_64_None(deserializer);
+    var var_authorSkipRates = sse_decode_Map_i_64_f_64_None(deserializer);
+    return RecNegativeSkipEvidenceDto(
+      tagSkipRates: var_tagSkipRates,
+      authorSkipRates: var_authorSkipRates,
+    );
+  }
+
+  @protected
+  RecPredictInputDto sse_decode_rec_predict_input_dto(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var var_candidate = sse_decode_rec_candidate_work_dto(deserializer);
+    var var_canonicalTags = sse_decode_list_String(deserializer);
+    var var_profile = sse_decode_rec_taste_profile_dto(deserializer);
+    var var_skipEvidence = sse_decode_rec_negative_skip_evidence_dto(
+      deserializer,
+    );
+    var var_followedAuthorIds = sse_decode_list_prim_i_64_strict(deserializer);
+    var var_dfMap = sse_decode_Map_String_i_64_None(deserializer);
+    var var_corpusSize = sse_decode_i_64(deserializer);
+    var var_nowMicros = sse_decode_i_64(deserializer);
+    return RecPredictInputDto(
+      candidate: var_candidate,
+      canonicalTags: var_canonicalTags,
+      profile: var_profile,
+      skipEvidence: var_skipEvidence,
+      followedAuthorIds: var_followedAuthorIds,
+      dfMap: var_dfMap,
+      corpusSize: var_corpusSize,
+      nowMicros: var_nowMicros,
+    );
+  }
+
+  @protected
+  RecPredictOutputDto sse_decode_rec_predict_output_dto(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var var_predictions = sse_decode_rec_action_predictions_dto(deserializer);
+    var var_matchedTags = sse_decode_list_String(deserializer);
+    var var_tagEvidence = sse_decode_f_64(deserializer);
+    var var_authorEvidence = sse_decode_f_64(deserializer);
+    return RecPredictOutputDto(
+      predictions: var_predictions,
+      matchedTags: var_matchedTags,
+      tagEvidence: var_tagEvidence,
+      authorEvidence: var_authorEvidence,
+    );
+  }
+
+  @protected
+  RecProfileAndSkipOutputDto sse_decode_rec_profile_and_skip_output_dto(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var var_profile = sse_decode_rec_taste_profile_dto(deserializer);
+    var var_skipEvidence = sse_decode_rec_negative_skip_evidence_dto(
+      deserializer,
+    );
+    return RecProfileAndSkipOutputDto(
+      profile: var_profile,
+      skipEvidence: var_skipEvidence,
+    );
+  }
+
+  @protected
+  RecRankInputDto sse_decode_rec_rank_input_dto(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var var_candidates = sse_decode_list_rec_candidate_work_dto(deserializer);
+    var var_profile = sse_decode_rec_taste_profile_dto(deserializer);
+    var var_tilt = sse_decode_rec_exploration_tilt_dto(deserializer);
+    var var_nowMicros = sse_decode_i_64(deserializer);
+    var var_pageSize = sse_decode_i_64(deserializer);
+    var var_recentViewedIds = sse_decode_list_prim_i_64_strict(deserializer);
+    var var_recentImpressionCounts = sse_decode_Map_i_64_i_64_None(
+      deserializer,
+    );
+    var var_skipEvidence = sse_decode_rec_negative_skip_evidence_dto(
+      deserializer,
+    );
+    var var_followedAuthorIds = sse_decode_list_prim_i_64_strict(deserializer);
+    var var_blurMutes = sse_decode_opt_box_autoadd_rec_mute_filter_dto(
+      deserializer,
+    );
+    var var_tagFold = sse_decode_opt_box_autoadd_rec_tag_fold_dto(deserializer);
+    return RecRankInputDto(
+      candidates: var_candidates,
+      profile: var_profile,
+      tilt: var_tilt,
+      nowMicros: var_nowMicros,
+      pageSize: var_pageSize,
+      recentViewedIds: var_recentViewedIds,
+      recentImpressionCounts: var_recentImpressionCounts,
+      skipEvidence: var_skipEvidence,
+      followedAuthorIds: var_followedAuthorIds,
+      blurMutes: var_blurMutes,
+      tagFold: var_tagFold,
+    );
+  }
+
+  @protected
+  RecRankOutputDto sse_decode_rec_rank_output_dto(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var var_selected = sse_decode_list_rec_scored_candidate_ref_dto(
+      deserializer,
+    );
+    var var_remaining = sse_decode_list_rec_scored_candidate_ref_dto(
+      deserializer,
+    );
+    return RecRankOutputDto(selected: var_selected, remaining: var_remaining);
+  }
+
+  @protected
+  RecRankedAuthorDto sse_decode_rec_ranked_author_dto(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var var_authorId = sse_decode_i_64(deserializer);
+    var var_authorName = sse_decode_String(deserializer);
+    var var_weight = sse_decode_f_64(deserializer);
+    return RecRankedAuthorDto(
+      authorId: var_authorId,
+      authorName: var_authorName,
+      weight: var_weight,
+    );
+  }
+
+  @protected
+  RecRankedTagDto sse_decode_rec_ranked_tag_dto(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var var_canonicalKey = sse_decode_String(deserializer);
+    var var_displayLabel = sse_decode_String(deserializer);
+    var var_weight = sse_decode_f_64(deserializer);
+    return RecRankedTagDto(
+      canonicalKey: var_canonicalKey,
+      displayLabel: var_displayLabel,
+      weight: var_weight,
+    );
+  }
+
+  @protected
+  RecReasonKindDto sse_decode_rec_reason_kind_dto(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var inner = sse_decode_i_32(deserializer);
+    return RecReasonKindDto.values[inner];
+  }
+
+  @protected
+  RecScoredCandidateRefDto sse_decode_rec_scored_candidate_ref_dto(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var var_candidateIndex = sse_decode_i_64(deserializer);
+    var var_rawScore = sse_decode_f_64(deserializer);
+    var var_finalScore = sse_decode_f_64(deserializer);
+    var var_reason = sse_decode_rec_reason_kind_dto(deserializer);
+    var var_predictions = sse_decode_rec_action_predictions_dto(deserializer);
+    var var_matchedTags = sse_decode_list_String(deserializer);
+    return RecScoredCandidateRefDto(
+      candidateIndex: var_candidateIndex,
+      rawScore: var_rawScore,
+      finalScore: var_finalScore,
+      reason: var_reason,
+      predictions: var_predictions,
+      matchedTags: var_matchedTags,
+    );
+  }
+
+  @protected
+  RecSeedCandidateDto sse_decode_rec_seed_candidate_dto(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var var_workId = sse_decode_i_64(deserializer);
+    var var_subtype = sse_decode_rec_work_subtype_dto(deserializer);
+    var var_score = sse_decode_f_64(deserializer);
+    var var_authorId = sse_decode_i_64(deserializer);
+    return RecSeedCandidateDto(
+      workId: var_workId,
+      subtype: var_subtype,
+      score: var_score,
+      authorId: var_authorId,
+    );
+  }
+
+  @protected
+  RecSignalDto sse_decode_rec_signal_dto(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var var_accountId = sse_decode_String(deserializer);
+    var var_contentType = sse_decode_rec_content_type_dto(deserializer);
+    var var_workSubtype = sse_decode_rec_work_subtype_dto(deserializer);
+    var var_workId = sse_decode_i_64(deserializer);
+    var var_authorId = sse_decode_i_64(deserializer);
+    var var_authorName = sse_decode_String(deserializer);
+    var var_signalKind = sse_decode_rec_signal_kind_dto(deserializer);
+    var var_weight = sse_decode_f_64(deserializer);
+    var var_tags = sse_decode_list_String(deserializer);
+    var var_occurredAtMicros = sse_decode_i_64(deserializer);
+    return RecSignalDto(
+      accountId: var_accountId,
+      contentType: var_contentType,
+      workSubtype: var_workSubtype,
+      workId: var_workId,
+      authorId: var_authorId,
+      authorName: var_authorName,
+      signalKind: var_signalKind,
+      weight: var_weight,
+      tags: var_tags,
+      occurredAtMicros: var_occurredAtMicros,
+    );
+  }
+
+  @protected
+  RecSignalKindDto sse_decode_rec_signal_kind_dto(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var inner = sse_decode_i_32(deserializer);
+    return RecSignalKindDto.values[inner];
+  }
+
+  @protected
+  RecSoftDislikeDto sse_decode_rec_soft_dislike_dto(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var var_contentType = sse_decode_rec_content_type_dto(deserializer);
+    var var_targetKind = sse_decode_rec_soft_dislike_kind_dto(deserializer);
+    var var_targetKey = sse_decode_String(deserializer);
+    var var_displayLabel = sse_decode_String(deserializer);
+    var var_penalty = sse_decode_f_64(deserializer);
+    var var_createdAtMicros = sse_decode_i_64(deserializer);
+    return RecSoftDislikeDto(
+      contentType: var_contentType,
+      targetKind: var_targetKind,
+      targetKey: var_targetKey,
+      displayLabel: var_displayLabel,
+      penalty: var_penalty,
+      createdAtMicros: var_createdAtMicros,
+    );
+  }
+
+  @protected
+  RecSoftDislikeKindDto sse_decode_rec_soft_dislike_kind_dto(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var inner = sse_decode_i_32(deserializer);
+    return RecSoftDislikeKindDto.values[inner];
+  }
+
+  @protected
+  RecSuppressionDto sse_decode_rec_suppression_dto(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var var_contentType = sse_decode_rec_content_type_dto(deserializer);
+    var var_targetKind = sse_decode_rec_suppression_kind_dto(deserializer);
+    var var_targetKey = sse_decode_String(deserializer);
+    var var_displayLabel = sse_decode_String(deserializer);
+    var var_createdAtMicros = sse_decode_i_64(deserializer);
+    return RecSuppressionDto(
+      contentType: var_contentType,
+      targetKind: var_targetKind,
+      targetKey: var_targetKey,
+      displayLabel: var_displayLabel,
+      createdAtMicros: var_createdAtMicros,
+    );
+  }
+
+  @protected
+  RecSuppressionKindDto sse_decode_rec_suppression_kind_dto(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var inner = sse_decode_i_32(deserializer);
+    return RecSuppressionKindDto.values[inner];
+  }
+
+  @protected
+  RecTagDisplayDto sse_decode_rec_tag_display_dto(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var var_canonicalKey = sse_decode_String(deserializer);
+    var var_displayLabel = sse_decode_String(deserializer);
+    return RecTagDisplayDto(
+      canonicalKey: var_canonicalKey,
+      displayLabel: var_displayLabel,
+    );
+  }
+
+  @protected
+  RecTagFoldDto sse_decode_rec_tag_fold_dto(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var var_translatedToCanonical = sse_decode_Map_String_String_None(
+      deserializer,
+    );
+    var var_canonicalDisplay = sse_decode_Map_String_String_None(deserializer);
+    return RecTagFoldDto(
+      translatedToCanonical: var_translatedToCanonical,
+      canonicalDisplay: var_canonicalDisplay,
+    );
+  }
+
+  @protected
+  RecTasteProfileDto sse_decode_rec_taste_profile_dto(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var var_positiveSignalCount = sse_decode_i_64(deserializer);
+    var var_topTags = sse_decode_list_rec_ranked_tag_dto(deserializer);
+    var var_tagWeights = sse_decode_Map_String_f_64_None(deserializer);
+    var var_topAuthors = sse_decode_list_rec_ranked_author_dto(deserializer);
+    var var_authorWeights = sse_decode_Map_i_64_f_64_None(deserializer);
+    var var_dwellEvidence = sse_decode_rec_action_head_evidence_dto(
+      deserializer,
+    );
+    var var_bookmarkEvidence = sse_decode_rec_action_head_evidence_dto(
+      deserializer,
+    );
+    var var_downloadEvidence = sse_decode_rec_action_head_evidence_dto(
+      deserializer,
+    );
+    var var_dislikedWorkIds = sse_decode_list_prim_i_64_strict(deserializer);
+    var var_dislikedTagPenalties = sse_decode_Map_String_f_64_None(
+      deserializer,
+    );
+    var var_dislikedAuthorPenalties = sse_decode_Map_i_64_f_64_None(
+      deserializer,
+    );
+    var var_illustSeeds = sse_decode_list_rec_seed_candidate_dto(deserializer);
+    var var_mangaSeeds = sse_decode_list_rec_seed_candidate_dto(deserializer);
+    var var_tagDocumentFrequency = sse_decode_Map_String_i_64_None(
+      deserializer,
+    );
+    var var_observedWorkCount = sse_decode_i_64(deserializer);
+    var var_aliasToCanonical = sse_decode_Map_String_String_None(deserializer);
+    var var_positiveWorkIds = sse_decode_list_prim_i_64_strict(deserializer);
+    return RecTasteProfileDto(
+      positiveSignalCount: var_positiveSignalCount,
+      topTags: var_topTags,
+      tagWeights: var_tagWeights,
+      topAuthors: var_topAuthors,
+      authorWeights: var_authorWeights,
+      dwellEvidence: var_dwellEvidence,
+      bookmarkEvidence: var_bookmarkEvidence,
+      downloadEvidence: var_downloadEvidence,
+      dislikedWorkIds: var_dislikedWorkIds,
+      dislikedTagPenalties: var_dislikedTagPenalties,
+      dislikedAuthorPenalties: var_dislikedAuthorPenalties,
+      illustSeeds: var_illustSeeds,
+      mangaSeeds: var_mangaSeeds,
+      tagDocumentFrequency: var_tagDocumentFrequency,
+      observedWorkCount: var_observedWorkCount,
+      aliasToCanonical: var_aliasToCanonical,
+      positiveWorkIds: var_positiveWorkIds,
+    );
+  }
+
+  @protected
+  RecWorkSubtypeDto sse_decode_rec_work_subtype_dto(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var inner = sse_decode_i_32(deserializer);
+    return RecWorkSubtypeDto.values[inner];
+  }
+
+  @protected
+  (PlatformInt64, double) sse_decode_record_i_64_f_64(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var var_field0 = sse_decode_i_64(deserializer);
+    var var_field1 = sse_decode_f_64(deserializer);
+    return (var_field0, var_field1);
+  }
+
+  @protected
+  (PlatformInt64, PlatformInt64) sse_decode_record_i_64_i_64(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var var_field0 = sse_decode_i_64(deserializer);
+    var var_field1 = sse_decode_i_64(deserializer);
+    return (var_field0, var_field1);
+  }
+
+  @protected
+  (PlatformInt64, List<String>) sse_decode_record_i_64_list_string(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var var_field0 = sse_decode_i_64(deserializer);
+    var var_field1 = sse_decode_list_String(deserializer);
+    return (var_field0, var_field1);
+  }
+
+  @protected
+  (String, double) sse_decode_record_string_f_64(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var var_field0 = sse_decode_String(deserializer);
+    var var_field1 = sse_decode_f_64(deserializer);
+    return (var_field0, var_field1);
+  }
+
+  @protected
+  (String, PlatformInt64) sse_decode_record_string_i_64(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var var_field0 = sse_decode_String(deserializer);
+    var var_field1 = sse_decode_i_64(deserializer);
+    return (var_field0, var_field1);
+  }
+
+  @protected
+  (String, String) sse_decode_record_string_string(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var var_field0 = sse_decode_String(deserializer);
+    var var_field1 = sse_decode_String(deserializer);
+    return (var_field0, var_field1);
   }
 
   @protected
@@ -3640,6 +5994,78 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  void sse_encode_Map_String_String_None(
+    Map<String, String> self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_list_record_string_string(
+      self.entries.map((e) => (e.key, e.value)).toList(),
+      serializer,
+    );
+  }
+
+  @protected
+  void sse_encode_Map_String_f_64_None(
+    Map<String, double> self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_list_record_string_f_64(
+      self.entries.map((e) => (e.key, e.value)).toList(),
+      serializer,
+    );
+  }
+
+  @protected
+  void sse_encode_Map_String_i_64_None(
+    Map<String, PlatformInt64> self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_list_record_string_i_64(
+      self.entries.map((e) => (e.key, e.value)).toList(),
+      serializer,
+    );
+  }
+
+  @protected
+  void sse_encode_Map_i_64_f_64_None(
+    Map<PlatformInt64, double> self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_list_record_i_64_f_64(
+      self.entries.map((e) => (e.key, e.value)).toList(),
+      serializer,
+    );
+  }
+
+  @protected
+  void sse_encode_Map_i_64_i_64_None(
+    Map<PlatformInt64, PlatformInt64> self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_list_record_i_64_i_64(
+      self.entries.map((e) => (e.key, e.value)).toList(),
+      serializer,
+    );
+  }
+
+  @protected
+  void sse_encode_Map_i_64_list_String_None(
+    Map<PlatformInt64, List<String>> self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_list_record_i_64_list_string(
+      self.entries.map((e) => (e.key, e.value)).toList(),
+      serializer,
+    );
+  }
+
+  @protected
   void
   sse_encode_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerNativeCancelToken(
     NativeCancelToken self,
@@ -3754,6 +6180,69 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   ) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     sse_encode_image_route_sample_dto(self, serializer);
+  }
+
+  @protected
+  void sse_encode_box_autoadd_rec_build_profile_and_skip_input_dto(
+    RecBuildProfileAndSkipInputDto self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_rec_build_profile_and_skip_input_dto(self, serializer);
+  }
+
+  @protected
+  void sse_encode_box_autoadd_rec_build_profile_input_dto(
+    RecBuildProfileInputDto self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_rec_build_profile_input_dto(self, serializer);
+  }
+
+  @protected
+  void sse_encode_box_autoadd_rec_build_skip_input_dto(
+    RecBuildSkipInputDto self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_rec_build_skip_input_dto(self, serializer);
+  }
+
+  @protected
+  void sse_encode_box_autoadd_rec_mute_filter_dto(
+    RecMuteFilterDto self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_rec_mute_filter_dto(self, serializer);
+  }
+
+  @protected
+  void sse_encode_box_autoadd_rec_predict_input_dto(
+    RecPredictInputDto self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_rec_predict_input_dto(self, serializer);
+  }
+
+  @protected
+  void sse_encode_box_autoadd_rec_rank_input_dto(
+    RecRankInputDto self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_rec_rank_input_dto(self, serializer);
+  }
+
+  @protected
+  void sse_encode_box_autoadd_rec_tag_fold_dto(
+    RecTagFoldDto self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_rec_tag_fold_dto(self, serializer);
   }
 
   @protected
@@ -3989,6 +6478,16 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  void sse_encode_list_prim_i_64_strict(
+    Int64List self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_i_32(self.length, serializer);
+    serializer.buffer.putInt64List(self);
+  }
+
+  @protected
   void sse_encode_list_prim_u_8_loose(
     List<int> self,
     SseSerializer serializer,
@@ -4008,6 +6507,198 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     // Codec=Sse (Serialization based), see doc to use other codecs
     sse_encode_i_32(self.length, serializer);
     serializer.buffer.putUint8List(self);
+  }
+
+  @protected
+  void sse_encode_list_rec_candidate_work_dto(
+    List<RecCandidateWorkDto> self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_i_32(self.length, serializer);
+    for (final item in self) {
+      sse_encode_rec_candidate_work_dto(item, serializer);
+    }
+  }
+
+  @protected
+  void sse_encode_list_rec_impression_dto(
+    List<RecImpressionDto> self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_i_32(self.length, serializer);
+    for (final item in self) {
+      sse_encode_rec_impression_dto(item, serializer);
+    }
+  }
+
+  @protected
+  void sse_encode_list_rec_ranked_author_dto(
+    List<RecRankedAuthorDto> self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_i_32(self.length, serializer);
+    for (final item in self) {
+      sse_encode_rec_ranked_author_dto(item, serializer);
+    }
+  }
+
+  @protected
+  void sse_encode_list_rec_ranked_tag_dto(
+    List<RecRankedTagDto> self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_i_32(self.length, serializer);
+    for (final item in self) {
+      sse_encode_rec_ranked_tag_dto(item, serializer);
+    }
+  }
+
+  @protected
+  void sse_encode_list_rec_scored_candidate_ref_dto(
+    List<RecScoredCandidateRefDto> self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_i_32(self.length, serializer);
+    for (final item in self) {
+      sse_encode_rec_scored_candidate_ref_dto(item, serializer);
+    }
+  }
+
+  @protected
+  void sse_encode_list_rec_seed_candidate_dto(
+    List<RecSeedCandidateDto> self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_i_32(self.length, serializer);
+    for (final item in self) {
+      sse_encode_rec_seed_candidate_dto(item, serializer);
+    }
+  }
+
+  @protected
+  void sse_encode_list_rec_signal_dto(
+    List<RecSignalDto> self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_i_32(self.length, serializer);
+    for (final item in self) {
+      sse_encode_rec_signal_dto(item, serializer);
+    }
+  }
+
+  @protected
+  void sse_encode_list_rec_soft_dislike_dto(
+    List<RecSoftDislikeDto> self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_i_32(self.length, serializer);
+    for (final item in self) {
+      sse_encode_rec_soft_dislike_dto(item, serializer);
+    }
+  }
+
+  @protected
+  void sse_encode_list_rec_suppression_dto(
+    List<RecSuppressionDto> self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_i_32(self.length, serializer);
+    for (final item in self) {
+      sse_encode_rec_suppression_dto(item, serializer);
+    }
+  }
+
+  @protected
+  void sse_encode_list_rec_tag_display_dto(
+    List<RecTagDisplayDto> self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_i_32(self.length, serializer);
+    for (final item in self) {
+      sse_encode_rec_tag_display_dto(item, serializer);
+    }
+  }
+
+  @protected
+  void sse_encode_list_record_i_64_f_64(
+    List<(PlatformInt64, double)> self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_i_32(self.length, serializer);
+    for (final item in self) {
+      sse_encode_record_i_64_f_64(item, serializer);
+    }
+  }
+
+  @protected
+  void sse_encode_list_record_i_64_i_64(
+    List<(PlatformInt64, PlatformInt64)> self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_i_32(self.length, serializer);
+    for (final item in self) {
+      sse_encode_record_i_64_i_64(item, serializer);
+    }
+  }
+
+  @protected
+  void sse_encode_list_record_i_64_list_string(
+    List<(PlatformInt64, List<String>)> self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_i_32(self.length, serializer);
+    for (final item in self) {
+      sse_encode_record_i_64_list_string(item, serializer);
+    }
+  }
+
+  @protected
+  void sse_encode_list_record_string_f_64(
+    List<(String, double)> self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_i_32(self.length, serializer);
+    for (final item in self) {
+      sse_encode_record_string_f_64(item, serializer);
+    }
+  }
+
+  @protected
+  void sse_encode_list_record_string_i_64(
+    List<(String, PlatformInt64)> self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_i_32(self.length, serializer);
+    for (final item in self) {
+      sse_encode_record_string_i_64(item, serializer);
+    }
+  }
+
+  @protected
+  void sse_encode_list_record_string_string(
+    List<(String, String)> self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_i_32(self.length, serializer);
+    for (final item in self) {
+      sse_encode_record_string_string(item, serializer);
+    }
   }
 
   @protected
@@ -4092,6 +6783,32 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     sse_encode_bool(self != null, serializer);
     if (self != null) {
       sse_encode_box_autoadd_i_64(self, serializer);
+    }
+  }
+
+  @protected
+  void sse_encode_opt_box_autoadd_rec_mute_filter_dto(
+    RecMuteFilterDto? self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+
+    sse_encode_bool(self != null, serializer);
+    if (self != null) {
+      sse_encode_box_autoadd_rec_mute_filter_dto(self, serializer);
+    }
+  }
+
+  @protected
+  void sse_encode_opt_box_autoadd_rec_tag_fold_dto(
+    RecTagFoldDto? self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+
+    sse_encode_bool(self != null, serializer);
+    if (self != null) {
+      sse_encode_box_autoadd_rec_tag_fold_dto(self, serializer);
     }
   }
 
@@ -4196,6 +6913,454 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   ) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     sse_encode_i_32(self.index, serializer);
+  }
+
+  @protected
+  void sse_encode_rec_action_head_evidence_dto(
+    RecActionHeadEvidenceDto self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_Map_String_f_64_None(self.tagWeights, serializer);
+    sse_encode_Map_i_64_f_64_None(self.authorWeights, serializer);
+  }
+
+  @protected
+  void sse_encode_rec_action_predictions_dto(
+    RecActionPredictionsDto self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_f_64(self.pDwell, serializer);
+    sse_encode_f_64(self.pBookmark, serializer);
+    sse_encode_f_64(self.pDownload, serializer);
+    sse_encode_f_64(self.pNegative, serializer);
+  }
+
+  @protected
+  void sse_encode_rec_build_profile_and_skip_input_dto(
+    RecBuildProfileAndSkipInputDto self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_list_rec_signal_dto(self.signals, serializer);
+    sse_encode_list_rec_soft_dislike_dto(self.softDislikes, serializer);
+    sse_encode_list_rec_suppression_dto(self.suppressions, serializer);
+    sse_encode_list_rec_impression_dto(self.impressions, serializer);
+    sse_encode_list_prim_i_64_strict(self.recentViewedIds, serializer);
+    sse_encode_i_64(self.nowMicros, serializer);
+    sse_encode_opt_box_autoadd_rec_tag_fold_dto(self.tagFold, serializer);
+    sse_encode_opt_box_autoadd_rec_mute_filter_dto(self.mutes, serializer);
+  }
+
+  @protected
+  void sse_encode_rec_build_profile_input_dto(
+    RecBuildProfileInputDto self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_list_rec_signal_dto(self.signals, serializer);
+    sse_encode_list_rec_soft_dislike_dto(self.softDislikes, serializer);
+    sse_encode_list_rec_suppression_dto(self.suppressions, serializer);
+    sse_encode_i_64(self.nowMicros, serializer);
+    sse_encode_opt_box_autoadd_rec_tag_fold_dto(self.tagFold, serializer);
+    sse_encode_opt_box_autoadd_rec_mute_filter_dto(self.mutes, serializer);
+  }
+
+  @protected
+  void sse_encode_rec_build_skip_input_dto(
+    RecBuildSkipInputDto self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_list_rec_impression_dto(self.impressions, serializer);
+    sse_encode_list_prim_i_64_strict(self.engagedWorkIds, serializer);
+    sse_encode_rec_taste_profile_dto(self.profile, serializer);
+    sse_encode_opt_box_autoadd_rec_tag_fold_dto(self.tagFold, serializer);
+  }
+
+  @protected
+  void sse_encode_rec_candidate_source_dto(
+    RecCandidateSourceDto self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_i_32(self.index, serializer);
+  }
+
+  @protected
+  void sse_encode_rec_candidate_work_dto(
+    RecCandidateWorkDto self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_i_64(self.workId, serializer);
+    sse_encode_i_64(self.authorId, serializer);
+    sse_encode_bool(self.authorIsFollowed, serializer);
+    sse_encode_list_String(self.tags, serializer);
+    sse_encode_i_64(self.totalBookmarks, serializer);
+    sse_encode_i_64(self.totalView, serializer);
+    sse_encode_opt_String(self.createDate, serializer);
+    sse_encode_rec_candidate_source_dto(self.source, serializer);
+    sse_encode_i_64(self.relatedHitCount, serializer);
+  }
+
+  @protected
+  void sse_encode_rec_content_type_dto(
+    RecContentTypeDto self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_i_32(self.index, serializer);
+  }
+
+  @protected
+  void sse_encode_rec_exploration_tilt_dto(
+    RecExplorationTiltDto self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_i_32(self.index, serializer);
+  }
+
+  @protected
+  void sse_encode_rec_impression_dto(
+    RecImpressionDto self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_i_64(self.workId, serializer);
+    sse_encode_i_64(self.showCount, serializer);
+    sse_encode_i_64(self.authorId, serializer);
+    sse_encode_list_String(self.tags, serializer);
+  }
+
+  @protected
+  void sse_encode_rec_mute_filter_dto(
+    RecMuteFilterDto self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_list_String(self.tags, serializer);
+    sse_encode_list_prim_i_64_strict(self.userIds, serializer);
+    sse_encode_list_prim_i_64_strict(self.workIds, serializer);
+  }
+
+  @protected
+  void sse_encode_rec_negative_skip_evidence_dto(
+    RecNegativeSkipEvidenceDto self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_Map_String_f_64_None(self.tagSkipRates, serializer);
+    sse_encode_Map_i_64_f_64_None(self.authorSkipRates, serializer);
+  }
+
+  @protected
+  void sse_encode_rec_predict_input_dto(
+    RecPredictInputDto self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_rec_candidate_work_dto(self.candidate, serializer);
+    sse_encode_list_String(self.canonicalTags, serializer);
+    sse_encode_rec_taste_profile_dto(self.profile, serializer);
+    sse_encode_rec_negative_skip_evidence_dto(self.skipEvidence, serializer);
+    sse_encode_list_prim_i_64_strict(self.followedAuthorIds, serializer);
+    sse_encode_Map_String_i_64_None(self.dfMap, serializer);
+    sse_encode_i_64(self.corpusSize, serializer);
+    sse_encode_i_64(self.nowMicros, serializer);
+  }
+
+  @protected
+  void sse_encode_rec_predict_output_dto(
+    RecPredictOutputDto self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_rec_action_predictions_dto(self.predictions, serializer);
+    sse_encode_list_String(self.matchedTags, serializer);
+    sse_encode_f_64(self.tagEvidence, serializer);
+    sse_encode_f_64(self.authorEvidence, serializer);
+  }
+
+  @protected
+  void sse_encode_rec_profile_and_skip_output_dto(
+    RecProfileAndSkipOutputDto self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_rec_taste_profile_dto(self.profile, serializer);
+    sse_encode_rec_negative_skip_evidence_dto(self.skipEvidence, serializer);
+  }
+
+  @protected
+  void sse_encode_rec_rank_input_dto(
+    RecRankInputDto self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_list_rec_candidate_work_dto(self.candidates, serializer);
+    sse_encode_rec_taste_profile_dto(self.profile, serializer);
+    sse_encode_rec_exploration_tilt_dto(self.tilt, serializer);
+    sse_encode_i_64(self.nowMicros, serializer);
+    sse_encode_i_64(self.pageSize, serializer);
+    sse_encode_list_prim_i_64_strict(self.recentViewedIds, serializer);
+    sse_encode_Map_i_64_i_64_None(self.recentImpressionCounts, serializer);
+    sse_encode_rec_negative_skip_evidence_dto(self.skipEvidence, serializer);
+    sse_encode_list_prim_i_64_strict(self.followedAuthorIds, serializer);
+    sse_encode_opt_box_autoadd_rec_mute_filter_dto(self.blurMutes, serializer);
+    sse_encode_opt_box_autoadd_rec_tag_fold_dto(self.tagFold, serializer);
+  }
+
+  @protected
+  void sse_encode_rec_rank_output_dto(
+    RecRankOutputDto self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_list_rec_scored_candidate_ref_dto(self.selected, serializer);
+    sse_encode_list_rec_scored_candidate_ref_dto(self.remaining, serializer);
+  }
+
+  @protected
+  void sse_encode_rec_ranked_author_dto(
+    RecRankedAuthorDto self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_i_64(self.authorId, serializer);
+    sse_encode_String(self.authorName, serializer);
+    sse_encode_f_64(self.weight, serializer);
+  }
+
+  @protected
+  void sse_encode_rec_ranked_tag_dto(
+    RecRankedTagDto self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_String(self.canonicalKey, serializer);
+    sse_encode_String(self.displayLabel, serializer);
+    sse_encode_f_64(self.weight, serializer);
+  }
+
+  @protected
+  void sse_encode_rec_reason_kind_dto(
+    RecReasonKindDto self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_i_32(self.index, serializer);
+  }
+
+  @protected
+  void sse_encode_rec_scored_candidate_ref_dto(
+    RecScoredCandidateRefDto self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_i_64(self.candidateIndex, serializer);
+    sse_encode_f_64(self.rawScore, serializer);
+    sse_encode_f_64(self.finalScore, serializer);
+    sse_encode_rec_reason_kind_dto(self.reason, serializer);
+    sse_encode_rec_action_predictions_dto(self.predictions, serializer);
+    sse_encode_list_String(self.matchedTags, serializer);
+  }
+
+  @protected
+  void sse_encode_rec_seed_candidate_dto(
+    RecSeedCandidateDto self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_i_64(self.workId, serializer);
+    sse_encode_rec_work_subtype_dto(self.subtype, serializer);
+    sse_encode_f_64(self.score, serializer);
+    sse_encode_i_64(self.authorId, serializer);
+  }
+
+  @protected
+  void sse_encode_rec_signal_dto(RecSignalDto self, SseSerializer serializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_String(self.accountId, serializer);
+    sse_encode_rec_content_type_dto(self.contentType, serializer);
+    sse_encode_rec_work_subtype_dto(self.workSubtype, serializer);
+    sse_encode_i_64(self.workId, serializer);
+    sse_encode_i_64(self.authorId, serializer);
+    sse_encode_String(self.authorName, serializer);
+    sse_encode_rec_signal_kind_dto(self.signalKind, serializer);
+    sse_encode_f_64(self.weight, serializer);
+    sse_encode_list_String(self.tags, serializer);
+    sse_encode_i_64(self.occurredAtMicros, serializer);
+  }
+
+  @protected
+  void sse_encode_rec_signal_kind_dto(
+    RecSignalKindDto self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_i_32(self.index, serializer);
+  }
+
+  @protected
+  void sse_encode_rec_soft_dislike_dto(
+    RecSoftDislikeDto self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_rec_content_type_dto(self.contentType, serializer);
+    sse_encode_rec_soft_dislike_kind_dto(self.targetKind, serializer);
+    sse_encode_String(self.targetKey, serializer);
+    sse_encode_String(self.displayLabel, serializer);
+    sse_encode_f_64(self.penalty, serializer);
+    sse_encode_i_64(self.createdAtMicros, serializer);
+  }
+
+  @protected
+  void sse_encode_rec_soft_dislike_kind_dto(
+    RecSoftDislikeKindDto self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_i_32(self.index, serializer);
+  }
+
+  @protected
+  void sse_encode_rec_suppression_dto(
+    RecSuppressionDto self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_rec_content_type_dto(self.contentType, serializer);
+    sse_encode_rec_suppression_kind_dto(self.targetKind, serializer);
+    sse_encode_String(self.targetKey, serializer);
+    sse_encode_String(self.displayLabel, serializer);
+    sse_encode_i_64(self.createdAtMicros, serializer);
+  }
+
+  @protected
+  void sse_encode_rec_suppression_kind_dto(
+    RecSuppressionKindDto self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_i_32(self.index, serializer);
+  }
+
+  @protected
+  void sse_encode_rec_tag_display_dto(
+    RecTagDisplayDto self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_String(self.canonicalKey, serializer);
+    sse_encode_String(self.displayLabel, serializer);
+  }
+
+  @protected
+  void sse_encode_rec_tag_fold_dto(
+    RecTagFoldDto self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_Map_String_String_None(self.translatedToCanonical, serializer);
+    sse_encode_Map_String_String_None(self.canonicalDisplay, serializer);
+  }
+
+  @protected
+  void sse_encode_rec_taste_profile_dto(
+    RecTasteProfileDto self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_i_64(self.positiveSignalCount, serializer);
+    sse_encode_list_rec_ranked_tag_dto(self.topTags, serializer);
+    sse_encode_Map_String_f_64_None(self.tagWeights, serializer);
+    sse_encode_list_rec_ranked_author_dto(self.topAuthors, serializer);
+    sse_encode_Map_i_64_f_64_None(self.authorWeights, serializer);
+    sse_encode_rec_action_head_evidence_dto(self.dwellEvidence, serializer);
+    sse_encode_rec_action_head_evidence_dto(self.bookmarkEvidence, serializer);
+    sse_encode_rec_action_head_evidence_dto(self.downloadEvidence, serializer);
+    sse_encode_list_prim_i_64_strict(self.dislikedWorkIds, serializer);
+    sse_encode_Map_String_f_64_None(self.dislikedTagPenalties, serializer);
+    sse_encode_Map_i_64_f_64_None(self.dislikedAuthorPenalties, serializer);
+    sse_encode_list_rec_seed_candidate_dto(self.illustSeeds, serializer);
+    sse_encode_list_rec_seed_candidate_dto(self.mangaSeeds, serializer);
+    sse_encode_Map_String_i_64_None(self.tagDocumentFrequency, serializer);
+    sse_encode_i_64(self.observedWorkCount, serializer);
+    sse_encode_Map_String_String_None(self.aliasToCanonical, serializer);
+    sse_encode_list_prim_i_64_strict(self.positiveWorkIds, serializer);
+  }
+
+  @protected
+  void sse_encode_rec_work_subtype_dto(
+    RecWorkSubtypeDto self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_i_32(self.index, serializer);
+  }
+
+  @protected
+  void sse_encode_record_i_64_f_64(
+    (PlatformInt64, double) self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_i_64(self.$1, serializer);
+    sse_encode_f_64(self.$2, serializer);
+  }
+
+  @protected
+  void sse_encode_record_i_64_i_64(
+    (PlatformInt64, PlatformInt64) self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_i_64(self.$1, serializer);
+    sse_encode_i_64(self.$2, serializer);
+  }
+
+  @protected
+  void sse_encode_record_i_64_list_string(
+    (PlatformInt64, List<String>) self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_i_64(self.$1, serializer);
+    sse_encode_list_String(self.$2, serializer);
+  }
+
+  @protected
+  void sse_encode_record_string_f_64(
+    (String, double) self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_String(self.$1, serializer);
+    sse_encode_f_64(self.$2, serializer);
+  }
+
+  @protected
+  void sse_encode_record_string_i_64(
+    (String, PlatformInt64) self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_String(self.$1, serializer);
+    sse_encode_i_64(self.$2, serializer);
+  }
+
+  @protected
+  void sse_encode_record_string_string(
+    (String, String) self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_String(self.$1, serializer);
+    sse_encode_String(self.$2, serializer);
   }
 
   @protected
