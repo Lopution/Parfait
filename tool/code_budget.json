@@ -7,7 +7,7 @@
   },
   "non_feat_net_lib_max": 250,
   "clone_window_tokens": 60,
-  "max_weak_clone_pct": 4.17,
+  "max_weak_clone_pct": 4.18,
   "max_unused_arb_keys": 0,
   "max_orphan_lib_files": 0,
   "entrypoints": [

@@ -10,6 +10,7 @@ import 'package:http/testing.dart';
 import 'package:parfait/core/auth/account.dart';
 import 'package:parfait/core/auth/account_store.dart';
 import 'package:parfait/core/entity/illust_store.dart';
+import 'package:parfait/core/image/image_worker_providers.dart';
 import 'package:parfait/core/paging/feed_snapshot_store.dart';
 import 'package:parfait/core/paging/paged_feed_controller.dart';
 import 'package:parfait/app/icons/app_icons.dart';
@@ -27,6 +28,7 @@ import 'package:parfait/core/settings/settings_controller.dart';
 
 import 'helpers/fake_account.dart';
 import 'helpers/illust_fixtures.dart';
+import 'helpers/image_network.dart';
 import 'helpers/memory_feed_snapshot_store.dart';
 import 'helpers/localized_app.dart';
 import 'helpers/prompt_host.dart';
@@ -97,6 +99,7 @@ Future<(ProviderContainer, _RankingFixture)> _makeWorld({
       if (twoAccounts) const Account(id: '200', userId: 200, name: 'second'),
     ],
     overrides: [
+      imageWorkerProvider.overrideWithValue(stalledImageWorker()),
       feedSnapshotStoreProvider.overrideWithValue(
         snapshots ?? MemoryFeedSnapshotStore(),
       ),
