@@ -41,28 +41,21 @@ class FollowStore
   }
 
   @override
-  FollowEntry buildPendingEntry(
-    FollowEntry? previous,
-    FollowOperation operation,
-  ) => FollowEntry(
+  FollowEntry rebuildEntry(
+    FollowEntry? previous, {
+    required FollowOperation? pending,
+    required bool? wish,
+    required Object? error,
+    required MutationStatus status,
+  }) => FollowEntry(
     followed: previous?.followed ?? false,
     restrict: previous?.restrict,
-    pending: operation,
-    wish: operation.targetValue,
+    pending: pending,
+    wish: wish,
+    error: error,
     confirmedRevision: previous?.confirmedRevision,
-    status: MutationStatus.pending,
+    status: status,
   );
-
-  @override
-  FollowEntry withWish(
-    FollowEntry entry,
-    bool wish, {
-    required bool clearWish,
-  }) => entry.copyWith(wish: wish, clearWish: clearWish);
-
-  @override
-  FollowEntry withStatus(FollowEntry entry, MutationStatus status) =>
-      entry.copyWith(status: status);
 
   @override
   FollowEntry buildCommittedEntry(
@@ -78,19 +71,6 @@ class FollowStore
       status: MutationStatus.confirmed,
     );
   }
-
-  @override
-  FollowEntry buildRolledBackEntry(
-    FollowEntry previous, {
-    required MutationStatus status,
-    Object? error,
-  }) => FollowEntry(
-    followed: previous.followed,
-    restrict: previous.restrict,
-    error: error,
-    confirmedRevision: previous.confirmedRevision,
-    status: status,
-  );
 
   /// Settles an offline-replayed intent. When the pending operation that
   /// produced the queued action is still owned, it commits through the
@@ -134,33 +114,21 @@ class FollowStore
     snapshots,
     snapshotRevision: snapshotRevision,
     keyOf: (snapshot) => snapshot.userId,
-    merge: _mergeRemote,
+    merge: (entry, snapshot, rev) => mergeRestrictedRemote(
+      entry,
+      confirmed: snapshot.followed,
+      restrict: snapshot.restrict,
+      existingRestrict: entry?.restrict,
+      snapshotRevision: rev,
+      clearRestrictWhenFalse: true,
+      build: (followed, restrict) => FollowEntry(
+        followed: followed,
+        restrict: restrict,
+        confirmedRevision: entry?.confirmedRevision,
+        status: MutationStatus.idle,
+      ),
+    ),
   );
-
-  FollowEntry? _mergeRemote(
-    FollowEntry? entry,
-    FollowSnapshot snapshot,
-    int? snapshotRevision,
-  ) {
-    final (userId: _, :followed, :restrict) = snapshot;
-    if (followed == null && restrict == null) return null;
-    if (!canAcceptRemoteSnapshot(entry, snapshotRevision)) return null;
-    final nextFollowed = followed ?? entry?.followed ?? false;
-    final nextRestrict = nextFollowed ? (restrict ?? entry?.restrict) : null;
-    if (entry == null && !nextFollowed && nextRestrict == null) return null;
-    if (entry != null &&
-        entry.isSettledClean &&
-        entry.followed == nextFollowed &&
-        entry.restrict == nextRestrict) {
-      return null;
-    }
-    return FollowEntry(
-      followed: nextFollowed,
-      restrict: nextRestrict,
-      confirmedRevision: entry?.confirmedRevision,
-      status: MutationStatus.idle,
-    );
-  }
 }
 
 final followStoreProvider =

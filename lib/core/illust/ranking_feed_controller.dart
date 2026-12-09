@@ -1,9 +1,9 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import '../network/api_date.dart';
 import '../network/next_page_parser.dart';
 import '../paging/feed_page_helpers.dart';
 import '../paging/paged_feed_controller.dart';
+import '../ranking/ranking_feed_controller_base.dart';
 import 'illust_snapshot_codec.dart';
 import 'ranking_repository.dart';
 
@@ -12,30 +12,14 @@ import 'ranking_repository.dart';
 typedef RankingFeedKey = ({RankingMode mode, DateTime? date});
 
 /// One independent cursor/state machine per ranking mode and date.
-class _RankingFeedController extends PagedFeedController {
-  _RankingFeedController(RankingFeedKey key) : mode = key.mode, date = key.date;
-
-  final RankingMode mode;
-  final DateTime? date;
+class _RankingFeedController extends RankingFeedControllerBase<RankingMode> {
+  _RankingFeedController(RankingFeedKey key) : super(key.mode, key.date);
 
   @override
-  String get feedKey => switch (date) {
-    null => 'ranking:${mode.apiValue}',
-    final date => 'ranking:${mode.apiValue}@${formatApiDate(date)}',
-  };
-
-  /// Only the latest ranking is a cold-start snapshot: a past date must
-  /// never overwrite it.
-  @override
-  FeedSnapshotCodec? get snapshotCodec =>
-      date == null ? const IllustSnapshotCodec() : null;
-
-  /// C9: ranking is discovery content.
-  @override
-  bool get localFilterEnabled => true;
+  String get feedKeyPrefix => 'ranking';
 
   @override
-  int get filterMinVisible => 24;
+  FeedSnapshotCodec get latestSnapshotCodec => const IllustSnapshotCodec();
 
   @override
   Future<FeedPage> fetchPageForContext(FeedRequestContext context) =>

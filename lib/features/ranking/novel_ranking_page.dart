@@ -5,7 +5,6 @@ import '../../app/icons/app_icons.dart';
 import '../../app/layout/card_columns.dart';
 import '../../app/navigation/route_facade.dart';
 import '../../app/theme/func_semantic_tokens.dart';
-import '../../app/widgets/feed/feed_states.dart';
 import '../../app/widgets/novel_entry.dart';
 import '../../app/widgets/skeleton/list_skeletons.dart';
 import '../../core/entity/stored_entities.dart';
@@ -14,6 +13,7 @@ import '../../core/novel/novel_repository.dart';
 import '../../core/novel/novel_store.dart';
 import '../../core/ranking/ranking_catalog.dart';
 import '../../l10n/context.dart';
+import 'ranking_mode_body.dart';
 import 'ranking_tabs.dart';
 
 /// The novel ranking, pushed from the illust ranking: [RankingTabs] over
@@ -43,54 +43,23 @@ class NovelRankingPage extends StatelessWidget {
       switchLabel: context.l10n.rankingIllust,
       switchIcon: AppIcons.illust,
       onSwitch: openIllustRanking,
-      bodyBuilder: (mode, date, scrollController) => _NovelRankingModeBody(
-        feedKey: (mode: mode, date: date),
-        scrollController: scrollController,
-      ),
-    );
-  }
-}
-
-class _NovelRankingModeBody extends ConsumerWidget {
-  const _NovelRankingModeBody({
-    required this.feedKey,
-    required this.scrollController,
-  });
-
-  final NovelRankingFeedKey feedKey;
-  final ScrollController scrollController;
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final provider = novelRankingFeedProvider(feedKey);
-    controller() => ref.read(provider.notifier);
-    final listId = rankingListId(feedKey.mode, feedKey.date);
-    final l10n = context.l10n;
-    return PagedFeedView(
-      provider: provider,
-      controller: controller,
-      errorTitle: rankingLoadFailedTitle(context, feedKey.mode),
-      retryLabel: l10n.retry,
-      checkAllHidden: true,
-      loadingBuilder: (_) => NovelListSkeleton(label: l10n.novelLoading),
-      emptyBuilder: (context, _) =>
-          rankingEmpty(context, feedKey.mode, () => controller().refresh()),
-      dataBuilder: (context, ref, feed) {
-        final entities = ref
-            .watch(
-              novelStoreProvider.select(
-                (store) => StoredEntities(store, feed.ids),
-              ),
-            )
-            .items;
-        return PagedFeedScrollHost(
-          itemCount: feed.ids.length,
-          scrollController: scrollController,
-          scrollKey: PageStorageKey('novel-ranking-$listId'),
-          restorationId: 'novel-ranking-$listId',
-          onRefresh: () => controller().refresh(),
-          onLoadMore: () => controller().loadMore(),
-          slivers: [
+      bodyBuilder: rankingModeBodyBuilder<NovelRankingMode>(
+        resolveFeed: (mode, date) {
+          final p = novelRankingFeedProvider((mode: mode, date: date));
+          return (provider: p, controller: (ref) => ref.read(p.notifier));
+        },
+        storagePrefix: 'novel-ranking',
+        loadingBuilder: (context) =>
+            NovelListSkeleton(label: context.l10n.novelLoading),
+        sliversBuilder: (context, ref, feed, _, _) {
+          final entities = ref
+              .watch(
+                novelStoreProvider.select(
+                  (store) => StoredEntities(store, feed.ids),
+                ),
+              )
+              .items;
+          return [
             SliverPadding(
               padding: const EdgeInsets.only(top: FuncSpacing.sm),
               sliver: SliverCardList(
@@ -108,15 +77,9 @@ class _NovelRankingModeBody extends ConsumerWidget {
                 ),
               ),
             ),
-          ],
-          tail: ProviderFeedTail(
-            provider: provider,
-            onRetry: () => controller().retryLoadMore(),
-            errorTitle: l10n.rankingLoadMoreFailed,
-            retryLabel: l10n.retry,
-          ),
-        );
-      },
+          ];
+        },
+      ),
     );
   }
 }

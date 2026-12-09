@@ -124,31 +124,20 @@ abstract class OptimisticToggleStore<
     notifyKey(key);
   }
 
-  /// Builds the pending entry written when [operation] begins.
+  /// Rebuilds [previous] (or a fresh default entry when null) with updated
+  /// toggle lifecycle fields while preserving domain-specific fields.
   @protected
-  E buildPendingEntry(E? previous, Op operation);
-
-  /// Returns a copy of [entry] with updated [wish] (or cleared when
-  /// [clearWish] is true).
-  @protected
-  E withWish(E entry, bool wish, {required bool clearWish});
-
-  /// Returns a copy of [entry] with [status] updated (used for `queued`).
-  @protected
-  E withStatus(E entry, MutationStatus status);
+  E rebuildEntry(
+    E? previous, {
+    required Op? pending,
+    required bool? wish,
+    required Object? error,
+    required MutationStatus status,
+  });
 
   /// Builds the confirmed entry when [operation] commits.
   @protected
   E buildCommittedEntry(Op operation, {required bool? wish});
-
-  /// Builds the rolled-back entry when [previous]'s pending operation fails,
-  /// is cancelled, or its account boundary invalidates.
-  @protected
-  E buildRolledBackEntry(
-    E previous, {
-    required MutationStatus status,
-    Object? error,
-  });
 
   /// Hook invoked after [commit] updates state, before [onConfirmed].
   @protected
@@ -173,7 +162,16 @@ abstract class OptimisticToggleStore<
     );
     if (envelope == null) return null;
     final op = createOp(envelope);
-    put(key, buildPendingEntry(state[key], op));
+    put(
+      key,
+      rebuildEntry(
+        state[key],
+        pending: op,
+        wish: op.targetValue,
+        error: null,
+        status: MutationStatus.pending,
+      ),
+    );
     return op;
   }
 
@@ -184,14 +182,32 @@ abstract class OptimisticToggleStore<
     final entry = state[key];
     if (entry == null || !entry.isUnsettled) return;
     final settled = !entry.isPending && wish == entry.confirmedValue;
-    put(key, withWish(entry, wish, clearWish: settled));
+    put(
+      key,
+      rebuildEntry(
+        entry,
+        pending: entry.pending,
+        wish: settled ? null : wish,
+        error: entry.error,
+        status: entry.status,
+      ),
+    );
   }
 
   /// [operation] failed on connectivity and now waits in the offline queue.
   void markQueued(Op operation) {
     final entry = state[operation.toggleKey];
     if (entry?.pending?.envelope != operation.envelope) return;
-    put(operation.toggleKey, withStatus(entry!, MutationStatus.queued));
+    put(
+      operation.toggleKey,
+      rebuildEntry(
+        entry,
+        pending: entry!.pending,
+        wish: entry.wish,
+        error: entry.error,
+        status: MutationStatus.queued,
+      ),
+    );
   }
 
   /// Confirms only the still-owned operation; a wish made meanwhile survives
@@ -208,6 +224,15 @@ abstract class OptimisticToggleStore<
     onEntryConfirmed(operation.toggleKey, added);
     onConfirmed?.call(operation.toggleKey, added);
   }
+
+  E _rollback(E previous, MutationStatus status, {Object? error}) =>
+      rebuildEntry(
+        previous,
+        pending: null,
+        wish: null,
+        error: error,
+        status: status,
+      );
 
   /// Ends [operation] and rolls back to the last confirmed value, silently
   /// when cancelled or when the user already tapped away from the target.
@@ -228,9 +253,9 @@ abstract class OptimisticToggleStore<
     }
     put(
       operation.toggleKey,
-      buildRolledBackEntry(
+      _rollback(
         previous,
-        status: cancelled ? MutationStatus.cancelled : MutationStatus.failed,
+        cancelled ? MutationStatus.cancelled : MutationStatus.failed,
         error: cancelled ? null : error,
       ),
     );
@@ -242,10 +267,7 @@ abstract class OptimisticToggleStore<
     ledger.discard(operation.envelope, MutationDiscardReason.cancelled);
     final previous = state[operation.toggleKey];
     if (previous?.pending?.envelope != operation.envelope) return false;
-    put(
-      operation.toggleKey,
-      buildRolledBackEntry(previous!, status: MutationStatus.cancelled),
-    );
+    put(operation.toggleKey, _rollback(previous!, MutationStatus.cancelled));
     return true;
   }
 
@@ -287,6 +309,36 @@ abstract class OptimisticToggleStore<
     return snapshotRevision == null ||
         confirmed == null ||
         snapshotRevision >= confirmed;
+  }
+
+  /// Evaluates a sparse remote observation carrying a confirmed flag and an
+  /// optional visibility restriction (`BookmarkStore`, `FollowStore`). Returns
+  /// null when the observation is stale, unsettled, default-false on an unseen
+  /// key, or already matches settled state (`STORE-02`, `STORE-09`).
+  @protected
+  E? mergeRestrictedRemote<R>(
+    E? entry, {
+    required bool? confirmed,
+    required R? restrict,
+    required R? existingRestrict,
+    required int? snapshotRevision,
+    required bool clearRestrictWhenFalse,
+    required E Function(bool confirmed, R? restrict) build,
+  }) {
+    if (confirmed == null && restrict == null) return null;
+    if (!canAcceptRemoteSnapshot(entry, snapshotRevision)) return null;
+    final nextConfirmed = confirmed ?? entry?.confirmedValue ?? false;
+    final nextRestrict = clearRestrictWhenFalse && !nextConfirmed
+        ? null
+        : (restrict ?? existingRestrict);
+    if (entry == null && !nextConfirmed && nextRestrict == null) return null;
+    if (entry != null &&
+        entry.isSettledClean &&
+        entry.confirmedValue == nextConfirmed &&
+        existingRestrict == nextRestrict) {
+      return null;
+    }
+    return build(nextConfirmed, nextRestrict);
   }
 
   /// Merges a batch of remote observations in one state write and one
@@ -332,9 +384,9 @@ abstract class OptimisticToggleStore<
     List<K>? changed;
     for (final item in state.entries) {
       if (!item.value.isUnsettled) continue;
-      (next ??= {...state})[item.key] = buildRolledBackEntry(
+      (next ??= {...state})[item.key] = _rollback(
         item.value,
-        status: MutationStatus.cancelled,
+        MutationStatus.cancelled,
       );
       (changed ??= <K>[]).add(item.key);
     }
@@ -347,9 +399,6 @@ abstract class OptimisticToggleStore<
   void _setCancelled(Op operation) {
     final previous = state[operation.toggleKey];
     if (previous?.pending?.envelope != operation.envelope) return;
-    put(
-      operation.toggleKey,
-      buildRolledBackEntry(previous!, status: MutationStatus.cancelled),
-    );
+    put(operation.toggleKey, _rollback(previous!, MutationStatus.cancelled));
   }
 }

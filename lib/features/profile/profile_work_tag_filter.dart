@@ -83,40 +83,34 @@ class ProfileWorkTagHeader extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final isNovel = feedKey.workType == UserWorkType.novel;
-    final PagedFeedState? feed;
-    final List<ProfileWorkTagCount> tags;
-    final bool hasVisibleItems;
-    if (isNovel) {
-      feed = ref.watch(userNovelFeedProvider(feedKey.userId)).value;
-      final ids = feed?.ids ?? const <int>[];
-      final novels = ref
-          .watch(
-            novelStoreProvider.select((store) => StoredEntities(store, ids)),
-          )
-          .items;
-      hasVisibleItems =
-          feed != null && !feed.showInitialError && novels.isNotEmpty;
-      tags = aggregateProfileWorkTags([
-        for (final novel in novels)
-          [
-            for (final tag in novel.tags)
-              (name: tag.name, translated: tag.translatedName),
-          ],
-      ]);
-    } else {
-      feed = ref.watch(profileIllustFeedProvider(feedKey)).value;
-      final ids = feed?.ids ?? const <int>[];
-      final illusts = ref.watch(illustStoreProvider).getAll(ids);
-      hasVisibleItems =
-          feed != null && !feed.showInitialError && illusts.isNotEmpty;
-      tags = aggregateProfileWorkTags([
-        for (final illust in illusts)
-          [
-            for (final tag in illust.tags)
-              (name: tag.name, translated: tag.translatedName),
-          ],
-      ]);
-    }
+    final PagedFeedState? feed = isNovel
+        ? ref.watch(userNovelFeedProvider(feedKey.userId)).value
+        : ref.watch(profileIllustFeedProvider(feedKey)).value;
+    final ids = feed?.ids ?? const <int>[];
+    final workTagLists = isNovel
+        ? ref
+              .watch(
+                novelStoreProvider.select(
+                  (store) => StoredEntities(store, ids),
+                ),
+              )
+              .items
+              .map(
+                (n) => n.tags.map(
+                  (t) => (name: t.name, translated: t.translatedName),
+                ),
+              )
+        : ref
+              .watch(illustStoreProvider)
+              .getAll(ids)
+              .map(
+                (e) => e.tags.map(
+                  (t) => (name: t.name, translated: t.translatedName),
+                ),
+              );
+    final hasVisibleItems =
+        feed != null && !feed.showInitialError && workTagLists.isNotEmpty;
+    final tags = aggregateProfileWorkTags(workTagLists);
 
     if (!hasVisibleItems && selectedTag == null) {
       return const SizedBox.shrink();

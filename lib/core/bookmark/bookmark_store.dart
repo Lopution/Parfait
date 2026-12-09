@@ -47,29 +47,22 @@ class BookmarkStore
   );
 
   @override
-  BookmarkEntry buildPendingEntry(
-    BookmarkEntry? previous,
-    BookmarkOp operation,
-  ) => BookmarkEntry(
+  BookmarkEntry rebuildEntry(
+    BookmarkEntry? previous, {
+    required BookmarkOp? pending,
+    required bool? wish,
+    required Object? error,
+    required MutationStatus status,
+  }) => BookmarkEntry(
     bookmarked: previous?.bookmarked ?? false,
     restrict: previous?.restrict,
     tags: previous?.tags ?? const [],
-    pending: operation,
-    wish: operation.targetValue,
+    pending: pending,
+    wish: wish,
+    error: error,
     confirmedRevision: previous?.confirmedRevision,
-    status: MutationStatus.pending,
+    status: status,
   );
-
-  @override
-  BookmarkEntry withWish(
-    BookmarkEntry entry,
-    bool wish, {
-    required bool clearWish,
-  }) => entry.copyWith(wish: wish, clearWish: clearWish);
-
-  @override
-  BookmarkEntry withStatus(BookmarkEntry entry, MutationStatus status) =>
-      entry.copyWith(status: status);
 
   @override
   BookmarkEntry buildCommittedEntry(
@@ -86,20 +79,6 @@ class BookmarkStore
       status: MutationStatus.confirmed,
     );
   }
-
-  @override
-  BookmarkEntry buildRolledBackEntry(
-    BookmarkEntry previous, {
-    required MutationStatus status,
-    Object? error,
-  }) => BookmarkEntry(
-    bookmarked: previous.bookmarked,
-    restrict: previous.restrict,
-    tags: previous.tags,
-    error: error,
-    confirmedRevision: previous.confirmedRevision,
-    status: status,
-  );
 
   /// Settles an offline-replayed intent. When the pending operation that
   /// produced the queued action is still owned, it commits through the
@@ -145,34 +124,22 @@ class BookmarkStore
     snapshots,
     snapshotRevision: snapshotRevision,
     keyOf: (snapshot) => snapshot.key,
-    merge: _mergeRemote,
+    merge: (entry, snapshot, rev) => mergeRestrictedRemote(
+      entry,
+      confirmed: snapshot.bookmarked,
+      restrict: snapshot.restrict,
+      existingRestrict: entry?.restrict,
+      snapshotRevision: rev,
+      clearRestrictWhenFalse: false,
+      build: (bookmarked, restrict) => BookmarkEntry(
+        bookmarked: bookmarked,
+        restrict: restrict,
+        tags: entry?.tags ?? const [],
+        confirmedRevision: entry?.confirmedRevision,
+        status: MutationStatus.idle,
+      ),
+    ),
   );
-
-  BookmarkEntry? _mergeRemote(
-    BookmarkEntry? entry,
-    BookmarkSnapshot snapshot,
-    int? snapshotRevision,
-  ) {
-    final (key: _, :bookmarked, :restrict) = snapshot;
-    if (bookmarked == null && restrict == null) return null;
-    if (!canAcceptRemoteSnapshot(entry, snapshotRevision)) return null;
-    final nextBookmarked = bookmarked ?? entry?.bookmarked ?? false;
-    final nextRestrict = restrict ?? entry?.restrict;
-    if (entry == null && !nextBookmarked && nextRestrict == null) return null;
-    if (entry != null &&
-        entry.isSettledClean &&
-        entry.bookmarked == nextBookmarked &&
-        entry.restrict == nextRestrict) {
-      return null;
-    }
-    return BookmarkEntry(
-      bookmarked: nextBookmarked,
-      restrict: nextRestrict,
-      tags: entry?.tags ?? const [],
-      confirmedRevision: entry?.confirmedRevision,
-      status: MutationStatus.idle,
-    );
-  }
 }
 
 final bookmarkStoreProvider =

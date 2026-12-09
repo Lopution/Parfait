@@ -36,27 +36,20 @@ class WatchlistStore
   );
 
   @override
-  WatchlistEntry buildPendingEntry(
-    WatchlistEntry? previous,
-    WatchlistOp operation,
-  ) => WatchlistEntry(
+  WatchlistEntry rebuildEntry(
+    WatchlistEntry? previous, {
+    required WatchlistOp? pending,
+    required bool? wish,
+    required Object? error,
+    required MutationStatus status,
+  }) => WatchlistEntry(
     added: previous?.added ?? false,
-    pending: operation,
-    wish: operation.targetValue,
+    pending: pending,
+    wish: wish,
+    error: error,
     confirmedRevision: previous?.confirmedRevision,
-    status: MutationStatus.pending,
+    status: status,
   );
-
-  @override
-  WatchlistEntry withWish(
-    WatchlistEntry entry,
-    bool wish, {
-    required bool clearWish,
-  }) => entry.copyWith(wish: wish, clearWish: clearWish);
-
-  @override
-  WatchlistEntry withStatus(WatchlistEntry entry, MutationStatus status) =>
-      entry.copyWith(status: status);
 
   @override
   WatchlistEntry buildCommittedEntry(
@@ -67,18 +60,6 @@ class WatchlistStore
     wish: wish,
     confirmedRevision: operation.revision,
     status: MutationStatus.confirmed,
-  );
-
-  @override
-  WatchlistEntry buildRolledBackEntry(
-    WatchlistEntry previous, {
-    required MutationStatus status,
-    Object? error,
-  }) => WatchlistEntry(
-    added: previous.added,
-    error: error,
-    confirmedRevision: previous.confirmedRevision,
-    status: status,
   );
 
   @override

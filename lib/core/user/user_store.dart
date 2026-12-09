@@ -6,6 +6,7 @@ library;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../auth/account_store.dart';
+import '../entity/account_scoped_entity_store.dart';
 import 'follow_store.dart';
 import 'user_entity.dart';
 
@@ -14,21 +15,14 @@ import 'user_entity.dart';
 /// Pages keep only IDs and read entities back from this store. A provider
 /// rebuild on account change drops the old map, preventing account A's user
 /// data from appearing while account B loads.
-class UserStore extends Notifier<Map<int, UserEntity>> {
+class UserStore extends AccountScopedEntityStore<UserEntity> {
   @override
   Map<int, UserEntity> build() {
-    ref.watch(accountStoreProvider.select((async) => async.value?.current?.id));
+    final initial = super.build();
     final follows = ref.watch(followStoreProvider.notifier);
     follows.onConfirmed = (userId, followed) => updateFollow(userId, followed);
-    return {};
+    return initial;
   }
-
-  UserEntity? get(int userId) => state[userId];
-
-  List<UserEntity> getAll(Iterable<int> ids) => [
-    for (final id in ids)
-      if (state[id] != null) state[id]!,
-  ];
 
   /// Captures the follow revision before a detail/preview request. The
   /// repository passes it back to [mergeAll] so stale responses cannot clear a
@@ -63,8 +57,6 @@ class UserStore extends Notifier<Map<int, UserEntity>> {
     if (entity == null || entity.isFollowed == followed) return;
     state = {...state, userId: entity.copyWith(isFollowed: followed)};
   }
-
-  void clear() => state = {};
 }
 
 final userStoreProvider = NotifierProvider<UserStore, Map<int, UserEntity>>(

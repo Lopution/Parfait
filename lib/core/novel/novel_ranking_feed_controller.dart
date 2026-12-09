@@ -1,8 +1,8 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import '../network/api_date.dart';
 import '../paging/feed_page_helpers.dart';
 import '../paging/paged_feed_controller.dart';
+import '../ranking/ranking_feed_controller_base.dart';
 import 'novel_repository.dart';
 import 'novel_snapshot_codec.dart';
 
@@ -11,35 +11,19 @@ import 'novel_snapshot_codec.dart';
 typedef NovelRankingFeedKey = ({NovelRankingMode mode, DateTime? date});
 
 /// One independent cursor/state machine per novel ranking mode and date.
-class _NovelRankingFeedController extends PagedFeedController {
+class _NovelRankingFeedController
+    extends RankingFeedControllerBase<NovelRankingMode> {
   _NovelRankingFeedController(NovelRankingFeedKey key)
-    : mode = key.mode,
-      date = key.date;
-
-  final NovelRankingMode mode;
-  final DateTime? date;
+    : super(key.mode, key.date);
 
   @override
-  String get feedKey => switch (date) {
-    null => 'novel-ranking:${mode.apiValue}',
-    final date => 'novel-ranking:${mode.apiValue}@${formatApiDate(date)}',
-  };
+  String get feedKeyPrefix => 'novel-ranking';
 
-  /// Only the latest ranking is a cold-start snapshot: a past date must
-  /// never overwrite it.
   @override
-  FeedSnapshotCodec? get snapshotCodec =>
-      date == null ? const NovelSnapshotCodec() : null;
-
-  /// C9: ranking is discovery content.
-  @override
-  bool get localFilterEnabled => true;
+  FeedSnapshotCodec get latestSnapshotCodec => const NovelSnapshotCodec();
 
   @override
   bool get novelIds => true;
-
-  @override
-  int get filterMinVisible => 24;
 
   @override
   Future<FeedPage> fetchPageForContext(FeedRequestContext context) =>
