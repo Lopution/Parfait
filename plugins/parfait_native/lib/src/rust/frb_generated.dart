@@ -77,7 +77,7 @@ class RustLib extends BaseEntrypoint<RustLibApi, RustLibApiImpl, RustLibWire> {
   String get codegenVersion => '2.13.0';
 
   @override
-  int get rustContentHash => -1134455596;
+  int get rustContentHash => 106245007;
 
   static const kDefaultExternalLibraryLoaderConfig =
       ExternalLibraryLoaderConfig(
@@ -249,100 +249,16 @@ abstract class RustLibApi extends BaseApi {
 
   ContentRangeDto? crateApiNetNetParseContentRange({required String value});
 
-  NetworkRevisionDto crateApiPolicyPolicyAdvanceRevision({
+  String crateApiPolicyPolicyControlSync({
     required NativeNetworkPolicy policy,
-    String? networkIdentity,
-  });
-
-  PolicyBindResultDto crateApiPolicyPolicyBindInitialIdentity({
-    required NativeNetworkPolicy policy,
-    required String identity,
-  });
-
-  Stream<PolicyStreamEventDto> crateApiPolicyPolicyContinuedFetchStream({
-    required NativeNetworkPolicy policy,
-    required PolicyHttpRequestDto request,
-    required PlatformInt64 stallAfterMs,
-    required PlatformInt64 headersStallMs,
-    required int maxContinuations,
-    required NativeCancelToken cancelToken,
-  });
-
-  void crateApiPolicyPolicyContinuedTrackerClose({
-    required NativeContinuedFetchTracker tracker,
-  });
-
-  bool crateApiPolicyPolicyContinuedTrackerIsStalled({
-    required NativeContinuedFetchTracker tracker,
-    required PlatformInt64 nowMs,
-  });
-
-  void crateApiPolicyPolicyContinuedTrackerMarkAttached({
-    required NativeContinuedFetchTracker tracker,
-    required PlatformInt64 nowMs,
-  });
-
-  NativeContinuedFetchTracker crateApiPolicyPolicyContinuedTrackerNew({
-    required int statusCode,
-    String? contentRange,
-    String? etag,
-    required PlatformInt64 stallAfterMs,
-    required PlatformInt64 headersStallMs,
-    required int maxContinuations,
-    required PlatformInt64 nowMs,
-  });
-
-  ContinuedChunkResultDto crateApiPolicyPolicyContinuedTrackerOnChunk({
-    required NativeContinuedFetchTracker tracker,
-    required PlatformInt64 len,
-    required PlatformInt64 nowMs,
-  });
-
-  bool crateApiPolicyPolicyContinuedTrackerOnEof({
-    required NativeContinuedFetchTracker tracker,
-  });
-
-  ContinuedResponseDecisionDto crateApiPolicyPolicyContinuedTrackerOnResponse({
-    required NativeContinuedFetchTracker tracker,
-    required int statusCode,
-    String? contentRange,
-  });
-
-  ContinuedPlanDto crateApiPolicyPolicyContinuedTrackerPlanContinuation({
-    required NativeContinuedFetchTracker tracker,
-    required PlatformInt64 nowMs,
-  });
-
-  void crateApiPolicyPolicyContinuedTrackerSetPaused({
-    required NativeContinuedFetchTracker tracker,
-    required bool paused,
-    required PlatformInt64 nowMs,
-  });
-
-  void crateApiPolicyPolicyDiagnosticsClear({
-    required NativeNetworkPolicy policy,
-  });
-
-  List<PolicyDiagnosticEventDto> crateApiPolicyPolicyDiagnosticsEvents({
-    required NativeNetworkPolicy policy,
-  });
-
-  void crateApiPolicyPolicyDiagnosticsRecord({
-    required NativeNetworkPolicy policy,
-    required String host,
-    required PolicyDestinationPurposeDto purpose,
-    required NetworkRouteDto route,
-    required PolicyFailureKindDto failure,
-    required PlatformInt64 latencyMs,
-    required String capability,
+    required String requestJson,
   });
 
   void crateApiPolicyPolicyDispose({required NativeNetworkPolicy policy});
 
-  EchConfigResultDto? crateApiPolicyPolicyDohCachedEch({
+  String crateApiPolicyPolicyDohControlSync({
     required NativeDohResolver resolver,
-    required String frontHost,
-    required NetworkRevisionDto revision,
+    required String requestJson,
   });
 
   void crateApiPolicyPolicyDohDispose({required NativeDohResolver resolver});
@@ -350,41 +266,21 @@ abstract class RustLibApi extends BaseApi {
   Future<EchConfigResultDto> crateApiPolicyPolicyDohLookupEch({
     required NativeDohResolver resolver,
     required String frontHost,
-    required NetworkRevisionDto revision,
+    required PlatformInt64 revisionValue,
+    required String networkIdentity,
     required NativeCancelToken cancelToken,
-  });
-
-  void crateApiPolicyPolicyDohRebindInitialIdentity({
-    required NativeDohResolver resolver,
-    required String identity,
   });
 
   Future<ResolvedHostDto> crateApiPolicyPolicyDohResolve({
     required NativeDohResolver resolver,
     required String host,
-    required NetworkRevisionDto revision,
+    required PlatformInt64 revisionValue,
+    required String networkIdentity,
     required NativeCancelToken cancelToken,
   });
 
   NativeDohResolver crateApiPolicyPolicyDohResolverNew({
-    required DohResolverConfigDto config,
-  });
-
-  void crateApiPolicyPolicyDohSeedEch({
-    required NativeDohResolver resolver,
-    required String frontHost,
-    required NetworkRevisionDto revision,
-    required EchConfigResultDto result,
-  });
-
-  List<PolicySideEffectDto> crateApiPolicyPolicyDrainSideEffects({
-    required NativeNetworkPolicy policy,
-  });
-
-  List<PolicyEffectiveRouteEntryDto>
-  crateApiPolicyPolicyEffectiveRouteSnapshot({
-    required NativeNetworkPolicy policy,
-    required PlatformInt64 nowMs,
+    required String configJson,
   });
 
   Future<PolicyBufferedResponseDto> crateApiPolicyPolicyExecuteBuffered({
@@ -399,197 +295,21 @@ abstract class RustLibApi extends BaseApi {
     required NativeCancelToken cancelToken,
   });
 
-  List<PolicyRouteKindDto> crateApiPolicyPolicyFallbackTiers({
-    required PolicyDestinationPurposeDto purpose,
-    required String host,
-  });
-
-  bool crateApiPolicyPolicyHasStrictMemory({
-    required NativeNetworkPolicy policy,
-    required String host,
-    required PlatformInt64 nowMs,
-  });
-
-  String? crateApiPolicyPolicyImageCandidateKey({
-    required PolicyRouteKindDto kind,
-    String? address,
-  });
-
-  void crateApiPolicyPolicyImageRouteFailed({
-    required NativeNetworkPolicy policy,
-    required String host,
-    required NetworkRouteDto route,
-    required PlatformInt64 nowMs,
-  });
-
-  void crateApiPolicyPolicyImageRouteLoaded({
-    required NativeNetworkPolicy policy,
-    required String host,
-    required NetworkRouteDto route,
-  });
-
-  List<PolicyImageStandingDto> crateApiPolicyPolicyImageRouteStandings({
-    required NativeNetworkPolicy policy,
-    required PlatformInt64 nowMs,
-  });
-
-  void crateApiPolicyPolicyImageScoresNoteRanges({
-    required NativeNetworkPolicy policy,
-    required String networkIdentity,
-    required String candidate,
-    required bool served,
-  });
-
-  List<String> crateApiPolicyPolicyImageScoresOrder({
-    required NativeNetworkPolicy policy,
-    required List<String> candidates,
-    required bool background,
-    required PlatformInt64 nowMs,
-  });
-
-  void crateApiPolicyPolicyImageScoresRecord({
-    required NativeNetworkPolicy policy,
-    required String networkIdentity,
-    required ImageRouteSampleDto sample,
-    required PlatformInt64 nowMs,
-  });
-
-  void crateApiPolicyPolicyImageScoresRelease({
-    required NativeNetworkPolicy policy,
-    required String candidate,
-  });
-
-  void crateApiPolicyPolicyImageScoresSeed({
-    required NativeNetworkPolicy policy,
-    required List<ImageRouteScoreEntryDto> scores,
-    required PlatformInt64 nowMs,
-  });
-
-  bool crateApiPolicyPolicyImageScoresServesRanges({
-    required NativeNetworkPolicy policy,
-    required String candidate,
-  });
-
-  List<ImageRouteScoreEntryDto> crateApiPolicyPolicyImageScoresSnapshot({
-    required NativeNetworkPolicy policy,
-    required PlatformInt64 nowMs,
-  });
-
-  void crateApiPolicyPolicyInvalidateGroupPreference({
-    required NativeNetworkPolicy policy,
-    required PolicyDestinationPurposeDto purpose,
-    required PolicyRouteKindDto kind,
-    required String host,
-  });
-
-  void crateApiPolicyPolicyInvalidateRoute({
-    required NativeNetworkPolicy policy,
-    required String host,
-    required NetworkRouteDto route,
-    required PolicyDestinationPurposeDto purpose,
-  });
-
-  bool crateApiPolicyPolicyIsPixivImage({
-    required PolicyDestinationPurposeDto purpose,
-    required String host,
-  });
-
-  bool crateApiPolicyPolicyIsRetryEligible({
-    required bool canReplay,
-    required PolicyFailureKindDto failure,
-    required PolicyRouteKindDto routeKind,
-  });
-
-  PolicyNetworkModeDto crateApiPolicyPolicyMode({
-    required NativeNetworkPolicy policy,
-  });
-
   NativeNetworkPolicy crateApiPolicyPolicyNewWithDoh({
-    required PolicyConfigDto config,
+    required String configJson,
     required NativeDohResolver dohResolver,
   });
 
   NativeNetworkPolicy crateApiPolicyPolicyNewWithSystem({
-    required PolicyConfigDto config,
-  });
-
-  NetworkRouteDto crateApiPolicyPolicyOriginRoute({
-    required NativeNetworkPolicy policy,
-    required String host,
-    String? preferredFirst,
-    required PlatformInt64 nowMs,
-  });
-
-  void crateApiPolicyPolicyRememberProvenOrigins({
-    required NativeNetworkPolicy policy,
-    required List<String> addresses,
-  });
-
-  PolicySideEffectDto? crateApiPolicyPolicyRememberRoute({
-    required NativeNetworkPolicy policy,
-    required String host,
-    required NetworkRouteDto route,
-    required PolicyDestinationPurposeDto purpose,
-    required PlatformInt64 nowMs,
-  });
-
-  PolicyRouteKindDto? crateApiPolicyPolicyRememberedGroupKind({
-    required NativeNetworkPolicy policy,
-    required PolicyDestinationPurposeDto purpose,
-    required String host,
-    required PlatformInt64 nowMs,
-  });
-
-  NetworkRouteDto? crateApiPolicyPolicyRememberedRoute({
-    required NativeNetworkPolicy policy,
-    required String host,
-    required PlatformInt64 nowMs,
-  });
-
-  PolicyRouteKindDto? crateApiPolicyPolicyRememberedRouteKind({
-    required NativeNetworkPolicy policy,
-    required String host,
-    required PlatformInt64 nowMs,
-  });
-
-  NetworkRevisionDto crateApiPolicyPolicyRevision({
-    required NativeNetworkPolicy policy,
-  });
-
-  void crateApiPolicyPolicySeedFastRoute({
-    required NativeNetworkPolicy policy,
-    required String host,
-    required String address,
-  });
-
-  void crateApiPolicyPolicySeedGroupKinds({
-    required NativeNetworkPolicy policy,
-    required List<PolicyGroupKindEntryDto> kinds,
-    required PlatformInt64 nowMs,
-  });
-
-  void crateApiPolicyPolicySetImageCandidateKeys({
-    required NativeNetworkPolicy policy,
-    required List<String> keys,
-  });
-
-  void crateApiPolicyPolicySetMode({
-    required NativeNetworkPolicy policy,
-    required PolicyNetworkModeDto mode,
+    required String configJson,
   });
 
   Future<ResolvedHostDto> crateApiPolicyPolicySystemResolve({
     required String host,
-    required NetworkRevisionDto revision,
+    required PlatformInt64 revisionValue,
+    required String networkIdentity,
     required PlatformInt64 timeoutMs,
     required NativeCancelToken cancelToken,
-  });
-
-  void crateApiPolicyPolicyUpdateDiscovery({
-    required NativeNetworkPolicy policy,
-    required String networkIdentity,
-    required List<String> fronts,
-    required List<PolicyFrontColoDto> colos,
   });
 
   double crateApiRecommendRecommendApplyAuthorDiversity({
@@ -848,15 +568,6 @@ abstract class RustLibApi extends BaseApi {
 
   CrossPlatformFinalizerArg
   get rust_arc_decrement_strong_count_NativeCancelTokenPtr;
-
-  RustArcIncrementStrongCountFnType
-  get rust_arc_increment_strong_count_NativeContinuedFetchTracker;
-
-  RustArcDecrementStrongCountFnType
-  get rust_arc_decrement_strong_count_NativeContinuedFetchTracker;
-
-  CrossPlatformFinalizerArg
-  get rust_arc_decrement_strong_count_NativeContinuedFetchTrackerPtr;
 
   RustArcIncrementStrongCountFnType
   get rust_arc_increment_strong_count_NativeDohResolver;
@@ -2057,9 +1768,9 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       );
 
   @override
-  NetworkRevisionDto crateApiPolicyPolicyAdvanceRevision({
+  String crateApiPolicyPolicyControlSync({
     required NativeNetworkPolicy policy,
-    String? networkIdentity,
+    required String requestJson,
   }) {
     return handler.executeSync(
       SyncTask(
@@ -2069,574 +1780,24 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
             policy,
             serializer,
           );
-          sse_encode_opt_String(networkIdentity, serializer);
+          sse_encode_String(requestJson, serializer);
           return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 36)!;
         },
         codec: SseCodec(
-          decodeSuccessData: sse_decode_network_revision_dto,
-          decodeErrorData: null,
-        ),
-        constMeta: kCrateApiPolicyPolicyAdvanceRevisionConstMeta,
-        argValues: [policy, networkIdentity],
-        apiImpl: this,
-      ),
-    );
-  }
-
-  TaskConstMeta get kCrateApiPolicyPolicyAdvanceRevisionConstMeta =>
-      const TaskConstMeta(
-        debugName: "policy_advance_revision",
-        argNames: ["policy", "networkIdentity"],
-      );
-
-  @override
-  PolicyBindResultDto crateApiPolicyPolicyBindInitialIdentity({
-    required NativeNetworkPolicy policy,
-    required String identity,
-  }) {
-    return handler.executeSync(
-      SyncTask(
-        callFfi: () {
-          final serializer = SseSerializer(generalizedFrbRustBinding);
-          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerNativeNetworkPolicy(
-            policy,
-            serializer,
-          );
-          sse_encode_String(identity, serializer);
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 37)!;
-        },
-        codec: SseCodec(
-          decodeSuccessData: sse_decode_policy_bind_result_dto,
-          decodeErrorData: null,
-        ),
-        constMeta: kCrateApiPolicyPolicyBindInitialIdentityConstMeta,
-        argValues: [policy, identity],
-        apiImpl: this,
-      ),
-    );
-  }
-
-  TaskConstMeta get kCrateApiPolicyPolicyBindInitialIdentityConstMeta =>
-      const TaskConstMeta(
-        debugName: "policy_bind_initial_identity",
-        argNames: ["policy", "identity"],
-      );
-
-  @override
-  Stream<PolicyStreamEventDto> crateApiPolicyPolicyContinuedFetchStream({
-    required NativeNetworkPolicy policy,
-    required PolicyHttpRequestDto request,
-    required PlatformInt64 stallAfterMs,
-    required PlatformInt64 headersStallMs,
-    required int maxContinuations,
-    required NativeCancelToken cancelToken,
-  }) {
-    final sink = RustStreamSink<PolicyStreamEventDto>();
-    unawaited(
-      handler.executeNormal(
-        NormalTask(
-          callFfi: (port_) {
-            final serializer = SseSerializer(generalizedFrbRustBinding);
-            sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerNativeNetworkPolicy(
-              policy,
-              serializer,
-            );
-            sse_encode_box_autoadd_policy_http_request_dto(request, serializer);
-            sse_encode_i_64(stallAfterMs, serializer);
-            sse_encode_i_64(headersStallMs, serializer);
-            sse_encode_u_32(maxContinuations, serializer);
-            sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerNativeCancelToken(
-              cancelToken,
-              serializer,
-            );
-            sse_encode_StreamSink_policy_stream_event_dto_Sse(sink, serializer);
-            pdeCallFfi(
-              generalizedFrbRustBinding,
-              serializer,
-              funcId: 38,
-              port: port_,
-            );
-          },
-          codec: SseCodec(
-            decodeSuccessData: sse_decode_unit,
-            decodeErrorData: null,
-          ),
-          constMeta: kCrateApiPolicyPolicyContinuedFetchStreamConstMeta,
-          argValues: [
-            policy,
-            request,
-            stallAfterMs,
-            headersStallMs,
-            maxContinuations,
-            cancelToken,
-            sink,
-          ],
-          apiImpl: this,
-        ),
-      ),
-    );
-    return sink.stream;
-  }
-
-  TaskConstMeta get kCrateApiPolicyPolicyContinuedFetchStreamConstMeta =>
-      const TaskConstMeta(
-        debugName: "policy_continued_fetch_stream",
-        argNames: [
-          "policy",
-          "request",
-          "stallAfterMs",
-          "headersStallMs",
-          "maxContinuations",
-          "cancelToken",
-          "sink",
-        ],
-      );
-
-  @override
-  void crateApiPolicyPolicyContinuedTrackerClose({
-    required NativeContinuedFetchTracker tracker,
-  }) {
-    return handler.executeSync(
-      SyncTask(
-        callFfi: () {
-          final serializer = SseSerializer(generalizedFrbRustBinding);
-          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerNativeContinuedFetchTracker(
-            tracker,
-            serializer,
-          );
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 39)!;
-        },
-        codec: SseCodec(
-          decodeSuccessData: sse_decode_unit,
-          decodeErrorData: null,
-        ),
-        constMeta: kCrateApiPolicyPolicyContinuedTrackerCloseConstMeta,
-        argValues: [tracker],
-        apiImpl: this,
-      ),
-    );
-  }
-
-  TaskConstMeta get kCrateApiPolicyPolicyContinuedTrackerCloseConstMeta =>
-      const TaskConstMeta(
-        debugName: "policy_continued_tracker_close",
-        argNames: ["tracker"],
-      );
-
-  @override
-  bool crateApiPolicyPolicyContinuedTrackerIsStalled({
-    required NativeContinuedFetchTracker tracker,
-    required PlatformInt64 nowMs,
-  }) {
-    return handler.executeSync(
-      SyncTask(
-        callFfi: () {
-          final serializer = SseSerializer(generalizedFrbRustBinding);
-          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerNativeContinuedFetchTracker(
-            tracker,
-            serializer,
-          );
-          sse_encode_i_64(nowMs, serializer);
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 40)!;
-        },
-        codec: SseCodec(
-          decodeSuccessData: sse_decode_bool,
-          decodeErrorData: null,
-        ),
-        constMeta: kCrateApiPolicyPolicyContinuedTrackerIsStalledConstMeta,
-        argValues: [tracker, nowMs],
-        apiImpl: this,
-      ),
-    );
-  }
-
-  TaskConstMeta get kCrateApiPolicyPolicyContinuedTrackerIsStalledConstMeta =>
-      const TaskConstMeta(
-        debugName: "policy_continued_tracker_is_stalled",
-        argNames: ["tracker", "nowMs"],
-      );
-
-  @override
-  void crateApiPolicyPolicyContinuedTrackerMarkAttached({
-    required NativeContinuedFetchTracker tracker,
-    required PlatformInt64 nowMs,
-  }) {
-    return handler.executeSync(
-      SyncTask(
-        callFfi: () {
-          final serializer = SseSerializer(generalizedFrbRustBinding);
-          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerNativeContinuedFetchTracker(
-            tracker,
-            serializer,
-          );
-          sse_encode_i_64(nowMs, serializer);
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 41)!;
-        },
-        codec: SseCodec(
-          decodeSuccessData: sse_decode_unit,
-          decodeErrorData: null,
-        ),
-        constMeta: kCrateApiPolicyPolicyContinuedTrackerMarkAttachedConstMeta,
-        argValues: [tracker, nowMs],
-        apiImpl: this,
-      ),
-    );
-  }
-
-  TaskConstMeta
-  get kCrateApiPolicyPolicyContinuedTrackerMarkAttachedConstMeta =>
-      const TaskConstMeta(
-        debugName: "policy_continued_tracker_mark_attached",
-        argNames: ["tracker", "nowMs"],
-      );
-
-  @override
-  NativeContinuedFetchTracker crateApiPolicyPolicyContinuedTrackerNew({
-    required int statusCode,
-    String? contentRange,
-    String? etag,
-    required PlatformInt64 stallAfterMs,
-    required PlatformInt64 headersStallMs,
-    required int maxContinuations,
-    required PlatformInt64 nowMs,
-  }) {
-    return handler.executeSync(
-      SyncTask(
-        callFfi: () {
-          final serializer = SseSerializer(generalizedFrbRustBinding);
-          sse_encode_u_16(statusCode, serializer);
-          sse_encode_opt_String(contentRange, serializer);
-          sse_encode_opt_String(etag, serializer);
-          sse_encode_i_64(stallAfterMs, serializer);
-          sse_encode_i_64(headersStallMs, serializer);
-          sse_encode_u_32(maxContinuations, serializer);
-          sse_encode_i_64(nowMs, serializer);
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 42)!;
-        },
-        codec: SseCodec(
-          decodeSuccessData:
-              sse_decode_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerNativeContinuedFetchTracker,
+          decodeSuccessData: sse_decode_String,
           decodeErrorData: sse_decode_policy_ffi_error,
         ),
-        constMeta: kCrateApiPolicyPolicyContinuedTrackerNewConstMeta,
-        argValues: [
-          statusCode,
-          contentRange,
-          etag,
-          stallAfterMs,
-          headersStallMs,
-          maxContinuations,
-          nowMs,
-        ],
+        constMeta: kCrateApiPolicyPolicyControlSyncConstMeta,
+        argValues: [policy, requestJson],
         apiImpl: this,
       ),
     );
   }
 
-  TaskConstMeta get kCrateApiPolicyPolicyContinuedTrackerNewConstMeta =>
+  TaskConstMeta get kCrateApiPolicyPolicyControlSyncConstMeta =>
       const TaskConstMeta(
-        debugName: "policy_continued_tracker_new",
-        argNames: [
-          "statusCode",
-          "contentRange",
-          "etag",
-          "stallAfterMs",
-          "headersStallMs",
-          "maxContinuations",
-          "nowMs",
-        ],
-      );
-
-  @override
-  ContinuedChunkResultDto crateApiPolicyPolicyContinuedTrackerOnChunk({
-    required NativeContinuedFetchTracker tracker,
-    required PlatformInt64 len,
-    required PlatformInt64 nowMs,
-  }) {
-    return handler.executeSync(
-      SyncTask(
-        callFfi: () {
-          final serializer = SseSerializer(generalizedFrbRustBinding);
-          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerNativeContinuedFetchTracker(
-            tracker,
-            serializer,
-          );
-          sse_encode_i_64(len, serializer);
-          sse_encode_i_64(nowMs, serializer);
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 43)!;
-        },
-        codec: SseCodec(
-          decodeSuccessData: sse_decode_continued_chunk_result_dto,
-          decodeErrorData: null,
-        ),
-        constMeta: kCrateApiPolicyPolicyContinuedTrackerOnChunkConstMeta,
-        argValues: [tracker, len, nowMs],
-        apiImpl: this,
-      ),
-    );
-  }
-
-  TaskConstMeta get kCrateApiPolicyPolicyContinuedTrackerOnChunkConstMeta =>
-      const TaskConstMeta(
-        debugName: "policy_continued_tracker_on_chunk",
-        argNames: ["tracker", "len", "nowMs"],
-      );
-
-  @override
-  bool crateApiPolicyPolicyContinuedTrackerOnEof({
-    required NativeContinuedFetchTracker tracker,
-  }) {
-    return handler.executeSync(
-      SyncTask(
-        callFfi: () {
-          final serializer = SseSerializer(generalizedFrbRustBinding);
-          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerNativeContinuedFetchTracker(
-            tracker,
-            serializer,
-          );
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 44)!;
-        },
-        codec: SseCodec(
-          decodeSuccessData: sse_decode_bool,
-          decodeErrorData: null,
-        ),
-        constMeta: kCrateApiPolicyPolicyContinuedTrackerOnEofConstMeta,
-        argValues: [tracker],
-        apiImpl: this,
-      ),
-    );
-  }
-
-  TaskConstMeta get kCrateApiPolicyPolicyContinuedTrackerOnEofConstMeta =>
-      const TaskConstMeta(
-        debugName: "policy_continued_tracker_on_eof",
-        argNames: ["tracker"],
-      );
-
-  @override
-  ContinuedResponseDecisionDto crateApiPolicyPolicyContinuedTrackerOnResponse({
-    required NativeContinuedFetchTracker tracker,
-    required int statusCode,
-    String? contentRange,
-  }) {
-    return handler.executeSync(
-      SyncTask(
-        callFfi: () {
-          final serializer = SseSerializer(generalizedFrbRustBinding);
-          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerNativeContinuedFetchTracker(
-            tracker,
-            serializer,
-          );
-          sse_encode_u_16(statusCode, serializer);
-          sse_encode_opt_String(contentRange, serializer);
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 45)!;
-        },
-        codec: SseCodec(
-          decodeSuccessData: sse_decode_continued_response_decision_dto,
-          decodeErrorData: null,
-        ),
-        constMeta: kCrateApiPolicyPolicyContinuedTrackerOnResponseConstMeta,
-        argValues: [tracker, statusCode, contentRange],
-        apiImpl: this,
-      ),
-    );
-  }
-
-  TaskConstMeta get kCrateApiPolicyPolicyContinuedTrackerOnResponseConstMeta =>
-      const TaskConstMeta(
-        debugName: "policy_continued_tracker_on_response",
-        argNames: ["tracker", "statusCode", "contentRange"],
-      );
-
-  @override
-  ContinuedPlanDto crateApiPolicyPolicyContinuedTrackerPlanContinuation({
-    required NativeContinuedFetchTracker tracker,
-    required PlatformInt64 nowMs,
-  }) {
-    return handler.executeSync(
-      SyncTask(
-        callFfi: () {
-          final serializer = SseSerializer(generalizedFrbRustBinding);
-          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerNativeContinuedFetchTracker(
-            tracker,
-            serializer,
-          );
-          sse_encode_i_64(nowMs, serializer);
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 46)!;
-        },
-        codec: SseCodec(
-          decodeSuccessData: sse_decode_continued_plan_dto,
-          decodeErrorData: null,
-        ),
-        constMeta:
-            kCrateApiPolicyPolicyContinuedTrackerPlanContinuationConstMeta,
-        argValues: [tracker, nowMs],
-        apiImpl: this,
-      ),
-    );
-  }
-
-  TaskConstMeta
-  get kCrateApiPolicyPolicyContinuedTrackerPlanContinuationConstMeta =>
-      const TaskConstMeta(
-        debugName: "policy_continued_tracker_plan_continuation",
-        argNames: ["tracker", "nowMs"],
-      );
-
-  @override
-  void crateApiPolicyPolicyContinuedTrackerSetPaused({
-    required NativeContinuedFetchTracker tracker,
-    required bool paused,
-    required PlatformInt64 nowMs,
-  }) {
-    return handler.executeSync(
-      SyncTask(
-        callFfi: () {
-          final serializer = SseSerializer(generalizedFrbRustBinding);
-          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerNativeContinuedFetchTracker(
-            tracker,
-            serializer,
-          );
-          sse_encode_bool(paused, serializer);
-          sse_encode_i_64(nowMs, serializer);
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 47)!;
-        },
-        codec: SseCodec(
-          decodeSuccessData: sse_decode_unit,
-          decodeErrorData: null,
-        ),
-        constMeta: kCrateApiPolicyPolicyContinuedTrackerSetPausedConstMeta,
-        argValues: [tracker, paused, nowMs],
-        apiImpl: this,
-      ),
-    );
-  }
-
-  TaskConstMeta get kCrateApiPolicyPolicyContinuedTrackerSetPausedConstMeta =>
-      const TaskConstMeta(
-        debugName: "policy_continued_tracker_set_paused",
-        argNames: ["tracker", "paused", "nowMs"],
-      );
-
-  @override
-  void crateApiPolicyPolicyDiagnosticsClear({
-    required NativeNetworkPolicy policy,
-  }) {
-    return handler.executeSync(
-      SyncTask(
-        callFfi: () {
-          final serializer = SseSerializer(generalizedFrbRustBinding);
-          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerNativeNetworkPolicy(
-            policy,
-            serializer,
-          );
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 48)!;
-        },
-        codec: SseCodec(
-          decodeSuccessData: sse_decode_unit,
-          decodeErrorData: null,
-        ),
-        constMeta: kCrateApiPolicyPolicyDiagnosticsClearConstMeta,
-        argValues: [policy],
-        apiImpl: this,
-      ),
-    );
-  }
-
-  TaskConstMeta get kCrateApiPolicyPolicyDiagnosticsClearConstMeta =>
-      const TaskConstMeta(
-        debugName: "policy_diagnostics_clear",
-        argNames: ["policy"],
-      );
-
-  @override
-  List<PolicyDiagnosticEventDto> crateApiPolicyPolicyDiagnosticsEvents({
-    required NativeNetworkPolicy policy,
-  }) {
-    return handler.executeSync(
-      SyncTask(
-        callFfi: () {
-          final serializer = SseSerializer(generalizedFrbRustBinding);
-          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerNativeNetworkPolicy(
-            policy,
-            serializer,
-          );
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 49)!;
-        },
-        codec: SseCodec(
-          decodeSuccessData: sse_decode_list_policy_diagnostic_event_dto,
-          decodeErrorData: null,
-        ),
-        constMeta: kCrateApiPolicyPolicyDiagnosticsEventsConstMeta,
-        argValues: [policy],
-        apiImpl: this,
-      ),
-    );
-  }
-
-  TaskConstMeta get kCrateApiPolicyPolicyDiagnosticsEventsConstMeta =>
-      const TaskConstMeta(
-        debugName: "policy_diagnostics_events",
-        argNames: ["policy"],
-      );
-
-  @override
-  void crateApiPolicyPolicyDiagnosticsRecord({
-    required NativeNetworkPolicy policy,
-    required String host,
-    required PolicyDestinationPurposeDto purpose,
-    required NetworkRouteDto route,
-    required PolicyFailureKindDto failure,
-    required PlatformInt64 latencyMs,
-    required String capability,
-  }) {
-    return handler.executeSync(
-      SyncTask(
-        callFfi: () {
-          final serializer = SseSerializer(generalizedFrbRustBinding);
-          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerNativeNetworkPolicy(
-            policy,
-            serializer,
-          );
-          sse_encode_String(host, serializer);
-          sse_encode_policy_destination_purpose_dto(purpose, serializer);
-          sse_encode_box_autoadd_network_route_dto(route, serializer);
-          sse_encode_policy_failure_kind_dto(failure, serializer);
-          sse_encode_i_64(latencyMs, serializer);
-          sse_encode_String(capability, serializer);
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 50)!;
-        },
-        codec: SseCodec(
-          decodeSuccessData: sse_decode_unit,
-          decodeErrorData: sse_decode_policy_ffi_error,
-        ),
-        constMeta: kCrateApiPolicyPolicyDiagnosticsRecordConstMeta,
-        argValues: [
-          policy,
-          host,
-          purpose,
-          route,
-          failure,
-          latencyMs,
-          capability,
-        ],
-        apiImpl: this,
-      ),
-    );
-  }
-
-  TaskConstMeta get kCrateApiPolicyPolicyDiagnosticsRecordConstMeta =>
-      const TaskConstMeta(
-        debugName: "policy_diagnostics_record",
-        argNames: [
-          "policy",
-          "host",
-          "purpose",
-          "route",
-          "failure",
-          "latencyMs",
-          "capability",
-        ],
+        debugName: "policy_control_sync",
+        argNames: ["policy", "requestJson"],
       );
 
   @override
@@ -2649,7 +1810,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
             policy,
             serializer,
           );
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 51)!;
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 37)!;
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_unit,
@@ -2669,10 +1830,9 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       );
 
   @override
-  EchConfigResultDto? crateApiPolicyPolicyDohCachedEch({
+  String crateApiPolicyPolicyDohControlSync({
     required NativeDohResolver resolver,
-    required String frontHost,
-    required NetworkRevisionDto revision,
+    required String requestJson,
   }) {
     return handler.executeSync(
       SyncTask(
@@ -2682,25 +1842,24 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
             resolver,
             serializer,
           );
-          sse_encode_String(frontHost, serializer);
-          sse_encode_box_autoadd_network_revision_dto(revision, serializer);
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 52)!;
+          sse_encode_String(requestJson, serializer);
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 38)!;
         },
         codec: SseCodec(
-          decodeSuccessData: sse_decode_opt_box_autoadd_ech_config_result_dto,
-          decodeErrorData: null,
+          decodeSuccessData: sse_decode_String,
+          decodeErrorData: sse_decode_policy_ffi_error,
         ),
-        constMeta: kCrateApiPolicyPolicyDohCachedEchConstMeta,
-        argValues: [resolver, frontHost, revision],
+        constMeta: kCrateApiPolicyPolicyDohControlSyncConstMeta,
+        argValues: [resolver, requestJson],
         apiImpl: this,
       ),
     );
   }
 
-  TaskConstMeta get kCrateApiPolicyPolicyDohCachedEchConstMeta =>
+  TaskConstMeta get kCrateApiPolicyPolicyDohControlSyncConstMeta =>
       const TaskConstMeta(
-        debugName: "policy_doh_cached_ech",
-        argNames: ["resolver", "frontHost", "revision"],
+        debugName: "policy_doh_control_sync",
+        argNames: ["resolver", "requestJson"],
       );
 
   @override
@@ -2713,7 +1872,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
             resolver,
             serializer,
           );
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 53)!;
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 39)!;
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_unit,
@@ -2736,7 +1895,8 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   Future<EchConfigResultDto> crateApiPolicyPolicyDohLookupEch({
     required NativeDohResolver resolver,
     required String frontHost,
-    required NetworkRevisionDto revision,
+    required PlatformInt64 revisionValue,
+    required String networkIdentity,
     required NativeCancelToken cancelToken,
   }) {
     return handler.executeNormal(
@@ -2748,7 +1908,8 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
             serializer,
           );
           sse_encode_String(frontHost, serializer);
-          sse_encode_box_autoadd_network_revision_dto(revision, serializer);
+          sse_encode_i_64(revisionValue, serializer);
+          sse_encode_String(networkIdentity, serializer);
           sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerNativeCancelToken(
             cancelToken,
             serializer,
@@ -2756,7 +1917,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 54,
+            funcId: 40,
             port: port_,
           );
         },
@@ -2765,7 +1926,13 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           decodeErrorData: sse_decode_policy_ffi_error,
         ),
         constMeta: kCrateApiPolicyPolicyDohLookupEchConstMeta,
-        argValues: [resolver, frontHost, revision, cancelToken],
+        argValues: [
+          resolver,
+          frontHost,
+          revisionValue,
+          networkIdentity,
+          cancelToken,
+        ],
         apiImpl: this,
       ),
     );
@@ -2774,47 +1941,21 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   TaskConstMeta get kCrateApiPolicyPolicyDohLookupEchConstMeta =>
       const TaskConstMeta(
         debugName: "policy_doh_lookup_ech",
-        argNames: ["resolver", "frontHost", "revision", "cancelToken"],
-      );
-
-  @override
-  void crateApiPolicyPolicyDohRebindInitialIdentity({
-    required NativeDohResolver resolver,
-    required String identity,
-  }) {
-    return handler.executeSync(
-      SyncTask(
-        callFfi: () {
-          final serializer = SseSerializer(generalizedFrbRustBinding);
-          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerNativeDohResolver(
-            resolver,
-            serializer,
-          );
-          sse_encode_String(identity, serializer);
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 55)!;
-        },
-        codec: SseCodec(
-          decodeSuccessData: sse_decode_unit,
-          decodeErrorData: null,
-        ),
-        constMeta: kCrateApiPolicyPolicyDohRebindInitialIdentityConstMeta,
-        argValues: [resolver, identity],
-        apiImpl: this,
-      ),
-    );
-  }
-
-  TaskConstMeta get kCrateApiPolicyPolicyDohRebindInitialIdentityConstMeta =>
-      const TaskConstMeta(
-        debugName: "policy_doh_rebind_initial_identity",
-        argNames: ["resolver", "identity"],
+        argNames: [
+          "resolver",
+          "frontHost",
+          "revisionValue",
+          "networkIdentity",
+          "cancelToken",
+        ],
       );
 
   @override
   Future<ResolvedHostDto> crateApiPolicyPolicyDohResolve({
     required NativeDohResolver resolver,
     required String host,
-    required NetworkRevisionDto revision,
+    required PlatformInt64 revisionValue,
+    required String networkIdentity,
     required NativeCancelToken cancelToken,
   }) {
     return handler.executeNormal(
@@ -2826,7 +1967,8 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
             serializer,
           );
           sse_encode_String(host, serializer);
-          sse_encode_box_autoadd_network_revision_dto(revision, serializer);
+          sse_encode_i_64(revisionValue, serializer);
+          sse_encode_String(networkIdentity, serializer);
           sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerNativeCancelToken(
             cancelToken,
             serializer,
@@ -2834,7 +1976,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 56,
+            funcId: 41,
             port: port_,
           );
         },
@@ -2843,7 +1985,13 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           decodeErrorData: sse_decode_policy_ffi_error,
         ),
         constMeta: kCrateApiPolicyPolicyDohResolveConstMeta,
-        argValues: [resolver, host, revision, cancelToken],
+        argValues: [
+          resolver,
+          host,
+          revisionValue,
+          networkIdentity,
+          cancelToken,
+        ],
         apiImpl: this,
       ),
     );
@@ -2852,19 +2000,25 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   TaskConstMeta get kCrateApiPolicyPolicyDohResolveConstMeta =>
       const TaskConstMeta(
         debugName: "policy_doh_resolve",
-        argNames: ["resolver", "host", "revision", "cancelToken"],
+        argNames: [
+          "resolver",
+          "host",
+          "revisionValue",
+          "networkIdentity",
+          "cancelToken",
+        ],
       );
 
   @override
   NativeDohResolver crateApiPolicyPolicyDohResolverNew({
-    required DohResolverConfigDto config,
+    required String configJson,
   }) {
     return handler.executeSync(
       SyncTask(
         callFfi: () {
           final serializer = SseSerializer(generalizedFrbRustBinding);
-          sse_encode_box_autoadd_doh_resolver_config_dto(config, serializer);
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 57)!;
+          sse_encode_String(configJson, serializer);
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 42)!;
         },
         codec: SseCodec(
           decodeSuccessData:
@@ -2872,7 +2026,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           decodeErrorData: sse_decode_policy_ffi_error,
         ),
         constMeta: kCrateApiPolicyPolicyDohResolverNewConstMeta,
-        argValues: [config],
+        argValues: [configJson],
         apiImpl: this,
       ),
     );
@@ -2881,109 +2035,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   TaskConstMeta get kCrateApiPolicyPolicyDohResolverNewConstMeta =>
       const TaskConstMeta(
         debugName: "policy_doh_resolver_new",
-        argNames: ["config"],
-      );
-
-  @override
-  void crateApiPolicyPolicyDohSeedEch({
-    required NativeDohResolver resolver,
-    required String frontHost,
-    required NetworkRevisionDto revision,
-    required EchConfigResultDto result,
-  }) {
-    return handler.executeSync(
-      SyncTask(
-        callFfi: () {
-          final serializer = SseSerializer(generalizedFrbRustBinding);
-          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerNativeDohResolver(
-            resolver,
-            serializer,
-          );
-          sse_encode_String(frontHost, serializer);
-          sse_encode_box_autoadd_network_revision_dto(revision, serializer);
-          sse_encode_box_autoadd_ech_config_result_dto(result, serializer);
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 58)!;
-        },
-        codec: SseCodec(
-          decodeSuccessData: sse_decode_unit,
-          decodeErrorData: null,
-        ),
-        constMeta: kCrateApiPolicyPolicyDohSeedEchConstMeta,
-        argValues: [resolver, frontHost, revision, result],
-        apiImpl: this,
-      ),
-    );
-  }
-
-  TaskConstMeta get kCrateApiPolicyPolicyDohSeedEchConstMeta =>
-      const TaskConstMeta(
-        debugName: "policy_doh_seed_ech",
-        argNames: ["resolver", "frontHost", "revision", "result"],
-      );
-
-  @override
-  List<PolicySideEffectDto> crateApiPolicyPolicyDrainSideEffects({
-    required NativeNetworkPolicy policy,
-  }) {
-    return handler.executeSync(
-      SyncTask(
-        callFfi: () {
-          final serializer = SseSerializer(generalizedFrbRustBinding);
-          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerNativeNetworkPolicy(
-            policy,
-            serializer,
-          );
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 59)!;
-        },
-        codec: SseCodec(
-          decodeSuccessData: sse_decode_list_policy_side_effect_dto,
-          decodeErrorData: null,
-        ),
-        constMeta: kCrateApiPolicyPolicyDrainSideEffectsConstMeta,
-        argValues: [policy],
-        apiImpl: this,
-      ),
-    );
-  }
-
-  TaskConstMeta get kCrateApiPolicyPolicyDrainSideEffectsConstMeta =>
-      const TaskConstMeta(
-        debugName: "policy_drain_side_effects",
-        argNames: ["policy"],
-      );
-
-  @override
-  List<PolicyEffectiveRouteEntryDto>
-  crateApiPolicyPolicyEffectiveRouteSnapshot({
-    required NativeNetworkPolicy policy,
-    required PlatformInt64 nowMs,
-  }) {
-    return handler.executeSync(
-      SyncTask(
-        callFfi: () {
-          final serializer = SseSerializer(generalizedFrbRustBinding);
-          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerNativeNetworkPolicy(
-            policy,
-            serializer,
-          );
-          sse_encode_i_64(nowMs, serializer);
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 60)!;
-        },
-        codec: SseCodec(
-          decodeSuccessData: sse_decode_list_policy_effective_route_entry_dto,
-          decodeErrorData: null,
-        ),
-        constMeta: kCrateApiPolicyPolicyEffectiveRouteSnapshotConstMeta,
-        argValues: [policy, nowMs],
-        apiImpl: this,
-      ),
-    );
-  }
-
-  TaskConstMeta get kCrateApiPolicyPolicyEffectiveRouteSnapshotConstMeta =>
-      const TaskConstMeta(
-        debugName: "policy_effective_route_snapshot",
-        argNames: ["policy", "nowMs"],
+        argNames: ["configJson"],
       );
 
   @override
@@ -3008,7 +2060,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 61,
+            funcId: 43,
             port: port_,
           );
         },
@@ -3054,7 +2106,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
             pdeCallFfi(
               generalizedFrbRustBinding,
               serializer,
-              funcId: 62,
+              funcId: 44,
               port: port_,
             );
           },
@@ -3078,639 +2130,28 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       );
 
   @override
-  List<PolicyRouteKindDto> crateApiPolicyPolicyFallbackTiers({
-    required PolicyDestinationPurposeDto purpose,
-    required String host,
-  }) {
-    return handler.executeSync(
-      SyncTask(
-        callFfi: () {
-          final serializer = SseSerializer(generalizedFrbRustBinding);
-          sse_encode_policy_destination_purpose_dto(purpose, serializer);
-          sse_encode_String(host, serializer);
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 63)!;
-        },
-        codec: SseCodec(
-          decodeSuccessData: sse_decode_list_policy_route_kind_dto,
-          decodeErrorData: null,
-        ),
-        constMeta: kCrateApiPolicyPolicyFallbackTiersConstMeta,
-        argValues: [purpose, host],
-        apiImpl: this,
-      ),
-    );
-  }
-
-  TaskConstMeta get kCrateApiPolicyPolicyFallbackTiersConstMeta =>
-      const TaskConstMeta(
-        debugName: "policy_fallback_tiers",
-        argNames: ["purpose", "host"],
-      );
-
-  @override
-  bool crateApiPolicyPolicyHasStrictMemory({
-    required NativeNetworkPolicy policy,
-    required String host,
-    required PlatformInt64 nowMs,
-  }) {
-    return handler.executeSync(
-      SyncTask(
-        callFfi: () {
-          final serializer = SseSerializer(generalizedFrbRustBinding);
-          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerNativeNetworkPolicy(
-            policy,
-            serializer,
-          );
-          sse_encode_String(host, serializer);
-          sse_encode_i_64(nowMs, serializer);
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 64)!;
-        },
-        codec: SseCodec(
-          decodeSuccessData: sse_decode_bool,
-          decodeErrorData: null,
-        ),
-        constMeta: kCrateApiPolicyPolicyHasStrictMemoryConstMeta,
-        argValues: [policy, host, nowMs],
-        apiImpl: this,
-      ),
-    );
-  }
-
-  TaskConstMeta get kCrateApiPolicyPolicyHasStrictMemoryConstMeta =>
-      const TaskConstMeta(
-        debugName: "policy_has_strict_memory",
-        argNames: ["policy", "host", "nowMs"],
-      );
-
-  @override
-  String? crateApiPolicyPolicyImageCandidateKey({
-    required PolicyRouteKindDto kind,
-    String? address,
-  }) {
-    return handler.executeSync(
-      SyncTask(
-        callFfi: () {
-          final serializer = SseSerializer(generalizedFrbRustBinding);
-          sse_encode_policy_route_kind_dto(kind, serializer);
-          sse_encode_opt_String(address, serializer);
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 65)!;
-        },
-        codec: SseCodec(
-          decodeSuccessData: sse_decode_opt_String,
-          decodeErrorData: null,
-        ),
-        constMeta: kCrateApiPolicyPolicyImageCandidateKeyConstMeta,
-        argValues: [kind, address],
-        apiImpl: this,
-      ),
-    );
-  }
-
-  TaskConstMeta get kCrateApiPolicyPolicyImageCandidateKeyConstMeta =>
-      const TaskConstMeta(
-        debugName: "policy_image_candidate_key",
-        argNames: ["kind", "address"],
-      );
-
-  @override
-  void crateApiPolicyPolicyImageRouteFailed({
-    required NativeNetworkPolicy policy,
-    required String host,
-    required NetworkRouteDto route,
-    required PlatformInt64 nowMs,
-  }) {
-    return handler.executeSync(
-      SyncTask(
-        callFfi: () {
-          final serializer = SseSerializer(generalizedFrbRustBinding);
-          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerNativeNetworkPolicy(
-            policy,
-            serializer,
-          );
-          sse_encode_String(host, serializer);
-          sse_encode_box_autoadd_network_route_dto(route, serializer);
-          sse_encode_i_64(nowMs, serializer);
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 66)!;
-        },
-        codec: SseCodec(
-          decodeSuccessData: sse_decode_unit,
-          decodeErrorData: sse_decode_policy_ffi_error,
-        ),
-        constMeta: kCrateApiPolicyPolicyImageRouteFailedConstMeta,
-        argValues: [policy, host, route, nowMs],
-        apiImpl: this,
-      ),
-    );
-  }
-
-  TaskConstMeta get kCrateApiPolicyPolicyImageRouteFailedConstMeta =>
-      const TaskConstMeta(
-        debugName: "policy_image_route_failed",
-        argNames: ["policy", "host", "route", "nowMs"],
-      );
-
-  @override
-  void crateApiPolicyPolicyImageRouteLoaded({
-    required NativeNetworkPolicy policy,
-    required String host,
-    required NetworkRouteDto route,
-  }) {
-    return handler.executeSync(
-      SyncTask(
-        callFfi: () {
-          final serializer = SseSerializer(generalizedFrbRustBinding);
-          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerNativeNetworkPolicy(
-            policy,
-            serializer,
-          );
-          sse_encode_String(host, serializer);
-          sse_encode_box_autoadd_network_route_dto(route, serializer);
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 67)!;
-        },
-        codec: SseCodec(
-          decodeSuccessData: sse_decode_unit,
-          decodeErrorData: sse_decode_policy_ffi_error,
-        ),
-        constMeta: kCrateApiPolicyPolicyImageRouteLoadedConstMeta,
-        argValues: [policy, host, route],
-        apiImpl: this,
-      ),
-    );
-  }
-
-  TaskConstMeta get kCrateApiPolicyPolicyImageRouteLoadedConstMeta =>
-      const TaskConstMeta(
-        debugName: "policy_image_route_loaded",
-        argNames: ["policy", "host", "route"],
-      );
-
-  @override
-  List<PolicyImageStandingDto> crateApiPolicyPolicyImageRouteStandings({
-    required NativeNetworkPolicy policy,
-    required PlatformInt64 nowMs,
-  }) {
-    return handler.executeSync(
-      SyncTask(
-        callFfi: () {
-          final serializer = SseSerializer(generalizedFrbRustBinding);
-          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerNativeNetworkPolicy(
-            policy,
-            serializer,
-          );
-          sse_encode_i_64(nowMs, serializer);
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 68)!;
-        },
-        codec: SseCodec(
-          decodeSuccessData: sse_decode_list_policy_image_standing_dto,
-          decodeErrorData: null,
-        ),
-        constMeta: kCrateApiPolicyPolicyImageRouteStandingsConstMeta,
-        argValues: [policy, nowMs],
-        apiImpl: this,
-      ),
-    );
-  }
-
-  TaskConstMeta get kCrateApiPolicyPolicyImageRouteStandingsConstMeta =>
-      const TaskConstMeta(
-        debugName: "policy_image_route_standings",
-        argNames: ["policy", "nowMs"],
-      );
-
-  @override
-  void crateApiPolicyPolicyImageScoresNoteRanges({
-    required NativeNetworkPolicy policy,
-    required String networkIdentity,
-    required String candidate,
-    required bool served,
-  }) {
-    return handler.executeSync(
-      SyncTask(
-        callFfi: () {
-          final serializer = SseSerializer(generalizedFrbRustBinding);
-          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerNativeNetworkPolicy(
-            policy,
-            serializer,
-          );
-          sse_encode_String(networkIdentity, serializer);
-          sse_encode_String(candidate, serializer);
-          sse_encode_bool(served, serializer);
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 69)!;
-        },
-        codec: SseCodec(
-          decodeSuccessData: sse_decode_unit,
-          decodeErrorData: null,
-        ),
-        constMeta: kCrateApiPolicyPolicyImageScoresNoteRangesConstMeta,
-        argValues: [policy, networkIdentity, candidate, served],
-        apiImpl: this,
-      ),
-    );
-  }
-
-  TaskConstMeta get kCrateApiPolicyPolicyImageScoresNoteRangesConstMeta =>
-      const TaskConstMeta(
-        debugName: "policy_image_scores_note_ranges",
-        argNames: ["policy", "networkIdentity", "candidate", "served"],
-      );
-
-  @override
-  List<String> crateApiPolicyPolicyImageScoresOrder({
-    required NativeNetworkPolicy policy,
-    required List<String> candidates,
-    required bool background,
-    required PlatformInt64 nowMs,
-  }) {
-    return handler.executeSync(
-      SyncTask(
-        callFfi: () {
-          final serializer = SseSerializer(generalizedFrbRustBinding);
-          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerNativeNetworkPolicy(
-            policy,
-            serializer,
-          );
-          sse_encode_list_String(candidates, serializer);
-          sse_encode_bool(background, serializer);
-          sse_encode_i_64(nowMs, serializer);
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 70)!;
-        },
-        codec: SseCodec(
-          decodeSuccessData: sse_decode_list_String,
-          decodeErrorData: null,
-        ),
-        constMeta: kCrateApiPolicyPolicyImageScoresOrderConstMeta,
-        argValues: [policy, candidates, background, nowMs],
-        apiImpl: this,
-      ),
-    );
-  }
-
-  TaskConstMeta get kCrateApiPolicyPolicyImageScoresOrderConstMeta =>
-      const TaskConstMeta(
-        debugName: "policy_image_scores_order",
-        argNames: ["policy", "candidates", "background", "nowMs"],
-      );
-
-  @override
-  void crateApiPolicyPolicyImageScoresRecord({
-    required NativeNetworkPolicy policy,
-    required String networkIdentity,
-    required ImageRouteSampleDto sample,
-    required PlatformInt64 nowMs,
-  }) {
-    return handler.executeSync(
-      SyncTask(
-        callFfi: () {
-          final serializer = SseSerializer(generalizedFrbRustBinding);
-          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerNativeNetworkPolicy(
-            policy,
-            serializer,
-          );
-          sse_encode_String(networkIdentity, serializer);
-          sse_encode_box_autoadd_image_route_sample_dto(sample, serializer);
-          sse_encode_i_64(nowMs, serializer);
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 71)!;
-        },
-        codec: SseCodec(
-          decodeSuccessData: sse_decode_unit,
-          decodeErrorData: null,
-        ),
-        constMeta: kCrateApiPolicyPolicyImageScoresRecordConstMeta,
-        argValues: [policy, networkIdentity, sample, nowMs],
-        apiImpl: this,
-      ),
-    );
-  }
-
-  TaskConstMeta get kCrateApiPolicyPolicyImageScoresRecordConstMeta =>
-      const TaskConstMeta(
-        debugName: "policy_image_scores_record",
-        argNames: ["policy", "networkIdentity", "sample", "nowMs"],
-      );
-
-  @override
-  void crateApiPolicyPolicyImageScoresRelease({
-    required NativeNetworkPolicy policy,
-    required String candidate,
-  }) {
-    return handler.executeSync(
-      SyncTask(
-        callFfi: () {
-          final serializer = SseSerializer(generalizedFrbRustBinding);
-          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerNativeNetworkPolicy(
-            policy,
-            serializer,
-          );
-          sse_encode_String(candidate, serializer);
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 72)!;
-        },
-        codec: SseCodec(
-          decodeSuccessData: sse_decode_unit,
-          decodeErrorData: null,
-        ),
-        constMeta: kCrateApiPolicyPolicyImageScoresReleaseConstMeta,
-        argValues: [policy, candidate],
-        apiImpl: this,
-      ),
-    );
-  }
-
-  TaskConstMeta get kCrateApiPolicyPolicyImageScoresReleaseConstMeta =>
-      const TaskConstMeta(
-        debugName: "policy_image_scores_release",
-        argNames: ["policy", "candidate"],
-      );
-
-  @override
-  void crateApiPolicyPolicyImageScoresSeed({
-    required NativeNetworkPolicy policy,
-    required List<ImageRouteScoreEntryDto> scores,
-    required PlatformInt64 nowMs,
-  }) {
-    return handler.executeSync(
-      SyncTask(
-        callFfi: () {
-          final serializer = SseSerializer(generalizedFrbRustBinding);
-          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerNativeNetworkPolicy(
-            policy,
-            serializer,
-          );
-          sse_encode_list_image_route_score_entry_dto(scores, serializer);
-          sse_encode_i_64(nowMs, serializer);
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 73)!;
-        },
-        codec: SseCodec(
-          decodeSuccessData: sse_decode_unit,
-          decodeErrorData: null,
-        ),
-        constMeta: kCrateApiPolicyPolicyImageScoresSeedConstMeta,
-        argValues: [policy, scores, nowMs],
-        apiImpl: this,
-      ),
-    );
-  }
-
-  TaskConstMeta get kCrateApiPolicyPolicyImageScoresSeedConstMeta =>
-      const TaskConstMeta(
-        debugName: "policy_image_scores_seed",
-        argNames: ["policy", "scores", "nowMs"],
-      );
-
-  @override
-  bool crateApiPolicyPolicyImageScoresServesRanges({
-    required NativeNetworkPolicy policy,
-    required String candidate,
-  }) {
-    return handler.executeSync(
-      SyncTask(
-        callFfi: () {
-          final serializer = SseSerializer(generalizedFrbRustBinding);
-          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerNativeNetworkPolicy(
-            policy,
-            serializer,
-          );
-          sse_encode_String(candidate, serializer);
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 74)!;
-        },
-        codec: SseCodec(
-          decodeSuccessData: sse_decode_bool,
-          decodeErrorData: null,
-        ),
-        constMeta: kCrateApiPolicyPolicyImageScoresServesRangesConstMeta,
-        argValues: [policy, candidate],
-        apiImpl: this,
-      ),
-    );
-  }
-
-  TaskConstMeta get kCrateApiPolicyPolicyImageScoresServesRangesConstMeta =>
-      const TaskConstMeta(
-        debugName: "policy_image_scores_serves_ranges",
-        argNames: ["policy", "candidate"],
-      );
-
-  @override
-  List<ImageRouteScoreEntryDto> crateApiPolicyPolicyImageScoresSnapshot({
-    required NativeNetworkPolicy policy,
-    required PlatformInt64 nowMs,
-  }) {
-    return handler.executeSync(
-      SyncTask(
-        callFfi: () {
-          final serializer = SseSerializer(generalizedFrbRustBinding);
-          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerNativeNetworkPolicy(
-            policy,
-            serializer,
-          );
-          sse_encode_i_64(nowMs, serializer);
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 75)!;
-        },
-        codec: SseCodec(
-          decodeSuccessData: sse_decode_list_image_route_score_entry_dto,
-          decodeErrorData: null,
-        ),
-        constMeta: kCrateApiPolicyPolicyImageScoresSnapshotConstMeta,
-        argValues: [policy, nowMs],
-        apiImpl: this,
-      ),
-    );
-  }
-
-  TaskConstMeta get kCrateApiPolicyPolicyImageScoresSnapshotConstMeta =>
-      const TaskConstMeta(
-        debugName: "policy_image_scores_snapshot",
-        argNames: ["policy", "nowMs"],
-      );
-
-  @override
-  void crateApiPolicyPolicyInvalidateGroupPreference({
-    required NativeNetworkPolicy policy,
-    required PolicyDestinationPurposeDto purpose,
-    required PolicyRouteKindDto kind,
-    required String host,
-  }) {
-    return handler.executeSync(
-      SyncTask(
-        callFfi: () {
-          final serializer = SseSerializer(generalizedFrbRustBinding);
-          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerNativeNetworkPolicy(
-            policy,
-            serializer,
-          );
-          sse_encode_policy_destination_purpose_dto(purpose, serializer);
-          sse_encode_policy_route_kind_dto(kind, serializer);
-          sse_encode_String(host, serializer);
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 76)!;
-        },
-        codec: SseCodec(
-          decodeSuccessData: sse_decode_unit,
-          decodeErrorData: null,
-        ),
-        constMeta: kCrateApiPolicyPolicyInvalidateGroupPreferenceConstMeta,
-        argValues: [policy, purpose, kind, host],
-        apiImpl: this,
-      ),
-    );
-  }
-
-  TaskConstMeta get kCrateApiPolicyPolicyInvalidateGroupPreferenceConstMeta =>
-      const TaskConstMeta(
-        debugName: "policy_invalidate_group_preference",
-        argNames: ["policy", "purpose", "kind", "host"],
-      );
-
-  @override
-  void crateApiPolicyPolicyInvalidateRoute({
-    required NativeNetworkPolicy policy,
-    required String host,
-    required NetworkRouteDto route,
-    required PolicyDestinationPurposeDto purpose,
-  }) {
-    return handler.executeSync(
-      SyncTask(
-        callFfi: () {
-          final serializer = SseSerializer(generalizedFrbRustBinding);
-          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerNativeNetworkPolicy(
-            policy,
-            serializer,
-          );
-          sse_encode_String(host, serializer);
-          sse_encode_box_autoadd_network_route_dto(route, serializer);
-          sse_encode_policy_destination_purpose_dto(purpose, serializer);
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 77)!;
-        },
-        codec: SseCodec(
-          decodeSuccessData: sse_decode_unit,
-          decodeErrorData: sse_decode_policy_ffi_error,
-        ),
-        constMeta: kCrateApiPolicyPolicyInvalidateRouteConstMeta,
-        argValues: [policy, host, route, purpose],
-        apiImpl: this,
-      ),
-    );
-  }
-
-  TaskConstMeta get kCrateApiPolicyPolicyInvalidateRouteConstMeta =>
-      const TaskConstMeta(
-        debugName: "policy_invalidate_route",
-        argNames: ["policy", "host", "route", "purpose"],
-      );
-
-  @override
-  bool crateApiPolicyPolicyIsPixivImage({
-    required PolicyDestinationPurposeDto purpose,
-    required String host,
-  }) {
-    return handler.executeSync(
-      SyncTask(
-        callFfi: () {
-          final serializer = SseSerializer(generalizedFrbRustBinding);
-          sse_encode_policy_destination_purpose_dto(purpose, serializer);
-          sse_encode_String(host, serializer);
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 78)!;
-        },
-        codec: SseCodec(
-          decodeSuccessData: sse_decode_bool,
-          decodeErrorData: null,
-        ),
-        constMeta: kCrateApiPolicyPolicyIsPixivImageConstMeta,
-        argValues: [purpose, host],
-        apiImpl: this,
-      ),
-    );
-  }
-
-  TaskConstMeta get kCrateApiPolicyPolicyIsPixivImageConstMeta =>
-      const TaskConstMeta(
-        debugName: "policy_is_pixiv_image",
-        argNames: ["purpose", "host"],
-      );
-
-  @override
-  bool crateApiPolicyPolicyIsRetryEligible({
-    required bool canReplay,
-    required PolicyFailureKindDto failure,
-    required PolicyRouteKindDto routeKind,
-  }) {
-    return handler.executeSync(
-      SyncTask(
-        callFfi: () {
-          final serializer = SseSerializer(generalizedFrbRustBinding);
-          sse_encode_bool(canReplay, serializer);
-          sse_encode_policy_failure_kind_dto(failure, serializer);
-          sse_encode_policy_route_kind_dto(routeKind, serializer);
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 79)!;
-        },
-        codec: SseCodec(
-          decodeSuccessData: sse_decode_bool,
-          decodeErrorData: null,
-        ),
-        constMeta: kCrateApiPolicyPolicyIsRetryEligibleConstMeta,
-        argValues: [canReplay, failure, routeKind],
-        apiImpl: this,
-      ),
-    );
-  }
-
-  TaskConstMeta get kCrateApiPolicyPolicyIsRetryEligibleConstMeta =>
-      const TaskConstMeta(
-        debugName: "policy_is_retry_eligible",
-        argNames: ["canReplay", "failure", "routeKind"],
-      );
-
-  @override
-  PolicyNetworkModeDto crateApiPolicyPolicyMode({
-    required NativeNetworkPolicy policy,
-  }) {
-    return handler.executeSync(
-      SyncTask(
-        callFfi: () {
-          final serializer = SseSerializer(generalizedFrbRustBinding);
-          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerNativeNetworkPolicy(
-            policy,
-            serializer,
-          );
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 80)!;
-        },
-        codec: SseCodec(
-          decodeSuccessData: sse_decode_policy_network_mode_dto,
-          decodeErrorData: null,
-        ),
-        constMeta: kCrateApiPolicyPolicyModeConstMeta,
-        argValues: [policy],
-        apiImpl: this,
-      ),
-    );
-  }
-
-  TaskConstMeta get kCrateApiPolicyPolicyModeConstMeta => const TaskConstMeta(
-    debugName: "policy_mode",
-    argNames: ["policy"],
-  );
-
-  @override
   NativeNetworkPolicy crateApiPolicyPolicyNewWithDoh({
-    required PolicyConfigDto config,
+    required String configJson,
     required NativeDohResolver dohResolver,
   }) {
     return handler.executeSync(
       SyncTask(
         callFfi: () {
           final serializer = SseSerializer(generalizedFrbRustBinding);
-          sse_encode_box_autoadd_policy_config_dto(config, serializer);
+          sse_encode_String(configJson, serializer);
           sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerNativeDohResolver(
             dohResolver,
             serializer,
           );
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 81)!;
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 45)!;
         },
         codec: SseCodec(
           decodeSuccessData:
               sse_decode_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerNativeNetworkPolicy,
-          decodeErrorData: null,
+          decodeErrorData: sse_decode_policy_ffi_error,
         ),
         constMeta: kCrateApiPolicyPolicyNewWithDohConstMeta,
-        argValues: [config, dohResolver],
+        argValues: [configJson, dohResolver],
         apiImpl: this,
       ),
     );
@@ -3719,27 +2160,27 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   TaskConstMeta get kCrateApiPolicyPolicyNewWithDohConstMeta =>
       const TaskConstMeta(
         debugName: "policy_new_with_doh",
-        argNames: ["config", "dohResolver"],
+        argNames: ["configJson", "dohResolver"],
       );
 
   @override
   NativeNetworkPolicy crateApiPolicyPolicyNewWithSystem({
-    required PolicyConfigDto config,
+    required String configJson,
   }) {
     return handler.executeSync(
       SyncTask(
         callFfi: () {
           final serializer = SseSerializer(generalizedFrbRustBinding);
-          sse_encode_box_autoadd_policy_config_dto(config, serializer);
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 82)!;
+          sse_encode_String(configJson, serializer);
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 46)!;
         },
         codec: SseCodec(
           decodeSuccessData:
               sse_decode_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerNativeNetworkPolicy,
-          decodeErrorData: null,
+          decodeErrorData: sse_decode_policy_ffi_error,
         ),
         constMeta: kCrateApiPolicyPolicyNewWithSystemConstMeta,
-        argValues: [config],
+        argValues: [configJson],
         apiImpl: this,
       ),
     );
@@ -3748,396 +2189,14 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   TaskConstMeta get kCrateApiPolicyPolicyNewWithSystemConstMeta =>
       const TaskConstMeta(
         debugName: "policy_new_with_system",
-        argNames: ["config"],
-      );
-
-  @override
-  NetworkRouteDto crateApiPolicyPolicyOriginRoute({
-    required NativeNetworkPolicy policy,
-    required String host,
-    String? preferredFirst,
-    required PlatformInt64 nowMs,
-  }) {
-    return handler.executeSync(
-      SyncTask(
-        callFfi: () {
-          final serializer = SseSerializer(generalizedFrbRustBinding);
-          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerNativeNetworkPolicy(
-            policy,
-            serializer,
-          );
-          sse_encode_String(host, serializer);
-          sse_encode_opt_String(preferredFirst, serializer);
-          sse_encode_i_64(nowMs, serializer);
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 83)!;
-        },
-        codec: SseCodec(
-          decodeSuccessData: sse_decode_network_route_dto,
-          decodeErrorData: null,
-        ),
-        constMeta: kCrateApiPolicyPolicyOriginRouteConstMeta,
-        argValues: [policy, host, preferredFirst, nowMs],
-        apiImpl: this,
-      ),
-    );
-  }
-
-  TaskConstMeta get kCrateApiPolicyPolicyOriginRouteConstMeta =>
-      const TaskConstMeta(
-        debugName: "policy_origin_route",
-        argNames: ["policy", "host", "preferredFirst", "nowMs"],
-      );
-
-  @override
-  void crateApiPolicyPolicyRememberProvenOrigins({
-    required NativeNetworkPolicy policy,
-    required List<String> addresses,
-  }) {
-    return handler.executeSync(
-      SyncTask(
-        callFfi: () {
-          final serializer = SseSerializer(generalizedFrbRustBinding);
-          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerNativeNetworkPolicy(
-            policy,
-            serializer,
-          );
-          sse_encode_list_String(addresses, serializer);
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 84)!;
-        },
-        codec: SseCodec(
-          decodeSuccessData: sse_decode_unit,
-          decodeErrorData: null,
-        ),
-        constMeta: kCrateApiPolicyPolicyRememberProvenOriginsConstMeta,
-        argValues: [policy, addresses],
-        apiImpl: this,
-      ),
-    );
-  }
-
-  TaskConstMeta get kCrateApiPolicyPolicyRememberProvenOriginsConstMeta =>
-      const TaskConstMeta(
-        debugName: "policy_remember_proven_origins",
-        argNames: ["policy", "addresses"],
-      );
-
-  @override
-  PolicySideEffectDto? crateApiPolicyPolicyRememberRoute({
-    required NativeNetworkPolicy policy,
-    required String host,
-    required NetworkRouteDto route,
-    required PolicyDestinationPurposeDto purpose,
-    required PlatformInt64 nowMs,
-  }) {
-    return handler.executeSync(
-      SyncTask(
-        callFfi: () {
-          final serializer = SseSerializer(generalizedFrbRustBinding);
-          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerNativeNetworkPolicy(
-            policy,
-            serializer,
-          );
-          sse_encode_String(host, serializer);
-          sse_encode_box_autoadd_network_route_dto(route, serializer);
-          sse_encode_policy_destination_purpose_dto(purpose, serializer);
-          sse_encode_i_64(nowMs, serializer);
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 85)!;
-        },
-        codec: SseCodec(
-          decodeSuccessData: sse_decode_opt_box_autoadd_policy_side_effect_dto,
-          decodeErrorData: sse_decode_policy_ffi_error,
-        ),
-        constMeta: kCrateApiPolicyPolicyRememberRouteConstMeta,
-        argValues: [policy, host, route, purpose, nowMs],
-        apiImpl: this,
-      ),
-    );
-  }
-
-  TaskConstMeta get kCrateApiPolicyPolicyRememberRouteConstMeta =>
-      const TaskConstMeta(
-        debugName: "policy_remember_route",
-        argNames: ["policy", "host", "route", "purpose", "nowMs"],
-      );
-
-  @override
-  PolicyRouteKindDto? crateApiPolicyPolicyRememberedGroupKind({
-    required NativeNetworkPolicy policy,
-    required PolicyDestinationPurposeDto purpose,
-    required String host,
-    required PlatformInt64 nowMs,
-  }) {
-    return handler.executeSync(
-      SyncTask(
-        callFfi: () {
-          final serializer = SseSerializer(generalizedFrbRustBinding);
-          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerNativeNetworkPolicy(
-            policy,
-            serializer,
-          );
-          sse_encode_policy_destination_purpose_dto(purpose, serializer);
-          sse_encode_String(host, serializer);
-          sse_encode_i_64(nowMs, serializer);
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 86)!;
-        },
-        codec: SseCodec(
-          decodeSuccessData: sse_decode_opt_box_autoadd_policy_route_kind_dto,
-          decodeErrorData: null,
-        ),
-        constMeta: kCrateApiPolicyPolicyRememberedGroupKindConstMeta,
-        argValues: [policy, purpose, host, nowMs],
-        apiImpl: this,
-      ),
-    );
-  }
-
-  TaskConstMeta get kCrateApiPolicyPolicyRememberedGroupKindConstMeta =>
-      const TaskConstMeta(
-        debugName: "policy_remembered_group_kind",
-        argNames: ["policy", "purpose", "host", "nowMs"],
-      );
-
-  @override
-  NetworkRouteDto? crateApiPolicyPolicyRememberedRoute({
-    required NativeNetworkPolicy policy,
-    required String host,
-    required PlatformInt64 nowMs,
-  }) {
-    return handler.executeSync(
-      SyncTask(
-        callFfi: () {
-          final serializer = SseSerializer(generalizedFrbRustBinding);
-          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerNativeNetworkPolicy(
-            policy,
-            serializer,
-          );
-          sse_encode_String(host, serializer);
-          sse_encode_i_64(nowMs, serializer);
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 87)!;
-        },
-        codec: SseCodec(
-          decodeSuccessData: sse_decode_opt_box_autoadd_network_route_dto,
-          decodeErrorData: null,
-        ),
-        constMeta: kCrateApiPolicyPolicyRememberedRouteConstMeta,
-        argValues: [policy, host, nowMs],
-        apiImpl: this,
-      ),
-    );
-  }
-
-  TaskConstMeta get kCrateApiPolicyPolicyRememberedRouteConstMeta =>
-      const TaskConstMeta(
-        debugName: "policy_remembered_route",
-        argNames: ["policy", "host", "nowMs"],
-      );
-
-  @override
-  PolicyRouteKindDto? crateApiPolicyPolicyRememberedRouteKind({
-    required NativeNetworkPolicy policy,
-    required String host,
-    required PlatformInt64 nowMs,
-  }) {
-    return handler.executeSync(
-      SyncTask(
-        callFfi: () {
-          final serializer = SseSerializer(generalizedFrbRustBinding);
-          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerNativeNetworkPolicy(
-            policy,
-            serializer,
-          );
-          sse_encode_String(host, serializer);
-          sse_encode_i_64(nowMs, serializer);
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 88)!;
-        },
-        codec: SseCodec(
-          decodeSuccessData: sse_decode_opt_box_autoadd_policy_route_kind_dto,
-          decodeErrorData: null,
-        ),
-        constMeta: kCrateApiPolicyPolicyRememberedRouteKindConstMeta,
-        argValues: [policy, host, nowMs],
-        apiImpl: this,
-      ),
-    );
-  }
-
-  TaskConstMeta get kCrateApiPolicyPolicyRememberedRouteKindConstMeta =>
-      const TaskConstMeta(
-        debugName: "policy_remembered_route_kind",
-        argNames: ["policy", "host", "nowMs"],
-      );
-
-  @override
-  NetworkRevisionDto crateApiPolicyPolicyRevision({
-    required NativeNetworkPolicy policy,
-  }) {
-    return handler.executeSync(
-      SyncTask(
-        callFfi: () {
-          final serializer = SseSerializer(generalizedFrbRustBinding);
-          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerNativeNetworkPolicy(
-            policy,
-            serializer,
-          );
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 89)!;
-        },
-        codec: SseCodec(
-          decodeSuccessData: sse_decode_network_revision_dto,
-          decodeErrorData: null,
-        ),
-        constMeta: kCrateApiPolicyPolicyRevisionConstMeta,
-        argValues: [policy],
-        apiImpl: this,
-      ),
-    );
-  }
-
-  TaskConstMeta get kCrateApiPolicyPolicyRevisionConstMeta =>
-      const TaskConstMeta(
-        debugName: "policy_revision",
-        argNames: ["policy"],
-      );
-
-  @override
-  void crateApiPolicyPolicySeedFastRoute({
-    required NativeNetworkPolicy policy,
-    required String host,
-    required String address,
-  }) {
-    return handler.executeSync(
-      SyncTask(
-        callFfi: () {
-          final serializer = SseSerializer(generalizedFrbRustBinding);
-          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerNativeNetworkPolicy(
-            policy,
-            serializer,
-          );
-          sse_encode_String(host, serializer);
-          sse_encode_String(address, serializer);
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 90)!;
-        },
-        codec: SseCodec(
-          decodeSuccessData: sse_decode_unit,
-          decodeErrorData: null,
-        ),
-        constMeta: kCrateApiPolicyPolicySeedFastRouteConstMeta,
-        argValues: [policy, host, address],
-        apiImpl: this,
-      ),
-    );
-  }
-
-  TaskConstMeta get kCrateApiPolicyPolicySeedFastRouteConstMeta =>
-      const TaskConstMeta(
-        debugName: "policy_seed_fast_route",
-        argNames: ["policy", "host", "address"],
-      );
-
-  @override
-  void crateApiPolicyPolicySeedGroupKinds({
-    required NativeNetworkPolicy policy,
-    required List<PolicyGroupKindEntryDto> kinds,
-    required PlatformInt64 nowMs,
-  }) {
-    return handler.executeSync(
-      SyncTask(
-        callFfi: () {
-          final serializer = SseSerializer(generalizedFrbRustBinding);
-          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerNativeNetworkPolicy(
-            policy,
-            serializer,
-          );
-          sse_encode_list_policy_group_kind_entry_dto(kinds, serializer);
-          sse_encode_i_64(nowMs, serializer);
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 91)!;
-        },
-        codec: SseCodec(
-          decodeSuccessData: sse_decode_unit,
-          decodeErrorData: null,
-        ),
-        constMeta: kCrateApiPolicyPolicySeedGroupKindsConstMeta,
-        argValues: [policy, kinds, nowMs],
-        apiImpl: this,
-      ),
-    );
-  }
-
-  TaskConstMeta get kCrateApiPolicyPolicySeedGroupKindsConstMeta =>
-      const TaskConstMeta(
-        debugName: "policy_seed_group_kinds",
-        argNames: ["policy", "kinds", "nowMs"],
-      );
-
-  @override
-  void crateApiPolicyPolicySetImageCandidateKeys({
-    required NativeNetworkPolicy policy,
-    required List<String> keys,
-  }) {
-    return handler.executeSync(
-      SyncTask(
-        callFfi: () {
-          final serializer = SseSerializer(generalizedFrbRustBinding);
-          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerNativeNetworkPolicy(
-            policy,
-            serializer,
-          );
-          sse_encode_list_String(keys, serializer);
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 92)!;
-        },
-        codec: SseCodec(
-          decodeSuccessData: sse_decode_unit,
-          decodeErrorData: null,
-        ),
-        constMeta: kCrateApiPolicyPolicySetImageCandidateKeysConstMeta,
-        argValues: [policy, keys],
-        apiImpl: this,
-      ),
-    );
-  }
-
-  TaskConstMeta get kCrateApiPolicyPolicySetImageCandidateKeysConstMeta =>
-      const TaskConstMeta(
-        debugName: "policy_set_image_candidate_keys",
-        argNames: ["policy", "keys"],
-      );
-
-  @override
-  void crateApiPolicyPolicySetMode({
-    required NativeNetworkPolicy policy,
-    required PolicyNetworkModeDto mode,
-  }) {
-    return handler.executeSync(
-      SyncTask(
-        callFfi: () {
-          final serializer = SseSerializer(generalizedFrbRustBinding);
-          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerNativeNetworkPolicy(
-            policy,
-            serializer,
-          );
-          sse_encode_policy_network_mode_dto(mode, serializer);
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 93)!;
-        },
-        codec: SseCodec(
-          decodeSuccessData: sse_decode_unit,
-          decodeErrorData: null,
-        ),
-        constMeta: kCrateApiPolicyPolicySetModeConstMeta,
-        argValues: [policy, mode],
-        apiImpl: this,
-      ),
-    );
-  }
-
-  TaskConstMeta get kCrateApiPolicyPolicySetModeConstMeta =>
-      const TaskConstMeta(
-        debugName: "policy_set_mode",
-        argNames: ["policy", "mode"],
+        argNames: ["configJson"],
       );
 
   @override
   Future<ResolvedHostDto> crateApiPolicyPolicySystemResolve({
     required String host,
-    required NetworkRevisionDto revision,
+    required PlatformInt64 revisionValue,
+    required String networkIdentity,
     required PlatformInt64 timeoutMs,
     required NativeCancelToken cancelToken,
   }) {
@@ -4146,7 +2205,8 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
         callFfi: (port_) {
           final serializer = SseSerializer(generalizedFrbRustBinding);
           sse_encode_String(host, serializer);
-          sse_encode_box_autoadd_network_revision_dto(revision, serializer);
+          sse_encode_i_64(revisionValue, serializer);
+          sse_encode_String(networkIdentity, serializer);
           sse_encode_i_64(timeoutMs, serializer);
           sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerNativeCancelToken(
             cancelToken,
@@ -4155,7 +2215,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 94,
+            funcId: 47,
             port: port_,
           );
         },
@@ -4164,7 +2224,13 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           decodeErrorData: sse_decode_policy_ffi_error,
         ),
         constMeta: kCrateApiPolicyPolicySystemResolveConstMeta,
-        argValues: [host, revision, timeoutMs, cancelToken],
+        argValues: [
+          host,
+          revisionValue,
+          networkIdentity,
+          timeoutMs,
+          cancelToken,
+        ],
         apiImpl: this,
       ),
     );
@@ -4173,44 +2239,13 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   TaskConstMeta get kCrateApiPolicyPolicySystemResolveConstMeta =>
       const TaskConstMeta(
         debugName: "policy_system_resolve",
-        argNames: ["host", "revision", "timeoutMs", "cancelToken"],
-      );
-
-  @override
-  void crateApiPolicyPolicyUpdateDiscovery({
-    required NativeNetworkPolicy policy,
-    required String networkIdentity,
-    required List<String> fronts,
-    required List<PolicyFrontColoDto> colos,
-  }) {
-    return handler.executeSync(
-      SyncTask(
-        callFfi: () {
-          final serializer = SseSerializer(generalizedFrbRustBinding);
-          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerNativeNetworkPolicy(
-            policy,
-            serializer,
-          );
-          sse_encode_String(networkIdentity, serializer);
-          sse_encode_list_String(fronts, serializer);
-          sse_encode_list_policy_front_colo_dto(colos, serializer);
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 95)!;
-        },
-        codec: SseCodec(
-          decodeSuccessData: sse_decode_unit,
-          decodeErrorData: null,
-        ),
-        constMeta: kCrateApiPolicyPolicyUpdateDiscoveryConstMeta,
-        argValues: [policy, networkIdentity, fronts, colos],
-        apiImpl: this,
-      ),
-    );
-  }
-
-  TaskConstMeta get kCrateApiPolicyPolicyUpdateDiscoveryConstMeta =>
-      const TaskConstMeta(
-        debugName: "policy_update_discovery",
-        argNames: ["policy", "networkIdentity", "fronts", "colos"],
+        argNames: [
+          "host",
+          "revisionValue",
+          "networkIdentity",
+          "timeoutMs",
+          "cancelToken",
+        ],
       );
 
   @override
@@ -4224,7 +2259,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           final serializer = SseSerializer(generalizedFrbRustBinding);
           sse_encode_f_64(score, serializer);
           sse_encode_i_64(priorCount, serializer);
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 96)!;
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 48)!;
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_f_64,
@@ -4256,7 +2291,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           sse_encode_f_64(score, serializer);
           sse_encode_bool(isInNetwork, serializer);
           sse_encode_rec_exploration_tilt_dto(tilt, serializer);
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 97)!;
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 49)!;
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_f_64,
@@ -4287,7 +2322,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
             input,
             serializer,
           );
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 98)!;
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 50)!;
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_rec_profile_and_skip_output_dto,
@@ -4322,7 +2357,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 99,
+            funcId: 51,
             port: port_,
           );
         },
@@ -4353,11 +2388,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
         callFfi: () {
           final serializer = SseSerializer(generalizedFrbRustBinding);
           sse_encode_box_autoadd_rec_build_skip_input_dto(input, serializer);
-          return pdeCallFfi(
-            generalizedFrbRustBinding,
-            serializer,
-            funcId: 100,
-          )!;
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 52)!;
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_rec_negative_skip_evidence_dto,
@@ -4389,7 +2420,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 101,
+            funcId: 53,
             port: port_,
           );
         },
@@ -4424,11 +2455,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           sse_encode_Map_i_64_list_String_None(workTags, serializer);
           sse_encode_Map_String_i_64_None(dfMap, serializer);
           sse_encode_Map_String_f_64_None(rawTagScores, serializer);
-          return pdeCallFfi(
-            generalizedFrbRustBinding,
-            serializer,
-            funcId: 102,
-          )!;
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 54)!;
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_Map_String_String_None,
@@ -4456,11 +2483,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
         callFfi: () {
           final serializer = SseSerializer(generalizedFrbRustBinding);
           sse_encode_box_autoadd_rec_build_profile_input_dto(input, serializer);
-          return pdeCallFfi(
-            generalizedFrbRustBinding,
-            serializer,
-            funcId: 103,
-          )!;
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 55)!;
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_rec_taste_profile_dto,
@@ -4491,7 +2514,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 104,
+            funcId: 56,
             port: port_,
           );
         },
@@ -4522,11 +2545,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
         callFfi: () {
           final serializer = SseSerializer(generalizedFrbRustBinding);
           sse_encode_i_64(durationMs, serializer);
-          return pdeCallFfi(
-            generalizedFrbRustBinding,
-            serializer,
-            funcId: 105,
-          )!;
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 57)!;
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_f_64,
@@ -4559,11 +2578,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           sse_encode_list_String(rawTags, serializer);
           sse_encode_opt_box_autoadd_rec_tag_fold_dto(tagFold, serializer);
           sse_encode_i_64(maxCount, serializer);
-          return pdeCallFfi(
-            generalizedFrbRustBinding,
-            serializer,
-            funcId: 106,
-          )!;
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 58)!;
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_list_rec_tag_display_dto,
@@ -4591,11 +2606,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
         callFfi: () {
           final serializer = SseSerializer(generalizedFrbRustBinding);
           sse_encode_String(normalizedKey, serializer);
-          return pdeCallFfi(
-            generalizedFrbRustBinding,
-            serializer,
-            funcId: 107,
-          )!;
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 59)!;
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_bool,
@@ -4623,11 +2634,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
         callFfi: () {
           final serializer = SseSerializer(generalizedFrbRustBinding);
           sse_encode_box_autoadd_rec_predict_input_dto(input, serializer);
-          return pdeCallFfi(
-            generalizedFrbRustBinding,
-            serializer,
-            funcId: 108,
-          )!;
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 60)!;
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_rec_predict_output_dto,
@@ -4657,11 +2664,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
         callFfi: () {
           final serializer = SseSerializer(generalizedFrbRustBinding);
           sse_encode_box_autoadd_rec_rank_input_dto(input, serializer);
-          return pdeCallFfi(
-            generalizedFrbRustBinding,
-            serializer,
-            funcId: 109,
-          )!;
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 61)!;
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_rec_rank_output_dto,
@@ -4692,7 +2695,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 110,
+            funcId: 62,
             port: port_,
           );
         },
@@ -4724,11 +2727,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           final serializer = SseSerializer(generalizedFrbRustBinding);
           sse_encode_i_64(ageMicros, serializer);
           sse_encode_f_64(halfLifeDays, serializer);
-          return pdeCallFfi(
-            generalizedFrbRustBinding,
-            serializer,
-            funcId: 111,
-          )!;
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 63)!;
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_f_64,
@@ -4758,11 +2757,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           final serializer = SseSerializer(generalizedFrbRustBinding);
           sse_encode_list_rec_seed_candidate_dto(seeds, serializer);
           sse_encode_i_64(maxSeeds, serializer);
-          return pdeCallFfi(
-            generalizedFrbRustBinding,
-            serializer,
-            funcId: 112,
-          )!;
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 64)!;
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_list_rec_seed_candidate_dto,
@@ -4795,11 +2790,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           sse_encode_String(normalizedKey, serializer);
           sse_encode_i_64(df, serializer);
           sse_encode_i_64(corpusSize, serializer);
-          return pdeCallFfi(
-            generalizedFrbRustBinding,
-            serializer,
-            funcId: 113,
-          )!;
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 65)!;
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_f_64,
@@ -4839,7 +2830,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 114,
+            funcId: 66,
             port: port_,
           );
         },
@@ -4877,11 +2868,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
             legacyFeedsDb,
             serializer,
           );
-          return pdeCallFfi(
-            generalizedFrbRustBinding,
-            serializer,
-            funcId: 115,
-          )!;
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 67)!;
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_unit,
@@ -4917,7 +2904,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 116,
+            funcId: 68,
             port: port_,
           );
         },
@@ -4952,11 +2939,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
             serializer,
           );
           sse_encode_String(requestJson, serializer);
-          return pdeCallFfi(
-            generalizedFrbRustBinding,
-            serializer,
-            funcId: 117,
-          )!;
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 69)!;
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_String,
@@ -4988,7 +2971,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 118,
+            funcId: 70,
             port: port_,
           );
         },
@@ -5019,11 +3002,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
             db,
             serializer,
           );
-          return pdeCallFfi(
-            generalizedFrbRustBinding,
-            serializer,
-            funcId: 119,
-          )!;
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 71)!;
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_unit,
@@ -5052,11 +3031,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
             db,
             serializer,
           );
-          return pdeCallFfi(
-            generalizedFrbRustBinding,
-            serializer,
-            funcId: 120,
-          )!;
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 72)!;
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_bool,
@@ -5089,7 +3064,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 121,
+            funcId: 73,
             port: port_,
           );
         },
@@ -5121,11 +3096,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           final serializer = SseSerializer(generalizedFrbRustBinding);
           sse_encode_String(fromPath, serializer);
           sse_encode_String(toPath, serializer);
-          return pdeCallFfi(
-            generalizedFrbRustBinding,
-            serializer,
-            funcId: 122,
-          )!;
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 74)!;
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_bool,
@@ -5158,7 +3129,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 123,
+            funcId: 75,
             port: port_,
           );
         },
@@ -5191,11 +3162,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           final serializer = SseSerializer(generalizedFrbRustBinding);
           sse_encode_storage_db_kind_dto(kind, serializer);
           sse_encode_opt_String(path, serializer);
-          return pdeCallFfi(
-            generalizedFrbRustBinding,
-            serializer,
-            funcId: 124,
-          )!;
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 76)!;
         },
         codec: SseCodec(
           decodeSuccessData:
@@ -5245,7 +3212,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 125,
+            funcId: 77,
             port: port_,
           );
         },
@@ -5312,11 +3279,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           sse_encode_list_prim_i_64_strict(recentViewedIds, serializer);
           sse_encode_opt_box_autoadd_rec_tag_fold_dto(tagFold, serializer);
           sse_encode_opt_box_autoadd_rec_mute_filter_dto(mutes, serializer);
-          return pdeCallFfi(
-            generalizedFrbRustBinding,
-            serializer,
-            funcId: 126,
-          )!;
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 78)!;
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_rec_db_profile_and_skip_output_dto,
@@ -5379,7 +3342,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 127,
+            funcId: 79,
             port: port_,
           );
         },
@@ -5429,11 +3392,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           sse_encode_i_64(nowMicros, serializer);
           sse_encode_opt_box_autoadd_rec_tag_fold_dto(tagFold, serializer);
           sse_encode_opt_box_autoadd_rec_mute_filter_dto(mutes, serializer);
-          return pdeCallFfi(
-            generalizedFrbRustBinding,
-            serializer,
-            funcId: 128,
-          )!;
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 80)!;
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_rec_taste_profile_dto,
@@ -5471,11 +3430,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
             token,
             serializer,
           );
-          return pdeCallFfi(
-            generalizedFrbRustBinding,
-            serializer,
-            funcId: 129,
-          )!;
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 81)!;
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_unit,
@@ -5500,11 +3455,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       SyncTask(
         callFfi: () {
           final serializer = SseSerializer(generalizedFrbRustBinding);
-          return pdeCallFfi(
-            generalizedFrbRustBinding,
-            serializer,
-            funcId: 130,
-          )!;
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 82)!;
         },
         codec: SseCodec(
           decodeSuccessData:
@@ -5536,11 +3487,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
             config,
             serializer,
           );
-          return pdeCallFfi(
-            generalizedFrbRustBinding,
-            serializer,
-            funcId: 131,
-          )!;
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 83)!;
         },
         codec: SseCodec(
           decodeSuccessData:
@@ -5574,11 +3521,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
             serializer,
           );
           sse_encode_bool(cancelRunning, serializer);
-          return pdeCallFfi(
-            generalizedFrbRustBinding,
-            serializer,
-            funcId: 132,
-          )!;
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 84)!;
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_unit,
@@ -5609,11 +3552,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
             client,
             serializer,
           );
-          return pdeCallFfi(
-            generalizedFrbRustBinding,
-            serializer,
-            funcId: 133,
-          )!;
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 85)!;
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_bool,
@@ -5654,7 +3593,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 134,
+            funcId: 86,
             port: port_,
           );
         },
@@ -5703,7 +3642,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
             pdeCallFfi(
               generalizedFrbRustBinding,
               serializer,
-              funcId: 135,
+              funcId: 87,
               port: port_,
             );
           },
@@ -5738,11 +3677,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
             archive,
             serializer,
           );
-          return pdeCallFfi(
-            generalizedFrbRustBinding,
-            serializer,
-            funcId: 136,
-          )!;
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 88)!;
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_list_ugoira_zip_entry_dto,
@@ -5773,11 +3708,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
             archive,
             serializer,
           );
-          return pdeCallFfi(
-            generalizedFrbRustBinding,
-            serializer,
-            funcId: 137,
-          )!;
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 89)!;
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_unit,
@@ -5807,11 +3738,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           final serializer = SseSerializer(generalizedFrbRustBinding);
           sse_encode_list_prim_u_8_loose(compressed, serializer);
           sse_encode_u_64(declaredSize, serializer);
-          return pdeCallFfi(
-            generalizedFrbRustBinding,
-            serializer,
-            funcId: 138,
-          )!;
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 90)!;
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_list_prim_u_8_strict,
@@ -5847,7 +3774,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 139,
+            funcId: 91,
             port: port_,
           );
         },
@@ -5881,11 +3808,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           sse_encode_list_prim_u_8_loose(bytes, serializer);
           sse_encode_list_String(expectedFrames, serializer);
           sse_encode_box_autoadd_ugoira_limits_dto(limits, serializer);
-          return pdeCallFfi(
-            generalizedFrbRustBinding,
-            serializer,
-            funcId: 140,
-          )!;
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 92)!;
         },
         codec: SseCodec(
           decodeSuccessData:
@@ -5921,7 +3844,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 141,
+            funcId: 93,
             port: port_,
           );
         },
@@ -5952,11 +3875,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
         callFfi: () {
           final serializer = SseSerializer(generalizedFrbRustBinding);
           sse_encode_list_prim_u_8_loose(bytes, serializer);
-          return pdeCallFfi(
-            generalizedFrbRustBinding,
-            serializer,
-            funcId: 142,
-          )!;
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 94)!;
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_ugoira_frame_header_dto,
@@ -5992,7 +3911,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 143,
+            funcId: 95,
             port: port_,
           );
         },
@@ -6024,11 +3943,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           final serializer = SseSerializer(generalizedFrbRustBinding);
           sse_encode_box_autoadd_ugoira_frame_header_dto(header, serializer);
           sse_encode_box_autoadd_ugoira_limits_dto(limits, serializer);
-          return pdeCallFfi(
-            generalizedFrbRustBinding,
-            serializer,
-            funcId: 144,
-          )!;
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 96)!;
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_unit,
@@ -6054,14 +3969,6 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   RustArcDecrementStrongCountFnType
   get rust_arc_decrement_strong_count_NativeCancelToken => wire
       .rust_arc_decrement_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerNativeCancelToken;
-
-  RustArcIncrementStrongCountFnType
-  get rust_arc_increment_strong_count_NativeContinuedFetchTracker => wire
-      .rust_arc_increment_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerNativeContinuedFetchTracker;
-
-  RustArcDecrementStrongCountFnType
-  get rust_arc_decrement_strong_count_NativeContinuedFetchTracker => wire
-      .rust_arc_decrement_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerNativeContinuedFetchTracker;
 
   RustArcIncrementStrongCountFnType
   get rust_arc_increment_strong_count_NativeDohResolver => wire
@@ -6132,17 +4039,6 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   ) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     return NativeCancelTokenImpl.frbInternalDcoDecode(raw as List<dynamic>);
-  }
-
-  @protected
-  NativeContinuedFetchTracker
-  dco_decode_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerNativeContinuedFetchTracker(
-    dynamic raw,
-  ) {
-    // Codec=Dco (DartCObject based), see doc to use other codecs
-    return NativeContinuedFetchTrackerImpl.frbInternalDcoDecode(
-      raw as List<dynamic>,
-    );
   }
 
   @protected
@@ -6217,17 +4113,6 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   ) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     return NativeCancelTokenImpl.frbInternalDcoDecode(raw as List<dynamic>);
-  }
-
-  @protected
-  NativeContinuedFetchTracker
-  dco_decode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerNativeContinuedFetchTracker(
-    dynamic raw,
-  ) {
-    // Codec=Dco (DartCObject based), see doc to use other codecs
-    return NativeContinuedFetchTrackerImpl.frbInternalDcoDecode(
-      raw as List<dynamic>,
-    );
   }
 
   @protected
@@ -6359,17 +4244,6 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
-  NativeContinuedFetchTracker
-  dco_decode_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerNativeContinuedFetchTracker(
-    dynamic raw,
-  ) {
-    // Codec=Dco (DartCObject based), see doc to use other codecs
-    return NativeContinuedFetchTrackerImpl.frbInternalDcoDecode(
-      raw as List<dynamic>,
-    );
-  }
-
-  @protected
   NativeDohResolver
   dco_decode_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerNativeDohResolver(
     dynamic raw,
@@ -6479,20 +4353,6 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
-  DohResolverConfigDto dco_decode_box_autoadd_doh_resolver_config_dto(
-    dynamic raw,
-  ) {
-    // Codec=Dco (DartCObject based), see doc to use other codecs
-    return dco_decode_doh_resolver_config_dto(raw);
-  }
-
-  @protected
-  EchConfigResultDto dco_decode_box_autoadd_ech_config_result_dto(dynamic raw) {
-    // Codec=Dco (DartCObject based), see doc to use other codecs
-    return dco_decode_ech_config_result_dto(raw);
-  }
-
-  @protected
   PlatformInt64 dco_decode_box_autoadd_i_64(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     return dco_decode_i_64(raw);
@@ -6504,24 +4364,6 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   ) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     return dco_decode_image_route_sample_dto(raw);
-  }
-
-  @protected
-  NetworkRevisionDto dco_decode_box_autoadd_network_revision_dto(dynamic raw) {
-    // Codec=Dco (DartCObject based), see doc to use other codecs
-    return dco_decode_network_revision_dto(raw);
-  }
-
-  @protected
-  NetworkRouteDto dco_decode_box_autoadd_network_route_dto(dynamic raw) {
-    // Codec=Dco (DartCObject based), see doc to use other codecs
-    return dco_decode_network_route_dto(raw);
-  }
-
-  @protected
-  PolicyConfigDto dco_decode_box_autoadd_policy_config_dto(dynamic raw) {
-    // Codec=Dco (DartCObject based), see doc to use other codecs
-    return dco_decode_policy_config_dto(raw);
   }
 
   @protected
@@ -6544,26 +4386,6 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   ) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     return dco_decode_policy_http_request_dto(raw);
-  }
-
-  @protected
-  PolicyRouteKindDto dco_decode_box_autoadd_policy_route_kind_dto(dynamic raw) {
-    // Codec=Dco (DartCObject based), see doc to use other codecs
-    return dco_decode_policy_route_kind_dto(raw);
-  }
-
-  @protected
-  PolicyRoutePinDto dco_decode_box_autoadd_policy_route_pin_dto(dynamic raw) {
-    // Codec=Dco (DartCObject based), see doc to use other codecs
-    return dco_decode_policy_route_pin_dto(raw);
-  }
-
-  @protected
-  PolicySideEffectDto dco_decode_box_autoadd_policy_side_effect_dto(
-    dynamic raw,
-  ) {
-    // Codec=Dco (DartCObject based), see doc to use other codecs
-    return dco_decode_policy_side_effect_dto(raw);
   }
 
   @protected
@@ -6652,12 +4474,6 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
-  int dco_decode_box_autoadd_u_32(dynamic raw) {
-    // Codec=Dco (DartCObject based), see doc to use other codecs
-    return raw as int;
-  }
-
-  @protected
   UgoiraFrameHeaderDto dco_decode_box_autoadd_ugoira_frame_header_dto(
     dynamic raw,
   ) {
@@ -6682,61 +4498,6 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       end: dco_decode_i_64(arr[1]),
       total: dco_decode_opt_box_autoadd_i_64(arr[2]),
     );
-  }
-
-  @protected
-  ContinuedChunkDecisionDto dco_decode_continued_chunk_decision_dto(
-    dynamic raw,
-  ) {
-    // Codec=Dco (DartCObject based), see doc to use other codecs
-    return ContinuedChunkDecisionDto.values[raw as int];
-  }
-
-  @protected
-  ContinuedChunkResultDto dco_decode_continued_chunk_result_dto(dynamic raw) {
-    // Codec=Dco (DartCObject based), see doc to use other codecs
-    final arr = raw as List<dynamic>;
-    if (arr.length != 2)
-      throw Exception('unexpected arr length: expect 2 but see ${arr.length}');
-    return ContinuedChunkResultDto(
-      decision: dco_decode_continued_chunk_decision_dto(arr[0]),
-      message: dco_decode_opt_String(arr[1]),
-    );
-  }
-
-  @protected
-  ContinuedPlanDto dco_decode_continued_plan_dto(dynamic raw) {
-    // Codec=Dco (DartCObject based), see doc to use other codecs
-    final arr = raw as List<dynamic>;
-    if (arr.length != 4)
-      throw Exception('unexpected arr length: expect 4 but see ${arr.length}');
-    return ContinuedPlanDto(
-      exhausted: dco_decode_bool(arr[0]),
-      startByte: dco_decode_i_64(arr[1]),
-      ifRange: dco_decode_opt_String(arr[2]),
-      elsewhere: dco_decode_bool(arr[3]),
-    );
-  }
-
-  @protected
-  ContinuedResponseDecisionDto dco_decode_continued_response_decision_dto(
-    dynamic raw,
-  ) {
-    // Codec=Dco (DartCObject based), see doc to use other codecs
-    final arr = raw as List<dynamic>;
-    if (arr.length != 2)
-      throw Exception('unexpected arr length: expect 2 but see ${arr.length}');
-    return ContinuedResponseDecisionDto(
-      kind: dco_decode_continued_response_decision_kind_dto(arr[0]),
-      message: dco_decode_opt_String(arr[1]),
-    );
-  }
-
-  @protected
-  ContinuedResponseDecisionKindDto
-  dco_decode_continued_response_decision_kind_dto(dynamic raw) {
-    // Codec=Dco (DartCObject based), see doc to use other codecs
-    return ContinuedResponseDecisionKindDto.values[raw as int];
   }
 
   @protected
@@ -6797,26 +4558,6 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       question: dco_decode_opt_box_autoadd_dns_question_dto(arr[3]),
       answers: dco_decode_list_dns_answer_dto(arr[4]),
       rawSize: dco_decode_u_32(arr[5]),
-    );
-  }
-
-  @protected
-  DohResolverConfigDto dco_decode_doh_resolver_config_dto(dynamic raw) {
-    // Codec=Dco (DartCObject based), see doc to use other codecs
-    final arr = raw as List<dynamic>;
-    if (arr.length != 10)
-      throw Exception('unexpected arr length: expect 10 but see ${arr.length}');
-    return DohResolverConfigDto(
-      endpointUrls: dco_decode_list_String(arr[0]),
-      echEndpointUrls: dco_decode_list_String(arr[1]),
-      hostOverrides: dco_decode_list_transport_dns_override_dto(arr[2]),
-      blockedHosts: dco_decode_list_String(arr[3]),
-      maxResponseBytes: dco_decode_u_32(arr[4]),
-      minTtlMs: dco_decode_i_64(arr[5]),
-      maxTtlMs: dco_decode_i_64(arr[6]),
-      requestTimeoutMs: dco_decode_i_64(arr[7]),
-      maxAddresses: dco_decode_u_32(arr[8]),
-      endpointFailureWindowMs: dco_decode_i_64(arr[9]),
     );
   }
 
@@ -6925,71 +4666,6 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   List<Uint8List> dco_decode_list_list_prim_u_8_strict(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     return (raw as List<dynamic>).map(dco_decode_list_prim_u_8_strict).toList();
-  }
-
-  @protected
-  List<PolicyDiagnosticEventDto> dco_decode_list_policy_diagnostic_event_dto(
-    dynamic raw,
-  ) {
-    // Codec=Dco (DartCObject based), see doc to use other codecs
-    return (raw as List<dynamic>)
-        .map(dco_decode_policy_diagnostic_event_dto)
-        .toList();
-  }
-
-  @protected
-  List<PolicyEffectiveRouteEntryDto>
-  dco_decode_list_policy_effective_route_entry_dto(dynamic raw) {
-    // Codec=Dco (DartCObject based), see doc to use other codecs
-    return (raw as List<dynamic>)
-        .map(dco_decode_policy_effective_route_entry_dto)
-        .toList();
-  }
-
-  @protected
-  List<PolicyFrontColoDto> dco_decode_list_policy_front_colo_dto(dynamic raw) {
-    // Codec=Dco (DartCObject based), see doc to use other codecs
-    return (raw as List<dynamic>)
-        .map(dco_decode_policy_front_colo_dto)
-        .toList();
-  }
-
-  @protected
-  List<PolicyGroupKindEntryDto> dco_decode_list_policy_group_kind_entry_dto(
-    dynamic raw,
-  ) {
-    // Codec=Dco (DartCObject based), see doc to use other codecs
-    return (raw as List<dynamic>)
-        .map(dco_decode_policy_group_kind_entry_dto)
-        .toList();
-  }
-
-  @protected
-  List<PolicyImageStandingDto> dco_decode_list_policy_image_standing_dto(
-    dynamic raw,
-  ) {
-    // Codec=Dco (DartCObject based), see doc to use other codecs
-    return (raw as List<dynamic>)
-        .map(dco_decode_policy_image_standing_dto)
-        .toList();
-  }
-
-  @protected
-  List<PolicyRouteKindDto> dco_decode_list_policy_route_kind_dto(dynamic raw) {
-    // Codec=Dco (DartCObject based), see doc to use other codecs
-    return (raw as List<dynamic>)
-        .map(dco_decode_policy_route_kind_dto)
-        .toList();
-  }
-
-  @protected
-  List<PolicySideEffectDto> dco_decode_list_policy_side_effect_dto(
-    dynamic raw,
-  ) {
-    // Codec=Dco (DartCObject based), see doc to use other codecs
-    return (raw as List<dynamic>)
-        .map(dco_decode_policy_side_effect_dto)
-        .toList();
   }
 
   @protected
@@ -7169,34 +4845,6 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
-  NetworkRevisionDto dco_decode_network_revision_dto(dynamic raw) {
-    // Codec=Dco (DartCObject based), see doc to use other codecs
-    final arr = raw as List<dynamic>;
-    if (arr.length != 2)
-      throw Exception('unexpected arr length: expect 2 but see ${arr.length}');
-    return NetworkRevisionDto(
-      value: dco_decode_i_64(arr[0]),
-      networkIdentity: dco_decode_String(arr[1]),
-    );
-  }
-
-  @protected
-  NetworkRouteDto dco_decode_network_route_dto(dynamic raw) {
-    // Codec=Dco (DartCObject based), see doc to use other codecs
-    final arr = raw as List<dynamic>;
-    if (arr.length != 6)
-      throw Exception('unexpected arr length: expect 6 but see ${arr.length}');
-    return NetworkRouteDto(
-      kind: dco_decode_policy_route_kind_dto(arr[0]),
-      revision: dco_decode_network_revision_dto(arr[1]),
-      address: dco_decode_opt_String(arr[2]),
-      dnsSource: dco_decode_policy_dns_source_dto(arr[3]),
-      ttlMs: dco_decode_opt_box_autoadd_i_64(arr[4]),
-      echConfig: dco_decode_opt_list_prim_u_8_strict(arr[5]),
-    );
-  }
-
-  @protected
   String? dco_decode_opt_String(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     return raw == null ? null : dco_decode_String(raw);
@@ -7221,35 +4869,9 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
-  EchConfigResultDto? dco_decode_opt_box_autoadd_ech_config_result_dto(
-    dynamic raw,
-  ) {
-    // Codec=Dco (DartCObject based), see doc to use other codecs
-    return raw == null
-        ? null
-        : dco_decode_box_autoadd_ech_config_result_dto(raw);
-  }
-
-  @protected
   PlatformInt64? dco_decode_opt_box_autoadd_i_64(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     return raw == null ? null : dco_decode_box_autoadd_i_64(raw);
-  }
-
-  @protected
-  ImageRouteSampleDto? dco_decode_opt_box_autoadd_image_route_sample_dto(
-    dynamic raw,
-  ) {
-    // Codec=Dco (DartCObject based), see doc to use other codecs
-    return raw == null
-        ? null
-        : dco_decode_box_autoadd_image_route_sample_dto(raw);
-  }
-
-  @protected
-  NetworkRouteDto? dco_decode_opt_box_autoadd_network_route_dto(dynamic raw) {
-    // Codec=Dco (DartCObject based), see doc to use other codecs
-    return raw == null ? null : dco_decode_box_autoadd_network_route_dto(raw);
   }
 
   @protected
@@ -7266,36 +4888,6 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   PolicyFfiError? dco_decode_opt_box_autoadd_policy_ffi_error(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     return raw == null ? null : dco_decode_box_autoadd_policy_ffi_error(raw);
-  }
-
-  @protected
-  PolicyRouteKindDto? dco_decode_opt_box_autoadd_policy_route_kind_dto(
-    dynamic raw,
-  ) {
-    // Codec=Dco (DartCObject based), see doc to use other codecs
-    return raw == null
-        ? null
-        : dco_decode_box_autoadd_policy_route_kind_dto(raw);
-  }
-
-  @protected
-  PolicyRoutePinDto? dco_decode_opt_box_autoadd_policy_route_pin_dto(
-    dynamic raw,
-  ) {
-    // Codec=Dco (DartCObject based), see doc to use other codecs
-    return raw == null
-        ? null
-        : dco_decode_box_autoadd_policy_route_pin_dto(raw);
-  }
-
-  @protected
-  PolicySideEffectDto? dco_decode_opt_box_autoadd_policy_side_effect_dto(
-    dynamic raw,
-  ) {
-    // Codec=Dco (DartCObject based), see doc to use other codecs
-    return raw == null
-        ? null
-        : dco_decode_box_autoadd_policy_side_effect_dto(raw);
   }
 
   @protected
@@ -7339,23 +4931,9 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
-  int? dco_decode_opt_box_autoadd_u_32(dynamic raw) {
-    // Codec=Dco (DartCObject based), see doc to use other codecs
-    return raw == null ? null : dco_decode_box_autoadd_u_32(raw);
-  }
-
-  @protected
   List<String>? dco_decode_opt_list_String(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     return raw == null ? null : dco_decode_list_String(raw);
-  }
-
-  @protected
-  List<PolicySideEffectDto>? dco_decode_opt_list_policy_side_effect_dto(
-    dynamic raw,
-  ) {
-    // Codec=Dco (DartCObject based), see doc to use other codecs
-    return raw == null ? null : dco_decode_list_policy_side_effect_dto(raw);
   }
 
   @protected
@@ -7414,52 +4992,18 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
-  PolicyBindResultDto dco_decode_policy_bind_result_dto(dynamic raw) {
-    // Codec=Dco (DartCObject based), see doc to use other codecs
-    final arr = raw as List<dynamic>;
-    if (arr.length != 2)
-      throw Exception('unexpected arr length: expect 2 but see ${arr.length}');
-    return PolicyBindResultDto(
-      revision: dco_decode_network_revision_dto(arr[0]),
-      didRebindInPlace: dco_decode_bool(arr[1]),
-    );
-  }
-
-  @protected
   PolicyBufferedResponseDto dco_decode_policy_buffered_response_dto(
     dynamic raw,
   ) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     final arr = raw as List<dynamic>;
-    if (arr.length != 5)
-      throw Exception('unexpected arr length: expect 5 but see ${arr.length}');
+    if (arr.length != 4)
+      throw Exception('unexpected arr length: expect 4 but see ${arr.length}');
     return PolicyBufferedResponseDto(
       statusCode: dco_decode_u_16(arr[0]),
       headers: dco_decode_list_transport_header_dto(arr[1]),
       body: dco_decode_list_prim_u_8_strict(arr[2]),
-      route: dco_decode_network_route_dto(arr[3]),
-      sideEffects: dco_decode_list_policy_side_effect_dto(arr[4]),
-    );
-  }
-
-  @protected
-  PolicyConfigDto dco_decode_policy_config_dto(dynamic raw) {
-    // Codec=Dco (DartCObject based), see doc to use other codecs
-    final arr = raw as List<dynamic>;
-    if (arr.length != 11)
-      throw Exception('unexpected arr length: expect 11 but see ${arr.length}');
-    return PolicyConfigDto(
-      extraImageHosts: dco_decode_list_String(arr[0]),
-      mode: dco_decode_policy_network_mode_dto(arr[1]),
-      revision: dco_decode_network_revision_dto(arr[2]),
-      echFrontHost: dco_decode_String(arr[3]),
-      bootstrapNoSniEnabled: dco_decode_bool(arr[4]),
-      localNetworkBlockedHosts: dco_decode_list_String(arr[5]),
-      maxDiagnosticEvents: dco_decode_u_32(arr[6]),
-      imageHeadersTimeoutMs: dco_decode_i_64(arr[7]),
-      imageIdleTimeoutMs: dco_decode_i_64(arr[8]),
-      imageHeadersStallMs: dco_decode_i_64(arr[9]),
-      imageBodyStallMs: dco_decode_i_64(arr[10]),
+      sideEffectsJson: dco_decode_String(arr[3]),
     );
   }
 
@@ -7472,42 +5016,9 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
-  PolicyDiagnosticEventDto dco_decode_policy_diagnostic_event_dto(dynamic raw) {
-    // Codec=Dco (DartCObject based), see doc to use other codecs
-    final arr = raw as List<dynamic>;
-    if (arr.length != 9)
-      throw Exception('unexpected arr length: expect 9 but see ${arr.length}');
-    return PolicyDiagnosticEventDto(
-      host: dco_decode_String(arr[0]),
-      purpose: dco_decode_policy_destination_purpose_dto(arr[1]),
-      route: dco_decode_policy_route_kind_dto(arr[2]),
-      ipFamily: dco_decode_policy_ip_family_dto(arr[3]),
-      dnsSource: dco_decode_policy_dns_source_dto(arr[4]),
-      failure: dco_decode_policy_failure_kind_dto(arr[5]),
-      latencyMs: dco_decode_i_64(arr[6]),
-      revision: dco_decode_network_revision_dto(arr[7]),
-      capability: dco_decode_String(arr[8]),
-    );
-  }
-
-  @protected
   PolicyDnsSourceDto dco_decode_policy_dns_source_dto(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     return PolicyDnsSourceDto.values[raw as int];
-  }
-
-  @protected
-  PolicyEffectiveRouteEntryDto dco_decode_policy_effective_route_entry_dto(
-    dynamic raw,
-  ) {
-    // Codec=Dco (DartCObject based), see doc to use other codecs
-    final arr = raw as List<dynamic>;
-    if (arr.length != 2)
-      throw Exception('unexpected arr length: expect 2 but see ${arr.length}');
-    return PolicyEffectiveRouteEntryDto(
-      host: dco_decode_String(arr[0]),
-      kind: dco_decode_policy_route_kind_dto(arr[1]),
-    );
   }
 
   @protected
@@ -7538,35 +5049,11 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
-  PolicyFrontColoDto dco_decode_policy_front_colo_dto(dynamic raw) {
-    // Codec=Dco (DartCObject based), see doc to use other codecs
-    final arr = raw as List<dynamic>;
-    if (arr.length != 2)
-      throw Exception('unexpected arr length: expect 2 but see ${arr.length}');
-    return PolicyFrontColoDto(
-      address: dco_decode_String(arr[0]),
-      colo: dco_decode_String(arr[1]),
-    );
-  }
-
-  @protected
-  PolicyGroupKindEntryDto dco_decode_policy_group_kind_entry_dto(dynamic raw) {
-    // Codec=Dco (DartCObject based), see doc to use other codecs
-    final arr = raw as List<dynamic>;
-    if (arr.length != 2)
-      throw Exception('unexpected arr length: expect 2 but see ${arr.length}');
-    return PolicyGroupKindEntryDto(
-      group: dco_decode_String(arr[0]),
-      kind: dco_decode_String(arr[1]),
-    );
-  }
-
-  @protected
   PolicyHttpRequestDto dco_decode_policy_http_request_dto(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     final arr = raw as List<dynamic>;
-    if (arr.length != 8)
-      throw Exception('unexpected arr length: expect 8 but see ${arr.length}');
+    if (arr.length != 10)
+      throw Exception('unexpected arr length: expect 10 but see ${arr.length}');
     return PolicyHttpRequestDto(
       purpose: dco_decode_policy_destination_purpose_dto(arr[0]),
       method: dco_decode_String(arr[1]),
@@ -7574,80 +5061,11 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       headers: dco_decode_list_transport_header_dto(arr[3]),
       body: dco_decode_list_prim_u_8_strict(arr[4]),
       background: dco_decode_bool(arr[5]),
-      pin: dco_decode_opt_box_autoadd_policy_route_pin_dto(arr[6]),
-      avoidCandidates: dco_decode_list_String(arr[7]),
+      pinResuming: dco_decode_opt_box_autoadd_bool(arr[6]),
+      pinAway: dco_decode_opt_String(arr[7]),
+      pinRoute: dco_decode_opt_String(arr[8]),
+      avoidCandidates: dco_decode_list_String(arr[9]),
     );
-  }
-
-  @protected
-  PolicyImageStandingDto dco_decode_policy_image_standing_dto(dynamic raw) {
-    // Codec=Dco (DartCObject based), see doc to use other codecs
-    final arr = raw as List<dynamic>;
-    if (arr.length != 5)
-      throw Exception('unexpected arr length: expect 5 but see ${arr.length}');
-    return PolicyImageStandingDto(
-      cloudflare: dco_decode_opt_box_autoadd_u_32(arr[0]),
-      colo: dco_decode_opt_String(arr[1]),
-      cost: dco_decode_f_64(arr[2]),
-      failureShare: dco_decode_f_64(arr[3]),
-      inUse: dco_decode_bool(arr[4]),
-    );
-  }
-
-  @protected
-  PolicyIpFamilyDto dco_decode_policy_ip_family_dto(dynamic raw) {
-    // Codec=Dco (DartCObject based), see doc to use other codecs
-    return PolicyIpFamilyDto.values[raw as int];
-  }
-
-  @protected
-  PolicyNetworkModeDto dco_decode_policy_network_mode_dto(dynamic raw) {
-    // Codec=Dco (DartCObject based), see doc to use other codecs
-    return PolicyNetworkModeDto.values[raw as int];
-  }
-
-  @protected
-  PolicyRouteKindDto dco_decode_policy_route_kind_dto(dynamic raw) {
-    // Codec=Dco (DartCObject based), see doc to use other codecs
-    return PolicyRouteKindDto.values[raw as int];
-  }
-
-  @protected
-  PolicyRoutePinDto dco_decode_policy_route_pin_dto(dynamic raw) {
-    // Codec=Dco (DartCObject based), see doc to use other codecs
-    final arr = raw as List<dynamic>;
-    if (arr.length != 3)
-      throw Exception('unexpected arr length: expect 3 but see ${arr.length}');
-    return PolicyRoutePinDto(
-      resuming: dco_decode_bool(arr[0]),
-      away: dco_decode_opt_String(arr[1]),
-      route: dco_decode_opt_String(arr[2]),
-    );
-  }
-
-  @protected
-  PolicySideEffectDto dco_decode_policy_side_effect_dto(dynamic raw) {
-    // Codec=Dco (DartCObject based), see doc to use other codecs
-    final arr = raw as List<dynamic>;
-    if (arr.length != 9)
-      throw Exception('unexpected arr length: expect 9 but see ${arr.length}');
-    return PolicySideEffectDto(
-      kind: dco_decode_policy_side_effect_kind_dto(arr[0]),
-      host: dco_decode_opt_String(arr[1]),
-      address: dco_decode_opt_String(arr[2]),
-      networkIdentity: dco_decode_opt_String(arr[3]),
-      group: dco_decode_opt_String(arr[4]),
-      routeKind: dco_decode_opt_String(arr[5]),
-      sample: dco_decode_opt_box_autoadd_image_route_sample_dto(arr[6]),
-      candidate: dco_decode_opt_String(arr[7]),
-      served: dco_decode_opt_box_autoadd_bool(arr[8]),
-    );
-  }
-
-  @protected
-  PolicySideEffectKindDto dco_decode_policy_side_effect_kind_dto(dynamic raw) {
-    // Codec=Dco (DartCObject based), see doc to use other codecs
-    return PolicySideEffectKindDto.values[raw as int];
   }
 
   @protected
@@ -7663,7 +5081,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       chunk: dco_decode_opt_list_prim_u_8_strict(arr[3]),
       pinnedRoute: dco_decode_opt_String(arr[4]),
       sentCandidates: dco_decode_opt_list_String(arr[5]),
-      sideEffects: dco_decode_opt_list_policy_side_effect_dto(arr[6]),
+      sideEffectsJson: dco_decode_opt_String(arr[6]),
       error: dco_decode_opt_box_autoadd_policy_ffi_error(arr[7]),
     );
   }
@@ -8199,14 +5617,15 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   ResolvedHostDto dco_decode_resolved_host_dto(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     final arr = raw as List<dynamic>;
-    if (arr.length != 5)
-      throw Exception('unexpected arr length: expect 5 but see ${arr.length}');
+    if (arr.length != 6)
+      throw Exception('unexpected arr length: expect 6 but see ${arr.length}');
     return ResolvedHostDto(
       host: dco_decode_String(arr[0]),
       addresses: dco_decode_list_String(arr[1]),
       dnsSource: dco_decode_policy_dns_source_dto(arr[2]),
-      revision: dco_decode_network_revision_dto(arr[3]),
-      ttlMs: dco_decode_i_64(arr[4]),
+      revisionValue: dco_decode_i_64(arr[3]),
+      networkIdentity: dco_decode_String(arr[4]),
+      ttlMs: dco_decode_i_64(arr[5]),
     );
   }
 
@@ -8516,18 +5935,6 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
-  NativeContinuedFetchTracker
-  sse_decode_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerNativeContinuedFetchTracker(
-    SseDeserializer deserializer,
-  ) {
-    // Codec=Sse (Serialization based), see doc to use other codecs
-    return NativeContinuedFetchTrackerImpl.frbInternalSseDecode(
-      sse_decode_usize(deserializer),
-      sse_decode_i_32(deserializer),
-    );
-  }
-
-  @protected
   NativeDohResolver
   sse_decode_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerNativeDohResolver(
     SseDeserializer deserializer,
@@ -8618,18 +6025,6 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   ) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     return NativeCancelTokenImpl.frbInternalSseDecode(
-      sse_decode_usize(deserializer),
-      sse_decode_i_32(deserializer),
-    );
-  }
-
-  @protected
-  NativeContinuedFetchTracker
-  sse_decode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerNativeContinuedFetchTracker(
-    SseDeserializer deserializer,
-  ) {
-    // Codec=Sse (Serialization based), see doc to use other codecs
-    return NativeContinuedFetchTrackerImpl.frbInternalSseDecode(
       sse_decode_usize(deserializer),
       sse_decode_i_32(deserializer),
     );
@@ -8786,18 +6181,6 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
-  NativeContinuedFetchTracker
-  sse_decode_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerNativeContinuedFetchTracker(
-    SseDeserializer deserializer,
-  ) {
-    // Codec=Sse (Serialization based), see doc to use other codecs
-    return NativeContinuedFetchTrackerImpl.frbInternalSseDecode(
-      sse_decode_usize(deserializer),
-      sse_decode_i_32(deserializer),
-    );
-  }
-
-  @protected
   NativeDohResolver
   sse_decode_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerNativeDohResolver(
     SseDeserializer deserializer,
@@ -8935,22 +6318,6 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
-  DohResolverConfigDto sse_decode_box_autoadd_doh_resolver_config_dto(
-    SseDeserializer deserializer,
-  ) {
-    // Codec=Sse (Serialization based), see doc to use other codecs
-    return (sse_decode_doh_resolver_config_dto(deserializer));
-  }
-
-  @protected
-  EchConfigResultDto sse_decode_box_autoadd_ech_config_result_dto(
-    SseDeserializer deserializer,
-  ) {
-    // Codec=Sse (Serialization based), see doc to use other codecs
-    return (sse_decode_ech_config_result_dto(deserializer));
-  }
-
-  @protected
   PlatformInt64 sse_decode_box_autoadd_i_64(SseDeserializer deserializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     return (sse_decode_i_64(deserializer));
@@ -8962,30 +6329,6 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   ) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     return (sse_decode_image_route_sample_dto(deserializer));
-  }
-
-  @protected
-  NetworkRevisionDto sse_decode_box_autoadd_network_revision_dto(
-    SseDeserializer deserializer,
-  ) {
-    // Codec=Sse (Serialization based), see doc to use other codecs
-    return (sse_decode_network_revision_dto(deserializer));
-  }
-
-  @protected
-  NetworkRouteDto sse_decode_box_autoadd_network_route_dto(
-    SseDeserializer deserializer,
-  ) {
-    // Codec=Sse (Serialization based), see doc to use other codecs
-    return (sse_decode_network_route_dto(deserializer));
-  }
-
-  @protected
-  PolicyConfigDto sse_decode_box_autoadd_policy_config_dto(
-    SseDeserializer deserializer,
-  ) {
-    // Codec=Sse (Serialization based), see doc to use other codecs
-    return (sse_decode_policy_config_dto(deserializer));
   }
 
   @protected
@@ -9010,30 +6353,6 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   ) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     return (sse_decode_policy_http_request_dto(deserializer));
-  }
-
-  @protected
-  PolicyRouteKindDto sse_decode_box_autoadd_policy_route_kind_dto(
-    SseDeserializer deserializer,
-  ) {
-    // Codec=Sse (Serialization based), see doc to use other codecs
-    return (sse_decode_policy_route_kind_dto(deserializer));
-  }
-
-  @protected
-  PolicyRoutePinDto sse_decode_box_autoadd_policy_route_pin_dto(
-    SseDeserializer deserializer,
-  ) {
-    // Codec=Sse (Serialization based), see doc to use other codecs
-    return (sse_decode_policy_route_pin_dto(deserializer));
-  }
-
-  @protected
-  PolicySideEffectDto sse_decode_box_autoadd_policy_side_effect_dto(
-    SseDeserializer deserializer,
-  ) {
-    // Codec=Sse (Serialization based), see doc to use other codecs
-    return (sse_decode_policy_side_effect_dto(deserializer));
   }
 
   @protected
@@ -9132,12 +6451,6 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
-  int sse_decode_box_autoadd_u_32(SseDeserializer deserializer) {
-    // Codec=Sse (Serialization based), see doc to use other codecs
-    return (sse_decode_u_32(deserializer));
-  }
-
-  @protected
   UgoiraFrameHeaderDto sse_decode_box_autoadd_ugoira_frame_header_dto(
     SseDeserializer deserializer,
   ) {
@@ -9160,65 +6473,6 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     var var_end = sse_decode_i_64(deserializer);
     var var_total = sse_decode_opt_box_autoadd_i_64(deserializer);
     return ContentRangeDto(start: var_start, end: var_end, total: var_total);
-  }
-
-  @protected
-  ContinuedChunkDecisionDto sse_decode_continued_chunk_decision_dto(
-    SseDeserializer deserializer,
-  ) {
-    // Codec=Sse (Serialization based), see doc to use other codecs
-    var inner = sse_decode_i_32(deserializer);
-    return ContinuedChunkDecisionDto.values[inner];
-  }
-
-  @protected
-  ContinuedChunkResultDto sse_decode_continued_chunk_result_dto(
-    SseDeserializer deserializer,
-  ) {
-    // Codec=Sse (Serialization based), see doc to use other codecs
-    var var_decision = sse_decode_continued_chunk_decision_dto(deserializer);
-    var var_message = sse_decode_opt_String(deserializer);
-    return ContinuedChunkResultDto(
-      decision: var_decision,
-      message: var_message,
-    );
-  }
-
-  @protected
-  ContinuedPlanDto sse_decode_continued_plan_dto(SseDeserializer deserializer) {
-    // Codec=Sse (Serialization based), see doc to use other codecs
-    var var_exhausted = sse_decode_bool(deserializer);
-    var var_startByte = sse_decode_i_64(deserializer);
-    var var_ifRange = sse_decode_opt_String(deserializer);
-    var var_elsewhere = sse_decode_bool(deserializer);
-    return ContinuedPlanDto(
-      exhausted: var_exhausted,
-      startByte: var_startByte,
-      ifRange: var_ifRange,
-      elsewhere: var_elsewhere,
-    );
-  }
-
-  @protected
-  ContinuedResponseDecisionDto sse_decode_continued_response_decision_dto(
-    SseDeserializer deserializer,
-  ) {
-    // Codec=Sse (Serialization based), see doc to use other codecs
-    var var_kind = sse_decode_continued_response_decision_kind_dto(
-      deserializer,
-    );
-    var var_message = sse_decode_opt_String(deserializer);
-    return ContinuedResponseDecisionDto(kind: var_kind, message: var_message);
-  }
-
-  @protected
-  ContinuedResponseDecisionKindDto
-  sse_decode_continued_response_decision_kind_dto(
-    SseDeserializer deserializer,
-  ) {
-    // Codec=Sse (Serialization based), see doc to use other codecs
-    var inner = sse_decode_i_32(deserializer);
-    return ContinuedResponseDecisionKindDto.values[inner];
   }
 
   @protected
@@ -9279,37 +6533,6 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       question: var_question,
       answers: var_answers,
       rawSize: var_rawSize,
-    );
-  }
-
-  @protected
-  DohResolverConfigDto sse_decode_doh_resolver_config_dto(
-    SseDeserializer deserializer,
-  ) {
-    // Codec=Sse (Serialization based), see doc to use other codecs
-    var var_endpointUrls = sse_decode_list_String(deserializer);
-    var var_echEndpointUrls = sse_decode_list_String(deserializer);
-    var var_hostOverrides = sse_decode_list_transport_dns_override_dto(
-      deserializer,
-    );
-    var var_blockedHosts = sse_decode_list_String(deserializer);
-    var var_maxResponseBytes = sse_decode_u_32(deserializer);
-    var var_minTtlMs = sse_decode_i_64(deserializer);
-    var var_maxTtlMs = sse_decode_i_64(deserializer);
-    var var_requestTimeoutMs = sse_decode_i_64(deserializer);
-    var var_maxAddresses = sse_decode_u_32(deserializer);
-    var var_endpointFailureWindowMs = sse_decode_i_64(deserializer);
-    return DohResolverConfigDto(
-      endpointUrls: var_endpointUrls,
-      echEndpointUrls: var_echEndpointUrls,
-      hostOverrides: var_hostOverrides,
-      blockedHosts: var_blockedHosts,
-      maxResponseBytes: var_maxResponseBytes,
-      minTtlMs: var_minTtlMs,
-      maxTtlMs: var_maxTtlMs,
-      requestTimeoutMs: var_requestTimeoutMs,
-      maxAddresses: var_maxAddresses,
-      endpointFailureWindowMs: var_endpointFailureWindowMs,
     );
   }
 
@@ -9458,105 +6681,6 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     var ans_ = <Uint8List>[];
     for (var idx_ = 0; idx_ < len_; ++idx_) {
       ans_.add(sse_decode_list_prim_u_8_strict(deserializer));
-    }
-    return ans_;
-  }
-
-  @protected
-  List<PolicyDiagnosticEventDto> sse_decode_list_policy_diagnostic_event_dto(
-    SseDeserializer deserializer,
-  ) {
-    // Codec=Sse (Serialization based), see doc to use other codecs
-
-    var len_ = sse_decode_i_32(deserializer);
-    var ans_ = <PolicyDiagnosticEventDto>[];
-    for (var idx_ = 0; idx_ < len_; ++idx_) {
-      ans_.add(sse_decode_policy_diagnostic_event_dto(deserializer));
-    }
-    return ans_;
-  }
-
-  @protected
-  List<PolicyEffectiveRouteEntryDto>
-  sse_decode_list_policy_effective_route_entry_dto(
-    SseDeserializer deserializer,
-  ) {
-    // Codec=Sse (Serialization based), see doc to use other codecs
-
-    var len_ = sse_decode_i_32(deserializer);
-    var ans_ = <PolicyEffectiveRouteEntryDto>[];
-    for (var idx_ = 0; idx_ < len_; ++idx_) {
-      ans_.add(sse_decode_policy_effective_route_entry_dto(deserializer));
-    }
-    return ans_;
-  }
-
-  @protected
-  List<PolicyFrontColoDto> sse_decode_list_policy_front_colo_dto(
-    SseDeserializer deserializer,
-  ) {
-    // Codec=Sse (Serialization based), see doc to use other codecs
-
-    var len_ = sse_decode_i_32(deserializer);
-    var ans_ = <PolicyFrontColoDto>[];
-    for (var idx_ = 0; idx_ < len_; ++idx_) {
-      ans_.add(sse_decode_policy_front_colo_dto(deserializer));
-    }
-    return ans_;
-  }
-
-  @protected
-  List<PolicyGroupKindEntryDto> sse_decode_list_policy_group_kind_entry_dto(
-    SseDeserializer deserializer,
-  ) {
-    // Codec=Sse (Serialization based), see doc to use other codecs
-
-    var len_ = sse_decode_i_32(deserializer);
-    var ans_ = <PolicyGroupKindEntryDto>[];
-    for (var idx_ = 0; idx_ < len_; ++idx_) {
-      ans_.add(sse_decode_policy_group_kind_entry_dto(deserializer));
-    }
-    return ans_;
-  }
-
-  @protected
-  List<PolicyImageStandingDto> sse_decode_list_policy_image_standing_dto(
-    SseDeserializer deserializer,
-  ) {
-    // Codec=Sse (Serialization based), see doc to use other codecs
-
-    var len_ = sse_decode_i_32(deserializer);
-    var ans_ = <PolicyImageStandingDto>[];
-    for (var idx_ = 0; idx_ < len_; ++idx_) {
-      ans_.add(sse_decode_policy_image_standing_dto(deserializer));
-    }
-    return ans_;
-  }
-
-  @protected
-  List<PolicyRouteKindDto> sse_decode_list_policy_route_kind_dto(
-    SseDeserializer deserializer,
-  ) {
-    // Codec=Sse (Serialization based), see doc to use other codecs
-
-    var len_ = sse_decode_i_32(deserializer);
-    var ans_ = <PolicyRouteKindDto>[];
-    for (var idx_ = 0; idx_ < len_; ++idx_) {
-      ans_.add(sse_decode_policy_route_kind_dto(deserializer));
-    }
-    return ans_;
-  }
-
-  @protected
-  List<PolicySideEffectDto> sse_decode_list_policy_side_effect_dto(
-    SseDeserializer deserializer,
-  ) {
-    // Codec=Sse (Serialization based), see doc to use other codecs
-
-    var len_ = sse_decode_i_32(deserializer);
-    var ans_ = <PolicySideEffectDto>[];
-    for (var idx_ = 0; idx_ < len_; ++idx_) {
-      ans_.add(sse_decode_policy_side_effect_dto(deserializer));
     }
     return ans_;
   }
@@ -9866,38 +6990,6 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
-  NetworkRevisionDto sse_decode_network_revision_dto(
-    SseDeserializer deserializer,
-  ) {
-    // Codec=Sse (Serialization based), see doc to use other codecs
-    var var_value = sse_decode_i_64(deserializer);
-    var var_networkIdentity = sse_decode_String(deserializer);
-    return NetworkRevisionDto(
-      value: var_value,
-      networkIdentity: var_networkIdentity,
-    );
-  }
-
-  @protected
-  NetworkRouteDto sse_decode_network_route_dto(SseDeserializer deserializer) {
-    // Codec=Sse (Serialization based), see doc to use other codecs
-    var var_kind = sse_decode_policy_route_kind_dto(deserializer);
-    var var_revision = sse_decode_network_revision_dto(deserializer);
-    var var_address = sse_decode_opt_String(deserializer);
-    var var_dnsSource = sse_decode_policy_dns_source_dto(deserializer);
-    var var_ttlMs = sse_decode_opt_box_autoadd_i_64(deserializer);
-    var var_echConfig = sse_decode_opt_list_prim_u_8_strict(deserializer);
-    return NetworkRouteDto(
-      kind: var_kind,
-      revision: var_revision,
-      address: var_address,
-      dnsSource: var_dnsSource,
-      ttlMs: var_ttlMs,
-      echConfig: var_echConfig,
-    );
-  }
-
-  @protected
   String? sse_decode_opt_String(SseDeserializer deserializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
 
@@ -9946,50 +7038,11 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
-  EchConfigResultDto? sse_decode_opt_box_autoadd_ech_config_result_dto(
-    SseDeserializer deserializer,
-  ) {
-    // Codec=Sse (Serialization based), see doc to use other codecs
-
-    if (sse_decode_bool(deserializer)) {
-      return (sse_decode_box_autoadd_ech_config_result_dto(deserializer));
-    } else {
-      return null;
-    }
-  }
-
-  @protected
   PlatformInt64? sse_decode_opt_box_autoadd_i_64(SseDeserializer deserializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
 
     if (sse_decode_bool(deserializer)) {
       return (sse_decode_box_autoadd_i_64(deserializer));
-    } else {
-      return null;
-    }
-  }
-
-  @protected
-  ImageRouteSampleDto? sse_decode_opt_box_autoadd_image_route_sample_dto(
-    SseDeserializer deserializer,
-  ) {
-    // Codec=Sse (Serialization based), see doc to use other codecs
-
-    if (sse_decode_bool(deserializer)) {
-      return (sse_decode_box_autoadd_image_route_sample_dto(deserializer));
-    } else {
-      return null;
-    }
-  }
-
-  @protected
-  NetworkRouteDto? sse_decode_opt_box_autoadd_network_route_dto(
-    SseDeserializer deserializer,
-  ) {
-    // Codec=Sse (Serialization based), see doc to use other codecs
-
-    if (sse_decode_bool(deserializer)) {
-      return (sse_decode_box_autoadd_network_route_dto(deserializer));
     } else {
       return null;
     }
@@ -10016,45 +7069,6 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
 
     if (sse_decode_bool(deserializer)) {
       return (sse_decode_box_autoadd_policy_ffi_error(deserializer));
-    } else {
-      return null;
-    }
-  }
-
-  @protected
-  PolicyRouteKindDto? sse_decode_opt_box_autoadd_policy_route_kind_dto(
-    SseDeserializer deserializer,
-  ) {
-    // Codec=Sse (Serialization based), see doc to use other codecs
-
-    if (sse_decode_bool(deserializer)) {
-      return (sse_decode_box_autoadd_policy_route_kind_dto(deserializer));
-    } else {
-      return null;
-    }
-  }
-
-  @protected
-  PolicyRoutePinDto? sse_decode_opt_box_autoadd_policy_route_pin_dto(
-    SseDeserializer deserializer,
-  ) {
-    // Codec=Sse (Serialization based), see doc to use other codecs
-
-    if (sse_decode_bool(deserializer)) {
-      return (sse_decode_box_autoadd_policy_route_pin_dto(deserializer));
-    } else {
-      return null;
-    }
-  }
-
-  @protected
-  PolicySideEffectDto? sse_decode_opt_box_autoadd_policy_side_effect_dto(
-    SseDeserializer deserializer,
-  ) {
-    // Codec=Sse (Serialization based), see doc to use other codecs
-
-    if (sse_decode_bool(deserializer)) {
-      return (sse_decode_box_autoadd_policy_side_effect_dto(deserializer));
     } else {
       return null;
     }
@@ -10124,35 +7138,11 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
-  int? sse_decode_opt_box_autoadd_u_32(SseDeserializer deserializer) {
-    // Codec=Sse (Serialization based), see doc to use other codecs
-
-    if (sse_decode_bool(deserializer)) {
-      return (sse_decode_box_autoadd_u_32(deserializer));
-    } else {
-      return null;
-    }
-  }
-
-  @protected
   List<String>? sse_decode_opt_list_String(SseDeserializer deserializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
 
     if (sse_decode_bool(deserializer)) {
       return (sse_decode_list_String(deserializer));
-    } else {
-      return null;
-    }
-  }
-
-  @protected
-  List<PolicySideEffectDto>? sse_decode_opt_list_policy_side_effect_dto(
-    SseDeserializer deserializer,
-  ) {
-    // Codec=Sse (Serialization based), see doc to use other codecs
-
-    if (sse_decode_bool(deserializer)) {
-      return (sse_decode_list_policy_side_effect_dto(deserializer));
     } else {
       return null;
     }
@@ -10233,19 +7223,6 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
-  PolicyBindResultDto sse_decode_policy_bind_result_dto(
-    SseDeserializer deserializer,
-  ) {
-    // Codec=Sse (Serialization based), see doc to use other codecs
-    var var_revision = sse_decode_network_revision_dto(deserializer);
-    var var_didRebindInPlace = sse_decode_bool(deserializer);
-    return PolicyBindResultDto(
-      revision: var_revision,
-      didRebindInPlace: var_didRebindInPlace,
-    );
-  }
-
-  @protected
   PolicyBufferedResponseDto sse_decode_policy_buffered_response_dto(
     SseDeserializer deserializer,
   ) {
@@ -10253,43 +7230,12 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     var var_statusCode = sse_decode_u_16(deserializer);
     var var_headers = sse_decode_list_transport_header_dto(deserializer);
     var var_body = sse_decode_list_prim_u_8_strict(deserializer);
-    var var_route = sse_decode_network_route_dto(deserializer);
-    var var_sideEffects = sse_decode_list_policy_side_effect_dto(deserializer);
+    var var_sideEffectsJson = sse_decode_String(deserializer);
     return PolicyBufferedResponseDto(
       statusCode: var_statusCode,
       headers: var_headers,
       body: var_body,
-      route: var_route,
-      sideEffects: var_sideEffects,
-    );
-  }
-
-  @protected
-  PolicyConfigDto sse_decode_policy_config_dto(SseDeserializer deserializer) {
-    // Codec=Sse (Serialization based), see doc to use other codecs
-    var var_extraImageHosts = sse_decode_list_String(deserializer);
-    var var_mode = sse_decode_policy_network_mode_dto(deserializer);
-    var var_revision = sse_decode_network_revision_dto(deserializer);
-    var var_echFrontHost = sse_decode_String(deserializer);
-    var var_bootstrapNoSniEnabled = sse_decode_bool(deserializer);
-    var var_localNetworkBlockedHosts = sse_decode_list_String(deserializer);
-    var var_maxDiagnosticEvents = sse_decode_u_32(deserializer);
-    var var_imageHeadersTimeoutMs = sse_decode_i_64(deserializer);
-    var var_imageIdleTimeoutMs = sse_decode_i_64(deserializer);
-    var var_imageHeadersStallMs = sse_decode_i_64(deserializer);
-    var var_imageBodyStallMs = sse_decode_i_64(deserializer);
-    return PolicyConfigDto(
-      extraImageHosts: var_extraImageHosts,
-      mode: var_mode,
-      revision: var_revision,
-      echFrontHost: var_echFrontHost,
-      bootstrapNoSniEnabled: var_bootstrapNoSniEnabled,
-      localNetworkBlockedHosts: var_localNetworkBlockedHosts,
-      maxDiagnosticEvents: var_maxDiagnosticEvents,
-      imageHeadersTimeoutMs: var_imageHeadersTimeoutMs,
-      imageIdleTimeoutMs: var_imageIdleTimeoutMs,
-      imageHeadersStallMs: var_imageHeadersStallMs,
-      imageBodyStallMs: var_imageBodyStallMs,
+      sideEffectsJson: var_sideEffectsJson,
     );
   }
 
@@ -10303,49 +7249,12 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
-  PolicyDiagnosticEventDto sse_decode_policy_diagnostic_event_dto(
-    SseDeserializer deserializer,
-  ) {
-    // Codec=Sse (Serialization based), see doc to use other codecs
-    var var_host = sse_decode_String(deserializer);
-    var var_purpose = sse_decode_policy_destination_purpose_dto(deserializer);
-    var var_route = sse_decode_policy_route_kind_dto(deserializer);
-    var var_ipFamily = sse_decode_policy_ip_family_dto(deserializer);
-    var var_dnsSource = sse_decode_policy_dns_source_dto(deserializer);
-    var var_failure = sse_decode_policy_failure_kind_dto(deserializer);
-    var var_latencyMs = sse_decode_i_64(deserializer);
-    var var_revision = sse_decode_network_revision_dto(deserializer);
-    var var_capability = sse_decode_String(deserializer);
-    return PolicyDiagnosticEventDto(
-      host: var_host,
-      purpose: var_purpose,
-      route: var_route,
-      ipFamily: var_ipFamily,
-      dnsSource: var_dnsSource,
-      failure: var_failure,
-      latencyMs: var_latencyMs,
-      revision: var_revision,
-      capability: var_capability,
-    );
-  }
-
-  @protected
   PolicyDnsSourceDto sse_decode_policy_dns_source_dto(
     SseDeserializer deserializer,
   ) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     var inner = sse_decode_i_32(deserializer);
     return PolicyDnsSourceDto.values[inner];
-  }
-
-  @protected
-  PolicyEffectiveRouteEntryDto sse_decode_policy_effective_route_entry_dto(
-    SseDeserializer deserializer,
-  ) {
-    // Codec=Sse (Serialization based), see doc to use other codecs
-    var var_host = sse_decode_String(deserializer);
-    var var_kind = sse_decode_policy_route_kind_dto(deserializer);
-    return PolicyEffectiveRouteEntryDto(host: var_host, kind: var_kind);
   }
 
   @protected
@@ -10386,26 +7295,6 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
-  PolicyFrontColoDto sse_decode_policy_front_colo_dto(
-    SseDeserializer deserializer,
-  ) {
-    // Codec=Sse (Serialization based), see doc to use other codecs
-    var var_address = sse_decode_String(deserializer);
-    var var_colo = sse_decode_String(deserializer);
-    return PolicyFrontColoDto(address: var_address, colo: var_colo);
-  }
-
-  @protected
-  PolicyGroupKindEntryDto sse_decode_policy_group_kind_entry_dto(
-    SseDeserializer deserializer,
-  ) {
-    // Codec=Sse (Serialization based), see doc to use other codecs
-    var var_group = sse_decode_String(deserializer);
-    var var_kind = sse_decode_String(deserializer);
-    return PolicyGroupKindEntryDto(group: var_group, kind: var_kind);
-  }
-
-  @protected
   PolicyHttpRequestDto sse_decode_policy_http_request_dto(
     SseDeserializer deserializer,
   ) {
@@ -10416,7 +7305,9 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     var var_headers = sse_decode_list_transport_header_dto(deserializer);
     var var_body = sse_decode_list_prim_u_8_strict(deserializer);
     var var_background = sse_decode_bool(deserializer);
-    var var_pin = sse_decode_opt_box_autoadd_policy_route_pin_dto(deserializer);
+    var var_pinResuming = sse_decode_opt_box_autoadd_bool(deserializer);
+    var var_pinAway = sse_decode_opt_String(deserializer);
+    var var_pinRoute = sse_decode_opt_String(deserializer);
     var var_avoidCandidates = sse_decode_list_String(deserializer);
     return PolicyHttpRequestDto(
       purpose: var_purpose,
@@ -10425,108 +7316,11 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       headers: var_headers,
       body: var_body,
       background: var_background,
-      pin: var_pin,
+      pinResuming: var_pinResuming,
+      pinAway: var_pinAway,
+      pinRoute: var_pinRoute,
       avoidCandidates: var_avoidCandidates,
     );
-  }
-
-  @protected
-  PolicyImageStandingDto sse_decode_policy_image_standing_dto(
-    SseDeserializer deserializer,
-  ) {
-    // Codec=Sse (Serialization based), see doc to use other codecs
-    var var_cloudflare = sse_decode_opt_box_autoadd_u_32(deserializer);
-    var var_colo = sse_decode_opt_String(deserializer);
-    var var_cost = sse_decode_f_64(deserializer);
-    var var_failureShare = sse_decode_f_64(deserializer);
-    var var_inUse = sse_decode_bool(deserializer);
-    return PolicyImageStandingDto(
-      cloudflare: var_cloudflare,
-      colo: var_colo,
-      cost: var_cost,
-      failureShare: var_failureShare,
-      inUse: var_inUse,
-    );
-  }
-
-  @protected
-  PolicyIpFamilyDto sse_decode_policy_ip_family_dto(
-    SseDeserializer deserializer,
-  ) {
-    // Codec=Sse (Serialization based), see doc to use other codecs
-    var inner = sse_decode_i_32(deserializer);
-    return PolicyIpFamilyDto.values[inner];
-  }
-
-  @protected
-  PolicyNetworkModeDto sse_decode_policy_network_mode_dto(
-    SseDeserializer deserializer,
-  ) {
-    // Codec=Sse (Serialization based), see doc to use other codecs
-    var inner = sse_decode_i_32(deserializer);
-    return PolicyNetworkModeDto.values[inner];
-  }
-
-  @protected
-  PolicyRouteKindDto sse_decode_policy_route_kind_dto(
-    SseDeserializer deserializer,
-  ) {
-    // Codec=Sse (Serialization based), see doc to use other codecs
-    var inner = sse_decode_i_32(deserializer);
-    return PolicyRouteKindDto.values[inner];
-  }
-
-  @protected
-  PolicyRoutePinDto sse_decode_policy_route_pin_dto(
-    SseDeserializer deserializer,
-  ) {
-    // Codec=Sse (Serialization based), see doc to use other codecs
-    var var_resuming = sse_decode_bool(deserializer);
-    var var_away = sse_decode_opt_String(deserializer);
-    var var_route = sse_decode_opt_String(deserializer);
-    return PolicyRoutePinDto(
-      resuming: var_resuming,
-      away: var_away,
-      route: var_route,
-    );
-  }
-
-  @protected
-  PolicySideEffectDto sse_decode_policy_side_effect_dto(
-    SseDeserializer deserializer,
-  ) {
-    // Codec=Sse (Serialization based), see doc to use other codecs
-    var var_kind = sse_decode_policy_side_effect_kind_dto(deserializer);
-    var var_host = sse_decode_opt_String(deserializer);
-    var var_address = sse_decode_opt_String(deserializer);
-    var var_networkIdentity = sse_decode_opt_String(deserializer);
-    var var_group = sse_decode_opt_String(deserializer);
-    var var_routeKind = sse_decode_opt_String(deserializer);
-    var var_sample = sse_decode_opt_box_autoadd_image_route_sample_dto(
-      deserializer,
-    );
-    var var_candidate = sse_decode_opt_String(deserializer);
-    var var_served = sse_decode_opt_box_autoadd_bool(deserializer);
-    return PolicySideEffectDto(
-      kind: var_kind,
-      host: var_host,
-      address: var_address,
-      networkIdentity: var_networkIdentity,
-      group: var_group,
-      routeKind: var_routeKind,
-      sample: var_sample,
-      candidate: var_candidate,
-      served: var_served,
-    );
-  }
-
-  @protected
-  PolicySideEffectKindDto sse_decode_policy_side_effect_kind_dto(
-    SseDeserializer deserializer,
-  ) {
-    // Codec=Sse (Serialization based), see doc to use other codecs
-    var inner = sse_decode_i_32(deserializer);
-    return PolicySideEffectKindDto.values[inner];
   }
 
   @protected
@@ -10540,9 +7334,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     var var_chunk = sse_decode_opt_list_prim_u_8_strict(deserializer);
     var var_pinnedRoute = sse_decode_opt_String(deserializer);
     var var_sentCandidates = sse_decode_opt_list_String(deserializer);
-    var var_sideEffects = sse_decode_opt_list_policy_side_effect_dto(
-      deserializer,
-    );
+    var var_sideEffectsJson = sse_decode_opt_String(deserializer);
     var var_error = sse_decode_opt_box_autoadd_policy_ffi_error(deserializer);
     return PolicyStreamEventDto(
       kind: var_kind,
@@ -10551,7 +7343,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       chunk: var_chunk,
       pinnedRoute: var_pinnedRoute,
       sentCandidates: var_sentCandidates,
-      sideEffects: var_sideEffects,
+      sideEffectsJson: var_sideEffectsJson,
       error: var_error,
     );
   }
@@ -11208,13 +8000,15 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     var var_host = sse_decode_String(deserializer);
     var var_addresses = sse_decode_list_String(deserializer);
     var var_dnsSource = sse_decode_policy_dns_source_dto(deserializer);
-    var var_revision = sse_decode_network_revision_dto(deserializer);
+    var var_revisionValue = sse_decode_i_64(deserializer);
+    var var_networkIdentity = sse_decode_String(deserializer);
     var var_ttlMs = sse_decode_i_64(deserializer);
     return ResolvedHostDto(
       host: var_host,
       addresses: var_addresses,
       dnsSource: var_dnsSource,
-      revision: var_revision,
+      revisionValue: var_revisionValue,
+      networkIdentity: var_networkIdentity,
       ttlMs: var_ttlMs,
     );
   }
@@ -11575,21 +8369,6 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
 
   @protected
   void
-  sse_encode_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerNativeContinuedFetchTracker(
-    NativeContinuedFetchTracker self,
-    SseSerializer serializer,
-  ) {
-    // Codec=Sse (Serialization based), see doc to use other codecs
-    sse_encode_usize(
-      (self as NativeContinuedFetchTrackerImpl).frbInternalSseEncode(
-        move: true,
-      ),
-      serializer,
-    );
-  }
-
-  @protected
-  void
   sse_encode_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerNativeDohResolver(
     NativeDohResolver self,
     SseSerializer serializer,
@@ -11688,21 +8467,6 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     // Codec=Sse (Serialization based), see doc to use other codecs
     sse_encode_usize(
       (self as NativeCancelTokenImpl).frbInternalSseEncode(move: false),
-      serializer,
-    );
-  }
-
-  @protected
-  void
-  sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerNativeContinuedFetchTracker(
-    NativeContinuedFetchTracker self,
-    SseSerializer serializer,
-  ) {
-    // Codec=Sse (Serialization based), see doc to use other codecs
-    sse_encode_usize(
-      (self as NativeContinuedFetchTrackerImpl).frbInternalSseEncode(
-        move: false,
-      ),
       serializer,
     );
   }
@@ -11885,21 +8649,6 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
 
   @protected
   void
-  sse_encode_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerNativeContinuedFetchTracker(
-    NativeContinuedFetchTracker self,
-    SseSerializer serializer,
-  ) {
-    // Codec=Sse (Serialization based), see doc to use other codecs
-    sse_encode_usize(
-      (self as NativeContinuedFetchTrackerImpl).frbInternalSseEncode(
-        move: null,
-      ),
-      serializer,
-    );
-  }
-
-  @protected
-  void
   sse_encode_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerNativeDohResolver(
     NativeDohResolver self,
     SseSerializer serializer,
@@ -12060,24 +8809,6 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
-  void sse_encode_box_autoadd_doh_resolver_config_dto(
-    DohResolverConfigDto self,
-    SseSerializer serializer,
-  ) {
-    // Codec=Sse (Serialization based), see doc to use other codecs
-    sse_encode_doh_resolver_config_dto(self, serializer);
-  }
-
-  @protected
-  void sse_encode_box_autoadd_ech_config_result_dto(
-    EchConfigResultDto self,
-    SseSerializer serializer,
-  ) {
-    // Codec=Sse (Serialization based), see doc to use other codecs
-    sse_encode_ech_config_result_dto(self, serializer);
-  }
-
-  @protected
   void sse_encode_box_autoadd_i_64(
     PlatformInt64 self,
     SseSerializer serializer,
@@ -12093,33 +8824,6 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   ) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     sse_encode_image_route_sample_dto(self, serializer);
-  }
-
-  @protected
-  void sse_encode_box_autoadd_network_revision_dto(
-    NetworkRevisionDto self,
-    SseSerializer serializer,
-  ) {
-    // Codec=Sse (Serialization based), see doc to use other codecs
-    sse_encode_network_revision_dto(self, serializer);
-  }
-
-  @protected
-  void sse_encode_box_autoadd_network_route_dto(
-    NetworkRouteDto self,
-    SseSerializer serializer,
-  ) {
-    // Codec=Sse (Serialization based), see doc to use other codecs
-    sse_encode_network_route_dto(self, serializer);
-  }
-
-  @protected
-  void sse_encode_box_autoadd_policy_config_dto(
-    PolicyConfigDto self,
-    SseSerializer serializer,
-  ) {
-    // Codec=Sse (Serialization based), see doc to use other codecs
-    sse_encode_policy_config_dto(self, serializer);
   }
 
   @protected
@@ -12147,33 +8851,6 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   ) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     sse_encode_policy_http_request_dto(self, serializer);
-  }
-
-  @protected
-  void sse_encode_box_autoadd_policy_route_kind_dto(
-    PolicyRouteKindDto self,
-    SseSerializer serializer,
-  ) {
-    // Codec=Sse (Serialization based), see doc to use other codecs
-    sse_encode_policy_route_kind_dto(self, serializer);
-  }
-
-  @protected
-  void sse_encode_box_autoadd_policy_route_pin_dto(
-    PolicyRoutePinDto self,
-    SseSerializer serializer,
-  ) {
-    // Codec=Sse (Serialization based), see doc to use other codecs
-    sse_encode_policy_route_pin_dto(self, serializer);
-  }
-
-  @protected
-  void sse_encode_box_autoadd_policy_side_effect_dto(
-    PolicySideEffectDto self,
-    SseSerializer serializer,
-  ) {
-    // Codec=Sse (Serialization based), see doc to use other codecs
-    sse_encode_policy_side_effect_dto(self, serializer);
   }
 
   @protected
@@ -12282,12 +8959,6 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
-  void sse_encode_box_autoadd_u_32(int self, SseSerializer serializer) {
-    // Codec=Sse (Serialization based), see doc to use other codecs
-    sse_encode_u_32(self, serializer);
-  }
-
-  @protected
   void sse_encode_box_autoadd_ugoira_frame_header_dto(
     UgoiraFrameHeaderDto self,
     SseSerializer serializer,
@@ -12314,56 +8985,6 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     sse_encode_i_64(self.start, serializer);
     sse_encode_i_64(self.end, serializer);
     sse_encode_opt_box_autoadd_i_64(self.total, serializer);
-  }
-
-  @protected
-  void sse_encode_continued_chunk_decision_dto(
-    ContinuedChunkDecisionDto self,
-    SseSerializer serializer,
-  ) {
-    // Codec=Sse (Serialization based), see doc to use other codecs
-    sse_encode_i_32(self.index, serializer);
-  }
-
-  @protected
-  void sse_encode_continued_chunk_result_dto(
-    ContinuedChunkResultDto self,
-    SseSerializer serializer,
-  ) {
-    // Codec=Sse (Serialization based), see doc to use other codecs
-    sse_encode_continued_chunk_decision_dto(self.decision, serializer);
-    sse_encode_opt_String(self.message, serializer);
-  }
-
-  @protected
-  void sse_encode_continued_plan_dto(
-    ContinuedPlanDto self,
-    SseSerializer serializer,
-  ) {
-    // Codec=Sse (Serialization based), see doc to use other codecs
-    sse_encode_bool(self.exhausted, serializer);
-    sse_encode_i_64(self.startByte, serializer);
-    sse_encode_opt_String(self.ifRange, serializer);
-    sse_encode_bool(self.elsewhere, serializer);
-  }
-
-  @protected
-  void sse_encode_continued_response_decision_dto(
-    ContinuedResponseDecisionDto self,
-    SseSerializer serializer,
-  ) {
-    // Codec=Sse (Serialization based), see doc to use other codecs
-    sse_encode_continued_response_decision_kind_dto(self.kind, serializer);
-    sse_encode_opt_String(self.message, serializer);
-  }
-
-  @protected
-  void sse_encode_continued_response_decision_kind_dto(
-    ContinuedResponseDecisionKindDto self,
-    SseSerializer serializer,
-  ) {
-    // Codec=Sse (Serialization based), see doc to use other codecs
-    sse_encode_i_32(self.index, serializer);
   }
 
   @protected
@@ -12414,24 +9035,6 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     sse_encode_opt_box_autoadd_dns_question_dto(self.question, serializer);
     sse_encode_list_dns_answer_dto(self.answers, serializer);
     sse_encode_u_32(self.rawSize, serializer);
-  }
-
-  @protected
-  void sse_encode_doh_resolver_config_dto(
-    DohResolverConfigDto self,
-    SseSerializer serializer,
-  ) {
-    // Codec=Sse (Serialization based), see doc to use other codecs
-    sse_encode_list_String(self.endpointUrls, serializer);
-    sse_encode_list_String(self.echEndpointUrls, serializer);
-    sse_encode_list_transport_dns_override_dto(self.hostOverrides, serializer);
-    sse_encode_list_String(self.blockedHosts, serializer);
-    sse_encode_u_32(self.maxResponseBytes, serializer);
-    sse_encode_i_64(self.minTtlMs, serializer);
-    sse_encode_i_64(self.maxTtlMs, serializer);
-    sse_encode_i_64(self.requestTimeoutMs, serializer);
-    sse_encode_u_32(self.maxAddresses, serializer);
-    sse_encode_i_64(self.endpointFailureWindowMs, serializer);
   }
 
   @protected
@@ -12553,90 +9156,6 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     sse_encode_i_32(self.length, serializer);
     for (final item in self) {
       sse_encode_list_prim_u_8_strict(item, serializer);
-    }
-  }
-
-  @protected
-  void sse_encode_list_policy_diagnostic_event_dto(
-    List<PolicyDiagnosticEventDto> self,
-    SseSerializer serializer,
-  ) {
-    // Codec=Sse (Serialization based), see doc to use other codecs
-    sse_encode_i_32(self.length, serializer);
-    for (final item in self) {
-      sse_encode_policy_diagnostic_event_dto(item, serializer);
-    }
-  }
-
-  @protected
-  void sse_encode_list_policy_effective_route_entry_dto(
-    List<PolicyEffectiveRouteEntryDto> self,
-    SseSerializer serializer,
-  ) {
-    // Codec=Sse (Serialization based), see doc to use other codecs
-    sse_encode_i_32(self.length, serializer);
-    for (final item in self) {
-      sse_encode_policy_effective_route_entry_dto(item, serializer);
-    }
-  }
-
-  @protected
-  void sse_encode_list_policy_front_colo_dto(
-    List<PolicyFrontColoDto> self,
-    SseSerializer serializer,
-  ) {
-    // Codec=Sse (Serialization based), see doc to use other codecs
-    sse_encode_i_32(self.length, serializer);
-    for (final item in self) {
-      sse_encode_policy_front_colo_dto(item, serializer);
-    }
-  }
-
-  @protected
-  void sse_encode_list_policy_group_kind_entry_dto(
-    List<PolicyGroupKindEntryDto> self,
-    SseSerializer serializer,
-  ) {
-    // Codec=Sse (Serialization based), see doc to use other codecs
-    sse_encode_i_32(self.length, serializer);
-    for (final item in self) {
-      sse_encode_policy_group_kind_entry_dto(item, serializer);
-    }
-  }
-
-  @protected
-  void sse_encode_list_policy_image_standing_dto(
-    List<PolicyImageStandingDto> self,
-    SseSerializer serializer,
-  ) {
-    // Codec=Sse (Serialization based), see doc to use other codecs
-    sse_encode_i_32(self.length, serializer);
-    for (final item in self) {
-      sse_encode_policy_image_standing_dto(item, serializer);
-    }
-  }
-
-  @protected
-  void sse_encode_list_policy_route_kind_dto(
-    List<PolicyRouteKindDto> self,
-    SseSerializer serializer,
-  ) {
-    // Codec=Sse (Serialization based), see doc to use other codecs
-    sse_encode_i_32(self.length, serializer);
-    for (final item in self) {
-      sse_encode_policy_route_kind_dto(item, serializer);
-    }
-  }
-
-  @protected
-  void sse_encode_list_policy_side_effect_dto(
-    List<PolicySideEffectDto> self,
-    SseSerializer serializer,
-  ) {
-    // Codec=Sse (Serialization based), see doc to use other codecs
-    sse_encode_i_32(self.length, serializer);
-    for (final item in self) {
-      sse_encode_policy_side_effect_dto(item, serializer);
     }
   }
 
@@ -12920,30 +9439,6 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
-  void sse_encode_network_revision_dto(
-    NetworkRevisionDto self,
-    SseSerializer serializer,
-  ) {
-    // Codec=Sse (Serialization based), see doc to use other codecs
-    sse_encode_i_64(self.value, serializer);
-    sse_encode_String(self.networkIdentity, serializer);
-  }
-
-  @protected
-  void sse_encode_network_route_dto(
-    NetworkRouteDto self,
-    SseSerializer serializer,
-  ) {
-    // Codec=Sse (Serialization based), see doc to use other codecs
-    sse_encode_policy_route_kind_dto(self.kind, serializer);
-    sse_encode_network_revision_dto(self.revision, serializer);
-    sse_encode_opt_String(self.address, serializer);
-    sse_encode_policy_dns_source_dto(self.dnsSource, serializer);
-    sse_encode_opt_box_autoadd_i_64(self.ttlMs, serializer);
-    sse_encode_opt_list_prim_u_8_strict(self.echConfig, serializer);
-  }
-
-  @protected
   void sse_encode_opt_String(String? self, SseSerializer serializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
 
@@ -12990,19 +9485,6 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
-  void sse_encode_opt_box_autoadd_ech_config_result_dto(
-    EchConfigResultDto? self,
-    SseSerializer serializer,
-  ) {
-    // Codec=Sse (Serialization based), see doc to use other codecs
-
-    sse_encode_bool(self != null, serializer);
-    if (self != null) {
-      sse_encode_box_autoadd_ech_config_result_dto(self, serializer);
-    }
-  }
-
-  @protected
   void sse_encode_opt_box_autoadd_i_64(
     PlatformInt64? self,
     SseSerializer serializer,
@@ -13012,32 +9494,6 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     sse_encode_bool(self != null, serializer);
     if (self != null) {
       sse_encode_box_autoadd_i_64(self, serializer);
-    }
-  }
-
-  @protected
-  void sse_encode_opt_box_autoadd_image_route_sample_dto(
-    ImageRouteSampleDto? self,
-    SseSerializer serializer,
-  ) {
-    // Codec=Sse (Serialization based), see doc to use other codecs
-
-    sse_encode_bool(self != null, serializer);
-    if (self != null) {
-      sse_encode_box_autoadd_image_route_sample_dto(self, serializer);
-    }
-  }
-
-  @protected
-  void sse_encode_opt_box_autoadd_network_route_dto(
-    NetworkRouteDto? self,
-    SseSerializer serializer,
-  ) {
-    // Codec=Sse (Serialization based), see doc to use other codecs
-
-    sse_encode_bool(self != null, serializer);
-    if (self != null) {
-      sse_encode_box_autoadd_network_route_dto(self, serializer);
     }
   }
 
@@ -13064,45 +9520,6 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     sse_encode_bool(self != null, serializer);
     if (self != null) {
       sse_encode_box_autoadd_policy_ffi_error(self, serializer);
-    }
-  }
-
-  @protected
-  void sse_encode_opt_box_autoadd_policy_route_kind_dto(
-    PolicyRouteKindDto? self,
-    SseSerializer serializer,
-  ) {
-    // Codec=Sse (Serialization based), see doc to use other codecs
-
-    sse_encode_bool(self != null, serializer);
-    if (self != null) {
-      sse_encode_box_autoadd_policy_route_kind_dto(self, serializer);
-    }
-  }
-
-  @protected
-  void sse_encode_opt_box_autoadd_policy_route_pin_dto(
-    PolicyRoutePinDto? self,
-    SseSerializer serializer,
-  ) {
-    // Codec=Sse (Serialization based), see doc to use other codecs
-
-    sse_encode_bool(self != null, serializer);
-    if (self != null) {
-      sse_encode_box_autoadd_policy_route_pin_dto(self, serializer);
-    }
-  }
-
-  @protected
-  void sse_encode_opt_box_autoadd_policy_side_effect_dto(
-    PolicySideEffectDto? self,
-    SseSerializer serializer,
-  ) {
-    // Codec=Sse (Serialization based), see doc to use other codecs
-
-    sse_encode_bool(self != null, serializer);
-    if (self != null) {
-      sse_encode_box_autoadd_policy_side_effect_dto(self, serializer);
     }
   }
 
@@ -13169,16 +9586,6 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
-  void sse_encode_opt_box_autoadd_u_32(int? self, SseSerializer serializer) {
-    // Codec=Sse (Serialization based), see doc to use other codecs
-
-    sse_encode_bool(self != null, serializer);
-    if (self != null) {
-      sse_encode_box_autoadd_u_32(self, serializer);
-    }
-  }
-
-  @protected
   void sse_encode_opt_list_String(
     List<String>? self,
     SseSerializer serializer,
@@ -13188,19 +9595,6 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     sse_encode_bool(self != null, serializer);
     if (self != null) {
       sse_encode_list_String(self, serializer);
-    }
-  }
-
-  @protected
-  void sse_encode_opt_list_policy_side_effect_dto(
-    List<PolicySideEffectDto>? self,
-    SseSerializer serializer,
-  ) {
-    // Codec=Sse (Serialization based), see doc to use other codecs
-
-    sse_encode_bool(self != null, serializer);
-    if (self != null) {
-      sse_encode_list_policy_side_effect_dto(self, serializer);
     }
   }
 
@@ -13272,16 +9666,6 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
-  void sse_encode_policy_bind_result_dto(
-    PolicyBindResultDto self,
-    SseSerializer serializer,
-  ) {
-    // Codec=Sse (Serialization based), see doc to use other codecs
-    sse_encode_network_revision_dto(self.revision, serializer);
-    sse_encode_bool(self.didRebindInPlace, serializer);
-  }
-
-  @protected
   void sse_encode_policy_buffered_response_dto(
     PolicyBufferedResponseDto self,
     SseSerializer serializer,
@@ -13290,27 +9674,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     sse_encode_u_16(self.statusCode, serializer);
     sse_encode_list_transport_header_dto(self.headers, serializer);
     sse_encode_list_prim_u_8_strict(self.body, serializer);
-    sse_encode_network_route_dto(self.route, serializer);
-    sse_encode_list_policy_side_effect_dto(self.sideEffects, serializer);
-  }
-
-  @protected
-  void sse_encode_policy_config_dto(
-    PolicyConfigDto self,
-    SseSerializer serializer,
-  ) {
-    // Codec=Sse (Serialization based), see doc to use other codecs
-    sse_encode_list_String(self.extraImageHosts, serializer);
-    sse_encode_policy_network_mode_dto(self.mode, serializer);
-    sse_encode_network_revision_dto(self.revision, serializer);
-    sse_encode_String(self.echFrontHost, serializer);
-    sse_encode_bool(self.bootstrapNoSniEnabled, serializer);
-    sse_encode_list_String(self.localNetworkBlockedHosts, serializer);
-    sse_encode_u_32(self.maxDiagnosticEvents, serializer);
-    sse_encode_i_64(self.imageHeadersTimeoutMs, serializer);
-    sse_encode_i_64(self.imageIdleTimeoutMs, serializer);
-    sse_encode_i_64(self.imageHeadersStallMs, serializer);
-    sse_encode_i_64(self.imageBodyStallMs, serializer);
+    sse_encode_String(self.sideEffectsJson, serializer);
   }
 
   @protected
@@ -13323,39 +9687,12 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
-  void sse_encode_policy_diagnostic_event_dto(
-    PolicyDiagnosticEventDto self,
-    SseSerializer serializer,
-  ) {
-    // Codec=Sse (Serialization based), see doc to use other codecs
-    sse_encode_String(self.host, serializer);
-    sse_encode_policy_destination_purpose_dto(self.purpose, serializer);
-    sse_encode_policy_route_kind_dto(self.route, serializer);
-    sse_encode_policy_ip_family_dto(self.ipFamily, serializer);
-    sse_encode_policy_dns_source_dto(self.dnsSource, serializer);
-    sse_encode_policy_failure_kind_dto(self.failure, serializer);
-    sse_encode_i_64(self.latencyMs, serializer);
-    sse_encode_network_revision_dto(self.revision, serializer);
-    sse_encode_String(self.capability, serializer);
-  }
-
-  @protected
   void sse_encode_policy_dns_source_dto(
     PolicyDnsSourceDto self,
     SseSerializer serializer,
   ) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     sse_encode_i_32(self.index, serializer);
-  }
-
-  @protected
-  void sse_encode_policy_effective_route_entry_dto(
-    PolicyEffectiveRouteEntryDto self,
-    SseSerializer serializer,
-  ) {
-    // Codec=Sse (Serialization based), see doc to use other codecs
-    sse_encode_String(self.host, serializer);
-    sse_encode_policy_route_kind_dto(self.kind, serializer);
   }
 
   @protected
@@ -13393,26 +9730,6 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
-  void sse_encode_policy_front_colo_dto(
-    PolicyFrontColoDto self,
-    SseSerializer serializer,
-  ) {
-    // Codec=Sse (Serialization based), see doc to use other codecs
-    sse_encode_String(self.address, serializer);
-    sse_encode_String(self.colo, serializer);
-  }
-
-  @protected
-  void sse_encode_policy_group_kind_entry_dto(
-    PolicyGroupKindEntryDto self,
-    SseSerializer serializer,
-  ) {
-    // Codec=Sse (Serialization based), see doc to use other codecs
-    sse_encode_String(self.group, serializer);
-    sse_encode_String(self.kind, serializer);
-  }
-
-  @protected
   void sse_encode_policy_http_request_dto(
     PolicyHttpRequestDto self,
     SseSerializer serializer,
@@ -13424,85 +9741,10 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     sse_encode_list_transport_header_dto(self.headers, serializer);
     sse_encode_list_prim_u_8_strict(self.body, serializer);
     sse_encode_bool(self.background, serializer);
-    sse_encode_opt_box_autoadd_policy_route_pin_dto(self.pin, serializer);
+    sse_encode_opt_box_autoadd_bool(self.pinResuming, serializer);
+    sse_encode_opt_String(self.pinAway, serializer);
+    sse_encode_opt_String(self.pinRoute, serializer);
     sse_encode_list_String(self.avoidCandidates, serializer);
-  }
-
-  @protected
-  void sse_encode_policy_image_standing_dto(
-    PolicyImageStandingDto self,
-    SseSerializer serializer,
-  ) {
-    // Codec=Sse (Serialization based), see doc to use other codecs
-    sse_encode_opt_box_autoadd_u_32(self.cloudflare, serializer);
-    sse_encode_opt_String(self.colo, serializer);
-    sse_encode_f_64(self.cost, serializer);
-    sse_encode_f_64(self.failureShare, serializer);
-    sse_encode_bool(self.inUse, serializer);
-  }
-
-  @protected
-  void sse_encode_policy_ip_family_dto(
-    PolicyIpFamilyDto self,
-    SseSerializer serializer,
-  ) {
-    // Codec=Sse (Serialization based), see doc to use other codecs
-    sse_encode_i_32(self.index, serializer);
-  }
-
-  @protected
-  void sse_encode_policy_network_mode_dto(
-    PolicyNetworkModeDto self,
-    SseSerializer serializer,
-  ) {
-    // Codec=Sse (Serialization based), see doc to use other codecs
-    sse_encode_i_32(self.index, serializer);
-  }
-
-  @protected
-  void sse_encode_policy_route_kind_dto(
-    PolicyRouteKindDto self,
-    SseSerializer serializer,
-  ) {
-    // Codec=Sse (Serialization based), see doc to use other codecs
-    sse_encode_i_32(self.index, serializer);
-  }
-
-  @protected
-  void sse_encode_policy_route_pin_dto(
-    PolicyRoutePinDto self,
-    SseSerializer serializer,
-  ) {
-    // Codec=Sse (Serialization based), see doc to use other codecs
-    sse_encode_bool(self.resuming, serializer);
-    sse_encode_opt_String(self.away, serializer);
-    sse_encode_opt_String(self.route, serializer);
-  }
-
-  @protected
-  void sse_encode_policy_side_effect_dto(
-    PolicySideEffectDto self,
-    SseSerializer serializer,
-  ) {
-    // Codec=Sse (Serialization based), see doc to use other codecs
-    sse_encode_policy_side_effect_kind_dto(self.kind, serializer);
-    sse_encode_opt_String(self.host, serializer);
-    sse_encode_opt_String(self.address, serializer);
-    sse_encode_opt_String(self.networkIdentity, serializer);
-    sse_encode_opt_String(self.group, serializer);
-    sse_encode_opt_String(self.routeKind, serializer);
-    sse_encode_opt_box_autoadd_image_route_sample_dto(self.sample, serializer);
-    sse_encode_opt_String(self.candidate, serializer);
-    sse_encode_opt_box_autoadd_bool(self.served, serializer);
-  }
-
-  @protected
-  void sse_encode_policy_side_effect_kind_dto(
-    PolicySideEffectKindDto self,
-    SseSerializer serializer,
-  ) {
-    // Codec=Sse (Serialization based), see doc to use other codecs
-    sse_encode_i_32(self.index, serializer);
   }
 
   @protected
@@ -13517,7 +9759,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     sse_encode_opt_list_prim_u_8_strict(self.chunk, serializer);
     sse_encode_opt_String(self.pinnedRoute, serializer);
     sse_encode_opt_list_String(self.sentCandidates, serializer);
-    sse_encode_opt_list_policy_side_effect_dto(self.sideEffects, serializer);
+    sse_encode_opt_String(self.sideEffectsJson, serializer);
     sse_encode_opt_box_autoadd_policy_ffi_error(self.error, serializer);
   }
 
@@ -13998,7 +10240,8 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     sse_encode_String(self.host, serializer);
     sse_encode_list_String(self.addresses, serializer);
     sse_encode_policy_dns_source_dto(self.dnsSource, serializer);
-    sse_encode_network_revision_dto(self.revision, serializer);
+    sse_encode_i_64(self.revisionValue, serializer);
+    sse_encode_String(self.networkIdentity, serializer);
     sse_encode_i_64(self.ttlMs, serializer);
   }
 
@@ -14306,35 +10549,6 @@ class NativeCancelTokenImpl extends RustOpaque implements NativeCancelToken {
         .instance
         .api
         .rust_arc_decrement_strong_count_NativeCancelTokenPtr,
-  );
-}
-
-@sealed
-class NativeContinuedFetchTrackerImpl extends RustOpaque
-    implements NativeContinuedFetchTracker {
-  // Not to be used by end users
-  NativeContinuedFetchTrackerImpl.frbInternalDcoDecode(List<dynamic> wire)
-    : super.frbInternalDcoDecode(wire, _kStaticData);
-
-  // Not to be used by end users
-  NativeContinuedFetchTrackerImpl.frbInternalSseDecode(
-    BigInt ptr,
-    int externalSizeOnNative,
-  ) : super.frbInternalSseDecode(ptr, externalSizeOnNative, _kStaticData);
-
-  static final _kStaticData = RustArcStaticData(
-    rustArcIncrementStrongCount: RustLib
-        .instance
-        .api
-        .rust_arc_increment_strong_count_NativeContinuedFetchTracker,
-    rustArcDecrementStrongCount: RustLib
-        .instance
-        .api
-        .rust_arc_decrement_strong_count_NativeContinuedFetchTracker,
-    rustArcDecrementStrongCountPtr: RustLib
-        .instance
-        .api
-        .rust_arc_decrement_strong_count_NativeContinuedFetchTrackerPtr,
   );
 }
 

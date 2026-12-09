@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
 
@@ -75,7 +76,8 @@ class SystemSecureResolver implements SecureResolver {
     cancelSignal,
     (token) => native.policySystemResolve(
       host: host,
-      revision: revisionToDto(revision),
+      revisionValue: revision.value,
+      networkIdentity: revision.networkIdentity,
       timeoutMs: lookupTimeout.inMilliseconds,
       cancelToken: token,
     ),
@@ -108,24 +110,22 @@ class DohResolver implements SecureResolver, EchConfigResolver {
   }) : assert(endpointUrls.isNotEmpty, 'at least one DoH endpoint required'),
        _native = client == null
            ? native.policyDohResolverNew(
-               config: native.DohResolverConfigDto(
-                 endpointUrls: List.of(endpointUrls),
-                 echEndpointUrls: List.of(echEndpointUrls ?? endpointUrls),
-                 hostOverrides: [
+               configJson: jsonEncode({
+                 'endpointUrls': endpointUrls,
+                 'echEndpointUrls': echEndpointUrls ?? endpointUrls,
+                 'hostOverrides': {
                    for (final e in hostOverrides.entries)
-                     native.TransportDnsOverrideDto(
-                       host: e.key,
-                       addresses: [for (final a in e.value) a.address],
-                     ),
-                 ],
-                 blockedHosts: blockedHosts.toList(growable: false),
-                 maxResponseBytes: maxResponseBytes,
-                 minTtlMs: minTtl.inMilliseconds,
-                 maxTtlMs: maxTtl.inMilliseconds,
-                 requestTimeoutMs: requestTimeout.inMilliseconds,
-                 maxAddresses: maxAddresses,
-                 endpointFailureWindowMs: endpointFailureWindow.inMilliseconds,
-               ),
+                     e.key: [for (final a in e.value) a.address],
+                 },
+                 'blockedHosts': blockedHosts.toList(growable: false),
+                 'maxResponseBytes': maxResponseBytes,
+                 'minTtlMs': minTtl.inMilliseconds,
+                 'maxTtlMs': maxTtl.inMilliseconds,
+                 'requestTimeoutMs': requestTimeout.inMilliseconds,
+                 'maxAddresses': maxAddresses,
+                 'endpointFailureWindowMs':
+                     endpointFailureWindow.inMilliseconds,
+               }),
              )
            : null,
        _client = client,
@@ -168,12 +168,22 @@ class DohResolver implements SecureResolver, EchConfigResolver {
   EchConfigResult? cachedEchConfig(String frontHost, NetworkRevision revision) {
     if (_disposed) return null;
     if (_native case final handle?) {
-      final dto = native.policyDohCachedEch(
-        resolver: handle,
-        frontHost: frontHost,
-        revision: revisionToDto(revision),
+      final raw =
+          native.ParfaitPolicyHttp.dohControl(handle, 'cached_ech', {
+                'frontHost': frontHost,
+                'revisionValue': revision.value,
+                'networkIdentity': revision.networkIdentity,
+              })
+              as Map<String, Object?>?;
+      if (raw == null) return null;
+      return EchConfigResult(
+        echConfig: (raw['echConfig']! as List).cast<int>(),
+        ttl: Duration(milliseconds: (raw['ttlMs']! as num).toInt()),
+        frontAddresses: [
+          for (final ip in (raw['frontAddresses']! as List).cast<String>())
+            ?InternetAddress.tryParse(ip),
+        ],
       );
-      return dto == null ? null : _echFromDto(dto);
     }
     final key = _cacheKey('e', frontHost, revision);
     final hit = _cache[key];
@@ -191,16 +201,14 @@ class DohResolver implements SecureResolver, EchConfigResolver {
   ) {
     if (_disposed || result.echConfig.isEmpty) return;
     if (_native case final handle?) {
-      native.policyDohSeedEch(
-        resolver: handle,
-        frontHost: frontHost,
-        revision: revisionToDto(revision),
-        result: native.EchConfigResultDto(
-          echConfig: result.echConfig,
-          ttlMs: result.ttl.inMilliseconds,
-          frontAddresses: [for (final a in result.frontAddresses) a.address],
-        ),
-      );
+      native.ParfaitPolicyHttp.dohControl(handle, 'seed_ech', {
+        'frontHost': frontHost,
+        'revisionValue': revision.value,
+        'networkIdentity': revision.networkIdentity,
+        'echConfig': result.echConfig,
+        'ttlMs': result.ttl.inMilliseconds,
+        'frontAddresses': [for (final a in result.frontAddresses) a.address],
+      });
       return;
     }
     _cache[_cacheKey('e', frontHost, revision)] = (
@@ -213,10 +221,9 @@ class DohResolver implements SecureResolver, EchConfigResolver {
   void rebindInitialIdentity(String identity) {
     if (_disposed || identity == 'initial') return;
     if (_native case final handle?) {
-      native.policyDohRebindInitialIdentity(
-        resolver: handle,
-        identity: identity,
-      );
+      native.ParfaitPolicyHttp.dohControl(handle, 'rebind_initial_identity', {
+        'identity': identity,
+      });
       return;
     }
     _reboundIdentity = identity;
@@ -245,75 +252,90 @@ class DohResolver implements SecureResolver, EchConfigResolver {
     String host, {
     required NetworkRevision revision,
     NetworkCancelSignal? cancelSignal,
-  }) async {
-    if (_disposed) throw StateError('DoH resolver is disposed');
-    if (_native case final handle?) {
-      return _runNative(
-        cancelSignal,
-        (token) => native.policyDohResolve(
-          resolver: handle,
-          host: host,
-          revision: revisionToDto(revision),
-          cancelToken: token,
-        ),
-        _resolvedFromDto,
-      );
-    }
-    final res = await _testLookup<ResolvedHost>(
-      prefix: 'a',
+  }) => _dispatch<native.ResolvedHostDto, ResolvedHost>(
+    prefix: 'a',
+    host: host,
+    revision: revision,
+    cancelSignal: cancelSignal,
+    nativeCall: (h, token) => native.policyDohResolve(
+      resolver: h,
       host: host,
-      revision: revision,
-      cancelSignal: cancelSignal,
-      ttlOf: (r) => r.ttl,
-      copy: (r) => ResolvedHost(
-        host: r.host,
-        addresses: r.addresses,
-        dnsSource: r.dnsSource,
-        revision: r.revision,
-        ttl: r.ttl,
-      ),
-      fetch: () => _testFailover(
-        _endpoints,
-        _cursor,
-        (n) => _cursor = n,
-        (ep) => _testQueryA(ep, host, revision),
-      ),
-    );
-    return res;
-  }
+      revisionValue: revision.value,
+      networkIdentity: revision.networkIdentity,
+      cancelToken: token,
+    ),
+    mapDto: _resolvedFromDto,
+    ttlOf: (r) => r.ttl,
+    copy: (r) => ResolvedHost(
+      host: r.host,
+      addresses: r.addresses,
+      dnsSource: r.dnsSource,
+      revision: r.revision,
+      ttl: r.ttl,
+    ),
+    fetchTest: () => _testFailover(
+      _endpoints,
+      _cursor,
+      (n) => _cursor = n,
+      (ep) => _testQueryA(ep, host, revision),
+    ),
+  );
 
   @override
   Future<EchConfigResult> lookupEchConfig(
     String frontHost, {
     required NetworkRevision revision,
     NetworkCancelSignal? cancelSignal,
+  }) => _dispatch<native.EchConfigResultDto, EchConfigResult>(
+    prefix: 'e',
+    host: frontHost,
+    revision: revision,
+    cancelSignal: cancelSignal,
+    nativeCall: (h, token) => native.policyDohLookupEch(
+      resolver: h,
+      frontHost: frontHost,
+      revisionValue: revision.value,
+      networkIdentity: revision.networkIdentity,
+      cancelToken: token,
+    ),
+    mapDto: _echFromDto,
+    ttlOf: (r) => r.ttl,
+    copy: _copyEch,
+    fetchTest: () => _testFailover(
+      _echEndpoints,
+      _echCursor,
+      (n) => _echCursor = n,
+      (ep) => _testQueryHttps(ep, frontHost),
+    ),
+  );
+
+  Future<T> _dispatch<D, T extends Object>({
+    required String prefix,
+    required String host,
+    required NetworkRevision revision,
+    required NetworkCancelSignal? cancelSignal,
+    required Future<D> Function(
+      native.NativeDohResolver handle,
+      native.NativeCancelToken token,
+    )
+    nativeCall,
+    required T Function(D dto) mapDto,
+    required Duration Function(T) ttlOf,
+    required T Function(T) copy,
+    required Future<T> Function() fetchTest,
   }) async {
     if (_disposed) throw StateError('DoH resolver is disposed');
     if (_native case final handle?) {
-      return _runNative(
-        cancelSignal,
-        (token) => native.policyDohLookupEch(
-          resolver: handle,
-          frontHost: frontHost,
-          revision: revisionToDto(revision),
-          cancelToken: token,
-        ),
-        _echFromDto,
-      );
+      return _runNative(cancelSignal, (t) => nativeCall(handle, t), mapDto);
     }
-    return _testLookup<EchConfigResult>(
-      prefix: 'e',
-      host: frontHost,
+    return _testLookup<T>(
+      prefix: prefix,
+      host: host,
       revision: revision,
       cancelSignal: cancelSignal,
-      ttlOf: (r) => r.ttl,
-      copy: _copyEch,
-      fetch: () => _testFailover(
-        _echEndpoints,
-        _echCursor,
-        (n) => _echCursor = n,
-        (ep) => _testQueryHttps(ep, frontHost),
-      ),
+      ttlOf: ttlOf,
+      copy: copy,
+      fetch: fetchTest,
     );
   }
 
@@ -517,7 +539,10 @@ ResolvedHost _resolvedFromDto(native.ResolvedHostDto dto) => ResolvedHost(
   host: dto.host,
   addresses: [for (final raw in dto.addresses) ?InternetAddress.tryParse(raw)],
   dnsSource: dnsSourceFromDto(dto.dnsSource),
-  revision: revisionFromDto(dto.revision),
+  revision: NetworkRevision(
+    dto.revisionValue,
+    networkIdentity: dto.networkIdentity,
+  ),
   ttl: Duration(milliseconds: dto.ttlMs),
 );
 

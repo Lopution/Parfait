@@ -1,13 +1,40 @@
 import 'dart:async';
+import 'dart:convert';
 
 import 'package:http/http.dart' as http;
 
 import 'rust/api/policy.dart';
 import 'rust/api/transport.dart';
 
-/// Ergonomic `package:http` bridge over Rust's `parfait-net::policy` execution
-/// endpoints ([policyExecuteBuffered] and [policyExecuteStream]).
+/// Ergonomic `package:http` and JSON control bridge over Rust's
+/// `parfait-net::policy` endpoints.
 abstract final class ParfaitPolicyHttp {
+  static const _drainSideEffectsJson = '{"op":"drain_side_effects"}';
+
+  /// Executes a JSON-encoded synchronous control command on [policy].
+  static Object? control(
+    NativeNetworkPolicy policy,
+    String op, [
+    Map<String, Object?>? args,
+  ]) => jsonDecode(
+    policyControlSync(
+      policy: policy,
+      requestJson: jsonEncode({'op': op, ...?args}),
+    ),
+  );
+
+  /// Executes a JSON-encoded synchronous control command on [resolver].
+  static Object? dohControl(
+    NativeDohResolver resolver,
+    String op, [
+    Map<String, Object?>? args,
+  ]) => jsonDecode(
+    policyDohControlSync(
+      resolver: resolver,
+      requestJson: jsonEncode({'op': op, ...?args}),
+    ),
+  );
+
   /// Allocates a native cancellation token wired to [whenCancel] and returns a
   /// safe [release] callback so late cancels never touch a disposed opaque.
   static ({NativeCancelToken token, void Function() release}) bindCancel({
@@ -46,7 +73,7 @@ abstract final class ParfaitPolicyHttp {
     required PolicyHttpRequestDto requestDto,
     required bool isCancelled,
     Future<void>? whenCancel,
-    required void Function(List<PolicySideEffectDto> effects) onSideEffects,
+    required void Function(String sideEffectsJson) onSideEffectsJson,
     required Object Function(PolicyFfiError error) mapError,
   }) async {
     final cancel = bindCancel(isCancelled: isCancelled, whenCancel: whenCancel);
@@ -56,8 +83,10 @@ abstract final class ParfaitPolicyHttp {
         request: requestDto,
         cancelToken: cancel.token,
       );
-      onSideEffects(res.sideEffects);
-      onSideEffects(policyDrainSideEffects(policy: policy));
+      onSideEffectsJson(res.sideEffectsJson);
+      onSideEffectsJson(
+        policyControlSync(policy: policy, requestJson: _drainSideEffectsJson),
+      );
       final headers = _foldHeaders(res.headers);
       return http.StreamedResponse(
         http.ByteStream.fromBytes(res.body),
@@ -70,7 +99,9 @@ abstract final class ParfaitPolicyHttp {
         persistentConnection: true,
       );
     } on PolicyFfiError catch (error) {
-      onSideEffects(policyDrainSideEffects(policy: policy));
+      onSideEffectsJson(
+        policyControlSync(policy: policy, requestJson: _drainSideEffectsJson),
+      );
       throw mapError(error);
     } finally {
       cancel.release();
@@ -78,15 +109,15 @@ abstract final class ParfaitPolicyHttp {
   }
 
   /// Executes a streaming native policy request (image/download), resolving
-  /// once headers arrive and streaming chunks with backpressure and cancel
-  /// propagation.
+  /// once headers arrive and pausing the native stream until a consumer listens
+  /// so an unlistened response cannot buffer chunks unboundedly.
   static Future<http.StreamedResponse> executeStream({
     required NativeNetworkPolicy policy,
     required http.Request request,
     required PolicyHttpRequestDto requestDto,
     required bool isCancelled,
     Future<void>? whenCancel,
-    required void Function(List<PolicySideEffectDto> effects) onSideEffects,
+    required void Function(String sideEffectsJson) onSideEffectsJson,
     required Object Function(PolicyFfiError error) mapError,
     void Function(String route)? onPinnedRoute,
     void Function(List<String> candidates)? onSentCandidates,
@@ -103,12 +134,17 @@ abstract final class ParfaitPolicyHttp {
       if (released) return;
       released = true;
       cancel.release();
-      onSideEffects(policyDrainSideEffects(policy: policy));
+      onSideEffectsJson(
+        policyControlSync(policy: policy, requestJson: _drainSideEffectsJson),
+      );
     }
 
     StreamSubscription<PolicyStreamEventDto>? sub;
     late final StreamController<List<int>> body;
     body = StreamController<List<int>>(
+      onListen: () {
+        if (sub?.isPaused ?? false) sub?.resume();
+      },
       onPause: () => sub?.pause(),
       onResume: () => sub?.resume(),
       onCancel: () {
@@ -130,7 +166,7 @@ abstract final class ParfaitPolicyHttp {
     );
     sub = events.listen(
       (event) {
-        if (event.sideEffects case final effects?) onSideEffects(effects);
+        if (event.sideEffectsJson case final raw?) onSideEffectsJson(raw);
         switch (event.kind) {
           case PolicyStreamEventKindDto.head:
             if (event.pinnedRoute case final route?) onPinnedRoute?.call(route);
@@ -150,6 +186,7 @@ abstract final class ParfaitPolicyHttp {
                   persistentConnection: true,
                 ),
               );
+              if (!body.hasListener) sub?.pause();
             }
           case PolicyStreamEventKindDto.chunk:
             if (!bodyCancelled && !body.isClosed && event.chunk != null) {

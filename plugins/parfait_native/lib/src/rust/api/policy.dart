@@ -4,69 +4,52 @@
 // ignore_for_file: invalid_use_of_internal_member, unused_import, unnecessary_import
 
 import '../frb_generated.dart';
-import 'net.dart';
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 import 'transport.dart';
 
-// These functions are ignored because they are not marked as `pub`: `into_policy_request`, `make_policy_config`, `parse_overrides`
-// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `try_from`
+// These functions are ignored because they are not marked as `pub`: `default_serves_ranges`, `diagnostic_to_json`, `dns_source_name`, `encode_json`, `encode_side_effects`, `failure_kind_name`, `into_policy_request`, `invalid`, `ip_family_name`, `parse_dns_source`, `parse_failure_kind`, `parse_mode`, `parse_policy_config`, `parse_purpose`, `parse_route_kind`, `purpose_name`, `route_from_json`, `route_to_json`, `side_effects_to_json`
+// These types are ignored because they are neither used by any `pub` functions nor (for structs and enums) marked `#[frb(unignore)]`: `DiagnosticEventJson`, `DohConfigJson`, `DohControlRequest`, `EchJson`, `PolicyConfigJson`, `PolicyControlRequest`, `RouteJson`, `SampleJson`, `ScoreEntryJson`, `SideEffectJson`, `StandingJson`
+// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `from`, `from`, `from`, `from`, `from`, `from`, `from`
 
-NativeDohResolver policyDohResolverNew({
-  required DohResolverConfigDto config,
-}) => RustLib.instance.api.crateApiPolicyPolicyDohResolverNew(config: config);
+NativeDohResolver policyDohResolverNew({required String configJson}) => RustLib
+    .instance
+    .api
+    .crateApiPolicyPolicyDohResolverNew(configJson: configJson);
 
 Future<ResolvedHostDto> policyDohResolve({
   required NativeDohResolver resolver,
   required String host,
-  required NetworkRevisionDto revision,
+  required PlatformInt64 revisionValue,
+  required String networkIdentity,
   required NativeCancelToken cancelToken,
 }) => RustLib.instance.api.crateApiPolicyPolicyDohResolve(
   resolver: resolver,
   host: host,
-  revision: revision,
+  revisionValue: revisionValue,
+  networkIdentity: networkIdentity,
   cancelToken: cancelToken,
 );
 
 Future<EchConfigResultDto> policyDohLookupEch({
   required NativeDohResolver resolver,
   required String frontHost,
-  required NetworkRevisionDto revision,
+  required PlatformInt64 revisionValue,
+  required String networkIdentity,
   required NativeCancelToken cancelToken,
 }) => RustLib.instance.api.crateApiPolicyPolicyDohLookupEch(
   resolver: resolver,
   frontHost: frontHost,
-  revision: revision,
+  revisionValue: revisionValue,
+  networkIdentity: networkIdentity,
   cancelToken: cancelToken,
 );
 
-EchConfigResultDto? policyDohCachedEch({
+String policyDohControlSync({
   required NativeDohResolver resolver,
-  required String frontHost,
-  required NetworkRevisionDto revision,
-}) => RustLib.instance.api.crateApiPolicyPolicyDohCachedEch(
+  required String requestJson,
+}) => RustLib.instance.api.crateApiPolicyPolicyDohControlSync(
   resolver: resolver,
-  frontHost: frontHost,
-  revision: revision,
-);
-
-void policyDohSeedEch({
-  required NativeDohResolver resolver,
-  required String frontHost,
-  required NetworkRevisionDto revision,
-  required EchConfigResultDto result,
-}) => RustLib.instance.api.crateApiPolicyPolicyDohSeedEch(
-  resolver: resolver,
-  frontHost: frontHost,
-  revision: revision,
-  result: result,
-);
-
-void policyDohRebindInitialIdentity({
-  required NativeDohResolver resolver,
-  required String identity,
-}) => RustLib.instance.api.crateApiPolicyPolicyDohRebindInitialIdentity(
-  resolver: resolver,
-  identity: identity,
+  requestJson: requestJson,
 );
 
 void policyDohDispose({required NativeDohResolver resolver}) =>
@@ -74,371 +57,41 @@ void policyDohDispose({required NativeDohResolver resolver}) =>
 
 Future<ResolvedHostDto> policySystemResolve({
   required String host,
-  required NetworkRevisionDto revision,
+  required PlatformInt64 revisionValue,
+  required String networkIdentity,
   required PlatformInt64 timeoutMs,
   required NativeCancelToken cancelToken,
 }) => RustLib.instance.api.crateApiPolicyPolicySystemResolve(
   host: host,
-  revision: revision,
+  revisionValue: revisionValue,
+  networkIdentity: networkIdentity,
   timeoutMs: timeoutMs,
   cancelToken: cancelToken,
 );
 
 NativeNetworkPolicy policyNewWithDoh({
-  required PolicyConfigDto config,
+  required String configJson,
   required NativeDohResolver dohResolver,
 }) => RustLib.instance.api.crateApiPolicyPolicyNewWithDoh(
-  config: config,
+  configJson: configJson,
   dohResolver: dohResolver,
 );
 
-NativeNetworkPolicy policyNewWithSystem({required PolicyConfigDto config}) =>
-    RustLib.instance.api.crateApiPolicyPolicyNewWithSystem(config: config);
+NativeNetworkPolicy policyNewWithSystem({required String configJson}) => RustLib
+    .instance
+    .api
+    .crateApiPolicyPolicyNewWithSystem(configJson: configJson);
 
-PolicyNetworkModeDto policyMode({required NativeNetworkPolicy policy}) =>
-    RustLib.instance.api.crateApiPolicyPolicyMode(policy: policy);
-
-void policySetMode({
+String policyControlSync({
   required NativeNetworkPolicy policy,
-  required PolicyNetworkModeDto mode,
-}) => RustLib.instance.api.crateApiPolicyPolicySetMode(
+  required String requestJson,
+}) => RustLib.instance.api.crateApiPolicyPolicyControlSync(
   policy: policy,
-  mode: mode,
-);
-
-NetworkRevisionDto policyRevision({required NativeNetworkPolicy policy}) =>
-    RustLib.instance.api.crateApiPolicyPolicyRevision(policy: policy);
-
-PolicyBindResultDto policyBindInitialIdentity({
-  required NativeNetworkPolicy policy,
-  required String identity,
-}) => RustLib.instance.api.crateApiPolicyPolicyBindInitialIdentity(
-  policy: policy,
-  identity: identity,
-);
-
-NetworkRevisionDto policyAdvanceRevision({
-  required NativeNetworkPolicy policy,
-  String? networkIdentity,
-}) => RustLib.instance.api.crateApiPolicyPolicyAdvanceRevision(
-  policy: policy,
-  networkIdentity: networkIdentity,
+  requestJson: requestJson,
 );
 
 void policyDispose({required NativeNetworkPolicy policy}) =>
     RustLib.instance.api.crateApiPolicyPolicyDispose(policy: policy);
-
-bool policyHasStrictMemory({
-  required NativeNetworkPolicy policy,
-  required String host,
-  required PlatformInt64 nowMs,
-}) => RustLib.instance.api.crateApiPolicyPolicyHasStrictMemory(
-  policy: policy,
-  host: host,
-  nowMs: nowMs,
-);
-
-PolicyRouteKindDto? policyRememberedRouteKind({
-  required NativeNetworkPolicy policy,
-  required String host,
-  required PlatformInt64 nowMs,
-}) => RustLib.instance.api.crateApiPolicyPolicyRememberedRouteKind(
-  policy: policy,
-  host: host,
-  nowMs: nowMs,
-);
-
-NetworkRouteDto? policyRememberedRoute({
-  required NativeNetworkPolicy policy,
-  required String host,
-  required PlatformInt64 nowMs,
-}) => RustLib.instance.api.crateApiPolicyPolicyRememberedRoute(
-  policy: policy,
-  host: host,
-  nowMs: nowMs,
-);
-
-PolicyRouteKindDto? policyRememberedGroupKind({
-  required NativeNetworkPolicy policy,
-  required PolicyDestinationPurposeDto purpose,
-  required String host,
-  required PlatformInt64 nowMs,
-}) => RustLib.instance.api.crateApiPolicyPolicyRememberedGroupKind(
-  policy: policy,
-  purpose: purpose,
-  host: host,
-  nowMs: nowMs,
-);
-
-List<PolicyEffectiveRouteEntryDto> policyEffectiveRouteSnapshot({
-  required NativeNetworkPolicy policy,
-  required PlatformInt64 nowMs,
-}) => RustLib.instance.api.crateApiPolicyPolicyEffectiveRouteSnapshot(
-  policy: policy,
-  nowMs: nowMs,
-);
-
-void policySeedGroupKinds({
-  required NativeNetworkPolicy policy,
-  required List<PolicyGroupKindEntryDto> kinds,
-  required PlatformInt64 nowMs,
-}) => RustLib.instance.api.crateApiPolicyPolicySeedGroupKinds(
-  policy: policy,
-  kinds: kinds,
-  nowMs: nowMs,
-);
-
-PolicySideEffectDto? policyRememberRoute({
-  required NativeNetworkPolicy policy,
-  required String host,
-  required NetworkRouteDto route,
-  required PolicyDestinationPurposeDto purpose,
-  required PlatformInt64 nowMs,
-}) => RustLib.instance.api.crateApiPolicyPolicyRememberRoute(
-  policy: policy,
-  host: host,
-  route: route,
-  purpose: purpose,
-  nowMs: nowMs,
-);
-
-void policyInvalidateRoute({
-  required NativeNetworkPolicy policy,
-  required String host,
-  required NetworkRouteDto route,
-  required PolicyDestinationPurposeDto purpose,
-}) => RustLib.instance.api.crateApiPolicyPolicyInvalidateRoute(
-  policy: policy,
-  host: host,
-  route: route,
-  purpose: purpose,
-);
-
-void policyInvalidateGroupPreference({
-  required NativeNetworkPolicy policy,
-  required PolicyDestinationPurposeDto purpose,
-  required PolicyRouteKindDto kind,
-  required String host,
-}) => RustLib.instance.api.crateApiPolicyPolicyInvalidateGroupPreference(
-  policy: policy,
-  purpose: purpose,
-  kind: kind,
-  host: host,
-);
-
-void policySeedFastRoute({
-  required NativeNetworkPolicy policy,
-  required String host,
-  required String address,
-}) => RustLib.instance.api.crateApiPolicyPolicySeedFastRoute(
-  policy: policy,
-  host: host,
-  address: address,
-);
-
-void policyRememberProvenOrigins({
-  required NativeNetworkPolicy policy,
-  required List<String> addresses,
-}) => RustLib.instance.api.crateApiPolicyPolicyRememberProvenOrigins(
-  policy: policy,
-  addresses: addresses,
-);
-
-NetworkRouteDto policyOriginRoute({
-  required NativeNetworkPolicy policy,
-  required String host,
-  String? preferredFirst,
-  required PlatformInt64 nowMs,
-}) => RustLib.instance.api.crateApiPolicyPolicyOriginRoute(
-  policy: policy,
-  host: host,
-  preferredFirst: preferredFirst,
-  nowMs: nowMs,
-);
-
-void policyImageRouteFailed({
-  required NativeNetworkPolicy policy,
-  required String host,
-  required NetworkRouteDto route,
-  required PlatformInt64 nowMs,
-}) => RustLib.instance.api.crateApiPolicyPolicyImageRouteFailed(
-  policy: policy,
-  host: host,
-  route: route,
-  nowMs: nowMs,
-);
-
-void policyImageRouteLoaded({
-  required NativeNetworkPolicy policy,
-  required String host,
-  required NetworkRouteDto route,
-}) => RustLib.instance.api.crateApiPolicyPolicyImageRouteLoaded(
-  policy: policy,
-  host: host,
-  route: route,
-);
-
-List<String> policyImageScoresOrder({
-  required NativeNetworkPolicy policy,
-  required List<String> candidates,
-  required bool background,
-  required PlatformInt64 nowMs,
-}) => RustLib.instance.api.crateApiPolicyPolicyImageScoresOrder(
-  policy: policy,
-  candidates: candidates,
-  background: background,
-  nowMs: nowMs,
-);
-
-void policyImageScoresRecord({
-  required NativeNetworkPolicy policy,
-  required String networkIdentity,
-  required ImageRouteSampleDto sample,
-  required PlatformInt64 nowMs,
-}) => RustLib.instance.api.crateApiPolicyPolicyImageScoresRecord(
-  policy: policy,
-  networkIdentity: networkIdentity,
-  sample: sample,
-  nowMs: nowMs,
-);
-
-void policyImageScoresRelease({
-  required NativeNetworkPolicy policy,
-  required String candidate,
-}) => RustLib.instance.api.crateApiPolicyPolicyImageScoresRelease(
-  policy: policy,
-  candidate: candidate,
-);
-
-void policyImageScoresNoteRanges({
-  required NativeNetworkPolicy policy,
-  required String networkIdentity,
-  required String candidate,
-  required bool served,
-}) => RustLib.instance.api.crateApiPolicyPolicyImageScoresNoteRanges(
-  policy: policy,
-  networkIdentity: networkIdentity,
-  candidate: candidate,
-  served: served,
-);
-
-bool policyImageScoresServesRanges({
-  required NativeNetworkPolicy policy,
-  required String candidate,
-}) => RustLib.instance.api.crateApiPolicyPolicyImageScoresServesRanges(
-  policy: policy,
-  candidate: candidate,
-);
-
-List<ImageRouteScoreEntryDto> policyImageScoresSnapshot({
-  required NativeNetworkPolicy policy,
-  required PlatformInt64 nowMs,
-}) => RustLib.instance.api.crateApiPolicyPolicyImageScoresSnapshot(
-  policy: policy,
-  nowMs: nowMs,
-);
-
-void policyImageScoresSeed({
-  required NativeNetworkPolicy policy,
-  required List<ImageRouteScoreEntryDto> scores,
-  required PlatformInt64 nowMs,
-}) => RustLib.instance.api.crateApiPolicyPolicyImageScoresSeed(
-  policy: policy,
-  scores: scores,
-  nowMs: nowMs,
-);
-
-List<PolicyImageStandingDto> policyImageRouteStandings({
-  required NativeNetworkPolicy policy,
-  required PlatformInt64 nowMs,
-}) => RustLib.instance.api.crateApiPolicyPolicyImageRouteStandings(
-  policy: policy,
-  nowMs: nowMs,
-);
-
-void policySetImageCandidateKeys({
-  required NativeNetworkPolicy policy,
-  required List<String> keys,
-}) => RustLib.instance.api.crateApiPolicyPolicySetImageCandidateKeys(
-  policy: policy,
-  keys: keys,
-);
-
-void policyUpdateDiscovery({
-  required NativeNetworkPolicy policy,
-  required String networkIdentity,
-  required List<String> fronts,
-  required List<PolicyFrontColoDto> colos,
-}) => RustLib.instance.api.crateApiPolicyPolicyUpdateDiscovery(
-  policy: policy,
-  networkIdentity: networkIdentity,
-  fronts: fronts,
-  colos: colos,
-);
-
-void policyDiagnosticsRecord({
-  required NativeNetworkPolicy policy,
-  required String host,
-  required PolicyDestinationPurposeDto purpose,
-  required NetworkRouteDto route,
-  required PolicyFailureKindDto failure,
-  required PlatformInt64 latencyMs,
-  required String capability,
-}) => RustLib.instance.api.crateApiPolicyPolicyDiagnosticsRecord(
-  policy: policy,
-  host: host,
-  purpose: purpose,
-  route: route,
-  failure: failure,
-  latencyMs: latencyMs,
-  capability: capability,
-);
-
-List<PolicyDiagnosticEventDto> policyDiagnosticsEvents({
-  required NativeNetworkPolicy policy,
-}) =>
-    RustLib.instance.api.crateApiPolicyPolicyDiagnosticsEvents(policy: policy);
-
-void policyDiagnosticsClear({required NativeNetworkPolicy policy}) =>
-    RustLib.instance.api.crateApiPolicyPolicyDiagnosticsClear(policy: policy);
-
-List<PolicySideEffectDto> policyDrainSideEffects({
-  required NativeNetworkPolicy policy,
-}) => RustLib.instance.api.crateApiPolicyPolicyDrainSideEffects(policy: policy);
-
-List<PolicyRouteKindDto> policyFallbackTiers({
-  required PolicyDestinationPurposeDto purpose,
-  required String host,
-}) => RustLib.instance.api.crateApiPolicyPolicyFallbackTiers(
-  purpose: purpose,
-  host: host,
-);
-
-bool policyIsRetryEligible({
-  required bool canReplay,
-  required PolicyFailureKindDto failure,
-  required PolicyRouteKindDto routeKind,
-}) => RustLib.instance.api.crateApiPolicyPolicyIsRetryEligible(
-  canReplay: canReplay,
-  failure: failure,
-  routeKind: routeKind,
-);
-
-bool policyIsPixivImage({
-  required PolicyDestinationPurposeDto purpose,
-  required String host,
-}) => RustLib.instance.api.crateApiPolicyPolicyIsPixivImage(
-  purpose: purpose,
-  host: host,
-);
-
-String? policyImageCandidateKey({
-  required PolicyRouteKindDto kind,
-  String? address,
-}) => RustLib.instance.api.crateApiPolicyPolicyImageCandidateKey(
-  kind: kind,
-  address: address,
-);
 
 Future<PolicyBufferedResponseDto> policyExecuteBuffered({
   required NativeNetworkPolicy policy,
@@ -460,253 +113,11 @@ Stream<PolicyStreamEventDto> policyExecuteStream({
   cancelToken: cancelToken,
 );
 
-Stream<PolicyStreamEventDto> policyContinuedFetchStream({
-  required NativeNetworkPolicy policy,
-  required PolicyHttpRequestDto request,
-  required PlatformInt64 stallAfterMs,
-  required PlatformInt64 headersStallMs,
-  required int maxContinuations,
-  required NativeCancelToken cancelToken,
-}) => RustLib.instance.api.crateApiPolicyPolicyContinuedFetchStream(
-  policy: policy,
-  request: request,
-  stallAfterMs: stallAfterMs,
-  headersStallMs: headersStallMs,
-  maxContinuations: maxContinuations,
-  cancelToken: cancelToken,
-);
-
-NativeContinuedFetchTracker policyContinuedTrackerNew({
-  required int statusCode,
-  String? contentRange,
-  String? etag,
-  required PlatformInt64 stallAfterMs,
-  required PlatformInt64 headersStallMs,
-  required int maxContinuations,
-  required PlatformInt64 nowMs,
-}) => RustLib.instance.api.crateApiPolicyPolicyContinuedTrackerNew(
-  statusCode: statusCode,
-  contentRange: contentRange,
-  etag: etag,
-  stallAfterMs: stallAfterMs,
-  headersStallMs: headersStallMs,
-  maxContinuations: maxContinuations,
-  nowMs: nowMs,
-);
-
-void policyContinuedTrackerMarkAttached({
-  required NativeContinuedFetchTracker tracker,
-  required PlatformInt64 nowMs,
-}) => RustLib.instance.api.crateApiPolicyPolicyContinuedTrackerMarkAttached(
-  tracker: tracker,
-  nowMs: nowMs,
-);
-
-void policyContinuedTrackerSetPaused({
-  required NativeContinuedFetchTracker tracker,
-  required bool paused,
-  required PlatformInt64 nowMs,
-}) => RustLib.instance.api.crateApiPolicyPolicyContinuedTrackerSetPaused(
-  tracker: tracker,
-  paused: paused,
-  nowMs: nowMs,
-);
-
-ContinuedChunkResultDto policyContinuedTrackerOnChunk({
-  required NativeContinuedFetchTracker tracker,
-  required PlatformInt64 len,
-  required PlatformInt64 nowMs,
-}) => RustLib.instance.api.crateApiPolicyPolicyContinuedTrackerOnChunk(
-  tracker: tracker,
-  len: len,
-  nowMs: nowMs,
-);
-
-bool policyContinuedTrackerOnEof({
-  required NativeContinuedFetchTracker tracker,
-}) => RustLib.instance.api.crateApiPolicyPolicyContinuedTrackerOnEof(
-  tracker: tracker,
-);
-
-bool policyContinuedTrackerIsStalled({
-  required NativeContinuedFetchTracker tracker,
-  required PlatformInt64 nowMs,
-}) => RustLib.instance.api.crateApiPolicyPolicyContinuedTrackerIsStalled(
-  tracker: tracker,
-  nowMs: nowMs,
-);
-
-ContinuedPlanDto policyContinuedTrackerPlanContinuation({
-  required NativeContinuedFetchTracker tracker,
-  required PlatformInt64 nowMs,
-}) => RustLib.instance.api.crateApiPolicyPolicyContinuedTrackerPlanContinuation(
-  tracker: tracker,
-  nowMs: nowMs,
-);
-
-ContinuedResponseDecisionDto policyContinuedTrackerOnResponse({
-  required NativeContinuedFetchTracker tracker,
-  required int statusCode,
-  String? contentRange,
-}) => RustLib.instance.api.crateApiPolicyPolicyContinuedTrackerOnResponse(
-  tracker: tracker,
-  statusCode: statusCode,
-  contentRange: contentRange,
-);
-
-void policyContinuedTrackerClose({
-  required NativeContinuedFetchTracker tracker,
-}) => RustLib.instance.api.crateApiPolicyPolicyContinuedTrackerClose(
-  tracker: tracker,
-);
-
-// Rust type: RustOpaqueMoi<flutter_rust_bridge::for_generated::RustAutoOpaqueInner<NativeContinuedFetchTracker>>
-abstract class NativeContinuedFetchTracker implements RustOpaqueInterface {}
-
 // Rust type: RustOpaqueMoi<flutter_rust_bridge::for_generated::RustAutoOpaqueInner<NativeDohResolver>>
 abstract class NativeDohResolver implements RustOpaqueInterface {}
 
 // Rust type: RustOpaqueMoi<flutter_rust_bridge::for_generated::RustAutoOpaqueInner<NativeNetworkPolicy>>
 abstract class NativeNetworkPolicy implements RustOpaqueInterface {}
-
-enum ContinuedChunkDecisionDto {
-  continue_,
-  mismatch,
-}
-
-class ContinuedChunkResultDto {
-  final ContinuedChunkDecisionDto decision;
-  final String? message;
-
-  const ContinuedChunkResultDto({
-    required this.decision,
-    this.message,
-  });
-
-  @override
-  int get hashCode => decision.hashCode ^ message.hashCode;
-
-  @override
-  bool operator ==(Object other) =>
-      identical(this, other) ||
-      other is ContinuedChunkResultDto &&
-          runtimeType == other.runtimeType &&
-          decision == other.decision &&
-          message == other.message;
-}
-
-class ContinuedPlanDto {
-  final bool exhausted;
-  final PlatformInt64 startByte;
-  final String? ifRange;
-  final bool elsewhere;
-
-  const ContinuedPlanDto({
-    required this.exhausted,
-    required this.startByte,
-    this.ifRange,
-    required this.elsewhere,
-  });
-
-  @override
-  int get hashCode =>
-      exhausted.hashCode ^
-      startByte.hashCode ^
-      ifRange.hashCode ^
-      elsewhere.hashCode;
-
-  @override
-  bool operator ==(Object other) =>
-      identical(this, other) ||
-      other is ContinuedPlanDto &&
-          runtimeType == other.runtimeType &&
-          exhausted == other.exhausted &&
-          startByte == other.startByte &&
-          ifRange == other.ifRange &&
-          elsewhere == other.elsewhere;
-}
-
-class ContinuedResponseDecisionDto {
-  final ContinuedResponseDecisionKindDto kind;
-  final String? message;
-
-  const ContinuedResponseDecisionDto({
-    required this.kind,
-    this.message,
-  });
-
-  @override
-  int get hashCode => kind.hashCode ^ message.hashCode;
-
-  @override
-  bool operator ==(Object other) =>
-      identical(this, other) ||
-      other is ContinuedResponseDecisionDto &&
-          runtimeType == other.runtimeType &&
-          kind == other.kind &&
-          message == other.message;
-}
-
-enum ContinuedResponseDecisionKindDto {
-  accept,
-  retryElsewhere,
-  mismatch,
-}
-
-class DohResolverConfigDto {
-  final List<String> endpointUrls;
-  final List<String> echEndpointUrls;
-  final List<TransportDnsOverrideDto> hostOverrides;
-  final List<String> blockedHosts;
-  final int maxResponseBytes;
-  final PlatformInt64 minTtlMs;
-  final PlatformInt64 maxTtlMs;
-  final PlatformInt64 requestTimeoutMs;
-  final int maxAddresses;
-  final PlatformInt64 endpointFailureWindowMs;
-
-  const DohResolverConfigDto({
-    required this.endpointUrls,
-    required this.echEndpointUrls,
-    required this.hostOverrides,
-    required this.blockedHosts,
-    required this.maxResponseBytes,
-    required this.minTtlMs,
-    required this.maxTtlMs,
-    required this.requestTimeoutMs,
-    required this.maxAddresses,
-    required this.endpointFailureWindowMs,
-  });
-
-  @override
-  int get hashCode =>
-      endpointUrls.hashCode ^
-      echEndpointUrls.hashCode ^
-      hostOverrides.hashCode ^
-      blockedHosts.hashCode ^
-      maxResponseBytes.hashCode ^
-      minTtlMs.hashCode ^
-      maxTtlMs.hashCode ^
-      requestTimeoutMs.hashCode ^
-      maxAddresses.hashCode ^
-      endpointFailureWindowMs.hashCode;
-
-  @override
-  bool operator ==(Object other) =>
-      identical(this, other) ||
-      other is DohResolverConfigDto &&
-          runtimeType == other.runtimeType &&
-          endpointUrls == other.endpointUrls &&
-          echEndpointUrls == other.echEndpointUrls &&
-          hostOverrides == other.hostOverrides &&
-          blockedHosts == other.blockedHosts &&
-          maxResponseBytes == other.maxResponseBytes &&
-          minTtlMs == other.minTtlMs &&
-          maxTtlMs == other.maxTtlMs &&
-          requestTimeoutMs == other.requestTimeoutMs &&
-          maxAddresses == other.maxAddresses &&
-          endpointFailureWindowMs == other.endpointFailureWindowMs;
-}
 
 class EchConfigResultDto {
   final Uint8List echConfig;
@@ -733,100 +144,17 @@ class EchConfigResultDto {
           frontAddresses == other.frontAddresses;
 }
 
-class NetworkRevisionDto {
-  final PlatformInt64 value;
-  final String networkIdentity;
-
-  const NetworkRevisionDto({
-    required this.value,
-    required this.networkIdentity,
-  });
-
-  @override
-  int get hashCode => value.hashCode ^ networkIdentity.hashCode;
-
-  @override
-  bool operator ==(Object other) =>
-      identical(this, other) ||
-      other is NetworkRevisionDto &&
-          runtimeType == other.runtimeType &&
-          value == other.value &&
-          networkIdentity == other.networkIdentity;
-}
-
-class NetworkRouteDto {
-  final PolicyRouteKindDto kind;
-  final NetworkRevisionDto revision;
-  final String? address;
-  final PolicyDnsSourceDto dnsSource;
-  final PlatformInt64? ttlMs;
-  final Uint8List? echConfig;
-
-  const NetworkRouteDto({
-    required this.kind,
-    required this.revision,
-    this.address,
-    required this.dnsSource,
-    this.ttlMs,
-    this.echConfig,
-  });
-
-  @override
-  int get hashCode =>
-      kind.hashCode ^
-      revision.hashCode ^
-      address.hashCode ^
-      dnsSource.hashCode ^
-      ttlMs.hashCode ^
-      echConfig.hashCode;
-
-  @override
-  bool operator ==(Object other) =>
-      identical(this, other) ||
-      other is NetworkRouteDto &&
-          runtimeType == other.runtimeType &&
-          kind == other.kind &&
-          revision == other.revision &&
-          address == other.address &&
-          dnsSource == other.dnsSource &&
-          ttlMs == other.ttlMs &&
-          echConfig == other.echConfig;
-}
-
-class PolicyBindResultDto {
-  final NetworkRevisionDto revision;
-  final bool didRebindInPlace;
-
-  const PolicyBindResultDto({
-    required this.revision,
-    required this.didRebindInPlace,
-  });
-
-  @override
-  int get hashCode => revision.hashCode ^ didRebindInPlace.hashCode;
-
-  @override
-  bool operator ==(Object other) =>
-      identical(this, other) ||
-      other is PolicyBindResultDto &&
-          runtimeType == other.runtimeType &&
-          revision == other.revision &&
-          didRebindInPlace == other.didRebindInPlace;
-}
-
 class PolicyBufferedResponseDto {
   final int statusCode;
   final List<TransportHeaderDto> headers;
   final Uint8List body;
-  final NetworkRouteDto route;
-  final List<PolicySideEffectDto> sideEffects;
+  final String sideEffectsJson;
 
   const PolicyBufferedResponseDto({
     required this.statusCode,
     required this.headers,
     required this.body,
-    required this.route,
-    required this.sideEffects,
+    required this.sideEffectsJson,
   });
 
   @override
@@ -834,8 +162,7 @@ class PolicyBufferedResponseDto {
       statusCode.hashCode ^
       headers.hashCode ^
       body.hashCode ^
-      route.hashCode ^
-      sideEffects.hashCode;
+      sideEffectsJson.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -845,67 +172,7 @@ class PolicyBufferedResponseDto {
           statusCode == other.statusCode &&
           headers == other.headers &&
           body == other.body &&
-          route == other.route &&
-          sideEffects == other.sideEffects;
-}
-
-class PolicyConfigDto {
-  final List<String> extraImageHosts;
-  final PolicyNetworkModeDto mode;
-  final NetworkRevisionDto revision;
-  final String echFrontHost;
-  final bool bootstrapNoSniEnabled;
-  final List<String> localNetworkBlockedHosts;
-  final int maxDiagnosticEvents;
-  final PlatformInt64 imageHeadersTimeoutMs;
-  final PlatformInt64 imageIdleTimeoutMs;
-  final PlatformInt64 imageHeadersStallMs;
-  final PlatformInt64 imageBodyStallMs;
-
-  const PolicyConfigDto({
-    required this.extraImageHosts,
-    required this.mode,
-    required this.revision,
-    required this.echFrontHost,
-    required this.bootstrapNoSniEnabled,
-    required this.localNetworkBlockedHosts,
-    required this.maxDiagnosticEvents,
-    required this.imageHeadersTimeoutMs,
-    required this.imageIdleTimeoutMs,
-    required this.imageHeadersStallMs,
-    required this.imageBodyStallMs,
-  });
-
-  @override
-  int get hashCode =>
-      extraImageHosts.hashCode ^
-      mode.hashCode ^
-      revision.hashCode ^
-      echFrontHost.hashCode ^
-      bootstrapNoSniEnabled.hashCode ^
-      localNetworkBlockedHosts.hashCode ^
-      maxDiagnosticEvents.hashCode ^
-      imageHeadersTimeoutMs.hashCode ^
-      imageIdleTimeoutMs.hashCode ^
-      imageHeadersStallMs.hashCode ^
-      imageBodyStallMs.hashCode;
-
-  @override
-  bool operator ==(Object other) =>
-      identical(this, other) ||
-      other is PolicyConfigDto &&
-          runtimeType == other.runtimeType &&
-          extraImageHosts == other.extraImageHosts &&
-          mode == other.mode &&
-          revision == other.revision &&
-          echFrontHost == other.echFrontHost &&
-          bootstrapNoSniEnabled == other.bootstrapNoSniEnabled &&
-          localNetworkBlockedHosts == other.localNetworkBlockedHosts &&
-          maxDiagnosticEvents == other.maxDiagnosticEvents &&
-          imageHeadersTimeoutMs == other.imageHeadersTimeoutMs &&
-          imageIdleTimeoutMs == other.imageIdleTimeoutMs &&
-          imageHeadersStallMs == other.imageHeadersStallMs &&
-          imageBodyStallMs == other.imageBodyStallMs;
+          sideEffectsJson == other.sideEffectsJson;
 }
 
 enum PolicyDestinationPurposeDto {
@@ -916,82 +183,10 @@ enum PolicyDestinationPurposeDto {
   image,
 }
 
-class PolicyDiagnosticEventDto {
-  final String host;
-  final PolicyDestinationPurposeDto purpose;
-  final PolicyRouteKindDto route;
-  final PolicyIpFamilyDto ipFamily;
-  final PolicyDnsSourceDto dnsSource;
-  final PolicyFailureKindDto failure;
-  final PlatformInt64 latencyMs;
-  final NetworkRevisionDto revision;
-  final String capability;
-
-  const PolicyDiagnosticEventDto({
-    required this.host,
-    required this.purpose,
-    required this.route,
-    required this.ipFamily,
-    required this.dnsSource,
-    required this.failure,
-    required this.latencyMs,
-    required this.revision,
-    required this.capability,
-  });
-
-  @override
-  int get hashCode =>
-      host.hashCode ^
-      purpose.hashCode ^
-      route.hashCode ^
-      ipFamily.hashCode ^
-      dnsSource.hashCode ^
-      failure.hashCode ^
-      latencyMs.hashCode ^
-      revision.hashCode ^
-      capability.hashCode;
-
-  @override
-  bool operator ==(Object other) =>
-      identical(this, other) ||
-      other is PolicyDiagnosticEventDto &&
-          runtimeType == other.runtimeType &&
-          host == other.host &&
-          purpose == other.purpose &&
-          route == other.route &&
-          ipFamily == other.ipFamily &&
-          dnsSource == other.dnsSource &&
-          failure == other.failure &&
-          latencyMs == other.latencyMs &&
-          revision == other.revision &&
-          capability == other.capability;
-}
-
 enum PolicyDnsSourceDto {
   none,
   system,
   doh,
-}
-
-class PolicyEffectiveRouteEntryDto {
-  final String host;
-  final PolicyRouteKindDto kind;
-
-  const PolicyEffectiveRouteEntryDto({
-    required this.host,
-    required this.kind,
-  });
-
-  @override
-  int get hashCode => host.hashCode ^ kind.hashCode;
-
-  @override
-  bool operator ==(Object other) =>
-      identical(this, other) ||
-      other is PolicyEffectiveRouteEntryDto &&
-          runtimeType == other.runtimeType &&
-          host == other.host &&
-          kind == other.kind;
 }
 
 enum PolicyErrorKindDto {
@@ -1008,7 +203,6 @@ enum PolicyErrorKindDto {
   cancelled,
   timeout,
   resolution,
-  mismatch,
   transport,
 }
 
@@ -1028,7 +222,7 @@ enum PolicyFailureKindDto {
   unknown,
 }
 
-class PolicyFfiError {
+class PolicyFfiError implements FrbException {
   final PolicyErrorKindDto kind;
   final PolicyFailureKindDto? failureKind;
   final int? statusCode;
@@ -1063,48 +257,6 @@ class PolicyFfiError {
           message == other.message;
 }
 
-class PolicyFrontColoDto {
-  final String address;
-  final String colo;
-
-  const PolicyFrontColoDto({
-    required this.address,
-    required this.colo,
-  });
-
-  @override
-  int get hashCode => address.hashCode ^ colo.hashCode;
-
-  @override
-  bool operator ==(Object other) =>
-      identical(this, other) ||
-      other is PolicyFrontColoDto &&
-          runtimeType == other.runtimeType &&
-          address == other.address &&
-          colo == other.colo;
-}
-
-class PolicyGroupKindEntryDto {
-  final String group;
-  final String kind;
-
-  const PolicyGroupKindEntryDto({
-    required this.group,
-    required this.kind,
-  });
-
-  @override
-  int get hashCode => group.hashCode ^ kind.hashCode;
-
-  @override
-  bool operator ==(Object other) =>
-      identical(this, other) ||
-      other is PolicyGroupKindEntryDto &&
-          runtimeType == other.runtimeType &&
-          group == other.group &&
-          kind == other.kind;
-}
-
 class PolicyHttpRequestDto {
   final PolicyDestinationPurposeDto purpose;
   final String method;
@@ -1112,7 +264,9 @@ class PolicyHttpRequestDto {
   final List<TransportHeaderDto> headers;
   final Uint8List body;
   final bool background;
-  final PolicyRoutePinDto? pin;
+  final bool? pinResuming;
+  final String? pinAway;
+  final String? pinRoute;
   final List<String> avoidCandidates;
 
   const PolicyHttpRequestDto({
@@ -1122,7 +276,9 @@ class PolicyHttpRequestDto {
     required this.headers,
     required this.body,
     required this.background,
-    this.pin,
+    this.pinResuming,
+    this.pinAway,
+    this.pinRoute,
     required this.avoidCandidates,
   });
 
@@ -1134,7 +290,9 @@ class PolicyHttpRequestDto {
       headers.hashCode ^
       body.hashCode ^
       background.hashCode ^
-      pin.hashCode ^
+      pinResuming.hashCode ^
+      pinAway.hashCode ^
+      pinRoute.hashCode ^
       avoidCandidates.hashCode;
 
   @override
@@ -1148,146 +306,10 @@ class PolicyHttpRequestDto {
           headers == other.headers &&
           body == other.body &&
           background == other.background &&
-          pin == other.pin &&
+          pinResuming == other.pinResuming &&
+          pinAway == other.pinAway &&
+          pinRoute == other.pinRoute &&
           avoidCandidates == other.avoidCandidates;
-}
-
-class PolicyImageStandingDto {
-  final int? cloudflare;
-  final String? colo;
-  final double cost;
-  final double failureShare;
-  final bool inUse;
-
-  const PolicyImageStandingDto({
-    this.cloudflare,
-    this.colo,
-    required this.cost,
-    required this.failureShare,
-    required this.inUse,
-  });
-
-  @override
-  int get hashCode =>
-      cloudflare.hashCode ^
-      colo.hashCode ^
-      cost.hashCode ^
-      failureShare.hashCode ^
-      inUse.hashCode;
-
-  @override
-  bool operator ==(Object other) =>
-      identical(this, other) ||
-      other is PolicyImageStandingDto &&
-          runtimeType == other.runtimeType &&
-          cloudflare == other.cloudflare &&
-          colo == other.colo &&
-          cost == other.cost &&
-          failureShare == other.failureShare &&
-          inUse == other.inUse;
-}
-
-enum PolicyIpFamilyDto {
-  ipv4,
-  ipv6,
-  unknown,
-}
-
-enum PolicyNetworkModeDto {
-  automatic,
-  compatPrefer,
-  directOnly,
-}
-
-enum PolicyRouteKindDto {
-  direct,
-  ech,
-  dohRealSni,
-  noSni,
-  bootstrapNoSni,
-}
-
-class PolicyRoutePinDto {
-  final bool resuming;
-  final String? away;
-  final String? route;
-
-  const PolicyRoutePinDto({
-    required this.resuming,
-    this.away,
-    this.route,
-  });
-
-  @override
-  int get hashCode => resuming.hashCode ^ away.hashCode ^ route.hashCode;
-
-  @override
-  bool operator ==(Object other) =>
-      identical(this, other) ||
-      other is PolicyRoutePinDto &&
-          runtimeType == other.runtimeType &&
-          resuming == other.resuming &&
-          away == other.away &&
-          route == other.route;
-}
-
-class PolicySideEffectDto {
-  final PolicySideEffectKindDto kind;
-  final String? host;
-  final String? address;
-  final String? networkIdentity;
-  final String? group;
-  final String? routeKind;
-  final ImageRouteSampleDto? sample;
-  final String? candidate;
-  final bool? served;
-
-  const PolicySideEffectDto({
-    required this.kind,
-    this.host,
-    this.address,
-    this.networkIdentity,
-    this.group,
-    this.routeKind,
-    this.sample,
-    this.candidate,
-    this.served,
-  });
-
-  @override
-  int get hashCode =>
-      kind.hashCode ^
-      host.hashCode ^
-      address.hashCode ^
-      networkIdentity.hashCode ^
-      group.hashCode ^
-      routeKind.hashCode ^
-      sample.hashCode ^
-      candidate.hashCode ^
-      served.hashCode;
-
-  @override
-  bool operator ==(Object other) =>
-      identical(this, other) ||
-      other is PolicySideEffectDto &&
-          runtimeType == other.runtimeType &&
-          kind == other.kind &&
-          host == other.host &&
-          address == other.address &&
-          networkIdentity == other.networkIdentity &&
-          group == other.group &&
-          routeKind == other.routeKind &&
-          sample == other.sample &&
-          candidate == other.candidate &&
-          served == other.served;
-}
-
-enum PolicySideEffectKindDto {
-  learnedFastRoute,
-  learnedGroupKind,
-  imageSample,
-  imageRangeNote,
-  imageHostExhausted,
 }
 
 class PolicyStreamEventDto {
@@ -1297,7 +319,7 @@ class PolicyStreamEventDto {
   final Uint8List? chunk;
   final String? pinnedRoute;
   final List<String>? sentCandidates;
-  final List<PolicySideEffectDto>? sideEffects;
+  final String? sideEffectsJson;
   final PolicyFfiError? error;
 
   const PolicyStreamEventDto({
@@ -1307,7 +329,7 @@ class PolicyStreamEventDto {
     this.chunk,
     this.pinnedRoute,
     this.sentCandidates,
-    this.sideEffects,
+    this.sideEffectsJson,
     this.error,
   });
 
@@ -1319,7 +341,7 @@ class PolicyStreamEventDto {
       chunk.hashCode ^
       pinnedRoute.hashCode ^
       sentCandidates.hashCode ^
-      sideEffects.hashCode ^
+      sideEffectsJson.hashCode ^
       error.hashCode;
 
   @override
@@ -1333,7 +355,7 @@ class PolicyStreamEventDto {
           chunk == other.chunk &&
           pinnedRoute == other.pinnedRoute &&
           sentCandidates == other.sentCandidates &&
-          sideEffects == other.sideEffects &&
+          sideEffectsJson == other.sideEffectsJson &&
           error == other.error;
 }
 
@@ -1348,14 +370,16 @@ class ResolvedHostDto {
   final String host;
   final List<String> addresses;
   final PolicyDnsSourceDto dnsSource;
-  final NetworkRevisionDto revision;
+  final PlatformInt64 revisionValue;
+  final String networkIdentity;
   final PlatformInt64 ttlMs;
 
   const ResolvedHostDto({
     required this.host,
     required this.addresses,
     required this.dnsSource,
-    required this.revision,
+    required this.revisionValue,
+    required this.networkIdentity,
     required this.ttlMs,
   });
 
@@ -1364,7 +388,8 @@ class ResolvedHostDto {
       host.hashCode ^
       addresses.hashCode ^
       dnsSource.hashCode ^
-      revision.hashCode ^
+      revisionValue.hashCode ^
+      networkIdentity.hashCode ^
       ttlMs.hashCode;
 
   @override
@@ -1375,6 +400,7 @@ class ResolvedHostDto {
           host == other.host &&
           addresses == other.addresses &&
           dnsSource == other.dnsSource &&
-          revision == other.revision &&
+          revisionValue == other.revisionValue &&
+          networkIdentity == other.networkIdentity &&
           ttlMs == other.ttlMs;
 }

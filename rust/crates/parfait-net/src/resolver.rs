@@ -1119,13 +1119,14 @@ impl SecureResolver for DohResolver {
                 return Err(ResolverError::Cancelled);
             }
 
-            let key = DnsCacheKey {
-                host: host.clone(),
-                revision: revision.clone(),
-            };
             let now_ms = (self.clock)();
             let rx = {
                 let mut state = self.state.lock().unwrap_or_else(|e| e.into_inner());
+                let eff_rev = state.effective_revision(&revision);
+                let key = DnsCacheKey {
+                    host: host.clone(),
+                    revision: eff_rev,
+                };
                 if let Some(cached) = state.address_slot.get_fresh(&key, now_ms) {
                     return Ok(cached);
                 }
@@ -1193,13 +1194,14 @@ impl SecureResolver for DohResolver {
                 return Err(ResolverError::Cancelled);
             }
 
-            let key = DnsCacheKey {
-                host: front_host.clone(),
-                revision: revision.clone(),
-            };
             let now_ms = (self.clock)();
             let rx = {
                 let mut state = self.state.lock().unwrap_or_else(|e| e.into_inner());
+                let eff_rev = state.effective_revision(&revision);
+                let key = DnsCacheKey {
+                    host: front_host.clone(),
+                    revision: eff_rev,
+                };
                 if let Some(cached) = state.ech_slot.get_fresh(&key, now_ms) {
                     return Ok(cached);
                 }
@@ -1251,12 +1253,12 @@ impl SecureResolver for DohResolver {
         if self.disposed.load(Ordering::Acquire) {
             return None;
         }
-        let key = DnsCacheKey {
-            host: front_host.to_owned(),
-            revision: revision.clone(),
-        };
         let now_ms = (self.clock)();
         let mut state = self.state.lock().unwrap_or_else(|e| e.into_inner());
+        let key = DnsCacheKey {
+            host: front_host.to_owned(),
+            revision: state.effective_revision(revision),
+        };
         state.ech_slot.get_fresh(&key, now_ms)
     }
 
@@ -1269,13 +1271,13 @@ impl SecureResolver for DohResolver {
         if self.disposed.load(Ordering::Acquire) || result.ech_config.is_empty() {
             return;
         }
-        let key = DnsCacheKey {
-            host: front_host.to_owned(),
-            revision: revision.clone(),
-        };
         let now_ms = (self.clock)();
         let ttl = result.ttl;
         let mut state = self.state.lock().unwrap_or_else(|e| e.into_inner());
+        let key = DnsCacheKey {
+            host: front_host.to_owned(),
+            revision: state.effective_revision(revision),
+        };
         state.ech_slot.remember(key, result, now_ms, ttl);
     }
 
@@ -1560,9 +1562,45 @@ mod tests {
             .await
             .unwrap();
         assert_eq!(cached_addr.revision, rebound);
+        // Callers still passing 0/initial after rebind MUST hit the rebound 0/wifi:home
+        // cache with 0 extra wire queries (NET-19).
+        let cached_via_initial = resolver
+            .resolve("app-api.pixiv.net".into(), NetworkRevision::initial(), None)
+            .await
+            .unwrap();
+        assert_eq!(cached_via_initial.revision, rebound);
+        let ech_via_initial = resolver
+            .lookup_ech_config(
+                "cloudflare-ech.com".into(),
+                NetworkRevision::initial(),
+                None,
+            )
+            .await
+            .unwrap();
+        assert_eq!(ech_via_initial.ech_config, vec![0x00, 0x04, 0xfe, 0x0d]);
+        assert!(resolver
+            .cached_ech_config("cloudflare-ech.com", &NetworkRevision::initial())
+            .is_some());
         assert!(resolver
             .cached_ech_config("cloudflare-ech.com", &rebound)
             .is_some());
+        // Seeding with 0/initial after rebind lands under 0/wifi:home.
+        resolver.seed_ech_config(
+            "seed.example.com",
+            &NetworkRevision::initial(),
+            EchConfigResult {
+                ech_config: vec![0xaa, 0xbb],
+                ttl: Duration::from_secs(60),
+                front_addresses: Vec::new(),
+            },
+        );
+        assert_eq!(
+            resolver
+                .cached_ech_config("seed.example.com", &rebound)
+                .unwrap()
+                .ech_config,
+            vec![0xaa, 0xbb]
+        );
         assert_eq!(transport.calls.lock().unwrap().len(), 4);
 
         // Advance past max_ttl (and 30s endpoint_failure_window) -> retries 1.1.1.1

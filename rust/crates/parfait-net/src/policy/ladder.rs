@@ -1094,88 +1094,115 @@ impl ParfaitNetworkPolicy {
             cancel.clone(),
         )));
 
-        // Try selecting second cold tier immediately; if available, race 2 legs.
-        if let Ok(route_b) = self
-            .select_route(
-                purpose,
-                canonical_host,
-                attempted_keys,
-                attempted_kinds,
-                memo,
-                false,
-                false,
-                false,
-                None,
-                None,
-                cancel.clone(),
-            )
-            .await
-        {
-            in_flight.push(Box::pin(race_send(
-                route_b,
-                url.to_owned(),
-                attempt,
-                cancel.clone(),
-            )));
-        }
+        // Drive leg B and any replacement tier selection concurrently with live legs
+        // so a slow DoH lookup never stalls an already-running leg from winning.
+        let select_cancel = cancel
+            .as_ref()
+            .map(CancellationToken::child_token)
+            .unwrap_or_default();
+        let mut select_state = Some(RaceSelectState {
+            attempted_keys: std::mem::take(attempted_keys),
+            attempted_kinds: std::mem::take(attempted_kinds),
+            memo: std::mem::take(memo),
+        });
+        type SelectFuture<'a> = Pin<
+            Box<
+                dyn Future<Output = (RaceSelectState, Result<NetworkRoute, PolicyError>)>
+                    + Send
+                    + 'a,
+            >,
+        >;
+        let mut pending_select: Option<SelectFuture<'_>> = None;
 
         let mut failures: Vec<(NetworkRoute, PolicyError, u64)> = Vec::new();
         let mut tiers_left = true;
         let mut winner: Option<(T, NetworkRoute)> = None;
 
-        while let Some(outcome) = in_flight.next().await {
-            match outcome {
-                RaceOutcome::Success { route, value } => {
-                    if winner.is_none() {
-                        winner = Some((value, route));
-                        // Stop waiting on losers immediately (NET-05 / NET-18); dropping
-                        // `in_flight` cancels any pending futures.
-                        break;
-                    } else {
-                        on_discard(value);
-                    }
-                }
-                RaceOutcome::Failure {
-                    route,
-                    error,
-                    latency_ms,
-                } => {
-                    let eligible = is_retry_eligible(true, error.failure_kind(), route.kind);
-                    failures.push((route, error, latency_ms));
-                    if eligible && tiers_left {
-                        match self
+        loop {
+            if tiers_left && pending_select.is_none() && in_flight.len() < 2 {
+                if let Some(mut st) = select_state.take() {
+                    let sel_cancel = select_cancel.clone();
+                    pending_select = Some(Box::pin(async move {
+                        let res = self
                             .select_route(
                                 purpose,
                                 canonical_host,
-                                attempted_keys,
-                                attempted_kinds,
-                                memo,
+                                &mut st.attempted_keys,
+                                &mut st.attempted_kinds,
+                                &mut st.memo,
                                 false,
                                 false,
                                 false,
                                 None,
                                 None,
-                                cancel.clone(),
+                                Some(sel_cancel),
                             )
-                            .await
-                        {
-                            Ok(next_route) => {
-                                in_flight.push(Box::pin(race_send(
-                                    next_route,
-                                    url.to_owned(),
-                                    attempt,
-                                    cancel.clone(),
-                                )));
-                            }
-                            Err(_) => {
-                                tiers_left = false;
+                            .await;
+                        (st, res)
+                    }));
+                }
+            }
+            if in_flight.is_empty() && pending_select.is_none() {
+                break;
+            }
+            tokio::select! {
+                Some(outcome) = in_flight.next(), if !in_flight.is_empty() => {
+                    match outcome {
+                        RaceOutcome::Success { route, value } => {
+                            if winner.is_none() {
+                                select_cancel.cancel();
+                                drop(pending_select.take());
+                                winner = Some((value, route));
+                                // Stop waiting on losers immediately (NET-05 / NET-18).
+                                break;
+                            } else {
+                                on_discard(value);
                             }
                         }
-                    } else if !eligible {
-                        tiers_left = false;
+                        RaceOutcome::Failure {
+                            route,
+                            error,
+                            latency_ms,
+                        } => {
+                            let eligible = is_retry_eligible(true, error.failure_kind(), route.kind);
+                            failures.push((route, error, latency_ms));
+                            if !eligible {
+                                tiers_left = false;
+                                select_cancel.cancel();
+                                drop(pending_select.take());
+                            }
+                        }
+                    }
+                }
+                Some((st, sel_res)) = async {
+                    match pending_select.as_mut() {
+                        Some(fut) => Some(fut.await),
+                        None => None,
+                    }
+                }, if pending_select.is_some() => {
+                    pending_select = None;
+                    select_state = Some(st);
+                    match sel_res {
+                        Ok(next_route) if tiers_left => {
+                            in_flight.push(Box::pin(race_send(
+                                next_route,
+                                url.to_owned(),
+                                attempt,
+                                cancel.clone(),
+                            )));
+                        }
+                        _ => {
+                            tiers_left = false;
+                        }
                     }
                 }
             }
+        }
+
+        if let Some(st) = select_state {
+            *attempted_keys = st.attempted_keys;
+            *attempted_kinds = st.attempted_kinds;
+            *memo = st.memo;
         }
 
         if let Some((value, route)) = winner {
@@ -1191,8 +1218,9 @@ impl ParfaitNetworkPolicy {
             return Ok(Some((value, route)));
         }
 
-        // All raced legs failed: record failures and propagate any terminal failure.
+        // All raced legs failed: record failures and propagate terminal or last real error.
         let mut terminal_err: Option<PolicyError> = None;
+        let mut last_err: Option<PolicyError> = None;
         {
             let mut st = self.lock_state();
             for (route, err, latency_ms) in failures {
@@ -1208,11 +1236,18 @@ impl ParfaitNetworkPolicy {
                 st.invalidate_route_memory(canonical_host, &route, purpose);
                 if terminal_err.is_none() && !is_retry_eligible(true, failure, route.kind) {
                     terminal_err = Some(err);
+                } else {
+                    last_err = Some(err);
                 }
             }
         }
         if let Some(err) = terminal_err {
             return Err(err);
+        }
+        if !tiers_left {
+            if let Some(err) = last_err {
+                return Err(err);
+            }
         }
         Ok(None)
     }
@@ -1535,7 +1570,7 @@ impl ParfaitNetworkPolicy {
             purpose: req.purpose,
             url: req.url,
             base_headers,
-            pin: active_pin,
+            pin: std::sync::Mutex::new(active_pin),
         };
         let stream = ContinuedFetchStream::new(first, opener, config, caller_cancel)
             .map_err(|e| PolicyError::Transport(NetworkFailureKind::Unknown, e.to_string()))?;
@@ -1548,13 +1583,38 @@ impl ParfaitNetworkPolicy {
     }
 }
 
+struct RaceSelectState {
+    attempted_keys: BTreeSet<String>,
+    attempted_kinds: HashSet<NetworkRouteKind>,
+    memo: HostResolveMemo,
+}
+
 /// [`ContinuationOpener`] backed by [`ParfaitNetworkPolicy::execute_stream`].
 pub struct PolicyContinuationOpener {
     policy: Arc<ParfaitNetworkPolicy>,
     purpose: PixivDestinationPurpose,
     url: String,
     base_headers: Vec<(String, String)>,
-    pin: ImageRoutePin,
+    pin: std::sync::Mutex<ImageRoutePin>,
+}
+
+impl PolicyContinuationOpener {
+    fn next_pin(&self, elsewhere: bool) -> ImageRoutePin {
+        let current = self.pin.lock().unwrap_or_else(|e| e.into_inner()).clone();
+        if elsewhere {
+            ImageRoutePin::away_from(&current)
+        } else {
+            current
+        }
+    }
+
+    fn adopt_pin(&self, updated: Option<ImageRoutePin>) {
+        if let Some(pin) = updated {
+            if pin.route.is_some() {
+                *self.pin.lock().unwrap_or_else(|e| e.into_inner()) = pin;
+            }
+        }
+    }
 }
 
 impl ContinuationOpener<IdleGuardedStream<StreamingResponse>> for PolicyContinuationOpener {
@@ -1580,11 +1640,7 @@ impl ContinuationOpener<IdleGuardedStream<StreamingResponse>> for PolicyContinua
         if let Some(etag) = if_range {
             headers.push(("if-range".to_owned(), etag));
         }
-        let pin = if elsewhere {
-            ImageRoutePin::away_from(&self.pin)
-        } else {
-            self.pin.clone()
-        };
+        let pin = self.next_pin(elsewhere);
         let req = PolicyHttpRequest {
             purpose: self.purpose,
             method: "GET".to_owned(),
@@ -1607,6 +1663,7 @@ impl ContinuationOpener<IdleGuardedStream<StreamingResponse>> for PolicyContinua
                         ContinuedFetchError::Transport(err.failure_kind(), err.to_string())
                     }
                 })?;
+            self.adopt_pin(outcome.pin);
             let status_code = outcome.stream.head.status_code;
             let content_range = find_header(&outcome.stream.head.headers, "content-range");
             let etag = find_header(&outcome.stream.head.headers, "etag");
@@ -1855,5 +1912,144 @@ mod tests {
         assert_eq!(val, "doh");
         assert_eq!(winner.kind, NetworkRouteKind::DohRealSni);
         assert!(policy.has_strict_route_memory("i.pixiv.re", None));
+    }
+
+    struct SlowDohResolver {
+        delay: Duration,
+    }
+
+    impl SecureResolver for SlowDohResolver {
+        fn resolve(
+            &self,
+            host: String,
+            revision: NetworkRevision,
+            cancel: Option<CancellationToken>,
+        ) -> BoxFuture<'_, Result<ResolvedHost, ResolverError>> {
+            let delay = self.delay;
+            Box::pin(async move {
+                let token = cancel.unwrap_or_default();
+                tokio::select! {
+                    _ = token.cancelled() => Err(ResolverError::Cancelled),
+                    _ = tokio::time::sleep(delay) => Ok(ResolvedHost {
+                        host,
+                        addresses: vec![IpAddr::V4(Ipv4Addr::new(104, 18, 10, 118))],
+                        dns_source: DnsSource::Doh,
+                        revision,
+                        ttl: Duration::from_secs(60),
+                    }),
+                }
+            })
+        }
+    }
+
+    #[tokio::test]
+    async fn race_cold_tiers_does_not_block_live_leg_on_slow_doh_and_preserves_error() {
+        let mut cfg = PolicyConfig::default();
+        cfg.extra_image_hosts.insert("i.pixiv.re".to_owned());
+        let slow_policy = ParfaitNetworkPolicy::new(
+            cfg.clone(),
+            Arc::new(SlowDohResolver {
+                delay: Duration::from_secs(10),
+            }),
+        );
+
+        // Leg A (direct) wins in 10ms even though selecting leg B (noSni) needs a 10s DoH resolve.
+        let started = tokio::time::Instant::now();
+        let (val, winner) = slow_policy
+            .run_ladder(
+                PixivDestinationPurpose::Image,
+                "https://i.pixiv.re/img-original/fast.jpg",
+                true,
+                true,
+                false,
+                None,
+                None,
+                None,
+                |route, _| async move {
+                    assert_eq!(route.kind, NetworkRouteKind::Direct);
+                    tokio::time::sleep(Duration::from_millis(10)).await;
+                    Ok("direct-fast")
+                },
+                |_| {},
+            )
+            .await
+            .unwrap();
+        assert_eq!(val, "direct-fast");
+        assert_eq!(winner.kind, NetworkRouteKind::Direct);
+        assert!(
+            started.elapsed() < Duration::from_secs(1),
+            "live leg must not wait for slow DoH replacement selection"
+        );
+
+        // When every raced tier fails with retry-eligible errors (Timeout), the real
+        // Timeout error kind is preserved instead of replaced by generic Connect.
+        let fast_policy = ParfaitNetworkPolicy::new(
+            cfg,
+            Arc::new(StaticEchResolver {
+                addr: IpAddr::V4(Ipv4Addr::new(104, 18, 10, 118)),
+                front: IpAddr::V4(Ipv4Addr::new(104, 18, 11, 118)),
+                calls: AtomicUsize::new(0),
+            }),
+        );
+        let err = fast_policy
+            .run_ladder::<(), _, _, _>(
+                PixivDestinationPurpose::Image,
+                "https://i.pixiv.re/img-original/timeout.jpg",
+                true,
+                true,
+                false,
+                None,
+                None,
+                None,
+                |_, _| async {
+                    Err(PolicyError::Transport(
+                        NetworkFailureKind::Timeout,
+                        "leg timed out".to_owned(),
+                    ))
+                },
+                |_| {},
+            )
+            .await
+            .unwrap_err();
+        assert_eq!(err.failure_kind(), NetworkFailureKind::Timeout);
+    }
+
+    #[test]
+    fn continuation_opener_updates_pinned_route_after_elsewhere_move() {
+        let policy = ParfaitNetworkPolicy::new(
+            PolicyConfig::default(),
+            Arc::new(StaticEchResolver {
+                addr: IpAddr::V4(Ipv4Addr::new(104, 18, 10, 118)),
+                front: IpAddr::V4(Ipv4Addr::new(104, 18, 11, 118)),
+                calls: AtomicUsize::new(0),
+            }),
+        );
+        let opener = PolicyContinuationOpener {
+            policy: Arc::new(policy),
+            purpose: PixivDestinationPurpose::Image,
+            url: "https://i.pximg.net/img-original/1.jpg".to_owned(),
+            base_headers: Vec::new(),
+            pin: std::sync::Mutex::new(ImageRoutePin {
+                resuming: false,
+                away: None,
+                route: Some("ech:104.18.10.118".to_owned()),
+            }),
+        };
+
+        // Hop 1 with elsewhere=true steers away from broken route A.
+        let hop1 = opener.next_pin(true);
+        assert_eq!(hop1.away.as_deref(), Some("ech:104.18.10.118"));
+        assert_eq!(hop1.route, None);
+
+        // Hop 1 succeeds on route B ("origin") and adopts the updated pin.
+        opener.adopt_pin(Some(ImageRoutePin {
+            resuming: false,
+            away: Some("ech:104.18.10.118".to_owned()),
+            route: Some("origin".to_owned()),
+        }));
+
+        // Hop 2 with elsewhere=false stays pinned on route B ("origin"), NOT reverting to A.
+        let hop2 = opener.next_pin(false);
+        assert_eq!(hop2.route.as_deref(), Some("origin"));
     }
 }

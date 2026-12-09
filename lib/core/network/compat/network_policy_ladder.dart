@@ -31,13 +31,9 @@ extension NetworkAccessPolicyLadder on NetworkAccessPolicy {
       ],
       body: request.bodyBytes,
       background: background,
-      pin: isPixivImg && pin != null
-          ? native.PolicyRoutePinDto(
-              resuming: pin.resuming,
-              away: pin.away,
-              route: pin.route,
-            )
-          : null,
+      pinResuming: isPixivImg && pin != null ? pin.resuming : null,
+      pinAway: isPixivImg ? pin?.away : null,
+      pinRoute: isPixivImg ? pin?.route : null,
       avoidCandidates: isPixivImg && track != null
           ? track.avoid.toList(growable: false)
           : const [],
@@ -53,7 +49,7 @@ extension NetworkAccessPolicyLadder on NetworkAccessPolicy {
         requestDto: reqDto,
         isCancelled: isCancelled,
         whenCancel: whenCancel,
-        onSideEffects: _flushSideEffects,
+        onSideEffectsJson: _flushSideEffectsJson,
         mapError: mapError,
       );
     }
@@ -63,7 +59,7 @@ extension NetworkAccessPolicyLadder on NetworkAccessPolicy {
       requestDto: reqDto,
       isCancelled: isCancelled,
       whenCancel: whenCancel,
-      onSideEffects: _flushSideEffects,
+      onSideEffectsJson: _flushSideEffectsJson,
       mapError: mapError,
       onPinnedRoute: (route) {
         if (isPixivImg && pin != null && pin.route == null) pin.route = route;
@@ -79,21 +75,16 @@ extension NetworkAccessPolicyLadder on NetworkAccessPolicy {
     if (!_seededFastRouteHosts.add(host)) return;
     final saved = await fastRouteStore?.addressFor(host);
     if (!_disposed && saved != null) {
-      native.policySeedFastRoute(
-        policy: _native,
-        host: host,
-        address: saved.address,
-      );
+      _ctl('seed_fast_route', {'host': host, 'address': saved.address});
     }
   }
 
   Future<void> _ensureProvenOriginsLoaded() => _provenOriginsLoad ??= () async {
     final proven = (await fastRouteStore?.provenOrigins())?.addresses;
     if (!_disposed && proven != null && proven.isNotEmpty) {
-      native.policyRememberProvenOrigins(
-        policy: _native,
-        addresses: [for (final a in proven) a.address],
-      );
+      _ctl('remember_proven_origins', {
+        'addresses': [for (final a in proven) a.address],
+      });
     }
   }();
 
@@ -200,7 +191,7 @@ extension NetworkAccessPolicyLadder on NetworkAccessPolicy {
         );
         if (pin != null && !pinned) {
           pin.route =
-              _imageCandidateKey(route.kind, route.address) ?? route.kind.name;
+              _candidateKeyFor(route.kind, route.address) ?? route.kind.name;
         }
         return result;
       } on Object catch (error, stackTrace) {
@@ -221,13 +212,12 @@ extension NetworkAccessPolicyLadder on NetworkAccessPolicy {
   }
 
   bool _retryEligible(bool canReplay, Object error, NetworkRoute route) =>
-      native.policyIsRetryEligible(
-        canReplay: canReplay,
-        failure: failureKindToDto(
-          TransportFailureClassifier.classify(error).kind,
-        ),
-        routeKind: routeKindToDto(route.kind),
-      );
+      _ctl('is_retry_eligible', {
+            'canReplay': canReplay,
+            'failure': TransportFailureClassifier.classify(error).kind.name,
+            'routeKind': route.kind.name,
+          })!
+          as bool;
 
   Future<NetworkRoute> _selectRoute({
     required PixivDestination destination,
@@ -268,13 +258,11 @@ extension NetworkAccessPolicyLadder on NetworkAccessPolicy {
     }
 
     if (useMemory) {
-      final rememberedDto = native.policyRememberedRoute(
-        policy: _native,
-        host: host,
-        nowMs: _ms(now),
-      );
-      if (rememberedDto != null) {
-        final route = routeFromDto(rememberedDto);
+      final raw =
+          _ctl('remembered_route', {'host': host, 'nowMs': _ms(now)})
+              as Map<String, Object?>?;
+      if (raw != null) {
+        final route = routeFromJson(raw);
         if (!attemptedKinds.contains(route.kind) &&
             attemptedKeys.add(route.key)) {
           attemptedKinds.add(route.kind);
@@ -292,11 +280,14 @@ extension NetworkAccessPolicyLadder on NetworkAccessPolicy {
       now: now,
     );
     final fallbackTiers = [
-      for (final dto in native.policyFallbackTiers(
-        purpose: purposeToDto(destination.purpose),
-        host: host,
-      ))
-        routeKindFromDto(dto),
+      for (final name
+          in (_ctl('fallback_tiers', {
+                    'purpose': destination.purpose.name,
+                    'host': host,
+                  })!
+                  as List)
+              .cast<String>())
+        NetworkRouteKind.values.byName(name),
     ];
     final kinds = <NetworkRouteKind>[
       ?preferredKind,
@@ -347,10 +338,8 @@ extension NetworkAccessPolicyLadder on NetworkAccessPolicy {
     throw const NetworkFailureException(NetworkFailureKind.connect);
   }
 
-  bool _isPixivImage(PixivDestination destination) => native.policyIsPixivImage(
-    purpose: purposeToDto(destination.purpose),
-    host: destination.canonicalHost,
-  );
+  bool _isPixivImage(PixivDestination destination) =>
+      _isPixivImageHost(destination.purpose, destination.canonicalHost);
 
   Future<NetworkRoute> _selectImageRoute({
     required PixivDestination destination,
@@ -368,14 +357,15 @@ extension NetworkAccessPolicyLadder on NetworkAccessPolicy {
     final candidates = await _imageCandidates(destination, cancelSignal);
     var order = pinned != null
         ? [if (candidates.containsKey(pinned)) pinned]
-        : native.policyImageScoresOrder(
-            policy: _native,
-            candidates: candidates.keys.toList(growable: false),
-            background: explore,
-            nowMs: _ms(),
-          );
+        : (_ctl('image_scores_order', {
+                    'candidates': candidates.keys.toList(growable: false),
+                    'background': explore,
+                    'nowMs': _ms(),
+                  })!
+                  as List)
+              .cast<String>();
     bool servesRanges(String c) =>
-        native.policyImageScoresServesRanges(policy: _native, candidate: c);
+        _ctl('image_scores_serves_ranges', {'candidate': c})! as bool;
     if (pin != null && pin.resuming && pinned == null) {
       order = [
         ...order.where(servesRanges),
@@ -454,12 +444,11 @@ extension NetworkAccessPolicyLadder on NetworkAccessPolicy {
     }
     if (bootstrapNoSniEnabled) {
       final origin = await _originRoute(destination.canonicalHost);
-      candidates[_imageCandidateKey(origin.kind, origin.address)!] = origin;
+      candidates[_candidateKeyFor(origin.kind, origin.address)!] = origin;
     }
-    native.policySetImageCandidateKeys(
-      policy: _native,
-      keys: candidates.keys.toList(growable: false),
-    );
+    _ctl('set_image_candidate_keys', {
+      'keys': candidates.keys.toList(growable: false),
+    });
     return candidates;
   }
 
@@ -545,13 +534,13 @@ extension NetworkAccessPolicyLadder on NetworkAccessPolicy {
   Future<NetworkRoute> _originRoute(String host) async {
     await _ensureProvenOriginsLoaded();
     final first = await fastRouteStore?.addressFor(host);
-    return routeFromDto(
-      native.policyOriginRoute(
-        policy: _native,
-        host: host,
-        preferredFirst: first?.address,
-        nowMs: _ms(),
-      ),
+    return routeFromJson(
+      _ctl('origin_route', {
+            'host': host,
+            'preferredFirst': first?.address,
+            'nowMs': _ms(),
+          })!
+          as Map<String, Object?>,
     );
   }
 
@@ -762,27 +751,25 @@ extension NetworkAccessPolicyLadder on NetworkAccessPolicy {
     String host,
     NetworkRoute route, {
     required PixivDestinationPurpose purpose,
-  }) {
-    native.policyRememberRoute(
-      policy: _native,
-      host: host,
-      route: routeToDto(route),
-      purpose: purposeToDto(purpose),
-      nowMs: _ms(),
-    );
-    _drainSideEffects();
-  }
+  }) => _flushEffectsList(
+    _ctl('remember_route', {
+          'host': host,
+          'route': routeToJson(route),
+          'purpose': purpose.name,
+          'nowMs': _ms(),
+        })!
+        as List,
+  );
 
   void _invalidateRouteMemory(
     String host,
     NetworkRoute route, {
     required PixivDestinationPurpose purpose,
-  }) => native.policyInvalidateRoute(
-    policy: _native,
-    host: host,
-    route: routeToDto(route),
-    purpose: purposeToDto(purpose),
-  );
+  }) => _ctl('invalidate_route', {
+    'host': host,
+    'route': routeToJson(route),
+    'purpose': purpose.name,
+  });
 
   void _onTierUnavailable(
     PixivDestination destination,
@@ -790,12 +777,11 @@ extension NetworkAccessPolicyLadder on NetworkAccessPolicy {
     NetworkRouteKind? preferredKind,
   ) {
     if (preferredKind == kind) {
-      native.policyInvalidateGroupPreference(
-        policy: _native,
-        purpose: purposeToDto(destination.purpose),
-        kind: routeKindToDto(kind),
-        host: destination.canonicalHost,
-      );
+      _ctl('invalidate_group_preference', {
+        'purpose': destination.purpose.name,
+        'kind': kind.name,
+        'host': destination.canonicalHost,
+      });
     }
   }
 

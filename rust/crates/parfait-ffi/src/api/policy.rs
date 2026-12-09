@@ -1,13 +1,15 @@
-//! FRB FFI surface for `parfait-net::{resolver,policy}` (`NET-01`..`NET-21`).
+//! Flutter Rust Bridge (`2.13.0`) FFI surface for `parfait-net::{resolver,policy}`.
 //!
-//! Uses plain structs + unit enums (zero Freezed codegen) and opaque Rust
-//! handles for `NativeDohResolver`, `NativeNetworkPolicy`, and
-//! `NativeContinuedFetchTracker`.
+//! Keeps FRB codegen surface minimal (12 functions, 11 DTOs): lifecycle + async
+//! binary/streaming endpoints use typed FRB signatures, while low-frequency
+//! control/state/memory/scoring/diagnostics ops multiplex through
+//! `policy_control_sync` and `policy_doh_control_sync` over `serde_json`
+//! (matching Stage 3's `storage_call_sync` pattern).
 
 use std::collections::{BTreeSet, HashMap};
 use std::fmt;
 use std::net::IpAddr;
-use std::sync::{Arc, Mutex};
+use std::sync::Arc;
 use std::time::Duration;
 
 use flutter_rust_bridge::frb;
@@ -17,21 +19,27 @@ use parfait_core::net::destination::{
 use parfait_core::net::scores::{ImageRouteSample, ImageRouteScore};
 use parfait_net::policy::{
     fallback_tiers_for, image_candidate_key, is_pixiv_image, is_retry_eligible, route_kind_name,
-    ChunkProgress, ContinuationResponseDecision, ContinuedFetchConfig, ContinuedFetchError,
-    ContinuedFetchTracker, EofOutcome, ImageRoutePin, ImageRouteStanding, ImageRouteTrack,
-    NetworkDiagnosticEvent, NetworkIpFamily, NetworkRoute, NextContinuationPlan,
-    ParfaitNetworkPolicy, PolicyConfig, PolicyContinuedOutcome, PolicyError, PolicyHttpRequest,
-    PolicySideEffect,
+    ImageRoutePin, ImageRouteTrack, NetworkDiagnosticEvent, NetworkIpFamily, NetworkRoute,
+    ParfaitNetworkPolicy, PolicyConfig, PolicyError, PolicyHttpRequest, PolicySideEffect,
 };
 use parfait_net::resolver::{
-    default_doh_endpoints, default_doh_host_overrides, default_ech_doh_endpoints, DnsSource,
-    DohResolver, DohResolverConfig, EchConfigResult, NetworkRevision, ResolvedHost, ResolverError,
-    SecureResolver, SystemSecureResolver,
+    DnsSource, DohResolver, DohResolverConfig, EchConfigResult, NetworkRevision, ResolvedHost,
+    ResolverError, SecureResolver, SystemSecureResolver,
 };
+use serde::{Deserialize, Serialize};
 
-use super::net::{ImageRouteSampleDto, ImageRouteScoreEntryDto};
-use super::transport::{NativeCancelToken, TransportDnsOverrideDto, TransportHeaderDto};
+use crate::api::transport::{NativeCancelToken, TransportHeaderDto};
 use crate::frb_generated::StreamSink;
+
+#[frb(opaque)]
+pub struct NativeDohResolver {
+    inner: Arc<DohResolver>,
+}
+
+#[frb(opaque)]
+pub struct NativeNetworkPolicy {
+    inner: Arc<ParfaitNetworkPolicy>,
+}
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum PolicyDestinationPurposeDto {
@@ -54,93 +62,11 @@ impl From<PolicyDestinationPurposeDto> for PixivDestinationPurpose {
     }
 }
 
-impl From<PixivDestinationPurpose> for PolicyDestinationPurposeDto {
-    fn from(v: PixivDestinationPurpose) -> Self {
-        match v {
-            PixivDestinationPurpose::AppApi => Self::AppApi,
-            PixivDestinationPurpose::OAuth => Self::OAuth,
-            PixivDestinationPurpose::AccountsWeb => Self::AccountsWeb,
-            PixivDestinationPurpose::PixivWeb => Self::PixivWeb,
-            PixivDestinationPurpose::Image => Self::Image,
-        }
-    }
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum PolicyNetworkModeDto {
-    Automatic,
-    CompatPrefer,
-    DirectOnly,
-}
-
-impl From<PolicyNetworkModeDto> for NetworkMode {
-    fn from(v: PolicyNetworkModeDto) -> Self {
-        match v {
-            PolicyNetworkModeDto::Automatic => Self::Automatic,
-            PolicyNetworkModeDto::CompatPrefer => Self::CompatPrefer,
-            PolicyNetworkModeDto::DirectOnly => Self::DirectOnly,
-        }
-    }
-}
-
-impl From<NetworkMode> for PolicyNetworkModeDto {
-    fn from(v: NetworkMode) -> Self {
-        match v {
-            NetworkMode::Automatic => Self::Automatic,
-            NetworkMode::CompatPrefer => Self::CompatPrefer,
-            NetworkMode::DirectOnly => Self::DirectOnly,
-        }
-    }
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum PolicyRouteKindDto {
-    Direct,
-    Ech,
-    DohRealSni,
-    NoSni,
-    BootstrapNoSni,
-}
-
-impl From<PolicyRouteKindDto> for NetworkRouteKind {
-    fn from(v: PolicyRouteKindDto) -> Self {
-        match v {
-            PolicyRouteKindDto::Direct => Self::Direct,
-            PolicyRouteKindDto::Ech => Self::Ech,
-            PolicyRouteKindDto::DohRealSni => Self::DohRealSni,
-            PolicyRouteKindDto::NoSni => Self::NoSni,
-            PolicyRouteKindDto::BootstrapNoSni => Self::BootstrapNoSni,
-        }
-    }
-}
-
-impl From<NetworkRouteKind> for PolicyRouteKindDto {
-    fn from(v: NetworkRouteKind) -> Self {
-        match v {
-            NetworkRouteKind::Direct => Self::Direct,
-            NetworkRouteKind::Ech => Self::Ech,
-            NetworkRouteKind::DohRealSni => Self::DohRealSni,
-            NetworkRouteKind::NoSni => Self::NoSni,
-            NetworkRouteKind::BootstrapNoSni => Self::BootstrapNoSni,
-        }
-    }
-}
-
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum PolicyDnsSourceDto {
     None,
     System,
     Doh,
-}
-
-impl From<PolicyDnsSourceDto> for DnsSource {
-    fn from(v: PolicyDnsSourceDto) -> Self {
-        match v {
-            PolicyDnsSourceDto::None => Self::None,
-            PolicyDnsSourceDto::System => Self::System,
-            PolicyDnsSourceDto::Doh => Self::Doh,
-        }
-    }
 }
 
 impl From<DnsSource> for PolicyDnsSourceDto {
@@ -149,23 +75,6 @@ impl From<DnsSource> for PolicyDnsSourceDto {
             DnsSource::None => Self::None,
             DnsSource::System => Self::System,
             DnsSource::Doh => Self::Doh,
-        }
-    }
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum PolicyIpFamilyDto {
-    Ipv4,
-    Ipv6,
-    Unknown,
-}
-
-impl From<NetworkIpFamily> for PolicyIpFamilyDto {
-    fn from(v: NetworkIpFamily) -> Self {
-        match v {
-            NetworkIpFamily::Ipv4 => Self::Ipv4,
-            NetworkIpFamily::Ipv6 => Self::Ipv6,
-            NetworkIpFamily::Unknown => Self::Unknown,
         }
     }
 }
@@ -185,26 +94,6 @@ pub enum PolicyFailureKindDto {
     Parse,
     Redirect,
     Unknown,
-}
-
-impl From<PolicyFailureKindDto> for NetworkFailureKind {
-    fn from(v: PolicyFailureKindDto) -> Self {
-        match v {
-            PolicyFailureKindDto::Dns => Self::Dns,
-            PolicyFailureKindDto::Connect => Self::Connect,
-            PolicyFailureKindDto::Timeout => Self::Timeout,
-            PolicyFailureKindDto::Reset => Self::Reset,
-            PolicyFailureKindDto::TlsHandshake => Self::TlsHandshake,
-            PolicyFailureKindDto::CertificateMismatch => Self::CertificateMismatch,
-            PolicyFailureKindDto::Cancelled => Self::Cancelled,
-            PolicyFailureKindDto::Http => Self::Http,
-            PolicyFailureKindDto::Auth => Self::Auth,
-            PolicyFailureKindDto::RateLimit => Self::RateLimit,
-            PolicyFailureKindDto::Parse => Self::Parse,
-            PolicyFailureKindDto::Redirect => Self::Redirect,
-            PolicyFailureKindDto::Unknown => Self::Unknown,
-        }
-    }
 }
 
 impl From<NetworkFailureKind> for PolicyFailureKindDto {
@@ -242,7 +131,6 @@ pub enum PolicyErrorKindDto {
     Cancelled,
     Timeout,
     Resolution,
-    Mismatch,
     Transport,
 }
 
@@ -255,9 +143,21 @@ pub struct PolicyFfiError {
     pub message: String,
 }
 
+impl PolicyFfiError {
+    fn invalid(message: impl Into<String>) -> Self {
+        Self {
+            kind: PolicyErrorKindDto::InvalidRoute,
+            failure_kind: None,
+            status_code: None,
+            host: None,
+            message: message.into(),
+        }
+    }
+}
+
 impl fmt::Display for PolicyFfiError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.write_str(&self.message)
+        write!(f, "{:?}: {}", self.kind, self.message)
     }
 }
 
@@ -267,6 +167,13 @@ impl From<ResolverError> for PolicyFfiError {
     fn from(err: ResolverError) -> Self {
         let message = err.to_string();
         match err {
+            ResolverError::Disposed => Self {
+                kind: PolicyErrorKindDto::Disposed,
+                failure_kind: None,
+                status_code: None,
+                host: None,
+                message,
+            },
             ResolverError::InvalidName => Self {
                 kind: PolicyErrorKindDto::InvalidName,
                 failure_kind: Some(PolicyFailureKindDto::Dns),
@@ -305,13 +212,6 @@ impl From<ResolverError> for PolicyFfiError {
             ResolverError::Resolution(_) => Self {
                 kind: PolicyErrorKindDto::Resolution,
                 failure_kind: Some(PolicyFailureKindDto::Dns),
-                status_code: None,
-                host: None,
-                message,
-            },
-            ResolverError::Disposed => Self {
-                kind: PolicyErrorKindDto::Disposed,
-                failure_kind: None,
                 status_code: None,
                 host: None,
                 message,
@@ -373,13 +273,7 @@ impl From<PolicyError> for PolicyFfiError {
                 host: None,
                 message,
             },
-            PolicyError::InvalidRoute(_) => Self {
-                kind: PolicyErrorKindDto::InvalidRoute,
-                failure_kind: None,
-                status_code: None,
-                host: None,
-                message,
-            },
+            PolicyError::InvalidRoute(_) => Self::invalid(message),
             PolicyError::Transport(fk, _) => Self {
                 kind: PolicyErrorKindDto::Transport,
                 failure_kind: Some(fk.into()),
@@ -391,65 +285,13 @@ impl From<PolicyError> for PolicyFfiError {
     }
 }
 
-impl From<ContinuedFetchError> for PolicyFfiError {
-    fn from(err: ContinuedFetchError) -> Self {
-        let message = err.to_string();
-        match err {
-            ContinuedFetchError::Mismatch(_) => Self {
-                kind: PolicyErrorKindDto::Mismatch,
-                failure_kind: None,
-                status_code: None,
-                host: None,
-                message,
-            },
-            ContinuedFetchError::Cancelled => Self {
-                kind: PolicyErrorKindDto::Cancelled,
-                failure_kind: Some(PolicyFailureKindDto::Cancelled),
-                status_code: None,
-                host: None,
-                message,
-            },
-            ContinuedFetchError::Transport(fk, _) => Self {
-                kind: PolicyErrorKindDto::Transport,
-                failure_kind: Some(fk.into()),
-                status_code: None,
-                host: None,
-                message,
-            },
-        }
-    }
-}
-
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct NetworkRevisionDto {
-    pub value: i64,
-    pub network_identity: String,
-}
-
-impl From<NetworkRevisionDto> for NetworkRevision {
-    fn from(v: NetworkRevisionDto) -> Self {
-        Self {
-            value: v.value,
-            network_identity: v.network_identity,
-        }
-    }
-}
-
-impl From<NetworkRevision> for NetworkRevisionDto {
-    fn from(v: NetworkRevision) -> Self {
-        Self {
-            value: v.value,
-            network_identity: v.network_identity,
-        }
-    }
-}
-
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ResolvedHostDto {
     pub host: String,
     pub addresses: Vec<String>,
     pub dns_source: PolicyDnsSourceDto,
-    pub revision: NetworkRevisionDto,
+    pub revision_value: i64,
+    pub network_identity: String,
     pub ttl_ms: i64,
 }
 
@@ -459,7 +301,8 @@ impl From<ResolvedHost> for ResolvedHostDto {
             host: v.host,
             addresses: v.addresses.into_iter().map(|ip| ip.to_string()).collect(),
             dns_source: v.dns_source.into(),
-            revision: v.revision.into(),
+            revision_value: v.revision.value,
+            network_identity: v.revision.network_identity,
             ttl_ms: v.ttl.as_millis().min(i64::MAX as u128) as i64,
         }
     }
@@ -496,277 +339,6 @@ impl From<EchConfigResult> for EchConfigResultDto {
     }
 }
 
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct DohResolverConfigDto {
-    pub endpoint_urls: Vec<String>,
-    pub ech_endpoint_urls: Vec<String>,
-    pub host_overrides: Vec<TransportDnsOverrideDto>,
-    pub blocked_hosts: Vec<String>,
-    pub max_response_bytes: u32,
-    pub min_ttl_ms: i64,
-    pub max_ttl_ms: i64,
-    pub request_timeout_ms: i64,
-    pub max_addresses: u32,
-    pub endpoint_failure_window_ms: i64,
-}
-
-#[derive(Clone, PartialEq, Eq)]
-pub struct NetworkRouteDto {
-    pub kind: PolicyRouteKindDto,
-    pub revision: NetworkRevisionDto,
-    pub address: Option<String>,
-    pub dns_source: PolicyDnsSourceDto,
-    pub ttl_ms: Option<i64>,
-    pub ech_config: Option<Vec<u8>>,
-}
-
-impl fmt::Debug for NetworkRouteDto {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.debug_struct("NetworkRouteDto")
-            .field("kind", &self.kind)
-            .field("revision", &self.revision)
-            .field("dns_source", &self.dns_source)
-            .field("has_address", &self.address.is_some())
-            .field("has_ech", &self.ech_config.is_some())
-            .finish()
-    }
-}
-
-impl TryFrom<NetworkRouteDto> for NetworkRoute {
-    type Error = PolicyFfiError;
-
-    fn try_from(v: NetworkRouteDto) -> Result<Self, Self::Error> {
-        let address = match v.address {
-            None => None,
-            Some(ref s) if s.is_empty() => None,
-            Some(s) => Some(s.parse::<IpAddr>().map_err(|_| PolicyFfiError {
-                kind: PolicyErrorKindDto::InvalidRoute,
-                failure_kind: None,
-                status_code: None,
-                host: None,
-                message: "invalid route IP address".to_owned(),
-            })?),
-        };
-        Ok(Self {
-            kind: v.kind.into(),
-            revision: v.revision.into(),
-            address,
-            dns_source: v.dns_source.into(),
-            ttl_ms: v.ttl_ms,
-            ech_config: v.ech_config,
-        })
-    }
-}
-
-impl From<NetworkRoute> for NetworkRouteDto {
-    fn from(v: NetworkRoute) -> Self {
-        Self {
-            kind: v.kind.into(),
-            revision: v.revision.into(),
-            address: v.address.map(|ip| ip.to_string()),
-            dns_source: v.dns_source.into(),
-            ttl_ms: v.ttl_ms,
-            ech_config: v.ech_config,
-        }
-    }
-}
-
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct PolicyConfigDto {
-    pub extra_image_hosts: Vec<String>,
-    pub mode: PolicyNetworkModeDto,
-    pub revision: NetworkRevisionDto,
-    pub ech_front_host: String,
-    pub bootstrap_no_sni_enabled: bool,
-    pub local_network_blocked_hosts: Vec<String>,
-    pub max_diagnostic_events: u32,
-    pub image_headers_timeout_ms: i64,
-    pub image_idle_timeout_ms: i64,
-    pub image_headers_stall_ms: i64,
-    pub image_body_stall_ms: i64,
-}
-
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct PolicyBindResultDto {
-    pub revision: NetworkRevisionDto,
-    pub did_rebind_in_place: bool,
-}
-
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct PolicyEffectiveRouteEntryDto {
-    pub host: String,
-    pub kind: PolicyRouteKindDto,
-}
-
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct PolicyGroupKindEntryDto {
-    pub group: String,
-    pub kind: String,
-}
-
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct PolicyFrontColoDto {
-    pub address: String,
-    pub colo: String,
-}
-
-#[derive(Debug, Clone, PartialEq)]
-pub struct PolicyImageStandingDto {
-    pub cloudflare: Option<u32>,
-    pub colo: Option<String>,
-    pub cost: f64,
-    pub failure_share: f64,
-    pub in_use: bool,
-}
-
-impl From<ImageRouteStanding> for PolicyImageStandingDto {
-    fn from(v: ImageRouteStanding) -> Self {
-        Self {
-            cloudflare: v.cloudflare,
-            colo: v.colo,
-            cost: v.cost,
-            failure_share: v.failure_share,
-            in_use: v.in_use,
-        }
-    }
-}
-
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct PolicyDiagnosticEventDto {
-    pub host: String,
-    pub purpose: PolicyDestinationPurposeDto,
-    pub route: PolicyRouteKindDto,
-    pub ip_family: PolicyIpFamilyDto,
-    pub dns_source: PolicyDnsSourceDto,
-    pub failure: PolicyFailureKindDto,
-    pub latency_ms: i64,
-    pub revision: NetworkRevisionDto,
-    pub capability: String,
-}
-
-impl From<NetworkDiagnosticEvent> for PolicyDiagnosticEventDto {
-    fn from(v: NetworkDiagnosticEvent) -> Self {
-        Self {
-            host: v.host,
-            purpose: v.purpose.into(),
-            route: v.route.into(),
-            ip_family: v.ip_family.into(),
-            dns_source: v.dns_source.into(),
-            failure: v.failure.into(),
-            latency_ms: v.latency_ms.min(i64::MAX as u64) as i64,
-            revision: v.revision.into(),
-            capability: v.capability,
-        }
-    }
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum PolicySideEffectKindDto {
-    LearnedFastRoute,
-    LearnedGroupKind,
-    ImageSample,
-    ImageRangeNote,
-    ImageHostExhausted,
-}
-
-#[derive(Debug, Clone, PartialEq)]
-pub struct PolicySideEffectDto {
-    pub kind: PolicySideEffectKindDto,
-    pub host: Option<String>,
-    pub address: Option<String>,
-    pub network_identity: Option<String>,
-    pub group: Option<String>,
-    pub route_kind: Option<String>,
-    pub sample: Option<ImageRouteSampleDto>,
-    pub candidate: Option<String>,
-    pub served: Option<bool>,
-}
-
-impl From<PolicySideEffect> for PolicySideEffectDto {
-    fn from(v: PolicySideEffect) -> Self {
-        match v {
-            PolicySideEffect::LearnedFastRoute { host, address } => Self {
-                kind: PolicySideEffectKindDto::LearnedFastRoute,
-                host: Some(host),
-                address: Some(address.to_string()),
-                network_identity: None,
-                group: None,
-                route_kind: None,
-                sample: None,
-                candidate: None,
-                served: None,
-            },
-            PolicySideEffect::LearnedGroupKind {
-                network_identity,
-                group,
-                kind,
-            } => Self {
-                kind: PolicySideEffectKindDto::LearnedGroupKind,
-                host: None,
-                address: None,
-                network_identity: Some(network_identity),
-                group: Some(group.as_str().to_owned()),
-                route_kind: Some(route_kind_name(kind).to_owned()),
-                sample: None,
-                candidate: None,
-                served: None,
-            },
-            PolicySideEffect::ImageSample {
-                network_identity,
-                sample,
-            } => Self {
-                kind: PolicySideEffectKindDto::ImageSample,
-                host: None,
-                address: None,
-                network_identity: Some(network_identity),
-                group: None,
-                route_kind: None,
-                sample: Some(ImageRouteSampleDto {
-                    candidate: sample.candidate,
-                    cost: sample.cost,
-                    failed: sample.failed,
-                    at_ms: sample.at_ms,
-                }),
-                candidate: None,
-                served: None,
-            },
-            PolicySideEffect::ImageRangeNote {
-                network_identity,
-                candidate,
-                served,
-            } => Self {
-                kind: PolicySideEffectKindDto::ImageRangeNote,
-                host: None,
-                address: None,
-                network_identity: Some(network_identity),
-                group: None,
-                route_kind: None,
-                sample: None,
-                candidate: Some(candidate),
-                served: Some(served),
-            },
-            PolicySideEffect::ImageHostExhausted { host } => Self {
-                kind: PolicySideEffectKindDto::ImageHostExhausted,
-                host: Some(host),
-                address: None,
-                network_identity: None,
-                group: None,
-                route_kind: None,
-                sample: None,
-                candidate: None,
-                served: None,
-            },
-        }
-    }
-}
-
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct PolicyRoutePinDto {
-    pub resuming: bool,
-    pub away: Option<String>,
-    pub route: Option<String>,
-}
-
 #[derive(Clone, PartialEq, Eq)]
 pub struct PolicyHttpRequestDto {
     pub purpose: PolicyDestinationPurposeDto,
@@ -775,7 +347,9 @@ pub struct PolicyHttpRequestDto {
     pub headers: Vec<TransportHeaderDto>,
     pub body: Vec<u8>,
     pub background: bool,
-    pub pin: Option<PolicyRoutePinDto>,
+    pub pin_resuming: Option<bool>,
+    pub pin_away: Option<String>,
+    pub pin_route: Option<String>,
     pub avoid_candidates: Vec<String>,
 }
 
@@ -790,13 +364,12 @@ impl fmt::Debug for PolicyHttpRequestDto {
     }
 }
 
-#[derive(Clone, PartialEq)]
+#[derive(Clone, PartialEq, Eq)]
 pub struct PolicyBufferedResponseDto {
     pub status_code: u16,
     pub headers: Vec<TransportHeaderDto>,
     pub body: Vec<u8>,
-    pub route: NetworkRouteDto,
-    pub side_effects: Vec<PolicySideEffectDto>,
+    pub side_effects_json: String,
 }
 
 impl fmt::Debug for PolicyBufferedResponseDto {
@@ -817,7 +390,7 @@ pub enum PolicyStreamEventKindDto {
     Error,
 }
 
-#[derive(Clone, PartialEq)]
+#[derive(Clone, PartialEq, Eq)]
 pub struct PolicyStreamEventDto {
     pub kind: PolicyStreamEventKindDto,
     pub status_code: Option<u16>,
@@ -825,7 +398,7 @@ pub struct PolicyStreamEventDto {
     pub chunk: Option<Vec<u8>>,
     pub pinned_route: Option<String>,
     pub sent_candidates: Option<Vec<String>>,
-    pub side_effects: Option<Vec<PolicySideEffectDto>>,
+    pub side_effects_json: Option<String>,
     pub error: Option<PolicyFfiError>,
 }
 
@@ -839,85 +412,575 @@ impl fmt::Debug for PolicyStreamEventDto {
     }
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum ContinuedChunkDecisionDto {
-    Continue,
-    Mismatch,
+// ---------------------------------------------------------------------------
+// Private JSON wire schemas (not exposed to FRB codegen)
+// ---------------------------------------------------------------------------
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct DohConfigJson {
+    endpoint_urls: Vec<String>,
+    ech_endpoint_urls: Vec<String>,
+    #[serde(default)]
+    host_overrides: HashMap<String, Vec<String>>,
+    #[serde(default)]
+    blocked_hosts: Vec<String>,
+    max_response_bytes: usize,
+    min_ttl_ms: u64,
+    max_ttl_ms: u64,
+    request_timeout_ms: u64,
+    max_addresses: usize,
+    endpoint_failure_window_ms: u64,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct ContinuedChunkResultDto {
-    pub decision: ContinuedChunkDecisionDto,
-    pub message: Option<String>,
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct PolicyConfigJson {
+    #[serde(default)]
+    extra_image_hosts: Vec<String>,
+    mode: String,
+    revision_value: i64,
+    network_identity: String,
+    ech_front_host: String,
+    bootstrap_no_sni_enabled: bool,
+    #[serde(default)]
+    local_network_blocked_hosts: Vec<String>,
+    max_diagnostic_events: usize,
+    image_headers_timeout_ms: u64,
+    image_idle_timeout_ms: u64,
+    image_headers_stall_ms: u64,
+    image_body_stall_ms: u64,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum ContinuedResponseDecisionKindDto {
-    Accept,
-    RetryElsewhere,
-    Mismatch,
+#[derive(Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct EchJson {
+    ech_config: Vec<u8>,
+    ttl_ms: i64,
+    front_addresses: Vec<String>,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct ContinuedResponseDecisionDto {
-    pub kind: ContinuedResponseDecisionKindDto,
-    pub message: Option<String>,
+#[derive(Deserialize)]
+#[serde(tag = "op", rename_all = "snake_case")]
+enum DohControlRequest {
+    CachedEch {
+        #[serde(rename = "frontHost")]
+        front_host: String,
+        #[serde(rename = "revisionValue")]
+        revision_value: i64,
+        #[serde(rename = "networkIdentity")]
+        network_identity: String,
+    },
+    SeedEch {
+        #[serde(rename = "frontHost")]
+        front_host: String,
+        #[serde(rename = "revisionValue")]
+        revision_value: i64,
+        #[serde(rename = "networkIdentity")]
+        network_identity: String,
+        #[serde(rename = "echConfig")]
+        ech_config: Vec<u8>,
+        #[serde(rename = "ttlMs")]
+        ttl_ms: i64,
+        #[serde(rename = "frontAddresses")]
+        front_addresses: Vec<String>,
+    },
+    RebindInitialIdentity {
+        identity: String,
+    },
 }
 
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct ContinuedPlanDto {
-    pub exhausted: bool,
-    pub start_byte: i64,
-    pub if_range: Option<String>,
-    pub elsewhere: bool,
+#[derive(Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct RouteJson {
+    kind: String,
+    revision_value: i64,
+    network_identity: String,
+    address: Option<String>,
+    dns_source: String,
+    ttl_ms: Option<i64>,
+    ech_config: Option<Vec<u8>>,
 }
 
-#[frb(opaque)]
-pub struct NativeDohResolver {
-    pub(crate) inner: Arc<DohResolver>,
+#[derive(Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct SampleJson {
+    candidate: String,
+    cost: f64,
+    failed: bool,
+    #[serde(rename = "at")]
+    at_ms: i64,
 }
 
-#[frb(opaque)]
-pub struct NativeNetworkPolicy {
-    inner: Arc<ParfaitNetworkPolicy>,
+fn default_serves_ranges() -> bool {
+    true
 }
 
-#[frb(opaque)]
-pub struct NativeContinuedFetchTracker {
-    inner: Mutex<ContinuedFetchTracker>,
+#[derive(Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct ScoreEntryJson {
+    candidate: String,
+    cost: f64,
+    weight: f64,
+    failure_share: f64,
+    #[serde(rename = "at")]
+    at_ms: i64,
+    #[serde(default = "default_serves_ranges")]
+    serves_ranges: bool,
 }
 
-fn parse_overrides(
-    list: Vec<TransportDnsOverrideDto>,
-) -> Result<HashMap<String, Vec<IpAddr>>, PolicyFfiError> {
-    let mut map = HashMap::with_capacity(list.len());
-    for entry in list {
-        let mut addrs = Vec::with_capacity(entry.addresses.len());
-        for raw in entry.addresses {
-            let ip = raw.parse::<IpAddr>().map_err(|_| PolicyFfiError {
-                kind: PolicyErrorKindDto::InvalidEndpoint,
-                failure_kind: Some(PolicyFailureKindDto::Dns),
-                status_code: None,
-                host: None,
-                message: "invalid override IP address".to_owned(),
-            })?;
-            addrs.push(ip);
-        }
-        map.insert(entry.host, addrs);
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct StandingJson {
+    cloudflare: Option<u32>,
+    colo: Option<String>,
+    cost: f64,
+    failure_share: f64,
+    in_use: bool,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct DiagnosticEventJson {
+    host: String,
+    purpose: String,
+    route: String,
+    ip_family: String,
+    dns_source: String,
+    failure: String,
+    latency_ms: i64,
+    revision_value: i64,
+    network_identity: String,
+    capability: String,
+}
+
+#[derive(Serialize)]
+#[serde(tag = "kind", rename_all = "camelCase")]
+enum SideEffectJson {
+    LearnedFastRoute {
+        host: String,
+        address: String,
+    },
+    LearnedGroupKind {
+        #[serde(rename = "networkIdentity")]
+        network_identity: String,
+        group: String,
+        #[serde(rename = "routeKind")]
+        route_kind: String,
+    },
+    ImageSample {
+        #[serde(rename = "networkIdentity")]
+        network_identity: String,
+        sample: SampleJson,
+    },
+    ImageRangeNote {
+        #[serde(rename = "networkIdentity")]
+        network_identity: String,
+        candidate: String,
+        served: bool,
+    },
+    ImageHostExhausted {
+        host: String,
+    },
+}
+
+#[derive(Deserialize)]
+#[serde(tag = "op", rename_all = "snake_case")]
+enum PolicyControlRequest {
+    SetMode {
+        mode: String,
+    },
+    BindInitialIdentity {
+        identity: String,
+    },
+    AdvanceRevision {
+        #[serde(rename = "networkIdentity")]
+        network_identity: Option<String>,
+    },
+    HasStrictMemory {
+        host: String,
+        #[serde(rename = "nowMs")]
+        now_ms: i64,
+    },
+    RememberedRouteKind {
+        host: String,
+        #[serde(rename = "nowMs")]
+        now_ms: i64,
+    },
+    RememberedRoute {
+        host: String,
+        #[serde(rename = "nowMs")]
+        now_ms: i64,
+    },
+    RememberedGroupKind {
+        purpose: String,
+        host: String,
+        #[serde(rename = "nowMs")]
+        now_ms: i64,
+    },
+    EffectiveRouteSnapshot {
+        #[serde(rename = "nowMs")]
+        now_ms: i64,
+    },
+    SeedGroupKinds {
+        kinds: HashMap<String, String>,
+        #[serde(rename = "nowMs")]
+        now_ms: i64,
+    },
+    RememberRoute {
+        host: String,
+        route: RouteJson,
+        purpose: String,
+        #[serde(rename = "nowMs")]
+        now_ms: i64,
+    },
+    InvalidateRoute {
+        host: String,
+        route: RouteJson,
+        purpose: String,
+    },
+    InvalidateGroupPreference {
+        purpose: String,
+        kind: String,
+        host: String,
+    },
+    SeedFastRoute {
+        host: String,
+        address: String,
+    },
+    RememberProvenOrigins {
+        addresses: Vec<String>,
+    },
+    OriginRoute {
+        host: String,
+        #[serde(rename = "preferredFirst")]
+        preferred_first: Option<String>,
+        #[serde(rename = "nowMs")]
+        now_ms: i64,
+    },
+    ImageRouteFailed {
+        host: String,
+        route: RouteJson,
+        #[serde(rename = "nowMs")]
+        now_ms: i64,
+    },
+    ImageRouteLoaded {
+        host: String,
+        route: RouteJson,
+    },
+    ImageScoresOrder {
+        candidates: Vec<String>,
+        background: bool,
+        #[serde(rename = "nowMs")]
+        now_ms: i64,
+    },
+    ImageScoresRecord {
+        #[serde(rename = "networkIdentity")]
+        network_identity: String,
+        sample: SampleJson,
+        #[serde(rename = "nowMs")]
+        now_ms: i64,
+    },
+    ImageScoresRelease {
+        candidate: String,
+    },
+    ImageScoresNoteRanges {
+        #[serde(rename = "networkIdentity")]
+        network_identity: String,
+        candidate: String,
+        served: bool,
+    },
+    ImageScoresServesRanges {
+        candidate: String,
+    },
+    ImageScoresSnapshot {
+        #[serde(rename = "nowMs")]
+        now_ms: i64,
+    },
+    ImageScoresSeed {
+        scores: Vec<ScoreEntryJson>,
+        #[serde(rename = "nowMs")]
+        now_ms: i64,
+    },
+    ImageRouteStandings {
+        #[serde(rename = "nowMs")]
+        now_ms: i64,
+    },
+    SetImageCandidateKeys {
+        keys: Vec<String>,
+    },
+    UpdateDiscovery {
+        #[serde(rename = "networkIdentity")]
+        network_identity: String,
+        fronts: Vec<String>,
+        colos: HashMap<String, String>,
+    },
+    DiagnosticsRecord {
+        host: String,
+        purpose: String,
+        route: RouteJson,
+        failure: String,
+        #[serde(rename = "latencyMs")]
+        latency_ms: i64,
+        capability: String,
+    },
+    DiagnosticsEvents,
+    DiagnosticsClear,
+    DrainSideEffects,
+    FallbackTiers {
+        purpose: String,
+        host: String,
+    },
+    IsRetryEligible {
+        #[serde(rename = "canReplay")]
+        can_replay: bool,
+        failure: String,
+        #[serde(rename = "routeKind")]
+        route_kind: String,
+    },
+    IsPixivImage {
+        purpose: String,
+        host: String,
+    },
+    ImageCandidateKey {
+        kind: String,
+        address: Option<String>,
+    },
+}
+
+fn parse_mode(raw: &str) -> Result<NetworkMode, PolicyFfiError> {
+    match raw {
+        "automatic" => Ok(NetworkMode::Automatic),
+        "compatPrefer" => Ok(NetworkMode::CompatPrefer),
+        "directOnly" => Ok(NetworkMode::DirectOnly),
+        _ => Err(PolicyFfiError::invalid(format!("unknown mode {raw}"))),
     }
-    Ok(map)
+}
+
+fn parse_purpose(raw: &str) -> Result<PixivDestinationPurpose, PolicyFfiError> {
+    match raw {
+        "appApi" => Ok(PixivDestinationPurpose::AppApi),
+        "oauth" => Ok(PixivDestinationPurpose::OAuth),
+        "accountsWeb" => Ok(PixivDestinationPurpose::AccountsWeb),
+        "pixivWeb" => Ok(PixivDestinationPurpose::PixivWeb),
+        "image" => Ok(PixivDestinationPurpose::Image),
+        _ => Err(PolicyFfiError::invalid(format!("unknown purpose {raw}"))),
+    }
+}
+
+fn purpose_name(v: PixivDestinationPurpose) -> &'static str {
+    match v {
+        PixivDestinationPurpose::AppApi => "appApi",
+        PixivDestinationPurpose::OAuth => "oauth",
+        PixivDestinationPurpose::AccountsWeb => "accountsWeb",
+        PixivDestinationPurpose::PixivWeb => "pixivWeb",
+        PixivDestinationPurpose::Image => "image",
+    }
+}
+
+fn parse_route_kind(raw: &str) -> Result<NetworkRouteKind, PolicyFfiError> {
+    match raw {
+        "direct" => Ok(NetworkRouteKind::Direct),
+        "ech" => Ok(NetworkRouteKind::Ech),
+        "dohRealSni" => Ok(NetworkRouteKind::DohRealSni),
+        "noSni" => Ok(NetworkRouteKind::NoSni),
+        "bootstrapNoSni" => Ok(NetworkRouteKind::BootstrapNoSni),
+        _ => Err(PolicyFfiError::invalid(format!("unknown route kind {raw}"))),
+    }
+}
+
+fn parse_dns_source(raw: &str) -> Result<DnsSource, PolicyFfiError> {
+    match raw {
+        "none" => Ok(DnsSource::None),
+        "system" => Ok(DnsSource::System),
+        "doh" => Ok(DnsSource::Doh),
+        _ => Err(PolicyFfiError::invalid(format!("unknown dns source {raw}"))),
+    }
+}
+
+fn dns_source_name(v: DnsSource) -> &'static str {
+    match v {
+        DnsSource::None => "none",
+        DnsSource::System => "system",
+        DnsSource::Doh => "doh",
+    }
+}
+
+fn parse_failure_kind(raw: &str) -> Result<NetworkFailureKind, PolicyFfiError> {
+    match raw {
+        "dns" => Ok(NetworkFailureKind::Dns),
+        "connect" => Ok(NetworkFailureKind::Connect),
+        "timeout" => Ok(NetworkFailureKind::Timeout),
+        "reset" => Ok(NetworkFailureKind::Reset),
+        "tlsHandshake" => Ok(NetworkFailureKind::TlsHandshake),
+        "certificateMismatch" => Ok(NetworkFailureKind::CertificateMismatch),
+        "cancelled" => Ok(NetworkFailureKind::Cancelled),
+        "http" => Ok(NetworkFailureKind::Http),
+        "auth" => Ok(NetworkFailureKind::Auth),
+        "rateLimit" => Ok(NetworkFailureKind::RateLimit),
+        "parse" => Ok(NetworkFailureKind::Parse),
+        "redirect" => Ok(NetworkFailureKind::Redirect),
+        "unknown" => Ok(NetworkFailureKind::Unknown),
+        _ => Err(PolicyFfiError::invalid(format!("unknown failure {raw}"))),
+    }
+}
+
+fn failure_kind_name(v: NetworkFailureKind) -> &'static str {
+    match v {
+        NetworkFailureKind::Dns => "dns",
+        NetworkFailureKind::Connect => "connect",
+        NetworkFailureKind::Timeout => "timeout",
+        NetworkFailureKind::Reset => "reset",
+        NetworkFailureKind::TlsHandshake => "tlsHandshake",
+        NetworkFailureKind::CertificateMismatch => "certificateMismatch",
+        NetworkFailureKind::Cancelled => "cancelled",
+        NetworkFailureKind::Http => "http",
+        NetworkFailureKind::Auth => "auth",
+        NetworkFailureKind::RateLimit => "rateLimit",
+        NetworkFailureKind::Parse => "parse",
+        NetworkFailureKind::Redirect => "redirect",
+        NetworkFailureKind::Unknown => "unknown",
+    }
+}
+
+fn ip_family_name(v: NetworkIpFamily) -> &'static str {
+    match v {
+        NetworkIpFamily::Ipv4 => "ipv4",
+        NetworkIpFamily::Ipv6 => "ipv6",
+        NetworkIpFamily::Unknown => "unknown",
+    }
+}
+
+fn route_from_json(r: RouteJson) -> Result<NetworkRoute, PolicyFfiError> {
+    let address = match r.address {
+        None => None,
+        Some(ref s) if s.is_empty() => None,
+        Some(s) => Some(
+            s.parse::<IpAddr>()
+                .map_err(|_| PolicyFfiError::invalid("invalid route IP address"))?,
+        ),
+    };
+    Ok(NetworkRoute {
+        kind: parse_route_kind(&r.kind)?,
+        revision: NetworkRevision::new(r.revision_value, r.network_identity),
+        address,
+        dns_source: parse_dns_source(&r.dns_source)?,
+        ttl_ms: r.ttl_ms,
+        ech_config: r.ech_config,
+    })
+}
+
+fn route_to_json(r: NetworkRoute) -> RouteJson {
+    RouteJson {
+        kind: route_kind_name(r.kind).to_owned(),
+        revision_value: r.revision.value,
+        network_identity: r.revision.network_identity,
+        address: r.address.map(|ip| ip.to_string()),
+        dns_source: dns_source_name(r.dns_source).to_owned(),
+        ttl_ms: r.ttl_ms,
+        ech_config: r.ech_config,
+    }
+}
+
+fn side_effects_to_json(effects: Vec<PolicySideEffect>) -> Vec<SideEffectJson> {
+    effects
+        .into_iter()
+        .map(|v| match v {
+            PolicySideEffect::LearnedFastRoute { host, address } => {
+                SideEffectJson::LearnedFastRoute {
+                    host,
+                    address: address.to_string(),
+                }
+            }
+            PolicySideEffect::LearnedGroupKind {
+                network_identity,
+                group,
+                kind,
+            } => SideEffectJson::LearnedGroupKind {
+                network_identity,
+                group: group.as_str().to_owned(),
+                route_kind: route_kind_name(kind).to_owned(),
+            },
+            PolicySideEffect::ImageSample {
+                network_identity,
+                sample,
+            } => SideEffectJson::ImageSample {
+                network_identity,
+                sample: SampleJson {
+                    candidate: sample.candidate,
+                    cost: sample.cost,
+                    failed: sample.failed,
+                    at_ms: sample.at_ms,
+                },
+            },
+            PolicySideEffect::ImageRangeNote {
+                network_identity,
+                candidate,
+                served,
+            } => SideEffectJson::ImageRangeNote {
+                network_identity,
+                candidate,
+                served,
+            },
+            PolicySideEffect::ImageHostExhausted { host } => {
+                SideEffectJson::ImageHostExhausted { host }
+            }
+        })
+        .collect()
+}
+
+fn encode_side_effects(effects: Vec<PolicySideEffect>) -> String {
+    serde_json::to_string(&side_effects_to_json(effects)).unwrap_or_else(|_| "[]".to_owned())
+}
+
+fn encode_json<T: Serialize>(v: &T) -> Result<String, PolicyFfiError> {
+    serde_json::to_string(v).map_err(|e| PolicyFfiError::invalid(e.to_string()))
+}
+
+fn parse_policy_config(config_json: &str) -> Result<PolicyConfig, PolicyFfiError> {
+    let c: PolicyConfigJson =
+        serde_json::from_str(config_json).map_err(|e| PolicyFfiError::invalid(e.to_string()))?;
+    Ok(PolicyConfig {
+        extra_image_hosts: c
+            .extra_image_hosts
+            .into_iter()
+            .map(|h| h.to_ascii_lowercase())
+            .collect(),
+        mode: parse_mode(&c.mode)?,
+        revision: NetworkRevision::new(c.revision_value, c.network_identity),
+        ech_front_host: c.ech_front_host,
+        bootstrap_no_sni_enabled: c.bootstrap_no_sni_enabled,
+        local_network_blocked_hosts: c
+            .local_network_blocked_hosts
+            .into_iter()
+            .map(|h| h.to_ascii_lowercase())
+            .collect(),
+        max_diagnostic_events: c.max_diagnostic_events.max(1),
+        image_headers_timeout: Duration::from_millis(c.image_headers_timeout_ms.max(1)),
+        image_idle_timeout: Duration::from_millis(c.image_idle_timeout_ms.max(1)),
+        image_headers_stall: Duration::from_millis(c.image_headers_stall_ms.max(1)),
+        image_body_stall: Duration::from_millis(c.image_body_stall_ms.max(1)),
+    })
 }
 
 fn into_policy_request(req: PolicyHttpRequestDto) -> PolicyHttpRequest {
-    let pin = req.pin.map(|p| ImageRoutePin {
-        resuming: p.resuming,
-        away: p.away,
-        route: p.route,
-    });
-    let track = (!req.avoid_candidates.is_empty()).then(|| ImageRouteTrack {
-        avoid: req.avoid_candidates.into_iter().collect(),
-        sent: BTreeSet::new(),
-    });
+    let pin = if req.pin_resuming.is_some() || req.pin_away.is_some() || req.pin_route.is_some() {
+        Some(ImageRoutePin {
+            resuming: req.pin_resuming.unwrap_or(false),
+            away: req.pin_away,
+            route: req.pin_route,
+        })
+    } else {
+        None
+    };
+    let track = if req.avoid_candidates.is_empty() {
+        None
+    } else {
+        Some(ImageRouteTrack {
+            avoid: req.avoid_candidates.into_iter().collect(),
+            sent: Default::default(),
+        })
+    };
     PolicyHttpRequest {
         purpose: req.purpose.into(),
         method: req.method,
@@ -930,119 +993,156 @@ fn into_policy_request(req: PolicyHttpRequestDto) -> PolicyHttpRequest {
     }
 }
 
+fn diagnostic_to_json(v: NetworkDiagnosticEvent) -> DiagnosticEventJson {
+    DiagnosticEventJson {
+        host: v.host,
+        purpose: purpose_name(v.purpose).to_owned(),
+        route: route_kind_name(v.route).to_owned(),
+        ip_family: ip_family_name(v.ip_family).to_owned(),
+        dns_source: dns_source_name(v.dns_source).to_owned(),
+        failure: failure_kind_name(v.failure).to_owned(),
+        latency_ms: v.latency_ms.min(i64::MAX as u64) as i64,
+        revision_value: v.revision.value,
+        network_identity: v.revision.network_identity,
+        capability: v.capability,
+    }
+}
+
 // ---------------------------------------------------------------------------
-// Resolver FFI
+// Public FRB API (12 functions total)
 // ---------------------------------------------------------------------------
 
 #[frb(sync)]
-pub fn policy_doh_resolver_new(
-    config: DohResolverConfigDto,
-) -> Result<NativeDohResolver, PolicyFfiError> {
-    let host_overrides = if config.host_overrides.is_empty() {
-        default_doh_host_overrides()
-    } else {
-        parse_overrides(config.host_overrides)?
-    };
-    let endpoint_urls = if config.endpoint_urls.is_empty() {
-        default_doh_endpoints()
-    } else {
-        config.endpoint_urls
-    };
-    let ech_endpoint_urls = if config.ech_endpoint_urls.is_empty() {
-        default_ech_doh_endpoints()
-    } else {
-        config.ech_endpoint_urls
-    };
+pub fn policy_doh_resolver_new(config_json: String) -> Result<NativeDohResolver, PolicyFfiError> {
+    let c: DohConfigJson =
+        serde_json::from_str(&config_json).map_err(|e| PolicyFfiError::invalid(e.to_string()))?;
+    let mut overrides = HashMap::new();
+    for (host, addrs) in c.host_overrides {
+        let mut parsed = Vec::with_capacity(addrs.len());
+        for raw in addrs {
+            let ip = raw
+                .parse::<IpAddr>()
+                .map_err(|_| PolicyFfiError::invalid(format!("invalid override IP {raw}")))?;
+            parsed.push(ip);
+        }
+        if !parsed.is_empty() {
+            overrides.insert(host.to_ascii_lowercase(), parsed);
+        }
+    }
+    let blocked: BTreeSet<String> = c
+        .blocked_hosts
+        .into_iter()
+        .map(|h| h.to_ascii_lowercase())
+        .collect();
     let cfg = DohResolverConfig {
-        endpoint_urls,
-        ech_endpoint_urls,
-        host_overrides,
-        blocked_hosts: config.blocked_hosts.into_iter().collect(),
-        max_response_bytes: config.max_response_bytes as usize,
-        min_ttl: Duration::from_millis(config.min_ttl_ms.max(0) as u64),
-        max_ttl: Duration::from_millis(config.max_ttl_ms.max(0) as u64),
-        request_timeout: Duration::from_millis(config.request_timeout_ms.max(1) as u64),
-        max_addresses: config.max_addresses.max(1) as usize,
-        endpoint_failure_window: Duration::from_millis(
-            config.endpoint_failure_window_ms.max(0) as u64
-        ),
+        endpoint_urls: c.endpoint_urls,
+        ech_endpoint_urls: c.ech_endpoint_urls,
+        host_overrides: overrides,
+        blocked_hosts: blocked,
+        max_response_bytes: c.max_response_bytes,
+        min_ttl: Duration::from_millis(c.min_ttl_ms),
+        max_ttl: Duration::from_millis(c.max_ttl_ms),
+        request_timeout: Duration::from_millis(c.request_timeout_ms.max(1)),
+        max_addresses: c.max_addresses.max(1),
+        endpoint_failure_window: Duration::from_millis(c.endpoint_failure_window_ms),
     };
-    let resolver = DohResolver::new(cfg)?;
-    Ok(NativeDohResolver {
-        inner: Arc::new(resolver),
-    })
+    let inner = Arc::new(DohResolver::new(cfg)?);
+    Ok(NativeDohResolver { inner })
 }
 
 pub async fn policy_doh_resolve(
     resolver: &NativeDohResolver,
     host: String,
-    revision: NetworkRevisionDto,
+    revision_value: i64,
+    network_identity: String,
     cancel_token: &NativeCancelToken,
 ) -> Result<ResolvedHostDto, PolicyFfiError> {
-    let res = resolver
+    let resolved = resolver
         .inner
-        .resolve(host, revision.into(), Some(cancel_token.inner.clone()))
+        .resolve(
+            host,
+            NetworkRevision::new(revision_value, network_identity),
+            Some(cancel_token.inner.clone()),
+        )
         .await?;
-    Ok(res.into())
+    Ok(resolved.into())
 }
 
 pub async fn policy_doh_lookup_ech(
     resolver: &NativeDohResolver,
     front_host: String,
-    revision: NetworkRevisionDto,
+    revision_value: i64,
+    network_identity: String,
     cancel_token: &NativeCancelToken,
 ) -> Result<EchConfigResultDto, PolicyFfiError> {
-    let res = resolver
+    let ech = resolver
         .inner
         .lookup_ech_config(
             front_host,
-            revision.into(),
+            NetworkRevision::new(revision_value, network_identity),
             Some(cancel_token.inner.clone()),
         )
         .await?;
-    Ok(res.into())
+    Ok(ech.into())
 }
 
 #[frb(sync)]
-pub fn policy_doh_cached_ech(
+pub fn policy_doh_control_sync(
     resolver: &NativeDohResolver,
-    front_host: String,
-    revision: NetworkRevisionDto,
-) -> Option<EchConfigResultDto> {
-    let rev: NetworkRevision = revision.into();
-    resolver
-        .inner
-        .cached_ech_config(&front_host, &rev)
-        .map(Into::into)
-}
-
-#[frb(sync)]
-pub fn policy_doh_seed_ech(
-    resolver: &NativeDohResolver,
-    front_host: String,
-    revision: NetworkRevisionDto,
-    result: EchConfigResultDto,
-) {
-    let rev: NetworkRevision = revision.into();
-    let front_addresses = result
-        .front_addresses
-        .into_iter()
-        .filter_map(|s| s.parse::<IpAddr>().ok())
-        .collect();
-    resolver.inner.seed_ech_config(
-        &front_host,
-        &rev,
-        EchConfigResult {
-            ech_config: result.ech_config,
-            ttl: Duration::from_millis(result.ttl_ms.max(0) as u64),
+    request_json: String,
+) -> Result<String, PolicyFfiError> {
+    let req: DohControlRequest =
+        serde_json::from_str(&request_json).map_err(|e| PolicyFfiError::invalid(e.to_string()))?;
+    match req {
+        DohControlRequest::CachedEch {
+            front_host,
+            revision_value,
+            network_identity,
+        } => {
+            let rev = NetworkRevision::new(revision_value, network_identity);
+            let out = resolver
+                .inner
+                .cached_ech_config(&front_host, &rev)
+                .map(|v| EchJson {
+                    ech_config: v.ech_config,
+                    ttl_ms: v.ttl.as_millis().min(i64::MAX as u128) as i64,
+                    front_addresses: v
+                        .front_addresses
+                        .into_iter()
+                        .map(|ip| ip.to_string())
+                        .collect(),
+                });
+            encode_json(&out)
+        }
+        DohControlRequest::SeedEch {
+            front_host,
+            revision_value,
+            network_identity,
+            ech_config,
+            ttl_ms,
             front_addresses,
-        },
-    );
-}
-
-#[frb(sync)]
-pub fn policy_doh_rebind_initial_identity(resolver: &NativeDohResolver, identity: String) {
-    resolver.inner.rebind_initial_identity(&identity);
+        } => {
+            let rev = NetworkRevision::new(revision_value, network_identity);
+            let parsed: Vec<IpAddr> = front_addresses
+                .into_iter()
+                .filter_map(|s| s.parse::<IpAddr>().ok())
+                .collect();
+            resolver.inner.seed_ech_config(
+                &front_host,
+                &rev,
+                EchConfigResult {
+                    ech_config,
+                    ttl: Duration::from_millis(ttl_ms.max(0) as u64),
+                    front_addresses: parsed,
+                },
+            );
+            Ok("null".to_owned())
+        }
+        DohControlRequest::RebindInitialIdentity { identity } => {
+            resolver.inner.rebind_initial_identity(&identity);
+            Ok("null".to_owned())
+        }
+    }
 }
 
 #[frb(sync)]
@@ -1052,486 +1152,346 @@ pub fn policy_doh_dispose(resolver: &NativeDohResolver) {
 
 pub async fn policy_system_resolve(
     host: String,
-    revision: NetworkRevisionDto,
+    revision_value: i64,
+    network_identity: String,
     timeout_ms: i64,
     cancel_token: &NativeCancelToken,
 ) -> Result<ResolvedHostDto, PolicyFfiError> {
     let resolver = SystemSecureResolver::new(Duration::from_millis(timeout_ms.max(1) as u64));
-    let res = resolver
-        .resolve(host, revision.into(), Some(cancel_token.inner.clone()))
+    let resolved = resolver
+        .resolve(
+            host,
+            NetworkRevision::new(revision_value, network_identity),
+            Some(cancel_token.inner.clone()),
+        )
         .await?;
-    Ok(res.into())
-}
-
-// ---------------------------------------------------------------------------
-// Policy FFI
-// ---------------------------------------------------------------------------
-
-fn make_policy_config(config: PolicyConfigDto) -> PolicyConfig {
-    PolicyConfig {
-        extra_image_hosts: config.extra_image_hosts.into_iter().collect(),
-        mode: config.mode.into(),
-        revision: config.revision.into(),
-        ech_front_host: config.ech_front_host,
-        bootstrap_no_sni_enabled: config.bootstrap_no_sni_enabled,
-        local_network_blocked_hosts: config.local_network_blocked_hosts.into_iter().collect(),
-        max_diagnostic_events: config.max_diagnostic_events.max(1) as usize,
-        image_headers_timeout: Duration::from_millis(config.image_headers_timeout_ms.max(1) as u64),
-        image_idle_timeout: Duration::from_millis(config.image_idle_timeout_ms.max(1) as u64),
-        image_headers_stall: Duration::from_millis(config.image_headers_stall_ms.max(1) as u64),
-        image_body_stall: Duration::from_millis(config.image_body_stall_ms.max(1) as u64),
-    }
+    Ok(resolved.into())
 }
 
 #[frb(sync)]
 pub fn policy_new_with_doh(
-    config: PolicyConfigDto,
+    config_json: String,
     doh_resolver: &NativeDohResolver,
-) -> NativeNetworkPolicy {
+) -> Result<NativeNetworkPolicy, PolicyFfiError> {
+    let cfg = parse_policy_config(&config_json)?;
     let resolver: Arc<dyn SecureResolver> =
         Arc::clone(&doh_resolver.inner) as Arc<dyn SecureResolver>;
-    NativeNetworkPolicy {
-        inner: Arc::new(ParfaitNetworkPolicy::new(
-            make_policy_config(config),
-            resolver,
-        )),
-    }
+    Ok(NativeNetworkPolicy {
+        inner: Arc::new(ParfaitNetworkPolicy::new(cfg, resolver)),
+    })
 }
 
 #[frb(sync)]
-pub fn policy_new_with_system(config: PolicyConfigDto) -> NativeNetworkPolicy {
+pub fn policy_new_with_system(config_json: String) -> Result<NativeNetworkPolicy, PolicyFfiError> {
+    let cfg = parse_policy_config(&config_json)?;
     let resolver: Arc<dyn SecureResolver> = Arc::new(SystemSecureResolver::default());
-    NativeNetworkPolicy {
-        inner: Arc::new(ParfaitNetworkPolicy::new(
-            make_policy_config(config),
-            resolver,
-        )),
-    }
+    Ok(NativeNetworkPolicy {
+        inner: Arc::new(ParfaitNetworkPolicy::new(cfg, resolver)),
+    })
 }
 
 #[frb(sync)]
-pub fn policy_mode(policy: &NativeNetworkPolicy) -> PolicyNetworkModeDto {
-    policy.inner.mode().into()
-}
-
-#[frb(sync)]
-pub fn policy_set_mode(policy: &NativeNetworkPolicy, mode: PolicyNetworkModeDto) {
-    policy.inner.set_mode(mode.into());
-}
-
-#[frb(sync)]
-pub fn policy_revision(policy: &NativeNetworkPolicy) -> NetworkRevisionDto {
-    policy.inner.revision().into()
-}
-
-#[frb(sync)]
-pub fn policy_bind_initial_identity(
+pub fn policy_control_sync(
     policy: &NativeNetworkPolicy,
-    identity: String,
-) -> PolicyBindResultDto {
-    let (revision, did_rebind_in_place) = policy.inner.bind_initial_network_identity(&identity);
-    PolicyBindResultDto {
-        revision: revision.into(),
-        did_rebind_in_place,
-    }
-}
-
-#[frb(sync)]
-pub fn policy_advance_revision(
-    policy: &NativeNetworkPolicy,
-    network_identity: Option<String>,
-) -> NetworkRevisionDto {
-    policy
-        .inner
-        .advance_network_revision(network_identity.as_deref())
-        .into()
-}
-
-#[frb(sync)]
-pub fn policy_dispose(policy: &NativeNetworkPolicy) {
-    policy.inner.dispose();
-}
-
-#[frb(sync)]
-pub fn policy_has_strict_memory(policy: &NativeNetworkPolicy, host: String, now_ms: i64) -> bool {
-    policy.inner.has_strict_route_memory(&host, Some(now_ms))
-}
-
-#[frb(sync)]
-pub fn policy_remembered_route_kind(
-    policy: &NativeNetworkPolicy,
-    host: String,
-    now_ms: i64,
-) -> Option<PolicyRouteKindDto> {
-    policy
-        .inner
-        .remembered_route_kind(&host, Some(now_ms))
-        .map(Into::into)
-}
-
-#[frb(sync)]
-pub fn policy_remembered_route(
-    policy: &NativeNetworkPolicy,
-    host: String,
-    now_ms: i64,
-) -> Option<NetworkRouteDto> {
-    policy
-        .inner
-        .remembered_route(&host, Some(now_ms))
-        .map(Into::into)
-}
-
-#[frb(sync)]
-pub fn policy_remembered_group_kind(
-    policy: &NativeNetworkPolicy,
-    purpose: PolicyDestinationPurposeDto,
-    host: String,
-    now_ms: i64,
-) -> Option<PolicyRouteKindDto> {
-    policy
-        .inner
-        .remembered_group_route_kind(purpose.into(), &host, Some(now_ms))
-        .map(Into::into)
-}
-
-#[frb(sync)]
-pub fn policy_effective_route_snapshot(
-    policy: &NativeNetworkPolicy,
-    now_ms: i64,
-) -> Vec<PolicyEffectiveRouteEntryDto> {
-    policy
-        .inner
-        .effective_route_snapshot(Some(now_ms))
-        .into_iter()
-        .map(|(host, kind)| PolicyEffectiveRouteEntryDto {
+    request_json: String,
+) -> Result<String, PolicyFfiError> {
+    let req: PolicyControlRequest =
+        serde_json::from_str(&request_json).map_err(|e| PolicyFfiError::invalid(e.to_string()))?;
+    let inner = &policy.inner;
+    match req {
+        PolicyControlRequest::SetMode { mode } => {
+            inner.set_mode(parse_mode(&mode)?);
+            Ok("null".to_owned())
+        }
+        PolicyControlRequest::BindInitialIdentity { identity } => {
+            let (rev, did_rebind_in_place) = inner.bind_initial_network_identity(&identity);
+            encode_json(&serde_json::json!({
+                "revisionValue": rev.value,
+                "networkIdentity": rev.network_identity,
+                "didRebindInPlace": did_rebind_in_place,
+            }))
+        }
+        PolicyControlRequest::AdvanceRevision { network_identity } => {
+            let rev = inner.advance_network_revision(network_identity.as_deref());
+            encode_json(&serde_json::json!({
+                "revisionValue": rev.value,
+                "networkIdentity": rev.network_identity,
+            }))
+        }
+        PolicyControlRequest::HasStrictMemory { host, now_ms } => {
+            encode_json(&inner.has_strict_route_memory(&host, Some(now_ms)))
+        }
+        PolicyControlRequest::RememberedRouteKind { host, now_ms } => {
+            let out = inner
+                .remembered_route_kind(&host, Some(now_ms))
+                .map(route_kind_name);
+            encode_json(&out)
+        }
+        PolicyControlRequest::RememberedRoute { host, now_ms } => {
+            let out = inner
+                .remembered_route(&host, Some(now_ms))
+                .map(route_to_json);
+            encode_json(&out)
+        }
+        PolicyControlRequest::RememberedGroupKind {
+            purpose,
             host,
-            kind: kind.into(),
-        })
-        .collect()
-}
-
-#[frb(sync)]
-pub fn policy_seed_group_kinds(
-    policy: &NativeNetworkPolicy,
-    kinds: Vec<PolicyGroupKindEntryDto>,
-    now_ms: i64,
-) {
-    let pairs: Vec<(String, String)> = kinds.into_iter().map(|e| (e.group, e.kind)).collect();
-    policy
-        .inner
-        .seed_persisted_group_kinds(&pairs, Some(now_ms));
-}
-
-#[frb(sync)]
-pub fn policy_remember_route(
-    policy: &NativeNetworkPolicy,
-    host: String,
-    route: NetworkRouteDto,
-    purpose: PolicyDestinationPurposeDto,
-    now_ms: i64,
-) -> Result<Option<PolicySideEffectDto>, PolicyFfiError> {
-    let core_route: NetworkRoute = route.try_into()?;
-    Ok(policy
-        .inner
-        .remember_route(&host, &core_route, purpose.into(), Some(now_ms))
-        .map(Into::into))
-}
-
-#[frb(sync)]
-pub fn policy_invalidate_route(
-    policy: &NativeNetworkPolicy,
-    host: String,
-    route: NetworkRouteDto,
-    purpose: PolicyDestinationPurposeDto,
-) -> Result<(), PolicyFfiError> {
-    let core_route: NetworkRoute = route.try_into()?;
-    policy
-        .inner
-        .invalidate_route_memory(&host, &core_route, purpose.into());
-    Ok(())
-}
-
-#[frb(sync)]
-pub fn policy_invalidate_group_preference(
-    policy: &NativeNetworkPolicy,
-    purpose: PolicyDestinationPurposeDto,
-    kind: PolicyRouteKindDto,
-    host: String,
-) {
-    policy
-        .inner
-        .invalidate_group_preference(purpose.into(), kind.into(), &host);
-}
-
-#[frb(sync)]
-pub fn policy_seed_fast_route(policy: &NativeNetworkPolicy, host: String, address: String) {
-    if let Ok(ip) = address.parse::<IpAddr>() {
-        policy.inner.seed_fast_route(&host, ip);
-    }
-}
-
-#[frb(sync)]
-pub fn policy_remember_proven_origins(policy: &NativeNetworkPolicy, addresses: Vec<String>) {
-    let parsed: Vec<IpAddr> = addresses
-        .into_iter()
-        .filter_map(|s| s.parse::<IpAddr>().ok())
-        .collect();
-    policy.inner.remember_proven_origins(parsed);
-}
-
-#[frb(sync)]
-pub fn policy_origin_route(
-    policy: &NativeNetworkPolicy,
-    host: String,
-    preferred_first: Option<String>,
-    now_ms: i64,
-) -> NetworkRouteDto {
-    let first = preferred_first.and_then(|s| s.parse::<IpAddr>().ok());
-    policy
-        .inner
-        .origin_route_for(&host, first, Some(now_ms))
-        .into()
-}
-
-#[frb(sync)]
-pub fn policy_image_route_failed(
-    policy: &NativeNetworkPolicy,
-    host: String,
-    route: NetworkRouteDto,
-    now_ms: i64,
-) -> Result<(), PolicyFfiError> {
-    let core_route: NetworkRoute = route.try_into()?;
-    policy
-        .inner
-        .image_route_failed(&host, &core_route, Some(now_ms));
-    Ok(())
-}
-
-#[frb(sync)]
-pub fn policy_image_route_loaded(
-    policy: &NativeNetworkPolicy,
-    host: String,
-    route: NetworkRouteDto,
-) -> Result<(), PolicyFfiError> {
-    let core_route: NetworkRoute = route.try_into()?;
-    policy.inner.image_route_loaded(&host, &core_route);
-    Ok(())
-}
-
-#[frb(sync)]
-pub fn policy_image_scores_order(
-    policy: &NativeNetworkPolicy,
-    candidates: Vec<String>,
-    background: bool,
-    now_ms: i64,
-) -> Vec<String> {
-    policy
-        .inner
-        .image_scores_order(&candidates, background, Some(now_ms))
-}
-
-#[frb(sync)]
-pub fn policy_image_scores_record(
-    policy: &NativeNetworkPolicy,
-    network_identity: String,
-    sample: ImageRouteSampleDto,
-    now_ms: i64,
-) {
-    policy.inner.record_image_route_sample(
-        &network_identity,
-        ImageRouteSample {
-            candidate: sample.candidate,
-            cost: sample.cost,
-            failed: sample.failed,
-            at_ms: sample.at_ms,
-        },
-        Some(now_ms),
-    );
-}
-
-#[frb(sync)]
-pub fn policy_image_scores_release(policy: &NativeNetworkPolicy, candidate: String) {
-    policy.inner.image_scores_release(&candidate);
-}
-
-#[frb(sync)]
-pub fn policy_image_scores_note_ranges(
-    policy: &NativeNetworkPolicy,
-    network_identity: String,
-    candidate: String,
-    served: bool,
-) {
-    policy
-        .inner
-        .note_image_route_ranges(&network_identity, &candidate, served);
-}
-
-#[frb(sync)]
-pub fn policy_image_scores_serves_ranges(policy: &NativeNetworkPolicy, candidate: String) -> bool {
-    policy.inner.image_scores_serves_ranges(&candidate)
-}
-
-#[frb(sync)]
-pub fn policy_image_scores_snapshot(
-    policy: &NativeNetworkPolicy,
-    now_ms: i64,
-) -> Vec<ImageRouteScoreEntryDto> {
-    policy
-        .inner
-        .current_image_route_scores(Some(now_ms))
-        .into_iter()
-        .map(|(candidate, s)| ImageRouteScoreEntryDto {
+            now_ms,
+        } => {
+            let out = inner
+                .remembered_group_route_kind(parse_purpose(&purpose)?, &host, Some(now_ms))
+                .map(route_kind_name);
+            encode_json(&out)
+        }
+        PolicyControlRequest::EffectiveRouteSnapshot { now_ms } => {
+            let snap: HashMap<String, &str> = inner
+                .effective_route_snapshot(Some(now_ms))
+                .into_iter()
+                .map(|(h, k)| (h, route_kind_name(k)))
+                .collect();
+            encode_json(&snap)
+        }
+        PolicyControlRequest::SeedGroupKinds { kinds, now_ms } => {
+            let pairs: Vec<(String, String)> = kinds.into_iter().collect();
+            inner.seed_persisted_group_kinds(&pairs, Some(now_ms));
+            Ok("null".to_owned())
+        }
+        PolicyControlRequest::RememberRoute {
+            host,
+            route,
+            purpose,
+            now_ms,
+        } => {
+            let core_route = route_from_json(route)?;
+            let _ =
+                inner.remember_route(&host, &core_route, parse_purpose(&purpose)?, Some(now_ms));
+            Ok(encode_side_effects(inner.drain_side_effects()))
+        }
+        PolicyControlRequest::InvalidateRoute {
+            host,
+            route,
+            purpose,
+        } => {
+            let core_route = route_from_json(route)?;
+            inner.invalidate_route_memory(&host, &core_route, parse_purpose(&purpose)?);
+            Ok("null".to_owned())
+        }
+        PolicyControlRequest::InvalidateGroupPreference {
+            purpose,
+            kind,
+            host,
+        } => {
+            inner.invalidate_group_preference(
+                parse_purpose(&purpose)?,
+                parse_route_kind(&kind)?,
+                &host,
+            );
+            Ok("null".to_owned())
+        }
+        PolicyControlRequest::SeedFastRoute { host, address } => {
+            if let Ok(ip) = address.parse::<IpAddr>() {
+                inner.seed_fast_route(&host, ip);
+            }
+            Ok("null".to_owned())
+        }
+        PolicyControlRequest::RememberProvenOrigins { addresses } => {
+            let parsed: Vec<IpAddr> = addresses
+                .into_iter()
+                .filter_map(|s| s.parse::<IpAddr>().ok())
+                .collect();
+            inner.remember_proven_origins(parsed);
+            Ok("null".to_owned())
+        }
+        PolicyControlRequest::OriginRoute {
+            host,
+            preferred_first,
+            now_ms,
+        } => {
+            let first = preferred_first.and_then(|s| s.parse::<IpAddr>().ok());
+            encode_json(&route_to_json(inner.origin_route_for(
+                &host,
+                first,
+                Some(now_ms),
+            )))
+        }
+        PolicyControlRequest::ImageRouteFailed {
+            host,
+            route,
+            now_ms,
+        } => {
+            let core_route = route_from_json(route)?;
+            inner.image_route_failed(&host, &core_route, Some(now_ms));
+            Ok(encode_side_effects(inner.drain_side_effects()))
+        }
+        PolicyControlRequest::ImageRouteLoaded { host, route } => {
+            let core_route = route_from_json(route)?;
+            inner.image_route_loaded(&host, &core_route);
+            Ok("null".to_owned())
+        }
+        PolicyControlRequest::ImageScoresOrder {
+            candidates,
+            background,
+            now_ms,
+        } => encode_json(&inner.image_scores_order(&candidates, background, Some(now_ms))),
+        PolicyControlRequest::ImageScoresRecord {
+            network_identity,
+            sample,
+            now_ms,
+        } => {
+            inner.record_image_route_sample(
+                &network_identity,
+                ImageRouteSample {
+                    candidate: sample.candidate,
+                    cost: sample.cost,
+                    failed: sample.failed,
+                    at_ms: sample.at_ms,
+                },
+                Some(now_ms),
+            );
+            Ok(encode_side_effects(inner.drain_side_effects()))
+        }
+        PolicyControlRequest::ImageScoresRelease { candidate } => {
+            inner.image_scores_release(&candidate);
+            Ok("null".to_owned())
+        }
+        PolicyControlRequest::ImageScoresNoteRanges {
+            network_identity,
             candidate,
-            cost: s.cost,
-            weight: s.weight,
-            failure_share: s.failure_share,
-            at_ms: s.at_ms,
-            serves_ranges: s.serves_ranges,
-        })
-        .collect()
-}
-
-#[frb(sync)]
-pub fn policy_image_scores_seed(
-    policy: &NativeNetworkPolicy,
-    scores: Vec<ImageRouteScoreEntryDto>,
-    now_ms: i64,
-) {
-    let entries: Vec<(String, ImageRouteScore)> = scores
-        .into_iter()
-        .map(|s| {
-            (
-                s.candidate,
-                ImageRouteScore {
+            served,
+        } => {
+            inner.note_image_route_ranges(&network_identity, &candidate, served);
+            Ok(encode_side_effects(inner.drain_side_effects()))
+        }
+        PolicyControlRequest::ImageScoresServesRanges { candidate } => {
+            encode_json(&inner.image_scores_serves_ranges(&candidate))
+        }
+        PolicyControlRequest::ImageScoresSnapshot { now_ms } => {
+            let entries: Vec<ScoreEntryJson> = inner
+                .current_image_route_scores(Some(now_ms))
+                .into_iter()
+                .map(|(candidate, s)| ScoreEntryJson {
+                    candidate,
                     cost: s.cost,
                     weight: s.weight,
                     failure_share: s.failure_share,
                     at_ms: s.at_ms,
                     serves_ranges: s.serves_ranges,
-                },
-            )
-        })
-        .collect();
-    policy.inner.image_scores_seed(&entries, Some(now_ms));
+                })
+                .collect();
+            encode_json(&entries)
+        }
+        PolicyControlRequest::ImageScoresSeed { scores, now_ms } => {
+            let entries: Vec<(String, ImageRouteScore)> = scores
+                .into_iter()
+                .map(|s| {
+                    (
+                        s.candidate,
+                        ImageRouteScore {
+                            cost: s.cost,
+                            weight: s.weight,
+                            failure_share: s.failure_share,
+                            at_ms: s.at_ms,
+                            serves_ranges: s.serves_ranges,
+                        },
+                    )
+                })
+                .collect();
+            inner.image_scores_seed(&entries, Some(now_ms));
+            Ok("null".to_owned())
+        }
+        PolicyControlRequest::ImageRouteStandings { now_ms } => {
+            let standings: Vec<StandingJson> = inner
+                .image_route_standings(Some(now_ms))
+                .into_iter()
+                .map(|s| StandingJson {
+                    cloudflare: s.cloudflare,
+                    colo: s.colo,
+                    cost: s.cost,
+                    failure_share: s.failure_share,
+                    in_use: s.in_use,
+                })
+                .collect();
+            encode_json(&standings)
+        }
+        PolicyControlRequest::SetImageCandidateKeys { keys } => {
+            inner.set_image_candidate_keys(keys.into_iter().collect());
+            Ok("null".to_owned())
+        }
+        PolicyControlRequest::UpdateDiscovery {
+            network_identity,
+            fronts,
+            colos,
+        } => {
+            let parsed: Vec<IpAddr> = fronts
+                .into_iter()
+                .filter_map(|s| s.parse::<IpAddr>().ok())
+                .collect();
+            inner.update_discovery(&network_identity, parsed, colos);
+            Ok("null".to_owned())
+        }
+        PolicyControlRequest::DiagnosticsRecord {
+            host,
+            purpose,
+            route,
+            failure,
+            latency_ms,
+            capability,
+        } => {
+            let core_route = route_from_json(route)?;
+            inner.record_failure(
+                &host,
+                parse_purpose(&purpose)?,
+                &core_route,
+                parse_failure_kind(&failure)?,
+                latency_ms.max(0) as u64,
+                &capability,
+            );
+            Ok("null".to_owned())
+        }
+        PolicyControlRequest::DiagnosticsEvents => {
+            let events: Vec<DiagnosticEventJson> = inner
+                .diagnostics_events()
+                .into_iter()
+                .map(diagnostic_to_json)
+                .collect();
+            encode_json(&events)
+        }
+        PolicyControlRequest::DiagnosticsClear => {
+            inner.diagnostics_clear();
+            Ok("null".to_owned())
+        }
+        PolicyControlRequest::DrainSideEffects => {
+            Ok(encode_side_effects(inner.drain_side_effects()))
+        }
+        PolicyControlRequest::FallbackTiers { purpose, host } => {
+            let tiers: Vec<&str> = fallback_tiers_for(parse_purpose(&purpose)?, &host)
+                .into_iter()
+                .map(route_kind_name)
+                .collect();
+            encode_json(&tiers)
+        }
+        PolicyControlRequest::IsRetryEligible {
+            can_replay,
+            failure,
+            route_kind,
+        } => encode_json(&is_retry_eligible(
+            can_replay,
+            parse_failure_kind(&failure)?,
+            parse_route_kind(&route_kind)?,
+        )),
+        PolicyControlRequest::IsPixivImage { purpose, host } => {
+            encode_json(&is_pixiv_image(parse_purpose(&purpose)?, &host))
+        }
+        PolicyControlRequest::ImageCandidateKey { kind, address } => {
+            let ip = address.and_then(|s| s.parse::<IpAddr>().ok());
+            encode_json(&image_candidate_key(parse_route_kind(&kind)?, ip))
+        }
+    }
 }
 
 #[frb(sync)]
-pub fn policy_image_route_standings(
-    policy: &NativeNetworkPolicy,
-    now_ms: i64,
-) -> Vec<PolicyImageStandingDto> {
-    policy
-        .inner
-        .image_route_standings(Some(now_ms))
-        .into_iter()
-        .map(Into::into)
-        .collect()
-}
-
-#[frb(sync)]
-pub fn policy_set_image_candidate_keys(policy: &NativeNetworkPolicy, keys: Vec<String>) {
-    policy
-        .inner
-        .set_image_candidate_keys(keys.into_iter().collect());
-}
-
-#[frb(sync)]
-pub fn policy_update_discovery(
-    policy: &NativeNetworkPolicy,
-    network_identity: String,
-    fronts: Vec<String>,
-    colos: Vec<PolicyFrontColoDto>,
-) {
-    let parsed_fronts: Vec<IpAddr> = fronts
-        .into_iter()
-        .filter_map(|s| s.parse::<IpAddr>().ok())
-        .collect();
-    let colo_map: HashMap<String, String> =
-        colos.into_iter().map(|c| (c.address, c.colo)).collect();
-    policy
-        .inner
-        .update_discovery(&network_identity, parsed_fronts, colo_map);
-}
-
-#[frb(sync)]
-pub fn policy_diagnostics_record(
-    policy: &NativeNetworkPolicy,
-    host: String,
-    purpose: PolicyDestinationPurposeDto,
-    route: NetworkRouteDto,
-    failure: PolicyFailureKindDto,
-    latency_ms: i64,
-    capability: String,
-) -> Result<(), PolicyFfiError> {
-    let core_route: NetworkRoute = route.try_into()?;
-    policy.inner.record_failure(
-        &host,
-        purpose.into(),
-        &core_route,
-        failure.into(),
-        latency_ms.max(0) as u64,
-        &capability,
-    );
-    Ok(())
-}
-
-#[frb(sync)]
-pub fn policy_diagnostics_events(policy: &NativeNetworkPolicy) -> Vec<PolicyDiagnosticEventDto> {
-    policy
-        .inner
-        .diagnostics_events()
-        .into_iter()
-        .map(Into::into)
-        .collect()
-}
-
-#[frb(sync)]
-pub fn policy_diagnostics_clear(policy: &NativeNetworkPolicy) {
-    policy.inner.diagnostics_clear();
-}
-
-#[frb(sync)]
-pub fn policy_drain_side_effects(policy: &NativeNetworkPolicy) -> Vec<PolicySideEffectDto> {
-    policy
-        .inner
-        .drain_side_effects()
-        .into_iter()
-        .map(Into::into)
-        .collect()
-}
-
-#[frb(sync)]
-pub fn policy_fallback_tiers(
-    purpose: PolicyDestinationPurposeDto,
-    host: String,
-) -> Vec<PolicyRouteKindDto> {
-    fallback_tiers_for(purpose.into(), &host)
-        .into_iter()
-        .map(Into::into)
-        .collect()
-}
-
-#[frb(sync)]
-pub fn policy_is_retry_eligible(
-    can_replay: bool,
-    failure: PolicyFailureKindDto,
-    route_kind: PolicyRouteKindDto,
-) -> bool {
-    is_retry_eligible(can_replay, failure.into(), route_kind.into())
-}
-
-#[frb(sync)]
-pub fn policy_is_pixiv_image(purpose: PolicyDestinationPurposeDto, host: String) -> bool {
-    is_pixiv_image(purpose.into(), &host)
-}
-
-#[frb(sync)]
-pub fn policy_image_candidate_key(
-    kind: PolicyRouteKindDto,
-    address: Option<String>,
-) -> Option<String> {
-    let ip = address.and_then(|s| s.parse::<IpAddr>().ok());
-    image_candidate_key(kind.into(), ip)
+pub fn policy_dispose(policy: &NativeNetworkPolicy) {
+    policy.inner.dispose();
 }
 
 pub async fn policy_execute_buffered(
@@ -1555,8 +1515,7 @@ pub async fn policy_execute_buffered(
             .map(|(name, value)| TransportHeaderDto { name, value })
             .collect(),
         body: outcome.response.body,
-        route: outcome.route.into(),
-        side_effects: outcome.side_effects.into_iter().map(Into::into).collect(),
+        side_effects_json: encode_side_effects(outcome.side_effects),
     })
 }
 
@@ -1576,12 +1535,7 @@ pub async fn policy_execute_stream(
     {
         Ok(o) => o,
         Err(err) => {
-            let side_effects: Vec<PolicySideEffectDto> = policy
-                .inner
-                .drain_side_effects()
-                .into_iter()
-                .map(Into::into)
-                .collect();
+            let drained = policy.inner.drain_side_effects();
             let _ = sink.add(PolicyStreamEventDto {
                 kind: PolicyStreamEventKindDto::Error,
                 status_code: None,
@@ -1589,7 +1543,7 @@ pub async fn policy_execute_stream(
                 chunk: None,
                 pinned_route: None,
                 sent_candidates: None,
-                side_effects: (!side_effects.is_empty()).then_some(side_effects),
+                side_effects_json: (!drained.is_empty()).then(|| encode_side_effects(drained)),
                 error: Some(err.into()),
             });
             return;
@@ -1614,7 +1568,8 @@ pub async fn policy_execute_stream(
         chunk: None,
         pinned_route: outcome.pin.and_then(|p| p.route),
         sent_candidates: outcome.track.map(|t| t.sent.into_iter().collect()),
-        side_effects: Some(outcome.side_effects.into_iter().map(Into::into).collect()),
+        side_effects_json: (!outcome.side_effects.is_empty())
+            .then(|| encode_side_effects(outcome.side_effects)),
         error: None,
     };
     if sink.add(head_event).is_err() {
@@ -1633,7 +1588,7 @@ pub async fn policy_execute_stream(
                         chunk: Some(chunk),
                         pinned_route: None,
                         sent_candidates: None,
-                        side_effects: None,
+                        side_effects_json: None,
                         error: None,
                     })
                     .is_err()
@@ -1643,12 +1598,7 @@ pub async fn policy_execute_stream(
                 }
             }
             Ok(None) => {
-                let side_effects: Vec<PolicySideEffectDto> = policy
-                    .inner
-                    .drain_side_effects()
-                    .into_iter()
-                    .map(Into::into)
-                    .collect();
+                let drained = policy.inner.drain_side_effects();
                 let _ = sink.add(PolicyStreamEventDto {
                     kind: PolicyStreamEventKindDto::Done,
                     status_code: None,
@@ -1656,18 +1606,13 @@ pub async fn policy_execute_stream(
                     chunk: None,
                     pinned_route: None,
                     sent_candidates: None,
-                    side_effects: (!side_effects.is_empty()).then_some(side_effects),
+                    side_effects_json: (!drained.is_empty()).then(|| encode_side_effects(drained)),
                     error: None,
                 });
                 return;
             }
             Err(err) => {
-                let side_effects: Vec<PolicySideEffectDto> = policy
-                    .inner
-                    .drain_side_effects()
-                    .into_iter()
-                    .map(Into::into)
-                    .collect();
+                let drained = policy.inner.drain_side_effects();
                 let fk = parfait_net::policy::classify_transport_error(&err);
                 let _ = sink.add(PolicyStreamEventDto {
                     kind: PolicyStreamEventKindDto::Error,
@@ -1676,345 +1621,11 @@ pub async fn policy_execute_stream(
                     chunk: None,
                     pinned_route: None,
                     sent_candidates: None,
-                    side_effects: (!side_effects.is_empty()).then_some(side_effects),
+                    side_effects_json: (!drained.is_empty()).then(|| encode_side_effects(drained)),
                     error: Some(PolicyError::Transport(fk, err.to_string()).into()),
                 });
                 return;
             }
         }
     }
-}
-
-pub async fn policy_continued_fetch_stream(
-    policy: &NativeNetworkPolicy,
-    request: PolicyHttpRequestDto,
-    stall_after_ms: i64,
-    headers_stall_ms: i64,
-    max_continuations: u32,
-    cancel_token: &NativeCancelToken,
-    sink: StreamSink<PolicyStreamEventDto>,
-) {
-    let cfg = ContinuedFetchConfig {
-        stall_after: Duration::from_millis(stall_after_ms.max(1) as u64),
-        headers_stall: Duration::from_millis(headers_stall_ms.max(1) as u64),
-        max_continuations: max_continuations as usize,
-    };
-    let outcome = match policy
-        .inner
-        .execute_continued_fetch(
-            into_policy_request(request),
-            cfg,
-            Some(cancel_token.inner.clone()),
-        )
-        .await
-    {
-        Ok(o) => o,
-        Err(err) => {
-            let _ = sink.add(PolicyStreamEventDto {
-                kind: PolicyStreamEventKindDto::Error,
-                status_code: None,
-                headers: None,
-                chunk: None,
-                pinned_route: None,
-                sent_candidates: None,
-                side_effects: None,
-                error: Some(err.into()),
-            });
-            return;
-        }
-    };
-
-    match outcome {
-        PolicyContinuedOutcome::Plain(mut plain) => {
-            let head_event = PolicyStreamEventDto {
-                kind: PolicyStreamEventKindDto::Head,
-                status_code: Some(plain.stream.head.status_code),
-                headers: Some(
-                    plain
-                        .stream
-                        .head
-                        .headers
-                        .iter()
-                        .map(|(name, value)| TransportHeaderDto {
-                            name: name.clone(),
-                            value: value.clone(),
-                        })
-                        .collect(),
-                ),
-                chunk: None,
-                pinned_route: plain.pin.and_then(|p| p.route),
-                sent_candidates: None,
-                side_effects: Some(plain.side_effects.into_iter().map(Into::into).collect()),
-                error: None,
-            };
-            if sink.add(head_event).is_err() {
-                plain.stream.cancel();
-                return;
-            }
-            loop {
-                match plain.stream.next_chunk().await {
-                    Ok(Some(chunk)) => {
-                        if sink
-                            .add(PolicyStreamEventDto {
-                                kind: PolicyStreamEventKindDto::Chunk,
-                                status_code: None,
-                                headers: None,
-                                chunk: Some(chunk),
-                                pinned_route: None,
-                                sent_candidates: None,
-                                side_effects: None,
-                                error: None,
-                            })
-                            .is_err()
-                        {
-                            plain.stream.cancel();
-                            return;
-                        }
-                    }
-                    Ok(None) => return,
-                    Err(err) => {
-                        let fk = parfait_net::policy::classify_transport_error(&err);
-                        let _ = sink.add(PolicyStreamEventDto {
-                            kind: PolicyStreamEventKindDto::Error,
-                            status_code: None,
-                            headers: None,
-                            chunk: None,
-                            pinned_route: None,
-                            sent_candidates: None,
-                            side_effects: None,
-                            error: Some(PolicyError::Transport(fk, err.to_string()).into()),
-                        });
-                        return;
-                    }
-                }
-            }
-        }
-        PolicyContinuedOutcome::Continued {
-            head,
-            mut stream,
-            side_effects,
-            ..
-        } => {
-            let head_event = PolicyStreamEventDto {
-                kind: PolicyStreamEventKindDto::Head,
-                status_code: Some(head.status_code),
-                headers: Some(
-                    head.headers
-                        .into_iter()
-                        .map(|(name, value)| TransportHeaderDto { name, value })
-                        .collect(),
-                ),
-                chunk: None,
-                pinned_route: None,
-                sent_candidates: None,
-                side_effects: Some(side_effects.into_iter().map(Into::into).collect()),
-                error: None,
-            };
-            if sink.add(head_event).is_err() {
-                return;
-            }
-            loop {
-                match stream.next_chunk().await {
-                    Ok(Some(chunk)) => {
-                        if sink
-                            .add(PolicyStreamEventDto {
-                                kind: PolicyStreamEventKindDto::Chunk,
-                                status_code: None,
-                                headers: None,
-                                chunk: Some(chunk),
-                                pinned_route: None,
-                                sent_candidates: None,
-                                side_effects: None,
-                                error: None,
-                            })
-                            .is_err()
-                        {
-                            return;
-                        }
-                    }
-                    Ok(None) => return,
-                    Err(err) => {
-                        let _ = sink.add(PolicyStreamEventDto {
-                            kind: PolicyStreamEventKindDto::Error,
-                            status_code: None,
-                            headers: None,
-                            chunk: None,
-                            pinned_route: None,
-                            sent_candidates: None,
-                            side_effects: None,
-                            error: Some(err.into()),
-                        });
-                        return;
-                    }
-                }
-            }
-        }
-    }
-}
-
-// ---------------------------------------------------------------------------
-// ContinuedFetch deterministic state tracker FFI
-// ---------------------------------------------------------------------------
-
-#[frb(sync)]
-#[allow(clippy::too_many_arguments)]
-pub fn policy_continued_tracker_new(
-    status_code: u16,
-    content_range: Option<String>,
-    etag: Option<String>,
-    stall_after_ms: i64,
-    headers_stall_ms: i64,
-    max_continuations: u32,
-    now_ms: i64,
-) -> Result<NativeContinuedFetchTracker, PolicyFfiError> {
-    let cfg = ContinuedFetchConfig {
-        stall_after: Duration::from_millis(stall_after_ms.max(1) as u64),
-        headers_stall: Duration::from_millis(headers_stall_ms.max(1) as u64),
-        max_continuations: max_continuations as usize,
-    };
-    let tracker = ContinuedFetchTracker::from_first_response(
-        status_code,
-        content_range.as_deref(),
-        etag,
-        cfg,
-        now_ms,
-    )?;
-    Ok(NativeContinuedFetchTracker {
-        inner: Mutex::new(tracker),
-    })
-}
-
-#[frb(sync)]
-pub fn policy_continued_tracker_mark_attached(tracker: &NativeContinuedFetchTracker, now_ms: i64) {
-    tracker
-        .inner
-        .lock()
-        .unwrap_or_else(|e| e.into_inner())
-        .mark_body_attached(now_ms);
-}
-
-#[frb(sync)]
-pub fn policy_continued_tracker_set_paused(
-    tracker: &NativeContinuedFetchTracker,
-    paused: bool,
-    now_ms: i64,
-) {
-    tracker
-        .inner
-        .lock()
-        .unwrap_or_else(|e| e.into_inner())
-        .set_paused(paused, now_ms);
-}
-
-#[frb(sync)]
-pub fn policy_continued_tracker_on_chunk(
-    tracker: &NativeContinuedFetchTracker,
-    len: i64,
-    now_ms: i64,
-) -> ContinuedChunkResultDto {
-    let res = tracker
-        .inner
-        .lock()
-        .unwrap_or_else(|e| e.into_inner())
-        .on_chunk(len.max(0) as u64, now_ms);
-    match res {
-        ChunkProgress::Continue => ContinuedChunkResultDto {
-            decision: ContinuedChunkDecisionDto::Continue,
-            message: None,
-        },
-        ChunkProgress::Mismatch(msg) => ContinuedChunkResultDto {
-            decision: ContinuedChunkDecisionDto::Mismatch,
-            message: Some(msg),
-        },
-    }
-}
-
-#[frb(sync)]
-pub fn policy_continued_tracker_on_eof(tracker: &NativeContinuedFetchTracker) -> bool {
-    matches!(
-        tracker
-            .inner
-            .lock()
-            .unwrap_or_else(|e| e.into_inner())
-            .on_eof(),
-        EofOutcome::Complete
-    )
-}
-
-#[frb(sync)]
-pub fn policy_continued_tracker_is_stalled(
-    tracker: &NativeContinuedFetchTracker,
-    now_ms: i64,
-) -> bool {
-    tracker
-        .inner
-        .lock()
-        .unwrap_or_else(|e| e.into_inner())
-        .is_stalled(now_ms)
-}
-
-#[frb(sync)]
-pub fn policy_continued_tracker_plan_continuation(
-    tracker: &NativeContinuedFetchTracker,
-    now_ms: i64,
-) -> ContinuedPlanDto {
-    match tracker
-        .inner
-        .lock()
-        .unwrap_or_else(|e| e.into_inner())
-        .plan_continuation(now_ms)
-    {
-        NextContinuationPlan::Open {
-            start_byte,
-            if_range,
-            elsewhere,
-        } => ContinuedPlanDto {
-            exhausted: false,
-            start_byte: start_byte.min(i64::MAX as u64) as i64,
-            if_range,
-            elsewhere,
-        },
-        NextContinuationPlan::Exhausted => ContinuedPlanDto {
-            exhausted: true,
-            start_byte: 0,
-            if_range: None,
-            elsewhere: false,
-        },
-    }
-}
-
-#[frb(sync)]
-pub fn policy_continued_tracker_on_response(
-    tracker: &NativeContinuedFetchTracker,
-    status_code: u16,
-    content_range: Option<String>,
-) -> ContinuedResponseDecisionDto {
-    match tracker
-        .inner
-        .lock()
-        .unwrap_or_else(|e| e.into_inner())
-        .on_continuation_response(status_code, content_range.as_deref())
-    {
-        ContinuationResponseDecision::Accept => ContinuedResponseDecisionDto {
-            kind: ContinuedResponseDecisionKindDto::Accept,
-            message: None,
-        },
-        ContinuationResponseDecision::RetryElsewhere(msg) => ContinuedResponseDecisionDto {
-            kind: ContinuedResponseDecisionKindDto::RetryElsewhere,
-            message: Some(msg),
-        },
-        ContinuationResponseDecision::Mismatch(msg) => ContinuedResponseDecisionDto {
-            kind: ContinuedResponseDecisionKindDto::Mismatch,
-            message: Some(msg),
-        },
-    }
-}
-
-#[frb(sync)]
-pub fn policy_continued_tracker_close(tracker: &NativeContinuedFetchTracker) {
-    tracker
-        .inner
-        .lock()
-        .unwrap_or_else(|e| e.into_inner())
-        .close();
 }

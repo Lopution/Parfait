@@ -1,6 +1,5 @@
 import 'dart:async';
 import 'dart:io';
-import 'dart:typed_data';
 
 import 'package:parfait_native/parfait_native.dart' as native;
 
@@ -40,73 +39,56 @@ bool isPublicNetworkAddress(InternetAddress address) =>
   whenCancel: cancelSignal?.whenCancel,
 );
 
-native.NetworkRevisionDto revisionToDto(NetworkRevision rev) =>
-    native.NetworkRevisionDto(
-      value: rev.value,
-      networkIdentity: rev.networkIdentity,
-    );
-
-NetworkRevision revisionFromDto(native.NetworkRevisionDto dto) =>
-    NetworkRevision(dto.value, networkIdentity: dto.networkIdentity);
-
-native.PolicyDnsSourceDto dnsSourceToDto(DnsSource v) =>
-    native.PolicyDnsSourceDto.values[v.index];
-
-DnsSource dnsSourceFromDto(native.PolicyDnsSourceDto v) =>
-    DnsSource.values[v.index];
-
-native.PolicyNetworkModeDto modeToDto(NetworkMode v) =>
-    native.PolicyNetworkModeDto.values[v.index];
+DnsSource dnsSourceFromDto(native.PolicyDnsSourceDto dto) =>
+    DnsSource.values.byName(dto.name);
 
 native.PolicyDestinationPurposeDto purposeToDto(PixivDestinationPurpose v) =>
-    native.PolicyDestinationPurposeDto.values[v.index];
+    switch (v) {
+      PixivDestinationPurpose.appApi =>
+        native.PolicyDestinationPurposeDto.appApi,
+      PixivDestinationPurpose.oauth => native.PolicyDestinationPurposeDto.oAuth,
+      PixivDestinationPurpose.accountsWeb =>
+        native.PolicyDestinationPurposeDto.accountsWeb,
+      PixivDestinationPurpose.pixivWeb =>
+        native.PolicyDestinationPurposeDto.pixivWeb,
+      PixivDestinationPurpose.image => native.PolicyDestinationPurposeDto.image,
+    };
 
-PixivDestinationPurpose purposeFromDto(native.PolicyDestinationPurposeDto v) =>
-    PixivDestinationPurpose.values[v.index];
+NetworkFailureKind failureKindFromDto(native.PolicyFailureKindDto dto) =>
+    NetworkFailureKind.values.byName(dto.name);
 
-native.PolicyRouteKindDto routeKindToDto(NetworkRouteKind v) =>
-    native.PolicyRouteKindDto.values[v.index];
+Map<String, Object?> routeToJson(NetworkRoute route) => {
+  'kind': route.kind.name,
+  'revisionValue': route.revision.value,
+  'networkIdentity': route.revision.networkIdentity,
+  'address': route.address?.address,
+  'dnsSource': route.dnsSource.name,
+  'ttlMs': route.ttl?.inMilliseconds,
+  'echConfig': route.echConfig,
+};
 
-NetworkRouteKind routeKindFromDto(native.PolicyRouteKindDto v) =>
-    NetworkRouteKind.values[v.index];
-
-native.PolicyFailureKindDto failureKindToDto(NetworkFailureKind v) =>
-    native.PolicyFailureKindDto.values[v.index];
-
-NetworkFailureKind failureKindFromDto(native.PolicyFailureKindDto v) =>
-    NetworkFailureKind.values[v.index];
-
-NetworkIpFamily ipFamilyFromDto(native.PolicyIpFamilyDto v) =>
-    NetworkIpFamily.values[v.index];
-
-native.NetworkRouteDto routeToDto(NetworkRoute route) => native.NetworkRouteDto(
-  kind: routeKindToDto(route.kind),
-  revision: revisionToDto(route.revision),
-  address: route.address?.address,
-  dnsSource: dnsSourceToDto(route.dnsSource),
-  ttlMs: route.ttl?.inMilliseconds,
-  echConfig: route.echConfig == null
-      ? null
-      : Uint8List.fromList(route.echConfig!),
+NetworkRoute routeFromJson(Map<String, Object?> raw) => NetworkRoute.remembered(
+  NetworkRevision(
+    (raw['revisionValue']! as num).toInt(),
+    networkIdentity: raw['networkIdentity']! as String,
+  ),
+  NetworkRouteKind.values.byName(raw['kind']! as String),
+  raw['address'] is String
+      ? InternetAddress.tryParse(raw['address']! as String)
+      : null,
+  dnsSource: DnsSource.values.byName(raw['dnsSource']! as String),
+  ttl: raw['ttlMs'] is num
+      ? Duration(milliseconds: (raw['ttlMs']! as num).toInt())
+      : null,
+  echConfig: (raw['echConfig'] as List?)?.cast<int>(),
 );
-
-NetworkRoute routeFromDto(native.NetworkRouteDto dto) =>
-    NetworkRoute.remembered(
-      revisionFromDto(dto.revision),
-      routeKindFromDto(dto.kind),
-      dto.address == null ? null : InternetAddress.tryParse(dto.address!),
-      dnsSource: dnsSourceFromDto(dto.dnsSource),
-      ttl: dto.ttlMs == null ? null : Duration(milliseconds: dto.ttlMs!),
-      echConfig: dto.echConfig,
-    );
 
 Object mapPolicyFfiError(
   native.PolicyFfiError error, {
   PixivDestinationPurpose purpose = PixivDestinationPurpose.appApi,
 }) => switch (error.kind) {
   native.PolicyErrorKindDto.disposed ||
-  native.PolicyErrorKindDto.staleRevision ||
-  native.PolicyErrorKindDto.mismatch => StateError(error.message),
+  native.PolicyErrorKindDto.staleRevision => StateError(error.message),
   native.PolicyErrorKindDto.destinationNotAllowed => PixivDestinationException(
     purpose,
   ),

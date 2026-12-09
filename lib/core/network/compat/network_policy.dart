@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:http/http.dart' as http;
@@ -84,25 +85,29 @@ class NetworkAccessPolicy {
        _imageHeadersStall = imageHeadersStall,
        _imageBodyStall = imageBodyStall,
        _clientFactory = clientFactory ?? RhttpClientFactory.create {
-    final config = native.PolicyConfigDto(
-      extraImageHosts: this.registry.extraImageHosts.toList(growable: false),
-      mode: modeToDto(mode),
-      revision: revisionToDto(revision),
-      echFrontHost: echFrontHost,
-      bootstrapNoSniEnabled: bootstrapNoSniEnabled,
-      localNetworkBlockedHosts: localNetworkBlockedHosts.toList(
+    final configJson = jsonEncode({
+      'extraImageHosts': this.registry.extraImageHosts.toList(growable: false),
+      'mode': mode.name,
+      'revisionValue': revision.value,
+      'networkIdentity': revision.networkIdentity,
+      'echFrontHost': echFrontHost,
+      'bootstrapNoSniEnabled': bootstrapNoSniEnabled,
+      'localNetworkBlockedHosts': localNetworkBlockedHosts.toList(
         growable: false,
       ),
-      maxDiagnosticEvents: diagnostics?.maxEvents ?? 64,
-      imageHeadersTimeoutMs: _imageHeadersTimeout.inMilliseconds,
-      imageIdleTimeoutMs: _imageIdleTimeout.inMilliseconds,
-      imageHeadersStallMs: _imageHeadersStall.inMilliseconds,
-      imageBodyStallMs: _imageBodyStall.inMilliseconds,
-    );
+      'maxDiagnosticEvents': diagnostics?.maxEvents ?? 64,
+      'imageHeadersTimeoutMs': _imageHeadersTimeout.inMilliseconds,
+      'imageIdleTimeoutMs': _imageIdleTimeout.inMilliseconds,
+      'imageHeadersStallMs': _imageHeadersStall.inMilliseconds,
+      'imageBodyStallMs': _imageBodyStall.inMilliseconds,
+    });
     final dohHandle = _resolver is DohResolver ? _resolver.nativeHandle : null;
     _native = dohHandle != null
-        ? native.policyNewWithDoh(config: config, dohResolver: dohHandle)
-        : native.policyNewWithSystem(config: config);
+        ? native.policyNewWithDoh(
+            configJson: configJson,
+            dohResolver: dohHandle,
+          )
+        : native.policyNewWithSystem(configJson: configJson);
     this.diagnostics = diagnostics ?? _NativeNetworkDiagnostics(_native);
     unawaited(_seedImageRouteScores());
   }
@@ -167,6 +172,9 @@ class NetworkAccessPolicy {
 
   int _ms([DateTime? at]) => (at ?? clock()).millisecondsSinceEpoch;
 
+  Object? _ctl(String op, [Map<String, Object?>? args]) =>
+      native.ParfaitPolicyHttp.control(_native, op, args);
+
   Future<void> warmUp() =>
       _disposed ? Future<void>.value() : (_warmupFuture ??= _warmUp());
 
@@ -189,53 +197,39 @@ class NetworkAccessPolicy {
   }
 
   @visibleForTesting
-  bool hasStrictRouteMemory(String host, {DateTime? now}) => native
-      .policyHasStrictMemory(policy: _native, host: host, nowMs: _ms(now));
+  bool hasStrictRouteMemory(String host, {DateTime? now}) =>
+      _ctl('has_strict_memory', {'host': host, 'nowMs': _ms(now)})! as bool;
 
   @visibleForTesting
   NetworkRouteKind? rememberedRouteKind(String host, {DateTime? now}) {
-    final dto = native.policyRememberedRouteKind(
-      policy: _native,
-      host: host,
-      nowMs: _ms(now),
-    );
-    return dto == null ? null : routeKindFromDto(dto);
+    final name =
+        _ctl('remembered_route_kind', {'host': host, 'nowMs': _ms(now)})
+            as String?;
+    return name == null ? null : NetworkRouteKind.values.byName(name);
   }
 
-  Map<String, NetworkRouteKind> effectiveRouteSnapshot({DateTime? now}) => {
-    for (final e in native.policyEffectiveRouteSnapshot(
-      policy: _native,
-      nowMs: _ms(now),
-    ))
-      e.host: routeKindFromDto(e.kind),
-  };
+  Map<String, NetworkRouteKind> effectiveRouteSnapshot({DateTime? now}) {
+    final raw =
+        _ctl('effective_route_snapshot', {'nowMs': _ms(now)})!
+            as Map<String, Object?>;
+    return {
+      for (final e in raw.entries)
+        e.key: NetworkRouteKind.values.byName(e.value! as String),
+    };
+  }
 
-  Map<String, ImageRouteScore> currentImageRouteScores() => {
-    for (final e in native.policyImageScoresSnapshot(
-      policy: _native,
-      nowMs: _ms(),
-    ))
-      e.candidate: ImageRouteScore(
-        cost: e.cost,
-        weight: e.weight,
-        failureShare: e.failureShare,
-        at: DateTime.fromMillisecondsSinceEpoch(e.atMs),
-        servesRanges: e.servesRanges,
-      ),
-  };
+  Map<String, ImageRouteScore> currentImageRouteScores() {
+    final raw = (_ctl('image_scores_snapshot', {'nowMs': _ms()})! as List)
+        .cast<Map<String, Object?>>();
+    return {
+      for (final e in raw)
+        e['candidate']! as String: ImageRouteScore.fromJson(e)!,
+    };
+  }
 
   List<ImageRouteStanding> imageRouteStandings() => [
-    for (final s in native.policyImageRouteStandings(
-      policy: _native,
-      nowMs: _ms(),
-    ))
-      ImageRouteStanding(
-        cloudflare: s.cloudflare,
-        colo: s.colo,
-        cost: s.cost,
-        failureShare: s.failureShare,
-        inUse: s.inUse,
-      ),
+    for (final s in (_ctl('image_route_standings', {'nowMs': _ms()})! as List))
+      ImageRouteStanding.fromJson(s! as Map<String, Object?>),
   ];
 
   ImageRouteDiscovery get imageRouteDiscovery => _discovery;
@@ -246,10 +240,9 @@ class NetworkAccessPolicy {
   void rememberProvenOrigins(ProvenOrigins origins) {
     if (_disposed) return;
     _provenOriginsLoad = Future<void>.value();
-    native.policyRememberProvenOrigins(
-      policy: _native,
-      addresses: [for (final a in origins.addresses) a.address],
-    );
+    _ctl('remember_proven_origins', {
+      'addresses': [for (final a in origins.addresses) a.address],
+    });
     fastRouteStore?.proveOrigins(origins);
   }
 
@@ -267,17 +260,11 @@ class NetworkAccessPolicy {
   void _syncDiscoveryToNative(
     String networkIdentity,
     ImageRouteDiscovery discovery,
-  ) {
-    native.policyUpdateDiscovery(
-      policy: _native,
-      networkIdentity: networkIdentity,
-      fronts: [for (final f in discovery.fronts) f.address.address],
-      colos: [
-        for (final e in discovery.colos.entries)
-          native.PolicyFrontColoDto(address: e.key, colo: e.value.colo),
-      ],
-    );
-  }
+  ) => _ctl('update_discovery', {
+    'networkIdentity': networkIdentity,
+    'fronts': [for (final f in discovery.fronts) f.address.address],
+    'colos': {for (final e in discovery.colos.entries) e.key: e.value.colo},
+  });
 
   @visibleForTesting
   NetworkRouteKind? rememberedGroupRouteKind(
@@ -285,13 +272,14 @@ class NetworkAccessPolicy {
     String host, {
     DateTime? now,
   }) {
-    final dto = native.policyRememberedGroupKind(
-      policy: _native,
-      purpose: purposeToDto(purpose),
-      host: host,
-      nowMs: _ms(now),
-    );
-    return dto == null ? null : routeKindFromDto(dto);
+    final name =
+        _ctl('remembered_group_kind', {
+              'purpose': purpose.name,
+              'host': host,
+              'nowMs': _ms(now),
+            })
+            as String?;
+    return name == null ? null : NetworkRouteKind.values.byName(name);
   }
 
   bool _revisionMatches(NetworkRevision rev) =>
@@ -332,11 +320,7 @@ class NetworkAccessPolicy {
             idleTimeout: _imageIdleTimeout,
             headersStall: _imageHeadersStall,
             bodyStall: _imageBodyStall,
-            observer:
-                native.policyIsPixivImage(
-                  purpose: purposeToDto(purpose),
-                  host: canonicalHost,
-                )
+            observer: _isPixivImageHost(purpose, canonicalHost)
                 ? _CandidateObserver(this, canonicalHost, normalized)
                 : null,
           )
@@ -347,6 +331,16 @@ class NetworkAccessPolicy {
     }
     return created;
   }
+
+  bool _isPixivImageHost(PixivDestinationPurpose purpose, String host) =>
+      _ctl('is_pixiv_image', {'purpose': purpose.name, 'host': host})! as bool;
+
+  String? _candidateKeyFor(NetworkRouteKind kind, InternetAddress? address) =>
+      _ctl('image_candidate_key', {
+            'kind': kind.name,
+            'address': address?.address,
+          })
+          as String?;
 
   Future<ResolvedHost> resolve(
     PixivDestination destination, {
@@ -402,15 +396,14 @@ class NetworkAccessPolicy {
     String capability = 'baseline',
   }) {
     final failure = TransportFailureClassifier.classify(error);
-    native.policyDiagnosticsRecord(
-      policy: _native,
-      host: host,
-      purpose: purposeToDto(purpose),
-      route: routeToDto(route),
-      failure: failureKindToDto(failure.kind),
-      latencyMs: latency.inMilliseconds,
-      capability: capability,
-    );
+    _ctl('diagnostics_record', {
+      'host': host,
+      'purpose': purpose.name,
+      'route': routeToJson(route),
+      'failure': failure.kind.name,
+      'latencyMs': latency.inMilliseconds,
+      'capability': capability,
+    });
     _customDiagnostics?.record(
       NetworkDiagnosticEvent(
         host: host,
@@ -429,7 +422,7 @@ class NetworkAccessPolicy {
   String? _currentCandidate(NetworkRoute route) =>
       _disposed || !_revisionMatches(route.revision)
       ? null
-      : _imageCandidateKey(route.kind, route.address);
+      : _candidateKeyFor(route.kind, route.address);
 
   void _recordImageSample(
     NetworkRoute route,
@@ -444,18 +437,14 @@ class NetworkAccessPolicy {
   }
 
   void recordImageRouteSample(String networkIdentity, ImageRouteSample sample) {
-    native.policyImageScoresRecord(
-      policy: _native,
-      networkIdentity: networkIdentity,
-      sample: native.ImageRouteSampleDto(
-        candidate: sample.candidate,
-        cost: sample.cost,
-        failed: sample.failed,
-        atMs: sample.at.millisecondsSinceEpoch,
-      ),
-      nowMs: _ms(),
+    _flushEffectsList(
+      _ctl('image_scores_record', {
+            'networkIdentity': networkIdentity,
+            'sample': sample.toJson(),
+            'nowMs': _ms(),
+          })!
+          as List,
     );
-    _drainSideEffects();
   }
 
   void noteImageRouteRanges(
@@ -463,13 +452,14 @@ class NetworkAccessPolicy {
     String candidate, {
     required bool served,
   }) {
-    native.policyImageScoresNoteRanges(
-      policy: _native,
-      networkIdentity: networkIdentity,
-      candidate: candidate,
-      served: served,
+    _flushEffectsList(
+      _ctl('image_scores_note_ranges', {
+            'networkIdentity': networkIdentity,
+            'candidate': candidate,
+            'served': served,
+          })!
+          as List,
     );
-    _drainSideEffects();
   }
 
   Future<void> _seedImageRouteScores() async {
@@ -479,21 +469,13 @@ class NetworkAccessPolicy {
     final identity = _revision.networkIdentity;
     final scores = await store.scoresFor(identity);
     if (!_disposed && gen == _boardGeneration && scores.isNotEmpty) {
-      native.policyImageScoresSeed(
-        policy: _native,
-        scores: [
+      _ctl('image_scores_seed', {
+        'scores': [
           for (final MapEntry(key: c, value: s) in scores.entries)
-            native.ImageRouteScoreEntryDto(
-              candidate: c,
-              cost: s.cost,
-              weight: s.weight,
-              failureShare: s.failureShare,
-              atMs: s.at.millisecondsSinceEpoch,
-              servesRanges: s.servesRanges,
-            ),
+            {'candidate': c, ...s.toJson()},
         ],
-        nowMs: _ms(),
-      );
+        'nowMs': _ms(),
+      });
     }
     final discovery = await store.discoveryFor(identity);
     if (!_disposed &&
@@ -504,27 +486,22 @@ class NetworkAccessPolicy {
     }
   }
 
-  void _imageRouteFailed(String host, NetworkRoute route) {
-    native.policyImageRouteFailed(
-      policy: _native,
-      host: host,
-      route: routeToDto(route),
-      nowMs: _ms(),
-    );
-    _drainSideEffects();
-  }
+  void _imageRouteFailed(String host, NetworkRoute route) => _flushEffectsList(
+    _ctl('image_route_failed', {
+          'host': host,
+          'route': routeToJson(route),
+          'nowMs': _ms(),
+        })!
+        as List,
+  );
 
   void _imageRouteLoaded(String host, NetworkRoute route) =>
-      native.policyImageRouteLoaded(
-        policy: _native,
-        host: host,
-        route: routeToDto(route),
-      );
+      _ctl('image_route_loaded', {'host': host, 'route': routeToJson(route)});
 
   void setMode(NetworkMode mode) {
     if (_mode == mode) return;
     _mode = mode;
-    native.policySetMode(policy: _native, mode: modeToDto(mode));
+    _ctl('set_mode', {'mode': mode.name});
     _closeClients();
   }
 
@@ -539,37 +516,28 @@ class NetworkAccessPolicy {
     }
   }
 
-  NetworkRevision bindInitialNetworkIdentity(String identity) {
-    final prevIdentity = _revision.networkIdentity;
-    final res = native.policyBindInitialIdentity(
-      policy: _native,
-      identity: identity,
-    );
-    return _applyRevisionTransition(
-      revisionFromDto(res.revision),
-      prevIdentity: prevIdentity,
-      inPlace: res.didRebindInPlace,
-    );
-  }
+  NetworkRevision bindInitialNetworkIdentity(String identity) =>
+      _changeRevision('bind_initial_identity', {
+        'identity': identity,
+      }, readInPlace: true);
 
-  NetworkRevision advanceNetworkRevision({String? networkIdentity}) {
-    final prevIdentity = _revision.networkIdentity;
-    final dto = native.policyAdvanceRevision(
-      policy: _native,
-      networkIdentity: networkIdentity,
-    );
-    return _applyRevisionTransition(
-      revisionFromDto(dto),
-      prevIdentity: prevIdentity,
-      inPlace: false,
-    );
-  }
+  NetworkRevision advanceNetworkRevision({String? networkIdentity}) =>
+      _changeRevision('advance_revision', {
+        'networkIdentity': networkIdentity,
+      }, readInPlace: false);
 
-  NetworkRevision _applyRevisionTransition(
-    NetworkRevision next, {
-    required String prevIdentity,
-    required bool inPlace,
+  NetworkRevision _changeRevision(
+    String op,
+    Map<String, Object?> args, {
+    required bool readInPlace,
   }) {
+    final prevIdentity = _revision.networkIdentity;
+    final res = _ctl(op, args)! as Map<String, Object?>;
+    final next = NetworkRevision(
+      (res['revisionValue']! as num).toInt(),
+      networkIdentity: res['networkIdentity']! as String,
+    );
+    final inPlace = readInPlace && (res['didRebindInPlace']! as bool);
     _revision = next;
     _reboundFromInitial = inPlace;
     if (inPlace) {
@@ -608,29 +576,28 @@ class NetworkAccessPolicy {
   Future<void> _seedPersistedGroupKinds() async {
     final store = routeKindStore;
     if (store == null || _disposed) return;
-    final kinds = await store.kindsFor(_revision.networkIdentity);
-    if (kinds == null || _disposed) return;
-    native.policySeedGroupKinds(
-      policy: _native,
-      kinds: [
-        for (final e in kinds.entries)
-          native.PolicyGroupKindEntryDto(group: e.key, kind: e.value),
-      ],
-      nowMs: _ms(),
-    );
+    final identity = _revision.networkIdentity;
+    final kinds = await store.kindsFor(identity);
+    if (kinds == null || _disposed || identity != _revision.networkIdentity) {
+      return;
+    }
+    _ctl('seed_group_kinds', {'kinds': kinds, 'nowMs': _ms()});
   }
 
-  void _drainSideEffects() =>
-      _flushSideEffects(native.policyDrainSideEffects(policy: _native));
+  void _flushSideEffectsJson(String raw) {
+    if (raw.isEmpty || raw == '[]') return;
+    _flushEffectsList(jsonDecode(raw) as List);
+  }
 
-  void _flushSideEffects(List<native.PolicySideEffectDto> effects) {
-    for (final e in effects) {
-      switch (e.kind) {
-        case native.PolicySideEffectKindDto.learnedFastRoute:
-          final host = e.host;
-          final ip = e.address == null
-              ? null
-              : InternetAddress.tryParse(e.address!);
+  void _flushEffectsList(List<Object?> effects) {
+    for (final item in effects) {
+      final e = item! as Map<String, Object?>;
+      switch (e['kind'] as String?) {
+        case 'learnedFastRoute':
+          final host = e['host'] as String?;
+          final ip = e['address'] is String
+              ? InternetAddress.tryParse(e['address']! as String)
+              : null;
           if (host != null && ip != null && fastRouteStore != null) {
             unawaited(
               fastRouteStore!
@@ -640,43 +607,29 @@ class NetworkAccessPolicy {
                   ),
             );
           }
-        case native.PolicySideEffectKindDto.learnedGroupKind:
-          if (e.networkIdentity != null &&
-              e.group != null &&
-              e.routeKind != null) {
-            unawaited(
-              routeKindStore?.remember(
-                e.networkIdentity!,
-                e.group!,
-                e.routeKind!,
-              ),
-            );
+        case 'learnedGroupKind':
+          unawaited(
+            routeKindStore?.remember(
+              e['networkIdentity']! as String,
+              e['group']! as String,
+              e['routeKind']! as String,
+            ),
+          );
+        case 'imageSample':
+          imageRouteScoreStore?.record(
+            e['networkIdentity']! as String,
+            ImageRouteSample.fromJson(e['sample']! as Map<String, Object?>),
+          );
+        case 'imageRangeNote':
+          imageRouteScoreStore?.noteRanges(
+            e['networkIdentity']! as String,
+            e['candidate']! as String,
+            served: e['served']! as bool,
+          );
+        case 'imageHostExhausted':
+          if (e['host'] case final String host) {
+            onImageHostExhausted?.call(host);
           }
-        case native.PolicySideEffectKindDto.imageSample:
-          if (e.networkIdentity != null && e.sample != null) {
-            final s = e.sample!;
-            imageRouteScoreStore?.record(
-              e.networkIdentity!,
-              ImageRouteSample(
-                s.candidate,
-                s.cost,
-                failed: s.failed,
-                at: DateTime.fromMillisecondsSinceEpoch(s.atMs),
-              ),
-            );
-          }
-        case native.PolicySideEffectKindDto.imageRangeNote:
-          if (e.networkIdentity != null &&
-              e.candidate != null &&
-              e.served != null) {
-            imageRouteScoreStore?.noteRanges(
-              e.networkIdentity!,
-              e.candidate!,
-              served: e.served!,
-            );
-          }
-        case native.PolicySideEffectKindDto.imageHostExhausted:
-          if (e.host != null) onImageHostExhausted?.call(e.host!);
       }
     }
   }
@@ -706,23 +659,35 @@ class _NativeNetworkDiagnostics extends NetworkDiagnostics {
   final native.NativeNetworkPolicy _policy;
 
   @override
-  List<NetworkDiagnosticEvent> get events => List.unmodifiable([
-    for (final e in native.policyDiagnosticsEvents(policy: _policy))
-      NetworkDiagnosticEvent(
-        host: e.host,
-        purpose: purposeFromDto(e.purpose),
-        route: routeKindFromDto(e.route),
-        ipFamily: ipFamilyFromDto(e.ipFamily),
-        dnsSource: dnsSourceFromDto(e.dnsSource),
-        failure: failureKindFromDto(e.failure),
-        latency: Duration(milliseconds: e.latencyMs),
-        revision: revisionFromDto(e.revision),
-        capability: e.capability,
-      ),
-  ]);
+  List<NetworkDiagnosticEvent> get events {
+    final raw =
+        (native.ParfaitPolicyHttp.control(_policy, 'diagnostics_events')!
+                as List)
+            .cast<Map<String, Object?>>();
+    return List.unmodifiable([
+      for (final e in raw)
+        NetworkDiagnosticEvent(
+          host: e['host']! as String,
+          purpose: PixivDestinationPurpose.values.byName(
+            e['purpose']! as String,
+          ),
+          route: NetworkRouteKind.values.byName(e['route']! as String),
+          ipFamily: NetworkIpFamily.values.byName(e['ipFamily']! as String),
+          dnsSource: DnsSource.values.byName(e['dnsSource']! as String),
+          failure: NetworkFailureKind.values.byName(e['failure']! as String),
+          latency: Duration(milliseconds: (e['latencyMs']! as num).toInt()),
+          revision: NetworkRevision(
+            (e['revisionValue']! as num).toInt(),
+            networkIdentity: e['networkIdentity']! as String,
+          ),
+          capability: e['capability']! as String,
+        ),
+    ]);
+  }
 
   @override
-  void clear() => native.policyDiagnosticsClear(policy: _policy);
+  void clear() =>
+      native.ParfaitPolicyHttp.control(_policy, 'diagnostics_clear');
 }
 
 class _CandidateObserver {
@@ -765,7 +730,7 @@ class _CandidateObserver {
 
   void abandoned() {
     if (_policy._currentCandidate(_route) case final c?) {
-      native.policyImageScoresRelease(policy: _policy._native, candidate: c);
+      _policy._ctl('image_scores_release', {'candidate': c});
     }
   }
 
@@ -779,9 +744,3 @@ class _CandidateObserver {
     }
   }
 }
-
-String? _imageCandidateKey(NetworkRouteKind kind, InternetAddress? address) =>
-    native.policyImageCandidateKey(
-      kind: routeKindToDto(kind),
-      address: address?.address,
-    );
