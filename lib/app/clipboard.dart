@@ -4,8 +4,8 @@ import 'package:flutter/widgets.dart';
 
 import '../core/entity/illust_entity.dart';
 import '../core/illust/illust_detail_controller.dart';
+import '../core/image/image_demand.dart';
 import '../core/image/image_worker_providers.dart';
-import '../core/image/lane_permit_gate.dart';
 import '../core/platform/image_clipboard.dart';
 import '../l10n/context.dart';
 import 'haptics/app_haptics.dart';

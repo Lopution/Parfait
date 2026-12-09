@@ -20,7 +20,13 @@ use parfait_core::net::range::parse_content_range;
 use parfait_core::net::scores::{ImageRouteSample, ImageRouteScore};
 use tokio_util::sync::CancellationToken;
 
-use crate::client::{ParfaitTransportClient, TransportRequest};
+use crate::client::{
+    HttpVersionMode, ParfaitClientConfig, ParfaitTransportClient, StreamingResponse,
+    TransportRequest,
+};
+use crate::policy::continued_fetch::{
+    ContinuationOpener, ContinuedFetchStream, OpenRangeFuture, OpenedRangeResponse,
+};
 use crate::policy::{
     classify_transport_error, is_pixiv_image, route_kind_name, transport_config_for,
     AsyncChunkStream, ContinuedFetchConfig, ContinuedFetchError, ImageRouteTrack as PolicyTrack,
@@ -1042,5 +1048,441 @@ pub(crate) fn extract_host(url: &str) -> Option<String> {
         None
     } else {
         Some(host.to_ascii_lowercase())
+    }
+}
+
+/// Validates that `origin` is a plain-HTTP loopback origin (`http://127.0.0.1[:port]`,
+/// `http://[::1][:port]`, or `http://localhost[:port]`), returning the normalized
+/// origin without a trailing slash (`NET-02`).
+pub fn validate_loopback_origin(raw: &str) -> Result<String, String> {
+    let trimmed = raw.trim().trim_end_matches('/');
+    let rest = trimmed
+        .strip_prefix("http://")
+        .ok_or_else(|| format!("dev_loopback_origin must use http:// loopback: {trimmed}"))?;
+    if rest.contains('?') || rest.contains('#') || rest.contains('@') {
+        return Err(format!("invalid dev_loopback_origin: {trimmed}"));
+    }
+    let authority = rest.split('/').next().unwrap_or("");
+    let is_loopback = if let Some(after_bracket) = authority.strip_prefix("[::1]") {
+        after_bracket.is_empty()
+            || after_bracket
+                .strip_prefix(':')
+                .is_some_and(|p| !p.is_empty() && p.bytes().all(|b| b.is_ascii_digit()))
+    } else {
+        let (host, port) = match authority.split_once(':') {
+            Some((h, p)) => (h, Some(p)),
+            None => (authority, None),
+        };
+        let host_ok = host == "127.0.0.1" || host.eq_ignore_ascii_case("localhost");
+        let port_ok = port.is_none_or(|p| !p.is_empty() && p.bytes().all(|b| b.is_ascii_digit()));
+        host_ok && port_ok
+    };
+    if !is_loopback {
+        return Err(format!(
+            "dev_loopback_origin must target loopback (127.0.0.1/[::1]/localhost): {trimmed}"
+        ));
+    }
+    Ok(trimmed.to_owned())
+}
+
+/// Loopback-only [`super::ImagePipelineTransport`] for `main_dev.dart` local gateway
+/// mode and deterministic loopback tests (strictly restricted to loopback hosts).
+pub struct LoopbackImageTransport {
+    client: Arc<ParfaitTransportClient>,
+    origin: String,
+    hedge_origin: Option<String>,
+    mirror: Arc<RwLock<ImageMirrorSpec>>,
+    referer: String,
+    continued_config: ContinuedFetchConfig,
+}
+
+impl LoopbackImageTransport {
+    pub fn new(
+        origin: &str,
+        hedge_origin: Option<&str>,
+        mirror: Arc<RwLock<ImageMirrorSpec>>,
+        referer: impl Into<String>,
+        continued_config: ContinuedFetchConfig,
+    ) -> Result<Self, String> {
+        let origin = validate_loopback_origin(origin)?;
+        let hedge_origin = match hedge_origin {
+            Some(h) if !h.trim().is_empty() => Some(validate_loopback_origin(h)?),
+            _ => None,
+        };
+        let client = Arc::new(
+            ParfaitTransportClient::new(ParfaitClientConfig {
+                http_version: HttpVersionMode::Http1Only,
+                connect_timeout: Some(Duration::from_secs(5)),
+                timeout: None,
+                ..ParfaitClientConfig::default()
+            })
+            .map_err(|e| e.to_string())?,
+        );
+        Ok(Self {
+            client,
+            origin,
+            hedge_origin,
+            mirror,
+            referer: referer.into(),
+            continued_config,
+        })
+    }
+
+    fn build_wire_request(
+        &self,
+        canonical_url: &str,
+        selected_origin: &str,
+        background: bool,
+        extra_headers: &[(String, String)],
+    ) -> Result<TransportRequest, super::ImagePipelineError> {
+        let rewritten = self
+            .mirror
+            .read()
+            .unwrap_or_else(|e| e.into_inner())
+            .rewrite_url(canonical_url);
+        let mut headers = vec![
+            ("referer".to_owned(), self.referer.clone()),
+            (
+                "x-parfait-background".to_owned(),
+                if background { "true" } else { "false" }.to_owned(),
+            ),
+        ];
+        let wire_url = if let Some(rest) = rewritten.strip_prefix("http://") {
+            let (authority, tail) = match rest.find(['/', '?', '#']) {
+                Some(idx) => (&rest[..idx], &rest[idx..]),
+                None => (rest, ""),
+            };
+            let _ = validate_loopback_origin(&format!("http://{authority}"))
+                .map_err(super::ImagePipelineError::Transport)?;
+            if selected_origin != self.origin {
+                format!("{selected_origin}{tail}")
+            } else {
+                rewritten
+            }
+        } else if let Some((_, rest)) = rewritten.split_once("://") {
+            let (authority, tail) = match rest.find(['/', '?', '#']) {
+                Some(idx) => (&rest[..idx], &rest[idx..]),
+                None => (rest, ""),
+            };
+            let target_host = authority
+                .rsplit('@')
+                .next()
+                .unwrap_or(authority)
+                .split(':')
+                .next()
+                .unwrap_or("")
+                .to_ascii_lowercase();
+            let normalized_tail = if tail.is_empty() || tail.starts_with('/') {
+                tail.to_owned()
+            } else {
+                format!("/{tail}")
+            };
+            headers.push(("x-parfait-target-host".to_owned(), target_host.clone()));
+            headers.push(("x-parfait-purpose".to_owned(), "image".to_owned()));
+            format!("{selected_origin}/__pixiv__/{target_host}{normalized_tail}")
+        } else {
+            return Err(super::ImagePipelineError::Transport(format!(
+                "invalid image URL: {canonical_url}"
+            )));
+        };
+
+        headers.extend(extra_headers.iter().cloned());
+        Ok(TransportRequest {
+            method: "GET".to_owned(),
+            url: wire_url,
+            headers,
+            body: Vec::new(),
+        })
+    }
+}
+
+impl Drop for LoopbackImageTransport {
+    fn drop(&mut self) {
+        self.client.dispose(true);
+    }
+}
+
+struct LoopbackChunkStream {
+    stream: StreamingResponse,
+}
+
+#[allow(clippy::manual_async_fn)]
+impl AsyncChunkStream for LoopbackChunkStream {
+    fn next_chunk(
+        &mut self,
+    ) -> std::pin::Pin<
+        Box<
+            dyn std::future::Future<Output = Result<Option<Vec<u8>>, crate::error::TransportError>>
+                + Send
+                + '_,
+        >,
+    > {
+        Box::pin(async move { self.stream.next_chunk().await })
+    }
+}
+
+struct LoopbackRangeOpener {
+    client: Arc<ParfaitTransportClient>,
+    base_request: TransportRequest,
+}
+
+impl ContinuationOpener<LoopbackChunkStream> for LoopbackRangeOpener {
+    fn open(
+        &self,
+        start_byte: u64,
+        if_range: Option<String>,
+        _elsewhere: bool,
+        cancel: CancellationToken,
+    ) -> OpenRangeFuture<'_, LoopbackChunkStream> {
+        Box::pin(async move {
+            let mut headers = self.base_request.headers.clone();
+            headers.retain(|(k, _)| {
+                !k.eq_ignore_ascii_case("range") && !k.eq_ignore_ascii_case("if-range")
+            });
+            headers.push(("range".to_owned(), format!("bytes={start_byte}-")));
+            if let Some(ir) = if_range {
+                headers.push(("if-range".to_owned(), ir));
+            }
+            let abort_token = cancel.child_token();
+            let next = self
+                .client
+                .request_stream(
+                    TransportRequest {
+                        method: "GET".to_owned(),
+                        url: self.base_request.url.clone(),
+                        headers,
+                        body: Vec::new(),
+                    },
+                    Some(abort_token.clone()),
+                )
+                .await
+                .map_err(|e| {
+                    ContinuedFetchError::Transport(classify_transport_error(&e), e.to_string())
+                })?;
+            let status_code = next.head.status_code;
+            let content_range = find_header(&next.head.headers, "content-range");
+            let etag = find_header(&next.head.headers, "etag");
+            Ok(OpenedRangeResponse {
+                status_code,
+                content_range,
+                etag,
+                stream: LoopbackChunkStream { stream: next },
+                abort_token,
+            })
+        })
+    }
+}
+
+impl super::ImagePipelineTransport for LoopbackImageTransport {
+    fn send_attempt(
+        &self,
+        request: ImageAttemptRequest,
+    ) -> BoxFuture<
+        '_,
+        Result<ImageAttemptResponse<super::ImagePipelineError>, super::ImagePipelineError>,
+    > {
+        Box::pin(async move {
+            let (selected_origin, route_label) = match &self.hedge_origin {
+                Some(hedge_origin) if !request.track.avoid().is_empty() => {
+                    (hedge_origin.as_str(), Some("other".to_owned()))
+                }
+                Some(_) => (self.origin.as_str(), Some("first".to_owned())),
+                None => (self.origin.as_str(), None),
+            };
+            if let Some(ref label) = route_label {
+                request.track.record_sent(label.clone());
+            }
+
+            let wire_req =
+                self.build_wire_request(&request.url, selected_origin, request.background, &[])?;
+            let stream = self
+                .client
+                .request_stream(wire_req, Some(request.cancel.clone()))
+                .await
+                .map_err(|e| super::ImagePipelineError::Transport(e.to_string()))?;
+
+            let status_code = stream.head.status_code;
+            let content_length = parse_content_length(&stream.head.headers);
+            let body: ImageBodyStream<super::ImagePipelineError> =
+                Box::pin(stream::unfold(stream, |mut s| async move {
+                    match s.next_chunk().await {
+                        Ok(Some(chunk)) => Some((Ok(Bytes::from(chunk)), s)),
+                        Ok(None) => None,
+                        Err(err) => Some((
+                            Err(super::ImagePipelineError::Transport(err.to_string())),
+                            s,
+                        )),
+                    }
+                }));
+            Ok(ImageAttemptResponse {
+                status_code,
+                content_length,
+                route: route_label,
+                body,
+            })
+        })
+    }
+
+    fn open_original(
+        &self,
+        canonical_url: String,
+        background: bool,
+        cancel: CancellationToken,
+    ) -> BoxFuture<'_, Result<super::OpenedOriginalStream, super::ImagePipelineError>> {
+        Box::pin(async move {
+            let wire_req = self.build_wire_request(
+                &canonical_url,
+                &self.origin,
+                background,
+                &[("range".to_owned(), "bytes=0-".to_owned())],
+            )?;
+            let first = self
+                .client
+                .request_stream(wire_req.clone(), Some(cancel.clone()))
+                .await
+                .map_err(|e| super::ImagePipelineError::Transport(e.to_string()))?;
+
+            let status_code = first.head.status_code;
+            let content_range = find_header(&first.head.headers, "content-range");
+            let etag = find_header(&first.head.headers, "etag");
+
+            if status_code == 206 {
+                if let Some(range) = content_range.as_deref().and_then(parse_content_range) {
+                    if range.start == 0 {
+                        if let Some(total) = range.total {
+                            let first_resp = OpenedRangeResponse {
+                                status_code: 206,
+                                content_range,
+                                etag,
+                                stream: LoopbackChunkStream { stream: first },
+                                abort_token: cancel.child_token(),
+                            };
+                            let opener = LoopbackRangeOpener {
+                                client: Arc::clone(&self.client),
+                                base_request: wire_req,
+                            };
+                            let cf = ContinuedFetchStream::new(
+                                first_resp,
+                                opener,
+                                self.continued_config,
+                                cancel,
+                            )
+                            .map_err(|e| super::ImagePipelineError::Transport(e.to_string()))?;
+                            let body: ImageBodyStream<super::ImagePipelineError> =
+                                Box::pin(stream::unfold(cf, |mut s| async move {
+                                    match s.next_chunk().await {
+                                        Ok(Some(chunk)) => Some((Ok(Bytes::from(chunk)), s)),
+                                        Ok(None) => None,
+                                        Err(ContinuedFetchError::Cancelled) => {
+                                            Some((Err(super::ImagePipelineError::Dropped), s))
+                                        }
+                                        Err(err) => Some((
+                                            Err(super::ImagePipelineError::Transport(
+                                                err.to_string(),
+                                            )),
+                                            s,
+                                        )),
+                                    }
+                                }));
+                            return Ok(super::OpenedOriginalStream {
+                                status_code: 200,
+                                total_bytes: Some(total),
+                                route: Some("loopback".to_owned()),
+                                body,
+                            });
+                        }
+                    }
+                }
+            }
+
+            let content_length = parse_content_length(&first.head.headers);
+            let body: ImageBodyStream<super::ImagePipelineError> =
+                Box::pin(stream::unfold(first, |mut s| async move {
+                    match s.next_chunk().await {
+                        Ok(Some(chunk)) => Some((Ok(Bytes::from(chunk)), s)),
+                        Ok(None) => None,
+                        Err(err) => Some((
+                            Err(super::ImagePipelineError::Transport(err.to_string())),
+                            s,
+                        )),
+                    }
+                }));
+            Ok(super::OpenedOriginalStream {
+                status_code,
+                total_bytes: content_length,
+                route: Some("loopback".to_owned()),
+                body,
+            })
+        })
+    }
+}
+
+/// No-op [`FrontDiscoveryBackend`] used in loopback gateway mode where live DoH/ECH
+/// probing is disabled.
+pub struct NoopFrontDiscoveryBackend {
+    policy: Arc<ParfaitNetworkPolicy>,
+}
+
+impl NoopFrontDiscoveryBackend {
+    pub fn new(policy: Arc<ParfaitNetworkPolicy>) -> Self {
+        Self { policy }
+    }
+}
+
+impl FrontDiscoveryBackend for NoopFrontDiscoveryBackend {
+    fn current_network_identity(&self) -> String {
+        self.policy.revision().network_identity
+    }
+
+    fn image_route_discovery(&self) -> ImageRouteDiscovery {
+        ImageRouteDiscovery::initial()
+    }
+
+    fn current_image_route_scores(&self) -> BTreeMap<String, ImageRouteScore> {
+        self.policy.current_image_route_scores(None)
+    }
+
+    fn update_image_route_discovery(&self, _id: &str, _discovery: ImageRouteDiscovery) {}
+
+    fn image_fronts_named(&self) -> BoxFuture<'_, Option<Vec<IpAddr>>> {
+        Box::pin(async { None })
+    }
+
+    fn probe_get(
+        &self,
+        _front: IpAddr,
+        _url: String,
+        _max_bytes: usize,
+        _cancel: CancellationToken,
+    ) -> BoxFuture<'_, Result<FrontProbeHttpResponse, FrontProbeError>> {
+        Box::pin(async { Err(FrontProbeError::NoImageFront) })
+    }
+}
+
+/// No-op [`OriginRefreshBackend`] used in loopback gateway mode.
+pub struct NoopOriginRefreshBackend;
+
+impl OriginRefreshBackend for NoopOriginRefreshBackend {
+    fn bootstrap_no_sni_enabled(&self) -> bool {
+        false
+    }
+
+    fn proven_origins(&self) -> BoxFuture<'_, Option<ProvenOrigins>> {
+        Box::pin(async { None })
+    }
+
+    fn remember_proven_origins(&self, _origins: ProvenOrigins) {}
+
+    fn resolve_image_origins(&self) -> BoxFuture<'_, Result<Option<Vec<IpAddr>>, String>> {
+        Box::pin(async { Ok(None) })
+    }
+
+    fn probe_origin_image(
+        &self,
+        _origin_ip: IpAddr,
+        _url: String,
+        _cancel: CancellationToken,
+    ) -> BoxFuture<'_, bool> {
+        Box::pin(async { false })
     }
 }

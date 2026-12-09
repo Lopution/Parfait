@@ -1,69 +1,58 @@
 import 'dart:async';
 import 'dart:io';
-import 'dart:isolate';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
-import 'package:parfait/core/image/image_worker.dart';
-import 'package:parfait/core/image/image_worker_client.dart';
-import 'package:parfait/core/image/image_worker_host.dart';
-import 'package:parfait/core/image/image_worker_protocol.dart';
-import 'package:parfait/core/image/lane_permit_gate.dart';
 import 'package:parfait/core/image/image_demand.dart';
+import 'package:parfait/core/image/image_worker.dart';
 import 'package:parfait/core/network/compat/network_contracts.dart';
 
 import 'helpers/image_network.dart';
-import 'helpers/worker_entries.dart';
 import 'helpers/waits.dart';
 
 const _url = 'https://i.pximg.net/img-master/a.jpg';
 
-/// Starts workers the way production does, one script entry per start:
-/// a real isolate for [readyThenExitWorkerEntry], an in-process host
-/// serving a PNG for null.
+/// Starts in-process [ImageWorkerBackend] instances backed by Rust's disk
+/// cache, one script step per start: `true` dies on first fetch, `false` serves
+/// [onePixelPng].
 class _Starts {
   _Starts(this.script);
 
-  final List<void Function(Map<String, Object?>)?> script;
-  final hosts = <ImageWorkerHost>[];
+  final List<bool> script;
+  final backends = <ImageWorkerBackend>[];
   final configs = <ImageWorkerConfig>[];
+  final appliedConfigs = <ImageWorkerConfig>[];
   final Directory dir = testTempDir('parfait-handle-');
 
-  Future<ImageWorkerClient> call(ImageWorkerConfig config, ImageDemand demand) {
-    final entry = script[configs.length];
+  Future<ImageWorkerBackend> call(
+    ImageWorkerConfig config,
+    ImageDemand demand,
+  ) async {
+    final dieOnFirst = script[configs.length];
     configs.add(config);
-    if (entry != null) {
-      return ImageWorkerClient.start(
-        config: config,
-        cacheDir: dir.path,
-        demand: demand,
-        entry: entry,
-      );
-    }
-    final inbox = ReceivePort();
-    final host = ImageWorkerHost(
-      mainSendPort: inbox.sendPort,
+    final backend = inProcessImageBackend(
+      dir: dir,
       config: config,
-      cacheDir: dir.path,
-      transportInit: () async {},
+      demand: demand,
+      dieOnFirstFetch: dieOnFirst,
+      onConfigApplied: appliedConfigs.add,
       fetchClient: () =>
           MockClient((_) async => http.Response.bytes(onePixelPng, 200)),
     );
-    hosts.add(host);
-    unawaited(host.run());
-    return ImageWorkerClient.attach(inbox, demand: demand);
+    backends.add(backend);
+    return backend;
   }
 
   Future<void> close() async {
-    for (final host in hosts) {
-      await host.close();
+    for (final backend in backends) {
+      await backend.dispose();
     }
   }
 }
 
 ImageWorker _worker(
-  Future<ImageWorkerClient> Function(ImageWorkerConfig, ImageDemand) start, {
+  ImageWorkerStarter start, {
   Future<ImageWorkerConfig> Function()? config,
 }) {
   final worker = ImageWorker(
@@ -74,9 +63,7 @@ ImageWorker _worker(
   return worker;
 }
 
-ImageWorker _scriptedWorker([
-  List<void Function(Map<String, Object?>)?> script = const [null],
-]) {
+ImageWorker _scriptedWorker([List<bool> script = const [false]]) {
   final starts = _Starts(script);
   addTearDown(starts.close);
   return _worker(starts.call);
@@ -85,7 +72,6 @@ ImageWorker _scriptedWorker([
 Future<FetchResult> _fetch(ImageWorker worker, [String url = _url]) =>
     worker.fetch(url, priority: ImageFetchPriority.foreground);
 
-/// Upper bound for an isolate exit to reach the client.
 const _exitBound = Duration(seconds: 5);
 
 void main() {
@@ -101,10 +87,10 @@ void main() {
   });
 
   test('a worker that dies is replaced on the next request', () async {
-    final worker = _scriptedWorker([readyThenExitWorkerEntry, null]);
+    final worker = _scriptedWorker([true, false]);
 
-    // The first worker exits on its first message: that request fails
-    // loudly, it is not retried behind the caller's back.
+    // The first backend dies on its first fetch: that request fails loudly,
+    // it is not retried behind the caller's back.
     await expectLater(_fetch(worker), throwsA(isA<ImageWorkerUnavailable>()));
     await pollUntil(() => worker.live == null, timeout: _exitBound);
 
@@ -129,7 +115,7 @@ void main() {
 
   test('every worker that starts is told the watched URLs, a replacement '
       'included', () async {
-    final worker = _scriptedWorker([readyThenExitWorkerEntry, null]);
+    final worker = _scriptedWorker([true, false]);
     final reports = <int>[];
     addTearDown(
       worker.watchProgress(_url, (received, _) => reports.add(received)),
@@ -186,7 +172,7 @@ void main() {
   });
 
   test('a config change reaches the running worker', () async {
-    final starts = _Starts([null]);
+    final starts = _Starts([false]);
     addTearDown(starts.close);
     var source = 'i.pximg.net';
     final worker = _worker(
@@ -198,6 +184,7 @@ void main() {
         echFrontHost: testImageWorkerConfig.echFrontHost,
         dohEndpoints: testImageWorkerConfig.dohEndpoints,
         bootstrapNoSniEnabled: true,
+        deferredCacheScan: false,
       ),
     );
 
@@ -211,8 +198,12 @@ void main() {
 
     source = 'i.pixiv.cat';
     await worker.configChanged();
-    final host = starts.hosts.single;
-    await pollUntil(() => host.config.imageSource == 'i.pixiv.cat');
+    await pollUntil(
+      () =>
+          starts.appliedConfigs.isNotEmpty &&
+          starts.appliedConfigs.last.imageSource == 'i.pixiv.cat',
+    );
+    expect(starts.appliedConfigs.last.imageSource, 'i.pixiv.cat');
   });
 
   test('a snapshot never starts a worker', () async {
@@ -261,8 +252,8 @@ void main() {
   });
 
   test('a start that lands after dispose is torn down', () async {
-    final started = Completer<ImageWorkerClient>();
-    final starts = _Starts([null]);
+    final started = Completer<ImageWorkerBackend>();
+    final starts = _Starts([false]);
     addTearDown(starts.close);
     final worker = _worker((config, demand) {
       started.complete(starts(config, demand));

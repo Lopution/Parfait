@@ -1,4 +1,5 @@
 pub mod auth;
+pub mod image_pipeline;
 pub mod init;
 pub mod media;
 pub mod net;

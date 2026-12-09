@@ -2,7 +2,7 @@
 //! [`ImageFetchScheduler`], [`HedgedImageFetch`], [`FrontDiscovery`], and
 //! [`OriginRefresh`] over a single shared process-wide [`Arc<ParfaitNetworkPolicy>`].
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::error::Error;
 use std::fmt;
 use std::path::PathBuf;
@@ -332,6 +332,9 @@ pub struct ParfaitImagePipeline {
     inner: Arc<PipelineInner>,
 }
 
+/// Pipeline-wide URL progress listener `(canonical_url, received_bytes, total_bytes)`.
+pub type UrlProgressListener = Arc<dyn Fn(&str, u64, Option<u64>) + Send + Sync>;
+
 type ProgressWatcherMap = HashMap<String, Vec<(u64, ProgressCallback)>>;
 
 struct PipelineInner {
@@ -349,6 +352,8 @@ struct PipelineInner {
     origin_slot: Arc<Mutex<Option<OriginRefresh<dyn OriginRefreshBackend>>>>,
     side_effects: Arc<Mutex<Vec<ImagePipelineSideEffect>>>,
     progress_watchers: Arc<Mutex<ProgressWatcherMap>>,
+    watched_urls: Arc<Mutex<HashSet<String>>>,
+    global_progress_listener: Arc<Mutex<Option<UrlProgressListener>>>,
     next_request_id: AtomicU64,
     network_epoch: Arc<AtomicU64>,
     disposed: AtomicBool,
@@ -363,6 +368,8 @@ struct PipelineRuntimeHooks {
     attempt_adapter: Arc<TransportAttemptAdapter>,
     side_effects: Arc<Mutex<Vec<ImagePipelineSideEffect>>>,
     progress_watchers: Arc<Mutex<ProgressWatcherMap>>,
+    watched_urls: Arc<Mutex<HashSet<String>>>,
+    global_progress_listener: Arc<Mutex<Option<UrlProgressListener>>>,
     last_thumbnail: Arc<Mutex<Option<(String, i64)>>>,
     clock: EpochClock,
     network_epoch: Arc<AtomicU64>,
@@ -548,6 +555,9 @@ impl ParfaitImagePipeline {
         let last_thumbnail: Arc<Mutex<Option<(String, i64)>>> = Arc::new(Mutex::new(None));
         let progress_watchers: Arc<Mutex<ProgressWatcherMap>> =
             Arc::new(Mutex::new(HashMap::new()));
+        let watched_urls: Arc<Mutex<HashSet<String>>> = Arc::new(Mutex::new(HashSet::new()));
+        let global_progress_listener: Arc<Mutex<Option<UrlProgressListener>>> =
+            Arc::new(Mutex::new(None));
         let network_epoch = Arc::new(AtomicU64::new(0));
 
         let hooks = Arc::new(PipelineRuntimeHooks {
@@ -559,6 +569,8 @@ impl ParfaitImagePipeline {
             attempt_adapter: Arc::new(TransportAttemptAdapter { transport }),
             side_effects: Arc::clone(&side_effects),
             progress_watchers: Arc::clone(&progress_watchers),
+            watched_urls: Arc::clone(&watched_urls),
+            global_progress_listener: Arc::clone(&global_progress_listener),
             last_thumbnail: Arc::clone(&last_thumbnail),
             clock: Arc::clone(&clock),
             network_epoch: Arc::clone(&network_epoch),
@@ -629,6 +641,8 @@ impl ParfaitImagePipeline {
                 origin_slot,
                 side_effects,
                 progress_watchers,
+                watched_urls,
+                global_progress_listener,
                 next_request_id: AtomicU64::new(1),
                 network_epoch,
                 disposed: AtomicBool::new(false),
@@ -639,6 +653,35 @@ impl ParfaitImagePipeline {
     /// Returns a reference to the shared process-wide [`Arc<ParfaitNetworkPolicy>`].
     pub fn policy(&self) -> &Arc<ParfaitNetworkPolicy> {
         &self.inner.policy
+    }
+
+    /// Returns a reference to the pipeline's underlying [`DiskImageCache`].
+    pub fn cache(&self) -> &DiskImageCache {
+        &self.inner.cache
+    }
+
+    /// Enables or disables throttled progress reporting for `canonical_url` (`IMG-02`).
+    pub fn set_url_watched(&self, canonical_url: &str, watching: bool) {
+        let mut watched = self
+            .inner
+            .watched_urls
+            .lock()
+            .unwrap_or_else(|e| e.into_inner());
+        if watching {
+            watched.insert(canonical_url.to_owned());
+        } else {
+            watched.remove(canonical_url);
+        }
+    }
+
+    /// Installs or clears the pipeline-wide listener receiving throttled progress
+    /// updates for every URL enabled via [`Self::set_url_watched`].
+    pub fn set_progress_listener(&self, listener: Option<UrlProgressListener>) {
+        *self
+            .inner
+            .global_progress_listener
+            .lock()
+            .unwrap_or_else(|e| e.into_inner()) = listener;
     }
 
     /// Fetches `request.canonical_url` from disk cache or network.
@@ -874,6 +917,22 @@ impl ParfaitImagePipeline {
         next
     }
 
+    /// Synchronizes front discovery and retry-epoch state after the shared
+    /// [`ParfaitNetworkPolicy`] already advanced its revision externally.
+    pub fn sync_network_revision(&self) -> NetworkRevision {
+        let rev = self.inner.policy.revision();
+        self.inner.network_epoch.fetch_add(1, Ordering::AcqRel);
+        self.inner
+            .front_discovery
+            .reset_for_network(&rev.network_identity);
+        let disc = self
+            .inner
+            .discovery_memory
+            .discovery_or_initial(&rev.network_identity);
+        sync_discovery_to_policy(&self.inner.policy, &rev.network_identity, &disc);
+        rev
+    }
+
     /// Nudges background idle work (`FrontDiscovery` `NET-20` and `OriginRefresh`
     /// `NET-21`) after flushing any pending policy route samples.
     pub fn on_idle(&self) {
@@ -954,6 +1013,14 @@ impl PipelineInner {
             .lock()
             .unwrap_or_else(|e| e.into_inner())
             .clear();
+        self.watched_urls
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .clear();
+        *self
+            .global_progress_listener
+            .lock()
+            .unwrap_or_else(|e| e.into_inner()) = None;
     }
 }
 
@@ -1182,6 +1249,8 @@ async fn download_once(
 
 fn make_progress_callback(hooks: &PipelineRuntimeHooks, url: &str) -> ProgressCallback {
     let watchers = Arc::clone(&hooks.progress_watchers);
+    let watched_urls = Arc::clone(&hooks.watched_urls);
+    let global_listener = Arc::clone(&hooks.global_progress_listener);
     let clock = Arc::clone(&hooks.clock);
     let key = url.to_owned();
     let throttle = Mutex::new(super::policy_adapters::ImageProgressThrottle::default());
@@ -1189,13 +1258,26 @@ fn make_progress_callback(hooks: &PipelineRuntimeHooks, url: &str) -> ProgressCa
     Arc::new(move |received: u64, total: Option<u64>| {
         let callbacks: Vec<ProgressCallback> = {
             let guard = watchers.lock().unwrap_or_else(|e| e.into_inner());
-            match guard.get(&key) {
-                Some(entries) if !entries.is_empty() => {
-                    entries.iter().map(|(_, cb)| Arc::clone(cb)).collect()
-                }
-                _ => return,
-            }
+            guard
+                .get(&key)
+                .map(|entries| entries.iter().map(|(_, cb)| Arc::clone(cb)).collect())
+                .unwrap_or_default()
         };
+        let global = if watched_urls
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .contains(&key)
+        {
+            global_listener
+                .lock()
+                .unwrap_or_else(|e| e.into_inner())
+                .clone()
+        } else {
+            None
+        };
+        if callbacks.is_empty() && global.is_none() {
+            return;
+        }
         let now_ms = (clock)();
         let should_fire = throttle
             .lock()
@@ -1204,6 +1286,9 @@ fn make_progress_callback(hooks: &PipelineRuntimeHooks, url: &str) -> ProgressCa
         if should_fire {
             for cb in callbacks {
                 cb(received, total);
+            }
+            if let Some(listener) = global {
+                listener(&key, received, total);
             }
         }
     })

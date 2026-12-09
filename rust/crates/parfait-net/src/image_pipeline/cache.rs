@@ -694,6 +694,26 @@ impl DiskImageCache {
         }
     }
 
+    /// Commits an ordered sequence of byte chunks under `url`'s key, enforcing
+    /// `expected_length` when provided.
+    pub async fn store_chunks(
+        &self,
+        url: &str,
+        chunks: Vec<Vec<u8>>,
+        expected_length: Option<u64>,
+    ) -> Result<PathBuf, ImageCacheError> {
+        let stream = futures_util::stream::iter(
+            chunks
+                .into_iter()
+                .map(|c| Ok::<Bytes, Infallible>(Bytes::from(c))),
+        );
+        match self.store(url, stream, expected_length).await {
+            Ok(path) => Ok(path),
+            Err(ImageStoreError::Store(err)) => Err(err),
+            Err(ImageStoreError::Stream(never)) => match never {},
+        }
+    }
+
     /// Removes `url` from the index and deletes its file from disk. Idempotent.
     pub async fn remove(&self, url: &str) {
         let key = Self::key_for(url);

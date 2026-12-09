@@ -4,31 +4,217 @@ import 'dart:io' show File;
 import 'package:flutter/foundation.dart';
 
 import '../logging/crash_log.dart';
-import 'image_demand.dart';
 import '../network/compat/image_route_discovery.dart';
 import '../network/compat/image_route_scores.dart';
 import '../network/compat/network_contracts.dart';
 import '../network/compat/proven_origins.dart';
-import 'image_worker_client.dart';
-import 'image_worker_protocol.dart';
-import 'lane_permit_gate.dart';
+import 'image_demand.dart';
 
-/// Starts a worker client for [config] that cancels through [demand].
+export 'image_demand.dart' show ImageFetchDropped, ImageFetchPriority;
+
+/// Directory name inside the app's temp folder for the content-addressed
+/// Rust image cache (`parfait_images_v2`).
+const imageCacheDirectoryName = 'parfait_images_v2';
+
+/// Default disk cache byte budget (`256 MiB`).
+const defaultImageCacheMaxBytes = 256 * 1024 * 1024;
+
+/// Configuration passed into an [ImageWorkerBackend] on start and on live
+/// mirror/network updates.
+class ImageWorkerConfig {
+  const ImageWorkerConfig({
+    required this.imageSource,
+    this.autoWinnerHost,
+    required this.mode,
+    required this.networkIdentity,
+    required this.echFrontHost,
+    this.dohEndpoints = const [],
+    this.bootstrapNoSniEnabled = true,
+    this.localNetworkBlockedHosts = const {},
+    this.routeDiscovery,
+    this.provenOrigins,
+    this.devLoopbackOrigin,
+    this.devLoopbackHedgeOrigin,
+    this.maxCacheBytes = defaultImageCacheMaxBytes,
+    this.deferredCacheScan = true,
+    this.foregroundSlots,
+    this.backgroundSlots,
+    this.cancelGrace,
+    this.maxHedges,
+    this.headersTimeout,
+    this.bodyTimeout,
+    this.maxHedgeBytes,
+    this.continuedStall,
+    this.continuedHeadersStall,
+    this.continuedMaxContinuations,
+    this.initialClockMs,
+  });
+
+  final String imageSource;
+  final String? autoWinnerHost;
+  final String mode;
+  final String networkIdentity;
+  final String echFrontHost;
+  final List<String> dohEndpoints;
+  final bool bootstrapNoSniEnabled;
+  final Set<String> localNetworkBlockedHosts;
+  final ImageRouteDiscovery? routeDiscovery;
+  final ProvenOrigins? provenOrigins;
+  final String? devLoopbackOrigin;
+  final String? devLoopbackHedgeOrigin;
+  final int maxCacheBytes;
+  final bool deferredCacheScan;
+  final int? foregroundSlots;
+  final int? backgroundSlots;
+  final Duration? cancelGrace;
+  final int? maxHedges;
+  final Duration? headersTimeout;
+  final Duration? bodyTimeout;
+  final int? maxHedgeBytes;
+  final Duration? continuedStall;
+  final Duration? continuedHeadersStall;
+  final int? continuedMaxContinuations;
+  final int? initialClockMs;
+
+  /// Effective mirror host/prefix passed to Rust's `ImageMirrorSpec`.
+  String? get effectiveMirrorSource {
+    if (imageSource == 'auto') return autoWinnerHost;
+    return imageSource;
+  }
+
+  Map<String, Object?> toNativeConfigJson(String cacheDir) => {
+    'cacheDir': cacheDir,
+    'maxCacheBytes': maxCacheBytes,
+    'deferredCacheScan': deferredCacheScan,
+    'foregroundSlots': ?foregroundSlots,
+    'backgroundSlots': ?backgroundSlots,
+    'cancelGraceMs': ?cancelGrace?.inMilliseconds,
+    'maxHedges': ?maxHedges,
+    'headersTimeoutMs': ?headersTimeout?.inMilliseconds,
+    'bodyTimeoutMs': ?bodyTimeout?.inMilliseconds,
+    'maxHedgeBytes': ?maxHedgeBytes,
+    'continuedStallMs': ?continuedStall?.inMilliseconds,
+    'continuedHeadersStallMs': ?continuedHeadersStall?.inMilliseconds,
+    'continuedMaxContinuations': ?continuedMaxContinuations,
+    'imageMirror': ?effectiveMirrorSource,
+    'echFrontHost': echFrontHost,
+    'bootstrapNoSniEnabled': bootstrapNoSniEnabled,
+    'initialDiscovery': ?routeDiscovery?.toJson(),
+    'initialProvenOrigins': ?provenOrigins?.toJson(),
+    'initialClockMs': ?initialClockMs,
+    'devLoopbackOrigin': ?devLoopbackOrigin,
+    'devLoopbackHedgeOrigin': ?devLoopbackHedgeOrigin,
+  };
+}
+
+/// What the shared policy routes by: the route kind by host, and Pixiv's
+/// image route candidates.
+typedef ImageWorkerRoutes = ({
+  Map<String, NetworkRouteKind> hosts,
+  List<ImageRouteStanding> images,
+});
+
+/// Completed image fetch: committed file path and byte length on disk.
+class FetchResult {
+  const FetchResult(this.id, this.file, this.bytes);
+
+  final int id;
+  final File file;
+  final int bytes;
+}
+
+/// The image pipeline cannot serve requests: it failed to start, died, or was
+/// disposed. Requests fail loudly; there is no fallback pipeline.
+class ImageWorkerUnavailable implements Exception {
+  const ImageWorkerUnavailable(this.reason);
+
+  final String reason;
+
+  @override
+  String toString() => 'ImageWorkerUnavailable: $reason';
+}
+
+/// Minimal fetch contract consumed by `WorkerImageProvider`.
+abstract interface class ImageFetcher {
+  Future<FetchResult> fetch(String url, {required ImageFetchPriority priority});
+
+  /// Drops [url]'s file from the disk cache so the next fetch re-downloads it.
+  void discard(String url);
+}
+
+/// Point-in-time snapshot of the image pipeline's queue and disk cache.
+class ImageWorkerStatus {
+  const ImageWorkerStatus({
+    required this.inFlight,
+    required this.queued,
+    required this.diskEntries,
+    required this.diskBytes,
+    required this.diskMaxBytes,
+  });
+
+  final int inFlight;
+  final int queued;
+  final int diskEntries;
+  final int diskBytes;
+  final int diskMaxBytes;
+}
+
+/// Image fetch failure. [statusCode] is set for non-200 HTTP responses so the
+/// UI can distinguish a permanent 404 from a retryable transport failure.
+class FetchFailure implements Exception {
+  const FetchFailure(this.id, this.message, {this.statusCode});
+
+  final int id;
+  final String message;
+  final int? statusCode;
+
+  bool get isPermanent => statusCode == 404;
+
+  @override
+  String toString() => statusCode == null
+      ? 'FetchFailure($id): $message'
+      : 'FetchFailure($id, $statusCode): $message';
+}
+
+/// Live backend driven by [ImageWorker] (in production:
+/// `NativeImageWorkerBackend` over Rust `ParfaitImagePipeline` sharing one
+/// process-wide `Arc<ParfaitNetworkPolicy>`).
+abstract interface class ImageWorkerBackend implements ImageFetcher {
+  bool get isDead;
+
+  void Function(String host, String address)? onFastRouteLearned;
+  void Function(String identity, String group, String kind)? onRouteKindLearned;
+  void Function(String host)? onRouteExhausted;
+  void Function(String identity, ImageRouteSample sample)? onImageRouteSample;
+  void Function(String identity, String candidate, bool served)?
+  onImageRouteRanges;
+  void Function(String identity, ImageRouteDiscovery discovery)?
+  onRouteDiscovery;
+  void Function(ProvenOrigins origins)? onOriginsProven;
+  void Function(String url, int received, int? total)? onProgress;
+  void Function(Object error)? onDied;
+
+  void cancelUrl(String url);
+  void promoteUrl(String url);
+  void watchProgress(String url, {required bool watching});
+  Future<ImageWorkerStatus> status();
+  Future<ImageWorkerRoutes> routeSnapshot();
+  Future<File?> cachedFile(String url);
+  void applyConfig(ImageWorkerConfig config);
+  Future<void> dispose();
+}
+
+/// Starts a backend for [config] wired to [demand].
 typedef ImageWorkerStarter =
-    Future<ImageWorkerClient> Function(
+    Future<ImageWorkerBackend> Function(
       ImageWorkerConfig config,
       ImageDemand demand,
     );
 
-/// The app's image worker: one isolate behind a handle that lives as long
-/// as the app.
-///
-/// Image widgets need a provider synchronously while the spawn is async, so
-/// the isolate starts on the first request and requests wait for it. A
-/// worker that dies is replaced on the next request, up to [maxStarts]
-/// starts per session; past that every request fails with
-/// [ImageWorkerUnavailable]. Every death and failed start lands in the
-/// crash log; there is no other pipeline to fall back to.
+/// The app's image pipeline facade: one handle that lives as long as the app
+/// and delegates image caching, scheduling, stall-hedging, range continuation,
+/// and route discovery to Rust `ParfaitImagePipeline` over the shared
+/// process-wide `Arc<ParfaitNetworkPolicy>` (`NET-12`).
 class ImageWorker implements ImageFetcher {
   ImageWorker({
     required ImageWorkerStarter start,
@@ -45,12 +231,9 @@ class ImageWorker implements ImageFetcher {
   final Future<ImageWorkerConfig> Function() _config;
   final int maxStarts;
 
-  /// Holders and prefetch windows of the images this worker loads. It
-  /// drives cancels and promotions and outlives any one isolate, so a
-  /// replacement inherits it.
+  /// Holders and prefetch windows driving cancel and foreground promotion.
   final demand = ImageDemand();
 
-  /// Forwarded from whichever worker is running; see [ImageWorkerClient].
   void Function(String host, String address)? onFastRouteLearned;
   void Function(String identity, String group, String kind)? onRouteKindLearned;
   void Function(String host)? onRouteExhausted;
@@ -61,21 +244,16 @@ class ImageWorker implements ImageFetcher {
   onRouteDiscovery;
   void Function(ProvenOrigins origins)? onOriginsProven;
 
-  /// Progress listeners by URL. They outlive any one isolate: a
-  /// replacement is told to report every URL still here.
   final _progressListeners = <String, Set<ImageProgressListener>>{};
 
-  Future<ImageWorkerClient>? _client;
-  ImageWorkerClient? _live;
+  Future<ImageWorkerBackend>? _client;
+  ImageWorkerBackend? _live;
   var _starts = 0;
   Object? _lastFailure;
   var _disposed = false;
 
-  /// Isolates started this session, the first one included.
   int get starts => _starts;
-
-  /// The running worker; null while starting or after it died.
-  ImageWorkerClient? get live => _live;
+  ImageWorkerBackend? get live => _live;
 
   ImageWorkerState get state {
     if (_disposed) return ImageWorkerState.disposed;
@@ -85,8 +263,7 @@ class ImageWorker implements ImageFetcher {
     return _starts == 0 ? ImageWorkerState.idle : ImageWorkerState.stopped;
   }
 
-  /// What the probe page shows. Never starts a worker; a running one that
-  /// does not answer within [statusTimeout] reports that as its failure.
+  /// Diagnostics snapshot for the probe page. Never starts a cold backend.
   Future<ImageWorkerSnapshot> snapshot() async {
     final client = _live;
     ImageWorkerStatus? status;
@@ -109,9 +286,7 @@ class ImageWorker implements ImageFetcher {
 
   static const statusTimeout = Duration(seconds: 2);
 
-  /// The routes the running worker's policy uses, for the network page.
-  /// Never starts a worker: none running means no image routes yet. A
-  /// worker that does not answer within [statusTimeout] fails it.
+  /// Route snapshot from the running backend; never starts a cold backend.
   Future<ImageWorkerRoutes> routeSnapshot() async {
     final client = _live;
     if (client == null) {
@@ -123,10 +298,7 @@ class ImageWorker implements ImageFetcher {
     return client.routeSnapshot().timeout(statusTimeout);
   }
 
-  /// On-screen fetches not yet answered, a failure or a cancel included:
-  /// foreground ones, which image widgets make. A screen's deferred work
-  /// waits for them (`StillWork`). A widget joining a preload's fetch makes
-  /// none, so this misses an image a preload started.
+  /// On-screen foreground fetches currently awaiting completion (`StillWork`).
   ValueListenable<int> get foregroundLoads => _foregroundLoads;
   final _foregroundLoads = ValueNotifier(0);
 
@@ -142,28 +314,21 @@ class ImageWorker implements ImageFetcher {
     try {
       return await (await _ready()).fetch(url, priority: priority);
     } finally {
-      // The count went with the worker when it was disposed meanwhile.
       if (!_disposed) _foregroundLoads.value--;
     }
   }
 
-  /// A worker that died since the fetch leaves the file; the next failed
-  /// decode drops it through the replacement.
   @override
   void discard(String url) => _live?.discard(url);
 
-  /// [url]'s file in the worker's disk cache, or null on a miss; never
-  /// fetches it. Starts the worker like [fetch]: a lookup comes right
-  /// before an image is needed (a download, a widget refresh), and a cold
-  /// worker answering "miss" would only re-download what is on disk.
+  /// Returns [url]'s cached file on disk or null on a miss; never fetches.
   Future<File?> cachedFile(String url) async {
     final client = await _ready();
     return client.cachedFile(url);
   }
 
-  /// Calls [listener] with [url]'s download progress until the returned
-  /// function is called. Only a transfer reports progress: a disk hit
-  /// reports nothing.
+  /// Subscribes [listener] to download progress for [url] until cancelled
+  /// (`IMG-02`). Disk hits report nothing.
   void Function() watchProgress(String url, ImageProgressListener listener) {
     final listeners = _progressListeners.putIfAbsent(url, () => {});
     if (listeners.isEmpty) _live?.watchProgress(url, watching: true);
@@ -185,8 +350,7 @@ class ImageWorker implements ImageFetcher {
     }
   }
 
-  /// Sends the current settings to the running worker. A worker that
-  /// starts later reads them itself.
+  /// Pushes updated settings/policy/mirror state to the live backend.
   Future<void> configChanged() async {
     final client = _live;
     if (client == null) return;
@@ -194,10 +358,10 @@ class ImageWorker implements ImageFetcher {
     if (identical(client, _live)) client.applyConfig(config);
   }
 
-  /// Pre-spawns the worker isolate off the first-image critical path.
+  /// Pre-initializes the native image pipeline off the first-image critical path.
   Future<void> warmUp() => _ready().then<void>((_) {}, onError: (_) {});
 
-  Future<ImageWorkerClient> _ready() {
+  Future<ImageWorkerBackend> _ready() {
     if (_disposed) {
       return Future.error(const ImageWorkerUnavailable('disposed'));
     }
@@ -212,8 +376,8 @@ class ImageWorker implements ImageFetcher {
     return _client = _launch();
   }
 
-  Future<ImageWorkerClient> _launch() async {
-    final ImageWorkerClient client;
+  Future<ImageWorkerBackend> _launch() async {
+    final ImageWorkerBackend client;
     try {
       client = await _start(await _config(), demand);
     } on Object catch (error, stack) {
@@ -257,7 +421,6 @@ class ImageWorker implements ImageFetcher {
     final live = _live;
     _client = null;
     _live = null;
-    // A start still in flight disposes its own client when it lands.
     await live?.dispose();
   }
 }
@@ -265,19 +428,7 @@ class ImageWorker implements ImageFetcher {
 /// Bytes of an image received so far; [total] is null when unknown.
 typedef ImageProgressListener = void Function(int received, int? total);
 
-enum ImageWorkerState {
-  /// No request has needed it yet.
-  idle,
-  starting,
-  running,
-
-  /// It died; the next request starts a replacement.
-  stopped,
-
-  /// Every start this session is spent; requests fail.
-  gaveUp,
-  disposed,
-}
+enum ImageWorkerState { idle, starting, running, stopped, gaveUp, disposed }
 
 /// The worker's state with its queue and disk usage when running.
 class ImageWorkerSnapshot {
@@ -295,7 +446,6 @@ class ImageWorkerSnapshot {
   final Object? lastFailure;
   final ImageWorkerStatus? status;
 
-  /// Plain-text lines for the probe page and its copied report.
   String describe() {
     final lines = ['image worker: ${state.name}, starts $starts/$maxStarts'];
     if (status case final status?) {

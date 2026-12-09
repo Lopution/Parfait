@@ -5,8 +5,7 @@ import 'dart:ui' as ui;
 import 'package:flutter/foundation.dart';
 import 'package:flutter/widgets.dart';
 
-import 'image_worker_protocol.dart';
-import 'lane_permit_gate.dart';
+import 'image_worker.dart';
 
 /// An [ImageProvider] whose bytes come from the background image worker:
 /// it resolves the worker's committed file path and hands it to the engine

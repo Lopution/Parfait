@@ -14,10 +14,8 @@ import '../core/entity/illust_entity.dart';
 import '../core/image/blurred_image.dart';
 import '../core/image/image_demand.dart';
 import '../core/image/image_worker.dart';
-import '../core/image/image_worker_protocol.dart';
 import '../core/image/image_worker_providers.dart';
 import '../core/image/jpeg_edge_safe_resize_image.dart';
-import '../core/image/lane_permit_gate.dart';
 import '../core/image/worker_image_provider.dart';
 import '../core/log.dart';
 import '../core/network/network_restore_signal.dart';
@@ -27,7 +25,7 @@ import 'widgets/pixiv_image_surface.dart';
 import 'icons/app_icons.dart';
 import 'icons/ui_icons.dart';
 
-export '../core/image/lane_permit_gate.dart' show ImageFetchPriority;
+export '../core/image/image_demand.dart' show ImageFetchPriority;
 export 'widgets/image_load_progress.dart';
 
 /// Outcome of [PixivImage.preload].
