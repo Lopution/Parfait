@@ -9,20 +9,13 @@ import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:clock/clock.dart';
-import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:http/http.dart' as http;
-import 'package:rhttp/rhttp.dart' as rhttp;
+import 'package:parfait_native/rhttp_compat.dart' as rhttp;
 
-import '../auth/account.dart';
-import '../auth/account_store.dart';
 import '../auth/credential.dart';
-import '../auth/credential_store.dart';
-import '../auth/oauth_service.dart';
 import '../auth/token_refresh_gate.dart';
-import '../settings/settings_controller.dart';
 import 'api_error.dart';
 import 'compat/network_contracts.dart';
-import 'compat/network_providers.dart';
 import 'data_worker.dart';
 import 'pixiv_headers.dart';
 import 'request_account.dart';
@@ -48,18 +41,46 @@ class CancelToken implements NetworkCancelSignal {
   }
 }
 
+/// Pure-Dart authentication and session boundary for [PixivHttpClient].
+///
+/// Decouples request execution, single-flight refresh coordination, and
+/// rate-limit tracking from Riverpod providers, `AccountStore`, secure
+/// storage, and OAuth wiring (which live in `http_client_providers.dart`).
+abstract interface class PixivAuthSession {
+  /// Currently selected usable (authenticated) account id, or `null`.
+  Future<String?> usableCurrentAccountId();
+
+  /// Stored access token for [accountId], or `null` if unavailable.
+  Future<String?> readAccessToken(String accountId);
+
+  /// Refreshes [accountId]'s session (current or not) and persists it without
+  /// selecting the account or resetting the active network session.
+  ///
+  /// Returns [Refreshed] on success, [RefreshFailed] when the account is
+  /// removed/re-auth-required or the token endpoint rejects the credential,
+  /// or throws an [ApiError] on transient refresh failures.
+  Future<RefreshOutcome> refreshAccount(String accountId);
+
+  /// Marks [accountId] as needing a fresh login after a terminal refresh
+  /// failure.
+  Future<void> markReauthRequired(String accountId);
+}
+
+Map<String, dynamic> _decodeJsonObject(Uint8List bytes) {
+  final decoded = jsonDecode(utf8.decode(bytes));
+  if (decoded is! Map<String, dynamic>) {
+    throw const FormatException('response is not a JSON object');
+  }
+  return decoded;
+}
+
 /// Decodes a UTF-8 JSON object body and maps it with [parse]: the unit of
 /// work a [DataWorker] runs for [PixivHttpClient.getParsed]. Top-level so
 /// the closure built from it captures nothing but its arguments.
 T Function(Uint8List bytes) _decodeThen<T>(
   T Function(Map<String, dynamic> json) parse,
-) => (bytes) {
-  final decoded = jsonDecode(utf8.decode(bytes));
-  if (decoded is! Map<String, dynamic>) {
-    throw const FormatException('response is not a JSON object');
-  }
-  return parse(decoded);
-};
+) =>
+    (bytes) => parse(_decodeJsonObject(bytes));
 
 Map<String, dynamic> _asIs(Map<String, dynamic> json) => json;
 
@@ -82,18 +103,14 @@ Map<String, dynamic> _asIs(Map<String, dynamic> json) => json;
 class PixivHttpClient {
   PixivHttpClient({
     http.Client? client,
-    required AccountStore accountStore,
-    required CredentialStore credentialStore,
-    required OAuthService oauthService,
+    required PixivAuthSession authSession,
     TokenRefreshGate? refreshGate,
     this.languageTag = 'zh-CN',
     this.requestTimeout = defaultRequestTimeout,
     DataWorker dataWorker = const InlineDataWorker(),
   }) : _client = client ?? http.Client(),
        _dataWorker = dataWorker,
-       _accountStore = accountStore,
-       _credentialStore = credentialStore,
-       _oauthService = oauthService,
+       _authSession = authSession,
        _refreshGate = refreshGate ?? TokenRefreshGate();
 
   static const Duration defaultRequestTimeout = Duration(seconds: 20);
@@ -107,9 +124,7 @@ class PixivHttpClient {
   static const maxRateLimitCooldown = Duration(minutes: 2);
 
   final http.Client _client;
-  final AccountStore _accountStore;
-  final CredentialStore _credentialStore;
-  final OAuthService _oauthService;
+  final PixivAuthSession _authSession;
   final TokenRefreshGate _refreshGate;
 
   /// Decodes and maps response bodies. The app passes the background
@@ -186,11 +201,7 @@ class PixivHttpClient {
       throw ApiHttpError(response.statusCode, _errorBodyDetail(response));
     }
     try {
-      final decoded = jsonDecode(utf8.decode(response.bodyBytes));
-      if (decoded is! Map<String, dynamic>) {
-        throw const FormatException('response is not a JSON object');
-      }
-      return decoded;
+      return _decodeJsonObject(response.bodyBytes);
     } on FormatException catch (error) {
       throw ApiParseError(error);
     }
@@ -309,12 +320,12 @@ class PixivHttpClient {
     // single-flight refresh/retry protocol; other 400 bodies are genuine
     // parameter errors and must not refresh.
     while (_isAuthFailure(response) && retries < maxRetries) {
-      final storedToken = (await _credentialStore.read(accountId))?.accessToken;
+      final storedToken = await _authSession.readAccessToken(accountId);
       final outcome = await _refreshGate.refresh(
         accountId: accountId,
         staleToken: usedToken,
         currentToken: storedToken,
-        perform: () => _doRefresh(accountId),
+        perform: () => _authSession.refreshAccount(accountId),
       );
       if (cancelToken?.isCancelled ?? false) throw const ApiCancelled();
       switch (outcome) {
@@ -323,7 +334,7 @@ class PixivHttpClient {
         case Refreshed(:final accessToken):
           usedToken = accessToken;
         case RefreshFailed():
-          await _accountStore.markReauthRequired(accountId);
+          await _authSession.markReauthRequired(accountId);
           throw const ApiUnauthorized('token refresh failed');
       }
       retries += 1;
@@ -583,93 +594,22 @@ class PixivHttpClient {
   Future<({String accountId, String accessToken})> _requireContext({
     String? owner,
   }) async {
-    final state = await _accountStore.resolveState();
-    final account = state.usableCurrent;
-    if (owner != null && account?.id != owner) throw const ApiCancelled();
-    final credential = account == null
+    final accountId = await _authSession.usableCurrentAccountId();
+    if (owner != null && accountId != owner) throw const ApiCancelled();
+    final accessToken = accountId == null
         ? null
-        : await _credentialStore.read(account.id);
-    if (account == null || credential == null) {
+        : await _authSession.readAccessToken(accountId);
+    if (accountId == null || accessToken == null) {
       throw const ApiUnauthorized('no signed-in account');
     }
-    return (accountId: account.id, accessToken: credential.accessToken);
+    return (accountId: accountId, accessToken: accessToken);
   }
-
-  /// Refreshes [accountId]'s session, current or not, and saves it without
-  /// making it current: the user may have switched while it ran.
-  Future<RefreshOutcome> _doRefresh(String accountId) async {
-    try {
-      final account = await _signedIn(accountId);
-      if (account == null) {
-        return const RefreshFailed('account removed or signed out');
-      }
-      final credential = await _credentialStore.read(accountId);
-      if (credential == null) {
-        return const RefreshFailed('no stored credential');
-      }
-      final result = await _oauthService.refreshSession(
-        credential.refreshToken,
-      );
-      final saved = await _accountStore.saveRefreshed(
-        account.copyWith(
-          name: result.profile.name,
-          mailAddress: result.profile.mailAddress,
-          profileImageUrl: result.profile.profileImageUrl,
-          isPremium: result.profile.isPremium,
-        ),
-        result.credential,
-      );
-      if (!saved) return const RefreshFailed('account removed during refresh');
-      return Refreshed(result.credential.accessToken);
-    } on OAuthException catch (error) {
-      if (error.rejectsCredential) return RefreshFailed(error);
-      // The attempt failed, not the credential: fail this request and keep
-      // the account signed in so the next request refreshes again.
-      throw _refreshAttemptError(error);
-    }
-  }
-
-  /// [accountId]'s account while it is stored and not awaiting a login.
-  Future<Account?> _signedIn(String accountId) async {
-    for (final account in (await _accountStore.resolveState()).accounts) {
-      if (account.id == accountId) {
-        return account.authState == AccountAuthState.reauthRequired
-            ? null
-            : account;
-      }
-    }
-    return null;
-  }
-
-  static ApiError _refreshAttemptError(OAuthException error) =>
-      switch (error.statusCode) {
-        429 => const ApiRateLimited(null),
-        final int code => ApiHttpError(code, error.message),
-        null => ApiNetworkError(error),
-      };
 
   Duration? _parseRetryAfter(Map<String, String> headers) {
     final seconds = int.tryParse(headers['retry-after'] ?? '');
     return seconds == null ? null : Duration(seconds: seconds);
   }
 }
-
-final pixivHttpClientProvider = Provider<PixivHttpClient>((ref) {
-  final network = ref.watch(pixivNetworkFactoryProvider);
-  // C10: the Pixiv API follows the UI language. The client is rebuilt when
-  // the setting changes so every request carries the current language tag.
-  final languageTag = ref.watch(
-    settingsProvider.select((async) => async.value?.languageTag ?? 'zh-CN'),
-  );
-  return PixivHttpClient(
-    client: network.client(PixivDestinationPurpose.appApi),
-    accountStore: ref.watch(accountStoreProvider.notifier),
-    credentialStore: ref.watch(credentialStoreProvider),
-    oauthService: ref.watch(oauthServiceProvider),
-    languageTag: languageTag,
-    dataWorker: ref.watch(dataWorkerProvider),
-  );
-});
 
 /// A single file part of a multipart/form-data POST. Bytes arrive
 /// materialized — the caller owns IO so the client never touches the

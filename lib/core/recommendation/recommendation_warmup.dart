@@ -16,7 +16,7 @@ import '../network/pixiv_http_client.dart';
 import '../network/request_account.dart';
 import '../settings/settings_controller.dart';
 import '../user/user_repository.dart';
-import '../watchlater/watch_later_store.dart';
+import '../watchlater/watch_later_providers.dart';
 import 'recommendation_models.dart';
 import 'recommendation_repository.dart';
 import 'taste_profile_engine.dart';

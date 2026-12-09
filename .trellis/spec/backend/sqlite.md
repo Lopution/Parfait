@@ -9,7 +9,7 @@ applies_to:
   - lib/core/watchlater/watch_later_database.dart
   - lib/core/localnovel/local_novel_database.dart
   - lib/core/recommendation/recommendation_database.dart
-reviewed: 2026-12-06
+reviewed: 2026-12-09
 ---
 
 # Shared SQLite connections and downgrade policy
@@ -42,8 +42,9 @@ reviewed: 2026-12-06
   only feed snapshots and is dropped and created afresh
   (`onDatabaseDowngradeDelete`). `actions.db`, `history.db` (schema v4 with
   composite indexes `history_records_type_order` and `history_records_author`),
-  `watchlater.db`, `recommendation.db` and `local_novels.db` (schema v2 with explicit `ALTER TABLE`
-  migration adding nullable `encoding TEXT`, persisting detected
+  `watchlater.db`, `recommendation.db` and `local_novels.db` (schema v3 with explicit `ALTER TABLE`
+  migrations adding nullable `encoding TEXT` in v2 and Pixiv offline-link columns
+  `pixiv_novel_id`, `pixiv_series_id`, `pixiv_series_title` in v3, persisting detected
   `LocalNovelEncoding` on import and reloading it via `list`/`get`) refuse
   to open (`SqliteDatabase.refuseDowngrade`) with a `StateError` naming the
   database and both versions; their feature shows its load error.

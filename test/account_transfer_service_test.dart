@@ -11,6 +11,7 @@ import 'package:parfait/core/auth/account_transfer.dart';
 import 'package:parfait/core/auth/account_transfer_service.dart';
 import 'package:parfait/core/auth/credential.dart';
 import 'package:parfait/core/auth/oauth_service.dart';
+import 'package:parfait/core/network/http_client_providers.dart';
 import 'package:parfait/core/network/pixiv_http_client.dart';
 import 'package:parfait/core/platform/account_transfer_clipboard.dart';
 
@@ -338,9 +339,11 @@ void main() {
             requests.add(request);
             return jsonResponse(_authoritativeDetail());
           }),
-          accountStore: w.accounts,
-          credentialStore: w.credentials,
-          oauthService: oauthService,
+          authSession: AccountStoreAuthSession(
+            accountStore: w.accounts,
+            credentialStore: w.credentials,
+            oauthService: oauthService,
+          ),
         ),
         oauthService: oauthService,
       );
@@ -381,9 +384,11 @@ void main() {
         final verifier = PixivTransferCredentialVerifier(
           apiClient: PixivHttpClient(
             client: MockClient((_) async => http.Response('{}', 401)),
-            accountStore: w.accounts,
-            credentialStore: w.credentials,
-            oauthService: oauthService,
+            authSession: AccountStoreAuthSession(
+              accountStore: w.accounts,
+              credentialStore: w.credentials,
+              oauthService: oauthService,
+            ),
           ),
           oauthService: oauthService,
         );

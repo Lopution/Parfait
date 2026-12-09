@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../settings/shared_preferences.dart';
 
+import '../../download/download_transport.dart';
 import '../../log.dart';
 import '../../platform/local_network.dart';
 import '../../platform/network_identity.dart';
@@ -14,6 +15,7 @@ import '../network_restore_signal.dart';
 import 'network_contracts.dart' as contracts;
 import 'auto_image_source.dart';
 import 'pixiv_network_factory.dart';
+import 'policy_download_transport.dart';
 import 'network_policy.dart';
 import '../dev_transport_override.dart';
 import 'network_fast_route_store.dart';
@@ -210,4 +212,15 @@ final pixivNetworkFactoryProvider = Provider<PixivNetworkFactory>((ref) {
     // resolves the current mirror.
     imageUrlRewriter: (url) => ref.read(imageMirrorProvider).rewrite(url),
   );
+});
+
+/// One app-scoped strict Pixiv media transport shared by downloads, Ugoira
+/// metadata consumers and future compatibility routing.
+final pixivMediaTransportProvider = Provider<DownloadTransport>((ref) {
+  final transport = PolicyDownloadTransport(
+    policy: ref.watch(networkAccessPolicyProvider),
+    readImageMirror: () => ref.read(imageMirrorProvider),
+  );
+  ref.onDispose(() async => transport.dispose());
+  return transport;
 });

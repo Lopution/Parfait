@@ -3,9 +3,8 @@
 /// (`/v1/watchlist/{manga,novel}`).
 library;
 
-import 'package:flutter/foundation.dart';
+import 'package:meta/meta.dart';
 
-import '../mutation/mutation_models.dart';
 import '../mutation/optimistic_toggle_store.dart';
 
 /// The two series families a watchlist can follow.
@@ -143,17 +142,4 @@ class WatchlistEntry extends ToggleMutationEntry<WatchlistOp> {
 
   @override
   bool get confirmedValue => added;
-
-  WatchlistEntry copyWith({
-    bool? wish,
-    MutationStatus? status,
-    bool clearWish = false,
-  }) => WatchlistEntry(
-    added: added,
-    pending: pending,
-    wish: clearWish ? null : (wish ?? this.wish),
-    error: error,
-    confirmedRevision: confirmedRevision,
-    status: status ?? this.status,
-  );
 }

@@ -12,7 +12,6 @@ import 'package:parfait/app/layout/window_layout_spec.dart';
 import 'package:parfait/app/scroll_behavior.dart';
 import 'package:parfait/app/theme/system_colors.dart';
 import 'package:parfait/app/ui/theme/material_host_adapter.dart';
-import 'package:parfait/app/window/desktop_title_bar.dart';
 import 'package:parfait/core/platform/android_intent_channel.dart';
 import 'package:parfait/core/platform/intent_router.dart';
 import 'package:parfait/core/settings/app_settings.dart';

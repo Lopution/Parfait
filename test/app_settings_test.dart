@@ -321,6 +321,15 @@ void main() {
         expect(s.dohEndpointOverride, 'https://9.9.9.9/dns-query');
       }
 
+      // Custom DoH list must stay stable across unrelated settings writes.
+      var dohUpdates = 0;
+      container.listen(dohEndpointsProvider, (_, _) => dohUpdates++);
+      await controller.setMaxDownloadCount(8);
+      expect(dohUpdates, 0);
+      expect(container.read(dohEndpointsProvider), [
+        'https://9.9.9.9/dns-query',
+      ]);
+
       preferences.writeGate = Future<void>.error(StateError('disk full'))
         ..ignore();
       await expectLater(

@@ -8,7 +8,35 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../actionqueue/action_bootstrap.dart';
 import '../actionqueue/action_models.dart';
 import '../network/api_error.dart';
+import 'mutation_models.dart';
 import 'optimistic_toggle_store.dart';
+
+/// Runs an optimistic toggle settling loop ([settleToggle]) while carrying a
+/// restorable snapshot [R] from delete → add (e.g. preserving private
+/// visibility and tags when tapping back mid-delete). Returns the removed
+/// payload when the final settled operation was a confirmed delete.
+Future<R?> settleRestorableToggle<R>({
+  required bool wish,
+  R? restore,
+  required Future<bool> Function(R? restore) add,
+  required Future<bool> Function(void Function(R? removed) onRemoved) delete,
+  required bool? Function() nextWish,
+}) async {
+  var removed = restore;
+  Future<bool> request(bool target) {
+    if (!target) return delete((value) => removed = value);
+    final restored = removed;
+    removed = null;
+    return add(restored);
+  }
+
+  final settled = await settleToggle(
+    first: () => request(wish),
+    request: request,
+    nextWish: nextWish,
+  );
+  return settled ? removed : null;
+}
 
 /// Offline action-queue payload descriptor for a toggle mutation.
 typedef OfflineToggleAction = ({
@@ -17,30 +45,37 @@ typedef OfflineToggleAction = ({
   Map<String, Object?> payload,
 });
 
-/// Handles a tap while [entry] is unsettled: in flight it records [wish] so
-/// `settleToggle` follows up; queued offline it drops the pending queue row
-/// and cancels the operation.
-Future<void> redirectToggleTap<
+/// Dispatches a toggle for [key] without inserting an extra microtask on the
+/// settled or in-flight paths (`STORE-06`, `STORE-07`): settled entries invoke
+/// [onStart] synchronously; in-flight entries record `wish` synchronously;
+/// queued offline entries drop the pending queue row and cancel the operation.
+Future<R?> dispatchToggle<
   K,
   E extends ToggleMutationEntry<Op>,
-  Op extends ToggleMutationOp<K>
+  Op extends ToggleMutationOp<K>,
+  R
 >(
   Ref ref,
   OptimisticToggleStore<K, E, Op> store,
-  E entry,
-  K key,
-  bool wish, {
+  K key, {
   required String dedupeKey,
-}) async {
+  required Future<R?> Function(bool wish) onStart,
+}) {
+  final entry = store.entryOf(key);
+  final wish = !(entry?.shown ?? false);
+  if (entry == null || !entry.isUnsettled) return onStart(wish);
   final operation = entry.pending;
   if (operation == null || !entry.isQueued) {
     store.want(key, wish);
-    return;
+    return Future<R?>.value();
   }
-  final dropped = await ref
+  return ref
       .read(actionQueueProvider)
-      .dropPending(owner: operation.accountId, dedupeKey: dedupeKey);
-  if (dropped) store.cancel(operation);
+      .dropPending(owner: operation.accountId, dedupeKey: dedupeKey)
+      .then((dropped) {
+        if (dropped) store.cancel(operation);
+        return null;
+      });
 }
 
 /// Executes [execute] for [operation], committing + pumping the offline queue

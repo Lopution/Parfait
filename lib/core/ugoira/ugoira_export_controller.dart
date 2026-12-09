@@ -1,6 +1,6 @@
 import 'dart:async';
 
-import 'package:flutter/foundation.dart' show immutable;
+import 'package:meta/meta.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../auth/account_store.dart';
@@ -8,11 +8,11 @@ import '../download/download_manager.dart';
 import '../download/download_providers.dart';
 import '../download/download_request.dart';
 import '../download/download_task.dart';
-import '../download/illust_download_coordinator.dart';
 import '../entity/illust_store.dart';
 import '../settings/settings_controller.dart';
 import 'ugoira_export.dart';
-import 'ugoira_limits.dart';
+
+export 'ugoira_repository_providers.dart' show ugoiraGifEncoderFactoryProvider;
 
 /// Lifecycle phase of an app-level Ugoira GIF export.
 enum UgoiraExportPhase {
@@ -46,11 +46,6 @@ class UgoiraExportTaskState {
 
   double? get progress => snapshot?.progress;
 }
-
-/// Optional encoder factory override for deterministic tests; production uses
-/// [ImagePackageUgoiraGifEncoder].
-final ugoiraGifEncoderFactoryProvider =
-    Provider<UgoiraGifEncoder Function(UgoiraLimits limits)?>((_) => null);
 
 /// Live facade over [DownloadManager] for `DownloadTarget.ugoiraGif` jobs.
 ///
@@ -220,28 +215,33 @@ class UgoiraExportController extends Notifier<Map<int, UgoiraExportTaskState>> {
   static UgoiraExportTaskState _stateFromTask(DownloadTaskSnapshot task) {
     final total = task.totalBytes ?? 0;
     final processed = task.receivedBytes;
-    final phase = switch (task.status) {
-      DownloadStatus.queued => UgoiraExportPhase.preparing,
-      DownloadStatus.running =>
+    final (phase, exportStatus) = switch (task.status) {
+      DownloadStatus.queued => (
+        UgoiraExportPhase.preparing,
+        UgoiraExportStatus.queued,
+      ),
+      DownloadStatus.running => (
         total == 0 ? UgoiraExportPhase.preparing : UgoiraExportPhase.running,
-      DownloadStatus.finalizing => UgoiraExportPhase.finalizing,
-      DownloadStatus.succeeded => UgoiraExportPhase.succeeded,
-      DownloadStatus.canceling ||
-      DownloadStatus.canceled => UgoiraExportPhase.canceled,
+        UgoiraExportStatus.running,
+      ),
+      DownloadStatus.finalizing => (
+        UgoiraExportPhase.finalizing,
+        UgoiraExportStatus.finalizing,
+      ),
+      DownloadStatus.succeeded => (
+        UgoiraExportPhase.succeeded,
+        UgoiraExportStatus.succeeded,
+      ),
+      DownloadStatus.canceling || DownloadStatus.canceled => (
+        UgoiraExportPhase.canceled,
+        UgoiraExportStatus.canceled,
+      ),
       DownloadStatus.failed ||
       DownloadStatus.retryable ||
-      DownloadStatus.orphaned => UgoiraExportPhase.failed,
-    };
-    final exportStatus = switch (task.status) {
-      DownloadStatus.queued => UgoiraExportStatus.queued,
-      DownloadStatus.running => UgoiraExportStatus.running,
-      DownloadStatus.finalizing => UgoiraExportStatus.finalizing,
-      DownloadStatus.succeeded => UgoiraExportStatus.succeeded,
-      DownloadStatus.canceling ||
-      DownloadStatus.canceled => UgoiraExportStatus.canceled,
-      DownloadStatus.failed ||
-      DownloadStatus.retryable ||
-      DownloadStatus.orphaned => UgoiraExportStatus.failed,
+      DownloadStatus.orphaned => (
+        UgoiraExportPhase.failed,
+        UgoiraExportStatus.failed,
+      ),
     };
     return UgoiraExportTaskState(
       phase: phase,

@@ -18,30 +18,27 @@ class _WatchlistActions {
 
   /// Flips the shown value at once and settles on the server one request
   /// at a time — the [_BookmarkActions.toggle] rules, without Undo.
-  Future<void> toggle(WatchlistKey key) async {
+  Future<void> toggle(WatchlistKey key) {
     final store = _ref.read(watchlistStoreProvider.notifier);
-    final entry = store.entryOf(key);
-    final wish = !(entry?.shown ?? false);
-    if (entry != null && entry.isUnsettled) {
-      await redirectToggleTap(
-        _ref,
-        store,
-        entry,
-        key,
-        wish,
-        dedupeKey: key.dedupeKey,
-      );
-      return;
-    }
-    Future<bool> request(bool target) async {
-      final operation = target ? store.beginAdd(key) : store.beginDelete(key);
-      return operation != null && await _run(store, operation);
-    }
+    return dispatchToggle(
+      _ref,
+      store,
+      key,
+      dedupeKey: key.dedupeKey,
+      onStart: (wish) async {
+        Future<bool> request(bool target) async {
+          final operation = target
+              ? store.beginAdd(key)
+              : store.beginDelete(key);
+          return operation != null && await _run(store, operation);
+        }
 
-    await settleToggle(
-      first: () => request(wish),
-      request: request,
-      nextWish: () => store.entryOf(key)?.wish,
+        await settleToggle(
+          first: () => request(wish),
+          request: request,
+          nextWish: () => store.entryOf(key)?.wish,
+        );
+      },
     );
   }
 

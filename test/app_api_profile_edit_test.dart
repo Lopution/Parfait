@@ -4,7 +4,7 @@ import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'package:http/http.dart' as http;
-import 'package:parfait/core/network/pixiv_http_client.dart';
+import 'package:parfait/core/network/http_client_providers.dart';
 import 'package:parfait/core/profile/app_api_profile_edit_repository.dart';
 import 'package:parfait/core/profile/profile_edit_models.dart';
 import 'package:parfait/core/user/user_repository.dart';

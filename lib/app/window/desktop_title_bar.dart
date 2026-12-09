@@ -8,62 +8,20 @@ import '../../core/platform/desktop_window_channel.dart';
 import '../layout/window_layout_spec.dart';
 import '../motion/motion_tokens.dart';
 import '../system_ui.dart';
-import '../ui/ui.dart';
+import '../ui/theme/parfait_theme_data.dart';
+import '../ui/tokens/parfait_elevation.dart';
+import '../ui/tokens/parfait_spacing.dart';
 import 'desktop_caption_buttons.dart';
 import 'desktop_drag_region.dart';
 import 'desktop_fallback_chrome_stack.dart';
 import 'desktop_title_bar_region_publisher.dart';
 
+export '../layout/window_layout_spec.dart' show DesktopWindowActions;
 export 'desktop_caption_buttons.dart'
     show DesktopWindowCaptionButtons, SimulatedMacTrafficLights;
 
 const double _windowsControlsWidth = kWindowsCaptionButtonWidth * 3;
 const double _macFallbackTrafficLightWidth = 78;
-
-void _noopAction() {}
-void _noopRegions(List<DesktopTitleBarRegion> _) {}
-
-/// Action callbacks exposed by [DesktopWindowScope] to [DesktopWindowFrame].
-@immutable
-class DesktopWindowActions {
-  const DesktopWindowActions({
-    required this.onMinimize,
-    required this.onToggleMaximize,
-    required this.onClose,
-    required this.onToggleFullScreen,
-    required this.onStartDragging,
-    required this.onTitleBarDoubleClick,
-    required this.onRegionsChanged,
-    this.onRegionsWithHeightChanged,
-    this.onRestoreEditMenu,
-  });
-
-  /// Non-interactive stub actions used in simulated desktop shells and review
-  /// screenshots so caption buttons render in their enabled state.
-  static const DesktopWindowActions noop = DesktopWindowActions(
-    onMinimize: _noopAction,
-    onToggleMaximize: _noopAction,
-    onClose: _noopAction,
-    onToggleFullScreen: _noopAction,
-    onStartDragging: _noopAction,
-    onTitleBarDoubleClick: _noopAction,
-    onRegionsChanged: _noopRegions,
-  );
-
-  final VoidCallback onMinimize;
-  final VoidCallback onToggleMaximize;
-  final VoidCallback onClose;
-  final VoidCallback onToggleFullScreen;
-  final VoidCallback onStartDragging;
-  final VoidCallback onTitleBarDoubleClick;
-  final ValueChanged<List<DesktopTitleBarRegion>> onRegionsChanged;
-  final void Function(
-    List<DesktopTitleBarRegion> regions,
-    double titleBarHeight,
-  )?
-  onRegionsWithHeightChanged;
-  final VoidCallback? onRestoreEditMenu;
-}
 
 /// Bridges the process-level desktop window controller into [DesktopWindowFrame].
 class DesktopWindowScope extends InheritedWidget {
@@ -462,19 +420,10 @@ class _DesktopWindowFrameState extends State<DesktopWindowFrame> {
         widget.captionBrightnessOverride ??
         DesktopSystemBarsScope.maybeOf(context)?.brightness;
 
-    if (metricsOverride != null) {
+    if (metricsOverride != null || scope == null) {
       return _buildFrame(
         context,
-        metricsOverride,
-        actions,
-        brightnessListenable,
-        showTrafficLights,
-      );
-    }
-    if (scope == null) {
-      return _buildFrame(
-        context,
-        DesktopWindowPlatformMetrics.fallback,
+        metricsOverride ?? DesktopWindowPlatformMetrics.fallback,
         actions,
         brightnessListenable,
         showTrafficLights,

@@ -1,11 +1,11 @@
 import 'dart:async';
 import 'dart:io';
 
-import 'package:flutter/foundation.dart';
+import 'package:meta/meta.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/io_client.dart';
-import 'package:rhttp/rhttp.dart' as rhttp;
+import 'package:parfait_native/rhttp_compat.dart' as rhttp;
 
 import 'compat/network_contracts.dart';
 import 'compat/network_policy.dart';

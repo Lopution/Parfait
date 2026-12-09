@@ -1,20 +1,20 @@
-import 'package:flutter_riverpod/flutter_riverpod.dart';
-
 import '../entity/illust_entity.dart';
 import '../series/series_models.dart';
-import '../series/series_repository.dart';
-import '../series/series_store.dart';
-import '../settings/settings_controller.dart';
+import '../series/series_repository.dart' show IllustSeriesContextResult;
 import '../settings/settings_enums.dart';
 import 'caption_exporter.dart';
 import 'download_manager.dart';
-import 'download_providers.dart';
 import 'download_request.dart';
 import 'download_subfolders.dart';
 import 'download_task.dart';
 import 'naming_rule.dart';
 
 typedef _ResolvedSeriesMeta = ({String? title, int? order, int? total});
+typedef _DownloadOptions = ({
+  DownloadSubfolderMode subfolder,
+  bool multiPage,
+  bool pad,
+});
 
 /// Detail-page download facade: single page and
 /// Download All submit typed requests; toasts remain at the call site.
@@ -58,35 +58,21 @@ class IllustDownloadCoordinator {
     if (work.isUgoira) {
       throw const FormatException('ugoira works require GIF export');
     }
-    final effectiveSubfolder = _effectiveSubfolderMode(subfolderMode);
-    final effectiveMultiPage = _effectiveMultiPageSubfolder(multiPageSubfolder);
-    final effectivePadding = _effectivePadPageNumbers(padPageNumbers);
+    final opts = _options(subfolderMode, multiPageSubfolder, padPageNumbers);
     final series = await _resolveSeriesForSingleWork(
       work,
       namingRule: namingRule,
-      subfolderMode: effectiveSubfolder,
+      subfolderMode: opts.subfolder,
     );
     final request = _requestFor(
       work,
       pageIndex: pageIndex,
       url: url,
       namingRule: namingRule,
-      subfolderMode: effectiveSubfolder,
-      multiPageSubfolder: effectiveMultiPage,
-      padPageNumbers: effectivePadding,
+      opts: opts,
       series: series,
     );
-    final priorIds = {for (final task in _manager.tasks) task.id};
-    final snapshot = _manager.submit(request);
-    try {
-      await _exportCaption(work, request, snapshot);
-    } on Object {
-      if (!priorIds.contains(snapshot.id)) {
-        await _manager.cancel(snapshot.id);
-      }
-      rethrow;
-    }
-    return snapshot;
+    return _submitSingleWithCaption(work, request);
   }
 
   /// Download All: one request per page URL, page index = list position.
@@ -106,13 +92,11 @@ class IllustDownloadCoordinator {
     if (pageUrls.isEmpty) {
       throw const FormatException('work has no downloadable pages');
     }
-    final effectiveSubfolder = _effectiveSubfolderMode(subfolderMode);
-    final effectiveMultiPage = _effectiveMultiPageSubfolder(multiPageSubfolder);
-    final effectivePadding = _effectivePadPageNumbers(padPageNumbers);
+    final opts = _options(subfolderMode, multiPageSubfolder, padPageNumbers);
     final series = await _resolveSeriesForSingleWork(
       work,
       namingRule: namingRule,
-      subfolderMode: effectiveSubfolder,
+      subfolderMode: opts.subfolder,
     );
     final requests = [
       for (var i = 0; i < pageUrls.length; i++)
@@ -121,26 +105,11 @@ class IllustDownloadCoordinator {
           pageIndex: i,
           url: pageUrls[i],
           namingRule: namingRule,
-          subfolderMode: effectiveSubfolder,
-          multiPageSubfolder: effectiveMultiPage,
-          padPageNumbers: effectivePadding,
+          opts: opts,
           series: series,
         ),
     ];
-    final priorIds = {for (final task in _manager.tasks) task.id};
-    final submission = _manager.submitGroup(requests);
-    final first = submission.tasks.first;
-    if (submission.group != null) {
-      try {
-        await _exportCaption(work, requests.first, first);
-      } on Object {
-        for (final task in submission.tasks) {
-          if (!priorIds.contains(task.id)) await _manager.cancel(task.id);
-        }
-        rethrow;
-      }
-    }
-    return submission;
+    return _submitGroupWithCaptions(requests, {work.id: work});
   }
 
   /// Submits a unified `DownloadTarget.ugoiraGif` job into [DownloadManager]
@@ -151,20 +120,28 @@ class IllustDownloadCoordinator {
     DownloadSubfolderMode? subfolderMode,
     bool? padPageNumbers,
   }) async {
-    final effectiveSubfolder = _effectiveSubfolderMode(subfolderMode);
-    final effectivePadding = _effectivePadPageNumbers(padPageNumbers);
+    final opts = _options(subfolderMode, false, padPageNumbers);
     final series = await _resolveSeriesForSingleWork(
       work,
       namingRule: namingRule,
-      subfolderMode: effectiveSubfolder,
+      subfolderMode: opts.subfolder,
     );
-    final request = _ugoiraRequestFor(
+    final request = _requestFor(
       work,
+      pageIndex: 0,
+      url: Uri.parse('https://i.pximg.net/ugoira/${work.id}.gif'),
+      target: DownloadTarget.ugoiraGif,
       namingRule: namingRule,
-      subfolderMode: effectiveSubfolder,
-      padPageNumbers: effectivePadding,
+      opts: opts,
       series: series,
     );
+    return _submitSingleWithCaption(work, request);
+  }
+
+  Future<DownloadTaskSnapshot> _submitSingleWithCaption(
+    IllustEntity work,
+    DownloadRequest request,
+  ) async {
     final priorIds = {for (final task in _manager.tasks) task.id};
     final snapshot = _manager.submit(request);
     try {
@@ -187,9 +164,7 @@ class IllustDownloadCoordinator {
     bool? multiPageSubfolder,
     bool? padPageNumbers,
   }) {
-    final effectiveSubfolder = _effectiveSubfolderMode(subfolderMode);
-    final effectiveMultiPage = _effectiveMultiPageSubfolder(multiPageSubfolder);
-    final effectivePadding = _effectivePadPageNumbers(padPageNumbers);
+    final opts = _options(subfolderMode, multiPageSubfolder, padPageNumbers);
     return [
       for (final work in works)
         if (!work.isUgoira)
@@ -200,17 +175,17 @@ class IllustDownloadCoordinator {
                 pageIndex: i,
                 url: Uri.parse(url),
                 namingRule: namingRule,
-                subfolderMode: effectiveSubfolder,
-                multiPageSubfolder: effectiveMultiPage,
-                padPageNumbers: effectivePadding,
+                opts: opts,
                 series: _warmSeriesFor(work),
               ),
       for (final ugoira in ugoiraWorks)
-        _ugoiraRequestFor(
+        _requestFor(
           ugoira,
+          pageIndex: 0,
+          url: Uri.parse('https://i.pximg.net/ugoira/${ugoira.id}.gif'),
+          target: DownloadTarget.ugoiraGif,
           namingRule: namingRule,
-          subfolderMode: effectiveSubfolder,
-          padPageNumbers: effectivePadding,
+          opts: opts,
           series: _warmSeriesFor(ugoira),
         ),
     ];
@@ -238,24 +213,27 @@ class IllustDownloadCoordinator {
     if (requests.isEmpty) {
       throw const FormatException('author works have no downloadable pages');
     }
-    final priorIds = {for (final task in _manager.tasks) task.id};
-    final submission = _manager.submitGroup(requests);
-    // Caption sidecars ride the same submission; per-work dedupe keeps this
-    // idempotent when the same author is re-enqueued later.
-    final workById = {
+    return _submitGroupWithCaptions(requests, {
       for (final work in works) work.id: work,
       for (final ugoira in ugoiraWorks) ugoira.id: ugoira,
-    };
-    final seen = <int>{};
+    });
+  }
+
+  Future<DownloadGroupSubmission> _submitGroupWithCaptions(
+    List<DownloadRequest> requests,
+    Map<int, IllustEntity> workById,
+  ) async {
+    final priorIds = {for (final task in _manager.tasks) task.id};
+    final submission = _manager.submitGroup(requests);
     if (submission.group == null) return submission;
+    final seen = <int>{};
     try {
       for (var i = 0; i < requests.length; i++) {
         final request = requests[i];
         if (!seen.add(request.illustId)) continue;
         final work = workById[request.illustId];
-        final snapshot = submission.tasks[i];
         if (work == null) continue;
-        await _exportCaption(work, request, snapshot);
+        await _exportCaption(work, request, submission.tasks[i]);
       }
     } on Object {
       for (final task in submission.tasks) {
@@ -266,39 +244,43 @@ class IllustDownloadCoordinator {
     return submission;
   }
 
-  DownloadTaskSnapshot? ugoiraTaskFor(int illustId) {
-    for (final task in _manager.tasks) {
-      if (task.illustId == illustId &&
-          task.target == DownloadTarget.ugoiraGif.name) {
-        return task;
-      }
-    }
-    return null;
-  }
+  DownloadTaskSnapshot? ugoiraTaskFor(int illustId) =>
+      _taskMatching(illustId, DownloadTarget.ugoiraGif.name);
 
   DownloadTaskSnapshot? taskFor({
     required int illustId,
     required int pageIndex,
+  }) => _taskMatching(
+    illustId,
+    DownloadTarget.illustPage.name,
+    pageIndex: pageIndex,
+  );
+
+  DownloadTaskSnapshot? _taskMatching(
+    int illustId,
+    String target, {
+    int? pageIndex,
   }) {
     for (final task in _manager.tasks) {
       if (task.illustId == illustId &&
-          task.pageIndex == pageIndex &&
-          task.target == DownloadTarget.illustPage.name) {
+          task.target == target &&
+          (pageIndex == null || task.pageIndex == pageIndex)) {
         return task;
       }
     }
     return null;
   }
 
-  DownloadSubfolderMode _effectiveSubfolderMode(
-    DownloadSubfolderMode? override,
-  ) => override ?? _readSubfolderMode?.call() ?? DownloadSubfolderMode.none;
-
-  bool _effectiveMultiPageSubfolder(bool? override) =>
-      override ?? _readMultiPageSubfolder?.call() ?? false;
-
-  bool _effectivePadPageNumbers(bool? override) =>
-      override ?? _readPadPageNumbers?.call() ?? false;
+  _DownloadOptions _options(
+    DownloadSubfolderMode? subfolder,
+    bool? multiPage,
+    bool? pad,
+  ) => (
+    subfolder:
+        subfolder ?? _readSubfolderMode?.call() ?? DownloadSubfolderMode.none,
+    multiPage: multiPage ?? _readMultiPageSubfolder?.call() ?? false,
+    pad: pad ?? _readPadPageNumbers?.call() ?? false,
+  );
 
   _ResolvedSeriesMeta _warmSeriesFor(IllustEntity work) {
     final seriesId = work.seriesId;
@@ -356,17 +338,17 @@ class IllustDownloadCoordinator {
     IllustEntity work, {
     required int pageIndex,
     required Uri url,
-    required DownloadSubfolderMode subfolderMode,
-    required bool multiPageSubfolder,
-    required bool padPageNumbers,
+    required _DownloadOptions opts,
     required _ResolvedSeriesMeta series,
+    DownloadTarget target = DownloadTarget.illustPage,
     NamingRule? namingRule,
   }) {
+    final isUgoira = target == DownloadTarget.ugoiraGif;
     final subdirectories = resolveWorkSubdirectories(
-      mode: subfolderMode,
-      multiPageSubfolder: multiPageSubfolder,
+      mode: opts.subfolder,
+      multiPageSubfolder: !isUgoira && opts.multiPage,
       illustId: work.id,
-      pageCount: work.pageCount,
+      pageCount: isUgoira ? 1 : work.pageCount,
       artist: work.user.name,
       authorId: work.user.id,
       seriesTitle: series.title,
@@ -376,7 +358,7 @@ class IllustDownloadCoordinator {
       illustId: work.id,
       pageIndex: pageIndex,
       url: url,
-      target: DownloadTarget.illustPage,
+      target: target,
       namingRule: namingRule,
       artist: work.user.name,
       title: work.title,
@@ -390,46 +372,7 @@ class IllustDownloadCoordinator {
       date: DateTime.tryParse(work.createDate ?? ''),
       thumbnailUrl: work.squareUrlAt(pageIndex),
       subdirectories: subdirectories,
-      padPageNumbers: padPageNumbers,
-    );
-  }
-
-  DownloadRequest _ugoiraRequestFor(
-    IllustEntity work, {
-    required DownloadSubfolderMode subfolderMode,
-    required bool padPageNumbers,
-    required _ResolvedSeriesMeta series,
-    NamingRule? namingRule,
-  }) {
-    final subdirectories = resolveWorkSubdirectories(
-      mode: subfolderMode,
-      multiPageSubfolder: false,
-      illustId: work.id,
-      pageCount: 1,
-      artist: work.user.name,
-      authorId: work.user.id,
-      seriesTitle: series.title,
-      seriesId: work.seriesId,
-    );
-    return DownloadRequest(
-      illustId: work.id,
-      pageIndex: 0,
-      url: Uri.parse('https://i.pximg.net/ugoira/${work.id}.gif'),
-      target: DownloadTarget.ugoiraGif,
-      namingRule: namingRule,
-      artist: work.user.name,
-      title: work.title,
-      authorId: work.user.id,
-      totalPages: work.pageCount,
-      width: work.width,
-      height: work.height,
-      seriesTitle: series.title,
-      seriesOrder: series.order,
-      seriesTotal: series.total,
-      date: DateTime.tryParse(work.createDate ?? ''),
-      thumbnailUrl: work.squareUrlAt(0),
-      subdirectories: subdirectories,
-      padPageNumbers: padPageNumbers,
+      padPageNumbers: opts.pad,
     );
   }
 
@@ -451,25 +394,3 @@ class IllustDownloadCoordinator {
     );
   }
 }
-
-/// Riverpod-facing coordinator.
-final illustDownloadCoordinatorProvider = Provider<IllustDownloadCoordinator>(
-  (ref) => IllustDownloadCoordinator(
-    ref.watch(downloadManagerProvider),
-    captionExporter: ref.watch(captionExporterProvider),
-    readSubfolderMode: () => ref.read(downloadSubfolderModeProvider),
-    readMultiPageSubfolder: () => ref.read(downloadMultiPageSubfolderProvider),
-    readPadPageNumbers: () => ref.read(downloadPadPageNumbersProvider),
-    lookupSeries: (seriesId) => ref.read(illustSeriesStoreProvider)[seriesId],
-    resolveSeriesContext: (illustId) async {
-      final result = await ref
-          .read(seriesRepositoryProvider)
-          .fetchIllustSeriesContext(illustId);
-      final detail = result.detail;
-      if (detail != null) {
-        ref.read(illustSeriesStoreProvider.notifier).mergeAll([detail]);
-      }
-      return result;
-    },
-  ),
-);

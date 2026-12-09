@@ -42,6 +42,7 @@ jobs:
               - 'web/**'
               - 'assets/**'
               - 'plugins/**'
+              - 'rust/**'
               - 'pubspec.yaml'
               - 'pubspec.lock'
               - 'l10n.yaml'
@@ -56,6 +57,7 @@ jobs:
             android:
               - 'android/**'
               - 'plugins/**'
+              - 'rust/**'
               - 'assets/**'
               - 'pubspec.yaml'
               - 'pubspec.lock'
@@ -65,6 +67,7 @@ jobs:
               - '.github/workflows/release.yml'
             plugin:
               - 'plugins/**'
+              - 'rust/**'
               - 'rust-toolchain.toml'
               - '.github/workflows/ci.yml'
             deps:
@@ -72,8 +75,9 @@ jobs:
               - 'pubspec.lock'
               - 'plugins/**/pubspec.yaml'
               - 'plugins/**/pubspec.lock'
-              - 'plugins/**/Cargo.toml'
-              - 'plugins/**/Cargo.lock'
+              - 'rust/Cargo.toml'
+              - 'rust/**/Cargo.toml'
+              - 'rust/Cargo.lock'
               - 'rust-toolchain.toml'
             icons:
               - 'tool/icons/**'
@@ -244,6 +248,14 @@ jobs:
           channel: "stable"
           cache: true
       - run: flutter pub get --enforce-lockfile
+      - run: rustup toolchain install
+      - uses: Swatinem/rust-cache@6323deb102c322ba6fcbdcafc7e3dddab59af2b6 # v2.9.2
+        with:
+          workspaces: rust
+          shared-key: host-test
+          save-if: "false"
+      - name: Build host parfait_native library for tests
+        run: cargo build --manifest-path rust/Cargo.toml -p parfait_native --locked
       - name: Run this shard's test files
         run: |
           mapfile -t files < "$RUNNER_TEMP/shard-files.txt"
@@ -318,6 +330,17 @@ jobs:
           cache: true
       - if: steps.select.outputs.run == 'true'
         run: flutter pub get --enforce-lockfile
+      - if: steps.select.outputs.run == 'true'
+        run: rustup toolchain install
+      - uses: Swatinem/rust-cache@6323deb102c322ba6fcbdcafc7e3dddab59af2b6 # v2.9.2
+        if: steps.select.outputs.run == 'true'
+        with:
+          workspaces: rust
+          shared-key: host-test
+          save-if: ${{ github.ref == 'refs/heads/dev' }}
+      - name: Build host parfait_native library for dev tests
+        if: steps.select.outputs.run == 'true'
+        run: cargo build --manifest-path rust/Cargo.toml -p parfait_native --locked
       - name: Run selected dev tests
         if: steps.select.outputs.run == 'true'
         run: |
@@ -387,9 +410,9 @@ jobs:
       - run: rustup toolchain install
       - uses: Swatinem/rust-cache@6323deb102c322ba6fcbdcafc7e3dddab59af2b6 # v2.9.2
         with:
-          # cargokit builds into the rhttp Gradle project's buildDir/build
+          # cargokit builds into the parfait_native Gradle project's buildDir/build
           # (cargo --target-dir), not rust/target.
-          workspaces: plugins/rhttp/rhttp/rust -> ../../../../build/rhttp/build
+          workspaces: rust -> ../build/parfait_native/build
           shared-key: android
           save-if: ${{ github.ref == 'refs/heads/main' }}
       - run: flutter pub get --enforce-lockfile
@@ -510,9 +533,9 @@ jobs:
       - run: rustup toolchain install
       - uses: Swatinem/rust-cache@6323deb102c322ba6fcbdcafc7e3dddab59af2b6 # v2.9.2
         with:
-          # cargokit builds into the rhttp Gradle project's buildDir/build
+          # cargokit builds into the parfait_native Gradle project's buildDir/build
           # (cargo --target-dir), not rust/target.
-          workspaces: plugins/rhttp/rhttp/rust -> ../../../../build/rhttp/build
+          workspaces: rust -> ../build/parfait_native/build
           shared-key: android
           save-if: "false"
       - run: flutter pub get --enforce-lockfile
@@ -557,16 +580,16 @@ jobs:
       - run: rustup show active-toolchain
       - uses: Swatinem/rust-cache@6323deb102c322ba6fcbdcafc7e3dddab59af2b6 # v2.9.2
         with:
-          workspaces: plugins/rhttp/rhttp/rust
+          workspaces: rust
+          shared-key: host-test
       - run: flutter pub get --enforce-lockfile
-        working-directory: plugins/rhttp/rhttp
+        working-directory: plugins/parfait_native
       - run: flutter test
-        working-directory: plugins/rhttp/rhttp
+        working-directory: plugins/parfait_native
       - run: tool/frb_check.sh
-      - run: cargo fmt --check
-        working-directory: plugins/rhttp/rhttp/rust
-      - run: cargo test --locked
-        working-directory: plugins/rhttp/rhttp/rust
+      - run: cargo fmt --manifest-path rust/Cargo.toml --all -- --check
+      - run: cargo clippy --manifest-path rust/Cargo.toml --workspace --all-targets --locked -- -D warnings
+      - run: cargo test --manifest-path rust/Cargo.toml --workspace --locked
 
   android-unit:
     # Kotlin JVM tests only: skip Flutter's Dart/asset compilation tasks so
@@ -616,8 +639,8 @@ jobs:
         run: |
           mkdir -p deps-report
           flutter pub outdated > deps-report/root-pub-outdated.txt 2>&1 || true
-          (cd plugins/rhttp/rhttp && flutter pub outdated) > deps-report/plugin-pub-outdated.txt 2>&1 || true
-          (cd plugins/rhttp/rhttp/rust && cargo update --dry-run) > deps-report/cargo-update-dry-run.txt 2>&1
+          (cd plugins/parfait_native && flutter pub outdated) > deps-report/plugin-pub-outdated.txt 2>&1 || true
+          (cd rust && cargo update --dry-run) > deps-report/cargo-update-dry-run.txt 2>&1
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: deps-report

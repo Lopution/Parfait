@@ -1,7 +1,7 @@
 name: Windows build
 
 # Compile-only guard for the desktop port: proves the Windows runner, the
-# rhttp MSVC toolchain and the InAppWebView/WebView2 integration all link.
+# parfait_native MSVC toolchain and the InAppWebView/WebView2 integration all link.
 # PRs run a fast --debug guard; nightly schedule warms debug/release caches
 # and workflow_dispatch builds --release by default.
 on:
@@ -9,6 +9,7 @@ on:
     paths:
       - 'windows/**'
       - 'plugins/**'
+      - 'rust/**'
       - 'pubspec.yaml'
       - 'pubspec.lock'
       - 'rust-toolchain.toml'
@@ -60,7 +61,7 @@ jobs:
       - uses: Swatinem/rust-cache@6323deb102c322ba6fcbdcafc7e3dddab59af2b6 # v2.9.2
         with:
           # cargokit.cmake builds into <plugin build dir>/cargokit_build.
-          workspaces: plugins/rhttp/rhttp/rust -> ../../../../build/windows/x64/plugins/rhttp/cargokit_build
+          workspaces: rust -> ../build/windows/x64/plugins/parfait_native/cargokit_build
           shared-key: windows-${{ matrix.profile }}
       - run: flutter pub get --enforce-lockfile
       - name: Build Windows (debug)

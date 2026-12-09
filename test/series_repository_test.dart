@@ -2,7 +2,7 @@ import 'package:flutter_test/flutter_test.dart';
 
 import 'package:http/testing.dart';
 import 'package:parfait/core/network/api_error.dart';
-import 'package:parfait/core/network/pixiv_http_client.dart';
+import 'package:parfait/core/network/http_client_providers.dart';
 import 'package:parfait/core/series/series_repository.dart';
 
 import 'helpers/fake_account.dart';

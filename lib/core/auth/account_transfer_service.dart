@@ -2,6 +2,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../network/api_error.dart';
 import '../network/pixiv_client_identity.dart';
+import '../network/http_client_providers.dart';
 import '../network/pixiv_http_client.dart';
 import '../platform/account_transfer_clipboard.dart';
 import '../platform/desktop_clipboard.dart';
@@ -10,6 +11,7 @@ import '../settings/shared_preferences.dart';
 import '../user/user_entity.dart';
 import 'account.dart';
 import 'account_store.dart';
+import 'oauth_providers.dart';
 import 'credential.dart';
 import 'credential_store.dart';
 import 'account_transfer.dart';

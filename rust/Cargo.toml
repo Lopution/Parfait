@@ -1,0 +1,26 @@
+[workspace]
+resolver = "2"
+members = [
+    "crates/parfait-core",
+    "crates/parfait-cli",
+    "crates/parfait-ffi",
+]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2021"
+license = "AGPL-3.0-or-later"
+
+[workspace.dependencies]
+crc32fast = "1.5.2"
+flate2 = { version = "1.1.10", default-features = false, features = ["rust_backend"] }
+parfait-core = { path = "crates/parfait-core" }
+
+# Release optimization and size profile for the unified libparfait_native
+# cdylib (RHTTP-06).
+[profile.release]
+opt-level = 3
+strip = true
+panic = "abort"
+lto = true
+codegen-units = 1

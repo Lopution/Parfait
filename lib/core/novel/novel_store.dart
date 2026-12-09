@@ -6,28 +6,16 @@ library;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../auth/account_store.dart';
-import '../network/api_error.dart';
 import '../bookmark/bookmark_models.dart';
 import '../bookmark/bookmark_store.dart';
+import '../entity/account_scoped_entity_store.dart';
+import '../network/api_error.dart';
 import 'novel_entity.dart';
 import 'novel_repository.dart';
 
 /// Account-scoped canonical Novel entity map. Feeds keep ordered IDs and
 /// detail pages read the same entity, just like the existing IllustStore.
-class _NovelStore extends Notifier<Map<int, NovelEntity>> {
-  @override
-  Map<int, NovelEntity> build() {
-    ref.watch(accountStoreProvider.select((async) => async.value?.current?.id));
-    return {};
-  }
-
-  NovelEntity? get(int id) => state[id];
-
-  List<NovelEntity> getAll(Iterable<int> ids) => [
-    for (final id in ids)
-      if (state[id] != null) state[id]!,
-  ];
-
+class _NovelStore extends AccountScopedEntityStore<NovelEntity> {
   void mergeAll(Iterable<NovelEntity> incoming) {
     final bookmarks = ref.read(bookmarkStoreProvider.notifier);
     final entities = incoming.toList(growable: false);
@@ -154,8 +142,6 @@ class _NovelStore extends Notifier<Map<int, NovelEntity>> {
     if (entity == null || entity.markerPage == page) return;
     state = {...state, id: entity.copyWith(markerPage: page)};
   }
-
-  void clear() => state = {};
 }
 
 final novelStoreProvider = NotifierProvider<_NovelStore, Map<int, NovelEntity>>(

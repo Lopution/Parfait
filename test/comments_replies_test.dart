@@ -4,6 +4,7 @@ import 'package:parfait/app/ui/ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_riverpod/misc.dart' show Override;
 import 'package:flutter_test/flutter_test.dart';
+import 'package:go_router/go_router.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:material_ui/material_ui.dart';
@@ -33,7 +34,7 @@ import 'helpers/fake_account.dart';
 import 'helpers/illust_fixtures.dart';
 import 'helpers/image_network.dart';
 import 'helpers/localized_app.dart';
-import 'helpers/pixiv_router.dart';
+import 'helpers/stub_router.dart';
 import 'helpers/prompt_host.dart';
 import 'helpers/recording_haptics.dart';
 import 'helpers/test_preferences.dart';
@@ -86,7 +87,31 @@ Future<void> _pumpCommentsRoute(
 ]) async {
   await tester.pumpWidget(
     localizedRouterApp(
-      pixivRouter('/recommended/illust/1/comments'),
+      stubGoRouter(
+        '/recommended/illust/1/comments',
+        routes: [
+          GoRoute(
+            path: '/recommended/illust/:illustId/comments',
+            builder: (_, state) => CommentsPage(
+              workId: int.parse(state.pathParameters['illustId']!),
+            ),
+            routes: [
+              GoRoute(
+                path: ':rootCommentId',
+                builder: (_, state) => CommentRepliesPage(
+                  workId: int.parse(state.pathParameters['illustId']!),
+                  rootCommentId: int.parse(
+                    state.pathParameters['rootCommentId']!,
+                  ),
+                  rootComment: state.extra is CommentEntity
+                      ? state.extra! as CommentEntity
+                      : null,
+                ),
+              ),
+            ],
+          ),
+        ],
+      ),
       container: await commentWorld(
         comments ?? CommentApi(),
         routes: {

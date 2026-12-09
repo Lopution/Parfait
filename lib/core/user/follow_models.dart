@@ -1,6 +1,5 @@
-import 'package:flutter/foundation.dart';
+import 'package:meta/meta.dart';
 
-import '../mutation/mutation_models.dart';
 import '../mutation/optimistic_toggle_store.dart';
 
 /// Visibility used when adding a Pixiv follow relationship.
@@ -63,30 +62,6 @@ class FollowEntry extends ToggleMutationEntry<FollowOperation> {
 
   @override
   bool get confirmedValue => followed;
-
-  FollowEntry copyWith({
-    bool? followed,
-    FollowRestrict? restrict,
-    FollowOperation? pending,
-    bool? wish,
-    Object? error,
-    int? confirmedRevision,
-    MutationStatus? status,
-    bool clearRestrict = false,
-    bool clearPending = false,
-    bool clearWish = false,
-    bool clearError = false,
-  }) {
-    return FollowEntry(
-      followed: followed ?? this.followed,
-      restrict: clearRestrict ? null : (restrict ?? this.restrict),
-      pending: clearPending ? null : (pending ?? this.pending),
-      wish: clearWish ? null : (wish ?? this.wish),
-      error: clearError ? null : (error ?? this.error),
-      confirmedRevision: confirmedRevision ?? this.confirmedRevision,
-      status: status ?? this.status,
-    );
-  }
 
   @override
   bool operator ==(Object other) =>

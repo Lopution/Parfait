@@ -5,7 +5,7 @@ import 'dart:typed_data';
 import '../pixiv_client_identity.dart';
 
 import 'package:http/http.dart' as http;
-import 'package:rhttp/rhttp.dart' as rhttp;
+import 'package:parfait_native/rhttp_compat.dart' as rhttp;
 
 import '../api_error.dart';
 

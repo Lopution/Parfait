@@ -4,37 +4,21 @@ library;
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import '../auth/account_store.dart';
+import '../entity/account_scoped_entity_store.dart';
 import 'series_models.dart';
 
 /// Account-scoped canonical illust-series map. Feeds keep ordered IDs and
 /// the series page reads the same entity, matching the IllustStore/NovelStore
 /// boundary (`backend/stores.md`).
-class IllustSeriesStore extends Notifier<Map<int, IllustSeriesEntity>> {
-  @override
-  Map<int, IllustSeriesEntity> build() {
-    ref.watch(accountStoreProvider.select((async) => async.value?.current?.id));
-    return {};
-  }
-
-  IllustSeriesEntity? get(int id) => state[id];
-
-  List<IllustSeriesEntity> getAll(Iterable<int> ids) => [
-    for (final id in ids)
-      if (state[id] != null) state[id]!,
-  ];
-
+class IllustSeriesStore extends AccountScopedEntityStore<IllustSeriesEntity> {
   /// Sparse payloads (user-series entries lack watchlist/concluded fields)
   /// must not erase richer values already observed — see
   /// [IllustSeriesEntity.mergeOver].
-  void mergeAll(Iterable<IllustSeriesEntity> incoming) {
-    final next = Map<int, IllustSeriesEntity>.of(state);
-    for (final entity in incoming) {
-      final existing = next[entity.id];
-      next[entity.id] = existing == null ? entity : entity.mergeOver(existing);
-    }
-    state = next;
-  }
+  void mergeAll(Iterable<IllustSeriesEntity> incoming) => mergeById(
+    incoming,
+    (entity) => entity.id,
+    merge: (existing, entity) => entity.mergeOver(existing),
+  );
 
   /// Mirrors a confirmed watchlist change onto the stored entity. Entries
   /// not yet observed stay absent — the series page fetches its own detail.
@@ -58,8 +42,6 @@ class IllustSeriesStore extends Notifier<Map<int, IllustSeriesEntity>> {
       ),
     };
   }
-
-  void clear() => state = {};
 }
 
 final illustSeriesStoreProvider =

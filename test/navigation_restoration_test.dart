@@ -14,6 +14,7 @@ import 'package:parfait/app/widgets/feed/illust_pager_source.dart';
 import 'package:parfait/app/widgets/skeleton/func_skeleton.dart';
 import 'package:parfait/core/auth/account.dart';
 import 'package:parfait/core/auth/account_store.dart';
+import 'package:parfait/core/auth/oauth_providers.dart';
 import 'package:parfait/core/auth/credential.dart';
 import 'package:parfait/core/auth/oauth_service.dart';
 import 'package:parfait/core/bookmark/bookmark_models.dart';
@@ -21,6 +22,7 @@ import 'package:parfait/core/history/history_database.dart';
 import 'package:parfait/core/history/history_repository.dart';
 import 'package:parfait/core/illust/ranking_repository.dart';
 import 'package:parfait/core/illust/recommended_repository.dart';
+import 'package:parfait/core/network/http_client_providers.dart';
 import 'package:parfait/core/network/pixiv_http_client.dart';
 import 'package:parfait/core/novel/reader_settings.dart';
 import 'package:parfait/core/search/search_models.dart';
@@ -72,9 +74,11 @@ Widget _routerApp(
       pixivHttpClientProvider.overrideWith(
         (ref) => PixivHttpClient(
           client: client,
-          accountStore: ref.read(accountStoreProvider.notifier),
-          credentialStore: ref.read(credentialStoreProvider),
-          oauthService: ref.read(oauthServiceProvider),
+          authSession: AccountStoreAuthSession(
+            accountStore: ref.read(accountStoreProvider.notifier),
+            credentialStore: ref.read(credentialStoreProvider),
+            oauthService: ref.read(oauthServiceProvider),
+          ),
         ),
       ),
   ],

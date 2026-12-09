@@ -1,7 +1,7 @@
 name: Linux build
 
 # Compile-only guard for the Linux port, like windows.yml and apple.yml:
-# proves the GTK runner, the rhttp Linux toolchain and the plugin
+# proves the GTK runner, the parfait_native Linux toolchain and the plugin
 # registration all link.
 on:
   pull_request:
@@ -13,6 +13,7 @@ on:
       - 'lib/core/platform/**'
       - 'tool/dev_workbench/**'
       - 'plugins/**'
+      - 'rust/**'
       - 'pubspec.yaml'
       - 'pubspec.lock'
       - 'rust-toolchain.toml'
@@ -68,12 +69,12 @@ jobs:
         if: matrix.profile == 'debug'
         with:
           # cargokit.cmake builds into <plugin build dir>/cargokit_build.
-          workspaces: plugins/rhttp/rhttp/rust -> ../../../../build/linux/x64/debug/plugins/rhttp/cargokit_build
+          workspaces: rust -> ../build/linux/x64/debug/plugins/parfait_native/cargokit_build
           shared-key: linux-debug
       - uses: Swatinem/rust-cache@6323deb102c322ba6fcbdcafc7e3dddab59af2b6 # v2.9.2
         if: matrix.profile == 'release'
         with:
-          workspaces: plugins/rhttp/rhttp/rust -> ../../../../build/linux/x64/release/plugins/rhttp/cargokit_build
+          workspaces: rust -> ../build/linux/x64/release/plugins/parfait_native/cargokit_build
           shared-key: linux-release
       - run: flutter pub get --enforce-lockfile
       - name: Build Linux (debug dev harness)

@@ -3,11 +3,11 @@ import 'dart:math' as math;
 
 import 'package:flutter/scheduler.dart';
 import 'package:flutter/widgets.dart';
-
-import '../ui/theme/parfait_theme_data.dart';
-import 'package:shared_preferences/shared_preferences.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/settings/preference_keys.dart';
+import '../../core/settings/shared_preferences.dart';
+import '../ui/theme/parfait_theme_data.dart';
 import '../motion/motion_tokens.dart';
 import '../navigation/home_shell_metrics.dart';
 import '../theme/func_semantic_tokens.dart';
@@ -78,13 +78,7 @@ class _TwoPaneState extends State<TwoPane> {
   @override
   void initState() {
     super.initState();
-    final key = widget.persistenceKey;
-    if (key != null) {
-      _fraction = _sessionFractions[key];
-      if (_fraction == null) {
-        unawaited(_loadPersistedFraction(key));
-      }
-    }
+    _syncPersistenceKey();
   }
 
   @override
@@ -109,11 +103,15 @@ class _TwoPaneState extends State<TwoPane> {
   void didUpdateWidget(TwoPane oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (widget.persistenceKey != oldWidget.persistenceKey) {
-      final key = widget.persistenceKey;
-      _fraction = key == null ? null : _sessionFractions[key];
-      if (key != null && _fraction == null) {
-        unawaited(_loadPersistedFraction(key));
-      }
+      _syncPersistenceKey();
+    }
+  }
+
+  void _syncPersistenceKey() {
+    final key = widget.persistenceKey;
+    _fraction = key == null ? null : _sessionFractions[key];
+    if (key != null && _fraction == null) {
+      unawaited(_loadPersistedFraction(key));
     }
   }
 
@@ -129,13 +127,16 @@ class _TwoPaneState extends State<TwoPane> {
 
   Future<void> _loadPersistedFraction(String key) async {
     try {
-      final value = await SharedPreferencesAsync().getDouble(key);
+      final value = await ProviderScope.containerOf(
+        context,
+        listen: false,
+      ).read(sharedPreferencesProvider).getDouble(key);
       if (_disposed || !mounted || value == null) return;
       final clamped = value.clamp(_minFraction, _maxFraction);
       _sessionFractions[key] = clamped;
       setState(() => _fraction = clamped);
     } catch (_) {
-      // Standalone widget tests without a preferences plugin keep the default.
+      // Standalone widget tests without a ProviderScope keep the default.
     }
   }
 
@@ -145,7 +146,10 @@ class _TwoPaneState extends State<TwoPane> {
     if (key == null || value == null) return;
     _sessionFractions[key] = value;
     try {
-      await SharedPreferencesAsync().setDouble(key, value);
+      await ProviderScope.containerOf(
+        context,
+        listen: false,
+      ).read(sharedPreferencesProvider).setDouble(key, value);
     } catch (_) {
       // Ignore storage errors outside the app container.
     }

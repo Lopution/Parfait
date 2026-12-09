@@ -2,6 +2,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../entity/json_read.dart';
 import '../network/pixiv_client_identity.dart';
+import '../network/http_client_providers.dart';
 import '../network/pixiv_http_client.dart';
 import 'follow_models.dart';
 

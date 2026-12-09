@@ -25,7 +25,6 @@ import 'helpers/fake_account.dart';
 import 'helpers/illust_fixtures.dart';
 import 'helpers/search_world.dart';
 import 'helpers/localized_app.dart';
-import 'helpers/pixiv_router.dart';
 
 Future<ProviderContainer> _apiContainer(
   Future<http.Response> Function(http.Request) handler, {
@@ -52,7 +51,7 @@ void main() {
     String location, {
     Map<String, ApiRoute> routes = const {},
   }) async {
-    final router = pixivRouter(location);
+    final router = searchStubRouter(location);
     await tester.pumpWidget(
       localizedRouterApp(
         router,

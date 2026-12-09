@@ -48,7 +48,17 @@ WHOLE_SUITE_FILES = frozenset({
     "dart_test.yaml",
     "l10n.yaml",
     "test/flutter_test_config.dart",
+    "rust/Cargo.toml",
+    "rust/Cargo.lock",
+    "plugins/parfait_native/pubspec.yaml",
+    "plugins/parfait_native/pubspec.lock",
 })
+
+NATIVE_WHOLE_SUITE_PREFIXES = (
+    "rust/crates/parfait-core/",
+    "rust/crates/parfait-ffi/",
+    "plugins/parfait_native/lib/",
+)
 
 ARB_TESTS = (
     "test/architecture/l10n_and_errors_test.dart",
@@ -238,8 +248,14 @@ def build_reverse_graph(
     return rev, fixture_refs
 
 
+def is_native_whole_suite_path(path: str) -> bool:
+    if path.endswith(".md"):
+        return False
+    return path.startswith(NATIVE_WHOLE_SUITE_PREFIXES)
+
+
 def is_dart_or_asset_path(path: str) -> bool:
-    if path in WHOLE_SUITE_FILES or path == "l10n.yaml":
+    if path in WHOLE_SUITE_FILES or is_native_whole_suite_path(path) or path == "l10n.yaml":
         return True
     if path.endswith(".dart") and (path.startswith("lib/") or path.startswith("test/")):
         return True
@@ -259,7 +275,7 @@ def select_affected(
     clean_changed = sorted({p.strip().replace("\\", "/") for p in changed if p.strip()})
 
     for path in clean_changed:
-        if path in WHOLE_SUITE_FILES:
+        if path in WHOLE_SUITE_FILES or is_native_whole_suite_path(path):
             return {
                 "mode": "whole_suite",
                 "reason": f"{path} changed",
@@ -461,7 +477,24 @@ def self_test() -> int:
             "test/spec_e2e_test.dart",
         }, res
 
-    print("affected_tests self-test passed (9/9 scenarios)")
+        # 10. Rust core/FFI and parfait_native Dart sources trigger whole_suite;
+        # standalone CLI and plugin docs do not.
+        for trigger in (
+            "rust/Cargo.toml",
+            "rust/crates/parfait-core/src/ugoira/zip_index.rs",
+            "rust/crates/parfait-ffi/src/api/ugoira.rs",
+            "plugins/parfait_native/lib/src/parfait_native.dart",
+        ):
+            res = select_affected(root, [trigger])
+            assert res["mode"] == "whole_suite" and res["run_dart_checks"], (trigger, res)
+        for skipped in (
+            "plugins/parfait_native/UPSTREAM.md",
+            "rust/crates/parfait-cli/src/main.rs",
+        ):
+            res = select_affected(root, [skipped])
+            assert res["mode"] == "skip_dart" and not res["run_dart_checks"], (skipped, res)
+
+    print("affected_tests self-test passed (10/10 scenarios)")
     return 0
 
 

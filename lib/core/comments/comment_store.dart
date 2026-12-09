@@ -3,7 +3,7 @@
 /// See `backend/stores.md`.
 library;
 
-import 'package:flutter/foundation.dart';
+import 'package:meta/meta.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../entity/comment_entity.dart';

@@ -6,6 +6,7 @@ applies_to:
   - lib/core/network/api_error.dart
   - lib/core/network/local_network_address.dart
   - lib/core/network/compat/continued_fetch.dart
+  - lib/core/network/compat/forwarding_byte_subscription.dart
   - lib/core/network/compat/network_policy.dart
   - lib/core/network/compat/network_policy_idle_guard.dart
   - lib/core/network/compat/network_policy_ladder.dart
@@ -18,7 +19,7 @@ applies_to:
   - lib/core/image/image_worker_providers.dart
   - lib/core/platform/local_network.dart
   - lib/core/settings/network_endpoint_validation.dart
-reviewed: 2026-12-05
+reviewed: 2026-12-09
 ---
 
 # Network auth, clients, diagnostics and continued transfers
@@ -29,7 +30,7 @@ reviewed: 2026-12-05
 - **Rule:** Refresh runs on 401 or 400 containing `invalid_grant` (never plain 400), coalesced per account. POST replays once after refresh only when `allowAuthReplay: true` (bookmark, follow, comment). Requests stay bound to their starting account across switches; removed/signed-out accounts never refresh.
 - **Why:** `/v1/illust/recommended` returns 400 `invalid_grant` on expiry; unpinned requests replayed Account A writes with Account B tokens.
 - **Check:** `test/pixiv_http_client_test.dart` "plain 400 without invalid_grant never triggers refresh" "opt-in POST surfaces a second 401 without another replay" "a request keeps its account through a switch, its refresh too", `test/token_refresh_gate_test.dart` "20 concurrent callers share exactly one refresh per account"
-- **Code:** `lib/core/network/pixiv_http_client.dart`
+- **Code:** `lib/core/network/pixiv_http_client.dart`, `lib/core/network/http_client_providers.dart`
 
 ### NET-09 Rate limits pause reads, not writes
 - **Rule:** 429 maps to `ApiRateLimited` with `Retry-After`; reads respect the cooldown scoped per `accountId` while writes still proceed.
@@ -53,7 +54,7 @@ reviewed: 2026-12-05
 - **Rule:** The image idle guard drops late cancel errors from rhttp streams and resolves `cancel()` immediately without waiting on Rust; any other rhttp body cancel wraps `cancel()` in `try` or `.ignore()`, never `unawaited`.
 - **Why:** Uncaught late `AnyhowException` killed the image worker isolate and delayed stall detection by 15–30 s.
 - **Check:** `test/restricted_compat_image_test.dart` "a body error after the idle timeout is dropped" "a cancel completes though the body errs after it" "a mapped body errors after an idle gap though its cancel waits"
-- **Code:** `lib/core/network/compat/network_policy.dart`, `lib/core/network/compat/network_policy_idle_guard.dart`
+- **Code:** `lib/core/network/compat/forwarding_byte_subscription.dart`, `lib/core/network/compat/network_policy.dart`, `lib/core/network/compat/network_policy_idle_guard.dart`
 
 ## Clients and diagnostics
 

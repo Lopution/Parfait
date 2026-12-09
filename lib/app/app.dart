@@ -1,5 +1,7 @@
 import 'dart:async';
+
 import '../app/ui/chrome/parfait_scaffold.dart';
+
 import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart' show kIsWeb;
@@ -12,6 +14,7 @@ import 'package:go_router/go_router.dart';
 import '../core/actionqueue/action_bootstrap.dart';
 import '../core/actionqueue/action_models.dart';
 import '../core/actionqueue/action_queue.dart';
+import '../core/auth/account_lifecycle_wiring.dart';
 import '../core/auth/account_store.dart';
 import '../core/auth/account_transfer_service.dart';
 import '../core/history/history_repository.dart';
@@ -22,12 +25,13 @@ import '../core/recommendation/recommendation_providers.dart';
 import '../core/watchlater/watch_later_store.dart';
 import '../core/settings/app_settings.dart';
 import '../core/settings/appearance_providers.dart';
+import '../core/settings/preference_keys.dart';
 import '../core/settings/settings_controller.dart';
 import '../core/settings/shared_preferences.dart';
 import '../core/log.dart';
 import '../core/translation/translation_service.dart';
 import '../core/translation/legacy_translation_cleanup.dart';
-import '../core/updater/update_auto_check.dart';
+import '../core/updater/update_providers.dart';
 import '../core/updater/update_service.dart';
 import '../core/download/download_providers.dart';
 import '../core/network/compat/network_providers.dart';
@@ -128,16 +132,17 @@ class _ParfaitAppState extends ConsumerState<ParfaitApp>
     );
   }
 
-  static const _legacyTranslationRetiredKey = 'legacy_translation_retired_v1';
-
   Future<void> _retireLegacyTranslationSession() async {
     try {
       final prefs = ref.read(sharedPreferencesProvider);
-      if (await prefs.getBool(_legacyTranslationRetiredKey) == true) return;
+      if (await prefs.getBool(PreferenceKeys.legacyTranslationRetired) ==
+          true) {
+        return;
+      }
       await retireLegacyTranslationData(
         ref.read(translationCredentialStoreProvider),
       );
-      await prefs.setBool(_legacyTranslationRetiredKey, true);
+      await prefs.setBool(PreferenceKeys.legacyTranslationRetired, true);
     } catch (error) {
       log('translation legacy credential cleanup failed: $error');
     }
@@ -283,6 +288,7 @@ class _ParfaitAppState extends ConsumerState<ParfaitApp>
         );
       }),
     );
+    ref.watch(accountLifecycleWiringProvider);
     final themeMode = switch (ref.watch(appThemeModeProvider)) {
       AppThemeMode.light => ThemeMode.light,
       AppThemeMode.dark => ThemeMode.dark,

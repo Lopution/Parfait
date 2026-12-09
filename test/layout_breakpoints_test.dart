@@ -2,7 +2,9 @@ import 'dart:ui' as ui;
 
 import 'package:flutter/gestures.dart' show PointerDeviceKind;
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import 'package:parfait/app/layout/app_breakpoints.dart';
 import 'package:parfait/app/layout/form_factor.dart';
@@ -37,6 +39,7 @@ Future<void> _pumpAdaptive(
   String? persistenceKey,
   double? railExtent,
   InputModality? modality,
+  bool withProviderScope = false,
 }) async {
   setViewSize(tester, surface);
   Widget home = AdaptiveTwoPane(
@@ -61,12 +64,12 @@ Future<void> _pumpAdaptive(
   if (modality != null) {
     tree = InputModalityScope(initialModality: modality, child: tree);
   }
-  await tester.pumpWidget(
-    MediaQuery(
-      data: MediaQueryData(size: surface, displayFeatures: features),
-      child: tree,
-    ),
+  tree = MediaQuery(
+    data: MediaQueryData(size: surface, displayFeatures: features),
+    child: tree,
   );
+  if (withProviderScope) tree = ProviderScope(child: tree);
+  await tester.pumpWidget(tree);
   await tester.pump();
 }
 
@@ -273,6 +276,33 @@ void main() {
       await pumpPane();
       expect(tester.getSize(find.byKey(_sKey)).width, resized);
     });
+
+    testWidgets(
+      'AdaptiveTwoPane loads and persists ratio through sharedPreferencesProvider',
+      (tester) async {
+        const key = 'test.two_pane.provider_roundtrip';
+        final prefs = SharedPreferencesAsync();
+        await prefs.setDouble(key, 0.42);
+
+        await _pumpAdaptive(
+          tester,
+          const Size(1000, 700),
+          persistenceKey: key,
+          modality: InputModality.pointer,
+          withProviderScope: true,
+        );
+        await tester.pumpAndSettle();
+        expect(tester.getSize(find.byKey(_sKey)).width, closeTo(420, 1));
+
+        await tester.drag(
+          find.byKey(const ValueKey('two-pane-resize-handle')),
+          const Offset(-40, 0),
+          kind: PointerDeviceKind.mouse,
+        );
+        await tester.pumpAndSettle();
+        expect(await prefs.getDouble(key), greaterThan(0.42));
+      },
+    );
   });
 
   group('WindowLayoutSpec', () {

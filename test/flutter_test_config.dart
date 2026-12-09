@@ -3,6 +3,7 @@ import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:parfait/app/ui/theme/material_host_adapter.dart';
+import 'package:parfait_native/parfait_native.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
 import 'helpers/leak_tracking.dart';
@@ -19,6 +20,7 @@ import 'helpers/test_preferences.dart';
 Future<void> testExecutable(FutureOr<void> Function() testMain) async {
   ensureParfaitMaterialFallbackRegistered();
   enableLeakTracking();
+  await ParfaitNative.init();
   final directory = Directory.systemTemp.createTempSync('parfait-db-');
   await databaseFactoryFfi.setDatabasesPath(directory.path);
   await databaseFactoryFfiNoIsolate.setDatabasesPath(directory.path);

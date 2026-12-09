@@ -118,6 +118,43 @@ void main() {
     );
 
     test(
+      'prepareDesktopWindow reads persisted geometry via createSharedPreferences by default',
+      () async {
+        final adapter = _FakeDesktopWindowAdapter(
+          primaryDisplay: const Display(
+            id: 'dp-1',
+            name: 'Primary',
+            size: Size(1440, 900),
+            visiblePosition: Offset.zero,
+            visibleSize: Size(1440, 900),
+          ),
+        );
+        final host = _FakeDesktopWindowHost(
+          initial: const DesktopWindowPlatformMetrics(
+            isWayland: false,
+            usesSystemTitleBar: true,
+          ),
+        );
+        await seedSettings(
+          AppSettings.defaults().copyWith(
+            windowWidth: 960,
+            windowHeight: 720,
+            windowMaximized: true,
+          ),
+        );
+
+        await prepareDesktopWindow(
+          adapter: adapter,
+          host: host,
+          supportedOverride: true,
+        );
+
+        expect(adapter.lastSize, const Size(960, 720));
+        expect(adapter.calls, contains('maximize'));
+      },
+    );
+
+    test(
       'saveNow still persists size and maximized when getPosition throws',
       () async {
         final adapter = _FakeDesktopWindowAdapter(

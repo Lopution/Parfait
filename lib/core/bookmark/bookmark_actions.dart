@@ -1,4 +1,4 @@
-import 'package:flutter/foundation.dart';
+import 'package:meta/meta.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../actionqueue/action_bootstrap.dart';
@@ -55,34 +55,31 @@ class _BookmarkActions {
   /// restores what this account's last delete of the work removed, and is
   /// public otherwise — including after a delete whose removed state could
   /// not be read.
-  Future<void> toggle(BookmarkKey key) async {
+  Future<void> toggle(BookmarkKey key) {
     final store = _ref.read(bookmarkStoreProvider.notifier);
-    final entry = store.entryOf(key);
-    final wish = !(entry?.shown ?? false);
-    if (entry != null && entry.isUnsettled) {
-      await redirectToggleTap(
-        _ref,
-        store,
-        entry,
-        key,
-        wish,
-        dedupeKey: _dedupeKey(key),
-      );
-      return;
-    }
-    final account = readMutationBoundary(_ref)?.accountId;
-    final remembered = _removed.remove(key);
-    final removed = await _settle(
+    return dispatchToggle(
+      _ref,
       store,
       key,
-      wish: wish,
-      restore: wish && remembered != null && remembered.$1 == account
-          ? remembered.$2
-          : null,
+      dedupeKey: _dedupeKey(key),
+      onStart: (wish) async {
+        final account = readMutationBoundary(_ref)?.accountId;
+        final remembered = _removed.remove(key);
+        final removed = await _settle(
+          store,
+          key,
+          wish: wish,
+          restore: wish && remembered != null && remembered.$1 == account
+              ? remembered.$2
+              : null,
+        );
+        if (removed == null || account == null) return;
+        _removed[key] = (account, removed);
+        if (_removed.length > _maxRemembered) {
+          _removed.remove(_removed.keys.first);
+        }
+      },
     );
-    if (removed == null || account == null) return;
-    _removed[key] = (account, removed);
-    if (_removed.length > _maxRemembered) _removed.remove(_removed.keys.first);
   }
 
   List<String> _defaultWorkTags(BookmarkKey key) {
@@ -115,12 +112,10 @@ class _BookmarkActions {
     BookmarkKey key, {
     required bool wish,
     RemovedBookmark? restore,
-  }) async {
-    var removed = restore;
-    Future<bool> request(bool target) async {
-      if (!target) return _delete(store, key, (value) => removed = value);
-      final restored = removed;
-      removed = null;
+  }) => settleRestorableToggle<RemovedBookmark>(
+    wish: wish,
+    restore: restore,
+    add: (restored) async {
       final BookmarkRestrict restrict =
           restored?.restrict ?? _ref.read(defaultBookmarkRestrictProvider);
       final tags =
@@ -130,15 +125,10 @@ class _BookmarkActions {
               : const <String>[]);
       final op = store.beginAdd(key, restrict, tags: tags);
       return op != null && await _run(store, op);
-    }
-
-    final settled = await settleToggle(
-      first: () => request(wish),
-      request: request,
-      nextWish: () => store.entryOf(key)?.wish,
-    );
-    return settled ? removed : null;
-  }
+    },
+    delete: (onRemoved) => _delete(store, key, onRemoved),
+    nextWish: () => store.entryOf(key)?.wish,
+  );
 
   /// Deletes [key], reporting what it removes to [onRemoved] before the
   /// request so a later tap can restore it.

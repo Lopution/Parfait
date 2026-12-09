@@ -8,7 +8,7 @@ import 'package:image/image.dart' as img;
 import 'package:parfait/core/download/download_providers.dart';
 import 'package:parfait/core/download/download_recovery.dart';
 import 'package:parfait/core/download/download_sink.dart';
-import 'package:parfait/core/network/pixiv_http_client.dart';
+import 'package:parfait/core/network/http_client_providers.dart';
 import 'package:parfait/core/ugoira/ugoira_cache.dart';
 import 'package:parfait/core/ugoira/ugoira_decoder.dart';
 import 'package:parfait/core/ugoira/ugoira_export.dart';

@@ -2,6 +2,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../network/compat/network_policy.dart';
 import '../network/compat/network_providers.dart';
+import '../network/http_client_providers.dart';
 import '../network/pixiv_http_client.dart';
 import '../user/user_entity.dart';
 import '../user/user_repository.dart';

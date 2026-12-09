@@ -6,9 +6,10 @@ import '../../log.dart';
 import '../local_network_address.dart';
 import '../pixiv_client_identity.dart';
 
-import 'package:flutter/foundation.dart' show visibleForTesting;
+import 'package:meta/meta.dart';
 import 'package:http/http.dart' as http;
 
+import 'forwarding_byte_subscription.dart';
 import 'image_route_discovery.dart';
 import 'image_route_scores.dart';
 import 'network_fast_route_store.dart';

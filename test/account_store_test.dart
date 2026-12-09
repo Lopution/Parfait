@@ -7,11 +7,13 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:parfait/core/actionqueue/action_bootstrap.dart';
 import 'package:parfait/core/actionqueue/action_models.dart';
 import 'package:parfait/core/auth/account.dart';
+import 'package:parfait/core/auth/account_lifecycle_wiring.dart';
 import 'package:parfait/core/auth/account_repository.dart';
 import 'package:parfait/core/auth/account_store.dart';
 import 'package:parfait/core/auth/credential.dart';
 import 'package:parfait/core/auth/credential_store.dart';
 import 'package:parfait/core/history/history_repository.dart';
+import 'package:parfait/core/network/compat/network_providers.dart';
 import 'package:parfait/core/paging/feed_snapshot_store.dart';
 import 'package:parfait/core/profile/web_profile_session.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -385,6 +387,7 @@ void main() {
           historyRepositoryProvider.overrideWithValue(history),
         ],
       );
+      container.read(accountLifecycleWiringProvider);
 
       final store = container.read(accountStoreProvider.notifier);
       await container.read(accountStoreProvider.future);
@@ -437,6 +440,7 @@ void main() {
         historyRepositoryProvider.overrideWithValue(history),
       ],
     );
+    container.read(accountLifecycleWiringProvider);
     final store = container.read(accountStoreProvider.notifier);
     await container.read(accountStoreProvider.future);
     await store.upsertAccount(account('200'), credential('200'));
@@ -480,29 +484,37 @@ void main() {
           webProfileSessionProvider.overrideWithValue(session),
         ],
       );
+      container.read(accountLifecycleWiringProvider);
+      final policy = container.read(networkAccessPolicyProvider);
       final store = container.read(accountStoreProvider.notifier);
       await container.read(accountStoreProvider.future);
+      expect(policy.revision.value, 0);
       await store.upsertAccount(account('100'), credential('100'));
       await store.upsertAccount(account('200'), credential('200'));
       expect(session.clearCount, 0);
+      expect(policy.revision.value, 2);
 
-      // Background token refresh must not clear WebView cookies.
+      // Background token refresh must not clear WebView cookies or reset network.
       await store.saveRefreshed(account('200'), credential('200-new'));
       expect(session.clearCount, 0);
       expect(session.cookie, 'PHPSESSID=100_abc');
+      expect(policy.revision.value, 2);
 
       await store.switchAccount('100');
       expect(session.clearCount, 1);
       expect(session.cookie, isNull);
+      expect(policy.revision.value, 3);
 
       session.cookie = 'PHPSESSID=100_def';
       await store.markReauthRequired('100');
       expect(session.clearCount, 2);
+      expect(policy.revision.value, 4);
 
       session.cookie = 'PHPSESSID=100_ghi';
       await store.removeAccount('100');
       expect(session.clearCount, 3);
       expect(session.cookie, isNull);
+      expect(policy.revision.value, 5);
     },
   );
 

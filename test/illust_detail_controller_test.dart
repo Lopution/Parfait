@@ -8,7 +8,7 @@ import 'package:parfait/core/entity/illust_store.dart';
 import 'package:parfait/core/illust/illust_detail_controller.dart';
 import 'package:parfait/core/illust/related_illust_repository.dart';
 import 'package:parfait/core/network/api_error.dart';
-import 'package:parfait/core/network/pixiv_http_client.dart';
+import 'package:parfait/core/network/http_client_providers.dart';
 import 'package:parfait/core/profile/web_profile_session.dart';
 import 'package:parfait/core/search/search_feed_controller.dart';
 import 'package:parfait/core/search/search_models.dart';

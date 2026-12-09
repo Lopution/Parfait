@@ -1,0 +1,42 @@
+name: parfait_native
+description: Unified Flutter FFI plugin for Parfait (parfait-core + transitional MIT rhttp ECH transport).
+version: 0.1.0
+publish_to: 'none'
+
+environment:
+  sdk: ^3.11.0
+  flutter: '>=3.47.8'
+
+dependencies:
+  flutter:
+    sdk: flutter
+  flutter_rust_bridge: 2.13.0
+  freezed_annotation: ^3.0.0
+  http: ^1.5.0
+  http_profile: ^0.1.0
+  meta: ^1.12.0
+
+dev_dependencies:
+  build_runner: ^2.4.0
+  ffi: ^2.1.0
+  ffigen: ^11.0.0
+  flutter_lints: '>=3.0.0'
+  flutter_test:
+    sdk: flutter
+  freezed: ^3.0.0
+  mocktail: ^1.0.4
+
+flutter:
+  plugin:
+    platforms:
+      android:
+        package: com.flutter_rust_bridge.parfait_native
+        pluginClass: ParfaitNativePlugin
+      ios:
+        ffiPlugin: true
+      linux:
+        ffiPlugin: true
+      macos:
+        ffiPlugin: true
+      windows:
+        ffiPlugin: true

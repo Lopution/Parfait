@@ -1,15 +1,11 @@
-import 'dart:convert';
 import 'dart:io';
-import 'dart:isolate';
 import 'dart:typed_data';
 
-import 'package:archive/archive.dart' show getCrc32;
+import 'package:parfait_native/parfait_native.dart' as native;
 
-import '../image/image_header_bytes.dart';
-import '../logging/crash_log.dart';
+import '../network/rhttp_gate.dart';
 import 'ugoira_limits.dart';
 import 'ugoira_metadata.dart';
-import 'ugoira_zip_worker.dart';
 
 /// Strict ZIP/index failure. It is intentionally separate from image decode
 /// failures so the UI can report archive corruption and unsupported frames
@@ -36,6 +32,18 @@ class UgoiraZipEntry {
     required this.dataOffset,
   });
 
+  factory UgoiraZipEntry._fromNative(native.UgoiraZipEntryDto dto) =>
+      UgoiraZipEntry(
+        name: dto.name,
+        compressionMethod: dto.compressionMethod,
+        flags: dto.flags,
+        crc32: dto.crc32,
+        compressedSize: dto.compressedSize.toInt(),
+        uncompressedSize: dto.uncompressedSize.toInt(),
+        localHeaderOffset: dto.localHeaderOffset.toInt(),
+        dataOffset: dto.dataOffset.toInt(),
+      );
+
   final String name;
   final int compressionMethod;
   final int flags;
@@ -46,7 +54,7 @@ class UgoiraZipEntry {
   final int dataOffset;
 }
 
-enum UgoiraImageFormat { jpeg, png, webp }
+enum UgoiraImageFormat { jpeg, png, gif, webp }
 
 /// Image dimensions found from a bounded format header, before a Flutter
 /// codec is created and before native pixel memory can be allocated.
@@ -57,6 +65,18 @@ class UgoiraFrameHeader {
     required this.height,
   });
 
+  factory UgoiraFrameHeader._fromNative(native.UgoiraFrameHeaderDto dto) =>
+      UgoiraFrameHeader(
+        format: switch (dto.format) {
+          native.UgoiraImageFormatDto.jpeg => UgoiraImageFormat.jpeg,
+          native.UgoiraImageFormatDto.png => UgoiraImageFormat.png,
+          native.UgoiraImageFormatDto.gif => UgoiraImageFormat.gif,
+          native.UgoiraImageFormatDto.webp => UgoiraImageFormat.webp,
+        },
+        width: dto.width,
+        height: dto.height,
+      );
+
   final UgoiraImageFormat format;
   final int width;
   final int height;
@@ -64,109 +84,44 @@ class UgoiraFrameHeader {
   int get pixelCount => width * height;
 
   void validate(UgoiraLimits limits) {
-    if (width <= 0 ||
-        height <= 0 ||
-        width > limits.maxFrameDimension ||
-        height > limits.maxFrameDimension ||
-        pixelCount > limits.maxFramePixels ||
-        pixelCount > limits.maxDecodedWindowBytes ~/ 4) {
-      throw const UgoiraArchiveException('frame dimensions exceed limit');
-    }
+    _runNativeSync(
+      () => native.ugoiraValidateFrameHeader(
+        header: native.UgoiraFrameHeaderDto(
+          format: switch (format) {
+            UgoiraImageFormat.jpeg => native.UgoiraImageFormatDto.jpeg,
+            UgoiraImageFormat.png => native.UgoiraImageFormatDto.png,
+            UgoiraImageFormat.gif => native.UgoiraImageFormatDto.gif,
+            UgoiraImageFormat.webp => native.UgoiraImageFormatDto.webp,
+          },
+          width: width,
+          height: height,
+        ),
+        limits: _toNativeLimits(limits),
+      ),
+    );
   }
 
   static UgoiraFrameHeader parse(List<int> bytes) {
-    if (bytesHavePrefix(bytes, kPngMagic)) {
-      if (bytes.length < 24 ||
-          !bytesMatchAsciiAt(bytes, 12, 'IHDR') ||
-          readUint32Be(bytes, 16) == 0 ||
-          readUint32Be(bytes, 20) == 0) {
-        throw const UgoiraArchiveException('PNG header is malformed');
-      }
-      return UgoiraFrameHeader(
-        format: UgoiraImageFormat.png,
-        width: readUint32Be(bytes, 16),
-        height: readUint32Be(bytes, 20),
-      );
-    }
-
-    if (bytesHavePrefix(bytes, const [0xff, 0xd8])) {
-      return _parseJpeg(bytes);
-    }
-
-    if (bytesHavePrefix(bytes, const [0x52, 0x49, 0x46, 0x46]) &&
-        bytes.length >= 16 &&
-        bytesMatchAsciiAt(bytes, 8, 'WEBP')) {
-      return _parseWebp(bytes);
-    }
-
-    throw const UgoiraArchiveException('unsupported frame image format');
-  }
-
-  static UgoiraFrameHeader _parseJpeg(List<int> bytes) {
-    var offset = 2;
-    while (offset + 3 < bytes.length) {
-      if (bytes[offset] != 0xff) {
-        throw const UgoiraArchiveException('JPEG marker is malformed');
-      }
-      while (offset < bytes.length && bytes[offset] == 0xff) {
-        offset++;
-      }
-      if (offset >= bytes.length) break;
-      final marker = bytes[offset++];
-      if (marker == 0xd9 || marker == 0xda) break;
-      if (marker == 0x01 || (marker >= 0xd0 && marker <= 0xd7)) {
-        continue;
-      }
-      if (offset + 2 > bytes.length) break;
-      final length = readUint16Be(bytes, offset);
-      if (length < 2 || offset + length > bytes.length) break;
-      if (isJpegStartOfFrameMarker(marker)) {
-        if (length < 7) break;
-        final height = readUint16Be(bytes, offset + 3);
-        final width = readUint16Be(bytes, offset + 5);
-        if (width == 0 || height == 0) break;
-        return UgoiraFrameHeader(
-          format: UgoiraImageFormat.jpeg,
-          width: width,
-          height: height,
-        );
-      }
-      offset += length;
-    }
-    throw const UgoiraArchiveException('JPEG dimensions are missing');
-  }
-
-  static UgoiraFrameHeader _parseWebp(List<int> bytes) {
-    if (bytes.length < 30 || !bytesMatchAsciiAt(bytes, 12, 'VP8X')) {
-      throw const UgoiraArchiveException(
-        'WebP frame must expose a VP8X dimension header',
-      );
-    }
-    final width = 1 + readUint24Le(bytes, 24);
-    final height = 1 + readUint24Le(bytes, 27);
-    return UgoiraFrameHeader(
-      format: UgoiraImageFormat.webp,
-      width: width,
-      height: height,
+    final data = bytes is Uint8List ? bytes : Uint8List.fromList(bytes);
+    final dto = _runNativeSync(
+      () => native.ugoiraParseFrameHeader(bytes: data),
     );
+    return UgoiraFrameHeader._fromNative(dto);
   }
 }
 
-/// A safe, random-access index over a disk-backed Ugoira ZIP.
+/// A safe, random-access index over a disk-backed or in-memory Ugoira ZIP,
+/// backed by `parfait-core::ugoira` over the unified Rust FFI runtime.
 class SafeZipIndex {
   SafeZipIndex._({
-    _ArchiveReader? reader,
+    required native.NativeUgoiraArchive handle,
     required this.metadata,
     required this.limits,
     required List<UgoiraZipEntry> entries,
-    String? workerPath,
-  }) : _reader = reader,
-       _workerPath = workerPath,
+  }) : _handle = handle,
        entries = List.unmodifiable(entries);
 
-  final _ArchiveReader? _reader;
-  final String? _workerPath;
-  UgoiraZipWorker? _worker;
+  final native.NativeUgoiraArchive _handle;
   final UgoiraMetadata metadata;
   final UgoiraLimits limits;
   final List<UgoiraZipEntry> entries;
@@ -179,55 +134,47 @@ class SafeZipIndex {
     required UgoiraMetadata metadata,
     UgoiraLimits limits = const UgoiraLimits(),
   }) {
-    final data = Uint8List.fromList(bytes);
-    if (data.length > limits.maxArchiveCompressedBytes) {
-      throw const UgoiraArchiveException('archive exceeds compressed limit');
-    }
-    final eocd = _readEocd(data, data.length, baseOffset: 0);
-    if (eocd.centralSize > limits.maxCentralDirectoryBytes) {
-      throw const UgoiraArchiveException('central directory exceeds limit');
-    }
-    final central = data.sublist(eocd.centralOffset, eocd.centralEnd);
-    final drafts = _parseCentral(
-      central,
-      archiveLength: data.length,
-      eocd: eocd,
-      metadata: metadata,
-      limits: limits,
+    final data = bytes is Uint8List ? bytes : Uint8List.fromList(bytes);
+    final expectedFrames = [for (final frame in metadata.frames) frame.file];
+    final handle = _runNativeSync(
+      () => native.ugoiraOpenBytesSync(
+        bytes: data,
+        expectedFrames: expectedFrames,
+        limits: _toNativeLimits(limits),
+      ),
     );
-    final entries = [
-      for (final draft in drafts)
-        _completeEntryFromBytes(
-          draft,
-          data,
-          archiveLength: data.length,
-          centralOffset: eocd.centralOffset,
-        ),
-    ];
-    _validateEntryLayout(entries, eocd.centralOffset);
-    return SafeZipIndex._(
-      reader: _MemoryArchiveReader(data),
-      metadata: metadata,
-      limits: limits,
-      entries: _orderEntries(entries, metadata),
-    );
+    return _wrapHandle(handle, metadata: metadata, limits: limits);
   }
 
-  /// Opens and validates ZIP metadata/local headers on a background isolate.
+  /// Opens and validates ZIP metadata/local headers on Rust's blocking pool.
   static Future<SafeZipIndex> open(
     File file, {
     required UgoiraMetadata metadata,
     UgoiraLimits limits = const UgoiraLimits(),
   }) async {
-    final path = file.path;
-    final entries = await Isolate.run(
-      () => _openEntriesSync(path, metadata, limits),
+    await _ensureNativeReady();
+    final expectedFrames = [for (final frame in metadata.frames) frame.file];
+    final handle = await _runNativeAsync(
+      () => native.ugoiraOpenFile(
+        path: file.path,
+        expectedFrames: expectedFrames,
+        limits: _toNativeLimits(limits),
+      ),
     );
+    return _wrapHandle(handle, metadata: metadata, limits: limits);
+  }
+
+  static SafeZipIndex _wrapHandle(
+    native.NativeUgoiraArchive handle, {
+    required UgoiraMetadata metadata,
+    required UgoiraLimits limits,
+  }) {
+    final rawEntries = native.ugoiraArchiveEntries(archive: handle);
     return SafeZipIndex._(
-      workerPath: path,
+      handle: handle,
       metadata: metadata,
       limits: limits,
-      entries: entries,
+      entries: [for (final dto in rawEntries) UgoiraZipEntry._fromNative(dto)],
     );
   }
 
@@ -236,76 +183,44 @@ class SafeZipIndex {
     if (index < 0 || index >= entries.length) {
       throw RangeError.index(index, entries, 'index');
     }
-    return _readEntry(entries[index]);
+    return _runNativeAsync(
+      () => native.ugoiraReadFrameBytes(archive: _handle, index: index),
+    );
   }
 
   Future<UgoiraFrameHeader> inspectFrame(int index) async {
-    final bytes = await readFrameBytes(index);
-    final header = UgoiraFrameHeader.parse(bytes);
-    _validateFrameHeader(header);
-    return header;
+    _ensureOpen();
+    if (index < 0 || index >= entries.length) {
+      throw RangeError.index(index, entries, 'index');
+    }
+    final dto = await _runNativeAsync(
+      () => native.ugoiraInspectFrame(archive: _handle, index: index),
+    );
+    return UgoiraFrameHeader._fromNative(dto);
   }
 
   Future<void> dispose() async {
     if (_closed) return;
     _closed = true;
-    await _worker?.dispose();
-    _worker = null;
-    await _reader?.close();
+    if (!_handle.isDisposed) {
+      native.ugoiraDisposeArchive(archive: _handle);
+      _handle.dispose();
+    }
   }
 
-  Future<List<int>> _readEntry(UgoiraZipEntry entry) async {
-    if (_workerPath != null) {
-      return (_worker ??= UgoiraZipWorker(_workerPath)).readEntry(entry);
-    }
-    final compressed = await _reader!.read(
-      entry.dataOffset,
-      entry.compressedSize,
-    );
-    List<int> decoded;
-    try {
-      decoded = switch (entry.compressionMethod) {
-        0 => compressed,
-        8 => inflateCapped(compressed, entry.uncompressedSize),
-        _ => throw const UgoiraArchiveException('compression method rejected'),
-      };
-    } catch (error) {
-      if (error is UgoiraArchiveException) rethrow;
-      throw UgoiraArchiveException('frame decompression failed: $error');
-    }
-    if (decoded.length != entry.uncompressedSize) {
+  /// Raw deflate in chunks while failing as soon as output passes
+  /// [declaredSize]: a forged entry stops there instead of inflating
+  /// unboundedly before the size check.
+  static Uint8List inflateCapped(Uint8List compressed, int declaredSize) {
+    if (declaredSize < 0) {
       throw const UgoiraArchiveException('entry size does not match metadata');
     }
-    if (getCrc32(decoded) != entry.crc32) {
-      throw const UgoiraArchiveException('entry CRC mismatch');
-    }
-    return decoded;
-  }
-
-  /// Raw deflate in chunks into a sink that fails as soon as the output
-  /// passes [declaredSize]: a forged entry stops there instead of
-  /// inflating to gigabytes before the size check.
-  static Uint8List inflateCapped(Uint8List compressed, int declaredSize) {
-    final output = _CappedBytes(declaredSize);
-    final input = ZLibDecoder(raw: true).startChunkedConversion(output);
-    for (var start = 0; start < compressed.length; start += _inflateChunk) {
-      final end = start + _inflateChunk;
-      input.add(
-        Uint8List.sublistView(
-          compressed,
-          start,
-          end < compressed.length ? end : compressed.length,
-        ),
-      );
-    }
-    input.close();
-    return output.bytes.takeBytes();
-  }
-
-  static const _inflateChunk = 64 * 1024;
-
-  void _validateFrameHeader(UgoiraFrameHeader header) {
-    header.validate(limits);
+    return _runNativeSync(
+      () => native.ugoiraInflateCapped(
+        compressed: compressed,
+        declaredSize: BigInt.from(declaredSize),
+      ),
+    );
   }
 
   void _ensureOpen() {
@@ -313,441 +228,49 @@ class SafeZipIndex {
   }
 }
 
-class _CappedBytes implements Sink<List<int>> {
-  _CappedBytes(this.limit);
-
-  final int limit;
-  final bytes = BytesBuilder(copy: false);
-
-  @override
-  void add(List<int> chunk) {
-    if (bytes.length + chunk.length > limit) {
-      throw const UgoiraArchiveException(
-        'entry inflates past its declared size',
-      );
-    }
-    bytes.add(chunk);
+Future<void> _ensureNativeReady() async {
+  final ready = RhttpGate.ready;
+  if (ready != null) {
+    await ready;
   }
-
-  @override
-  void close() {}
+  await native.ParfaitNative.init();
 }
 
-List<UgoiraZipEntry> _orderEntries(
-  List<UgoiraZipEntry> entries,
-  UgoiraMetadata metadata,
-) {
-  final byName = <String, UgoiraZipEntry>{
-    for (final entry in entries) entry.name: entry,
-  };
-  final ordered = <UgoiraZipEntry>[];
-  for (final frame in metadata.frames) {
-    final entry = byName[frame.file];
-    if (entry == null) {
-      throw const UgoiraArchiveException(
-        'ZIP entry is missing a metadata frame',
-      );
-    }
-    ordered.add(entry);
-  }
-  return ordered;
-}
-
-class _Eocd {
-  const _Eocd({
-    required this.offset,
-    required this.centralOffset,
-    required this.centralSize,
-    required this.entryCount,
-  });
-
-  final int offset;
-  final int centralOffset;
-  final int centralSize;
-  final int entryCount;
-
-  int get centralEnd => centralOffset + centralSize;
-}
-
-class _EntryDraft {
-  const _EntryDraft({
-    required this.name,
-    required this.compressionMethod,
-    required this.flags,
-    required this.crc32,
-    required this.compressedSize,
-    required this.uncompressedSize,
-    required this.localHeaderOffset,
-  });
-
-  final String name;
-  final int compressionMethod;
-  final int flags;
-  final int crc32;
-  final int compressedSize;
-  final int uncompressedSize;
-  final int localHeaderOffset;
-}
-
-_Eocd _readEocd(Uint8List bytes, int archiveLength, {required int baseOffset}) {
-  for (var i = bytes.length - 22; i >= 0; i--) {
-    if (_u32(bytes, i) != 0x06054b50) continue;
-    final commentLength = _u16(bytes, i + 20);
-    if (i + 22 + commentLength != bytes.length) continue;
-    final disk = _u16(bytes, i + 4);
-    final centralDisk = _u16(bytes, i + 6);
-    final entriesOnDisk = _u16(bytes, i + 8);
-    final entries = _u16(bytes, i + 10);
-    final centralSize = _u32(bytes, i + 12);
-    final centralOffset = _u32(bytes, i + 16);
-    if (disk != 0 ||
-        centralDisk != 0 ||
-        entriesOnDisk != entries ||
-        entries == 0xffff ||
-        centralSize == 0xffffffff ||
-        centralOffset == 0xffffffff) {
-      throw const UgoiraArchiveException(
-        'ZIP64 or multi-disk archive rejected',
-      );
-    }
-    final absoluteOffset = centralOffset;
-    if (absoluteOffset < 0 ||
-        centralSize > archiveLength - absoluteOffset ||
-        absoluteOffset + centralSize > baseOffset + i) {
-      throw const UgoiraArchiveException('central directory range is invalid');
-    }
-    return _Eocd(
-      offset: baseOffset + i,
-      centralOffset: absoluteOffset,
-      centralSize: centralSize,
-      entryCount: entries,
-    );
-  }
-  throw const UgoiraArchiveException('ZIP end record is missing');
-}
-
-List<_EntryDraft> _parseCentral(
-  Uint8List central, {
-  required int archiveLength,
-  required _Eocd eocd,
-  required UgoiraMetadata metadata,
-  required UgoiraLimits limits,
-}) {
-  if (central.length > limits.maxCentralDirectoryBytes) {
-    throw const UgoiraArchiveException('central directory exceeds limit');
-  }
-  if (eocd.entryCount > limits.maxEntryCount ||
-      eocd.entryCount > limits.maxFrameCount ||
-      eocd.entryCount != metadata.frames.length) {
-    throw const UgoiraArchiveException('ZIP entry count does not match frames');
-  }
-  final expected = metadata.frames.map((frame) => frame.file).toSet();
-  final seen = <String>{};
-  final drafts = <_EntryDraft>[];
-  var offset = 0;
-  var compressedTotal = 0;
-  var uncompressedTotal = 0;
-  for (var i = 0; i < eocd.entryCount; i++) {
-    if (offset + 46 > central.length || _u32(central, offset) != 0x02014b50) {
-      throw const UgoiraArchiveException(
-        'central directory entry is malformed',
-      );
-    }
-    final flags = _u16(central, offset + 8);
-    final compression = _u16(central, offset + 10);
-    final crc32 = _u32(central, offset + 16);
-    final compressedSize = _u32(central, offset + 20);
-    final uncompressedSize = _u32(central, offset + 24);
-    final nameLength = _u16(central, offset + 28);
-    final extraLength = _u16(central, offset + 30);
-    final commentLength = _u16(central, offset + 32);
-    final diskNumber = _u16(central, offset + 34);
-    final localHeaderOffset = _u32(central, offset + 42);
-    if (compressedSize == 0xffffffff ||
-        uncompressedSize == 0xffffffff ||
-        localHeaderOffset == 0xffffffff ||
-        (flags & 0x1) != 0 ||
-        diskNumber != 0 ||
-        (compression != 0 && compression != 8) ||
-        uncompressedSize > limits.maxFrameUncompressedBytes) {
-      throw const UgoiraArchiveException(
-        'ZIP entry uses an unsupported feature',
-      );
-    }
-    final recordLength = 46 + nameLength + extraLength + commentLength;
-    if (offset + recordLength > central.length ||
-        localHeaderOffset > archiveLength - 30) {
-      throw const UgoiraArchiveException('ZIP entry range is invalid');
-    }
-    final nameBytes = central.sublist(offset + 46, offset + 46 + nameLength);
-    final name = _decodeName(nameBytes);
-    if (!_isSafeName(name) || !expected.contains(name) || !seen.add(name)) {
-      throw const UgoiraArchiveException(
-        'ZIP entry name is not an expected frame',
-      );
-    }
-    compressedTotal += compressedSize;
-    uncompressedTotal += uncompressedSize;
-    if (compressedTotal > limits.maxArchiveCompressedBytes ||
-        uncompressedTotal > limits.maxArchiveUncompressedBytes) {
-      throw const UgoiraArchiveException('archive size limit exceeded');
-    }
-    drafts.add(
-      _EntryDraft(
-        name: name,
-        compressionMethod: compression,
-        flags: flags,
-        crc32: crc32,
-        compressedSize: compressedSize,
-        uncompressedSize: uncompressedSize,
-        localHeaderOffset: localHeaderOffset,
+native.UgoiraLimitsDto _toNativeLimits(UgoiraLimits limits) =>
+    native.UgoiraLimitsDto(
+      maxArchiveCompressedBytes: BigInt.from(limits.maxArchiveCompressedBytes),
+      maxArchiveUncompressedBytes: BigInt.from(
+        limits.maxArchiveUncompressedBytes,
       ),
+      maxEntryCount: limits.maxEntryCount,
+      maxFrameCount: limits.maxFrameCount,
+      maxCentralDirectoryBytes: BigInt.from(limits.maxCentralDirectoryBytes),
+      maxCompressionRatio: limits.maxCompressionRatio,
+      maxFrameUncompressedBytes: BigInt.from(limits.maxFrameUncompressedBytes),
+      maxFrameDimension: limits.maxFrameDimension,
+      maxFramePixels: BigInt.from(limits.maxFramePixels),
+      maxDecodedWindowBytes: BigInt.from(limits.maxDecodedWindowBytes),
+      maxExportBytes: BigInt.from(limits.maxExportBytes),
     );
-    offset += recordLength;
-  }
-  if (offset != central.length || seen.length != expected.length) {
-    throw const UgoiraArchiveException(
-      'central directory has trailing or missing entries',
-    );
-  }
-  if (compressedTotal == 0 && uncompressedTotal > 0 ||
-      compressedTotal > 0 &&
-          uncompressedTotal / compressedTotal > limits.maxCompressionRatio) {
-    throw const UgoiraArchiveException(
-      'archive compression ratio exceeds limit',
-    );
-  }
-  return drafts;
-}
 
-UgoiraZipEntry _completeEntryFromBytes(
-  _EntryDraft draft,
-  Uint8List archive, {
-  required int archiveLength,
-  required int centralOffset,
-}) {
-  if (draft.localHeaderOffset < 0 ||
-      draft.localHeaderOffset > archiveLength - 30) {
-    throw const UgoiraArchiveException('local ZIP header range is invalid');
-  }
-  final prefix = archive.sublist(
-    draft.localHeaderOffset,
-    draft.localHeaderOffset + 30,
-  );
-  final length = _localHeaderLength(prefix);
-  if (length > archiveLength - draft.localHeaderOffset) {
-    throw const UgoiraArchiveException('local ZIP header is truncated');
-  }
-  final local = archive.sublist(
-    draft.localHeaderOffset,
-    draft.localHeaderOffset + length,
-  );
-  return _completeEntry(
-    draft,
-    local,
-    archiveLength: archiveLength,
-    centralOffset: centralOffset,
-  );
-}
-
-int _localHeaderLength(Uint8List local) {
-  if (local.length < 30 || _u32(local, 0) != 0x04034b50) {
-    throw const UgoiraArchiveException('local ZIP header is malformed');
-  }
-  final nameLength = _u16(local, 26);
-  final extraLength = _u16(local, 28);
-  return 30 + nameLength + extraLength;
-}
-
-UgoiraZipEntry _completeEntry(
-  _EntryDraft draft,
-  Uint8List local, {
-  required int archiveLength,
-  required int centralOffset,
-}) {
-  if (local.length < 30 || _u32(local, 0) != 0x04034b50) {
-    throw const UgoiraArchiveException('local ZIP header is malformed');
-  }
-  final localFlags = _u16(local, 6);
-  final localCompression = _u16(local, 8);
-  final localCrc = _u32(local, 14);
-  final localCompressed = _u32(local, 18);
-  final localUncompressed = _u32(local, 22);
-  final nameLength = _u16(local, 26);
-  final extraLength = _u16(local, 28);
-  final requiredLength = 30 + nameLength + extraLength;
-  if (requiredLength > local.length) {
-    throw const UgoiraArchiveException('local ZIP header is truncated');
-  }
-  final localName = _decodeName(local.sublist(30, 30 + nameLength));
-  if (localName != draft.name ||
-      localFlags != draft.flags ||
-      localCompression != draft.compressionMethod ||
-      (draft.flags & 0x8) == 0 &&
-          (localCrc != draft.crc32 ||
-              localCompressed != draft.compressedSize ||
-              localUncompressed != draft.uncompressedSize)) {
-    throw const UgoiraArchiveException('local and central ZIP headers differ');
-  }
-  final dataOffset = draft.localHeaderOffset + requiredLength;
-  if (dataOffset < 0 ||
-      dataOffset > archiveLength - draft.compressedSize ||
-      dataOffset + draft.compressedSize > centralOffset) {
-    throw const UgoiraArchiveException('ZIP entry data range is invalid');
-  }
-  return UgoiraZipEntry(
-    name: draft.name,
-    compressionMethod: draft.compressionMethod,
-    flags: draft.flags,
-    crc32: draft.crc32,
-    compressedSize: draft.compressedSize,
-    uncompressedSize: draft.uncompressedSize,
-    localHeaderOffset: draft.localHeaderOffset,
-    dataOffset: dataOffset,
-  );
-}
-
-void _validateEntryLayout(List<UgoiraZipEntry> entries, int centralOffset) {
-  final ranges = [
-    for (final entry in entries)
-      (
-        start: entry.localHeaderOffset,
-        end: entry.dataOffset + entry.compressedSize,
-      ),
-  ]..sort((left, right) => left.start.compareTo(right.start));
-  var previousEnd = 0;
-  for (final range in ranges) {
-    if (range.start < 0 ||
-        range.end < range.start ||
-        range.end > centralOffset ||
-        range.start < previousEnd) {
-      throw const UgoiraArchiveException('ZIP entries overlap');
-    }
-    previousEnd = range.end;
-  }
-}
-
-String _decodeName(List<int> bytes) {
+T _runNativeSync<T>(T Function() fn) {
   try {
-    // Pixiv frame names are UTF-8/ASCII. Rejecting non-UTF-8 is safer than
-    // guessing a legacy code page and accidentally changing path identity.
-    return utf8.decode(bytes, allowMalformed: false);
-  } on FormatException {
-    throw const UgoiraArchiveException('ZIP entry name is not valid UTF-8');
+    return fn();
+  } on native.UgoiraFfiError catch (error) {
+    throw _mapNativeError(error);
   }
 }
 
-bool _isSafeName(String name) {
-  if (name.isEmpty ||
-      name.length > 255 ||
-      name.startsWith('/') ||
-      name.startsWith('\\') ||
-      name.contains('/') ||
-      name.contains('\\') ||
-      name == '.' ||
-      name == '..' ||
-      name.contains('..')) {
-    return false;
-  }
-  return !name.codeUnits.any(
-    (unit) => unit == 0 || unit < 0x20 || unit == 0x7f,
-  );
-}
-
-int _u16(Uint8List bytes, int offset) =>
-    bytes[offset] | (bytes[offset + 1] << 8);
-
-int _u32(Uint8List bytes, int offset) =>
-    bytes[offset] |
-    (bytes[offset + 1] << 8) |
-    (bytes[offset + 2] << 16) |
-    (bytes[offset + 3] << 24);
-
-abstract class _ArchiveReader {
-  Future<Uint8List> read(int offset, int length);
-
-  Future<void> close();
-}
-
-class _MemoryArchiveReader implements _ArchiveReader {
-  _MemoryArchiveReader(this._bytes);
-
-  final Uint8List _bytes;
-
-  @override
-  Future<Uint8List> read(int offset, int length) async {
-    if (offset < 0 || length < 0 || offset > _bytes.length - length) {
-      throw const UgoiraArchiveException('archive read range is invalid');
-    }
-    return Uint8List.sublistView(_bytes, offset, offset + length);
-  }
-
-  @override
-  Future<void> close() async {}
-}
-
-List<UgoiraZipEntry> _openEntriesSync(
-  String path,
-  UgoiraMetadata metadata,
-  UgoiraLimits limits,
-) {
-  final raf = File(path).openSync();
+Future<T> _runNativeAsync<T>(Future<T> Function() fn) async {
   try {
-    final length = raf.lengthSync();
-    if (length > limits.maxArchiveCompressedBytes) {
-      throw const UgoiraArchiveException('archive exceeds compressed limit');
-    }
-    final tailLength = length < 65557 ? length : 65557;
-    final tail = _readSliceSync(raf, length - tailLength, tailLength);
-    final eocd = _readEocd(tail, length, baseOffset: length - tailLength);
-    if (eocd.centralSize > limits.maxCentralDirectoryBytes) {
-      throw const UgoiraArchiveException('central directory exceeds limit');
-    }
-    final central = _readSliceSync(raf, eocd.centralOffset, eocd.centralSize);
-    final drafts = _parseCentral(
-      central,
-      archiveLength: length,
-      eocd: eocd,
-      metadata: metadata,
-      limits: limits,
-    );
-    final entries = <UgoiraZipEntry>[];
-    for (final draft in drafts) {
-      final localPrefix = _readSliceSync(raf, draft.localHeaderOffset, 30);
-      final localLength = _localHeaderLength(localPrefix);
-      final local = _readSliceSync(raf, draft.localHeaderOffset, localLength);
-      entries.add(
-        _completeEntry(
-          draft,
-          local,
-          archiveLength: length,
-          centralOffset: eocd.centralOffset,
-        ),
-      );
-    }
-    _validateEntryLayout(entries, eocd.centralOffset);
-    return _orderEntries(entries, metadata);
-  } finally {
-    raf.closeSync();
+    return await fn();
+  } on native.UgoiraFfiError catch (error) {
+    throw _mapNativeError(error);
   }
 }
 
-Uint8List _readSliceSync(RandomAccessFile file, int offset, int length) {
-  if (offset < 0 || length < 0) {
-    throw const UgoiraArchiveException('archive read range is invalid');
-  }
-  try {
-    file.setPositionSync(offset);
-    final bytes = file.readSync(length);
-    if (bytes.length != length) {
-      throw const UgoiraArchiveException('archive read was truncated');
-    }
-    return bytes;
-  } on UgoiraArchiveException {
-    rethrow;
-  } on FileSystemException catch (error) {
-    throw UgoiraArchiveException(
-      'archive read failed: ${CrashLog.describe(error)}',
-    );
-  }
-}
+Object _mapNativeError(native.UgoiraFfiError error) => switch (error.kind) {
+  native.UgoiraFfiErrorKind.disposed => StateError(error.message),
+  native.UgoiraFfiErrorKind.indexOutOfBounds => RangeError(error.message),
+  native.UgoiraFfiErrorKind.archive => UgoiraArchiveException(error.message),
+};

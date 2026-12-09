@@ -8,9 +8,53 @@ import '../ui/theme/parfait_theme_data.dart';
 
 import '../../core/platform/desktop_window_channel.dart';
 import '../../core/platform/platform_caps.dart';
-import '../window/desktop_title_bar.dart';
 import 'app_breakpoints.dart';
 import 'input_modality.dart';
+
+void _noopAction() {}
+void _noopRegions(List<DesktopTitleBarRegion> _) {}
+
+/// Action callbacks exposed by desktop window scopes to title-bar frames.
+@immutable
+class DesktopWindowActions {
+  const DesktopWindowActions({
+    required this.onMinimize,
+    required this.onToggleMaximize,
+    required this.onClose,
+    required this.onToggleFullScreen,
+    required this.onStartDragging,
+    required this.onTitleBarDoubleClick,
+    required this.onRegionsChanged,
+    this.onRegionsWithHeightChanged,
+    this.onRestoreEditMenu,
+  });
+
+  /// Non-interactive stub actions used in simulated desktop shells and review
+  /// screenshots so caption buttons render in their enabled state.
+  static const DesktopWindowActions noop = DesktopWindowActions(
+    onMinimize: _noopAction,
+    onToggleMaximize: _noopAction,
+    onClose: _noopAction,
+    onToggleFullScreen: _noopAction,
+    onStartDragging: _noopAction,
+    onTitleBarDoubleClick: _noopAction,
+    onRegionsChanged: _noopRegions,
+  );
+
+  final VoidCallback onMinimize;
+  final VoidCallback onToggleMaximize;
+  final VoidCallback onClose;
+  final VoidCallback onToggleFullScreen;
+  final VoidCallback onStartDragging;
+  final VoidCallback onTitleBarDoubleClick;
+  final ValueChanged<List<DesktopTitleBarRegion>> onRegionsChanged;
+  final void Function(
+    List<DesktopTitleBarRegion> regions,
+    double titleBarHeight,
+  )?
+  onRegionsWithHeightChanged;
+  final VoidCallback? onRestoreEditMenu;
+}
 
 /// Material 3 window width tier independent of platform or input modality.
 enum WindowWidthClass { compact, medium, expanded, large, extraLarge }

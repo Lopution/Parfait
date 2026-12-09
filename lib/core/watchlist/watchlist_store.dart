@@ -8,6 +8,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../mutation/mutation_models.dart';
 import '../mutation/optimistic_toggle_store.dart';
 import '../series/series_store.dart';
+import '../settings/preference_keys.dart';
 import '../settings/shared_preferences.dart';
 import 'watchlist_models.dart';
 
@@ -35,27 +36,20 @@ class WatchlistStore
   );
 
   @override
-  WatchlistEntry buildPendingEntry(
-    WatchlistEntry? previous,
-    WatchlistOp operation,
-  ) => WatchlistEntry(
+  WatchlistEntry rebuildEntry(
+    WatchlistEntry? previous, {
+    required WatchlistOp? pending,
+    required bool? wish,
+    required Object? error,
+    required MutationStatus status,
+  }) => WatchlistEntry(
     added: previous?.added ?? false,
-    pending: operation,
-    wish: operation.targetValue,
+    pending: pending,
+    wish: wish,
+    error: error,
     confirmedRevision: previous?.confirmedRevision,
-    status: MutationStatus.pending,
+    status: status,
   );
-
-  @override
-  WatchlistEntry withWish(
-    WatchlistEntry entry,
-    bool wish, {
-    required bool clearWish,
-  }) => entry.copyWith(wish: wish, clearWish: clearWish);
-
-  @override
-  WatchlistEntry withStatus(WatchlistEntry entry, MutationStatus status) =>
-      entry.copyWith(status: status);
 
   @override
   WatchlistEntry buildCommittedEntry(
@@ -66,18 +60,6 @@ class WatchlistStore
     wish: wish,
     confirmedRevision: operation.revision,
     status: MutationStatus.confirmed,
-  );
-
-  @override
-  WatchlistEntry buildRolledBackEntry(
-    WatchlistEntry previous, {
-    required MutationStatus status,
-    Object? error,
-  }) => WatchlistEntry(
-    added: previous.added,
-    error: error,
-    confirmedRevision: previous.confirmedRevision,
-    status: status,
   );
 
   @override
@@ -144,7 +126,11 @@ class WatchlistReadCursor {
   final SharedPreferencesAsync _preferences;
 
   static String _key(String accountId, WatchlistKey key) =>
-      'watchlist.read_cursor.$accountId.${key.type.apiValue}.${key.seriesId}';
+      PreferenceKeys.watchlistReadCursor(
+        accountId,
+        key.type.apiValue,
+        key.seriesId,
+      );
 
   /// The latest content id the user has opened locally; null = never seen.
   Future<int?> read(String accountId, WatchlistKey key) async {

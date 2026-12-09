@@ -84,10 +84,8 @@ const _grandfatheredFileLineCaps = <String, int>{
   'lib/app/widgets/feed/illust_card.dart': 858,
   'lib/app/widgets/home_branch_stack.dart': 888,
   'lib/app/widgets/ranking_category_sheet.dart': 906,
-  'lib/core/download/download_manager.dart': 1770,
   'lib/core/network/compat/network_policy.dart': 840,
   'lib/core/network/compat/network_policy_ladder.dart': 1179,
-  'lib/core/novel/novel_entity.dart': 1902,
   'lib/core/paging/paged_feed_controller.dart': 911,
   'lib/core/search/search_models.dart': 921,
   'lib/features/illust/detail/illust_detail_pager_page.dart': 1040,
@@ -107,8 +105,7 @@ const _grandfatheredFileLineCaps = <String, int>{
 /// pinned at their summed line count plus 20-line slack.
 const _grandfatheredLibraryLineCaps = <String, int>{
   'lib/app/motion/hero_transition.dart': 1636,
-  'lib/core/download/download_manager.dart': 1997,
-  'lib/core/network/compat/network_policy.dart': 2377,
+  'lib/core/network/compat/network_policy.dart': 2342,
   'lib/features/illust/viewer/image_viewer_page.dart': 2248,
   'lib/features/novel/novel_reader.dart': 1710,
   'lib/features/novel/novel_reader_stage.dart': 1777,
@@ -285,6 +282,50 @@ double _overlap(List<String> a, List<String> b) {
     }
   }
   return common / (a.length < b.length ? a.length : b.length);
+}
+
+/// Tarjan SCC over a directed file graph, returning components with > 1 node
+/// sorted largest-first.
+List<List<String>> _findSccs(
+  Iterable<String> nodes,
+  Map<String, Set<String>> adj,
+) {
+  var nextIndex = 0;
+  final index = <String, int>{};
+  final low = <String, int>{};
+  final stack = <String>[];
+  final onStack = <String>{};
+  final sccs = <List<String>>[];
+
+  void visit(String v) {
+    index[v] = low[v] = nextIndex++;
+    stack.add(v);
+    onStack.add(v);
+    for (final w in adj[v] ?? const <String>{}) {
+      if (!index.containsKey(w)) {
+        visit(w);
+        if (low[w]! < low[v]!) low[v] = low[w]!;
+      } else if (onStack.contains(w)) {
+        if (index[w]! < low[v]!) low[v] = index[w]!;
+      }
+    }
+    if (low[v] == index[v]) {
+      final comp = <String>[];
+      while (true) {
+        final w = stack.removeLast();
+        onStack.remove(w);
+        comp.add(w);
+        if (w == v) break;
+      }
+      if (comp.length > 1) sccs.add(comp..sort());
+    }
+  }
+
+  for (final node in nodes) {
+    if (!index.containsKey(node)) visit(node);
+  }
+  sccs.sort((a, b) => b.length.compareTo(a.length));
+  return sccs;
 }
 
 void main() {
@@ -790,5 +831,229 @@ void main() {
         'lib/app/motion/motion_tokens.dart',
       },
     ),
+  );
+
+  test(
+    'ARCH-01 lib/core and lib/app file-level cycles stay within ratchets',
+    () {
+      List<List<String>> layerSccs(String prefix) {
+        final nodes = {
+          for (final path in libNoComments.keys)
+            if (path.startsWith(prefix)) path,
+        };
+        final adj = <String, Set<String>>{};
+        for (final f in nodes) {
+          final src = libNoComments[f]!;
+          final targets = adj[f] = <String>{};
+          for (final m in _importOrExportRegExp.allMatches(src)) {
+            final to = _resolveUri(f, m.group(1)!);
+            if (to != null && to != f && nodes.contains(to)) targets.add(to);
+          }
+        }
+        return _findSccs(nodes, adj);
+      }
+
+      final coreSccs = layerSccs('lib/core/');
+      final coreViolations = <String>[
+        for (final comp in coreSccs)
+          if (comp.length > 3 ||
+              {for (final f in comp) f.split('/')[2]}.length > 1)
+            '[${comp.length}] ${comp.join(', ')}',
+      ];
+      expect(
+        coreViolations,
+        isEmpty,
+        reason:
+            'ARCH-01 lib/core must keep zero cross-subpackage file cycles and '
+            'intra-subpackage SCCs <= 3:\n${coreViolations.join('\n')}',
+      );
+
+      final appSccs = layerSccs('lib/app/');
+      final appViolations = <String>[
+        for (final comp in appSccs)
+          if (comp.length > 4) '[${comp.length}] ${comp.join(', ')}',
+      ];
+      expect(
+        appViolations,
+        isEmpty,
+        reason:
+            'ARCH-01 lib/app file cycles must stay <= 4 files per SCC:\n'
+            '${appViolations.join('\n')}',
+      );
+    },
+  );
+
+  test(
+    'PREF-09 SharedPreferencesAsync is constructed only in shared_preferences.dart',
+    () => expectNoLibMatch(
+      RegExp(
+        r'\b(?:SharedPreferencesAsync|SharedPreferencesWithCache)\s*\('
+        r'|\bSharedPreferences\.getInstance\s*\(',
+      ),
+      'PREF-09 obtain SharedPreferencesAsync from sharedPreferencesProvider '
+      'or createSharedPreferences() in lib/core/settings/shared_preferences.dart',
+      exclude: const {'lib/core/settings/shared_preferences.dart'},
+    ),
+  );
+
+  test('PREF-09 SharedPreferences keys come only from PreferenceKeys', () {
+    const typedMethod =
+        r'\.(?:get|set)(?:String|Int|Double|Bool|StringList)\s*\(\s*';
+    final directTypedLiteral = RegExp('$typedMethod(?:r?[\'"])');
+    final typedKeyArg = RegExp('$typedMethod([A-Za-z_][A-Za-z0-9_]*)');
+    final prefsVarDecl = RegExp(
+      r'\bSharedPreferencesAsync\??\s+([A-Za-z_][A-Za-z0-9_]*)\b'
+      r'|\b(?:final|var)\s+([A-Za-z_][A-Za-z0-9_]*)\s*=\s*[^;]*\b'
+      r'(?:sharedPreferencesProvider|createSharedPreferences\s*\()',
+    );
+    final storageKeyLiteral = RegExp(
+      r'''\b(?:storageKey|persistenceKey)\s*:\s*r?['"]'''
+      r'''|\bconst\s+(?:String\s+)?\w*StorageKey\s*=\s*r?['"]''',
+    );
+    final literalKeyDecl = RegExp(
+      r'''\b(?:static\s+)?const\s+(?:String\s+)?([A-Za-z_][A-Za-z0-9_]*)\s*=\s*r?['"]'''
+      r'''|\bString\s+([A-Za-z_][A-Za-z0-9_]*)\s*\([^)]*\)\s*=>\s*r?['"]''',
+    );
+    final setConstDecl = RegExp(
+      r'\b(?:static\s+)?const\s+(?:<[^>]+>\s*)?([A-Za-z_][A-Za-z0-9_]*)\s*=\s*(?:<[^>]+>\s*)?\{([^}]*)\}',
+      dotAll: true,
+    );
+    final quotePattern = RegExp(r'''r?['"]''');
+    final identPattern = RegExp(r'\b[A-Za-z_][A-Za-z0-9_]*\b');
+
+    final violations = <String>[];
+    for (final MapEntry(key: path, value: src) in libNoComments.entries) {
+      if (path == 'lib/core/settings/preference_keys.dart' ||
+          _isGeneratedLibFile(path)) {
+        continue;
+      }
+      if (storageKeyLiteral.hasMatch(src)) {
+        violations.add(
+          '  $path: raw string literal used as storageKey/persistenceKey',
+        );
+      }
+
+      final receivers = <String>[
+        r'(?:read|watch)\(\s*sharedPreferencesProvider\s*\)',
+        r'createSharedPreferences\s*\(\s*\)',
+        for (final m in prefsVarDecl.allMatches(src))
+          RegExp.escape((m.group(1) ?? m.group(2))!),
+      ];
+      final receiverExpr = '(?:${receivers.join('|')})';
+      final directRemoveLiteral = RegExp(
+        '$receiverExpr\\s*\\.(?:remove|containsKey)\\s*\\(\\s*r?[\'"]'
+        '|$receiverExpr\\s*\\.(?:getAll|getKeys|clear)\\s*\\([^)]*allowList\\s*:'
+        '\\s*(?:const\\s+)?(?:<[^>]+>\\s*)?\\{[^}]*r?[\'"]',
+        dotAll: true,
+      );
+      if (directTypedLiteral.hasMatch(src) ||
+          directRemoveLiteral.hasMatch(src)) {
+        violations.add(
+          '  $path: raw string literal passed to SharedPreferencesAsync',
+        );
+      }
+
+      final keyIdents = <String>{
+        for (final m in typedKeyArg.allMatches(src)) m.group(1)!,
+      };
+      final removeArg = RegExp(
+        '$receiverExpr\\s*\\.(?:remove|containsKey)\\s*\\(\\s*([A-Za-z_][A-Za-z0-9_]*)',
+      );
+      for (final m in removeArg.allMatches(src)) {
+        keyIdents.add(m.group(1)!);
+      }
+      final allowListArg = RegExp(
+        '$receiverExpr\\s*\\.(?:getAll|getKeys|clear)\\s*\\([^)]*allowList\\s*:\\s*([A-Za-z_][A-Za-z0-9_]*)',
+        dotAll: true,
+      );
+      final allowListIdents = <String>{
+        for (final m in allowListArg.allMatches(src)) m.group(1)!,
+      };
+      if (keyIdents.isEmpty && allowListIdents.isEmpty) continue;
+
+      if (!src.contains('PreferenceKeys.')) {
+        violations.add(
+          '  $path: calls SharedPreferencesAsync without referencing PreferenceKeys',
+        );
+      }
+
+      final literalConsts = <String>{
+        for (final m in literalKeyDecl.allMatches(src))
+          (m.group(1) ?? m.group(2))!,
+      };
+      for (final ident in keyIdents) {
+        if (literalConsts.contains(ident)) {
+          violations.add(
+            '  $path: SharedPreferences key `$ident` is a raw string literal',
+          );
+        }
+      }
+      if (allowListIdents.isNotEmpty) {
+        for (final m in setConstDecl.allMatches(src)) {
+          if (!allowListIdents.contains(m.group(1))) continue;
+          final body = m.group(2)!;
+          if (quotePattern.hasMatch(body)) {
+            violations.add(
+              '  $path: allowList `${m.group(1)}` contains a raw string literal',
+            );
+          }
+          for (final tok in identPattern.allMatches(body)) {
+            if (literalConsts.contains(tok.group(0))) {
+              violations.add(
+                '  $path: allowList `${m.group(1)}` includes literal key `${tok.group(0)}`',
+              );
+            }
+          }
+        }
+      }
+    }
+
+    expect(
+      violations,
+      isEmpty,
+      reason:
+          'PREF-09 define every SharedPreferences key in '
+          'lib/core/settings/preference_keys.dart (PreferenceKeys.*):\n'
+          '${violations.join('\n')}',
+    );
+  });
+
+  test(
+    'ARCH-01 lib/core foundation imports and PixivHttpClient stay decoupled',
+    () {
+      const maxCoreFoundationImports = 14;
+      final foundationImports = <String>[
+        for (final MapEntry(key: path, value: src) in libNoComments.entries)
+          if (path.startsWith('lib/core/') &&
+              src.contains('package:flutter/foundation.dart'))
+            path,
+      ]..sort();
+      expect(
+        foundationImports.length,
+        lessThanOrEqualTo(maxCoreFoundationImports),
+        reason:
+            'ARCH-01 use package:meta/meta.dart for @immutable/'
+            '@visibleForTesting/@protected in lib/core/ instead of '
+            'package:flutter/foundation.dart (${foundationImports.length} > '
+            '$maxCoreFoundationImports):\n${foundationImports.join('\n')}',
+      );
+
+      final httpClientSrc =
+          libNoComments['lib/core/network/pixiv_http_client.dart']!;
+      expect(
+        httpClientSrc,
+        isNot(contains('account_store.dart')),
+        reason:
+            'ARCH-01 pixiv_http_client.dart must depend on PixivAuthSession, '
+            'never AccountStore directly',
+      );
+      expect(
+        httpClientSrc,
+        isNot(contains('package:flutter_riverpod/')),
+        reason:
+            'ARCH-01 pixiv_http_client.dart must stay free of flutter_riverpod '
+            '(wire providers in http_client_providers.dart)',
+      );
+    },
   );
 }
