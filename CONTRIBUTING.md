@@ -10,7 +10,8 @@ Thanks for your interest in Parfait. Bug reports and feature ideas go to [Issues
 | `lib/core/` | Business logic: pixiv API, network policy, downloads, storage, updater |
 | `lib/features/` | Screens, one directory per feature |
 | `lib/l10n/` | Translations (`app_*.arb`) and the generated localizations |
-| `plugins/rhttp/` | The Rust network layer: a fork of [rhttp](https://codeberg.org/Tienisto/rhttp) (reqwest, rustls, tokio) bridged with flutter_rust_bridge, with DoH and ECH support |
+| `rust/` | Multi-platform Rust workspace (`parfait-core`, `parfait-cli`, `parfait-ffi`) |
+| `plugins/parfait_native/` | Unified Flutter FFI plugin bridging `parfait-ffi` (including the transitional [rhttp](https://codeberg.org/Tienisto/rhttp) DoH/ECH transport) via flutter_rust_bridge |
 | `plugins/flutter_inappwebview_android/` | Patched WebView plugin, used through `dependency_overrides` |
 | `test/` | Flutter tests |
 | `tool/` | Release, code generation and README asset scripts |
@@ -45,12 +46,12 @@ flutter analyze
 flutter test
 ```
 
-When you touch `plugins/rhttp/`:
+When you touch `rust/` or `plugins/parfait_native/`:
 
 ```bash
 tool/frb_check.sh
-(cd plugins/rhttp/rhttp && flutter test)
-(cd plugins/rhttp/rhttp/rust && cargo fmt --check && cargo test --locked)
+(cd plugins/parfait_native && flutter test)
+(cd rust && cargo fmt --check && cargo test --locked)
 ```
 
 ## Translations

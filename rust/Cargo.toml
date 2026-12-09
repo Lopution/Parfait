@@ -16,8 +16,8 @@ crc32fast = "1.5.2"
 flate2 = { version = "1.1.10", default-features = false, features = ["rust_backend"] }
 parfait-core = { path = "crates/parfait-core" }
 
-# Matches RHTTP-06 / plugins/rhttp/rhttp/rust/Cargo.toml so Stage 1B's unified
-# cdylib keeps identical release optimization and size characteristics.
+# Release optimization and size profile for the unified libparfait_native
+# cdylib (RHTTP-06).
 [profile.release]
 opt-level = 3
 strip = true

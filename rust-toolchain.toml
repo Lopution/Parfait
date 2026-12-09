@@ -1,5 +1,5 @@
 # Lives at the app root on purpose: cargokit resolves `<app root>/rust-toolchain.toml`
-# when it builds plugins/rhttp/rhttp/rust for the APK, and rustup walks up from
+# when it builds rust/crates/parfait-ffi for the APK, and rustup walks up from
 # that crate directory to the same file, so `cargo test` and the APK build
 # share one pin.
 [toolchain]
