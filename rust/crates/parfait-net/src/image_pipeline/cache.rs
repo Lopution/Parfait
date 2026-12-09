@@ -835,7 +835,7 @@ impl ActiveTmpGuard {
             self.inner
                 .state
                 .lock()
-                .unwrap()
+                .unwrap_or_else(|e| e.into_inner())
                 .active_tmp_names
                 .remove(&self.tmp_name);
         }

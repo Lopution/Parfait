@@ -502,7 +502,7 @@ where
         self.coord.flight.set_on_seen(None);
         self.timer_handle.abort();
         let hedge_cancel = {
-            let mut state = self.coord.state.lock().unwrap();
+            let mut state = self.coord.state.lock().unwrap_or_else(|e| e.into_inner());
             state.finished = true;
             state.timer_armed = false;
             state.hedge_cancel.clone()
@@ -1165,6 +1165,16 @@ async fn run_hedge<B, T, E, SE>(
         }
     }
     drop(body);
+
+    // Validate declared Content-Length before claiming victory so a truncated
+    // (or oversized) hedge EOF fails silently instead of aborting a healthy primary.
+    if let Some(declared) = length {
+        if collected.len() as u64 != declared {
+            drop(permit);
+            coord.on_hedge_failed();
+            return;
+        }
+    }
 
     let primary_rx = {
         let mut state = coord.state.lock().unwrap();

@@ -214,23 +214,29 @@ impl LanePermitGate {
 
     /// Releases one permit, passing it directly to the first queued waiter for
     /// which `wants(url)` returns `true` and dropping skipped unwanted waiters.
-    pub fn release_with<F>(&mut self, mut wants: F)
+    /// Returns the URLs of all waiters dropped during this release.
+    pub fn release_with<F>(&mut self, mut wants: F) -> Vec<String>
     where
         F: FnMut(&str) -> bool,
     {
+        let mut dropped = Vec::new();
         while let Some(next) = self.waiters.pop_front() {
             if wants(&next.url) {
+                let url = next.url.clone();
                 if next.tx.send(Ok(self.lane)).is_ok() {
                     // Slot transferred directly without dipping in_flight.
-                    return;
+                    return dropped;
                 }
                 // Receiver already dropped; keep looking for a live waiter.
+                dropped.push(url);
                 continue;
             }
+            dropped.push(next.url.clone());
             Self::drop_waiter(next);
         }
         debug_assert!(self.in_flight > 0, "LanePermitGate released without holder");
         self.in_flight = self.in_flight.saturating_sub(1);
+        dropped
     }
 
     /// Drops every queued waiter (used on scheduler disposal).
@@ -665,6 +671,9 @@ fn drop_queued_if_unwanted<T, E>(inner: &SchedulerInner<T, E>, url: &str, flight
         state.background.take(url)
     };
     if let Some(waiter) = waiter {
+        // Detach the FetchEntry under the same lock so an immediate re-submit
+        // starts a fresh flight instead of coalescing onto the dropped waiter.
+        let _ = detach_fetch_locked(&mut state, url, flight_id);
         LanePermitGate::drop_waiter(waiter);
     }
 }
@@ -695,7 +704,7 @@ impl<T, E> Drop for PermitGuard<T, E> {
             return;
         };
         let senders = {
-            let mut state = self.inner.state.lock().unwrap();
+            let mut state = self.inner.state.lock().unwrap_or_else(|e| e.into_inner());
             let senders = detach_fetch_locked(&mut state, &self.url, self.flight_id);
             release_lane_locked(&mut state, lane);
             senders
@@ -738,11 +747,27 @@ fn release_lane_locked<T, E>(state: &mut SchedulerState<T, E>, lane: LaneKind) {
         foreground,
         background,
         fetches,
+        live_tokens,
         ..
     } = state;
-    match lane {
+    let dropped_urls = match lane {
         LaneKind::Foreground => foreground.release_with(|u| wants_locked(fetches, u)),
         LaneKind::Background => background.release_with(|u| wants_locked(fetches, u)),
+    };
+    // Detach dropped unwanted entries under the same lock so an immediate
+    // re-submit for the same URL cannot coalesce onto a zombie FetchEntry.
+    for dropped_url in dropped_urls {
+        let is_unwanted_queued = fetches
+            .get(&dropped_url)
+            .is_some_and(|f| !f.streaming && f.interests.is_empty());
+        if is_unwanted_queued {
+            if let Some(mut fetch) = fetches.remove(&dropped_url) {
+                if let Some(timer) = fetch.drop_timer.take() {
+                    timer.abort();
+                }
+                live_tokens.remove(&fetch.flight_id);
+            }
+        }
     }
 }
 
@@ -947,7 +972,7 @@ impl ImageFlight {
     /// Registers or clears the callback fired whenever a foreground request
     /// joins this streaming flight.
     pub fn set_on_seen(&self, callback: Option<Arc<dyn Fn() + Send + Sync>>) {
-        *self.inner.on_seen.lock().unwrap() = callback;
+        *self.inner.on_seen.lock().unwrap_or_else(|e| e.into_inner()) = callback;
     }
 
     /// Reports whether the transfer is currently stalled (`IMG-16`).

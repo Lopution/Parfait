@@ -1034,6 +1034,59 @@ async fn scheduler_queued_unwanted_fetch_is_dropped_at_its_turn() {
 }
 
 #[tokio::test(start_paused = true)]
+async fn scheduler_immediate_resubmit_after_queued_drop_starts_fresh_flight_and_succeeds() {
+    // Path A: waiter dropped at its turn inside release_lane_locked.
+    let h = SchedulerHarness::new(0, 1);
+    let bg = h.bg(1, "bg");
+    let dead = h.bg(2, "warm");
+    flush_tasks().await;
+
+    h.scheduler.cancel(2);
+    assert!(matches!(dead.await, Err(ImageFetchError::Dropped { .. })));
+
+    // Finish "bg" and await ONLY `bg`'s handle so `release_lane_locked` has just
+    // dropped "warm"'s waiter without waiting for "warm"'s old `run_fetch` task.
+    h.finish("bg", "ok");
+    assert_eq!(bg.await.unwrap(), "ok");
+
+    // Re-submitting immediately (no yield) must create a fresh flight, not hit a zombie entry.
+    let fresh = h.bg(3, "warm");
+    flush_tasks().await;
+    assert_eq!(h.started(), vec!["bg", "warm"]);
+    h.finish("warm", "fresh-turn");
+    assert_eq!(fresh.await.unwrap(), "fresh-turn");
+
+    // Path B: waiter dropped by cancel-grace timer inside drop_queued_if_unwanted.
+    let bg2 = h.bg(10, "bg2");
+    let dead2 = h.bg(11, "warm2");
+    flush_tasks().await;
+
+    h.scheduler.cancel(11);
+    assert!(matches!(dead2.await, Err(ImageFetchError::Dropped { .. })));
+
+    // Advance to the 500ms grace deadline and yield just until the grace-timer
+    // task runs `drop_queued_if_unwanted` (before the woken old `run_fetch` runs).
+    flush_tasks().await;
+    tokio::time::advance(Duration::from_millis(500)).await;
+    for _ in 0..8 {
+        if h.scheduler.queued() == 0 {
+            break;
+        }
+        tokio::task::yield_now().await;
+    }
+    assert_eq!(h.scheduler.queued(), 0);
+
+    let fresh2 = h.bg(12, "warm2");
+    assert_eq!(h.scheduler.queued(), 1);
+    h.finish("bg2", "ok");
+    assert_eq!(bg2.await.unwrap(), "ok");
+    flush_tasks().await;
+    assert_eq!(h.started().last().map(String::as_str), Some("warm2"));
+    h.finish("warm2", "fresh-grace");
+    assert_eq!(fresh2.await.unwrap(), "fresh-grace");
+}
+
+#[tokio::test(start_paused = true)]
 async fn scheduler_dispose_cancels_streaming_drops_queued_and_rejects_future_submits() {
     let h = SchedulerHarness::new(1, 0);
     let live = h.fg(1, "live");
@@ -1465,6 +1518,36 @@ async fn hedge_failure_no_other_route_503_or_too_large_ends_alone_and_primary_su
         let outcome = result.await.expect("primary completes cleanly");
         assert_eq!(outcome.value, vec![1, 2, 3, 4]);
         assert_eq!(outcome.diagnostics.winner, HedgeWinner::Primary);
+    }
+}
+
+#[tokio::test(start_paused = true)]
+async fn hedge_truncated_or_oversized_eof_does_not_abort_healthy_primary() {
+    for bad_payload in [&[1u8, 2][..], &[1u8, 2, 3, 4, 5][..]] {
+        let worker = HedgeWorker::new();
+        let result = worker.fetch("a", 1, ImageFetchPriority::Foreground).await;
+        let first = worker.sends("a")[0].clone();
+        first.answer(200, Some(4));
+        first.send(&[1, 2]);
+        advance_and_flush(2100).await;
+
+        let hedge = worker.sends("a")[1].clone();
+        hedge.answer(200, Some(4));
+        hedge.send(bad_payload);
+        hedge.finish();
+        flush_tasks().await;
+
+        // Bad hedge length must fail silently without aborting primary or leaking budget.
+        assert!(!first.aborted());
+        assert!(!first.stream_dropped());
+        assert_eq!(worker.budget.in_use(), 0);
+
+        first.send(&[3, 4]);
+        first.finish();
+        let outcome = result.await.expect("healthy primary still wins");
+        assert_eq!(outcome.value, vec![1, 2, 3, 4]);
+        assert_eq!(outcome.diagnostics.winner, HedgeWinner::Primary);
+        assert_eq!(worker.stored(), vec![vec![1, 2, 3, 4]]);
     }
 }
 
