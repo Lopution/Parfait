@@ -8,7 +8,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'package:http/http.dart' as http;
-import 'package:parfait_native/rhttp_compat.dart' as rhttp;
+import 'package:parfait_native/parfait_native.dart' as native;
 import 'package:parfait/core/download/download_transport.dart';
 import 'package:parfait/core/network/compat/auto_image_source.dart';
 import 'package:parfait/core/network/compat/image_route_score_store.dart';
@@ -229,12 +229,8 @@ void main() {
     test(
       'a mirror empty-SNI certificate mismatch falls through to real SNI',
       () async {
-        final certError = rhttp.RhttpInvalidCertificateException(
-          request: rhttp.HttpRequest(
-            method: rhttp.HttpMethod.get,
-            url: 'https://i.pixiv.re/a.jpg',
-          ),
-          message: 'default vhost certificate does not match i.pixiv.re',
+        const certError = native.TransportInvalidCertificateException(
+          'default vhost certificate does not match i.pixiv.re',
         );
         final attempts = <NetworkRouteKind>[];
         final policy = _policy(
@@ -268,12 +264,8 @@ void main() {
     );
 
     test('a real-SNI certificate mismatch stays terminal', () async {
-      final certError = rhttp.RhttpInvalidCertificateException(
-        request: rhttp.HttpRequest(
-          method: rhttp.HttpMethod.get,
-          url: 'https://i.pixiv.re/a.jpg',
-        ),
-        message: 'hostname mismatch',
+      const certError = native.TransportInvalidCertificateException(
+        'hostname mismatch',
       );
       final attempts = <NetworkRouteKind>[];
       final policy = _policy(

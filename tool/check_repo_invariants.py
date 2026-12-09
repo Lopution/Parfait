@@ -10,7 +10,9 @@ Enforces previously-manual spec rules via stdlib Python (no external deps):
   - REL-18: Every vendored directory under `plugins/*/` carries `UPSTREAM.md`.
   - RHTTP-04: `plugins/parfait_native/android/build.gradle.kts` does not apply
               `org.jetbrains.kotlin.android`.
-  - RHTTP-05: `rust/crates/parfait-ffi/Cargo.toml` keeps reqwest `"query"`.
+  - RHTTP-05: `parfait-ffi`/`parfait-net`/`Cargo.lock` forbid legacy
+              `reqwest`/`rustls-platform-verifier`/`jni`/`ndk-context`/`icu_*`
+              bloat, and `parfait-core` stays Flutter/runtime-free.
   - RHTTP-06: `rust/Cargo.toml` keeps release `opt-level = 3`.
   - RHTTP-08: `rust/Cargo.lock` pins `libc >= 0.2.191`.
   - DOC-LINKS: Tracked project Markdown files have no broken local links.
@@ -37,6 +39,26 @@ _JOB_RE = re.compile(r'^  ([A-Za-z0-9_-]+):\s*$')
 _MD_LINK_RE = re.compile(r'\[[^\]]*\]\(([^)\s]+)\)')
 _FENCE_RE = re.compile(r'```.*?```', re.S)
 _MIN_LIBC = (0, 2, 191)
+_FORBIDDEN_TRANSPORT_CRATES = frozenset({
+    'reqwest',
+    'rustls-platform-verifier',
+    'jni',
+    'ndk-context',
+    'async-compression',
+    'tower',
+})
+_FORBIDDEN_LOCK_CRATES = _FORBIDDEN_TRANSPORT_CRATES | frozenset({
+    'icu_normalizer_data',
+    'icu_properties_data',
+})
+_FORBIDDEN_CORE_CRATES = frozenset({
+    'flutter_rust_bridge',
+    'tokio',
+    'hyper',
+    'rustls',
+    'reqwest',
+    'jni',
+})
 
 
 def _semver_tuple(raw: str) -> tuple[int, ...]:
@@ -165,17 +187,25 @@ def check_rhttp_config(repo: Path) -> list[str]:
     else:
         errors.append('RHTTP-04 missing plugins/parfait_native/android/build.gradle.kts')
 
-    ffi_toml = repo / 'rust/crates/parfait-ffi/Cargo.toml'
-    if ffi_toml.is_file():
-        data = tomllib.loads(ffi_toml.read_text(encoding='utf-8'))
-        req = (data.get('dependencies') or {}).get('reqwest') or {}
-        features = req.get('features') or []
-        if 'query' not in features:
-            errors.append(
-                'RHTTP-05 rust/crates/parfait-ffi/Cargo.toml must keep reqwest "query" feature'
-            )
-    else:
-        errors.append('RHTTP-05 missing rust/crates/parfait-ffi/Cargo.toml')
+    for rel_toml, forbidden in (
+        ('rust/crates/parfait-ffi/Cargo.toml', _FORBIDDEN_TRANSPORT_CRATES),
+        ('rust/crates/parfait-net/Cargo.toml', _FORBIDDEN_TRANSPORT_CRATES),
+        ('rust/crates/parfait-core/Cargo.toml', _FORBIDDEN_CORE_CRATES),
+    ):
+        toml_path = repo / rel_toml
+        if toml_path.is_file():
+            data = tomllib.loads(toml_path.read_text(encoding='utf-8'))
+            deps = set((data.get('dependencies') or {}).keys())
+            for target_cfg in (data.get('target') or {}).values():
+                if isinstance(target_cfg, dict):
+                    deps.update((target_cfg.get('dependencies') or {}).keys())
+            bad = sorted(deps & forbidden)
+            if bad:
+                errors.append(
+                    f'RHTTP-05 {rel_toml} must not depend on forbidden crates: {", ".join(bad)}'
+                )
+        else:
+            errors.append(f'RHTTP-05 missing {rel_toml}')
 
     ws_toml = repo / 'rust/Cargo.toml'
     if ws_toml.is_file():
@@ -192,9 +222,20 @@ def check_rhttp_config(repo: Path) -> list[str]:
     cargo_lock = repo / 'rust/Cargo.lock'
     if cargo_lock.is_file():
         lock = tomllib.loads(cargo_lock.read_text(encoding='utf-8'))
+        lock_packages = lock.get('package') or []
+        bad_lock = sorted({
+            pkg.get('name', '')
+            for pkg in lock_packages
+            if pkg.get('name') in _FORBIDDEN_LOCK_CRATES
+        })
+        if bad_lock:
+            errors.append(
+                f'RHTTP-05 rust/Cargo.lock must not include retired transport bloat: '
+                f'{", ".join(bad_lock)}'
+            )
         libc_versions = [
             pkg.get('version', '')
-            for pkg in (lock.get('package') or [])
+            for pkg in lock_packages
             if pkg.get('name') == 'libc'
         ]
         if not libc_versions:
@@ -259,6 +300,8 @@ def _self_test() -> int:
         (tmp / '.github/workflows').mkdir(parents=True)
         (tmp / 'plugins/parfait_native/android').mkdir(parents=True)
         (tmp / 'rust/crates/parfait-ffi').mkdir(parents=True)
+        (tmp / 'rust/crates/parfait-net').mkdir(parents=True)
+        (tmp / 'rust/crates/parfait-core').mkdir(parents=True)
         (tmp / 'rust-toolchain.toml').write_text('[toolchain]\nchannel = "1.98.0"\n')
         (tmp / 'plugins/parfait_native/UPSTREAM.md').write_text('# upstream\n')
         (tmp / '.github/workflows/ci.yml').write_text(
@@ -279,11 +322,18 @@ def _self_test() -> int:
             '// do NOT apply org.jetbrains.kotlin.android\nplugins { id("com.android.library") }\n'
         )
         (tmp / 'rust/Cargo.toml').write_text(
-            '[workspace]\nmembers = ["crates/parfait-ffi"]\n\n'
+            '[workspace]\nmembers = ["crates/parfait-core", "crates/parfait-net", "crates/parfait-ffi"]\n\n'
             '[profile.release]\nopt-level = 3\n'
         )
+        (tmp / 'rust/crates/parfait-core/Cargo.toml').write_text(
+            '[dependencies]\nflate2 = "1.1"\n'
+        )
+        (tmp / 'rust/crates/parfait-net/Cargo.toml').write_text(
+            '[dependencies]\nhyper = "1.12"\n'
+        )
         (tmp / 'rust/crates/parfait-ffi/Cargo.toml').write_text(
-            '[dependencies.reqwest]\nfeatures = ["http2", "query"]\n'
+            '[dependencies]\nparfait-core = { path = "../parfait-core" }\n'
+            'parfait-net = { path = "../parfait-net" }\n'
         )
         (tmp / 'rust/Cargo.lock').write_text(
             '[[package]]\nname = "libc"\nversion = "0.2.191"\n'
@@ -310,10 +360,11 @@ def _self_test() -> int:
             '[profile.release]\nopt-level = "s"\n'
         )
         (tmp / 'rust/crates/parfait-ffi/Cargo.toml').write_text(
-            '[dependencies.reqwest]\nfeatures = ["http2"]\n'
+            '[dependencies]\nreqwest = "0.12"\n'
         )
         (tmp / 'rust/Cargo.lock').write_text(
             '[[package]]\nname = "libc"\nversion = "0.2.190"\n'
+            '[[package]]\nname = "jni"\nversion = "0.21.1"\n'
         )
         (tmp / 'README.md').write_text('[broken](missing.md)\n')
 

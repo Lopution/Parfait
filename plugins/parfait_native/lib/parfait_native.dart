@@ -1,6 +1,29 @@
 library parfait_native;
 
 export 'src/parfait_native.dart' show ParfaitNative;
+export 'src/transport.dart'
+    show
+        ParfaitHttpClient,
+        ParfaitTransport,
+        ParfaitTransportClient,
+        TransportCancelException,
+        TransportCancelToken,
+        TransportClientConfig,
+        TransportClientDisposedException,
+        TransportConnectionException,
+        TransportException,
+        TransportHttpVersion,
+        TransportInvalidCertificateException,
+        TransportProtocolException,
+        TransportResponse,
+        TransportStreamResponse,
+        TransportTimeoutConfig,
+        TransportTimeoutException,
+        TransportTlsMode,
+        TransportUnknownException,
+        TransportWrappedClientException,
+        TransportWrappedRequestAbortedException,
+        transportExceptionFromKind;
 export 'src/rust/api/auth.dart'
     show
         ParsedTransferInputDto,

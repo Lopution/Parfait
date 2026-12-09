@@ -3,49 +3,16 @@ name = "parfait_native"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
-description = "Single unified Flutter FFI binary for Parfait (parfait-core + transitional rhttp ECH transport)."
+description = "Single unified Flutter FFI binary for Parfait (parfait-core + parfait-net)."
 
 [lib]
 crate-type = ["cdylib", "staticlib"]
 
 [dependencies]
-chrono = "0.4.45"
-flutter_rust_bridge = { version = "=2.13.0", features = ["chrono"] }
-futures-util = "0.3.34"
-log = "0.4.34"
+flutter_rust_bridge = { version = "=2.13.0" }
 parfait-core.workspace = true
-rustls = { version = "0.23", default-features = false, features = [
-    "aws_lc_rs",
-    "std",
-    "tls12",
-    "logging",
-] }
-tokio = { version = "1.52", features = ["rt-multi-thread", "net", "time", "sync", "io-util", "macros"] }
-tokio-util = "0.7.18"
-webpki-root-certs = "1.0"
-
-[target.'cfg(not(target_os = "android"))'.dependencies]
-rustls-platform-verifier = "0.7"
-
-[target.'cfg(target_os = "android")'.dependencies]
-jni = "0.22"
-ndk-context = "0.1"
-rustls-platform-verifier = "0.7"
-
-[dependencies.reqwest]
-version = "0.13.4"
-default-features = false
-features = [
-    "http2",
-    "query",
-    "rustls",
-    "stream",
-
-    # Compression: gzip only — pixiv negotiates br/zstd but always offers
-    # gzip, so dropping the extra codecs costs transfer bytes, not function,
-    # and cuts ~270KB from the native binary.
-    "gzip",
-]
+parfait-net.workspace = true
+tokio = { version = "1.52", features = ["rt-multi-thread", "sync"] }
 
 [lints.rust]
 unexpected_cfgs = { level = "warn", check-cfg = ['cfg(frb_expand)'] }

@@ -6,7 +6,6 @@ import '../pixiv_client_identity.dart';
 
 import 'package:http/http.dart' as http;
 import 'package:parfait_native/parfait_native.dart' as native;
-import 'package:parfait_native/rhttp_compat.dart' as rhttp;
 
 import '../api_error.dart';
 
@@ -453,65 +452,48 @@ class SecureResolutionException implements Exception {
 /// failures listed by [isFallbackEligible] may try a second strict route.
 abstract final class TransportFailureClassifier {
   static NetworkFailure classify(Object error) {
-    if (error is NetworkFailureException) {
-      return NetworkFailure(error.kind, cause: error);
-    }
-    // A secure-resolution failure is a DNS-class transport failure: no
-    // address was ever produced, so nothing reached the server.
-    if (error is SecureResolutionException) {
-      return NetworkFailure(NetworkFailureKind.dns, cause: error);
-    }
     if (error is ApiNetworkError) return classify(error.cause);
-    if (error is ApiTimeout || error is TimeoutException) {
-      return NetworkFailure(NetworkFailureKind.timeout, cause: error);
+    // parfait-net wraps its Rust error in package:http's ClientException.
+    // Always unwrap it before looking at the legacy Dart exception hierarchy
+    // so a certificate failure cannot be mistaken for a generic connection
+    // error.
+    if (error is native.TransportWrappedClientException) {
+      return _classifyTransport(error.transportException);
     }
-    if (error is ApiCancelled) {
-      return NetworkFailure(NetworkFailureKind.cancelled, cause: error);
+    if (error is native.TransportException) {
+      return _classifyTransport(error);
     }
-    if (error is ApiUnauthorized) {
-      return NetworkFailure(NetworkFailureKind.auth, cause: error);
-    }
-    if (error is ApiRateLimited) {
-      return NetworkFailure(NetworkFailureKind.rateLimit, cause: error);
-    }
-    if (error is ApiParseError) {
-      return NetworkFailure(NetworkFailureKind.parse, cause: error);
-    }
-    if (error is ApiHttpError) {
-      return NetworkFailure(NetworkFailureKind.http, cause: error);
-    }
-    if (error is NetworkRouteProbeException) {
-      return NetworkFailure(NetworkFailureKind.http, cause: error);
-    }
-    if (error is NetworkRedirectException) {
-      return NetworkFailure(NetworkFailureKind.redirect, cause: error);
-    }
-    // rhttp wraps its Rust error in package:http's ClientException.  Always
-    // unwrap it before looking at the legacy Dart exception hierarchy so a
-    // certificate failure cannot be mistaken for a generic connection error.
-    if (error is rhttp.RhttpWrappedClientException) {
-      return _classifyRhttp(error.rhttpException);
-    }
-    if (error is rhttp.RhttpException) {
-      return _classifyRhttp(error);
-    }
-    if (error is http.RequestAbortedException) {
-      return NetworkFailure(NetworkFailureKind.cancelled, cause: error);
-    }
-    if (error is HandshakeException || error is TlsException) {
-      // dart:io has no reliable certificate-specific subtype.  A textual
+    final kind = switch (error) {
+      NetworkFailureException(:final kind) => kind,
+      // A secure-resolution failure is a DNS-class transport failure: no
+      // address was ever produced, so nothing reached the server.
+      SecureResolutionException() => NetworkFailureKind.dns,
+      ApiTimeout() || TimeoutException() => NetworkFailureKind.timeout,
+      ApiCancelled() ||
+      http.RequestAbortedException() => NetworkFailureKind.cancelled,
+      ApiUnauthorized() => NetworkFailureKind.auth,
+      ApiRateLimited() => NetworkFailureKind.rateLimit,
+      ApiParseError() => NetworkFailureKind.parse,
+      ApiHttpError() || NetworkRouteProbeException() => NetworkFailureKind.http,
+      NetworkRedirectException() => NetworkFailureKind.redirect,
+      // dart:io has no reliable certificate-specific subtype. A textual
       // "certificate"/"handshake" guess was unsafe: injected TLS resets
-      // commonly contain those words.  Only rhttp's structured
-      // RhttpInvalidCertificateException is a certificate mismatch.
-      return NetworkFailure(NetworkFailureKind.tlsHandshake, cause: error);
-    }
-    if (error is SocketException) {
-      return NetworkFailure(_classifySocket(error), cause: error);
-    }
-    if (error is http.ClientException) {
-      return NetworkFailure(_classifyMessage(error.toString()), cause: error);
-    }
-    return NetworkFailure(NetworkFailureKind.unknown, cause: error);
+      // commonly contain those words. Only parfait-net's structured
+      // TransportInvalidCertificateException is a certificate mismatch.
+      HandshakeException() || TlsException() => NetworkFailureKind.tlsHandshake,
+      SocketException() => _classifyText(
+        error.toString(),
+        fallback: NetworkFailureKind.connect,
+        handshakeFirst: true,
+      ),
+      http.ClientException() => _classifyText(
+        error.toString(),
+        fallback: NetworkFailureKind.unknown,
+        handshakeFirst: true,
+      ),
+      _ => NetworkFailureKind.unknown,
+    };
+    return NetworkFailure(kind, cause: error);
   }
 
   static bool isFallbackEligible(Object error) {
@@ -530,109 +512,73 @@ abstract final class TransportFailureClassifier {
     }.contains(classify(error).kind);
   }
 
-  static NetworkFailureKind _classifySocket(SocketException error) {
-    final text = error.toString().toLowerCase();
-    // Never infer certificate replacement from SocketException text.  A
-    // handshake/reset is a transport failure and may be retried on a strict
-    // route; certificate validation is represented structurally by rhttp.
-    if (text.contains('handshake')) return NetworkFailureKind.tlsHandshake;
-    if (text.contains('failed host lookup') ||
-        text.contains('getaddrinfo') ||
-        text.contains('name or service not known') ||
-        text.contains('temporary failure in name resolution')) {
-      return NetworkFailureKind.dns;
+  static const _timeoutNeedles = ['timed out', 'timeout'];
+  static const _dnsNeedles = [
+    'failed host lookup',
+    'getaddrinfo',
+    'name or service',
+    'temporary failure in name resolution',
+    'lookup',
+    'dns',
+  ];
+  static const _resetNeedles = [
+    'reset',
+    'broken pipe',
+    'connection closed',
+    'closed',
+    'eof',
+  ];
+
+  /// Classifies a transport error message without inferring certificate
+  /// replacement from text (only `TransportInvalidCertificateException` is a
+  /// structural certificate mismatch, `NET-07`).
+  static NetworkFailureKind _classifyText(
+    String raw, {
+    required NetworkFailureKind fallback,
+    required bool handshakeFirst,
+  }) {
+    final text = raw.toLowerCase();
+    if (handshakeFirst && text.contains('handshake')) {
+      return NetworkFailureKind.tlsHandshake;
     }
-    if (text.contains('reset') ||
-        text.contains('broken pipe') ||
-        text.contains('connection closed') ||
-        text.contains('eof')) {
-      return NetworkFailureKind.reset;
+    if (_timeoutNeedles.any(text.contains)) return NetworkFailureKind.timeout;
+    if (_dnsNeedles.any(text.contains)) return NetworkFailureKind.dns;
+    if (_resetNeedles.any(text.contains)) return NetworkFailureKind.reset;
+    if (!handshakeFirst && text.contains('handshake')) {
+      return NetworkFailureKind.tlsHandshake;
     }
-    if (text.contains('timed out') || text.contains('timeout')) {
-      return NetworkFailureKind.timeout;
-    }
-    return NetworkFailureKind.connect;
+    return fallback;
   }
 
-  static NetworkFailureKind _classifyMessage(String message) {
-    final text = message.toLowerCase();
-    if (text.contains('handshake')) return NetworkFailureKind.tlsHandshake;
-    if (text.contains('timeout') || text.contains('timed out')) {
-      return NetworkFailureKind.timeout;
-    }
-    if (text.contains('reset') || text.contains('closed')) {
-      return NetworkFailureKind.reset;
-    }
-    if (text.contains('lookup') || text.contains('dns')) {
-      return NetworkFailureKind.dns;
-    }
-    return NetworkFailureKind.unknown;
-  }
-
-  static NetworkFailure _classifyRhttp(rhttp.RhttpException error) {
+  static NetworkFailure _classifyTransport(native.TransportException error) {
     return switch (error) {
-      rhttp.RhttpInvalidCertificateException() => NetworkFailure(
+      native.TransportInvalidCertificateException() => NetworkFailure(
         NetworkFailureKind.certificateMismatch,
         cause: error,
       ),
-      rhttp.RhttpTimeoutException() => NetworkFailure(
+      native.TransportTimeoutException() => NetworkFailure(
         NetworkFailureKind.timeout,
         cause: error,
       ),
-      rhttp.RhttpCancelException() => NetworkFailure(
+      native.TransportCancelException() => NetworkFailure(
         NetworkFailureKind.cancelled,
         cause: error,
       ),
-      rhttp.RhttpRedirectException() => NetworkFailure(
-        NetworkFailureKind.redirect,
+      native.TransportConnectionException(:final message) => NetworkFailure(
+        _classifyText(
+          message,
+          fallback: NetworkFailureKind.connect,
+          handshakeFirst: false,
+        ),
         cause: error,
       ),
-      rhttp.RhttpStatusCodeException(:final statusCode) => NetworkFailure(
-        _classifyStatus(statusCode),
-        cause: error,
-      ),
-      rhttp.RhttpConnectionException(:final message) => NetworkFailure(
-        _classifyConnectionMessage(message),
-        cause: error,
-      ),
-      rhttp.RhttpClientDisposedException() => NetworkFailure(
+      native.TransportProtocolException() ||
+      native.TransportClientDisposedException() ||
+      native.TransportUnknownException() => NetworkFailure(
         NetworkFailureKind.unknown,
         cause: error,
       ),
-      rhttp.RhttpInterceptorException(:final error) => classify(error),
-      rhttp.RhttpUnknownException() => NetworkFailure(
-        NetworkFailureKind.unknown,
-        cause: error,
-      ),
-      _ => NetworkFailure(NetworkFailureKind.unknown, cause: error),
     };
-  }
-
-  static NetworkFailureKind _classifyStatus(int statusCode) {
-    if (statusCode == 401 || statusCode == 403) {
-      return NetworkFailureKind.auth;
-    }
-    if (statusCode == 429) return NetworkFailureKind.rateLimit;
-    return NetworkFailureKind.http;
-  }
-
-  static NetworkFailureKind _classifyConnectionMessage(String message) {
-    final text = message.toLowerCase();
-    if (text.contains('timed out') || text.contains('timeout')) {
-      return NetworkFailureKind.timeout;
-    }
-    if (text.contains('lookup') ||
-        text.contains('dns') ||
-        text.contains('name or service')) {
-      return NetworkFailureKind.dns;
-    }
-    if (text.contains('reset') ||
-        text.contains('closed') ||
-        text.contains('broken pipe') ||
-        text.contains('eof')) {
-      return NetworkFailureKind.reset;
-    }
-    return NetworkFailureKind.connect;
   }
 }
 

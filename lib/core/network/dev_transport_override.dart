@@ -5,7 +5,7 @@ import 'package:meta/meta.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/io_client.dart';
-import 'package:parfait_native/rhttp_compat.dart' as rhttp;
+import 'package:parfait_native/parfait_native.dart' as native;
 
 import 'compat/network_contracts.dart';
 import 'compat/network_policy.dart';
@@ -124,16 +124,16 @@ class _LoopbackPixivClient extends http.BaseClient {
       return innerClientFactory(route, canonicalHost, purpose);
     }
     if (RhttpGate.ready != null) {
-      return rhttp.RhttpCompatibleClient.createSync(
-        settings: rhttp.ClientSettings(
-          httpVersionPref: RhttpClientFactory.httpVersionFor(purpose),
-          redirectSettings: const rhttp.RedirectSettings.none(),
-          timeoutSettings: RhttpClientFactory.timeoutsFor(
+      return native.ParfaitHttpClient.createSync(
+        config: native.TransportClientConfig(
+          httpVersion: RhttpClientFactory.httpVersionFor(purpose),
+          timeouts: RhttpClientFactory.timeoutsFor(
             route,
             destinationHost: canonicalHost,
             purpose: purpose,
           ),
         ),
+        buffered: purpose != PixivDestinationPurpose.image,
       );
     }
     return IOClient(HttpClient()..idleTimeout = const Duration(seconds: 15));
