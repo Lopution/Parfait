@@ -716,6 +716,59 @@ impl DiskImageCache {
         .await;
     }
 
+    /// Removes every committed entry from the index and deletes committed/stale
+    /// files on disk while preserving any active in-flight `.tmp` writers.
+    pub async fn clear(&self) -> Result<(), ImageCacheError> {
+        let active_tmps = {
+            let mut state = self.inner.state.lock().unwrap();
+            let existing = state.entries.drain_in_order();
+            if state.scanning {
+                for (key, _) in existing {
+                    state.removed_during_scan.insert(key);
+                }
+            }
+            state.total_bytes = 0;
+            state.active_tmp_names.clone()
+        };
+
+        let dir = self.inner.dir.clone();
+        let inner = Arc::clone(&self.inner);
+        tokio::task::spawn_blocking(move || -> Result<(), ImageCacheError> {
+            let read_dir = match fs::read_dir(&dir) {
+                Ok(rd) => rd,
+                Err(err) if err.kind() == std::io::ErrorKind::NotFound => return Ok(()),
+                Err(err) => return Err(ImageCacheError::Io(err)),
+            };
+            for entry in read_dir.flatten() {
+                let path = entry.path();
+                let Ok(meta) = entry.metadata() else {
+                    continue;
+                };
+                if !meta.is_file() {
+                    continue;
+                }
+                let Some(name) = entry.file_name().to_str().map(str::to_owned) else {
+                    continue;
+                };
+                if active_tmps.contains(&name)
+                    || inner.state.lock().unwrap().active_tmp_names.contains(&name)
+                {
+                    continue;
+                }
+                if DiskImageCache::is_valid_key(&name) {
+                    let mut state = inner.state.lock().unwrap();
+                    if state.scanning {
+                        state.removed_during_scan.insert(name);
+                    }
+                }
+                let _ = fs::remove_file(&path);
+            }
+            Ok(())
+        })
+        .await
+        .map_err(|err| ImageCacheError::Io(std::io::Error::other(err)))?
+    }
+
     fn scan_sync(&self) -> Result<(), ImageCacheError> {
         let mut found = Vec::new();
         for entry in fs::read_dir(&self.inner.dir)? {

@@ -140,11 +140,11 @@ impl<B: FrontDiscoveryBackend + ?Sized> FrontDiscoveryBackend for Arc<B> {
 }
 
 /// Coordinates per-network Cloudflare front discovery and colo labeling (`NET-20`).
-pub struct FrontDiscovery<B: FrontDiscoveryBackend + 'static> {
+pub struct FrontDiscovery<B: FrontDiscoveryBackend + ?Sized + 'static> {
     inner: Arc<FrontDiscoveryInner<B>>,
 }
 
-impl<B: FrontDiscoveryBackend + 'static> Clone for FrontDiscovery<B> {
+impl<B: FrontDiscoveryBackend + ?Sized + 'static> Clone for FrontDiscovery<B> {
     fn clone(&self) -> Self {
         Self {
             inner: Arc::clone(&self.inner),
@@ -152,7 +152,7 @@ impl<B: FrontDiscoveryBackend + 'static> Clone for FrontDiscovery<B> {
     }
 }
 
-struct FrontDiscoveryInner<B: FrontDiscoveryBackend + 'static> {
+struct FrontDiscoveryInner<B: FrontDiscoveryBackend + ?Sized + 'static> {
     backend: Arc<B>,
     idle: IdleCheckFn,
     image: ProbeImageFn,
@@ -425,7 +425,7 @@ impl FrontDiscoveryRules {
     }
 }
 
-impl<B: FrontDiscoveryBackend + 'static> FrontDiscovery<B> {
+impl<B: FrontDiscoveryBackend + ?Sized + 'static> FrontDiscovery<B> {
     /// Creates a discovery coordinator with production OS RNG and system clock.
     pub fn new(backend: Arc<B>, idle: IdleCheckFn, image: ProbeImageFn) -> Self {
         Self::with_options(
@@ -581,6 +581,32 @@ impl<B: FrontDiscoveryBackend + 'static> FrontDiscovery<B> {
         pump(&self.inner);
     }
 
+    /// Resumes queued label or discovery probes if the worker is currently idle.
+    pub fn pump_if_idle(&self) {
+        pump(&self.inner);
+    }
+
+    /// Resets per-network discovery state and cancels any in-flight probe from an
+    /// older network identity.
+    pub fn reset_for_network(&self, network_identity: &str) {
+        let cancel = {
+            let mut state = self.inner.state.lock().unwrap();
+            if state.closed || state.identity.as_deref() == Some(network_identity) {
+                return;
+            }
+            state.identity = Some(network_identity.to_owned());
+            state.loads = 0;
+            state.run = None;
+            state.rest_until_ms = None;
+            state.to_label.clear();
+            state.label_tried.clear();
+            state.active_cancel.take()
+        };
+        if let Some(cancel) = cancel {
+            cancel.cancel();
+        }
+    }
+
     /// Stops queued work and cancels any in-flight probe so it ends without effect.
     pub fn close(&self) {
         let cancel = {
@@ -608,7 +634,7 @@ enum WorkItem {
     },
 }
 
-fn pump<B: FrontDiscoveryBackend + 'static>(inner: &Arc<FrontDiscoveryInner<B>>) {
+fn pump<B: FrontDiscoveryBackend + ?Sized + 'static>(inner: &Arc<FrontDiscoveryInner<B>>) {
     if !(inner.idle)() {
         let state = inner.state.lock().unwrap();
         if !state.busy {
@@ -674,11 +700,11 @@ fn pump<B: FrontDiscoveryBackend + 'static>(inner: &Arc<FrontDiscoveryInner<B>>)
     });
 }
 
-struct StepGuard<B: FrontDiscoveryBackend + 'static> {
+struct StepGuard<B: FrontDiscoveryBackend + ?Sized + 'static> {
     inner: Arc<FrontDiscoveryInner<B>>,
 }
 
-impl<B: FrontDiscoveryBackend + 'static> Drop for StepGuard<B> {
+impl<B: FrontDiscoveryBackend + ?Sized + 'static> Drop for StepGuard<B> {
     fn drop(&mut self) {
         {
             let mut state = self.inner.state.lock().unwrap_or_else(|e| e.into_inner());
@@ -694,7 +720,7 @@ impl<B: FrontDiscoveryBackend + 'static> Drop for StepGuard<B> {
     }
 }
 
-fn is_current<B: FrontDiscoveryBackend + 'static>(
+fn is_current<B: FrontDiscoveryBackend + ?Sized + 'static>(
     inner: &FrontDiscoveryInner<B>,
     identity: &str,
 ) -> bool {
@@ -704,7 +730,7 @@ fn is_current<B: FrontDiscoveryBackend + 'static>(
         && inner.backend.current_network_identity() == identity
 }
 
-async fn run_label<B: FrontDiscoveryBackend + 'static>(
+async fn run_label<B: FrontDiscoveryBackend + ?Sized + 'static>(
     inner: &FrontDiscoveryInner<B>,
     identity: &str,
     front: IpAddr,
@@ -724,7 +750,7 @@ async fn run_label<B: FrontDiscoveryBackend + 'static>(
     inner.backend.update_image_route_discovery(identity, disc);
 }
 
-async fn run_probe_for<B: FrontDiscoveryBackend + 'static>(
+async fn run_probe_for<B: FrontDiscoveryBackend + ?Sized + 'static>(
     inner: &FrontDiscoveryInner<B>,
     run_id: u64,
     identity: &str,
@@ -784,7 +810,7 @@ async fn run_probe_for<B: FrontDiscoveryBackend + 'static>(
     }
 }
 
-async fn finish_run<B: FrontDiscoveryBackend + 'static>(
+async fn finish_run<B: FrontDiscoveryBackend + ?Sized + 'static>(
     inner: &FrontDiscoveryInner<B>,
     run_id: u64,
     identity: &str,
@@ -864,7 +890,7 @@ impl Drop for CancelOnDrop {
 
 /// Probes `front`: trace for its IATA colo and (when `image == true`) one
 /// thumbnail GET for its normalized cost, sharing a single 10 s timeout budget.
-async fn probe_front<B: FrontDiscoveryBackend + 'static>(
+async fn probe_front<B: FrontDiscoveryBackend + ?Sized + 'static>(
     inner: &FrontDiscoveryInner<B>,
     front: IpAddr,
     image: bool,
