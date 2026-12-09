@@ -3,6 +3,7 @@ library parfait_native;
 export 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart'
     show Int64List;
 export 'src/parfait_native.dart' show ParfaitNative;
+export 'src/policy.dart' show ParfaitPolicyHttp;
 export 'src/transport.dart'
     show
         ParfaitHttpClient,
@@ -85,6 +86,39 @@ export 'src/rust/api/net.dart'
         netIsLocalNetworkIp,
         netIsPublicNetworkIp,
         netParseContentRange;
+export 'src/rust/api/transport.dart'
+    show
+        NativeCancelToken,
+        TransportHeaderDto,
+        transportCancelTokenCancel,
+        transportCancelTokenNew;
+export 'src/rust/api/policy.dart'
+    show
+        EchConfigResultDto,
+        NativeDohResolver,
+        NativeNetworkPolicy,
+        PolicyBufferedResponseDto,
+        PolicyDestinationPurposeDto,
+        PolicyDnsSourceDto,
+        PolicyErrorKindDto,
+        PolicyFailureKindDto,
+        PolicyFfiError,
+        PolicyHttpRequestDto,
+        PolicyStreamEventDto,
+        PolicyStreamEventKindDto,
+        ResolvedHostDto,
+        policyControlSync,
+        policyDispose,
+        policyDohControlSync,
+        policyDohDispose,
+        policyDohLookupEch,
+        policyDohResolve,
+        policyDohResolverNew,
+        policyExecuteBuffered,
+        policyExecuteStream,
+        policyNewWithDoh,
+        policyNewWithSystem,
+        policySystemResolve;
 export 'src/rust/api/recommend.dart'
     show
         RecActionHeadEvidenceDto,

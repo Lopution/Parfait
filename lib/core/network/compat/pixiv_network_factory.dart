@@ -62,8 +62,18 @@ class PixivPolicyHttpClient extends http.BaseClient {
         ? request
         : _cloneWithUrl(request, targetUrl);
     retargeted.followRedirects = false;
-    final replayFactory = _safeReplayFactory(retargeted);
     final cancelSignal = _RequestCancelSignal.from(request);
+    if (retargeted is http.Request && policy.usesNativeTransport) {
+      return policy.executeNativeRequest(
+        destination: destination,
+        request: retargeted,
+        cancelSignal: cancelSignal,
+        background: request is ImageRequest && request.background,
+        pin: request is ImageRequest ? request.pin : null,
+        track: request is ImageRequest ? request.track : null,
+      );
+    }
+    final replayFactory = _safeReplayFactory(retargeted);
     return policy.runLadder<http.StreamedResponse>(
       destination: destination,
       cancelSignal: cancelSignal,

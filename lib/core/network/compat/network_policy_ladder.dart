@@ -1,42 +1,99 @@
 part of 'network_policy.dart';
 
-/// Idempotent requests may retry on timeout too — repeating a read is safe.
-const Set<NetworkFailureKind> _replayEligibleKinds = {
-  NetworkFailureKind.dns,
-  NetworkFailureKind.connect,
-  NetworkFailureKind.timeout,
-  NetworkFailureKind.reset,
-  NetworkFailureKind.tlsHandshake,
-};
-
-/// Non-idempotent requests advance only when the failure proves the request
-/// never reached the server, so a delivered request is never repeated.
-const Set<NetworkFailureKind> _unsentEligibleKinds = {
-  NetworkFailureKind.dns,
-  NetworkFailureKind.connect,
-  NetworkFailureKind.reset,
-  NetworkFailureKind.tlsHandshake,
-};
-
 extension NetworkAccessPolicyLadder on NetworkAccessPolicy {
-  /// The single route ladder shared by the API, OAuth, image and download
-  /// exits.
-  ///
-  /// Attempt-first: the business request itself is the route
-  /// attempt, so no credential-free probe round trip is paid before data. If
-  /// the attempt fails with a transport-level error that proves the request
-  /// was never delivered, the ladder walks the remaining unused kinds (ECH
-  /// first on a cold start; pixiv's image hosts by score) and sends each
-  /// unused kind at most once.
-  /// [canReplay] selects the retry set: idempotent GET/HEAD/downloads also
-  /// retry on timeout (a repeat is safe), while POST-family and the token
-  /// exchange retry only on delivery-proven failures (DNS, connect, reset,
-  /// TLS handshake), so a request that may have reached the server (HTTP
-  /// response, timeout after send) is never repeated. A [background]
-  /// request (a prefetch) to pixiv's image hosts may explore a candidate
-  /// route no recent load has tried; a [pin] keeps the ranges of one of
-  /// their transfers on one route, and a [track] follows a request that may
-  /// be sent twice.
+  /// Executes an HTTP request end-to-end inside Rust `parfait-net::policy`
+  /// via [native.ParfaitPolicyHttp], flushing persistence side effects to Dart.
+  Future<http.StreamedResponse> executeNativeRequest({
+    required PixivDestination destination,
+    required http.Request request,
+    required NetworkCancelSignal? cancelSignal,
+    required bool background,
+    required ImageRoutePin? pin,
+    required ImageRouteTrack? track,
+  }) async {
+    _checkUsable();
+    if (localNetworkBlockedHosts.contains(destination.canonicalHost)) {
+      throw LocalNetworkBlocked(destination.canonicalHost);
+    }
+    final rhttpReady = RhttpGate.ready;
+    if (rhttpReady != null) await rhttpReady;
+    if (!native.ParfaitTransport.isLiveEnabled) {
+      throw StateError('ParfaitTransport.init() has not been called');
+    }
+    final isPixivImg = _isPixivImage(destination);
+    if (isPixivImg && bootstrapNoSniEnabled && fastRouteStore != null) {
+      await _ensureNativeOriginsSeeded(destination.canonicalHost);
+    }
+    final reqDto = native.PolicyHttpRequestDto(
+      purpose: purposeToDto(destination.purpose),
+      method: request.method.toUpperCase(),
+      url: destination.uri.toString(),
+      headers: [
+        for (final entry in request.headers.entries)
+          native.TransportHeaderDto(name: entry.key, value: entry.value),
+      ],
+      body: request.bodyBytes,
+      background: background,
+      pinResuming: isPixivImg && pin != null ? pin.resuming : null,
+      pinAway: isPixivImg ? pin?.away : null,
+      pinRoute: isPixivImg ? pin?.route : null,
+      avoidCandidates: isPixivImg && track != null
+          ? track.avoid.toList(growable: false)
+          : const [],
+    );
+    Object mapError(native.PolicyFfiError err) =>
+        mapPolicyFfiError(err, purpose: destination.purpose);
+    final isCancelled = cancelSignal?.isCancelled ?? false;
+    final whenCancel = cancelSignal?.whenCancel;
+    if (destination.purpose != PixivDestinationPurpose.image) {
+      return native.ParfaitPolicyHttp.executeBuffered(
+        policy: _native,
+        request: request,
+        requestDto: reqDto,
+        isCancelled: isCancelled,
+        whenCancel: whenCancel,
+        onSideEffectsJson: _flushSideEffectsJson,
+        mapError: mapError,
+      );
+    }
+    return native.ParfaitPolicyHttp.executeStream(
+      policy: _native,
+      request: request,
+      requestDto: reqDto,
+      isCancelled: isCancelled,
+      whenCancel: whenCancel,
+      onSideEffectsJson: _flushSideEffectsJson,
+      mapError: mapError,
+      onPinnedRoute: (route) {
+        if (isPixivImg && pin != null && pin.route == null) pin.route = route;
+      },
+      onSentCandidates: (sent) {
+        if (isPixivImg && track != null) track.sent.addAll(sent);
+      },
+    );
+  }
+
+  Future<void> _ensureNativeOriginsSeeded(String host) async {
+    await _ensureProvenOriginsLoaded();
+    if (!_seededFastRouteHosts.add(host)) return;
+    final saved = await fastRouteStore?.addressFor(host);
+    if (!_disposed && saved != null) {
+      _ctl('seed_fast_route', {'host': host, 'address': saved.address});
+    }
+  }
+
+  Future<void> _ensureProvenOriginsLoaded() => _provenOriginsLoad ??= () async {
+    final proven = (await fastRouteStore?.provenOrigins())?.addresses;
+    if (!_disposed && proven != null && proven.isNotEmpty) {
+      _ctl('remember_proven_origins', {
+        'addresses': [for (final a in proven) a.address],
+      });
+    }
+  }();
+
+  /// Route ladder seam used when custom Dart resolvers, clients, or direct
+  /// [attempt] callbacks are supplied; all state, scoring, origin, retry, and
+  /// memory decisions delegate to Rust ([native.NativeNetworkPolicy]).
   Future<T> runLadder<T>({
     required PixivDestination destination,
     required NetworkCancelSignal? cancelSignal,
@@ -52,8 +109,6 @@ extension NetworkAccessPolicyLadder on NetworkAccessPolicy {
     if (localNetworkBlockedHosts.contains(host)) {
       throw LocalNetworkBlocked(host);
     }
-    // First request after a cold start waits for the Rust transport; this
-    // keeps `main` free to render the boot before rhttp finishes loading.
     final rhttpReady = RhttpGate.ready;
     if (rhttpReady != null) await rhttpReady;
     try {
@@ -68,24 +123,14 @@ extension NetworkAccessPolicyLadder on NetworkAccessPolicy {
         track: _isPixivImage(destination) ? track : null,
       );
     } on Object {
-      // A mirror/auto-source host that exhausted every tier is reported so
-      // the auto source selection can drop the dead winner — the original
-      // error still propagates to the caller unchanged.
-      if (destination.purpose == PixivDestinationPurpose.image) {
-        if (host != 'i.pximg.net' && host != 's.pximg.net') {
-          onImageHostExhausted?.call(host);
-        }
+      if (destination.purpose == PixivDestinationPurpose.image &&
+          !PixivClientIdentity.downloadHosts.contains(host)) {
+        onImageHostExhausted?.call(host);
       }
       rethrow;
     }
   }
 
-  /// Sends the business request on the selected route and, on a retryable
-  /// transport failure, walks the remaining unused kinds. Each tier is
-  /// attempted at most once; a delivered outcome (HTTP response, timeout
-  /// after send, auth/parse error) never moves on, so a non-idempotent
-  /// request can only be repeated when every earlier failure proved the
-  /// request never reached the server.
   Future<T> _runAttemptLadder<T>({
     required PixivDestination destination,
     required NetworkCancelSignal? cancelSignal,
@@ -100,9 +145,6 @@ extension NetworkAccessPolicyLadder on NetworkAccessPolicy {
     final pinned = pin?.route != null;
     final attemptedKeys = <String>{};
     final attemptedKinds = <NetworkRouteKind>{};
-    // Shared by every tier and selection of this request, failure
-    // included: a DoH lookup that cannot connect costs its timeouts once.
-    // A network change mid-request looks the host up again.
     Future<ResolvedHost>? pendingResolve;
     int? pendingRevision;
     Future<ResolvedHost> resolveHost() {
@@ -115,9 +157,6 @@ extension NetworkAccessPolicyLadder on NetworkAccessPolicy {
 
     var useMemory = true;
     var explore = background;
-    // Pixiv's own image hosts never race: a first-byte race says nothing
-    // of the body, which is where their routes differ (see
-    // [ImageRouteScores]).
     if (canReplay && raceWhenCold && !_isPixivImage(destination)) {
       final (raced, value) = await _raceColdTiers<T>(
         destination: destination,
@@ -131,26 +170,21 @@ extension NetworkAccessPolicyLadder on NetworkAccessPolicy {
       useMemory = false;
     }
     while (true) {
-      NetworkRoute route;
-      try {
-        route = await _selectRoute(
-          destination: destination,
-          cancelSignal: cancelSignal,
-          attemptedKeys: attemptedKeys,
-          attemptedKinds: attemptedKinds,
-          resolveHost: resolveHost,
-          useMemory: useMemory,
-          explore: explore,
-          pin: pin,
-          track: track,
-        );
-      } on Object catch (error, stackTrace) {
-        Error.throwWithStackTrace(error, stackTrace);
-      }
+      final route = await _selectRoute(
+        destination: destination,
+        cancelSignal: cancelSignal,
+        attemptedKeys: attemptedKeys,
+        attemptedKinds: attemptedKinds,
+        resolveHost: resolveHost,
+        useMemory: useMemory,
+        explore: explore,
+        pin: pin,
+        track: track,
+      );
       useMemory = false;
       explore = false;
 
-      final businessTimer = Stopwatch()..start();
+      final timer = Stopwatch()..start();
       try {
         final result = await _sendOnRoute(
           destination,
@@ -160,17 +194,15 @@ extension NetworkAccessPolicyLadder on NetworkAccessPolicy {
         );
         if (pin != null && !pinned) {
           pin.route =
-              _imageCandidateKey(route.kind, route.address) ?? route.kind.name;
+              _candidateKeyFor(route.kind, route.address) ?? route.kind.name;
         }
         return result;
       } on Object catch (error, stackTrace) {
-        policyRecord(destination, route, error, businessTimer.elapsed);
+        policyRecord(destination, route, error, timer.elapsed);
         final eligible = _retryEligible(canReplay, error, route);
         if (eligible) {
           _invalidateRouteMemory(host, route, purpose: destination.purpose);
-          if (_isPixivImage(destination)) {
-            _imageRouteFailed(host, route);
-          }
+          if (_isPixivImage(destination)) _imageRouteFailed(host, route);
         }
         if (_mode == NetworkMode.directOnly ||
             (cancelSignal?.isCancelled ?? false) ||
@@ -178,38 +210,18 @@ extension NetworkAccessPolicyLadder on NetworkAccessPolicy {
             pinned) {
           Error.throwWithStackTrace(error, stackTrace);
         }
-        // Advance to the next candidate. [attemptedKinds] already contains
-        // this route's kind, so the loop cannot repeat the same tier.
       }
     }
   }
 
-  /// Whether a failed [error] justifies moving on to the next route tier.
-  bool _retryEligible(bool canReplay, Object error, NetworkRoute route) {
-    final kind = TransportFailureClassifier.classify(error).kind;
-    // An empty-SNI handshake that fails certificate verification does not
-    // necessarily mean MITM: without SNI the server answered from its
-    // default vhost, which simply may not carry this hostname (a mirror on
-    // shared hosting). Falling through to the real-SNI tier is the correct
-    // answer — verification stays ON everywhere. Real-SNI mismatches and
-    // pixiv's origin keep their terminal semantics: the origin always
-    // presents its own certificate, so a mismatch is suspect.
-    if (kind == NetworkFailureKind.certificateMismatch &&
-        route.kind == NetworkRouteKind.noSni) {
-      return true;
-    }
-    if (canReplay) return _replayEligibleKinds.contains(kind);
-    return _unsentEligibleKinds.contains(kind);
-  }
+  bool _retryEligible(bool canReplay, Object error, NetworkRoute route) =>
+      _ctl('is_retry_eligible', {
+            'canReplay': canReplay,
+            'failure': TransportFailureClassifier.classify(error).kind.name,
+            'routeKind': route.kind.name,
+          })!
+          as bool;
 
-  /// Finds the first candidate route for the operation. The route is *not*
-  /// verified here: the business request itself is the attempt,
-  /// so a candidate only needs a usable connect address (fast tier: known
-  /// address; direct: no address; ECH: config+front address; DoH tiers: a
-  /// resolved address). [resolveHost] is shared by every selection of one
-  /// request, so a DoH lookup that cannot connect costs its timeouts once.
-  /// [remember] is off while racing, where only the winner is remembered.
-  /// Pixiv's image hosts choose by score instead ([_selectImageRoute]).
   Future<NetworkRoute> _selectRoute({
     required PixivDestination destination,
     required NetworkCancelSignal? cancelSignal,
@@ -224,13 +236,7 @@ extension NetworkAccessPolicyLadder on NetworkAccessPolicy {
   }) async {
     final host = destination.canonicalHost;
     final now = clock();
-    final memory = _routeMemory[host];
-    if (memory != null && !memory.isUsable(now, _revision.networkIdentity)) {
-      _routeMemory.remove(host);
-    }
 
-    // Explicit direct-only mode is a route decision, not a reason to probe
-    // and then issue a second direct request.
     if (_mode == NetworkMode.directOnly) {
       if (track != null && track.avoid.isNotEmpty) {
         throw const NoOtherImageRoute();
@@ -255,10 +261,11 @@ extension NetworkAccessPolicyLadder on NetworkAccessPolicy {
     }
 
     if (useMemory) {
-      final remembered = _routeMemory[host];
-      if (remembered != null &&
-          remembered.isUsable(now, _revision.networkIdentity)) {
-        final route = remembered.routeFor(_revision);
+      final raw =
+          _ctl('remembered_route', {'host': host, 'nowMs': _ms(now)})
+              as Map<String, Object?>?;
+      if (raw != null) {
+        final route = routeFromJson(raw);
         if (!attemptedKinds.contains(route.kind) &&
             attemptedKeys.add(route.key)) {
           attemptedKinds.add(route.kind);
@@ -272,14 +279,19 @@ extension NetworkAccessPolicyLadder on NetworkAccessPolicy {
 
     final preferredKind = rememberedGroupRouteKind(
       destination.purpose,
-      destination.canonicalHost,
+      host,
       now: now,
     );
-    // Verified-fast-first ordering, driven by real-device probe data:
-    // Cloudflare hosts (API/OAuth) reach the ECH tier inside the wall while
-    // plain SNI is RST. Mirrors go direct first, in every mode (see
-    // [_fallbackTiersFor]).
-    final fallbackTiers = _fallbackTiersFor(destination);
+    final fallbackTiers = [
+      for (final name
+          in (_ctl('fallback_tiers', {
+                    'purpose': destination.purpose.name,
+                    'host': host,
+                  })!
+                  as List)
+              .cast<String>())
+        NetworkRouteKind.values.byName(name),
+    ];
     final kinds = <NetworkRouteKind>[
       ?preferredKind,
       ...fallbackTiers,
@@ -317,28 +329,11 @@ extension NetworkAccessPolicyLadder on NetworkAccessPolicy {
       }
       attemptedKinds.add(kind);
 
-      final timer = Stopwatch()..start();
-      try {
-        if (cancelSignal?.isCancelled ?? false) {
-          throw const NetworkFailureException(NetworkFailureKind.cancelled);
-        }
-        // The candidate is not pre-verified. The business
-        // request itself is the attempt; a failure falls through to the
-        // re-selection in the caller. Only cancellations abort here.
-        if (remember) {
-          _rememberRoute(host, route, purpose: destination.purpose);
-        }
-        return route;
-      } on Object catch (error, stackTrace) {
-        policyRecord(destination, route, error, timer.elapsed);
-        lastError = error;
-        lastStack = stackTrace;
-        if (_isCancellation(error, cancelSignal) ||
-            !TransportFailureClassifier.isFallbackEligible(error)) {
-          Error.throwWithStackTrace(error, stackTrace);
-        }
-        _invalidateRouteMemory(host, route, purpose: destination.purpose);
+      if (cancelSignal?.isCancelled ?? false) {
+        throw const NetworkFailureException(NetworkFailureKind.cancelled);
       }
+      if (remember) _rememberRoute(host, route, purpose: destination.purpose);
+      return route;
     }
     if (lastError != null) {
       Error.throwWithStackTrace(lastError, lastStack ?? StackTrace.current);
@@ -347,18 +342,8 @@ extension NetworkAccessPolicyLadder on NetworkAccessPolicy {
   }
 
   bool _isPixivImage(PixivDestination destination) =>
-      _routeGroupFor(destination.purpose, destination.canonicalHost) ==
-      _RouteGroup.image;
+      _isPixivImageHost(destination.purpose, destination.canonicalHost);
 
-  /// Pixiv's image hosts try their route candidates in the order of
-  /// [_imageScores], then `dohRealSni` and `direct`; each candidate and
-  /// tier once per request. A candidate that cannot be built (no ECH
-  /// config) is left out. Only a request's first selection may [explore].
-  /// A set [pin] allows its route alone; a resuming one tries last the
-  /// candidates that answered a `Range` with the whole file, and one
-  /// [ImageRoutePin.away] from a route tries the other candidates that
-  /// serve ranges, then that route. A [track] notes each choice, and one
-  /// that avoids candidates takes no fallback tier.
   Future<NetworkRoute> _selectImageRoute({
     required PixivDestination destination,
     required NetworkCancelSignal? cancelSignal,
@@ -375,22 +360,24 @@ extension NetworkAccessPolicyLadder on NetworkAccessPolicy {
     final candidates = await _imageCandidates(destination, cancelSignal);
     var order = pinned != null
         ? [if (candidates.containsKey(pinned)) pinned]
-        : _imageScores.order(
-            candidates.keys.toList(growable: false),
-            background: explore,
-          );
+        : (_ctl('image_scores_order', {
+                    'candidates': candidates.keys.toList(growable: false),
+                    'background': explore,
+                    'nowMs': _ms(),
+                  })!
+                  as List)
+              .cast<String>();
+    bool servesRanges(String c) =>
+        _ctl('image_scores_serves_ranges', {'candidate': c})! as bool;
     if (pin != null && pin.resuming && pinned == null) {
       order = [
-        ...order.where(_imageScores.servesRanges),
-        ...order.where((candidate) => !_imageScores.servesRanges(candidate)),
+        ...order.where(servesRanges),
+        ...order.where((c) => !servesRanges(c)),
       ];
     }
     if (away != null) {
       order = [
-        ...order.where(
-          (candidate) =>
-              candidate != away && _imageScores.servesRanges(candidate),
-        ),
+        ...order.where((c) => c != away && servesRanges(c)),
         if (candidates.containsKey(away)) away,
       ];
     }
@@ -438,10 +425,6 @@ extension NetworkAccessPolicyLadder on NetworkAccessPolicy {
     throw const NetworkFailureException(NetworkFailureKind.connect);
   }
 
-  /// A pixiv image host's route candidates by key, in their default order:
-  /// ECH through each front the ECH config names, then through the
-  /// network's extra fronts ([ImageRouteDiscovery.frontsAfter]), then
-  /// pixiv's origin.
   Future<Map<String, NetworkRoute>> _imageCandidates(
     PixivDestination destination,
     NetworkCancelSignal? cancelSignal,
@@ -464,14 +447,14 @@ extension NetworkAccessPolicyLadder on NetworkAccessPolicy {
     }
     if (bootstrapNoSniEnabled) {
       final origin = await _originRoute(destination.canonicalHost);
-      candidates[_imageCandidateKey(origin.kind, origin.address)!] = origin;
+      candidates[_candidateKeyFor(origin.kind, origin.address)!] = origin;
     }
-    _imageCandidateKeys = candidates.keys.toSet();
+    _ctl('set_image_candidate_keys', {
+      'keys': candidates.keys.toList(growable: false),
+    });
     return candidates;
   }
 
-  /// The public fronts the ECH config names, those pixiv's image hosts
-  /// route through first; null without an ECH config.
   Future<List<InternetAddress>?> imageFrontsNamed() async {
     _checkUsable();
     if (_mode == NetworkMode.directOnly) return null;
@@ -483,9 +466,6 @@ extension NetworkAccessPolicyLadder on NetworkAccessPolicy {
         .toList(growable: false);
   }
 
-  /// The public addresses encrypted DNS names for `i.pximg.net`; null when
-  /// the policy resolves through the system (DoH off) or is direct-only.
-  /// Throws when the lookup fails.
   Future<List<InternetAddress>?> resolveImageOrigins() async {
     _checkUsable();
     if (_mode == NetworkMode.directOnly) return null;
@@ -495,14 +475,9 @@ extension NetworkAccessPolicyLadder on NetworkAccessPolicy {
         PixivDestinationPurpose.image,
       ),
     );
-    if (resolved.dnsSource != DnsSource.doh) return null;
-    return resolved.addresses;
+    return resolved.dnsSource == DnsSource.doh ? resolved.addresses : null;
   }
 
-  /// Like [throughImageFront], over the empty-SNI route to the origin
-  /// [address]. Throws [NoImageFront] when the origin candidate is off
-  /// ([bootstrapNoSniEnabled]), in direct-only mode, or for an address
-  /// that is not public.
   Future<T> throughImageOrigin<T>(
     InternetAddress address,
     Future<T> Function(http.Client client) use,
@@ -513,26 +488,12 @@ extension NetworkAccessPolicyLadder on NetworkAccessPolicy {
         !isPublicNetworkAddress(address)) {
       throw const NoImageFront();
     }
-    final rhttpReady = RhttpGate.ready;
-    if (rhttpReady != null) await rhttpReady;
-    final client = _clientFactory(
+    return _withScopedImageClient(
       NetworkRoute.bootstrapNoSni(_revision, address),
-      'i.pximg.net',
-      PixivDestinationPurpose.image,
+      use,
     );
-    try {
-      return await use(client);
-    } finally {
-      client.close();
-    }
   }
 
-  /// Hands [use] a client of its own that sends to `i.pximg.net` over ECH
-  /// through [front] alone, certificates verified, and closes it once
-  /// [use] is done. Nothing it sends is scored or remembered: front
-  /// discovery probes addresses that are not candidates. Throws
-  /// [NoImageFront] in direct-only mode, without an ECH config, or for an
-  /// address that is not public.
   Future<T> throughImageFront<T>(
     InternetAddress front,
     Future<T> Function(http.Client client) use,
@@ -541,17 +502,26 @@ extension NetworkAccessPolicyLadder on NetworkAccessPolicy {
     if (_mode == NetworkMode.directOnly || !isPublicNetworkAddress(front)) {
       throw const NoImageFront();
     }
-    final rhttpReady = RhttpGate.ready;
-    if (rhttpReady != null) await rhttpReady;
     final ech = await _lookupEchConfig(cancelSignal: null);
     if (ech == null || ech.echConfig.isEmpty) throw const NoImageFront();
-    final route = NetworkRoute.ech(
-      _revision,
-      front,
-      ech.echConfig,
-      dnsSource: DnsSource.doh,
-      ttl: ech.ttl,
+    return _withScopedImageClient(
+      NetworkRoute.ech(
+        _revision,
+        front,
+        ech.echConfig,
+        dnsSource: DnsSource.doh,
+        ttl: ech.ttl,
+      ),
+      use,
     );
+  }
+
+  Future<T> _withScopedImageClient<T>(
+    NetworkRoute route,
+    Future<T> Function(http.Client client) use,
+  ) async {
+    final rhttpReady = RhttpGate.ready;
+    if (rhttpReady != null) await rhttpReady;
     final client = _clientFactory(
       route,
       'i.pximg.net',
@@ -564,50 +534,19 @@ extension NetworkAccessPolicyLadder on NetworkAccessPolicy {
     }
   }
 
-  /// The origin candidate on the address [host]'s book has in use: the one
-  /// it last loaded from, then those DNS named and an image proved
-  /// ([ProvenOrigins]), then the built-in ones.
   Future<NetworkRoute> _originRoute(String host) async {
-    var book = _originBooks[host];
-    if (book == null) {
-      final first =
-          await fastRouteStore?.addressFor(host) ??
-          PixivFastRouteStore.bootstrap[host];
-      final proven = _provenOrigins ??=
-          (await fastRouteStore?.provenOrigins())?.addresses ?? const [];
-      final addresses = <String, InternetAddress>{
-        for (final address in [
-          ?first,
-          ...proven,
-          ...PixivFastRouteStore.originAddresses,
-        ])
-          address.address: address,
-      };
-      book = _originBooks[host] ??= OriginBook(
-        addresses.values.toList(growable: false),
-        health: _originHealth.putIfAbsent(host, OriginHealth.new),
-        clock: clock,
-      );
-    }
-    return NetworkRoute.bootstrapNoSni(
-      _revision,
-      book.current,
-      dnsSource: DnsSource.doh,
-      ttl: _kRouteMemoryTtl,
+    await _ensureProvenOriginsLoaded();
+    final first = await fastRouteStore?.addressFor(host);
+    return routeFromJson(
+      _ctl('origin_route', {
+            'host': host,
+            'preferredFirst': first?.address,
+            'nowMs': _ms(),
+          })!
+          as Map<String, Object?>,
     );
   }
 
-  /// Cold-start racing: when neither the host nor its route group has any
-  /// usable memory, the first request would otherwise pay each candidate
-  /// tier's timeout in series. For idempotent image loads (a duplicate GET
-  /// is safe — [canReplay] is already proven by the caller) the top two
-  /// constructible tiers are sent in parallel and the first success wins;
-  /// the loser is drained and dropped. A tier that fails gives its place to
-  /// the next one. Every raced tier failing falls back to the serial ladder
-  /// with the raced kinds already marked attempted.
-  ///
-  /// Returns `(true, value)` on a raced win and `(false, null)` when the
-  /// caller should continue with the serial walk.
   Future<(bool, T?)> _raceColdTiers<T>({
     required PixivDestination destination,
     required NetworkCancelSignal? cancelSignal,
@@ -618,20 +557,13 @@ extension NetworkAccessPolicyLadder on NetworkAccessPolicy {
   }) async {
     final host = destination.canonicalHost;
     final now = clock();
-    if (_mode == NetworkMode.directOnly) return (false, null);
-    // Racing only pays when nothing is remembered — a warm host/group would
-    // jump straight to a known-good tier, and two parallel sends would be
-    // pure waste.
-    final remembered = _routeMemory[host];
-    if (remembered != null &&
-        remembered.isUsable(now, _revision.networkIdentity)) {
-      return (false, null);
-    }
-    if (rememberedGroupRouteKind(destination.purpose, host, now: now) != null) {
+    if (_mode == NetworkMode.directOnly ||
+        rememberedRouteKind(host, now: now) != null ||
+        rememberedGroupRouteKind(destination.purpose, host, now: now) != null) {
       return (false, null);
     }
 
-    final routeA = await _selectRoute(
+    Future<NetworkRoute> selectNext() => _selectRoute(
       destination: destination,
       cancelSignal: cancelSignal,
       attemptedKeys: attemptedKeys,
@@ -640,20 +572,13 @@ extension NetworkAccessPolicyLadder on NetworkAccessPolicy {
       useMemory: false,
       remember: false,
     );
+
+    final routeA = await selectNext();
     final sendA = _raceSend(destination, routeA, attempt, cancelSignal);
-    // Selecting the second tier may resolve DNS/ECH while A's send is
-    // already in flight — that overlap is the point of racing. An A that
-    // succeeds first wins without waiting: B's selection may be a DoH
-    // lookup that cannot connect on this network.
-    final selectB = _selectRoute(
-      destination: destination,
-      cancelSignal: cancelSignal,
-      attemptedKeys: attemptedKeys,
-      attemptedKinds: attemptedKinds,
-      resolveHost: resolveHost,
-      useMemory: false,
-      remember: false,
-    ).then<NetworkRoute?>((route) => route, onError: (Object _) => null);
+    final selectB = selectNext().then<NetworkRoute?>(
+      (route) => route,
+      onError: (Object _) => null,
+    );
     final early = await Future.any<_RaceOutcome<T>?>([
       sendA,
       selectB.then((_) => null),
@@ -664,7 +589,6 @@ extension NetworkAccessPolicyLadder on NetworkAccessPolicy {
     } else {
       final routeB = await selectB;
       if (routeB == null) {
-        // Only one tier was constructible — take A's outcome alone.
         winner = switch (await sendA) {
           final _RaceSuccess<T> success => success,
           _RaceFailure<T>(:final error, :final stackTrace) =>
@@ -674,26 +598,16 @@ extension NetworkAccessPolicyLadder on NetworkAccessPolicy {
         winner = await _raceAgainst(
           destination,
           [sendA, _raceSend(destination, routeB, attempt, cancelSignal)],
-          next: (wanted) =>
-              _selectRoute(
-                destination: destination,
-                cancelSignal: cancelSignal,
-                attemptedKeys: attemptedKeys,
-                attemptedKinds: attemptedKinds,
-                resolveHost: resolveHost,
-                useMemory: false,
-                remember: false,
-              ).then<_RaceOutcome<T>?>(
-                (route) => wanted()
-                    ? _raceSend(destination, route, attempt, cancelSignal)
-                    : null,
-                onError: (Object _) => null,
-              ),
+          next: (wanted) => selectNext().then<_RaceOutcome<T>?>(
+            (route) => wanted()
+                ? _raceSend(destination, route, attempt, cancelSignal)
+                : null,
+            onError: (Object _) => null,
+          ),
         );
       }
     }
     if (winner == null) return (false, null);
-
     if (cancelSignal?.isCancelled ?? false) {
       _discardRaceOutcome(destination, winner);
       throw const NetworkFailureException(NetworkFailureKind.cancelled);
@@ -702,13 +616,6 @@ extension NetworkAccessPolicyLadder on NetworkAccessPolicy {
     return (true, winner.value);
   }
 
-  /// The first success among [sends]; null when every send failed and the
-  /// serial ladder should continue. A send that fails gives its place to
-  /// the [next] tier (an outcome of null: none is left, or the race ended
-  /// while it was selected, so it sends nothing), so two stay in
-  /// flight: a mirror that refuses the no-SNI handshake at once no longer
-  /// leaves the request waiting on a direct leg that takes seconds. Sends
-  /// still running when the race ends are drained here.
   Future<_RaceSuccess<T>?> _raceAgainst<T>(
     PixivDestination destination,
     List<Future<_RaceOutcome<T>>> sends, {
@@ -720,7 +627,6 @@ extension NetworkAccessPolicyLadder on NetworkAccessPolicy {
     final failures = <_RaceFailure<T>>[];
     var tiersLeft = true;
     while (running.isNotEmpty) {
-      // Tag each send so `Future.any` tells us which one resolved.
       final (send, outcome) = await Future.any([
         for (final send in running) send.then((outcome) => (send, outcome)),
       ]);
@@ -747,10 +653,6 @@ extension NetworkAccessPolicyLadder on NetworkAccessPolicy {
               running.add(replacement);
             }
           } else {
-            // A terminal failure ends the walk where the serial ladder
-            // would have stopped: no tier past the raced pair is brought
-            // in, and one already brought in is dropped. The other raced
-            // send may still answer, as before replacements existed.
             tiersLeft = false;
             for (final dropped in [...running.where(replacements.contains)]) {
               running.remove(dropped);
@@ -763,23 +665,18 @@ extension NetworkAccessPolicyLadder on NetworkAccessPolicy {
           }
       }
     }
-    for (final failure in failures) {
-      _discardRaceOutcome(destination, failure);
-      _invalidateRouteMemory(host, failure.route, purpose: destination.purpose);
+    for (final f in failures) {
+      _discardRaceOutcome(destination, f);
+      _invalidateRouteMemory(host, f.route, purpose: destination.purpose);
     }
-    // Racing must not weaken terminal semantics: a failure the serial
-    // ladder would have called final (e.g. a real-SNI certificate mismatch)
-    // still ends the walk here instead of leaking into the remaining tiers.
-    for (final failure in failures) {
-      if (!_retryEligible(true, failure.error, failure.route)) {
-        Error.throwWithStackTrace(failure.error, failure.stackTrace);
+    for (final f in failures) {
+      if (!_retryEligible(true, f.error, f.route)) {
+        Error.throwWithStackTrace(f.error, f.stackTrace);
       }
     }
     return null;
   }
 
-  /// Wraps one raced attempt so neither send ever throws — the race loop
-  /// reads outcomes instead of catching.
   Future<_RaceOutcome<T>> _raceSend<T>(
     PixivDestination destination,
     NetworkRoute route,
@@ -791,27 +688,25 @@ extension NetworkAccessPolicyLadder on NetworkAccessPolicy {
       if (cancelSignal?.isCancelled ?? false) {
         throw const NetworkFailureException(NetworkFailureKind.cancelled);
       }
-      final value = await attempt(route, destination.uri);
-      return _RaceSuccess<T>(route, value, timer.elapsed);
+      return _RaceSuccess<T>(
+        route,
+        await attempt(route, destination.uri),
+        timer.elapsed,
+      );
     } on Object catch (error, stackTrace) {
       return _RaceFailure<T>(route, error, stackTrace, timer.elapsed);
     }
   }
 
-  /// Releases a raced outcome that did not win: a streamed body is drained
-  /// so reqwest reclaims the socket; a failure is recorded for diagnostics
-  /// and clears the optimistically-remembered selection.
   void _discardRaceOutcome(
     PixivDestination destination,
     _RaceOutcome<Object?> outcome,
   ) {
     switch (outcome) {
-      case _RaceSuccess(value: final value):
-        if (value is http.StreamedResponse) {
-          // Abort the losing HTTP/1.1 transfer immediately instead of
-          // draining its remaining body chunks (NET-18).
-          value.stream.listen(null).cancel().ignore();
-        }
+      case _RaceSuccess(value: final http.StreamedResponse value):
+        value.stream.listen(null).cancel().ignore();
+      case _RaceSuccess():
+        break;
       case _RaceFailure(:final route, :final error, :final latency):
         policyRecord(destination, route, error, latency);
         _invalidateRouteMemory(
@@ -832,9 +727,6 @@ extension NetworkAccessPolicyLadder on NetworkAccessPolicy {
       throw const NetworkFailureException(NetworkFailureKind.cancelled);
     }
     final result = await attempt(route, destination.uri);
-    // Refresh (rather than delete) a remembered route on every successful
-    // business request.  A successful direct route is the one case that
-    // intentionally replaces an older strict preference.
     _rememberRoute(
       destination.canonicalHost,
       route,
@@ -844,19 +736,15 @@ extension NetworkAccessPolicyLadder on NetworkAccessPolicy {
     return result;
   }
 
-  /// An origin success teaches the store its address, where the next start
-  /// on [host] begins (the store keeps pixiv's image hosts only).
   void _learnFastRoute(String host, NetworkRoute route) {
-    final store = fastRouteStore;
     final address = route.address;
-    if (address == null || route.kind != NetworkRouteKind.bootstrapNoSni) {
+    if (address == null ||
+        route.kind != NetworkRouteKind.bootstrapNoSni ||
+        fastRouteStore == null) {
       return;
     }
-    if (store == null) return;
-    // An acceleration layer: the request has already completed and must not
-    // be changed by a cache write error.
     unawaited(
-      store
+      fastRouteStore!
           .remember(host, address)
           .catchError((Object error) => log('fast route for $host: $error')),
     );
@@ -866,97 +754,37 @@ extension NetworkAccessPolicyLadder on NetworkAccessPolicy {
     String host,
     NetworkRoute route, {
     required PixivDestinationPurpose purpose,
-  }) {
-    // Pixiv's image hosts remember through their scores.
-    if (_routeGroupFor(purpose, host) == _RouteGroup.image) return;
-    final address = route.address;
-    if (route.kind != NetworkRouteKind.direct && address == null) {
-      // A strict route without a connect address is not usable and must never
-      // become a remembered preference.
-      return;
-    }
-    final now = clock();
-    final existing = _routeMemory[host];
-    final keepEchCreatedAt =
-        route.kind == NetworkRouteKind.ech &&
-        existing?.kind == NetworkRouteKind.ech &&
-        existing?.routeFor(_revision).key == route.key;
-    _routeMemory[host] = HostRouteMemory(
-      address,
-      kind: route.kind,
-      dnsSource: route.dnsSource,
-      ttl: route.ttl ?? _kRouteMemoryTtl,
-      createdAt: keepEchCreatedAt ? existing!.createdAt : now,
-      networkIdentity: _revision.networkIdentity,
-      echConfig: route.echConfig == null
-          ? null
-          : List<int>.unmodifiable(route.echConfig!),
-    );
-    final group = _routeGroupFor(purpose, host);
-    if (route.kind == NetworkRouteKind.direct) {
-      _groupMemory.remove(group);
-    } else if (_isGroupPreference(group, route.kind)) {
-      final current = _groupMemory[group];
-      final keepEchGroupCreatedAt =
-          route.kind == NetworkRouteKind.ech &&
-          current?.kind == NetworkRouteKind.ech &&
-          current?.networkIdentity == _revision.networkIdentity;
-      _groupMemory[group] = RouteGroupMemory(
-        kind: route.kind,
-        ttl: route.ttl ?? _kRouteMemoryTtl,
-        createdAt: keepEchGroupCreatedAt ? current!.createdAt : now,
-        networkIdentity: _revision.networkIdentity,
-      );
-      // Persist the hint so the next cold start on this network seeds the
-      // group preference instead of paying the discovery walk. Writes are
-      // serialized inside the store; a failure is logged there.
-      unawaited(
-        routeKindStore?.remember(
-          _revision.networkIdentity,
-          group.name,
-          route.kind.name,
-        ),
-      );
-    }
-    _trimRouteMemory();
-  }
+  }) => _flushEffectsList(
+    _ctl('remember_route', {
+          'host': host,
+          'route': routeToJson(route),
+          'purpose': purpose.name,
+          'nowMs': _ms(),
+        })!
+        as List,
+  );
 
   void _invalidateRouteMemory(
     String host,
     NetworkRoute route, {
     required PixivDestinationPurpose purpose,
-  }) {
-    final memory = _routeMemory[host];
-    if (memory != null &&
-        memory.kind == route.kind &&
-        memory.networkIdentity == _revision.networkIdentity) {
-      final remembered = memory.routeFor(_revision);
-      if (remembered.key == route.key) {
-        _routeMemory.remove(host);
-      }
-    }
-    final group = _routeGroupFor(purpose, host);
-    final groupMemory = _groupMemory[group];
-    if (groupMemory != null &&
-        groupMemory.kind == route.kind &&
-        groupMemory.networkIdentity == _revision.networkIdentity) {
-      _groupMemory.remove(group);
-    }
-  }
+  }) => _ctl('invalidate_route', {
+    'host': host,
+    'route': routeToJson(route),
+    'purpose': purpose.name,
+  });
 
-  /// A tier that could not be built drops the group preference that pointed
-  /// at it.
   void _onTierUnavailable(
     PixivDestination destination,
     NetworkRouteKind kind,
     NetworkRouteKind? preferredKind,
   ) {
     if (preferredKind == kind) {
-      _invalidateGroupPreference(
-        destination.purpose,
-        kind,
-        destination.canonicalHost,
-      );
+      _ctl('invalidate_group_preference', {
+        'purpose': destination.purpose.name,
+        'kind': kind.name,
+        'host': destination.canonicalHost,
+      });
     }
   }
 
@@ -965,72 +793,6 @@ extension NetworkAccessPolicyLadder on NetworkAccessPolicy {
       TransportFailureClassifier.classify(error).kind ==
           NetworkFailureKind.cancelled;
 
-  /// Ordered fallback tiers after the group preference, for the groups
-  /// other than pixiv's image hosts. Cloudflare hosts (API/OAuth) reach ECH
-  /// inside the wall (real SNI is RST) and ECH gives HTTP/2 multiplexing on
-  /// one connection.
-  List<NetworkRouteKind> _fallbackTiersFor(PixivDestination destination) {
-    final purpose = destination.purpose;
-    // Third-party image mirrors (preset/custom reverse proxies) are not
-    // pixiv infrastructure: the ECH config and the persisted-address tier
-    // only exist for pixiv's own hosts and would fail or mis-route a
-    // mirror. `direct` leads, in every mode: a mirror exists to be reached
-    // directly (pixiv.re and pixiv.nl are, from the mainland), and both
-    // other tiers wait on DoH, which the mainland often cannot reach.
-    // `noSni` serves a single-tenant reverse proxy whose name is
-    // SNI-blocked: its default vhost still presents a valid certificate
-    // for the mirror name (Cloudflare-hosted mirrors refuse an empty SNI).
-    // A default vhost that does not cover the name fails with a
-    // certificate mismatch, which `_retryEligible` advances past on this
-    // tier; dohRealSni keeps the real-SNI escape hatch. No bootstrapNoSni:
-    // mirrors have no known origin address.
-    if (isImageMirror(purpose, destination.canonicalHost)) {
-      return [
-        NetworkRouteKind.direct,
-        NetworkRouteKind.noSni,
-        NetworkRouteKind.dohRealSni,
-      ];
-    }
-    // No origin tier: pixiv's origin answers API, OAuth and web traffic
-    // that bypasses Cloudflare with 403, which this ladder would take for a
-    // working route.
-    return [NetworkRouteKind.ech, NetworkRouteKind.dohRealSni];
-  }
-
-  /// Whether a success on [kind] may become [group]'s shared (and
-  /// persisted) preference. Pixiv's image group has none: its scores choose
-  /// (see [ImageRouteScores]).
-  bool _isGroupPreference(_RouteGroup group, NetworkRouteKind kind) {
-    if (group == _RouteGroup.image) return false;
-    return switch (kind) {
-      NetworkRouteKind.ech ||
-      NetworkRouteKind.dohRealSni ||
-      NetworkRouteKind.noSni => true,
-      // The bootstrap kind is pixiv's image origin. Older versions persisted
-      // it as the API group's preference after pixiv's origin answered 403;
-      // seeding drops those entries here.
-      NetworkRouteKind.bootstrapNoSni || NetworkRouteKind.direct => false,
-    };
-  }
-
-  void _invalidateGroupPreference(
-    PixivDestinationPurpose purpose,
-    NetworkRouteKind kind,
-    String host,
-  ) {
-    final group = _routeGroupFor(purpose, host);
-    if (_groupMemory[group]?.kind == kind) _groupMemory.remove(group);
-  }
-
-  /// Builds a [NetworkRoute] for [kind], resolving the destination host only
-  /// for the tiers that need it.
-  ///
-  /// [resolveHost] is lazy and memoised by the caller: the ECH tier never
-  /// calls it. Returns null when the tier cannot be constructed (e.g. the ECH
-  /// config lookup failed, or the policy was injected with a non-DoH
-  /// resolver). The ladder skips null tiers and falls through to the next one
-  /// — an unavailable ECH tier never turns into a hard error here, because
-  /// the caller treats "no route" as "tier unavailable".
   Future<NetworkRoute?> _routeForTier(
     NetworkRouteKind kind,
     PixivDestination destination, {
@@ -1039,26 +801,20 @@ extension NetworkAccessPolicyLadder on NetworkAccessPolicy {
   }) async {
     switch (kind) {
       case NetworkRouteKind.ech:
-        // Deliberately does NOT resolve the destination host. The ECH tier's
-        // TCP peer is the ECH front's anycast address (ipv4hint from the
-        // front's own HTTPS RR); the destination's mainland answer is
-        // polluted and would send the handshake nowhere. Coupling this tier
-        // to the destination resolve also meant a slow or failing DoH lookup
-        // took ECH down with it, which is exactly what kept the tier from
-        // ever running on a mainland device.
         final ech = await _lookupEchConfig(cancelSignal: cancelSignal);
         if (ech == null || ech.echConfig.isEmpty) return null;
         final frontAddress =
             ech.frontAddresses.where(isPublicNetworkAddress).firstOrNull ??
             await _resolveFrontHost(cancelSignal: cancelSignal);
-        if (frontAddress == null) return null;
-        return NetworkRoute.ech(
-          _revision,
-          frontAddress,
-          ech.echConfig,
-          dnsSource: DnsSource.doh,
-          ttl: ech.ttl,
-        );
+        return frontAddress == null
+            ? null
+            : NetworkRoute.ech(
+                _revision,
+                frontAddress,
+                ech.echConfig,
+                dnsSource: DnsSource.doh,
+                ttl: ech.ttl,
+              );
       case NetworkRouteKind.dohRealSni:
         final resolved = await resolveHost();
         return NetworkRoute.secureDns(
@@ -1080,21 +836,12 @@ extension NetworkAccessPolicyLadder on NetworkAccessPolicy {
     }
   }
 
-  /// Fetches the ECH config for [echFrontHost]. Returns null when the
-  /// resolver is not a DoH resolver or the lookup failed — the ECH tier is
-  /// then treated as unavailable and the ladder moves on (never a silent
-  /// plain-TLS downgrade: the next tier, if any, is its own explicit
-  /// route).
   Future<EchConfigResult?> _lookupEchConfig({
     required NetworkCancelSignal? cancelSignal,
   }) async {
-    final resolver = _resolver;
-    if (resolver is! EchConfigResolver) {
-      return null;
-    }
-    final echResolver = resolver as EchConfigResolver;
+    if (_resolver is! EchConfigResolver) return null;
     try {
-      return await echResolver.lookupEchConfig(
+      return await (_resolver as EchConfigResolver).lookupEchConfig(
         echFrontHost,
         revision: _revision,
         cancelSignal: cancelSignal,
@@ -1107,15 +854,10 @@ extension NetworkAccessPolicyLadder on NetworkAccessPolicy {
     }
   }
 
-  /// Resolves the ECH front host (e.g. cloudflare-ech.com) to a connect
-  /// address when its HTTPS RR carries no ipv4hint. The front host is not
-  /// polluted by the GFW (its answers stayed clean in mainland probes), so
-  /// the DoH resolve is the fallback source for the ECH TCP peer.
   Future<InternetAddress?> _resolveFrontHost({
     required NetworkCancelSignal? cancelSignal,
   }) async {
-    final resolver = _resolver;
-    if (resolver is! EchConfigResolver) return null;
+    if (_resolver is! EchConfigResolver) return null;
     try {
       final resolved = await _resolver.resolve(
         echFrontHost,
@@ -1136,24 +878,19 @@ extension NetworkAccessPolicyLadder on NetworkAccessPolicy {
   }
 }
 
-/// One raced send's outcome. Successes and failures both arrive here so the
-/// race loop never catches — it pattern-matches instead.
 sealed class _RaceOutcome<T> {
   const _RaceOutcome(this.route, this.latency);
-
   final NetworkRoute route;
   final Duration latency;
 }
 
 class _RaceSuccess<T> extends _RaceOutcome<T> {
   const _RaceSuccess(super.route, this.value, super.latency);
-
   final T value;
 }
 
 class _RaceFailure<T> extends _RaceOutcome<T> {
   const _RaceFailure(super.route, this.error, this.stackTrace, super.latency);
-
   final Object error;
   final StackTrace stackTrace;
 }

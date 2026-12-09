@@ -1,35 +1,28 @@
 import 'dart:async';
-import 'dart:collection';
+import 'dart:convert';
 import 'dart:io';
+
+import 'package:http/http.dart' as http;
+import 'package:meta/meta.dart';
+import 'package:parfait_native/parfait_native.dart' as native;
 
 import '../../log.dart';
 import '../local_network_address.dart';
 import '../pixiv_client_identity.dart';
-
-import 'package:meta/meta.dart';
-import 'package:http/http.dart' as http;
-
+import '../rhttp_gate.dart';
 import 'forwarding_byte_subscription.dart';
 import 'image_route_discovery.dart';
 import 'image_route_scores.dart';
-import 'network_fast_route_store.dart';
-import 'proven_origins.dart';
-import 'secure_resolver.dart';
 import 'network_contracts.dart';
-import 'network_route_memory.dart';
-import 'route_memory.dart';
+import 'proven_origins.dart';
 import 'rhttp_client_factory.dart';
-import '../rhttp_gate.dart';
+import 'route_memory.dart';
+import 'secure_resolver.dart';
+import 'secure_resolver_support.dart';
 
 part 'network_policy_ladder.dart';
 part 'network_policy_idle_guard.dart';
 
-/// Builds the transport client for one route.
-///
-/// [purpose] is part of the signature because the time budget depends on it:
-/// image and download exits stream an unbounded body and must not carry a
-/// total request timeout, while API/OAuth exits must (see
-/// [RhttpClientFactory.timeoutsFor]).
 typedef NetworkClientFactory =
     http.Client Function(
       NetworkRoute route,
@@ -37,9 +30,8 @@ typedef NetworkClientFactory =
       PixivDestinationPurpose purpose,
     );
 
-/// One shared policy owner for all native Pixiv HTTP exits. It owns the
-/// revision, resolver, pooled route clients, per-host route memory and
-/// diagnostics.
+/// Shared policy owner for all native Pixiv HTTP exits, backed by Rust
+/// `parfait-net::policy` ([native.NativeNetworkPolicy]).
 class NetworkAccessPolicy {
   NetworkAccessPolicy({
     PixivDestinationRegistry? registry,
@@ -59,30 +51,20 @@ class NetworkAccessPolicy {
     @visibleForTesting Duration imageHeadersStall = ImageStall.headers,
     @visibleForTesting Duration imageBodyStall = ImageStall.body,
     List<String> dohEndpoints = const [
-      // Cloudflare DoH over its well-known anycast IPs (proven bootstrap:
-      // `1dot1dot1dot1.cloudflare-dns.com` + static IP map).
-      // Anycast serves these endpoints on any Cloudflare IP, so no system
-      // DNS round trip and no resolver recursion is needed before the first
-      // query; the endpoint certificate still carries the real hostname so
-      // hostname verification is unchanged.
-      //
-      // Order = preference. Mainland users see polluted answers from
-      // mainland DoH (AliDNSPod also poison *.pixiv.net), so those are NOT
-      // defaults — they remain available via the setting override.
       'https://1dot1dot1dot1.cloudflare-dns.com/dns-query',
       'https://dns.google/dns-query',
     ],
     Map<String, List<InternetAddress>>? dohHostOverrides,
     List<String> echDoHEndpoints = const [
-      // Query the ECH config through Alibaba DNS
-      // (`lookup_alidns_https_ech`): reachable inside the wall, and
-      // `cloudflare-ech.com` HTTPS RR answers are not poisoned there (only
-      // *.pixiv.net A records are). Cloudflare anycast stays as fallback.
       'https://dns.alidns.com/dns-query',
       'https://1dot1dot1dot1.cloudflare-dns.com/dns-query',
     ],
     this.clock = DateTime.now,
   }) : registry = registry ?? PixivDestinationRegistry(),
+       _customSeams =
+           resolver != null ||
+           clientFactory != null ||
+           !identical(clock, DateTime.now),
        _resolver =
            resolver ??
            (dohEndpoints.isEmpty
@@ -93,10 +75,9 @@ class NetworkAccessPolicy {
                    hostOverrides: dohHostOverrides ?? _defaultDohHostOverrides,
                    echEndpointUrls: echDoHEndpoints,
                  )),
-       diagnostics = diagnostics ?? NetworkDiagnostics(),
+       _customDiagnostics = diagnostics,
        _mode = mode,
        _revision = revision,
-       _imageScores = ImageRouteScores(clock: clock),
        _imageHeadersTimeout =
            imageHeadersTimeout ?? _StreamIdleGuardClient.defaultHeadersTimeout,
        _imageIdleTimeout =
@@ -104,41 +85,40 @@ class NetworkAccessPolicy {
        _imageHeadersStall = imageHeadersStall,
        _imageBodyStall = imageBodyStall,
        _clientFactory = clientFactory ?? RhttpClientFactory.create {
+    final configJson = jsonEncode({
+      'extraImageHosts': this.registry.extraImageHosts.toList(growable: false),
+      'mode': mode.name,
+      'revisionValue': revision.value,
+      'networkIdentity': revision.networkIdentity,
+      'echFrontHost': echFrontHost,
+      'bootstrapNoSniEnabled': bootstrapNoSniEnabled,
+      'localNetworkBlockedHosts': localNetworkBlockedHosts.toList(
+        growable: false,
+      ),
+      'maxDiagnosticEvents': diagnostics?.maxEvents ?? 64,
+      'imageHeadersTimeoutMs': _imageHeadersTimeout.inMilliseconds,
+      'imageIdleTimeoutMs': _imageIdleTimeout.inMilliseconds,
+      'imageHeadersStallMs': _imageHeadersStall.inMilliseconds,
+      'imageBodyStallMs': _imageBodyStall.inMilliseconds,
+    });
+    final dohHandle = _resolver is DohResolver ? _resolver.nativeHandle : null;
+    _native = dohHandle != null
+        ? native.policyNewWithDoh(
+            configJson: configJson,
+            dohResolver: dohHandle,
+          )
+        : native.policyNewWithSystem(configJson: configJson);
+    this.diagnostics = diagnostics ?? _NativeNetworkDiagnostics(_native);
     unawaited(_seedImageRouteScores());
   }
 
-  /// ECH front host used to fetch the ECH config (Cloudflare serves the
-  /// ECH config for pixiv domains via this host; configurable in settings).
   final String echFrontHost;
-
-  /// Whether pixiv's origin addresses are a route candidate of its image
-  /// hosts (as a `bootstrapNoSni` route). Production enables it together
-  /// with [fastRouteStore]; tests and standalone callers opt in, so their
-  /// image requests never reach the built-in addresses.
   final bool bootstrapNoSniEnabled;
-
-  /// User-configured hosts on the local network the app may not reach
-  /// (see `LocalNetworkBlockedHosts`): requests to them fail at once with
-  /// [LocalNetworkBlocked] instead of hanging until the connect times out.
   final Set<String> localNetworkBlockedHosts;
-
-  /// The origin address each pixiv image host last loaded from, where its
-  /// origin candidate starts; an origin success teaches it.
   final FastRouteMemory? fastRouteStore;
-
-  /// Persists the winning route *kind* per network identity so the next
-  /// cold start on the same network seeds the group preference instead of
-  /// paying the discovery walk again.
   final RouteKindMemory? routeKindStore;
-
-  /// What pixiv's image route candidates scored per network identity: it
-  /// seeds each new board and is told every sample.
   final ImageRouteScoreMemory? imageRouteScoreStore;
 
-  /// Cloudflare DoH endpoints' anycast IPs (the
-  /// DNS names themselves are only used for SNI/Host — the TCP peer is
-  /// always one of these). `InternetAddress` has no const constructor, so
-  /// the map is built lazily.
   static Map<String, List<InternetAddress>> get _defaultDohHostOverrides => {
     '1dot1dot1dot1.cloudflare-dns.com': [
       InternetAddress('104.16.248.249'),
@@ -156,60 +136,26 @@ class NetworkAccessPolicy {
   };
 
   final PixivDestinationRegistry registry;
+  final bool _customSeams;
   final SecureResolver _resolver;
-  final NetworkDiagnostics diagnostics;
+  final NetworkDiagnostics? _customDiagnostics;
+  late final NetworkDiagnostics diagnostics;
   final NetworkClientFactory _clientFactory;
+  late final native.NativeNetworkPolicy _native;
   final Map<String, http.Client> _clients = {};
-
-  /// Injectable clock keeps route-memory TTL tests deterministic while the
-  /// production default remains wall-clock time.
   final DateTime Function() clock;
 
-  /// Invoked when an image-purpose request to a non-canonical (mirror)
-  /// host exhausted every ladder tier — the auto image-source selection
-  /// uses it to drop a dead winner and re-race. The original error still
-  /// propagates to the request caller.
   void Function(String host)? onImageHostExhausted;
-
-  /// Invoked after [advanceNetworkRevision] — the image worker isolate
-  /// follows the main isolate's network identity through it.
   void Function(NetworkRevision revision)? onRevisionAdvanced;
 
-  /// The strict-tier resolver (DoH by default, system when DoH is off).
-  /// Exposed for the probe page; production requests use [runLadder].
   SecureResolver get resolver => _resolver;
+  bool get usesNativeTransport =>
+      !_customSeams && native.ParfaitTransport.isLiveEnabled;
 
-  /// Per-host route memory: a host that reached a success through a
-  /// compatibility tier is remembered so subsequent requests skip the cold
-  /// route discovery path. Bounded, TTL'd, and cleared with the same events
-  /// that close route pools (mode/revision changes).
-  final Map<String, HostRouteMemory> _routeMemory = {};
-
-  /// How pixiv's image route candidates have been loading on the current
-  /// network; they keep no other memory. A new network starts a new board.
-  ImageRouteScores _imageScores;
-
-  /// The current network's extra Cloudflare fronts and colo labels.
   ImageRouteDiscovery _discovery = ImageRouteDiscovery.initial;
-
-  /// The image route candidates the last selection had.
-  Set<String> _imageCandidateKeys = const {};
-
-  /// Each pixiv image host's origin addresses and the one in use.
-  final Map<String, OriginBook> _originBooks = {};
-
-  /// Each pixiv image host's failing origin addresses on this network; it
-  /// outlasts a book an origin refresh replaces.
-  final Map<String, OriginHealth> _originHealth = {};
-
-  /// The origin addresses DNS named and an image proved; read from
-  /// [fastRouteStore] when the first book is made.
-  List<InternetAddress>? _provenOrigins;
-
-  /// A successful strict route is also remembered for its destination group.
-  /// The value changes candidate order only; target addresses remain per-host.
-  final Map<_RouteGroup, RouteGroupMemory> _groupMemory = {};
-  static const int _maxRouteMemoryEntries = 32;
+  int _boardGeneration = 0;
+  Future<void>? _provenOriginsLoad;
+  final Set<String> _seededFastRouteHosts = {};
 
   NetworkMode _mode;
   NetworkRevision _revision;
@@ -224,17 +170,15 @@ class NetworkAccessPolicy {
   NetworkMode get mode => _mode;
   NetworkRevision get revision => _revision;
 
-  /// Loads the persisted origin addresses and eagerly creates their pooled
-  /// clients. This work is intentionally asynchronous so the first screen
-  /// is not held up by preference I/O.
-  Future<void> warmUp() {
-    if (_disposed) return Future<void>.value();
-    return _warmupFuture ??= _warmUp();
-  }
+  int _ms([DateTime? at]) => (at ?? clock()).millisecondsSinceEpoch;
+
+  Object? _ctl(String op, [Map<String, Object?>? args]) =>
+      native.ParfaitPolicyHttp.control(_native, op, args);
+
+  Future<void> warmUp() =>
+      _disposed ? Future<void>.value() : (_warmupFuture ??= _warmUp());
 
   Future<void> _warmUp() async {
-    // The warm-up pre-builds native clients; it must wait for rhttp just
-    // like business requests do.
     final rhttpReady = RhttpGate.ready;
     if (rhttpReady != null) await rhttpReady;
     unawaited(_seedPersistedGroupKinds());
@@ -243,105 +187,65 @@ class NetworkAccessPolicy {
         _mode == NetworkMode.directOnly) {
       return;
     }
-    // The origin candidate serves pixiv's image hosts only.
     for (final host in PixivClientIdentity.downloadHosts) {
       final route = await _originRoute(host);
       if (_disposed) return;
-      clientFor(PixivDestinationPurpose.image, route, host);
-    }
-  }
-
-  /// Whether [host] is currently remembered as non-direct (strict tier).
-  /// Exposed for tests; production callers go through [runLadder].
-  @visibleForTesting
-  bool hasStrictRouteMemory(String host, {DateTime? now}) =>
-      (_routeMemory[host]?.isUsable(
-            now ?? clock(),
-            _revision.networkIdentity,
-          ) ??
-          false) &&
-      _routeMemory[host]!.kind != NetworkRouteKind.direct;
-
-  /// The remembered route kind for [host], or null when absent/stale.
-  @visibleForTesting
-  NetworkRouteKind? rememberedRouteKind(String host, {DateTime? now}) {
-    final memory = _routeMemory[host];
-    if (memory == null ||
-        !memory.isUsable(now ?? clock(), _revision.networkIdentity)) {
-      return null;
-    }
-    return memory.kind;
-  }
-
-  /// Currently-usable remembered route kinds per host — the network
-  /// settings page renders this as the effective-route display.
-  Map<String, NetworkRouteKind> effectiveRouteSnapshot({DateTime? now}) {
-    final at = now ?? clock();
-    final snapshot = <String, NetworkRouteKind>{};
-    for (final entry in _routeMemory.entries) {
-      if (entry.value.isUsable(at, _revision.networkIdentity)) {
-        snapshot[entry.key] = entry.value.kind;
+      if (!usesNativeTransport) {
+        clientFor(PixivDestinationPurpose.image, route, host);
       }
     }
-    return snapshot;
   }
 
-  /// What the current network taught about each of pixiv's image route
-  /// candidates it has now; those no longer candidates are left out once
-  /// a request has listed the candidates.
-  Map<String, ImageRouteScore> currentImageRouteScores() => {
-    for (final MapEntry(:key, :value) in _imageScores.snapshot().entries)
-      if (_imageCandidateKeys.isEmpty || _imageCandidateKeys.contains(key))
-        key: value,
-  };
+  @visibleForTesting
+  bool hasStrictRouteMemory(String host, {DateTime? now}) =>
+      _ctl('has_strict_memory', {'host': host, 'nowMs': _ms(now)})! as bool;
 
-  /// The pixiv image route candidates the current network has samples
-  /// of, cheapest first, for the network settings page. The Cloudflare
-  /// fronts are numbered in the order of their addresses and carry the
-  /// colo they land in, once known.
-  List<ImageRouteStanding> imageRouteStandings() {
-    final scores = {
-      for (final MapEntry(:key, :value) in currentImageRouteScores().entries)
-        if (value.weight > 0) key: value,
+  @visibleForTesting
+  NetworkRouteKind? rememberedRouteKind(String host, {DateTime? now}) {
+    final name =
+        _ctl('remembered_route_kind', {'host': host, 'nowMs': _ms(now)})
+            as String?;
+    return name == null ? null : NetworkRouteKind.values.byName(name);
+  }
+
+  Map<String, NetworkRouteKind> effectiveRouteSnapshot({DateTime? now}) {
+    final raw =
+        _ctl('effective_route_snapshot', {'nowMs': _ms(now)})!
+            as Map<String, Object?>;
+    return {
+      for (final e in raw.entries)
+        e.key: NetworkRouteKind.values.byName(e.value! as String),
     };
-    final fronts = scores.keys.where((key) => key != _originCandidate).toList()
-      ..sort();
-    return [
-      for (final MapEntry(key: candidate, value: score) in scores.entries)
-        ImageRouteStanding(
-          cloudflare: candidate == _originCandidate
-              ? null
-              : fronts.indexOf(candidate) + 1,
-          colo: candidate.startsWith('ech:')
-              ? _discovery.colos[candidate.substring(4)]?.colo
-              : null,
-          cost: score.cost,
-          failureShare: score.failureShare,
-          inUse: candidate == _imageScores.chosen,
-        ),
-    ]..sort((a, b) => a.cost.compareTo(b.cost));
   }
 
-  /// The current network's extra Cloudflare fronts and colo labels.
+  Map<String, ImageRouteScore> currentImageRouteScores() {
+    final raw = (_ctl('image_scores_snapshot', {'nowMs': _ms()})! as List)
+        .cast<Map<String, Object?>>();
+    return {
+      for (final e in raw)
+        e['candidate']! as String: ImageRouteScore.fromJson(e)!,
+    };
+  }
+
+  List<ImageRouteStanding> imageRouteStandings() => [
+    for (final s in (_ctl('image_route_standings', {'nowMs': _ms()})! as List))
+      ImageRouteStanding.fromJson(s! as Map<String, Object?>),
+  ];
+
   ImageRouteDiscovery get imageRouteDiscovery => _discovery;
 
-  /// What the last origin refresh came to, here or in the image worker.
   Future<ProvenOrigins?> provenOrigins() async =>
       await fastRouteStore?.provenOrigins();
 
-  /// An origin refresh, here or in the image worker, came to [origins]:
-  /// the origin books start again with them (an address skipped stays
-  /// skipped), and the store keeps them.
   void rememberProvenOrigins(ProvenOrigins origins) {
     if (_disposed) return;
-    _provenOrigins = origins.addresses;
-    _originBooks.clear();
+    _provenOriginsLoad = Future<void>.value();
+    _ctl('remember_proven_origins', {
+      'addresses': [for (final a in origins.addresses) a.address],
+    });
     fastRouteStore?.proveOrigins(origins);
   }
 
-  /// Front discovery on [networkIdentity], here or in the image worker,
-  /// came to [discovery]: the policy uses it while that network is
-  /// current, the store keeps it.
   void updateImageRouteDiscovery(
     String networkIdentity,
     ImageRouteDiscovery discovery,
@@ -349,8 +253,18 @@ class NetworkAccessPolicy {
     if (!_disposed && networkIdentity == _revision.networkIdentity) {
       _discovery = discovery;
     }
+    _syncDiscoveryToNative(networkIdentity, discovery);
     imageRouteScoreStore?.discovered(networkIdentity, discovery);
   }
+
+  void _syncDiscoveryToNative(
+    String networkIdentity,
+    ImageRouteDiscovery discovery,
+  ) => _ctl('update_discovery', {
+    'networkIdentity': networkIdentity,
+    'fronts': [for (final f in discovery.fronts) f.address.address],
+    'colos': {for (final e in discovery.colos.entries) e.key: e.value.colo},
+  });
 
   @visibleForTesting
   NetworkRouteKind? rememberedGroupRouteKind(
@@ -358,21 +272,16 @@ class NetworkAccessPolicy {
     String host, {
     DateTime? now,
   }) {
-    final group = _routeGroupFor(purpose, host);
-    final memory = _groupMemory[group];
-    if (memory == null) return null;
-    if (!memory.isUsable(now ?? clock(), _revision.networkIdentity)) {
-      _groupMemory.remove(group);
-      return null;
-    }
-    return memory.kind;
+    final name =
+        _ctl('remembered_group_kind', {
+              'purpose': purpose.name,
+              'host': host,
+              'nowMs': _ms(now),
+            })
+            as String?;
+    return name == null ? null : NetworkRouteKind.values.byName(name);
   }
 
-  /// Returns one pooled client for a route. The purpose and canonical host
-  /// are explicit arguments so call sites cannot accidentally construct an
-  /// unscoped client; the native pool is keyed by route + host + purpose
-  /// because rhttp's DNS override is per-host and its time budget is
-  /// per-purpose.
   bool _revisionMatches(NetworkRevision rev) =>
       rev.value == _revision.value &&
       (rev.networkIdentity == _revision.networkIdentity ||
@@ -403,25 +312,35 @@ class NetworkAccessPolicy {
     final key = '${normalized.key}|$canonicalHost|${purpose.name}';
     final existing = _clients.remove(key);
     if (existing != null) return _clients[key] = existing;
+    final inner = _clientFactory(normalized, canonicalHost, purpose);
     final created = purpose == PixivDestinationPurpose.image
         ? _StreamIdleGuardClient(
-            _clientFactory(normalized, canonicalHost, purpose),
+            inner,
             headersTimeout: _imageHeadersTimeout,
             idleTimeout: _imageIdleTimeout,
             headersStall: _imageHeadersStall,
             bodyStall: _imageBodyStall,
-            observer:
-                _routeGroupFor(purpose, canonicalHost) == _RouteGroup.image
+            observer: _isPixivImageHost(purpose, canonicalHost)
                 ? _CandidateObserver(this, canonicalHost, normalized)
                 : null,
           )
-        : _clientFactory(normalized, canonicalHost, purpose);
+        : inner;
     _clients[key] = created;
     while (_clients.length > 32) {
       _clients.remove(_clients.keys.first)?.close();
     }
     return created;
   }
+
+  bool _isPixivImageHost(PixivDestinationPurpose purpose, String host) =>
+      _ctl('is_pixiv_image', {'purpose': purpose.name, 'host': host})! as bool;
+
+  String? _candidateKeyFor(NetworkRouteKind kind, InternetAddress? address) =>
+      _ctl('image_candidate_key', {
+            'kind': kind.name,
+            'address': address?.address,
+          })
+          as String?;
 
   Future<ResolvedHost> resolve(
     PixivDestination destination, {
@@ -440,37 +359,33 @@ class NetworkAccessPolicy {
         resolved.host != destination.canonicalHost) {
       throw const SecureResolutionException('stale or mismatched DNS result');
     }
-    final safeAddresses = resolved.addresses
+    final safe = resolved.addresses
         .where(isPublicNetworkAddress)
         .toList(growable: false);
-    if (safeAddresses.isEmpty) {
+    if (safe.isEmpty) {
       throw const SecureResolutionException('no public DNS address');
     }
     return ResolvedHost(
       host: resolved.host,
-      addresses: safeAddresses,
+      addresses: safe,
       dnsSource: resolved.dnsSource,
       revision: resolved.revision,
       ttl: resolved.ttl,
     );
   }
 
-  /// Records a failure; kept as a method so the ladder and diagnostics stay
-  /// in one place (route memory and client pools are owned here).
   void policyRecord(
     PixivDestination destination,
     NetworkRoute route,
     Object error,
     Duration latency,
-  ) {
-    recordFailure(
-      host: destination.canonicalHost,
-      purpose: destination.purpose,
-      route: route,
-      error: error,
-      latency: latency,
-    );
-  }
+  ) => recordFailure(
+    host: destination.canonicalHost,
+    purpose: destination.purpose,
+    route: route,
+    error: error,
+    latency: latency,
+  );
 
   void recordFailure({
     required String host,
@@ -481,7 +396,15 @@ class NetworkAccessPolicy {
     String capability = 'baseline',
   }) {
     final failure = TransportFailureClassifier.classify(error);
-    diagnostics.record(
+    _ctl('diagnostics_record', {
+      'host': host,
+      'purpose': purpose.name,
+      'route': routeToJson(route),
+      'failure': failure.kind.name,
+      'latencyMs': latency.inMilliseconds,
+      'capability': capability,
+    });
+    _customDiagnostics?.record(
       NetworkDiagnosticEvent(
         host: host,
         purpose: purpose,
@@ -496,21 +419,16 @@ class NetworkAccessPolicy {
     );
   }
 
-  /// [route]'s candidate while its network is current: what a closed
-  /// network's transfers show is not this network's.
-  String? _currentCandidate(NetworkRoute route) {
-    if (_disposed || !_revisionMatches(route.revision)) {
-      return null;
-    }
-    return _imageCandidateKey(route.kind, route.address);
-  }
+  String? _currentCandidate(NetworkRoute route) =>
+      _disposed || !_revisionMatches(route.revision)
+      ? null
+      : _candidateKeyFor(route.kind, route.address);
 
   void _recordImageSample(
     NetworkRoute route,
     ImageRouteSample Function(String candidate, DateTime at) sample,
   ) {
-    final candidate = _currentCandidate(route);
-    if (candidate != null) {
+    if (_currentCandidate(route) case final candidate?) {
       recordImageRouteSample(
         route.revision.networkIdentity,
         sample(candidate, clock()),
@@ -518,84 +436,73 @@ class NetworkAccessPolicy {
     }
   }
 
-  /// [sample] was taken on [networkIdentity], here or in the image worker:
-  /// the board learns it while that network is current, the store always.
   void recordImageRouteSample(String networkIdentity, ImageRouteSample sample) {
-    if (!_disposed && networkIdentity == _revision.networkIdentity) {
-      _imageScores.record(sample);
-    }
-    imageRouteScoreStore?.record(networkIdentity, sample);
+    _flushEffectsList(
+      _ctl('image_scores_record', {
+            'networkIdentity': networkIdentity,
+            'sample': sample.toJson(),
+            'nowMs': _ms(),
+          })!
+          as List,
+    );
   }
 
-  /// [candidate] answered a `Range` request on [networkIdentity], here or
-  /// in the image worker; see [recordImageRouteSample].
   void noteImageRouteRanges(
     String networkIdentity,
     String candidate, {
     required bool served,
   }) {
-    if (!_disposed && networkIdentity == _revision.networkIdentity) {
-      _imageScores.noteRanges(candidate, served: served);
-    }
-    imageRouteScoreStore?.noteRanges(
-      networkIdentity,
-      candidate,
-      served: served,
+    _flushEffectsList(
+      _ctl('image_scores_note_ranges', {
+            'networkIdentity': networkIdentity,
+            'candidate': candidate,
+            'served': served,
+          })!
+          as List,
     );
   }
 
-  /// Seeds the current board with what its network taught before. Each
-  /// board is seeded once, when it starts; samples it takes meanwhile add
-  /// up with the seed.
   Future<void> _seedImageRouteScores() async {
     final store = imageRouteScoreStore;
     if (store == null) return;
-    final board = _imageScores;
+    final gen = _boardGeneration;
     final identity = _revision.networkIdentity;
     final scores = await store.scoresFor(identity);
-    if (!_disposed && identical(board, _imageScores)) board.seed(scores);
+    if (!_disposed && gen == _boardGeneration && scores.isNotEmpty) {
+      _ctl('image_scores_seed', {
+        'scores': [
+          for (final MapEntry(key: c, value: s) in scores.entries)
+            {'candidate': c, ...s.toJson()},
+        ],
+        'nowMs': _ms(),
+      });
+    }
     final discovery = await store.discoveryFor(identity);
-    // Discovery that ran meanwhile is newer than the store's.
     if (!_disposed &&
-        identical(board, _imageScores) &&
+        gen == _boardGeneration &&
         identical(_discovery, ImageRouteDiscovery.initial)) {
       _discovery = discovery ?? ImageRouteDiscovery.initial;
+      _syncDiscoveryToNative(identity, _discovery);
     }
   }
 
-  /// A failure before the body, a stall in it or a server error: the
-  /// candidate pays for it, and an origin address gives way to the next.
-  void _imageRouteFailed(String host, NetworkRoute route) {
-    _recordImageSample(
-      route,
-      (candidate, at) => ImageRouteSample.failure(candidate, at: at),
-    );
-    final address = route.address;
-    if (route.kind == NetworkRouteKind.bootstrapNoSni && address != null) {
-      _originHealth
-          .putIfAbsent(host, OriginHealth.new)
-          .failed(address.address, clock());
-      _originBooks[host]?.movedOff(address);
-    }
-  }
+  void _imageRouteFailed(String host, NetworkRoute route) => _flushEffectsList(
+    _ctl('image_route_failed', {
+          'host': host,
+          'route': routeToJson(route),
+          'nowMs': _ms(),
+        })!
+        as List,
+  );
 
-  /// A whole response body loaded (a range's counts: the address served
-  /// that request): an origin address is healthy again.
-  void _imageRouteLoaded(String host, NetworkRoute route) {
-    final address = route.address;
-    if (route.kind == NetworkRouteKind.bootstrapNoSni && address != null) {
-      _originHealth[host]?.served(address.address);
-    }
-  }
+  void _imageRouteLoaded(String host, NetworkRoute route) =>
+      _ctl('image_route_loaded', {'host': host, 'route': routeToJson(route)});
 
-  /// Changes mode and invalidates all route pools and route memory. This is
-  /// deliberately synchronous because `http.Client.close` is synchronous; no
-  /// caller can issue another request through the old pool after this method
-  /// returns.
   void setMode(NetworkMode mode) {
     if (_mode == mode) return;
     _mode = mode;
-    _forgetRoutes();
+    _ctl('set_mode', {'mode': mode.name});
+    _closeClients();
   }
 
   EchConfigResult? cachedEchConfig() => switch (_resolver) {
@@ -609,44 +516,47 @@ class NetworkAccessPolicy {
     }
   }
 
-  /// Re-keys the cold-start `0/initial` revision in place when the first real
-  /// online network identity arrives, preserving warm pools and DNS/ECH state.
-  /// Falls back to [advanceNetworkRevision] when already bound or offline.
-  NetworkRevision bindInitialNetworkIdentity(String identity) {
-    final canRebind =
-        _revision.value == 0 &&
-        _revision.networkIdentity == 'initial' &&
-        identity != 'initial' &&
-        identity != 'none';
-    if (!canRebind) {
-      return advanceNetworkRevision(networkIdentity: identity);
+  NetworkRevision bindInitialNetworkIdentity(String identity) =>
+      _changeRevision('bind_initial_identity', {
+        'identity': identity,
+      }, readInPlace: true);
+
+  NetworkRevision advanceNetworkRevision({String? networkIdentity}) =>
+      _changeRevision('advance_revision', {
+        'networkIdentity': networkIdentity,
+      }, readInPlace: false);
+
+  NetworkRevision _changeRevision(
+    String op,
+    Map<String, Object?> args, {
+    required bool readInPlace,
+  }) {
+    final prevIdentity = _revision.networkIdentity;
+    final res = _ctl(op, args)! as Map<String, Object?>;
+    final next = NetworkRevision(
+      (res['revisionValue']! as num).toInt(),
+      networkIdentity: res['networkIdentity']! as String,
+    );
+    final inPlace = readInPlace && (res['didRebindInPlace']! as bool);
+    _revision = next;
+    _reboundFromInitial = inPlace;
+    if (inPlace) {
+      _rekeyInitialDartState(next.networkIdentity);
+      unawaited(_seedImageRouteScores());
+    } else {
+      if (next.networkIdentity != prevIdentity) {
+        _boardGeneration++;
+        _discovery = ImageRouteDiscovery.initial;
+        unawaited(_seedImageRouteScores());
+      }
+      _closeClients();
     }
-    _reboundFromInitial = true;
-    _revision = NetworkRevision(0, networkIdentity: identity);
-    _rekeyInitialState(identity);
-    unawaited(_seedImageRouteScores());
     unawaited(_seedPersistedGroupKinds());
     onRevisionAdvanced?.call(_revision);
     return _revision;
   }
 
-  NetworkRevision advanceNetworkRevision({String? networkIdentity}) {
-    final identity = networkIdentity ?? _revision.networkIdentity;
-    _reboundFromInitial = false;
-    final newNetwork = identity != _revision.networkIdentity;
-    if (newNetwork) {
-      _imageScores = ImageRouteScores(clock: clock);
-      _discovery = ImageRouteDiscovery.initial;
-    }
-    _revision = NetworkRevision(_revision.value + 1, networkIdentity: identity);
-    if (newNetwork) unawaited(_seedImageRouteScores());
-    _forgetRoutes();
-    unawaited(_seedPersistedGroupKinds());
-    onRevisionAdvanced?.call(_revision);
-    return _revision;
-  }
-
-  void _rekeyInitialState(String identity) {
+  void _rekeyInitialDartState(String identity) {
     const initialPrefix = '0|initial|';
     final nextPrefix = '0|$identity|';
     final entries = _clients.entries.toList(growable: false);
@@ -658,85 +568,126 @@ class NetworkAccessPolicy {
       _clients[reboundKey] = value;
       if (value is _StreamIdleGuardClient) value.rebindRevision(_revision);
     }
-    _routeMemory.updateAll(
-      (_, m) => m.networkIdentity == 'initial' ? m.withIdentity(identity) : m,
-    );
-    _groupMemory.updateAll(
-      (_, m) => m.networkIdentity == 'initial' ? m.withIdentity(identity) : m,
-    );
-    if (_resolver case final DohResolver doh) {
+    if (_resolver case final DohResolver doh when doh.nativeHandle == null) {
       doh.rebindInitialIdentity(identity);
     }
   }
 
-  /// Seeds group route-kind preferences persisted for the current network
-  /// identity. Groups that already learned a preference this session keep
-  /// it — a live success is fresher than any persisted hint.
   Future<void> _seedPersistedGroupKinds() async {
     final store = routeKindStore;
     if (store == null || _disposed) return;
-    final kinds = await store.kindsFor(_revision.networkIdentity);
-    if (kinds == null || _disposed) return;
-    final now = clock();
-    for (final entry in kinds.entries) {
-      final group = _RouteGroup.values
-          .where((g) => g.name == entry.key)
-          .firstOrNull;
-      if (group == null || _groupMemory.containsKey(group)) continue;
-      final kind = NetworkRouteKind.values
-          .where((k) => k.name == entry.value)
-          .firstOrNull;
-      // Older versions persisted pixiv image preferences; their scores
-      // replace them.
-      if (kind == null || !_isGroupPreference(group, kind)) continue;
-      _groupMemory[group] = RouteGroupMemory(
-        kind: kind,
-        ttl: _kRouteMemoryTtl,
-        createdAt: now,
-        networkIdentity: _revision.networkIdentity,
-      );
+    final identity = _revision.networkIdentity;
+    final kinds = await store.kindsFor(identity);
+    if (kinds == null || _disposed || identity != _revision.networkIdentity) {
+      return;
     }
+    _ctl('seed_group_kinds', {'kinds': kinds, 'nowMs': _ms()});
   }
 
-  void _trimRouteMemory() {
-    if (_routeMemory.length <= _maxRouteMemoryEntries) return;
-    final oldest = _routeMemory.entries.toList()
-      ..sort((a, b) => a.value.createdAt.compareTo(b.value.createdAt));
-    for (final entry in oldest.take(
-      _routeMemory.length - _maxRouteMemoryEntries,
-    )) {
-      _routeMemory.remove(entry.key);
+  void _flushSideEffectsJson(String raw) {
+    if (raw.isEmpty || raw == '[]') return;
+    _flushEffectsList(jsonDecode(raw) as List);
+  }
+
+  void _flushEffectsList(List<Object?> effects) {
+    for (final item in effects) {
+      final e = item! as Map<String, Object?>;
+      switch (e['kind'] as String?) {
+        case 'learnedFastRoute':
+          final host = e['host'] as String?;
+          final ip = e['address'] is String
+              ? InternetAddress.tryParse(e['address']! as String)
+              : null;
+          if (host != null && ip != null && fastRouteStore != null) {
+            unawaited(
+              fastRouteStore!
+                  .remember(host, ip)
+                  .catchError(
+                    (Object err) => log('fast route for $host: $err'),
+                  ),
+            );
+          }
+        case 'learnedGroupKind':
+          unawaited(
+            routeKindStore?.remember(
+              e['networkIdentity']! as String,
+              e['group']! as String,
+              e['routeKind']! as String,
+            ),
+          );
+        case 'imageSample':
+          imageRouteScoreStore?.record(
+            e['networkIdentity']! as String,
+            ImageRouteSample.fromJson(e['sample']! as Map<String, Object?>),
+          );
+        case 'imageRangeNote':
+          imageRouteScoreStore?.noteRanges(
+            e['networkIdentity']! as String,
+            e['candidate']! as String,
+            served: e['served']! as bool,
+          );
+        case 'imageHostExhausted':
+          if (e['host'] case final String host) {
+            onImageHostExhausted?.call(host);
+          }
+      }
     }
   }
 
   Future<void> dispose() async {
     if (_disposed) return;
     _disposed = true;
-    _forgetRoutes();
+    _closeClients();
+    native.policyDispose(policy: _native);
     await _resolver.dispose();
   }
 
-  /// Closes the route pools and drops what won on the current network.
-  /// Image route scores are the network's own and go only with it.
-  void _forgetRoutes() {
-    _closeClients();
-    _routeMemory.clear();
-    _groupMemory.clear();
-    _originBooks.clear();
-    _originHealth.clear();
-  }
-
   void _closeClients() {
-    final clients = _clients.values.toList(growable: false);
-    _clients.clear();
-    for (final client in clients) {
+    for (final client in _clients.values.toList(growable: false)) {
       client.close();
     }
+    _clients.clear();
   }
 
   void _checkUsable() {
     if (_disposed) throw StateError('network policy is disposed');
   }
+}
+
+class _NativeNetworkDiagnostics extends NetworkDiagnostics {
+  _NativeNetworkDiagnostics(this._policy);
+  final native.NativeNetworkPolicy _policy;
+
+  @override
+  List<NetworkDiagnosticEvent> get events {
+    final raw =
+        (native.ParfaitPolicyHttp.control(_policy, 'diagnostics_events')!
+                as List)
+            .cast<Map<String, Object?>>();
+    return List.unmodifiable([
+      for (final e in raw)
+        NetworkDiagnosticEvent(
+          host: e['host']! as String,
+          purpose: PixivDestinationPurpose.values.byName(
+            e['purpose']! as String,
+          ),
+          route: NetworkRouteKind.values.byName(e['route']! as String),
+          ipFamily: NetworkIpFamily.values.byName(e['ipFamily']! as String),
+          dnsSource: DnsSource.values.byName(e['dnsSource']! as String),
+          failure: NetworkFailureKind.values.byName(e['failure']! as String),
+          latency: Duration(milliseconds: (e['latencyMs']! as num).toInt()),
+          revision: NetworkRevision(
+            (e['revisionValue']! as num).toInt(),
+            networkIdentity: e['networkIdentity']! as String,
+          ),
+          capability: e['capability']! as String,
+        ),
+    ]);
+  }
+
+  @override
+  void clear() =>
+      native.ParfaitPolicyHttp.control(_policy, 'diagnostics_clear');
 }
 
 class _CandidateObserver {
@@ -777,54 +728,19 @@ class _CandidateObserver {
 
   void failed() => _policy._imageRouteFailed(_host, _route);
 
-  /// Given up while healthy: no sample, but an exploration is over.
   void abandoned() {
-    final candidate = _policy._currentCandidate(_route);
-    if (candidate != null) _policy._imageScores.release(candidate);
+    if (_policy._currentCandidate(_route) case final c?) {
+      _policy._ctl('image_scores_release', {'candidate': c});
+    }
   }
 
   void answeredRange({required bool served}) {
-    final candidate = _policy._currentCandidate(_route);
-    if (candidate != null) {
+    if (_policy._currentCandidate(_route) case final c?) {
       _policy.noteImageRouteRanges(
         _route.revision.networkIdentity,
-        candidate,
+        c,
         served: served,
       );
     }
   }
 }
-
-/// The candidate a pixiv image route is: [_originCandidate], or
-/// `ech:<front>`.
-String? _imageCandidateKey(NetworkRouteKind kind, InternetAddress? address) =>
-    switch (kind) {
-      NetworkRouteKind.bootstrapNoSni => _originCandidate,
-      NetworkRouteKind.ech when address != null => echCandidate(address),
-      _ => null,
-    };
-
-const _originCandidate = 'origin';
-
-enum _RouteGroup { cloudflare, image, imageMirror }
-
-/// Groups only ever share route-*kind* preferences, never addresses.
-/// Third-party image mirrors form their own group: a `noSni`/`ech`
-/// preference learned on pximg must not leak onto a mirror (its default
-/// vhost may not carry the mirror name, and certificate mismatches are
-/// terminal on strict tiers). Mirror preferences still propagate between
-/// mirrors — a wrong guess costs one failed handshake, then the ladder
-/// falls through (see `_retryEligible`'s empty-SNI exception).
-_RouteGroup _routeGroupFor(PixivDestinationPurpose purpose, String host) =>
-    switch (purpose) {
-      PixivDestinationPurpose.image =>
-        PixivClientIdentity.downloadHosts.contains(host)
-            ? _RouteGroup.image
-            : _RouteGroup.imageMirror,
-      PixivDestinationPurpose.appApi ||
-      PixivDestinationPurpose.oauth ||
-      PixivDestinationPurpose.accountsWeb ||
-      PixivDestinationPurpose.pixivWeb => _RouteGroup.cloudflare,
-    };
-
-const _kRouteMemoryTtl = Duration(minutes: 10);

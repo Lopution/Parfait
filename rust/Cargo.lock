@@ -837,6 +837,8 @@ name = "parfait-cli"
 version = "0.1.0"
 dependencies = [
  "parfait-core",
+ "parfait-net",
+ "tokio",
 ]
 
 [[package]]
@@ -859,6 +861,7 @@ dependencies = [
 name = "parfait-net"
 version = "0.1.0"
 dependencies = [
+ "aws-lc-rs",
  "bytes",
  "flate2",
  "futures-util",

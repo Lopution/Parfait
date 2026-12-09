@@ -9,3 +9,5 @@ da9f196391de279f20b10bcb7e4d3bd18bbd3197:test/next_page_parser_test.dart:generic
 5fd7b6d9a388e95ca2e6911ce0887b6a9dd3d798:test/restricted_compat_network_test.dart:generic-api-key:115
 96bb670b3759bcba935c4f325078eabc4b9c8baf:test/restricted_compat_network_test.dart:generic-api-key:64
 b59dd32a8abfae3ab69d1d584f9163f957ca446c:rust/crates/parfait-core/src/net/destination.rs:generic-api-key:367
+# SHA-1 cache key filename in disk image cache unit test, read as a key.
+559573ca72e4a760c98179b4be2d3f7ef8440ef7:rust/crates/parfait-net/tests/image_pipeline.rs:generic-api-key:152
