@@ -19,7 +19,6 @@ import 'package:parfait/core/platform/saf_tree.dart';
 import 'package:parfait/features/novel/local_novel_reader_page.dart';
 import 'package:parfait/features/localnovel/local_novels_page.dart';
 import 'package:parfait/app/motion/removal.dart';
-import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
 import 'helpers/recording_haptics.dart';
 import 'helpers/localized_app.dart';
@@ -77,17 +76,13 @@ Future<LocalNovel?> _readStored(
 }
 
 void main() {
-  sqfliteFfiInit();
   late Directory dir;
   late LocalNovelDatabase database;
   late ProviderContainer container;
 
   setUp(() async {
     dir = await Directory.systemTemp.createTemp('local-novels-page');
-    database = LocalNovelDatabase(
-      factory: databaseFactoryFfiNoIsolate,
-      databasePath: '${dir.path}/local_novels.db',
-    );
+    database = LocalNovelDatabase(databasePath: '${dir.path}/local_novels.db');
     container = ProviderContainer.test(
       overrides: [
         localNovelDatabaseProvider.overrideWithValue(database),

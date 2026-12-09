@@ -4,7 +4,6 @@
 // ignore_for_file: invalid_use_of_internal_member, unused_import, unnecessary_import
 
 import '../frb_generated.dart';
-
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
 // These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `from`, `from`
@@ -88,7 +87,10 @@ class ParsedTransferInputDto {
           refreshToken == other.refreshToken;
 }
 
-enum ParsedTransferInputKindDto { envelope, refreshToken }
+enum ParsedTransferInputKindDto {
+  envelope,
+  refreshToken,
+}
 
 class PixivCallbackDto {
   final PixivCallbackKindDto kind;
@@ -118,7 +120,11 @@ class PixivCallbackDto {
           reason == other.reason;
 }
 
-enum PixivCallbackKindDto { code, other, invalid }
+enum PixivCallbackKindDto {
+  code,
+  other,
+  invalid,
+}
 
 class TransferEnvelopeDto {
   final int version;
@@ -170,7 +176,9 @@ class TransferEnvelopeDto {
 class TransferFfiError implements FrbException {
   final String message;
 
-  const TransferFfiError({required this.message});
+  const TransferFfiError({
+    required this.message,
+  });
 
   @override
   int get hashCode => message.hashCode;

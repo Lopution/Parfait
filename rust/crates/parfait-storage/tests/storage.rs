@@ -1352,3 +1352,94 @@ fn concurrent_fresh_file_open_and_legacy_migration_serialize_cleanly() {
         }
     });
 }
+
+#[test]
+fn migrate_legacy_db_file_checkpoints_wal_and_is_idempotent() {
+    let dir = TempDirGuard::new("legacy-handoff");
+    let src = dir.join("legacy/watchlater.db");
+    let dst = dir.join("support/databases/watchlater.db");
+    std::fs::create_dir_all(src.parent().unwrap()).unwrap();
+
+    // Missing source is a clean no-op.
+    assert!(!parfait_storage::migrate_legacy_db_file(&src, &dst).unwrap());
+    assert!(!dst.exists());
+
+    // Populate a WAL-mode legacy DB and leave active WAL frames before closing.
+    {
+        let store = WatchLaterStore::open_file(&src);
+        store.add("u1", 77, 1000, r#"{"id":77}"#).unwrap();
+        store.add("u1", 88, 2000, r#"{"id":88}"#).unwrap();
+        store.close();
+    }
+
+    assert!(parfait_storage::migrate_legacy_db_file(&src, &dst).unwrap());
+    assert!(dst.exists());
+    assert!(!dst.with_extension("migrating.tmp").exists());
+
+    // Re-running when target already exists is a no-op and keeps target intact.
+    {
+        let target = WatchLaterStore::open_file(&dst);
+        let rows = target.list("u1").unwrap();
+        assert_eq!(
+            rows.iter().map(|r| r.illust_id).collect::<Vec<_>>(),
+            vec![88, 77]
+        );
+        target.add("u1", 99, 3000, r#"{"id":99}"#).unwrap();
+        target.close();
+    }
+    assert!(!parfait_storage::migrate_legacy_db_file(&src, &dst).unwrap());
+    {
+        let target = WatchLaterStore::open_file(&dst);
+        assert_eq!(target.list("u1").unwrap().len(), 3);
+    }
+
+    // Non-WAL (DELETE journal mode) database migrates cleanly (`log = -1, checkpointed = -1`).
+    let delete_src = dir.join("legacy/delete_mode.db");
+    let delete_dst = dir.join("support/databases/delete_mode.db");
+    {
+        let conn = Connection::open(&delete_src).unwrap();
+        conn.execute_batch("CREATE TABLE kv (k TEXT PRIMARY KEY); INSERT INTO kv VALUES ('ok');")
+            .unwrap();
+    }
+    assert!(parfait_storage::migrate_legacy_db_file(&delete_src, &delete_dst).unwrap());
+    assert!(delete_dst.exists());
+
+    // An open WAL transaction blocking `PRAGMA wal_checkpoint(TRUNCATE)` fails loudly
+    // and leaves `to` absent instead of silently dropping uncheckpointed WAL frames.
+    let busy_src = dir.join("legacy/busy_wal.db");
+    let busy_dst = dir.join("support/databases/busy_wal.db");
+    {
+        let store = WatchLaterStore::open_file(&busy_src);
+        store.add("u1", 1, 1000, r#"{"id":1}"#).unwrap();
+        store.close();
+    }
+    let blocker = Connection::open(&busy_src).unwrap();
+    blocker
+        .execute_batch(
+            "BEGIN IMMEDIATE;
+             INSERT INTO watch_later_entries (account_id, illust_id, added_at, payload)
+             VALUES ('u1', 2, 2000, '{\"id\":2}');",
+        )
+        .unwrap();
+    let err = parfait_storage::migrate_legacy_db_file(&busy_src, &busy_dst).unwrap_err();
+    assert!(
+        matches!(err, StorageError::Io(_)),
+        "expected StorageError::Io on blocked WAL checkpoint, got {err:?}"
+    );
+    assert!(
+        !busy_dst.exists(),
+        "destination must not be created when WAL checkpoint fails"
+    );
+    blocker.execute_batch("ROLLBACK;").unwrap();
+    drop(blocker);
+
+    // Once the blocker releases, migration succeeds cleanly without leftover temp files.
+    assert!(parfait_storage::migrate_legacy_db_file(&busy_src, &busy_dst).unwrap());
+    assert!(busy_dst.exists());
+    let leftovers: Vec<_> = std::fs::read_dir(busy_dst.parent().unwrap())
+        .unwrap()
+        .filter_map(|e| e.ok())
+        .filter(|e| e.file_name().to_string_lossy().contains(".migrating."))
+        .collect();
+    assert!(leftovers.is_empty(), "leftover temp files: {leftovers:?}");
+}

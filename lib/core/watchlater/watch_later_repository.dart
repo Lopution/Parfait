@@ -1,7 +1,5 @@
 import 'dart:convert';
 
-import 'package:sqflite/sqflite.dart';
-
 import '../entity/illust_entity.dart';
 import '../network/data_worker.dart';
 import 'watch_later_database.dart';
@@ -25,8 +23,7 @@ List<WatchLaterEntry> _decodeWatchLaterRows(List<(int, String)> rawRows) => [
     ),
 ];
 
-/// CRUD over [WatchLaterDatabase]. Pure-local: no network, no remote sync —
-/// the whole point of the list is that it works without connectivity.
+/// CRUD over [WatchLaterDatabase] backed by `parfait-storage::watch_later`.
 class WatchLaterRepository {
   WatchLaterRepository({
     required WatchLaterDatabase database,
@@ -42,20 +39,18 @@ class WatchLaterRepository {
 
   Future<List<WatchLaterEntry>> list(String accountId) async {
     final db = await _database.database;
-    final rows = await db.query(
-      WatchLaterDatabase.table,
-      columns: const ['added_at', 'payload'],
-      where: 'account_id = ?',
-      whereArgs: [accountId],
-      // Same-millisecond re-adds get a fresh rowid on REPLACE — use it as
-      // the tiebreak so a re-stashed work still lands at the front.
-      orderBy: 'added_at DESC, rowid DESC',
-    );
+    final rows =
+        (await db.call({'op': 'watch_later_list', 'account_id': accountId}))!
+            as List<Object?>;
     if (rows.isEmpty) return const <WatchLaterEntry>[];
-    final rawRows = [
-      for (final row in rows)
-        (row['added_at'] as int, row['payload'] as String),
-    ];
+    final rawRows = <(int, String)>[];
+    for (final raw in rows) {
+      final map = raw! as Map<String, Object?>;
+      rawRows.add((
+        (map['added_at_ms']! as num).toInt(),
+        map['payload_json']! as String,
+      ));
+    }
     if (rawRows.length < 16) return _decodeWatchLaterRows(rawRows);
     return _worker.run(
       _decodeWatchLaterRows,
@@ -69,31 +64,35 @@ class WatchLaterRepository {
   Future<int> add(String accountId, IllustEntity entity) async {
     final db = await _database.database;
     final addedAt = _now().millisecondsSinceEpoch;
-    await db.insert(
-      WatchLaterDatabase.table,
-      _row(accountId, entity, addedAt),
-      conflictAlgorithm: ConflictAlgorithm.replace,
-    );
+    await db.call({
+      'op': 'watch_later_add',
+      'account_id': accountId,
+      'illust_id': entity.id,
+      'added_at_ms': addedAt,
+      'payload_json': jsonEncode(entity.toJson()),
+    });
     return addedAt;
   }
 
-  /// Puts [entries] back with their own `added_at` in one transaction, so
-  /// each lands at its old position instead of jumping to the front.
+  /// Puts [entries] back with their own `added_at` in one transaction.
   Future<void> restoreAll(
     String accountId,
     Iterable<WatchLaterEntry> entries,
   ) async {
+    final list = entries.toList(growable: false);
+    if (list.isEmpty) return;
     final db = await _database.database;
-    await db.transaction((txn) async {
-      final batch = txn.batch();
-      for (final entry in entries) {
-        batch.insert(
-          WatchLaterDatabase.table,
-          _row(accountId, entry.entity, entry.addedAt),
-          conflictAlgorithm: ConflictAlgorithm.replace,
-        );
-      }
-      await batch.commit(noResult: true);
+    await db.call({
+      'op': 'watch_later_restore_all',
+      'account_id': accountId,
+      'entries': [
+        for (final entry in list)
+          {
+            'illust_id': entry.entity.id,
+            'added_at_ms': entry.addedAt,
+            'payload_json': jsonEncode(entry.entity.toJson()),
+          },
+      ],
     });
   }
 
@@ -102,36 +101,15 @@ class WatchLaterRepository {
     final ids = illustIds.toSet();
     if (ids.isEmpty) return;
     final db = await _database.database;
-    await db.transaction((txn) async {
-      final batch = txn.batch();
-      for (final id in ids) {
-        batch.delete(
-          WatchLaterDatabase.table,
-          where: 'account_id = ? AND illust_id = ?',
-          whereArgs: [accountId, id],
-        );
-      }
-      await batch.commit(noResult: true);
+    await db.call({
+      'op': 'watch_later_remove_all',
+      'account_id': accountId,
+      'illust_ids': ids.toList(growable: false),
     });
   }
 
-  static Map<String, Object> _row(
-    String accountId,
-    IllustEntity entity,
-    int addedAt,
-  ) => {
-    'account_id': accountId,
-    'illust_id': entity.id,
-    'added_at': addedAt,
-    'payload': jsonEncode(entity.toJson()),
-  };
-
   Future<void> clear(String accountId) async {
     final db = await _database.database;
-    await db.delete(
-      WatchLaterDatabase.table,
-      where: 'account_id = ?',
-      whereArgs: [accountId],
-    );
+    await db.call({'op': 'watch_later_clear', 'account_id': accountId});
   }
 }

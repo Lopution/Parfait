@@ -4,9 +4,9 @@
 // ignore_for_file: invalid_use_of_internal_member, unused_import, unnecessary_import
 
 import '../frb_generated.dart';
-
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
+// These functions are ignored because they are not marked as `pub`: `non_negative_usize`
 // These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`
 
 double recommendDwellWeightForDurationMs({required PlatformInt64 durationMs}) =>
@@ -303,7 +303,11 @@ class RecBuildSkipInputDto {
           tagFold == other.tagFold;
 }
 
-enum RecCandidateSourceDto { inNetworkFollow, officialRecommended, relatedSeed }
+enum RecCandidateSourceDto {
+  inNetworkFollow,
+  officialRecommended,
+  relatedSeed,
+}
 
 class RecCandidateWorkDto {
   final PlatformInt64 workId;
@@ -356,9 +360,16 @@ class RecCandidateWorkDto {
           relatedHitCount == other.relatedHitCount;
 }
 
-enum RecContentTypeDto { illust, novel }
+enum RecContentTypeDto {
+  illust,
+  novel,
+}
 
-enum RecExplorationTiltDto { focused, balanced, explore }
+enum RecExplorationTiltDto {
+  focused,
+  balanced,
+  explore,
+}
 
 class RecImpressionDto {
   final PlatformInt64 workId;
@@ -595,7 +606,10 @@ class RecRankOutputDto {
   final List<RecScoredCandidateRefDto> selected;
   final List<RecScoredCandidateRefDto> remaining;
 
-  const RecRankOutputDto({required this.selected, required this.remaining});
+  const RecRankOutputDto({
+    required this.selected,
+    required this.remaining,
+  });
 
   @override
   int get hashCode => selected.hashCode ^ remaining.hashCode;
@@ -789,7 +803,13 @@ class RecSignalDto {
           occurredAtMicros == other.occurredAtMicros;
 }
 
-enum RecSignalKindDto { dwell, bookmark, watchLater, download, bookmarkWarmup }
+enum RecSignalKindDto {
+  dwell,
+  bookmark,
+  watchLater,
+  download,
+  bookmarkWarmup,
+}
 
 class RecSoftDislikeDto {
   final RecContentTypeDto contentType;
@@ -830,7 +850,11 @@ class RecSoftDislikeDto {
           createdAtMicros == other.createdAtMicros;
 }
 
-enum RecSoftDislikeKindDto { work, tag, author }
+enum RecSoftDislikeKindDto {
+  work,
+  tag,
+  author,
+}
 
 class RecSuppressionDto {
   final RecContentTypeDto contentType;
@@ -867,7 +891,10 @@ class RecSuppressionDto {
           createdAtMicros == other.createdAtMicros;
 }
 
-enum RecSuppressionKindDto { tag, author }
+enum RecSuppressionKindDto {
+  tag,
+  author,
+}
 
 class RecTagDisplayDto {
   final String canonicalKey;
@@ -995,4 +1022,8 @@ class RecTasteProfileDto {
           positiveWorkIds == other.positiveWorkIds;
 }
 
-enum RecWorkSubtypeDto { illust, manga, unknown }
+enum RecWorkSubtypeDto {
+  illust,
+  manga,
+  unknown,
+}

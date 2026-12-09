@@ -2,7 +2,6 @@ import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:path/path.dart' as path;
-import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
 import 'package:parfait/core/illust/illust_snapshot_codec.dart';
 import 'package:parfait/core/network/data_worker.dart';
@@ -11,8 +10,6 @@ import 'package:parfait/core/paging/feed_snapshot_codec.dart';
 import 'package:parfait/core/paging/feed_snapshot_store.dart';
 
 void main() {
-  setUpAll(sqfliteFfiInit);
-
   group('FeedSnapshotStore', () {
     late Directory directory;
     late FeedDatabase database;
@@ -22,7 +19,6 @@ void main() {
     setUp(() async {
       directory = await Directory.systemTemp.createTemp('pixiv-feeds-test-');
       database = FeedDatabase(
-        factory: databaseFactoryFfi,
         databasePath: path.join(directory.path, 'feeds.db'),
       );
       now = DateTime.utc(2026, 9, 18, 12);

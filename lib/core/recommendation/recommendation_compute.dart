@@ -1,8 +1,7 @@
 /// Recommendation computation tasks kept off the UI isolate (`PAGING-08`):
-/// SQLite row parsing stays isolate-sendable on `DataWorker`, while native
-/// Rust taste profiling, skip-evidence aggregation, and candidate ranking run
-/// on Rust's blocking thread pool under [IsolateDataWorker] and inline via
-/// `DataWorker` in tests.
+/// native Rust taste profiling, skip-evidence aggregation, and candidate
+/// ranking run on Rust's blocking thread pool under [IsolateDataWorker] and
+/// inline via `DataWorker` in tests.
 library;
 
 import 'package:parfait_native/parfait_native.dart' as native;
@@ -11,52 +10,10 @@ import '../mute/mute_models.dart';
 import '../network/data_worker.dart';
 import '../network/rhttp_gate.dart';
 import 'action_probability_model.dart';
-import 'recommendation_maintenance.dart';
 import 'recommendation_models.dart';
 import 'recommendation_native_codec.dart';
 import 'recommendation_scorer.dart';
 import 'taste_profile_engine.dart';
-
-/// Minimum SQLite row count before offloading row-to-model parsing onto
-/// `DataWorker` (below this threshold inline parsing avoids IPC overhead).
-const int recommendationWorkerRowThreshold = 32;
-
-/// Parses raw `rec_signal_events` rows into typed [RecommendationSignal]s.
-List<RecommendationSignal> parseRecommendationSignalRows(
-  List<Map<String, Object?>> rows,
-) => [for (final row in rows) recommendationSignalFromRow(row)];
-
-/// Decodes a single `rec_signal_events` row.
-RecommendationSignal recommendationSignalFromRow(Map<String, Object?> row) =>
-    RecommendationSignal(
-      accountId: row['account_id'] as String,
-      contentType: RecommendationContentType.fromStorage(row['content_type']),
-      workSubtype: WorkSubtype.fromStorage(row['work_subtype']),
-      workId: (row['work_id'] as num).toInt(),
-      authorId: (row['author_id'] as num?)?.toInt() ?? 0,
-      authorName: (row['author_name'] as String?) ?? '',
-      signalKind: RecommendationSignalKind.fromStorage(row['signal_kind']),
-      weight: (row['weight'] as num).toDouble(),
-      tags: splitRecommendationTags(row['tags_text'] as String?),
-      occurredAt: DateTime.fromMicrosecondsSinceEpoch(
-        (row['occurred_at'] as num).toInt(),
-        isUtc: true,
-      ),
-    );
-
-/// Parses raw `rec_impressions` rows into typed [ImpressionRecord]s.
-List<ImpressionRecord> parseImpressionRows(List<Map<String, Object?>> rows) => [
-  for (final row in rows) impressionRecordFromRow(row),
-];
-
-/// Decodes a single `rec_impressions` row.
-ImpressionRecord impressionRecordFromRow(Map<String, Object?> row) =>
-    ImpressionRecord(
-      workId: (row['work_id'] as num).toInt(),
-      showCount: (row['show_count'] as num).toInt(),
-      authorId: (row['author_id'] as num?)?.toInt() ?? 0,
-      tags: splitRecommendationTags(row['tags_text'] as String?),
-    );
 
 Future<void> _ensureNativeReady() =>
     RhttpGate.ready ?? native.ParfaitNative.init();
@@ -279,30 +236,3 @@ runRankRecommendationCandidates(
   }
   return worker.run(rankRecommendationCandidatesTask, input, label: label);
 }
-
-/// Decodes a `rec_soft_dislikes` SQLite row.
-SoftDislikeEntry softDislikeFromRow(Map<String, Object?> row) =>
-    SoftDislikeEntry(
-      contentType: RecommendationContentType.fromStorage(row['content_type']),
-      targetKind: SoftDislikeTargetKind.fromStorage(row['target_kind']),
-      targetKey: row['target_key'] as String,
-      displayLabel: (row['display_label'] as String?) ?? '',
-      penalty: (row['penalty'] as num).toDouble(),
-      createdAt: DateTime.fromMicrosecondsSinceEpoch(
-        (row['created_at'] as num).toInt(),
-        isUtc: true,
-      ),
-    );
-
-/// Decodes a `rec_profile_suppressions` SQLite row.
-ProfileSuppression suppressionFromRow(Map<String, Object?> row) =>
-    ProfileSuppression(
-      contentType: RecommendationContentType.fromStorage(row['content_type']),
-      targetKind: ProfileSuppressionKind.fromStorage(row['target_kind']),
-      targetKey: row['target_key'] as String,
-      displayLabel: (row['display_label'] as String?) ?? '',
-      createdAt: DateTime.fromMicrosecondsSinceEpoch(
-        (row['created_at'] as num).toInt(),
-        isUtc: true,
-      ),
-    );

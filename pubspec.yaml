@@ -58,8 +58,6 @@ dependencies:
   share_plus: ^13.3.0
   shared_preferences: ^2.5.0
   shared_preferences_platform_interface: ^2.4.0
-  sqflite: ^2.4.3
-  sqflite_common_ffi: ^2.3.5
   url_launcher: ^6.3.2
   visibility_detector: ^0.4.0
   window_manager: ^0.5.2

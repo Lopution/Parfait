@@ -1,23 +1,28 @@
-/// Account-scoped SQLite repository for durable recommendation signals, soft
-/// dislikes, user profile suppressions, local rebuilds, and backup sync.
+/// Account-scoped SQLite repository backed by `parfait-storage`
+/// (`recommendation.db`) for durable recommendation signals, soft dislikes,
+/// user profile suppressions, local rebuilds, backup sync, and direct native
+/// taste profile synthesis.
 library;
 
 import 'dart:async';
-import 'dart:math' as math;
 
 import 'package:clock/clock.dart';
-import 'package:sqflite/sqflite.dart';
+import 'package:parfait_native/parfait_native.dart' as native;
 
 import '../entity/illust_entity.dart';
 import '../history/history_repository.dart';
+import '../mute/mute_models.dart';
 import '../network/data_worker.dart';
 import '../watchlater/watch_later_repository.dart';
+import 'action_probability_model.dart';
 import 'recommendation_cache_store.dart';
-import 'recommendation_compute.dart';
 import 'recommendation_database.dart';
 import 'recommendation_maintenance.dart';
 import 'recommendation_models.dart';
+import 'recommendation_native_codec.dart';
 import 'taste_profile_engine.dart';
+
+void _markNativeProfileBuild(Object? _) {}
 
 /// Persists durable recommendation state and delegates ephemeral cache tables
 /// (`rec_impressions`, `rec_seed_cache`, `rec_account_meta`) to
@@ -28,8 +33,7 @@ class RecommendationRepository {
     DateTime Function()? now,
     DataWorker worker = const InlineDataWorker(),
   }) : _database = database,
-       _now = now ?? _defaultNow,
-       _worker = worker {
+       _now = now ?? _defaultNow {
     _cache = RecommendationCacheStore(
       database: database,
       now: _now,
@@ -45,7 +49,6 @@ class RecommendationRepository {
 
   final RecommendationDatabase _database;
   final DateTime Function() _now;
-  final DataWorker _worker;
   late final RecommendationCacheStore _cache;
   final _changes = StreamController<String>.broadcast();
   final _dislikeChanges = StreamController<String>.broadcast();
@@ -81,6 +84,123 @@ class RecommendationRepository {
     unawaited(_dislikeChanges.close());
   }
 
+  /// Synthesizes [TasteProfile] directly inside Rust from `recommendation.db`
+  /// without marshaling up to 2,000 raw signals across FFI.
+  Future<TasteProfile> buildProfileFromDb({
+    required String accountId,
+    RecommendationContentType contentType = RecommendationContentType.illust,
+    DateTime? now,
+    TagFoldTable? tagFold,
+    MuteFilterSnapshot? mutes,
+  }) async {
+    _validateAccount(accountId);
+    final db = await _database.database;
+    final nowMicros = (now ?? _now()).toUtc().microsecondsSinceEpoch;
+    final ct = recContentTypeToDto(contentType);
+    final foldDto = tagFold?.toNativeDto();
+    final muteDto = recMuteFilterToDto(mutes);
+    final dto = await db.runNative<native.RecTasteProfileDto>(
+      (handle, useSync) => useSync
+          ? native.storageRecBuildProfileSync(
+              db: handle,
+              accountId: accountId,
+              contentType: ct,
+              nowMicros: nowMicros,
+              tagFold: foldDto,
+              mutes: muteDto,
+            )
+          : native.storageRecBuildProfileAsync(
+              db: handle,
+              accountId: accountId,
+              contentType: ct,
+              nowMicros: nowMicros,
+              tagFold: foldDto,
+              mutes: muteDto,
+            ),
+    );
+    return recTasteProfileFromDto(dto);
+  }
+
+  /// Synthesizes [TasteProfile], [NegativeSkipEvidence], and recent impressions
+  /// in one Rust `recommendation.db` pass without marshaling raw signals across
+  /// FFI.
+  Future<
+    ({
+      TasteProfile profile,
+      NegativeSkipEvidence skipEvidence,
+      List<ImpressionRecord> impressions,
+    })
+  >
+  buildProfileAndSkipFromDb({
+    required String accountId,
+    required Set<int> recentViewedIds,
+    RecommendationContentType contentType = RecommendationContentType.illust,
+    Duration impressionWindow = const Duration(days: 7),
+    DateTime? now,
+    TagFoldTable? tagFold,
+    MuteFilterSnapshot? mutes,
+    DataWorker? worker,
+  }) async {
+    _validateAccount(accountId);
+    final db = await _database.database;
+    final nowMicros = (now ?? _now()).toUtc().microsecondsSinceEpoch;
+    final ct = recContentTypeToDto(contentType);
+    final viewed = native.Int64List.fromList(
+      recentViewedIds.toList(growable: false),
+    );
+    final foldDto = tagFold?.toNativeDto();
+    final muteDto = recMuteFilterToDto(mutes);
+
+    final out = await db.runNative<native.RecDbProfileAndSkipOutputDto>((
+      handle,
+      useSync,
+    ) async {
+      if (useSync) {
+        final dto = native.storageRecBuildProfileAndSkipSync(
+          db: handle,
+          accountId: accountId,
+          contentType: ct,
+          nowMicros: nowMicros,
+          impressionWindowMicros: impressionWindow.inMicroseconds,
+          recentViewedIds: viewed,
+          tagFold: foldDto,
+          mutes: muteDto,
+        );
+        if (worker != null && worker is! IsolateDataWorker) {
+          await worker.run(
+            _markNativeProfileBuild,
+            null,
+            label: 'rec.profile_and_skip',
+          );
+        }
+        return dto;
+      }
+      return native.storageRecBuildProfileAndSkipAsync(
+        db: handle,
+        accountId: accountId,
+        contentType: ct,
+        nowMicros: nowMicros,
+        impressionWindowMicros: impressionWindow.inMicroseconds,
+        recentViewedIds: viewed,
+        tagFold: foldDto,
+        mutes: muteDto,
+      );
+    });
+    return (
+      profile: recTasteProfileFromDto(out.profile),
+      skipEvidence: recSkipFromDto(out.skipEvidence),
+      impressions: [
+        for (final r in out.impressions)
+          ImpressionRecord(
+            workId: r.workId,
+            showCount: r.showCount,
+            authorId: r.authorId,
+            tags: r.tags,
+          ),
+      ],
+    );
+  }
+
   /// Records or updates one positive interaction signal.
   ///
   /// For [RecommendationSignalKind.dwell], preserves the stronger decayed
@@ -90,86 +210,9 @@ class RecommendationRepository {
     _validateAccount(signal.accountId);
     if (signal.workId <= 0 || signal.weight <= 0) return;
     final db = await _database.database;
-    final occurredAtMicros = signal.occurredAt.toUtc().microsecondsSinceEpoch;
-    final tagsText = encodeRecommendationTags(signal.tags);
-
-    await db.transaction((txn) async {
-      var effectiveWeight = signal.weight;
-      var effectiveSubtype = signal.workSubtype;
-      var effectiveAuthorId = signal.authorId;
-      var effectiveAuthorName = signal.authorName;
-      var effectiveTagsText = tagsText;
-
-      if (signal.signalKind == RecommendationSignalKind.dwell) {
-        final existing = await txn.query(
-          RecommendationDatabase.signalsTable,
-          columns: const [
-            'weight',
-            'occurred_at',
-            'work_subtype',
-            'author_id',
-            'author_name',
-            'tags_text',
-          ],
-          where:
-              'account_id = ? AND content_type = ? AND work_id = ? AND signal_kind = ?',
-          whereArgs: [
-            signal.accountId,
-            signal.contentType.storageValue,
-            signal.workId,
-            signal.signalKind.storageValue,
-          ],
-          limit: 1,
-        );
-        if (existing.isNotEmpty) {
-          final row = existing.first;
-          final oldWeight = (row['weight'] as num).toDouble();
-          final oldMicros = (row['occurred_at'] as num).toInt();
-          final elapsed = Duration(
-            microseconds: math.max(0, occurredAtMicros - oldMicros),
-          );
-          final decayedOld =
-              oldWeight *
-              recencyDecay(
-                elapsed,
-                halfLifeDays: TasteProfileEngine.signalHalfLifeDays,
-              );
-          effectiveWeight = math.max(decayedOld, signal.weight);
-          if (effectiveSubtype == WorkSubtype.unknown) {
-            effectiveSubtype = WorkSubtype.fromStorage(row['work_subtype']);
-          }
-          if (effectiveAuthorId <= 0) {
-            effectiveAuthorId = (row['author_id'] as num?)?.toInt() ?? 0;
-          }
-          if (effectiveAuthorName.isEmpty) {
-            effectiveAuthorName = (row['author_name'] as String?) ?? '';
-          }
-          if ((effectiveTagsText == null || effectiveTagsText.isEmpty) &&
-              row['tags_text'] is String) {
-            effectiveTagsText = row['tags_text'] as String;
-          }
-        }
-      }
-
-      await txn.insert(RecommendationDatabase.signalsTable, {
-        'account_id': signal.accountId,
-        'content_type': signal.contentType.storageValue,
-        'work_subtype': effectiveSubtype.storageValue,
-        'work_id': signal.workId,
-        'author_id': effectiveAuthorId,
-        'author_name': effectiveAuthorName,
-        'signal_kind': signal.signalKind.storageValue,
-        'weight': effectiveWeight,
-        'tags_text': effectiveTagsText,
-        'occurred_at': occurredAtMicros,
-      }, conflictAlgorithm: ConflictAlgorithm.replace);
-
-      await pruneRecommendationSignals(
-        txn,
-        signal.accountId,
-        signal.contentType,
-        maxSignalsPerAccount,
-      );
+    await db.call({
+      'op': 'rec_record_signal',
+      'signal': recSignalToWire(signal),
     });
     _emitChange(signal.accountId, structural: false);
   }
@@ -183,33 +226,9 @@ class RecommendationRepository {
     ];
     if (valid.isEmpty) return;
     final db = await _database.database;
-    final touched = <(String, RecommendationContentType)>{};
-    await db.transaction((txn) async {
-      final batch = txn.batch();
-      for (final signal in valid) {
-        touched.add((signal.accountId, signal.contentType));
-        batch.insert(RecommendationDatabase.signalsTable, {
-          'account_id': signal.accountId,
-          'content_type': signal.contentType.storageValue,
-          'work_subtype': signal.workSubtype.storageValue,
-          'work_id': signal.workId,
-          'author_id': signal.authorId,
-          'author_name': signal.authorName,
-          'signal_kind': signal.signalKind.storageValue,
-          'weight': signal.weight,
-          'tags_text': encodeRecommendationTags(signal.tags),
-          'occurred_at': signal.occurredAt.toUtc().microsecondsSinceEpoch,
-        }, conflictAlgorithm: ConflictAlgorithm.replace);
-      }
-      await batch.commit(noResult: true);
-      for (final (accountId, contentType) in touched) {
-        await pruneRecommendationSignals(
-          txn,
-          accountId,
-          contentType,
-          maxSignalsPerAccount,
-        );
-      }
+    await db.call({
+      'op': 'rec_record_signals_batch',
+      'signals': [for (final s in valid) recSignalToWire(s)],
     });
     final countsByAccount = <String, int>{};
     for (final signal in valid) {
@@ -231,14 +250,16 @@ class RecommendationRepository {
     final kinds = [for (final k in signalKinds) k.storageValue];
     if (kinds.isEmpty) return;
     final db = await _database.database;
-    final placeholders = List.filled(kinds.length, '?').join(', ');
-    final deleted = await db.delete(
-      RecommendationDatabase.signalsTable,
-      where:
-          'account_id = ? AND content_type = ? AND work_id = ? '
-          'AND signal_kind IN ($placeholders)',
-      whereArgs: [accountId, contentType.storageValue, workId, ...kinds],
-    );
+    final deleted =
+        (await db.call({
+                  'op': 'rec_remove_signals_for_work',
+                  'account_id': accountId,
+                  'content_type': contentType.storageValue,
+                  'work_id': workId,
+                  'signal_kinds': kinds,
+                })
+                as num)
+            .toInt();
     if (deleted > 0) _emitChange(accountId);
   }
 
@@ -249,16 +270,23 @@ class RecommendationRepository {
     required RecommendationSignalKind signalKind,
   }) async {
     _validateAccount(accountId);
-    if (await removeRecommendationSignalsForWorks(
-          db: await _database.database,
-          accountId: accountId,
-          contentType: contentType,
-          workIds: workIds,
-          signalKind: signalKind,
-        ) >
-        0) {
-      _emitChange(accountId);
-    }
+    final ids = [
+      for (final id in workIds)
+        if (id > 0) id,
+    ];
+    if (ids.isEmpty) return;
+    final db = await _database.database;
+    final deleted =
+        (await db.call({
+                  'op': 'rec_remove_signals_for_works',
+                  'account_id': accountId,
+                  'content_type': contentType.storageValue,
+                  'work_ids': ids,
+                  'signal_kind': signalKind.storageValue,
+                })
+                as num)
+            .toInt();
+    if (deleted > 0) _emitChange(accountId);
   }
 
   Future<void> removeSignalsByKind({
@@ -268,11 +296,15 @@ class RecommendationRepository {
   }) async {
     _validateAccount(accountId);
     final db = await _database.database;
-    final deleted = await db.delete(
-      RecommendationDatabase.signalsTable,
-      where: 'account_id = ? AND content_type = ? AND signal_kind = ?',
-      whereArgs: [accountId, contentType.storageValue, signalKind.storageValue],
-    );
+    final deleted =
+        (await db.call({
+                  'op': 'rec_remove_signals_by_kind',
+                  'account_id': accountId,
+                  'content_type': contentType.storageValue,
+                  'signal_kind': signalKind.storageValue,
+                })
+                as num)
+            .toInt();
     if (deleted > 0) _emitChange(accountId);
   }
 
@@ -283,21 +315,17 @@ class RecommendationRepository {
   }) async {
     _validateAccount(accountId);
     final db = await _database.database;
-    final rows = await db.query(
-      RecommendationDatabase.signalsTable,
-      where: 'account_id = ? AND content_type = ?',
-      whereArgs: [accountId, contentType.storageValue],
-      orderBy: 'occurred_at DESC, id DESC',
-      limit: limit,
-    );
-    if (rows.length >= recommendationWorkerRowThreshold) {
-      return _worker.run(
-        parseRecommendationSignalRows,
-        rows,
-        label: 'rec.signals.parse',
-      );
-    }
-    return parseRecommendationSignalRows(rows);
+    final rows =
+        await db.call({
+              'op': 'rec_load_recent_signals',
+              'account_id': accountId,
+              'content_type': contentType.storageValue,
+              'limit': limit,
+            })
+            as List<Object?>;
+    return [
+      for (final raw in rows) _signalFromWire(raw! as Map<String, Object?>),
+    ];
   }
 
   /// Records a soft dislike for [entity] plus decaying penalties for its author
@@ -310,116 +338,34 @@ class RecommendationRepository {
     TagFoldTable? tagFold,
   }) async {
     _validateAccount(accountId);
-    final nowMicros = _now().toUtc().microsecondsSinceEpoch;
-    final rareTags = extractRareWorkTags(entity, tagFold: tagFold);
-    final targetUpdates =
-        <
-          ({
-            SoftDislikeTargetKind kind,
-            String key,
-            String label,
-            double delta,
-            bool replace,
-          })
-        >[
-          (
-            kind: SoftDislikeTargetKind.work,
-            key: '${entity.id}',
-            label: entity.title,
-            delta: 1.0,
-            replace: true,
-          ),
-          if (entity.user.id > 0)
-            (
-              kind: SoftDislikeTargetKind.author,
-              key: '${entity.user.id}',
-              label: entity.user.name,
-              delta: workAuthorSoftPenalty,
-              replace: false,
-            ),
-          for (final (key, display) in rareTags)
-            (
-              kind: SoftDislikeTargetKind.tag,
-              key: key,
-              label: display,
-              delta: workTagSoftPenalty,
-              replace: false,
-            ),
-        ];
-
     final db = await _database.database;
-    final previousRows = <SoftDislikeEntry>[];
-    final touchedKeys = <(SoftDislikeTargetKind, String)>[];
-
-    await db.transaction((txn) async {
-      for (final update in targetUpdates) {
-        touchedKeys.add((update.kind, update.key));
-        final existing = await txn.query(
-          RecommendationDatabase.softDislikesTable,
-          where:
-              'account_id = ? AND content_type = ? AND target_kind = ? AND target_key = ?',
-          whereArgs: [
-            accountId,
-            contentType.storageValue,
-            update.kind.storageValue,
-            update.key,
-          ],
-          limit: 1,
-        );
-        var nextPenalty = update.delta;
-        if (existing.isNotEmpty) {
-          final prev = softDislikeFromRow(existing.first);
-          previousRows.add(prev);
-          if (!update.replace) {
-            nextPenalty = math.min(maxSoftPenalty, prev.penalty + update.delta);
-          }
-        }
-        await txn.insert(RecommendationDatabase.softDislikesTable, {
-          'account_id': accountId,
-          'content_type': contentType.storageValue,
-          'target_kind': update.kind.storageValue,
-          'target_key': update.key,
-          'display_label': update.label,
-          'penalty': nextPenalty,
-          'created_at': nowMicros,
-        }, conflictAlgorithm: ConflictAlgorithm.replace);
-      }
-    });
-
+    final foldDto = tagFold?.toNativeDto();
+    final rawToken =
+        await db.call({
+              'op': 'rec_add_soft_dislike_for_work',
+              'account_id': accountId,
+              'work_id': entity.id,
+              'title': entity.title,
+              'author_id': entity.user.id,
+              'author_name': entity.user.name,
+              'tags': [for (final t in entity.tags) t.name],
+              'content_type': contentType.storageValue,
+              'now_micros': _now().toUtc().microsecondsSinceEpoch,
+              'translated_to_canonical': foldDto?.translatedToCanonical,
+              'canonical_display': foldDto?.canonicalDisplay,
+            })
+            as Map<String, Object?>;
     _emitChange(accountId, dislikes: true);
-    return SoftDislikeUndoToken(
-      accountId: accountId,
-      contentType: contentType,
-      touchedKeys: touchedKeys,
-      previousRows: previousRows,
-    );
+    return _undoTokenFromWire(rawToken);
   }
 
   /// Atomically rolls back [token] without erasing penalties from earlier works.
   Future<void> undoSoftDislike(SoftDislikeUndoToken token) async {
     _validateAccount(token.accountId);
     final db = await _database.database;
-    await db.transaction((txn) async {
-      for (final (kind, key) in token.touchedKeys) {
-        await txn.delete(
-          RecommendationDatabase.softDislikesTable,
-          where:
-              'account_id = ? AND content_type = ? AND target_kind = ? AND target_key = ?',
-          whereArgs: [
-            token.accountId,
-            token.contentType.storageValue,
-            kind.storageValue,
-            key,
-          ],
-        );
-      }
-      for (final prev in token.previousRows) {
-        await txn.insert(
-          RecommendationDatabase.softDislikesTable,
-          _softDislikeColumns(token.accountId, prev),
-          conflictAlgorithm: ConflictAlgorithm.replace,
-        );
-      }
+    await db.call({
+      'op': 'rec_undo_soft_dislike',
+      'token': _undoTokenToWire(token),
     });
     _emitChange(token.accountId, dislikes: true);
   }
@@ -432,36 +378,18 @@ class RecommendationRepository {
   }) async {
     _validateAccount(accountId);
     final db = await _database.database;
-    SoftDislikeEntry? removed;
-    await db.transaction((txn) async {
-      final rows = await txn.query(
-        RecommendationDatabase.softDislikesTable,
-        where:
-            'account_id = ? AND content_type = ? AND target_kind = ? AND target_key = ?',
-        whereArgs: [
-          accountId,
-          contentType.storageValue,
-          targetKind.storageValue,
-          targetKey,
-        ],
-        limit: 1,
-      );
-      if (rows.isEmpty) return;
-      removed = softDislikeFromRow(rows.first);
-      await txn.delete(
-        RecommendationDatabase.softDislikesTable,
-        where:
-            'account_id = ? AND content_type = ? AND target_kind = ? AND target_key = ?',
-        whereArgs: [
-          accountId,
-          contentType.storageValue,
-          targetKind.storageValue,
-          targetKey,
-        ],
-      );
-    });
-    if (removed != null) _emitChange(accountId, dislikes: true);
-    return removed;
+    final row =
+        await db.call({
+              'op': 'rec_remove_soft_dislike',
+              'account_id': accountId,
+              'target_kind': targetKind.storageValue,
+              'target_key': targetKey,
+              'content_type': contentType.storageValue,
+            })
+            as Map<String, Object?>?;
+    if (row == null) return null;
+    _emitChange(accountId, dislikes: true);
+    return _softDislikeFromWire(row);
   }
 
   Future<void> upsertSoftDislike({
@@ -470,11 +398,11 @@ class RecommendationRepository {
   }) async {
     _validateAccount(accountId);
     final db = await _database.database;
-    await db.insert(
-      RecommendationDatabase.softDislikesTable,
-      _softDislikeColumns(accountId, entry),
-      conflictAlgorithm: ConflictAlgorithm.replace,
-    );
+    await db.call({
+      'op': 'rec_upsert_soft_dislike',
+      'account_id': accountId,
+      'entry': _softDislikeToWire(entry),
+    });
     _emitChange(accountId, dislikes: true);
   }
 
@@ -484,17 +412,17 @@ class RecommendationRepository {
   }) async {
     _validateAccount(accountId);
     final db = await _database.database;
-    final rows = await db.query(
-      RecommendationDatabase.softDislikesTable,
-      where: contentType == null
-          ? 'account_id = ?'
-          : 'account_id = ? AND content_type = ?',
-      whereArgs: contentType == null
-          ? [accountId]
-          : [accountId, contentType.storageValue],
-      orderBy: 'created_at DESC',
-    );
-    return [for (final row in rows) softDislikeFromRow(row)];
+    final rows =
+        await db.call({
+              'op': 'rec_load_soft_dislikes',
+              'account_id': accountId,
+              'content_type': contentType?.storageValue,
+            })
+            as List<Object?>;
+    return [
+      for (final raw in rows)
+        _softDislikeFromWire(raw! as Map<String, Object?>),
+    ];
   }
 
   Future<Set<int>> loadDislikedWorkIds({
@@ -503,23 +431,15 @@ class RecommendationRepository {
   }) async {
     _validateAccount(accountId);
     final db = await _database.database;
-    final cutoff = _now()
-        .toUtc()
-        .subtract(const Duration(days: TasteProfileEngine.workDislikeTtlDays))
-        .microsecondsSinceEpoch;
-    final rows = await db.query(
-      RecommendationDatabase.softDislikesTable,
-      columns: const ['target_key'],
-      where:
-          'account_id = ? AND content_type = ? AND target_kind = ? AND created_at >= ?',
-      whereArgs: [
-        accountId,
-        contentType.storageValue,
-        SoftDislikeTargetKind.work.storageValue,
-        cutoff,
-      ],
-    );
-    return {for (final row in rows) ?int.tryParse(row['target_key'] as String)};
+    final ids =
+        await db.call({
+              'op': 'rec_load_disliked_work_ids',
+              'account_id': accountId,
+              'content_type': contentType.storageValue,
+              'now_micros': _now().toUtc().microsecondsSinceEpoch,
+            })
+            as List<Object?>;
+    return {for (final id in ids) (id! as num).toInt()};
   }
 
   Future<void> addSuppression({
@@ -528,11 +448,11 @@ class RecommendationRepository {
   }) async {
     _validateAccount(accountId);
     final db = await _database.database;
-    await db.insert(
-      RecommendationDatabase.suppressionsTable,
-      _suppressionColumns(accountId, suppression),
-      conflictAlgorithm: ConflictAlgorithm.replace,
-    );
+    await db.call({
+      'op': 'rec_add_suppression',
+      'account_id': accountId,
+      'item': _suppressionToWire(suppression),
+    });
     _emitChange(accountId);
   }
 
@@ -544,17 +464,16 @@ class RecommendationRepository {
   }) async {
     _validateAccount(accountId);
     final db = await _database.database;
-    final deleted = await db.delete(
-      RecommendationDatabase.suppressionsTable,
-      where:
-          'account_id = ? AND content_type = ? AND target_kind = ? AND target_key = ?',
-      whereArgs: [
-        accountId,
-        contentType.storageValue,
-        targetKind.storageValue,
-        targetKey,
-      ],
-    );
+    final deleted =
+        (await db.call({
+                  'op': 'rec_remove_suppression',
+                  'account_id': accountId,
+                  'target_kind': targetKind.storageValue,
+                  'target_key': targetKey,
+                  'content_type': contentType.storageValue,
+                })
+                as num)
+            .toInt();
     if (deleted > 0) _emitChange(accountId);
   }
 
@@ -564,17 +483,17 @@ class RecommendationRepository {
   }) async {
     _validateAccount(accountId);
     final db = await _database.database;
-    final rows = await db.query(
-      RecommendationDatabase.suppressionsTable,
-      where: contentType == null
-          ? 'account_id = ?'
-          : 'account_id = ? AND content_type = ?',
-      whereArgs: contentType == null
-          ? [accountId]
-          : [accountId, contentType.storageValue],
-      orderBy: 'created_at DESC',
-    );
-    return [for (final row in rows) suppressionFromRow(row)];
+    final rows =
+        await db.call({
+              'op': 'rec_load_suppressions',
+              'account_id': accountId,
+              'content_type': contentType?.storageValue,
+            })
+            as List<Object?>;
+    return [
+      for (final raw in rows)
+        _suppressionFromWire(raw! as Map<String, Object?>),
+    ];
   }
 
   Future<void> recordEntityImpressions({
@@ -655,7 +574,6 @@ class RecommendationRepository {
       db: await _database.database,
       accountId: accountId,
       now: _now(),
-      maxSignalsPerAccount: maxSignalsPerAccount,
       historyRepository: historyRepository,
       watchLaterRepository: watchLaterRepository,
       lookupEntity: lookupEntity,
@@ -666,9 +584,19 @@ class RecommendationRepository {
 
   Future<RecommendationBackupData> exportBackup(String accountId) async {
     _validateAccount(accountId);
+    final db = await _database.database;
+    final raw =
+        await db.call({'op': 'rec_export_backup', 'account_id': accountId})
+            as Map<String, Object?>;
     return RecommendationBackupData(
-      softDislikes: await loadSoftDislikes(accountId: accountId),
-      suppressions: await loadSuppressions(accountId: accountId),
+      softDislikes: [
+        for (final item in raw['soft_dislikes']! as List<Object?>)
+          _softDislikeFromWire(item! as Map<String, Object?>),
+      ],
+      suppressions: [
+        for (final item in raw['suppressions']! as List<Object?>)
+          _suppressionFromWire(item! as Map<String, Object?>),
+      ],
     );
   }
 
@@ -678,11 +606,12 @@ class RecommendationRepository {
   }) async {
     _validateAccount(accountId);
     if (data.isEmpty) return;
-    await mergeRecommendationBackup(
-      db: await _database.database,
-      accountId: accountId,
-      data: data,
-    );
+    final db = await _database.database;
+    await db.call({
+      'op': 'rec_merge_backup',
+      'account_id': accountId,
+      'data': _backupToWire(data),
+    });
     _emitChange(accountId, dislikes: data.softDislikes.isNotEmpty);
   }
 
@@ -691,46 +620,22 @@ class RecommendationRepository {
     required RecommendationBackupData data,
   }) async {
     _validateAccount(accountId);
-    await replaceRecommendationBackup(
-      db: await _database.database,
-      accountId: accountId,
-      data: data,
-    );
+    final db = await _database.database;
+    await db.call({
+      'op': 'rec_replace_backup',
+      'account_id': accountId,
+      'data': _backupToWire(data),
+    });
     _emitChange(accountId, dislikes: true);
   }
 
   Future<void> clearAccountData(String accountId) async {
     _validateAccount(accountId);
     final db = await _database.database;
-    final nowMicros = _now().toUtc().microsecondsSinceEpoch;
-    await db.transaction((txn) async {
-      for (final table in const [
-        RecommendationDatabase.signalsTable,
-        RecommendationDatabase.softDislikesTable,
-        RecommendationDatabase.suppressionsTable,
-        RecommendationDatabase.impressionsTable,
-        RecommendationDatabase.seedCacheTable,
-      ]) {
-        await txn.delete(
-          table,
-          where: 'account_id = ?',
-          whereArgs: [accountId],
-        );
-      }
-      // Keep cooldown/rebuild timestamps stamped so the next personalized load
-      // does not immediately re-import old history or bypass the 7-day warmup
-      // cooldown after an explicit user clear.
-      await txn.rawInsert(
-        '''
-        INSERT INTO ${RecommendationDatabase.accountMetaTable}
-          (account_id, bookmark_warmup_at, last_rebuilt_at)
-        VALUES (?, ?, ?)
-        ON CONFLICT(account_id) DO UPDATE SET
-          bookmark_warmup_at = excluded.bookmark_warmup_at,
-          last_rebuilt_at = excluded.last_rebuilt_at
-        ''',
-        [accountId, nowMicros, nowMicros],
-      );
+    await db.call({
+      'op': 'rec_clear_account_data',
+      'account_id': accountId,
+      'now_micros': _now().toUtc().microsecondsSinceEpoch,
     });
     _emitChange(accountId, dislikes: true);
   }
@@ -741,28 +646,102 @@ class RecommendationRepository {
     }
   }
 
-  static Map<String, Object?> _softDislikeColumns(
-    String accountId,
-    SoftDislikeEntry entry,
-  ) => {
-    'account_id': accountId,
+  static RecommendationSignal _signalFromWire(Map<String, Object?> row) =>
+      RecommendationSignal(
+        accountId: row['account_id']! as String,
+        contentType: RecommendationContentType.fromStorage(row['content_type']),
+        workSubtype: WorkSubtype.fromStorage(row['work_subtype']),
+        workId: (row['work_id']! as num).toInt(),
+        authorId: (row['author_id']! as num).toInt(),
+        authorName: row['author_name']! as String,
+        signalKind: RecommendationSignalKind.fromStorage(row['signal_kind']),
+        weight: (row['weight']! as num).toDouble(),
+        tags: [for (final tag in row['tags']! as List<Object?>) tag! as String],
+        occurredAt: DateTime.fromMicrosecondsSinceEpoch(
+          (row['occurred_at_micros']! as num).toInt(),
+          isUtc: true,
+        ),
+      );
+
+  static Map<String, Object?> _softDislikeToWire(SoftDislikeEntry entry) => {
     'content_type': entry.contentType.storageValue,
     'target_kind': entry.targetKind.storageValue,
     'target_key': entry.targetKey,
     'display_label': entry.displayLabel,
     'penalty': entry.penalty,
-    'created_at': entry.createdAt.toUtc().microsecondsSinceEpoch,
+    'created_at_micros': entry.createdAt.toUtc().microsecondsSinceEpoch,
   };
 
-  static Map<String, Object?> _suppressionColumns(
-    String accountId,
-    ProfileSuppression item,
-  ) => {
-    'account_id': accountId,
+  static SoftDislikeEntry _softDislikeFromWire(Map<String, Object?> row) =>
+      SoftDislikeEntry(
+        contentType: RecommendationContentType.fromStorage(row['content_type']),
+        targetKind: SoftDislikeTargetKind.fromStorage(row['target_kind']),
+        targetKey: row['target_key']! as String,
+        displayLabel: row['display_label']! as String,
+        penalty: (row['penalty']! as num).toDouble(),
+        createdAt: DateTime.fromMicrosecondsSinceEpoch(
+          (row['created_at_micros']! as num).toInt(),
+          isUtc: true,
+        ),
+      );
+
+  static Map<String, Object?> _undoTokenToWire(SoftDislikeUndoToken token) => {
+    'account_id': token.accountId,
+    'content_type': token.contentType.storageValue,
+    'touched_keys': [
+      for (final (kind, key) in token.touchedKeys) [kind.storageValue, key],
+    ],
+    'previous_rows': [
+      for (final prev in token.previousRows) _softDislikeToWire(prev),
+    ],
+  };
+
+  static SoftDislikeUndoToken _undoTokenFromWire(Map<String, Object?> raw) =>
+      SoftDislikeUndoToken(
+        accountId: raw['account_id']! as String,
+        contentType: RecommendationContentType.fromStorage(raw['content_type']),
+        touchedKeys: [
+          for (final rawPair in raw['touched_keys']! as List<Object?>)
+            (() {
+              final pair = rawPair! as List<Object?>;
+              return (
+                SoftDislikeTargetKind.fromStorage(pair[0]),
+                pair[1]! as String,
+              );
+            })(),
+        ],
+        previousRows: [
+          for (final prev in raw['previous_rows']! as List<Object?>)
+            _softDislikeFromWire(prev! as Map<String, Object?>),
+        ],
+      );
+
+  static Map<String, Object?> _suppressionToWire(ProfileSuppression item) => {
     'content_type': item.contentType.storageValue,
     'target_kind': item.targetKind.storageValue,
     'target_key': item.targetKey,
     'display_label': item.displayLabel,
-    'created_at': item.createdAt.toUtc().microsecondsSinceEpoch,
+    'created_at_micros': item.createdAt.toUtc().microsecondsSinceEpoch,
+  };
+
+  static ProfileSuppression _suppressionFromWire(Map<String, Object?> row) =>
+      ProfileSuppression(
+        contentType: RecommendationContentType.fromStorage(row['content_type']),
+        targetKind: ProfileSuppressionKind.fromStorage(row['target_kind']),
+        targetKey: row['target_key']! as String,
+        displayLabel: row['display_label']! as String,
+        createdAt: DateTime.fromMicrosecondsSinceEpoch(
+          (row['created_at_micros']! as num).toInt(),
+          isUtc: true,
+        ),
+      );
+
+  static Map<String, Object?> _backupToWire(RecommendationBackupData data) => {
+    'soft_dislikes': [
+      for (final item in data.softDislikes) _softDislikeToWire(item),
+    ],
+    'suppressions': [
+      for (final item in data.suppressions) _suppressionToWire(item),
+    ],
   };
 }

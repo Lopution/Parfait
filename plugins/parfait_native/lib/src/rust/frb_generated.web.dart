@@ -9,14 +9,12 @@
 import 'api/auth.dart';
 import 'api/net.dart';
 import 'api/recommend.dart';
+import 'api/storage.dart';
 import 'api/transport.dart';
 import 'api/ugoira.dart';
-
 import 'dart:async';
 import 'dart:convert';
-
 import 'frb_generated.dart';
-
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated_web.dart';
 
 abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
@@ -34,6 +32,10 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   CrossPlatformFinalizerArg
   get rust_arc_decrement_strong_count_NativeImageRouteScoresPtr => wire
       .rust_arc_decrement_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerNativeImageRouteScores;
+
+  CrossPlatformFinalizerArg
+  get rust_arc_decrement_strong_count_NativeStorageDbPtr => wire
+      .rust_arc_decrement_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerNativeStorageDb;
 
   CrossPlatformFinalizerArg
   get rust_arc_decrement_strong_count_NativeTransportClientPtr => wire
@@ -59,6 +61,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  NativeStorageDb
+  dco_decode_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerNativeStorageDb(
+    dynamic raw,
+  );
+
+  @protected
   NativeTransportClient
   dco_decode_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerNativeTransportClient(
     dynamic raw,
@@ -79,6 +87,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   NativeImageRouteScores
   dco_decode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerNativeImageRouteScores(
+    dynamic raw,
+  );
+
+  @protected
+  NativeStorageDb
+  dco_decode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerNativeStorageDb(
     dynamic raw,
   );
 
@@ -123,6 +137,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   NativeImageRouteScores
   dco_decode_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerNativeImageRouteScores(
+    dynamic raw,
+  );
+
+  @protected
+  NativeStorageDb
+  dco_decode_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerNativeStorageDb(
     dynamic raw,
   );
 
@@ -421,6 +441,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   RecContentTypeDto dco_decode_rec_content_type_dto(dynamic raw);
 
   @protected
+  RecDbProfileAndSkipOutputDto dco_decode_rec_db_profile_and_skip_output_dto(
+    dynamic raw,
+  );
+
+  @protected
   RecExplorationTiltDto dco_decode_rec_exploration_tilt_dto(dynamic raw);
 
   @protected
@@ -515,6 +540,15 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   (String, String) dco_decode_record_string_string(dynamic raw);
 
   @protected
+  StorageDbKindDto dco_decode_storage_db_kind_dto(dynamic raw);
+
+  @protected
+  StorageFfiError dco_decode_storage_ffi_error(dynamic raw);
+
+  @protected
+  StorageFfiErrorKind dco_decode_storage_ffi_error_kind(dynamic raw);
+
+  @protected
   TransferEnvelopeDto dco_decode_transfer_envelope_dto(dynamic raw);
 
   @protected
@@ -607,6 +641,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  NativeStorageDb
+  sse_decode_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerNativeStorageDb(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   NativeTransportClient
   sse_decode_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerNativeTransportClient(
     SseDeserializer deserializer,
@@ -627,6 +667,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   NativeImageRouteScores
   sse_decode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerNativeImageRouteScores(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  NativeStorageDb
+  sse_decode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerNativeStorageDb(
     SseDeserializer deserializer,
   );
 
@@ -681,6 +727,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   NativeImageRouteScores
   sse_decode_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerNativeImageRouteScores(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  NativeStorageDb
+  sse_decode_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerNativeStorageDb(
     SseDeserializer deserializer,
   );
 
@@ -1067,6 +1119,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  RecDbProfileAndSkipOutputDto sse_decode_rec_db_profile_and_skip_output_dto(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   RecExplorationTiltDto sse_decode_rec_exploration_tilt_dto(
     SseDeserializer deserializer,
   );
@@ -1191,6 +1248,17 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   (String, String) sse_decode_record_string_string(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  StorageDbKindDto sse_decode_storage_db_kind_dto(SseDeserializer deserializer);
+
+  @protected
+  StorageFfiError sse_decode_storage_ffi_error(SseDeserializer deserializer);
+
+  @protected
+  StorageFfiErrorKind sse_decode_storage_ffi_error_kind(
     SseDeserializer deserializer,
   );
 
@@ -1323,6 +1391,13 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   void
+  sse_encode_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerNativeStorageDb(
+    NativeStorageDb self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void
   sse_encode_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerNativeTransportClient(
     NativeTransportClient self,
     SseSerializer serializer,
@@ -1346,6 +1421,13 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   void
   sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerNativeImageRouteScores(
     NativeImageRouteScores self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void
+  sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerNativeStorageDb(
+    NativeStorageDb self,
     SseSerializer serializer,
   );
 
@@ -1410,6 +1492,13 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   void
   sse_encode_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerNativeImageRouteScores(
     NativeImageRouteScores self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void
+  sse_encode_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerNativeStorageDb(
+    NativeStorageDb self,
     SseSerializer serializer,
   );
 
@@ -1890,6 +1979,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_rec_db_profile_and_skip_output_dto(
+    RecDbProfileAndSkipOutputDto self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_rec_exploration_tilt_dto(
     RecExplorationTiltDto self,
     SseSerializer serializer,
@@ -2067,6 +2162,24 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_storage_db_kind_dto(
+    StorageDbKindDto self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_storage_ffi_error(
+    StorageFfiError self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_storage_ffi_error_kind(
+    StorageFfiErrorKind self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_transfer_envelope_dto(
     TransferEnvelopeDto self,
     SseSerializer serializer,
@@ -2237,6 +2350,22 @@ class RustLibWire implements BaseWire {
       );
 
   void
+  rust_arc_increment_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerNativeStorageDb(
+    int ptr,
+  ) => wasmModule
+      .rust_arc_increment_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerNativeStorageDb(
+        ptr,
+      );
+
+  void
+  rust_arc_decrement_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerNativeStorageDb(
+    int ptr,
+  ) => wasmModule
+      .rust_arc_decrement_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerNativeStorageDb(
+        ptr,
+      );
+
+  void
   rust_arc_increment_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerNativeTransportClient(
     int ptr,
   ) => wasmModule
@@ -2292,6 +2421,16 @@ extension type RustLibWasmModule._(JSObject _) implements JSObject {
 
   external void
   rust_arc_decrement_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerNativeImageRouteScores(
+    int ptr,
+  );
+
+  external void
+  rust_arc_increment_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerNativeStorageDb(
+    int ptr,
+  );
+
+  external void
+  rust_arc_decrement_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerNativeStorageDb(
     int ptr,
   );
 

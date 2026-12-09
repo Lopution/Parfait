@@ -1,5 +1,6 @@
 import 'dart:io';
 
+import 'package:flutter/services.dart';
 import 'package:meta/meta.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:path/path.dart' as p;
@@ -8,7 +9,7 @@ import 'package:path_provider/path_provider.dart';
 /// Rooted storage paths for the app.
 ///
 /// Production leaves directory overrides `null` so every consumer keeps its
-/// exact platform default (`path_provider` / `sqflite` / system secure stores).
+/// exact platform default (`path_provider` / native SQLite / system secure stores).
 /// Dev mode sets every surface inside one isolated root directory so dev runs
 /// cannot read or mutate production data.
 class AppStoragePaths {
@@ -164,6 +165,57 @@ class AppStoragePaths {
 
   Future<Directory> resolveTempDir() async =>
       tempDir ?? await getTemporaryDirectory();
+
+  static const _androidPathChannel = MethodChannel('parfait/android_intents');
+  static String? _cachedDefaultDatabasesDir;
+
+  /// Resolves the platform-native SQLite databases directory with zero-data-loss
+  /// continuity from prior `sqflite` installs:
+  /// - Android: `context.getDatabasePath(...).parent` (`/data/user/.../databases`)
+  /// - iOS: `NSDocumentDirectory` (`getApplicationDocumentsDirectory`)
+  /// - Desktop (macOS/Windows/Linux): `<ApplicationSupportDirectory>/databases`
+  static Future<String> resolveDefaultDatabasesDir({
+    MethodChannel? androidChannel,
+  }) async {
+    final activeDir = _active.databaseDir;
+    if (activeDir != null) return activeDir.path;
+    final cached = _cachedDefaultDatabasesDir;
+    if (cached != null && androidChannel == null) return cached;
+
+    final String resolved;
+    if (Platform.isAndroid) {
+      final channel = androidChannel ?? _androidPathChannel;
+      final dir = await channel.invokeMethod<String>('getDatabasesPath');
+      if (dir == null || dir.isEmpty) {
+        throw StateError('Android getDatabasesPath returned empty path');
+      }
+      resolved = dir;
+    } else if (Platform.isIOS) {
+      resolved = (await getApplicationDocumentsDirectory()).path;
+    } else {
+      final support = await getApplicationSupportDirectory();
+      resolved = p.join(support.path, 'databases');
+    }
+    if (androidChannel == null) {
+      _cachedDefaultDatabasesDir = resolved;
+    }
+    return resolved;
+  }
+
+  /// Legacy desktop `sqflite_common_ffi` database file path relative to CWD,
+  /// checked once before opening `<supportDir>/databases/<databaseName>` so
+  /// pre-Stage-3B desktop installs migrate cleanly without data loss.
+  static String? legacyDesktopSqfliteDatabasePath(String databaseName) {
+    if (Platform.isAndroid ||
+        Platform.isIOS ||
+        Platform.environment['FLUTTER_TEST'] == 'true' ||
+        _active.isDev) {
+      return null;
+    }
+    return p.absolute(
+      p.join('.dart_tool', 'sqflite_common_ffi', 'databases', databaseName),
+    );
+  }
 
   Future<void> ensureCreated() async {
     if (!isDev) return;

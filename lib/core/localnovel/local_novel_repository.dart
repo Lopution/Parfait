@@ -1,5 +1,5 @@
-/// Local-novel library index: decoded TXT files copied into the app
-/// support directory and indexed in `local_novels.db`.
+/// Local-novel library index: decoded TXT files copied into the app support
+/// directory and indexed in `local_novels.db` via `parfait-storage::local_novels`.
 library;
 
 import 'dart:async';
@@ -35,17 +35,11 @@ class LocalNovel {
   final int id;
   final String title;
   final String? author;
-
-  /// Absolute path inside the app's private `local_novels/` directory.
   final String path;
   final int charCount;
   final DateTime importedAt;
   final LocalNovelEncoding? encoding;
-
-  /// Reading cursor written by the local reader (character offset).
   final int? readOffset;
-
-  /// Origin Pixiv metadata when cached from an online novel or novel series.
   final int? pixivNovelId;
   final int? pixivSeriesId;
   final String? pixivSeriesTitle;
@@ -69,11 +63,8 @@ class LocalNovel {
   );
 }
 
-/// Which decoded text budget [LocalNovelRepository.importBytes] rejected.
 enum LocalNovelLimitKind { chars, paragraphs }
 
-/// Decoded TXT exceeds what the novel layout engine (`NovelLayoutBudget`) can
-/// open; rejected at import time before writing files or database rows.
 class LocalNovelTooLargeException implements Exception {
   const LocalNovelTooLargeException({
     required this.kind,
@@ -90,9 +81,6 @@ class LocalNovelTooLargeException implements Exception {
       'LocalNovelTooLargeException(${kind.name}: $actual > $limit)';
 }
 
-/// CRUD + import boundary for the local TXT library. The file is written
-/// before its index row; a row that fails to store takes the file with it,
-/// so the library directory holds no file the list cannot show.
 (String, LocalNovelEncoding, int) _decodeAndCountLocalNovel(Uint8List bytes) {
   final (text, encoding) = decodeLocalNovelText(bytes);
   var count = 1;
@@ -112,15 +100,10 @@ class LocalNovelRepository {
   final LocalNovelDatabase _database;
   final DataWorker _worker;
 
-  /// Largest raw TXT file accepted by the document picker.
   static const maxImportBytes = 64 * 1024 * 1024;
-
-  /// Decoded text limits matching `NovelLayoutBudget` (4M UTF-16 units and
-  /// 100k paragraphs) so an imported TXT never fails permanently on open.
   static const maxImportChars = 4 * 1024 * 1024;
   static const maxImportParagraphs = 100000;
 
-  /// Directory that owns copied-in TXT files; injectable for tests.
   static Future<Directory> defaultNovelsDirectory() async {
     final support = await AppStoragePaths.active.resolveSupportDir();
     return Directory(path.join(support.path, 'local_novels'));
@@ -128,27 +111,16 @@ class LocalNovelRepository {
 
   Future<List<LocalNovel>> list() async {
     final db = await _database.database;
-    final rows = await db.query(
-      LocalNovelDatabase.table,
-      orderBy: 'imported_at DESC, id DESC',
-    );
-    return [for (final row in rows) _fromRow(row)];
+    final rows = (await db.call({'op': 'local_novels_list'}))! as List<Object?>;
+    return [for (final row in rows) _fromWire(row! as Map<String, Object?>)];
   }
 
   Future<LocalNovel?> get(int id) async {
     final db = await _database.database;
-    final rows = await db.query(
-      LocalNovelDatabase.table,
-      where: 'id = ?',
-      whereArgs: [id],
-      limit: 1,
-    );
-    if (rows.isEmpty) return null;
-    return _fromRow(rows.first);
+    final raw = await db.call({'op': 'local_novels_get', 'id': id});
+    return raw == null ? null : _fromWire(raw as Map<String, Object?>);
   }
 
-  /// Decodes [bytes] as a TXT novel, copies it under [targetDir], and
-  /// indexes it. Returns the inserted entity.
   Future<LocalNovel> importBytes({
     required String fileName,
     required Uint8List bytes,
@@ -184,15 +156,22 @@ class LocalNovelRepository {
     try {
       await file.writeAsString(text, flush: true);
       final db = await _database.database;
-      id = await db.insert(LocalNovelDatabase.table, {
-        'title': _titleOf(fileName),
-        'author': null,
-        'path': file.path,
-        'char_count': text.length,
-        'imported_at': importedAt.millisecondsSinceEpoch,
-        'read_offset': null,
-        'encoding': encoding.name,
-      });
+      id =
+          ((await db.call({
+                    'op': 'local_novels_insert',
+                    'title': _titleOf(fileName),
+                    'author': null,
+                    'path': file.path,
+                    'char_count': text.length,
+                    'imported_at_ms': importedAt.millisecondsSinceEpoch,
+                    'read_offset': null,
+                    'encoding': encoding.name,
+                    'pixiv_novel_id': null,
+                    'pixiv_series_id': null,
+                    'pixiv_series_title': null,
+                  }))!
+                  as num)
+              .toInt();
     } on Object {
       try {
         await file.delete();
@@ -211,16 +190,8 @@ class LocalNovelRepository {
     );
   }
 
-  /// Caches a Pixiv novel or merged series into the offline library, updating
-  /// any existing entry with the same [pixivNovelId] or merged [pixivSeriesId]
-  /// Serializes concurrent Pixiv upserts sharing the same origin key so two
-  /// simultaneous saves cannot race past the existence check and create
-  /// duplicate rows/files.
   final Map<String, Future<void>> _pixivSaveLocks = {};
 
-  /// Saves or updates an online Pixiv novel (or combined series) into the
-  /// offline local library as UTF-8 TXT without duplicating existing entries,
-  /// while enforcing the same decoded char/paragraph limits as [importBytes].
   Future<LocalNovel> savePixivNovel({
     required String title,
     required String? author,
@@ -298,21 +269,17 @@ class LocalNovelRepository {
     final db = await _database.database;
     LocalNovel? existing;
     if (pixivNovelId != null) {
-      final rows = await db.query(
-        LocalNovelDatabase.table,
-        where: 'pixiv_novel_id = ?',
-        whereArgs: [pixivNovelId],
-        limit: 1,
-      );
-      if (rows.isNotEmpty) existing = _fromRow(rows.first);
+      final raw = await db.call({
+        'op': 'local_novels_find_by_pixiv_novel_id',
+        'pixiv_novel_id': pixivNovelId,
+      });
+      if (raw != null) existing = _fromWire(raw as Map<String, Object?>);
     } else if (pixivSeriesId != null) {
-      final rows = await db.query(
-        LocalNovelDatabase.table,
-        where: 'pixiv_novel_id IS NULL AND pixiv_series_id = ?',
-        whereArgs: [pixivSeriesId],
-        limit: 1,
-      );
-      if (rows.isNotEmpty) existing = _fromRow(rows.first);
+      final raw = await db.call({
+        'op': 'local_novels_find_by_pixiv_series_only',
+        'pixiv_series_id': pixivSeriesId,
+      });
+      if (raw != null) existing = _fromWire(raw as Map<String, Object?>);
     }
     final importedAt = DateTime.now();
     if (existing != null) {
@@ -320,22 +287,19 @@ class LocalNovelRepository {
       await file.parent.create(recursive: true);
       await file.writeAsString(normalized, flush: true);
       final clampedOffset = existing.readOffset?.clamp(0, normalized.length);
-      await db.update(
-        LocalNovelDatabase.table,
-        {
-          'title': title,
-          'author': author,
-          'char_count': normalized.length,
-          'imported_at': importedAt.millisecondsSinceEpoch,
-          'read_offset': clampedOffset,
-          'encoding': LocalNovelEncoding.utf8.name,
-          'pixiv_novel_id': pixivNovelId,
-          'pixiv_series_id': pixivSeriesId,
-          'pixiv_series_title': pixivSeriesTitle,
-        },
-        where: 'id = ?',
-        whereArgs: [existing.id],
-      );
+      await db.call({
+        'op': 'local_novels_update_pixiv',
+        'id': existing.id,
+        'title': title,
+        'author': author,
+        'char_count': normalized.length,
+        'imported_at_ms': importedAt.millisecondsSinceEpoch,
+        'read_offset': clampedOffset,
+        'encoding': LocalNovelEncoding.utf8.name,
+        'pixiv_novel_id': pixivNovelId,
+        'pixiv_series_id': pixivSeriesId,
+        'pixiv_series_title': pixivSeriesTitle,
+      });
       return LocalNovel(
         id: existing.id,
         title: title,
@@ -354,18 +318,22 @@ class LocalNovelRepository {
     final int id;
     try {
       await file.writeAsString(normalized, flush: true);
-      id = await db.insert(LocalNovelDatabase.table, {
-        'title': title,
-        'author': author,
-        'path': file.path,
-        'char_count': normalized.length,
-        'imported_at': importedAt.millisecondsSinceEpoch,
-        'read_offset': null,
-        'encoding': LocalNovelEncoding.utf8.name,
-        'pixiv_novel_id': pixivNovelId,
-        'pixiv_series_id': pixivSeriesId,
-        'pixiv_series_title': pixivSeriesTitle,
-      });
+      id =
+          ((await db.call({
+                    'op': 'local_novels_insert',
+                    'title': title,
+                    'author': author,
+                    'path': file.path,
+                    'char_count': normalized.length,
+                    'imported_at_ms': importedAt.millisecondsSinceEpoch,
+                    'read_offset': null,
+                    'encoding': LocalNovelEncoding.utf8.name,
+                    'pixiv_novel_id': pixivNovelId,
+                    'pixiv_series_id': pixivSeriesId,
+                    'pixiv_series_title': pixivSeriesTitle,
+                  }))!
+                  as num)
+              .toInt();
     } on Object {
       try {
         await file.delete();
@@ -388,15 +356,9 @@ class LocalNovelRepository {
     );
   }
 
-  /// Removes the index row and the stored file together; a missing file is
-  /// tolerated so cleanup of a half-deleted entry still completes.
   Future<void> delete(LocalNovel novel) async {
     final db = await _database.database;
-    await db.delete(
-      LocalNovelDatabase.table,
-      where: 'id = ?',
-      whereArgs: [novel.id],
-    );
+    await db.call({'op': 'local_novels_delete', 'id': novel.id});
     final file = novel.file;
     if (await file.exists()) {
       await file.delete();
@@ -405,19 +367,13 @@ class LocalNovelRepository {
 
   Future<void> updateReadOffset(int id, int offset) async {
     final db = await _database.database;
-    await db.update(
-      LocalNovelDatabase.table,
-      {'read_offset': offset},
-      where: 'id = ?',
-      whereArgs: [id],
-    );
+    await db.call({
+      'op': 'local_novels_update_read_offset',
+      'id': id,
+      'offset': offset,
+    });
   }
 
-  /// Creates a unique, filesystem-safe file inside [dir]: `name.txt`,
-  /// `name-1.txt`, … Sanitizes separators so a picked file name can never
-  /// escape the library directory. The exclusive create makes the file this
-  /// import's alone, so two imports of one name never share it and a failed
-  /// import deletes only its own.
   Future<File> _createUniqueFile(Directory dir, String fileName) async {
     var stem = _titleOf(fileName).replaceAll(RegExp(r'[\\/:*?"<>|]'), '_');
     if (stem.isEmpty) stem = 'novel';
@@ -439,24 +395,21 @@ class LocalNovelRepository {
     return dot > 0 ? base.substring(0, dot) : base;
   }
 
-  LocalNovel _fromRow(Map<String, Object?> row) {
-    return LocalNovel(
-      id: row['id']! as int,
-      title: row['title']! as String,
-      author: row['author'] as String?,
-      path: row['path']! as String,
-      charCount: (row['char_count'] as int?) ?? 0,
-      importedAt: DateTime.fromMillisecondsSinceEpoch(
-        row['imported_at']! as int,
-      ),
-      encoding: LocalNovelEncoding.values
-          .asNameMap()[row['encoding'] as String?],
-      readOffset: row['read_offset'] as int?,
-      pixivNovelId: row['pixiv_novel_id'] as int?,
-      pixivSeriesId: row['pixiv_series_id'] as int?,
-      pixivSeriesTitle: row['pixiv_series_title'] as String?,
-    );
-  }
+  LocalNovel _fromWire(Map<String, Object?> row) => LocalNovel(
+    id: (row['id']! as num).toInt(),
+    title: row['title']! as String,
+    author: row['author'] as String?,
+    path: row['path']! as String,
+    charCount: (row['char_count'] as num?)?.toInt() ?? 0,
+    importedAt: DateTime.fromMillisecondsSinceEpoch(
+      (row['imported_at_ms']! as num).toInt(),
+    ),
+    encoding: LocalNovelEncoding.values.asNameMap()[row['encoding'] as String?],
+    readOffset: (row['read_offset'] as num?)?.toInt(),
+    pixivNovelId: (row['pixiv_novel_id'] as num?)?.toInt(),
+    pixivSeriesId: (row['pixiv_series_id'] as num?)?.toInt(),
+    pixivSeriesTitle: row['pixiv_series_title'] as String?,
+  );
 }
 
 final localNovelDatabaseProvider = Provider<LocalNovelDatabase>((ref) {

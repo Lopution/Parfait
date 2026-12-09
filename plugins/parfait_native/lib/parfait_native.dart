@@ -125,6 +125,28 @@ export 'src/rust/api/recommend.dart'
         recommendRecencyDecayMicros,
         recommendSelectDiverseAuthorSeeds,
         recommendTagSpecificityMultiplier;
+export 'src/rust/api/storage.dart'
+    show
+        NativeStorageDb,
+        RecDbProfileAndSkipOutputDto,
+        StorageDbKindDto,
+        StorageFfiError,
+        StorageFfiErrorKind,
+        storageActionsMigrateLegacyAsync,
+        storageActionsMigrateLegacySync,
+        storageCallAsync,
+        storageCallSync,
+        storageCloseAsync,
+        storageCloseSync,
+        storageIsClosedSync,
+        storageMigrateLegacyFileAsync,
+        storageMigrateLegacyFileSync,
+        storageOpenAsync,
+        storageOpenSync,
+        storageRecBuildProfileAndSkipAsync,
+        storageRecBuildProfileAndSkipSync,
+        storageRecBuildProfileAsync,
+        storageRecBuildProfileSync;
 export 'src/rust/api/ugoira.dart'
     show
         NativeUgoiraArchive,

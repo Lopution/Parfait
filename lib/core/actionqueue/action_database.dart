@@ -1,59 +1,25 @@
-/// SQLite connection and schema owner for the local `actions.db` database.
-/// [ActionDatabase] owns the schema; connection lifecycle and factory choice
-/// live in [SqliteDatabase], and queue operations belong to [SqliteActionStore].
-/// See `backend/sqlite.md`.
+/// Native SQLite connection owner for `actions.db` (schema & migrations live in
+/// `parfait-storage::actions`). See `backend/sqlite.md`.
 library;
 
-import 'package:sqflite/sqflite.dart';
+import 'package:parfait_native/parfait_native.dart' as native;
 
 import '../sqlite/sqlite_database.dart';
 
-/// Owns the one SQLite connection used by offline action queue persistence.
+/// Owns the one lazy SQLite connection used by offline action queue persistence.
 ///
-/// The connection is opened lazily once and remains open until the Riverpod
-/// container is disposed. A database left behind by a newer app build refuses
-/// to open (`SqliteDatabase.refuseDowngrade`) rather than losing pending mutations.
+/// A database left behind by a newer app build refuses to open (`SQLITE-02`)
+/// rather than losing pending mutations.
 class ActionDatabase extends SqliteDatabase {
-  ActionDatabase({super.factory, super.databasePath})
+  ActionDatabase({super.databasePath})
     : super(
+        kind: native.StorageDbKindDto.actions,
         databaseName: databaseName,
         schemaVersion: schemaVersion,
         closedMessage: 'action database is closed',
-        onCreate: (db, _) => _createSchema(db),
-        onUpgrade: _upgrade,
       );
 
   static const databaseName = 'actions.db';
   static const actionTable = 'action_queue';
   static const schemaVersion = 1;
-
-  static Future<void> _createSchema(DatabaseExecutor db) async {
-    await db.execute('''
-      CREATE TABLE $actionTable (
-        id INTEGER PRIMARY KEY AUTOINCREMENT,
-        owner TEXT NOT NULL,
-        type TEXT NOT NULL,
-        dedupe_key TEXT NOT NULL,
-        payload TEXT NOT NULL,
-        status TEXT NOT NULL CHECK (status IN ('pending','running','failed')),
-        attempt INTEGER NOT NULL DEFAULT 0,
-        next_attempt_at INTEGER,
-        created_at INTEGER NOT NULL
-      )
-    ''');
-    await db.execute('''
-      CREATE INDEX aq_ready
-      ON $actionTable(owner, status, next_attempt_at)
-    ''');
-  }
-
-  static Future<void> _upgrade(
-    Database db,
-    int oldVersion,
-    int newVersion,
-  ) async {
-    if (oldVersion < 1) {
-      await _createSchema(db);
-    }
-  }
 }

@@ -4,7 +4,6 @@
 // ignore_for_file: invalid_use_of_internal_member, unused_import, unnecessary_import
 
 import '../frb_generated.dart';
-
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
 // These functions are ignored because they are not marked as `pub`: `into_transport_request`, `parse_optional_duration`
@@ -106,7 +105,10 @@ class TransportDnsOverrideDto {
   final String host;
   final List<String> addresses;
 
-  const TransportDnsOverrideDto({required this.host, required this.addresses});
+  const TransportDnsOverrideDto({
+    required this.host,
+    required this.addresses,
+  });
 
   @override
   int get hashCode => host.hashCode ^ addresses.hashCode;
@@ -134,7 +136,10 @@ class TransportFfiError implements FrbException {
   final TransportErrorKindDto kind;
   final String message;
 
-  const TransportFfiError({required this.kind, required this.message});
+  const TransportFfiError({
+    required this.kind,
+    required this.message,
+  });
 
   @override
   int get hashCode => kind.hashCode ^ message.hashCode;
@@ -152,7 +157,10 @@ class TransportHeaderDto {
   final String name;
   final String value;
 
-  const TransportHeaderDto({required this.name, required this.value});
+  const TransportHeaderDto({
+    required this.name,
+    required this.value,
+  });
 
   @override
   int get hashCode => name.hashCode ^ value.hashCode;
@@ -166,7 +174,11 @@ class TransportHeaderDto {
           value == other.value;
 }
 
-enum TransportHttpVersionDto { http1Only, negotiate, http2PriorKnowledge }
+enum TransportHttpVersionDto {
+  http1Only,
+  negotiate,
+  http2PriorKnowledge,
+}
 
 class TransportRequestDto {
   final String method;
@@ -259,6 +271,14 @@ class TransportStreamEventDto {
           errorMessage == other.errorMessage;
 }
 
-enum TransportStreamEventKindDto { head, chunk, error }
+enum TransportStreamEventKindDto {
+  head,
+  chunk,
+  error,
+}
 
-enum TransportTlsModeDto { realSni, ech, noSni }
+enum TransportTlsModeDto {
+  realSni,
+  ech,
+  noSni,
+}

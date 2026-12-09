@@ -1,7 +1,6 @@
 import 'dart:async';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:sqflite/sqflite.dart';
 
 import '../actionqueue/action_models.dart' show isConnectivityError;
 import '../auth/account_store.dart';
@@ -14,7 +13,8 @@ import 'pixiv_history_remote.dart';
 
 export 'pixiv_history_remote.dart';
 
-/// Typed CRUD boundary for the compact history schema.
+/// Typed CRUD boundary for the compact history schema backed by
+/// `parfait-storage` (`history.db`).
 class HistoryRepository {
   HistoryRepository({
     required HistoryDatabase database,
@@ -78,11 +78,7 @@ class HistoryRepository {
   Future<void> upsert(HistoryRecord record) async {
     _validateRecord(record);
     final db = await _database.database;
-    await db.insert(
-      HistoryDatabase.historyTable,
-      record.toColumns(),
-      conflictAlgorithm: ConflictAlgorithm.replace,
-    );
+    await db.call({'op': 'history_upsert', 'record': _recordToWire(record)});
     _changed();
   }
 
@@ -141,63 +137,26 @@ class HistoryRepository {
     required int limit,
   }) async {
     final db = await _database.database;
-    final where = StringBuffer('account_id = ?');
-    final whereArgs = <Object?>[accountId];
-    if (contentType != null) {
-      where.write(' AND content_type = ?');
-      whereArgs.add(contentType.storageValue);
-    }
-    for (final token in tokens) {
-      final pattern = '%${_escapeLike(token)}%';
-      final numericId = _positiveDigits.hasMatch(token)
-          ? int.tryParse(token)
-          : null;
-      if (numericId != null && numericId > 0) {
-        where.write(
-          ' AND (id IN ('
-          'SELECT id FROM ${HistoryDatabase.historyTable} '
-          'WHERE account_id = ? AND content_id = ? '
-          'UNION '
-          'SELECT id FROM ${HistoryDatabase.historyTable} '
-          'WHERE account_id = ? AND author_id = ?'
-          r") OR title LIKE ? ESCAPE '\' OR author_name LIKE ? ESCAPE '\' "
-          r"OR tags_text LIKE ? ESCAPE '\')",
-        );
-        whereArgs.addAll([
-          accountId,
-          numericId,
-          accountId,
-          numericId,
-          pattern,
-          pattern,
-          pattern,
-        ]);
-      } else {
-        where.write(
-          r" AND (title LIKE ? ESCAPE '\' OR author_name LIKE ? ESCAPE '\' "
-          r"OR tags_text LIKE ? ESCAPE '\')",
-        );
-        whereArgs.addAll([pattern, pattern, pattern]);
-      }
-    }
-    if (after != null) {
-      final viewedAt = after.viewedAt.toUtc().microsecondsSinceEpoch;
-      where.write(
-        ' AND (last_viewed_at < ? OR (last_viewed_at = ? AND id < ?))',
-      );
-      whereArgs.addAll([viewedAt, viewedAt, after.rowId]);
-    }
-    final rows = await db.query(
-      HistoryDatabase.historyTable,
-      columns: _historyColumns,
-      where: where.toString(),
-      whereArgs: whereArgs,
-      orderBy: 'last_viewed_at DESC, id DESC',
-      limit: limit + 1,
-    );
+    final res =
+        await db.call({
+              'op': 'history_page',
+              'account_id': accountId,
+              'content_type': contentType?.storageValue,
+              'query': tokens.isEmpty ? null : tokens.join(' '),
+              'after_viewed_at_micros': after?.viewedAt
+                  .toUtc()
+                  .microsecondsSinceEpoch,
+              'after_row_id': after?.rowId,
+              'limit': limit,
+            })
+            as Map<String, Object?>;
+    final rawRecords = res['records']! as List<Object?>;
     return HistoryPageResult(
-      records: [for (final row in rows.take(limit)) HistoryRecord.fromRow(row)],
-      hasMore: rows.length > limit,
+      records: [
+        for (final row in rawRecords)
+          _recordFromWire(row! as Map<String, Object?>),
+      ],
+      hasMore: res['has_more']! as bool,
     );
   }
 
@@ -208,14 +167,12 @@ class HistoryRepository {
   Future<List<HistoryRecord>> all({required String accountId}) async {
     _validateAccount(accountId);
     final db = await _database.database;
-    final rows = await db.query(
-      HistoryDatabase.historyTable,
-      columns: _historyColumns,
-      where: 'account_id = ?',
-      whereArgs: [accountId],
-      orderBy: 'last_viewed_at DESC, id DESC',
-    );
-    return [for (final row in rows) HistoryRecord.fromRow(row)];
+    final rows =
+        await db.call({'op': 'history_all', 'account_id': accountId})
+            as List<Object?>;
+    return [
+      for (final row in rows) _recordFromWire(row! as Map<String, Object?>),
+    ];
   }
 
   Future<HistoryRecord?> find({
@@ -226,14 +183,15 @@ class HistoryRepository {
     _validateAccount(accountId);
     _validateContentId(contentId);
     final db = await _database.database;
-    final rows = await db.query(
-      HistoryDatabase.historyTable,
-      columns: _historyColumns,
-      where: 'account_id = ? AND content_type = ? AND content_id = ?',
-      whereArgs: [accountId, contentType.storageValue, contentId],
-      limit: 1,
-    );
-    return rows.isEmpty ? null : HistoryRecord.fromRow(rows.single);
+    final row =
+        await db.call({
+              'op': 'history_find',
+              'account_id': accountId,
+              'content_type': contentType.storageValue,
+              'content_id': contentId,
+            })
+            as Map<String, Object?>?;
+    return row == null ? null : _recordFromWire(row);
   }
 
   Future<int> count({
@@ -242,12 +200,14 @@ class HistoryRepository {
   }) async {
     _validateAccount(accountId);
     final db = await _database.database;
-    final rows = await db.rawQuery(
-      'SELECT COUNT(*) AS count FROM ${HistoryDatabase.historyTable} '
-      'WHERE account_id = ?${contentType == null ? '' : ' AND content_type = ?'}',
-      [accountId, ?contentType?.storageValue],
-    );
-    return (rows.single['count'] as num).toInt();
+    final res =
+        await db.call({
+              'op': 'history_count',
+              'account_id': accountId,
+              'content_type': contentType?.storageValue,
+            })
+            as num;
+    return res.toInt();
   }
 
   Future<int> delete({
@@ -258,11 +218,15 @@ class HistoryRepository {
     _validateAccount(accountId);
     _validateContentId(contentId);
     final db = await _database.database;
-    final deleted = await db.delete(
-      HistoryDatabase.historyTable,
-      where: 'account_id = ? AND content_type = ? AND content_id = ?',
-      whereArgs: [accountId, contentType.storageValue, contentId],
-    );
+    final deleted =
+        (await db.call({
+                  'op': 'history_delete',
+                  'account_id': accountId,
+                  'content_type': contentType.storageValue,
+                  'content_id': contentId,
+                })
+                as num)
+            .toInt();
     if (deleted > 0) _changed();
     return deleted;
   }
@@ -281,101 +245,45 @@ class HistoryRepository {
     }
     if (unique.isEmpty) return 0;
     final db = await _database.database;
-    final total = await db.transaction<int>((txn) async {
-      final batch = txn.batch();
-      for (final key in unique) {
-        batch.delete(
-          HistoryDatabase.historyTable,
-          where: 'account_id = ? AND content_type = ? AND content_id = ?',
-          whereArgs: [accountId, key.contentType.storageValue, key.contentId],
-        );
-      }
-      final results = await batch.commit();
-      var deleted = 0;
-      for (final value in results) {
-        if (value is int) deleted += value;
-      }
-      return deleted;
-    });
+    final total =
+        (await db.call({
+                  'op': 'history_delete_all',
+                  'account_id': accountId,
+                  'keys': [
+                    for (final k in unique)
+                      {
+                        'content_type': k.contentType.storageValue,
+                        'content_id': k.contentId,
+                      },
+                  ],
+                })
+                as num)
+            .toInt();
     if (total > 0) _changed();
     return total;
   }
 
   /// Merges [records] into [accountId]'s history in one SQLite transaction,
   /// keeping whichever row has the newer `last_viewed_at`. Emits [changes]
-  /// once when at least one row is written. Compatible with SQLite 3.22+.
+  /// once when at least one row is written.
   Future<int> mergeAll(String accountId, List<HistoryRecord> records) async {
     _validateAccount(accountId);
-    final deduped =
-        <({HistoryContentType contentType, int contentId}), HistoryRecord>{};
     for (final record in records) {
       if (record.accountId != accountId) {
         throw ArgumentError.value(record.accountId, 'record.accountId');
       }
       record.checkStorable();
-      final key = (
-        contentType: record.contentType,
-        contentId: record.contentId,
-      );
-      final prev = deduped[key];
-      if (prev == null || !prev.lastViewedAt.isAfter(record.lastViewedAt)) {
-        deduped[key] = record;
-      }
     }
-    if (deduped.isEmpty) return 0;
+    if (records.isEmpty) return 0;
     final db = await _database.database;
-    final written = await db.transaction<int>((txn) async {
-      final existingViewedAt =
-          <({HistoryContentType contentType, int contentId}), int>{};
-      for (final type in HistoryContentType.values) {
-        final ids = [
-          for (final key in deduped.keys)
-            if (key.contentType == type) key.contentId,
-        ];
-        const chunkSize = 500;
-        for (var i = 0; i < ids.length; i += chunkSize) {
-          final slice = ids.sublist(
-            i,
-            i + chunkSize > ids.length ? ids.length : i + chunkSize,
-          );
-          final placeholders = List.filled(slice.length, '?').join(',');
-          final rows = await txn.query(
-            HistoryDatabase.historyTable,
-            columns: const ['content_id', 'last_viewed_at'],
-            where:
-                'account_id = ? AND content_type = ? '
-                'AND content_id IN ($placeholders)',
-            whereArgs: [accountId, type.storageValue, ...slice],
-          );
-          for (final row in rows) {
-            existingViewedAt[(
-              contentType: type,
-              contentId: (row['content_id'] as num).toInt(),
-            )] = (row['last_viewed_at'] as num)
-                .toInt();
-          }
-        }
-      }
-      final batch = txn.batch();
-      var count = 0;
-      for (final entry in deduped.entries) {
-        final existingMicros = existingViewedAt[entry.key];
-        final incomingMicros = entry.value.lastViewedAt
-            .toUtc()
-            .microsecondsSinceEpoch;
-        if (existingMicros != null && incomingMicros <= existingMicros) {
-          continue;
-        }
-        batch.insert(
-          HistoryDatabase.historyTable,
-          entry.value.toColumns(),
-          conflictAlgorithm: ConflictAlgorithm.replace,
-        );
-        count++;
-      }
-      if (count > 0) await batch.commit(noResult: true);
-      return count;
-    });
+    final written =
+        (await db.call({
+                  'op': 'history_merge_all',
+                  'account_id': accountId,
+                  'records': [for (final r in records) _recordToWire(r)],
+                })
+                as num)
+            .toInt();
     if (written > 0) _changed();
     return written;
   }
@@ -385,18 +293,7 @@ class HistoryRepository {
     _validateAccount(accountId);
     final db = await _database.database;
     final gen = _outboxMutationGen;
-    await db.transaction((txn) async {
-      await txn.delete(
-        HistoryDatabase.historyTable,
-        where: 'account_id = ?',
-        whereArgs: [accountId],
-      );
-      await txn.delete(
-        HistoryDatabase.outboxTable,
-        where: 'account_id = ?',
-        whereArgs: [accountId],
-      );
-    });
+    await db.call({'op': 'history_clear', 'account_id': accountId});
     if (gen == _outboxMutationGen) _markOutboxEmpty(accountId);
     _changed();
     if (!_accountClears.isClosed) _accountClears.add(accountId);
@@ -415,26 +312,10 @@ class HistoryRepository {
     }
     final db = await _database.database;
     final gen = _outboxMutationGen;
-    await db.transaction((txn) async {
-      for (final table in [
-        HistoryDatabase.historyTable,
-        HistoryDatabase.outboxTable,
-      ]) {
-        await txn.delete(
-          table,
-          where: 'account_id = ?',
-          whereArgs: [accountId],
-        );
-      }
-      final batch = txn.batch();
-      for (final record in records) {
-        batch.insert(
-          HistoryDatabase.historyTable,
-          record.toColumns(),
-          conflictAlgorithm: ConflictAlgorithm.replace,
-        );
-      }
-      await batch.commit(noResult: true);
+    await db.call({
+      'op': 'history_replace_all',
+      'account_id': accountId,
+      'records': [for (final r in records) _recordToWire(r)],
     });
     if (gen == _outboxMutationGen) _markOutboxEmpty(accountId);
     _changed();
@@ -447,11 +328,7 @@ class HistoryRepository {
     _validateAccount(accountId);
     final db = await _database.database;
     final gen = _outboxMutationGen;
-    await db.delete(
-      HistoryDatabase.outboxTable,
-      where: 'account_id = ?',
-      whereArgs: [accountId],
-    );
+    await db.call({'op': 'history_clear_outbox', 'account_id': accountId});
     if (gen == _outboxMutationGen) _markOutboxEmpty(accountId);
   }
 
@@ -474,28 +351,17 @@ class HistoryRepository {
     if (enqueuePixiv && record.contentType != HistoryContentType.illust) {
       throw ArgumentError('Pixiv history only supports illust content');
     }
+    final hasOutbox = enqueuePixiv && unsubmittedPixivDuration > Duration.zero;
+    if (hasOutbox) _clearOutboxHint(record.accountId);
     final db = await _database.database;
-    await db.transaction((txn) async {
-      if (writeLocal) {
-        await txn.insert(
-          HistoryDatabase.historyTable,
-          record.toColumns(),
-          conflictAlgorithm: ConflictAlgorithm.replace,
-        );
-      }
-      if (enqueuePixiv && unsubmittedPixivDuration > Duration.zero) {
-        await _enqueuePixiv(
-          txn,
-          accountId: record.accountId,
-          contentId: record.contentId,
-          lastViewedAt: record.lastViewedAt,
-          duration: unsubmittedPixivDuration,
-        );
-      }
+    await db.call({
+      'op': 'history_commit_view',
+      'record': _recordToWire(record),
+      'write_local': writeLocal,
+      'enqueue_pixiv': enqueuePixiv,
+      'unsubmitted_pixiv_duration_ms': unsubmittedPixivDuration.inMilliseconds,
     });
-    if (enqueuePixiv && unsubmittedPixivDuration > Duration.zero) {
-      _clearOutboxHint(record.accountId);
-    }
+    if (hasOutbox) _clearOutboxHint(record.accountId);
     if (writeLocal) {
       _changed();
       if (record.contentType == HistoryContentType.illust &&
@@ -514,17 +380,15 @@ class HistoryRepository {
   }) async {
     _validateAccount(accountId);
     final db = await _database.database;
-    final rows = await db.query(
-      HistoryDatabase.historyTable,
-      columns: const ['content_id'],
-      where: 'account_id = ? AND content_type = ? AND last_viewed_at >= ?',
-      whereArgs: [
-        accountId,
-        contentType.storageValue,
-        since.toUtc().microsecondsSinceEpoch,
-      ],
-    );
-    return {for (final row in rows) (row['content_id'] as num).toInt()};
+    final ids =
+        await db.call({
+              'op': 'history_recent_content_ids',
+              'account_id': accountId,
+              'content_type': contentType.storageValue,
+              'since_micros': since.toUtc().microsecondsSinceEpoch,
+            })
+            as List<Object?>;
+    return {for (final id in ids) (id! as num).toInt()};
   }
 
   Future<List<PixivHistoryOutboxEntry>> pendingOutbox({
@@ -538,24 +402,22 @@ class HistoryRepository {
     }
     final timestamp = (now ?? _now()).toUtc().microsecondsSinceEpoch;
     final db = await _database.database;
-    final rows = await db.query(
-      HistoryDatabase.outboxTable,
-      where:
-          'account_id = ? AND '
-          '(next_attempt_at IS NULL OR next_attempt_at <= ?)',
-      whereArgs: [accountId, timestamp],
-      orderBy: 'last_viewed_at ASC',
-      limit: limit,
-    );
-    return [for (final row in rows) PixivHistoryOutboxEntry.fromRow(row)];
+    final rows =
+        await db.call({
+              'op': 'history_pending_outbox',
+              'account_id': accountId,
+              'now_micros': timestamp,
+              'limit': limit,
+            })
+            as List<Object?>;
+    return [
+      for (final row in rows) _outboxFromWire(row! as Map<String, Object?>),
+    ];
   }
 
   /// Flushes one account serially. Failures remain in the outbox with bounded
   /// backoff; they are never converted to a false success. Rejections are
-  /// surfaced to the caller as a [HistorySyncException]. A lost network or
-  /// a server error (5xx, 429) only logs: the backoff retries it, and the
-  /// next page visit would report it again (a 503 burst wrote three
-  /// entries to the crash log in 8 s).
+  /// surfaced to the caller as a [HistorySyncException].
   Future<void> flushOutbox({
     required String accountId,
     required PixivHistoryRemote remote,
@@ -623,23 +485,12 @@ class HistoryRepository {
     if (failures.isNotEmpty) throw HistorySyncException(failures);
   }
 
-  /// Acknowledges [entry] as it was sent: a visit merged into its row while
-  /// the POST was in flight changed the row, which stays for the next flush.
   Future<void> _deleteOutbox(PixivHistoryOutboxEntry entry) async {
     final db = await _database.database;
-    await db.delete(
-      HistoryDatabase.outboxTable,
-      where:
-          'account_id = ? AND content_type = ? AND content_id = ? AND '
-          'last_viewed_at = ? AND duration_ms = ?',
-      whereArgs: [
-        entry.accountId,
-        entry.contentType.storageValue,
-        entry.contentId,
-        entry.lastViewedAt.toUtc().microsecondsSinceEpoch,
-        entry.unsubmittedDuration.inMilliseconds,
-      ],
-    );
+    await db.call({
+      'op': 'history_delete_outbox_cas',
+      'entry': _outboxToWire(entry),
+    });
   }
 
   Future<void> _recordOutboxFailure(PixivHistoryOutboxEntry entry) async {
@@ -649,62 +500,30 @@ class HistoryRepository {
         : Duration(seconds: 1 << (attempts - 1));
     final nextAttempt = _now().toUtc().add(delay).microsecondsSinceEpoch;
     final db = await _database.database;
-    await db.update(
-      HistoryDatabase.outboxTable,
-      {'attempts': attempts, 'next_attempt_at': nextAttempt},
-      where: 'account_id = ? AND content_type = ? AND content_id = ?',
-      whereArgs: [
-        entry.accountId,
-        entry.contentType.storageValue,
-        entry.contentId,
-      ],
-    );
+    await db.call({
+      'op': 'history_record_outbox_failure',
+      'account_id': entry.accountId,
+      'content_type': entry.contentType.storageValue,
+      'content_id': entry.contentId,
+      'attempts': attempts,
+      'next_attempt_at_micros': nextAttempt,
+    });
   }
 
   Future<void> _refreshOutboxHint(String accountId, {required int gen}) async {
     if (gen != _outboxMutationGen) return;
     final db = await _database.database;
-    final row = (await db.rawQuery(
-      'SELECT COUNT(*) AS cnt, '
-      'SUM(CASE WHEN next_attempt_at IS NULL THEN 1 ELSE 0 END) AS ready_cnt, '
-      'MIN(next_attempt_at) AS next_at '
-      'FROM ${HistoryDatabase.outboxTable} WHERE account_id = ?',
-      [accountId],
-    )).first;
+    final row =
+        await db.call({'op': 'history_outbox_hint', 'account_id': accountId})
+            as Map<String, Object?>;
     if (gen != _outboxMutationGen) return;
-    if (((row['cnt'] as num?)?.toInt() ?? 0) == 0) {
+    if (((row['count'] as num?)?.toInt() ?? 0) == 0) {
       _markOutboxEmpty(accountId);
-    } else if (((row['ready_cnt'] as num?)?.toInt() ?? 0) == 0) {
-      if (row['next_at'] case final num nextAt) {
+    } else if (((row['ready_count'] as num?)?.toInt() ?? 0) == 0) {
+      if (row['next_at_micros'] case final num nextAt) {
         _outboxBackoffUntilMicros[accountId] = nextAt.toInt();
       }
     }
-  }
-
-  Future<void> _enqueuePixiv(
-    DatabaseExecutor db, {
-    required String accountId,
-    required int contentId,
-    required DateTime lastViewedAt,
-    required Duration duration,
-  }) async {
-    _clearOutboxHint(accountId);
-    await db.rawInsert(
-      'INSERT INTO ${HistoryDatabase.outboxTable} '
-      '(account_id, content_type, content_id, duration_ms, last_viewed_at, '
-      'attempts, next_attempt_at) VALUES (?, ?, ?, ?, ?, 0, NULL) '
-      'ON CONFLICT(account_id, content_type, content_id) DO UPDATE SET '
-      'duration_ms = duration_ms + excluded.duration_ms, '
-      'last_viewed_at = excluded.last_viewed_at, attempts = 0, '
-      'next_attempt_at = NULL',
-      [
-        accountId,
-        HistoryContentType.illust.storageValue,
-        contentId,
-        duration.inMilliseconds,
-        lastViewedAt.toUtc().microsecondsSinceEpoch,
-      ],
-    );
   }
 
   void _validateRecord(HistoryRecord record) {
@@ -722,30 +541,82 @@ class HistoryRepository {
     if (contentId <= 0) throw ArgumentError.value(contentId, 'contentId');
   }
 
-  static final _positiveDigits = RegExp(r'^\d+$');
+  static Map<String, Object?> _recordToWire(HistoryRecord record) => {
+    'row_id': record.rowId,
+    'account_id': record.accountId,
+    'content_type': record.contentType.storageValue,
+    'content_id': record.contentId,
+    'last_viewed_at_micros': record.lastViewedAt.toUtc().microsecondsSinceEpoch,
+    'title': record.snapshot.title,
+    'author_name': record.snapshot.authorName,
+    'author_id': record.snapshot.authorId,
+    'cover_url': record.snapshot.coverUrl,
+    'content_version': record.snapshot.contentVersion,
+    'anchor_paragraph_id': record.snapshot.anchorParagraphId,
+    'anchor_offset': record.snapshot.anchorOffset,
+    'visible_duration_ms': record.visibleDuration.inMilliseconds,
+    'snapshot_version': record.snapshotVersion,
+    'tags_text': record.snapshot.tagsText,
+  };
 
-  static String _escapeLike(String token) => token
-      .replaceAll(r'\', r'\\')
-      .replaceAll('%', r'\%')
-      .replaceAll('_', r'\_');
+  static HistoryRecord _recordFromWire(Map<String, Object?> row) =>
+      HistoryRecord(
+        rowId: (row['row_id'] as num?)?.toInt(),
+        accountId: row['account_id']! as String,
+        contentType: HistoryContentType.fromStorage(row['content_type']),
+        contentId: (row['content_id']! as num).toInt(),
+        lastViewedAt: DateTime.fromMicrosecondsSinceEpoch(
+          (row['last_viewed_at_micros']! as num).toInt(),
+          isUtc: true,
+        ),
+        snapshot: HistorySnapshot(
+          title: row['title']! as String,
+          authorName: row['author_name']! as String,
+          authorId: (row['author_id'] as num?)?.toInt(),
+          coverUrl: row['cover_url'] as String?,
+          contentVersion: row['content_version'] as String?,
+          anchorParagraphId: row['anchor_paragraph_id'] as String?,
+          anchorOffset: (row['anchor_offset'] as num?)?.toInt(),
+          tagsText: row['tags_text'] as String?,
+        ),
+        visibleDuration: Duration(
+          milliseconds: (row['visible_duration_ms']! as num).toInt(),
+        ),
+        snapshotVersion: (row['snapshot_version']! as num).toInt(),
+      );
 
-  static const _historyColumns = [
-    'id AS row_id',
-    'account_id',
-    'content_type',
-    'content_id',
-    'last_viewed_at',
-    'title',
-    'author_name',
-    'author_id',
-    'cover_url',
-    'content_version',
-    'anchor_paragraph_id',
-    'anchor_offset',
-    'visible_duration_ms',
-    'snapshot_version',
-    'tags_text',
-  ];
+  static Map<String, Object?> _outboxToWire(PixivHistoryOutboxEntry entry) => {
+    'account_id': entry.accountId,
+    'content_type': entry.contentType.storageValue,
+    'content_id': entry.contentId,
+    'duration_ms': entry.unsubmittedDuration.inMilliseconds,
+    'last_viewed_at_micros': entry.lastViewedAt.toUtc().microsecondsSinceEpoch,
+    'attempts': entry.attempts,
+    'next_attempt_at_micros': entry.nextAttemptAt
+        ?.toUtc()
+        .microsecondsSinceEpoch,
+  };
+
+  static PixivHistoryOutboxEntry _outboxFromWire(Map<String, Object?> row) =>
+      PixivHistoryOutboxEntry(
+        accountId: row['account_id']! as String,
+        contentType: HistoryContentType.fromStorage(row['content_type']),
+        contentId: (row['content_id']! as num).toInt(),
+        unsubmittedDuration: Duration(
+          milliseconds: (row['duration_ms']! as num).toInt(),
+        ),
+        lastViewedAt: DateTime.fromMicrosecondsSinceEpoch(
+          (row['last_viewed_at_micros']! as num).toInt(),
+          isUtc: true,
+        ),
+        attempts: (row['attempts']! as num).toInt(),
+        nextAttemptAt: row['next_attempt_at_micros'] == null
+            ? null
+            : DateTime.fromMicrosecondsSinceEpoch(
+                (row['next_attempt_at_micros']! as num).toInt(),
+                isUtc: true,
+              ),
+      );
 }
 
 final historyDatabaseProvider = Provider<HistoryDatabase>((ref) {
