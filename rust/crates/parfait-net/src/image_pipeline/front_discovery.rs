@@ -590,7 +590,7 @@ impl<B: FrontDiscoveryBackend + ?Sized + 'static> FrontDiscovery<B> {
     /// older network identity.
     pub fn reset_for_network(&self, network_identity: &str) {
         let cancel = {
-            let mut state = self.inner.state.lock().unwrap();
+            let mut state = self.inner.state.lock().unwrap_or_else(|e| e.into_inner());
             if state.closed || state.identity.as_deref() == Some(network_identity) {
                 return;
             }

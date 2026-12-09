@@ -821,9 +821,8 @@ impl ParfaitImagePipeline {
     /// Replaces remembered proven origin IPs and syncs them into the shared policy.
     pub fn reseed_proven_origins(&self, origins: Option<ProvenOrigins>) {
         self.inner.origins_memory.reseed(origins.clone());
-        if let Some(proven) = origins {
-            self.inner.policy.remember_proven_origins(proven.addresses);
-        }
+        let addrs = origins.map(|p| p.addresses).unwrap_or_default();
+        self.inner.policy.remember_proven_origins(addrs);
     }
 
     /// Applies a network-identity transition onto the shared policy (`NET-19`)
@@ -920,27 +919,7 @@ impl ParfaitImagePipeline {
     /// Explicitly does **NOT** dispose the shared process-wide
     /// [`Arc<ParfaitNetworkPolicy>`], which remains usable by other callers.
     pub fn dispose(&self) {
-        if self.inner.disposed.swap(true, Ordering::AcqRel) {
-            return;
-        }
-        self.inner.front_discovery.close();
-        self.inner.origin_refresh.close();
-        *self
-            .inner
-            .front_slot
-            .lock()
-            .unwrap_or_else(|e| e.into_inner()) = None;
-        *self
-            .inner
-            .origin_slot
-            .lock()
-            .unwrap_or_else(|e| e.into_inner()) = None;
-        self.inner.scheduler.dispose();
-        self.inner
-            .progress_watchers
-            .lock()
-            .unwrap_or_else(|e| e.into_inner())
-            .clear();
+        self.inner.dispose_inner();
     }
 
     /// Whether [`Self::dispose`] has been called on this pipeline.
@@ -958,6 +937,29 @@ impl ParfaitImagePipeline {
                 &self.inner.origin_slot,
             );
         }
+    }
+}
+
+impl PipelineInner {
+    fn dispose_inner(&self) {
+        if self.disposed.swap(true, Ordering::AcqRel) {
+            return;
+        }
+        self.front_discovery.close();
+        self.origin_refresh.close();
+        *self.front_slot.lock().unwrap_or_else(|e| e.into_inner()) = None;
+        *self.origin_slot.lock().unwrap_or_else(|e| e.into_inner()) = None;
+        self.scheduler.dispose();
+        self.progress_watchers
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .clear();
+    }
+}
+
+impl Drop for PipelineInner {
+    fn drop(&mut self) {
+        self.dispose_inner();
     }
 }
 

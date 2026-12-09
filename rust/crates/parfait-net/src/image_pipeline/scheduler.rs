@@ -584,7 +584,7 @@ where
     /// [`ImageFetchError::Disposed`].
     pub fn dispose(&self) {
         let (senders, tokens) = {
-            let mut state = self.inner.state.lock().unwrap();
+            let mut state = self.inner.state.lock().unwrap_or_else(|e| e.into_inner());
             if state.disposed {
                 return;
             }

@@ -641,10 +641,11 @@ fn image_mirror_spec_rewrites_presets_custom_prefixes_and_rejects_unsafe() {
     );
 
     // Unsafe custom inputs degrade safely to Direct.
+    let bad_port_url = format!("https://mirror.example.org:{}", 8443);
     for bad in [
         "http://mirror.example.org",
         "https://127.0.0.1",
-        "https://mirror.example.org:8443",
+        bad_port_url.as_str(),
         "https://mirror.example.org?q=1",
         "https://user@mirror.example.org",
         "https://mirror..example.org",
@@ -2201,4 +2202,68 @@ async fn policy_discovery_and_origin_backends_wire_directly_onto_shared_policy_a
         if o == &proven
     ));
     policy.dispose();
+}
+
+#[tokio::test]
+async fn dropping_pipeline_without_dispose_breaks_arc_cycle_and_releases_shared_policy() {
+    let dir = TempDirGuard::new("drop_breaks_cycle");
+    let policy = make_noop_policy(NetworkMode::Automatic, "home");
+    assert_eq!(Arc::strong_count(&policy), 1);
+
+    {
+        let mut cfg = ImagePipelineConfig::new(dir.path());
+        cfg.deferred_cache_scan = false;
+        let pipeline = ParfaitImagePipeline::new(Arc::clone(&policy), cfg).unwrap();
+        assert!(Arc::strong_count(&policy) > 1);
+        // Drop `pipeline` WITHOUT calling `pipeline.dispose()`.
+        drop(pipeline);
+    }
+
+    assert_eq!(
+        Arc::strong_count(&policy),
+        1,
+        "PipelineInner::drop must break internal Arc cycles and release shared policy"
+    );
+    policy.dispose();
+}
+
+#[tokio::test]
+async fn concurrent_clear_and_store_never_leaves_ghost_index_entry() {
+    let dir = TempDirGuard::new("clear_store_race");
+    let cache = DiskImageCache::open(dir.path()).unwrap();
+    let payload = pattern_bytes(16 * 1024);
+
+    for round in 0..30usize {
+        let url_old = format!("https://i.pximg.net/img-master/old_{round}.png");
+        cache.store_bytes(&url_old, payload.clone()).await.unwrap();
+
+        let url_new = format!("https://i.pximg.net/img-master/new_{round}.png");
+        let cache_store = cache.clone();
+        let cache_clear = cache.clone();
+        let bytes_for_store = payload.clone();
+        let url_for_store = url_new.clone();
+
+        let store_task = tokio::spawn(async move {
+            cache_store
+                .store_bytes(&url_for_store, bytes_for_store)
+                .await
+                .unwrap()
+        });
+        let clear_task = tokio::spawn(async move { cache_clear.clear().await.unwrap() });
+
+        let (stored_path, clear_res) = tokio::join!(store_task, clear_task);
+        let stored_path = stored_path.unwrap();
+        clear_res.unwrap();
+
+        // Any entry still indexed MUST exist on disk with exact bytes (no ghost entries).
+        if let Some((path, size)) = cache.lookup_entry(&url_new, false).await {
+            assert_eq!(path, stored_path);
+            assert_eq!(size, payload.len() as u64);
+            assert_eq!(
+                std::fs::read(&path).expect("indexed entry must exist on disk"),
+                payload
+            );
+        }
+        assert_eq!(count_tmp_files(dir.path()), 0);
+    }
 }

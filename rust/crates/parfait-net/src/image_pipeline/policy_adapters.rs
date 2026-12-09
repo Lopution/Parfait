@@ -903,7 +903,9 @@ impl OriginRefreshBackend for PolicyOriginRefreshBackend {
             else {
                 return false;
             };
-            let status = stream.head.status_code;
+            if stream.head.status_code != 200 {
+                return false;
+            }
             let mut total_bytes = 0usize;
             loop {
                 match stream.next_chunk().await {
@@ -912,7 +914,7 @@ impl OriginRefreshBackend for PolicyOriginRefreshBackend {
                     Err(_) => return false,
                 }
             }
-            status == 200 && total_bytes > 0
+            total_bytes > 0
         })
     }
 }

@@ -648,7 +648,6 @@ impl DiskImageCache {
         match commit_res {
             Ok(Ok(())) => {
                 guard.needs_delete = false;
-                guard.release_active();
             }
             Ok(Err(err)) => {
                 guard.needs_delete = false;
@@ -662,7 +661,11 @@ impl DiskImageCache {
             }
         }
 
+        // Index the committed file BEFORE releasing `active_tmp_names` so a
+        // concurrent `clear()` never sees a gap where `key` is neither in
+        // `state.entries` nor protected by an active `{key}.tmp-` writer.
         let evicted = self.track_entry(key, written);
+        guard.release_active();
         if !evicted.is_empty() {
             let _ = tokio::task::spawn_blocking(move || {
                 for evicted_path in evicted {
@@ -720,7 +723,7 @@ impl DiskImageCache {
     /// files on disk while preserving any active in-flight `.tmp` writers.
     pub async fn clear(&self) -> Result<(), ImageCacheError> {
         let active_tmps = {
-            let mut state = self.inner.state.lock().unwrap();
+            let mut state = self.inner.state.lock().unwrap_or_else(|e| e.into_inner());
             let existing = state.entries.drain_in_order();
             if state.scanning {
                 for (key, _) in existing {
@@ -750,16 +753,23 @@ impl DiskImageCache {
                 let Some(name) = entry.file_name().to_str().map(str::to_owned) else {
                     continue;
                 };
-                if active_tmps.contains(&name)
-                    || inner.state.lock().unwrap().active_tmp_names.contains(&name)
-                {
-                    continue;
-                }
-                if DiskImageCache::is_valid_key(&name) {
-                    let mut state = inner.state.lock().unwrap();
-                    if state.scanning {
+                let should_skip = {
+                    let mut state = inner.state.lock().unwrap_or_else(|e| e.into_inner());
+                    let tmp_prefix = format!("{name}.tmp-");
+                    let protected = active_tmps.contains(&name)
+                        || state.active_tmp_names.contains(&name)
+                        || state.entries.get(&name).is_some()
+                        || state
+                            .active_tmp_names
+                            .iter()
+                            .any(|t| t.starts_with(&tmp_prefix));
+                    if !protected && DiskImageCache::is_valid_key(&name) && state.scanning {
                         state.removed_during_scan.insert(name);
                     }
+                    protected
+                };
+                if should_skip {
+                    continue;
                 }
                 let _ = fs::remove_file(&path);
             }
