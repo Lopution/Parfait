@@ -29,6 +29,7 @@
 
 use crate::api::media::*;
 use crate::api::net::*;
+use crate::api::pixiv::*;
 use crate::api::policy::*;
 use crate::api::storage::*;
 use crate::api::transport::*;
@@ -45,7 +46,7 @@ flutter_rust_bridge::frb_generated_boilerplate!(
     default_rust_auto_opaque = RustAutoOpaqueMoi,
 );
 pub(crate) const FLUTTER_RUST_BRIDGE_CODEGEN_VERSION: &str = "2.13.0";
-pub(crate) const FLUTTER_RUST_BRIDGE_CODEGEN_CONTENT_HASH: i32 = 106245007;
+pub(crate) const FLUTTER_RUST_BRIDGE_CODEGEN_CONTENT_HASH: i32 = 1052476494;
 
 // Section: executor
 
@@ -1519,6 +1520,433 @@ fn wire__crate__api__net__net_parse_content_range_impl(
             deserializer.end();
             transform_result_sse::<_, ()>((move || {
                 let output_ok = Ok::<_, ()>(crate::api::net::net_parse_content_range(api_value))?;
+                std::result::Result::Ok(output_ok)
+            })())
+        },
+    )
+}
+fn wire__crate__api__pixiv__pixiv_client_control_sync_impl(
+    ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
+    rust_vec_len_: i32,
+    data_len_: i32,
+) -> flutter_rust_bridge::for_generated::WireSyncRust2DartSse {
+    FLUTTER_RUST_BRIDGE_HANDLER.wrap_sync::<flutter_rust_bridge::for_generated::SseCodec, _>(
+        flutter_rust_bridge::for_generated::TaskInfo {
+            debug_name: "pixiv_client_control_sync",
+            port: None,
+            mode: flutter_rust_bridge::for_generated::FfiCallMode::Sync,
+        },
+        move || {
+            let message = unsafe {
+                flutter_rust_bridge::for_generated::Dart2RustMessageSse::from_wire(
+                    ptr_,
+                    rust_vec_len_,
+                    data_len_,
+                )
+            };
+            let mut deserializer =
+                flutter_rust_bridge::for_generated::SseDeserializer::new(message);
+            let api_client = <RustOpaqueMoi<
+                flutter_rust_bridge::for_generated::RustAutoOpaqueInner<NativePixivClient>,
+            >>::sse_decode(&mut deserializer);
+            let api_request_json = <String>::sse_decode(&mut deserializer);
+            deserializer.end();
+            transform_result_sse::<_, crate::api::pixiv::PixivFfiError>((move || {
+                let mut api_client_guard = None;
+                let decode_indices_ =
+                    flutter_rust_bridge::for_generated::lockable_compute_decode_order(vec![
+                        flutter_rust_bridge::for_generated::LockableOrderInfo::new(
+                            &api_client,
+                            0,
+                            false,
+                        ),
+                    ]);
+                for i in decode_indices_ {
+                    match i {
+                        0 => api_client_guard = Some(api_client.lockable_decode_sync_ref()),
+                        _ => unreachable!(),
+                    }
+                }
+                let api_client_guard = api_client_guard.unwrap();
+                let output_ok = crate::api::pixiv::pixiv_client_control_sync(
+                    &*api_client_guard,
+                    api_request_json,
+                )?;
+                std::result::Result::Ok(output_ok)
+            })())
+        },
+    )
+}
+fn wire__crate__api__pixiv__pixiv_client_execute_impl(
+    port_: flutter_rust_bridge::for_generated::MessagePort,
+    ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
+    rust_vec_len_: i32,
+    data_len_: i32,
+) {
+    FLUTTER_RUST_BRIDGE_HANDLER.wrap_async::<flutter_rust_bridge::for_generated::SseCodec, _, _, _>(
+        flutter_rust_bridge::for_generated::TaskInfo {
+            debug_name: "pixiv_client_execute",
+            port: Some(port_),
+            mode: flutter_rust_bridge::for_generated::FfiCallMode::Normal,
+        },
+        move || {
+            let message = unsafe {
+                flutter_rust_bridge::for_generated::Dart2RustMessageSse::from_wire(
+                    ptr_,
+                    rust_vec_len_,
+                    data_len_,
+                )
+            };
+            let mut deserializer =
+                flutter_rust_bridge::for_generated::SseDeserializer::new(message);
+            let api_client = <RustOpaqueMoi<
+                flutter_rust_bridge::for_generated::RustAutoOpaqueInner<NativePixivClient>,
+            >>::sse_decode(&mut deserializer);
+            let api_request =
+                <crate::api::pixiv::PixivApiRequestDto>::sse_decode(&mut deserializer);
+            let api_cancel_token = <RustOpaqueMoi<
+                flutter_rust_bridge::for_generated::RustAutoOpaqueInner<NativeCancelToken>,
+            >>::sse_decode(&mut deserializer);
+            deserializer.end();
+            move |context| async move {
+                transform_result_sse::<_, crate::api::pixiv::PixivFfiError>(
+                    (move || async move {
+                        let mut api_client_guard = None;
+                        let mut api_cancel_token_guard = None;
+                        let decode_indices_ =
+                            flutter_rust_bridge::for_generated::lockable_compute_decode_order(
+                                vec![
+                                    flutter_rust_bridge::for_generated::LockableOrderInfo::new(
+                                        &api_client,
+                                        0,
+                                        false,
+                                    ),
+                                    flutter_rust_bridge::for_generated::LockableOrderInfo::new(
+                                        &api_cancel_token,
+                                        1,
+                                        false,
+                                    ),
+                                ],
+                            );
+                        for i in decode_indices_ {
+                            match i {
+                                0 => {
+                                    api_client_guard =
+                                        Some(api_client.lockable_decode_async_ref().await)
+                                }
+                                1 => {
+                                    api_cancel_token_guard =
+                                        Some(api_cancel_token.lockable_decode_async_ref().await)
+                                }
+                                _ => unreachable!(),
+                            }
+                        }
+                        let api_client_guard = api_client_guard.unwrap();
+                        let api_cancel_token_guard = api_cancel_token_guard.unwrap();
+                        let output_ok = crate::api::pixiv::pixiv_client_execute(
+                            &*api_client_guard,
+                            api_request,
+                            &*api_cancel_token_guard,
+                        )
+                        .await?;
+                        std::result::Result::Ok(output_ok)
+                    })()
+                    .await,
+                )
+            }
+        },
+    )
+}
+fn wire__crate__api__pixiv__pixiv_client_new_impl(
+    ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
+    rust_vec_len_: i32,
+    data_len_: i32,
+) -> flutter_rust_bridge::for_generated::WireSyncRust2DartSse {
+    FLUTTER_RUST_BRIDGE_HANDLER.wrap_sync::<flutter_rust_bridge::for_generated::SseCodec, _>(
+        flutter_rust_bridge::for_generated::TaskInfo {
+            debug_name: "pixiv_client_new",
+            port: None,
+            mode: flutter_rust_bridge::for_generated::FfiCallMode::Sync,
+        },
+        move || {
+            let message = unsafe {
+                flutter_rust_bridge::for_generated::Dart2RustMessageSse::from_wire(
+                    ptr_,
+                    rust_vec_len_,
+                    data_len_,
+                )
+            };
+            let mut deserializer =
+                flutter_rust_bridge::for_generated::SseDeserializer::new(message);
+            let api_config_json = <String>::sse_decode(&mut deserializer);
+            deserializer.end();
+            transform_result_sse::<_, crate::api::pixiv::PixivFfiError>((move || {
+                let output_ok = crate::api::pixiv::pixiv_client_new(api_config_json)?;
+                std::result::Result::Ok(output_ok)
+            })())
+        },
+    )
+}
+fn wire__crate__api__pixiv__pixiv_client_new_with_policy_impl(
+    ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
+    rust_vec_len_: i32,
+    data_len_: i32,
+) -> flutter_rust_bridge::for_generated::WireSyncRust2DartSse {
+    FLUTTER_RUST_BRIDGE_HANDLER.wrap_sync::<flutter_rust_bridge::for_generated::SseCodec, _>(
+        flutter_rust_bridge::for_generated::TaskInfo {
+            debug_name: "pixiv_client_new_with_policy",
+            port: None,
+            mode: flutter_rust_bridge::for_generated::FfiCallMode::Sync,
+        },
+        move || {
+            let message = unsafe {
+                flutter_rust_bridge::for_generated::Dart2RustMessageSse::from_wire(
+                    ptr_,
+                    rust_vec_len_,
+                    data_len_,
+                )
+            };
+            let mut deserializer =
+                flutter_rust_bridge::for_generated::SseDeserializer::new(message);
+            let api_config_json = <String>::sse_decode(&mut deserializer);
+            let api_policy = <RustOpaqueMoi<
+                flutter_rust_bridge::for_generated::RustAutoOpaqueInner<NativeNetworkPolicy>,
+            >>::sse_decode(&mut deserializer);
+            deserializer.end();
+            transform_result_sse::<_, crate::api::pixiv::PixivFfiError>((move || {
+                let mut api_policy_guard = None;
+                let decode_indices_ =
+                    flutter_rust_bridge::for_generated::lockable_compute_decode_order(vec![
+                        flutter_rust_bridge::for_generated::LockableOrderInfo::new(
+                            &api_policy,
+                            0,
+                            false,
+                        ),
+                    ]);
+                for i in decode_indices_ {
+                    match i {
+                        0 => api_policy_guard = Some(api_policy.lockable_decode_sync_ref()),
+                        _ => unreachable!(),
+                    }
+                }
+                let api_policy_guard = api_policy_guard.unwrap();
+                let output_ok = crate::api::pixiv::pixiv_client_new_with_policy(
+                    api_config_json,
+                    &*api_policy_guard,
+                )?;
+                std::result::Result::Ok(output_ok)
+            })())
+        },
+    )
+}
+fn wire__crate__api__pixiv__pixiv_oauth_control_sync_impl(
+    ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
+    rust_vec_len_: i32,
+    data_len_: i32,
+) -> flutter_rust_bridge::for_generated::WireSyncRust2DartSse {
+    FLUTTER_RUST_BRIDGE_HANDLER.wrap_sync::<flutter_rust_bridge::for_generated::SseCodec, _>(
+        flutter_rust_bridge::for_generated::TaskInfo {
+            debug_name: "pixiv_oauth_control_sync",
+            port: None,
+            mode: flutter_rust_bridge::for_generated::FfiCallMode::Sync,
+        },
+        move || {
+            let message = unsafe {
+                flutter_rust_bridge::for_generated::Dart2RustMessageSse::from_wire(
+                    ptr_,
+                    rust_vec_len_,
+                    data_len_,
+                )
+            };
+            let mut deserializer =
+                flutter_rust_bridge::for_generated::SseDeserializer::new(message);
+            let api_service = <RustOpaqueMoi<
+                flutter_rust_bridge::for_generated::RustAutoOpaqueInner<NativeOAuthService>,
+            >>::sse_decode(&mut deserializer);
+            let api_request_json = <String>::sse_decode(&mut deserializer);
+            deserializer.end();
+            transform_result_sse::<_, crate::api::pixiv::PixivFfiError>((move || {
+                let mut api_service_guard = None;
+                let decode_indices_ =
+                    flutter_rust_bridge::for_generated::lockable_compute_decode_order(vec![
+                        flutter_rust_bridge::for_generated::LockableOrderInfo::new(
+                            &api_service,
+                            0,
+                            false,
+                        ),
+                    ]);
+                for i in decode_indices_ {
+                    match i {
+                        0 => api_service_guard = Some(api_service.lockable_decode_sync_ref()),
+                        _ => unreachable!(),
+                    }
+                }
+                let api_service_guard = api_service_guard.unwrap();
+                let output_ok = crate::api::pixiv::pixiv_oauth_control_sync(
+                    &*api_service_guard,
+                    api_request_json,
+                )?;
+                std::result::Result::Ok(output_ok)
+            })())
+        },
+    )
+}
+fn wire__crate__api__pixiv__pixiv_oauth_execute_impl(
+    port_: flutter_rust_bridge::for_generated::MessagePort,
+    ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
+    rust_vec_len_: i32,
+    data_len_: i32,
+) {
+    FLUTTER_RUST_BRIDGE_HANDLER.wrap_async::<flutter_rust_bridge::for_generated::SseCodec, _, _, _>(
+        flutter_rust_bridge::for_generated::TaskInfo {
+            debug_name: "pixiv_oauth_execute",
+            port: Some(port_),
+            mode: flutter_rust_bridge::for_generated::FfiCallMode::Normal,
+        },
+        move || {
+            let message = unsafe {
+                flutter_rust_bridge::for_generated::Dart2RustMessageSse::from_wire(
+                    ptr_,
+                    rust_vec_len_,
+                    data_len_,
+                )
+            };
+            let mut deserializer =
+                flutter_rust_bridge::for_generated::SseDeserializer::new(message);
+            let api_service = <RustOpaqueMoi<
+                flutter_rust_bridge::for_generated::RustAutoOpaqueInner<NativeOAuthService>,
+            >>::sse_decode(&mut deserializer);
+            let api_request_json = <String>::sse_decode(&mut deserializer);
+            let api_cancel_token = <RustOpaqueMoi<
+                flutter_rust_bridge::for_generated::RustAutoOpaqueInner<NativeCancelToken>,
+            >>::sse_decode(&mut deserializer);
+            deserializer.end();
+            move |context| async move {
+                transform_result_sse::<_, crate::api::pixiv::PixivFfiError>(
+                    (move || async move {
+                        let mut api_service_guard = None;
+                        let mut api_cancel_token_guard = None;
+                        let decode_indices_ =
+                            flutter_rust_bridge::for_generated::lockable_compute_decode_order(
+                                vec![
+                                    flutter_rust_bridge::for_generated::LockableOrderInfo::new(
+                                        &api_service,
+                                        0,
+                                        false,
+                                    ),
+                                    flutter_rust_bridge::for_generated::LockableOrderInfo::new(
+                                        &api_cancel_token,
+                                        1,
+                                        false,
+                                    ),
+                                ],
+                            );
+                        for i in decode_indices_ {
+                            match i {
+                                0 => {
+                                    api_service_guard =
+                                        Some(api_service.lockable_decode_async_ref().await)
+                                }
+                                1 => {
+                                    api_cancel_token_guard =
+                                        Some(api_cancel_token.lockable_decode_async_ref().await)
+                                }
+                                _ => unreachable!(),
+                            }
+                        }
+                        let api_service_guard = api_service_guard.unwrap();
+                        let api_cancel_token_guard = api_cancel_token_guard.unwrap();
+                        let output_ok = crate::api::pixiv::pixiv_oauth_execute(
+                            &*api_service_guard,
+                            api_request_json,
+                            &*api_cancel_token_guard,
+                        )
+                        .await?;
+                        std::result::Result::Ok(output_ok)
+                    })()
+                    .await,
+                )
+            }
+        },
+    )
+}
+fn wire__crate__api__pixiv__pixiv_oauth_new_impl(
+    ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
+    rust_vec_len_: i32,
+    data_len_: i32,
+) -> flutter_rust_bridge::for_generated::WireSyncRust2DartSse {
+    FLUTTER_RUST_BRIDGE_HANDLER.wrap_sync::<flutter_rust_bridge::for_generated::SseCodec, _>(
+        flutter_rust_bridge::for_generated::TaskInfo {
+            debug_name: "pixiv_oauth_new",
+            port: None,
+            mode: flutter_rust_bridge::for_generated::FfiCallMode::Sync,
+        },
+        move || {
+            let message = unsafe {
+                flutter_rust_bridge::for_generated::Dart2RustMessageSse::from_wire(
+                    ptr_,
+                    rust_vec_len_,
+                    data_len_,
+                )
+            };
+            let mut deserializer =
+                flutter_rust_bridge::for_generated::SseDeserializer::new(message);
+            let api_config_json = <String>::sse_decode(&mut deserializer);
+            deserializer.end();
+            transform_result_sse::<_, crate::api::pixiv::PixivFfiError>((move || {
+                let output_ok = crate::api::pixiv::pixiv_oauth_new(api_config_json)?;
+                std::result::Result::Ok(output_ok)
+            })())
+        },
+    )
+}
+fn wire__crate__api__pixiv__pixiv_oauth_new_with_policy_impl(
+    ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
+    rust_vec_len_: i32,
+    data_len_: i32,
+) -> flutter_rust_bridge::for_generated::WireSyncRust2DartSse {
+    FLUTTER_RUST_BRIDGE_HANDLER.wrap_sync::<flutter_rust_bridge::for_generated::SseCodec, _>(
+        flutter_rust_bridge::for_generated::TaskInfo {
+            debug_name: "pixiv_oauth_new_with_policy",
+            port: None,
+            mode: flutter_rust_bridge::for_generated::FfiCallMode::Sync,
+        },
+        move || {
+            let message = unsafe {
+                flutter_rust_bridge::for_generated::Dart2RustMessageSse::from_wire(
+                    ptr_,
+                    rust_vec_len_,
+                    data_len_,
+                )
+            };
+            let mut deserializer =
+                flutter_rust_bridge::for_generated::SseDeserializer::new(message);
+            let api_config_json = <String>::sse_decode(&mut deserializer);
+            let api_policy = <RustOpaqueMoi<
+                flutter_rust_bridge::for_generated::RustAutoOpaqueInner<NativeNetworkPolicy>,
+            >>::sse_decode(&mut deserializer);
+            deserializer.end();
+            transform_result_sse::<_, crate::api::pixiv::PixivFfiError>((move || {
+                let mut api_policy_guard = None;
+                let decode_indices_ =
+                    flutter_rust_bridge::for_generated::lockable_compute_decode_order(vec![
+                        flutter_rust_bridge::for_generated::LockableOrderInfo::new(
+                            &api_policy,
+                            0,
+                            false,
+                        ),
+                    ]);
+                for i in decode_indices_ {
+                    match i {
+                        0 => api_policy_guard = Some(api_policy.lockable_decode_sync_ref()),
+                        _ => unreachable!(),
+                    }
+                }
+                let api_policy_guard = api_policy_guard.unwrap();
+                let output_ok = crate::api::pixiv::pixiv_oauth_new_with_policy(
+                    api_config_json,
+                    &*api_policy_guard,
+                )?;
                 std::result::Result::Ok(output_ok)
             })())
         },
@@ -4493,6 +4921,12 @@ flutter_rust_bridge::frb_generated_moi_arc_impl_value!(
     flutter_rust_bridge::for_generated::RustAutoOpaqueInner<NativeNetworkPolicy>
 );
 flutter_rust_bridge::frb_generated_moi_arc_impl_value!(
+    flutter_rust_bridge::for_generated::RustAutoOpaqueInner<NativeOAuthService>
+);
+flutter_rust_bridge::frb_generated_moi_arc_impl_value!(
+    flutter_rust_bridge::for_generated::RustAutoOpaqueInner<NativePixivClient>
+);
+flutter_rust_bridge::frb_generated_moi_arc_impl_value!(
     flutter_rust_bridge::for_generated::RustAutoOpaqueInner<NativeStorageDb>
 );
 flutter_rust_bridge::frb_generated_moi_arc_impl_value!(
@@ -4557,6 +4991,26 @@ impl SseDecode for NativeNetworkPolicy {
     fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
         let mut inner = <RustOpaqueMoi<
             flutter_rust_bridge::for_generated::RustAutoOpaqueInner<NativeNetworkPolicy>,
+        >>::sse_decode(deserializer);
+        return flutter_rust_bridge::for_generated::rust_auto_opaque_decode_owned(inner);
+    }
+}
+
+impl SseDecode for NativeOAuthService {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut inner = <RustOpaqueMoi<
+            flutter_rust_bridge::for_generated::RustAutoOpaqueInner<NativeOAuthService>,
+        >>::sse_decode(deserializer);
+        return flutter_rust_bridge::for_generated::rust_auto_opaque_decode_owned(inner);
+    }
+}
+
+impl SseDecode for NativePixivClient {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut inner = <RustOpaqueMoi<
+            flutter_rust_bridge::for_generated::RustAutoOpaqueInner<NativePixivClient>,
         >>::sse_decode(deserializer);
         return flutter_rust_bridge::for_generated::rust_auto_opaque_decode_owned(inner);
     }
@@ -4684,6 +5138,26 @@ impl SseDecode
 
 impl SseDecode
     for RustOpaqueMoi<flutter_rust_bridge::for_generated::RustAutoOpaqueInner<NativeNetworkPolicy>>
+{
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut inner = <usize>::sse_decode(deserializer);
+        return decode_rust_opaque_moi(inner);
+    }
+}
+
+impl SseDecode
+    for RustOpaqueMoi<flutter_rust_bridge::for_generated::RustAutoOpaqueInner<NativeOAuthService>>
+{
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut inner = <usize>::sse_decode(deserializer);
+        return decode_rust_opaque_moi(inner);
+    }
+}
+
+impl SseDecode
+    for RustOpaqueMoi<flutter_rust_bridge::for_generated::RustAutoOpaqueInner<NativePixivClient>>
 {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
@@ -5508,6 +5982,41 @@ impl SseDecode for crate::api::auth::ParsedTransferInputKindDto {
     }
 }
 
+impl SseDecode for crate::api::pixiv::PixivApiRequestDto {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut var_method = <String>::sse_decode(deserializer);
+        let mut var_url = <String>::sse_decode(deserializer);
+        let mut var_body = <Vec<u8>>::sse_decode(deserializer);
+        let mut var_contentType = <Option<String>>::sse_decode(deserializer);
+        let mut var_accessToken = <String>::sse_decode(deserializer);
+        let mut var_acceptLanguage = <Option<String>>::sse_decode(deserializer);
+        return crate::api::pixiv::PixivApiRequestDto {
+            method: var_method,
+            url: var_url,
+            body: var_body,
+            content_type: var_contentType,
+            access_token: var_accessToken,
+            accept_language: var_acceptLanguage,
+        };
+    }
+}
+
+impl SseDecode for crate::api::pixiv::PixivApiResponseDto {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut var_statusCode = <u16>::sse_decode(deserializer);
+        let mut var_headers =
+            <Vec<crate::api::transport::TransportHeaderDto>>::sse_decode(deserializer);
+        let mut var_body = <Vec<u8>>::sse_decode(deserializer);
+        return crate::api::pixiv::PixivApiResponseDto {
+            status_code: var_statusCode,
+            headers: var_headers,
+            body: var_body,
+        };
+    }
+}
+
 impl SseDecode for crate::api::auth::PixivCallbackDto {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
@@ -5533,6 +6042,43 @@ impl SseDecode for crate::api::auth::PixivCallbackKindDto {
             1 => crate::api::auth::PixivCallbackKindDto::Other,
             2 => crate::api::auth::PixivCallbackKindDto::Invalid,
             _ => unreachable!("Invalid variant for PixivCallbackKindDto: {}", inner),
+        };
+    }
+}
+
+impl SseDecode for crate::api::pixiv::PixivFfiError {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut var_kind = <crate::api::pixiv::PixivFfiErrorKindDto>::sse_decode(deserializer);
+        let mut var_statusCode = <Option<u16>>::sse_decode(deserializer);
+        let mut var_retryAfterMs = <Option<i64>>::sse_decode(deserializer);
+        let mut var_message = <String>::sse_decode(deserializer);
+        return crate::api::pixiv::PixivFfiError {
+            kind: var_kind,
+            status_code: var_statusCode,
+            retry_after_ms: var_retryAfterMs,
+            message: var_message,
+        };
+    }
+}
+
+impl SseDecode for crate::api::pixiv::PixivFfiErrorKindDto {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut inner = <i32>::sse_decode(deserializer);
+        return match inner {
+            0 => crate::api::pixiv::PixivFfiErrorKindDto::Session,
+            1 => crate::api::pixiv::PixivFfiErrorKindDto::Http,
+            2 => crate::api::pixiv::PixivFfiErrorKindDto::Timeout,
+            3 => crate::api::pixiv::PixivFfiErrorKindDto::Network,
+            4 => crate::api::pixiv::PixivFfiErrorKindDto::Format,
+            5 => crate::api::pixiv::PixivFfiErrorKindDto::DestinationNotAllowed,
+            6 => crate::api::pixiv::PixivFfiErrorKindDto::LocalNetworkBlocked,
+            7 => crate::api::pixiv::PixivFfiErrorKindDto::Disposed,
+            8 => crate::api::pixiv::PixivFfiErrorKindDto::Cancelled,
+            9 => crate::api::pixiv::PixivFfiErrorKindDto::Unauthorized,
+            10 => crate::api::pixiv::PixivFfiErrorKindDto::RateLimited,
+            _ => unreachable!("Invalid variant for PixivFfiErrorKindDto: {}", inner),
         };
     }
 }
@@ -6835,92 +7381,94 @@ fn pde_ffi_dispatcher_primary_impl(
         ),
         14 => wire__crate__api__media__media_gif_dispose_impl(port, ptr, rust_vec_len, data_len),
         16 => wire__crate__api__media__media_gif_finish_impl(port, ptr, rust_vec_len, data_len),
-        40 => {
+        37 => wire__crate__api__pixiv__pixiv_client_execute_impl(port, ptr, rust_vec_len, data_len),
+        41 => wire__crate__api__pixiv__pixiv_oauth_execute_impl(port, ptr, rust_vec_len, data_len),
+        48 => {
             wire__crate__api__policy__policy_doh_lookup_ech_impl(port, ptr, rust_vec_len, data_len)
         }
-        41 => wire__crate__api__policy__policy_doh_resolve_impl(port, ptr, rust_vec_len, data_len),
-        43 => wire__crate__api__policy__policy_execute_buffered_impl(
+        49 => wire__crate__api__policy__policy_doh_resolve_impl(port, ptr, rust_vec_len, data_len),
+        51 => wire__crate__api__policy__policy_execute_buffered_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        44 => {
+        52 => {
             wire__crate__api__policy__policy_execute_stream_impl(port, ptr, rust_vec_len, data_len)
         }
-        47 => {
+        55 => {
             wire__crate__api__policy__policy_system_resolve_impl(port, ptr, rust_vec_len, data_len)
         }
-        51 => wire__crate__api__recommend__recommend_build_profile_and_skip_async_impl(
+        59 => wire__crate__api__recommend__recommend_build_profile_and_skip_async_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        53 => wire__crate__api__recommend__recommend_build_skip_evidence_async_impl(
+        61 => wire__crate__api__recommend__recommend_build_skip_evidence_async_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        56 => wire__crate__api__recommend__recommend_build_taste_profile_async_impl(
+        64 => wire__crate__api__recommend__recommend_build_taste_profile_async_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        62 => wire__crate__api__recommend__recommend_rank_candidates_async_impl(
+        70 => wire__crate__api__recommend__recommend_rank_candidates_async_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        66 => wire__crate__api__storage__storage_actions_migrate_legacy_async_impl(
+        74 => wire__crate__api__storage__storage_actions_migrate_legacy_async_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        68 => wire__crate__api__storage__storage_call_async_impl(port, ptr, rust_vec_len, data_len),
-        70 => {
+        76 => wire__crate__api__storage__storage_call_async_impl(port, ptr, rust_vec_len, data_len),
+        78 => {
             wire__crate__api__storage__storage_close_async_impl(port, ptr, rust_vec_len, data_len)
         }
-        73 => wire__crate__api__storage__storage_migrate_legacy_file_async_impl(
+        81 => wire__crate__api__storage__storage_migrate_legacy_file_async_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        75 => wire__crate__api__storage__storage_open_async_impl(port, ptr, rust_vec_len, data_len),
-        77 => wire__crate__api__storage__storage_rec_build_profile_and_skip_async_impl(
+        83 => wire__crate__api__storage__storage_open_async_impl(port, ptr, rust_vec_len, data_len),
+        85 => wire__crate__api__storage__storage_rec_build_profile_and_skip_async_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        79 => wire__crate__api__storage__storage_rec_build_profile_async_impl(
+        87 => wire__crate__api__storage__storage_rec_build_profile_async_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        86 => wire__crate__api__transport__transport_request_bytes_impl(
+        94 => wire__crate__api__transport__transport_request_bytes_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        87 => wire__crate__api__transport__transport_request_stream_impl(
+        95 => wire__crate__api__transport__transport_request_stream_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        91 => {
+        99 => {
             wire__crate__api__ugoira__ugoira_inspect_frame_impl(port, ptr, rust_vec_len, data_len)
         }
-        93 => wire__crate__api__ugoira__ugoira_open_file_impl(port, ptr, rust_vec_len, data_len),
-        95 => wire__crate__api__ugoira__ugoira_read_frame_bytes_impl(
+        101 => wire__crate__api__ugoira__ugoira_open_file_impl(port, ptr, rust_vec_len, data_len),
+        103 => wire__crate__api__ugoira__ugoira_read_frame_bytes_impl(
             port,
             ptr,
             rust_vec_len,
@@ -7004,136 +7552,148 @@ fn pde_ffi_dispatcher_sync_impl(
         33 => wire__crate__api__net__net_is_local_network_ip_impl(ptr, rust_vec_len, data_len),
         34 => wire__crate__api__net__net_is_public_network_ip_impl(ptr, rust_vec_len, data_len),
         35 => wire__crate__api__net__net_parse_content_range_impl(ptr, rust_vec_len, data_len),
-        36 => wire__crate__api__policy__policy_control_sync_impl(ptr, rust_vec_len, data_len),
-        37 => wire__crate__api__policy__policy_dispose_impl(ptr, rust_vec_len, data_len),
-        38 => wire__crate__api__policy__policy_doh_control_sync_impl(ptr, rust_vec_len, data_len),
-        39 => wire__crate__api__policy__policy_doh_dispose_impl(ptr, rust_vec_len, data_len),
-        42 => wire__crate__api__policy__policy_doh_resolver_new_impl(ptr, rust_vec_len, data_len),
-        45 => wire__crate__api__policy__policy_new_with_doh_impl(ptr, rust_vec_len, data_len),
-        46 => wire__crate__api__policy__policy_new_with_system_impl(ptr, rust_vec_len, data_len),
-        48 => wire__crate__api__recommend__recommend_apply_author_diversity_impl(
+        36 => wire__crate__api__pixiv__pixiv_client_control_sync_impl(ptr, rust_vec_len, data_len),
+        38 => wire__crate__api__pixiv__pixiv_client_new_impl(ptr, rust_vec_len, data_len),
+        39 => {
+            wire__crate__api__pixiv__pixiv_client_new_with_policy_impl(ptr, rust_vec_len, data_len)
+        }
+        40 => wire__crate__api__pixiv__pixiv_oauth_control_sync_impl(ptr, rust_vec_len, data_len),
+        42 => wire__crate__api__pixiv__pixiv_oauth_new_impl(ptr, rust_vec_len, data_len),
+        43 => {
+            wire__crate__api__pixiv__pixiv_oauth_new_with_policy_impl(ptr, rust_vec_len, data_len)
+        }
+        44 => wire__crate__api__policy__policy_control_sync_impl(ptr, rust_vec_len, data_len),
+        45 => wire__crate__api__policy__policy_dispose_impl(ptr, rust_vec_len, data_len),
+        46 => wire__crate__api__policy__policy_doh_control_sync_impl(ptr, rust_vec_len, data_len),
+        47 => wire__crate__api__policy__policy_doh_dispose_impl(ptr, rust_vec_len, data_len),
+        50 => wire__crate__api__policy__policy_doh_resolver_new_impl(ptr, rust_vec_len, data_len),
+        53 => wire__crate__api__policy__policy_new_with_doh_impl(ptr, rust_vec_len, data_len),
+        54 => wire__crate__api__policy__policy_new_with_system_impl(ptr, rust_vec_len, data_len),
+        56 => wire__crate__api__recommend__recommend_apply_author_diversity_impl(
             ptr,
             rust_vec_len,
             data_len,
         ),
-        49 => wire__crate__api__recommend__recommend_apply_oon_multiplier_impl(
+        57 => wire__crate__api__recommend__recommend_apply_oon_multiplier_impl(
             ptr,
             rust_vec_len,
             data_len,
         ),
-        50 => wire__crate__api__recommend__recommend_build_profile_and_skip_impl(
+        58 => wire__crate__api__recommend__recommend_build_profile_and_skip_impl(
             ptr,
             rust_vec_len,
             data_len,
         ),
-        52 => wire__crate__api__recommend__recommend_build_skip_evidence_impl(
+        60 => wire__crate__api__recommend__recommend_build_skip_evidence_impl(
             ptr,
             rust_vec_len,
             data_len,
         ),
-        54 => wire__crate__api__recommend__recommend_build_tag_alias_map_impl(
+        62 => wire__crate__api__recommend__recommend_build_tag_alias_map_impl(
             ptr,
             rust_vec_len,
             data_len,
         ),
-        55 => wire__crate__api__recommend__recommend_build_taste_profile_impl(
+        63 => wire__crate__api__recommend__recommend_build_taste_profile_impl(
             ptr,
             rust_vec_len,
             data_len,
         ),
-        57 => wire__crate__api__recommend__recommend_dwell_weight_for_duration_ms_impl(
+        65 => wire__crate__api__recommend__recommend_dwell_weight_for_duration_ms_impl(
             ptr,
             rust_vec_len,
             data_len,
         ),
-        58 => wire__crate__api__recommend__recommend_extract_rare_work_tags_impl(
+        66 => wire__crate__api__recommend__recommend_extract_rare_work_tags_impl(
             ptr,
             rust_vec_len,
             data_len,
         ),
-        59 => wire__crate__api__recommend__recommend_is_generic_stop_tag_impl(
+        67 => wire__crate__api__recommend__recommend_is_generic_stop_tag_impl(
             ptr,
             rust_vec_len,
             data_len,
         ),
-        60 => wire__crate__api__recommend__recommend_predict_action_probabilities_impl(
+        68 => wire__crate__api__recommend__recommend_predict_action_probabilities_impl(
             ptr,
             rust_vec_len,
             data_len,
         ),
-        61 => {
+        69 => {
             wire__crate__api__recommend__recommend_rank_candidates_impl(ptr, rust_vec_len, data_len)
         }
-        63 => wire__crate__api__recommend__recommend_recency_decay_micros_impl(
+        71 => wire__crate__api__recommend__recommend_recency_decay_micros_impl(
             ptr,
             rust_vec_len,
             data_len,
         ),
-        64 => wire__crate__api__recommend__recommend_select_diverse_author_seeds_impl(
+        72 => wire__crate__api__recommend__recommend_select_diverse_author_seeds_impl(
             ptr,
             rust_vec_len,
             data_len,
         ),
-        65 => wire__crate__api__recommend__recommend_tag_specificity_multiplier_impl(
+        73 => wire__crate__api__recommend__recommend_tag_specificity_multiplier_impl(
             ptr,
             rust_vec_len,
             data_len,
         ),
-        67 => wire__crate__api__storage__storage_actions_migrate_legacy_sync_impl(
+        75 => wire__crate__api__storage__storage_actions_migrate_legacy_sync_impl(
             ptr,
             rust_vec_len,
             data_len,
         ),
-        69 => wire__crate__api__storage__storage_call_sync_impl(ptr, rust_vec_len, data_len),
-        71 => wire__crate__api__storage__storage_close_sync_impl(ptr, rust_vec_len, data_len),
-        72 => wire__crate__api__storage__storage_is_closed_sync_impl(ptr, rust_vec_len, data_len),
-        74 => wire__crate__api__storage__storage_migrate_legacy_file_sync_impl(
+        77 => wire__crate__api__storage__storage_call_sync_impl(ptr, rust_vec_len, data_len),
+        79 => wire__crate__api__storage__storage_close_sync_impl(ptr, rust_vec_len, data_len),
+        80 => wire__crate__api__storage__storage_is_closed_sync_impl(ptr, rust_vec_len, data_len),
+        82 => wire__crate__api__storage__storage_migrate_legacy_file_sync_impl(
             ptr,
             rust_vec_len,
             data_len,
         ),
-        76 => wire__crate__api__storage__storage_open_sync_impl(ptr, rust_vec_len, data_len),
-        78 => wire__crate__api__storage__storage_rec_build_profile_and_skip_sync_impl(
+        84 => wire__crate__api__storage__storage_open_sync_impl(ptr, rust_vec_len, data_len),
+        86 => wire__crate__api__storage__storage_rec_build_profile_and_skip_sync_impl(
             ptr,
             rust_vec_len,
             data_len,
         ),
-        80 => wire__crate__api__storage__storage_rec_build_profile_sync_impl(
+        88 => wire__crate__api__storage__storage_rec_build_profile_sync_impl(
             ptr,
             rust_vec_len,
             data_len,
         ),
-        81 => wire__crate__api__transport__transport_cancel_token_cancel_impl(
+        89 => wire__crate__api__transport__transport_cancel_token_cancel_impl(
             ptr,
             rust_vec_len,
             data_len,
         ),
-        82 => wire__crate__api__transport__transport_cancel_token_new_impl(
+        90 => wire__crate__api__transport__transport_cancel_token_new_impl(
             ptr,
             rust_vec_len,
             data_len,
         ),
-        83 => wire__crate__api__transport__transport_client_create_sync_impl(
+        91 => wire__crate__api__transport__transport_client_create_sync_impl(
             ptr,
             rust_vec_len,
             data_len,
         ),
-        84 => wire__crate__api__transport__transport_client_dispose_sync_impl(
+        92 => wire__crate__api__transport__transport_client_dispose_sync_impl(
             ptr,
             rust_vec_len,
             data_len,
         ),
-        85 => wire__crate__api__transport__transport_client_is_disposed_impl(
+        93 => wire__crate__api__transport__transport_client_is_disposed_impl(
             ptr,
             rust_vec_len,
             data_len,
         ),
-        88 => wire__crate__api__ugoira__ugoira_archive_entries_impl(ptr, rust_vec_len, data_len),
-        89 => wire__crate__api__ugoira__ugoira_dispose_archive_impl(ptr, rust_vec_len, data_len),
-        90 => wire__crate__api__ugoira__ugoira_inflate_capped_impl(ptr, rust_vec_len, data_len),
-        92 => wire__crate__api__ugoira__ugoira_open_bytes_sync_impl(ptr, rust_vec_len, data_len),
-        94 => wire__crate__api__ugoira__ugoira_parse_frame_header_impl(ptr, rust_vec_len, data_len),
-        96 => {
+        96 => wire__crate__api__ugoira__ugoira_archive_entries_impl(ptr, rust_vec_len, data_len),
+        97 => wire__crate__api__ugoira__ugoira_dispose_archive_impl(ptr, rust_vec_len, data_len),
+        98 => wire__crate__api__ugoira__ugoira_inflate_capped_impl(ptr, rust_vec_len, data_len),
+        100 => wire__crate__api__ugoira__ugoira_open_bytes_sync_impl(ptr, rust_vec_len, data_len),
+        102 => {
+            wire__crate__api__ugoira__ugoira_parse_frame_header_impl(ptr, rust_vec_len, data_len)
+        }
+        104 => {
             wire__crate__api__ugoira__ugoira_validate_frame_header_impl(ptr, rust_vec_len, data_len)
         }
         _ => unreachable!(),
@@ -7221,6 +7781,39 @@ impl flutter_rust_bridge::for_generated::IntoDartExceptPrimitive
 
 impl flutter_rust_bridge::IntoIntoDart<FrbWrapper<NativeNetworkPolicy>> for NativeNetworkPolicy {
     fn into_into_dart(self) -> FrbWrapper<NativeNetworkPolicy> {
+        self.into()
+    }
+}
+
+// Codec=Dco (DartCObject based), see doc to use other codecs
+impl flutter_rust_bridge::IntoDart for FrbWrapper<NativeOAuthService> {
+    fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
+        flutter_rust_bridge::for_generated::rust_auto_opaque_encode::<_, MoiArc<_>>(self.0)
+            .into_dart()
+    }
+}
+impl flutter_rust_bridge::for_generated::IntoDartExceptPrimitive
+    for FrbWrapper<NativeOAuthService>
+{
+}
+
+impl flutter_rust_bridge::IntoIntoDart<FrbWrapper<NativeOAuthService>> for NativeOAuthService {
+    fn into_into_dart(self) -> FrbWrapper<NativeOAuthService> {
+        self.into()
+    }
+}
+
+// Codec=Dco (DartCObject based), see doc to use other codecs
+impl flutter_rust_bridge::IntoDart for FrbWrapper<NativePixivClient> {
+    fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
+        flutter_rust_bridge::for_generated::rust_auto_opaque_encode::<_, MoiArc<_>>(self.0)
+            .into_dart()
+    }
+}
+impl flutter_rust_bridge::for_generated::IntoDartExceptPrimitive for FrbWrapper<NativePixivClient> {}
+
+impl flutter_rust_bridge::IntoIntoDart<FrbWrapper<NativePixivClient>> for NativePixivClient {
+    fn into_into_dart(self) -> FrbWrapper<NativePixivClient> {
         self.into()
     }
 }
@@ -7587,6 +8180,53 @@ impl flutter_rust_bridge::IntoIntoDart<crate::api::auth::ParsedTransferInputKind
     }
 }
 // Codec=Dco (DartCObject based), see doc to use other codecs
+impl flutter_rust_bridge::IntoDart for crate::api::pixiv::PixivApiRequestDto {
+    fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
+        [
+            self.method.into_into_dart().into_dart(),
+            self.url.into_into_dart().into_dart(),
+            self.body.into_into_dart().into_dart(),
+            self.content_type.into_into_dart().into_dart(),
+            self.access_token.into_into_dart().into_dart(),
+            self.accept_language.into_into_dart().into_dart(),
+        ]
+        .into_dart()
+    }
+}
+impl flutter_rust_bridge::for_generated::IntoDartExceptPrimitive
+    for crate::api::pixiv::PixivApiRequestDto
+{
+}
+impl flutter_rust_bridge::IntoIntoDart<crate::api::pixiv::PixivApiRequestDto>
+    for crate::api::pixiv::PixivApiRequestDto
+{
+    fn into_into_dart(self) -> crate::api::pixiv::PixivApiRequestDto {
+        self
+    }
+}
+// Codec=Dco (DartCObject based), see doc to use other codecs
+impl flutter_rust_bridge::IntoDart for crate::api::pixiv::PixivApiResponseDto {
+    fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
+        [
+            self.status_code.into_into_dart().into_dart(),
+            self.headers.into_into_dart().into_dart(),
+            self.body.into_into_dart().into_dart(),
+        ]
+        .into_dart()
+    }
+}
+impl flutter_rust_bridge::for_generated::IntoDartExceptPrimitive
+    for crate::api::pixiv::PixivApiResponseDto
+{
+}
+impl flutter_rust_bridge::IntoIntoDart<crate::api::pixiv::PixivApiResponseDto>
+    for crate::api::pixiv::PixivApiResponseDto
+{
+    fn into_into_dart(self) -> crate::api::pixiv::PixivApiResponseDto {
+        self
+    }
+}
+// Codec=Dco (DartCObject based), see doc to use other codecs
 impl flutter_rust_bridge::IntoDart for crate::api::auth::PixivCallbackDto {
     fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
         [
@@ -7628,6 +8268,59 @@ impl flutter_rust_bridge::IntoIntoDart<crate::api::auth::PixivCallbackKindDto>
     for crate::api::auth::PixivCallbackKindDto
 {
     fn into_into_dart(self) -> crate::api::auth::PixivCallbackKindDto {
+        self
+    }
+}
+// Codec=Dco (DartCObject based), see doc to use other codecs
+impl flutter_rust_bridge::IntoDart for crate::api::pixiv::PixivFfiError {
+    fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
+        [
+            self.kind.into_into_dart().into_dart(),
+            self.status_code.into_into_dart().into_dart(),
+            self.retry_after_ms.into_into_dart().into_dart(),
+            self.message.into_into_dart().into_dart(),
+        ]
+        .into_dart()
+    }
+}
+impl flutter_rust_bridge::for_generated::IntoDartExceptPrimitive
+    for crate::api::pixiv::PixivFfiError
+{
+}
+impl flutter_rust_bridge::IntoIntoDart<crate::api::pixiv::PixivFfiError>
+    for crate::api::pixiv::PixivFfiError
+{
+    fn into_into_dart(self) -> crate::api::pixiv::PixivFfiError {
+        self
+    }
+}
+// Codec=Dco (DartCObject based), see doc to use other codecs
+impl flutter_rust_bridge::IntoDart for crate::api::pixiv::PixivFfiErrorKindDto {
+    fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
+        match self {
+            Self::Session => 0.into_dart(),
+            Self::Http => 1.into_dart(),
+            Self::Timeout => 2.into_dart(),
+            Self::Network => 3.into_dart(),
+            Self::Format => 4.into_dart(),
+            Self::DestinationNotAllowed => 5.into_dart(),
+            Self::LocalNetworkBlocked => 6.into_dart(),
+            Self::Disposed => 7.into_dart(),
+            Self::Cancelled => 8.into_dart(),
+            Self::Unauthorized => 9.into_dart(),
+            Self::RateLimited => 10.into_dart(),
+            _ => unreachable!(),
+        }
+    }
+}
+impl flutter_rust_bridge::for_generated::IntoDartExceptPrimitive
+    for crate::api::pixiv::PixivFfiErrorKindDto
+{
+}
+impl flutter_rust_bridge::IntoIntoDart<crate::api::pixiv::PixivFfiErrorKindDto>
+    for crate::api::pixiv::PixivFfiErrorKindDto
+{
+    fn into_into_dart(self) -> crate::api::pixiv::PixivFfiErrorKindDto {
         self
     }
 }
@@ -9244,6 +9937,20 @@ impl SseEncode for NativeNetworkPolicy {
     }
 }
 
+impl SseEncode for NativeOAuthService {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <RustOpaqueMoi<flutter_rust_bridge::for_generated::RustAutoOpaqueInner<NativeOAuthService>>>::sse_encode(flutter_rust_bridge::for_generated::rust_auto_opaque_encode::<_, MoiArc<_>>(self), serializer);
+    }
+}
+
+impl SseEncode for NativePixivClient {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <RustOpaqueMoi<flutter_rust_bridge::for_generated::RustAutoOpaqueInner<NativePixivClient>>>::sse_encode(flutter_rust_bridge::for_generated::rust_auto_opaque_encode::<_, MoiArc<_>>(self), serializer);
+    }
+}
+
 impl SseEncode for NativeStorageDb {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
@@ -9360,6 +10067,28 @@ impl SseEncode
 
 impl SseEncode
     for RustOpaqueMoi<flutter_rust_bridge::for_generated::RustAutoOpaqueInner<NativeNetworkPolicy>>
+{
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        let (ptr, size) = self.sse_encode_raw();
+        <usize>::sse_encode(ptr, serializer);
+        <i32>::sse_encode(size, serializer);
+    }
+}
+
+impl SseEncode
+    for RustOpaqueMoi<flutter_rust_bridge::for_generated::RustAutoOpaqueInner<NativeOAuthService>>
+{
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        let (ptr, size) = self.sse_encode_raw();
+        <usize>::sse_encode(ptr, serializer);
+        <i32>::sse_encode(size, serializer);
+    }
+}
+
+impl SseEncode
+    for RustOpaqueMoi<flutter_rust_bridge::for_generated::RustAutoOpaqueInner<NativePixivClient>>
 {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
@@ -10029,6 +10758,27 @@ impl SseEncode for crate::api::auth::ParsedTransferInputKindDto {
     }
 }
 
+impl SseEncode for crate::api::pixiv::PixivApiRequestDto {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <String>::sse_encode(self.method, serializer);
+        <String>::sse_encode(self.url, serializer);
+        <Vec<u8>>::sse_encode(self.body, serializer);
+        <Option<String>>::sse_encode(self.content_type, serializer);
+        <String>::sse_encode(self.access_token, serializer);
+        <Option<String>>::sse_encode(self.accept_language, serializer);
+    }
+}
+
+impl SseEncode for crate::api::pixiv::PixivApiResponseDto {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <u16>::sse_encode(self.status_code, serializer);
+        <Vec<crate::api::transport::TransportHeaderDto>>::sse_encode(self.headers, serializer);
+        <Vec<u8>>::sse_encode(self.body, serializer);
+    }
+}
+
 impl SseEncode for crate::api::auth::PixivCallbackDto {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
@@ -10047,6 +10797,41 @@ impl SseEncode for crate::api::auth::PixivCallbackKindDto {
                 crate::api::auth::PixivCallbackKindDto::Code => 0,
                 crate::api::auth::PixivCallbackKindDto::Other => 1,
                 crate::api::auth::PixivCallbackKindDto::Invalid => 2,
+                _ => {
+                    unimplemented!("");
+                }
+            },
+            serializer,
+        );
+    }
+}
+
+impl SseEncode for crate::api::pixiv::PixivFfiError {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <crate::api::pixiv::PixivFfiErrorKindDto>::sse_encode(self.kind, serializer);
+        <Option<u16>>::sse_encode(self.status_code, serializer);
+        <Option<i64>>::sse_encode(self.retry_after_ms, serializer);
+        <String>::sse_encode(self.message, serializer);
+    }
+}
+
+impl SseEncode for crate::api::pixiv::PixivFfiErrorKindDto {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <i32>::sse_encode(
+            match self {
+                crate::api::pixiv::PixivFfiErrorKindDto::Session => 0,
+                crate::api::pixiv::PixivFfiErrorKindDto::Http => 1,
+                crate::api::pixiv::PixivFfiErrorKindDto::Timeout => 2,
+                crate::api::pixiv::PixivFfiErrorKindDto::Network => 3,
+                crate::api::pixiv::PixivFfiErrorKindDto::Format => 4,
+                crate::api::pixiv::PixivFfiErrorKindDto::DestinationNotAllowed => 5,
+                crate::api::pixiv::PixivFfiErrorKindDto::LocalNetworkBlocked => 6,
+                crate::api::pixiv::PixivFfiErrorKindDto::Disposed => 7,
+                crate::api::pixiv::PixivFfiErrorKindDto::Cancelled => 8,
+                crate::api::pixiv::PixivFfiErrorKindDto::Unauthorized => 9,
+                crate::api::pixiv::PixivFfiErrorKindDto::RateLimited => 10,
                 _ => {
                     unimplemented!("");
                 }
@@ -11103,6 +11888,7 @@ mod io {
     use super::*;
     use crate::api::media::*;
     use crate::api::net::*;
+    use crate::api::pixiv::*;
     use crate::api::policy::*;
     use crate::api::storage::*;
     use crate::api::transport::*;
@@ -11188,6 +11974,34 @@ mod io {
     }
 
     #[unsafe(no_mangle)]
+    pub extern "C" fn frbgen_parfait_native_rust_arc_increment_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerNativeOAuthService(
+        ptr: *const std::ffi::c_void,
+    ) {
+        MoiArc::<flutter_rust_bridge::for_generated::RustAutoOpaqueInner<NativeOAuthService>>::increment_strong_count(ptr as _);
+    }
+
+    #[unsafe(no_mangle)]
+    pub extern "C" fn frbgen_parfait_native_rust_arc_decrement_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerNativeOAuthService(
+        ptr: *const std::ffi::c_void,
+    ) {
+        MoiArc::<flutter_rust_bridge::for_generated::RustAutoOpaqueInner<NativeOAuthService>>::decrement_strong_count(ptr as _);
+    }
+
+    #[unsafe(no_mangle)]
+    pub extern "C" fn frbgen_parfait_native_rust_arc_increment_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerNativePixivClient(
+        ptr: *const std::ffi::c_void,
+    ) {
+        MoiArc::<flutter_rust_bridge::for_generated::RustAutoOpaqueInner<NativePixivClient>>::increment_strong_count(ptr as _);
+    }
+
+    #[unsafe(no_mangle)]
+    pub extern "C" fn frbgen_parfait_native_rust_arc_decrement_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerNativePixivClient(
+        ptr: *const std::ffi::c_void,
+    ) {
+        MoiArc::<flutter_rust_bridge::for_generated::RustAutoOpaqueInner<NativePixivClient>>::decrement_strong_count(ptr as _);
+    }
+
+    #[unsafe(no_mangle)]
     pub extern "C" fn frbgen_parfait_native_rust_arc_increment_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerNativeStorageDb(
         ptr: *const std::ffi::c_void,
     ) {
@@ -11243,6 +12057,7 @@ mod web {
     use super::*;
     use crate::api::media::*;
     use crate::api::net::*;
+    use crate::api::pixiv::*;
     use crate::api::policy::*;
     use crate::api::storage::*;
     use crate::api::transport::*;
@@ -11327,6 +12142,34 @@ mod web {
         ptr: *const std::ffi::c_void,
     ) {
         MoiArc::<flutter_rust_bridge::for_generated::RustAutoOpaqueInner<NativeNetworkPolicy>>::decrement_strong_count(ptr as _);
+    }
+
+    #[wasm_bindgen]
+    pub fn rust_arc_increment_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerNativeOAuthService(
+        ptr: *const std::ffi::c_void,
+    ) {
+        MoiArc::<flutter_rust_bridge::for_generated::RustAutoOpaqueInner<NativeOAuthService>>::increment_strong_count(ptr as _);
+    }
+
+    #[wasm_bindgen]
+    pub fn rust_arc_decrement_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerNativeOAuthService(
+        ptr: *const std::ffi::c_void,
+    ) {
+        MoiArc::<flutter_rust_bridge::for_generated::RustAutoOpaqueInner<NativeOAuthService>>::decrement_strong_count(ptr as _);
+    }
+
+    #[wasm_bindgen]
+    pub fn rust_arc_increment_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerNativePixivClient(
+        ptr: *const std::ffi::c_void,
+    ) {
+        MoiArc::<flutter_rust_bridge::for_generated::RustAutoOpaqueInner<NativePixivClient>>::increment_strong_count(ptr as _);
+    }
+
+    #[wasm_bindgen]
+    pub fn rust_arc_decrement_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerNativePixivClient(
+        ptr: *const std::ffi::c_void,
+    ) {
+        MoiArc::<flutter_rust_bridge::for_generated::RustAutoOpaqueInner<NativePixivClient>>::decrement_strong_count(ptr as _);
     }
 
     #[wasm_bindgen]

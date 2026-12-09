@@ -142,6 +142,13 @@ impl ParfaitNetworkPolicy {
         st.extra_roots_der = roots;
     }
 
+    #[cfg(feature = "test-roots")]
+    pub fn set_test_tls_loopback(&self, port: Option<u16>, roots: Vec<Vec<u8>>) {
+        let mut st = self.lock_state();
+        st.test_tls_port_override = port;
+        st.extra_roots_der = roots;
+    }
+
     pub fn resolver(&self) -> &Arc<dyn SecureResolver> {
         &self.resolver
     }
@@ -421,10 +428,14 @@ impl ParfaitNetworkPolicy {
                 "stale or mismatched DNS result".to_owned(),
             ));
         }
+        #[cfg(feature = "test-roots")]
+        let allow_loopback = self.lock_state().test_tls_port_override.is_some();
+        #[cfg(not(feature = "test-roots"))]
+        let allow_loopback = false;
         let safe: Vec<IpAddr> = resolved
             .addresses
             .into_iter()
-            .filter(|ip| is_public_network_ip(*ip))
+            .filter(|ip| is_public_network_ip(*ip) || (allow_loopback && ip.is_loopback()))
             .collect();
         if safe.is_empty() {
             return Err(PolicyError::Transport(
@@ -1252,12 +1263,30 @@ impl ParfaitNetworkPolicy {
         Ok(None)
     }
 
-    /// Executes a non-streaming (API/OAuth/web) HTTP request end-to-end in Rust (`NET-05`).
+    /// Executes a non-streaming (API/OAuth/web) HTTP request end-to-end in Rust (`NET-05`)
+    /// and drains accumulated [`PolicyState`] side effects into the outcome.
     pub async fn execute_buffered(
         &self,
         req: PolicyHttpRequest,
         cancel: Option<CancellationToken>,
     ) -> Result<PolicyBufferedOutcome, PolicyError> {
+        let (response, route) = self.execute_buffered_keep_side_effects(req, cancel).await?;
+        let side_effects = self.drain_side_effects();
+        Ok(PolicyBufferedOutcome {
+            response,
+            route,
+            side_effects,
+        })
+    }
+
+    /// Executes a buffered request like [`Self::execute_buffered`] without draining
+    /// `PolicyState.side_effects`, so shared owners (e.g. `PolicyPixivTransport`)
+    /// preserve learned routes for the host's normal drain cycle (`NET-03`).
+    pub async fn execute_buffered_keep_side_effects(
+        &self,
+        req: PolicyHttpRequest,
+        cancel: Option<CancellationToken>,
+    ) -> Result<(BufferedResponse, NetworkRoute), PolicyError> {
         let can_replay = req.can_replay();
         let purpose = req.purpose;
         let method = req.method.clone();
@@ -1265,61 +1294,61 @@ impl ParfaitNetworkPolicy {
         let body = req.body.clone();
         let url = req.url.clone();
 
-        let (response, route) = self
-            .run_ladder(
-                purpose,
-                &url,
-                can_replay,
-                false,
-                req.background,
-                None,
-                None,
-                cancel.clone(),
-                |route, target_url| {
-                    let method = method.clone();
-                    let headers = headers.clone();
-                    let body = body.clone();
-                    let cancel = cancel.clone();
-                    async move {
-                        let canonical_host = {
-                            let st = self.lock_state();
-                            st.registry
-                                .resolve_host(&target_url, purpose)
-                                .ok_or(PolicyError::DestinationNotAllowed(purpose))?
+        self.run_ladder(
+            purpose,
+            &url,
+            can_replay,
+            false,
+            req.background,
+            None,
+            None,
+            cancel.clone(),
+            |route, target_url| {
+                let method = method.clone();
+                let headers = headers.clone();
+                let body = body.clone();
+                let cancel = cancel.clone();
+                async move {
+                    let (canonical_host, client, wire_url) = {
+                        let mut st = self.lock_state();
+                        let canonical_host = st
+                            .registry
+                            .resolve_host(&target_url, purpose)
+                            .ok_or(PolicyError::DestinationNotAllowed(purpose))?;
+                        let client = st.client_for(purpose, &route, &canonical_host)?;
+                        #[cfg(feature = "test-roots")]
+                        let wire_url = match st.test_tls_port_override {
+                            Some(port) => rewrite_https_loopback_port(&target_url, port),
+                            None => target_url,
                         };
-                        let client =
-                            self.lock_state()
-                                .client_for(purpose, &route, &canonical_host)?;
-                        let resp = client
-                            .request_bytes(
-                                TransportRequest {
-                                    method,
-                                    url: target_url,
-                                    headers,
-                                    body,
-                                },
-                                cancel,
-                            )
-                            .await
-                            .map_err(|e| {
-                                PolicyError::Transport(classify_transport_error(&e), e.to_string())
-                            })?;
-                        if (300..400).contains(&resp.status_code) {
-                            return Err(PolicyError::Redirect(resp.status_code));
-                        }
-                        Ok(resp)
+                        #[cfg(not(feature = "test-roots"))]
+                        let wire_url = target_url;
+                        (canonical_host, client, wire_url)
+                    };
+                    let _ = canonical_host;
+                    let resp = client
+                        .request_bytes(
+                            TransportRequest {
+                                method,
+                                url: wire_url,
+                                headers,
+                                body,
+                            },
+                            cancel,
+                        )
+                        .await
+                        .map_err(|e| {
+                            PolicyError::Transport(classify_transport_error(&e), e.to_string())
+                        })?;
+                    if (300..400).contains(&resp.status_code) {
+                        return Err(PolicyError::Redirect(resp.status_code));
                     }
-                },
-                |_| {},
-            )
-            .await?;
-
-        let side_effects = self.drain_side_effects();
-        Ok(PolicyBufferedOutcome {
-            response,
-            route,
-            side_effects,
-        })
+                    Ok(resp)
+                }
+            },
+            |_| {},
+        )
+        .await
     }
 
     /// Executes a streaming (image/download) HTTP request end-to-end in Rust with
@@ -1766,6 +1795,17 @@ fn is_cancelled_err(err: &PolicyError, cancel: Option<&CancellationToken>) -> bo
 
 /// Default TTL constant re-export for FFI & callers.
 pub const ROUTE_MEMORY_TTL_MS: i64 = DEFAULT_ROUTE_MEMORY_TTL_MS;
+
+#[cfg(feature = "test-roots")]
+fn rewrite_https_loopback_port(url: &str, port: u16) -> String {
+    let Some((scheme, rest)) = url.split_once("://") else {
+        return url.to_owned();
+    };
+    let split_idx = rest.find(['/', '?']).unwrap_or(rest.len());
+    let (authority, suffix) = rest.split_at(split_idx);
+    let host = authority.split(':').next().unwrap_or(authority);
+    format!("{scheme}://{host}:{port}{suffix}")
+}
 
 #[cfg(test)]
 mod tests {

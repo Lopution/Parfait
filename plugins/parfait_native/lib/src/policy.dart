@@ -87,7 +87,7 @@ abstract final class ParfaitPolicyHttp {
       onSideEffectsJson(
         policyControlSync(policy: policy, requestJson: _drainSideEffectsJson),
       );
-      final headers = _foldHeaders(res.headers);
+      final headers = foldHeaders(res.headers);
       return http.StreamedResponse(
         http.ByteStream.fromBytes(res.body),
         res.statusCode,
@@ -173,7 +173,7 @@ abstract final class ParfaitPolicyHttp {
             if (event.sentCandidates case final sent?) {
               onSentCandidates?.call(sent);
             }
-            final headers = _foldHeaders(event.headers ?? const []);
+            final headers = foldHeaders(event.headers ?? const []);
             if (!headCompleter.isCompleted) {
               headCompleter.complete(
                 http.StreamedResponse(
@@ -253,7 +253,8 @@ abstract final class ParfaitPolicyHttp {
     return headCompleter.future;
   }
 
-  static Map<String, String> _foldHeaders(List<TransportHeaderDto> raw) {
+  /// Folds multi-valued HTTP headers into a lowercase-keyed map.
+  static Map<String, String> foldHeaders(List<TransportHeaderDto> raw) {
     final out = <String, String>{};
     for (final header in raw) {
       final lower = header.name.toLowerCase();

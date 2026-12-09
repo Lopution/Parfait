@@ -6,6 +6,7 @@
 import 'api/auth.dart';
 import 'api/media.dart';
 import 'api/net.dart';
+import 'api/pixiv.dart';
 import 'api/policy.dart';
 import 'api/recommend.dart';
 import 'api/storage.dart';
@@ -44,6 +45,14 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   CrossPlatformFinalizerArg
   get rust_arc_decrement_strong_count_NativeNetworkPolicyPtr => wire
       ._rust_arc_decrement_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerNativeNetworkPolicyPtr;
+
+  CrossPlatformFinalizerArg
+  get rust_arc_decrement_strong_count_NativeOAuthServicePtr => wire
+      ._rust_arc_decrement_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerNativeOAuthServicePtr;
+
+  CrossPlatformFinalizerArg
+  get rust_arc_decrement_strong_count_NativePixivClientPtr => wire
+      ._rust_arc_decrement_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerNativePixivClientPtr;
 
   CrossPlatformFinalizerArg
   get rust_arc_decrement_strong_count_NativeStorageDbPtr => wire
@@ -87,6 +96,18 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   NativeNetworkPolicy
   dco_decode_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerNativeNetworkPolicy(
+    dynamic raw,
+  );
+
+  @protected
+  NativeOAuthService
+  dco_decode_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerNativeOAuthService(
+    dynamic raw,
+  );
+
+  @protected
+  NativePixivClient
+  dco_decode_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerNativePixivClient(
     dynamic raw,
   );
 
@@ -135,6 +156,18 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   NativeNetworkPolicy
   dco_decode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerNativeNetworkPolicy(
+    dynamic raw,
+  );
+
+  @protected
+  NativeOAuthService
+  dco_decode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerNativeOAuthService(
+    dynamic raw,
+  );
+
+  @protected
+  NativePixivClient
+  dco_decode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerNativePixivClient(
     dynamic raw,
   );
 
@@ -207,6 +240,18 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  NativeOAuthService
+  dco_decode_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerNativeOAuthService(
+    dynamic raw,
+  );
+
+  @protected
+  NativePixivClient
+  dco_decode_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerNativePixivClient(
+    dynamic raw,
+  );
+
+  @protected
   NativeStorageDb
   dco_decode_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerNativeStorageDb(
     dynamic raw,
@@ -254,6 +299,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   ImageRouteSampleDto dco_decode_box_autoadd_image_route_sample_dto(
     dynamic raw,
   );
+
+  @protected
+  PixivApiRequestDto dco_decode_box_autoadd_pixiv_api_request_dto(dynamic raw);
 
   @protected
   PolicyFailureKindDto dco_decode_box_autoadd_policy_failure_kind_dto(
@@ -519,10 +567,22 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  PixivApiRequestDto dco_decode_pixiv_api_request_dto(dynamic raw);
+
+  @protected
+  PixivApiResponseDto dco_decode_pixiv_api_response_dto(dynamic raw);
+
+  @protected
   PixivCallbackDto dco_decode_pixiv_callback_dto(dynamic raw);
 
   @protected
   PixivCallbackKindDto dco_decode_pixiv_callback_kind_dto(dynamic raw);
+
+  @protected
+  PixivFfiError dco_decode_pixiv_ffi_error(dynamic raw);
+
+  @protected
+  PixivFfiErrorKindDto dco_decode_pixiv_ffi_error_kind_dto(dynamic raw);
 
   @protected
   PolicyBufferedResponseDto dco_decode_policy_buffered_response_dto(
@@ -802,6 +862,18 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  NativeOAuthService
+  sse_decode_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerNativeOAuthService(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  NativePixivClient
+  sse_decode_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerNativePixivClient(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   NativeStorageDb
   sse_decode_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerNativeStorageDb(
     SseDeserializer deserializer,
@@ -846,6 +918,18 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   NativeNetworkPolicy
   sse_decode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerNativeNetworkPolicy(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  NativeOAuthService
+  sse_decode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerNativeOAuthService(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  NativePixivClient
+  sse_decode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerNativePixivClient(
     SseDeserializer deserializer,
   );
 
@@ -928,6 +1012,18 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  NativeOAuthService
+  sse_decode_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerNativeOAuthService(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  NativePixivClient
+  sse_decode_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerNativePixivClient(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   NativeStorageDb
   sse_decode_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerNativeStorageDb(
     SseDeserializer deserializer,
@@ -981,6 +1077,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   ImageRouteSampleDto sse_decode_box_autoadd_image_route_sample_dto(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  PixivApiRequestDto sse_decode_box_autoadd_pixiv_api_request_dto(
     SseDeserializer deserializer,
   );
 
@@ -1322,10 +1423,28 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  PixivApiRequestDto sse_decode_pixiv_api_request_dto(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  PixivApiResponseDto sse_decode_pixiv_api_response_dto(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   PixivCallbackDto sse_decode_pixiv_callback_dto(SseDeserializer deserializer);
 
   @protected
   PixivCallbackKindDto sse_decode_pixiv_callback_kind_dto(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  PixivFfiError sse_decode_pixiv_ffi_error(SseDeserializer deserializer);
+
+  @protected
+  PixivFfiErrorKindDto sse_decode_pixiv_ffi_error_kind_dto(
     SseDeserializer deserializer,
   );
 
@@ -1708,6 +1827,20 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   void
+  sse_encode_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerNativeOAuthService(
+    NativeOAuthService self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void
+  sse_encode_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerNativePixivClient(
+    NativePixivClient self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void
   sse_encode_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerNativeStorageDb(
     NativeStorageDb self,
     SseSerializer serializer,
@@ -1759,6 +1892,20 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   void
   sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerNativeNetworkPolicy(
     NativeNetworkPolicy self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void
+  sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerNativeOAuthService(
+    NativeOAuthService self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void
+  sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerNativePixivClient(
+    NativePixivClient self,
     SseSerializer serializer,
   );
 
@@ -1856,6 +2003,20 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   void
+  sse_encode_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerNativeOAuthService(
+    NativeOAuthService self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void
+  sse_encode_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerNativePixivClient(
+    NativePixivClient self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void
   sse_encode_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerNativeStorageDb(
     NativeStorageDb self,
     SseSerializer serializer,
@@ -1917,6 +2078,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_box_autoadd_image_route_sample_dto(
     ImageRouteSampleDto self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_box_autoadd_pixiv_api_request_dto(
+    PixivApiRequestDto self,
     SseSerializer serializer,
   );
 
@@ -2338,6 +2505,18 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_pixiv_api_request_dto(
+    PixivApiRequestDto self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_pixiv_api_response_dto(
+    PixivApiResponseDto self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_pixiv_callback_dto(
     PixivCallbackDto self,
     SseSerializer serializer,
@@ -2346,6 +2525,15 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_pixiv_callback_kind_dto(
     PixivCallbackKindDto self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_pixiv_ffi_error(PixivFfiError self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_pixiv_ffi_error_kind_dto(
+    PixivFfiErrorKindDto self,
     SseSerializer serializer,
   );
 
@@ -2973,6 +3161,74 @@ class RustLibWire implements BaseWire {
       );
   late final _rust_arc_decrement_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerNativeNetworkPolicy =
       _rust_arc_decrement_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerNativeNetworkPolicyPtr
+          .asFunction<void Function(ffi.Pointer<ffi.Void>)>();
+
+  void
+  rust_arc_increment_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerNativeOAuthService(
+    ffi.Pointer<ffi.Void> ptr,
+  ) {
+    return _rust_arc_increment_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerNativeOAuthService(
+      ptr,
+    );
+  }
+
+  late final _rust_arc_increment_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerNativeOAuthServicePtr =
+      _lookup<ffi.NativeFunction<ffi.Void Function(ffi.Pointer<ffi.Void>)>>(
+        'frbgen_parfait_native_rust_arc_increment_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerNativeOAuthService',
+      );
+  late final _rust_arc_increment_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerNativeOAuthService =
+      _rust_arc_increment_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerNativeOAuthServicePtr
+          .asFunction<void Function(ffi.Pointer<ffi.Void>)>();
+
+  void
+  rust_arc_decrement_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerNativeOAuthService(
+    ffi.Pointer<ffi.Void> ptr,
+  ) {
+    return _rust_arc_decrement_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerNativeOAuthService(
+      ptr,
+    );
+  }
+
+  late final _rust_arc_decrement_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerNativeOAuthServicePtr =
+      _lookup<ffi.NativeFunction<ffi.Void Function(ffi.Pointer<ffi.Void>)>>(
+        'frbgen_parfait_native_rust_arc_decrement_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerNativeOAuthService',
+      );
+  late final _rust_arc_decrement_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerNativeOAuthService =
+      _rust_arc_decrement_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerNativeOAuthServicePtr
+          .asFunction<void Function(ffi.Pointer<ffi.Void>)>();
+
+  void
+  rust_arc_increment_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerNativePixivClient(
+    ffi.Pointer<ffi.Void> ptr,
+  ) {
+    return _rust_arc_increment_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerNativePixivClient(
+      ptr,
+    );
+  }
+
+  late final _rust_arc_increment_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerNativePixivClientPtr =
+      _lookup<ffi.NativeFunction<ffi.Void Function(ffi.Pointer<ffi.Void>)>>(
+        'frbgen_parfait_native_rust_arc_increment_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerNativePixivClient',
+      );
+  late final _rust_arc_increment_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerNativePixivClient =
+      _rust_arc_increment_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerNativePixivClientPtr
+          .asFunction<void Function(ffi.Pointer<ffi.Void>)>();
+
+  void
+  rust_arc_decrement_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerNativePixivClient(
+    ffi.Pointer<ffi.Void> ptr,
+  ) {
+    return _rust_arc_decrement_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerNativePixivClient(
+      ptr,
+    );
+  }
+
+  late final _rust_arc_decrement_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerNativePixivClientPtr =
+      _lookup<ffi.NativeFunction<ffi.Void Function(ffi.Pointer<ffi.Void>)>>(
+        'frbgen_parfait_native_rust_arc_decrement_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerNativePixivClient',
+      );
+  late final _rust_arc_decrement_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerNativePixivClient =
+      _rust_arc_decrement_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerNativePixivClientPtr
           .asFunction<void Function(ffi.Pointer<ffi.Void>)>();
 
   void
