@@ -1,6 +1,7 @@
 import 'dart:convert';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:go_router/go_router.dart';
 import 'package:http/http.dart' as http;
 import 'package:material_ui/material_ui.dart';
 import 'package:parfait/core/auth/account.dart';
@@ -14,7 +15,7 @@ import 'helpers/api_responses.dart';
 import 'helpers/fake_account.dart';
 import 'helpers/illust_fixtures.dart';
 import 'helpers/localized_app.dart';
-import 'helpers/pixiv_router.dart';
+import 'helpers/stub_router.dart';
 import 'helpers/prompt_host.dart';
 import 'package:parfait/app/icons/app_icons.dart';
 
@@ -113,7 +114,22 @@ void main() {
     container.read(novelStoreProvider.notifier).mergeAll([
       NovelEntity.fromJson(_part(2)),
     ]);
-    final router = pixivRouter('/settings/novel-series/5');
+    final router = stubGoRouter(
+      '/settings/novel-series/5',
+      routes: [
+        GoRoute(
+          path: '/settings/novel-series/:seriesId',
+          builder: (_, state) => NovelSeriesFeedPage(
+            seriesId: int.parse(state.pathParameters['seriesId']!),
+          ),
+        ),
+        GoRoute(
+          path: '/settings/novel/:novelId',
+          builder: (_, state) =>
+              NovelPage(novelId: int.parse(state.pathParameters['novelId']!)),
+        ),
+      ],
+    );
     await tester.pumpWidget(
       localizedRouterApp(
         router,

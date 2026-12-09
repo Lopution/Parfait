@@ -7,6 +7,8 @@ import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:material_ui/material_ui.dart';
 
+import 'package:parfait/app/navigation/route_query_codecs.dart';
+import 'package:parfait/app/navigation/route_search_facade.dart';
 import 'package:parfait/app/widgets/follow_switch_button.dart';
 import 'package:parfait/app/widgets/user_preview_row.dart';
 import 'package:parfait/core/entity/illust_store.dart';
@@ -19,13 +21,14 @@ import 'package:parfait/core/settings/settings_controller.dart';
 import 'package:parfait/core/user/follow_store.dart';
 import 'package:parfait/core/user/user_store.dart';
 import 'package:parfait/features/home/recommended/recommended_home_page.dart';
+import 'package:parfait/features/search/search_result_page.dart';
 
 import 'helpers/fake_account.dart';
 import 'helpers/illust_fixtures.dart';
 import 'helpers/localized_app.dart';
 import 'helpers/memory_feed_snapshot_store.dart';
-import 'helpers/pixiv_router.dart';
 import 'helpers/prompt_host.dart';
+import 'helpers/stub_router.dart';
 import 'helpers/view_size.dart';
 
 /// Preview works per recommended user: user 1 has four (one R-18), user 2
@@ -124,7 +127,29 @@ Future<GoRouter> _pumpRouted(
   Size? size,
 }) async {
   if (size != null) setViewSize(tester, size);
-  final router = pixivRouter(location);
+  final router = stubGoRouter(
+    location,
+    routes: [
+      GoRoute(
+        path: '/recommended',
+        pageBuilder: (context, state) => NoTransitionPage<void>(
+          key: state.pageKey,
+          child: RecommendedHomePage(
+            initialType: recommendedTypeFromQuery(
+              state.uri.queryParameters['type'],
+            ),
+            onTypeChanged: (type) => replaceRecommendedType(context, type),
+          ),
+        ),
+        routes: [stubRoute('user/:userId'), stubRoute('illust/:illustId')],
+      ),
+      GoRoute(
+        path: '/search/results',
+        builder: (_, state) =>
+            SearchResultPage(query: searchQueryFromState(state)),
+      ),
+    ],
+  );
   await tester.pumpWidget(
     localizedRouterApp(
       router,

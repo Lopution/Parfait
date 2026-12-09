@@ -15,6 +15,7 @@ import 'package:rhttp/rhttp.dart' as rhttp;
 
 import '../auth/account.dart';
 import '../auth/account_store.dart';
+import '../auth/oauth_providers.dart';
 import '../auth/credential.dart';
 import '../auth/credential_store.dart';
 import '../auth/oauth_service.dart';

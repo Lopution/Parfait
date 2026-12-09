@@ -2,9 +2,11 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/widgets.dart';
 
 import '../../l10n/context.dart';
+import '../layout/window_layout_spec.dart';
 import '../theme/func_tokens.dart';
-import '../ui/ui.dart';
-import 'desktop_title_bar.dart';
+import '../ui/primitives/parfait_tooltip.dart';
+import '../ui/theme/parfait_theme_data.dart';
+import '../ui/tokens/parfait_spacing.dart';
 
 const double kWindowsCaptionButtonWidth = 46;
 const Color _closeHoverBackground = Color(0xFFC42B1C);

@@ -1,7 +1,9 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:go_router/go_router.dart';
 import 'package:http/http.dart' as http;
 import 'package:material_ui/material_ui.dart';
+import 'package:parfait/app/navigation/route_extras.dart';
 import 'package:parfait/app/widgets/prompt_host.dart';
 import 'package:parfait/core/network/api_error.dart';
 import 'package:parfait/core/novel/novel_feed_controller.dart';
@@ -15,8 +17,8 @@ import 'helpers/fake_account.dart';
 import 'helpers/illust_fixtures.dart';
 import 'helpers/localized_app.dart';
 import 'helpers/memory_feed_snapshot_store.dart';
-import 'helpers/pixiv_router.dart';
 import 'helpers/prompt_host.dart';
+import 'helpers/stub_router.dart';
 import 'package:parfait/app/icons/app_icons.dart';
 
 const _markers = '/v2/novel/markers';
@@ -129,7 +131,25 @@ void main() {
         '/v1/novel/marker/delete': write,
       }),
     );
-    final router = pixivRouter('/settings/novel-markers');
+    final router = stubGoRouter(
+      '/settings/novel-markers',
+      routes: [
+        GoRoute(
+          path: '/settings/novel-markers',
+          builder: (_, _) => const NovelMarkersPage(),
+        ),
+        GoRoute(
+          path: '/settings/novel/:novelId',
+          builder: (_, state) => NovelPage(
+            novelId: int.parse(state.pathParameters['novelId']!),
+            atPixivPage: switch (state.extra) {
+              NovelRouteExtra(:final atPixivPage) => atPixivPage,
+              _ => null,
+            },
+          ),
+        ),
+      ],
+    );
     await tester.pumpWidget(
       localizedRouterApp(
         router,

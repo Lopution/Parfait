@@ -4,7 +4,6 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'shared_preferences.dart';
 
-import '../bookmark/bookmark_models.dart';
 import '../download/download_destination.dart';
 import '../download/naming_rule.dart';
 import '../errors/no_retry.dart';
@@ -371,13 +370,14 @@ final maxDownloadCountProvider = _setting(
 /// Whether the strict network tier may use DoH.
 final dohEnabledProvider = _setting((s) => s?.enableDoh ?? true);
 
+final _dohEndpointOverrideProvider = _setting((s) => s?.dohEndpointOverride);
+
 /// Effective DoH endpoint list: the user override (comma-separated) when
-/// set, otherwise the built-in IP-literal endpoints.
+/// set, otherwise the built-in IP-literal endpoints. Selects the String?
+/// override first so unrelated settings changes never allocate a fresh List
+/// inside `select` and rebuild the network policy stack.
 final dohEndpointsProvider = Provider<List<String>>((ref) {
-  final override = ref.watch(
-    settingsProvider.select((async) => async.value?.dohEndpointOverride),
-  );
-  final parsed = parseDohEndpointList(override);
+  final parsed = parseDohEndpointList(ref.watch(_dohEndpointOverrideProvider));
   return parsed.isEmpty ? AppSettings.defaultDohEndpoints : parsed;
 });
 
@@ -414,28 +414,23 @@ class _AutoImageSourceWinner extends Notifier<String?> {
   void set(String? host) => state = host;
 }
 
+final _imageSourceProvider = _setting(
+  (s) => s?.imageSource ?? AppSettings.defaultImageSource,
+);
+
 /// Image-purpose allowlist for the destination registry. Split from
 /// [imageMirrorProvider] so the network policy does not rebuild (and
 /// re-race) when the auto winner changes — auto mode's allowlist is the
 /// constant candidate set regardless of which host currently wins.
-final imageMirrorAllowlistProvider = Provider<Set<String>>((ref) {
-  final source = ref.watch(
-    settingsProvider.select(
-      (async) => async.value?.imageSource ?? AppSettings.defaultImageSource,
-    ),
-  );
-  return ImageMirror.of(source).extraHosts;
-});
+final imageMirrorAllowlistProvider = Provider<Set<String>>(
+  (ref) => ImageMirror.of(ref.watch(_imageSourceProvider)).extraHosts,
+);
 
 /// Effective image-source mirror resolved from the persisted
 /// `imageSource` (preset or canonical custom prefix). Consumers rebuild
 /// on selection change because the select yields a String.
 final imageMirrorProvider = Provider<ImageMirror>((ref) {
-  final source = ref.watch(
-    settingsProvider.select(
-      (async) => async.value?.imageSource ?? AppSettings.defaultImageSource,
-    ),
-  );
+  final source = ref.watch(_imageSourceProvider);
   if (source == ImageSourceMode.auto.host) {
     return ImageMirror.auto(ref.watch(autoImageSourceWinnerProvider));
   }

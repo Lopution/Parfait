@@ -10,6 +10,7 @@ import '../settings/shared_preferences.dart';
 import '../user/user_entity.dart';
 import 'account.dart';
 import 'account_store.dart';
+import 'oauth_providers.dart';
 import 'credential.dart';
 import 'credential_store.dart';
 import 'account_transfer.dart';

@@ -36,22 +36,15 @@ class _FollowActions {
   /// already under way) or when the original visibility could not be read
   /// — then there is no Undo: guessing "public" would expose a private
   /// follow.
-  Future<RemovedFollow?> toggle(int userId) async {
+  Future<RemovedFollow?> toggle(int userId) {
     final store = _ref.read(followStoreProvider.notifier);
-    final entry = store.entryOf(userId);
-    final wish = !(entry?.shown ?? false);
-    if (entry != null && entry.isUnsettled) {
-      await redirectToggleTap(
-        _ref,
-        store,
-        entry,
-        userId,
-        wish,
-        dedupeKey: _dedupeKey(userId),
-      );
-      return null;
-    }
-    return _settle(store, userId, wish: wish);
+    return dispatchToggle(
+      _ref,
+      store,
+      userId,
+      dedupeKey: _dedupeKey(userId),
+      onStart: (wish) => _settle(store, userId, wish: wish),
+    );
   }
 
   /// [_BookmarkActions] rule: requests [wish], then follows later taps; a
@@ -61,26 +54,19 @@ class _FollowActions {
     int userId, {
     required bool wish,
     RemovedFollow? restore,
-  }) async {
-    var removed = restore;
-    Future<bool> request(bool target) async {
-      if (!target) return _unfollow(store, userId, (value) => removed = value);
-      final restored = removed;
-      removed = null;
+  }) => settleRestorableToggle<RemovedFollow>(
+    wish: wish,
+    restore: restore,
+    add: (restored) async {
       final operation = store.beginAdd(
         userId,
         restrict: restored?.restrict ?? FollowRestrict.public,
       );
       return operation != null && await _run(store, operation);
-    }
-
-    final settled = await settleToggle(
-      first: () => request(wish),
-      request: request,
-      nextWish: () => store.entryOf(userId)?.wish,
-    );
-    return settled ? removed : null;
-  }
+    },
+    delete: (onRemoved) => _unfollow(store, userId, onRemoved),
+    nextWish: () => store.entryOf(userId)?.wish,
+  );
 
   Future<bool> _unfollow(
     FollowStore store,

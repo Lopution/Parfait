@@ -16,11 +16,12 @@ import 'package:parfait/core/watchlist/watchlist_store.dart';
 import 'package:parfait/features/illust/detail/detail_page_activity.dart';
 import 'package:parfait/features/illust/detail/illust_detail_page.dart';
 import 'package:parfait/features/illust/detail/widgets/illust_series_section.dart';
+import 'package:parfait/features/series/illust_series_page.dart';
 import 'package:visibility_detector/visibility_detector.dart';
 
 import 'helpers/series_world.dart';
 import 'helpers/localized_app.dart';
-import 'helpers/pixiv_router.dart';
+import 'helpers/stub_router.dart';
 import 'helpers/test_preferences.dart';
 
 void main() {
@@ -138,7 +139,23 @@ void main() {
     ProviderContainer container, {
     int seriesId = 55,
   }) async {
-    final router = pixivRouter('/recommended/series/$seriesId');
+    final router = stubGoRouter(
+      '/recommended/series/$seriesId',
+      routes: [
+        GoRoute(
+          path: '/recommended/series/:seriesId',
+          builder: (_, state) => IllustSeriesPage(
+            seriesId: int.parse(state.pathParameters['seriesId']!),
+          ),
+        ),
+        GoRoute(
+          path: '/recommended/illust/:illustId',
+          builder: (_, state) => IllustDetailPage(
+            illustId: int.parse(state.pathParameters['illustId']!),
+          ),
+        ),
+      ],
+    );
     await tester.pumpWidget(localizedRouterApp(router, container: container));
     await tester.pumpAndSettle();
   }

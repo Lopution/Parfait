@@ -15,30 +15,20 @@ import '../platform/saf_tree.dart';
 import '../settings/settings_controller.dart';
 import '../image/image_worker_providers.dart';
 import '../network/compat/network_providers.dart';
-import '../network/compat/policy_download_transport.dart';
 import 'download_manager.dart';
 import 'download_sink.dart';
 import 'download_task.dart';
-import 'download_transport.dart';
 import '../localnovel/local_novel_repository.dart';
 import '../novel/novel_repository.dart';
 import '../ugoira/ugoira_gif_download_executor.dart';
-import '../ugoira/ugoira_providers.dart';
+import '../ugoira/ugoira_repository_providers.dart';
 import '../ugoira/ugoira_recovery.dart';
 import 'caption_exporter.dart';
 import 'download_request.dart';
 import 'novel_txt_formatter.dart';
 
-/// One app-scoped strict Pixiv media transport shared by downloads, Ugoira
-/// metadata consumers and future compatibility routing.
-final pixivMediaTransportProvider = Provider<DownloadTransport>((ref) {
-  final transport = PolicyDownloadTransport(
-    policy: ref.watch(networkAccessPolicyProvider),
-    readImageMirror: () => ref.read(imageMirrorProvider),
-  );
-  ref.onDispose(() async => transport.dispose());
-  return transport;
-});
+export '../network/compat/network_providers.dart'
+    show pixivMediaTransportProvider;
 
 final downloadSinkFactoryProvider = Provider<DownloadSinkFactory>((ref) {
   // D5: the factory routes each submission to its immutable destination

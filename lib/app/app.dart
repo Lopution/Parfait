@@ -12,6 +12,7 @@ import 'package:go_router/go_router.dart';
 import '../core/actionqueue/action_bootstrap.dart';
 import '../core/actionqueue/action_models.dart';
 import '../core/actionqueue/action_queue.dart';
+import '../core/auth/account_lifecycle_wiring.dart';
 import '../core/auth/account_store.dart';
 import '../core/auth/account_transfer_service.dart';
 import '../core/history/history_repository.dart';
@@ -283,6 +284,7 @@ class _ParfaitAppState extends ConsumerState<ParfaitApp>
         );
       }),
     );
+    ref.watch(accountLifecycleWiringProvider);
     final themeMode = switch (ref.watch(appThemeModeProvider)) {
       AppThemeMode.light => ThemeMode.light,
       AppThemeMode.dark => ThemeMode.dark,

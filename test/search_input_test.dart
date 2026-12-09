@@ -16,7 +16,6 @@ import 'helpers/prompt_host.dart';
 import 'helpers/search_world.dart';
 import 'helpers/test_preferences.dart';
 import 'helpers/localized_app.dart';
-import 'helpers/pixiv_router.dart';
 
 Future<GoRouter> _pumpInput(
   WidgetTester tester, {
@@ -28,7 +27,7 @@ Future<GoRouter> _pumpInput(
   installMemoryPreferences({
     if (history.isNotEmpty) PreferenceKeys.searchHistory: history,
   });
-  final router = pixivRouter(location);
+  final router = searchStubRouter(location);
   await tester.pumpWidget(
     localizedRouterApp(
       router,

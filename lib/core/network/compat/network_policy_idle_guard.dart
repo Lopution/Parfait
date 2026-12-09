@@ -199,7 +199,7 @@ class _IdleGuardStream extends Stream<List<int>> {
 /// Holds the handlers itself, so the ones set after `listen` — `asFuture`
 /// (behind `drain`) or `onError` — still see the idle timeout. Forwarding them to the source subscription left `drain()` on a
 /// stalled body waiting forever.
-class _IdleGuardSubscription implements StreamSubscription<List<int>> {
+class _IdleGuardSubscription extends ForwardingByteSubscription {
   _IdleGuardSubscription(
     Stream<List<int>> source,
     this._idle, {
@@ -207,29 +207,22 @@ class _IdleGuardSubscription implements StreamSubscription<List<int>> {
     required Future<void>? givenUp,
     required void Function() onAbandon,
     required void Function(_BodyEnd end, int bytes)? onEnd,
-    required void Function(List<int> event)? onData,
-    required Function? onError,
-    required void Function()? onDone,
-    required bool cancelOnError,
+    required super.onData,
+    required super.onError,
+    required super.onDone,
+    required super.cancelOnError,
   }) : _onAbandon = onAbandon,
        _onEnd = onEnd,
-       _onData = onData,
-       _onError = onError,
-       _onDone = onDone,
-       _cancelOnError = cancelOnError,
        _stall = stall {
-    _source = source.listen(_data, onError: _sourceError, onDone: _done);
+    attach(source);
     _armTimer(_idle);
     // Before the abort's own error, which would read as the route's.
     unawaited(givenUp?.then((_) => _end(_givenUp), onError: (_) {}));
   }
 
-  /// The listener's zone: the idle timer runs in the root zone.
-  final Zone _zone = Zone.current;
   final Duration _idle;
   final void Function() _onAbandon;
   final void Function(_BodyEnd end, int bytes)? _onEnd;
-  final bool _cancelOnError;
   final Duration _stall;
 
   /// Since the headers or the last chunk.
@@ -237,16 +230,13 @@ class _IdleGuardSubscription implements StreamSubscription<List<int>> {
   var _bytes = 0;
   var _ended = false;
   var _closed = false;
-  late final StreamSubscription<List<int>> _source;
-  void Function(List<int> event)? _onData;
-  Function? _onError;
-  void Function()? _onDone;
   Timer? _timer;
 
-  void _data(List<int> event) {
+  @override
+  void handleData(List<int> event) {
     _quiet.reset();
     _bytes += event.length;
-    _onData?.call(event);
+    emitData(event);
   }
 
   _BodyEnd get _givenUp =>
@@ -258,39 +248,32 @@ class _IdleGuardSubscription implements StreamSubscription<List<int>> {
     _onEnd?.call(end, _bytes);
   }
 
-  void _sourceError(Object error, StackTrace stack) {
+  void _stopTimer() {
+    _timer?.cancel();
+    _timer = null;
+  }
+
+  @override
+  void handleSourceError(Object error, StackTrace stack) {
     _end(_BodyEnd.failed);
-    if (_cancelOnError) {
+    if (cancelOnError) {
       _closed = true;
-      _timer?.cancel();
-      _timer = null;
+      _stopTimer();
       unawaited(_cancelSource());
     } else {
       // The body goes on after the error; so does its idle budget.
       _quiet.reset();
       if (_timer == null) _armTimer(_idle);
     }
-    _error(error, stack);
+    emitError(error, stack);
   }
 
-  /// Like any subscription, an error without a handler is the zone's.
-  void _error(Object error, StackTrace stack) {
-    final handler = _onError;
-    if (handler is void Function(Object, StackTrace)) {
-      handler(error, stack);
-    } else if (handler is void Function(Object)) {
-      handler(error);
-    } else {
-      _zone.handleUncaughtError(error, stack);
-    }
-  }
-
-  void _done() {
+  @override
+  void handleDone() {
     _closed = true;
-    _timer?.cancel();
-    _timer = null;
+    _stopTimer();
     _end(_BodyEnd.done);
-    _onDone?.call();
+    emitDone();
   }
 
   void _armTimer(Duration delay) {
@@ -313,7 +296,10 @@ class _IdleGuardSubscription implements StreamSubscription<List<int>> {
     _closed = true;
     _end(_BodyEnd.failed);
     unawaited(_cancelSource());
-    _error(TimeoutException('response stream idle', _idle), StackTrace.current);
+    emitError(
+      TimeoutException('response stream idle', _idle),
+      StackTrace.current,
+    );
   }
 
   /// Also stops the idle timer: an abandoned body (raced loser drained
@@ -326,8 +312,7 @@ class _IdleGuardSubscription implements StreamSubscription<List<int>> {
   @override
   Future<void> cancel() {
     _closed = true;
-    _timer?.cancel();
-    _timer = null;
+    _stopTimer();
     _end(_givenUp);
     unawaited(_cancelSource());
     return Future<void>.value();
@@ -341,37 +326,7 @@ class _IdleGuardSubscription implements StreamSubscription<List<int>> {
   /// on the Rust side.
   Future<void> _cancelSource() {
     _onAbandon();
-    return _source.cancel().catchError((Object _) {});
-  }
-
-  @override
-  void onData(void Function(List<int> event)? handleData) =>
-      _onData = handleData;
-
-  @override
-  void onError(Function? handleError) => _onError = handleError;
-
-  @override
-  void onDone(void Function()? handleDone) => _onDone = handleDone;
-
-  @override
-  void pause([Future<void>? resumeSignal]) => _source.pause(resumeSignal);
-
-  @override
-  void resume() => _source.resume();
-
-  @override
-  bool get isPaused => _source.isPaused;
-
-  @override
-  Future<E> asFuture<E>([E? futureValue]) {
-    final result = Completer<E>();
-    _onDone = () => result.complete(futureValue as E);
-    _onError = (Object error, StackTrace stack) {
-      unawaited(cancel());
-      result.completeError(error, stack);
-    };
-    return result.future;
+    return source.cancel().catchError((Object _) {});
   }
 }
 

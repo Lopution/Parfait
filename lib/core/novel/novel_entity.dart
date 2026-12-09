@@ -6,7 +6,6 @@ import 'package:flutter/foundation.dart';
 
 import '../network/api_error.dart';
 import '../network/compat/network_contracts.dart';
-import '../network/pixiv_http_client.dart';
 import '../user/user_entity.dart';
 import '../entity/json_read.dart';
 
@@ -1011,7 +1010,7 @@ class NovelMarkupParser {
 
   NovelMarkupDocument parse(
     String source, {
-    CancelToken? cancelToken,
+    NetworkCancelSignal? cancelToken,
     NovelMarkupProgressCallback? onProgress,
   }) {
     final scanned = _scanSync(
@@ -1024,7 +1023,7 @@ class NovelMarkupParser {
 
   Future<NovelMarkupParseResult> parseCancellable(
     String source, {
-    CancelToken? cancelToken,
+    NetworkCancelSignal? cancelToken,
     NovelMarkupProgressCallback? onProgress,
   }) async {
     final scanned = await _scanAsync(
@@ -1046,7 +1045,7 @@ class NovelMarkupParser {
 
   _NovelScanResult _scanSync(
     String source, {
-    required CancelToken? cancelToken,
+    required NetworkCancelSignal? cancelToken,
     required NovelMarkupProgressCallback? onProgress,
   }) {
     final session = _NovelScanSession(
@@ -1061,7 +1060,7 @@ class NovelMarkupParser {
 
   Future<_NovelScanResult> _scanAsync(
     String source, {
-    required CancelToken? cancelToken,
+    required NetworkCancelSignal? cancelToken,
     required NovelMarkupProgressCallback? onProgress,
   }) async {
     final session = _NovelScanSession(
@@ -1558,7 +1557,7 @@ class NovelMarkupParser {
     if (tokens.length < maxTokens) tokens.add(token);
   }
 
-  static void _checkCancelled(CancelToken? cancelToken) {
+  static void _checkCancelled(NetworkCancelSignal? cancelToken) {
     if (cancelToken?.isCancelled ?? false) throw const ApiCancelled();
   }
 
@@ -1775,7 +1774,7 @@ class _NovelScanSession {
 
   final NovelMarkupParser parser;
   final String source;
-  final CancelToken? cancelToken;
+  final NetworkCancelSignal? cancelToken;
   final NovelMarkupProgressCallback? onProgress;
   final _NovelScanAccumulator accumulator;
   final int sourceLimit;

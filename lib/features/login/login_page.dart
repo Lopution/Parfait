@@ -19,6 +19,7 @@ import '../../app/widgets/confirm_dialog.dart';
 import '../../app/widgets/errors/error_details.dart';
 import '../../core/auth/account.dart';
 import '../../core/auth/account_store.dart';
+import '../../core/auth/oauth_providers.dart';
 import '../../core/auth/account_transfer.dart';
 import '../../core/auth/account_transfer_service.dart';
 import '../../core/auth/pkce.dart';
