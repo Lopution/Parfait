@@ -9,6 +9,7 @@
 import 'api/auth.dart';
 import 'api/media.dart';
 import 'api/net.dart';
+import 'api/policy.dart';
 import 'api/recommend.dart';
 import 'api/storage.dart';
 import 'api/transport.dart';
@@ -31,12 +32,24 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
       .rust_arc_decrement_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerNativeCancelToken;
 
   CrossPlatformFinalizerArg
+  get rust_arc_decrement_strong_count_NativeContinuedFetchTrackerPtr => wire
+      .rust_arc_decrement_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerNativeContinuedFetchTracker;
+
+  CrossPlatformFinalizerArg
+  get rust_arc_decrement_strong_count_NativeDohResolverPtr => wire
+      .rust_arc_decrement_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerNativeDohResolver;
+
+  CrossPlatformFinalizerArg
   get rust_arc_decrement_strong_count_NativeGifEncoderPtr => wire
       .rust_arc_decrement_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerNativeGifEncoder;
 
   CrossPlatformFinalizerArg
   get rust_arc_decrement_strong_count_NativeImageRouteScoresPtr => wire
       .rust_arc_decrement_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerNativeImageRouteScores;
+
+  CrossPlatformFinalizerArg
+  get rust_arc_decrement_strong_count_NativeNetworkPolicyPtr => wire
+      .rust_arc_decrement_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerNativeNetworkPolicy;
 
   CrossPlatformFinalizerArg
   get rust_arc_decrement_strong_count_NativeStorageDbPtr => wire
@@ -60,6 +73,18 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  NativeContinuedFetchTracker
+  dco_decode_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerNativeContinuedFetchTracker(
+    dynamic raw,
+  );
+
+  @protected
+  NativeDohResolver
+  dco_decode_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerNativeDohResolver(
+    dynamic raw,
+  );
+
+  @protected
   NativeGifEncoder
   dco_decode_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerNativeGifEncoder(
     dynamic raw,
@@ -68,6 +93,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   NativeImageRouteScores
   dco_decode_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerNativeImageRouteScores(
+    dynamic raw,
+  );
+
+  @protected
+  NativeNetworkPolicy
+  dco_decode_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerNativeNetworkPolicy(
     dynamic raw,
   );
 
@@ -96,6 +127,18 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  NativeContinuedFetchTracker
+  dco_decode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerNativeContinuedFetchTracker(
+    dynamic raw,
+  );
+
+  @protected
+  NativeDohResolver
+  dco_decode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerNativeDohResolver(
+    dynamic raw,
+  );
+
+  @protected
   NativeGifEncoder
   dco_decode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerNativeGifEncoder(
     dynamic raw,
@@ -104,6 +147,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   NativeImageRouteScores
   dco_decode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerNativeImageRouteScores(
+    dynamic raw,
+  );
+
+  @protected
+  NativeNetworkPolicy
+  dco_decode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerNativeNetworkPolicy(
     dynamic raw,
   );
 
@@ -152,6 +201,18 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  NativeContinuedFetchTracker
+  dco_decode_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerNativeContinuedFetchTracker(
+    dynamic raw,
+  );
+
+  @protected
+  NativeDohResolver
+  dco_decode_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerNativeDohResolver(
+    dynamic raw,
+  );
+
+  @protected
   NativeGifEncoder
   dco_decode_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerNativeGifEncoder(
     dynamic raw,
@@ -160,6 +221,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   NativeImageRouteScores
   dco_decode_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerNativeImageRouteScores(
+    dynamic raw,
+  );
+
+  @protected
+  NativeNetworkPolicy
+  dco_decode_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerNativeNetworkPolicy(
     dynamic raw,
   );
 
@@ -182,6 +249,10 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  RustStreamSink<PolicyStreamEventDto>
+  dco_decode_StreamSink_policy_stream_event_dto_Sse(dynamic raw);
+
+  @protected
   RustStreamSink<TransportStreamEventDto>
   dco_decode_StreamSink_transport_stream_event_dto_Sse(dynamic raw);
 
@@ -192,16 +263,60 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   bool dco_decode_bool(dynamic raw);
 
   @protected
+  bool dco_decode_box_autoadd_bool(dynamic raw);
+
+  @protected
   ContentRangeDto dco_decode_box_autoadd_content_range_dto(dynamic raw);
 
   @protected
   DnsQuestionDto dco_decode_box_autoadd_dns_question_dto(dynamic raw);
 
   @protected
+  DohResolverConfigDto dco_decode_box_autoadd_doh_resolver_config_dto(
+    dynamic raw,
+  );
+
+  @protected
+  EchConfigResultDto dco_decode_box_autoadd_ech_config_result_dto(dynamic raw);
+
+  @protected
   PlatformInt64 dco_decode_box_autoadd_i_64(dynamic raw);
 
   @protected
   ImageRouteSampleDto dco_decode_box_autoadd_image_route_sample_dto(
+    dynamic raw,
+  );
+
+  @protected
+  NetworkRevisionDto dco_decode_box_autoadd_network_revision_dto(dynamic raw);
+
+  @protected
+  NetworkRouteDto dco_decode_box_autoadd_network_route_dto(dynamic raw);
+
+  @protected
+  PolicyConfigDto dco_decode_box_autoadd_policy_config_dto(dynamic raw);
+
+  @protected
+  PolicyFailureKindDto dco_decode_box_autoadd_policy_failure_kind_dto(
+    dynamic raw,
+  );
+
+  @protected
+  PolicyFfiError dco_decode_box_autoadd_policy_ffi_error(dynamic raw);
+
+  @protected
+  PolicyHttpRequestDto dco_decode_box_autoadd_policy_http_request_dto(
+    dynamic raw,
+  );
+
+  @protected
+  PolicyRouteKindDto dco_decode_box_autoadd_policy_route_kind_dto(dynamic raw);
+
+  @protected
+  PolicyRoutePinDto dco_decode_box_autoadd_policy_route_pin_dto(dynamic raw);
+
+  @protected
+  PolicySideEffectDto dco_decode_box_autoadd_policy_side_effect_dto(
     dynamic raw,
   );
 
@@ -251,6 +366,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   int dco_decode_box_autoadd_u_16(dynamic raw);
 
   @protected
+  int dco_decode_box_autoadd_u_32(dynamic raw);
+
+  @protected
   UgoiraFrameHeaderDto dco_decode_box_autoadd_ugoira_frame_header_dto(
     dynamic raw,
   );
@@ -260,6 +378,26 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   ContentRangeDto dco_decode_content_range_dto(dynamic raw);
+
+  @protected
+  ContinuedChunkDecisionDto dco_decode_continued_chunk_decision_dto(
+    dynamic raw,
+  );
+
+  @protected
+  ContinuedChunkResultDto dco_decode_continued_chunk_result_dto(dynamic raw);
+
+  @protected
+  ContinuedPlanDto dco_decode_continued_plan_dto(dynamic raw);
+
+  @protected
+  ContinuedResponseDecisionDto dco_decode_continued_response_decision_dto(
+    dynamic raw,
+  );
+
+  @protected
+  ContinuedResponseDecisionKindDto
+  dco_decode_continued_response_decision_kind_dto(dynamic raw);
 
   @protected
   DnsAnswerDto dco_decode_dns_answer_dto(dynamic raw);
@@ -275,6 +413,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   DnsResponseDto dco_decode_dns_response_dto(dynamic raw);
+
+  @protected
+  DohResolverConfigDto dco_decode_doh_resolver_config_dto(dynamic raw);
+
+  @protected
+  EchConfigResultDto dco_decode_ech_config_result_dto(dynamic raw);
 
   @protected
   double dco_decode_f_64(dynamic raw);
@@ -310,6 +454,34 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   List<Uint8List> dco_decode_list_list_prim_u_8_strict(dynamic raw);
+
+  @protected
+  List<PolicyDiagnosticEventDto> dco_decode_list_policy_diagnostic_event_dto(
+    dynamic raw,
+  );
+
+  @protected
+  List<PolicyEffectiveRouteEntryDto>
+  dco_decode_list_policy_effective_route_entry_dto(dynamic raw);
+
+  @protected
+  List<PolicyFrontColoDto> dco_decode_list_policy_front_colo_dto(dynamic raw);
+
+  @protected
+  List<PolicyGroupKindEntryDto> dco_decode_list_policy_group_kind_entry_dto(
+    dynamic raw,
+  );
+
+  @protected
+  List<PolicyImageStandingDto> dco_decode_list_policy_image_standing_dto(
+    dynamic raw,
+  );
+
+  @protected
+  List<PolicyRouteKindDto> dco_decode_list_policy_route_kind_dto(dynamic raw);
+
+  @protected
+  List<PolicySideEffectDto> dco_decode_list_policy_side_effect_dto(dynamic raw);
 
   @protected
   Int64List dco_decode_list_prim_i_64_strict(dynamic raw);
@@ -392,7 +564,16 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   MediaFfiErrorKind dco_decode_media_ffi_error_kind(dynamic raw);
 
   @protected
+  NetworkRevisionDto dco_decode_network_revision_dto(dynamic raw);
+
+  @protected
+  NetworkRouteDto dco_decode_network_route_dto(dynamic raw);
+
+  @protected
   String? dco_decode_opt_String(dynamic raw);
+
+  @protected
+  bool? dco_decode_opt_box_autoadd_bool(dynamic raw);
 
   @protected
   ContentRangeDto? dco_decode_opt_box_autoadd_content_range_dto(dynamic raw);
@@ -401,7 +582,43 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   DnsQuestionDto? dco_decode_opt_box_autoadd_dns_question_dto(dynamic raw);
 
   @protected
+  EchConfigResultDto? dco_decode_opt_box_autoadd_ech_config_result_dto(
+    dynamic raw,
+  );
+
+  @protected
   PlatformInt64? dco_decode_opt_box_autoadd_i_64(dynamic raw);
+
+  @protected
+  ImageRouteSampleDto? dco_decode_opt_box_autoadd_image_route_sample_dto(
+    dynamic raw,
+  );
+
+  @protected
+  NetworkRouteDto? dco_decode_opt_box_autoadd_network_route_dto(dynamic raw);
+
+  @protected
+  PolicyFailureKindDto? dco_decode_opt_box_autoadd_policy_failure_kind_dto(
+    dynamic raw,
+  );
+
+  @protected
+  PolicyFfiError? dco_decode_opt_box_autoadd_policy_ffi_error(dynamic raw);
+
+  @protected
+  PolicyRouteKindDto? dco_decode_opt_box_autoadd_policy_route_kind_dto(
+    dynamic raw,
+  );
+
+  @protected
+  PolicyRoutePinDto? dco_decode_opt_box_autoadd_policy_route_pin_dto(
+    dynamic raw,
+  );
+
+  @protected
+  PolicySideEffectDto? dco_decode_opt_box_autoadd_policy_side_effect_dto(
+    dynamic raw,
+  );
 
   @protected
   RecMuteFilterDto? dco_decode_opt_box_autoadd_rec_mute_filter_dto(dynamic raw);
@@ -421,6 +638,17 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   int? dco_decode_opt_box_autoadd_u_16(dynamic raw);
+
+  @protected
+  int? dco_decode_opt_box_autoadd_u_32(dynamic raw);
+
+  @protected
+  List<String>? dco_decode_opt_list_String(dynamic raw);
+
+  @protected
+  List<PolicySideEffectDto>? dco_decode_opt_list_policy_side_effect_dto(
+    dynamic raw,
+  );
 
   @protected
   Uint8List? dco_decode_opt_list_prim_u_8_strict(dynamic raw);
@@ -443,6 +671,78 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   PixivCallbackKindDto dco_decode_pixiv_callback_kind_dto(dynamic raw);
+
+  @protected
+  PolicyBindResultDto dco_decode_policy_bind_result_dto(dynamic raw);
+
+  @protected
+  PolicyBufferedResponseDto dco_decode_policy_buffered_response_dto(
+    dynamic raw,
+  );
+
+  @protected
+  PolicyConfigDto dco_decode_policy_config_dto(dynamic raw);
+
+  @protected
+  PolicyDestinationPurposeDto dco_decode_policy_destination_purpose_dto(
+    dynamic raw,
+  );
+
+  @protected
+  PolicyDiagnosticEventDto dco_decode_policy_diagnostic_event_dto(dynamic raw);
+
+  @protected
+  PolicyDnsSourceDto dco_decode_policy_dns_source_dto(dynamic raw);
+
+  @protected
+  PolicyEffectiveRouteEntryDto dco_decode_policy_effective_route_entry_dto(
+    dynamic raw,
+  );
+
+  @protected
+  PolicyErrorKindDto dco_decode_policy_error_kind_dto(dynamic raw);
+
+  @protected
+  PolicyFailureKindDto dco_decode_policy_failure_kind_dto(dynamic raw);
+
+  @protected
+  PolicyFfiError dco_decode_policy_ffi_error(dynamic raw);
+
+  @protected
+  PolicyFrontColoDto dco_decode_policy_front_colo_dto(dynamic raw);
+
+  @protected
+  PolicyGroupKindEntryDto dco_decode_policy_group_kind_entry_dto(dynamic raw);
+
+  @protected
+  PolicyHttpRequestDto dco_decode_policy_http_request_dto(dynamic raw);
+
+  @protected
+  PolicyImageStandingDto dco_decode_policy_image_standing_dto(dynamic raw);
+
+  @protected
+  PolicyIpFamilyDto dco_decode_policy_ip_family_dto(dynamic raw);
+
+  @protected
+  PolicyNetworkModeDto dco_decode_policy_network_mode_dto(dynamic raw);
+
+  @protected
+  PolicyRouteKindDto dco_decode_policy_route_kind_dto(dynamic raw);
+
+  @protected
+  PolicyRoutePinDto dco_decode_policy_route_pin_dto(dynamic raw);
+
+  @protected
+  PolicySideEffectDto dco_decode_policy_side_effect_dto(dynamic raw);
+
+  @protected
+  PolicySideEffectKindDto dco_decode_policy_side_effect_kind_dto(dynamic raw);
+
+  @protected
+  PolicyStreamEventDto dco_decode_policy_stream_event_dto(dynamic raw);
+
+  @protected
+  PolicyStreamEventKindDto dco_decode_policy_stream_event_kind_dto(dynamic raw);
 
   @protected
   RecActionHeadEvidenceDto dco_decode_rec_action_head_evidence_dto(dynamic raw);
@@ -569,6 +869,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   (String, String) dco_decode_record_string_string(dynamic raw);
 
   @protected
+  ResolvedHostDto dco_decode_resolved_host_dto(dynamic raw);
+
+  @protected
   StorageDbKindDto dco_decode_storage_db_kind_dto(dynamic raw);
 
   @protected
@@ -664,6 +967,18 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  NativeContinuedFetchTracker
+  sse_decode_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerNativeContinuedFetchTracker(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  NativeDohResolver
+  sse_decode_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerNativeDohResolver(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   NativeGifEncoder
   sse_decode_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerNativeGifEncoder(
     SseDeserializer deserializer,
@@ -672,6 +987,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   NativeImageRouteScores
   sse_decode_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerNativeImageRouteScores(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  NativeNetworkPolicy
+  sse_decode_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerNativeNetworkPolicy(
     SseDeserializer deserializer,
   );
 
@@ -700,6 +1021,18 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  NativeContinuedFetchTracker
+  sse_decode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerNativeContinuedFetchTracker(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  NativeDohResolver
+  sse_decode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerNativeDohResolver(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   NativeGifEncoder
   sse_decode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerNativeGifEncoder(
     SseDeserializer deserializer,
@@ -708,6 +1041,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   NativeImageRouteScores
   sse_decode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerNativeImageRouteScores(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  NativeNetworkPolicy
+  sse_decode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerNativeNetworkPolicy(
     SseDeserializer deserializer,
   );
 
@@ -766,6 +1105,18 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  NativeContinuedFetchTracker
+  sse_decode_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerNativeContinuedFetchTracker(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  NativeDohResolver
+  sse_decode_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerNativeDohResolver(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   NativeGifEncoder
   sse_decode_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerNativeGifEncoder(
     SseDeserializer deserializer,
@@ -774,6 +1125,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   NativeImageRouteScores
   sse_decode_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerNativeImageRouteScores(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  NativeNetworkPolicy
+  sse_decode_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerNativeNetworkPolicy(
     SseDeserializer deserializer,
   );
 
@@ -796,6 +1153,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  RustStreamSink<PolicyStreamEventDto>
+  sse_decode_StreamSink_policy_stream_event_dto_Sse(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   RustStreamSink<TransportStreamEventDto>
   sse_decode_StreamSink_transport_stream_event_dto_Sse(
     SseDeserializer deserializer,
@@ -808,6 +1171,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   bool sse_decode_bool(SseDeserializer deserializer);
 
   @protected
+  bool sse_decode_box_autoadd_bool(SseDeserializer deserializer);
+
+  @protected
   ContentRangeDto sse_decode_box_autoadd_content_range_dto(
     SseDeserializer deserializer,
   );
@@ -818,10 +1184,65 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  DohResolverConfigDto sse_decode_box_autoadd_doh_resolver_config_dto(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  EchConfigResultDto sse_decode_box_autoadd_ech_config_result_dto(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   PlatformInt64 sse_decode_box_autoadd_i_64(SseDeserializer deserializer);
 
   @protected
   ImageRouteSampleDto sse_decode_box_autoadd_image_route_sample_dto(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  NetworkRevisionDto sse_decode_box_autoadd_network_revision_dto(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  NetworkRouteDto sse_decode_box_autoadd_network_route_dto(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  PolicyConfigDto sse_decode_box_autoadd_policy_config_dto(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  PolicyFailureKindDto sse_decode_box_autoadd_policy_failure_kind_dto(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  PolicyFfiError sse_decode_box_autoadd_policy_ffi_error(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  PolicyHttpRequestDto sse_decode_box_autoadd_policy_http_request_dto(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  PolicyRouteKindDto sse_decode_box_autoadd_policy_route_kind_dto(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  PolicyRoutePinDto sse_decode_box_autoadd_policy_route_pin_dto(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  PolicySideEffectDto sse_decode_box_autoadd_policy_side_effect_dto(
     SseDeserializer deserializer,
   );
 
@@ -885,6 +1306,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   int sse_decode_box_autoadd_u_16(SseDeserializer deserializer);
 
   @protected
+  int sse_decode_box_autoadd_u_32(SseDeserializer deserializer);
+
+  @protected
   UgoiraFrameHeaderDto sse_decode_box_autoadd_ugoira_frame_header_dto(
     SseDeserializer deserializer,
   );
@@ -896,6 +1320,28 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   ContentRangeDto sse_decode_content_range_dto(SseDeserializer deserializer);
+
+  @protected
+  ContinuedChunkDecisionDto sse_decode_continued_chunk_decision_dto(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  ContinuedChunkResultDto sse_decode_continued_chunk_result_dto(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  ContinuedPlanDto sse_decode_continued_plan_dto(SseDeserializer deserializer);
+
+  @protected
+  ContinuedResponseDecisionDto sse_decode_continued_response_decision_dto(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  ContinuedResponseDecisionKindDto
+  sse_decode_continued_response_decision_kind_dto(SseDeserializer deserializer);
 
   @protected
   DnsAnswerDto sse_decode_dns_answer_dto(SseDeserializer deserializer);
@@ -911,6 +1357,16 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   DnsResponseDto sse_decode_dns_response_dto(SseDeserializer deserializer);
+
+  @protected
+  DohResolverConfigDto sse_decode_doh_resolver_config_dto(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  EchConfigResultDto sse_decode_ech_config_result_dto(
+    SseDeserializer deserializer,
+  );
 
   @protected
   double sse_decode_f_64(SseDeserializer deserializer);
@@ -954,6 +1410,42 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   List<Uint8List> sse_decode_list_list_prim_u_8_strict(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  List<PolicyDiagnosticEventDto> sse_decode_list_policy_diagnostic_event_dto(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  List<PolicyEffectiveRouteEntryDto>
+  sse_decode_list_policy_effective_route_entry_dto(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  List<PolicyFrontColoDto> sse_decode_list_policy_front_colo_dto(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  List<PolicyGroupKindEntryDto> sse_decode_list_policy_group_kind_entry_dto(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  List<PolicyImageStandingDto> sse_decode_list_policy_image_standing_dto(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  List<PolicyRouteKindDto> sse_decode_list_policy_route_kind_dto(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  List<PolicySideEffectDto> sse_decode_list_policy_side_effect_dto(
     SseDeserializer deserializer,
   );
 
@@ -1070,7 +1562,18 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  NetworkRevisionDto sse_decode_network_revision_dto(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  NetworkRouteDto sse_decode_network_route_dto(SseDeserializer deserializer);
+
+  @protected
   String? sse_decode_opt_String(SseDeserializer deserializer);
+
+  @protected
+  bool? sse_decode_opt_box_autoadd_bool(SseDeserializer deserializer);
 
   @protected
   ContentRangeDto? sse_decode_opt_box_autoadd_content_range_dto(
@@ -1083,7 +1586,47 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  EchConfigResultDto? sse_decode_opt_box_autoadd_ech_config_result_dto(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   PlatformInt64? sse_decode_opt_box_autoadd_i_64(SseDeserializer deserializer);
+
+  @protected
+  ImageRouteSampleDto? sse_decode_opt_box_autoadd_image_route_sample_dto(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  NetworkRouteDto? sse_decode_opt_box_autoadd_network_route_dto(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  PolicyFailureKindDto? sse_decode_opt_box_autoadd_policy_failure_kind_dto(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  PolicyFfiError? sse_decode_opt_box_autoadd_policy_ffi_error(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  PolicyRouteKindDto? sse_decode_opt_box_autoadd_policy_route_kind_dto(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  PolicyRoutePinDto? sse_decode_opt_box_autoadd_policy_route_pin_dto(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  PolicySideEffectDto? sse_decode_opt_box_autoadd_policy_side_effect_dto(
+    SseDeserializer deserializer,
+  );
 
   @protected
   RecMuteFilterDto? sse_decode_opt_box_autoadd_rec_mute_filter_dto(
@@ -1109,6 +1652,17 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   int? sse_decode_opt_box_autoadd_u_16(SseDeserializer deserializer);
 
   @protected
+  int? sse_decode_opt_box_autoadd_u_32(SseDeserializer deserializer);
+
+  @protected
+  List<String>? sse_decode_opt_list_String(SseDeserializer deserializer);
+
+  @protected
+  List<PolicySideEffectDto>? sse_decode_opt_list_policy_side_effect_dto(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   Uint8List? sse_decode_opt_list_prim_u_8_strict(SseDeserializer deserializer);
 
   @protected
@@ -1131,6 +1685,112 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   PixivCallbackKindDto sse_decode_pixiv_callback_kind_dto(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  PolicyBindResultDto sse_decode_policy_bind_result_dto(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  PolicyBufferedResponseDto sse_decode_policy_buffered_response_dto(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  PolicyConfigDto sse_decode_policy_config_dto(SseDeserializer deserializer);
+
+  @protected
+  PolicyDestinationPurposeDto sse_decode_policy_destination_purpose_dto(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  PolicyDiagnosticEventDto sse_decode_policy_diagnostic_event_dto(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  PolicyDnsSourceDto sse_decode_policy_dns_source_dto(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  PolicyEffectiveRouteEntryDto sse_decode_policy_effective_route_entry_dto(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  PolicyErrorKindDto sse_decode_policy_error_kind_dto(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  PolicyFailureKindDto sse_decode_policy_failure_kind_dto(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  PolicyFfiError sse_decode_policy_ffi_error(SseDeserializer deserializer);
+
+  @protected
+  PolicyFrontColoDto sse_decode_policy_front_colo_dto(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  PolicyGroupKindEntryDto sse_decode_policy_group_kind_entry_dto(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  PolicyHttpRequestDto sse_decode_policy_http_request_dto(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  PolicyImageStandingDto sse_decode_policy_image_standing_dto(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  PolicyIpFamilyDto sse_decode_policy_ip_family_dto(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  PolicyNetworkModeDto sse_decode_policy_network_mode_dto(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  PolicyRouteKindDto sse_decode_policy_route_kind_dto(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  PolicyRoutePinDto sse_decode_policy_route_pin_dto(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  PolicySideEffectDto sse_decode_policy_side_effect_dto(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  PolicySideEffectKindDto sse_decode_policy_side_effect_kind_dto(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  PolicyStreamEventDto sse_decode_policy_stream_event_dto(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  PolicyStreamEventKindDto sse_decode_policy_stream_event_kind_dto(
     SseDeserializer deserializer,
   );
 
@@ -1307,6 +1967,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  ResolvedHostDto sse_decode_resolved_host_dto(SseDeserializer deserializer);
+
+  @protected
   StorageDbKindDto sse_decode_storage_db_kind_dto(SseDeserializer deserializer);
 
   @protected
@@ -1439,6 +2102,20 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   void
+  sse_encode_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerNativeContinuedFetchTracker(
+    NativeContinuedFetchTracker self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void
+  sse_encode_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerNativeDohResolver(
+    NativeDohResolver self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void
   sse_encode_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerNativeGifEncoder(
     NativeGifEncoder self,
     SseSerializer serializer,
@@ -1448,6 +2125,13 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   void
   sse_encode_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerNativeImageRouteScores(
     NativeImageRouteScores self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void
+  sse_encode_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerNativeNetworkPolicy(
+    NativeNetworkPolicy self,
     SseSerializer serializer,
   );
 
@@ -1481,6 +2165,20 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   void
+  sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerNativeContinuedFetchTracker(
+    NativeContinuedFetchTracker self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void
+  sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerNativeDohResolver(
+    NativeDohResolver self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void
   sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerNativeGifEncoder(
     NativeGifEncoder self,
     SseSerializer serializer,
@@ -1490,6 +2188,13 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   void
   sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerNativeImageRouteScores(
     NativeImageRouteScores self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void
+  sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerNativeNetworkPolicy(
+    NativeNetworkPolicy self,
     SseSerializer serializer,
   );
 
@@ -1559,6 +2264,20 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   void
+  sse_encode_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerNativeContinuedFetchTracker(
+    NativeContinuedFetchTracker self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void
+  sse_encode_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerNativeDohResolver(
+    NativeDohResolver self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void
   sse_encode_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerNativeGifEncoder(
     NativeGifEncoder self,
     SseSerializer serializer,
@@ -1568,6 +2287,13 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   void
   sse_encode_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerNativeImageRouteScores(
     NativeImageRouteScores self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void
+  sse_encode_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerNativeNetworkPolicy(
+    NativeNetworkPolicy self,
     SseSerializer serializer,
   );
 
@@ -1593,6 +2319,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_StreamSink_policy_stream_event_dto_Sse(
+    RustStreamSink<PolicyStreamEventDto> self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_StreamSink_transport_stream_event_dto_Sse(
     RustStreamSink<TransportStreamEventDto> self,
     SseSerializer serializer,
@@ -1603,6 +2335,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   void sse_encode_bool(bool self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_box_autoadd_bool(bool self, SseSerializer serializer);
 
   @protected
   void sse_encode_box_autoadd_content_range_dto(
@@ -1617,6 +2352,18 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_box_autoadd_doh_resolver_config_dto(
+    DohResolverConfigDto self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_box_autoadd_ech_config_result_dto(
+    EchConfigResultDto self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_box_autoadd_i_64(
     PlatformInt64 self,
     SseSerializer serializer,
@@ -1625,6 +2372,60 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_box_autoadd_image_route_sample_dto(
     ImageRouteSampleDto self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_box_autoadd_network_revision_dto(
+    NetworkRevisionDto self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_box_autoadd_network_route_dto(
+    NetworkRouteDto self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_box_autoadd_policy_config_dto(
+    PolicyConfigDto self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_box_autoadd_policy_failure_kind_dto(
+    PolicyFailureKindDto self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_box_autoadd_policy_ffi_error(
+    PolicyFfiError self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_box_autoadd_policy_http_request_dto(
+    PolicyHttpRequestDto self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_box_autoadd_policy_route_kind_dto(
+    PolicyRouteKindDto self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_box_autoadd_policy_route_pin_dto(
+    PolicyRoutePinDto self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_box_autoadd_policy_side_effect_dto(
+    PolicySideEffectDto self,
     SseSerializer serializer,
   );
 
@@ -1698,6 +2499,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   void sse_encode_box_autoadd_u_16(int self, SseSerializer serializer);
 
   @protected
+  void sse_encode_box_autoadd_u_32(int self, SseSerializer serializer);
+
+  @protected
   void sse_encode_box_autoadd_ugoira_frame_header_dto(
     UgoiraFrameHeaderDto self,
     SseSerializer serializer,
@@ -1712,6 +2516,36 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_content_range_dto(
     ContentRangeDto self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_continued_chunk_decision_dto(
+    ContinuedChunkDecisionDto self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_continued_chunk_result_dto(
+    ContinuedChunkResultDto self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_continued_plan_dto(
+    ContinuedPlanDto self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_continued_response_decision_dto(
+    ContinuedResponseDecisionDto self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_continued_response_decision_kind_dto(
+    ContinuedResponseDecisionKindDto self,
     SseSerializer serializer,
   );
 
@@ -1736,6 +2570,18 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_dns_response_dto(
     DnsResponseDto self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_doh_resolver_config_dto(
+    DohResolverConfigDto self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_ech_config_result_dto(
+    EchConfigResultDto self,
     SseSerializer serializer,
   );
 
@@ -1790,6 +2636,48 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_list_list_prim_u_8_strict(
     List<Uint8List> self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_list_policy_diagnostic_event_dto(
+    List<PolicyDiagnosticEventDto> self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_list_policy_effective_route_entry_dto(
+    List<PolicyEffectiveRouteEntryDto> self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_list_policy_front_colo_dto(
+    List<PolicyFrontColoDto> self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_list_policy_group_kind_entry_dto(
+    List<PolicyGroupKindEntryDto> self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_list_policy_image_standing_dto(
+    List<PolicyImageStandingDto> self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_list_policy_route_kind_dto(
+    List<PolicyRouteKindDto> self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_list_policy_side_effect_dto(
+    List<PolicySideEffectDto> self,
     SseSerializer serializer,
   );
 
@@ -1932,7 +2820,22 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_network_revision_dto(
+    NetworkRevisionDto self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_network_route_dto(
+    NetworkRouteDto self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_opt_String(String? self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_opt_box_autoadd_bool(bool? self, SseSerializer serializer);
 
   @protected
   void sse_encode_opt_box_autoadd_content_range_dto(
@@ -1947,8 +2850,56 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_opt_box_autoadd_ech_config_result_dto(
+    EchConfigResultDto? self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_opt_box_autoadd_i_64(
     PlatformInt64? self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_opt_box_autoadd_image_route_sample_dto(
+    ImageRouteSampleDto? self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_opt_box_autoadd_network_route_dto(
+    NetworkRouteDto? self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_opt_box_autoadd_policy_failure_kind_dto(
+    PolicyFailureKindDto? self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_opt_box_autoadd_policy_ffi_error(
+    PolicyFfiError? self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_opt_box_autoadd_policy_route_kind_dto(
+    PolicyRouteKindDto? self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_opt_box_autoadd_policy_route_pin_dto(
+    PolicyRoutePinDto? self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_opt_box_autoadd_policy_side_effect_dto(
+    PolicySideEffectDto? self,
     SseSerializer serializer,
   );
 
@@ -1978,6 +2929,18 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   void sse_encode_opt_box_autoadd_u_16(int? self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_opt_box_autoadd_u_32(int? self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_opt_list_String(List<String>? self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_opt_list_policy_side_effect_dto(
+    List<PolicySideEffectDto>? self,
+    SseSerializer serializer,
+  );
 
   @protected
   void sse_encode_opt_list_prim_u_8_strict(
@@ -2012,6 +2975,138 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_pixiv_callback_kind_dto(
     PixivCallbackKindDto self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_policy_bind_result_dto(
+    PolicyBindResultDto self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_policy_buffered_response_dto(
+    PolicyBufferedResponseDto self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_policy_config_dto(
+    PolicyConfigDto self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_policy_destination_purpose_dto(
+    PolicyDestinationPurposeDto self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_policy_diagnostic_event_dto(
+    PolicyDiagnosticEventDto self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_policy_dns_source_dto(
+    PolicyDnsSourceDto self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_policy_effective_route_entry_dto(
+    PolicyEffectiveRouteEntryDto self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_policy_error_kind_dto(
+    PolicyErrorKindDto self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_policy_failure_kind_dto(
+    PolicyFailureKindDto self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_policy_ffi_error(
+    PolicyFfiError self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_policy_front_colo_dto(
+    PolicyFrontColoDto self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_policy_group_kind_entry_dto(
+    PolicyGroupKindEntryDto self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_policy_http_request_dto(
+    PolicyHttpRequestDto self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_policy_image_standing_dto(
+    PolicyImageStandingDto self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_policy_ip_family_dto(
+    PolicyIpFamilyDto self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_policy_network_mode_dto(
+    PolicyNetworkModeDto self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_policy_route_kind_dto(
+    PolicyRouteKindDto self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_policy_route_pin_dto(
+    PolicyRoutePinDto self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_policy_side_effect_dto(
+    PolicySideEffectDto self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_policy_side_effect_kind_dto(
+    PolicySideEffectKindDto self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_policy_stream_event_dto(
+    PolicyStreamEventDto self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_policy_stream_event_kind_dto(
+    PolicyStreamEventKindDto self,
     SseSerializer serializer,
   );
 
@@ -2247,6 +3342,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_resolved_host_dto(
+    ResolvedHostDto self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_storage_db_kind_dto(
     StorageDbKindDto self,
     SseSerializer serializer,
@@ -2419,6 +3520,38 @@ class RustLibWire implements BaseWire {
       );
 
   void
+  rust_arc_increment_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerNativeContinuedFetchTracker(
+    int ptr,
+  ) => wasmModule
+      .rust_arc_increment_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerNativeContinuedFetchTracker(
+        ptr,
+      );
+
+  void
+  rust_arc_decrement_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerNativeContinuedFetchTracker(
+    int ptr,
+  ) => wasmModule
+      .rust_arc_decrement_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerNativeContinuedFetchTracker(
+        ptr,
+      );
+
+  void
+  rust_arc_increment_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerNativeDohResolver(
+    int ptr,
+  ) => wasmModule
+      .rust_arc_increment_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerNativeDohResolver(
+        ptr,
+      );
+
+  void
+  rust_arc_decrement_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerNativeDohResolver(
+    int ptr,
+  ) => wasmModule
+      .rust_arc_decrement_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerNativeDohResolver(
+        ptr,
+      );
+
+  void
   rust_arc_increment_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerNativeGifEncoder(
     int ptr,
   ) => wasmModule
@@ -2447,6 +3580,22 @@ class RustLibWire implements BaseWire {
     int ptr,
   ) => wasmModule
       .rust_arc_decrement_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerNativeImageRouteScores(
+        ptr,
+      );
+
+  void
+  rust_arc_increment_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerNativeNetworkPolicy(
+    int ptr,
+  ) => wasmModule
+      .rust_arc_increment_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerNativeNetworkPolicy(
+        ptr,
+      );
+
+  void
+  rust_arc_decrement_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerNativeNetworkPolicy(
+    int ptr,
+  ) => wasmModule
+      .rust_arc_decrement_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerNativeNetworkPolicy(
         ptr,
       );
 
@@ -2516,6 +3665,26 @@ extension type RustLibWasmModule._(JSObject _) implements JSObject {
   );
 
   external void
+  rust_arc_increment_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerNativeContinuedFetchTracker(
+    int ptr,
+  );
+
+  external void
+  rust_arc_decrement_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerNativeContinuedFetchTracker(
+    int ptr,
+  );
+
+  external void
+  rust_arc_increment_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerNativeDohResolver(
+    int ptr,
+  );
+
+  external void
+  rust_arc_decrement_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerNativeDohResolver(
+    int ptr,
+  );
+
+  external void
   rust_arc_increment_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerNativeGifEncoder(
     int ptr,
   );
@@ -2532,6 +3701,16 @@ extension type RustLibWasmModule._(JSObject _) implements JSObject {
 
   external void
   rust_arc_decrement_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerNativeImageRouteScores(
+    int ptr,
+  );
+
+  external void
+  rust_arc_increment_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerNativeNetworkPolicy(
+    int ptr,
+  );
+
+  external void
+  rust_arc_decrement_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerNativeNetworkPolicy(
     int ptr,
   );
 

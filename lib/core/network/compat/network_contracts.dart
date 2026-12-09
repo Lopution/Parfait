@@ -38,6 +38,8 @@ class PixivDestinationRegistry {
 
   final Set<String> _extraImageHosts;
 
+  Set<String> get extraImageHosts => _extraImageHosts;
+
   PixivDestination? resolve(Uri uri, PixivDestinationPurpose purpose) {
     final host = _canonicalHost(uri);
     if (host == null || !_allows(host, purpose)) return null;
