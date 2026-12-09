@@ -487,7 +487,7 @@ impl From<TasteProfile> for RecTasteProfileDto {
 impl From<RecTasteProfileDto> for TasteProfile {
     fn from(dto: RecTasteProfileDto) -> Self {
         Self {
-            positive_signal_count: dto.positive_signal_count.max(0) as usize,
+            positive_signal_count: non_negative_usize(dto.positive_signal_count),
             top_tags: dto.top_tags.into_iter().map(Into::into).collect(),
             tag_weights: dto.tag_weights,
             top_authors: dto.top_authors.into_iter().map(Into::into).collect(),
@@ -503,13 +503,18 @@ impl From<RecTasteProfileDto> for TasteProfile {
             tag_document_frequency: dto
                 .tag_document_frequency
                 .into_iter()
-                .map(|(k, v)| (k, v.max(0) as usize))
+                .map(|(k, v)| (k, non_negative_usize(v)))
                 .collect(),
-            observed_work_count: dto.observed_work_count.max(0) as usize,
+            observed_work_count: non_negative_usize(dto.observed_work_count),
             alias_to_canonical: dto.alias_to_canonical,
             positive_work_ids: dto.positive_work_ids.into_iter().collect(),
         }
     }
+}
+
+#[inline]
+fn non_negative_usize(v: i64) -> usize {
+    usize::try_from(v.max(0)).unwrap_or(usize::MAX)
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -697,8 +702,8 @@ pub fn recommend_tag_specificity_multiplier(
 ) -> f64 {
     tag_specificity_multiplier(
         &normalized_key,
-        df.max(0) as usize,
-        corpus_size.max(0) as usize,
+        non_negative_usize(df),
+        non_negative_usize(corpus_size),
     )
 }
 
@@ -709,7 +714,7 @@ pub fn recommend_extract_rare_work_tags(
     max_count: i64,
 ) -> Vec<RecTagDisplayDto> {
     let fold = tag_fold.map(TagFoldTable::from);
-    extract_rare_work_tags(&raw_tags, fold.as_ref(), max_count.max(0) as usize)
+    extract_rare_work_tags(&raw_tags, fold.as_ref(), non_negative_usize(max_count))
         .into_iter()
         .map(|(canonical_key, display_label)| RecTagDisplayDto {
             canonical_key,
@@ -730,7 +735,7 @@ pub fn recommend_build_tag_alias_map(
         .collect();
     let df_usize: HashMap<String, usize> = df_map
         .into_iter()
-        .map(|(k, v)| (k, v.max(0) as usize))
+        .map(|(k, v)| (k, non_negative_usize(v)))
         .collect();
     build_tag_alias_map(&work_tag_sets, &df_usize, &raw_tag_scores)
 }
@@ -741,7 +746,7 @@ pub fn recommend_select_diverse_author_seeds(
     max_seeds: i64,
 ) -> Vec<RecSeedCandidateDto> {
     let core_seeds: Vec<SeedCandidate> = seeds.into_iter().map(Into::into).collect();
-    select_diverse_author_seeds(&core_seeds, max_seeds.max(0) as usize)
+    select_diverse_author_seeds(&core_seeds, non_negative_usize(max_seeds))
         .into_iter()
         .map(Into::into)
         .collect()
@@ -840,7 +845,7 @@ pub fn recommend_predict_action_probabilities(input: RecPredictInputDto) -> RecP
     let df_map: HashMap<String, usize> = input
         .df_map
         .into_iter()
-        .map(|(k, v)| (k, v.max(0) as usize))
+        .map(|(k, v)| (k, non_negative_usize(v)))
         .collect();
     let out = predict_action_probabilities(
         &candidate,
@@ -849,7 +854,7 @@ pub fn recommend_predict_action_probabilities(input: RecPredictInputDto) -> RecP
         &skip,
         &followed,
         &df_map,
-        input.corpus_size.max(0) as usize,
+        non_negative_usize(input.corpus_size),
         input.now_micros,
     );
     RecPredictOutputDto {
@@ -871,7 +876,7 @@ pub fn recommend_apply_oon_multiplier(
 
 #[frb(sync)]
 pub fn recommend_apply_author_diversity(score: f64, prior_count: i64) -> f64 {
-    apply_author_diversity(score, prior_count.max(0) as usize)
+    apply_author_diversity(score, non_negative_usize(prior_count))
 }
 
 #[frb(sync)]
@@ -888,7 +893,7 @@ pub fn recommend_rank_candidates(input: RecRankInputDto) -> RecRankOutputDto {
         &profile,
         input.tilt.into(),
         input.now_micros,
-        input.page_size.max(0) as usize,
+        non_negative_usize(input.page_size),
         &recent_viewed,
         &input.recent_impression_counts,
         &skip,

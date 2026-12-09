@@ -1276,3 +1276,79 @@ fn concurrent_multithread_wal_access_without_busy() {
     assert_eq!(store.count("acc", None).unwrap(), 100);
     assert_eq!(store.outbox_hint("acc").unwrap().count, 100);
 }
+
+#[test]
+fn concurrent_fresh_file_open_and_legacy_migration_serialize_cleanly() {
+    let dir = TempDirGuard::new("fresh-concurrent");
+    let history_path = dir.join("fresh_history.db");
+    let barrier = Arc::new(std::sync::Barrier::new(6));
+
+    std::thread::scope(|s| {
+        for t in 0..6 {
+            let p = history_path.clone();
+            let b = Arc::clone(&barrier);
+            s.spawn(move || {
+                let store = HistoryStore::open_file(p);
+                b.wait();
+                store.database().ensure_open().unwrap();
+                let rec = make_history_record(
+                    "acc",
+                    HistoryContentType::Illust,
+                    (t + 1) as i64,
+                    ((t + 1) * 1000) as i64,
+                    &format!("Fresh {t}"),
+                    "Artist",
+                    Some(t as i64 + 1),
+                    None,
+                );
+                store.upsert(&rec).unwrap();
+            });
+        }
+    });
+
+    let verify = HistoryStore::open_file(&history_path);
+    assert_eq!(verify.count("acc", None).unwrap(), 6);
+
+    // Concurrent first-open calls on one ActionStore run legacy migration single-flight.
+    let feeds_path = dir.join("legacy_feeds.db");
+    let actions_path = dir.join("actions_concurrent.db");
+    {
+        let conn = Connection::open(&feeds_path).unwrap();
+        conn.execute_batch(
+            "CREATE TABLE feed_snapshots (
+                account_id TEXT NOT NULL, feed_key TEXT NOT NULL,
+                ids TEXT NOT NULL, entities TEXT NOT NULL, cursor TEXT,
+                saved_at INTEGER NOT NULL, snapshot_version INTEGER NOT NULL DEFAULT 1,
+                PRIMARY KEY (account_id, feed_key)
+            );
+            CREATE TABLE action_queue (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                owner TEXT NOT NULL, type TEXT NOT NULL, dedupe_key TEXT NOT NULL,
+                payload TEXT NOT NULL, status TEXT NOT NULL,
+                attempt INTEGER NOT NULL DEFAULT 0, next_attempt_at INTEGER,
+                created_at INTEGER NOT NULL
+            );
+            INSERT INTO action_queue (owner, type, dedupe_key, payload, status, attempt, next_attempt_at, created_at)
+            VALUES ('u1', 'bookmark', 'k:1', '{\"id\":1}', 'pending', 0, NULL, 100);
+            PRAGMA user_version = 2;",
+        )
+        .unwrap();
+    }
+    let feeds = Arc::new(FeedStore::open_file(&feeds_path));
+    let actions = Arc::new(ActionStore::open_file(
+        &actions_path,
+        Some(Arc::clone(&feeds)),
+    ));
+    let migrate_barrier = Arc::new(std::sync::Barrier::new(4));
+    std::thread::scope(|s| {
+        for _ in 0..4 {
+            let a = Arc::clone(&actions);
+            let b = Arc::clone(&migrate_barrier);
+            s.spawn(move || {
+                b.wait();
+                let rows = a.list_for("u1").unwrap();
+                assert_eq!(rows.len(), 1);
+            });
+        }
+    });
+}

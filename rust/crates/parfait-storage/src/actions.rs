@@ -2,8 +2,7 @@
 
 use std::collections::HashMap;
 use std::path::PathBuf;
-use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
 
 use rusqlite::{params, OptionalExtension, Transaction};
 
@@ -116,7 +115,7 @@ pub struct RecoverResult {
 pub struct ActionStore {
     db: StorageDatabase,
     legacy_feeds: Option<Arc<FeedStore>>,
-    legacy_migrated: AtomicBool,
+    legacy_migrated: Mutex<bool>,
 }
 
 impl ActionStore {
@@ -133,7 +132,7 @@ impl ActionStore {
         Self {
             db: StorageDatabase::new(target, ACTION_SCHEMA),
             legacy_feeds,
-            legacy_migrated: AtomicBool::new(migrated),
+            legacy_migrated: Mutex::new(migrated),
         }
     }
 
@@ -147,11 +146,15 @@ impl ActionStore {
 
     fn ensure_ready(&self) -> StorageResult<()> {
         self.db.ensure_open()?;
-        if !self.legacy_migrated.load(Ordering::Acquire) {
+        let mut migrated = self
+            .legacy_migrated
+            .lock()
+            .unwrap_or_else(|e| e.into_inner());
+        if !*migrated {
             if let Some(legacy) = &self.legacy_feeds {
                 self.migrate_legacy_actions(legacy)?;
             }
-            self.legacy_migrated.store(true, Ordering::Release);
+            *migrated = true;
         }
         Ok(())
     }

@@ -175,7 +175,7 @@ fn open_and_migrate(target: &DatabaseTarget, spec: SchemaSpec) -> StorageResult<
                 }
                 conn = open_raw(target)?;
                 configure_connection(&conn, target, spec)?;
-                run_create(&mut conn, spec)?;
+                migrate_under_immediate_lock(&mut conn, spec)?;
                 return Ok(conn);
             }
         }
@@ -183,16 +183,35 @@ fn open_and_migrate(target: &DatabaseTarget, spec: SchemaSpec) -> StorageResult<
 
     configure_connection(&conn, target, spec)?;
 
-    if current_version == 0 {
-        run_create(&mut conn, spec)?;
-    } else if current_version < spec.schema_version {
-        let tx = conn.transaction_with_behavior(TransactionBehavior::Immediate)?;
-        (spec.on_upgrade)(&tx, current_version, spec.schema_version)?;
-        tx.pragma_update(None, "user_version", spec.schema_version)?;
-        tx.commit()?;
+    if current_version < spec.schema_version {
+        migrate_under_immediate_lock(&mut conn, spec)?;
     }
 
     Ok(conn)
+}
+
+/// Acquires `BEGIN IMMEDIATE` and re-reads `PRAGMA user_version` under the
+/// write lock so concurrent fresh opens or upgrades never race (`SQLITE-01`).
+fn migrate_under_immediate_lock(conn: &mut Connection, spec: SchemaSpec) -> StorageResult<()> {
+    let tx = conn.transaction_with_behavior(TransactionBehavior::Immediate)?;
+    let locked_version: i32 = tx.query_row("PRAGMA user_version", [], |row| row.get(0))?;
+    if locked_version > spec.schema_version {
+        drop(tx);
+        return Err(StorageError::DowngradeRefused {
+            db_name: spec.db_name,
+            found_version: locked_version,
+            supported_version: spec.schema_version,
+        });
+    }
+    if locked_version == 0 {
+        (spec.on_create)(&tx)?;
+        tx.pragma_update(None, "user_version", spec.schema_version)?;
+    } else if locked_version < spec.schema_version {
+        (spec.on_upgrade)(&tx, locked_version, spec.schema_version)?;
+        tx.pragma_update(None, "user_version", spec.schema_version)?;
+    }
+    tx.commit()?;
+    Ok(())
 }
 
 fn open_raw(target: &DatabaseTarget) -> StorageResult<Connection> {
@@ -229,14 +248,6 @@ fn configure_connection(
     if spec.foreign_keys {
         conn.pragma_update(None, "foreign_keys", "ON")?;
     }
-    Ok(())
-}
-
-fn run_create(conn: &mut Connection, spec: SchemaSpec) -> StorageResult<()> {
-    let tx = conn.transaction_with_behavior(TransactionBehavior::Immediate)?;
-    (spec.on_create)(&tx)?;
-    tx.pragma_update(None, "user_version", spec.schema_version)?;
-    tx.commit()?;
     Ok(())
 }
 
