@@ -40,15 +40,17 @@ pub use hedge::{
 pub use orchestrator::{
     is_original_url, FetchImageOutcome, FetchImageRequest, ImageCacheStats, ImagePipelineConfig,
     ImagePipelineError, ImagePipelineTransport, OpenedOriginalStream, ParfaitImagePipeline,
+    UrlProgressListener,
 };
 pub use origin_refresh::{
     OriginRefresh, OriginRefreshBackend, OriginRefreshRules, ProvenOrigins, ProvenOriginsMemory,
     BUILTIN_ORIGIN_ADDRESSES, BUILTIN_ORIGIN_BOOTSTRAP,
 };
 pub use policy_adapters::{
-    ImageMirrorSpec, ImagePipelineSideEffect, ImageProgressThrottle, PolicyFrontDiscoveryBackend,
-    PolicyImageAttemptBackend, PolicyOriginRefreshBackend, PolicyOriginalResponse,
-    PolicySideEffectSink,
+    validate_loopback_origin, ImageMirrorSpec, ImagePipelineSideEffect, ImageProgressThrottle,
+    LoopbackImageTransport, NoopFrontDiscoveryBackend, NoopOriginRefreshBackend,
+    PolicyFrontDiscoveryBackend, PolicyImageAttemptBackend, PolicyOriginRefreshBackend,
+    PolicyOriginalResponse, PolicySideEffectSink,
 };
 pub use route_discovery::{
     ech_candidate, parse_ech_candidate, CloudflarePrefixes, ExtraFront, FrontColo, FrontProbe,

@@ -7,14 +7,13 @@ import 'package:material_ui/material_ui.dart';
 import 'package:parfait/app/image_tier_cache.dart';
 import 'package:parfait/app/pixiv_image.dart';
 import 'package:parfait/core/entity/illust_entity.dart';
-import 'package:parfait/core/image/image_fetch_scheduler.dart';
 import 'package:parfait/core/image/image_worker.dart';
 import 'package:parfait/core/image/image_worker_providers.dart';
 
 import 'helpers/image_network.dart';
 import 'helpers/waits.dart';
 
-const _backgroundSlots = ImageFetchScheduler.defaultBackgroundSlots;
+const _backgroundSlots = 2;
 
 /// Pumps a bare host on [worker] and returns a context
 /// [PixivImage.preload] can use.

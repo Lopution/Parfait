@@ -2267,3 +2267,259 @@ async fn concurrent_clear_and_store_never_leaves_ghost_index_entry() {
         assert_eq!(count_tmp_files(dir.path()), 0);
     }
 }
+
+#[tokio::test]
+async fn stale_reseed_does_not_overwrite_locally_discovered_fronts_or_proven_origins_on_policy() {
+    use parfait_net::image_pipeline::{ExtraFront, FrontColo};
+
+    let dir = TempDirGuard::new("stale_reseed_protection");
+    let policy = make_noop_policy(NetworkMode::Automatic, "wifi:home");
+    let mirror = Arc::new(RwLock::new(ImageMirrorSpec::Direct));
+    let now_ms = 1_700_000_000_000i64;
+    let fresh_origin = IpAddr::V4(Ipv4Addr::new(210, 140, 139, 205));
+
+    let front_backend = Arc::new(ScriptedFrontBackend {
+        policy: Arc::clone(&policy),
+        discovery: Mutex::new(ImageRouteDiscovery::initial()),
+    });
+    let origin_backend = Arc::new(ScriptedOriginBackend {
+        origins: vec![fresh_origin],
+        saved: Mutex::new(None),
+    });
+    let idle_transport = Arc::new(FirstBreaksTransport {
+        attempts: AtomicUsize::new(0),
+        first_started: Notify::new(),
+        release_first: Notify::new(),
+        first_status: None,
+        payload: Vec::new(),
+    });
+    let mut cfg = ImagePipelineConfig::new(dir.path());
+    cfg.deferred_cache_scan = false;
+    cfg.bootstrap_no_sni_enabled = true;
+    cfg.clock = Some(Arc::new(move || now_ms));
+    cfg.discovery_rng = Some(Box::new(SeededFrontRng::new(42)));
+    let pipeline = ParfaitImagePipeline::with_backends(
+        Arc::clone(&policy),
+        cfg,
+        mirror,
+        idle_transport as Arc<dyn ImagePipelineTransport>,
+        front_backend,
+        origin_backend,
+    )
+    .unwrap();
+
+    // Seed enough samples on the shared policy for both OriginRefresh and FrontDiscovery to fire.
+    for i in 0..FrontDiscoveryRules::RUN_AFTER_LOADS {
+        policy.record_image_route_sample(
+            "wifi:home",
+            ImageRouteSample::failure("origin", now_ms + i64::from(i)),
+            Some(now_ms + i64::from(i)),
+        );
+    }
+    pipeline.on_idle();
+    pipeline.origin_refresh_settled().await;
+    pipeline.front_discovery_settled().await;
+
+    let effects = pipeline.drain_side_effects();
+    assert!(
+        effects.iter().any(|e| matches!(
+            e,
+            ImagePipelineSideEffect::ProvenOriginsUpdated { origins }
+            if origins.addresses == vec![fresh_origin]
+        )),
+        "OriginRefresh should prove fresh_origin locally: {effects:?}"
+    );
+    let discovered = effects
+        .iter()
+        .rev()
+        .find_map(|e| match e {
+            ImagePipelineSideEffect::RouteDiscoveryUpdated {
+                network_identity,
+                discovery,
+            } if network_identity == "wifi:home" => Some(discovery.clone()),
+            _ => None,
+        })
+        .expect("FrontDiscovery should persist local discovery for wifi:home");
+    let local_front = discovered
+        .fronts
+        .first()
+        .expect("FrontDiscovery should keep at least one discovered front")
+        .address;
+
+    // Simulate a stale `applyConfig` arriving with empty proven origins and stale discovery.
+    pipeline.reseed_proven_origins(Some(ProvenOrigins::new(vec![], now_ms - 86_400_000)));
+    let stale_ip = IpAddr::V4(Ipv4Addr::new(104, 16, 99, 99));
+    let stale_disc = ImageRouteDiscovery {
+        fronts: vec![ExtraFront::new(stale_ip, now_ms - 10_000)],
+        rejected: BTreeMap::new(),
+        last_run_at_ms: None,
+        fruitless: 0,
+        colos: BTreeMap::from([(
+            stale_ip,
+            FrontColo {
+                colo: "STALE".to_owned(),
+                at_ms: now_ms - 10_000,
+            },
+        )]),
+    };
+    pipeline.reseed_discovery("wifi:home", Some(stale_disc));
+
+    // Verify shared `policy` STILL keeps `fresh_origin` right after the default bootstrap origin.
+    let first_route = policy.origin_route_for("i.pximg.net", None, Some(now_ms));
+    policy.image_route_failed("i.pximg.net", &first_route, Some(now_ms));
+    let second_route = policy.origin_route_for("i.pximg.net", None, Some(now_ms));
+    assert_eq!(
+        second_route.address,
+        Some(fresh_origin),
+        "stale reseed_proven_origins must NOT wipe locally proven origin on shared policy"
+    );
+
+    // Verify shared `policy` STILL keeps locally discovered `"NRT"` front (not `"STALE"`).
+    policy.record_image_route_sample(
+        "wifi:home",
+        ImageRouteSample::load(
+            format!("ech:{local_front}"),
+            30_000,
+            60_000,
+            8192,
+            now_ms + 50,
+        ),
+        Some(now_ms + 50),
+    );
+    policy.record_image_route_sample(
+        "wifi:home",
+        ImageRouteSample::load(
+            format!("ech:{stale_ip}"),
+            50_000,
+            100_000,
+            8192,
+            now_ms + 100,
+        ),
+        Some(now_ms + 100),
+    );
+    let standings = policy.image_route_standings(Some(now_ms + 100));
+    assert!(
+        standings.iter().any(|s| s.colo.as_deref() == Some("NRT")),
+        "locally discovered NRT front must survive stale reseed on shared policy: {standings:?}"
+    );
+    assert!(
+        standings.iter().all(|s| s.colo.as_deref() != Some("STALE")),
+        "stale reseed_discovery must NOT overwrite locally discovered state on shared policy: {standings:?}"
+    );
+    pipeline.dispose();
+    policy.dispose();
+}
+
+#[tokio::test]
+async fn sync_network_revision_only_bumps_retry_epoch_when_revision_advances() {
+    // 1. `bind_initial_network_identity` keeps revision 0: `sync_network_revision` must sync
+    //    remembered discovery for the bound identity WITHOUT bumping `network_epoch` (no retry!).
+    {
+        let dir = TempDirGuard::new("sync_rev_initial_bind");
+        let policy = make_noop_policy(NetworkMode::Automatic, "initial");
+        let mirror = Arc::new(RwLock::new(ImageMirrorSpec::Direct));
+        let transport = Arc::new(FirstBreaksTransport {
+            attempts: AtomicUsize::new(0),
+            first_started: Notify::new(),
+            release_first: Notify::new(),
+            first_status: None,
+            payload: pattern_bytes(256),
+        });
+        let mut cfg = ImagePipelineConfig::new(dir.path());
+        cfg.deferred_cache_scan = false;
+
+        let pipeline = ParfaitImagePipeline::with_backends(
+            Arc::clone(&policy),
+            cfg,
+            mirror,
+            Arc::clone(&transport) as Arc<dyn ImagePipelineTransport>,
+            Arc::new(NoopFrontBackend {
+                identity: "initial".to_owned(),
+            }),
+            Arc::new(NoopOriginBackend),
+        )
+        .unwrap();
+
+        let p = pipeline.clone();
+        let task = tokio::spawn(async move {
+            p.fetch(FetchImageRequest::foreground(
+                "https://i.pximg.net/img-master/bind0.jpg",
+            ))
+            .await
+        });
+        tokio::time::timeout(Duration::from_secs(2), transport.first_started.notified())
+            .await
+            .expect("first attempt started");
+
+        let (bound, did_rebind) = policy.bind_initial_network_identity("wifi:home");
+        assert!(did_rebind);
+        assert_eq!(bound.value, 0);
+        let synced = pipeline.sync_network_revision();
+        assert_eq!(synced.value, 0);
+        assert_eq!(synced.network_identity, "wifi:home");
+
+        transport.release_first.notify_waiters();
+        assert!(
+            task.await.unwrap().is_err(),
+            "in-flight failure must NOT retry when revision stayed at 0"
+        );
+        assert_eq!(transport.attempts.load(Ordering::Acquire), 1);
+        pipeline.dispose();
+        policy.dispose();
+    }
+
+    // 2. Advancing revision on the SAME network identity (`wifi:home` rev 1 -> rev 2):
+    //    `sync_network_revision` MUST bump `network_epoch` so an in-flight failure retries once.
+    {
+        let dir = TempDirGuard::new("sync_rev_same_identity_advance");
+        let policy = make_noop_policy(NetworkMode::Automatic, "wifi:home");
+        let mirror = Arc::new(RwLock::new(ImageMirrorSpec::Direct));
+        let transport = Arc::new(FirstBreaksTransport {
+            attempts: AtomicUsize::new(0),
+            first_started: Notify::new(),
+            release_first: Notify::new(),
+            first_status: None,
+            payload: pattern_bytes(256),
+        });
+        let mut cfg = ImagePipelineConfig::new(dir.path());
+        cfg.deferred_cache_scan = false;
+
+        let pipeline = ParfaitImagePipeline::with_backends(
+            Arc::clone(&policy),
+            cfg,
+            mirror,
+            Arc::clone(&transport) as Arc<dyn ImagePipelineTransport>,
+            Arc::new(NoopFrontBackend {
+                identity: "wifi:home".to_owned(),
+            }),
+            Arc::new(NoopOriginBackend),
+        )
+        .unwrap();
+
+        let _ = policy.advance_network_revision(Some("wifi:home"));
+        assert_eq!(pipeline.sync_network_revision().value, 1);
+
+        let p = pipeline.clone();
+        let task = tokio::spawn(async move {
+            p.fetch(FetchImageRequest::foreground(
+                "https://i.pximg.net/img-master/same_id_rev2.jpg",
+            ))
+            .await
+        });
+        tokio::time::timeout(Duration::from_secs(2), transport.first_started.notified())
+            .await
+            .expect("first attempt started");
+
+        let rev2 = policy.advance_network_revision(Some("wifi:home"));
+        assert_eq!(rev2.value, 2);
+        assert_eq!(rev2.network_identity, "wifi:home");
+        assert_eq!(pipeline.sync_network_revision().value, 2);
+
+        transport.release_first.notify_waiters();
+        let outcome = task.await.unwrap().expect("must retry once and succeed");
+        assert_eq!(outcome.bytes, 256);
+        assert_eq!(transport.attempts.load(Ordering::Acquire), 2);
+        pipeline.dispose();
+        policy.dispose();
+    }
+}

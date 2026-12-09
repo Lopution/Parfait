@@ -8,7 +8,7 @@ applies_to:
   - lib/app/widgets/ambient_wash.dart
   - lib/app/image_tier_cache.dart
   - lib/app/widgets/image_load_progress.dart
-reviewed: 2026-12-06
+reviewed: 2026-12-09
 ---
 
 # Image pipeline and animated media
@@ -26,17 +26,19 @@ reviewed: 2026-12-06
 - **Rule:** Every Pixiv CDN image, originals included, is painted by
   `PixivImage` (via its native `PixivImageSurface` — zero permanent tickers,
   `OpacityLayer`s, `LayoutBuilder`s, or inner `RepaintBoundary`s once settled)
-  or warmed by `PixivImage.preload`; both load through the image worker
-  isolate, with in-flight codec decodes bounded to 4 concurrent frames in
-  `WorkerImageProvider`. Never paint `WorkerImageProvider` directly. There
-  is no fallback pipeline: `PixivImage` must sit under a `ProviderScope`.
+  or warmed by `PixivImage.preload`; both load through `ImageWorker` backed by
+  Rust `ParfaitImagePipeline` (`NativeImageWorkerBackend`) sharing the single
+  process-wide `Arc<ParfaitNetworkPolicy>`, with in-flight codec decodes
+  bounded to 4 concurrent frames in `WorkerImageProvider`. Never paint
+  `WorkerImageProvider` directly. There is no fallback pipeline: `PixivImage`
+  must sit under a `ProviderScope`.
 - **Why:** A surface painting the provider directly held no demand, so a
   prefetch queued for it was never promoted, and it skipped retry,
   progress and the decode history; `OctoImage` stacked permanent fade
   controllers, `OpacityLayer`s, and `LayoutBuilder`s on every feed card;
   unbounded concurrent decodes saturated the raster/IO threads on flings.
 - **Check:** `test/pixiv_image_pipelines_test.dart` "a card frame stands in while the original loads" "a preload lands on the entry of the widget that will show it" "settled PixivImage leaves zero FadeTransition and zero extra RepaintBoundary"
-- **Code:** `lib/app/pixiv_image.dart`, `lib/app/widgets/pixiv_image_surface.dart`, `lib/core/image/image_worker.dart`, `lib/core/image/worker_image_provider.dart`
+- **Code:** `lib/app/pixiv_image.dart`, `lib/app/widgets/pixiv_image_surface.dart`, `lib/core/image/image_worker.dart`, `lib/core/image/native_image_worker_backend.dart`, `lib/core/image/worker_image_provider.dart`
 
 ### IMG-02 Progress is a subscription by URL
 - **Rule:** Load progress comes from `ImageWorker.watchProgress(url, …)`,
@@ -102,14 +104,14 @@ reviewed: 2026-12-06
 - **Code:** `lib/core/image/blurred_image.dart`, `lib/app/pixiv_image.dart`, `lib/app/widgets/feed/muted_cover.dart`
 
 ### IMG-04 A dead worker is replaced a bounded number of times
-- **Rule:** The isolate starts on the first fetch or startup `warmUp()`. A
-  dead worker fails its pending requests with `ImageWorkerUnavailable` and is
-  replaced on the next fetch, at most `maxStarts` per session; every death
-  goes to the crash log. Snapshots for diagnostics never start a worker.
-- **Why:** An endless respawn loop burned the battery when the isolate
-  crashed on start.
+- **Rule:** The native image pipeline backend starts on the first fetch or
+  startup `warmUp()`. A dead backend fails its pending requests with
+  `ImageWorkerUnavailable` and is replaced on the next fetch, at most
+  `maxStarts` per session; every failure goes to the crash log. Snapshots for
+  diagnostics never start a backend.
+- **Why:** An endless respawn loop burned battery when backend startup failed.
 - **Check:** `test/image_worker_test.dart` "a worker that dies is replaced on the next request" "failed starts are retried until the budget is spent" "a snapshot never starts a worker"
-- **Code:** `lib/core/image/image_worker.dart`
+- **Code:** `lib/core/image/image_worker.dart`, `lib/core/image/native_image_worker_backend.dart`
 
 ### IMG-05 Downloads reuse the worker's disk cache
 - **Rule:** Downloads and the viewer's save read cached files through `ImageWorker.cachedFile` before going to the
@@ -119,22 +121,21 @@ reviewed: 2026-12-06
 - **Code:** `lib/core/image/image_worker.dart`, `lib/core/download`
 
 ### IMG-12 The worker writes files without an IOSink
-- **Rule:** Code in the image worker writes files through an awaited
-  `RandomAccessFile` (`open`, `writeFrom`, `close`), never
-  `File.openWrite`. `DiskImageCache.store` buffers small TLS chunks up to
-  256 KiB via `BytesBuilder(copy: false)` before each `writeFrom`, recreates
-  its directory on demand when missing, cancels the body when it cannot
-  write, and registers active `.tmp` filenames so `openDeferred`/`finishScan`
-  sweeps only stale interrupted writes without deleting live writes or
-  double-counting concurrent `lookupEntry` hits.
-- **Why:** An IOSink whose file cannot be opened reports the error as
-  uncaught and never completes its flush, killing the worker isolate;
-  buffering small TLS chunks avoids hundreds of tiny syscalls per original
-  image while keeping explicit awaited writes, and tracking active `.tmp`
-  files prevents background cold-start scans from unlinking concurrent writes
-  on POSIX filesystems.
+- **Rule:** Image disk writes execute in Rust `DiskImageCache::store` on
+  Tokio's blocking pool (never Dart `File.openWrite` / `IOSink`), buffering
+  small TLS chunks up to 256 KiB before each file write, recreating the cache
+  directory on demand when missing, dropping the upstream body immediately when
+  it cannot write, verifying `expected_length` before atomic `.tmp` rename, and
+  tracking active `.tmp` filenames so `open_deferred`/`finish_scan` sweeps only
+  stale interrupted writes without deleting live writes or double-counting
+  concurrent `lookup_entry` hits.
+- **Why:** Unhandled async sink errors could crash the pipeline; buffering
+  small TLS chunks avoids hundreds of tiny syscalls per original image while
+  keeping explicit fallible writes, and tracking active `.tmp` files prevents
+  background cold-start scans from unlinking concurrent writes on POSIX
+  filesystems.
 - **Check:** `test/disk_image_cache_test.dart` "a directory cleared while the app runs is recreated by the next write" "a write the cache cannot hold fails alone and lets go of the body" "buffered multi-chunk write (>256 KiB) commits exact bytes" "openDeferred async scan keeps active store tmp files and avoids double-counting concurrent lookups"
-- **Code:** `lib/core/image/disk_image_cache.dart`
+- **Code:** `rust/crates/parfait-net/src/image_pipeline/cache.rs`, `rust/crates/parfait-ffi/src/api/image_pipeline.rs`
 
 ## Demand, lanes and retry
 
@@ -156,7 +157,7 @@ reviewed: 2026-12-06
   stalled one held its slot until the idle budget, and a widget that came
   back joined it stalled.
 - **Check:** `test/image_fetch_scheduler_test.dart` "a foreground interest promotes a queued background fetch" "a transfer already streaming is never interrupted by a cancel" "an original nobody wants stops; one still shared runs on" "a streaming transfer that $name stops and admits the next waiter" "a stall that moved on again lets the transfer run on", `test/hedged_image_fetch_test.dart` "a stalled image nobody wants is given up", `test/image_worker_host_test.dart` "an original nobody wants stops, and asking again starts afresh", `test/image_demand_test.dart` "a released URL stays wanted for the grace period"
-- **Code:** `lib/core/image/image_demand.dart`, `lib/core/image/image_fetch_scheduler.dart`, `lib/core/image/image_worker_host.dart`
+- **Code:** `lib/core/image/image_demand.dart`, `lib/core/image/native_image_worker_backend.dart`, `rust/crates/parfait-net/src/image_pipeline/scheduler.rs`, `rust/crates/parfait-net/src/image_pipeline/orchestrator.rs`
 
 ### IMG-07 Two lanes: foreground 8, background 2
 - **Rule:** Background priority is only for `PixivImage.preload` without a
@@ -166,7 +167,7 @@ reviewed: 2026-12-06
   hedges (IMG-16) and three extra range connections (NET-15).
 - **Why:** Prefetches starved visible images of transfer slots.
 - **Check:** `test/image_fetch_scheduler_test.dart` "lane caps hold; a finished transfer admits the next waiter", `test/pixiv_image_preload_test.dart` "a preload the user asked for skips the queued prefetch"
-- **Code:** `lib/core/image/image_fetch_scheduler.dart`
+- **Code:** `rust/crates/parfait-net/src/image_pipeline/scheduler.rs`
 
 ### IMG-16 A stalled visible image is sent again over another route
 - **Rule:** A whole-body image GET (not an original) with no headers for
@@ -186,7 +187,7 @@ reviewed: 2026-12-06
   for its idle budget and a retry. A healthy route sends headers within
   about 2 s (p90) and leaves at most 1.3 s between chunks (p99).
 - **Check:** `test/hedged_image_fetch_test.dart` "a send stalled after its first bytes is sent again elsewhere at 2 s; the second whole body is stored once" "the first send finishing stops the hedge" "a fourth image stalled at once is not sent again" "a prefetch is sent again only once a visible request joins it" "a hedge that $name ends alone" "both sends failing fail with the first one's error" "progress follows the further of the two sends" "lazy monotonic timer resets across chunk bursts and stalls on time", `test/restricted_compat_image_test.dart` "a second send goes to a candidate the first did not use, and finds none once every one was"
-- **Code:** `lib/core/image/hedged_image_fetch.dart`, `lib/core/image/image_worker_host.dart`, `lib/core/network/compat/network_policy_ladder.dart`
+- **Code:** `rust/crates/parfait-net/src/image_pipeline/hedge.rs`, `rust/crates/parfait-net/src/image_pipeline/orchestrator.rs`, `lib/core/network/compat/network_policy_ladder.dart`
 
 ### IMG-08 Retry belongs to the visible image
 - **Rule:** A failed preload is not retried and never reported through
@@ -211,20 +212,21 @@ reviewed: 2026-12-06
   images that failed while the device was offline stayed broken after it
   came back. A network switch failed every image in flight at once.
 - **Check:** `test/pixiv_image_retry_test.dart` "a transient failure retries after 1 s and 3 s, looking like it loads, then shows the image" "three failed retries end in a manual retry button" "a missing image is asked for once; the button asks again" "bytes that do not decode are downloaded again" "a regained network reloads a failed image: ${outcome.name}", `test/pixiv_image_preload_test.dart` "a failed preload stays out of the crash log and is not recorded as decoded" "a warm-up nobody wants any more ends as dropped, without a log line or a request", `test/image_worker_host_test.dart` "a fetch the network changed under is sent once more" "a fetch failing on the same network fails at once"
-- **Code:** `lib/app/pixiv_image.dart`, `lib/core/image/worker_image_provider.dart`, `lib/core/image/image_worker_host.dart`
+- **Code:** `lib/app/pixiv_image.dart`, `lib/core/image/worker_image_provider.dart`, `rust/crates/parfait-net/src/image_pipeline/orchestrator.rs`
 
 ## Tests
 
 ### IMG-09 Image tests run the real worker host
-- **Rule:** Widget tests use `inProcessImageWorker` (real host, cache and
-  scheduler; only `http.Client` scripted) or `withStalledImages`. A test
-  leaving a transfer in flight ends with `unmountPastReleaseGrace`. A test
-  world that answers the path_provider channel overrides
-  `imageWorkerProvider`. Tests reusing a URL clear `imageCache` in
-  `setUp`.
-- **Why:** The production provider spawned a real isolate; the release
-  re-check timer outlived the test; a cached error answered without the
-  network.
+- **Rule:** Widget tests use `inProcessImageWorker` (real Rust `DiskImageCache`
+  and demand/lane scheduling; only `http.Client` scripted) or
+  `withStalledImages`, while native pipeline tests drive
+  `NativeImageWorkerBackend` / `ParfaitImagePipelineBridge` over loopback
+  servers. A test leaving a transfer in flight ends with
+  `unmountPastReleaseGrace`. A test world that answers the path_provider
+  channel overrides `imageWorkerProvider`. Tests reusing a URL clear
+  `imageCache` in `setUp`.
+- **Why:** Production runs real Rust transport sockets; the release re-check
+  timer outlived the test; a cached error answered without the network.
 - **Check:** manual
 - **Code:** `test/helpers/image_network.dart`
 

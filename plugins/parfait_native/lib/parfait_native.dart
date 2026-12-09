@@ -2,6 +2,7 @@ library parfait_native;
 
 export 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart'
     show Int64List;
+export 'src/image_pipeline.dart' show ParfaitImagePipelineBridge;
 export 'src/parfait_native.dart' show ParfaitNative;
 export 'src/pixiv.dart' show ParfaitPixivBridge;
 export 'src/policy.dart' show ParfaitPolicyHttp;
@@ -44,6 +45,19 @@ export 'src/rust/api/auth.dart'
         authTransferIsBareRefreshToken,
         authTransferParseEnvelope,
         authTransferParseInput;
+export 'src/rust/api/image_pipeline.dart'
+    show
+        ImageFetchOutcomeDto,
+        ImagePipelineErrorKindDto,
+        ImagePipelineFfiError,
+        ImageProgressDto,
+        NativeImagePipeline,
+        imagePipelineControlAsync,
+        imagePipelineControlSync,
+        imagePipelineDispose,
+        imagePipelineFetch,
+        imagePipelineNew,
+        imagePipelineProgressStream;
 export 'src/rust/api/media.dart'
     show
         MediaFfiError,

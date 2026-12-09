@@ -15,7 +15,8 @@ applies_to:
   - lib/core/network/compat/secure_resolver.dart
   - lib/core/network/compat/dns_message.dart
   - lib/core/download/**
-  - lib/core/image/image_worker_host.dart
+  - lib/core/image/image_worker.dart
+  - lib/core/image/native_image_worker_backend.dart
   - lib/core/image/image_worker_providers.dart
   - lib/core/platform/local_network.dart
   - lib/core/settings/network_endpoint_validation.dart
@@ -65,10 +66,10 @@ reviewed: 2026-12-09
 - **Code:** `lib/core/network/http_client_providers.dart`, `lib/core/network/compat/pixiv_network_factory.dart`
 
 ### NET-12 The image worker never persists routes
-- **Rule:** The worker reports learned routes, score samples, range marks, and discoveries tagged with their network identity back to the main isolate (sole preference writer); worker configs seed new workers (including any live in-memory ECH config seed from the main policy so the worker avoids redundant cold-start ECH DoH lookups), with fresh worker discoveries outranking stale config.
-- **Why:** Cross-isolate preference writes clobbered each other; main-isolate downloads reuse worker-learned routes.
+- **Rule:** The Rust image pipeline (`ParfaitImagePipeline`) runs directly over the single shared process-wide `Arc<ParfaitNetworkPolicy>` (zero Dart worker isolate, zero `SendPort` protocol, and zero duplicate policy/resolver/pool state) and never writes `SharedPreferences` directly. Learned routes, score samples, range marks, front discoveries, and proven origins drain via `drain_side_effects()` into main-isolate preference stores (sole preference writer) tagged with their network identity, with fresh Rust discoveries outranking stale reseed configs.
+- **Why:** Single-writer preference ownership avoids clobbered writes, and sharing one process-wide `Arc<ParfaitNetworkPolicy>` eliminates redundant cold-start ECH/DoH lookups and duplicate connection pools between API, downloads, and images.
 - **Check:** `test/image_worker_host_test.dart` "route samples go back to the main isolate under their network", `test/route_discovery_test.dart` "the worker sends its discoveries home, and a config sent before the main isolate heard of one does not undo it"
-- **Code:** `lib/core/image/image_worker_host.dart`, `lib/core/image/image_worker_providers.dart`, `lib/core/network/compat/route_kind_store.dart`, `lib/core/network/compat/image_route_score_store.dart`
+- **Code:** `lib/core/image/native_image_worker_backend.dart`, `lib/core/image/image_worker_providers.dart`, `rust/crates/parfait-net/src/image_pipeline/orchestrator.rs`, `lib/core/network/compat/route_kind_store.dart`, `lib/core/network/compat/image_route_score_store.dart`
 
 ### NET-13 Diagnostics and errors carry no secrets
 - **Rule:** Route diagnostics carry only host, purpose, route, DNS source, IP family, failure, latency, and revision (no queries, cookies, tokens, bodies, or full IPs). Error details clamp body snippets without credentials; DNS discrepancies stay secondary when ECH/no-SNI succeeds.
@@ -88,7 +89,7 @@ reviewed: 2026-12-09
 - **Rule:** Originals and downloads run one connection at a time (`bytes=N-`; only 206 with total continues, while an initial 200 is consumed as a complete file). Continuations send `If-Range` with the first ETag and require 206 matching offset and total (else terminal `ContinuedFetchMismatch`). A 200 to a continuation requested without `If-Range` marks the candidate as range-ignoring per network and retries elsewhere without consuming its bytes. All ranges of a transfer share one `ImageRoutePin`.
 - **Why:** Mismatched ranges corrupted files, and parallel range splitting lost to single-connection streaming on every measured network.
 - **Check:** `test/continued_fetch_test.dart` "every continuation asks If-Range with the first ETag" "$name fails the transfer without appending or a retry" "a 200 to a continuation without If-Range is asked again elsewhere; each time, it fails the transfer" "streams $size bytes on one connection" "cancelling closes the live connection", `test/restricted_compat_image_test.dart` "every range of a transfer keeps to the route of its first" "a resumed transfer tries last a route that sent a whole file for a range, until it serves one", `test/download_resume_test.dart` "a large file arrives on one connection, in order" "a retry after pause continues from the anchor", `test/image_worker_host_test.dart` "arrives whole on one range request, its progress against the whole length"
-- **Code:** `lib/core/network/compat/continued_fetch.dart`, `lib/core/network/compat/network_policy_ladder.dart`, `lib/core/download/download_manager.dart`, `lib/core/download/download_manager_adapters.dart`, `lib/core/image/image_worker_host.dart`
+- **Code:** `lib/core/network/compat/continued_fetch.dart`, `lib/core/network/compat/network_policy_ladder.dart`, `lib/core/download/download_manager.dart`, `lib/core/download/download_manager_adapters.dart`, `rust/crates/parfait-net/src/image_pipeline/policy_adapters.rs`
 
 ### NET-16 A stopped connection continues from its received byte
 - **Rule:** On `ImageStall.body`/`ImageStall.headers`, error, or early EOF (paused readers excluded), the transfer closes and continues from its received byte up to `ContinuedFetch.defaultContinuations` times. Consecutive zero-byte stops switch routes via `ImageRoutePin.awayFrom`. Past the bound, normal idle timeout ends the transfer as a transport failure (preserving download resume anchors). Teardown uses `subscription.cancel().ignore()` before closing.
