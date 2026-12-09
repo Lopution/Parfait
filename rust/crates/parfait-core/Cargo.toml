@@ -1,0 +1,10 @@
+[package]
+name = "parfait-core"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "Flutter-independent core domain, host contracts, and native engines for Parfait."
+
+[dependencies]
+crc32fast.workspace = true
+flate2.workspace = true
