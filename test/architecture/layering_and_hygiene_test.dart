@@ -791,4 +791,139 @@ void main() {
       },
     ),
   );
+
+  test(
+    'PREF-09 SharedPreferencesAsync is constructed only in shared_preferences.dart',
+    () => expectNoLibMatch(
+      RegExp(
+        r'\b(?:SharedPreferencesAsync|SharedPreferencesWithCache)\s*\('
+        r'|\bSharedPreferences\.getInstance\s*\(',
+      ),
+      'PREF-09 obtain SharedPreferencesAsync from sharedPreferencesProvider '
+      'or createSharedPreferences() in lib/core/settings/shared_preferences.dart',
+      exclude: const {'lib/core/settings/shared_preferences.dart'},
+    ),
+  );
+
+  test('PREF-09 SharedPreferences keys come only from PreferenceKeys', () {
+    const typedMethod =
+        r'\.(?:get|set)(?:String|Int|Double|Bool|StringList)\s*\(\s*';
+    final directTypedLiteral = RegExp('$typedMethod(?:r?[\'"])');
+    final typedKeyArg = RegExp('$typedMethod([A-Za-z_][A-Za-z0-9_]*)');
+    final prefsVarDecl = RegExp(
+      r'\bSharedPreferencesAsync\??\s+([A-Za-z_][A-Za-z0-9_]*)\b'
+      r'|\b(?:final|var)\s+([A-Za-z_][A-Za-z0-9_]*)\s*=\s*[^;]*\b'
+      r'(?:sharedPreferencesProvider|createSharedPreferences\s*\()',
+    );
+    final storageKeyLiteral = RegExp(
+      r'''\b(?:storageKey|persistenceKey)\s*:\s*r?['"]'''
+      r'''|\bconst\s+(?:String\s+)?\w*StorageKey\s*=\s*r?['"]''',
+    );
+    final literalKeyDecl = RegExp(
+      r'''\b(?:static\s+)?const\s+(?:String\s+)?([A-Za-z_][A-Za-z0-9_]*)\s*=\s*r?['"]'''
+      r'''|\bString\s+([A-Za-z_][A-Za-z0-9_]*)\s*\([^)]*\)\s*=>\s*r?['"]''',
+    );
+    final setConstDecl = RegExp(
+      r'\b(?:static\s+)?const\s+(?:<[^>]+>\s*)?([A-Za-z_][A-Za-z0-9_]*)\s*=\s*(?:<[^>]+>\s*)?\{([^}]*)\}',
+      dotAll: true,
+    );
+    final quotePattern = RegExp(r'''r?['"]''');
+    final identPattern = RegExp(r'\b[A-Za-z_][A-Za-z0-9_]*\b');
+
+    final violations = <String>[];
+    for (final MapEntry(key: path, value: src) in libNoComments.entries) {
+      if (path == 'lib/core/settings/preference_keys.dart' ||
+          _isGeneratedLibFile(path)) {
+        continue;
+      }
+      if (storageKeyLiteral.hasMatch(src)) {
+        violations.add(
+          '  $path: raw string literal used as storageKey/persistenceKey',
+        );
+      }
+
+      final receivers = <String>[
+        r'(?:read|watch)\(\s*sharedPreferencesProvider\s*\)',
+        r'createSharedPreferences\s*\(\s*\)',
+        for (final m in prefsVarDecl.allMatches(src))
+          RegExp.escape((m.group(1) ?? m.group(2))!),
+      ];
+      final receiverExpr = '(?:${receivers.join('|')})';
+      final directRemoveLiteral = RegExp(
+        '$receiverExpr\\s*\\.(?:remove|containsKey)\\s*\\(\\s*r?[\'"]'
+        '|$receiverExpr\\s*\\.(?:getAll|getKeys|clear)\\s*\\([^)]*allowList\\s*:'
+        '\\s*(?:const\\s+)?(?:<[^>]+>\\s*)?\\{[^}]*r?[\'"]',
+        dotAll: true,
+      );
+      if (directTypedLiteral.hasMatch(src) ||
+          directRemoveLiteral.hasMatch(src)) {
+        violations.add(
+          '  $path: raw string literal passed to SharedPreferencesAsync',
+        );
+      }
+
+      final keyIdents = <String>{
+        for (final m in typedKeyArg.allMatches(src)) m.group(1)!,
+      };
+      final removeArg = RegExp(
+        '$receiverExpr\\s*\\.(?:remove|containsKey)\\s*\\(\\s*([A-Za-z_][A-Za-z0-9_]*)',
+      );
+      for (final m in removeArg.allMatches(src)) {
+        keyIdents.add(m.group(1)!);
+      }
+      final allowListArg = RegExp(
+        '$receiverExpr\\s*\\.(?:getAll|getKeys|clear)\\s*\\([^)]*allowList\\s*:\\s*([A-Za-z_][A-Za-z0-9_]*)',
+        dotAll: true,
+      );
+      final allowListIdents = <String>{
+        for (final m in allowListArg.allMatches(src)) m.group(1)!,
+      };
+      if (keyIdents.isEmpty && allowListIdents.isEmpty) continue;
+
+      if (!src.contains('PreferenceKeys.')) {
+        violations.add(
+          '  $path: calls SharedPreferencesAsync without referencing PreferenceKeys',
+        );
+      }
+
+      final literalConsts = <String>{
+        for (final m in literalKeyDecl.allMatches(src))
+          (m.group(1) ?? m.group(2))!,
+      };
+      for (final ident in keyIdents) {
+        if (literalConsts.contains(ident)) {
+          violations.add(
+            '  $path: SharedPreferences key `$ident` is a raw string literal',
+          );
+        }
+      }
+      if (allowListIdents.isNotEmpty) {
+        for (final m in setConstDecl.allMatches(src)) {
+          if (!allowListIdents.contains(m.group(1))) continue;
+          final body = m.group(2)!;
+          if (quotePattern.hasMatch(body)) {
+            violations.add(
+              '  $path: allowList `${m.group(1)}` contains a raw string literal',
+            );
+          }
+          for (final tok in identPattern.allMatches(body)) {
+            if (literalConsts.contains(tok.group(0))) {
+              violations.add(
+                '  $path: allowList `${m.group(1)}` includes literal key `${tok.group(0)}`',
+              );
+            }
+          }
+        }
+      }
+    }
+
+    expect(
+      violations,
+      isEmpty,
+      reason:
+          'PREF-09 define every SharedPreferences key in '
+          'lib/core/settings/preference_keys.dart (PreferenceKeys.*):\n'
+          '${violations.join('\n')}',
+    );
+  });
 }

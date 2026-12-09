@@ -1,5 +1,7 @@
 import 'dart:async';
+
 import '../app/ui/chrome/parfait_scaffold.dart';
+
 import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart' show kIsWeb;
@@ -22,6 +24,7 @@ import '../core/recommendation/recommendation_providers.dart';
 import '../core/watchlater/watch_later_store.dart';
 import '../core/settings/app_settings.dart';
 import '../core/settings/appearance_providers.dart';
+import '../core/settings/preference_keys.dart';
 import '../core/settings/settings_controller.dart';
 import '../core/settings/shared_preferences.dart';
 import '../core/log.dart';
@@ -128,16 +131,17 @@ class _ParfaitAppState extends ConsumerState<ParfaitApp>
     );
   }
 
-  static const _legacyTranslationRetiredKey = 'legacy_translation_retired_v1';
-
   Future<void> _retireLegacyTranslationSession() async {
     try {
       final prefs = ref.read(sharedPreferencesProvider);
-      if (await prefs.getBool(_legacyTranslationRetiredKey) == true) return;
+      if (await prefs.getBool(PreferenceKeys.legacyTranslationRetired) ==
+          true) {
+        return;
+      }
       await retireLegacyTranslationData(
         ref.read(translationCredentialStoreProvider),
       );
-      await prefs.setBool(_legacyTranslationRetiredKey, true);
+      await prefs.setBool(PreferenceKeys.legacyTranslationRetired, true);
     } catch (error) {
       log('translation legacy credential cleanup failed: $error');
     }

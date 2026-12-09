@@ -16,6 +16,7 @@ reviewed: 2026-12-05
 - [Migration and writes](#migration-and-writes)
 - [Secrets and transfer](#secrets-and-transfer)
 - [Editable state](#editable-state)
+- [Registry and ownership](#registry-and-ownership)
 
 ## Migration and writes
 
@@ -138,3 +139,21 @@ reviewed: 2026-12-05
   frame.
 - **Check:** `test/window_geometry_test.dart` "a first launch opens at the default size, centred on the work area" "a saved place mostly off the work area is centred instead" "a saved place picks the display it overlaps most"; `test/app_settings_test.dart` "the desktop window place round-trips; damage falls back"
 - **Code:** `lib/app/window/desktop_window.dart`, `lib/app/window/window_geometry.dart`, `lib/core/settings/app_settings.dart`, `lib/core/settings/settings_controller.dart`
+
+## Registry and ownership
+
+### PREF-09 SharedPreferences ownership and keys live in one place
+- **Rule:** Production `lib/` code never instantiates `SharedPreferencesAsync`
+  (or legacy/cached `SharedPreferences`) directly outside
+  `lib/core/settings/shared_preferences.dart`: widgets and stores receive it
+  through `sharedPreferencesProvider`, and pre-`runApp` bootstrap calls
+  `createSharedPreferences()`. Every SharedPreferences key (static or
+  parameterized) is defined solely in `PreferenceKeys`
+  (`lib/core/settings/preference_keys.dart`) with frozen string values; callers
+  never pass raw string literals to preferences read/write/remove/allowList
+  APIs or `storageKey`/`persistenceKey` parameters.
+- **Why:** Ad-hoc `SharedPreferencesAsync()` instances bypassed provider
+  overrides and test isolation, and scattered inline key literals risked
+  collisions, silent data loss on renames, and unindexed persistence namespaces.
+- **Check:** `test/architecture/layering_and_hygiene_test.dart` "PREF-09 SharedPreferencesAsync is constructed only in shared_preferences.dart" "PREF-09 SharedPreferences keys come only from PreferenceKeys"
+- **Code:** `lib/core/settings/shared_preferences.dart`, `lib/core/settings/preference_keys.dart`, `lib/app/layout/two_pane.dart`, `lib/app/window/desktop_window.dart`

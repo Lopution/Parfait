@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../auth/account_store.dart';
+import '../settings/preference_keys.dart';
 import '../settings/shared_preferences.dart';
 
 /// Reader surface preset. `system` follows the app theme; the
@@ -155,28 +156,29 @@ class NovelReaderSettings {
 class NovelReaderSettingsStore {
   NovelReaderSettingsStore(this._preferences);
 
-  static const _key = 'parfait.novel.reader_settings.v1';
-
   final SharedPreferencesAsync _preferences;
 
   Future<NovelReaderSettings> load() async {
-    final raw = await _preferences.getString(_key);
-    if (raw == null) return const NovelReaderSettings();
-    try {
-      final decoded = jsonDecode(raw);
-      if (decoded is Map<String, Object?>) {
-        return NovelReaderSettings.fromJson(decoded);
-      }
-    } on FormatException {
-      // A corrupt blob falls back to defaults rather than breaking reading.
-    }
-    return const NovelReaderSettings();
+    final decoded = await _readMap(
+      _preferences,
+      PreferenceKeys.novelReaderSettings,
+    );
+    return decoded.isEmpty
+        ? const NovelReaderSettings()
+        : NovelReaderSettings.fromJson(decoded);
   }
 
-  Future<void> save(NovelReaderSettings settings) {
-    return _preferences.setString(_key, jsonEncode(settings.toJson()));
-  }
+  Future<void> save(NovelReaderSettings settings) => _preferences.setString(
+    PreferenceKeys.novelReaderSettings,
+    jsonEncode(settings.toJson()),
+  );
 }
+
+/// Entries beyond this cap are evicted oldest-first so bounded resume maps
+/// never grow without limit.
+const _maxRecentEntries = 200;
+
+String _accountEntryKey(String accountId, int id) => '$accountId:$id';
 
 /// Per-novel reading position, account-scoped like browsing history: the
 /// key is `<accountId>:<novelId>` so an account switch never restores a
@@ -184,17 +186,7 @@ class NovelReaderSettingsStore {
 class NovelProgressStore {
   NovelProgressStore(this._preferences);
 
-  static const _key = 'parfait.novel.progress.v1';
-
-  /// Entries beyond this cap are evicted oldest-first — a novel library is
-  /// unbounded, the resume map must not be.
-  static const _maxEntries = 200;
-
   final SharedPreferencesAsync _preferences;
-
-  String _entryKey(String accountId, int novelId) => '$accountId:$novelId';
-
-  Future<Map<String, Object?>> _readAll() => _readMap(_preferences, _key);
 
   /// Returns the saved `NovelAnchor` payload as primitives — the typed
   /// `NovelAnchor` lives in the features layer (novel_layout), so the store
@@ -203,8 +195,8 @@ class NovelProgressStore {
     String accountId,
     int novelId,
   ) async {
-    final all = await _readAll();
-    final entry = all[_entryKey(accountId, novelId)];
+    final all = await _readMap(_preferences, PreferenceKeys.novelProgress);
+    final entry = all[_accountEntryKey(accountId, novelId)];
     if (entry is! Map<String, Object?>) return null;
     final paragraphId = entry['p'];
     final offset = entry['o'];
@@ -217,18 +209,12 @@ class NovelProgressStore {
     int novelId, {
     required String paragraphId,
     required int offset,
-  }) async {
-    final all = await _readAll();
-    final key = _entryKey(accountId, novelId);
-    // Insertion order is recency order for our purposes: re-saving an
-    // entry must reinsert it at the end — a plain `all[key] =` keeps the
-    // original position, so an often-reread novel would still be evicted
-    // first. Removing before the write makes trimming from the front
-    // genuinely drop the stalest.
-    all.remove(key);
-    all[key] = {'p': paragraphId, 'o': offset};
-    await _writeRecent(_preferences, _key, all, _maxEntries);
-  }
+  }) => _putRecent(
+    _preferences,
+    PreferenceKeys.novelProgress,
+    _accountEntryKey(accountId, novelId),
+    {'p': paragraphId, 'o': offset},
+  );
 }
 
 /// The novel of each series an account opened last, for the series page's
@@ -238,30 +224,23 @@ class NovelProgressStore {
 class NovelSeriesLastReadStore {
   NovelSeriesLastReadStore(this._preferences);
 
-  static const _key = 'parfait.novel.series-last.v1';
-  static const _maxEntries = 200;
-
   final SharedPreferencesAsync _preferences;
-
-  String _entryKey(String accountId, int seriesId) => '$accountId:$seriesId';
 
   Future<int?> read(String accountId, int seriesId) async {
     final novelId = (await _readMap(
       _preferences,
-      _key,
-    ))[_entryKey(accountId, seriesId)];
+      PreferenceKeys.novelSeriesLastRead,
+    ))[_accountEntryKey(accountId, seriesId)];
     return novelId is int && novelId > 0 ? novelId : null;
   }
 
-  Future<void> write(String accountId, int seriesId, int novelId) async {
-    final all = await _readMap(_preferences, _key);
-    final key = _entryKey(accountId, seriesId);
-    if (all[key] == novelId) return;
-    // Reinserted at the end, so trimming from the front drops the stalest.
-    all.remove(key);
-    all[key] = novelId;
-    await _writeRecent(_preferences, _key, all, _maxEntries);
-  }
+  Future<void> write(String accountId, int seriesId, int novelId) => _putRecent(
+    _preferences,
+    PreferenceKeys.novelSeriesLastRead,
+    _accountEntryKey(accountId, seriesId),
+    novelId,
+    skipIfUnchanged: true,
+  );
 }
 
 /// The JSON map saved under [key]; a corrupt one reads as empty instead of
@@ -281,18 +260,24 @@ Future<Map<String, Object?>> _readMap(
   return {};
 }
 
-/// Saves [all], insertion order being recency, trimmed from the front to
-/// [maxEntries].
-Future<void> _writeRecent(
+/// Updates [entryKey] in the recency-ordered JSON map at [key] and trims the
+/// oldest entries beyond [_maxRecentEntries].
+Future<void> _putRecent(
   SharedPreferencesAsync preferences,
   String key,
-  Map<String, Object?> all,
-  int maxEntries,
-) {
-  while (all.length > maxEntries) {
+  String entryKey,
+  Object value, {
+  bool skipIfUnchanged = false,
+}) async {
+  final all = await _readMap(preferences, key);
+  if (skipIfUnchanged && all[entryKey] == value) return;
+  // Reinserted at the end so trimming from the front drops the stalest.
+  all.remove(entryKey);
+  all[entryKey] = value;
+  while (all.length > _maxRecentEntries) {
     all.remove(all.keys.first);
   }
-  return preferences.setString(key, jsonEncode(all));
+  await preferences.setString(key, jsonEncode(all));
 }
 
 final novelReaderSettingsStoreProvider = Provider<NovelReaderSettingsStore>(
