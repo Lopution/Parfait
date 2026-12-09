@@ -3,10 +3,12 @@ import 'package:flutter_test/flutter_test.dart';
 
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
+import 'package:parfait/core/image/image_worker_providers.dart';
 import 'package:parfait/core/network/http_client_providers.dart';
 
 import 'api_responses.dart';
 import 'fake_account.dart';
+import 'image_network.dart';
 
 Map<String, dynamic> spotlightArticleJson(
   int id, {
@@ -86,6 +88,7 @@ Future<(ProviderContainer, SpotlightFixture)> makeSpotlightWorld({
   final container = await signedInApiContainer(
     activeFixture.client(),
     overrides: [
+      imageWorkerProvider.overrideWithValue(stalledImageWorker()),
       if (webClient != null)
         thirdPartyHttpClientProvider.overrideWithValue(webClient),
     ],
