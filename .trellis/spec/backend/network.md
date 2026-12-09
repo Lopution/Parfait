@@ -5,7 +5,7 @@ applies_to:
   - lib/core/auth/oauth_service.dart
   - lib/core/platform/network_identity.dart
   - lib/core/settings/image_mirror.dart
-reviewed: 2026-12-05
+reviewed: 2026-12-09
 ---
 
 # Network routes, scoring and replay policy
@@ -37,16 +37,16 @@ reviewed: 2026-12-05
 - **Code:** `lib/core/network/compat/image_route_scores.dart`, `lib/core/network/compat/image_route_score_store.dart`, `lib/core/network/compat/network_policy.dart`, `lib/core/network/compat/network_policy_idle_guard.dart`, `lib/core/network/compat/network_policy_ladder.dart`
 
 ### NET-20 Each network finds its own Cloudflare fronts
-- **Rule:** Beyond ECH config hints, each network keeps extra Cloudflare fronts (4 `ech:` total; seed `162.159.152.4` initially). `FrontDiscovery` runs in the image worker only while idle (after 20 samples or when all sampled fronts cost >= 1.5x best or fail > 30%, min 6 h backoff up to 48 h), probing 8 addresses across 15 prefixes (10 s each, verified `cdn-cgi/trace` + thumbnail) and keeping the best two (< 0.8x cost or new colo <= 1.2x). Failed fronts cool down 24 h; fronts >= 1.5x for a day drop. Results persist per network via the main isolate (NET-12).
+- **Rule:** Beyond ECH config hints, each network keeps extra Cloudflare fronts (4 `ech:` total; seed `162.159.152.4` initially). Rust `FrontDiscovery` runs in `ParfaitImagePipeline` only while idle (after 20 samples or when all sampled fronts cost >= 1.5x best or fail > 30%, min 6 h backoff up to 48 h), probing 8 addresses across 15 prefixes (10 s each, verified `cdn-cgi/trace` + thumbnail) and keeping the best two (< 0.8x cost or new colo <= 1.2x). Failed fronts cool down 24 h; fronts >= 1.5x for a day drop. Results drain as side-effects and persist per network via the main-isolate preference store (NET-12).
 - **Why:** Anycast colo varies by carrier and prefix; every front must prove it serves real images without 403/stalls.
 - **Check:** `test/route_discovery_test.dart` "a run keeps the two fronts that beat the hints or add a colo, rejects the 403, refused, colourless and slow ones, and only that network routes through them; labels are read again a day on" "a front worse than the best other for a day is dropped; a better sample starts the day again" "a discovery survives a restart and seeds a new worker's candidates" "the sample spreads over Cloudflare's prefixes by size" "a run is due"
-- **Code:** `lib/core/network/compat/front_discovery.dart`, `lib/core/network/compat/image_route_discovery.dart`, `lib/core/image/image_worker_host.dart`
+- **Code:** `rust/crates/parfait-net/src/image_pipeline/front_discovery.rs`, `rust/crates/parfait-net/src/image_pipeline/route_discovery.rs`, `lib/core/network/compat/image_route_discovery.dart`, `lib/core/image/native_image_worker_backend.dart`
 
 ### NET-21 Pixiv's origin addresses follow encrypted DNS
-- **Rule:** At most once daily while idle, `OriginRefresh` queries `i.pximg.net` via DoH (never system DNS), proves each new public IP with a verified empty-SNI image GET (10 s), keeps up to ten, and drops addresses DNS no longer lists. Visible loads pause probing and resume later without re-querying. Proven addresses failing three loads without a full response cool down for 24 h (reset on network/setting change); built-in addresses never cool down. Results sync to the main isolate's fast-route store (NET-12).
+- **Rule:** At most once daily while idle, Rust `OriginRefresh` queries `i.pximg.net` via DoH (never system DNS), proves each new public IP with a verified empty-SNI image GET (10 s), keeps up to ten, and drops addresses DNS no longer lists. Visible loads pause probing and resume later without re-querying. Proven addresses failing three loads without a full response cool down for 24 h (reset on network/setting change); built-in addresses never cool down. Results drain to the main-isolate fast-route store (NET-12).
 - **Why:** Origin IPs rotate between releases while mainland system DNS poisons them.
 - **Check:** `test/route_discovery_test.dart` "it keeps the address DNS names that serves an image, ignores those that do not, and asks once a day" "a proven address from a new worker's config is tried after the last served one, and is skipped once it $failure three loads in a row, even after an origin refresh; a built-in one never is" "the worker sends its proven origins home, and a config sent before the main isolate heard of them does not undo them" "a visible image arriving mid-refresh stops it before the next probe; the next idle sample probes the rest of the same DNS answer" "a whole image from a proven address between its failures starts its count again"
-- **Code:** `lib/core/network/compat/origin_refresh.dart`, `lib/core/network/compat/network_fast_route_store.dart`, `lib/core/network/compat/network_policy.dart`
+- **Code:** `rust/crates/parfait-net/src/image_pipeline/origin_refresh.rs`, `lib/core/network/compat/network_fast_route_store.dart`, `lib/core/network/compat/network_policy.dart`
 
 ### NET-19 A network is its carrier or its link
 - **Rule:** Network identity keys route memory, scoreboards, and auto image source. On Android it tracks the default network callback on the main looper (`mobile:<MCC+MNC>`, `wifi:<hash>` of IPv6 /32 or gateways+DNS, `vpn`, `none`, or bare `wifi`/`mobile`); elsewhere it uses `connectivity_plus`. When the first online identity arrives at cold start (`0/initial` → first non-`none` identity), `bindInitialNetworkIdentity` re-keys pooled clients, route memory, and DoH/ECH caches in place without closing warm pools or bumping the revision; every subsequent identity change (including data-SIM switches and offline transitions) advances the network revision.

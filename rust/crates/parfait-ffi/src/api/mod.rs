@@ -1,7 +1,9 @@
 pub mod auth;
+pub mod image_pipeline;
 pub mod init;
 pub mod media;
 pub mod net;
+pub mod pixiv;
 pub mod policy;
 pub mod recommend;
 pub mod storage;

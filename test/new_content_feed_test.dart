@@ -8,6 +8,7 @@ import 'package:go_router/go_router.dart';
 import 'package:parfait/app/icons/app_icons.dart';
 import 'package:parfait/app/pull_to_refresh.dart';
 import 'package:parfait/app/widgets/func_bottom_nav.dart';
+import 'package:parfait/core/image/image_worker_providers.dart';
 import 'package:parfait/core/paging/feed_snapshot_store.dart';
 import 'package:parfait/core/new/new_feed_controller.dart';
 import 'package:parfait/core/new/new_feed_models.dart';
@@ -19,6 +20,7 @@ import 'helpers/fake_account.dart';
 import 'helpers/memory_feed_snapshot_store.dart';
 import 'helpers/fake_settings.dart';
 import 'helpers/illust_fixtures.dart';
+import 'helpers/image_network.dart';
 import 'helpers/localized_app.dart';
 import 'helpers/prompt_host.dart';
 import 'helpers/view_size.dart';
@@ -104,6 +106,7 @@ Future<(ProviderContainer, _NewFeeds)> _makeWorld({
   final container = await signedInApiContainer(
     PixivApi({...backgroundRoutes, ...shellRoutes, ...feeds.routes}).client,
     overrides: [
+      imageWorkerProvider.overrideWithValue(stalledImageWorker()),
       feedSnapshotStoreProvider.overrideWithValue(MemoryFeedSnapshotStore()),
     ],
   );

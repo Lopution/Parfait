@@ -1,74 +1,4 @@
 import 'dart:io';
-import 'dart:math' as math;
-import 'dart:typed_data';
-
-import 'image_route_scores.dart';
-
-/// Cloudflare's IPv4 prefixes, from `https://www.cloudflare.com/ips-v4` on
-/// 2026-11-03. They change rarely; a stale list only narrows the sample.
-abstract final class CloudflarePrefixes {
-  static const all = [
-    '173.245.48.0/20',
-    '103.21.244.0/22',
-    '103.22.200.0/22',
-    '103.31.4.0/22',
-    '141.101.64.0/18',
-    '108.162.192.0/18',
-    '190.93.240.0/20',
-    '188.114.96.0/20',
-    '197.234.240.0/22',
-    '198.41.128.0/17',
-    '162.158.0.0/15',
-    '104.16.0.0/13',
-    '104.24.0.0/14',
-    '172.64.0.0/13',
-    '131.0.72.0/22',
-  ];
-
-  static final List<(int base, int size)> _ranges = [
-    for (final prefix in all) _parse(prefix),
-  ];
-
-  static final int _total = _ranges.fold(0, (sum, range) => sum + range.$2);
-
-  /// [count] distinct host addresses (no network or broadcast address) at
-  /// random, each prefix chosen in proportion to its size, none of them
-  /// in [exclude].
-  static List<InternetAddress> sample(
-    math.Random random,
-    int count, {
-    Set<String> exclude = const {},
-  }) {
-    final picked = <String, InternetAddress>{};
-    while (picked.length < count) {
-      var pick = random.nextInt(_total);
-      for (final (base, size) in _ranges) {
-        if (pick >= size) {
-          pick -= size;
-          continue;
-        }
-        final value = base + 1 + random.nextInt(size - 2);
-        final address = InternetAddress.fromRawAddress(
-          Uint8List(4)..buffer.asByteData().setUint32(0, value),
-        );
-        if (!exclude.contains(address.address)) {
-          picked[address.address] = address;
-        }
-        break;
-      }
-    }
-    return picked.values.toList(growable: false);
-  }
-
-  static (int, int) _parse(String prefix) {
-    final [address, bits] = prefix.split('/');
-    final raw = InternetAddress(address).rawAddress;
-    return (
-      ByteData.sublistView(raw).getUint32(0),
-      1 << (32 - int.parse(bits)),
-    );
-  }
-}
 
 /// A Cloudflare front beyond those the ECH config names: the seed, or one
 /// a discovery run kept.
@@ -243,17 +173,6 @@ class ImageRouteDiscovery {
     }
     return all.values.toList(growable: false);
   }
-}
-
-/// A Cloudflare address a discovery run fetched an image through.
-class FrontProbe {
-  const FrontProbe(this.address, {required this.colo, required this.cost});
-
-  final InternetAddress address;
-  final String colo;
-
-  /// Seconds for 100 KB, as [ImageRouteSample.load] counts it.
-  final double cost;
 }
 
 /// The route candidate key of the ECH route through [front].

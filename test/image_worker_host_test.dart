@@ -2,534 +2,511 @@
 library;
 
 import 'dart:async';
+import 'dart:convert';
 import 'dart:io';
-import 'dart:isolate';
+import 'dart:math' as math;
+import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:http/http.dart' as http;
-import 'package:http/io_client.dart';
-import 'package:parfait/core/image/image_worker_host.dart';
-import 'package:parfait/core/image/image_worker_protocol.dart';
-import 'package:parfait/core/image/lane_permit_gate.dart';
+import 'package:parfait/core/image/image_demand.dart';
+import 'package:parfait/core/image/image_worker.dart';
+import 'package:parfait/core/image/native_image_worker_backend.dart';
+import 'package:parfait/core/network/compat/image_route_score_store.dart';
 import 'package:parfait/core/network/compat/image_route_scores.dart';
+import 'package:parfait/core/network/compat/network_contracts.dart';
 import 'package:parfait/core/network/compat/network_policy.dart';
-import 'package:parfait/core/network/compat/pixiv_network_factory.dart';
 import 'package:parfait/core/network/pixiv_headers.dart';
+import 'package:parfait/core/settings/preference_keys.dart';
+import 'package:parfait_native/parfait_native.dart' as native;
+import 'package:shared_preferences/shared_preferences.dart';
+import 'package:shared_preferences_platform_interface/in_memory_shared_preferences_async.dart';
 
 import 'helpers/image_network.dart';
+import 'helpers/test_preferences.dart';
 import 'helpers/waits.dart';
 
-/// Drives an [ImageWorkerHost] in-process through its real wire protocol.
-class _Harness {
-  _Harness() {
-    _events.stream.listen(_received.add);
+const _cfg = testWorkerConfig;
+const _start = NativeWorkerHarness.new;
+Future<HttpServer> _bind() => HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+Future<NativeWorkerHarness> _served() async =>
+    NativeWorkerHarness.served(await _bind());
+
+class _LoopbackRangeServer {
+  _LoopbackRangeServer(
+    this.inner,
+    this.files, {
+    this.honorRange = true,
+    this.holdFirst = false,
+    this.failOnceAt,
+    this.firstChunkBytes,
+    this.onBeforeChunk,
+  }) {
+    inner.autoCompress = false;
+    unawaited(inner.forEach(_handle));
   }
 
-  late final ImageWorkerHost host;
-  final Directory dir = testTempDir('parfait-worker-');
-  final mainPort = ReceivePort();
-  final _events = StreamController<WorkerEvent>.broadcast();
-  final _received = <WorkerEvent>[];
-  late SendPort worker;
-  PngServer? server;
+  final HttpServer inner;
+  final Map<String, Uint8List> files;
+  final bool honorRange;
+  bool holdFirst;
+  int? failOnceAt;
+  final int? firstChunkBytes;
+  final Future<void> Function(String path, int chunkIndex)? onBeforeChunk;
+  final ranges = <String?>[];
+  final referers = <String?>[];
+  final ifRanges = <String?>[];
+  final targetHosts = <String?>[];
+  final _held = <Completer<void>>[];
 
-  Future<void> start({
-    ImageWorkerConfig config = testImageWorkerConfig,
-    http.Client Function()? fetchClient,
-    NetworkClientFactory? clientFactory,
-    DateTime Function()? clock,
-  }) async {
-    mainPort.listen((m) => _events.add(decodeWorkerEvent(m)));
-    host = ImageWorkerHost(
-      mainSendPort: mainPort.sendPort,
-      config: config,
-      cacheDir: dir.path,
-      transportInit: () async {},
-      fetchClient: fetchClient,
-      clientFactory: clientFactory,
-      clock: clock,
-    );
-    unawaited(host.run());
-    worker = await workerReady();
-  }
+  static const _chunk = 64 * 1024;
+  static final _rangePattern = RegExp(r'^bytes=(\d+)-(\d*)$');
+  String get origin => 'http://127.0.0.1:${inner.port}';
 
-  Future<SendPort> workerReady() async {
-    while (true) {
-      final event = await eventForAny();
-      if (event is InitErrorEvent) {
-        fail('worker init failed: ${event.message}');
+  Future<void> _handle(HttpRequest req) async {
+    final res = req.response..bufferOutput = false;
+    ranges.add(req.headers.value('range'));
+    referers.add(req.headers.value('referer'));
+    ifRanges.add(req.headers.value('if-range'));
+    targetHosts.add(req.headers.value('x-parfait-target-host'));
+
+    var path = req.uri.path;
+    if (path.startsWith('/__pixiv__/')) {
+      final rest = path.substring('/__pixiv__/'.length);
+      path = rest.contains('/') ? rest.substring(rest.indexOf('/')) : '/';
+    }
+    final data = files[path];
+    if (data == null) {
+      res.statusCode = 404;
+      await res.close();
+      return;
+    }
+
+    final m = _rangePattern.firstMatch(req.headers.value('range') ?? '');
+    final Uint8List payload;
+    if (!honorRange || m == null) {
+      res
+        ..statusCode = 200
+        ..contentLength = data.length
+        ..headers.set('etag', '"v1"');
+      payload = data;
+    } else {
+      final start = int.parse(m.group(1)!);
+      final end = m.group(2)!;
+      final last = end.isEmpty
+          ? data.length - 1
+          : math.min(int.parse(end), data.length - 1);
+      payload = Uint8List.sublistView(data, start, last + 1);
+      res
+        ..statusCode = 206
+        ..contentLength = payload.length
+        ..headers.set('content-range', 'bytes $start-$last/${data.length}')
+        ..headers.set('etag', '"v1"');
+    }
+
+    if (failOnceAt case final cut? when cut < payload.length) {
+      failOnceAt = null;
+      final socket = await res.detachSocket();
+      socket.add(Uint8List.sublistView(payload, 0, cut));
+      await socket.flush();
+      socket.destroy();
+      return;
+    }
+    if (holdFirst) {
+      holdFirst = false;
+      final gate = Completer<void>();
+      _held.add(gate);
+      try {
+        res.add(Uint8List.sublistView(payload, 0, 1024));
+        await res.flush();
+        await gate.future;
+        res.add(Uint8List.sublistView(payload, 1024));
+        await res.close();
+      } on Object {
+        // Peer cancelled stream mid-transfer.
       }
-      if (event is ReadyEvent) return event.sendPort;
+      return;
     }
-  }
-
-  Future<WorkerEvent> eventForAny({Duration? timeout}) {
-    if (_received.isNotEmpty) {
-      return Future.value(_received.removeAt(0));
-    }
-    return _events.stream.first
-        .timeout(timeout ?? const Duration(seconds: 10))
-        .then((e) {
-          _received.remove(e);
-          return e;
-        });
-  }
-
-  void fetch(int id, String url, {ImageFetchPriority? priority}) {
-    worker.send(
-      encodeFetch(
-        FetchRequest(id, url, priority ?? ImageFetchPriority.foreground),
-      ),
-    );
-  }
-
-  void cancel(int id) => worker.send(encodeCancel(id));
-
-  void watch(String url, {bool watching = true}) =>
-      worker.send(encodeWatch(url, watching: watching));
-
-  /// Every progress report received and not yet taken, oldest first.
-  List<ProgressEvent> takeProgress() {
-    final progress = _received.whereType<ProgressEvent>().toList();
-    _received.removeWhere((e) => e is ProgressEvent);
-    return progress;
-  }
-
-  void lookup(int id, String url) => worker.send(encodeLookup(id, url));
-
-  bool _matches(WorkerEvent e, int id) => switch (e) {
-    ResultEvent() => e.id == id,
-    FailureEvent() => e.id == id,
-    CachedEvent() => e.id == id,
-    RoutesEvent() => e.id == id,
-    _ => false,
-  };
-
-  Future<WorkerEvent> eventFor(int id, {Duration? timeout}) {
-    // The scan and the listen happen in one synchronous turn: an event
-    // landing meanwhile is buffered in _received and also reaches the
-    // broadcast listener, so nothing can be missed.
-    for (var i = 0; i < _received.length; i++) {
-      final e = _received[i];
-      if (_matches(e, id)) {
-        _received.removeAt(i);
-        return Future.value(e);
-      }
-    }
-    return _events.stream
-        .where((e) => _matches(e, id))
-        .first
-        .timeout(timeout ?? const Duration(seconds: 10))
-        .then((e) {
-          _received.remove(e);
-          return e;
-        });
-  }
-
-  /// No event for [id] arrives during [during] — used to prove a cancelled
-  /// request is silent.
-  Future<void> expectSilent(int id, Duration during) async {
     try {
-      await eventFor(id, timeout: during);
-      fail('expected no event for $id');
-    } on TimeoutException {
-      // Silent window held — the cancelled request produced no event.
+      var i = 0;
+      if (firstChunkBytes case final first? when first < payload.length) {
+        if (onBeforeChunk != null) await onBeforeChunk!(path, 0);
+        res.add(Uint8List.sublistView(payload, 0, first));
+        await res.flush();
+        i = first;
+      }
+      for (var idx = 1; i < payload.length; i += _chunk, idx++) {
+        if (onBeforeChunk != null) await onBeforeChunk!(path, idx);
+        res.add(
+          Uint8List.sublistView(
+            payload,
+            i,
+            math.min(i + _chunk, payload.length),
+          ),
+        );
+        await res.flush();
+      }
+      await res.close();
+    } on Object {
+      // Peer closed connection early.
     }
   }
 
   Future<void> stop() async {
-    await server?.stop();
-    await host.close();
-    mainPort.close();
-    await _events.close();
+    for (final g in List.of(_held)) {
+      if (!g.isCompleted) g.complete();
+    }
+    _held.clear();
+    await inner.close(force: true);
   }
-}
-
-ImageWorkerConfig _workerConfig({
-  String mode = 'directOnly',
-  String network = 'test-net',
-  List<String> dohEndpoints = const [],
-  Map<String, ImageRouteScore> scores = const {},
-  Set<String> blocked = const {},
-  String? loopbackOrigin,
-}) => ImageWorkerConfig(
-  imageSource: 'i.pximg.net',
-  mode: mode,
-  networkIdentity: network,
-  echFrontHost: 'cloudflare-ech.com',
-  dohEndpoints: dohEndpoints,
-  bootstrapNoSniEnabled: true,
-  routeScores: scores,
-  localNetworkBlockedHosts: blocked,
-  devLoopbackOrigin: loopbackOrigin,
-);
-
-Future<_Harness> _start({
-  ImageWorkerConfig config = testImageWorkerConfig,
-  http.Client Function()? fetchClient,
-  NetworkClientFactory? clientFactory,
-  DateTime Function()? clock,
-}) async {
-  final harness = _Harness();
-  addTearDown(harness.stop);
-  await harness.start(
-    config: config,
-    fetchClient: fetchClient,
-    clientFactory: clientFactory,
-    clock: clock,
-  );
-  return harness;
-}
-
-/// Answers every image GET with one byte, keeping the requests.
-class _RecordingImageClient extends http.BaseClient {
-  final requests = <http.BaseRequest>[];
-
-  @override
-  Future<http.StreamedResponse> send(http.BaseRequest request) async {
-    requests.add(request);
-    return http.StreamedResponse(Stream.value([1]), 200, request: request);
-  }
-}
-
-/// Its first answer's body breaks on [breakFirst], as when the route pool
-/// under it closes; every later request gets the image.
-class _FirstBodyBreaksClient extends http.BaseClient {
-  final _firstBody = StreamController<List<int>>();
-  var requests = 0;
-
-  void breakFirst() {
-    _firstBody.addError(http.ClientException('connection closed'));
-    unawaited(_firstBody.close());
-  }
-
-  @override
-  Future<http.StreamedResponse> send(http.BaseRequest request) async {
-    requests++;
-    return http.StreamedResponse(
-      requests == 1 ? _firstBody.stream : Stream.value(onePixelPng),
-      200,
-      request: request,
-    );
-  }
-}
-
-/// A started harness whose worker fetches from a live local [PngServer].
-Future<_Harness> _served() async {
-  final harness = _Harness();
-  addTearDown(harness.stop);
-  final server = PngServer(
-    await HttpServer.bind(InternetAddress.loopbackIPv4, 0),
-  );
-  harness.server = server;
-  await harness.start(fetchClient: IOClient.new);
-  return harness;
 }
 
 void main() {
-  test('init failure reports initError instead of pretending ready', () async {
-    final dir = testTempDir('parfait-worker-bad-');
-    final mainPort = ReceivePort();
-    // A file where a directory must be — the cache cannot open here.
-    final blocker = File('${dir.path}/not-a-dir')..createSync();
-    final host = ImageWorkerHost(
-      mainSendPort: mainPort.sendPort,
-      config: testImageWorkerConfig,
-      cacheDir: blocker.path,
-      transportInit: () async {},
-      fetchClient: IOClient.new,
+  test('init failure reports initError instead of pretending ready', () {
+    final blocker = File('${testTempDir('parfait-worker-bad-').path}/not-a-dir')
+      ..createSync();
+    final policy = NetworkAccessPolicy(
+      mode: NetworkMode.directOnly,
+      revision: const NetworkRevision(0, networkIdentity: 'test-net'),
+      dohEndpoints: const [],
     );
-    unawaited(host.run());
-    final raw = await mainPort.first.timeout(const Duration(seconds: 10));
-    expect(decodeWorkerEvent(raw), isA<InitErrorEvent>());
-    mainPort.close();
+    addTearDown(policy.dispose);
+    expect(
+      () => NativeImageWorkerBackend.start(
+        policyReader: () => policy,
+        config: testImageWorkerConfig,
+        cacheDir: blocker.path,
+        demand: ImageDemand(),
+        requireLiveTransport: false,
+      ),
+      throwsA(pipelineError(native.ImagePipelineErrorKindDto.cache)),
+    );
   });
 
   test('a fetch streams the body to disk and replies with the path', () async {
-    final harness = await _served();
-    final server = harness.server!;
-
-    final url = server.url('/img/one.jpg');
-    harness.fetch(1, url);
-    final event = await harness.eventFor(1);
-    final result = event as ResultEvent;
-    expect(result.id, 1);
-    expect(result.bytes, onePixelPng.length);
-    expect(await File(result.path).readAsBytes(), onePixelPng);
-    // The pixiv CDN identity header is still sent.
-    expect(server.referers.single, PixivHeaders.image()['Referer']);
+    final h = await _served();
+    final r = await h.get(h.server!.url('/img/one.jpg'));
+    expect(r.id, greaterThan(0));
+    expect(r.bytes, onePixelPng.length);
+    expect(await r.file.readAsBytes(), onePixelPng);
+    expect(h.server!.referers.single, PixivHeaders.image()['Referer']);
   });
 
   test('a second fetch of the same URL is served from disk', () async {
-    final harness = await _served();
-    final server = harness.server!;
-
-    final url = server.url('/img/two.jpg');
-    harness.fetch(1, url);
-    expect(await harness.eventFor(1), isA<ResultEvent>());
-    harness.fetch(2, url);
-    final second = await harness.eventFor(2) as ResultEvent;
-    expect(await File(second.path).readAsBytes(), onePixelPng);
-    expect(server.hits['/img/two.jpg'], 1);
+    final h = await _served();
+    final url = h.server!.url('/img/two.jpg');
+    expect((await h.get(url)).bytes, onePixelPng.length);
+    expect(await (await h.get(url)).file.readAsBytes(), onePixelPng);
+    expect(h.server!.hits['/img/two.jpg'], 1);
   });
 
   test('a disk hit answers while every lane is busy', () async {
-    final harness = await _served();
-    final server = harness.server!;
-
+    final h = await _served();
+    final server = h.server!;
     final url = server.url('/img/cached.jpg');
-    harness.fetch(1, url);
-    expect(await harness.eventFor(1), isA<ResultEvent>());
-    for (var i = 0; i < 10; i++) {
-      harness.fetch(100 + i, server.url('/hold/$i.jpg'));
-    }
-    await Future<void>.delayed(const Duration(milliseconds: 200));
+    expect((await h.get(url)).bytes, onePixelPng.length);
+    final held = [
+      for (var i = 0; i < 10; i++) h.get(server.url('/hold/$i.jpg')),
+    ];
+    await pollUntil(
+      () => server.hits.keys.where((p) => p.startsWith('/hold/')).length == 8,
+    );
     expect(server.hits.keys.where((p) => p.startsWith('/hold/')), hasLength(8));
 
-    // The cached image must not queue behind the held transfers.
-    harness.fetch(2, url);
     expect(
-      await harness.eventFor(2, timeout: const Duration(seconds: 2)),
-      isA<ResultEvent>(),
+      (await h.get(url).timeout(const Duration(seconds: 2))).bytes,
+      onePixelPng.length,
     );
     expect(server.hits['/img/cached.jpg'], 1);
+    for (var i = 0; i < 10; i++) {
+      h.backend.cancelUrl(server.url('/hold/$i.jpg'));
+    }
+    for (final f in held) {
+      f.ignore();
+    }
+    server.release();
   });
 
   test(
     'a malformed message is reported and the worker keeps serving',
     () async {
-      final harness = await _served();
-      final server = harness.server!;
-
-      harness.worker.send(<String, Object?>{'type': 'bogus'});
-      final error = await harness.eventForAny();
-      expect(error, isA<WorkerErrorEvent>());
-      expect((error as WorkerErrorEvent).message, contains('bogus'));
-
-      harness.fetch(1, server.url('/img/after.jpg'));
-      expect(await harness.eventFor(1), isA<ResultEvent>());
+      final h = await _served();
+      expect(
+        () => pipelineSync(h.backend.nativeHandle, 'bogus'),
+        throwsA(
+          pipelineError(
+            native.ImagePipelineErrorKindDto.invalidConfig,
+          ).having((e) => e.message, 'message', contains('bogus')),
+        ),
+      );
+      expect(
+        (await h.get(h.server!.url('/img/after.jpg'))).bytes,
+        onePixelPng.length,
+      );
     },
   );
 
   test('a non-200 becomes a failure carrying the status code', () async {
-    final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
-    addTearDown(() => server.close(force: true));
-    unawaited(
-      server.forEach((request) async {
-        request.response.statusCode = 403;
-        await request.response.close();
-      }),
+    final origin = serveStatus(await _bind(), 403);
+    final h = _start(config: _cfg(loopback: origin));
+    await expectLater(
+      h.get('$origin/forbidden.jpg'),
+      throwsA(
+        isA<FetchFailure>().having((f) => f.statusCode, 'statusCode', 403),
+      ),
     );
-    final harness = await _start(fetchClient: IOClient.new);
-
-    harness.fetch(1, 'http://127.0.0.1:${server.port}/forbidden.jpg');
-    expect((await harness.eventFor(1) as FailureEvent).statusCode, 403);
   });
 
-  // A network change closes the route pools under every image in flight;
-  // each spent one of its visible image's retries on it.
   for (final (name, change) in [
     ('a fetch the network changed under is sent once more', true),
     ('a fetch failing on the same network fails at once', false),
   ]) {
     test(name, () async {
-      final client = _FirstBodyBreaksClient();
-      final harness = await _start(fetchClient: () => client);
-
-      harness.fetch(1, 'https://i.pximg.net/img-master/switch.jpg');
-      await pollUntil(() => client.requests == 1);
-      if (change) {
-        harness.worker.send(encodeConfig(_workerConfig(network: 'other-net')));
-      }
-      // Messages are handled in order: once this answers, the config is in
-      // force.
-      harness.worker.send(encodeRoutesRequest(9));
-      await harness.eventFor(9);
-      client.breakFirst();
-      expect(
-        await harness.eventFor(1),
-        change ? isA<ResultEvent>() : isA<FailureEvent>(),
+      final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0)
+        ..autoCompress = false;
+      addTearDown(() => server.close(force: true));
+      var requests = 0;
+      final breakGate = Completer<void>();
+      unawaited(
+        server.forEach((req) async {
+          requests++;
+          if (requests == 1) {
+            req.response
+              ..statusCode = 200
+              ..contentLength = onePixelPng.length;
+            final socket = await req.response.detachSocket();
+            socket.add(const [1]);
+            await socket.flush();
+            await breakGate.future;
+            socket.destroy();
+            return;
+          }
+          await (req.response
+                ..statusCode = 200
+                ..contentLength = onePixelPng.length
+                ..add(onePixelPng))
+              .close();
+        }),
       );
-      expect(client.requests, change ? 2 : 1);
+      final h = _start(
+        config: _cfg(loopback: 'http://127.0.0.1:${server.port}'),
+      );
+      final pending = h.get('https://i.pximg.net/img-master/switch.jpg');
+      await pollUntil(() => requests == 1);
+      if (change) h.backend.notifyNetworkChanged('other-net');
+      await h.backend.routeSnapshot();
+      breakGate.complete();
+      if (change) {
+        expect(await (await pending).file.readAsBytes(), onePixelPng);
+      } else {
+        await expectLater(pending, throwsA(isA<FetchFailure>()));
+      }
+      expect(requests, change ? 2 : 1);
     });
   }
 
   test('a prefetch reaches the network as one', () async {
-    final client = _RecordingImageClient();
-    final harness = await _start(fetchClient: () => client);
-
-    harness.fetch(
-      1,
-      'https://i.pximg.net/img-master/prefetch.jpg',
-      priority: ImageFetchPriority.background,
+    final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+    addTearDown(() => server.close(force: true));
+    final backgroundFlags = <bool>[];
+    unawaited(
+      server.forEach((req) async {
+        backgroundFlags.add(
+          req.headers.value('x-parfait-background') == 'true',
+        );
+        await (req.response
+              ..statusCode = 200
+              ..contentLength = 1
+              ..add(const [1]))
+            .close();
+      }),
     );
-    await harness.eventFor(1);
-    harness.fetch(2, 'https://i.pximg.net/img-master/visible.jpg');
-    await harness.eventFor(2);
-    expect(
-      [for (final r in client.requests) (r as ImageRequest).background],
-      [true, false],
-    );
+    final h = _start(config: _cfg(loopback: 'http://127.0.0.1:${server.port}'));
+    await h.get('https://i.pximg.net/img-master/prefetch.jpg', bg: true);
+    await h.get('https://i.pximg.net/img-master/visible.jpg');
+    expect(backgroundFlags, [true, false]);
   });
 
   test(
     'route samples go back to the main isolate under their network',
     () async {
-      final harness = await _start(
-        config: _workerConfig(mode: 'automatic', network: 'home'),
-        clientFactory: (_, _, _) => _RecordingImageClient(),
+      installPreferencesForTest(InMemorySharedPreferencesAsync.empty());
+      final store = ImageRouteScoreStore(preferences: SharedPreferencesAsync());
+      final h = _start(
+        config: _cfg(mode: 'automatic', network: 'home'),
+        mode: NetworkMode.automatic,
+        scoreStore: store,
       );
-
-      harness.fetch(1, 'https://i.pximg.net/img-master/img/a_p0.jpg');
-      await harness.eventFor(1);
-      harness.worker.send(
-        encodeConfig(_workerConfig(mode: 'automatic', network: 'cafe')),
-      );
-      harness.fetch(2, 'https://i.pximg.net/img-master/img/b_p0.jpg');
-      await harness.eventFor(2);
-      expect(
-        harness._received.whereType<ImageRouteSampleEvent>().map(
-          (e) => (e.networkIdentity, e.sample.candidate, e.sample.failed),
+      h.policy.recordImageRouteSample(
+        'home',
+        ImageRouteSample(
+          'origin',
+          0.6,
+          failed: false,
+          at: DateTime(2026, 11, 4),
         ),
-        [('home', 'origin', false), ('cafe', 'origin', false)],
       );
+      h.backend.notifyNetworkChanged('cafe');
+      h.policy.recordImageRouteSample(
+        'cafe',
+        ImageRouteSample(
+          'origin',
+          1.4,
+          failed: false,
+          at: DateTime(2026, 11, 4),
+        ),
+      );
+      await store.flush();
+
+      final homeScores = await store.scoresFor('home');
+      final cafeScores = await store.scoresFor('cafe');
+      expect(homeScores.keys, ['origin']);
+      expect(homeScores['origin']!.weight, closeTo(1.0, 0.01));
+      expect(homeScores['origin']!.failureShare, 0);
+      expect(cafeScores.keys, ['origin']);
+      expect(cafeScores['origin']!.weight, closeTo(1.0, 0.01));
+      expect(cafeScores['origin']!.failureShare, 0);
+      expect(homeScores['origin']!.cost, lessThan(cafeScores['origin']!.cost));
     },
   );
 
   test('a cancelled queued fetch never reaches the network', () async {
-    final harness = await _served();
-    final server = harness.server!;
-
-    // Occupy all eight foreground slots with held-open responses, then
-    // queue a ninth and cancel it inside the grace window.
-    for (var i = 0; i < 8; i++) {
-      harness.fetch(100 + i, server.url('/hold/$i.jpg'));
-    }
-    await Future<void>.delayed(const Duration(milliseconds: 200));
+    final h = await _served();
+    final server = h.server!;
+    final held = [
+      for (var i = 0; i < 8; i++) h.get(server.url('/hold/$i.jpg')),
+    ];
+    await pollUntil(() => server.hits.length == 8);
     expect(server.hits.length, 8);
-    harness.fetch(200, server.url('/img/queued.jpg'));
-    harness.cancel(200);
+
+    final queuedUrl = server.url('/img/queued.jpg');
+    final queued = h.get(queuedUrl);
+    h.backend.cancelUrl(queuedUrl);
+    await expectLater(queued, throwsA(isA<ImageFetchDropped>()));
     server.release();
-    await harness.expectSilent(200, const Duration(milliseconds: 500));
+    final results = await Future.wait(held);
     expect(server.hits.containsKey('/img/queued.jpg'), isFalse);
-    for (var i = 0; i < 8; i++) {
-      expect(await harness.eventFor(100 + i), isA<ResultEvent>());
-    }
+    expect(results.map((r) => r.bytes), everyElement(onePixelPng.length));
   });
 
   test('progress goes out for watched URLs only, a tenth at a time', () async {
-    // RangeServingClient answers in 64 KiB chunks: ten of them.
-    const chunk = 64 * 1024;
-    const size = 10 * chunk;
+    const chunk = 64 * 1024, size = 10 * chunk;
     const watched = 'https://i.pximg.net/img-master/watched.jpg';
     const unwatched = 'https://i.pximg.net/img-master/unwatched.jpg';
     const dropped = 'https://i.pximg.net/img-master/dropped.jpg';
-    final client = RangeServingClient({
-      for (final url in [watched, unwatched, dropped]) url: patternBytes(size),
-    });
-    // Every reading is a second on: the interval never holds a tenth back.
-    var now = DateTime(2026, 10, 7);
-    final harness = await _start(
-      fetchClient: () => client,
-      clock: () => now = now.add(const Duration(seconds: 1)),
+    late NativeWorkerHarness h;
+    final rangeServer = _LoopbackRangeServer(
+      await HttpServer.bind(InternetAddress.loopbackIPv4, 0),
+      {
+        '/img-master/watched.jpg': patternBytes(size),
+        '/img-master/unwatched.jpg': patternBytes(size),
+        '/img-master/dropped.jpg': patternBytes(size),
+      },
+      honorRange: false,
+      firstChunkBytes: 1024,
+      onBeforeChunk: (path, chunkIndex) async {
+        if (path != '/img-master/watched.jpg') return;
+        if (chunkIndex > 0) {
+          await pollUntil(() => h.progress.length >= chunkIndex);
+          pipelineSync(h.backend.nativeHandle, 'advance_clock_ms', {
+            'deltaMs': 1000,
+          });
+        }
+      },
     );
-
-    harness
-      ..watch(watched)
-      ..watch(dropped)
-      ..watch(dropped, watching: false)
-      ..fetch(1, watched)
-      ..fetch(2, unwatched)
-      ..fetch(3, dropped);
-    for (final id in [1, 2, 3]) {
-      expect(await harness.eventFor(id), isA<ResultEvent>());
-    }
-    final progress = harness.takeProgress();
-    expect([for (final p in progress) p.url], everyElement(watched));
-    expect(
-      [for (final p in progress) p.received],
-      [for (var i = 1; i <= 10; i++) i * chunk],
+    addTearDown(rangeServer.stop);
+    h = _start(
+      config: _cfg(
+        loopback: rangeServer.origin,
+        clockMs: DateTime.utc(2026, 10, 7).millisecondsSinceEpoch,
+      ),
     );
-    expect([for (final p in progress) p.total], everyElement(size));
-
-    // A disk hit transfers nothing, so it reports nothing.
-    harness.fetch(4, watched);
-    expect(await harness.eventFor(4), isA<ResultEvent>());
-    expect(harness.takeProgress(), isEmpty);
+    h.backend
+      ..watchProgress(watched, watching: true)
+      ..watchProgress(dropped, watching: true)
+      ..watchProgress(dropped, watching: false);
+    final results = await Future.wait([
+      for (final u in [watched, unwatched, dropped]) h.get(u),
+    ]);
+    expect(results.map((r) => r.bytes), everyElement(size));
+    await pollUntil(() => h.progress.length >= 10);
+    final progress = h.takeProgress();
+    expect([for (final p in progress) p.$1], everyElement(watched));
+    expect([for (final p in progress) p.$2 * 10 ~/ size].take(10), [
+      for (var i = 0; i < 10; i++) i,
+    ]);
+    expect([for (final p in progress) p.$3], everyElement(size));
+    expect((await h.get(watched)).bytes, size);
+    expect(h.takeProgress(), isEmpty);
   });
 
   group('an original file', () {
     const original = 'https://i.pximg.net/img-original/big_p0.png';
+    const path = '/img-original/big_p0.png';
     const size = 3 * (1 << 20) + 12345;
 
-    Future<_Harness> started(RangeServingClient client) =>
-        _start(fetchClient: () => client);
-
-    test('arrives whole on one range request, its progress against the '
-        'whole length', () async {
-      final bytes = patternBytes(size);
-      final client = RangeServingClient({original: bytes});
-      final harness = await started(client);
-
-      harness
-        ..watch(original)
-        ..fetch(1, original);
-      final result = await harness.eventFor(1) as ResultEvent;
-      expect(result.bytes, size);
-      expect(await File(result.path).readAsBytes(), bytes);
-      expect(client.ranges, ['bytes=0-']);
-      // It is a pixiv image request that keeps to one route.
-      expect(
-        client.requests.map((r) => r.headers['referer']),
-        everyElement(PixivHeaders.image()['Referer']),
+    Future<(NativeWorkerHarness, _LoopbackRangeServer)> started(
+      Map<String, Uint8List> files, {
+      bool honorRange = true,
+      int? failOnceAt,
+    }) async {
+      final server = _LoopbackRangeServer(
+        await HttpServer.bind(InternetAddress.loopbackIPv4, 0),
+        files,
+        honorRange: honorRange,
+        failOnceAt: failOnceAt,
       );
-      expect(
-        {for (final r in client.requests) (r as ImageRequest).pin},
-        [isNotNull],
-      );
-      final progress = harness.takeProgress();
-      expect(progress, isNotEmpty);
-      expect(progress.map((p) => p.total), everyElement(size));
-      expect(progress.last.received, lessThanOrEqualTo(size));
-    });
+      addTearDown(server.stop);
+      return (_start(config: _cfg(loopback: server.origin)), server);
+    }
 
-    test('a dropped connection continues from its received byte on the '
-        'same route, asking If-Range', () async {
-      final bytes = patternBytes(size);
-      final client = RangeServingClient({original: bytes})
-        ..failOnceAt = 1 << 20;
-      final harness = await started(client);
+    test(
+      'arrives whole on one range request, its progress against the whole length',
+      () async {
+        final bytes = patternBytes(size);
+        final (h, server) = await started({path: bytes});
+        h.backend.watchProgress(original, watching: true);
+        final r = await h.get(original);
+        expect(r.bytes, size);
+        expect(await r.file.readAsBytes(), bytes);
+        expect(server.ranges, ['bytes=0-']);
+        expect(server.referers, everyElement(PixivHeaders.image()['Referer']));
+        expect(server.targetHosts, ['i.pximg.net']);
+        await pollUntil(() => h.progress.isNotEmpty);
+        final progress = h.takeProgress();
+        expect(progress, isNotEmpty);
+        expect(progress.map((p) => p.$3), everyElement(size));
+        expect(progress.last.$2, lessThanOrEqualTo(size));
+      },
+    );
 
-      harness
-        ..watch(original)
-        ..fetch(1, original);
-      final result = await harness.eventFor(1) as ResultEvent;
-      expect(await File(result.path).readAsBytes(), bytes);
-      expect(client.ranges, ['bytes=0-', 'bytes=${1 << 20}-']);
-      expect(client.requests.last.headers['if-range'], '"v1"');
-      expect(
-        {for (final r in client.requests) (r as ImageRequest).pin},
-        [isNotNull],
-      );
-    });
+    test(
+      'a dropped connection continues from its received byte on the same route, asking If-Range',
+      () async {
+        final bytes = patternBytes(size);
+        final (h, server) = await started({path: bytes}, failOnceAt: 1 << 20);
+        h.backend.watchProgress(original, watching: true);
+        expect(await (await h.get(original)).file.readAsBytes(), bytes);
+        expect(server.ranges, ['bytes=0-', 'bytes=${1 << 20}-']);
+        expect(server.ifRanges.last, '"v1"');
+        expect(server.targetHosts, ['i.pximg.net', 'i.pximg.net']);
+      },
+    );
 
     test('a server that ignores Range sends the whole file at once', () async {
       final bytes = patternBytes(size);
-      final client = RangeServingClient({original: bytes}, honorRange: false);
-      final harness = await started(client);
-
-      harness.fetch(1, original);
-      final result = await harness.eventFor(1) as ResultEvent;
-      expect(await File(result.path).readAsBytes(), bytes);
-      expect(client.requests, hasLength(1));
+      final (h, server) = await started({path: bytes}, honorRange: false);
+      expect(await (await h.get(original)).file.readAsBytes(), bytes);
+      expect(server.ranges, hasLength(1));
     });
 
     test('a missing file fails with its status', () async {
-      final harness = await started(RangeServingClient({}));
-
-      harness.fetch(1, original);
-      final failure = await harness.eventFor(1) as FailureEvent;
-      expect(failure.statusCode, 404);
+      final (h, _) = await started(const {});
+      await expectLater(
+        h.get(original),
+        throwsA(
+          isA<FetchFailure>().having((f) => f.statusCode, 'statusCode', 404),
+        ),
+      );
     });
   });
 
@@ -537,275 +514,272 @@ void main() {
     'an original nobody wants stops, and asking again starts afresh',
     () async {
       const original = 'https://i.pximg.net/img-original/big_p0.png';
-      final bytes = patternBytes(3 << 20);
-      final client = RangeServingClient({original: bytes}, hold: true);
-      final harness = await _start(fetchClient: () => client);
-
-      harness.fetch(1, original);
-      await pollUntil(() => client.readHeld == 1);
-      harness.cancel(1);
-      await pollUntil(() => client.readHeld == 0);
-      // The partial file is gone with the transfer.
-      await pollUntil(() => harness.dir.listSync().isEmpty);
-
-      final opened = client.requests.length;
-      harness.fetch(2, original);
-      await pollUntil(() => client.requests.length > opened);
-      expect(client.ranges[opened], 'bytes=0-');
-      final result = harness.eventFor(2);
-      var done = false;
-      unawaited(result.whenComplete(() => done = true));
-      while (!done) {
-        client.releaseHeld();
-        await Future<void>.delayed(const Duration(milliseconds: 10));
-      }
-      expect(
-        await File((await result as ResultEvent).path).readAsBytes(),
-        bytes,
+      final bytes = patternBytes(1 << 20);
+      final server = _LoopbackRangeServer(
+        await HttpServer.bind(InternetAddress.loopbackIPv4, 0),
+        {'/img-original/big_p0.png': bytes},
+        holdFirst: true,
       );
+      addTearDown(server.stop);
+      final h = _start(config: _cfg(loopback: server.origin));
+
+      final first = h.get(original);
+      await pollUntil(
+        () => server.ranges.length == 1 && h.dir.listSync().isNotEmpty,
+      );
+      h.backend.cancelUrl(original);
+      await expectLater(first, throwsA(isA<ImageFetchDropped>()));
+      await pollUntil(
+        () => pipelineStats(h.backend.nativeHandle).inFlight == 0,
+      );
+      await pollUntil(() => h.dir.listSync().isEmpty);
+
+      expect(await (await h.get(original)).file.readAsBytes(), bytes);
+      expect(server.ranges, ['bytes=0-', 'bytes=0-']);
     },
   );
 
   test('a lookup answers from disk and never fetches', () async {
-    final harness = await _served();
-    final server = harness.server!;
-    final url = server.url('/img/cached.jpg');
-
-    harness.lookup(1, url);
-    expect((await harness.eventFor(1) as CachedEvent).path, isNull);
-    expect(server.hits, isEmpty);
-
-    harness.fetch(2, url);
-    final fetched = await harness.eventFor(2) as ResultEvent;
-    harness.lookup(3, url);
-    expect((await harness.eventFor(3) as CachedEvent).path, fetched.path);
-    expect(server.hits['/img/cached.jpg'], 1);
+    final h = await _served();
+    final url = h.server!.url('/img/cached.jpg');
+    expect(await h.backend.cachedFile(url), isNull);
+    expect(h.server!.hits, isEmpty);
+    final fetched = await h.get(url);
+    expect((await h.backend.cachedFile(url))?.path, fetched.file.path);
+    expect(h.server!.hits['/img/cached.jpg'], 1);
   });
 
   test('a route request answers the policy\'s routes', () async {
-    // Nothing was fetched, so the real policy has settled no route yet:
-    // the answer is an empty map, not silence.
-    final harness = await _start();
-
-    harness.worker.send(encodeRoutesRequest(4));
-    expect((await harness.eventFor(4) as RoutesEvent).routes, isEmpty);
+    expect((await _start().backend.routeSnapshot()).hosts, isEmpty);
   });
 
-  test('a worker scores its image routes from its config, network by '
-      'network', () async {
-    ImageWorkerConfig scored(String network, double cost) => _workerConfig(
-      mode: 'automatic',
-      network: network,
-      scores: {
+  test(
+    'a worker scores its image routes from its config, network by network',
+    () async {
+      Map<String, Object> scored(double cost) => {
         'origin': ImageRouteScore(
           cost: cost,
           weight: ImageRouteScores.maxWeight,
           failureShare: 0.5,
           at: DateTime.now(),
-        ),
-      },
-    );
-    final harness = await _start(config: scored('home', 0.5));
-    Future<ImageRouteStanding> origin(int id) async {
-      harness.worker.send(encodeRoutesRequest(id));
-      return (await harness.eventFor(id) as RoutesEvent).images.single;
-    }
-
-    final home = await origin(1);
-    expect(home.cloudflare, isNull);
-    expect(home.cost, closeTo(0.5, 0.01));
-    expect(home.failureShare, closeTo(0.5, 0.01));
-    harness.worker.send(encodeConfig(scored('cafe', 4)));
-    expect((await origin(2)).cost, closeTo(4, 0.01));
-  });
-
-  test('watch, progress, lookup, route and config messages survive the '
-      'wire', () {
-    for (final watching in [true, false]) {
-      expect(
-        decodeWorkerMessage(encodeWatch('u', watching: watching)),
-        isA<WatchMessage>()
-            .having((m) => m.url, 'url', 'u')
-            .having((m) => m.watching, 'watching', watching),
+        ).toJson(),
+      };
+      installMemoryPreferences({
+        PreferenceKeys.imageRouteScores: jsonEncode({
+          'home': scored(0.5),
+          'cafe': scored(4),
+        }),
+      });
+      final h = _start(
+        config: _cfg(mode: 'automatic', network: 'home'),
+        mode: NetworkMode.automatic,
+        scoreStore: ImageRouteScoreStore(preferences: SharedPreferencesAsync()),
       );
-    }
-    expect(
-      decodeWorkerMessage(encodeLookup(7, 'u')),
-      isA<LookupMessage>()
-          .having((m) => m.id, 'id', 7)
-          .having((m) => m.url, 'url', 'u'),
-    );
-    expect(
-      decodeWorkerMessage(encodeRoutesRequest(8)),
-      isA<RoutesMessage>().having((m) => m.id, 'id', 8),
-    );
-    expect(
-      decodeWorkerEvent(encodeWorkerEvent(const RoutesEvent(8, {'h': 'ech'}))),
-      isA<RoutesEvent>().having((e) => e.id, 'id', 8).having(
-        (e) => e.routes,
-        'routes',
-        {'h': 'ech'},
-      ),
-    );
-    expect(
-      decodeWorkerEvent(
-        encodeWorkerEvent(
-          const ImageRouteRangesEvent('home', 'origin', served: false),
-        ),
-      ),
-      isA<ImageRouteRangesEvent>().having(
-        (e) => (e.networkIdentity, e.candidate, e.served),
-        'fields',
-        ('home', 'origin', false),
-      ),
-    );
-    final score = ImageRouteScore(
-      cost: 0.5,
-      weight: 3,
-      failureShare: 0,
-      at: DateTime(2026, 11, 4),
-      servesRanges: false,
-    );
-    final config = ImageWorkerConfig.fromJson(
-      _workerConfig(
+      await pumpEventQueue();
+      final home = (await h.backend.routeSnapshot()).images.single;
+      expect(home.cloudflare, isNull);
+      expect(home.cost, closeTo(0.5, 0.01));
+      expect(home.failureShare, closeTo(0.5, 0.01));
+
+      h.policy.advanceNetworkRevision(networkIdentity: 'cafe');
+      await pumpEventQueue();
+      expect(
+        (await h.backend.routeSnapshot()).images.single.cost,
+        closeTo(4, 0.01),
+      );
+    },
+  );
+
+  test(
+    'watch, progress, lookup, route and config messages survive the wire',
+    () async {
+      final h = _start(
+        config: _cfg(mode: 'automatic', network: 'home'),
+        mode: NetworkMode.automatic,
+      );
+      for (final watching in [true, false]) {
+        expect(
+          pipelineSync(h.backend.nativeHandle, 'watch_url', {
+            'url': 'https://i.pximg.net/u.jpg',
+            'watching': watching,
+          })['ok'],
+          isTrue,
+        );
+      }
+      expect(
+        (await pipelineAsync(h.backend.nativeHandle, 'peek_cached', {
+          'url': 'https://i.pximg.net/u.jpg',
+        }))['path'],
+        isNull,
+      );
+      final routes = pipelineSync(h.backend.nativeHandle, 'route_snapshot');
+      expect(routes['hosts'], isA<Map<Object?, Object?>>());
+      expect(routes['images'], isA<List<Object?>>());
+      expect(
+        pipelineSync(h.backend.nativeHandle, 'set_image_mirror', {
+          'mirrorSource': 'i.pixiv.re',
+        })['extraHosts'],
+        containsAll(['i.pixiv.re', 's.pixiv.re']),
+      );
+      final score = ImageRouteScore(
+        cost: 0.5,
+        weight: 3,
+        failureShare: 0,
+        at: DateTime(2026, 11, 4),
+        servesRanges: false,
+      );
+      expect(
+        ImageRouteScore.fromJson(score.toJson())!.toJson(),
+        score.toJson(),
+      );
+      final standing = ImageRouteStanding.fromJson(const {
+        'cloudflare': 2,
+        'colo': 'HKG',
+        'cost': 0.84,
+        'failureShare': 0.1,
+        'inUse': true,
+      });
+      expect(
+        (standing.cloudflare, standing.colo, standing.inUse),
+        (2, 'HKG', true),
+      );
+      const loopbackPort = 8080;
+      final loopbackUrl = 'http://127.0.0.1:$loopbackPort';
+      final cfgJson = _cfg(
         mode: 'automatic',
         network: 'home',
-        scores: {'origin': score},
-      ).toJson(),
-    );
-    expect(config.routeScores.keys, ['origin']);
-    expect(config.routeScores['origin']!.toJson(), score.toJson());
-    for (final path in ['/cache/a', null]) {
+        loopback: loopbackUrl,
+      ).toNativeConfigJson(h.dir.path);
       expect(
-        decodeWorkerEvent(encodeWorkerEvent(CachedEvent(7, path))),
-        isA<CachedEvent>()
-            .having((e) => e.id, 'id', 7)
-            .having((e) => e.path, 'path', path),
+        (cfgJson['cacheDir'], cfgJson['devLoopbackOrigin']),
+        (h.dir.path, loopbackUrl),
       );
-    }
-    for (final total in [1000, null]) {
-      expect(
-        decodeWorkerEvent(encodeWorkerEvent(ProgressEvent('u', 10, total))),
-        isA<ProgressEvent>()
-            .having((e) => e.url, 'url', 'u')
-            .having((e) => e.received, 'received', 10)
-            .having((e) => e.total, 'total', total),
-      );
-    }
-  });
+    },
+  );
 
   group('ImageProgressThrottle', () {
-    late DateTime now;
-    late ImageProgressThrottle throttle;
+    late native.NativeImagePipeline pipeline;
+    late int nowMs;
     setUp(() {
-      now = DateTime(2026, 10, 7);
-      throttle = ImageProgressThrottle(clock: () => now);
+      pipeline = openTestNativePipeline(testTempDir('parfait-throttle-')).$2;
+      nowMs = DateTime.utc(2026, 10, 7).millisecondsSinceEpoch;
     });
-    void wait(int ms) => now = now.add(Duration(milliseconds: ms));
+    List<bool> eval(List<(int, int?, int)> steps) {
+      var t = nowMs;
+      return (pipelineSync(pipeline, 'progress_throttle_eval', {
+                'events': [
+                  for (final (r, tot, d) in steps) [r, tot, t += d],
+                ],
+              })['reports']!
+              as List)
+          .cast<bool>();
+    }
 
     test('the first bytes report at once, short of a tenth', () {
-      expect(throttle.shouldReport(1, 1000), isTrue);
+      expect(eval([(1, 1000, 0)]), [true]);
     });
-
     test('a further report needs a new tenth and the interval', () {
-      expect(throttle.shouldReport(50, 1000), isTrue);
-      wait(500);
-      expect(throttle.shouldReport(99, 1000), isFalse, reason: 'same tenth');
-      expect(throttle.shouldReport(100, 1000), isTrue);
-      wait(50);
-      expect(throttle.shouldReport(250, 1000), isFalse, reason: 'too soon');
-      wait(50);
-      expect(throttle.shouldReport(260, 1000), isTrue);
+      expect(
+        eval([
+          (50, 1000, 0),
+          (99, 1000, 500),
+          (100, 1000, 0),
+          (250, 1000, 50),
+          (260, 1000, 50),
+        ]),
+        [true, false, true, false, true],
+      );
     });
-
     test('a jump over several tenths reports once', () {
-      expect(throttle.shouldReport(10, 1000), isTrue);
-      wait(100);
-      expect(throttle.shouldReport(900, 1000), isTrue);
-      wait(100);
-      expect(throttle.shouldReport(990, 1000), isFalse);
-      expect(throttle.shouldReport(1000, 1000), isTrue);
+      expect(
+        eval([
+          (10, 1000, 0),
+          (900, 1000, 100),
+          (990, 1000, 100),
+          (1000, 1000, 0),
+        ]),
+        [true, true, false, true],
+      );
     });
-
     test('without a total only the first bytes report', () {
-      expect(throttle.shouldReport(10, null), isTrue);
-      wait(1000);
-      expect(throttle.shouldReport(1 << 20, null), isFalse);
+      expect(eval([(10, null, 0), (1 << 20, null, 1000)]), [true, false]);
     });
   });
 
   test(
     'devLoopbackOrigin routes fetches to loopback and rebuilds policy on mode switch',
     () async {
-      final server1 = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
-      final server2 = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
-      final hits1 = <String?>[];
-      final hits2 = <String?>[];
-      for (final pair in [(server1, hits1), (server2, hits2)]) {
-        pair.$1.listen((req) async {
-          pair.$2.add(req.headers.value('x-parfait-target-host'));
-          req.response
-            ..statusCode = 200
-            ..headers.contentType = ContentType('image', 'png')
-            ..add(onePixelPng);
-          await req.response.close();
-        });
+      final s1 = PngServer(await _bind(), autoStop: true);
+      final s2 = PngServer(await _bind(), autoStop: true);
+      const doh = ['https://dns.example/dns-query'];
+      const blocked = {'i.pximg.net'};
+      NetworkAccessPolicy mkPol(NetworkMode m) {
+        final p = NetworkAccessPolicy(
+          mode: m,
+          revision: const NetworkRevision(0, networkIdentity: 'test-net'),
+          dohEndpoints: doh,
+          localNetworkBlockedHosts: blocked,
+        );
+        addTearDown(p.dispose);
+        return p;
       }
-      addTearDown(() => server1.close(force: true));
-      addTearDown(() => server2.close(force: true));
 
-      ImageWorkerConfig makeConfig({
-        required String mode,
-        String? loopbackOrigin,
-        Set<String> blocked = const {},
-      }) => _workerConfig(
-        mode: mode,
-        dohEndpoints: const ['https://dns.example/dns-query'],
-        blocked: blocked,
-        loopbackOrigin: loopbackOrigin,
-      );
-
-      // Even with mode='auto' and i.pximg.net marked blocked, devLoopbackOrigin
-      // forces directOnly loopback transport and ignores blocked hosts.
-      final harness = await _start(
-        config: makeConfig(
+      var active = mkPol(NetworkMode.automatic);
+      final backend = NativeImageWorkerBackend.start(
+        policyReader: () => active,
+        config: _cfg(
           mode: 'auto',
-          loopbackOrigin: 'http://127.0.0.1:${server1.port}',
-          blocked: const {'i.pximg.net'},
+          doh: doh,
+          blocked: blocked,
+          loopback: s1.origin,
         ),
+        cacheDir: testTempDir('parfait-loopback-').path,
+        demand: ImageDemand(),
+        requireLiveTransport: false,
       );
-      harness.fetch(1, 'https://i.pximg.net/img-master/img/loopback_1.png');
-      expect(await harness.eventFor(1), isA<ResultEvent>());
-      expect(hits1, ['i.pximg.net']);
+      addTearDown(backend.dispose);
 
-      // Changing devLoopbackOrigin rebuilds the policy to the new origin.
-      harness.worker.send(
-        encodeConfig(
-          makeConfig(
-            mode: 'auto',
-            loopbackOrigin: 'http://127.0.0.1:${server2.port}',
+      Future<FetchResult> fetch(String u) =>
+          backend.fetch(u, priority: ImageFetchPriority.foreground);
+      expect(
+        (await fetch(
+          'https://i.pximg.net/img-master/img/loopback_1.png',
+        )).bytes,
+        onePixelPng.length,
+      );
+      expect(s1.targetHosts, ['i.pximg.net']);
+
+      const holdPath = '/__pixiv__/i.pximg.net/hold/rebuild.png';
+      final midFlight = fetch('https://i.pximg.net/hold/rebuild.png');
+      await pollUntil(() => s1.hits[holdPath] == 1);
+      backend.applyConfig(_cfg(mode: 'auto', doh: doh, loopback: s2.origin));
+      await pollUntil(() => s2.hits[holdPath] == 1);
+      s2.release();
+      expect((await midFlight).bytes, onePixelPng.length);
+      expect(s2.targetHosts, ['i.pximg.net']);
+
+      expect(
+        (await fetch(
+          'https://i.pximg.net/img-master/img/loopback_2.png',
+        )).bytes,
+        onePixelPng.length,
+      );
+      expect(s2.targetHosts, ['i.pximg.net', 'i.pximg.net']);
+
+      active = mkPol(NetworkMode.directOnly);
+      backend.applyConfig(_cfg(mode: 'directOnly', doh: doh, blocked: blocked));
+      await expectLater(
+        fetch('https://i.pximg.net/img-master/img/blocked_live.png'),
+        throwsA(
+          isA<FetchFailure>().having(
+            (f) => f.message,
+            'message',
+            contains('local network blocked'),
           ),
         ),
       );
-      harness.fetch(2, 'https://i.pximg.net/img-master/img/loopback_2.png');
-      expect(await harness.eventFor(2), isA<ResultEvent>());
-      expect(hits2, ['i.pximg.net']);
-
-      // Clearing devLoopbackOrigin rebuilds the policy back to live mode, so
-      // localNetworkBlockedHosts is enforced again without hitting loopback.
-      harness.worker.send(
-        encodeConfig(
-          makeConfig(
-            mode: 'directOnly',
-            loopbackOrigin: null,
-            blocked: const {'i.pximg.net'},
-          ),
-        ),
-      );
-      harness.fetch(3, 'https://i.pximg.net/img-master/img/blocked_live.png');
-      expect(await harness.eventFor(3), isA<FailureEvent>());
-      expect(hits1, hasLength(1));
-      expect(hits2, hasLength(1));
+      expect(s1.targetHosts, hasLength(2));
+      expect(s2.targetHosts, hasLength(2));
     },
   );
 }

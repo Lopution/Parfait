@@ -1,6 +1,24 @@
 import 'package:meta/meta.dart';
 
-export 'lane_permit_gate.dart' show ImageFetchDropped;
+/// Completes a queued image fetch whose turn came after everyone waiting
+/// for it went away. The fetch never reached the network.
+class ImageFetchDropped implements Exception {
+  const ImageFetchDropped(this.url);
+
+  final String url;
+
+  @override
+  String toString() => 'ImageFetchDropped: $url';
+}
+
+/// Lane an image fetch is admitted on.
+enum ImageFetchPriority {
+  /// Something on screen, or about to be because the user just asked for it.
+  foreground,
+
+  /// Warm-up work nobody is looking at yet.
+  background,
+}
 
 /// How long a released URL still counts as wanted. Absorbs the brief
 /// unmount/remount of a Hero flight or a list re-layout.

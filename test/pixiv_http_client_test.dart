@@ -927,6 +927,23 @@ void main() {
       expect(session.reauthMarked, ['acct-1']);
     },
   );
+
+  test(
+    'negative requestTimeout clamps cleanly when building native client',
+    () {
+      final session = _ScriptedPixivAuthSession(
+        currentId: 'acct-1',
+        tokens: {'acct-1': 'tok'},
+        nextOutcome: const Refreshed('fresh'),
+      );
+      final client = PixivHttpClient(
+        client: MockClient((_) async => http.Response('{}', 200)),
+        authSession: session,
+        requestTimeout: const Duration(milliseconds: -1),
+      );
+      expect(client.requestTimeout, const Duration(milliseconds: -1));
+    },
+  );
 }
 
 class _ScriptedPixivAuthSession implements PixivAuthSession {

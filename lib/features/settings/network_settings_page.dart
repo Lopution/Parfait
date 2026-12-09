@@ -20,7 +20,7 @@ import '../../app/widgets/settings/settings_control.dart';
 import '../../app/widgets/settings/settings_group.dart';
 import '../../app/widgets/settings/settings_group_content.dart';
 import '../../app/widgets/settings/settings_tile.dart';
-import '../../core/image/image_worker_protocol.dart' show ImageWorkerRoutes;
+import '../../core/image/image_worker.dart' show ImageWorkerRoutes;
 import '../../core/image/image_worker_providers.dart';
 import '../../core/log.dart';
 import '../../core/network/compat/image_route_scores.dart'

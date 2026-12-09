@@ -154,6 +154,15 @@ void main() {
       );
       expect(service.hasLiveSession, isFalse);
     });
+
+    test('negative sessionTtl and exchangeTimeout clamp cleanly to zero', () {
+      final service = OAuthService(
+        sessionTtl: const Duration(seconds: -5),
+        exchangeTimeout: const Duration(milliseconds: -10),
+      );
+      service.beginSession();
+      expect(service.hasLiveSession, isFalse);
+    });
   });
 
   group('token exchange', () {

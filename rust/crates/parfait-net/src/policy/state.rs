@@ -793,6 +793,8 @@ pub struct PolicyState {
     pub side_effects: Vec<PolicySideEffect>,
     #[cfg(feature = "test-roots")]
     pub extra_roots_der: Vec<Vec<u8>>,
+    #[cfg(feature = "test-roots")]
+    pub test_tls_port_override: Option<u16>,
 }
 
 impl PolicyState {
@@ -828,6 +830,8 @@ impl PolicyState {
             side_effects: Vec::new(),
             #[cfg(feature = "test-roots")]
             extra_roots_der: Vec::new(),
+            #[cfg(feature = "test-roots")]
+            test_tls_port_override: None,
         }
     }
 

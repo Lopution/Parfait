@@ -194,12 +194,9 @@ final _fixedDelayLoop = RegExp(
 );
 
 /// Files permitted to loop over non-zero `Future.delayed`: the shared
-/// condition-driven `pumpIoUntil` waiter, the E2E/smoke harness IO drainer,
-/// and the real-socket image worker isolate test releasing held loopback
-/// responses.
+/// condition-driven `pumpIoUntil` waiter and the E2E/smoke harness IO drainer.
 const _delayedLoopAllowList = <String>{
   'test/helpers/waits.dart',
-  'test/image_worker_host_test.dart',
   'test/helpers/review_support.dart',
 };
 

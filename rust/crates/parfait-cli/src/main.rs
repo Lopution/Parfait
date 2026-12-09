@@ -8,6 +8,8 @@
 //!   parfait-cli net resolve <host> [--system] [--doh <url>]
 //!   parfait-cli net ech [front-host] [--doh <url>]
 //!   parfait-cli net probe <url> [--purpose api|oauth|image|web] [--mode auto|compat|direct]
+//!   parfait-cli auth pkce [--lang <tag>]
+//!   parfait-cli auth headers [--lang <tag>] [--timestamp-ms <ms>]
 
 use std::env;
 use std::fs;
@@ -18,6 +20,9 @@ use std::sync::Arc;
 use parfait_core::media::GifExportSession;
 use parfait_core::net::destination::{NetworkMode, PixivDestinationPurpose};
 use parfait_core::ugoira::{UgoiraArchiveHandle, UgoiraLimits};
+use parfait_net::pixiv::{
+    pixiv_api_headers, system_now_ms, OAuthService, OAuthServiceConfig, DEFAULT_LANGUAGE_TAG,
+};
 use parfait_net::policy::{ParfaitNetworkPolicy, PolicyConfig, PolicyHttpRequest};
 use parfait_net::resolver::{
     DohResolver, DohResolverConfig, NetworkRevision, SecureResolver, SystemSecureResolver,
@@ -44,6 +49,7 @@ fn run(args: &[String]) -> Result<String, String> {
     match args[0].as_str() {
         "ugoira" => run_ugoira(&args[1..]),
         "net" => run_net(&args[1..]),
+        "auth" => run_auth(&args[1..]),
         _ => Err(usage()),
     }
 }
@@ -257,6 +263,69 @@ async fn net_probe(
     ))
 }
 
+fn run_auth(args: &[String]) -> Result<String, String> {
+    if args.is_empty() {
+        return Err(usage());
+    }
+    match args[0].as_str() {
+        "pkce" => {
+            let mut lang = DEFAULT_LANGUAGE_TAG.to_owned();
+            let mut i = 1;
+            while i < args.len() {
+                if args[i] == "--lang" && i + 1 < args.len() {
+                    lang = args[i + 1].clone();
+                    i += 2;
+                } else {
+                    return Err(usage());
+                }
+            }
+            let service = OAuthService::new(
+                OAuthServiceConfig {
+                    language_tag: lang,
+                    ..OAuthServiceConfig::default()
+                },
+                None,
+            )
+            .map_err(|e| e.to_string())?;
+            let begin = service.begin_session().map_err(|e| e.to_string())?;
+            service.dispose();
+            Ok(format!(
+                "session_id: {}\nauthorize_url: {}\n",
+                begin.session_id, begin.authorize_url
+            ))
+        }
+        "headers" => {
+            let mut lang = DEFAULT_LANGUAGE_TAG.to_owned();
+            let mut now_ms: Option<i64> = None;
+            let mut i = 1;
+            while i < args.len() {
+                match args[i].as_str() {
+                    "--lang" if i + 1 < args.len() => {
+                        lang = args[i + 1].clone();
+                        i += 2;
+                    }
+                    "--timestamp-ms" if i + 1 < args.len() => {
+                        now_ms = Some(
+                            args[i + 1]
+                                .parse::<i64>()
+                                .map_err(|_| "invalid timestamp-ms value".to_owned())?,
+                        );
+                        i += 2;
+                    }
+                    _ => return Err(usage()),
+                }
+            }
+            let headers = pixiv_api_headers(&lang, None, now_ms.unwrap_or_else(system_now_ms));
+            let mut out = String::new();
+            for (k, v) in headers {
+                out.push_str(&format!("{k}: {v}\n"));
+            }
+            Ok(out)
+        }
+        _ => Err(usage()),
+    }
+}
+
 fn usage() -> String {
     concat!(
         "usage:\n",
@@ -264,7 +333,9 @@ fn usage() -> String {
         "  parfait-cli ugoira export-gif <zip-path> <out-gif-path> [delay-ms]\n",
         "  parfait-cli net resolve <host> [--system] [--doh <url>]\n",
         "  parfait-cli net ech [front-host] [--doh <url>]\n",
-        "  parfait-cli net probe <url> [--purpose api|oauth|image|web] [--mode auto|compat|direct]"
+        "  parfait-cli net probe <url> [--purpose api|oauth|image|web] [--mode auto|compat|direct]\n",
+        "  parfait-cli auth pkce [--lang <tag>]\n",
+        "  parfait-cli auth headers [--lang <tag>] [--timestamp-ms <ms>]"
     )
     .to_owned()
 }
@@ -368,5 +439,27 @@ mod tests {
             "a.zip".to_owned()
         ])
         .is_err());
+        assert!(run(&["auth".to_owned()]).is_err());
+        assert!(run(&["auth".to_owned(), "unknown".to_owned()]).is_err());
+    }
+
+    #[test]
+    fn auth_subcommands_generate_pkce_and_signed_headers() {
+        let pkce = run(&["auth".to_owned(), "pkce".to_owned()]).expect("pkce");
+        assert!(pkce.contains("authorize_url: https://app-api.pixiv.net/web/v1/login?"));
+        assert!(pkce.contains("code_challenge_method=S256"));
+
+        let headers = run(&[
+            "auth".to_owned(),
+            "headers".to_owned(),
+            "--lang".to_owned(),
+            "ja".to_owned(),
+            "--timestamp-ms".to_owned(),
+            "1700000000000".to_owned(),
+        ])
+        .expect("headers");
+        assert!(headers.contains("Accept-Language: ja\n"));
+        assert!(headers.contains("X-Client-Time: 2023-11-14T22:13:20+00:00\n"));
+        assert!(headers.contains("X-Client-Hash: "));
     }
 }

@@ -14,7 +14,7 @@ import 'route_memory.dart';
 /// served it last time.
 ///
 /// It keeps a board per identity, fed every sample the app takes: the main
-/// isolate's own and those the image worker forwards. A board answers at
+/// isolate's own and those the image pipeline forwards. A board answers at
 /// once; the disk is written [writeDelay] after a change, so the samples
 /// of a scroll cost one write. It keeps the [maxIdentities] networks used
 /// last, each with the [maxCandidates] candidates sampled last (the fronts
@@ -24,8 +24,38 @@ class ImageRouteScoreStore implements ImageRouteScoreMemory {
   ImageRouteScoreStore({
     required SharedPreferencesAsync preferences,
     DateTime Function()? clock,
-  }) : _preferences = preferences,
-       _clock = clock ?? DateTime.now;
+  }) : _clock = clock ?? DateTime.now {
+    _boards = _DebouncedIdentityStore<ImageRouteScores>(
+      preferences: preferences,
+      key: storageKey,
+      label: 'image route scores',
+      decode: (raw) {
+        if (raw is! Map) return null;
+        return ImageRouteScores(
+          seed: {
+            for (final MapEntry(key: candidate, value: score) in raw.entries)
+              if (candidate is String)
+                candidate: ?ImageRouteScore.fromJson(score),
+          },
+          clock: _clock,
+        );
+      },
+      encode: (board) => {
+        for (final MapEntry(key: candidate, value: score)
+            in (board.snapshot().entries.toList()
+                  ..sort((a, b) => b.value.at.compareTo(a.value.at)))
+                .take(maxCandidates))
+          candidate: score.toJson(),
+      },
+    );
+    _discoveries = _DebouncedIdentityStore<ImageRouteDiscovery>(
+      preferences: preferences,
+      key: discoveryKey,
+      label: 'image route discovery',
+      decode: ImageRouteDiscovery.fromJson,
+      encode: (discovery) => discovery.toJson(),
+    );
+  }
 
   static const storageKey = PreferenceKeys.imageRouteScores;
   static const discoveryKey = PreferenceKeys.imageRouteDiscovery;
@@ -33,21 +63,14 @@ class ImageRouteScoreStore implements ImageRouteScoreMemory {
   static const maxCandidates = 8;
   static const writeDelay = Duration(seconds: 10);
 
-  final SharedPreferencesAsync _preferences;
   final DateTime Function() _clock;
-
-  /// Boards by identity, the one used last at the end.
-  Future<Map<String, ImageRouteScores>>? _loadFuture;
-  Timer? _pendingWrite;
-
-  /// Discoveries by identity, the one changed last at the end.
-  Future<Map<String, ImageRouteDiscovery>>? _discoveryLoad;
-  Timer? _pendingDiscoveryWrite;
+  late final _DebouncedIdentityStore<ImageRouteScores> _boards;
+  late final _DebouncedIdentityStore<ImageRouteDiscovery> _discoveries;
 
   @override
   Future<Map<String, ImageRouteScore>> scoresFor(
     String networkIdentity,
-  ) async => (await _load())[networkIdentity]?.snapshot() ?? const {};
+  ) async => (await _boards.load())[networkIdentity]?.snapshot() ?? const {};
 
   @override
   void record(String networkIdentity, ImageRouteSample sample) =>
@@ -65,43 +88,18 @@ class ImageRouteScoreStore implements ImageRouteScoreMemory {
 
   @override
   Future<ImageRouteDiscovery?> discoveryFor(String networkIdentity) async =>
-      (await _loadDiscoveries())[networkIdentity];
+      (await _discoveries.load())[networkIdentity];
 
   @override
   void discovered(String networkIdentity, ImageRouteDiscovery discovery) {
-    unawaited(
-      _loadDiscoveries().then((discoveries) {
-        discoveries
-          ..remove(networkIdentity)
-          ..[networkIdentity] = discovery;
-        while (discoveries.length > maxIdentities) {
-          discoveries.remove(discoveries.keys.first);
-        }
-        _pendingDiscoveryWrite ??= Timer(writeDelay, () {
-          _pendingDiscoveryWrite = null;
-          unawaited(_writeDiscoveries());
-        });
-      }),
-    );
+    _discoveries.mutate(networkIdentity, (_) => discovery);
   }
 
   /// Writes the changes still waiting for their [writeDelay], those
   /// waiting for the load included.
   Future<void> flush() async {
-    await _load();
-    await _loadDiscoveries();
-    final pending = _pendingWrite;
-    if (pending != null) {
-      pending.cancel();
-      _pendingWrite = null;
-      await _write();
-    }
-    final pendingDiscovery = _pendingDiscoveryWrite;
-    if (pendingDiscovery != null) {
-      pendingDiscovery.cancel();
-      _pendingDiscoveryWrite = null;
-      await _writeDiscoveries();
-    }
+    await _boards.flush();
+    await _discoveries.flush();
   }
 
   /// Changes apply in call order: each waits on the same load.
@@ -109,16 +107,43 @@ class ImageRouteScoreStore implements ImageRouteScoreMemory {
     String networkIdentity,
     void Function(ImageRouteScores board) change,
   ) {
+    _boards.mutate(networkIdentity, (existing) {
+      final board = existing ?? ImageRouteScores(clock: _clock);
+      change(board);
+      return board;
+    });
+  }
+}
+
+class _DebouncedIdentityStore<V> {
+  _DebouncedIdentityStore({
+    required this.preferences,
+    required this.key,
+    required this.label,
+    required this.decode,
+    required this.encode,
+  });
+
+  final SharedPreferencesAsync preferences;
+  final String key;
+  final String label;
+  final V? Function(Object? raw) decode;
+  final Object Function(V value) encode;
+
+  Future<Map<String, V>>? _loadFuture;
+  Timer? _pendingWrite;
+
+  Future<Map<String, V>> load() => _loadFuture ??= _read();
+
+  void mutate(String identity, V Function(V? existing) update) {
     unawaited(
-      _load().then((boards) {
-        final board =
-            boards.remove(networkIdentity) ?? ImageRouteScores(clock: _clock);
-        boards[networkIdentity] = board;
-        change(board);
-        while (boards.length > maxIdentities) {
-          boards.remove(boards.keys.first);
+      load().then((entries) {
+        final next = update(entries.remove(identity));
+        entries[identity] = next;
+        while (entries.length > ImageRouteScoreStore.maxIdentities) {
+          entries.remove(entries.keys.first);
         }
-        _pendingWrite ??= Timer(writeDelay, () {
+        _pendingWrite ??= Timer(ImageRouteScoreStore.writeDelay, () {
           _pendingWrite = null;
           unawaited(_write());
         });
@@ -126,82 +151,42 @@ class ImageRouteScoreStore implements ImageRouteScoreMemory {
     );
   }
 
+  Future<void> flush() async {
+    await load();
+    final pending = _pendingWrite;
+    if (pending != null) {
+      pending.cancel();
+      _pendingWrite = null;
+      await _write();
+    }
+  }
+
   Future<void> _write() async {
-    final boards = await _load();
+    final entries = await load();
     final json = {
-      for (final MapEntry(key: identity, value: board) in boards.entries)
-        identity: {
-          for (final MapEntry(key: candidate, value: score)
-              in (board.snapshot().entries.toList()
-                    ..sort((a, b) => b.value.at.compareTo(a.value.at)))
-                  .take(maxCandidates))
-            candidate: score.toJson(),
-        },
+      for (final MapEntry(:key, :value) in entries.entries) key: encode(value),
     };
     try {
-      await _preferences.setString(storageKey, jsonEncode(json));
+      await preferences.setString(key, jsonEncode(json));
     } on Object catch (error) {
-      log('image route scores not saved: $error');
+      log('$label not saved: $error');
     }
   }
 
-  Future<void> _writeDiscoveries() async {
-    final discoveries = await _loadDiscoveries();
-    final json = {
-      for (final MapEntry(:key, :value) in discoveries.entries)
-        key: value.toJson(),
-    };
+  Future<Map<String, V>> _read() async {
+    final entries = <String, V>{};
     try {
-      await _preferences.setString(discoveryKey, jsonEncode(json));
-    } on Object catch (error) {
-      log('image route discovery not saved: $error');
-    }
-  }
-
-  Future<Map<String, ImageRouteDiscovery>> _loadDiscoveries() =>
-      _discoveryLoad ??= _readDiscoveries();
-
-  /// A damaged entry starts over.
-  Future<Map<String, ImageRouteDiscovery>> _readDiscoveries() async {
-    final discoveries = <String, ImageRouteDiscovery>{};
-    try {
-      final raw = await _preferences.getString(discoveryKey);
+      final raw = await preferences.getString(key);
       final decoded = raw == null || raw.isEmpty ? null : jsonDecode(raw);
-      if (decoded is! Map) return discoveries;
+      if (decoded is! Map) return entries;
       for (final MapEntry(key: identity, :value) in decoded.entries) {
-        if (identity is String) {
-          discoveries[identity] = ImageRouteDiscovery.fromJson(value);
-        }
+        if (identity is! String) continue;
+        final parsed = decode(value);
+        if (parsed != null) entries[identity] = parsed;
       }
     } on Object catch (error) {
-      log('image route discovery not read: $error');
+      log('$label not read: $error');
     }
-    return discoveries;
-  }
-
-  Future<Map<String, ImageRouteScores>> _load() => _loadFuture ??= _read();
-
-  /// A damaged entry is dropped and relearned.
-  Future<Map<String, ImageRouteScores>> _read() async {
-    final boards = <String, ImageRouteScores>{};
-    try {
-      final raw = await _preferences.getString(storageKey);
-      final decoded = raw == null || raw.isEmpty ? null : jsonDecode(raw);
-      if (decoded is! Map) return boards;
-      for (final MapEntry(key: identity, value: scores) in decoded.entries) {
-        if (identity is! String || scores is! Map) continue;
-        boards[identity] = ImageRouteScores(
-          seed: {
-            for (final MapEntry(key: candidate, value: score) in scores.entries)
-              if (candidate is String)
-                candidate: ?ImageRouteScore.fromJson(score),
-          },
-          clock: _clock,
-        );
-      }
-    } on Object catch (error) {
-      log('image route scores not read: $error');
-    }
-    return boards;
+    return entries;
   }
 }
