@@ -4,8 +4,8 @@
 use std::io::{Read, Write};
 use std::mem;
 
-use flate2::read::{GzDecoder as ReadGzDecoder, ZlibDecoder as ReadZlibDecoder};
-use flate2::write::{GzDecoder as WriteGzDecoder, ZlibDecoder as WriteZlibDecoder};
+use flate2::read::{MultiGzDecoder as ReadGzDecoder, ZlibDecoder as ReadZlibDecoder};
+use flate2::write::{MultiGzDecoder as WriteGzDecoder, ZlibDecoder as WriteZlibDecoder};
 use http::HeaderMap;
 
 use crate::error::TransportError;
@@ -136,5 +136,22 @@ mod tests {
         }
         assembled.extend_from_slice(&stream_dec.finish().unwrap());
         assert_eq!(assembled, payload);
+
+        // Multi-member concatenated gzip must decode all members completely.
+        let mut multi = compressed.clone();
+        multi.extend_from_slice(&compressed);
+        let mut expected_multi = payload.clone();
+        expected_multi.extend_from_slice(&payload);
+        assert_eq!(
+            decode_buffered(ResponseEncoding::Gzip, &multi).unwrap(),
+            expected_multi
+        );
+        let mut multi_stream = StreamingDecoder::new(ResponseEncoding::Gzip);
+        let mut multi_out = Vec::new();
+        for piece in multi.chunks(11) {
+            multi_out.extend_from_slice(&multi_stream.push(piece).unwrap());
+        }
+        multi_out.extend_from_slice(&multi_stream.finish().unwrap());
+        assert_eq!(multi_out, expected_multi);
     }
 }

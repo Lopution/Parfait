@@ -15,7 +15,7 @@ use http::{HeaderMap, Method, Request, Uri, Version};
 use http_body_util::{BodyExt, Full};
 use hyper::body::Incoming;
 use hyper_util::client::legacy::Client;
-use hyper_util::rt::TokioExecutor;
+use hyper_util::rt::{TokioExecutor, TokioTimer};
 use tokio_util::sync::CancellationToken;
 
 use crate::connector::{ConnectorError, ParfaitConnector};
@@ -81,12 +81,23 @@ impl std::fmt::Debug for TransportRequest {
 }
 
 /// Completed buffered HTTP response (single FFI hop for API/OAuth/DoH, `NET-05`).
-#[derive(Debug, Clone)]
+#[derive(Clone)]
 pub struct BufferedResponse {
     pub status_code: u16,
     pub version: HttpProtocolVersion,
     pub headers: Vec<(String, String)>,
     pub body: Vec<u8>,
+}
+
+impl std::fmt::Debug for BufferedResponse {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("BufferedResponse")
+            .field("status_code", &self.status_code)
+            .field("version", &self.version)
+            .field("header_count", &self.headers.len())
+            .field("body_len", &self.body.len())
+            .finish()
+    }
 }
 
 /// Negotiated HTTP wire version.
@@ -110,11 +121,21 @@ impl From<Version> for HttpProtocolVersion {
 }
 
 /// Response status + headers returned immediately when headers arrive for streaming exits.
-#[derive(Debug, Clone)]
+#[derive(Clone)]
 pub struct StreamResponseHead {
     pub status_code: u16,
     pub version: HttpProtocolVersion,
     pub headers: Vec<(String, String)>,
+}
+
+impl std::fmt::Debug for StreamResponseHead {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("StreamResponseHead")
+            .field("status_code", &self.status_code)
+            .field("version", &self.version)
+            .field("header_count", &self.headers.len())
+            .finish()
+    }
 }
 
 /// Live streaming HTTP response body with incremental gzip decoding and cooperative cancel.
@@ -209,6 +230,9 @@ impl ParfaitTransportClient {
             ParfaitConnector::new(tls_config, config.dns_overrides, config.connect_timeout);
 
         let mut builder = Client::builder(TokioExecutor::new());
+        builder
+            .pool_timer(TokioTimer::new())
+            .timer(TokioTimer::new());
         if config.http_version == HttpVersionMode::Http2PriorKnowledge {
             builder.http2_only(true);
         }
@@ -220,10 +244,6 @@ impl ParfaitTransportClient {
             cancel_token: CancellationToken::new(),
             disposed: Arc::new(AtomicBool::new(false)),
         })
-    }
-
-    pub fn cancel_running_requests(&self) {
-        self.cancel_token.cancel();
     }
 
     pub fn dispose(&self, cancel_running: bool) {

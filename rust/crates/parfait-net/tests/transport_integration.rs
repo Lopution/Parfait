@@ -406,7 +406,10 @@ async fn plain_http_loopback_and_mid_stream_cancel_and_redacted_debug() {
                     Ok::<_, std::convert::Infallible>(
                         Response::builder()
                             .status(StatusCode::OK)
-                            .body(Full::new(Bytes::from_static(b"plain-ok")))
+                            .header(http::header::SET_COOKIE, "PHPSESSID=secret-cookie-val")
+                            .body(Full::new(Bytes::from_static(
+                                b"{\"access_token\":\"secret-oauth-body\"}",
+                            )))
                             .unwrap(),
                     )
                 });
@@ -430,7 +433,26 @@ async fn plain_http_loopback_and_mid_stream_cancel_and_redacted_debug() {
 
     let resp = client.request_bytes(req, None).await.unwrap();
     assert_eq!(resp.status_code, 200);
-    assert_eq!(resp.body, b"plain-ok");
+    assert_eq!(resp.body, b"{\"access_token\":\"secret-oauth-body\"}");
+    let resp_dbg = format!("{resp:?}");
+    assert!(!resp_dbg.contains("secret-cookie-val"));
+    assert!(!resp_dbg.contains("secret-oauth-body"));
+
+    let stream = client
+        .request_stream(
+            TransportRequest {
+                method: "GET".to_owned(),
+                url: format!("http://127.0.0.1:{port}/head-redact"),
+                headers: vec![],
+                body: vec![],
+            },
+            None,
+        )
+        .await
+        .unwrap();
+    let head_dbg = format!("{:?}", stream.head);
+    assert!(!head_dbg.contains("secret-cookie-val"));
+    drop(stream);
 
     // Cooperative cancel during streaming header wait returns Cancel immediately.
     let token = CancellationToken::new();
