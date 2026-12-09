@@ -189,11 +189,11 @@ impl<B: OriginRefreshBackend + ?Sized> OriginRefreshBackend for Arc<B> {
 }
 
 /// Daily idle DoH-backed origin IP refresher (`NET-21`).
-pub struct OriginRefresh<B: OriginRefreshBackend + 'static> {
+pub struct OriginRefresh<B: OriginRefreshBackend + ?Sized + 'static> {
     inner: Arc<OriginRefreshInner<B>>,
 }
 
-impl<B: OriginRefreshBackend + 'static> Clone for OriginRefresh<B> {
+impl<B: OriginRefreshBackend + ?Sized + 'static> Clone for OriginRefresh<B> {
     fn clone(&self) -> Self {
         Self {
             inner: Arc::clone(&self.inner),
@@ -201,7 +201,7 @@ impl<B: OriginRefreshBackend + 'static> Clone for OriginRefresh<B> {
     }
 }
 
-struct OriginRefreshInner<B: OriginRefreshBackend + 'static> {
+struct OriginRefreshInner<B: OriginRefreshBackend + ?Sized + 'static> {
     backend: Arc<B>,
     idle: IdleCheckFn,
     image: ProbeImageFn,
@@ -225,7 +225,7 @@ struct ProbingRun {
     rest: VecDeque<IpAddr>,
 }
 
-impl<B: OriginRefreshBackend + 'static> OriginRefresh<B> {
+impl<B: OriginRefreshBackend + ?Sized + 'static> OriginRefresh<B> {
     /// Creates an origin refresher with the system wall clock.
     pub fn new(backend: Arc<B>, idle: IdleCheckFn, image: ProbeImageFn) -> Self {
         Self::with_clock(backend, idle, image, system_epoch_clock())
@@ -311,11 +311,11 @@ impl<B: OriginRefreshBackend + 'static> OriginRefresh<B> {
     }
 }
 
-struct RefreshGuard<B: OriginRefreshBackend + 'static> {
+struct RefreshGuard<B: OriginRefreshBackend + ?Sized + 'static> {
     inner: Arc<OriginRefreshInner<B>>,
 }
 
-impl<B: OriginRefreshBackend + 'static> Drop for RefreshGuard<B> {
+impl<B: OriginRefreshBackend + ?Sized + 'static> Drop for RefreshGuard<B> {
     fn drop(&mut self) {
         {
             let mut state = self.inner.state.lock().unwrap_or_else(|e| e.into_inner());
@@ -334,11 +334,11 @@ impl Drop for CancelOnDrop {
     }
 }
 
-fn is_closed<B: OriginRefreshBackend + 'static>(inner: &OriginRefreshInner<B>) -> bool {
+fn is_closed<B: OriginRefreshBackend + ?Sized + 'static>(inner: &OriginRefreshInner<B>) -> bool {
     inner.state.lock().unwrap().closed
 }
 
-async fn run_refresh<B: OriginRefreshBackend + 'static>(
+async fn run_refresh<B: OriginRefreshBackend + ?Sized + 'static>(
     inner: &OriginRefreshInner<B>,
     cancel: CancellationToken,
 ) {
@@ -432,7 +432,7 @@ async fn run_refresh<B: OriginRefreshBackend + 'static>(
     .await;
 }
 
-async fn probe_run<B: OriginRefreshBackend + 'static>(
+async fn probe_run<B: OriginRefreshBackend + ?Sized + 'static>(
     inner: &OriginRefreshInner<B>,
     mut run: ProbingRun,
     cancel: CancellationToken,
@@ -476,7 +476,7 @@ async fn probe_run<B: OriginRefreshBackend + 'static>(
         .remember_proven_origins(ProvenOrigins::new(run.kept, run.asked_at_ms));
 }
 
-async fn probe_single_origin<B: OriginRefreshBackend + 'static>(
+async fn probe_single_origin<B: OriginRefreshBackend + ?Sized + 'static>(
     inner: &OriginRefreshInner<B>,
     addr: IpAddr,
     cancel: &CancellationToken,
