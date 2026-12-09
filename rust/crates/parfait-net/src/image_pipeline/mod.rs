@@ -1,0 +1,26 @@
+//! Pure-Rust image pipeline foundation (Stage 4B-3):
+//!
+//! - [`cache::DiskImageCache`]: `parfait_images_v2`-compatible content-addressed
+//!   LRU disk cache with buffered atomic temp-file writes and deferred cold-start scan.
+//! - [`scheduler::LanePermitGate`] & [`scheduler::ImageFetchScheduler`]: two-lane
+//!   bounded concurrency scheduler with URL coalescing, foreground promotion,
+//!   cancel-grace retention, and stall/abortable cancellation.
+//! - [`hedge::HedgedImageFetch`]: stall-detecting hedged image GET with clean
+//!   [`hedge::ImageAttemptBackend`] abstraction ready for `ParfaitNetworkPolicy`.
+
+pub mod cache;
+pub mod hedge;
+pub mod scheduler;
+
+pub use cache::{CacheClock, DiskImageCache, ImageCacheError, ImageStoreError};
+pub use hedge::{
+    HedgeBudget, HedgeConfig, HedgeDiagnostics, HedgePermit, HedgeStreamError, HedgeWinner,
+    HedgedFetchError, HedgedFetchOutcome, HedgedImageFetch, ImageAttemptBackend,
+    ImageAttemptRequest, ImageAttemptResponse, ImageBodyStream, ImageRouteTrack, ImageStall,
+    ImageStoreFn, ProgressCallback,
+};
+pub use scheduler::{
+    AbortableFn, BoxFuture, FetchExecuteFn, ImageFetchDropped, ImageFetchError, ImageFetchHandle,
+    ImageFetchPriority, ImageFetchScheduler, ImageFlight, LaneKind, LanePermitGate, LaneWaiter,
+    SchedulerConfig, DEFAULT_BACKGROUND_SLOTS, DEFAULT_CANCEL_GRACE, DEFAULT_FOREGROUND_SLOTS,
+};

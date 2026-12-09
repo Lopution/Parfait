@@ -12,6 +12,7 @@ default = []
 test-roots = []
 
 [dependencies]
+aws-lc-rs = { version = "1.18", default-features = false }
 bytes = "1.12"
 flate2.workspace = true
 futures-util = "0.3.34"
@@ -39,3 +40,4 @@ hyper = { version = "1.12", features = ["client", "server", "http1", "http2"] }
 hyper-util = { version = "0.1.21", features = ["client-legacy", "server", "server-auto", "http1", "http2", "tokio"] }
 parfait-net = { path = ".", features = ["test-roots"] }
 rcgen = { version = "0.13", default-features = false, features = ["aws_lc_rs", "crypto"] }
+tokio = { version = "1.52", features = ["test-util"] }
