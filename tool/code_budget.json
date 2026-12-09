@@ -1,7 +1,7 @@
 {
   "domains": {
     "lib/app": 53703,
-    "lib/core": 57693,
+    "lib/core": 57609,
     "lib/features": 47725,
     "lib/other": 319
   },
