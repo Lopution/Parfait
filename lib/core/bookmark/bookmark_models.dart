@@ -1,6 +1,5 @@
 import 'package:meta/meta.dart';
 
-import '../mutation/mutation_models.dart';
 import '../mutation/optimistic_toggle_store.dart';
 import '../settings/settings_enums.dart';
 
@@ -166,32 +165,6 @@ class BookmarkEntry extends ToggleMutationEntry<BookmarkOp> {
 
   @override
   bool get confirmedValue => bookmarked;
-
-  BookmarkEntry copyWith({
-    bool? bookmarked,
-    BookmarkRestrict? restrict,
-    List<String>? tags,
-    BookmarkOp? pending,
-    bool? wish,
-    Object? error,
-    int? confirmedRevision,
-    MutationStatus? status,
-    bool clearRestrict = false,
-    bool clearPending = false,
-    bool clearWish = false,
-    bool clearError = false,
-  }) {
-    return BookmarkEntry(
-      bookmarked: bookmarked ?? this.bookmarked,
-      restrict: clearRestrict ? null : (restrict ?? this.restrict),
-      tags: tags ?? this.tags,
-      pending: clearPending ? null : (pending ?? this.pending),
-      wish: clearWish ? null : (wish ?? this.wish),
-      error: clearError ? null : (error ?? this.error),
-      confirmedRevision: confirmedRevision ?? this.confirmedRevision,
-      status: status ?? this.status,
-    );
-  }
 
   @override
   bool operator ==(Object other) {

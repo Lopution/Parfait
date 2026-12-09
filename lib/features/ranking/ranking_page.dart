@@ -1,10 +1,8 @@
 import 'package:flutter/widgets.dart';
-import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../app/icons/app_icons.dart';
 import '../../app/navigation/route_facade.dart';
 import '../../app/widgets/feed/feed_grid.dart';
-import '../../app/widgets/feed/feed_states.dart';
 import '../../app/widgets/feed/illust_card.dart';
 import '../../app/widgets/skeleton/illust_grid_skeleton.dart';
 import '../../core/entity/illust_store.dart';
@@ -12,6 +10,7 @@ import '../../core/illust/ranking_feed_controller.dart';
 import '../../core/illust/ranking_repository.dart';
 import '../../core/ranking/ranking_catalog.dart';
 import '../../l10n/context.dart';
+import 'ranking_mode_body.dart';
 import 'ranking_podium.dart';
 import 'ranking_tabs.dart';
 
@@ -44,50 +43,19 @@ class RankingPage extends StatelessWidget {
       onSwitch: openNovelRanking,
       showGalleryControls: true,
       enableDesktopInspector: true,
-      bodyBuilder: (mode, date, scrollController) => _RankingModeBody(
-        feedKey: (mode: mode, date: date),
-        scrollController: scrollController,
-      ),
-    );
-  }
-}
-
-class _RankingModeBody extends ConsumerWidget {
-  const _RankingModeBody({
-    required this.feedKey,
-    required this.scrollController,
-  });
-
-  final RankingFeedKey feedKey;
-  final ScrollController scrollController;
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final provider = rankingFeedControllerProvider(feedKey);
-    controller() => ref.read(provider.notifier);
-    final listId = rankingListId(feedKey.mode, feedKey.date);
-    final l10n = context.l10n;
-    return PagedFeedView(
-      provider: provider,
-      controller: controller,
-      errorTitle: rankingLoadFailedTitle(context, feedKey.mode),
-      retryLabel: l10n.retry,
-      checkAllHidden: true,
-      loadingBuilder: (_) => IllustGridSkeleton(label: l10n.contentLoading),
-      emptyBuilder: (context, _) =>
-          rankingEmpty(context, feedKey.mode, () => controller().refresh()),
-      dataBuilder: (context, ref, feed) {
-        final entities = ref.watch(illustStoreProvider).getAll(feed.ids);
-        return PagedFeedScrollHost(
-          itemCount: feed.ids.length,
-          scrollController: scrollController,
-          scrollKey: PageStorageKey('ranking-$listId'),
-          restorationId: 'ranking-$listId',
-          selectable: true,
-          bottomNavSpacer: true,
-          onRefresh: () => controller().refresh(),
-          onLoadMore: () => controller().loadMore(),
-          slivers: [
+      bodyBuilder: rankingModeBodyBuilder<RankingMode>(
+        resolveFeed: (mode, date) {
+          final p = rankingFeedControllerProvider((mode: mode, date: date));
+          return (provider: p, controller: (ref) => ref.read(p.notifier));
+        },
+        storagePrefix: 'ranking',
+        selectable: true,
+        bottomNavSpacer: true,
+        loadingBuilder: (context) =>
+            IllustGridSkeleton(label: context.l10n.contentLoading),
+        sliversBuilder: (context, ref, feed, listId, controller) {
+          final entities = ref.watch(illustStoreProvider).getAll(feed.ids);
+          return [
             IllustFeedGrid(
               itemIds: [for (final e in entities) e.id],
               itemCount: entities.length,
@@ -110,15 +78,9 @@ class _RankingModeBody extends ConsumerWidget {
                 rank: index + 1,
               ),
             ),
-          ],
-          tail: ProviderFeedTail(
-            provider: provider,
-            onRetry: () => controller().retryLoadMore(),
-            errorTitle: l10n.rankingLoadMoreFailed,
-            retryLabel: l10n.retry,
-          ),
-        );
-      },
+          ];
+        },
+      ),
     );
   }
 }
