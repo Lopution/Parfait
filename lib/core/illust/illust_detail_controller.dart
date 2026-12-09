@@ -16,7 +16,7 @@ import '../log.dart';
 import '../network/api_error.dart';
 import '../network/compat/network_providers.dart';
 import '../network/data_worker.dart';
-import '../network/pixiv_http_client.dart';
+import '../network/http_client_providers.dart';
 import '../profile/web_profile_session.dart';
 import 'illust_detail_repository.dart';
 

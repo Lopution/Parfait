@@ -1,7 +1,7 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../network/compat/network_providers.dart';
-import '../network/pixiv_http_client.dart';
+import '../network/http_client_providers.dart';
 import 'ugoira_export.dart';
 import 'ugoira_limits.dart';
 import 'ugoira_repository.dart';

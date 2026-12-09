@@ -13,7 +13,7 @@ import 'package:parfait/core/download/download_providers.dart';
 import 'package:parfait/core/download/download_recovery.dart';
 import 'package:parfait/core/download/download_sink.dart';
 import 'package:parfait/core/logging/crash_log.dart';
-import 'package:parfait/core/network/pixiv_http_client.dart';
+import 'package:parfait/core/network/http_client_providers.dart';
 import 'package:parfait/core/ugoira/ugoira_providers.dart';
 import 'package:parfait/core/ugoira/ugoira_repository.dart';
 import 'package:parfait/core/ugoira/ugoira_limits.dart';

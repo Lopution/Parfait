@@ -13,6 +13,7 @@ import 'package:parfait/core/auth/credential.dart';
 import 'package:parfait/core/auth/credential_store.dart';
 import 'package:parfait/core/auth/oauth_service.dart';
 import 'package:parfait/core/network/data_worker.dart';
+import 'package:parfait/core/network/http_client_providers.dart';
 import 'package:parfait/core/network/pixiv_http_client.dart';
 import 'package:parfait/core/settings/preference_keys.dart';
 
@@ -85,9 +86,11 @@ Future<List<Override>> signedInAccountOverrides([
         client: MockClient(
           (_) async => throw http.ClientException('offline in widget test'),
         ),
-        accountStore: ref.watch(accountStoreProvider.notifier),
-        credentialStore: credentials,
-        oauthService: ref.watch(oauthServiceProvider),
+        authSession: AccountStoreAuthSession(
+          accountStore: ref.watch(accountStoreProvider.notifier),
+          credentialStore: credentials,
+          oauthService: ref.watch(oauthServiceProvider),
+        ),
         dataWorker: const InlineDataWorker(),
       ),
     ),
@@ -183,9 +186,11 @@ Future<ProviderContainer> signedInApiContainer(
   );
   client = PixivHttpClient(
     client: transport,
-    accountStore: container.read(accountStoreProvider.notifier),
-    credentialStore: credentials,
-    oauthService: container.read(oauthServiceProvider),
+    authSession: AccountStoreAuthSession(
+      accountStore: container.read(accountStoreProvider.notifier),
+      credentialStore: credentials,
+      oauthService: container.read(oauthServiceProvider),
+    ),
   );
   if (awaitAccounts) await container.read(accountStoreProvider.future);
   return container;

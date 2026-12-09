@@ -1,4 +1,4 @@
-import 'package:flutter/foundation.dart';
+import 'package:meta/meta.dart';
 
 import 'image_input.dart';
 import 'reverse_image_navigation_policy.dart';

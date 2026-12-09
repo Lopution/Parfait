@@ -1,6 +1,6 @@
 import 'dart:async';
 
-import 'package:flutter/foundation.dart' show immutable;
+import 'package:meta/meta.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../auth/account_store.dart';
@@ -8,7 +8,6 @@ import '../download/download_manager.dart';
 import '../download/download_providers.dart';
 import '../download/download_request.dart';
 import '../download/download_task.dart';
-import '../download/illust_download_coordinator.dart';
 import '../entity/illust_store.dart';
 import '../settings/settings_controller.dart';
 import 'ugoira_export.dart';

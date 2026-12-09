@@ -14,6 +14,7 @@ import 'package:parfait/core/history/history_database.dart';
 import 'package:parfait/core/history/history_models.dart';
 import 'package:parfait/core/history/history_repository.dart';
 import 'package:parfait/core/image/image_worker_providers.dart';
+import 'package:parfait/core/network/http_client_providers.dart';
 import 'package:parfait/core/network/pixiv_http_client.dart';
 
 import 'fake_account.dart';
@@ -76,9 +77,11 @@ Future<ProviderContainer> makeHistoryWorld(
   );
   clientRef[0] = PixivHttpClient(
     client: MockClient((request) async => http.Response('{}', 200)),
-    accountStore: container.read(accountStoreProvider.notifier),
-    credentialStore: credentials,
-    oauthService: container.read(oauthServiceProvider),
+    authSession: AccountStoreAuthSession(
+      accountStore: container.read(accountStoreProvider.notifier),
+      credentialStore: credentials,
+      oauthService: container.read(oauthServiceProvider),
+    ),
   );
   await container.read(accountStoreProvider.future);
   return container;

@@ -1,4 +1,4 @@
-import 'package:flutter/foundation.dart';
+import 'package:meta/meta.dart';
 
 /// The three beta56 New scopes. The scope is part of the feed key so an empty
 /// or unavailable personal source can never fall back to Everyone.

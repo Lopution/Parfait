@@ -12,9 +12,11 @@ import 'package:parfait/core/auth/account_store.dart';
 import 'package:parfait/core/auth/oauth_providers.dart';
 import 'package:parfait/core/auth/credential.dart';
 import 'package:parfait/core/auth/oauth_service.dart';
+import 'package:parfait/core/auth/token_refresh_gate.dart';
 import 'package:parfait/core/network/api_error.dart';
 import 'package:parfait/core/network/pixiv_client_identity.dart';
 import 'package:parfait/core/network/data_worker.dart';
+import 'package:parfait/core/network/http_client_providers.dart';
 import 'package:parfait/core/network/pixiv_http_client.dart';
 import 'package:parfait/core/network/compat/network_contracts.dart';
 import 'package:parfait/core/network/compat/pixiv_network_factory.dart';
@@ -170,9 +172,11 @@ _makeWorld({
 
   final client = PixivHttpClient(
     client: f.buildApiTransport(),
-    accountStore: store,
-    credentialStore: credentials,
-    oauthService: container.read(oauthServiceProvider),
+    authSession: AccountStoreAuthSession(
+      accountStore: store,
+      credentialStore: credentials,
+      oauthService: container.read(oauthServiceProvider),
+    ),
     languageTag: languageTag,
     requestTimeout: requestTimeout,
   );
@@ -187,13 +191,18 @@ PixivHttpClient _clientOver(
   DataWorker dataWorker = const InlineDataWorker(),
 }) => PixivHttpClient(
   client: transport,
-  accountStore: container.read(accountStoreProvider.notifier),
-  credentialStore: FakeCredentialStore(
-    values: const {
-      '100': Credential(accessToken: 'old-access', refreshToken: 'old-refresh'),
-    },
+  authSession: AccountStoreAuthSession(
+    accountStore: container.read(accountStoreProvider.notifier),
+    credentialStore: FakeCredentialStore(
+      values: const {
+        '100': Credential(
+          accessToken: 'old-access',
+          refreshToken: 'old-refresh',
+        ),
+      },
+    ),
+    oauthService: container.read(oauthServiceProvider),
   ),
-  oauthService: container.read(oauthServiceProvider),
   dataWorker: dataWorker,
 );
 
@@ -883,4 +892,73 @@ void main() {
       expect(rendered.contains(secret), isFalse);
     }
   });
+
+  test(
+    'runs over a pure-Dart PixivAuthSession without AccountStore or Riverpod',
+    () async {
+      final session = _ScriptedPixivAuthSession(
+        currentId: 'acct-1',
+        tokens: {'acct-1': 'stale'},
+        nextOutcome: const Refreshed('fresh'),
+      );
+      final seenAuth = <String?>[];
+      final client = PixivHttpClient(
+        client: MockClient((request) async {
+          final auth = request.headers['Authorization'];
+          seenAuth.add(auth);
+          return auth == 'Bearer fresh'
+              ? http.Response('{"ok":true}', 200)
+              : http.Response('{"error":"invalid_grant"}', 401);
+        }),
+        authSession: session,
+      );
+
+      expect(await client.getJson(_apiUri), {'ok': true});
+      expect(seenAuth, ['Bearer stale', 'Bearer fresh']);
+      expect(session.refreshCalls, 1);
+
+      session
+        ..tokens['acct-1'] = 'expired'
+        ..nextOutcome = const RefreshFailed('revoked');
+      await expectLater(
+        client.getJson(_apiUri),
+        throwsA(isA<ApiUnauthorized>()),
+      );
+      expect(session.reauthMarked, ['acct-1']);
+    },
+  );
+}
+
+class _ScriptedPixivAuthSession implements PixivAuthSession {
+  _ScriptedPixivAuthSession({
+    required this.currentId,
+    required this.tokens,
+    required this.nextOutcome,
+  });
+
+  final String? currentId;
+  final Map<String, String> tokens;
+  RefreshOutcome nextOutcome;
+  var refreshCalls = 0;
+  final List<String> reauthMarked = [];
+
+  @override
+  Future<String?> usableCurrentAccountId() async => currentId;
+
+  @override
+  Future<String?> readAccessToken(String accountId) async => tokens[accountId];
+
+  @override
+  Future<RefreshOutcome> refreshAccount(String accountId) async {
+    refreshCalls += 1;
+    if (nextOutcome case Refreshed(:final accessToken)) {
+      tokens[accountId] = accessToken;
+    }
+    return nextOutcome;
+  }
+
+  @override
+  Future<void> markReauthRequired(String accountId) async {
+    reauthMarked.add(accountId);
+  }
 }

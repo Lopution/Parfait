@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../entity/illust_entity.dart';
 import '../entity/json_read.dart';
 import '../network/next_page_parser.dart';
+import '../network/http_client_providers.dart';
 import '../network/pixiv_http_client.dart';
 import '../novel/novel_entity.dart';
 import 'new_feed_models.dart';

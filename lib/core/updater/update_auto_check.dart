@@ -1,10 +1,7 @@
-import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../log.dart';
 import '../settings/preference_keys.dart';
-import '../settings/shared_preferences.dart';
-import 'update_providers.dart';
 import 'update_service.dart';
 
 /// One-shot background update check (R2: a delayed single check after
@@ -56,10 +53,3 @@ class UpdateAutoCheck {
     }
   }
 }
-
-final updateAutoCheckProvider = Provider<UpdateAutoCheck>(
-  (ref) => UpdateAutoCheck(
-    preferences: ref.watch(sharedPreferencesProvider),
-    service: () => ref.read(updateServiceProvider.future),
-  ),
-);

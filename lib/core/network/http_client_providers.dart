@@ -3,6 +3,117 @@ import 'dart:io';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:http/http.dart' as http;
 
+import '../auth/account.dart';
+import '../auth/account_store.dart';
+import '../auth/credential_store.dart';
+import '../auth/oauth_providers.dart';
+import '../auth/oauth_service.dart';
+import '../auth/token_refresh_gate.dart';
+import '../settings/settings_controller.dart';
+import 'api_error.dart';
+import 'compat/network_contracts.dart';
+import 'compat/network_providers.dart';
+import 'data_worker.dart';
+import 'pixiv_http_client.dart';
+
+/// Production [PixivAuthSession] bridging [PixivHttpClient] to
+/// [AccountStore], [CredentialStore], and [OAuthService].
+class AccountStoreAuthSession implements PixivAuthSession {
+  const AccountStoreAuthSession({
+    required AccountStore accountStore,
+    required CredentialStore credentialStore,
+    required OAuthService oauthService,
+  }) : _accountStore = accountStore,
+       _credentialStore = credentialStore,
+       _oauthService = oauthService;
+
+  final AccountStore _accountStore;
+  final CredentialStore _credentialStore;
+  final OAuthService _oauthService;
+
+  @override
+  Future<String?> usableCurrentAccountId() async =>
+      (await _accountStore.resolveState()).usableCurrent?.id;
+
+  @override
+  Future<String?> readAccessToken(String accountId) async =>
+      (await _credentialStore.read(accountId))?.accessToken;
+
+  @override
+  Future<RefreshOutcome> refreshAccount(String accountId) async {
+    try {
+      final account = await _signedIn(accountId);
+      if (account == null) {
+        return const RefreshFailed('account removed or signed out');
+      }
+      final credential = await _credentialStore.read(accountId);
+      if (credential == null) {
+        return const RefreshFailed('no stored credential');
+      }
+      final result = await _oauthService.refreshSession(
+        credential.refreshToken,
+      );
+      final saved = await _accountStore.saveRefreshed(
+        account.copyWith(
+          name: result.profile.name,
+          mailAddress: result.profile.mailAddress,
+          profileImageUrl: result.profile.profileImageUrl,
+          isPremium: result.profile.isPremium,
+        ),
+        result.credential,
+      );
+      if (!saved) return const RefreshFailed('account removed during refresh');
+      return Refreshed(result.credential.accessToken);
+    } on OAuthException catch (error) {
+      if (error.rejectsCredential) return RefreshFailed(error);
+      // The attempt failed, not the credential: fail this request and keep
+      // the account signed in so the next request refreshes again.
+      throw _refreshAttemptError(error);
+    }
+  }
+
+  @override
+  Future<void> markReauthRequired(String accountId) =>
+      _accountStore.markReauthRequired(accountId);
+
+  Future<Account?> _signedIn(String accountId) async {
+    for (final account in (await _accountStore.resolveState()).accounts) {
+      if (account.id == accountId) {
+        return account.authState == AccountAuthState.reauthRequired
+            ? null
+            : account;
+      }
+    }
+    return null;
+  }
+
+  static ApiError _refreshAttemptError(OAuthException error) =>
+      switch (error.statusCode) {
+        429 => const ApiRateLimited(null),
+        final int code => ApiHttpError(code, error.message),
+        null => ApiNetworkError(error),
+      };
+}
+
+final pixivHttpClientProvider = Provider<PixivHttpClient>((ref) {
+  final network = ref.watch(pixivNetworkFactoryProvider);
+  // C10: the Pixiv API follows the UI language. The client is rebuilt when
+  // the setting changes so every request carries the current language tag.
+  final languageTag = ref.watch(
+    settingsProvider.select((async) => async.value?.languageTag ?? 'zh-CN'),
+  );
+  return PixivHttpClient(
+    client: network.client(PixivDestinationPurpose.appApi),
+    authSession: AccountStoreAuthSession(
+      accountStore: ref.watch(accountStoreProvider.notifier),
+      credentialStore: ref.watch(credentialStoreProvider),
+      oauthService: ref.watch(oauthServiceProvider),
+    ),
+    languageTag: languageTag,
+    dataWorker: ref.watch(dataWorkerProvider),
+  );
+});
+
 /// One shared client for third-party HTTP traffic: comment translation,
 /// SauceNAO reverse-image search and update APK downloads.
 ///

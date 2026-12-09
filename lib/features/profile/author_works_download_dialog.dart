@@ -8,7 +8,7 @@ import '../../app/widgets/errors/error_details.dart';
 import '../../app/widgets/settings/settings_control.dart';
 import '../../core/download/author_works_enumerator.dart';
 import '../../core/errors/error_category.dart';
-import '../../core/download/illust_download_coordinator.dart';
+import '../../core/download/download_providers.dart';
 import '../../core/network/pixiv_http_client.dart';
 import '../../core/settings/settings_controller.dart';
 import '../../core/settings/settings_enums.dart';

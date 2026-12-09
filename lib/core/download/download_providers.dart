@@ -12,6 +12,8 @@ import '../platform/ios_photo_library.dart';
 import '../platform/media_store_channel.dart';
 import '../platform/platform_caps.dart';
 import '../platform/saf_tree.dart';
+import '../series/series_repository.dart';
+import '../series/series_store.dart';
 import '../settings/settings_controller.dart';
 import '../image/image_worker_providers.dart';
 import '../network/compat/network_providers.dart';
@@ -25,6 +27,7 @@ import '../ugoira/ugoira_repository_providers.dart';
 import '../ugoira/ugoira_recovery.dart';
 import 'caption_exporter.dart';
 import 'download_request.dart';
+import 'illust_download_coordinator.dart';
 import 'novel_txt_formatter.dart';
 
 export '../network/compat/network_providers.dart'
@@ -229,3 +232,29 @@ final downloadStatsProvider = StreamProvider.autoDispose<DownloadStats>((ref) {
   });
   return controller.stream;
 });
+
+final novelTxtPayloadStoreProvider = Provider<NovelTxtPayloadStore>(
+  (ref) => NovelTxtPayloadStore(),
+);
+
+/// Riverpod-facing coordinator.
+final illustDownloadCoordinatorProvider = Provider<IllustDownloadCoordinator>(
+  (ref) => IllustDownloadCoordinator(
+    ref.watch(downloadManagerProvider),
+    captionExporter: ref.watch(captionExporterProvider),
+    readSubfolderMode: () => ref.read(downloadSubfolderModeProvider),
+    readMultiPageSubfolder: () => ref.read(downloadMultiPageSubfolderProvider),
+    readPadPageNumbers: () => ref.read(downloadPadPageNumbersProvider),
+    lookupSeries: (seriesId) => ref.read(illustSeriesStoreProvider)[seriesId],
+    resolveSeriesContext: (illustId) async {
+      final result = await ref
+          .read(seriesRepositoryProvider)
+          .fetchIllustSeriesContext(illustId);
+      final detail = result.detail;
+      if (detail != null) {
+        ref.read(illustSeriesStoreProvider.notifier).mergeAll([detail]);
+      }
+      return result;
+    },
+  ),
+);

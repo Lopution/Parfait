@@ -1,4 +1,4 @@
-import 'package:flutter/foundation.dart';
+import 'package:meta/meta.dart';
 
 import '../mutation/mutation_models.dart';
 import '../mutation/optimistic_toggle_store.dart';

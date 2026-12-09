@@ -1,8 +1,6 @@
 import 'dart:convert';
 import 'dart:typed_data';
 
-import 'package:flutter_riverpod/flutter_riverpod.dart';
-
 import '../network/api_error.dart';
 import '../network/pixiv_http_client.dart';
 import '../novel/novel_entity.dart';
@@ -13,6 +11,13 @@ import 'download_request.dart';
 import 'download_sink.dart';
 import 'download_transport.dart';
 import 'pixiv_download_transport.dart' show DownloadCancelledException;
+
+final _brPattern = RegExp(r'<br\s*/?>', caseSensitive: false);
+
+void _writeCaption(StringBuffer buffer, String? raw) {
+  final caption = (raw ?? '').replaceAll(_brPattern, '\n');
+  if (caption.trim().isNotEmpty) buffer.write('简介：\n$caption\n\n');
+}
 
 /// Formats a single Pixiv [NovelEntity] as UTF-8 plain text with a metadata
 /// header matching `CaptionExporter` and body text preserving `[chapter:...]`
@@ -34,13 +39,7 @@ String formatPixivNovelTxt(NovelEntity novel) {
   if (tags.isNotEmpty) {
     buffer.write('标签：${tags.join(', ')}\n\n');
   }
-  final caption = novel.caption.replaceAll(
-    RegExp(r'<br\s*/?>', caseSensitive: false),
-    '\n',
-  );
-  if (caption.trim().isNotEmpty) {
-    buffer.write('简介：\n$caption\n\n');
-  }
+  _writeCaption(buffer, novel.caption);
   buffer
     ..write('---\n\n')
     ..write(_bodyOf(novel))
@@ -65,13 +64,7 @@ String formatPixivNovelSeriesTxt({
     ..write('作者ID：$authorId\n\n')
     ..write('系列ID：$seriesId\n\n')
     ..write('系列链接：https://www.pixiv.net/novel/series/$seriesId\n\n');
-  final cleanCaption = (caption ?? '').replaceAll(
-    RegExp(r'<br\s*/?>', caseSensitive: false),
-    '\n',
-  );
-  if (cleanCaption.trim().isNotEmpty) {
-    buffer.write('简介：\n$cleanCaption\n\n');
-  }
+  _writeCaption(buffer, caption);
   buffer.write('---\n\n');
   for (var i = 0; i < chapters.length; i++) {
     final chapter = chapters[i];
@@ -236,10 +229,6 @@ Future<String> buildPixivNovelSeriesTxt({
     caption: detail?.caption,
   );
 }
-
-final novelTxtPayloadStoreProvider = Provider<NovelTxtPayloadStore>(
-  (ref) => NovelTxtPayloadStore(),
-);
 
 /// Executes [DownloadTarget.novelTxt] jobs inside [DownloadManager], writing
 /// UTF-8 `.txt` bytes in chunks to the owned [DownloadSink].

@@ -16,6 +16,7 @@ import '../download/pixiv_download_transport.dart';
 import '../platform/app_storage_paths.dart';
 import '../platform/local_network.dart';
 import '../settings/settings_controller.dart';
+import 'update_auto_check.dart';
 import 'update_download.dart';
 import 'update_service.dart';
 import '../network/http_client_providers.dart';
@@ -104,6 +105,13 @@ final updateServiceProvider = FutureProvider<UpdateService>((ref) async {
     onEffectiveProxyChanged: (prefix) => activeAutoProxy = prefix,
   );
 });
+
+final updateAutoCheckProvider = Provider<UpdateAutoCheck>(
+  (ref) => UpdateAutoCheck(
+    preferences: ref.watch(sharedPreferencesProvider),
+    service: () => ref.read(updateServiceProvider.future),
+  ),
+);
 
 class _DisabledUpdateManifestTransport implements UpdateManifestTransport {
   const _DisabledUpdateManifestTransport();

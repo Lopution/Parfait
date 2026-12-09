@@ -235,9 +235,11 @@ class ReviewWorld {
         if (responder != null) return responder(request.url);
         return http.Response('E2E world has no $path', 404);
       }),
-      accountStore: container.read(accountStoreProvider.notifier),
-      credentialStore: credentials,
-      oauthService: container.read(oauthServiceProvider),
+      authSession: AccountStoreAuthSession(
+        accountStore: container.read(accountStoreProvider.notifier),
+        credentialStore: credentials,
+        oauthService: container.read(oauthServiceProvider),
+      ),
     );
     await container.read(accountStoreProvider.future);
     addTearDown(container.dispose);

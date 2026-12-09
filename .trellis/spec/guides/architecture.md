@@ -25,12 +25,17 @@ reviewed: 2026-12-09
   imported only by `lib/app/app.dart` (R8); pages and shared widgets use
   `desktop_command_bar_scope.dart`. The test's allow-list stays empty.
   Within `lib/core/`, file-level cross-subpackage cycles stay zero (intra-subpackage
-  SCCs `<= 3`); within `lib/app/`, file-level SCCs stay `<= 4`.
+  SCCs `<= 3`); within `lib/app/`, file-level SCCs stay `<= 4`. Pure-domain files in
+  `lib/core/` use `package:meta/meta.dart` for annotations (`lib/core/`
+  `package:flutter/foundation.dart` imports stay `<= 14`), and
+  `lib/core/network/pixiv_http_client.dart` stays free of `account_store.dart` and
+  `flutter_riverpod` via `PixivAuthSession` (wired in
+  `lib/core/network/http_client_providers.dart`).
 - **Why:** Coupling caller facades and `DesktopCommandBarScope` to
   `routes.dart` pulled ~538 `lib/` files into 102 test files, and core/app
   import cycles forced wide incremental compiles and 4G local OOM kills.
-- **Check:** `test/architecture/layering_and_hygiene_test.dart` "lib import graph respects layering rules (allow-list must shrink to empty)" "ARCH-01 lib/core and lib/app file-level cycles stay within ratchets"
-- **Code:** `lib/app/navigation/routes.dart`, `lib/app/navigation/route_facade.dart`, `lib/app/window/desktop_command_bar_scope.dart`
+- **Check:** `test/architecture/layering_and_hygiene_test.dart` "lib import graph respects layering rules (allow-list must shrink to empty)" "ARCH-01 lib/core and lib/app file-level cycles stay within ratchets" "ARCH-01 lib/core foundation imports and PixivHttpClient stay decoupled"
+- **Code:** `lib/app/navigation/routes.dart`, `lib/app/navigation/route_facade.dart`, `lib/app/window/desktop_command_bar_scope.dart`, `lib/core/network/pixiv_http_client.dart`, `lib/core/network/http_client_providers.dart`
 
 ### ARCH-02 Data code lives in core; shared widgets live in app
 - **Rule:** Entities, repositories, controllers and stores go in
