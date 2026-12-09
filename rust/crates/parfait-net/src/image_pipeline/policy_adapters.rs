@@ -1052,8 +1052,8 @@ pub(crate) fn extract_host(url: &str) -> Option<String> {
 }
 
 /// Validates that `origin` is a plain-HTTP loopback origin (`http://127.0.0.1[:port]`,
-/// `http://[::1][:port]`, or `http://localhost[:port]`), returning the normalized
-/// origin without a trailing slash (`NET-02`).
+/// `http://10.0.2.2[:port]` for Android AVD host loopback, `http://[::1][:port]`, or
+/// `http://localhost[:port]`), returning the normalized origin without a trailing slash (`NET-02`).
 pub fn validate_loopback_origin(raw: &str) -> Result<String, String> {
     let trimmed = raw.trim().trim_end_matches('/');
     let rest = trimmed
@@ -1073,13 +1073,14 @@ pub fn validate_loopback_origin(raw: &str) -> Result<String, String> {
             Some((h, p)) => (h, Some(p)),
             None => (authority, None),
         };
-        let host_ok = host == "127.0.0.1" || host.eq_ignore_ascii_case("localhost");
+        let host_ok =
+            host == "127.0.0.1" || host == "10.0.2.2" || host.eq_ignore_ascii_case("localhost");
         let port_ok = port.is_none_or(|p| !p.is_empty() && p.bytes().all(|b| b.is_ascii_digit()));
         host_ok && port_ok
     };
     if !is_loopback {
         return Err(format!(
-            "dev_loopback_origin must target loopback (127.0.0.1/[::1]/localhost): {trimmed}"
+            "dev_loopback_origin must target loopback (127.0.0.1/10.0.2.2/[::1]/localhost): {trimmed}"
         ));
     }
     Ok(trimmed.to_owned())
@@ -1484,5 +1485,53 @@ impl OriginRefreshBackend for NoopOriginRefreshBackend {
         _cancel: CancellationToken,
     ) -> BoxFuture<'_, bool> {
         Box::pin(async { false })
+    }
+}
+
+#[cfg(test)]
+mod loopback_origin_tests {
+    use super::validate_loopback_origin;
+
+    #[test]
+    fn accepts_loopback_and_android_avd_host_alias() {
+        let port = 41234;
+        assert_eq!(
+            validate_loopback_origin(&format!("http://127.0.0.1:{port}/")).unwrap(),
+            format!("http://127.0.0.1:{port}")
+        );
+        assert_eq!(
+            validate_loopback_origin(&format!("http://10.0.2.2:{port}/")).unwrap(),
+            format!("http://10.0.2.2:{port}")
+        );
+        assert_eq!(
+            validate_loopback_origin("http://10.0.2.2").unwrap(),
+            "http://10.0.2.2"
+        );
+        assert_eq!(
+            validate_loopback_origin(&format!("http://[::1]:{port}")).unwrap(),
+            format!("http://[::1]:{port}")
+        );
+        assert_eq!(
+            validate_loopback_origin(&format!("http://LOCALHOST:{port}")).unwrap(),
+            format!("http://LOCALHOST:{port}")
+        );
+    }
+
+    #[test]
+    fn rejects_non_loopback_and_malformed_origins() {
+        for bad in [
+            "https://10.0.2.2:8080",
+            "http://10.0.2.3:8080",
+            "http://192.168.1.1:8080",
+            "http://example.com",
+            "http://127.0.0.1:abc",
+            "http://user@10.0.2.2:8080",
+            "http://10.0.2.2:8080?x=1",
+        ] {
+            assert!(
+                validate_loopback_origin(bad).is_err(),
+                "expected rejection for {bad}"
+            );
+        }
     }
 }
