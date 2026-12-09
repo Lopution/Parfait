@@ -7,4 +7,5 @@
 pub mod auth;
 pub mod host;
 pub mod net;
+pub mod recommend;
 pub mod ugoira;

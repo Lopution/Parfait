@@ -42,7 +42,7 @@ flutter_rust_bridge::frb_generated_boilerplate!(
     default_rust_auto_opaque = RustAutoOpaqueMoi,
 );
 pub(crate) const FLUTTER_RUST_BRIDGE_CODEGEN_VERSION: &str = "2.13.0";
-pub(crate) const FLUTTER_RUST_BRIDGE_CODEGEN_CONTENT_HASH: i32 = -581806670;
+pub(crate) const FLUTTER_RUST_BRIDGE_CODEGEN_CONTENT_HASH: i32 = -647901166;
 
 // Section: executor
 
@@ -1116,6 +1116,654 @@ fn wire__crate__api__net__net_parse_content_range_impl(
         },
     )
 }
+fn wire__crate__api__recommend__recommend_apply_author_diversity_impl(
+    ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
+    rust_vec_len_: i32,
+    data_len_: i32,
+) -> flutter_rust_bridge::for_generated::WireSyncRust2DartSse {
+    FLUTTER_RUST_BRIDGE_HANDLER.wrap_sync::<flutter_rust_bridge::for_generated::SseCodec, _>(
+        flutter_rust_bridge::for_generated::TaskInfo {
+            debug_name: "recommend_apply_author_diversity",
+            port: None,
+            mode: flutter_rust_bridge::for_generated::FfiCallMode::Sync,
+        },
+        move || {
+            let message = unsafe {
+                flutter_rust_bridge::for_generated::Dart2RustMessageSse::from_wire(
+                    ptr_,
+                    rust_vec_len_,
+                    data_len_,
+                )
+            };
+            let mut deserializer =
+                flutter_rust_bridge::for_generated::SseDeserializer::new(message);
+            let api_score = <f64>::sse_decode(&mut deserializer);
+            let api_prior_count = <i64>::sse_decode(&mut deserializer);
+            deserializer.end();
+            transform_result_sse::<_, ()>((move || {
+                let output_ok =
+                    Ok::<_, ()>(crate::api::recommend::recommend_apply_author_diversity(
+                        api_score,
+                        api_prior_count,
+                    ))?;
+                std::result::Result::Ok(output_ok)
+            })())
+        },
+    )
+}
+fn wire__crate__api__recommend__recommend_apply_oon_multiplier_impl(
+    ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
+    rust_vec_len_: i32,
+    data_len_: i32,
+) -> flutter_rust_bridge::for_generated::WireSyncRust2DartSse {
+    FLUTTER_RUST_BRIDGE_HANDLER.wrap_sync::<flutter_rust_bridge::for_generated::SseCodec, _>(
+        flutter_rust_bridge::for_generated::TaskInfo {
+            debug_name: "recommend_apply_oon_multiplier",
+            port: None,
+            mode: flutter_rust_bridge::for_generated::FfiCallMode::Sync,
+        },
+        move || {
+            let message = unsafe {
+                flutter_rust_bridge::for_generated::Dart2RustMessageSse::from_wire(
+                    ptr_,
+                    rust_vec_len_,
+                    data_len_,
+                )
+            };
+            let mut deserializer =
+                flutter_rust_bridge::for_generated::SseDeserializer::new(message);
+            let api_score = <f64>::sse_decode(&mut deserializer);
+            let api_is_in_network = <bool>::sse_decode(&mut deserializer);
+            let api_tilt =
+                <crate::api::recommend::RecExplorationTiltDto>::sse_decode(&mut deserializer);
+            deserializer.end();
+            transform_result_sse::<_, ()>((move || {
+                let output_ok =
+                    Ok::<_, ()>(crate::api::recommend::recommend_apply_oon_multiplier(
+                        api_score,
+                        api_is_in_network,
+                        api_tilt,
+                    ))?;
+                std::result::Result::Ok(output_ok)
+            })())
+        },
+    )
+}
+fn wire__crate__api__recommend__recommend_build_profile_and_skip_impl(
+    ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
+    rust_vec_len_: i32,
+    data_len_: i32,
+) -> flutter_rust_bridge::for_generated::WireSyncRust2DartSse {
+    FLUTTER_RUST_BRIDGE_HANDLER.wrap_sync::<flutter_rust_bridge::for_generated::SseCodec, _>(
+        flutter_rust_bridge::for_generated::TaskInfo {
+            debug_name: "recommend_build_profile_and_skip",
+            port: None,
+            mode: flutter_rust_bridge::for_generated::FfiCallMode::Sync,
+        },
+        move || {
+            let message = unsafe {
+                flutter_rust_bridge::for_generated::Dart2RustMessageSse::from_wire(
+                    ptr_,
+                    rust_vec_len_,
+                    data_len_,
+                )
+            };
+            let mut deserializer =
+                flutter_rust_bridge::for_generated::SseDeserializer::new(message);
+            let api_input = <crate::api::recommend::RecBuildProfileAndSkipInputDto>::sse_decode(
+                &mut deserializer,
+            );
+            deserializer.end();
+            transform_result_sse::<_, ()>((move || {
+                let output_ok = Ok::<_, ()>(
+                    crate::api::recommend::recommend_build_profile_and_skip(api_input),
+                )?;
+                std::result::Result::Ok(output_ok)
+            })())
+        },
+    )
+}
+fn wire__crate__api__recommend__recommend_build_profile_and_skip_async_impl(
+    port_: flutter_rust_bridge::for_generated::MessagePort,
+    ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
+    rust_vec_len_: i32,
+    data_len_: i32,
+) {
+    FLUTTER_RUST_BRIDGE_HANDLER.wrap_async::<flutter_rust_bridge::for_generated::SseCodec, _, _, _>(
+        flutter_rust_bridge::for_generated::TaskInfo {
+            debug_name: "recommend_build_profile_and_skip_async",
+            port: Some(port_),
+            mode: flutter_rust_bridge::for_generated::FfiCallMode::Normal,
+        },
+        move || {
+            let message = unsafe {
+                flutter_rust_bridge::for_generated::Dart2RustMessageSse::from_wire(
+                    ptr_,
+                    rust_vec_len_,
+                    data_len_,
+                )
+            };
+            let mut deserializer =
+                flutter_rust_bridge::for_generated::SseDeserializer::new(message);
+            let api_input = <crate::api::recommend::RecBuildProfileAndSkipInputDto>::sse_decode(
+                &mut deserializer,
+            );
+            deserializer.end();
+            move |context| async move {
+                transform_result_sse::<_, ()>(
+                    (move || async move {
+                        let output_ok = Ok::<_, ()>(
+                            crate::api::recommend::recommend_build_profile_and_skip_async(
+                                api_input,
+                            )
+                            .await,
+                        )?;
+                        std::result::Result::Ok(output_ok)
+                    })()
+                    .await,
+                )
+            }
+        },
+    )
+}
+fn wire__crate__api__recommend__recommend_build_skip_evidence_impl(
+    ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
+    rust_vec_len_: i32,
+    data_len_: i32,
+) -> flutter_rust_bridge::for_generated::WireSyncRust2DartSse {
+    FLUTTER_RUST_BRIDGE_HANDLER.wrap_sync::<flutter_rust_bridge::for_generated::SseCodec, _>(
+        flutter_rust_bridge::for_generated::TaskInfo {
+            debug_name: "recommend_build_skip_evidence",
+            port: None,
+            mode: flutter_rust_bridge::for_generated::FfiCallMode::Sync,
+        },
+        move || {
+            let message = unsafe {
+                flutter_rust_bridge::for_generated::Dart2RustMessageSse::from_wire(
+                    ptr_,
+                    rust_vec_len_,
+                    data_len_,
+                )
+            };
+            let mut deserializer =
+                flutter_rust_bridge::for_generated::SseDeserializer::new(message);
+            let api_input =
+                <crate::api::recommend::RecBuildSkipInputDto>::sse_decode(&mut deserializer);
+            deserializer.end();
+            transform_result_sse::<_, ()>((move || {
+                let output_ok = Ok::<_, ()>(crate::api::recommend::recommend_build_skip_evidence(
+                    api_input,
+                ))?;
+                std::result::Result::Ok(output_ok)
+            })())
+        },
+    )
+}
+fn wire__crate__api__recommend__recommend_build_skip_evidence_async_impl(
+    port_: flutter_rust_bridge::for_generated::MessagePort,
+    ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
+    rust_vec_len_: i32,
+    data_len_: i32,
+) {
+    FLUTTER_RUST_BRIDGE_HANDLER.wrap_async::<flutter_rust_bridge::for_generated::SseCodec, _, _, _>(
+        flutter_rust_bridge::for_generated::TaskInfo {
+            debug_name: "recommend_build_skip_evidence_async",
+            port: Some(port_),
+            mode: flutter_rust_bridge::for_generated::FfiCallMode::Normal,
+        },
+        move || {
+            let message = unsafe {
+                flutter_rust_bridge::for_generated::Dart2RustMessageSse::from_wire(
+                    ptr_,
+                    rust_vec_len_,
+                    data_len_,
+                )
+            };
+            let mut deserializer =
+                flutter_rust_bridge::for_generated::SseDeserializer::new(message);
+            let api_input =
+                <crate::api::recommend::RecBuildSkipInputDto>::sse_decode(&mut deserializer);
+            deserializer.end();
+            move |context| async move {
+                transform_result_sse::<_, ()>(
+                    (move || async move {
+                        let output_ok = Ok::<_, ()>(
+                            crate::api::recommend::recommend_build_skip_evidence_async(api_input)
+                                .await,
+                        )?;
+                        std::result::Result::Ok(output_ok)
+                    })()
+                    .await,
+                )
+            }
+        },
+    )
+}
+fn wire__crate__api__recommend__recommend_build_tag_alias_map_impl(
+    ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
+    rust_vec_len_: i32,
+    data_len_: i32,
+) -> flutter_rust_bridge::for_generated::WireSyncRust2DartSse {
+    FLUTTER_RUST_BRIDGE_HANDLER.wrap_sync::<flutter_rust_bridge::for_generated::SseCodec, _>(
+        flutter_rust_bridge::for_generated::TaskInfo {
+            debug_name: "recommend_build_tag_alias_map",
+            port: None,
+            mode: flutter_rust_bridge::for_generated::FfiCallMode::Sync,
+        },
+        move || {
+            let message = unsafe {
+                flutter_rust_bridge::for_generated::Dart2RustMessageSse::from_wire(
+                    ptr_,
+                    rust_vec_len_,
+                    data_len_,
+                )
+            };
+            let mut deserializer =
+                flutter_rust_bridge::for_generated::SseDeserializer::new(message);
+            let api_work_tags =
+                <std::collections::HashMap<i64, Vec<String>>>::sse_decode(&mut deserializer);
+            let api_df_map =
+                <std::collections::HashMap<String, i64>>::sse_decode(&mut deserializer);
+            let api_raw_tag_scores =
+                <std::collections::HashMap<String, f64>>::sse_decode(&mut deserializer);
+            deserializer.end();
+            transform_result_sse::<_, ()>((move || {
+                let output_ok = Ok::<_, ()>(crate::api::recommend::recommend_build_tag_alias_map(
+                    api_work_tags,
+                    api_df_map,
+                    api_raw_tag_scores,
+                ))?;
+                std::result::Result::Ok(output_ok)
+            })())
+        },
+    )
+}
+fn wire__crate__api__recommend__recommend_build_taste_profile_impl(
+    ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
+    rust_vec_len_: i32,
+    data_len_: i32,
+) -> flutter_rust_bridge::for_generated::WireSyncRust2DartSse {
+    FLUTTER_RUST_BRIDGE_HANDLER.wrap_sync::<flutter_rust_bridge::for_generated::SseCodec, _>(
+        flutter_rust_bridge::for_generated::TaskInfo {
+            debug_name: "recommend_build_taste_profile",
+            port: None,
+            mode: flutter_rust_bridge::for_generated::FfiCallMode::Sync,
+        },
+        move || {
+            let message = unsafe {
+                flutter_rust_bridge::for_generated::Dart2RustMessageSse::from_wire(
+                    ptr_,
+                    rust_vec_len_,
+                    data_len_,
+                )
+            };
+            let mut deserializer =
+                flutter_rust_bridge::for_generated::SseDeserializer::new(message);
+            let api_input =
+                <crate::api::recommend::RecBuildProfileInputDto>::sse_decode(&mut deserializer);
+            deserializer.end();
+            transform_result_sse::<_, ()>((move || {
+                let output_ok = Ok::<_, ()>(crate::api::recommend::recommend_build_taste_profile(
+                    api_input,
+                ))?;
+                std::result::Result::Ok(output_ok)
+            })())
+        },
+    )
+}
+fn wire__crate__api__recommend__recommend_build_taste_profile_async_impl(
+    port_: flutter_rust_bridge::for_generated::MessagePort,
+    ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
+    rust_vec_len_: i32,
+    data_len_: i32,
+) {
+    FLUTTER_RUST_BRIDGE_HANDLER.wrap_async::<flutter_rust_bridge::for_generated::SseCodec, _, _, _>(
+        flutter_rust_bridge::for_generated::TaskInfo {
+            debug_name: "recommend_build_taste_profile_async",
+            port: Some(port_),
+            mode: flutter_rust_bridge::for_generated::FfiCallMode::Normal,
+        },
+        move || {
+            let message = unsafe {
+                flutter_rust_bridge::for_generated::Dart2RustMessageSse::from_wire(
+                    ptr_,
+                    rust_vec_len_,
+                    data_len_,
+                )
+            };
+            let mut deserializer =
+                flutter_rust_bridge::for_generated::SseDeserializer::new(message);
+            let api_input =
+                <crate::api::recommend::RecBuildProfileInputDto>::sse_decode(&mut deserializer);
+            deserializer.end();
+            move |context| async move {
+                transform_result_sse::<_, ()>(
+                    (move || async move {
+                        let output_ok = Ok::<_, ()>(
+                            crate::api::recommend::recommend_build_taste_profile_async(api_input)
+                                .await,
+                        )?;
+                        std::result::Result::Ok(output_ok)
+                    })()
+                    .await,
+                )
+            }
+        },
+    )
+}
+fn wire__crate__api__recommend__recommend_dwell_weight_for_duration_ms_impl(
+    ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
+    rust_vec_len_: i32,
+    data_len_: i32,
+) -> flutter_rust_bridge::for_generated::WireSyncRust2DartSse {
+    FLUTTER_RUST_BRIDGE_HANDLER.wrap_sync::<flutter_rust_bridge::for_generated::SseCodec, _>(
+        flutter_rust_bridge::for_generated::TaskInfo {
+            debug_name: "recommend_dwell_weight_for_duration_ms",
+            port: None,
+            mode: flutter_rust_bridge::for_generated::FfiCallMode::Sync,
+        },
+        move || {
+            let message = unsafe {
+                flutter_rust_bridge::for_generated::Dart2RustMessageSse::from_wire(
+                    ptr_,
+                    rust_vec_len_,
+                    data_len_,
+                )
+            };
+            let mut deserializer =
+                flutter_rust_bridge::for_generated::SseDeserializer::new(message);
+            let api_duration_ms = <i64>::sse_decode(&mut deserializer);
+            deserializer.end();
+            transform_result_sse::<_, ()>((move || {
+                let output_ok = Ok::<_, ()>(
+                    crate::api::recommend::recommend_dwell_weight_for_duration_ms(api_duration_ms),
+                )?;
+                std::result::Result::Ok(output_ok)
+            })())
+        },
+    )
+}
+fn wire__crate__api__recommend__recommend_extract_rare_work_tags_impl(
+    ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
+    rust_vec_len_: i32,
+    data_len_: i32,
+) -> flutter_rust_bridge::for_generated::WireSyncRust2DartSse {
+    FLUTTER_RUST_BRIDGE_HANDLER.wrap_sync::<flutter_rust_bridge::for_generated::SseCodec, _>(
+        flutter_rust_bridge::for_generated::TaskInfo {
+            debug_name: "recommend_extract_rare_work_tags",
+            port: None,
+            mode: flutter_rust_bridge::for_generated::FfiCallMode::Sync,
+        },
+        move || {
+            let message = unsafe {
+                flutter_rust_bridge::for_generated::Dart2RustMessageSse::from_wire(
+                    ptr_,
+                    rust_vec_len_,
+                    data_len_,
+                )
+            };
+            let mut deserializer =
+                flutter_rust_bridge::for_generated::SseDeserializer::new(message);
+            let api_raw_tags = <Vec<String>>::sse_decode(&mut deserializer);
+            let api_tag_fold =
+                <Option<crate::api::recommend::RecTagFoldDto>>::sse_decode(&mut deserializer);
+            let api_max_count = <i64>::sse_decode(&mut deserializer);
+            deserializer.end();
+            transform_result_sse::<_, ()>((move || {
+                let output_ok =
+                    Ok::<_, ()>(crate::api::recommend::recommend_extract_rare_work_tags(
+                        api_raw_tags,
+                        api_tag_fold,
+                        api_max_count,
+                    ))?;
+                std::result::Result::Ok(output_ok)
+            })())
+        },
+    )
+}
+fn wire__crate__api__recommend__recommend_is_generic_stop_tag_impl(
+    ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
+    rust_vec_len_: i32,
+    data_len_: i32,
+) -> flutter_rust_bridge::for_generated::WireSyncRust2DartSse {
+    FLUTTER_RUST_BRIDGE_HANDLER.wrap_sync::<flutter_rust_bridge::for_generated::SseCodec, _>(
+        flutter_rust_bridge::for_generated::TaskInfo {
+            debug_name: "recommend_is_generic_stop_tag",
+            port: None,
+            mode: flutter_rust_bridge::for_generated::FfiCallMode::Sync,
+        },
+        move || {
+            let message = unsafe {
+                flutter_rust_bridge::for_generated::Dart2RustMessageSse::from_wire(
+                    ptr_,
+                    rust_vec_len_,
+                    data_len_,
+                )
+            };
+            let mut deserializer =
+                flutter_rust_bridge::for_generated::SseDeserializer::new(message);
+            let api_normalized_key = <String>::sse_decode(&mut deserializer);
+            deserializer.end();
+            transform_result_sse::<_, ()>((move || {
+                let output_ok = Ok::<_, ()>(crate::api::recommend::recommend_is_generic_stop_tag(
+                    api_normalized_key,
+                ))?;
+                std::result::Result::Ok(output_ok)
+            })())
+        },
+    )
+}
+fn wire__crate__api__recommend__recommend_predict_action_probabilities_impl(
+    ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
+    rust_vec_len_: i32,
+    data_len_: i32,
+) -> flutter_rust_bridge::for_generated::WireSyncRust2DartSse {
+    FLUTTER_RUST_BRIDGE_HANDLER.wrap_sync::<flutter_rust_bridge::for_generated::SseCodec, _>(
+        flutter_rust_bridge::for_generated::TaskInfo {
+            debug_name: "recommend_predict_action_probabilities",
+            port: None,
+            mode: flutter_rust_bridge::for_generated::FfiCallMode::Sync,
+        },
+        move || {
+            let message = unsafe {
+                flutter_rust_bridge::for_generated::Dart2RustMessageSse::from_wire(
+                    ptr_,
+                    rust_vec_len_,
+                    data_len_,
+                )
+            };
+            let mut deserializer =
+                flutter_rust_bridge::for_generated::SseDeserializer::new(message);
+            let api_input =
+                <crate::api::recommend::RecPredictInputDto>::sse_decode(&mut deserializer);
+            deserializer.end();
+            transform_result_sse::<_, ()>((move || {
+                let output_ok = Ok::<_, ()>(
+                    crate::api::recommend::recommend_predict_action_probabilities(api_input),
+                )?;
+                std::result::Result::Ok(output_ok)
+            })())
+        },
+    )
+}
+fn wire__crate__api__recommend__recommend_rank_candidates_impl(
+    ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
+    rust_vec_len_: i32,
+    data_len_: i32,
+) -> flutter_rust_bridge::for_generated::WireSyncRust2DartSse {
+    FLUTTER_RUST_BRIDGE_HANDLER.wrap_sync::<flutter_rust_bridge::for_generated::SseCodec, _>(
+        flutter_rust_bridge::for_generated::TaskInfo {
+            debug_name: "recommend_rank_candidates",
+            port: None,
+            mode: flutter_rust_bridge::for_generated::FfiCallMode::Sync,
+        },
+        move || {
+            let message = unsafe {
+                flutter_rust_bridge::for_generated::Dart2RustMessageSse::from_wire(
+                    ptr_,
+                    rust_vec_len_,
+                    data_len_,
+                )
+            };
+            let mut deserializer =
+                flutter_rust_bridge::for_generated::SseDeserializer::new(message);
+            let api_input = <crate::api::recommend::RecRankInputDto>::sse_decode(&mut deserializer);
+            deserializer.end();
+            transform_result_sse::<_, ()>((move || {
+                let output_ok =
+                    Ok::<_, ()>(crate::api::recommend::recommend_rank_candidates(api_input))?;
+                std::result::Result::Ok(output_ok)
+            })())
+        },
+    )
+}
+fn wire__crate__api__recommend__recommend_rank_candidates_async_impl(
+    port_: flutter_rust_bridge::for_generated::MessagePort,
+    ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
+    rust_vec_len_: i32,
+    data_len_: i32,
+) {
+    FLUTTER_RUST_BRIDGE_HANDLER.wrap_async::<flutter_rust_bridge::for_generated::SseCodec, _, _, _>(
+        flutter_rust_bridge::for_generated::TaskInfo {
+            debug_name: "recommend_rank_candidates_async",
+            port: Some(port_),
+            mode: flutter_rust_bridge::for_generated::FfiCallMode::Normal,
+        },
+        move || {
+            let message = unsafe {
+                flutter_rust_bridge::for_generated::Dart2RustMessageSse::from_wire(
+                    ptr_,
+                    rust_vec_len_,
+                    data_len_,
+                )
+            };
+            let mut deserializer =
+                flutter_rust_bridge::for_generated::SseDeserializer::new(message);
+            let api_input = <crate::api::recommend::RecRankInputDto>::sse_decode(&mut deserializer);
+            deserializer.end();
+            move |context| async move {
+                transform_result_sse::<_, ()>(
+                    (move || async move {
+                        let output_ok = Ok::<_, ()>(
+                            crate::api::recommend::recommend_rank_candidates_async(api_input).await,
+                        )?;
+                        std::result::Result::Ok(output_ok)
+                    })()
+                    .await,
+                )
+            }
+        },
+    )
+}
+fn wire__crate__api__recommend__recommend_recency_decay_micros_impl(
+    ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
+    rust_vec_len_: i32,
+    data_len_: i32,
+) -> flutter_rust_bridge::for_generated::WireSyncRust2DartSse {
+    FLUTTER_RUST_BRIDGE_HANDLER.wrap_sync::<flutter_rust_bridge::for_generated::SseCodec, _>(
+        flutter_rust_bridge::for_generated::TaskInfo {
+            debug_name: "recommend_recency_decay_micros",
+            port: None,
+            mode: flutter_rust_bridge::for_generated::FfiCallMode::Sync,
+        },
+        move || {
+            let message = unsafe {
+                flutter_rust_bridge::for_generated::Dart2RustMessageSse::from_wire(
+                    ptr_,
+                    rust_vec_len_,
+                    data_len_,
+                )
+            };
+            let mut deserializer =
+                flutter_rust_bridge::for_generated::SseDeserializer::new(message);
+            let api_age_micros = <i64>::sse_decode(&mut deserializer);
+            let api_half_life_days = <f64>::sse_decode(&mut deserializer);
+            deserializer.end();
+            transform_result_sse::<_, ()>((move || {
+                let output_ok =
+                    Ok::<_, ()>(crate::api::recommend::recommend_recency_decay_micros(
+                        api_age_micros,
+                        api_half_life_days,
+                    ))?;
+                std::result::Result::Ok(output_ok)
+            })())
+        },
+    )
+}
+fn wire__crate__api__recommend__recommend_select_diverse_author_seeds_impl(
+    ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
+    rust_vec_len_: i32,
+    data_len_: i32,
+) -> flutter_rust_bridge::for_generated::WireSyncRust2DartSse {
+    FLUTTER_RUST_BRIDGE_HANDLER.wrap_sync::<flutter_rust_bridge::for_generated::SseCodec, _>(
+        flutter_rust_bridge::for_generated::TaskInfo {
+            debug_name: "recommend_select_diverse_author_seeds",
+            port: None,
+            mode: flutter_rust_bridge::for_generated::FfiCallMode::Sync,
+        },
+        move || {
+            let message = unsafe {
+                flutter_rust_bridge::for_generated::Dart2RustMessageSse::from_wire(
+                    ptr_,
+                    rust_vec_len_,
+                    data_len_,
+                )
+            };
+            let mut deserializer =
+                flutter_rust_bridge::for_generated::SseDeserializer::new(message);
+            let api_seeds =
+                <Vec<crate::api::recommend::RecSeedCandidateDto>>::sse_decode(&mut deserializer);
+            let api_max_seeds = <i64>::sse_decode(&mut deserializer);
+            deserializer.end();
+            transform_result_sse::<_, ()>((move || {
+                let output_ok = Ok::<_, ()>(
+                    crate::api::recommend::recommend_select_diverse_author_seeds(
+                        api_seeds,
+                        api_max_seeds,
+                    ),
+                )?;
+                std::result::Result::Ok(output_ok)
+            })())
+        },
+    )
+}
+fn wire__crate__api__recommend__recommend_tag_specificity_multiplier_impl(
+    ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
+    rust_vec_len_: i32,
+    data_len_: i32,
+) -> flutter_rust_bridge::for_generated::WireSyncRust2DartSse {
+    FLUTTER_RUST_BRIDGE_HANDLER.wrap_sync::<flutter_rust_bridge::for_generated::SseCodec, _>(
+        flutter_rust_bridge::for_generated::TaskInfo {
+            debug_name: "recommend_tag_specificity_multiplier",
+            port: None,
+            mode: flutter_rust_bridge::for_generated::FfiCallMode::Sync,
+        },
+        move || {
+            let message = unsafe {
+                flutter_rust_bridge::for_generated::Dart2RustMessageSse::from_wire(
+                    ptr_,
+                    rust_vec_len_,
+                    data_len_,
+                )
+            };
+            let mut deserializer =
+                flutter_rust_bridge::for_generated::SseDeserializer::new(message);
+            let api_normalized_key = <String>::sse_decode(&mut deserializer);
+            let api_df = <i64>::sse_decode(&mut deserializer);
+            let api_corpus_size = <i64>::sse_decode(&mut deserializer);
+            deserializer.end();
+            transform_result_sse::<_, ()>((move || {
+                let output_ok =
+                    Ok::<_, ()>(crate::api::recommend::recommend_tag_specificity_multiplier(
+                        api_normalized_key,
+                        api_df,
+                        api_corpus_size,
+                    ))?;
+                std::result::Result::Ok(output_ok)
+            })())
+        },
+    )
+}
 fn wire__crate__api__transport__transport_cancel_token_cancel_impl(
     ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
     rust_vec_len_: i32,
@@ -1959,6 +2607,54 @@ impl SseDecode for NativeUgoiraArchive {
     }
 }
 
+impl SseDecode for std::collections::HashMap<String, String> {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut inner = <Vec<(String, String)>>::sse_decode(deserializer);
+        return inner.into_iter().collect();
+    }
+}
+
+impl SseDecode for std::collections::HashMap<String, f64> {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut inner = <Vec<(String, f64)>>::sse_decode(deserializer);
+        return inner.into_iter().collect();
+    }
+}
+
+impl SseDecode for std::collections::HashMap<String, i64> {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut inner = <Vec<(String, i64)>>::sse_decode(deserializer);
+        return inner.into_iter().collect();
+    }
+}
+
+impl SseDecode for std::collections::HashMap<i64, f64> {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut inner = <Vec<(i64, f64)>>::sse_decode(deserializer);
+        return inner.into_iter().collect();
+    }
+}
+
+impl SseDecode for std::collections::HashMap<i64, i64> {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut inner = <Vec<(i64, i64)>>::sse_decode(deserializer);
+        return inner.into_iter().collect();
+    }
+}
+
+impl SseDecode for std::collections::HashMap<i64, Vec<String>> {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut inner = <Vec<(i64, Vec<String>)>>::sse_decode(deserializer);
+        return inner.into_iter().collect();
+    }
+}
+
 impl SseDecode
     for RustOpaqueMoi<flutter_rust_bridge::for_generated::RustAutoOpaqueInner<NativeCancelToken>>
 {
@@ -2252,6 +2948,18 @@ impl SseDecode for Vec<Vec<u8>> {
     }
 }
 
+impl SseDecode for Vec<i64> {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut len_ = <i32>::sse_decode(deserializer);
+        let mut ans_ = Vec::with_capacity(len_ as usize);
+        for idx_ in 0..len_ {
+            ans_.push(<i64>::sse_decode(deserializer));
+        }
+        return ans_;
+    }
+}
+
 impl SseDecode for Vec<u8> {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
@@ -2259,6 +2967,216 @@ impl SseDecode for Vec<u8> {
         let mut ans_ = Vec::with_capacity(len_ as usize);
         for idx_ in 0..len_ {
             ans_.push(<u8>::sse_decode(deserializer));
+        }
+        return ans_;
+    }
+}
+
+impl SseDecode for Vec<crate::api::recommend::RecCandidateWorkDto> {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut len_ = <i32>::sse_decode(deserializer);
+        let mut ans_ = Vec::with_capacity(len_ as usize);
+        for idx_ in 0..len_ {
+            ans_.push(<crate::api::recommend::RecCandidateWorkDto>::sse_decode(
+                deserializer,
+            ));
+        }
+        return ans_;
+    }
+}
+
+impl SseDecode for Vec<crate::api::recommend::RecImpressionDto> {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut len_ = <i32>::sse_decode(deserializer);
+        let mut ans_ = Vec::with_capacity(len_ as usize);
+        for idx_ in 0..len_ {
+            ans_.push(<crate::api::recommend::RecImpressionDto>::sse_decode(
+                deserializer,
+            ));
+        }
+        return ans_;
+    }
+}
+
+impl SseDecode for Vec<crate::api::recommend::RecRankedAuthorDto> {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut len_ = <i32>::sse_decode(deserializer);
+        let mut ans_ = Vec::with_capacity(len_ as usize);
+        for idx_ in 0..len_ {
+            ans_.push(<crate::api::recommend::RecRankedAuthorDto>::sse_decode(
+                deserializer,
+            ));
+        }
+        return ans_;
+    }
+}
+
+impl SseDecode for Vec<crate::api::recommend::RecRankedTagDto> {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut len_ = <i32>::sse_decode(deserializer);
+        let mut ans_ = Vec::with_capacity(len_ as usize);
+        for idx_ in 0..len_ {
+            ans_.push(<crate::api::recommend::RecRankedTagDto>::sse_decode(
+                deserializer,
+            ));
+        }
+        return ans_;
+    }
+}
+
+impl SseDecode for Vec<crate::api::recommend::RecScoredCandidateRefDto> {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut len_ = <i32>::sse_decode(deserializer);
+        let mut ans_ = Vec::with_capacity(len_ as usize);
+        for idx_ in 0..len_ {
+            ans_.push(<crate::api::recommend::RecScoredCandidateRefDto>::sse_decode(deserializer));
+        }
+        return ans_;
+    }
+}
+
+impl SseDecode for Vec<crate::api::recommend::RecSeedCandidateDto> {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut len_ = <i32>::sse_decode(deserializer);
+        let mut ans_ = Vec::with_capacity(len_ as usize);
+        for idx_ in 0..len_ {
+            ans_.push(<crate::api::recommend::RecSeedCandidateDto>::sse_decode(
+                deserializer,
+            ));
+        }
+        return ans_;
+    }
+}
+
+impl SseDecode for Vec<crate::api::recommend::RecSignalDto> {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut len_ = <i32>::sse_decode(deserializer);
+        let mut ans_ = Vec::with_capacity(len_ as usize);
+        for idx_ in 0..len_ {
+            ans_.push(<crate::api::recommend::RecSignalDto>::sse_decode(
+                deserializer,
+            ));
+        }
+        return ans_;
+    }
+}
+
+impl SseDecode for Vec<crate::api::recommend::RecSoftDislikeDto> {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut len_ = <i32>::sse_decode(deserializer);
+        let mut ans_ = Vec::with_capacity(len_ as usize);
+        for idx_ in 0..len_ {
+            ans_.push(<crate::api::recommend::RecSoftDislikeDto>::sse_decode(
+                deserializer,
+            ));
+        }
+        return ans_;
+    }
+}
+
+impl SseDecode for Vec<crate::api::recommend::RecSuppressionDto> {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut len_ = <i32>::sse_decode(deserializer);
+        let mut ans_ = Vec::with_capacity(len_ as usize);
+        for idx_ in 0..len_ {
+            ans_.push(<crate::api::recommend::RecSuppressionDto>::sse_decode(
+                deserializer,
+            ));
+        }
+        return ans_;
+    }
+}
+
+impl SseDecode for Vec<crate::api::recommend::RecTagDisplayDto> {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut len_ = <i32>::sse_decode(deserializer);
+        let mut ans_ = Vec::with_capacity(len_ as usize);
+        for idx_ in 0..len_ {
+            ans_.push(<crate::api::recommend::RecTagDisplayDto>::sse_decode(
+                deserializer,
+            ));
+        }
+        return ans_;
+    }
+}
+
+impl SseDecode for Vec<(i64, f64)> {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut len_ = <i32>::sse_decode(deserializer);
+        let mut ans_ = Vec::with_capacity(len_ as usize);
+        for idx_ in 0..len_ {
+            ans_.push(<(i64, f64)>::sse_decode(deserializer));
+        }
+        return ans_;
+    }
+}
+
+impl SseDecode for Vec<(i64, i64)> {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut len_ = <i32>::sse_decode(deserializer);
+        let mut ans_ = Vec::with_capacity(len_ as usize);
+        for idx_ in 0..len_ {
+            ans_.push(<(i64, i64)>::sse_decode(deserializer));
+        }
+        return ans_;
+    }
+}
+
+impl SseDecode for Vec<(i64, Vec<String>)> {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut len_ = <i32>::sse_decode(deserializer);
+        let mut ans_ = Vec::with_capacity(len_ as usize);
+        for idx_ in 0..len_ {
+            ans_.push(<(i64, Vec<String>)>::sse_decode(deserializer));
+        }
+        return ans_;
+    }
+}
+
+impl SseDecode for Vec<(String, f64)> {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut len_ = <i32>::sse_decode(deserializer);
+        let mut ans_ = Vec::with_capacity(len_ as usize);
+        for idx_ in 0..len_ {
+            ans_.push(<(String, f64)>::sse_decode(deserializer));
+        }
+        return ans_;
+    }
+}
+
+impl SseDecode for Vec<(String, i64)> {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut len_ = <i32>::sse_decode(deserializer);
+        let mut ans_ = Vec::with_capacity(len_ as usize);
+        for idx_ in 0..len_ {
+            ans_.push(<(String, i64)>::sse_decode(deserializer));
+        }
+        return ans_;
+    }
+}
+
+impl SseDecode for Vec<(String, String)> {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut len_ = <i32>::sse_decode(deserializer);
+        let mut ans_ = Vec::with_capacity(len_ as usize);
+        for idx_ in 0..len_ {
+            ans_.push(<(String, String)>::sse_decode(deserializer));
         }
         return ans_;
     }
@@ -2342,6 +3260,32 @@ impl SseDecode for Option<i64> {
     fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
         if (<bool>::sse_decode(deserializer)) {
             return Some(<i64>::sse_decode(deserializer));
+        } else {
+            return None;
+        }
+    }
+}
+
+impl SseDecode for Option<crate::api::recommend::RecMuteFilterDto> {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        if (<bool>::sse_decode(deserializer)) {
+            return Some(<crate::api::recommend::RecMuteFilterDto>::sse_decode(
+                deserializer,
+            ));
+        } else {
+            return None;
+        }
+    }
+}
+
+impl SseDecode for Option<crate::api::recommend::RecTagFoldDto> {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        if (<bool>::sse_decode(deserializer)) {
+            return Some(<crate::api::recommend::RecTagFoldDto>::sse_decode(
+                deserializer,
+            ));
         } else {
             return None;
         }
@@ -2462,6 +3406,659 @@ impl SseDecode for crate::api::auth::PixivCallbackKindDto {
             2 => crate::api::auth::PixivCallbackKindDto::Invalid,
             _ => unreachable!("Invalid variant for PixivCallbackKindDto: {}", inner),
         };
+    }
+}
+
+impl SseDecode for crate::api::recommend::RecActionHeadEvidenceDto {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut var_tagWeights = <std::collections::HashMap<String, f64>>::sse_decode(deserializer);
+        let mut var_authorWeights = <std::collections::HashMap<i64, f64>>::sse_decode(deserializer);
+        return crate::api::recommend::RecActionHeadEvidenceDto {
+            tag_weights: var_tagWeights,
+            author_weights: var_authorWeights,
+        };
+    }
+}
+
+impl SseDecode for crate::api::recommend::RecActionPredictionsDto {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut var_pDwell = <f64>::sse_decode(deserializer);
+        let mut var_pBookmark = <f64>::sse_decode(deserializer);
+        let mut var_pDownload = <f64>::sse_decode(deserializer);
+        let mut var_pNegative = <f64>::sse_decode(deserializer);
+        return crate::api::recommend::RecActionPredictionsDto {
+            p_dwell: var_pDwell,
+            p_bookmark: var_pBookmark,
+            p_download: var_pDownload,
+            p_negative: var_pNegative,
+        };
+    }
+}
+
+impl SseDecode for crate::api::recommend::RecBuildProfileAndSkipInputDto {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut var_signals = <Vec<crate::api::recommend::RecSignalDto>>::sse_decode(deserializer);
+        let mut var_softDislikes =
+            <Vec<crate::api::recommend::RecSoftDislikeDto>>::sse_decode(deserializer);
+        let mut var_suppressions =
+            <Vec<crate::api::recommend::RecSuppressionDto>>::sse_decode(deserializer);
+        let mut var_impressions =
+            <Vec<crate::api::recommend::RecImpressionDto>>::sse_decode(deserializer);
+        let mut var_recentViewedIds = <Vec<i64>>::sse_decode(deserializer);
+        let mut var_nowMicros = <i64>::sse_decode(deserializer);
+        let mut var_tagFold =
+            <Option<crate::api::recommend::RecTagFoldDto>>::sse_decode(deserializer);
+        let mut var_mutes =
+            <Option<crate::api::recommend::RecMuteFilterDto>>::sse_decode(deserializer);
+        return crate::api::recommend::RecBuildProfileAndSkipInputDto {
+            signals: var_signals,
+            soft_dislikes: var_softDislikes,
+            suppressions: var_suppressions,
+            impressions: var_impressions,
+            recent_viewed_ids: var_recentViewedIds,
+            now_micros: var_nowMicros,
+            tag_fold: var_tagFold,
+            mutes: var_mutes,
+        };
+    }
+}
+
+impl SseDecode for crate::api::recommend::RecBuildProfileInputDto {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut var_signals = <Vec<crate::api::recommend::RecSignalDto>>::sse_decode(deserializer);
+        let mut var_softDislikes =
+            <Vec<crate::api::recommend::RecSoftDislikeDto>>::sse_decode(deserializer);
+        let mut var_suppressions =
+            <Vec<crate::api::recommend::RecSuppressionDto>>::sse_decode(deserializer);
+        let mut var_nowMicros = <i64>::sse_decode(deserializer);
+        let mut var_tagFold =
+            <Option<crate::api::recommend::RecTagFoldDto>>::sse_decode(deserializer);
+        let mut var_mutes =
+            <Option<crate::api::recommend::RecMuteFilterDto>>::sse_decode(deserializer);
+        return crate::api::recommend::RecBuildProfileInputDto {
+            signals: var_signals,
+            soft_dislikes: var_softDislikes,
+            suppressions: var_suppressions,
+            now_micros: var_nowMicros,
+            tag_fold: var_tagFold,
+            mutes: var_mutes,
+        };
+    }
+}
+
+impl SseDecode for crate::api::recommend::RecBuildSkipInputDto {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut var_impressions =
+            <Vec<crate::api::recommend::RecImpressionDto>>::sse_decode(deserializer);
+        let mut var_engagedWorkIds = <Vec<i64>>::sse_decode(deserializer);
+        let mut var_profile = <crate::api::recommend::RecTasteProfileDto>::sse_decode(deserializer);
+        let mut var_tagFold =
+            <Option<crate::api::recommend::RecTagFoldDto>>::sse_decode(deserializer);
+        return crate::api::recommend::RecBuildSkipInputDto {
+            impressions: var_impressions,
+            engaged_work_ids: var_engagedWorkIds,
+            profile: var_profile,
+            tag_fold: var_tagFold,
+        };
+    }
+}
+
+impl SseDecode for crate::api::recommend::RecCandidateSourceDto {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut inner = <i32>::sse_decode(deserializer);
+        return match inner {
+            0 => crate::api::recommend::RecCandidateSourceDto::InNetworkFollow,
+            1 => crate::api::recommend::RecCandidateSourceDto::OfficialRecommended,
+            2 => crate::api::recommend::RecCandidateSourceDto::RelatedSeed,
+            _ => unreachable!("Invalid variant for RecCandidateSourceDto: {}", inner),
+        };
+    }
+}
+
+impl SseDecode for crate::api::recommend::RecCandidateWorkDto {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut var_workId = <i64>::sse_decode(deserializer);
+        let mut var_authorId = <i64>::sse_decode(deserializer);
+        let mut var_authorIsFollowed = <bool>::sse_decode(deserializer);
+        let mut var_tags = <Vec<String>>::sse_decode(deserializer);
+        let mut var_totalBookmarks = <i64>::sse_decode(deserializer);
+        let mut var_totalView = <i64>::sse_decode(deserializer);
+        let mut var_createDate = <Option<String>>::sse_decode(deserializer);
+        let mut var_source =
+            <crate::api::recommend::RecCandidateSourceDto>::sse_decode(deserializer);
+        let mut var_relatedHitCount = <i64>::sse_decode(deserializer);
+        return crate::api::recommend::RecCandidateWorkDto {
+            work_id: var_workId,
+            author_id: var_authorId,
+            author_is_followed: var_authorIsFollowed,
+            tags: var_tags,
+            total_bookmarks: var_totalBookmarks,
+            total_view: var_totalView,
+            create_date: var_createDate,
+            source: var_source,
+            related_hit_count: var_relatedHitCount,
+        };
+    }
+}
+
+impl SseDecode for crate::api::recommend::RecContentTypeDto {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut inner = <i32>::sse_decode(deserializer);
+        return match inner {
+            0 => crate::api::recommend::RecContentTypeDto::Illust,
+            1 => crate::api::recommend::RecContentTypeDto::Novel,
+            _ => unreachable!("Invalid variant for RecContentTypeDto: {}", inner),
+        };
+    }
+}
+
+impl SseDecode for crate::api::recommend::RecExplorationTiltDto {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut inner = <i32>::sse_decode(deserializer);
+        return match inner {
+            0 => crate::api::recommend::RecExplorationTiltDto::Focused,
+            1 => crate::api::recommend::RecExplorationTiltDto::Balanced,
+            2 => crate::api::recommend::RecExplorationTiltDto::Explore,
+            _ => unreachable!("Invalid variant for RecExplorationTiltDto: {}", inner),
+        };
+    }
+}
+
+impl SseDecode for crate::api::recommend::RecImpressionDto {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut var_workId = <i64>::sse_decode(deserializer);
+        let mut var_showCount = <i64>::sse_decode(deserializer);
+        let mut var_authorId = <i64>::sse_decode(deserializer);
+        let mut var_tags = <Vec<String>>::sse_decode(deserializer);
+        return crate::api::recommend::RecImpressionDto {
+            work_id: var_workId,
+            show_count: var_showCount,
+            author_id: var_authorId,
+            tags: var_tags,
+        };
+    }
+}
+
+impl SseDecode for crate::api::recommend::RecMuteFilterDto {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut var_tags = <Vec<String>>::sse_decode(deserializer);
+        let mut var_userIds = <Vec<i64>>::sse_decode(deserializer);
+        let mut var_workIds = <Vec<i64>>::sse_decode(deserializer);
+        return crate::api::recommend::RecMuteFilterDto {
+            tags: var_tags,
+            user_ids: var_userIds,
+            work_ids: var_workIds,
+        };
+    }
+}
+
+impl SseDecode for crate::api::recommend::RecNegativeSkipEvidenceDto {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut var_tagSkipRates =
+            <std::collections::HashMap<String, f64>>::sse_decode(deserializer);
+        let mut var_authorSkipRates =
+            <std::collections::HashMap<i64, f64>>::sse_decode(deserializer);
+        return crate::api::recommend::RecNegativeSkipEvidenceDto {
+            tag_skip_rates: var_tagSkipRates,
+            author_skip_rates: var_authorSkipRates,
+        };
+    }
+}
+
+impl SseDecode for crate::api::recommend::RecPredictInputDto {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut var_candidate =
+            <crate::api::recommend::RecCandidateWorkDto>::sse_decode(deserializer);
+        let mut var_canonicalTags = <Vec<String>>::sse_decode(deserializer);
+        let mut var_profile = <crate::api::recommend::RecTasteProfileDto>::sse_decode(deserializer);
+        let mut var_skipEvidence =
+            <crate::api::recommend::RecNegativeSkipEvidenceDto>::sse_decode(deserializer);
+        let mut var_followedAuthorIds = <Vec<i64>>::sse_decode(deserializer);
+        let mut var_dfMap = <std::collections::HashMap<String, i64>>::sse_decode(deserializer);
+        let mut var_corpusSize = <i64>::sse_decode(deserializer);
+        let mut var_nowMicros = <i64>::sse_decode(deserializer);
+        return crate::api::recommend::RecPredictInputDto {
+            candidate: var_candidate,
+            canonical_tags: var_canonicalTags,
+            profile: var_profile,
+            skip_evidence: var_skipEvidence,
+            followed_author_ids: var_followedAuthorIds,
+            df_map: var_dfMap,
+            corpus_size: var_corpusSize,
+            now_micros: var_nowMicros,
+        };
+    }
+}
+
+impl SseDecode for crate::api::recommend::RecPredictOutputDto {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut var_predictions =
+            <crate::api::recommend::RecActionPredictionsDto>::sse_decode(deserializer);
+        let mut var_matchedTags = <Vec<String>>::sse_decode(deserializer);
+        let mut var_tagEvidence = <f64>::sse_decode(deserializer);
+        let mut var_authorEvidence = <f64>::sse_decode(deserializer);
+        return crate::api::recommend::RecPredictOutputDto {
+            predictions: var_predictions,
+            matched_tags: var_matchedTags,
+            tag_evidence: var_tagEvidence,
+            author_evidence: var_authorEvidence,
+        };
+    }
+}
+
+impl SseDecode for crate::api::recommend::RecProfileAndSkipOutputDto {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut var_profile = <crate::api::recommend::RecTasteProfileDto>::sse_decode(deserializer);
+        let mut var_skipEvidence =
+            <crate::api::recommend::RecNegativeSkipEvidenceDto>::sse_decode(deserializer);
+        return crate::api::recommend::RecProfileAndSkipOutputDto {
+            profile: var_profile,
+            skip_evidence: var_skipEvidence,
+        };
+    }
+}
+
+impl SseDecode for crate::api::recommend::RecRankInputDto {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut var_candidates =
+            <Vec<crate::api::recommend::RecCandidateWorkDto>>::sse_decode(deserializer);
+        let mut var_profile = <crate::api::recommend::RecTasteProfileDto>::sse_decode(deserializer);
+        let mut var_tilt = <crate::api::recommend::RecExplorationTiltDto>::sse_decode(deserializer);
+        let mut var_nowMicros = <i64>::sse_decode(deserializer);
+        let mut var_pageSize = <i64>::sse_decode(deserializer);
+        let mut var_recentViewedIds = <Vec<i64>>::sse_decode(deserializer);
+        let mut var_recentImpressionCounts =
+            <std::collections::HashMap<i64, i64>>::sse_decode(deserializer);
+        let mut var_skipEvidence =
+            <crate::api::recommend::RecNegativeSkipEvidenceDto>::sse_decode(deserializer);
+        let mut var_followedAuthorIds = <Vec<i64>>::sse_decode(deserializer);
+        let mut var_blurMutes =
+            <Option<crate::api::recommend::RecMuteFilterDto>>::sse_decode(deserializer);
+        let mut var_tagFold =
+            <Option<crate::api::recommend::RecTagFoldDto>>::sse_decode(deserializer);
+        return crate::api::recommend::RecRankInputDto {
+            candidates: var_candidates,
+            profile: var_profile,
+            tilt: var_tilt,
+            now_micros: var_nowMicros,
+            page_size: var_pageSize,
+            recent_viewed_ids: var_recentViewedIds,
+            recent_impression_counts: var_recentImpressionCounts,
+            skip_evidence: var_skipEvidence,
+            followed_author_ids: var_followedAuthorIds,
+            blur_mutes: var_blurMutes,
+            tag_fold: var_tagFold,
+        };
+    }
+}
+
+impl SseDecode for crate::api::recommend::RecRankOutputDto {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut var_selected =
+            <Vec<crate::api::recommend::RecScoredCandidateRefDto>>::sse_decode(deserializer);
+        let mut var_remaining =
+            <Vec<crate::api::recommend::RecScoredCandidateRefDto>>::sse_decode(deserializer);
+        return crate::api::recommend::RecRankOutputDto {
+            selected: var_selected,
+            remaining: var_remaining,
+        };
+    }
+}
+
+impl SseDecode for crate::api::recommend::RecRankedAuthorDto {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut var_authorId = <i64>::sse_decode(deserializer);
+        let mut var_authorName = <String>::sse_decode(deserializer);
+        let mut var_weight = <f64>::sse_decode(deserializer);
+        return crate::api::recommend::RecRankedAuthorDto {
+            author_id: var_authorId,
+            author_name: var_authorName,
+            weight: var_weight,
+        };
+    }
+}
+
+impl SseDecode for crate::api::recommend::RecRankedTagDto {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut var_canonicalKey = <String>::sse_decode(deserializer);
+        let mut var_displayLabel = <String>::sse_decode(deserializer);
+        let mut var_weight = <f64>::sse_decode(deserializer);
+        return crate::api::recommend::RecRankedTagDto {
+            canonical_key: var_canonicalKey,
+            display_label: var_displayLabel,
+            weight: var_weight,
+        };
+    }
+}
+
+impl SseDecode for crate::api::recommend::RecReasonKindDto {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut inner = <i32>::sse_decode(deserializer);
+        return match inner {
+            0 => crate::api::recommend::RecReasonKindDto::InNetworkFollow,
+            1 => crate::api::recommend::RecReasonKindDto::MatchedTags,
+            2 => crate::api::recommend::RecReasonKindDto::LikedAuthor,
+            3 => crate::api::recommend::RecReasonKindDto::RelatedSeed,
+            4 => crate::api::recommend::RecReasonKindDto::ExplorePick,
+            5 => crate::api::recommend::RecReasonKindDto::QualityFallback,
+            _ => unreachable!("Invalid variant for RecReasonKindDto: {}", inner),
+        };
+    }
+}
+
+impl SseDecode for crate::api::recommend::RecScoredCandidateRefDto {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut var_candidateIndex = <i64>::sse_decode(deserializer);
+        let mut var_rawScore = <f64>::sse_decode(deserializer);
+        let mut var_finalScore = <f64>::sse_decode(deserializer);
+        let mut var_reason = <crate::api::recommend::RecReasonKindDto>::sse_decode(deserializer);
+        let mut var_predictions =
+            <crate::api::recommend::RecActionPredictionsDto>::sse_decode(deserializer);
+        let mut var_matchedTags = <Vec<String>>::sse_decode(deserializer);
+        return crate::api::recommend::RecScoredCandidateRefDto {
+            candidate_index: var_candidateIndex,
+            raw_score: var_rawScore,
+            final_score: var_finalScore,
+            reason: var_reason,
+            predictions: var_predictions,
+            matched_tags: var_matchedTags,
+        };
+    }
+}
+
+impl SseDecode for crate::api::recommend::RecSeedCandidateDto {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut var_workId = <i64>::sse_decode(deserializer);
+        let mut var_subtype = <crate::api::recommend::RecWorkSubtypeDto>::sse_decode(deserializer);
+        let mut var_score = <f64>::sse_decode(deserializer);
+        let mut var_authorId = <i64>::sse_decode(deserializer);
+        return crate::api::recommend::RecSeedCandidateDto {
+            work_id: var_workId,
+            subtype: var_subtype,
+            score: var_score,
+            author_id: var_authorId,
+        };
+    }
+}
+
+impl SseDecode for crate::api::recommend::RecSignalDto {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut var_accountId = <String>::sse_decode(deserializer);
+        let mut var_contentType =
+            <crate::api::recommend::RecContentTypeDto>::sse_decode(deserializer);
+        let mut var_workSubtype =
+            <crate::api::recommend::RecWorkSubtypeDto>::sse_decode(deserializer);
+        let mut var_workId = <i64>::sse_decode(deserializer);
+        let mut var_authorId = <i64>::sse_decode(deserializer);
+        let mut var_authorName = <String>::sse_decode(deserializer);
+        let mut var_signalKind =
+            <crate::api::recommend::RecSignalKindDto>::sse_decode(deserializer);
+        let mut var_weight = <f64>::sse_decode(deserializer);
+        let mut var_tags = <Vec<String>>::sse_decode(deserializer);
+        let mut var_occurredAtMicros = <i64>::sse_decode(deserializer);
+        return crate::api::recommend::RecSignalDto {
+            account_id: var_accountId,
+            content_type: var_contentType,
+            work_subtype: var_workSubtype,
+            work_id: var_workId,
+            author_id: var_authorId,
+            author_name: var_authorName,
+            signal_kind: var_signalKind,
+            weight: var_weight,
+            tags: var_tags,
+            occurred_at_micros: var_occurredAtMicros,
+        };
+    }
+}
+
+impl SseDecode for crate::api::recommend::RecSignalKindDto {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut inner = <i32>::sse_decode(deserializer);
+        return match inner {
+            0 => crate::api::recommend::RecSignalKindDto::Dwell,
+            1 => crate::api::recommend::RecSignalKindDto::Bookmark,
+            2 => crate::api::recommend::RecSignalKindDto::WatchLater,
+            3 => crate::api::recommend::RecSignalKindDto::Download,
+            4 => crate::api::recommend::RecSignalKindDto::BookmarkWarmup,
+            _ => unreachable!("Invalid variant for RecSignalKindDto: {}", inner),
+        };
+    }
+}
+
+impl SseDecode for crate::api::recommend::RecSoftDislikeDto {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut var_contentType =
+            <crate::api::recommend::RecContentTypeDto>::sse_decode(deserializer);
+        let mut var_targetKind =
+            <crate::api::recommend::RecSoftDislikeKindDto>::sse_decode(deserializer);
+        let mut var_targetKey = <String>::sse_decode(deserializer);
+        let mut var_displayLabel = <String>::sse_decode(deserializer);
+        let mut var_penalty = <f64>::sse_decode(deserializer);
+        let mut var_createdAtMicros = <i64>::sse_decode(deserializer);
+        return crate::api::recommend::RecSoftDislikeDto {
+            content_type: var_contentType,
+            target_kind: var_targetKind,
+            target_key: var_targetKey,
+            display_label: var_displayLabel,
+            penalty: var_penalty,
+            created_at_micros: var_createdAtMicros,
+        };
+    }
+}
+
+impl SseDecode for crate::api::recommend::RecSoftDislikeKindDto {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut inner = <i32>::sse_decode(deserializer);
+        return match inner {
+            0 => crate::api::recommend::RecSoftDislikeKindDto::Work,
+            1 => crate::api::recommend::RecSoftDislikeKindDto::Tag,
+            2 => crate::api::recommend::RecSoftDislikeKindDto::Author,
+            _ => unreachable!("Invalid variant for RecSoftDislikeKindDto: {}", inner),
+        };
+    }
+}
+
+impl SseDecode for crate::api::recommend::RecSuppressionDto {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut var_contentType =
+            <crate::api::recommend::RecContentTypeDto>::sse_decode(deserializer);
+        let mut var_targetKind =
+            <crate::api::recommend::RecSuppressionKindDto>::sse_decode(deserializer);
+        let mut var_targetKey = <String>::sse_decode(deserializer);
+        let mut var_displayLabel = <String>::sse_decode(deserializer);
+        let mut var_createdAtMicros = <i64>::sse_decode(deserializer);
+        return crate::api::recommend::RecSuppressionDto {
+            content_type: var_contentType,
+            target_kind: var_targetKind,
+            target_key: var_targetKey,
+            display_label: var_displayLabel,
+            created_at_micros: var_createdAtMicros,
+        };
+    }
+}
+
+impl SseDecode for crate::api::recommend::RecSuppressionKindDto {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut inner = <i32>::sse_decode(deserializer);
+        return match inner {
+            0 => crate::api::recommend::RecSuppressionKindDto::Tag,
+            1 => crate::api::recommend::RecSuppressionKindDto::Author,
+            _ => unreachable!("Invalid variant for RecSuppressionKindDto: {}", inner),
+        };
+    }
+}
+
+impl SseDecode for crate::api::recommend::RecTagDisplayDto {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut var_canonicalKey = <String>::sse_decode(deserializer);
+        let mut var_displayLabel = <String>::sse_decode(deserializer);
+        return crate::api::recommend::RecTagDisplayDto {
+            canonical_key: var_canonicalKey,
+            display_label: var_displayLabel,
+        };
+    }
+}
+
+impl SseDecode for crate::api::recommend::RecTagFoldDto {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut var_translatedToCanonical =
+            <std::collections::HashMap<String, String>>::sse_decode(deserializer);
+        let mut var_canonicalDisplay =
+            <std::collections::HashMap<String, String>>::sse_decode(deserializer);
+        return crate::api::recommend::RecTagFoldDto {
+            translated_to_canonical: var_translatedToCanonical,
+            canonical_display: var_canonicalDisplay,
+        };
+    }
+}
+
+impl SseDecode for crate::api::recommend::RecTasteProfileDto {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut var_positiveSignalCount = <i64>::sse_decode(deserializer);
+        let mut var_topTags =
+            <Vec<crate::api::recommend::RecRankedTagDto>>::sse_decode(deserializer);
+        let mut var_tagWeights = <std::collections::HashMap<String, f64>>::sse_decode(deserializer);
+        let mut var_topAuthors =
+            <Vec<crate::api::recommend::RecRankedAuthorDto>>::sse_decode(deserializer);
+        let mut var_authorWeights = <std::collections::HashMap<i64, f64>>::sse_decode(deserializer);
+        let mut var_dwellEvidence =
+            <crate::api::recommend::RecActionHeadEvidenceDto>::sse_decode(deserializer);
+        let mut var_bookmarkEvidence =
+            <crate::api::recommend::RecActionHeadEvidenceDto>::sse_decode(deserializer);
+        let mut var_downloadEvidence =
+            <crate::api::recommend::RecActionHeadEvidenceDto>::sse_decode(deserializer);
+        let mut var_dislikedWorkIds = <Vec<i64>>::sse_decode(deserializer);
+        let mut var_dislikedTagPenalties =
+            <std::collections::HashMap<String, f64>>::sse_decode(deserializer);
+        let mut var_dislikedAuthorPenalties =
+            <std::collections::HashMap<i64, f64>>::sse_decode(deserializer);
+        let mut var_illustSeeds =
+            <Vec<crate::api::recommend::RecSeedCandidateDto>>::sse_decode(deserializer);
+        let mut var_mangaSeeds =
+            <Vec<crate::api::recommend::RecSeedCandidateDto>>::sse_decode(deserializer);
+        let mut var_tagDocumentFrequency =
+            <std::collections::HashMap<String, i64>>::sse_decode(deserializer);
+        let mut var_observedWorkCount = <i64>::sse_decode(deserializer);
+        let mut var_aliasToCanonical =
+            <std::collections::HashMap<String, String>>::sse_decode(deserializer);
+        let mut var_positiveWorkIds = <Vec<i64>>::sse_decode(deserializer);
+        return crate::api::recommend::RecTasteProfileDto {
+            positive_signal_count: var_positiveSignalCount,
+            top_tags: var_topTags,
+            tag_weights: var_tagWeights,
+            top_authors: var_topAuthors,
+            author_weights: var_authorWeights,
+            dwell_evidence: var_dwellEvidence,
+            bookmark_evidence: var_bookmarkEvidence,
+            download_evidence: var_downloadEvidence,
+            disliked_work_ids: var_dislikedWorkIds,
+            disliked_tag_penalties: var_dislikedTagPenalties,
+            disliked_author_penalties: var_dislikedAuthorPenalties,
+            illust_seeds: var_illustSeeds,
+            manga_seeds: var_mangaSeeds,
+            tag_document_frequency: var_tagDocumentFrequency,
+            observed_work_count: var_observedWorkCount,
+            alias_to_canonical: var_aliasToCanonical,
+            positive_work_ids: var_positiveWorkIds,
+        };
+    }
+}
+
+impl SseDecode for crate::api::recommend::RecWorkSubtypeDto {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut inner = <i32>::sse_decode(deserializer);
+        return match inner {
+            0 => crate::api::recommend::RecWorkSubtypeDto::Illust,
+            1 => crate::api::recommend::RecWorkSubtypeDto::Manga,
+            2 => crate::api::recommend::RecWorkSubtypeDto::Unknown,
+            _ => unreachable!("Invalid variant for RecWorkSubtypeDto: {}", inner),
+        };
+    }
+}
+
+impl SseDecode for (i64, f64) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut var_field0 = <i64>::sse_decode(deserializer);
+        let mut var_field1 = <f64>::sse_decode(deserializer);
+        return (var_field0, var_field1);
+    }
+}
+
+impl SseDecode for (i64, i64) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut var_field0 = <i64>::sse_decode(deserializer);
+        let mut var_field1 = <i64>::sse_decode(deserializer);
+        return (var_field0, var_field1);
+    }
+}
+
+impl SseDecode for (i64, Vec<String>) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut var_field0 = <i64>::sse_decode(deserializer);
+        let mut var_field1 = <Vec<String>>::sse_decode(deserializer);
+        return (var_field0, var_field1);
+    }
+}
+
+impl SseDecode for (String, f64) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut var_field0 = <String>::sse_decode(deserializer);
+        let mut var_field1 = <f64>::sse_decode(deserializer);
+        return (var_field0, var_field1);
+    }
+}
+
+impl SseDecode for (String, i64) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut var_field0 = <String>::sse_decode(deserializer);
+        let mut var_field1 = <i64>::sse_decode(deserializer);
+        return (var_field0, var_field1);
+    }
+}
+
+impl SseDecode for (String, String) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut var_field0 = <String>::sse_decode(deserializer);
+        let mut var_field1 = <String>::sse_decode(deserializer);
+        return (var_field0, var_field1);
     }
 }
 
@@ -2826,23 +4423,47 @@ fn pde_ffi_dispatcher_primary_impl(
     // Codec=Pde (Serialization + dispatch), see doc to use other codecs
     match func_id {
         9 => wire__crate__api__init__init_app_impl(port, ptr, rust_vec_len, data_len),
-        34 => wire__crate__api__transport__transport_request_bytes_impl(
+        32 => wire__crate__api__recommend__recommend_build_profile_and_skip_async_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        35 => wire__crate__api__transport__transport_request_stream_impl(
+        34 => wire__crate__api__recommend__recommend_build_skip_evidence_async_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        39 => {
+        37 => wire__crate__api__recommend__recommend_build_taste_profile_async_impl(
+            port,
+            ptr,
+            rust_vec_len,
+            data_len,
+        ),
+        43 => wire__crate__api__recommend__recommend_rank_candidates_async_impl(
+            port,
+            ptr,
+            rust_vec_len,
+            data_len,
+        ),
+        52 => wire__crate__api__transport__transport_request_bytes_impl(
+            port,
+            ptr,
+            rust_vec_len,
+            data_len,
+        ),
+        53 => wire__crate__api__transport__transport_request_stream_impl(
+            port,
+            ptr,
+            rust_vec_len,
+            data_len,
+        ),
+        57 => {
             wire__crate__api__ugoira__ugoira_inspect_frame_impl(port, ptr, rust_vec_len, data_len)
         }
-        41 => wire__crate__api__ugoira__ugoira_open_file_impl(port, ptr, rust_vec_len, data_len),
-        43 => wire__crate__api__ugoira__ugoira_read_frame_bytes_impl(
+        59 => wire__crate__api__ugoira__ugoira_open_file_impl(port, ptr, rust_vec_len, data_len),
+        61 => wire__crate__api__ugoira__ugoira_read_frame_bytes_impl(
             port,
             ptr,
             rust_vec_len,
@@ -2925,37 +4546,105 @@ fn pde_ffi_dispatcher_sync_impl(
         26 => wire__crate__api__net__net_is_local_network_ip_impl(ptr, rust_vec_len, data_len),
         27 => wire__crate__api__net__net_is_public_network_ip_impl(ptr, rust_vec_len, data_len),
         28 => wire__crate__api__net__net_parse_content_range_impl(ptr, rust_vec_len, data_len),
-        29 => wire__crate__api__transport__transport_cancel_token_cancel_impl(
+        29 => wire__crate__api__recommend__recommend_apply_author_diversity_impl(
             ptr,
             rust_vec_len,
             data_len,
         ),
-        30 => wire__crate__api__transport__transport_cancel_token_new_impl(
+        30 => wire__crate__api__recommend__recommend_apply_oon_multiplier_impl(
             ptr,
             rust_vec_len,
             data_len,
         ),
-        31 => wire__crate__api__transport__transport_client_create_sync_impl(
+        31 => wire__crate__api__recommend__recommend_build_profile_and_skip_impl(
             ptr,
             rust_vec_len,
             data_len,
         ),
-        32 => wire__crate__api__transport__transport_client_dispose_sync_impl(
+        33 => wire__crate__api__recommend__recommend_build_skip_evidence_impl(
             ptr,
             rust_vec_len,
             data_len,
         ),
-        33 => wire__crate__api__transport__transport_client_is_disposed_impl(
+        35 => wire__crate__api__recommend__recommend_build_tag_alias_map_impl(
             ptr,
             rust_vec_len,
             data_len,
         ),
-        36 => wire__crate__api__ugoira__ugoira_archive_entries_impl(ptr, rust_vec_len, data_len),
-        37 => wire__crate__api__ugoira__ugoira_dispose_archive_impl(ptr, rust_vec_len, data_len),
-        38 => wire__crate__api__ugoira__ugoira_inflate_capped_impl(ptr, rust_vec_len, data_len),
-        40 => wire__crate__api__ugoira__ugoira_open_bytes_sync_impl(ptr, rust_vec_len, data_len),
-        42 => wire__crate__api__ugoira__ugoira_parse_frame_header_impl(ptr, rust_vec_len, data_len),
-        44 => {
+        36 => wire__crate__api__recommend__recommend_build_taste_profile_impl(
+            ptr,
+            rust_vec_len,
+            data_len,
+        ),
+        38 => wire__crate__api__recommend__recommend_dwell_weight_for_duration_ms_impl(
+            ptr,
+            rust_vec_len,
+            data_len,
+        ),
+        39 => wire__crate__api__recommend__recommend_extract_rare_work_tags_impl(
+            ptr,
+            rust_vec_len,
+            data_len,
+        ),
+        40 => wire__crate__api__recommend__recommend_is_generic_stop_tag_impl(
+            ptr,
+            rust_vec_len,
+            data_len,
+        ),
+        41 => wire__crate__api__recommend__recommend_predict_action_probabilities_impl(
+            ptr,
+            rust_vec_len,
+            data_len,
+        ),
+        42 => {
+            wire__crate__api__recommend__recommend_rank_candidates_impl(ptr, rust_vec_len, data_len)
+        }
+        44 => wire__crate__api__recommend__recommend_recency_decay_micros_impl(
+            ptr,
+            rust_vec_len,
+            data_len,
+        ),
+        45 => wire__crate__api__recommend__recommend_select_diverse_author_seeds_impl(
+            ptr,
+            rust_vec_len,
+            data_len,
+        ),
+        46 => wire__crate__api__recommend__recommend_tag_specificity_multiplier_impl(
+            ptr,
+            rust_vec_len,
+            data_len,
+        ),
+        47 => wire__crate__api__transport__transport_cancel_token_cancel_impl(
+            ptr,
+            rust_vec_len,
+            data_len,
+        ),
+        48 => wire__crate__api__transport__transport_cancel_token_new_impl(
+            ptr,
+            rust_vec_len,
+            data_len,
+        ),
+        49 => wire__crate__api__transport__transport_client_create_sync_impl(
+            ptr,
+            rust_vec_len,
+            data_len,
+        ),
+        50 => wire__crate__api__transport__transport_client_dispose_sync_impl(
+            ptr,
+            rust_vec_len,
+            data_len,
+        ),
+        51 => wire__crate__api__transport__transport_client_is_disposed_impl(
+            ptr,
+            rust_vec_len,
+            data_len,
+        ),
+        54 => wire__crate__api__ugoira__ugoira_archive_entries_impl(ptr, rust_vec_len, data_len),
+        55 => wire__crate__api__ugoira__ugoira_dispose_archive_impl(ptr, rust_vec_len, data_len),
+        56 => wire__crate__api__ugoira__ugoira_inflate_capped_impl(ptr, rust_vec_len, data_len),
+        58 => wire__crate__api__ugoira__ugoira_open_bytes_sync_impl(ptr, rust_vec_len, data_len),
+        60 => wire__crate__api__ugoira__ugoira_parse_frame_header_impl(ptr, rust_vec_len, data_len),
+        62 => {
             wire__crate__api__ugoira__ugoira_validate_frame_header_impl(ptr, rust_vec_len, data_len)
         }
         _ => unreachable!(),
@@ -3319,6 +5008,768 @@ impl flutter_rust_bridge::IntoIntoDart<crate::api::auth::PixivCallbackKindDto>
     for crate::api::auth::PixivCallbackKindDto
 {
     fn into_into_dart(self) -> crate::api::auth::PixivCallbackKindDto {
+        self
+    }
+}
+// Codec=Dco (DartCObject based), see doc to use other codecs
+impl flutter_rust_bridge::IntoDart for crate::api::recommend::RecActionHeadEvidenceDto {
+    fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
+        [
+            self.tag_weights.into_into_dart().into_dart(),
+            self.author_weights.into_into_dart().into_dart(),
+        ]
+        .into_dart()
+    }
+}
+impl flutter_rust_bridge::for_generated::IntoDartExceptPrimitive
+    for crate::api::recommend::RecActionHeadEvidenceDto
+{
+}
+impl flutter_rust_bridge::IntoIntoDart<crate::api::recommend::RecActionHeadEvidenceDto>
+    for crate::api::recommend::RecActionHeadEvidenceDto
+{
+    fn into_into_dart(self) -> crate::api::recommend::RecActionHeadEvidenceDto {
+        self
+    }
+}
+// Codec=Dco (DartCObject based), see doc to use other codecs
+impl flutter_rust_bridge::IntoDart for crate::api::recommend::RecActionPredictionsDto {
+    fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
+        [
+            self.p_dwell.into_into_dart().into_dart(),
+            self.p_bookmark.into_into_dart().into_dart(),
+            self.p_download.into_into_dart().into_dart(),
+            self.p_negative.into_into_dart().into_dart(),
+        ]
+        .into_dart()
+    }
+}
+impl flutter_rust_bridge::for_generated::IntoDartExceptPrimitive
+    for crate::api::recommend::RecActionPredictionsDto
+{
+}
+impl flutter_rust_bridge::IntoIntoDart<crate::api::recommend::RecActionPredictionsDto>
+    for crate::api::recommend::RecActionPredictionsDto
+{
+    fn into_into_dart(self) -> crate::api::recommend::RecActionPredictionsDto {
+        self
+    }
+}
+// Codec=Dco (DartCObject based), see doc to use other codecs
+impl flutter_rust_bridge::IntoDart for crate::api::recommend::RecBuildProfileAndSkipInputDto {
+    fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
+        [
+            self.signals.into_into_dart().into_dart(),
+            self.soft_dislikes.into_into_dart().into_dart(),
+            self.suppressions.into_into_dart().into_dart(),
+            self.impressions.into_into_dart().into_dart(),
+            self.recent_viewed_ids.into_into_dart().into_dart(),
+            self.now_micros.into_into_dart().into_dart(),
+            self.tag_fold.into_into_dart().into_dart(),
+            self.mutes.into_into_dart().into_dart(),
+        ]
+        .into_dart()
+    }
+}
+impl flutter_rust_bridge::for_generated::IntoDartExceptPrimitive
+    for crate::api::recommend::RecBuildProfileAndSkipInputDto
+{
+}
+impl flutter_rust_bridge::IntoIntoDart<crate::api::recommend::RecBuildProfileAndSkipInputDto>
+    for crate::api::recommend::RecBuildProfileAndSkipInputDto
+{
+    fn into_into_dart(self) -> crate::api::recommend::RecBuildProfileAndSkipInputDto {
+        self
+    }
+}
+// Codec=Dco (DartCObject based), see doc to use other codecs
+impl flutter_rust_bridge::IntoDart for crate::api::recommend::RecBuildProfileInputDto {
+    fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
+        [
+            self.signals.into_into_dart().into_dart(),
+            self.soft_dislikes.into_into_dart().into_dart(),
+            self.suppressions.into_into_dart().into_dart(),
+            self.now_micros.into_into_dart().into_dart(),
+            self.tag_fold.into_into_dart().into_dart(),
+            self.mutes.into_into_dart().into_dart(),
+        ]
+        .into_dart()
+    }
+}
+impl flutter_rust_bridge::for_generated::IntoDartExceptPrimitive
+    for crate::api::recommend::RecBuildProfileInputDto
+{
+}
+impl flutter_rust_bridge::IntoIntoDart<crate::api::recommend::RecBuildProfileInputDto>
+    for crate::api::recommend::RecBuildProfileInputDto
+{
+    fn into_into_dart(self) -> crate::api::recommend::RecBuildProfileInputDto {
+        self
+    }
+}
+// Codec=Dco (DartCObject based), see doc to use other codecs
+impl flutter_rust_bridge::IntoDart for crate::api::recommend::RecBuildSkipInputDto {
+    fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
+        [
+            self.impressions.into_into_dart().into_dart(),
+            self.engaged_work_ids.into_into_dart().into_dart(),
+            self.profile.into_into_dart().into_dart(),
+            self.tag_fold.into_into_dart().into_dart(),
+        ]
+        .into_dart()
+    }
+}
+impl flutter_rust_bridge::for_generated::IntoDartExceptPrimitive
+    for crate::api::recommend::RecBuildSkipInputDto
+{
+}
+impl flutter_rust_bridge::IntoIntoDart<crate::api::recommend::RecBuildSkipInputDto>
+    for crate::api::recommend::RecBuildSkipInputDto
+{
+    fn into_into_dart(self) -> crate::api::recommend::RecBuildSkipInputDto {
+        self
+    }
+}
+// Codec=Dco (DartCObject based), see doc to use other codecs
+impl flutter_rust_bridge::IntoDart for crate::api::recommend::RecCandidateSourceDto {
+    fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
+        match self {
+            Self::InNetworkFollow => 0.into_dart(),
+            Self::OfficialRecommended => 1.into_dart(),
+            Self::RelatedSeed => 2.into_dart(),
+            _ => unreachable!(),
+        }
+    }
+}
+impl flutter_rust_bridge::for_generated::IntoDartExceptPrimitive
+    for crate::api::recommend::RecCandidateSourceDto
+{
+}
+impl flutter_rust_bridge::IntoIntoDart<crate::api::recommend::RecCandidateSourceDto>
+    for crate::api::recommend::RecCandidateSourceDto
+{
+    fn into_into_dart(self) -> crate::api::recommend::RecCandidateSourceDto {
+        self
+    }
+}
+// Codec=Dco (DartCObject based), see doc to use other codecs
+impl flutter_rust_bridge::IntoDart for crate::api::recommend::RecCandidateWorkDto {
+    fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
+        [
+            self.work_id.into_into_dart().into_dart(),
+            self.author_id.into_into_dart().into_dart(),
+            self.author_is_followed.into_into_dart().into_dart(),
+            self.tags.into_into_dart().into_dart(),
+            self.total_bookmarks.into_into_dart().into_dart(),
+            self.total_view.into_into_dart().into_dart(),
+            self.create_date.into_into_dart().into_dart(),
+            self.source.into_into_dart().into_dart(),
+            self.related_hit_count.into_into_dart().into_dart(),
+        ]
+        .into_dart()
+    }
+}
+impl flutter_rust_bridge::for_generated::IntoDartExceptPrimitive
+    for crate::api::recommend::RecCandidateWorkDto
+{
+}
+impl flutter_rust_bridge::IntoIntoDart<crate::api::recommend::RecCandidateWorkDto>
+    for crate::api::recommend::RecCandidateWorkDto
+{
+    fn into_into_dart(self) -> crate::api::recommend::RecCandidateWorkDto {
+        self
+    }
+}
+// Codec=Dco (DartCObject based), see doc to use other codecs
+impl flutter_rust_bridge::IntoDart for crate::api::recommend::RecContentTypeDto {
+    fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
+        match self {
+            Self::Illust => 0.into_dart(),
+            Self::Novel => 1.into_dart(),
+            _ => unreachable!(),
+        }
+    }
+}
+impl flutter_rust_bridge::for_generated::IntoDartExceptPrimitive
+    for crate::api::recommend::RecContentTypeDto
+{
+}
+impl flutter_rust_bridge::IntoIntoDart<crate::api::recommend::RecContentTypeDto>
+    for crate::api::recommend::RecContentTypeDto
+{
+    fn into_into_dart(self) -> crate::api::recommend::RecContentTypeDto {
+        self
+    }
+}
+// Codec=Dco (DartCObject based), see doc to use other codecs
+impl flutter_rust_bridge::IntoDart for crate::api::recommend::RecExplorationTiltDto {
+    fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
+        match self {
+            Self::Focused => 0.into_dart(),
+            Self::Balanced => 1.into_dart(),
+            Self::Explore => 2.into_dart(),
+            _ => unreachable!(),
+        }
+    }
+}
+impl flutter_rust_bridge::for_generated::IntoDartExceptPrimitive
+    for crate::api::recommend::RecExplorationTiltDto
+{
+}
+impl flutter_rust_bridge::IntoIntoDart<crate::api::recommend::RecExplorationTiltDto>
+    for crate::api::recommend::RecExplorationTiltDto
+{
+    fn into_into_dart(self) -> crate::api::recommend::RecExplorationTiltDto {
+        self
+    }
+}
+// Codec=Dco (DartCObject based), see doc to use other codecs
+impl flutter_rust_bridge::IntoDart for crate::api::recommend::RecImpressionDto {
+    fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
+        [
+            self.work_id.into_into_dart().into_dart(),
+            self.show_count.into_into_dart().into_dart(),
+            self.author_id.into_into_dart().into_dart(),
+            self.tags.into_into_dart().into_dart(),
+        ]
+        .into_dart()
+    }
+}
+impl flutter_rust_bridge::for_generated::IntoDartExceptPrimitive
+    for crate::api::recommend::RecImpressionDto
+{
+}
+impl flutter_rust_bridge::IntoIntoDart<crate::api::recommend::RecImpressionDto>
+    for crate::api::recommend::RecImpressionDto
+{
+    fn into_into_dart(self) -> crate::api::recommend::RecImpressionDto {
+        self
+    }
+}
+// Codec=Dco (DartCObject based), see doc to use other codecs
+impl flutter_rust_bridge::IntoDart for crate::api::recommend::RecMuteFilterDto {
+    fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
+        [
+            self.tags.into_into_dart().into_dart(),
+            self.user_ids.into_into_dart().into_dart(),
+            self.work_ids.into_into_dart().into_dart(),
+        ]
+        .into_dart()
+    }
+}
+impl flutter_rust_bridge::for_generated::IntoDartExceptPrimitive
+    for crate::api::recommend::RecMuteFilterDto
+{
+}
+impl flutter_rust_bridge::IntoIntoDart<crate::api::recommend::RecMuteFilterDto>
+    for crate::api::recommend::RecMuteFilterDto
+{
+    fn into_into_dart(self) -> crate::api::recommend::RecMuteFilterDto {
+        self
+    }
+}
+// Codec=Dco (DartCObject based), see doc to use other codecs
+impl flutter_rust_bridge::IntoDart for crate::api::recommend::RecNegativeSkipEvidenceDto {
+    fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
+        [
+            self.tag_skip_rates.into_into_dart().into_dart(),
+            self.author_skip_rates.into_into_dart().into_dart(),
+        ]
+        .into_dart()
+    }
+}
+impl flutter_rust_bridge::for_generated::IntoDartExceptPrimitive
+    for crate::api::recommend::RecNegativeSkipEvidenceDto
+{
+}
+impl flutter_rust_bridge::IntoIntoDart<crate::api::recommend::RecNegativeSkipEvidenceDto>
+    for crate::api::recommend::RecNegativeSkipEvidenceDto
+{
+    fn into_into_dart(self) -> crate::api::recommend::RecNegativeSkipEvidenceDto {
+        self
+    }
+}
+// Codec=Dco (DartCObject based), see doc to use other codecs
+impl flutter_rust_bridge::IntoDart for crate::api::recommend::RecPredictInputDto {
+    fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
+        [
+            self.candidate.into_into_dart().into_dart(),
+            self.canonical_tags.into_into_dart().into_dart(),
+            self.profile.into_into_dart().into_dart(),
+            self.skip_evidence.into_into_dart().into_dart(),
+            self.followed_author_ids.into_into_dart().into_dart(),
+            self.df_map.into_into_dart().into_dart(),
+            self.corpus_size.into_into_dart().into_dart(),
+            self.now_micros.into_into_dart().into_dart(),
+        ]
+        .into_dart()
+    }
+}
+impl flutter_rust_bridge::for_generated::IntoDartExceptPrimitive
+    for crate::api::recommend::RecPredictInputDto
+{
+}
+impl flutter_rust_bridge::IntoIntoDart<crate::api::recommend::RecPredictInputDto>
+    for crate::api::recommend::RecPredictInputDto
+{
+    fn into_into_dart(self) -> crate::api::recommend::RecPredictInputDto {
+        self
+    }
+}
+// Codec=Dco (DartCObject based), see doc to use other codecs
+impl flutter_rust_bridge::IntoDart for crate::api::recommend::RecPredictOutputDto {
+    fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
+        [
+            self.predictions.into_into_dart().into_dart(),
+            self.matched_tags.into_into_dart().into_dart(),
+            self.tag_evidence.into_into_dart().into_dart(),
+            self.author_evidence.into_into_dart().into_dart(),
+        ]
+        .into_dart()
+    }
+}
+impl flutter_rust_bridge::for_generated::IntoDartExceptPrimitive
+    for crate::api::recommend::RecPredictOutputDto
+{
+}
+impl flutter_rust_bridge::IntoIntoDart<crate::api::recommend::RecPredictOutputDto>
+    for crate::api::recommend::RecPredictOutputDto
+{
+    fn into_into_dart(self) -> crate::api::recommend::RecPredictOutputDto {
+        self
+    }
+}
+// Codec=Dco (DartCObject based), see doc to use other codecs
+impl flutter_rust_bridge::IntoDart for crate::api::recommend::RecProfileAndSkipOutputDto {
+    fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
+        [
+            self.profile.into_into_dart().into_dart(),
+            self.skip_evidence.into_into_dart().into_dart(),
+        ]
+        .into_dart()
+    }
+}
+impl flutter_rust_bridge::for_generated::IntoDartExceptPrimitive
+    for crate::api::recommend::RecProfileAndSkipOutputDto
+{
+}
+impl flutter_rust_bridge::IntoIntoDart<crate::api::recommend::RecProfileAndSkipOutputDto>
+    for crate::api::recommend::RecProfileAndSkipOutputDto
+{
+    fn into_into_dart(self) -> crate::api::recommend::RecProfileAndSkipOutputDto {
+        self
+    }
+}
+// Codec=Dco (DartCObject based), see doc to use other codecs
+impl flutter_rust_bridge::IntoDart for crate::api::recommend::RecRankInputDto {
+    fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
+        [
+            self.candidates.into_into_dart().into_dart(),
+            self.profile.into_into_dart().into_dart(),
+            self.tilt.into_into_dart().into_dart(),
+            self.now_micros.into_into_dart().into_dart(),
+            self.page_size.into_into_dart().into_dart(),
+            self.recent_viewed_ids.into_into_dart().into_dart(),
+            self.recent_impression_counts.into_into_dart().into_dart(),
+            self.skip_evidence.into_into_dart().into_dart(),
+            self.followed_author_ids.into_into_dart().into_dart(),
+            self.blur_mutes.into_into_dart().into_dart(),
+            self.tag_fold.into_into_dart().into_dart(),
+        ]
+        .into_dart()
+    }
+}
+impl flutter_rust_bridge::for_generated::IntoDartExceptPrimitive
+    for crate::api::recommend::RecRankInputDto
+{
+}
+impl flutter_rust_bridge::IntoIntoDart<crate::api::recommend::RecRankInputDto>
+    for crate::api::recommend::RecRankInputDto
+{
+    fn into_into_dart(self) -> crate::api::recommend::RecRankInputDto {
+        self
+    }
+}
+// Codec=Dco (DartCObject based), see doc to use other codecs
+impl flutter_rust_bridge::IntoDart for crate::api::recommend::RecRankOutputDto {
+    fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
+        [
+            self.selected.into_into_dart().into_dart(),
+            self.remaining.into_into_dart().into_dart(),
+        ]
+        .into_dart()
+    }
+}
+impl flutter_rust_bridge::for_generated::IntoDartExceptPrimitive
+    for crate::api::recommend::RecRankOutputDto
+{
+}
+impl flutter_rust_bridge::IntoIntoDart<crate::api::recommend::RecRankOutputDto>
+    for crate::api::recommend::RecRankOutputDto
+{
+    fn into_into_dart(self) -> crate::api::recommend::RecRankOutputDto {
+        self
+    }
+}
+// Codec=Dco (DartCObject based), see doc to use other codecs
+impl flutter_rust_bridge::IntoDart for crate::api::recommend::RecRankedAuthorDto {
+    fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
+        [
+            self.author_id.into_into_dart().into_dart(),
+            self.author_name.into_into_dart().into_dart(),
+            self.weight.into_into_dart().into_dart(),
+        ]
+        .into_dart()
+    }
+}
+impl flutter_rust_bridge::for_generated::IntoDartExceptPrimitive
+    for crate::api::recommend::RecRankedAuthorDto
+{
+}
+impl flutter_rust_bridge::IntoIntoDart<crate::api::recommend::RecRankedAuthorDto>
+    for crate::api::recommend::RecRankedAuthorDto
+{
+    fn into_into_dart(self) -> crate::api::recommend::RecRankedAuthorDto {
+        self
+    }
+}
+// Codec=Dco (DartCObject based), see doc to use other codecs
+impl flutter_rust_bridge::IntoDart for crate::api::recommend::RecRankedTagDto {
+    fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
+        [
+            self.canonical_key.into_into_dart().into_dart(),
+            self.display_label.into_into_dart().into_dart(),
+            self.weight.into_into_dart().into_dart(),
+        ]
+        .into_dart()
+    }
+}
+impl flutter_rust_bridge::for_generated::IntoDartExceptPrimitive
+    for crate::api::recommend::RecRankedTagDto
+{
+}
+impl flutter_rust_bridge::IntoIntoDart<crate::api::recommend::RecRankedTagDto>
+    for crate::api::recommend::RecRankedTagDto
+{
+    fn into_into_dart(self) -> crate::api::recommend::RecRankedTagDto {
+        self
+    }
+}
+// Codec=Dco (DartCObject based), see doc to use other codecs
+impl flutter_rust_bridge::IntoDart for crate::api::recommend::RecReasonKindDto {
+    fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
+        match self {
+            Self::InNetworkFollow => 0.into_dart(),
+            Self::MatchedTags => 1.into_dart(),
+            Self::LikedAuthor => 2.into_dart(),
+            Self::RelatedSeed => 3.into_dart(),
+            Self::ExplorePick => 4.into_dart(),
+            Self::QualityFallback => 5.into_dart(),
+            _ => unreachable!(),
+        }
+    }
+}
+impl flutter_rust_bridge::for_generated::IntoDartExceptPrimitive
+    for crate::api::recommend::RecReasonKindDto
+{
+}
+impl flutter_rust_bridge::IntoIntoDart<crate::api::recommend::RecReasonKindDto>
+    for crate::api::recommend::RecReasonKindDto
+{
+    fn into_into_dart(self) -> crate::api::recommend::RecReasonKindDto {
+        self
+    }
+}
+// Codec=Dco (DartCObject based), see doc to use other codecs
+impl flutter_rust_bridge::IntoDart for crate::api::recommend::RecScoredCandidateRefDto {
+    fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
+        [
+            self.candidate_index.into_into_dart().into_dart(),
+            self.raw_score.into_into_dart().into_dart(),
+            self.final_score.into_into_dart().into_dart(),
+            self.reason.into_into_dart().into_dart(),
+            self.predictions.into_into_dart().into_dart(),
+            self.matched_tags.into_into_dart().into_dart(),
+        ]
+        .into_dart()
+    }
+}
+impl flutter_rust_bridge::for_generated::IntoDartExceptPrimitive
+    for crate::api::recommend::RecScoredCandidateRefDto
+{
+}
+impl flutter_rust_bridge::IntoIntoDart<crate::api::recommend::RecScoredCandidateRefDto>
+    for crate::api::recommend::RecScoredCandidateRefDto
+{
+    fn into_into_dart(self) -> crate::api::recommend::RecScoredCandidateRefDto {
+        self
+    }
+}
+// Codec=Dco (DartCObject based), see doc to use other codecs
+impl flutter_rust_bridge::IntoDart for crate::api::recommend::RecSeedCandidateDto {
+    fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
+        [
+            self.work_id.into_into_dart().into_dart(),
+            self.subtype.into_into_dart().into_dart(),
+            self.score.into_into_dart().into_dart(),
+            self.author_id.into_into_dart().into_dart(),
+        ]
+        .into_dart()
+    }
+}
+impl flutter_rust_bridge::for_generated::IntoDartExceptPrimitive
+    for crate::api::recommend::RecSeedCandidateDto
+{
+}
+impl flutter_rust_bridge::IntoIntoDart<crate::api::recommend::RecSeedCandidateDto>
+    for crate::api::recommend::RecSeedCandidateDto
+{
+    fn into_into_dart(self) -> crate::api::recommend::RecSeedCandidateDto {
+        self
+    }
+}
+// Codec=Dco (DartCObject based), see doc to use other codecs
+impl flutter_rust_bridge::IntoDart for crate::api::recommend::RecSignalDto {
+    fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
+        [
+            self.account_id.into_into_dart().into_dart(),
+            self.content_type.into_into_dart().into_dart(),
+            self.work_subtype.into_into_dart().into_dart(),
+            self.work_id.into_into_dart().into_dart(),
+            self.author_id.into_into_dart().into_dart(),
+            self.author_name.into_into_dart().into_dart(),
+            self.signal_kind.into_into_dart().into_dart(),
+            self.weight.into_into_dart().into_dart(),
+            self.tags.into_into_dart().into_dart(),
+            self.occurred_at_micros.into_into_dart().into_dart(),
+        ]
+        .into_dart()
+    }
+}
+impl flutter_rust_bridge::for_generated::IntoDartExceptPrimitive
+    for crate::api::recommend::RecSignalDto
+{
+}
+impl flutter_rust_bridge::IntoIntoDart<crate::api::recommend::RecSignalDto>
+    for crate::api::recommend::RecSignalDto
+{
+    fn into_into_dart(self) -> crate::api::recommend::RecSignalDto {
+        self
+    }
+}
+// Codec=Dco (DartCObject based), see doc to use other codecs
+impl flutter_rust_bridge::IntoDart for crate::api::recommend::RecSignalKindDto {
+    fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
+        match self {
+            Self::Dwell => 0.into_dart(),
+            Self::Bookmark => 1.into_dart(),
+            Self::WatchLater => 2.into_dart(),
+            Self::Download => 3.into_dart(),
+            Self::BookmarkWarmup => 4.into_dart(),
+            _ => unreachable!(),
+        }
+    }
+}
+impl flutter_rust_bridge::for_generated::IntoDartExceptPrimitive
+    for crate::api::recommend::RecSignalKindDto
+{
+}
+impl flutter_rust_bridge::IntoIntoDart<crate::api::recommend::RecSignalKindDto>
+    for crate::api::recommend::RecSignalKindDto
+{
+    fn into_into_dart(self) -> crate::api::recommend::RecSignalKindDto {
+        self
+    }
+}
+// Codec=Dco (DartCObject based), see doc to use other codecs
+impl flutter_rust_bridge::IntoDart for crate::api::recommend::RecSoftDislikeDto {
+    fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
+        [
+            self.content_type.into_into_dart().into_dart(),
+            self.target_kind.into_into_dart().into_dart(),
+            self.target_key.into_into_dart().into_dart(),
+            self.display_label.into_into_dart().into_dart(),
+            self.penalty.into_into_dart().into_dart(),
+            self.created_at_micros.into_into_dart().into_dart(),
+        ]
+        .into_dart()
+    }
+}
+impl flutter_rust_bridge::for_generated::IntoDartExceptPrimitive
+    for crate::api::recommend::RecSoftDislikeDto
+{
+}
+impl flutter_rust_bridge::IntoIntoDart<crate::api::recommend::RecSoftDislikeDto>
+    for crate::api::recommend::RecSoftDislikeDto
+{
+    fn into_into_dart(self) -> crate::api::recommend::RecSoftDislikeDto {
+        self
+    }
+}
+// Codec=Dco (DartCObject based), see doc to use other codecs
+impl flutter_rust_bridge::IntoDart for crate::api::recommend::RecSoftDislikeKindDto {
+    fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
+        match self {
+            Self::Work => 0.into_dart(),
+            Self::Tag => 1.into_dart(),
+            Self::Author => 2.into_dart(),
+            _ => unreachable!(),
+        }
+    }
+}
+impl flutter_rust_bridge::for_generated::IntoDartExceptPrimitive
+    for crate::api::recommend::RecSoftDislikeKindDto
+{
+}
+impl flutter_rust_bridge::IntoIntoDart<crate::api::recommend::RecSoftDislikeKindDto>
+    for crate::api::recommend::RecSoftDislikeKindDto
+{
+    fn into_into_dart(self) -> crate::api::recommend::RecSoftDislikeKindDto {
+        self
+    }
+}
+// Codec=Dco (DartCObject based), see doc to use other codecs
+impl flutter_rust_bridge::IntoDart for crate::api::recommend::RecSuppressionDto {
+    fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
+        [
+            self.content_type.into_into_dart().into_dart(),
+            self.target_kind.into_into_dart().into_dart(),
+            self.target_key.into_into_dart().into_dart(),
+            self.display_label.into_into_dart().into_dart(),
+            self.created_at_micros.into_into_dart().into_dart(),
+        ]
+        .into_dart()
+    }
+}
+impl flutter_rust_bridge::for_generated::IntoDartExceptPrimitive
+    for crate::api::recommend::RecSuppressionDto
+{
+}
+impl flutter_rust_bridge::IntoIntoDart<crate::api::recommend::RecSuppressionDto>
+    for crate::api::recommend::RecSuppressionDto
+{
+    fn into_into_dart(self) -> crate::api::recommend::RecSuppressionDto {
+        self
+    }
+}
+// Codec=Dco (DartCObject based), see doc to use other codecs
+impl flutter_rust_bridge::IntoDart for crate::api::recommend::RecSuppressionKindDto {
+    fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
+        match self {
+            Self::Tag => 0.into_dart(),
+            Self::Author => 1.into_dart(),
+            _ => unreachable!(),
+        }
+    }
+}
+impl flutter_rust_bridge::for_generated::IntoDartExceptPrimitive
+    for crate::api::recommend::RecSuppressionKindDto
+{
+}
+impl flutter_rust_bridge::IntoIntoDart<crate::api::recommend::RecSuppressionKindDto>
+    for crate::api::recommend::RecSuppressionKindDto
+{
+    fn into_into_dart(self) -> crate::api::recommend::RecSuppressionKindDto {
+        self
+    }
+}
+// Codec=Dco (DartCObject based), see doc to use other codecs
+impl flutter_rust_bridge::IntoDart for crate::api::recommend::RecTagDisplayDto {
+    fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
+        [
+            self.canonical_key.into_into_dart().into_dart(),
+            self.display_label.into_into_dart().into_dart(),
+        ]
+        .into_dart()
+    }
+}
+impl flutter_rust_bridge::for_generated::IntoDartExceptPrimitive
+    for crate::api::recommend::RecTagDisplayDto
+{
+}
+impl flutter_rust_bridge::IntoIntoDart<crate::api::recommend::RecTagDisplayDto>
+    for crate::api::recommend::RecTagDisplayDto
+{
+    fn into_into_dart(self) -> crate::api::recommend::RecTagDisplayDto {
+        self
+    }
+}
+// Codec=Dco (DartCObject based), see doc to use other codecs
+impl flutter_rust_bridge::IntoDart for crate::api::recommend::RecTagFoldDto {
+    fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
+        [
+            self.translated_to_canonical.into_into_dart().into_dart(),
+            self.canonical_display.into_into_dart().into_dart(),
+        ]
+        .into_dart()
+    }
+}
+impl flutter_rust_bridge::for_generated::IntoDartExceptPrimitive
+    for crate::api::recommend::RecTagFoldDto
+{
+}
+impl flutter_rust_bridge::IntoIntoDart<crate::api::recommend::RecTagFoldDto>
+    for crate::api::recommend::RecTagFoldDto
+{
+    fn into_into_dart(self) -> crate::api::recommend::RecTagFoldDto {
+        self
+    }
+}
+// Codec=Dco (DartCObject based), see doc to use other codecs
+impl flutter_rust_bridge::IntoDart for crate::api::recommend::RecTasteProfileDto {
+    fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
+        [
+            self.positive_signal_count.into_into_dart().into_dart(),
+            self.top_tags.into_into_dart().into_dart(),
+            self.tag_weights.into_into_dart().into_dart(),
+            self.top_authors.into_into_dart().into_dart(),
+            self.author_weights.into_into_dart().into_dart(),
+            self.dwell_evidence.into_into_dart().into_dart(),
+            self.bookmark_evidence.into_into_dart().into_dart(),
+            self.download_evidence.into_into_dart().into_dart(),
+            self.disliked_work_ids.into_into_dart().into_dart(),
+            self.disliked_tag_penalties.into_into_dart().into_dart(),
+            self.disliked_author_penalties.into_into_dart().into_dart(),
+            self.illust_seeds.into_into_dart().into_dart(),
+            self.manga_seeds.into_into_dart().into_dart(),
+            self.tag_document_frequency.into_into_dart().into_dart(),
+            self.observed_work_count.into_into_dart().into_dart(),
+            self.alias_to_canonical.into_into_dart().into_dart(),
+            self.positive_work_ids.into_into_dart().into_dart(),
+        ]
+        .into_dart()
+    }
+}
+impl flutter_rust_bridge::for_generated::IntoDartExceptPrimitive
+    for crate::api::recommend::RecTasteProfileDto
+{
+}
+impl flutter_rust_bridge::IntoIntoDart<crate::api::recommend::RecTasteProfileDto>
+    for crate::api::recommend::RecTasteProfileDto
+{
+    fn into_into_dart(self) -> crate::api::recommend::RecTasteProfileDto {
+        self
+    }
+}
+// Codec=Dco (DartCObject based), see doc to use other codecs
+impl flutter_rust_bridge::IntoDart for crate::api::recommend::RecWorkSubtypeDto {
+    fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
+        match self {
+            Self::Illust => 0.into_dart(),
+            Self::Manga => 1.into_dart(),
+            Self::Unknown => 2.into_dart(),
+            _ => unreachable!(),
+        }
+    }
+}
+impl flutter_rust_bridge::for_generated::IntoDartExceptPrimitive
+    for crate::api::recommend::RecWorkSubtypeDto
+{
+}
+impl flutter_rust_bridge::IntoIntoDart<crate::api::recommend::RecWorkSubtypeDto>
+    for crate::api::recommend::RecWorkSubtypeDto
+{
+    fn into_into_dart(self) -> crate::api::recommend::RecWorkSubtypeDto {
         self
     }
 }
@@ -3815,6 +6266,48 @@ impl SseEncode for NativeUgoiraArchive {
     }
 }
 
+impl SseEncode for std::collections::HashMap<String, String> {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <Vec<(String, String)>>::sse_encode(self.into_iter().collect(), serializer);
+    }
+}
+
+impl SseEncode for std::collections::HashMap<String, f64> {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <Vec<(String, f64)>>::sse_encode(self.into_iter().collect(), serializer);
+    }
+}
+
+impl SseEncode for std::collections::HashMap<String, i64> {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <Vec<(String, i64)>>::sse_encode(self.into_iter().collect(), serializer);
+    }
+}
+
+impl SseEncode for std::collections::HashMap<i64, f64> {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <Vec<(i64, f64)>>::sse_encode(self.into_iter().collect(), serializer);
+    }
+}
+
+impl SseEncode for std::collections::HashMap<i64, i64> {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <Vec<(i64, i64)>>::sse_encode(self.into_iter().collect(), serializer);
+    }
+}
+
+impl SseEncode for std::collections::HashMap<i64, Vec<String>> {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <Vec<(i64, Vec<String>)>>::sse_encode(self.into_iter().collect(), serializer);
+    }
+}
+
 impl SseEncode
     for RustOpaqueMoi<flutter_rust_bridge::for_generated::RustAutoOpaqueInner<NativeCancelToken>>
 {
@@ -4054,12 +6547,182 @@ impl SseEncode for Vec<Vec<u8>> {
     }
 }
 
+impl SseEncode for Vec<i64> {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <i32>::sse_encode(self.len() as _, serializer);
+        for item in self {
+            <i64>::sse_encode(item, serializer);
+        }
+    }
+}
+
 impl SseEncode for Vec<u8> {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
         <i32>::sse_encode(self.len() as _, serializer);
         for item in self {
             <u8>::sse_encode(item, serializer);
+        }
+    }
+}
+
+impl SseEncode for Vec<crate::api::recommend::RecCandidateWorkDto> {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <i32>::sse_encode(self.len() as _, serializer);
+        for item in self {
+            <crate::api::recommend::RecCandidateWorkDto>::sse_encode(item, serializer);
+        }
+    }
+}
+
+impl SseEncode for Vec<crate::api::recommend::RecImpressionDto> {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <i32>::sse_encode(self.len() as _, serializer);
+        for item in self {
+            <crate::api::recommend::RecImpressionDto>::sse_encode(item, serializer);
+        }
+    }
+}
+
+impl SseEncode for Vec<crate::api::recommend::RecRankedAuthorDto> {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <i32>::sse_encode(self.len() as _, serializer);
+        for item in self {
+            <crate::api::recommend::RecRankedAuthorDto>::sse_encode(item, serializer);
+        }
+    }
+}
+
+impl SseEncode for Vec<crate::api::recommend::RecRankedTagDto> {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <i32>::sse_encode(self.len() as _, serializer);
+        for item in self {
+            <crate::api::recommend::RecRankedTagDto>::sse_encode(item, serializer);
+        }
+    }
+}
+
+impl SseEncode for Vec<crate::api::recommend::RecScoredCandidateRefDto> {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <i32>::sse_encode(self.len() as _, serializer);
+        for item in self {
+            <crate::api::recommend::RecScoredCandidateRefDto>::sse_encode(item, serializer);
+        }
+    }
+}
+
+impl SseEncode for Vec<crate::api::recommend::RecSeedCandidateDto> {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <i32>::sse_encode(self.len() as _, serializer);
+        for item in self {
+            <crate::api::recommend::RecSeedCandidateDto>::sse_encode(item, serializer);
+        }
+    }
+}
+
+impl SseEncode for Vec<crate::api::recommend::RecSignalDto> {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <i32>::sse_encode(self.len() as _, serializer);
+        for item in self {
+            <crate::api::recommend::RecSignalDto>::sse_encode(item, serializer);
+        }
+    }
+}
+
+impl SseEncode for Vec<crate::api::recommend::RecSoftDislikeDto> {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <i32>::sse_encode(self.len() as _, serializer);
+        for item in self {
+            <crate::api::recommend::RecSoftDislikeDto>::sse_encode(item, serializer);
+        }
+    }
+}
+
+impl SseEncode for Vec<crate::api::recommend::RecSuppressionDto> {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <i32>::sse_encode(self.len() as _, serializer);
+        for item in self {
+            <crate::api::recommend::RecSuppressionDto>::sse_encode(item, serializer);
+        }
+    }
+}
+
+impl SseEncode for Vec<crate::api::recommend::RecTagDisplayDto> {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <i32>::sse_encode(self.len() as _, serializer);
+        for item in self {
+            <crate::api::recommend::RecTagDisplayDto>::sse_encode(item, serializer);
+        }
+    }
+}
+
+impl SseEncode for Vec<(i64, f64)> {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <i32>::sse_encode(self.len() as _, serializer);
+        for item in self {
+            <(i64, f64)>::sse_encode(item, serializer);
+        }
+    }
+}
+
+impl SseEncode for Vec<(i64, i64)> {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <i32>::sse_encode(self.len() as _, serializer);
+        for item in self {
+            <(i64, i64)>::sse_encode(item, serializer);
+        }
+    }
+}
+
+impl SseEncode for Vec<(i64, Vec<String>)> {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <i32>::sse_encode(self.len() as _, serializer);
+        for item in self {
+            <(i64, Vec<String>)>::sse_encode(item, serializer);
+        }
+    }
+}
+
+impl SseEncode for Vec<(String, f64)> {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <i32>::sse_encode(self.len() as _, serializer);
+        for item in self {
+            <(String, f64)>::sse_encode(item, serializer);
+        }
+    }
+}
+
+impl SseEncode for Vec<(String, i64)> {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <i32>::sse_encode(self.len() as _, serializer);
+        for item in self {
+            <(String, i64)>::sse_encode(item, serializer);
+        }
+    }
+}
+
+impl SseEncode for Vec<(String, String)> {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <i32>::sse_encode(self.len() as _, serializer);
+        for item in self {
+            <(String, String)>::sse_encode(item, serializer);
         }
     }
 }
@@ -4130,6 +6793,26 @@ impl SseEncode for Option<i64> {
         <bool>::sse_encode(self.is_some(), serializer);
         if let Some(value) = self {
             <i64>::sse_encode(value, serializer);
+        }
+    }
+}
+
+impl SseEncode for Option<crate::api::recommend::RecMuteFilterDto> {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <bool>::sse_encode(self.is_some(), serializer);
+        if let Some(value) = self {
+            <crate::api::recommend::RecMuteFilterDto>::sse_encode(value, serializer);
+        }
+    }
+}
+
+impl SseEncode for Option<crate::api::recommend::RecTagFoldDto> {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <bool>::sse_encode(self.is_some(), serializer);
+        if let Some(value) = self {
+            <crate::api::recommend::RecTagFoldDto>::sse_encode(value, serializer);
         }
     }
 }
@@ -4233,6 +6916,509 @@ impl SseEncode for crate::api::auth::PixivCallbackKindDto {
             },
             serializer,
         );
+    }
+}
+
+impl SseEncode for crate::api::recommend::RecActionHeadEvidenceDto {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <std::collections::HashMap<String, f64>>::sse_encode(self.tag_weights, serializer);
+        <std::collections::HashMap<i64, f64>>::sse_encode(self.author_weights, serializer);
+    }
+}
+
+impl SseEncode for crate::api::recommend::RecActionPredictionsDto {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <f64>::sse_encode(self.p_dwell, serializer);
+        <f64>::sse_encode(self.p_bookmark, serializer);
+        <f64>::sse_encode(self.p_download, serializer);
+        <f64>::sse_encode(self.p_negative, serializer);
+    }
+}
+
+impl SseEncode for crate::api::recommend::RecBuildProfileAndSkipInputDto {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <Vec<crate::api::recommend::RecSignalDto>>::sse_encode(self.signals, serializer);
+        <Vec<crate::api::recommend::RecSoftDislikeDto>>::sse_encode(self.soft_dislikes, serializer);
+        <Vec<crate::api::recommend::RecSuppressionDto>>::sse_encode(self.suppressions, serializer);
+        <Vec<crate::api::recommend::RecImpressionDto>>::sse_encode(self.impressions, serializer);
+        <Vec<i64>>::sse_encode(self.recent_viewed_ids, serializer);
+        <i64>::sse_encode(self.now_micros, serializer);
+        <Option<crate::api::recommend::RecTagFoldDto>>::sse_encode(self.tag_fold, serializer);
+        <Option<crate::api::recommend::RecMuteFilterDto>>::sse_encode(self.mutes, serializer);
+    }
+}
+
+impl SseEncode for crate::api::recommend::RecBuildProfileInputDto {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <Vec<crate::api::recommend::RecSignalDto>>::sse_encode(self.signals, serializer);
+        <Vec<crate::api::recommend::RecSoftDislikeDto>>::sse_encode(self.soft_dislikes, serializer);
+        <Vec<crate::api::recommend::RecSuppressionDto>>::sse_encode(self.suppressions, serializer);
+        <i64>::sse_encode(self.now_micros, serializer);
+        <Option<crate::api::recommend::RecTagFoldDto>>::sse_encode(self.tag_fold, serializer);
+        <Option<crate::api::recommend::RecMuteFilterDto>>::sse_encode(self.mutes, serializer);
+    }
+}
+
+impl SseEncode for crate::api::recommend::RecBuildSkipInputDto {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <Vec<crate::api::recommend::RecImpressionDto>>::sse_encode(self.impressions, serializer);
+        <Vec<i64>>::sse_encode(self.engaged_work_ids, serializer);
+        <crate::api::recommend::RecTasteProfileDto>::sse_encode(self.profile, serializer);
+        <Option<crate::api::recommend::RecTagFoldDto>>::sse_encode(self.tag_fold, serializer);
+    }
+}
+
+impl SseEncode for crate::api::recommend::RecCandidateSourceDto {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <i32>::sse_encode(
+            match self {
+                crate::api::recommend::RecCandidateSourceDto::InNetworkFollow => 0,
+                crate::api::recommend::RecCandidateSourceDto::OfficialRecommended => 1,
+                crate::api::recommend::RecCandidateSourceDto::RelatedSeed => 2,
+                _ => {
+                    unimplemented!("");
+                }
+            },
+            serializer,
+        );
+    }
+}
+
+impl SseEncode for crate::api::recommend::RecCandidateWorkDto {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <i64>::sse_encode(self.work_id, serializer);
+        <i64>::sse_encode(self.author_id, serializer);
+        <bool>::sse_encode(self.author_is_followed, serializer);
+        <Vec<String>>::sse_encode(self.tags, serializer);
+        <i64>::sse_encode(self.total_bookmarks, serializer);
+        <i64>::sse_encode(self.total_view, serializer);
+        <Option<String>>::sse_encode(self.create_date, serializer);
+        <crate::api::recommend::RecCandidateSourceDto>::sse_encode(self.source, serializer);
+        <i64>::sse_encode(self.related_hit_count, serializer);
+    }
+}
+
+impl SseEncode for crate::api::recommend::RecContentTypeDto {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <i32>::sse_encode(
+            match self {
+                crate::api::recommend::RecContentTypeDto::Illust => 0,
+                crate::api::recommend::RecContentTypeDto::Novel => 1,
+                _ => {
+                    unimplemented!("");
+                }
+            },
+            serializer,
+        );
+    }
+}
+
+impl SseEncode for crate::api::recommend::RecExplorationTiltDto {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <i32>::sse_encode(
+            match self {
+                crate::api::recommend::RecExplorationTiltDto::Focused => 0,
+                crate::api::recommend::RecExplorationTiltDto::Balanced => 1,
+                crate::api::recommend::RecExplorationTiltDto::Explore => 2,
+                _ => {
+                    unimplemented!("");
+                }
+            },
+            serializer,
+        );
+    }
+}
+
+impl SseEncode for crate::api::recommend::RecImpressionDto {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <i64>::sse_encode(self.work_id, serializer);
+        <i64>::sse_encode(self.show_count, serializer);
+        <i64>::sse_encode(self.author_id, serializer);
+        <Vec<String>>::sse_encode(self.tags, serializer);
+    }
+}
+
+impl SseEncode for crate::api::recommend::RecMuteFilterDto {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <Vec<String>>::sse_encode(self.tags, serializer);
+        <Vec<i64>>::sse_encode(self.user_ids, serializer);
+        <Vec<i64>>::sse_encode(self.work_ids, serializer);
+    }
+}
+
+impl SseEncode for crate::api::recommend::RecNegativeSkipEvidenceDto {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <std::collections::HashMap<String, f64>>::sse_encode(self.tag_skip_rates, serializer);
+        <std::collections::HashMap<i64, f64>>::sse_encode(self.author_skip_rates, serializer);
+    }
+}
+
+impl SseEncode for crate::api::recommend::RecPredictInputDto {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <crate::api::recommend::RecCandidateWorkDto>::sse_encode(self.candidate, serializer);
+        <Vec<String>>::sse_encode(self.canonical_tags, serializer);
+        <crate::api::recommend::RecTasteProfileDto>::sse_encode(self.profile, serializer);
+        <crate::api::recommend::RecNegativeSkipEvidenceDto>::sse_encode(
+            self.skip_evidence,
+            serializer,
+        );
+        <Vec<i64>>::sse_encode(self.followed_author_ids, serializer);
+        <std::collections::HashMap<String, i64>>::sse_encode(self.df_map, serializer);
+        <i64>::sse_encode(self.corpus_size, serializer);
+        <i64>::sse_encode(self.now_micros, serializer);
+    }
+}
+
+impl SseEncode for crate::api::recommend::RecPredictOutputDto {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <crate::api::recommend::RecActionPredictionsDto>::sse_encode(self.predictions, serializer);
+        <Vec<String>>::sse_encode(self.matched_tags, serializer);
+        <f64>::sse_encode(self.tag_evidence, serializer);
+        <f64>::sse_encode(self.author_evidence, serializer);
+    }
+}
+
+impl SseEncode for crate::api::recommend::RecProfileAndSkipOutputDto {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <crate::api::recommend::RecTasteProfileDto>::sse_encode(self.profile, serializer);
+        <crate::api::recommend::RecNegativeSkipEvidenceDto>::sse_encode(
+            self.skip_evidence,
+            serializer,
+        );
+    }
+}
+
+impl SseEncode for crate::api::recommend::RecRankInputDto {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <Vec<crate::api::recommend::RecCandidateWorkDto>>::sse_encode(self.candidates, serializer);
+        <crate::api::recommend::RecTasteProfileDto>::sse_encode(self.profile, serializer);
+        <crate::api::recommend::RecExplorationTiltDto>::sse_encode(self.tilt, serializer);
+        <i64>::sse_encode(self.now_micros, serializer);
+        <i64>::sse_encode(self.page_size, serializer);
+        <Vec<i64>>::sse_encode(self.recent_viewed_ids, serializer);
+        <std::collections::HashMap<i64, i64>>::sse_encode(
+            self.recent_impression_counts,
+            serializer,
+        );
+        <crate::api::recommend::RecNegativeSkipEvidenceDto>::sse_encode(
+            self.skip_evidence,
+            serializer,
+        );
+        <Vec<i64>>::sse_encode(self.followed_author_ids, serializer);
+        <Option<crate::api::recommend::RecMuteFilterDto>>::sse_encode(self.blur_mutes, serializer);
+        <Option<crate::api::recommend::RecTagFoldDto>>::sse_encode(self.tag_fold, serializer);
+    }
+}
+
+impl SseEncode for crate::api::recommend::RecRankOutputDto {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <Vec<crate::api::recommend::RecScoredCandidateRefDto>>::sse_encode(
+            self.selected,
+            serializer,
+        );
+        <Vec<crate::api::recommend::RecScoredCandidateRefDto>>::sse_encode(
+            self.remaining,
+            serializer,
+        );
+    }
+}
+
+impl SseEncode for crate::api::recommend::RecRankedAuthorDto {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <i64>::sse_encode(self.author_id, serializer);
+        <String>::sse_encode(self.author_name, serializer);
+        <f64>::sse_encode(self.weight, serializer);
+    }
+}
+
+impl SseEncode for crate::api::recommend::RecRankedTagDto {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <String>::sse_encode(self.canonical_key, serializer);
+        <String>::sse_encode(self.display_label, serializer);
+        <f64>::sse_encode(self.weight, serializer);
+    }
+}
+
+impl SseEncode for crate::api::recommend::RecReasonKindDto {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <i32>::sse_encode(
+            match self {
+                crate::api::recommend::RecReasonKindDto::InNetworkFollow => 0,
+                crate::api::recommend::RecReasonKindDto::MatchedTags => 1,
+                crate::api::recommend::RecReasonKindDto::LikedAuthor => 2,
+                crate::api::recommend::RecReasonKindDto::RelatedSeed => 3,
+                crate::api::recommend::RecReasonKindDto::ExplorePick => 4,
+                crate::api::recommend::RecReasonKindDto::QualityFallback => 5,
+                _ => {
+                    unimplemented!("");
+                }
+            },
+            serializer,
+        );
+    }
+}
+
+impl SseEncode for crate::api::recommend::RecScoredCandidateRefDto {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <i64>::sse_encode(self.candidate_index, serializer);
+        <f64>::sse_encode(self.raw_score, serializer);
+        <f64>::sse_encode(self.final_score, serializer);
+        <crate::api::recommend::RecReasonKindDto>::sse_encode(self.reason, serializer);
+        <crate::api::recommend::RecActionPredictionsDto>::sse_encode(self.predictions, serializer);
+        <Vec<String>>::sse_encode(self.matched_tags, serializer);
+    }
+}
+
+impl SseEncode for crate::api::recommend::RecSeedCandidateDto {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <i64>::sse_encode(self.work_id, serializer);
+        <crate::api::recommend::RecWorkSubtypeDto>::sse_encode(self.subtype, serializer);
+        <f64>::sse_encode(self.score, serializer);
+        <i64>::sse_encode(self.author_id, serializer);
+    }
+}
+
+impl SseEncode for crate::api::recommend::RecSignalDto {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <String>::sse_encode(self.account_id, serializer);
+        <crate::api::recommend::RecContentTypeDto>::sse_encode(self.content_type, serializer);
+        <crate::api::recommend::RecWorkSubtypeDto>::sse_encode(self.work_subtype, serializer);
+        <i64>::sse_encode(self.work_id, serializer);
+        <i64>::sse_encode(self.author_id, serializer);
+        <String>::sse_encode(self.author_name, serializer);
+        <crate::api::recommend::RecSignalKindDto>::sse_encode(self.signal_kind, serializer);
+        <f64>::sse_encode(self.weight, serializer);
+        <Vec<String>>::sse_encode(self.tags, serializer);
+        <i64>::sse_encode(self.occurred_at_micros, serializer);
+    }
+}
+
+impl SseEncode for crate::api::recommend::RecSignalKindDto {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <i32>::sse_encode(
+            match self {
+                crate::api::recommend::RecSignalKindDto::Dwell => 0,
+                crate::api::recommend::RecSignalKindDto::Bookmark => 1,
+                crate::api::recommend::RecSignalKindDto::WatchLater => 2,
+                crate::api::recommend::RecSignalKindDto::Download => 3,
+                crate::api::recommend::RecSignalKindDto::BookmarkWarmup => 4,
+                _ => {
+                    unimplemented!("");
+                }
+            },
+            serializer,
+        );
+    }
+}
+
+impl SseEncode for crate::api::recommend::RecSoftDislikeDto {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <crate::api::recommend::RecContentTypeDto>::sse_encode(self.content_type, serializer);
+        <crate::api::recommend::RecSoftDislikeKindDto>::sse_encode(self.target_kind, serializer);
+        <String>::sse_encode(self.target_key, serializer);
+        <String>::sse_encode(self.display_label, serializer);
+        <f64>::sse_encode(self.penalty, serializer);
+        <i64>::sse_encode(self.created_at_micros, serializer);
+    }
+}
+
+impl SseEncode for crate::api::recommend::RecSoftDislikeKindDto {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <i32>::sse_encode(
+            match self {
+                crate::api::recommend::RecSoftDislikeKindDto::Work => 0,
+                crate::api::recommend::RecSoftDislikeKindDto::Tag => 1,
+                crate::api::recommend::RecSoftDislikeKindDto::Author => 2,
+                _ => {
+                    unimplemented!("");
+                }
+            },
+            serializer,
+        );
+    }
+}
+
+impl SseEncode for crate::api::recommend::RecSuppressionDto {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <crate::api::recommend::RecContentTypeDto>::sse_encode(self.content_type, serializer);
+        <crate::api::recommend::RecSuppressionKindDto>::sse_encode(self.target_kind, serializer);
+        <String>::sse_encode(self.target_key, serializer);
+        <String>::sse_encode(self.display_label, serializer);
+        <i64>::sse_encode(self.created_at_micros, serializer);
+    }
+}
+
+impl SseEncode for crate::api::recommend::RecSuppressionKindDto {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <i32>::sse_encode(
+            match self {
+                crate::api::recommend::RecSuppressionKindDto::Tag => 0,
+                crate::api::recommend::RecSuppressionKindDto::Author => 1,
+                _ => {
+                    unimplemented!("");
+                }
+            },
+            serializer,
+        );
+    }
+}
+
+impl SseEncode for crate::api::recommend::RecTagDisplayDto {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <String>::sse_encode(self.canonical_key, serializer);
+        <String>::sse_encode(self.display_label, serializer);
+    }
+}
+
+impl SseEncode for crate::api::recommend::RecTagFoldDto {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <std::collections::HashMap<String, String>>::sse_encode(
+            self.translated_to_canonical,
+            serializer,
+        );
+        <std::collections::HashMap<String, String>>::sse_encode(self.canonical_display, serializer);
+    }
+}
+
+impl SseEncode for crate::api::recommend::RecTasteProfileDto {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <i64>::sse_encode(self.positive_signal_count, serializer);
+        <Vec<crate::api::recommend::RecRankedTagDto>>::sse_encode(self.top_tags, serializer);
+        <std::collections::HashMap<String, f64>>::sse_encode(self.tag_weights, serializer);
+        <Vec<crate::api::recommend::RecRankedAuthorDto>>::sse_encode(self.top_authors, serializer);
+        <std::collections::HashMap<i64, f64>>::sse_encode(self.author_weights, serializer);
+        <crate::api::recommend::RecActionHeadEvidenceDto>::sse_encode(
+            self.dwell_evidence,
+            serializer,
+        );
+        <crate::api::recommend::RecActionHeadEvidenceDto>::sse_encode(
+            self.bookmark_evidence,
+            serializer,
+        );
+        <crate::api::recommend::RecActionHeadEvidenceDto>::sse_encode(
+            self.download_evidence,
+            serializer,
+        );
+        <Vec<i64>>::sse_encode(self.disliked_work_ids, serializer);
+        <std::collections::HashMap<String, f64>>::sse_encode(
+            self.disliked_tag_penalties,
+            serializer,
+        );
+        <std::collections::HashMap<i64, f64>>::sse_encode(
+            self.disliked_author_penalties,
+            serializer,
+        );
+        <Vec<crate::api::recommend::RecSeedCandidateDto>>::sse_encode(
+            self.illust_seeds,
+            serializer,
+        );
+        <Vec<crate::api::recommend::RecSeedCandidateDto>>::sse_encode(self.manga_seeds, serializer);
+        <std::collections::HashMap<String, i64>>::sse_encode(
+            self.tag_document_frequency,
+            serializer,
+        );
+        <i64>::sse_encode(self.observed_work_count, serializer);
+        <std::collections::HashMap<String, String>>::sse_encode(
+            self.alias_to_canonical,
+            serializer,
+        );
+        <Vec<i64>>::sse_encode(self.positive_work_ids, serializer);
+    }
+}
+
+impl SseEncode for crate::api::recommend::RecWorkSubtypeDto {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <i32>::sse_encode(
+            match self {
+                crate::api::recommend::RecWorkSubtypeDto::Illust => 0,
+                crate::api::recommend::RecWorkSubtypeDto::Manga => 1,
+                crate::api::recommend::RecWorkSubtypeDto::Unknown => 2,
+                _ => {
+                    unimplemented!("");
+                }
+            },
+            serializer,
+        );
+    }
+}
+
+impl SseEncode for (i64, f64) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <i64>::sse_encode(self.0, serializer);
+        <f64>::sse_encode(self.1, serializer);
+    }
+}
+
+impl SseEncode for (i64, i64) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <i64>::sse_encode(self.0, serializer);
+        <i64>::sse_encode(self.1, serializer);
+    }
+}
+
+impl SseEncode for (i64, Vec<String>) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <i64>::sse_encode(self.0, serializer);
+        <Vec<String>>::sse_encode(self.1, serializer);
+    }
+}
+
+impl SseEncode for (String, f64) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <String>::sse_encode(self.0, serializer);
+        <f64>::sse_encode(self.1, serializer);
+    }
+}
+
+impl SseEncode for (String, i64) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <String>::sse_encode(self.0, serializer);
+        <i64>::sse_encode(self.1, serializer);
+    }
+}
+
+impl SseEncode for (String, String) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <String>::sse_encode(self.0, serializer);
+        <String>::sse_encode(self.1, serializer);
     }
 }
 

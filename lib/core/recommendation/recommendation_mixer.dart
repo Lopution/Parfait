@@ -361,7 +361,7 @@ class RecommendationMixer {
     };
 
     // Offload multi-head scoring and greedy diversity selection off UI isolate.
-    final ranked = await worker.run(rankRecommendationCandidatesTask, (
+    final ranked = await runRankRecommendationCandidates(worker, (
       candidates: session.candidatePool.values.toList(growable: false),
       profile: profile,
       tilt: tilt,

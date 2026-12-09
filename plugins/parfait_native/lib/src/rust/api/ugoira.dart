@@ -4,6 +4,7 @@
 // ignore_for_file: invalid_use_of_internal_member, unused_import, unnecessary_import
 
 import '../frb_generated.dart';
+
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
 // These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `from`, `from`, `from`, `from`, `from`, `from`, `from`
@@ -78,10 +79,7 @@ class UgoiraFfiError implements FrbException {
   final UgoiraFfiErrorKind kind;
   final String message;
 
-  const UgoiraFfiError({
-    required this.kind,
-    required this.message,
-  });
+  const UgoiraFfiError({required this.kind, required this.message});
 
   @override
   int get hashCode => kind.hashCode ^ message.hashCode;
@@ -95,11 +93,7 @@ class UgoiraFfiError implements FrbException {
           message == other.message;
 }
 
-enum UgoiraFfiErrorKind {
-  archive,
-  disposed,
-  indexOutOfBounds,
-}
+enum UgoiraFfiErrorKind { archive, disposed, indexOutOfBounds }
 
 class UgoiraFrameHeaderDto {
   final UgoiraImageFormatDto format;
@@ -125,12 +119,7 @@ class UgoiraFrameHeaderDto {
           height == other.height;
 }
 
-enum UgoiraImageFormatDto {
-  jpeg,
-  png,
-  gif,
-  webp,
-}
+enum UgoiraImageFormatDto { jpeg, png, gif, webp }
 
 class UgoiraLimitsDto {
   final BigInt maxArchiveCompressedBytes;
