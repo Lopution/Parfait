@@ -1,10 +1,7 @@
-import org.jetbrains.kotlin.gradle.dsl.JvmTarget
-
 group = "com.flutter_rust_bridge.parfait_native"
 version = "1.0-SNAPSHOT"
 
 buildscript {
-    val kotlinVersion = "2.2.20"
     repositories {
         google()
         mavenCentral()
@@ -12,7 +9,6 @@ buildscript {
 
     dependencies {
         classpath("com.android.tools.build:gradle:8.11.2")
-        classpath("org.jetbrains.kotlin:kotlin-gradle-plugin:$kotlinVersion")
     }
 }
 
@@ -27,9 +23,9 @@ plugins {
     id("com.android.library")
 }
 
-// AGP 9 built-in Kotlin: do NOT apply org.jetbrains.kotlin.android here.
-// Kotlin sources are compiled by AGP's built-in support; jvmTarget is
-// configured via the `kotlin` extension below (RHTTP-04).
+// Pure FFI Android library (ffiPlugin: true): zero Kotlin/JNI bridge needed
+// since parfait-net uses bundled webpki roots only (RHTTP-04, RHTTP-07).
+// Do NOT apply org.jetbrains.kotlin.android here.
 
 android {
     namespace = "com.flutter_rust_bridge.parfait_native"
@@ -41,23 +37,8 @@ android {
         targetCompatibility = JavaVersion.VERSION_17
     }
 
-    sourceSets {
-        getByName("main") {
-            java.srcDirs("src/main/kotlin")
-        }
-        getByName("test") {
-            java.srcDirs("src/test/kotlin")
-        }
-    }
-
     defaultConfig {
         minSdk = 24
-    }
-}
-
-kotlin {
-    compilerOptions {
-        jvmTarget = org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17
     }
 }
 

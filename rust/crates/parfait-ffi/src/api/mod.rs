@@ -1,6 +1,5 @@
-pub mod client;
-pub mod error;
-pub mod http;
+pub mod auth;
 pub mod init;
-pub mod stream;
+pub mod net;
+pub mod transport;
 pub mod ugoira;

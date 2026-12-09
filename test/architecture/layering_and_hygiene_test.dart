@@ -810,13 +810,39 @@ void main() {
     ),
   );
 
-  test(
-    'RHTTP-07 lib never uses RootCertSource.platform',
-    () => expectNoLibMatch(
+  test('RHTTP-07 lib never uses RootCertSource.platform', () {
+    expectNoLibMatch(
       RegExp(r'\bRootCertSource\.platform\b'),
       'RHTTP-07 verify with bundled webpki roots only',
-    ),
-  );
+    );
+    final forbiddenRust = RegExp(
+      r'\b(?:rustls_platform_verifier|rustls-platform-verifier)\b|\.dangerous\s*\(',
+    );
+    final rustHits = <String>[];
+    for (final dir in const [
+      'rust/crates/parfait-net/src',
+      'rust/crates/parfait-ffi/src',
+    ]) {
+      for (final entity in Directory(dir).listSync(recursive: true)) {
+        if (entity is! File || !entity.path.endsWith('.rs')) continue;
+        final src = entity
+            .readAsStringSync()
+            .replaceAll(RegExp(r'/\*.*?\*/', dotAll: true), '')
+            .replaceAll(RegExp(r'//[^\n]*'), '');
+        if (forbiddenRust.hasMatch(src)) {
+          rustHits.add(entity.path);
+        }
+      }
+    }
+    expect(
+      rustHits,
+      isEmpty,
+      reason:
+          'RHTTP-07 parfait-net/parfait-ffi must verify strictly against '
+          'bundled webpki roots with zero dangerous() or platform-verifier '
+          'escapes:\n${rustHits.join('\n')}',
+    );
+  });
 
   test(
     'MOTION-10 per-card hot widgets avoid broad MediaQuery/TickerMode/ModalRoute subscriptions',

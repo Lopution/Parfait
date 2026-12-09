@@ -1,22 +1,20 @@
-import 'dart:async';
 import 'dart:typed_data';
 
 import 'package:http/http.dart' as http;
-import 'package:parfait_native/rhttp_compat.dart' as rhttp;
+import 'package:parfait_native/parfait_native.dart' as native;
 
 import 'network_contracts.dart';
 
-/// Maps a [NetworkRoute] to an rhttp (Rust reqwest + rustls) client.
+/// Maps a [NetworkRoute] to a native `parfait-net` (`hyper` + `rustls`)
+/// client.
 ///
-/// This is the transport replacement point: one factory
-/// takes the only functional decision — which DNS source, which TLS
-/// presentation, whether certificate verification stays on, and how long the
-/// tier may spend before the ladder moves on — for a given tier. rhttp
-/// compiles the platform roots via `rustls_platform_verifier` when
-/// `RootCertSource.platform` is used; we keep webpki (bundled Mozilla roots)
-/// for determinism.
+/// This is the transport replacement point: one factory takes the only
+/// functional decision — which DNS source, which TLS presentation, whether
+/// certificate verification stays on (always true against bundled WebPKI
+/// roots), and how long the tier may spend before the ladder moves on — for a
+/// given tier.
 ///
-/// Every client is created via `RhttpCompatibleClient.createSync`, which
+/// Every client is created via [native.ParfaitHttpClient.createSync], which
 /// matches the synchronous `NetworkClientFactory` signature. The Rust side
 /// is stateless per client: no DNS resolution, no ECH discovery, no TTL
 /// cache — all of that stays in `DohResolver` / `NetworkAccessPolicy`.
@@ -77,59 +75,52 @@ abstract final class RhttpClientFactory {
     String canonicalHost,
     PixivDestinationPurpose purpose,
   ) {
-    if (!rhttp.Rhttp.isInitialized) {
-      throw StateError('Rhttp.init() has not been called');
+    if (!native.ParfaitTransport.isLiveEnabled) {
+      throw StateError('ParfaitTransport.init() has not been called');
     }
-    final settings = settingsFor(
+    final config = settingsFor(
       route,
       destinationHost: canonicalHost,
       purpose: purpose,
     );
-    if (!_isStreaming(purpose)) {
-      return _BufferedRhttpClient(
-        rhttp.RhttpClient.createSync(
-          settings: settings.copyWith(throwOnStatusCode: false),
-        ),
-      );
-    }
-    return rhttp.RhttpCompatibleClient.createSync(settings: settings);
+    return native.ParfaitHttpClient.createSync(
+      config: config,
+      buffered: !_isStreaming(purpose),
+    );
   }
 
-  /// The rhttp [rhttp.ClientSettings] for [route]. Pure mapping; unit-tested
-  /// offline without touching native FFI.
-  static rhttp.ClientSettings settingsFor(
+  /// The native [native.TransportClientConfig] for [route]. Pure mapping;
+  /// unit-tested offline without touching native FFI.
+  static native.TransportClientConfig settingsFor(
     NetworkRoute route, {
     required String destinationHost,
     required PixivDestinationPurpose purpose,
   }) {
     _checkRoute(route);
-    final tls = rhttp.TlsSettings(
-      // TLS 1.3 is required by ECH; leave the rest at rustls defaults.
-      sni: route.presentsRealSni,
-      // Every tier verifies the chain and hostname; no route may opt out.
-      verifyCertificates: true,
+    final tlsMode = switch (route.kind) {
+      NetworkRouteKind.ech => native.TransportTlsMode.ech,
+      NetworkRouteKind.noSni ||
+      NetworkRouteKind.bootstrapNoSni => native.TransportTlsMode.noSni,
+      NetworkRouteKind.direct ||
+      NetworkRouteKind.dohRealSni => native.TransportTlsMode.realSni,
+    };
+    final address = route.address;
+    return native.TransportClientConfig(
+      httpVersion: httpVersionFor(purpose),
+      tlsMode: tlsMode,
       echConfigList: route.kind == NetworkRouteKind.ech
           ? Uint8List.fromList(route.echConfig!)
           : null,
-    );
-    final address = route.address;
-    final dns = address == null
-        ? const rhttp.DnsSettings.static()
-        : rhttp.DnsSettings.static(
-            overrides: {
+      dnsOverrides: address == null
+          ? const {}
+          : {
               destinationHost: [address.address],
             },
-          );
-    return rhttp.ClientSettings(
-      httpVersionPref: httpVersionFor(purpose),
-      redirectSettings: const rhttp.RedirectSettings.none(),
-      timeoutSettings: timeoutsFor(
+      timeouts: timeoutsFor(
         route,
         destinationHost: destinationHost,
         purpose: purpose,
       ),
-      tlsSettings: tls,
-      dnsSettings: dns,
     );
   }
 
@@ -144,33 +135,32 @@ abstract final class RhttpClientFactory {
   /// below 832 KB/s. Abandoning an HTTP/1.1 body also closes its connection,
   /// so a throttled connection is never handed to the next request.
   ///
-  /// Every other exit lets rustls/reqwest negotiate HTTP/2 or HTTP/1.1 via
-  /// ALPN. Forcing `prior_knowledge` HTTP/2 breaks perfectly valid Pixiv
-  /// edges that do not advertise h2; HTTP/3 remains disabled because `all`
-  /// in this fork means the TLS ALPN pair only.
-  static rhttp.HttpVersionPref httpVersionFor(
+  /// Every other exit lets rustls/hyper negotiate HTTP/2 or HTTP/1.1 via ALPN.
+  /// Forcing `prior_knowledge` HTTP/2 breaks perfectly valid Pixiv edges that
+  /// do not advertise h2.
+  static native.TransportHttpVersion httpVersionFor(
     PixivDestinationPurpose purpose,
   ) => purpose == PixivDestinationPurpose.image
-      ? rhttp.HttpVersionPref.http1_1
-      : rhttp.HttpVersionPref.all;
+      ? native.TransportHttpVersion.http1Only
+      : native.TransportHttpVersion.negotiate;
 
   /// The time budget for [route] on a [purpose] exit.
   ///
-  /// Streaming exits (images, downloads) get **no** total timeout: rhttp's
-  /// `timeout` covers the whole request including the body, so setting it
-  /// would abort a large transfer mid-download. Their protection is the
-  /// connect budget plus the ladder's own failure classification.
+  /// Streaming exits (images, downloads) get **no** total timeout: a total
+  /// timeout covers the whole request including the body, so setting it would
+  /// abort a large transfer mid-download. Their protection is the connect
+  /// budget plus the ladder's own failure classification.
   ///
   /// An image mirror's direct tier is the path expected to succeed (the
   /// ladder tries it first), so it gets [mirrorDirectConnectTimeout]
   /// instead of the fast-fail budget.
-  static rhttp.TimeoutSettings timeoutsFor(
+  static native.TransportTimeoutConfig timeoutsFor(
     NetworkRoute route, {
     required String destinationHost,
     required PixivDestinationPurpose purpose,
   }) {
     final isDirect = route.kind == NetworkRouteKind.direct;
-    return rhttp.TimeoutSettings(
+    return native.TransportTimeoutConfig(
       connectTimeout: !isDirect
           ? fallbackConnectTimeout
           : isImageMirror(purpose, destinationHost)
@@ -198,65 +188,4 @@ abstract final class RhttpClientFactory {
       throw ArgumentError('direct route must not carry an address');
     }
   }
-}
-
-/// Non-streaming `package:http` adapter over [rhttp.RhttpClient.requestBytes],
-/// returning buffered JSON/API/DoH responses in one FFI call without stream
-/// chunk overhead while preserving [rhttp.RhttpCompatibleClient] exceptions.
-final class _BufferedRhttpClient extends http.BaseClient {
-  _BufferedRhttpClient(this._client);
-
-  final rhttp.RhttpClient _client;
-
-  @override
-  Future<http.StreamedResponse> send(http.BaseRequest request) async {
-    rhttp.CancelToken? cancelToken;
-    if (request case http.Abortable(abortTrigger: final trigger?)) {
-      cancelToken = rhttp.CancelToken();
-      unawaited(trigger.then((_) => cancelToken?.cancel()));
-    }
-    try {
-      final response = await _client.requestBytes(
-        method: rhttp.HttpMethod(request.method.toUpperCase()),
-        url: request.url.toString(),
-        headers: rhttp.HttpHeaders.rawMap(request.headers),
-        body: rhttp.HttpBody.bytes(await request.finalize().toBytes()),
-        cancelToken: cancelToken,
-      );
-      final headers = response.headerMapList.map(
-        (key, value) => MapEntry(key, value.join(', ')),
-      );
-      return http.StreamedResponse(
-        Stream<List<int>>.value(response.body),
-        response.statusCode,
-        contentLength: switch (headers['content-length']) {
-          final String s => int.tryParse(s) ?? response.body.length,
-          null => response.body.length,
-        },
-        request: request,
-        headers: headers,
-        isRedirect: false,
-        persistentConnection: true,
-      );
-    } on rhttp.RhttpException catch (e, st) {
-      if (e is rhttp.RhttpCancelException) {
-        Error.throwWithStackTrace(
-          http.RequestAbortedException(request.url),
-          st,
-        );
-      }
-      Error.throwWithStackTrace(
-        rhttp.RhttpWrappedClientException(e.toString(), request.url, e),
-        st,
-      );
-    } catch (e, st) {
-      Error.throwWithStackTrace(
-        http.ClientException(e.toString(), request.url),
-        st,
-      );
-    }
-  }
-
-  @override
-  void close() => _client.dispose(cancelRunningRequests: true);
 }

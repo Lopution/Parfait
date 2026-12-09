@@ -4,7 +4,7 @@ import 'dart:isolate';
 
 import 'package:meta/meta.dart';
 import 'package:http/http.dart' as http;
-import 'package:parfait_native/rhttp_compat.dart';
+import 'package:parfait_native/parfait_native.dart';
 
 import '../network/compat/front_discovery.dart';
 import '../network/compat/network_contracts.dart';
@@ -73,19 +73,26 @@ class ImageProgressThrottle {
 /// Isolate entry point. Spawned with a map:
 /// `{sendPort, config, cacheDir}`.
 @pragma('vm:entry-point')
-void imageWorkerEntry(Map<String, Object?> args) {
+Future<void> imageWorkerEntry(Map<String, Object?> args) async {
+  final sendPort = args['sendPort'] as SendPort;
+  try {
+    await ParfaitNative.init();
+  } on Object catch (error) {
+    sendPort.send(encodeWorkerEvent(InitErrorEvent('$error')));
+    return;
+  }
   final host = ImageWorkerHost(
-    mainSendPort: args['sendPort'] as SendPort,
+    mainSendPort: sendPort,
     config: ImageWorkerConfig.fromJson((args['config'] as Map).cast()),
     cacheDir: args['cacheDir'] as String,
   );
-  unawaited(host.run());
+  await host.run();
 }
 
 /// The orchestrator inside the image-worker isolate.
 ///
-/// Owns, in order: the rhttp transport (initialized *inside* this isolate —
-/// FRB runtimes are per-isolate), the [DiskImageCache], a
+/// Owns, in order: the native `parfait-net` transport (initialized *inside*
+/// this isolate — FRB runtimes are per-isolate), the [DiskImageCache], a
 /// [NetworkAccessPolicy] rebuilt from the [ImageWorkerConfig] snapshot so
 /// the ladder/DoH/ECH/mirror behavior matches the main isolate's, the
 /// [PixivPolicyHttpClient] for the image purpose, and the
@@ -94,8 +101,8 @@ void imageWorkerEntry(Map<String, Object?> args) {
 /// The class is isolate-agnostic — it speaks to the main isolate through a
 /// raw [SendPort] — so tests drive it directly without `Isolate.spawn`.
 /// [transportInit] and [fetchClient] are the test seams at the transport
-/// boundary: production defaults to `Rhttp.init` plus the real policy
-/// client, and a test supplies a loopback `http.Client` and a no-op init.
+/// boundary: production defaults to [ParfaitTransport.init] plus the real
+/// policy client, and a test supplies a loopback `http.Client` and a no-op init.
 class ImageWorkerHost {
   ImageWorkerHost({
     required this.mainSendPort,
@@ -105,7 +112,7 @@ class ImageWorkerHost {
     http.Client Function()? fetchClient,
     @visibleForTesting NetworkClientFactory? clientFactory,
     DateTime Function()? clock,
-  }) : _transportInit = transportInit ?? Rhttp.init,
+  }) : _transportInit = transportInit ?? ParfaitTransport.init,
        _fetchClient = fetchClient,
        _clientFactory = clientFactory,
        _clock = clock ?? DateTime.now;

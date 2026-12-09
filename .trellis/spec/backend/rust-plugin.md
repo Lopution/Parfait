@@ -7,20 +7,23 @@ applies_to:
 reviewed: 2026-12-09
 ---
 
-# Unified Rust FFI plugin (`parfait_native`) and transitional `rhttp` layer
+# Unified Rust FFI plugin (`parfait_native`) and native `parfait-net` transport
 
-### RHTTP-01 Single unified `.so`; `parfait-core` stays Flutter-free; `rhttp` adds ECH only
+### RHTTP-01 Single unified `.so`; `parfait-core` stays Flutter-free; native `parfait-net` transport
 - **Rule:** Parfait ships one Rust FFI binary (`libparfait_native.so` / `libparfait_native.a`
   / `parfait_native.dll`) built from workspace member `rust/crates/parfait-ffi`.
-  `rust/crates/parfait-core` keeps zero Flutter/FRB/tokio/reqwest/JNI dependencies.
-  Within the transitional MIT `rhttp` transport layer, the only functional diff vs
-  upstream is ECH (`TlsSettings.ech_config_list`); every fork difference stays
-  recorded in `plugins/parfait_native/UPSTREAM.md`.
+  `rust/crates/parfait-core` keeps zero Flutter/FRB/tokio/hyper/rustls/JNI dependencies.
+  `rust/crates/parfait-net` owns the native `hyper` + `tokio-rustls` + `rustls`
+  (WebPKI + ECH + NoSni) transport with zero Flutter/FRB/JNI dependencies; the
+  transitional vendored `rhttp` / `reqwest` layer is retired and no GPL-3 code
+  is copied in. Upstream tooling provenance stays recorded in
+  `plugins/parfait_native/UPSTREAM.md`.
 - **Why:** A second FRB `.so`/`.a` duplicates TLS/tokio (~2.8–3.3 MB compressed)
-  and collides on Apple staticlib symbols; copying GPL-3 PixEz code would contaminate
-  the MIT lineage.
-- **Check:** manual
-- **Code:** `rust/crates/parfait-core`, `rust/crates/parfait-ffi`, `plugins/parfait_native/UPSTREAM.md`
+  and collides on Apple staticlib symbols; owning `parfait-net` removes `reqwest`,
+  `jni`, `rustls-platform-verifier`, `icu_*`, and `freezed` bloat while keeping
+  a clean MIT/Apache-2.0 lineage.
+- **Check:** `tool/check_repo_invariants.py`
+- **Code:** `rust/crates/parfait-core`, `rust/crates/parfait-net`, `rust/crates/parfait-ffi`, `plugins/parfait_native/UPSTREAM.md`
 
 ### RHTTP-02 The FRB version moves as one triplet
 - **Rule:** `plugins/parfait_native/pubspec.yaml`, `rust/crates/parfait-ffi/Cargo.toml`,
@@ -41,23 +44,28 @@ reviewed: 2026-12-09
 - **Check:** manual
 - **Code:** `plugins/parfait_native/cargokit`
 
-### RHTTP-04 The plugin keeps its own Android versions
+### RHTTP-04 The plugin keeps its own Android versions and pure FFI packaging
 - **Rule:** `plugins/parfait_native/android/build.gradle.kts` keeps its own AGP,
-  Kotlin, `compileSdk` and `minSdk`, independent of the app, and does not apply
+  `compileSdk`, and `minSdk`, independent of the app, packages Android as a
+  pure FFI plugin (`ffiPlugin: true`, zero Kotlin/JNI bridge), and does not apply
   `org.jetbrains.kotlin.android` under AGP 9.
 - **Why:** Applying the Kotlin plugin under AGP 9's built-in Kotlin broke
-  the build.
+  the build, and retiring `rustls-platform-verifier`/`jni` removed the only
+  reason for an Android Kotlin hook.
 - **Check:** `tool/check_repo_invariants.py`
-- **Code:** `plugins/parfait_native/android/build.gradle.kts`
+- **Code:** `plugins/parfait_native/android/build.gradle.kts`, `plugins/parfait_native/pubspec.yaml`
 
-### RHTTP-05 reqwest `query` stays enabled
-- **Rule:** While the transitional `rhttp` layer remains active, reqwest keeps
-  `query` because `io_request.dart` strips the query from the URL and passes it
-  separately on every request. After editing `Cargo.toml`, run `cargo update -w`
-  and `cargo test --workspace --locked`.
-- **Why:** Dropping `query` broke every request while Dart tests mocked above FFI.
+### RHTTP-05 Native transport crate graph stays free of retired `rhttp`/`reqwest`/`jni`/`icu_*` bloat
+- **Rule:** `rust/crates/parfait-ffi/Cargo.toml`, `rust/crates/parfait-net/Cargo.toml`,
+  and `rust/Cargo.lock` forbid `reqwest`, `rustls-platform-verifier`, `jni`,
+  `ndk-context`, `icu_normalizer_data`, `icu_properties_data`, `async-compression`,
+  and `tower`. `rust/crates/parfait-core/Cargo.toml` forbids `flutter_rust_bridge`,
+  `tokio`, `hyper`, `rustls`, `reqwest`, and `jni`. After editing `Cargo.toml`,
+  run `cargo update -w` and `cargo test --workspace --locked`.
+- **Why:** Pulling `reqwest` or `jni`/`icu_*` back in re-inflates the Android
+  `.so` and violates the APK size budget (`REL-08`).
 - **Check:** `tool/check_repo_invariants.py`
-- **Code:** `rust/crates/parfait-ffi/Cargo.toml`, `plugins/parfait_native/lib/src/client/io/io_request.dart`
+- **Code:** `rust/crates/parfait-core/Cargo.toml`, `rust/crates/parfait-net/Cargo.toml`, `rust/crates/parfait-ffi/Cargo.toml`
 
 ### RHTTP-06 Release opt-level changes need a device gate
 - **Rule:** Workspace `[profile.release]` stays at `opt-level = 3`. `"s"` is
@@ -69,13 +77,15 @@ reviewed: 2026-12-09
 - **Code:** `rust/Cargo.toml`
 
 ### RHTTP-07 Android verifies with webpki roots only
-- **Rule:** Every client verifies against bundled webpki roots;
-  `RootCertSource.platform` is not used. The Android build ships no
-  rustls-platform-verifier AAR, and `create_client` rejects `platform` on Android.
-- **Why:** R8 dropped the verifier's Java classes anyway, and 0.7.1 moved its AAR
-  to GitHub Maven with an app-wide network security config.
+- **Rule:** Every client verifies against bundled `webpki-root-certs` only;
+  `RootCertSource.platform` is not used, the Android build ships no
+  `rustls-platform-verifier` AAR or JNI hook, and `parfait-net` exposes no
+  `.dangerous()` certificate-verification opt-out.
+- **Why:** R8 dropped the verifier's Java classes anyway, 0.7.1 moved its AAR
+  to GitHub Maven with an app-wide network security config, and deterministic
+  WebPKI verification guarantees uniform TLS semantics across all platforms.
 - **Check:** `test/architecture/layering_and_hygiene_test.dart` "RHTTP-07 lib never uses RootCertSource.platform"
-- **Code:** `plugins/parfait_native/android/build.gradle.kts`, `rust/crates/parfait-ffi/src/api/client.rs`
+- **Code:** `plugins/parfait_native/android/build.gradle.kts`, `rust/crates/parfait-net/src/tls.rs`, `plugins/parfait_native/lib/src/transport.dart`
 
 ### RHTTP-08 iOS builds need libc 0.2.191 or newer
 - **Rule:** Keep `libc` at 0.2.191 or newer in `rust/Cargo.lock`. With 0.2.190

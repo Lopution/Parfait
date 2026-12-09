@@ -4,5 +4,7 @@
 //! dependencies so the same core can power Flutter frontends, native desktop
 //! shells, CLIs, and headless tests.
 
+pub mod auth;
 pub mod host;
+pub mod net;
 pub mod ugoira;

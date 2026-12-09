@@ -3,17 +3,15 @@
 
 // ignore_for_file: unused_import, unused_element, unnecessary_import, duplicate_ignore, invalid_use_of_internal_member, annotate_overrides, non_constant_identifier_names, curly_braces_in_flow_control_structures, prefer_const_literals_to_create_immutables, unused_field
 
-import 'api/client.dart';
-import 'api/error.dart';
-import 'api/http.dart';
-import 'api/stream.dart';
+import 'api/auth.dart';
+import 'api/net.dart';
+import 'api/transport.dart';
 import 'api/ugoira.dart';
 import 'dart:async';
 import 'dart:convert';
 import 'frb_generated.dart';
 import 'frb_generated.io.dart'
     if (dart.library.js_interop) 'frb_generated.web.dart';
-import 'lib.dart';
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
 /// Main entrypoint of the Rust API
@@ -75,7 +73,7 @@ class RustLib extends BaseEntrypoint<RustLibApi, RustLibApiImpl, RustLibWire> {
   String get codegenVersion => '2.13.0';
 
   @override
-  int get rustContentHash => 1647920889;
+  int get rustContentHash => -581806670;
 
   static const kDefaultExternalLibraryLoaderConfig =
       ExternalLibraryLoaderConfig(
@@ -87,71 +85,155 @@ class RustLib extends BaseEntrypoint<RustLibApi, RustLibApiImpl, RustLibWire> {
 }
 
 abstract class RustLibApi extends BaseApi {
-  Future<void> crateApiStreamDart2RustStreamSinkAdd({
-    required Dart2RustStreamSink that,
-    required List<int> data,
+  bool crateApiAuthAuthIsAuthFailure({
+    required int statusCode,
+    required List<int> body,
   });
 
-  Future<void> crateApiStreamDart2RustStreamSinkClose({
-    required Dart2RustStreamSink that,
+  PixivCallbackDto crateApiAuthAuthParsePixivAccountCallback({
+    required String rawUri,
   });
 
-  Future<void> crateApiHttpCancelRequest({required CancellationToken token});
+  String crateApiAuthAuthPkceComputeChallenge({required String verifier});
 
-  Future<void> crateApiHttpCancelRunningRequests({
-    required RequestClient client,
+  TransferEnvelopeDto crateApiAuthAuthTransferCreateEnvelope({
+    required String accountId,
+    required PlatformInt64 userId,
+    required String accessToken,
+    required String refreshToken,
+    String? cookie,
   });
 
-  Future<ClientSettings> crateApiClientClientSettingsDefault();
-
-  DnsSettings crateApiClientCreateDynamicResolverSync({
-    required FutureOr<List<String>> Function(String) resolver,
+  String crateApiAuthAuthTransferEncodeEnvelope({
+    required String accountId,
+    required PlatformInt64 userId,
+    required String accessToken,
+    required String refreshToken,
+    String? cookie,
   });
 
-  DnsSettings crateApiClientCreateStaticResolverSync({
-    required StaticDnsSettings settings,
+  bool crateApiAuthAuthTransferIsBareRefreshToken({required String raw});
+
+  TransferEnvelopeDto crateApiAuthAuthTransferParseEnvelope({
+    required String encoded,
   });
 
-  Future<(Dart2RustStreamSink, Dart2RustStreamReceiver)>
-  crateApiStreamCreateStream();
+  ParsedTransferInputDto crateApiAuthAuthTransferParseInput({
+    required String raw,
+  });
 
   Future<void> crateApiInitInitApp();
 
-  Future<HttpResponse> crateApiHttpMakeHttpRequest({
-    RequestClient? client,
-    ClientSettings? settings,
-    required HttpMethod method,
-    required String url,
-    List<(String, String)>? query,
-    HttpHeaders? headers,
-    HttpBody? body,
-    Dart2RustStreamReceiver? bodyStream,
-    required HttpExpectBody expectBody,
-    required FutureOr<void> Function(CancellationToken) onCancelToken,
-    required bool cancelable,
+  String? crateApiNetNetCanonicalHttpsHost({required String url});
+
+  DnsResponseDto crateApiNetNetDnsDecodeResponse({required List<int> bytes});
+
+  Uint8List? crateApiNetNetDnsEchConfigFromHttpsRdata({
+    required List<int> rdata,
   });
 
-  Stream<Uint8List> crateApiHttpMakeHttpRequestReceiveStream({
-    RequestClient? client,
-    ClientSettings? settings,
-    required HttpMethod method,
-    required String url,
-    List<(String, String)>? query,
-    HttpHeaders? headers,
-    HttpBody? body,
-    Dart2RustStreamReceiver? bodyStream,
-    required FutureOr<void> Function(HttpResponse) onResponse,
-    required FutureOr<void> Function(RhttpError) onError,
-    required FutureOr<void> Function(CancellationToken) onCancelToken,
-    required bool cancelable,
+  Uint8List crateApiNetNetDnsEncodeQuery({
+    required int id,
+    required String name,
+    required int qtype,
+    required bool recursionDesired,
   });
 
-  Future<RequestClient> crateApiHttpRegisterClient({
-    required ClientSettings settings,
+  List<Uint8List> crateApiNetNetDnsIpv4HintsFromHttpsRdata({
+    required List<int> rdata,
   });
 
-  RequestClient crateApiHttpRegisterClientSync({
-    required ClientSettings settings,
+  List<HttpsSvcParamDto> crateApiNetNetDnsParseHttpsSvcParams({
+    required List<int> rdata,
+  });
+
+  double crateApiNetNetImageRouteSampleCost({
+    required PlatformInt64 headersUs,
+    required PlatformInt64 totalUs,
+    required PlatformInt64 bytes,
+  });
+
+  String? crateApiNetNetImageRouteScoresChosen({
+    required NativeImageRouteScores board,
+  });
+
+  NativeImageRouteScores crateApiNetNetImageRouteScoresNew();
+
+  void crateApiNetNetImageRouteScoresNoteRanges({
+    required NativeImageRouteScores board,
+    required String candidate,
+    required bool served,
+  });
+
+  List<String> crateApiNetNetImageRouteScoresOrder({
+    required NativeImageRouteScores board,
+    required List<String> candidates,
+    required bool background,
+    required PlatformInt64 nowMs,
+  });
+
+  void crateApiNetNetImageRouteScoresRecord({
+    required NativeImageRouteScores board,
+    required ImageRouteSampleDto sample,
+    required PlatformInt64 nowMs,
+  });
+
+  void crateApiNetNetImageRouteScoresRelease({
+    required NativeImageRouteScores board,
+    required String candidate,
+  });
+
+  void crateApiNetNetImageRouteScoresSeed({
+    required NativeImageRouteScores board,
+    required List<ImageRouteScoreEntryDto> scores,
+    required PlatformInt64 nowMs,
+  });
+
+  bool crateApiNetNetImageRouteScoresServesRanges({
+    required NativeImageRouteScores board,
+    required String candidate,
+  });
+
+  List<ImageRouteScoreEntryDto> crateApiNetNetImageRouteScoresSnapshot({
+    required NativeImageRouteScores board,
+    required PlatformInt64 nowMs,
+  });
+
+  bool crateApiNetNetIsLocalNetworkIp({required List<int> rawBytes});
+
+  bool crateApiNetNetIsPublicNetworkIp({required List<int> rawBytes});
+
+  ContentRangeDto? crateApiNetNetParseContentRange({required String value});
+
+  void crateApiTransportTransportCancelTokenCancel({
+    required NativeCancelToken token,
+  });
+
+  NativeCancelToken crateApiTransportTransportCancelTokenNew();
+
+  NativeTransportClient crateApiTransportTransportClientCreateSync({
+    required TransportClientConfigDto config,
+  });
+
+  void crateApiTransportTransportClientDisposeSync({
+    required NativeTransportClient client,
+    required bool cancelRunning,
+  });
+
+  bool crateApiTransportTransportClientIsDisposed({
+    required NativeTransportClient client,
+  });
+
+  Future<TransportResponseDto> crateApiTransportTransportRequestBytes({
+    required NativeTransportClient client,
+    required TransportRequestDto request,
+    required NativeCancelToken cancelToken,
+  });
+
+  Stream<TransportStreamEventDto> crateApiTransportTransportRequestStream({
+    required NativeTransportClient client,
+    required TransportRequestDto request,
+    required NativeCancelToken cancelToken,
   });
 
   List<UgoiraZipEntryDto> crateApiUgoiraUgoiraArchiveEntries({
@@ -199,39 +281,31 @@ abstract class RustLibApi extends BaseApi {
   });
 
   RustArcIncrementStrongCountFnType
-  get rust_arc_increment_strong_count_CancellationToken;
+  get rust_arc_increment_strong_count_NativeCancelToken;
 
   RustArcDecrementStrongCountFnType
-  get rust_arc_decrement_strong_count_CancellationToken;
+  get rust_arc_decrement_strong_count_NativeCancelToken;
 
   CrossPlatformFinalizerArg
-  get rust_arc_decrement_strong_count_CancellationTokenPtr;
+  get rust_arc_decrement_strong_count_NativeCancelTokenPtr;
 
   RustArcIncrementStrongCountFnType
-  get rust_arc_increment_strong_count_Dart2RustStreamReceiver;
+  get rust_arc_increment_strong_count_NativeImageRouteScores;
 
   RustArcDecrementStrongCountFnType
-  get rust_arc_decrement_strong_count_Dart2RustStreamReceiver;
+  get rust_arc_decrement_strong_count_NativeImageRouteScores;
 
   CrossPlatformFinalizerArg
-  get rust_arc_decrement_strong_count_Dart2RustStreamReceiverPtr;
+  get rust_arc_decrement_strong_count_NativeImageRouteScoresPtr;
 
   RustArcIncrementStrongCountFnType
-  get rust_arc_increment_strong_count_Dart2RustStreamSink;
+  get rust_arc_increment_strong_count_NativeTransportClient;
 
   RustArcDecrementStrongCountFnType
-  get rust_arc_decrement_strong_count_Dart2RustStreamSink;
+  get rust_arc_decrement_strong_count_NativeTransportClient;
 
   CrossPlatformFinalizerArg
-  get rust_arc_decrement_strong_count_Dart2RustStreamSinkPtr;
-
-  RustArcIncrementStrongCountFnType
-  get rust_arc_increment_strong_count_DnsSettings;
-
-  RustArcDecrementStrongCountFnType
-  get rust_arc_decrement_strong_count_DnsSettings;
-
-  CrossPlatformFinalizerArg get rust_arc_decrement_strong_count_DnsSettingsPtr;
+  get rust_arc_decrement_strong_count_NativeTransportClientPtr;
 
   RustArcIncrementStrongCountFnType
   get rust_arc_increment_strong_count_NativeUgoiraArchive;
@@ -241,15 +315,6 @@ abstract class RustLibApi extends BaseApi {
 
   CrossPlatformFinalizerArg
   get rust_arc_decrement_strong_count_NativeUgoiraArchivePtr;
-
-  RustArcIncrementStrongCountFnType
-  get rust_arc_increment_strong_count_RequestClient;
-
-  RustArcDecrementStrongCountFnType
-  get rust_arc_decrement_strong_count_RequestClient;
-
-  CrossPlatformFinalizerArg
-  get rust_arc_decrement_strong_count_RequestClientPtr;
 }
 
 class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
@@ -261,269 +326,254 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   });
 
   @override
-  Future<void> crateApiStreamDart2RustStreamSinkAdd({
-    required Dart2RustStreamSink that,
-    required List<int> data,
-  }) {
-    return handler.executeNormal(
-      NormalTask(
-        callFfi: (port_) {
-          final serializer = SseSerializer(generalizedFrbRustBinding);
-          sse_encode_Auto_RefMut_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerDart2RustStreamSink(
-            that,
-            serializer,
-          );
-          sse_encode_list_prim_u_8_loose(data, serializer);
-          pdeCallFfi(
-            generalizedFrbRustBinding,
-            serializer,
-            funcId: 1,
-            port: port_,
-          );
-        },
-        codec: SseCodec(
-          decodeSuccessData: sse_decode_unit,
-          decodeErrorData: sse_decode_rhttp_error,
-        ),
-        constMeta: kCrateApiStreamDart2RustStreamSinkAddConstMeta,
-        argValues: [that, data],
-        apiImpl: this,
-      ),
-    );
-  }
-
-  TaskConstMeta get kCrateApiStreamDart2RustStreamSinkAddConstMeta =>
-      const TaskConstMeta(
-        debugName: "Dart2RustStreamSink_add",
-        argNames: ["that", "data"],
-      );
-
-  @override
-  Future<void> crateApiStreamDart2RustStreamSinkClose({
-    required Dart2RustStreamSink that,
-  }) {
-    return handler.executeNormal(
-      NormalTask(
-        callFfi: (port_) {
-          final serializer = SseSerializer(generalizedFrbRustBinding);
-          sse_encode_Auto_RefMut_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerDart2RustStreamSink(
-            that,
-            serializer,
-          );
-          pdeCallFfi(
-            generalizedFrbRustBinding,
-            serializer,
-            funcId: 2,
-            port: port_,
-          );
-        },
-        codec: SseCodec(
-          decodeSuccessData: sse_decode_unit,
-          decodeErrorData: sse_decode_rhttp_error,
-        ),
-        constMeta: kCrateApiStreamDart2RustStreamSinkCloseConstMeta,
-        argValues: [that],
-        apiImpl: this,
-      ),
-    );
-  }
-
-  TaskConstMeta get kCrateApiStreamDart2RustStreamSinkCloseConstMeta =>
-      const TaskConstMeta(
-        debugName: "Dart2RustStreamSink_close",
-        argNames: ["that"],
-      );
-
-  @override
-  Future<void> crateApiHttpCancelRequest({required CancellationToken token}) {
-    return handler.executeNormal(
-      NormalTask(
-        callFfi: (port_) {
-          final serializer = SseSerializer(generalizedFrbRustBinding);
-          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerCancellationToken(
-            token,
-            serializer,
-          );
-          pdeCallFfi(
-            generalizedFrbRustBinding,
-            serializer,
-            funcId: 3,
-            port: port_,
-          );
-        },
-        codec: SseCodec(
-          decodeSuccessData: sse_decode_unit,
-          decodeErrorData: null,
-        ),
-        constMeta: kCrateApiHttpCancelRequestConstMeta,
-        argValues: [token],
-        apiImpl: this,
-      ),
-    );
-  }
-
-  TaskConstMeta get kCrateApiHttpCancelRequestConstMeta => const TaskConstMeta(
-    debugName: "cancel_request",
-    argNames: ["token"],
-  );
-
-  @override
-  Future<void> crateApiHttpCancelRunningRequests({
-    required RequestClient client,
-  }) {
-    return handler.executeNormal(
-      NormalTask(
-        callFfi: (port_) {
-          final serializer = SseSerializer(generalizedFrbRustBinding);
-          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerRequestClient(
-            client,
-            serializer,
-          );
-          pdeCallFfi(
-            generalizedFrbRustBinding,
-            serializer,
-            funcId: 4,
-            port: port_,
-          );
-        },
-        codec: SseCodec(
-          decodeSuccessData: sse_decode_unit,
-          decodeErrorData: null,
-        ),
-        constMeta: kCrateApiHttpCancelRunningRequestsConstMeta,
-        argValues: [client],
-        apiImpl: this,
-      ),
-    );
-  }
-
-  TaskConstMeta get kCrateApiHttpCancelRunningRequestsConstMeta =>
-      const TaskConstMeta(
-        debugName: "cancel_running_requests",
-        argNames: ["client"],
-      );
-
-  @override
-  Future<ClientSettings> crateApiClientClientSettingsDefault() {
-    return handler.executeNormal(
-      NormalTask(
-        callFfi: (port_) {
-          final serializer = SseSerializer(generalizedFrbRustBinding);
-          pdeCallFfi(
-            generalizedFrbRustBinding,
-            serializer,
-            funcId: 5,
-            port: port_,
-          );
-        },
-        codec: SseCodec(
-          decodeSuccessData: sse_decode_client_settings,
-          decodeErrorData: null,
-        ),
-        constMeta: kCrateApiClientClientSettingsDefaultConstMeta,
-        argValues: [],
-        apiImpl: this,
-      ),
-    );
-  }
-
-  TaskConstMeta get kCrateApiClientClientSettingsDefaultConstMeta =>
-      const TaskConstMeta(
-        debugName: "client_settings_default",
-        argNames: [],
-      );
-
-  @override
-  DnsSettings crateApiClientCreateDynamicResolverSync({
-    required FutureOr<List<String>> Function(String) resolver,
+  bool crateApiAuthAuthIsAuthFailure({
+    required int statusCode,
+    required List<int> body,
   }) {
     return handler.executeSync(
       SyncTask(
         callFfi: () {
           final serializer = SseSerializer(generalizedFrbRustBinding);
-          sse_encode_DartFn_Inputs_String_Output_list_String_AnyhowException(
-            resolver,
-            serializer,
-          );
+          sse_encode_u_16(statusCode, serializer);
+          sse_encode_list_prim_u_8_loose(body, serializer);
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 1)!;
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_bool,
+          decodeErrorData: null,
+        ),
+        constMeta: kCrateApiAuthAuthIsAuthFailureConstMeta,
+        argValues: [statusCode, body],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiAuthAuthIsAuthFailureConstMeta =>
+      const TaskConstMeta(
+        debugName: "auth_is_auth_failure",
+        argNames: ["statusCode", "body"],
+      );
+
+  @override
+  PixivCallbackDto crateApiAuthAuthParsePixivAccountCallback({
+    required String rawUri,
+  }) {
+    return handler.executeSync(
+      SyncTask(
+        callFfi: () {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_String(rawUri, serializer);
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 2)!;
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_pixiv_callback_dto,
+          decodeErrorData: null,
+        ),
+        constMeta: kCrateApiAuthAuthParsePixivAccountCallbackConstMeta,
+        argValues: [rawUri],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiAuthAuthParsePixivAccountCallbackConstMeta =>
+      const TaskConstMeta(
+        debugName: "auth_parse_pixiv_account_callback",
+        argNames: ["rawUri"],
+      );
+
+  @override
+  String crateApiAuthAuthPkceComputeChallenge({required String verifier}) {
+    return handler.executeSync(
+      SyncTask(
+        callFfi: () {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_String(verifier, serializer);
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 3)!;
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_String,
+          decodeErrorData: null,
+        ),
+        constMeta: kCrateApiAuthAuthPkceComputeChallengeConstMeta,
+        argValues: [verifier],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiAuthAuthPkceComputeChallengeConstMeta =>
+      const TaskConstMeta(
+        debugName: "auth_pkce_compute_challenge",
+        argNames: ["verifier"],
+      );
+
+  @override
+  TransferEnvelopeDto crateApiAuthAuthTransferCreateEnvelope({
+    required String accountId,
+    required PlatformInt64 userId,
+    required String accessToken,
+    required String refreshToken,
+    String? cookie,
+  }) {
+    return handler.executeSync(
+      SyncTask(
+        callFfi: () {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_String(accountId, serializer);
+          sse_encode_i_64(userId, serializer);
+          sse_encode_String(accessToken, serializer);
+          sse_encode_String(refreshToken, serializer);
+          sse_encode_opt_String(cookie, serializer);
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 4)!;
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_transfer_envelope_dto,
+          decodeErrorData: null,
+        ),
+        constMeta: kCrateApiAuthAuthTransferCreateEnvelopeConstMeta,
+        argValues: [accountId, userId, accessToken, refreshToken, cookie],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiAuthAuthTransferCreateEnvelopeConstMeta =>
+      const TaskConstMeta(
+        debugName: "auth_transfer_create_envelope",
+        argNames: [
+          "accountId",
+          "userId",
+          "accessToken",
+          "refreshToken",
+          "cookie",
+        ],
+      );
+
+  @override
+  String crateApiAuthAuthTransferEncodeEnvelope({
+    required String accountId,
+    required PlatformInt64 userId,
+    required String accessToken,
+    required String refreshToken,
+    String? cookie,
+  }) {
+    return handler.executeSync(
+      SyncTask(
+        callFfi: () {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_String(accountId, serializer);
+          sse_encode_i_64(userId, serializer);
+          sse_encode_String(accessToken, serializer);
+          sse_encode_String(refreshToken, serializer);
+          sse_encode_opt_String(cookie, serializer);
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 5)!;
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_String,
+          decodeErrorData: null,
+        ),
+        constMeta: kCrateApiAuthAuthTransferEncodeEnvelopeConstMeta,
+        argValues: [accountId, userId, accessToken, refreshToken, cookie],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiAuthAuthTransferEncodeEnvelopeConstMeta =>
+      const TaskConstMeta(
+        debugName: "auth_transfer_encode_envelope",
+        argNames: [
+          "accountId",
+          "userId",
+          "accessToken",
+          "refreshToken",
+          "cookie",
+        ],
+      );
+
+  @override
+  bool crateApiAuthAuthTransferIsBareRefreshToken({required String raw}) {
+    return handler.executeSync(
+      SyncTask(
+        callFfi: () {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_String(raw, serializer);
           return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 6)!;
         },
         codec: SseCodec(
-          decodeSuccessData:
-              sse_decode_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerDnsSettings,
+          decodeSuccessData: sse_decode_bool,
           decodeErrorData: null,
         ),
-        constMeta: kCrateApiClientCreateDynamicResolverSyncConstMeta,
-        argValues: [resolver],
+        constMeta: kCrateApiAuthAuthTransferIsBareRefreshTokenConstMeta,
+        argValues: [raw],
         apiImpl: this,
       ),
     );
   }
 
-  TaskConstMeta get kCrateApiClientCreateDynamicResolverSyncConstMeta =>
+  TaskConstMeta get kCrateApiAuthAuthTransferIsBareRefreshTokenConstMeta =>
       const TaskConstMeta(
-        debugName: "create_dynamic_resolver_sync",
-        argNames: ["resolver"],
+        debugName: "auth_transfer_is_bare_refresh_token",
+        argNames: ["raw"],
       );
 
   @override
-  DnsSettings crateApiClientCreateStaticResolverSync({
-    required StaticDnsSettings settings,
+  TransferEnvelopeDto crateApiAuthAuthTransferParseEnvelope({
+    required String encoded,
   }) {
     return handler.executeSync(
       SyncTask(
         callFfi: () {
           final serializer = SseSerializer(generalizedFrbRustBinding);
-          sse_encode_box_autoadd_static_dns_settings(settings, serializer);
+          sse_encode_String(encoded, serializer);
           return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 7)!;
         },
         codec: SseCodec(
-          decodeSuccessData:
-              sse_decode_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerDnsSettings,
-          decodeErrorData: null,
+          decodeSuccessData: sse_decode_transfer_envelope_dto,
+          decodeErrorData: sse_decode_transfer_ffi_error,
         ),
-        constMeta: kCrateApiClientCreateStaticResolverSyncConstMeta,
-        argValues: [settings],
+        constMeta: kCrateApiAuthAuthTransferParseEnvelopeConstMeta,
+        argValues: [encoded],
         apiImpl: this,
       ),
     );
   }
 
-  TaskConstMeta get kCrateApiClientCreateStaticResolverSyncConstMeta =>
+  TaskConstMeta get kCrateApiAuthAuthTransferParseEnvelopeConstMeta =>
       const TaskConstMeta(
-        debugName: "create_static_resolver_sync",
-        argNames: ["settings"],
+        debugName: "auth_transfer_parse_envelope",
+        argNames: ["encoded"],
       );
 
   @override
-  Future<(Dart2RustStreamSink, Dart2RustStreamReceiver)>
-  crateApiStreamCreateStream() {
-    return handler.executeNormal(
-      NormalTask(
-        callFfi: (port_) {
+  ParsedTransferInputDto crateApiAuthAuthTransferParseInput({
+    required String raw,
+  }) {
+    return handler.executeSync(
+      SyncTask(
+        callFfi: () {
           final serializer = SseSerializer(generalizedFrbRustBinding);
-          pdeCallFfi(
-            generalizedFrbRustBinding,
-            serializer,
-            funcId: 8,
-            port: port_,
-          );
+          sse_encode_String(raw, serializer);
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 8)!;
         },
         codec: SseCodec(
-          decodeSuccessData:
-              sse_decode_record_auto_owned_rust_opaque_flutter_rust_bridgefor_generated_rust_auto_opaque_inner_dart_2_rust_stream_sink_auto_owned_rust_opaque_flutter_rust_bridgefor_generated_rust_auto_opaque_inner_dart_2_rust_stream_receiver,
-          decodeErrorData: null,
+          decodeSuccessData: sse_decode_parsed_transfer_input_dto,
+          decodeErrorData: sse_decode_transfer_ffi_error,
         ),
-        constMeta: kCrateApiStreamCreateStreamConstMeta,
-        argValues: [],
+        constMeta: kCrateApiAuthAuthTransferParseInputConstMeta,
+        argValues: [raw],
         apiImpl: this,
       ),
     );
   }
 
-  TaskConstMeta get kCrateApiStreamCreateStreamConstMeta => const TaskConstMeta(
-    debugName: "create_stream",
-    argNames: [],
-  );
+  TaskConstMeta get kCrateApiAuthAuthTransferParseInputConstMeta =>
+      const TaskConstMeta(
+        debugName: "auth_transfer_parse_input",
+        argNames: ["raw"],
+      );
 
   @override
   Future<void> crateApiInitInitApp() {
@@ -555,147 +605,808 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   );
 
   @override
-  Future<HttpResponse> crateApiHttpMakeHttpRequest({
-    RequestClient? client,
-    ClientSettings? settings,
-    required HttpMethod method,
-    required String url,
-    List<(String, String)>? query,
-    HttpHeaders? headers,
-    HttpBody? body,
-    Dart2RustStreamReceiver? bodyStream,
-    required HttpExpectBody expectBody,
-    required FutureOr<void> Function(CancellationToken) onCancelToken,
-    required bool cancelable,
-  }) {
-    return handler.executeNormal(
-      NormalTask(
-        callFfi: (port_) {
+  String? crateApiNetNetCanonicalHttpsHost({required String url}) {
+    return handler.executeSync(
+      SyncTask(
+        callFfi: () {
           final serializer = SseSerializer(generalizedFrbRustBinding);
-          sse_encode_opt_AutoExplicit_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerRequestClient(
-            client,
-            serializer,
-          );
-          sse_encode_opt_box_autoadd_client_settings(settings, serializer);
-          sse_encode_box_autoadd_http_method(method, serializer);
           sse_encode_String(url, serializer);
-          sse_encode_opt_list_record_string_string(query, serializer);
-          sse_encode_opt_box_autoadd_http_headers(headers, serializer);
-          sse_encode_opt_box_autoadd_http_body(body, serializer);
-          sse_encode_opt_box_autoadd_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerDart2RustStreamReceiver(
-            bodyStream,
-            serializer,
-          );
-          sse_encode_http_expect_body(expectBody, serializer);
-          sse_encode_DartFn_Inputs_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerCancellationToken_Output_unit_AnyhowException(
-            onCancelToken,
-            serializer,
-          );
-          sse_encode_bool(cancelable, serializer);
-          pdeCallFfi(
-            generalizedFrbRustBinding,
-            serializer,
-            funcId: 10,
-            port: port_,
-          );
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 10)!;
         },
         codec: SseCodec(
-          decodeSuccessData: sse_decode_http_response,
-          decodeErrorData: sse_decode_rhttp_error,
+          decodeSuccessData: sse_decode_opt_String,
+          decodeErrorData: null,
         ),
-        constMeta: kCrateApiHttpMakeHttpRequestConstMeta,
-        argValues: [
-          client,
-          settings,
-          method,
-          url,
-          query,
-          headers,
-          body,
-          bodyStream,
-          expectBody,
-          onCancelToken,
-          cancelable,
-        ],
+        constMeta: kCrateApiNetNetCanonicalHttpsHostConstMeta,
+        argValues: [url],
         apiImpl: this,
       ),
     );
   }
 
-  TaskConstMeta get kCrateApiHttpMakeHttpRequestConstMeta =>
+  TaskConstMeta get kCrateApiNetNetCanonicalHttpsHostConstMeta =>
       const TaskConstMeta(
-        debugName: "make_http_request",
-        argNames: [
-          "client",
-          "settings",
-          "method",
-          "url",
-          "query",
-          "headers",
-          "body",
-          "bodyStream",
-          "expectBody",
-          "onCancelToken",
-          "cancelable",
-        ],
+        debugName: "net_canonical_https_host",
+        argNames: ["url"],
       );
 
   @override
-  Stream<Uint8List> crateApiHttpMakeHttpRequestReceiveStream({
-    RequestClient? client,
-    ClientSettings? settings,
-    required HttpMethod method,
-    required String url,
-    List<(String, String)>? query,
-    HttpHeaders? headers,
-    HttpBody? body,
-    Dart2RustStreamReceiver? bodyStream,
-    required FutureOr<void> Function(HttpResponse) onResponse,
-    required FutureOr<void> Function(RhttpError) onError,
-    required FutureOr<void> Function(CancellationToken) onCancelToken,
-    required bool cancelable,
+  DnsResponseDto crateApiNetNetDnsDecodeResponse({required List<int> bytes}) {
+    return handler.executeSync(
+      SyncTask(
+        callFfi: () {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_list_prim_u_8_loose(bytes, serializer);
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 11)!;
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_dns_response_dto,
+          decodeErrorData: sse_decode_dns_ffi_error,
+        ),
+        constMeta: kCrateApiNetNetDnsDecodeResponseConstMeta,
+        argValues: [bytes],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiNetNetDnsDecodeResponseConstMeta =>
+      const TaskConstMeta(
+        debugName: "net_dns_decode_response",
+        argNames: ["bytes"],
+      );
+
+  @override
+  Uint8List? crateApiNetNetDnsEchConfigFromHttpsRdata({
+    required List<int> rdata,
   }) {
-    final streamSink = RustStreamSink<Uint8List>();
+    return handler.executeSync(
+      SyncTask(
+        callFfi: () {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_list_prim_u_8_loose(rdata, serializer);
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 12)!;
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_opt_list_prim_u_8_strict,
+          decodeErrorData: sse_decode_dns_ffi_error,
+        ),
+        constMeta: kCrateApiNetNetDnsEchConfigFromHttpsRdataConstMeta,
+        argValues: [rdata],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiNetNetDnsEchConfigFromHttpsRdataConstMeta =>
+      const TaskConstMeta(
+        debugName: "net_dns_ech_config_from_https_rdata",
+        argNames: ["rdata"],
+      );
+
+  @override
+  Uint8List crateApiNetNetDnsEncodeQuery({
+    required int id,
+    required String name,
+    required int qtype,
+    required bool recursionDesired,
+  }) {
+    return handler.executeSync(
+      SyncTask(
+        callFfi: () {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_i_32(id, serializer);
+          sse_encode_String(name, serializer);
+          sse_encode_u_16(qtype, serializer);
+          sse_encode_bool(recursionDesired, serializer);
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 13)!;
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_list_prim_u_8_strict,
+          decodeErrorData: sse_decode_dns_ffi_error,
+        ),
+        constMeta: kCrateApiNetNetDnsEncodeQueryConstMeta,
+        argValues: [id, name, qtype, recursionDesired],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiNetNetDnsEncodeQueryConstMeta =>
+      const TaskConstMeta(
+        debugName: "net_dns_encode_query",
+        argNames: ["id", "name", "qtype", "recursionDesired"],
+      );
+
+  @override
+  List<Uint8List> crateApiNetNetDnsIpv4HintsFromHttpsRdata({
+    required List<int> rdata,
+  }) {
+    return handler.executeSync(
+      SyncTask(
+        callFfi: () {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_list_prim_u_8_loose(rdata, serializer);
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 14)!;
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_list_list_prim_u_8_strict,
+          decodeErrorData: sse_decode_dns_ffi_error,
+        ),
+        constMeta: kCrateApiNetNetDnsIpv4HintsFromHttpsRdataConstMeta,
+        argValues: [rdata],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiNetNetDnsIpv4HintsFromHttpsRdataConstMeta =>
+      const TaskConstMeta(
+        debugName: "net_dns_ipv4_hints_from_https_rdata",
+        argNames: ["rdata"],
+      );
+
+  @override
+  List<HttpsSvcParamDto> crateApiNetNetDnsParseHttpsSvcParams({
+    required List<int> rdata,
+  }) {
+    return handler.executeSync(
+      SyncTask(
+        callFfi: () {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_list_prim_u_8_loose(rdata, serializer);
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 15)!;
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_list_https_svc_param_dto,
+          decodeErrorData: sse_decode_dns_ffi_error,
+        ),
+        constMeta: kCrateApiNetNetDnsParseHttpsSvcParamsConstMeta,
+        argValues: [rdata],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiNetNetDnsParseHttpsSvcParamsConstMeta =>
+      const TaskConstMeta(
+        debugName: "net_dns_parse_https_svc_params",
+        argNames: ["rdata"],
+      );
+
+  @override
+  double crateApiNetNetImageRouteSampleCost({
+    required PlatformInt64 headersUs,
+    required PlatformInt64 totalUs,
+    required PlatformInt64 bytes,
+  }) {
+    return handler.executeSync(
+      SyncTask(
+        callFfi: () {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_i_64(headersUs, serializer);
+          sse_encode_i_64(totalUs, serializer);
+          sse_encode_i_64(bytes, serializer);
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 16)!;
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_f_64,
+          decodeErrorData: null,
+        ),
+        constMeta: kCrateApiNetNetImageRouteSampleCostConstMeta,
+        argValues: [headersUs, totalUs, bytes],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiNetNetImageRouteSampleCostConstMeta =>
+      const TaskConstMeta(
+        debugName: "net_image_route_sample_cost",
+        argNames: ["headersUs", "totalUs", "bytes"],
+      );
+
+  @override
+  String? crateApiNetNetImageRouteScoresChosen({
+    required NativeImageRouteScores board,
+  }) {
+    return handler.executeSync(
+      SyncTask(
+        callFfi: () {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerNativeImageRouteScores(
+            board,
+            serializer,
+          );
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 17)!;
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_opt_String,
+          decodeErrorData: null,
+        ),
+        constMeta: kCrateApiNetNetImageRouteScoresChosenConstMeta,
+        argValues: [board],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiNetNetImageRouteScoresChosenConstMeta =>
+      const TaskConstMeta(
+        debugName: "net_image_route_scores_chosen",
+        argNames: ["board"],
+      );
+
+  @override
+  NativeImageRouteScores crateApiNetNetImageRouteScoresNew() {
+    return handler.executeSync(
+      SyncTask(
+        callFfi: () {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 18)!;
+        },
+        codec: SseCodec(
+          decodeSuccessData:
+              sse_decode_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerNativeImageRouteScores,
+          decodeErrorData: null,
+        ),
+        constMeta: kCrateApiNetNetImageRouteScoresNewConstMeta,
+        argValues: [],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiNetNetImageRouteScoresNewConstMeta =>
+      const TaskConstMeta(
+        debugName: "net_image_route_scores_new",
+        argNames: [],
+      );
+
+  @override
+  void crateApiNetNetImageRouteScoresNoteRanges({
+    required NativeImageRouteScores board,
+    required String candidate,
+    required bool served,
+  }) {
+    return handler.executeSync(
+      SyncTask(
+        callFfi: () {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerNativeImageRouteScores(
+            board,
+            serializer,
+          );
+          sse_encode_String(candidate, serializer);
+          sse_encode_bool(served, serializer);
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 19)!;
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_unit,
+          decodeErrorData: null,
+        ),
+        constMeta: kCrateApiNetNetImageRouteScoresNoteRangesConstMeta,
+        argValues: [board, candidate, served],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiNetNetImageRouteScoresNoteRangesConstMeta =>
+      const TaskConstMeta(
+        debugName: "net_image_route_scores_note_ranges",
+        argNames: ["board", "candidate", "served"],
+      );
+
+  @override
+  List<String> crateApiNetNetImageRouteScoresOrder({
+    required NativeImageRouteScores board,
+    required List<String> candidates,
+    required bool background,
+    required PlatformInt64 nowMs,
+  }) {
+    return handler.executeSync(
+      SyncTask(
+        callFfi: () {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerNativeImageRouteScores(
+            board,
+            serializer,
+          );
+          sse_encode_list_String(candidates, serializer);
+          sse_encode_bool(background, serializer);
+          sse_encode_i_64(nowMs, serializer);
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 20)!;
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_list_String,
+          decodeErrorData: null,
+        ),
+        constMeta: kCrateApiNetNetImageRouteScoresOrderConstMeta,
+        argValues: [board, candidates, background, nowMs],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiNetNetImageRouteScoresOrderConstMeta =>
+      const TaskConstMeta(
+        debugName: "net_image_route_scores_order",
+        argNames: ["board", "candidates", "background", "nowMs"],
+      );
+
+  @override
+  void crateApiNetNetImageRouteScoresRecord({
+    required NativeImageRouteScores board,
+    required ImageRouteSampleDto sample,
+    required PlatformInt64 nowMs,
+  }) {
+    return handler.executeSync(
+      SyncTask(
+        callFfi: () {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerNativeImageRouteScores(
+            board,
+            serializer,
+          );
+          sse_encode_box_autoadd_image_route_sample_dto(sample, serializer);
+          sse_encode_i_64(nowMs, serializer);
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 21)!;
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_unit,
+          decodeErrorData: null,
+        ),
+        constMeta: kCrateApiNetNetImageRouteScoresRecordConstMeta,
+        argValues: [board, sample, nowMs],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiNetNetImageRouteScoresRecordConstMeta =>
+      const TaskConstMeta(
+        debugName: "net_image_route_scores_record",
+        argNames: ["board", "sample", "nowMs"],
+      );
+
+  @override
+  void crateApiNetNetImageRouteScoresRelease({
+    required NativeImageRouteScores board,
+    required String candidate,
+  }) {
+    return handler.executeSync(
+      SyncTask(
+        callFfi: () {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerNativeImageRouteScores(
+            board,
+            serializer,
+          );
+          sse_encode_String(candidate, serializer);
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 22)!;
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_unit,
+          decodeErrorData: null,
+        ),
+        constMeta: kCrateApiNetNetImageRouteScoresReleaseConstMeta,
+        argValues: [board, candidate],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiNetNetImageRouteScoresReleaseConstMeta =>
+      const TaskConstMeta(
+        debugName: "net_image_route_scores_release",
+        argNames: ["board", "candidate"],
+      );
+
+  @override
+  void crateApiNetNetImageRouteScoresSeed({
+    required NativeImageRouteScores board,
+    required List<ImageRouteScoreEntryDto> scores,
+    required PlatformInt64 nowMs,
+  }) {
+    return handler.executeSync(
+      SyncTask(
+        callFfi: () {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerNativeImageRouteScores(
+            board,
+            serializer,
+          );
+          sse_encode_list_image_route_score_entry_dto(scores, serializer);
+          sse_encode_i_64(nowMs, serializer);
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 23)!;
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_unit,
+          decodeErrorData: null,
+        ),
+        constMeta: kCrateApiNetNetImageRouteScoresSeedConstMeta,
+        argValues: [board, scores, nowMs],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiNetNetImageRouteScoresSeedConstMeta =>
+      const TaskConstMeta(
+        debugName: "net_image_route_scores_seed",
+        argNames: ["board", "scores", "nowMs"],
+      );
+
+  @override
+  bool crateApiNetNetImageRouteScoresServesRanges({
+    required NativeImageRouteScores board,
+    required String candidate,
+  }) {
+    return handler.executeSync(
+      SyncTask(
+        callFfi: () {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerNativeImageRouteScores(
+            board,
+            serializer,
+          );
+          sse_encode_String(candidate, serializer);
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 24)!;
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_bool,
+          decodeErrorData: null,
+        ),
+        constMeta: kCrateApiNetNetImageRouteScoresServesRangesConstMeta,
+        argValues: [board, candidate],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiNetNetImageRouteScoresServesRangesConstMeta =>
+      const TaskConstMeta(
+        debugName: "net_image_route_scores_serves_ranges",
+        argNames: ["board", "candidate"],
+      );
+
+  @override
+  List<ImageRouteScoreEntryDto> crateApiNetNetImageRouteScoresSnapshot({
+    required NativeImageRouteScores board,
+    required PlatformInt64 nowMs,
+  }) {
+    return handler.executeSync(
+      SyncTask(
+        callFfi: () {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerNativeImageRouteScores(
+            board,
+            serializer,
+          );
+          sse_encode_i_64(nowMs, serializer);
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 25)!;
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_list_image_route_score_entry_dto,
+          decodeErrorData: null,
+        ),
+        constMeta: kCrateApiNetNetImageRouteScoresSnapshotConstMeta,
+        argValues: [board, nowMs],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiNetNetImageRouteScoresSnapshotConstMeta =>
+      const TaskConstMeta(
+        debugName: "net_image_route_scores_snapshot",
+        argNames: ["board", "nowMs"],
+      );
+
+  @override
+  bool crateApiNetNetIsLocalNetworkIp({required List<int> rawBytes}) {
+    return handler.executeSync(
+      SyncTask(
+        callFfi: () {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_list_prim_u_8_loose(rawBytes, serializer);
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 26)!;
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_bool,
+          decodeErrorData: null,
+        ),
+        constMeta: kCrateApiNetNetIsLocalNetworkIpConstMeta,
+        argValues: [rawBytes],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiNetNetIsLocalNetworkIpConstMeta =>
+      const TaskConstMeta(
+        debugName: "net_is_local_network_ip",
+        argNames: ["rawBytes"],
+      );
+
+  @override
+  bool crateApiNetNetIsPublicNetworkIp({required List<int> rawBytes}) {
+    return handler.executeSync(
+      SyncTask(
+        callFfi: () {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_list_prim_u_8_loose(rawBytes, serializer);
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 27)!;
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_bool,
+          decodeErrorData: null,
+        ),
+        constMeta: kCrateApiNetNetIsPublicNetworkIpConstMeta,
+        argValues: [rawBytes],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiNetNetIsPublicNetworkIpConstMeta =>
+      const TaskConstMeta(
+        debugName: "net_is_public_network_ip",
+        argNames: ["rawBytes"],
+      );
+
+  @override
+  ContentRangeDto? crateApiNetNetParseContentRange({required String value}) {
+    return handler.executeSync(
+      SyncTask(
+        callFfi: () {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_String(value, serializer);
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 28)!;
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_opt_box_autoadd_content_range_dto,
+          decodeErrorData: null,
+        ),
+        constMeta: kCrateApiNetNetParseContentRangeConstMeta,
+        argValues: [value],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiNetNetParseContentRangeConstMeta =>
+      const TaskConstMeta(
+        debugName: "net_parse_content_range",
+        argNames: ["value"],
+      );
+
+  @override
+  void crateApiTransportTransportCancelTokenCancel({
+    required NativeCancelToken token,
+  }) {
+    return handler.executeSync(
+      SyncTask(
+        callFfi: () {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerNativeCancelToken(
+            token,
+            serializer,
+          );
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 29)!;
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_unit,
+          decodeErrorData: null,
+        ),
+        constMeta: kCrateApiTransportTransportCancelTokenCancelConstMeta,
+        argValues: [token],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiTransportTransportCancelTokenCancelConstMeta =>
+      const TaskConstMeta(
+        debugName: "transport_cancel_token_cancel",
+        argNames: ["token"],
+      );
+
+  @override
+  NativeCancelToken crateApiTransportTransportCancelTokenNew() {
+    return handler.executeSync(
+      SyncTask(
+        callFfi: () {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 30)!;
+        },
+        codec: SseCodec(
+          decodeSuccessData:
+              sse_decode_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerNativeCancelToken,
+          decodeErrorData: null,
+        ),
+        constMeta: kCrateApiTransportTransportCancelTokenNewConstMeta,
+        argValues: [],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiTransportTransportCancelTokenNewConstMeta =>
+      const TaskConstMeta(
+        debugName: "transport_cancel_token_new",
+        argNames: [],
+      );
+
+  @override
+  NativeTransportClient crateApiTransportTransportClientCreateSync({
+    required TransportClientConfigDto config,
+  }) {
+    return handler.executeSync(
+      SyncTask(
+        callFfi: () {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_box_autoadd_transport_client_config_dto(
+            config,
+            serializer,
+          );
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 31)!;
+        },
+        codec: SseCodec(
+          decodeSuccessData:
+              sse_decode_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerNativeTransportClient,
+          decodeErrorData: sse_decode_transport_ffi_error,
+        ),
+        constMeta: kCrateApiTransportTransportClientCreateSyncConstMeta,
+        argValues: [config],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiTransportTransportClientCreateSyncConstMeta =>
+      const TaskConstMeta(
+        debugName: "transport_client_create_sync",
+        argNames: ["config"],
+      );
+
+  @override
+  void crateApiTransportTransportClientDisposeSync({
+    required NativeTransportClient client,
+    required bool cancelRunning,
+  }) {
+    return handler.executeSync(
+      SyncTask(
+        callFfi: () {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerNativeTransportClient(
+            client,
+            serializer,
+          );
+          sse_encode_bool(cancelRunning, serializer);
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 32)!;
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_unit,
+          decodeErrorData: null,
+        ),
+        constMeta: kCrateApiTransportTransportClientDisposeSyncConstMeta,
+        argValues: [client, cancelRunning],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiTransportTransportClientDisposeSyncConstMeta =>
+      const TaskConstMeta(
+        debugName: "transport_client_dispose_sync",
+        argNames: ["client", "cancelRunning"],
+      );
+
+  @override
+  bool crateApiTransportTransportClientIsDisposed({
+    required NativeTransportClient client,
+  }) {
+    return handler.executeSync(
+      SyncTask(
+        callFfi: () {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerNativeTransportClient(
+            client,
+            serializer,
+          );
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 33)!;
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_bool,
+          decodeErrorData: null,
+        ),
+        constMeta: kCrateApiTransportTransportClientIsDisposedConstMeta,
+        argValues: [client],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiTransportTransportClientIsDisposedConstMeta =>
+      const TaskConstMeta(
+        debugName: "transport_client_is_disposed",
+        argNames: ["client"],
+      );
+
+  @override
+  Future<TransportResponseDto> crateApiTransportTransportRequestBytes({
+    required NativeTransportClient client,
+    required TransportRequestDto request,
+    required NativeCancelToken cancelToken,
+  }) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerNativeTransportClient(
+            client,
+            serializer,
+          );
+          sse_encode_box_autoadd_transport_request_dto(request, serializer);
+          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerNativeCancelToken(
+            cancelToken,
+            serializer,
+          );
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 34,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_transport_response_dto,
+          decodeErrorData: sse_decode_transport_ffi_error,
+        ),
+        constMeta: kCrateApiTransportTransportRequestBytesConstMeta,
+        argValues: [client, request, cancelToken],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiTransportTransportRequestBytesConstMeta =>
+      const TaskConstMeta(
+        debugName: "transport_request_bytes",
+        argNames: ["client", "request", "cancelToken"],
+      );
+
+  @override
+  Stream<TransportStreamEventDto> crateApiTransportTransportRequestStream({
+    required NativeTransportClient client,
+    required TransportRequestDto request,
+    required NativeCancelToken cancelToken,
+  }) {
+    final sink = RustStreamSink<TransportStreamEventDto>();
     unawaited(
       handler.executeNormal(
         NormalTask(
           callFfi: (port_) {
             final serializer = SseSerializer(generalizedFrbRustBinding);
-            sse_encode_opt_AutoExplicit_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerRequestClient(
+            sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerNativeTransportClient(
               client,
               serializer,
             );
-            sse_encode_opt_box_autoadd_client_settings(settings, serializer);
-            sse_encode_box_autoadd_http_method(method, serializer);
-            sse_encode_String(url, serializer);
-            sse_encode_opt_list_record_string_string(query, serializer);
-            sse_encode_opt_box_autoadd_http_headers(headers, serializer);
-            sse_encode_opt_box_autoadd_http_body(body, serializer);
-            sse_encode_opt_box_autoadd_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerDart2RustStreamReceiver(
-              bodyStream,
+            sse_encode_box_autoadd_transport_request_dto(request, serializer);
+            sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerNativeCancelToken(
+              cancelToken,
               serializer,
             );
-            sse_encode_StreamSink_list_prim_u_8_strict_Sse(
-              streamSink,
+            sse_encode_StreamSink_transport_stream_event_dto_Sse(
+              sink,
               serializer,
             );
-            sse_encode_DartFn_Inputs_http_response_Output_unit_AnyhowException(
-              onResponse,
-              serializer,
-            );
-            sse_encode_DartFn_Inputs_rhttp_error_Output_unit_AnyhowException(
-              onError,
-              serializer,
-            );
-            sse_encode_DartFn_Inputs_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerCancellationToken_Output_unit_AnyhowException(
-              onCancelToken,
-              serializer,
-            );
-            sse_encode_bool(cancelable, serializer);
             pdeCallFfi(
               generalizedFrbRustBinding,
               serializer,
-              funcId: 11,
+              funcId: 35,
               port: port_,
             );
           },
@@ -703,109 +1414,19 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
             decodeSuccessData: sse_decode_unit,
             decodeErrorData: null,
           ),
-          constMeta: kCrateApiHttpMakeHttpRequestReceiveStreamConstMeta,
-          argValues: [
-            client,
-            settings,
-            method,
-            url,
-            query,
-            headers,
-            body,
-            bodyStream,
-            streamSink,
-            onResponse,
-            onError,
-            onCancelToken,
-            cancelable,
-          ],
+          constMeta: kCrateApiTransportTransportRequestStreamConstMeta,
+          argValues: [client, request, cancelToken, sink],
           apiImpl: this,
         ),
       ),
     );
-    return streamSink.stream;
+    return sink.stream;
   }
 
-  TaskConstMeta get kCrateApiHttpMakeHttpRequestReceiveStreamConstMeta =>
+  TaskConstMeta get kCrateApiTransportTransportRequestStreamConstMeta =>
       const TaskConstMeta(
-        debugName: "make_http_request_receive_stream",
-        argNames: [
-          "client",
-          "settings",
-          "method",
-          "url",
-          "query",
-          "headers",
-          "body",
-          "bodyStream",
-          "streamSink",
-          "onResponse",
-          "onError",
-          "onCancelToken",
-          "cancelable",
-        ],
-      );
-
-  @override
-  Future<RequestClient> crateApiHttpRegisterClient({
-    required ClientSettings settings,
-  }) {
-    return handler.executeNormal(
-      NormalTask(
-        callFfi: (port_) {
-          final serializer = SseSerializer(generalizedFrbRustBinding);
-          sse_encode_box_autoadd_client_settings(settings, serializer);
-          pdeCallFfi(
-            generalizedFrbRustBinding,
-            serializer,
-            funcId: 12,
-            port: port_,
-          );
-        },
-        codec: SseCodec(
-          decodeSuccessData:
-              sse_decode_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerRequestClient,
-          decodeErrorData: sse_decode_rhttp_error,
-        ),
-        constMeta: kCrateApiHttpRegisterClientConstMeta,
-        argValues: [settings],
-        apiImpl: this,
-      ),
-    );
-  }
-
-  TaskConstMeta get kCrateApiHttpRegisterClientConstMeta => const TaskConstMeta(
-    debugName: "register_client",
-    argNames: ["settings"],
-  );
-
-  @override
-  RequestClient crateApiHttpRegisterClientSync({
-    required ClientSettings settings,
-  }) {
-    return handler.executeSync(
-      SyncTask(
-        callFfi: () {
-          final serializer = SseSerializer(generalizedFrbRustBinding);
-          sse_encode_box_autoadd_client_settings(settings, serializer);
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 13)!;
-        },
-        codec: SseCodec(
-          decodeSuccessData:
-              sse_decode_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerRequestClient,
-          decodeErrorData: sse_decode_rhttp_error,
-        ),
-        constMeta: kCrateApiHttpRegisterClientSyncConstMeta,
-        argValues: [settings],
-        apiImpl: this,
-      ),
-    );
-  }
-
-  TaskConstMeta get kCrateApiHttpRegisterClientSyncConstMeta =>
-      const TaskConstMeta(
-        debugName: "register_client_sync",
-        argNames: ["settings"],
+        debugName: "transport_request_stream",
+        argNames: ["client", "request", "cancelToken", "sink"],
       );
 
   @override
@@ -820,7 +1441,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
             archive,
             serializer,
           );
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 14)!;
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 36)!;
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_list_ugoira_zip_entry_dto,
@@ -851,7 +1472,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
             archive,
             serializer,
           );
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 15)!;
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 37)!;
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_unit,
@@ -881,7 +1502,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           final serializer = SseSerializer(generalizedFrbRustBinding);
           sse_encode_list_prim_u_8_loose(compressed, serializer);
           sse_encode_u_64(declaredSize, serializer);
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 16)!;
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 38)!;
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_list_prim_u_8_strict,
@@ -917,7 +1538,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 17,
+            funcId: 39,
             port: port_,
           );
         },
@@ -951,7 +1572,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           sse_encode_list_prim_u_8_loose(bytes, serializer);
           sse_encode_list_String(expectedFrames, serializer);
           sse_encode_box_autoadd_ugoira_limits_dto(limits, serializer);
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 18)!;
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 40)!;
         },
         codec: SseCodec(
           decodeSuccessData:
@@ -987,7 +1608,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 19,
+            funcId: 41,
             port: port_,
           );
         },
@@ -1018,7 +1639,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
         callFfi: () {
           final serializer = SseSerializer(generalizedFrbRustBinding);
           sse_encode_list_prim_u_8_loose(bytes, serializer);
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 20)!;
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 42)!;
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_ugoira_frame_header_dto,
@@ -1054,7 +1675,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 21,
+            funcId: 43,
             port: port_,
           );
         },
@@ -1086,7 +1707,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           final serializer = SseSerializer(generalizedFrbRustBinding);
           sse_encode_box_autoadd_ugoira_frame_header_dto(header, serializer);
           sse_encode_box_autoadd_ugoira_limits_dto(limits, serializer);
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 22)!;
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 44)!;
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_unit,
@@ -1105,180 +1726,29 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
         argNames: ["header", "limits"],
       );
 
-  Future<void> Function(int, dynamic)
-  encode_DartFn_Inputs_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerCancellationToken_Output_unit_AnyhowException(
-    FutureOr<void> Function(CancellationToken) raw,
-  ) {
-    return (callId, rawArg0) async {
-      final arg0 =
-          dco_decode_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerCancellationToken(
-            rawArg0,
-          );
-
-      Box<void>? rawOutput;
-      Box<AnyhowException>? rawError;
-      try {
-        rawOutput = Box(await raw(arg0));
-      } catch (e, s) {
-        rawError = Box(AnyhowException("$e\n\n$s"));
-      }
-
-      final serializer = SseSerializer(generalizedFrbRustBinding);
-      assert((rawOutput != null) ^ (rawError != null));
-      if (rawOutput != null) {
-        serializer.buffer.putUint8(0);
-        sse_encode_unit(rawOutput.value, serializer);
-      } else {
-        serializer.buffer.putUint8(1);
-        sse_encode_AnyhowException(rawError!.value, serializer);
-      }
-      final output = serializer.intoRaw();
-
-      generalizedFrbRustBinding.dartFnDeliverOutput(
-        callId: callId,
-        ptr: output.ptr,
-        rustVecLen: output.rustVecLen,
-        dataLen: output.dataLen,
-      );
-    };
-  }
-
-  Future<void> Function(int, dynamic)
-  encode_DartFn_Inputs_String_Output_list_String_AnyhowException(
-    FutureOr<List<String>> Function(String) raw,
-  ) {
-    return (callId, rawArg0) async {
-      final arg0 = dco_decode_String(rawArg0);
-
-      Box<List<String>>? rawOutput;
-      Box<AnyhowException>? rawError;
-      try {
-        rawOutput = Box(await raw(arg0));
-      } catch (e, s) {
-        rawError = Box(AnyhowException("$e\n\n$s"));
-      }
-
-      final serializer = SseSerializer(generalizedFrbRustBinding);
-      assert((rawOutput != null) ^ (rawError != null));
-      if (rawOutput != null) {
-        serializer.buffer.putUint8(0);
-        sse_encode_list_String(rawOutput.value, serializer);
-      } else {
-        serializer.buffer.putUint8(1);
-        sse_encode_AnyhowException(rawError!.value, serializer);
-      }
-      final output = serializer.intoRaw();
-
-      generalizedFrbRustBinding.dartFnDeliverOutput(
-        callId: callId,
-        ptr: output.ptr,
-        rustVecLen: output.rustVecLen,
-        dataLen: output.dataLen,
-      );
-    };
-  }
-
-  Future<void> Function(int, dynamic)
-  encode_DartFn_Inputs_http_response_Output_unit_AnyhowException(
-    FutureOr<void> Function(HttpResponse) raw,
-  ) {
-    return (callId, rawArg0) async {
-      final arg0 = dco_decode_http_response(rawArg0);
-
-      Box<void>? rawOutput;
-      Box<AnyhowException>? rawError;
-      try {
-        rawOutput = Box(await raw(arg0));
-      } catch (e, s) {
-        rawError = Box(AnyhowException("$e\n\n$s"));
-      }
-
-      final serializer = SseSerializer(generalizedFrbRustBinding);
-      assert((rawOutput != null) ^ (rawError != null));
-      if (rawOutput != null) {
-        serializer.buffer.putUint8(0);
-        sse_encode_unit(rawOutput.value, serializer);
-      } else {
-        serializer.buffer.putUint8(1);
-        sse_encode_AnyhowException(rawError!.value, serializer);
-      }
-      final output = serializer.intoRaw();
-
-      generalizedFrbRustBinding.dartFnDeliverOutput(
-        callId: callId,
-        ptr: output.ptr,
-        rustVecLen: output.rustVecLen,
-        dataLen: output.dataLen,
-      );
-    };
-  }
-
-  Future<void> Function(int, dynamic)
-  encode_DartFn_Inputs_rhttp_error_Output_unit_AnyhowException(
-    FutureOr<void> Function(RhttpError) raw,
-  ) {
-    return (callId, rawArg0) async {
-      final arg0 = dco_decode_rhttp_error(rawArg0);
-
-      Box<void>? rawOutput;
-      Box<AnyhowException>? rawError;
-      try {
-        rawOutput = Box(await raw(arg0));
-      } catch (e, s) {
-        rawError = Box(AnyhowException("$e\n\n$s"));
-      }
-
-      final serializer = SseSerializer(generalizedFrbRustBinding);
-      assert((rawOutput != null) ^ (rawError != null));
-      if (rawOutput != null) {
-        serializer.buffer.putUint8(0);
-        sse_encode_unit(rawOutput.value, serializer);
-      } else {
-        serializer.buffer.putUint8(1);
-        sse_encode_AnyhowException(rawError!.value, serializer);
-      }
-      final output = serializer.intoRaw();
-
-      generalizedFrbRustBinding.dartFnDeliverOutput(
-        callId: callId,
-        ptr: output.ptr,
-        rustVecLen: output.rustVecLen,
-        dataLen: output.dataLen,
-      );
-    };
-  }
-
   RustArcIncrementStrongCountFnType
-  get rust_arc_increment_strong_count_CancellationToken => wire
-      .rust_arc_increment_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerCancellationToken;
+  get rust_arc_increment_strong_count_NativeCancelToken => wire
+      .rust_arc_increment_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerNativeCancelToken;
 
   RustArcDecrementStrongCountFnType
-  get rust_arc_decrement_strong_count_CancellationToken => wire
-      .rust_arc_decrement_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerCancellationToken;
+  get rust_arc_decrement_strong_count_NativeCancelToken => wire
+      .rust_arc_decrement_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerNativeCancelToken;
 
   RustArcIncrementStrongCountFnType
-  get rust_arc_increment_strong_count_Dart2RustStreamReceiver => wire
-      .rust_arc_increment_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerDart2RustStreamReceiver;
+  get rust_arc_increment_strong_count_NativeImageRouteScores => wire
+      .rust_arc_increment_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerNativeImageRouteScores;
 
   RustArcDecrementStrongCountFnType
-  get rust_arc_decrement_strong_count_Dart2RustStreamReceiver => wire
-      .rust_arc_decrement_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerDart2RustStreamReceiver;
+  get rust_arc_decrement_strong_count_NativeImageRouteScores => wire
+      .rust_arc_decrement_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerNativeImageRouteScores;
 
   RustArcIncrementStrongCountFnType
-  get rust_arc_increment_strong_count_Dart2RustStreamSink => wire
-      .rust_arc_increment_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerDart2RustStreamSink;
+  get rust_arc_increment_strong_count_NativeTransportClient => wire
+      .rust_arc_increment_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerNativeTransportClient;
 
   RustArcDecrementStrongCountFnType
-  get rust_arc_decrement_strong_count_Dart2RustStreamSink => wire
-      .rust_arc_decrement_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerDart2RustStreamSink;
-
-  RustArcIncrementStrongCountFnType
-  get rust_arc_increment_strong_count_DnsSettings => wire
-      .rust_arc_increment_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerDnsSettings;
-
-  RustArcDecrementStrongCountFnType
-  get rust_arc_decrement_strong_count_DnsSettings => wire
-      .rust_arc_decrement_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerDnsSettings;
+  get rust_arc_decrement_strong_count_NativeTransportClient => wire
+      .rust_arc_decrement_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerNativeTransportClient;
 
   RustArcIncrementStrongCountFnType
   get rust_arc_increment_strong_count_NativeUgoiraArchive => wire
@@ -1288,14 +1758,6 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   get rust_arc_decrement_strong_count_NativeUgoiraArchive => wire
       .rust_arc_decrement_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerNativeUgoiraArchive;
 
-  RustArcIncrementStrongCountFnType
-  get rust_arc_increment_strong_count_RequestClient => wire
-      .rust_arc_increment_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerRequestClient;
-
-  RustArcDecrementStrongCountFnType
-  get rust_arc_decrement_strong_count_RequestClient => wire
-      .rust_arc_decrement_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerRequestClient;
-
   @protected
   AnyhowException dco_decode_AnyhowException(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
@@ -1303,52 +1765,32 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
-  RequestClient
-  dco_decode_AutoExplicit_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerRequestClient(
+  NativeCancelToken
+  dco_decode_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerNativeCancelToken(
     dynamic raw,
   ) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
-    return dco_decode_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerRequestClient(
-      raw,
-    );
+    return NativeCancelTokenImpl.frbInternalDcoDecode(raw as List<dynamic>);
   }
 
   @protected
-  CancellationToken
-  dco_decode_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerCancellationToken(
+  NativeImageRouteScores
+  dco_decode_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerNativeImageRouteScores(
     dynamic raw,
   ) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
-    return CancellationTokenImpl.frbInternalDcoDecode(raw as List<dynamic>);
-  }
-
-  @protected
-  Dart2RustStreamReceiver
-  dco_decode_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerDart2RustStreamReceiver(
-    dynamic raw,
-  ) {
-    // Codec=Dco (DartCObject based), see doc to use other codecs
-    return Dart2RustStreamReceiverImpl.frbInternalDcoDecode(
+    return NativeImageRouteScoresImpl.frbInternalDcoDecode(
       raw as List<dynamic>,
     );
   }
 
   @protected
-  Dart2RustStreamSink
-  dco_decode_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerDart2RustStreamSink(
+  NativeTransportClient
+  dco_decode_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerNativeTransportClient(
     dynamic raw,
   ) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
-    return Dart2RustStreamSinkImpl.frbInternalDcoDecode(raw as List<dynamic>);
-  }
-
-  @protected
-  DnsSettings
-  dco_decode_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerDnsSettings(
-    dynamic raw,
-  ) {
-    // Codec=Dco (DartCObject based), see doc to use other codecs
-    return DnsSettingsImpl.frbInternalDcoDecode(raw as List<dynamic>);
+    return NativeTransportClientImpl.frbInternalDcoDecode(raw as List<dynamic>);
   }
 
   @protected
@@ -1361,30 +1803,32 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
-  RequestClient
-  dco_decode_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerRequestClient(
+  NativeCancelToken
+  dco_decode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerNativeCancelToken(
     dynamic raw,
   ) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
-    return RequestClientImpl.frbInternalDcoDecode(raw as List<dynamic>);
+    return NativeCancelTokenImpl.frbInternalDcoDecode(raw as List<dynamic>);
   }
 
   @protected
-  Dart2RustStreamSink
-  dco_decode_Auto_RefMut_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerDart2RustStreamSink(
+  NativeImageRouteScores
+  dco_decode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerNativeImageRouteScores(
     dynamic raw,
   ) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
-    return Dart2RustStreamSinkImpl.frbInternalDcoDecode(raw as List<dynamic>);
+    return NativeImageRouteScoresImpl.frbInternalDcoDecode(
+      raw as List<dynamic>,
+    );
   }
 
   @protected
-  CancellationToken
-  dco_decode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerCancellationToken(
+  NativeTransportClient
+  dco_decode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerNativeTransportClient(
     dynamic raw,
   ) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
-    return CancellationTokenImpl.frbInternalDcoDecode(raw as List<dynamic>);
+    return NativeTransportClientImpl.frbInternalDcoDecode(raw as List<dynamic>);
   }
 
   @protected
@@ -1397,120 +1841,32 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
-  RequestClient
-  dco_decode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerRequestClient(
+  NativeCancelToken
+  dco_decode_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerNativeCancelToken(
     dynamic raw,
   ) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
-    return RequestClientImpl.frbInternalDcoDecode(raw as List<dynamic>);
+    return NativeCancelTokenImpl.frbInternalDcoDecode(raw as List<dynamic>);
   }
 
   @protected
-  Duration dco_decode_Chrono_Duration(dynamic raw) {
-    // Codec=Dco (DartCObject based), see doc to use other codecs
-    return dcoDecodeDuration(dco_decode_i_64(raw).toInt());
-  }
-
-  @protected
-  FutureOr<void> Function(CancellationToken)
-  dco_decode_DartFn_Inputs_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerCancellationToken_Output_unit_AnyhowException(
+  NativeImageRouteScores
+  dco_decode_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerNativeImageRouteScores(
     dynamic raw,
   ) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
-    throw UnimplementedError('');
-  }
-
-  @protected
-  FutureOr<List<String>> Function(String)
-  dco_decode_DartFn_Inputs_String_Output_list_String_AnyhowException(
-    dynamic raw,
-  ) {
-    // Codec=Dco (DartCObject based), see doc to use other codecs
-    throw UnimplementedError('');
-  }
-
-  @protected
-  FutureOr<void> Function(HttpResponse)
-  dco_decode_DartFn_Inputs_http_response_Output_unit_AnyhowException(
-    dynamic raw,
-  ) {
-    // Codec=Dco (DartCObject based), see doc to use other codecs
-    throw UnimplementedError('');
-  }
-
-  @protected
-  FutureOr<void> Function(RhttpError)
-  dco_decode_DartFn_Inputs_rhttp_error_Output_unit_AnyhowException(
-    dynamic raw,
-  ) {
-    // Codec=Dco (DartCObject based), see doc to use other codecs
-    throw UnimplementedError('');
-  }
-
-  @protected
-  Object dco_decode_DartOpaque(dynamic raw) {
-    // Codec=Dco (DartCObject based), see doc to use other codecs
-    return decodeDartOpaque(raw, generalizedFrbRustBinding);
-  }
-
-  @protected
-  Map<String, String> dco_decode_Map_String_String_None(dynamic raw) {
-    // Codec=Dco (DartCObject based), see doc to use other codecs
-    return Map.fromEntries(
-      dco_decode_list_record_string_string(
-        raw,
-      ).map((e) => MapEntry(e.$1, e.$2)),
-    );
-  }
-
-  @protected
-  Map<String, List<String>> dco_decode_Map_String_list_String_None(
-    dynamic raw,
-  ) {
-    // Codec=Dco (DartCObject based), see doc to use other codecs
-    return Map.fromEntries(
-      dco_decode_list_record_string_list_string(
-        raw,
-      ).map((e) => MapEntry(e.$1, e.$2)),
-    );
-  }
-
-  @protected
-  CancellationToken
-  dco_decode_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerCancellationToken(
-    dynamic raw,
-  ) {
-    // Codec=Dco (DartCObject based), see doc to use other codecs
-    return CancellationTokenImpl.frbInternalDcoDecode(raw as List<dynamic>);
-  }
-
-  @protected
-  Dart2RustStreamReceiver
-  dco_decode_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerDart2RustStreamReceiver(
-    dynamic raw,
-  ) {
-    // Codec=Dco (DartCObject based), see doc to use other codecs
-    return Dart2RustStreamReceiverImpl.frbInternalDcoDecode(
+    return NativeImageRouteScoresImpl.frbInternalDcoDecode(
       raw as List<dynamic>,
     );
   }
 
   @protected
-  Dart2RustStreamSink
-  dco_decode_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerDart2RustStreamSink(
+  NativeTransportClient
+  dco_decode_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerNativeTransportClient(
     dynamic raw,
   ) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
-    return Dart2RustStreamSinkImpl.frbInternalDcoDecode(raw as List<dynamic>);
-  }
-
-  @protected
-  DnsSettings
-  dco_decode_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerDnsSettings(
-    dynamic raw,
-  ) {
-    // Codec=Dco (DartCObject based), see doc to use other codecs
-    return DnsSettingsImpl.frbInternalDcoDecode(raw as List<dynamic>);
+    return NativeTransportClientImpl.frbInternalDcoDecode(raw as List<dynamic>);
   }
 
   @protected
@@ -1523,18 +1879,8 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
-  RequestClient
-  dco_decode_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerRequestClient(
-    dynamic raw,
-  ) {
-    // Codec=Dco (DartCObject based), see doc to use other codecs
-    return RequestClientImpl.frbInternalDcoDecode(raw as List<dynamic>);
-  }
-
-  @protected
-  RustStreamSink<Uint8List> dco_decode_StreamSink_list_prim_u_8_strict_Sse(
-    dynamic raw,
-  ) {
+  RustStreamSink<TransportStreamEventDto>
+  dco_decode_StreamSink_transport_stream_event_dto_Sse(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     throw UnimplementedError();
   }
@@ -1552,115 +1898,67 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
-  Dart2RustStreamReceiver
-  dco_decode_box_autoadd_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerDart2RustStreamReceiver(
+  ContentRangeDto dco_decode_box_autoadd_content_range_dto(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return dco_decode_content_range_dto(raw);
+  }
+
+  @protected
+  DnsQuestionDto dco_decode_box_autoadd_dns_question_dto(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return dco_decode_dns_question_dto(raw);
+  }
+
+  @protected
+  PlatformInt64 dco_decode_box_autoadd_i_64(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return dco_decode_i_64(raw);
+  }
+
+  @protected
+  ImageRouteSampleDto dco_decode_box_autoadd_image_route_sample_dto(
     dynamic raw,
   ) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
-    return dco_decode_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerDart2RustStreamReceiver(
-      raw,
-    );
+    return dco_decode_image_route_sample_dto(raw);
   }
 
   @protected
-  DnsSettings
-  dco_decode_box_autoadd_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerDnsSettings(
+  TransferEnvelopeDto dco_decode_box_autoadd_transfer_envelope_dto(
     dynamic raw,
   ) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
-    return dco_decode_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerDnsSettings(
-      raw,
-    );
+    return dco_decode_transfer_envelope_dto(raw);
   }
 
   @protected
-  Duration dco_decode_box_autoadd_Chrono_Duration(dynamic raw) {
+  TransportClientConfigDto dco_decode_box_autoadd_transport_client_config_dto(
+    dynamic raw,
+  ) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
-    return dco_decode_Chrono_Duration(raw);
+    return dco_decode_transport_client_config_dto(raw);
   }
 
   @protected
-  ClientCertificate dco_decode_box_autoadd_client_certificate(dynamic raw) {
+  TransportErrorKindDto dco_decode_box_autoadd_transport_error_kind_dto(
+    dynamic raw,
+  ) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
-    return dco_decode_client_certificate(raw);
+    return dco_decode_transport_error_kind_dto(raw);
   }
 
   @protected
-  ClientSettings dco_decode_box_autoadd_client_settings(dynamic raw) {
+  TransportRequestDto dco_decode_box_autoadd_transport_request_dto(
+    dynamic raw,
+  ) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
-    return dco_decode_client_settings(raw);
+    return dco_decode_transport_request_dto(raw);
   }
 
   @protected
-  CookieSettings dco_decode_box_autoadd_cookie_settings(dynamic raw) {
+  int dco_decode_box_autoadd_u_16(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
-    return dco_decode_cookie_settings(raw);
-  }
-
-  @protected
-  HttpBody dco_decode_box_autoadd_http_body(dynamic raw) {
-    // Codec=Dco (DartCObject based), see doc to use other codecs
-    return dco_decode_http_body(raw);
-  }
-
-  @protected
-  HttpHeaders dco_decode_box_autoadd_http_headers(dynamic raw) {
-    // Codec=Dco (DartCObject based), see doc to use other codecs
-    return dco_decode_http_headers(raw);
-  }
-
-  @protected
-  HttpMethod dco_decode_box_autoadd_http_method(dynamic raw) {
-    // Codec=Dco (DartCObject based), see doc to use other codecs
-    return dco_decode_http_method(raw);
-  }
-
-  @protected
-  HttpResponseBody dco_decode_box_autoadd_http_response_body(dynamic raw) {
-    // Codec=Dco (DartCObject based), see doc to use other codecs
-    return dco_decode_http_response_body(raw);
-  }
-
-  @protected
-  MultipartPayload dco_decode_box_autoadd_multipart_payload(dynamic raw) {
-    // Codec=Dco (DartCObject based), see doc to use other codecs
-    return dco_decode_multipart_payload(raw);
-  }
-
-  @protected
-  ProxySettings dco_decode_box_autoadd_proxy_settings(dynamic raw) {
-    // Codec=Dco (DartCObject based), see doc to use other codecs
-    return dco_decode_proxy_settings(raw);
-  }
-
-  @protected
-  RedirectSettings dco_decode_box_autoadd_redirect_settings(dynamic raw) {
-    // Codec=Dco (DartCObject based), see doc to use other codecs
-    return dco_decode_redirect_settings(raw);
-  }
-
-  @protected
-  StaticDnsSettings dco_decode_box_autoadd_static_dns_settings(dynamic raw) {
-    // Codec=Dco (DartCObject based), see doc to use other codecs
-    return dco_decode_static_dns_settings(raw);
-  }
-
-  @protected
-  TimeoutSettings dco_decode_box_autoadd_timeout_settings(dynamic raw) {
-    // Codec=Dco (DartCObject based), see doc to use other codecs
-    return dco_decode_timeout_settings(raw);
-  }
-
-  @protected
-  TlsSettings dco_decode_box_autoadd_tls_settings(dynamic raw) {
-    // Codec=Dco (DartCObject based), see doc to use other codecs
-    return dco_decode_tls_settings(raw);
-  }
-
-  @protected
-  TlsVersion dco_decode_box_autoadd_tls_version(dynamic raw) {
-    // Codec=Dco (DartCObject based), see doc to use other codecs
-    return dco_decode_tls_version(raw);
+    return raw as int;
   }
 
   @protected
@@ -1678,59 +1976,76 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
-  ClientCertificate dco_decode_client_certificate(dynamic raw) {
+  ContentRangeDto dco_decode_content_range_dto(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    final arr = raw as List<dynamic>;
+    if (arr.length != 3)
+      throw Exception('unexpected arr length: expect 3 but see ${arr.length}');
+    return ContentRangeDto(
+      start: dco_decode_i_64(arr[0]),
+      end: dco_decode_i_64(arr[1]),
+      total: dco_decode_opt_box_autoadd_i_64(arr[2]),
+    );
+  }
+
+  @protected
+  DnsAnswerDto dco_decode_dns_answer_dto(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    final arr = raw as List<dynamic>;
+    if (arr.length != 5)
+      throw Exception('unexpected arr length: expect 5 but see ${arr.length}');
+    return DnsAnswerDto(
+      name: dco_decode_String(arr[0]),
+      rtype: dco_decode_u_16(arr[1]),
+      ttl: dco_decode_u_32(arr[2]),
+      addressBytes: dco_decode_opt_list_prim_u_8_strict(arr[3]),
+      rdata: dco_decode_opt_list_prim_u_8_strict(arr[4]),
+    );
+  }
+
+  @protected
+  DnsFfiError dco_decode_dns_ffi_error(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     final arr = raw as List<dynamic>;
     if (arr.length != 2)
       throw Exception('unexpected arr length: expect 2 but see ${arr.length}');
-    return ClientCertificate(
-      certificate: dco_decode_list_prim_u_8_strict(arr[0]),
-      privateKey: dco_decode_list_prim_u_8_strict(arr[1]),
+    return DnsFfiError(
+      kind: dco_decode_dns_ffi_error_kind(arr[0]),
+      message: dco_decode_String(arr[1]),
     );
   }
 
   @protected
-  ClientSettings dco_decode_client_settings(dynamic raw) {
+  DnsFfiErrorKind dco_decode_dns_ffi_error_kind(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
-    final arr = raw as List<dynamic>;
-    if (arr.length != 9)
-      throw Exception('unexpected arr length: expect 9 but see ${arr.length}');
-    return ClientSettings(
-      cookieSettings: dco_decode_opt_box_autoadd_cookie_settings(arr[0]),
-      httpVersionPref: dco_decode_http_version_pref(arr[1]),
-      timeoutSettings: dco_decode_opt_box_autoadd_timeout_settings(arr[2]),
-      throwOnStatusCode: dco_decode_bool(arr[3]),
-      proxySettings: dco_decode_opt_box_autoadd_proxy_settings(arr[4]),
-      redirectSettings: dco_decode_opt_box_autoadd_redirect_settings(arr[5]),
-      tlsSettings: dco_decode_opt_box_autoadd_tls_settings(arr[6]),
-      dnsSettings:
-          dco_decode_opt_box_autoadd_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerDnsSettings(
-            arr[7],
-          ),
-      userAgent: dco_decode_opt_String(arr[8]),
-    );
+    return DnsFfiErrorKind.values[raw as int];
   }
 
   @protected
-  CookieSettings dco_decode_cookie_settings(dynamic raw) {
-    // Codec=Dco (DartCObject based), see doc to use other codecs
-    final arr = raw as List<dynamic>;
-    if (arr.length != 1)
-      throw Exception('unexpected arr length: expect 1 but see ${arr.length}');
-    return CookieSettings(
-      storeCookies: dco_decode_bool(arr[0]),
-    );
-  }
-
-  @protected
-  CustomProxy dco_decode_custom_proxy(dynamic raw) {
+  DnsQuestionDto dco_decode_dns_question_dto(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     final arr = raw as List<dynamic>;
     if (arr.length != 2)
       throw Exception('unexpected arr length: expect 2 but see ${arr.length}');
-    return CustomProxy(
-      url: dco_decode_String(arr[0]),
-      condition: dco_decode_proxy_condition(arr[1]),
+    return DnsQuestionDto(
+      name: dco_decode_String(arr[0]),
+      qtype: dco_decode_u_16(arr[1]),
+    );
+  }
+
+  @protected
+  DnsResponseDto dco_decode_dns_response_dto(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    final arr = raw as List<dynamic>;
+    if (arr.length != 6)
+      throw Exception('unexpected arr length: expect 6 but see ${arr.length}');
+    return DnsResponseDto(
+      id: dco_decode_u_16(arr[0]),
+      isTruncated: dco_decode_bool(arr[1]),
+      rcode: dco_decode_u_8(arr[2]),
+      question: dco_decode_opt_box_autoadd_dns_question_dto(arr[3]),
+      answers: dco_decode_list_dns_answer_dto(arr[4]),
+      rawSize: dco_decode_u_32(arr[5]),
     );
   }
 
@@ -1741,110 +2056,15 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
-  HttpBody dco_decode_http_body(dynamic raw) {
-    // Codec=Dco (DartCObject based), see doc to use other codecs
-    switch (raw[0]) {
-      case 0:
-        return HttpBody_Text(
-          dco_decode_String(raw[1]),
-        );
-      case 1:
-        return HttpBody_Bytes(
-          dco_decode_list_prim_u_8_strict(raw[1]),
-        );
-      case 2:
-        return HttpBody_BytesStream();
-      case 3:
-        return HttpBody_Form(
-          dco_decode_Map_String_String_None(raw[1]),
-        );
-      case 4:
-        return HttpBody_Multipart(
-          dco_decode_box_autoadd_multipart_payload(raw[1]),
-        );
-      default:
-        throw Exception("unreachable");
-    }
-  }
-
-  @protected
-  HttpExpectBody dco_decode_http_expect_body(dynamic raw) {
-    // Codec=Dco (DartCObject based), see doc to use other codecs
-    return HttpExpectBody.values[raw as int];
-  }
-
-  @protected
-  HttpHeaders dco_decode_http_headers(dynamic raw) {
-    // Codec=Dco (DartCObject based), see doc to use other codecs
-    switch (raw[0]) {
-      case 0:
-        return HttpHeaders_Map(
-          dco_decode_Map_String_String_None(raw[1]),
-        );
-      case 1:
-        return HttpHeaders_List(
-          dco_decode_list_record_string_string(raw[1]),
-        );
-      default:
-        throw Exception("unreachable");
-    }
-  }
-
-  @protected
-  HttpMethod dco_decode_http_method(dynamic raw) {
+  HttpsSvcParamDto dco_decode_https_svc_param_dto(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     final arr = raw as List<dynamic>;
-    if (arr.length != 1)
-      throw Exception('unexpected arr length: expect 1 but see ${arr.length}');
-    return HttpMethod(
-      method: dco_decode_String(arr[0]),
+    if (arr.length != 2)
+      throw Exception('unexpected arr length: expect 2 but see ${arr.length}');
+    return HttpsSvcParamDto(
+      key: dco_decode_u_16(arr[0]),
+      value: dco_decode_list_prim_u_8_strict(arr[1]),
     );
-  }
-
-  @protected
-  HttpResponse dco_decode_http_response(dynamic raw) {
-    // Codec=Dco (DartCObject based), see doc to use other codecs
-    final arr = raw as List<dynamic>;
-    if (arr.length != 5)
-      throw Exception('unexpected arr length: expect 5 but see ${arr.length}');
-    return HttpResponse(
-      remoteIp: dco_decode_opt_String(arr[0]),
-      headers: dco_decode_list_record_string_string(arr[1]),
-      version: dco_decode_http_version(arr[2]),
-      statusCode: dco_decode_u_16(arr[3]),
-      body: dco_decode_http_response_body(arr[4]),
-    );
-  }
-
-  @protected
-  HttpResponseBody dco_decode_http_response_body(dynamic raw) {
-    // Codec=Dco (DartCObject based), see doc to use other codecs
-    switch (raw[0]) {
-      case 0:
-        return HttpResponseBody_Text(
-          dco_decode_String(raw[1]),
-        );
-      case 1:
-        return HttpResponseBody_Bytes(
-          dco_decode_list_prim_u_8_strict(raw[1]),
-        );
-      case 2:
-        return HttpResponseBody_Stream();
-      default:
-        throw Exception("unreachable");
-    }
-  }
-
-  @protected
-  HttpVersion dco_decode_http_version(dynamic raw) {
-    // Codec=Dco (DartCObject based), see doc to use other codecs
-    return HttpVersion.values[raw as int];
-  }
-
-  @protected
-  HttpVersionPref dco_decode_http_version_pref(dynamic raw) {
-    // Codec=Dco (DartCObject based), see doc to use other codecs
-    return HttpVersionPref.values[raw as int];
   }
 
   @protected
@@ -1860,9 +2080,33 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
-  PlatformInt64 dco_decode_isize(dynamic raw) {
+  ImageRouteSampleDto dco_decode_image_route_sample_dto(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
-    return dcoDecodeI64(raw);
+    final arr = raw as List<dynamic>;
+    if (arr.length != 4)
+      throw Exception('unexpected arr length: expect 4 but see ${arr.length}');
+    return ImageRouteSampleDto(
+      candidate: dco_decode_String(arr[0]),
+      cost: dco_decode_f_64(arr[1]),
+      failed: dco_decode_bool(arr[2]),
+      atMs: dco_decode_i_64(arr[3]),
+    );
+  }
+
+  @protected
+  ImageRouteScoreEntryDto dco_decode_image_route_score_entry_dto(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    final arr = raw as List<dynamic>;
+    if (arr.length != 6)
+      throw Exception('unexpected arr length: expect 6 but see ${arr.length}');
+    return ImageRouteScoreEntryDto(
+      candidate: dco_decode_String(arr[0]),
+      cost: dco_decode_f_64(arr[1]),
+      weight: dco_decode_f_64(arr[2]),
+      failureShare: dco_decode_f_64(arr[3]),
+      atMs: dco_decode_i_64(arr[4]),
+      servesRanges: dco_decode_bool(arr[5]),
+    );
   }
 
   @protected
@@ -1872,9 +2116,25 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
-  List<CustomProxy> dco_decode_list_custom_proxy(dynamic raw) {
+  List<DnsAnswerDto> dco_decode_list_dns_answer_dto(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
-    return (raw as List<dynamic>).map(dco_decode_custom_proxy).toList();
+    return (raw as List<dynamic>).map(dco_decode_dns_answer_dto).toList();
+  }
+
+  @protected
+  List<HttpsSvcParamDto> dco_decode_list_https_svc_param_dto(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return (raw as List<dynamic>).map(dco_decode_https_svc_param_dto).toList();
+  }
+
+  @protected
+  List<ImageRouteScoreEntryDto> dco_decode_list_image_route_score_entry_dto(
+    dynamic raw,
+  ) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return (raw as List<dynamic>)
+        .map(dco_decode_image_route_score_entry_dto)
+        .toList();
   }
 
   @protected
@@ -1896,29 +2156,19 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
-  List<(String, List<String>)> dco_decode_list_record_string_list_string(
+  List<TransportDnsOverrideDto> dco_decode_list_transport_dns_override_dto(
     dynamic raw,
   ) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     return (raw as List<dynamic>)
-        .map(dco_decode_record_string_list_string)
+        .map(dco_decode_transport_dns_override_dto)
         .toList();
   }
 
   @protected
-  List<(String, MultipartItem)> dco_decode_list_record_string_multipart_item(
-    dynamic raw,
-  ) {
+  List<TransportHeaderDto> dco_decode_list_transport_header_dto(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
-    return (raw as List<dynamic>)
-        .map(dco_decode_record_string_multipart_item)
-        .toList();
-  }
-
-  @protected
-  List<(String, String)> dco_decode_list_record_string_string(dynamic raw) {
-    // Codec=Dco (DartCObject based), see doc to use other codecs
-    return (raw as List<dynamic>).map(dco_decode_record_string_string).toList();
+    return (raw as List<dynamic>).map(dco_decode_transport_header_dto).toList();
   }
 
   @protected
@@ -1928,161 +2178,53 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
-  MultipartItem dco_decode_multipart_item(dynamic raw) {
-    // Codec=Dco (DartCObject based), see doc to use other codecs
-    final arr = raw as List<dynamic>;
-    if (arr.length != 3)
-      throw Exception('unexpected arr length: expect 3 but see ${arr.length}');
-    return MultipartItem(
-      value: dco_decode_multipart_value(arr[0]),
-      fileName: dco_decode_opt_String(arr[1]),
-      contentType: dco_decode_opt_String(arr[2]),
-    );
-  }
-
-  @protected
-  MultipartPayload dco_decode_multipart_payload(dynamic raw) {
-    // Codec=Dco (DartCObject based), see doc to use other codecs
-    final arr = raw as List<dynamic>;
-    if (arr.length != 1)
-      throw Exception('unexpected arr length: expect 1 but see ${arr.length}');
-    return MultipartPayload(
-      parts: dco_decode_list_record_string_multipart_item(arr[0]),
-    );
-  }
-
-  @protected
-  MultipartValue dco_decode_multipart_value(dynamic raw) {
-    // Codec=Dco (DartCObject based), see doc to use other codecs
-    switch (raw[0]) {
-      case 0:
-        return MultipartValue_Text(
-          dco_decode_String(raw[1]),
-        );
-      case 1:
-        return MultipartValue_Bytes(
-          dco_decode_list_prim_u_8_strict(raw[1]),
-        );
-      case 2:
-        return MultipartValue_File(
-          dco_decode_String(raw[1]),
-        );
-      default:
-        throw Exception("unreachable");
-    }
-  }
-
-  @protected
-  RequestClient?
-  dco_decode_opt_AutoExplicit_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerRequestClient(
-    dynamic raw,
-  ) {
-    // Codec=Dco (DartCObject based), see doc to use other codecs
-    return raw == null
-        ? null
-        : dco_decode_AutoExplicit_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerRequestClient(
-            raw,
-          );
-  }
-
-  @protected
   String? dco_decode_opt_String(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     return raw == null ? null : dco_decode_String(raw);
   }
 
   @protected
-  Dart2RustStreamReceiver?
-  dco_decode_opt_box_autoadd_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerDart2RustStreamReceiver(
+  ContentRangeDto? dco_decode_opt_box_autoadd_content_range_dto(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return raw == null ? null : dco_decode_box_autoadd_content_range_dto(raw);
+  }
+
+  @protected
+  DnsQuestionDto? dco_decode_opt_box_autoadd_dns_question_dto(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return raw == null ? null : dco_decode_box_autoadd_dns_question_dto(raw);
+  }
+
+  @protected
+  PlatformInt64? dco_decode_opt_box_autoadd_i_64(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return raw == null ? null : dco_decode_box_autoadd_i_64(raw);
+  }
+
+  @protected
+  TransferEnvelopeDto? dco_decode_opt_box_autoadd_transfer_envelope_dto(
     dynamic raw,
   ) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     return raw == null
         ? null
-        : dco_decode_box_autoadd_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerDart2RustStreamReceiver(
-            raw,
-          );
+        : dco_decode_box_autoadd_transfer_envelope_dto(raw);
   }
 
   @protected
-  DnsSettings?
-  dco_decode_opt_box_autoadd_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerDnsSettings(
+  TransportErrorKindDto? dco_decode_opt_box_autoadd_transport_error_kind_dto(
     dynamic raw,
   ) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     return raw == null
         ? null
-        : dco_decode_box_autoadd_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerDnsSettings(
-            raw,
-          );
+        : dco_decode_box_autoadd_transport_error_kind_dto(raw);
   }
 
   @protected
-  Duration? dco_decode_opt_box_autoadd_Chrono_Duration(dynamic raw) {
+  int? dco_decode_opt_box_autoadd_u_16(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
-    return raw == null ? null : dco_decode_box_autoadd_Chrono_Duration(raw);
-  }
-
-  @protected
-  ClientCertificate? dco_decode_opt_box_autoadd_client_certificate(
-    dynamic raw,
-  ) {
-    // Codec=Dco (DartCObject based), see doc to use other codecs
-    return raw == null ? null : dco_decode_box_autoadd_client_certificate(raw);
-  }
-
-  @protected
-  ClientSettings? dco_decode_opt_box_autoadd_client_settings(dynamic raw) {
-    // Codec=Dco (DartCObject based), see doc to use other codecs
-    return raw == null ? null : dco_decode_box_autoadd_client_settings(raw);
-  }
-
-  @protected
-  CookieSettings? dco_decode_opt_box_autoadd_cookie_settings(dynamic raw) {
-    // Codec=Dco (DartCObject based), see doc to use other codecs
-    return raw == null ? null : dco_decode_box_autoadd_cookie_settings(raw);
-  }
-
-  @protected
-  HttpBody? dco_decode_opt_box_autoadd_http_body(dynamic raw) {
-    // Codec=Dco (DartCObject based), see doc to use other codecs
-    return raw == null ? null : dco_decode_box_autoadd_http_body(raw);
-  }
-
-  @protected
-  HttpHeaders? dco_decode_opt_box_autoadd_http_headers(dynamic raw) {
-    // Codec=Dco (DartCObject based), see doc to use other codecs
-    return raw == null ? null : dco_decode_box_autoadd_http_headers(raw);
-  }
-
-  @protected
-  ProxySettings? dco_decode_opt_box_autoadd_proxy_settings(dynamic raw) {
-    // Codec=Dco (DartCObject based), see doc to use other codecs
-    return raw == null ? null : dco_decode_box_autoadd_proxy_settings(raw);
-  }
-
-  @protected
-  RedirectSettings? dco_decode_opt_box_autoadd_redirect_settings(dynamic raw) {
-    // Codec=Dco (DartCObject based), see doc to use other codecs
-    return raw == null ? null : dco_decode_box_autoadd_redirect_settings(raw);
-  }
-
-  @protected
-  TimeoutSettings? dco_decode_opt_box_autoadd_timeout_settings(dynamic raw) {
-    // Codec=Dco (DartCObject based), see doc to use other codecs
-    return raw == null ? null : dco_decode_box_autoadd_timeout_settings(raw);
-  }
-
-  @protected
-  TlsSettings? dco_decode_opt_box_autoadd_tls_settings(dynamic raw) {
-    // Codec=Dco (DartCObject based), see doc to use other codecs
-    return raw == null ? null : dco_decode_box_autoadd_tls_settings(raw);
-  }
-
-  @protected
-  TlsVersion? dco_decode_opt_box_autoadd_tls_version(dynamic raw) {
-    // Codec=Dco (DartCObject based), see doc to use other codecs
-    return raw == null ? null : dco_decode_box_autoadd_tls_version(raw);
+    return raw == null ? null : dco_decode_box_autoadd_u_16(raw);
   }
 
   @protected
@@ -2092,195 +2234,202 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
-  List<(String, String)>? dco_decode_opt_list_record_string_string(
+  List<TransportHeaderDto>? dco_decode_opt_list_transport_header_dto(
     dynamic raw,
   ) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
-    return raw == null ? null : dco_decode_list_record_string_string(raw);
+    return raw == null ? null : dco_decode_list_transport_header_dto(raw);
   }
 
   @protected
-  ProxyCondition dco_decode_proxy_condition(dynamic raw) {
+  ParsedTransferInputDto dco_decode_parsed_transfer_input_dto(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
-    return ProxyCondition.values[raw as int];
+    final arr = raw as List<dynamic>;
+    if (arr.length != 3)
+      throw Exception('unexpected arr length: expect 3 but see ${arr.length}');
+    return ParsedTransferInputDto(
+      kind: dco_decode_parsed_transfer_input_kind_dto(arr[0]),
+      envelope: dco_decode_opt_box_autoadd_transfer_envelope_dto(arr[1]),
+      refreshToken: dco_decode_opt_String(arr[2]),
+    );
   }
 
   @protected
-  ProxySettings dco_decode_proxy_settings(dynamic raw) {
-    // Codec=Dco (DartCObject based), see doc to use other codecs
-    switch (raw[0]) {
-      case 0:
-        return ProxySettings_NoProxy();
-      case 1:
-        return ProxySettings_CustomProxyList(
-          dco_decode_list_custom_proxy(raw[1]),
-        );
-      default:
-        throw Exception("unreachable");
-    }
-  }
-
-  @protected
-  (Dart2RustStreamSink, Dart2RustStreamReceiver)
-  dco_decode_record_auto_owned_rust_opaque_flutter_rust_bridgefor_generated_rust_auto_opaque_inner_dart_2_rust_stream_sink_auto_owned_rust_opaque_flutter_rust_bridgefor_generated_rust_auto_opaque_inner_dart_2_rust_stream_receiver(
+  ParsedTransferInputKindDto dco_decode_parsed_transfer_input_kind_dto(
     dynamic raw,
   ) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
-    final arr = raw as List<dynamic>;
-    if (arr.length != 2) {
-      throw Exception('Expected 2 elements, got ${arr.length}');
-    }
-    return (
-      dco_decode_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerDart2RustStreamSink(
-        arr[0],
-      ),
-      dco_decode_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerDart2RustStreamReceiver(
-        arr[1],
-      ),
-    );
+    return ParsedTransferInputKindDto.values[raw as int];
   }
 
   @protected
-  (String, List<String>) dco_decode_record_string_list_string(dynamic raw) {
-    // Codec=Dco (DartCObject based), see doc to use other codecs
-    final arr = raw as List<dynamic>;
-    if (arr.length != 2) {
-      throw Exception('Expected 2 elements, got ${arr.length}');
-    }
-    return (
-      dco_decode_String(arr[0]),
-      dco_decode_list_String(arr[1]),
-    );
-  }
-
-  @protected
-  (String, MultipartItem) dco_decode_record_string_multipart_item(dynamic raw) {
-    // Codec=Dco (DartCObject based), see doc to use other codecs
-    final arr = raw as List<dynamic>;
-    if (arr.length != 2) {
-      throw Exception('Expected 2 elements, got ${arr.length}');
-    }
-    return (
-      dco_decode_String(arr[0]),
-      dco_decode_multipart_item(arr[1]),
-    );
-  }
-
-  @protected
-  (String, String) dco_decode_record_string_string(dynamic raw) {
-    // Codec=Dco (DartCObject based), see doc to use other codecs
-    final arr = raw as List<dynamic>;
-    if (arr.length != 2) {
-      throw Exception('Expected 2 elements, got ${arr.length}');
-    }
-    return (
-      dco_decode_String(arr[0]),
-      dco_decode_String(arr[1]),
-    );
-  }
-
-  @protected
-  RedirectSettings dco_decode_redirect_settings(dynamic raw) {
-    // Codec=Dco (DartCObject based), see doc to use other codecs
-    switch (raw[0]) {
-      case 0:
-        return RedirectSettings_NoRedirect();
-      case 1:
-        return RedirectSettings_LimitedRedirects(
-          dco_decode_i_32(raw[1]),
-        );
-      default:
-        throw Exception("unreachable");
-    }
-  }
-
-  @protected
-  RhttpError dco_decode_rhttp_error(dynamic raw) {
-    // Codec=Dco (DartCObject based), see doc to use other codecs
-    switch (raw[0]) {
-      case 0:
-        return RhttpError_RhttpCancelError();
-      case 1:
-        return RhttpError_RhttpTimeoutError();
-      case 2:
-        return RhttpError_RhttpRedirectError();
-      case 3:
-        return RhttpError_RhttpStatusCodeError(
-          dco_decode_u_16(raw[1]),
-          dco_decode_list_record_string_string(raw[2]),
-          dco_decode_box_autoadd_http_response_body(raw[3]),
-        );
-      case 4:
-        return RhttpError_RhttpInvalidCertificateError(
-          dco_decode_String(raw[1]),
-        );
-      case 5:
-        return RhttpError_RhttpConnectionError(
-          dco_decode_String(raw[1]),
-        );
-      case 6:
-        return RhttpError_RhttpUnknownError(
-          dco_decode_String(raw[1]),
-        );
-      default:
-        throw Exception("unreachable");
-    }
-  }
-
-  @protected
-  RootCertSource dco_decode_root_cert_source(dynamic raw) {
-    // Codec=Dco (DartCObject based), see doc to use other codecs
-    return RootCertSource.values[raw as int];
-  }
-
-  @protected
-  StaticDnsSettings dco_decode_static_dns_settings(dynamic raw) {
-    // Codec=Dco (DartCObject based), see doc to use other codecs
-    final arr = raw as List<dynamic>;
-    if (arr.length != 2)
-      throw Exception('unexpected arr length: expect 2 but see ${arr.length}');
-    return StaticDnsSettings(
-      overrides: dco_decode_Map_String_list_String_None(arr[0]),
-      fallback: dco_decode_opt_String(arr[1]),
-    );
-  }
-
-  @protected
-  TimeoutSettings dco_decode_timeout_settings(dynamic raw) {
+  PixivCallbackDto dco_decode_pixiv_callback_dto(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     final arr = raw as List<dynamic>;
     if (arr.length != 4)
       throw Exception('unexpected arr length: expect 4 but see ${arr.length}');
-    return TimeoutSettings(
-      timeout: dco_decode_opt_box_autoadd_Chrono_Duration(arr[0]),
-      connectTimeout: dco_decode_opt_box_autoadd_Chrono_Duration(arr[1]),
-      keepAliveTimeout: dco_decode_opt_box_autoadd_Chrono_Duration(arr[2]),
-      keepAlivePing: dco_decode_opt_box_autoadd_Chrono_Duration(arr[3]),
+    return PixivCallbackDto(
+      kind: dco_decode_pixiv_callback_kind_dto(arr[0]),
+      code: dco_decode_opt_String(arr[1]),
+      state: dco_decode_opt_String(arr[2]),
+      reason: dco_decode_opt_String(arr[3]),
     );
   }
 
   @protected
-  TlsSettings dco_decode_tls_settings(dynamic raw) {
+  PixivCallbackKindDto dco_decode_pixiv_callback_kind_dto(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return PixivCallbackKindDto.values[raw as int];
+  }
+
+  @protected
+  TransferEnvelopeDto dco_decode_transfer_envelope_dto(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     final arr = raw as List<dynamic>;
     if (arr.length != 8)
       throw Exception('unexpected arr length: expect 8 but see ${arr.length}');
-    return TlsSettings(
-      rootCertSource: dco_decode_root_cert_source(arr[0]),
-      trustedRootCertificates: dco_decode_list_list_prim_u_8_strict(arr[1]),
-      verifyCertificates: dco_decode_bool(arr[2]),
-      clientCertificate: dco_decode_opt_box_autoadd_client_certificate(arr[3]),
-      minTlsVersion: dco_decode_opt_box_autoadd_tls_version(arr[4]),
-      maxTlsVersion: dco_decode_opt_box_autoadd_tls_version(arr[5]),
-      sni: dco_decode_bool(arr[6]),
-      echConfigList: dco_decode_opt_list_prim_u_8_strict(arr[7]),
+    return TransferEnvelopeDto(
+      version: dco_decode_u_32(arr[0]),
+      payloadType: dco_decode_String(arr[1]),
+      accountId: dco_decode_String(arr[2]),
+      userId: dco_decode_i_64(arr[3]),
+      accessToken: dco_decode_String(arr[4]),
+      refreshToken: dco_decode_String(arr[5]),
+      cookie: dco_decode_opt_String(arr[6]),
+      checksum: dco_decode_String(arr[7]),
     );
   }
 
   @protected
-  TlsVersion dco_decode_tls_version(dynamic raw) {
+  TransferFfiError dco_decode_transfer_ffi_error(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
-    return TlsVersion.values[raw as int];
+    final arr = raw as List<dynamic>;
+    if (arr.length != 1)
+      throw Exception('unexpected arr length: expect 1 but see ${arr.length}');
+    return TransferFfiError(
+      message: dco_decode_String(arr[0]),
+    );
+  }
+
+  @protected
+  TransportClientConfigDto dco_decode_transport_client_config_dto(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    final arr = raw as List<dynamic>;
+    if (arr.length != 6)
+      throw Exception('unexpected arr length: expect 6 but see ${arr.length}');
+    return TransportClientConfigDto(
+      httpVersion: dco_decode_transport_http_version_dto(arr[0]),
+      tlsMode: dco_decode_transport_tls_mode_dto(arr[1]),
+      echConfigList: dco_decode_opt_list_prim_u_8_strict(arr[2]),
+      dnsOverrides: dco_decode_list_transport_dns_override_dto(arr[3]),
+      connectTimeoutMs: dco_decode_opt_box_autoadd_i_64(arr[4]),
+      timeoutMs: dco_decode_opt_box_autoadd_i_64(arr[5]),
+    );
+  }
+
+  @protected
+  TransportDnsOverrideDto dco_decode_transport_dns_override_dto(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    final arr = raw as List<dynamic>;
+    if (arr.length != 2)
+      throw Exception('unexpected arr length: expect 2 but see ${arr.length}');
+    return TransportDnsOverrideDto(
+      host: dco_decode_String(arr[0]),
+      addresses: dco_decode_list_String(arr[1]),
+    );
+  }
+
+  @protected
+  TransportErrorKindDto dco_decode_transport_error_kind_dto(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return TransportErrorKindDto.values[raw as int];
+  }
+
+  @protected
+  TransportFfiError dco_decode_transport_ffi_error(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    final arr = raw as List<dynamic>;
+    if (arr.length != 2)
+      throw Exception('unexpected arr length: expect 2 but see ${arr.length}');
+    return TransportFfiError(
+      kind: dco_decode_transport_error_kind_dto(arr[0]),
+      message: dco_decode_String(arr[1]),
+    );
+  }
+
+  @protected
+  TransportHeaderDto dco_decode_transport_header_dto(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    final arr = raw as List<dynamic>;
+    if (arr.length != 2)
+      throw Exception('unexpected arr length: expect 2 but see ${arr.length}');
+    return TransportHeaderDto(
+      name: dco_decode_String(arr[0]),
+      value: dco_decode_String(arr[1]),
+    );
+  }
+
+  @protected
+  TransportHttpVersionDto dco_decode_transport_http_version_dto(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return TransportHttpVersionDto.values[raw as int];
+  }
+
+  @protected
+  TransportRequestDto dco_decode_transport_request_dto(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    final arr = raw as List<dynamic>;
+    if (arr.length != 4)
+      throw Exception('unexpected arr length: expect 4 but see ${arr.length}');
+    return TransportRequestDto(
+      method: dco_decode_String(arr[0]),
+      url: dco_decode_String(arr[1]),
+      headers: dco_decode_list_transport_header_dto(arr[2]),
+      body: dco_decode_list_prim_u_8_strict(arr[3]),
+    );
+  }
+
+  @protected
+  TransportResponseDto dco_decode_transport_response_dto(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    final arr = raw as List<dynamic>;
+    if (arr.length != 3)
+      throw Exception('unexpected arr length: expect 3 but see ${arr.length}');
+    return TransportResponseDto(
+      statusCode: dco_decode_u_16(arr[0]),
+      headers: dco_decode_list_transport_header_dto(arr[1]),
+      body: dco_decode_list_prim_u_8_strict(arr[2]),
+    );
+  }
+
+  @protected
+  TransportStreamEventDto dco_decode_transport_stream_event_dto(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    final arr = raw as List<dynamic>;
+    if (arr.length != 6)
+      throw Exception('unexpected arr length: expect 6 but see ${arr.length}');
+    return TransportStreamEventDto(
+      kind: dco_decode_transport_stream_event_kind_dto(arr[0]),
+      statusCode: dco_decode_opt_box_autoadd_u_16(arr[1]),
+      headers: dco_decode_opt_list_transport_header_dto(arr[2]),
+      chunk: dco_decode_opt_list_prim_u_8_strict(arr[3]),
+      errorKind: dco_decode_opt_box_autoadd_transport_error_kind_dto(arr[4]),
+      errorMessage: dco_decode_opt_String(arr[5]),
+    );
+  }
+
+  @protected
+  TransportStreamEventKindDto dco_decode_transport_stream_event_kind_dto(
+    dynamic raw,
+  ) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return TransportStreamEventKindDto.values[raw as int];
+  }
+
+  @protected
+  TransportTlsModeDto dco_decode_transport_tls_mode_dto(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return TransportTlsModeDto.values[raw as int];
   }
 
   @protected
@@ -2403,61 +2552,36 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
-  RequestClient
-  sse_decode_AutoExplicit_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerRequestClient(
+  NativeCancelToken
+  sse_decode_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerNativeCancelToken(
     SseDeserializer deserializer,
   ) {
     // Codec=Sse (Serialization based), see doc to use other codecs
-    var inner =
-        sse_decode_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerRequestClient(
-          deserializer,
-        );
-    return inner;
-  }
-
-  @protected
-  CancellationToken
-  sse_decode_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerCancellationToken(
-    SseDeserializer deserializer,
-  ) {
-    // Codec=Sse (Serialization based), see doc to use other codecs
-    return CancellationTokenImpl.frbInternalSseDecode(
+    return NativeCancelTokenImpl.frbInternalSseDecode(
       sse_decode_usize(deserializer),
       sse_decode_i_32(deserializer),
     );
   }
 
   @protected
-  Dart2RustStreamReceiver
-  sse_decode_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerDart2RustStreamReceiver(
+  NativeImageRouteScores
+  sse_decode_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerNativeImageRouteScores(
     SseDeserializer deserializer,
   ) {
     // Codec=Sse (Serialization based), see doc to use other codecs
-    return Dart2RustStreamReceiverImpl.frbInternalSseDecode(
+    return NativeImageRouteScoresImpl.frbInternalSseDecode(
       sse_decode_usize(deserializer),
       sse_decode_i_32(deserializer),
     );
   }
 
   @protected
-  Dart2RustStreamSink
-  sse_decode_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerDart2RustStreamSink(
+  NativeTransportClient
+  sse_decode_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerNativeTransportClient(
     SseDeserializer deserializer,
   ) {
     // Codec=Sse (Serialization based), see doc to use other codecs
-    return Dart2RustStreamSinkImpl.frbInternalSseDecode(
-      sse_decode_usize(deserializer),
-      sse_decode_i_32(deserializer),
-    );
-  }
-
-  @protected
-  DnsSettings
-  sse_decode_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerDnsSettings(
-    SseDeserializer deserializer,
-  ) {
-    // Codec=Sse (Serialization based), see doc to use other codecs
-    return DnsSettingsImpl.frbInternalSseDecode(
+    return NativeTransportClientImpl.frbInternalSseDecode(
       sse_decode_usize(deserializer),
       sse_decode_i_32(deserializer),
     );
@@ -2476,36 +2600,36 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
-  RequestClient
-  sse_decode_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerRequestClient(
+  NativeCancelToken
+  sse_decode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerNativeCancelToken(
     SseDeserializer deserializer,
   ) {
     // Codec=Sse (Serialization based), see doc to use other codecs
-    return RequestClientImpl.frbInternalSseDecode(
+    return NativeCancelTokenImpl.frbInternalSseDecode(
       sse_decode_usize(deserializer),
       sse_decode_i_32(deserializer),
     );
   }
 
   @protected
-  Dart2RustStreamSink
-  sse_decode_Auto_RefMut_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerDart2RustStreamSink(
+  NativeImageRouteScores
+  sse_decode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerNativeImageRouteScores(
     SseDeserializer deserializer,
   ) {
     // Codec=Sse (Serialization based), see doc to use other codecs
-    return Dart2RustStreamSinkImpl.frbInternalSseDecode(
+    return NativeImageRouteScoresImpl.frbInternalSseDecode(
       sse_decode_usize(deserializer),
       sse_decode_i_32(deserializer),
     );
   }
 
   @protected
-  CancellationToken
-  sse_decode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerCancellationToken(
+  NativeTransportClient
+  sse_decode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerNativeTransportClient(
     SseDeserializer deserializer,
   ) {
     // Codec=Sse (Serialization based), see doc to use other codecs
-    return CancellationTokenImpl.frbInternalSseDecode(
+    return NativeTransportClientImpl.frbInternalSseDecode(
       sse_decode_usize(deserializer),
       sse_decode_i_32(deserializer),
     );
@@ -2524,92 +2648,36 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
-  RequestClient
-  sse_decode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerRequestClient(
+  NativeCancelToken
+  sse_decode_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerNativeCancelToken(
     SseDeserializer deserializer,
   ) {
     // Codec=Sse (Serialization based), see doc to use other codecs
-    return RequestClientImpl.frbInternalSseDecode(
+    return NativeCancelTokenImpl.frbInternalSseDecode(
       sse_decode_usize(deserializer),
       sse_decode_i_32(deserializer),
     );
   }
 
   @protected
-  Duration sse_decode_Chrono_Duration(SseDeserializer deserializer) {
-    // Codec=Sse (Serialization based), see doc to use other codecs
-    var inner = sse_decode_i_64(deserializer);
-    return Duration(microseconds: inner.toInt());
-  }
-
-  @protected
-  Object sse_decode_DartOpaque(SseDeserializer deserializer) {
-    // Codec=Sse (Serialization based), see doc to use other codecs
-    var inner = sse_decode_isize(deserializer);
-    return decodeDartOpaque(inner, generalizedFrbRustBinding);
-  }
-
-  @protected
-  Map<String, String> sse_decode_Map_String_String_None(
+  NativeImageRouteScores
+  sse_decode_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerNativeImageRouteScores(
     SseDeserializer deserializer,
   ) {
     // Codec=Sse (Serialization based), see doc to use other codecs
-    var inner = sse_decode_list_record_string_string(deserializer);
-    return Map.fromEntries(inner.map((e) => MapEntry(e.$1, e.$2)));
-  }
-
-  @protected
-  Map<String, List<String>> sse_decode_Map_String_list_String_None(
-    SseDeserializer deserializer,
-  ) {
-    // Codec=Sse (Serialization based), see doc to use other codecs
-    var inner = sse_decode_list_record_string_list_string(deserializer);
-    return Map.fromEntries(inner.map((e) => MapEntry(e.$1, e.$2)));
-  }
-
-  @protected
-  CancellationToken
-  sse_decode_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerCancellationToken(
-    SseDeserializer deserializer,
-  ) {
-    // Codec=Sse (Serialization based), see doc to use other codecs
-    return CancellationTokenImpl.frbInternalSseDecode(
+    return NativeImageRouteScoresImpl.frbInternalSseDecode(
       sse_decode_usize(deserializer),
       sse_decode_i_32(deserializer),
     );
   }
 
   @protected
-  Dart2RustStreamReceiver
-  sse_decode_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerDart2RustStreamReceiver(
+  NativeTransportClient
+  sse_decode_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerNativeTransportClient(
     SseDeserializer deserializer,
   ) {
     // Codec=Sse (Serialization based), see doc to use other codecs
-    return Dart2RustStreamReceiverImpl.frbInternalSseDecode(
-      sse_decode_usize(deserializer),
-      sse_decode_i_32(deserializer),
-    );
-  }
-
-  @protected
-  Dart2RustStreamSink
-  sse_decode_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerDart2RustStreamSink(
-    SseDeserializer deserializer,
-  ) {
-    // Codec=Sse (Serialization based), see doc to use other codecs
-    return Dart2RustStreamSinkImpl.frbInternalSseDecode(
-      sse_decode_usize(deserializer),
-      sse_decode_i_32(deserializer),
-    );
-  }
-
-  @protected
-  DnsSettings
-  sse_decode_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerDnsSettings(
-    SseDeserializer deserializer,
-  ) {
-    // Codec=Sse (Serialization based), see doc to use other codecs
-    return DnsSettingsImpl.frbInternalSseDecode(
+    return NativeTransportClientImpl.frbInternalSseDecode(
       sse_decode_usize(deserializer),
       sse_decode_i_32(deserializer),
     );
@@ -2628,19 +2696,8 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
-  RequestClient
-  sse_decode_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerRequestClient(
-    SseDeserializer deserializer,
-  ) {
-    // Codec=Sse (Serialization based), see doc to use other codecs
-    return RequestClientImpl.frbInternalSseDecode(
-      sse_decode_usize(deserializer),
-      sse_decode_i_32(deserializer),
-    );
-  }
-
-  @protected
-  RustStreamSink<Uint8List> sse_decode_StreamSink_list_prim_u_8_strict_Sse(
+  RustStreamSink<TransportStreamEventDto>
+  sse_decode_StreamSink_transport_stream_event_dto_Sse(
     SseDeserializer deserializer,
   ) {
     // Codec=Sse (Serialization based), see doc to use other codecs
@@ -2661,139 +2718,71 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
-  Dart2RustStreamReceiver
-  sse_decode_box_autoadd_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerDart2RustStreamReceiver(
+  ContentRangeDto sse_decode_box_autoadd_content_range_dto(
     SseDeserializer deserializer,
   ) {
     // Codec=Sse (Serialization based), see doc to use other codecs
-    return (sse_decode_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerDart2RustStreamReceiver(
-      deserializer,
-    ));
+    return (sse_decode_content_range_dto(deserializer));
   }
 
   @protected
-  DnsSettings
-  sse_decode_box_autoadd_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerDnsSettings(
+  DnsQuestionDto sse_decode_box_autoadd_dns_question_dto(
     SseDeserializer deserializer,
   ) {
     // Codec=Sse (Serialization based), see doc to use other codecs
-    return (sse_decode_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerDnsSettings(
-      deserializer,
-    ));
+    return (sse_decode_dns_question_dto(deserializer));
   }
 
   @protected
-  Duration sse_decode_box_autoadd_Chrono_Duration(
+  PlatformInt64 sse_decode_box_autoadd_i_64(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    return (sse_decode_i_64(deserializer));
+  }
+
+  @protected
+  ImageRouteSampleDto sse_decode_box_autoadd_image_route_sample_dto(
     SseDeserializer deserializer,
   ) {
     // Codec=Sse (Serialization based), see doc to use other codecs
-    return (sse_decode_Chrono_Duration(deserializer));
+    return (sse_decode_image_route_sample_dto(deserializer));
   }
 
   @protected
-  ClientCertificate sse_decode_box_autoadd_client_certificate(
+  TransferEnvelopeDto sse_decode_box_autoadd_transfer_envelope_dto(
     SseDeserializer deserializer,
   ) {
     // Codec=Sse (Serialization based), see doc to use other codecs
-    return (sse_decode_client_certificate(deserializer));
+    return (sse_decode_transfer_envelope_dto(deserializer));
   }
 
   @protected
-  ClientSettings sse_decode_box_autoadd_client_settings(
+  TransportClientConfigDto sse_decode_box_autoadd_transport_client_config_dto(
     SseDeserializer deserializer,
   ) {
     // Codec=Sse (Serialization based), see doc to use other codecs
-    return (sse_decode_client_settings(deserializer));
+    return (sse_decode_transport_client_config_dto(deserializer));
   }
 
   @protected
-  CookieSettings sse_decode_box_autoadd_cookie_settings(
+  TransportErrorKindDto sse_decode_box_autoadd_transport_error_kind_dto(
     SseDeserializer deserializer,
   ) {
     // Codec=Sse (Serialization based), see doc to use other codecs
-    return (sse_decode_cookie_settings(deserializer));
+    return (sse_decode_transport_error_kind_dto(deserializer));
   }
 
   @protected
-  HttpBody sse_decode_box_autoadd_http_body(SseDeserializer deserializer) {
-    // Codec=Sse (Serialization based), see doc to use other codecs
-    return (sse_decode_http_body(deserializer));
-  }
-
-  @protected
-  HttpHeaders sse_decode_box_autoadd_http_headers(
+  TransportRequestDto sse_decode_box_autoadd_transport_request_dto(
     SseDeserializer deserializer,
   ) {
     // Codec=Sse (Serialization based), see doc to use other codecs
-    return (sse_decode_http_headers(deserializer));
+    return (sse_decode_transport_request_dto(deserializer));
   }
 
   @protected
-  HttpMethod sse_decode_box_autoadd_http_method(SseDeserializer deserializer) {
+  int sse_decode_box_autoadd_u_16(SseDeserializer deserializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
-    return (sse_decode_http_method(deserializer));
-  }
-
-  @protected
-  HttpResponseBody sse_decode_box_autoadd_http_response_body(
-    SseDeserializer deserializer,
-  ) {
-    // Codec=Sse (Serialization based), see doc to use other codecs
-    return (sse_decode_http_response_body(deserializer));
-  }
-
-  @protected
-  MultipartPayload sse_decode_box_autoadd_multipart_payload(
-    SseDeserializer deserializer,
-  ) {
-    // Codec=Sse (Serialization based), see doc to use other codecs
-    return (sse_decode_multipart_payload(deserializer));
-  }
-
-  @protected
-  ProxySettings sse_decode_box_autoadd_proxy_settings(
-    SseDeserializer deserializer,
-  ) {
-    // Codec=Sse (Serialization based), see doc to use other codecs
-    return (sse_decode_proxy_settings(deserializer));
-  }
-
-  @protected
-  RedirectSettings sse_decode_box_autoadd_redirect_settings(
-    SseDeserializer deserializer,
-  ) {
-    // Codec=Sse (Serialization based), see doc to use other codecs
-    return (sse_decode_redirect_settings(deserializer));
-  }
-
-  @protected
-  StaticDnsSettings sse_decode_box_autoadd_static_dns_settings(
-    SseDeserializer deserializer,
-  ) {
-    // Codec=Sse (Serialization based), see doc to use other codecs
-    return (sse_decode_static_dns_settings(deserializer));
-  }
-
-  @protected
-  TimeoutSettings sse_decode_box_autoadd_timeout_settings(
-    SseDeserializer deserializer,
-  ) {
-    // Codec=Sse (Serialization based), see doc to use other codecs
-    return (sse_decode_timeout_settings(deserializer));
-  }
-
-  @protected
-  TlsSettings sse_decode_box_autoadd_tls_settings(
-    SseDeserializer deserializer,
-  ) {
-    // Codec=Sse (Serialization based), see doc to use other codecs
-    return (sse_decode_tls_settings(deserializer));
-  }
-
-  @protected
-  TlsVersion sse_decode_box_autoadd_tls_version(SseDeserializer deserializer) {
-    // Codec=Sse (Serialization based), see doc to use other codecs
-    return (sse_decode_tls_version(deserializer));
+    return (sse_decode_u_16(deserializer));
   }
 
   @protected
@@ -2813,67 +2802,73 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
-  ClientCertificate sse_decode_client_certificate(
-    SseDeserializer deserializer,
-  ) {
+  ContentRangeDto sse_decode_content_range_dto(SseDeserializer deserializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
-    var var_certificate = sse_decode_list_prim_u_8_strict(deserializer);
-    var var_privateKey = sse_decode_list_prim_u_8_strict(deserializer);
-    return ClientCertificate(
-      certificate: var_certificate,
-      privateKey: var_privateKey,
+    var var_start = sse_decode_i_64(deserializer);
+    var var_end = sse_decode_i_64(deserializer);
+    var var_total = sse_decode_opt_box_autoadd_i_64(deserializer);
+    return ContentRangeDto(start: var_start, end: var_end, total: var_total);
+  }
+
+  @protected
+  DnsAnswerDto sse_decode_dns_answer_dto(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var var_name = sse_decode_String(deserializer);
+    var var_rtype = sse_decode_u_16(deserializer);
+    var var_ttl = sse_decode_u_32(deserializer);
+    var var_addressBytes = sse_decode_opt_list_prim_u_8_strict(deserializer);
+    var var_rdata = sse_decode_opt_list_prim_u_8_strict(deserializer);
+    return DnsAnswerDto(
+      name: var_name,
+      rtype: var_rtype,
+      ttl: var_ttl,
+      addressBytes: var_addressBytes,
+      rdata: var_rdata,
     );
   }
 
   @protected
-  ClientSettings sse_decode_client_settings(SseDeserializer deserializer) {
+  DnsFfiError sse_decode_dns_ffi_error(SseDeserializer deserializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
-    var var_cookieSettings = sse_decode_opt_box_autoadd_cookie_settings(
-      deserializer,
-    );
-    var var_httpVersionPref = sse_decode_http_version_pref(deserializer);
-    var var_timeoutSettings = sse_decode_opt_box_autoadd_timeout_settings(
-      deserializer,
-    );
-    var var_throwOnStatusCode = sse_decode_bool(deserializer);
-    var var_proxySettings = sse_decode_opt_box_autoadd_proxy_settings(
-      deserializer,
-    );
-    var var_redirectSettings = sse_decode_opt_box_autoadd_redirect_settings(
-      deserializer,
-    );
-    var var_tlsSettings = sse_decode_opt_box_autoadd_tls_settings(deserializer);
-    var var_dnsSettings =
-        sse_decode_opt_box_autoadd_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerDnsSettings(
-          deserializer,
-        );
-    var var_userAgent = sse_decode_opt_String(deserializer);
-    return ClientSettings(
-      cookieSettings: var_cookieSettings,
-      httpVersionPref: var_httpVersionPref,
-      timeoutSettings: var_timeoutSettings,
-      throwOnStatusCode: var_throwOnStatusCode,
-      proxySettings: var_proxySettings,
-      redirectSettings: var_redirectSettings,
-      tlsSettings: var_tlsSettings,
-      dnsSettings: var_dnsSettings,
-      userAgent: var_userAgent,
-    );
+    var var_kind = sse_decode_dns_ffi_error_kind(deserializer);
+    var var_message = sse_decode_String(deserializer);
+    return DnsFfiError(kind: var_kind, message: var_message);
   }
 
   @protected
-  CookieSettings sse_decode_cookie_settings(SseDeserializer deserializer) {
+  DnsFfiErrorKind sse_decode_dns_ffi_error_kind(SseDeserializer deserializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
-    var var_storeCookies = sse_decode_bool(deserializer);
-    return CookieSettings(storeCookies: var_storeCookies);
+    var inner = sse_decode_i_32(deserializer);
+    return DnsFfiErrorKind.values[inner];
   }
 
   @protected
-  CustomProxy sse_decode_custom_proxy(SseDeserializer deserializer) {
+  DnsQuestionDto sse_decode_dns_question_dto(SseDeserializer deserializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
-    var var_url = sse_decode_String(deserializer);
-    var var_condition = sse_decode_proxy_condition(deserializer);
-    return CustomProxy(url: var_url, condition: var_condition);
+    var var_name = sse_decode_String(deserializer);
+    var var_qtype = sse_decode_u_16(deserializer);
+    return DnsQuestionDto(name: var_name, qtype: var_qtype);
+  }
+
+  @protected
+  DnsResponseDto sse_decode_dns_response_dto(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var var_id = sse_decode_u_16(deserializer);
+    var var_isTruncated = sse_decode_bool(deserializer);
+    var var_rcode = sse_decode_u_8(deserializer);
+    var var_question = sse_decode_opt_box_autoadd_dns_question_dto(
+      deserializer,
+    );
+    var var_answers = sse_decode_list_dns_answer_dto(deserializer);
+    var var_rawSize = sse_decode_u_32(deserializer);
+    return DnsResponseDto(
+      id: var_id,
+      isTruncated: var_isTruncated,
+      rcode: var_rcode,
+      question: var_question,
+      answers: var_answers,
+      rawSize: var_rawSize,
+    );
   }
 
   @protected
@@ -2883,109 +2878,13 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
-  HttpBody sse_decode_http_body(SseDeserializer deserializer) {
+  HttpsSvcParamDto sse_decode_https_svc_param_dto(
+    SseDeserializer deserializer,
+  ) {
     // Codec=Sse (Serialization based), see doc to use other codecs
-
-    var tag_ = sse_decode_i_32(deserializer);
-    switch (tag_) {
-      case 0:
-        var var_field0 = sse_decode_String(deserializer);
-        return HttpBody_Text(var_field0);
-      case 1:
-        var var_field0 = sse_decode_list_prim_u_8_strict(deserializer);
-        return HttpBody_Bytes(var_field0);
-      case 2:
-        return HttpBody_BytesStream();
-      case 3:
-        var var_field0 = sse_decode_Map_String_String_None(deserializer);
-        return HttpBody_Form(var_field0);
-      case 4:
-        var var_field0 = sse_decode_box_autoadd_multipart_payload(deserializer);
-        return HttpBody_Multipart(var_field0);
-      default:
-        throw UnimplementedError('');
-    }
-  }
-
-  @protected
-  HttpExpectBody sse_decode_http_expect_body(SseDeserializer deserializer) {
-    // Codec=Sse (Serialization based), see doc to use other codecs
-    var inner = sse_decode_i_32(deserializer);
-    return HttpExpectBody.values[inner];
-  }
-
-  @protected
-  HttpHeaders sse_decode_http_headers(SseDeserializer deserializer) {
-    // Codec=Sse (Serialization based), see doc to use other codecs
-
-    var tag_ = sse_decode_i_32(deserializer);
-    switch (tag_) {
-      case 0:
-        var var_field0 = sse_decode_Map_String_String_None(deserializer);
-        return HttpHeaders_Map(var_field0);
-      case 1:
-        var var_field0 = sse_decode_list_record_string_string(deserializer);
-        return HttpHeaders_List(var_field0);
-      default:
-        throw UnimplementedError('');
-    }
-  }
-
-  @protected
-  HttpMethod sse_decode_http_method(SseDeserializer deserializer) {
-    // Codec=Sse (Serialization based), see doc to use other codecs
-    var var_method = sse_decode_String(deserializer);
-    return HttpMethod(method: var_method);
-  }
-
-  @protected
-  HttpResponse sse_decode_http_response(SseDeserializer deserializer) {
-    // Codec=Sse (Serialization based), see doc to use other codecs
-    var var_remoteIp = sse_decode_opt_String(deserializer);
-    var var_headers = sse_decode_list_record_string_string(deserializer);
-    var var_version = sse_decode_http_version(deserializer);
-    var var_statusCode = sse_decode_u_16(deserializer);
-    var var_body = sse_decode_http_response_body(deserializer);
-    return HttpResponse(
-      remoteIp: var_remoteIp,
-      headers: var_headers,
-      version: var_version,
-      statusCode: var_statusCode,
-      body: var_body,
-    );
-  }
-
-  @protected
-  HttpResponseBody sse_decode_http_response_body(SseDeserializer deserializer) {
-    // Codec=Sse (Serialization based), see doc to use other codecs
-
-    var tag_ = sse_decode_i_32(deserializer);
-    switch (tag_) {
-      case 0:
-        var var_field0 = sse_decode_String(deserializer);
-        return HttpResponseBody_Text(var_field0);
-      case 1:
-        var var_field0 = sse_decode_list_prim_u_8_strict(deserializer);
-        return HttpResponseBody_Bytes(var_field0);
-      case 2:
-        return HttpResponseBody_Stream();
-      default:
-        throw UnimplementedError('');
-    }
-  }
-
-  @protected
-  HttpVersion sse_decode_http_version(SseDeserializer deserializer) {
-    // Codec=Sse (Serialization based), see doc to use other codecs
-    var inner = sse_decode_i_32(deserializer);
-    return HttpVersion.values[inner];
-  }
-
-  @protected
-  HttpVersionPref sse_decode_http_version_pref(SseDeserializer deserializer) {
-    // Codec=Sse (Serialization based), see doc to use other codecs
-    var inner = sse_decode_i_32(deserializer);
-    return HttpVersionPref.values[inner];
+    var var_key = sse_decode_u_16(deserializer);
+    var var_value = sse_decode_list_prim_u_8_strict(deserializer);
+    return HttpsSvcParamDto(key: var_key, value: var_value);
   }
 
   @protected
@@ -3001,9 +2900,41 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
-  PlatformInt64 sse_decode_isize(SseDeserializer deserializer) {
+  ImageRouteSampleDto sse_decode_image_route_sample_dto(
+    SseDeserializer deserializer,
+  ) {
     // Codec=Sse (Serialization based), see doc to use other codecs
-    return deserializer.buffer.getPlatformInt64();
+    var var_candidate = sse_decode_String(deserializer);
+    var var_cost = sse_decode_f_64(deserializer);
+    var var_failed = sse_decode_bool(deserializer);
+    var var_atMs = sse_decode_i_64(deserializer);
+    return ImageRouteSampleDto(
+      candidate: var_candidate,
+      cost: var_cost,
+      failed: var_failed,
+      atMs: var_atMs,
+    );
+  }
+
+  @protected
+  ImageRouteScoreEntryDto sse_decode_image_route_score_entry_dto(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var var_candidate = sse_decode_String(deserializer);
+    var var_cost = sse_decode_f_64(deserializer);
+    var var_weight = sse_decode_f_64(deserializer);
+    var var_failureShare = sse_decode_f_64(deserializer);
+    var var_atMs = sse_decode_i_64(deserializer);
+    var var_servesRanges = sse_decode_bool(deserializer);
+    return ImageRouteScoreEntryDto(
+      candidate: var_candidate,
+      cost: var_cost,
+      weight: var_weight,
+      failureShare: var_failureShare,
+      atMs: var_atMs,
+      servesRanges: var_servesRanges,
+    );
   }
 
   @protected
@@ -3019,13 +2950,43 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
-  List<CustomProxy> sse_decode_list_custom_proxy(SseDeserializer deserializer) {
+  List<DnsAnswerDto> sse_decode_list_dns_answer_dto(
+    SseDeserializer deserializer,
+  ) {
     // Codec=Sse (Serialization based), see doc to use other codecs
 
     var len_ = sse_decode_i_32(deserializer);
-    var ans_ = <CustomProxy>[];
+    var ans_ = <DnsAnswerDto>[];
     for (var idx_ = 0; idx_ < len_; ++idx_) {
-      ans_.add(sse_decode_custom_proxy(deserializer));
+      ans_.add(sse_decode_dns_answer_dto(deserializer));
+    }
+    return ans_;
+  }
+
+  @protected
+  List<HttpsSvcParamDto> sse_decode_list_https_svc_param_dto(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+
+    var len_ = sse_decode_i_32(deserializer);
+    var ans_ = <HttpsSvcParamDto>[];
+    for (var idx_ = 0; idx_ < len_; ++idx_) {
+      ans_.add(sse_decode_https_svc_param_dto(deserializer));
+    }
+    return ans_;
+  }
+
+  @protected
+  List<ImageRouteScoreEntryDto> sse_decode_list_image_route_score_entry_dto(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+
+    var len_ = sse_decode_i_32(deserializer);
+    var ans_ = <ImageRouteScoreEntryDto>[];
+    for (var idx_ = 0; idx_ < len_; ++idx_) {
+      ans_.add(sse_decode_image_route_score_entry_dto(deserializer));
     }
     return ans_;
   }
@@ -3059,43 +3020,29 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
-  List<(String, List<String>)> sse_decode_list_record_string_list_string(
+  List<TransportDnsOverrideDto> sse_decode_list_transport_dns_override_dto(
     SseDeserializer deserializer,
   ) {
     // Codec=Sse (Serialization based), see doc to use other codecs
 
     var len_ = sse_decode_i_32(deserializer);
-    var ans_ = <(String, List<String>)>[];
+    var ans_ = <TransportDnsOverrideDto>[];
     for (var idx_ = 0; idx_ < len_; ++idx_) {
-      ans_.add(sse_decode_record_string_list_string(deserializer));
+      ans_.add(sse_decode_transport_dns_override_dto(deserializer));
     }
     return ans_;
   }
 
   @protected
-  List<(String, MultipartItem)> sse_decode_list_record_string_multipart_item(
+  List<TransportHeaderDto> sse_decode_list_transport_header_dto(
     SseDeserializer deserializer,
   ) {
     // Codec=Sse (Serialization based), see doc to use other codecs
 
     var len_ = sse_decode_i_32(deserializer);
-    var ans_ = <(String, MultipartItem)>[];
+    var ans_ = <TransportHeaderDto>[];
     for (var idx_ = 0; idx_ < len_; ++idx_) {
-      ans_.add(sse_decode_record_string_multipart_item(deserializer));
-    }
-    return ans_;
-  }
-
-  @protected
-  List<(String, String)> sse_decode_list_record_string_string(
-    SseDeserializer deserializer,
-  ) {
-    // Codec=Sse (Serialization based), see doc to use other codecs
-
-    var len_ = sse_decode_i_32(deserializer);
-    var ans_ = <(String, String)>[];
-    for (var idx_ = 0; idx_ < len_; ++idx_) {
-      ans_.add(sse_decode_record_string_string(deserializer));
+      ans_.add(sse_decode_transport_header_dto(deserializer));
     }
     return ans_;
   }
@@ -3115,62 +3062,6 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
-  MultipartItem sse_decode_multipart_item(SseDeserializer deserializer) {
-    // Codec=Sse (Serialization based), see doc to use other codecs
-    var var_value = sse_decode_multipart_value(deserializer);
-    var var_fileName = sse_decode_opt_String(deserializer);
-    var var_contentType = sse_decode_opt_String(deserializer);
-    return MultipartItem(
-      value: var_value,
-      fileName: var_fileName,
-      contentType: var_contentType,
-    );
-  }
-
-  @protected
-  MultipartPayload sse_decode_multipart_payload(SseDeserializer deserializer) {
-    // Codec=Sse (Serialization based), see doc to use other codecs
-    var var_parts = sse_decode_list_record_string_multipart_item(deserializer);
-    return MultipartPayload(parts: var_parts);
-  }
-
-  @protected
-  MultipartValue sse_decode_multipart_value(SseDeserializer deserializer) {
-    // Codec=Sse (Serialization based), see doc to use other codecs
-
-    var tag_ = sse_decode_i_32(deserializer);
-    switch (tag_) {
-      case 0:
-        var var_field0 = sse_decode_String(deserializer);
-        return MultipartValue_Text(var_field0);
-      case 1:
-        var var_field0 = sse_decode_list_prim_u_8_strict(deserializer);
-        return MultipartValue_Bytes(var_field0);
-      case 2:
-        var var_field0 = sse_decode_String(deserializer);
-        return MultipartValue_File(var_field0);
-      default:
-        throw UnimplementedError('');
-    }
-  }
-
-  @protected
-  RequestClient?
-  sse_decode_opt_AutoExplicit_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerRequestClient(
-    SseDeserializer deserializer,
-  ) {
-    // Codec=Sse (Serialization based), see doc to use other codecs
-
-    if (sse_decode_bool(deserializer)) {
-      return (sse_decode_AutoExplicit_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerRequestClient(
-        deserializer,
-      ));
-    } else {
-      return null;
-    }
-  }
-
-  @protected
   String? sse_decode_opt_String(SseDeserializer deserializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
 
@@ -3182,173 +3073,74 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
-  Dart2RustStreamReceiver?
-  sse_decode_opt_box_autoadd_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerDart2RustStreamReceiver(
+  ContentRangeDto? sse_decode_opt_box_autoadd_content_range_dto(
     SseDeserializer deserializer,
   ) {
     // Codec=Sse (Serialization based), see doc to use other codecs
 
     if (sse_decode_bool(deserializer)) {
-      return (sse_decode_box_autoadd_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerDart2RustStreamReceiver(
-        deserializer,
-      ));
+      return (sse_decode_box_autoadd_content_range_dto(deserializer));
     } else {
       return null;
     }
   }
 
   @protected
-  DnsSettings?
-  sse_decode_opt_box_autoadd_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerDnsSettings(
+  DnsQuestionDto? sse_decode_opt_box_autoadd_dns_question_dto(
     SseDeserializer deserializer,
   ) {
     // Codec=Sse (Serialization based), see doc to use other codecs
 
     if (sse_decode_bool(deserializer)) {
-      return (sse_decode_box_autoadd_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerDnsSettings(
-        deserializer,
-      ));
+      return (sse_decode_box_autoadd_dns_question_dto(deserializer));
     } else {
       return null;
     }
   }
 
   @protected
-  Duration? sse_decode_opt_box_autoadd_Chrono_Duration(
-    SseDeserializer deserializer,
-  ) {
+  PlatformInt64? sse_decode_opt_box_autoadd_i_64(SseDeserializer deserializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
 
     if (sse_decode_bool(deserializer)) {
-      return (sse_decode_box_autoadd_Chrono_Duration(deserializer));
+      return (sse_decode_box_autoadd_i_64(deserializer));
     } else {
       return null;
     }
   }
 
   @protected
-  ClientCertificate? sse_decode_opt_box_autoadd_client_certificate(
+  TransferEnvelopeDto? sse_decode_opt_box_autoadd_transfer_envelope_dto(
     SseDeserializer deserializer,
   ) {
     // Codec=Sse (Serialization based), see doc to use other codecs
 
     if (sse_decode_bool(deserializer)) {
-      return (sse_decode_box_autoadd_client_certificate(deserializer));
+      return (sse_decode_box_autoadd_transfer_envelope_dto(deserializer));
     } else {
       return null;
     }
   }
 
   @protected
-  ClientSettings? sse_decode_opt_box_autoadd_client_settings(
+  TransportErrorKindDto? sse_decode_opt_box_autoadd_transport_error_kind_dto(
     SseDeserializer deserializer,
   ) {
     // Codec=Sse (Serialization based), see doc to use other codecs
 
     if (sse_decode_bool(deserializer)) {
-      return (sse_decode_box_autoadd_client_settings(deserializer));
+      return (sse_decode_box_autoadd_transport_error_kind_dto(deserializer));
     } else {
       return null;
     }
   }
 
   @protected
-  CookieSettings? sse_decode_opt_box_autoadd_cookie_settings(
-    SseDeserializer deserializer,
-  ) {
+  int? sse_decode_opt_box_autoadd_u_16(SseDeserializer deserializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
 
     if (sse_decode_bool(deserializer)) {
-      return (sse_decode_box_autoadd_cookie_settings(deserializer));
-    } else {
-      return null;
-    }
-  }
-
-  @protected
-  HttpBody? sse_decode_opt_box_autoadd_http_body(SseDeserializer deserializer) {
-    // Codec=Sse (Serialization based), see doc to use other codecs
-
-    if (sse_decode_bool(deserializer)) {
-      return (sse_decode_box_autoadd_http_body(deserializer));
-    } else {
-      return null;
-    }
-  }
-
-  @protected
-  HttpHeaders? sse_decode_opt_box_autoadd_http_headers(
-    SseDeserializer deserializer,
-  ) {
-    // Codec=Sse (Serialization based), see doc to use other codecs
-
-    if (sse_decode_bool(deserializer)) {
-      return (sse_decode_box_autoadd_http_headers(deserializer));
-    } else {
-      return null;
-    }
-  }
-
-  @protected
-  ProxySettings? sse_decode_opt_box_autoadd_proxy_settings(
-    SseDeserializer deserializer,
-  ) {
-    // Codec=Sse (Serialization based), see doc to use other codecs
-
-    if (sse_decode_bool(deserializer)) {
-      return (sse_decode_box_autoadd_proxy_settings(deserializer));
-    } else {
-      return null;
-    }
-  }
-
-  @protected
-  RedirectSettings? sse_decode_opt_box_autoadd_redirect_settings(
-    SseDeserializer deserializer,
-  ) {
-    // Codec=Sse (Serialization based), see doc to use other codecs
-
-    if (sse_decode_bool(deserializer)) {
-      return (sse_decode_box_autoadd_redirect_settings(deserializer));
-    } else {
-      return null;
-    }
-  }
-
-  @protected
-  TimeoutSettings? sse_decode_opt_box_autoadd_timeout_settings(
-    SseDeserializer deserializer,
-  ) {
-    // Codec=Sse (Serialization based), see doc to use other codecs
-
-    if (sse_decode_bool(deserializer)) {
-      return (sse_decode_box_autoadd_timeout_settings(deserializer));
-    } else {
-      return null;
-    }
-  }
-
-  @protected
-  TlsSettings? sse_decode_opt_box_autoadd_tls_settings(
-    SseDeserializer deserializer,
-  ) {
-    // Codec=Sse (Serialization based), see doc to use other codecs
-
-    if (sse_decode_bool(deserializer)) {
-      return (sse_decode_box_autoadd_tls_settings(deserializer));
-    } else {
-      return null;
-    }
-  }
-
-  @protected
-  TlsVersion? sse_decode_opt_box_autoadd_tls_version(
-    SseDeserializer deserializer,
-  ) {
-    // Codec=Sse (Serialization based), see doc to use other codecs
-
-    if (sse_decode_bool(deserializer)) {
-      return (sse_decode_box_autoadd_tls_version(deserializer));
+      return (sse_decode_box_autoadd_u_16(deserializer));
     } else {
       return null;
     }
@@ -3366,215 +3158,242 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
-  List<(String, String)>? sse_decode_opt_list_record_string_string(
+  List<TransportHeaderDto>? sse_decode_opt_list_transport_header_dto(
     SseDeserializer deserializer,
   ) {
     // Codec=Sse (Serialization based), see doc to use other codecs
 
     if (sse_decode_bool(deserializer)) {
-      return (sse_decode_list_record_string_string(deserializer));
+      return (sse_decode_list_transport_header_dto(deserializer));
     } else {
       return null;
     }
   }
 
   @protected
-  ProxyCondition sse_decode_proxy_condition(SseDeserializer deserializer) {
+  ParsedTransferInputDto sse_decode_parsed_transfer_input_dto(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var var_kind = sse_decode_parsed_transfer_input_kind_dto(deserializer);
+    var var_envelope = sse_decode_opt_box_autoadd_transfer_envelope_dto(
+      deserializer,
+    );
+    var var_refreshToken = sse_decode_opt_String(deserializer);
+    return ParsedTransferInputDto(
+      kind: var_kind,
+      envelope: var_envelope,
+      refreshToken: var_refreshToken,
+    );
+  }
+
+  @protected
+  ParsedTransferInputKindDto sse_decode_parsed_transfer_input_kind_dto(
+    SseDeserializer deserializer,
+  ) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     var inner = sse_decode_i_32(deserializer);
-    return ProxyCondition.values[inner];
+    return ParsedTransferInputKindDto.values[inner];
   }
 
   @protected
-  ProxySettings sse_decode_proxy_settings(SseDeserializer deserializer) {
+  PixivCallbackDto sse_decode_pixiv_callback_dto(SseDeserializer deserializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
-
-    var tag_ = sse_decode_i_32(deserializer);
-    switch (tag_) {
-      case 0:
-        return ProxySettings_NoProxy();
-      case 1:
-        var var_field0 = sse_decode_list_custom_proxy(deserializer);
-        return ProxySettings_CustomProxyList(var_field0);
-      default:
-        throw UnimplementedError('');
-    }
+    var var_kind = sse_decode_pixiv_callback_kind_dto(deserializer);
+    var var_code = sse_decode_opt_String(deserializer);
+    var var_state = sse_decode_opt_String(deserializer);
+    var var_reason = sse_decode_opt_String(deserializer);
+    return PixivCallbackDto(
+      kind: var_kind,
+      code: var_code,
+      state: var_state,
+      reason: var_reason,
+    );
   }
 
   @protected
-  (Dart2RustStreamSink, Dart2RustStreamReceiver)
-  sse_decode_record_auto_owned_rust_opaque_flutter_rust_bridgefor_generated_rust_auto_opaque_inner_dart_2_rust_stream_sink_auto_owned_rust_opaque_flutter_rust_bridgefor_generated_rust_auto_opaque_inner_dart_2_rust_stream_receiver(
+  PixivCallbackKindDto sse_decode_pixiv_callback_kind_dto(
     SseDeserializer deserializer,
   ) {
-    // Codec=Sse (Serialization based), see doc to use other codecs
-    var var_field0 =
-        sse_decode_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerDart2RustStreamSink(
-          deserializer,
-        );
-    var var_field1 =
-        sse_decode_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerDart2RustStreamReceiver(
-          deserializer,
-        );
-    return (var_field0, var_field1);
-  }
-
-  @protected
-  (String, List<String>) sse_decode_record_string_list_string(
-    SseDeserializer deserializer,
-  ) {
-    // Codec=Sse (Serialization based), see doc to use other codecs
-    var var_field0 = sse_decode_String(deserializer);
-    var var_field1 = sse_decode_list_String(deserializer);
-    return (var_field0, var_field1);
-  }
-
-  @protected
-  (String, MultipartItem) sse_decode_record_string_multipart_item(
-    SseDeserializer deserializer,
-  ) {
-    // Codec=Sse (Serialization based), see doc to use other codecs
-    var var_field0 = sse_decode_String(deserializer);
-    var var_field1 = sse_decode_multipart_item(deserializer);
-    return (var_field0, var_field1);
-  }
-
-  @protected
-  (String, String) sse_decode_record_string_string(
-    SseDeserializer deserializer,
-  ) {
-    // Codec=Sse (Serialization based), see doc to use other codecs
-    var var_field0 = sse_decode_String(deserializer);
-    var var_field1 = sse_decode_String(deserializer);
-    return (var_field0, var_field1);
-  }
-
-  @protected
-  RedirectSettings sse_decode_redirect_settings(SseDeserializer deserializer) {
-    // Codec=Sse (Serialization based), see doc to use other codecs
-
-    var tag_ = sse_decode_i_32(deserializer);
-    switch (tag_) {
-      case 0:
-        return RedirectSettings_NoRedirect();
-      case 1:
-        var var_field0 = sse_decode_i_32(deserializer);
-        return RedirectSettings_LimitedRedirects(var_field0);
-      default:
-        throw UnimplementedError('');
-    }
-  }
-
-  @protected
-  RhttpError sse_decode_rhttp_error(SseDeserializer deserializer) {
-    // Codec=Sse (Serialization based), see doc to use other codecs
-
-    var tag_ = sse_decode_i_32(deserializer);
-    switch (tag_) {
-      case 0:
-        return RhttpError_RhttpCancelError();
-      case 1:
-        return RhttpError_RhttpTimeoutError();
-      case 2:
-        return RhttpError_RhttpRedirectError();
-      case 3:
-        var var_field0 = sse_decode_u_16(deserializer);
-        var var_field1 = sse_decode_list_record_string_string(deserializer);
-        var var_field2 = sse_decode_box_autoadd_http_response_body(
-          deserializer,
-        );
-        return RhttpError_RhttpStatusCodeError(
-          var_field0,
-          var_field1,
-          var_field2,
-        );
-      case 4:
-        var var_field0 = sse_decode_String(deserializer);
-        return RhttpError_RhttpInvalidCertificateError(var_field0);
-      case 5:
-        var var_field0 = sse_decode_String(deserializer);
-        return RhttpError_RhttpConnectionError(var_field0);
-      case 6:
-        var var_field0 = sse_decode_String(deserializer);
-        return RhttpError_RhttpUnknownError(var_field0);
-      default:
-        throw UnimplementedError('');
-    }
-  }
-
-  @protected
-  RootCertSource sse_decode_root_cert_source(SseDeserializer deserializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     var inner = sse_decode_i_32(deserializer);
-    return RootCertSource.values[inner];
+    return PixivCallbackKindDto.values[inner];
   }
 
   @protected
-  StaticDnsSettings sse_decode_static_dns_settings(
+  TransferEnvelopeDto sse_decode_transfer_envelope_dto(
     SseDeserializer deserializer,
   ) {
     // Codec=Sse (Serialization based), see doc to use other codecs
-    var var_overrides = sse_decode_Map_String_list_String_None(deserializer);
-    var var_fallback = sse_decode_opt_String(deserializer);
-    return StaticDnsSettings(overrides: var_overrides, fallback: var_fallback);
-  }
-
-  @protected
-  TimeoutSettings sse_decode_timeout_settings(SseDeserializer deserializer) {
-    // Codec=Sse (Serialization based), see doc to use other codecs
-    var var_timeout = sse_decode_opt_box_autoadd_Chrono_Duration(deserializer);
-    var var_connectTimeout = sse_decode_opt_box_autoadd_Chrono_Duration(
-      deserializer,
-    );
-    var var_keepAliveTimeout = sse_decode_opt_box_autoadd_Chrono_Duration(
-      deserializer,
-    );
-    var var_keepAlivePing = sse_decode_opt_box_autoadd_Chrono_Duration(
-      deserializer,
-    );
-    return TimeoutSettings(
-      timeout: var_timeout,
-      connectTimeout: var_connectTimeout,
-      keepAliveTimeout: var_keepAliveTimeout,
-      keepAlivePing: var_keepAlivePing,
+    var var_version = sse_decode_u_32(deserializer);
+    var var_payloadType = sse_decode_String(deserializer);
+    var var_accountId = sse_decode_String(deserializer);
+    var var_userId = sse_decode_i_64(deserializer);
+    var var_accessToken = sse_decode_String(deserializer);
+    var var_refreshToken = sse_decode_String(deserializer);
+    var var_cookie = sse_decode_opt_String(deserializer);
+    var var_checksum = sse_decode_String(deserializer);
+    return TransferEnvelopeDto(
+      version: var_version,
+      payloadType: var_payloadType,
+      accountId: var_accountId,
+      userId: var_userId,
+      accessToken: var_accessToken,
+      refreshToken: var_refreshToken,
+      cookie: var_cookie,
+      checksum: var_checksum,
     );
   }
 
   @protected
-  TlsSettings sse_decode_tls_settings(SseDeserializer deserializer) {
+  TransferFfiError sse_decode_transfer_ffi_error(SseDeserializer deserializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
-    var var_rootCertSource = sse_decode_root_cert_source(deserializer);
-    var var_trustedRootCertificates = sse_decode_list_list_prim_u_8_strict(
-      deserializer,
-    );
-    var var_verifyCertificates = sse_decode_bool(deserializer);
-    var var_clientCertificate = sse_decode_opt_box_autoadd_client_certificate(
-      deserializer,
-    );
-    var var_minTlsVersion = sse_decode_opt_box_autoadd_tls_version(
-      deserializer,
-    );
-    var var_maxTlsVersion = sse_decode_opt_box_autoadd_tls_version(
-      deserializer,
-    );
-    var var_sni = sse_decode_bool(deserializer);
+    var var_message = sse_decode_String(deserializer);
+    return TransferFfiError(message: var_message);
+  }
+
+  @protected
+  TransportClientConfigDto sse_decode_transport_client_config_dto(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var var_httpVersion = sse_decode_transport_http_version_dto(deserializer);
+    var var_tlsMode = sse_decode_transport_tls_mode_dto(deserializer);
     var var_echConfigList = sse_decode_opt_list_prim_u_8_strict(deserializer);
-    return TlsSettings(
-      rootCertSource: var_rootCertSource,
-      trustedRootCertificates: var_trustedRootCertificates,
-      verifyCertificates: var_verifyCertificates,
-      clientCertificate: var_clientCertificate,
-      minTlsVersion: var_minTlsVersion,
-      maxTlsVersion: var_maxTlsVersion,
-      sni: var_sni,
+    var var_dnsOverrides = sse_decode_list_transport_dns_override_dto(
+      deserializer,
+    );
+    var var_connectTimeoutMs = sse_decode_opt_box_autoadd_i_64(deserializer);
+    var var_timeoutMs = sse_decode_opt_box_autoadd_i_64(deserializer);
+    return TransportClientConfigDto(
+      httpVersion: var_httpVersion,
+      tlsMode: var_tlsMode,
       echConfigList: var_echConfigList,
+      dnsOverrides: var_dnsOverrides,
+      connectTimeoutMs: var_connectTimeoutMs,
+      timeoutMs: var_timeoutMs,
     );
   }
 
   @protected
-  TlsVersion sse_decode_tls_version(SseDeserializer deserializer) {
+  TransportDnsOverrideDto sse_decode_transport_dns_override_dto(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var var_host = sse_decode_String(deserializer);
+    var var_addresses = sse_decode_list_String(deserializer);
+    return TransportDnsOverrideDto(host: var_host, addresses: var_addresses);
+  }
+
+  @protected
+  TransportErrorKindDto sse_decode_transport_error_kind_dto(
+    SseDeserializer deserializer,
+  ) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     var inner = sse_decode_i_32(deserializer);
-    return TlsVersion.values[inner];
+    return TransportErrorKindDto.values[inner];
+  }
+
+  @protected
+  TransportFfiError sse_decode_transport_ffi_error(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var var_kind = sse_decode_transport_error_kind_dto(deserializer);
+    var var_message = sse_decode_String(deserializer);
+    return TransportFfiError(kind: var_kind, message: var_message);
+  }
+
+  @protected
+  TransportHeaderDto sse_decode_transport_header_dto(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var var_name = sse_decode_String(deserializer);
+    var var_value = sse_decode_String(deserializer);
+    return TransportHeaderDto(name: var_name, value: var_value);
+  }
+
+  @protected
+  TransportHttpVersionDto sse_decode_transport_http_version_dto(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var inner = sse_decode_i_32(deserializer);
+    return TransportHttpVersionDto.values[inner];
+  }
+
+  @protected
+  TransportRequestDto sse_decode_transport_request_dto(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var var_method = sse_decode_String(deserializer);
+    var var_url = sse_decode_String(deserializer);
+    var var_headers = sse_decode_list_transport_header_dto(deserializer);
+    var var_body = sse_decode_list_prim_u_8_strict(deserializer);
+    return TransportRequestDto(
+      method: var_method,
+      url: var_url,
+      headers: var_headers,
+      body: var_body,
+    );
+  }
+
+  @protected
+  TransportResponseDto sse_decode_transport_response_dto(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var var_statusCode = sse_decode_u_16(deserializer);
+    var var_headers = sse_decode_list_transport_header_dto(deserializer);
+    var var_body = sse_decode_list_prim_u_8_strict(deserializer);
+    return TransportResponseDto(
+      statusCode: var_statusCode,
+      headers: var_headers,
+      body: var_body,
+    );
+  }
+
+  @protected
+  TransportStreamEventDto sse_decode_transport_stream_event_dto(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var var_kind = sse_decode_transport_stream_event_kind_dto(deserializer);
+    var var_statusCode = sse_decode_opt_box_autoadd_u_16(deserializer);
+    var var_headers = sse_decode_opt_list_transport_header_dto(deserializer);
+    var var_chunk = sse_decode_opt_list_prim_u_8_strict(deserializer);
+    var var_errorKind = sse_decode_opt_box_autoadd_transport_error_kind_dto(
+      deserializer,
+    );
+    var var_errorMessage = sse_decode_opt_String(deserializer);
+    return TransportStreamEventDto(
+      kind: var_kind,
+      statusCode: var_statusCode,
+      headers: var_headers,
+      chunk: var_chunk,
+      errorKind: var_errorKind,
+      errorMessage: var_errorMessage,
+    );
+  }
+
+  @protected
+  TransportStreamEventKindDto sse_decode_transport_stream_event_kind_dto(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var inner = sse_decode_i_32(deserializer);
+    return TransportStreamEventKindDto.values[inner];
+  }
+
+  @protected
+  TransportTlsModeDto sse_decode_transport_tls_mode_dto(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var inner = sse_decode_i_32(deserializer);
+    return TransportTlsModeDto.values[inner];
   }
 
   @protected
@@ -3718,65 +3537,39 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
 
   @protected
   void
-  sse_encode_AutoExplicit_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerRequestClient(
-    RequestClient self,
+  sse_encode_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerNativeCancelToken(
+    NativeCancelToken self,
     SseSerializer serializer,
   ) {
     // Codec=Sse (Serialization based), see doc to use other codecs
-    sse_encode_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerRequestClient(
-      self,
+    sse_encode_usize(
+      (self as NativeCancelTokenImpl).frbInternalSseEncode(move: true),
       serializer,
     );
   }
 
   @protected
   void
-  sse_encode_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerCancellationToken(
-    CancellationToken self,
+  sse_encode_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerNativeImageRouteScores(
+    NativeImageRouteScores self,
     SseSerializer serializer,
   ) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     sse_encode_usize(
-      (self as CancellationTokenImpl).frbInternalSseEncode(move: true),
+      (self as NativeImageRouteScoresImpl).frbInternalSseEncode(move: true),
       serializer,
     );
   }
 
   @protected
   void
-  sse_encode_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerDart2RustStreamReceiver(
-    Dart2RustStreamReceiver self,
+  sse_encode_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerNativeTransportClient(
+    NativeTransportClient self,
     SseSerializer serializer,
   ) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     sse_encode_usize(
-      (self as Dart2RustStreamReceiverImpl).frbInternalSseEncode(move: true),
-      serializer,
-    );
-  }
-
-  @protected
-  void
-  sse_encode_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerDart2RustStreamSink(
-    Dart2RustStreamSink self,
-    SseSerializer serializer,
-  ) {
-    // Codec=Sse (Serialization based), see doc to use other codecs
-    sse_encode_usize(
-      (self as Dart2RustStreamSinkImpl).frbInternalSseEncode(move: true),
-      serializer,
-    );
-  }
-
-  @protected
-  void
-  sse_encode_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerDnsSettings(
-    DnsSettings self,
-    SseSerializer serializer,
-  ) {
-    // Codec=Sse (Serialization based), see doc to use other codecs
-    sse_encode_usize(
-      (self as DnsSettingsImpl).frbInternalSseEncode(move: true),
+      (self as NativeTransportClientImpl).frbInternalSseEncode(move: true),
       serializer,
     );
   }
@@ -3796,39 +3589,39 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
 
   @protected
   void
-  sse_encode_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerRequestClient(
-    RequestClient self,
+  sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerNativeCancelToken(
+    NativeCancelToken self,
     SseSerializer serializer,
   ) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     sse_encode_usize(
-      (self as RequestClientImpl).frbInternalSseEncode(move: true),
+      (self as NativeCancelTokenImpl).frbInternalSseEncode(move: false),
       serializer,
     );
   }
 
   @protected
   void
-  sse_encode_Auto_RefMut_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerDart2RustStreamSink(
-    Dart2RustStreamSink self,
+  sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerNativeImageRouteScores(
+    NativeImageRouteScores self,
     SseSerializer serializer,
   ) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     sse_encode_usize(
-      (self as Dart2RustStreamSinkImpl).frbInternalSseEncode(move: false),
+      (self as NativeImageRouteScoresImpl).frbInternalSseEncode(move: false),
       serializer,
     );
   }
 
   @protected
   void
-  sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerCancellationToken(
-    CancellationToken self,
+  sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerNativeTransportClient(
+    NativeTransportClient self,
     SseSerializer serializer,
   ) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     sse_encode_usize(
-      (self as CancellationTokenImpl).frbInternalSseEncode(move: false),
+      (self as NativeTransportClientImpl).frbInternalSseEncode(move: false),
       serializer,
     );
   }
@@ -3848,161 +3641,39 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
 
   @protected
   void
-  sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerRequestClient(
-    RequestClient self,
+  sse_encode_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerNativeCancelToken(
+    NativeCancelToken self,
     SseSerializer serializer,
   ) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     sse_encode_usize(
-      (self as RequestClientImpl).frbInternalSseEncode(move: false),
-      serializer,
-    );
-  }
-
-  @protected
-  void sse_encode_Chrono_Duration(Duration self, SseSerializer serializer) {
-    // Codec=Sse (Serialization based), see doc to use other codecs
-    sse_encode_i_64(PlatformInt64Util.from(self.inMicroseconds), serializer);
-  }
-
-  @protected
-  void
-  sse_encode_DartFn_Inputs_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerCancellationToken_Output_unit_AnyhowException(
-    FutureOr<void> Function(CancellationToken) self,
-    SseSerializer serializer,
-  ) {
-    // Codec=Sse (Serialization based), see doc to use other codecs
-    sse_encode_DartOpaque(
-      encode_DartFn_Inputs_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerCancellationToken_Output_unit_AnyhowException(
-        self,
-      ),
-      serializer,
-    );
-  }
-
-  @protected
-  void sse_encode_DartFn_Inputs_String_Output_list_String_AnyhowException(
-    FutureOr<List<String>> Function(String) self,
-    SseSerializer serializer,
-  ) {
-    // Codec=Sse (Serialization based), see doc to use other codecs
-    sse_encode_DartOpaque(
-      encode_DartFn_Inputs_String_Output_list_String_AnyhowException(self),
-      serializer,
-    );
-  }
-
-  @protected
-  void sse_encode_DartFn_Inputs_http_response_Output_unit_AnyhowException(
-    FutureOr<void> Function(HttpResponse) self,
-    SseSerializer serializer,
-  ) {
-    // Codec=Sse (Serialization based), see doc to use other codecs
-    sse_encode_DartOpaque(
-      encode_DartFn_Inputs_http_response_Output_unit_AnyhowException(self),
-      serializer,
-    );
-  }
-
-  @protected
-  void sse_encode_DartFn_Inputs_rhttp_error_Output_unit_AnyhowException(
-    FutureOr<void> Function(RhttpError) self,
-    SseSerializer serializer,
-  ) {
-    // Codec=Sse (Serialization based), see doc to use other codecs
-    sse_encode_DartOpaque(
-      encode_DartFn_Inputs_rhttp_error_Output_unit_AnyhowException(self),
-      serializer,
-    );
-  }
-
-  @protected
-  void sse_encode_DartOpaque(Object self, SseSerializer serializer) {
-    // Codec=Sse (Serialization based), see doc to use other codecs
-    sse_encode_isize(
-      PlatformPointerUtil.ptrToPlatformInt64(
-        encodeDartOpaque(
-          self,
-          portManager.dartHandlerPort,
-          generalizedFrbRustBinding,
-        ),
-      ),
-      serializer,
-    );
-  }
-
-  @protected
-  void sse_encode_Map_String_String_None(
-    Map<String, String> self,
-    SseSerializer serializer,
-  ) {
-    // Codec=Sse (Serialization based), see doc to use other codecs
-    sse_encode_list_record_string_string(
-      self.entries.map((e) => (e.key, e.value)).toList(),
-      serializer,
-    );
-  }
-
-  @protected
-  void sse_encode_Map_String_list_String_None(
-    Map<String, List<String>> self,
-    SseSerializer serializer,
-  ) {
-    // Codec=Sse (Serialization based), see doc to use other codecs
-    sse_encode_list_record_string_list_string(
-      self.entries.map((e) => (e.key, e.value)).toList(),
+      (self as NativeCancelTokenImpl).frbInternalSseEncode(move: null),
       serializer,
     );
   }
 
   @protected
   void
-  sse_encode_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerCancellationToken(
-    CancellationToken self,
+  sse_encode_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerNativeImageRouteScores(
+    NativeImageRouteScores self,
     SseSerializer serializer,
   ) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     sse_encode_usize(
-      (self as CancellationTokenImpl).frbInternalSseEncode(move: null),
+      (self as NativeImageRouteScoresImpl).frbInternalSseEncode(move: null),
       serializer,
     );
   }
 
   @protected
   void
-  sse_encode_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerDart2RustStreamReceiver(
-    Dart2RustStreamReceiver self,
+  sse_encode_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerNativeTransportClient(
+    NativeTransportClient self,
     SseSerializer serializer,
   ) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     sse_encode_usize(
-      (self as Dart2RustStreamReceiverImpl).frbInternalSseEncode(move: null),
-      serializer,
-    );
-  }
-
-  @protected
-  void
-  sse_encode_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerDart2RustStreamSink(
-    Dart2RustStreamSink self,
-    SseSerializer serializer,
-  ) {
-    // Codec=Sse (Serialization based), see doc to use other codecs
-    sse_encode_usize(
-      (self as Dart2RustStreamSinkImpl).frbInternalSseEncode(move: null),
-      serializer,
-    );
-  }
-
-  @protected
-  void
-  sse_encode_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerDnsSettings(
-    DnsSettings self,
-    SseSerializer serializer,
-  ) {
-    // Codec=Sse (Serialization based), see doc to use other codecs
-    sse_encode_usize(
-      (self as DnsSettingsImpl).frbInternalSseEncode(move: null),
+      (self as NativeTransportClientImpl).frbInternalSseEncode(move: null),
       serializer,
     );
   }
@@ -4021,28 +3692,15 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
-  void
-  sse_encode_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerRequestClient(
-    RequestClient self,
-    SseSerializer serializer,
-  ) {
-    // Codec=Sse (Serialization based), see doc to use other codecs
-    sse_encode_usize(
-      (self as RequestClientImpl).frbInternalSseEncode(move: null),
-      serializer,
-    );
-  }
-
-  @protected
-  void sse_encode_StreamSink_list_prim_u_8_strict_Sse(
-    RustStreamSink<Uint8List> self,
+  void sse_encode_StreamSink_transport_stream_event_dto_Sse(
+    RustStreamSink<TransportStreamEventDto> self,
     SseSerializer serializer,
   ) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     sse_encode_String(
       self.setupAndSerialize(
         codec: SseCodec(
-          decodeSuccessData: sse_decode_list_prim_u_8_strict,
+          decodeSuccessData: sse_decode_transport_stream_event_dto,
           decodeErrorData: sse_decode_AnyhowException,
         ),
       ),
@@ -4063,164 +3721,81 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
-  void
-  sse_encode_box_autoadd_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerDart2RustStreamReceiver(
-    Dart2RustStreamReceiver self,
+  void sse_encode_box_autoadd_content_range_dto(
+    ContentRangeDto self,
     SseSerializer serializer,
   ) {
     // Codec=Sse (Serialization based), see doc to use other codecs
-    sse_encode_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerDart2RustStreamReceiver(
-      self,
-      serializer,
-    );
+    sse_encode_content_range_dto(self, serializer);
   }
 
   @protected
-  void
-  sse_encode_box_autoadd_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerDnsSettings(
-    DnsSettings self,
+  void sse_encode_box_autoadd_dns_question_dto(
+    DnsQuestionDto self,
     SseSerializer serializer,
   ) {
     // Codec=Sse (Serialization based), see doc to use other codecs
-    sse_encode_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerDnsSettings(
-      self,
-      serializer,
-    );
+    sse_encode_dns_question_dto(self, serializer);
   }
 
   @protected
-  void sse_encode_box_autoadd_Chrono_Duration(
-    Duration self,
+  void sse_encode_box_autoadd_i_64(
+    PlatformInt64 self,
     SseSerializer serializer,
   ) {
     // Codec=Sse (Serialization based), see doc to use other codecs
-    sse_encode_Chrono_Duration(self, serializer);
+    sse_encode_i_64(self, serializer);
   }
 
   @protected
-  void sse_encode_box_autoadd_client_certificate(
-    ClientCertificate self,
+  void sse_encode_box_autoadd_image_route_sample_dto(
+    ImageRouteSampleDto self,
     SseSerializer serializer,
   ) {
     // Codec=Sse (Serialization based), see doc to use other codecs
-    sse_encode_client_certificate(self, serializer);
+    sse_encode_image_route_sample_dto(self, serializer);
   }
 
   @protected
-  void sse_encode_box_autoadd_client_settings(
-    ClientSettings self,
+  void sse_encode_box_autoadd_transfer_envelope_dto(
+    TransferEnvelopeDto self,
     SseSerializer serializer,
   ) {
     // Codec=Sse (Serialization based), see doc to use other codecs
-    sse_encode_client_settings(self, serializer);
+    sse_encode_transfer_envelope_dto(self, serializer);
   }
 
   @protected
-  void sse_encode_box_autoadd_cookie_settings(
-    CookieSettings self,
+  void sse_encode_box_autoadd_transport_client_config_dto(
+    TransportClientConfigDto self,
     SseSerializer serializer,
   ) {
     // Codec=Sse (Serialization based), see doc to use other codecs
-    sse_encode_cookie_settings(self, serializer);
+    sse_encode_transport_client_config_dto(self, serializer);
   }
 
   @protected
-  void sse_encode_box_autoadd_http_body(
-    HttpBody self,
+  void sse_encode_box_autoadd_transport_error_kind_dto(
+    TransportErrorKindDto self,
     SseSerializer serializer,
   ) {
     // Codec=Sse (Serialization based), see doc to use other codecs
-    sse_encode_http_body(self, serializer);
+    sse_encode_transport_error_kind_dto(self, serializer);
   }
 
   @protected
-  void sse_encode_box_autoadd_http_headers(
-    HttpHeaders self,
+  void sse_encode_box_autoadd_transport_request_dto(
+    TransportRequestDto self,
     SseSerializer serializer,
   ) {
     // Codec=Sse (Serialization based), see doc to use other codecs
-    sse_encode_http_headers(self, serializer);
+    sse_encode_transport_request_dto(self, serializer);
   }
 
   @protected
-  void sse_encode_box_autoadd_http_method(
-    HttpMethod self,
-    SseSerializer serializer,
-  ) {
+  void sse_encode_box_autoadd_u_16(int self, SseSerializer serializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
-    sse_encode_http_method(self, serializer);
-  }
-
-  @protected
-  void sse_encode_box_autoadd_http_response_body(
-    HttpResponseBody self,
-    SseSerializer serializer,
-  ) {
-    // Codec=Sse (Serialization based), see doc to use other codecs
-    sse_encode_http_response_body(self, serializer);
-  }
-
-  @protected
-  void sse_encode_box_autoadd_multipart_payload(
-    MultipartPayload self,
-    SseSerializer serializer,
-  ) {
-    // Codec=Sse (Serialization based), see doc to use other codecs
-    sse_encode_multipart_payload(self, serializer);
-  }
-
-  @protected
-  void sse_encode_box_autoadd_proxy_settings(
-    ProxySettings self,
-    SseSerializer serializer,
-  ) {
-    // Codec=Sse (Serialization based), see doc to use other codecs
-    sse_encode_proxy_settings(self, serializer);
-  }
-
-  @protected
-  void sse_encode_box_autoadd_redirect_settings(
-    RedirectSettings self,
-    SseSerializer serializer,
-  ) {
-    // Codec=Sse (Serialization based), see doc to use other codecs
-    sse_encode_redirect_settings(self, serializer);
-  }
-
-  @protected
-  void sse_encode_box_autoadd_static_dns_settings(
-    StaticDnsSettings self,
-    SseSerializer serializer,
-  ) {
-    // Codec=Sse (Serialization based), see doc to use other codecs
-    sse_encode_static_dns_settings(self, serializer);
-  }
-
-  @protected
-  void sse_encode_box_autoadd_timeout_settings(
-    TimeoutSettings self,
-    SseSerializer serializer,
-  ) {
-    // Codec=Sse (Serialization based), see doc to use other codecs
-    sse_encode_timeout_settings(self, serializer);
-  }
-
-  @protected
-  void sse_encode_box_autoadd_tls_settings(
-    TlsSettings self,
-    SseSerializer serializer,
-  ) {
-    // Codec=Sse (Serialization based), see doc to use other codecs
-    sse_encode_tls_settings(self, serializer);
-  }
-
-  @protected
-  void sse_encode_box_autoadd_tls_version(
-    TlsVersion self,
-    SseSerializer serializer,
-  ) {
-    // Codec=Sse (Serialization based), see doc to use other codecs
-    sse_encode_tls_version(self, serializer);
+    sse_encode_u_16(self, serializer);
   }
 
   @protected
@@ -4242,55 +3817,64 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
-  void sse_encode_client_certificate(
-    ClientCertificate self,
+  void sse_encode_content_range_dto(
+    ContentRangeDto self,
     SseSerializer serializer,
   ) {
     // Codec=Sse (Serialization based), see doc to use other codecs
-    sse_encode_list_prim_u_8_strict(self.certificate, serializer);
-    sse_encode_list_prim_u_8_strict(self.privateKey, serializer);
+    sse_encode_i_64(self.start, serializer);
+    sse_encode_i_64(self.end, serializer);
+    sse_encode_opt_box_autoadd_i_64(self.total, serializer);
   }
 
   @protected
-  void sse_encode_client_settings(
-    ClientSettings self,
+  void sse_encode_dns_answer_dto(DnsAnswerDto self, SseSerializer serializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_String(self.name, serializer);
+    sse_encode_u_16(self.rtype, serializer);
+    sse_encode_u_32(self.ttl, serializer);
+    sse_encode_opt_list_prim_u_8_strict(self.addressBytes, serializer);
+    sse_encode_opt_list_prim_u_8_strict(self.rdata, serializer);
+  }
+
+  @protected
+  void sse_encode_dns_ffi_error(DnsFfiError self, SseSerializer serializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_dns_ffi_error_kind(self.kind, serializer);
+    sse_encode_String(self.message, serializer);
+  }
+
+  @protected
+  void sse_encode_dns_ffi_error_kind(
+    DnsFfiErrorKind self,
     SseSerializer serializer,
   ) {
     // Codec=Sse (Serialization based), see doc to use other codecs
-    sse_encode_opt_box_autoadd_cookie_settings(self.cookieSettings, serializer);
-    sse_encode_http_version_pref(self.httpVersionPref, serializer);
-    sse_encode_opt_box_autoadd_timeout_settings(
-      self.timeoutSettings,
-      serializer,
-    );
-    sse_encode_bool(self.throwOnStatusCode, serializer);
-    sse_encode_opt_box_autoadd_proxy_settings(self.proxySettings, serializer);
-    sse_encode_opt_box_autoadd_redirect_settings(
-      self.redirectSettings,
-      serializer,
-    );
-    sse_encode_opt_box_autoadd_tls_settings(self.tlsSettings, serializer);
-    sse_encode_opt_box_autoadd_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerDnsSettings(
-      self.dnsSettings,
-      serializer,
-    );
-    sse_encode_opt_String(self.userAgent, serializer);
+    sse_encode_i_32(self.index, serializer);
   }
 
   @protected
-  void sse_encode_cookie_settings(
-    CookieSettings self,
+  void sse_encode_dns_question_dto(
+    DnsQuestionDto self,
     SseSerializer serializer,
   ) {
     // Codec=Sse (Serialization based), see doc to use other codecs
-    sse_encode_bool(self.storeCookies, serializer);
+    sse_encode_String(self.name, serializer);
+    sse_encode_u_16(self.qtype, serializer);
   }
 
   @protected
-  void sse_encode_custom_proxy(CustomProxy self, SseSerializer serializer) {
+  void sse_encode_dns_response_dto(
+    DnsResponseDto self,
+    SseSerializer serializer,
+  ) {
     // Codec=Sse (Serialization based), see doc to use other codecs
-    sse_encode_String(self.url, serializer);
-    sse_encode_proxy_condition(self.condition, serializer);
+    sse_encode_u_16(self.id, serializer);
+    sse_encode_bool(self.isTruncated, serializer);
+    sse_encode_u_8(self.rcode, serializer);
+    sse_encode_opt_box_autoadd_dns_question_dto(self.question, serializer);
+    sse_encode_list_dns_answer_dto(self.answers, serializer);
+    sse_encode_u_32(self.rawSize, serializer);
   }
 
   @protected
@@ -4300,95 +3884,13 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
-  void sse_encode_http_body(HttpBody self, SseSerializer serializer) {
-    // Codec=Sse (Serialization based), see doc to use other codecs
-    switch (self) {
-      case HttpBody_Text(field0: final field0):
-        sse_encode_i_32(0, serializer);
-        sse_encode_String(field0, serializer);
-      case HttpBody_Bytes(field0: final field0):
-        sse_encode_i_32(1, serializer);
-        sse_encode_list_prim_u_8_strict(field0, serializer);
-      case HttpBody_BytesStream():
-        sse_encode_i_32(2, serializer);
-      case HttpBody_Form(field0: final field0):
-        sse_encode_i_32(3, serializer);
-        sse_encode_Map_String_String_None(field0, serializer);
-      case HttpBody_Multipart(field0: final field0):
-        sse_encode_i_32(4, serializer);
-        sse_encode_box_autoadd_multipart_payload(field0, serializer);
-    }
-  }
-
-  @protected
-  void sse_encode_http_expect_body(
-    HttpExpectBody self,
+  void sse_encode_https_svc_param_dto(
+    HttpsSvcParamDto self,
     SseSerializer serializer,
   ) {
     // Codec=Sse (Serialization based), see doc to use other codecs
-    sse_encode_i_32(self.index, serializer);
-  }
-
-  @protected
-  void sse_encode_http_headers(HttpHeaders self, SseSerializer serializer) {
-    // Codec=Sse (Serialization based), see doc to use other codecs
-    switch (self) {
-      case HttpHeaders_Map(field0: final field0):
-        sse_encode_i_32(0, serializer);
-        sse_encode_Map_String_String_None(field0, serializer);
-      case HttpHeaders_List(field0: final field0):
-        sse_encode_i_32(1, serializer);
-        sse_encode_list_record_string_string(field0, serializer);
-    }
-  }
-
-  @protected
-  void sse_encode_http_method(HttpMethod self, SseSerializer serializer) {
-    // Codec=Sse (Serialization based), see doc to use other codecs
-    sse_encode_String(self.method, serializer);
-  }
-
-  @protected
-  void sse_encode_http_response(HttpResponse self, SseSerializer serializer) {
-    // Codec=Sse (Serialization based), see doc to use other codecs
-    sse_encode_opt_String(self.remoteIp, serializer);
-    sse_encode_list_record_string_string(self.headers, serializer);
-    sse_encode_http_version(self.version, serializer);
-    sse_encode_u_16(self.statusCode, serializer);
-    sse_encode_http_response_body(self.body, serializer);
-  }
-
-  @protected
-  void sse_encode_http_response_body(
-    HttpResponseBody self,
-    SseSerializer serializer,
-  ) {
-    // Codec=Sse (Serialization based), see doc to use other codecs
-    switch (self) {
-      case HttpResponseBody_Text(field0: final field0):
-        sse_encode_i_32(0, serializer);
-        sse_encode_String(field0, serializer);
-      case HttpResponseBody_Bytes(field0: final field0):
-        sse_encode_i_32(1, serializer);
-        sse_encode_list_prim_u_8_strict(field0, serializer);
-      case HttpResponseBody_Stream():
-        sse_encode_i_32(2, serializer);
-    }
-  }
-
-  @protected
-  void sse_encode_http_version(HttpVersion self, SseSerializer serializer) {
-    // Codec=Sse (Serialization based), see doc to use other codecs
-    sse_encode_i_32(self.index, serializer);
-  }
-
-  @protected
-  void sse_encode_http_version_pref(
-    HttpVersionPref self,
-    SseSerializer serializer,
-  ) {
-    // Codec=Sse (Serialization based), see doc to use other codecs
-    sse_encode_i_32(self.index, serializer);
+    sse_encode_u_16(self.key, serializer);
+    sse_encode_list_prim_u_8_strict(self.value, serializer);
   }
 
   @protected
@@ -4404,9 +3906,29 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
-  void sse_encode_isize(PlatformInt64 self, SseSerializer serializer) {
+  void sse_encode_image_route_sample_dto(
+    ImageRouteSampleDto self,
+    SseSerializer serializer,
+  ) {
     // Codec=Sse (Serialization based), see doc to use other codecs
-    serializer.buffer.putPlatformInt64(self);
+    sse_encode_String(self.candidate, serializer);
+    sse_encode_f_64(self.cost, serializer);
+    sse_encode_bool(self.failed, serializer);
+    sse_encode_i_64(self.atMs, serializer);
+  }
+
+  @protected
+  void sse_encode_image_route_score_entry_dto(
+    ImageRouteScoreEntryDto self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_String(self.candidate, serializer);
+    sse_encode_f_64(self.cost, serializer);
+    sse_encode_f_64(self.weight, serializer);
+    sse_encode_f_64(self.failureShare, serializer);
+    sse_encode_i_64(self.atMs, serializer);
+    sse_encode_bool(self.servesRanges, serializer);
   }
 
   @protected
@@ -4419,14 +3941,38 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
-  void sse_encode_list_custom_proxy(
-    List<CustomProxy> self,
+  void sse_encode_list_dns_answer_dto(
+    List<DnsAnswerDto> self,
     SseSerializer serializer,
   ) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     sse_encode_i_32(self.length, serializer);
     for (final item in self) {
-      sse_encode_custom_proxy(item, serializer);
+      sse_encode_dns_answer_dto(item, serializer);
+    }
+  }
+
+  @protected
+  void sse_encode_list_https_svc_param_dto(
+    List<HttpsSvcParamDto> self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_i_32(self.length, serializer);
+    for (final item in self) {
+      sse_encode_https_svc_param_dto(item, serializer);
+    }
+  }
+
+  @protected
+  void sse_encode_list_image_route_score_entry_dto(
+    List<ImageRouteScoreEntryDto> self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_i_32(self.length, serializer);
+    for (final item in self) {
+      sse_encode_image_route_score_entry_dto(item, serializer);
     }
   }
 
@@ -4465,38 +4011,26 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
-  void sse_encode_list_record_string_list_string(
-    List<(String, List<String>)> self,
+  void sse_encode_list_transport_dns_override_dto(
+    List<TransportDnsOverrideDto> self,
     SseSerializer serializer,
   ) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     sse_encode_i_32(self.length, serializer);
     for (final item in self) {
-      sse_encode_record_string_list_string(item, serializer);
+      sse_encode_transport_dns_override_dto(item, serializer);
     }
   }
 
   @protected
-  void sse_encode_list_record_string_multipart_item(
-    List<(String, MultipartItem)> self,
+  void sse_encode_list_transport_header_dto(
+    List<TransportHeaderDto> self,
     SseSerializer serializer,
   ) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     sse_encode_i_32(self.length, serializer);
     for (final item in self) {
-      sse_encode_record_string_multipart_item(item, serializer);
-    }
-  }
-
-  @protected
-  void sse_encode_list_record_string_string(
-    List<(String, String)> self,
-    SseSerializer serializer,
-  ) {
-    // Codec=Sse (Serialization based), see doc to use other codecs
-    sse_encode_i_32(self.length, serializer);
-    for (final item in self) {
-      sse_encode_record_string_string(item, serializer);
+      sse_encode_transport_header_dto(item, serializer);
     }
   }
 
@@ -4513,59 +4047,6 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
-  void sse_encode_multipart_item(MultipartItem self, SseSerializer serializer) {
-    // Codec=Sse (Serialization based), see doc to use other codecs
-    sse_encode_multipart_value(self.value, serializer);
-    sse_encode_opt_String(self.fileName, serializer);
-    sse_encode_opt_String(self.contentType, serializer);
-  }
-
-  @protected
-  void sse_encode_multipart_payload(
-    MultipartPayload self,
-    SseSerializer serializer,
-  ) {
-    // Codec=Sse (Serialization based), see doc to use other codecs
-    sse_encode_list_record_string_multipart_item(self.parts, serializer);
-  }
-
-  @protected
-  void sse_encode_multipart_value(
-    MultipartValue self,
-    SseSerializer serializer,
-  ) {
-    // Codec=Sse (Serialization based), see doc to use other codecs
-    switch (self) {
-      case MultipartValue_Text(field0: final field0):
-        sse_encode_i_32(0, serializer);
-        sse_encode_String(field0, serializer);
-      case MultipartValue_Bytes(field0: final field0):
-        sse_encode_i_32(1, serializer);
-        sse_encode_list_prim_u_8_strict(field0, serializer);
-      case MultipartValue_File(field0: final field0):
-        sse_encode_i_32(2, serializer);
-        sse_encode_String(field0, serializer);
-    }
-  }
-
-  @protected
-  void
-  sse_encode_opt_AutoExplicit_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerRequestClient(
-    RequestClient? self,
-    SseSerializer serializer,
-  ) {
-    // Codec=Sse (Serialization based), see doc to use other codecs
-
-    sse_encode_bool(self != null, serializer);
-    if (self != null) {
-      sse_encode_AutoExplicit_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerRequestClient(
-        self,
-        serializer,
-      );
-    }
-  }
-
-  @protected
   void sse_encode_opt_String(String? self, SseSerializer serializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
 
@@ -4576,179 +4057,77 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
-  void
-  sse_encode_opt_box_autoadd_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerDart2RustStreamReceiver(
-    Dart2RustStreamReceiver? self,
+  void sse_encode_opt_box_autoadd_content_range_dto(
+    ContentRangeDto? self,
     SseSerializer serializer,
   ) {
     // Codec=Sse (Serialization based), see doc to use other codecs
 
     sse_encode_bool(self != null, serializer);
     if (self != null) {
-      sse_encode_box_autoadd_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerDart2RustStreamReceiver(
-        self,
-        serializer,
-      );
+      sse_encode_box_autoadd_content_range_dto(self, serializer);
     }
   }
 
   @protected
-  void
-  sse_encode_opt_box_autoadd_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerDnsSettings(
-    DnsSettings? self,
+  void sse_encode_opt_box_autoadd_dns_question_dto(
+    DnsQuestionDto? self,
     SseSerializer serializer,
   ) {
     // Codec=Sse (Serialization based), see doc to use other codecs
 
     sse_encode_bool(self != null, serializer);
     if (self != null) {
-      sse_encode_box_autoadd_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerDnsSettings(
-        self,
-        serializer,
-      );
+      sse_encode_box_autoadd_dns_question_dto(self, serializer);
     }
   }
 
   @protected
-  void sse_encode_opt_box_autoadd_Chrono_Duration(
-    Duration? self,
+  void sse_encode_opt_box_autoadd_i_64(
+    PlatformInt64? self,
     SseSerializer serializer,
   ) {
     // Codec=Sse (Serialization based), see doc to use other codecs
 
     sse_encode_bool(self != null, serializer);
     if (self != null) {
-      sse_encode_box_autoadd_Chrono_Duration(self, serializer);
+      sse_encode_box_autoadd_i_64(self, serializer);
     }
   }
 
   @protected
-  void sse_encode_opt_box_autoadd_client_certificate(
-    ClientCertificate? self,
+  void sse_encode_opt_box_autoadd_transfer_envelope_dto(
+    TransferEnvelopeDto? self,
     SseSerializer serializer,
   ) {
     // Codec=Sse (Serialization based), see doc to use other codecs
 
     sse_encode_bool(self != null, serializer);
     if (self != null) {
-      sse_encode_box_autoadd_client_certificate(self, serializer);
+      sse_encode_box_autoadd_transfer_envelope_dto(self, serializer);
     }
   }
 
   @protected
-  void sse_encode_opt_box_autoadd_client_settings(
-    ClientSettings? self,
+  void sse_encode_opt_box_autoadd_transport_error_kind_dto(
+    TransportErrorKindDto? self,
     SseSerializer serializer,
   ) {
     // Codec=Sse (Serialization based), see doc to use other codecs
 
     sse_encode_bool(self != null, serializer);
     if (self != null) {
-      sse_encode_box_autoadd_client_settings(self, serializer);
+      sse_encode_box_autoadd_transport_error_kind_dto(self, serializer);
     }
   }
 
   @protected
-  void sse_encode_opt_box_autoadd_cookie_settings(
-    CookieSettings? self,
-    SseSerializer serializer,
-  ) {
+  void sse_encode_opt_box_autoadd_u_16(int? self, SseSerializer serializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
 
     sse_encode_bool(self != null, serializer);
     if (self != null) {
-      sse_encode_box_autoadd_cookie_settings(self, serializer);
-    }
-  }
-
-  @protected
-  void sse_encode_opt_box_autoadd_http_body(
-    HttpBody? self,
-    SseSerializer serializer,
-  ) {
-    // Codec=Sse (Serialization based), see doc to use other codecs
-
-    sse_encode_bool(self != null, serializer);
-    if (self != null) {
-      sse_encode_box_autoadd_http_body(self, serializer);
-    }
-  }
-
-  @protected
-  void sse_encode_opt_box_autoadd_http_headers(
-    HttpHeaders? self,
-    SseSerializer serializer,
-  ) {
-    // Codec=Sse (Serialization based), see doc to use other codecs
-
-    sse_encode_bool(self != null, serializer);
-    if (self != null) {
-      sse_encode_box_autoadd_http_headers(self, serializer);
-    }
-  }
-
-  @protected
-  void sse_encode_opt_box_autoadd_proxy_settings(
-    ProxySettings? self,
-    SseSerializer serializer,
-  ) {
-    // Codec=Sse (Serialization based), see doc to use other codecs
-
-    sse_encode_bool(self != null, serializer);
-    if (self != null) {
-      sse_encode_box_autoadd_proxy_settings(self, serializer);
-    }
-  }
-
-  @protected
-  void sse_encode_opt_box_autoadd_redirect_settings(
-    RedirectSettings? self,
-    SseSerializer serializer,
-  ) {
-    // Codec=Sse (Serialization based), see doc to use other codecs
-
-    sse_encode_bool(self != null, serializer);
-    if (self != null) {
-      sse_encode_box_autoadd_redirect_settings(self, serializer);
-    }
-  }
-
-  @protected
-  void sse_encode_opt_box_autoadd_timeout_settings(
-    TimeoutSettings? self,
-    SseSerializer serializer,
-  ) {
-    // Codec=Sse (Serialization based), see doc to use other codecs
-
-    sse_encode_bool(self != null, serializer);
-    if (self != null) {
-      sse_encode_box_autoadd_timeout_settings(self, serializer);
-    }
-  }
-
-  @protected
-  void sse_encode_opt_box_autoadd_tls_settings(
-    TlsSettings? self,
-    SseSerializer serializer,
-  ) {
-    // Codec=Sse (Serialization based), see doc to use other codecs
-
-    sse_encode_bool(self != null, serializer);
-    if (self != null) {
-      sse_encode_box_autoadd_tls_settings(self, serializer);
-    }
-  }
-
-  @protected
-  void sse_encode_opt_box_autoadd_tls_version(
-    TlsVersion? self,
-    SseSerializer serializer,
-  ) {
-    // Codec=Sse (Serialization based), see doc to use other codecs
-
-    sse_encode_bool(self != null, serializer);
-    if (self != null) {
-      sse_encode_box_autoadd_tls_version(self, serializer);
+      sse_encode_box_autoadd_u_16(self, serializer);
     }
   }
 
@@ -4766,21 +4145,32 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
-  void sse_encode_opt_list_record_string_string(
-    List<(String, String)>? self,
+  void sse_encode_opt_list_transport_header_dto(
+    List<TransportHeaderDto>? self,
     SseSerializer serializer,
   ) {
     // Codec=Sse (Serialization based), see doc to use other codecs
 
     sse_encode_bool(self != null, serializer);
     if (self != null) {
-      sse_encode_list_record_string_string(self, serializer);
+      sse_encode_list_transport_header_dto(self, serializer);
     }
   }
 
   @protected
-  void sse_encode_proxy_condition(
-    ProxyCondition self,
+  void sse_encode_parsed_transfer_input_dto(
+    ParsedTransferInputDto self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_parsed_transfer_input_kind_dto(self.kind, serializer);
+    sse_encode_opt_box_autoadd_transfer_envelope_dto(self.envelope, serializer);
+    sse_encode_opt_String(self.refreshToken, serializer);
+  }
+
+  @protected
+  void sse_encode_parsed_transfer_input_kind_dto(
+    ParsedTransferInputKindDto self,
     SseSerializer serializer,
   ) {
     // Codec=Sse (Serialization based), see doc to use other codecs
@@ -4788,113 +4178,20 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
-  void sse_encode_proxy_settings(ProxySettings self, SseSerializer serializer) {
-    // Codec=Sse (Serialization based), see doc to use other codecs
-    switch (self) {
-      case ProxySettings_NoProxy():
-        sse_encode_i_32(0, serializer);
-      case ProxySettings_CustomProxyList(field0: final field0):
-        sse_encode_i_32(1, serializer);
-        sse_encode_list_custom_proxy(field0, serializer);
-    }
-  }
-
-  @protected
-  void
-  sse_encode_record_auto_owned_rust_opaque_flutter_rust_bridgefor_generated_rust_auto_opaque_inner_dart_2_rust_stream_sink_auto_owned_rust_opaque_flutter_rust_bridgefor_generated_rust_auto_opaque_inner_dart_2_rust_stream_receiver(
-    (Dart2RustStreamSink, Dart2RustStreamReceiver) self,
+  void sse_encode_pixiv_callback_dto(
+    PixivCallbackDto self,
     SseSerializer serializer,
   ) {
     // Codec=Sse (Serialization based), see doc to use other codecs
-    sse_encode_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerDart2RustStreamSink(
-      self.$1,
-      serializer,
-    );
-    sse_encode_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerDart2RustStreamReceiver(
-      self.$2,
-      serializer,
-    );
+    sse_encode_pixiv_callback_kind_dto(self.kind, serializer);
+    sse_encode_opt_String(self.code, serializer);
+    sse_encode_opt_String(self.state, serializer);
+    sse_encode_opt_String(self.reason, serializer);
   }
 
   @protected
-  void sse_encode_record_string_list_string(
-    (String, List<String>) self,
-    SseSerializer serializer,
-  ) {
-    // Codec=Sse (Serialization based), see doc to use other codecs
-    sse_encode_String(self.$1, serializer);
-    sse_encode_list_String(self.$2, serializer);
-  }
-
-  @protected
-  void sse_encode_record_string_multipart_item(
-    (String, MultipartItem) self,
-    SseSerializer serializer,
-  ) {
-    // Codec=Sse (Serialization based), see doc to use other codecs
-    sse_encode_String(self.$1, serializer);
-    sse_encode_multipart_item(self.$2, serializer);
-  }
-
-  @protected
-  void sse_encode_record_string_string(
-    (String, String) self,
-    SseSerializer serializer,
-  ) {
-    // Codec=Sse (Serialization based), see doc to use other codecs
-    sse_encode_String(self.$1, serializer);
-    sse_encode_String(self.$2, serializer);
-  }
-
-  @protected
-  void sse_encode_redirect_settings(
-    RedirectSettings self,
-    SseSerializer serializer,
-  ) {
-    // Codec=Sse (Serialization based), see doc to use other codecs
-    switch (self) {
-      case RedirectSettings_NoRedirect():
-        sse_encode_i_32(0, serializer);
-      case RedirectSettings_LimitedRedirects(field0: final field0):
-        sse_encode_i_32(1, serializer);
-        sse_encode_i_32(field0, serializer);
-    }
-  }
-
-  @protected
-  void sse_encode_rhttp_error(RhttpError self, SseSerializer serializer) {
-    // Codec=Sse (Serialization based), see doc to use other codecs
-    switch (self) {
-      case RhttpError_RhttpCancelError():
-        sse_encode_i_32(0, serializer);
-      case RhttpError_RhttpTimeoutError():
-        sse_encode_i_32(1, serializer);
-      case RhttpError_RhttpRedirectError():
-        sse_encode_i_32(2, serializer);
-      case RhttpError_RhttpStatusCodeError(
-        field0: final field0,
-        field1: final field1,
-        field2: final field2,
-      ):
-        sse_encode_i_32(3, serializer);
-        sse_encode_u_16(field0, serializer);
-        sse_encode_list_record_string_string(field1, serializer);
-        sse_encode_box_autoadd_http_response_body(field2, serializer);
-      case RhttpError_RhttpInvalidCertificateError(field0: final field0):
-        sse_encode_i_32(4, serializer);
-        sse_encode_String(field0, serializer);
-      case RhttpError_RhttpConnectionError(field0: final field0):
-        sse_encode_i_32(5, serializer);
-        sse_encode_String(field0, serializer);
-      case RhttpError_RhttpUnknownError(field0: final field0):
-        sse_encode_i_32(6, serializer);
-        sse_encode_String(field0, serializer);
-    }
-  }
-
-  @protected
-  void sse_encode_root_cert_source(
-    RootCertSource self,
+  void sse_encode_pixiv_callback_kind_dto(
+    PixivCallbackKindDto self,
     SseSerializer serializer,
   ) {
     // Codec=Sse (Serialization based), see doc to use other codecs
@@ -4902,51 +4199,146 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
-  void sse_encode_static_dns_settings(
-    StaticDnsSettings self,
+  void sse_encode_transfer_envelope_dto(
+    TransferEnvelopeDto self,
     SseSerializer serializer,
   ) {
     // Codec=Sse (Serialization based), see doc to use other codecs
-    sse_encode_Map_String_list_String_None(self.overrides, serializer);
-    sse_encode_opt_String(self.fallback, serializer);
+    sse_encode_u_32(self.version, serializer);
+    sse_encode_String(self.payloadType, serializer);
+    sse_encode_String(self.accountId, serializer);
+    sse_encode_i_64(self.userId, serializer);
+    sse_encode_String(self.accessToken, serializer);
+    sse_encode_String(self.refreshToken, serializer);
+    sse_encode_opt_String(self.cookie, serializer);
+    sse_encode_String(self.checksum, serializer);
   }
 
   @protected
-  void sse_encode_timeout_settings(
-    TimeoutSettings self,
+  void sse_encode_transfer_ffi_error(
+    TransferFfiError self,
     SseSerializer serializer,
   ) {
     // Codec=Sse (Serialization based), see doc to use other codecs
-    sse_encode_opt_box_autoadd_Chrono_Duration(self.timeout, serializer);
-    sse_encode_opt_box_autoadd_Chrono_Duration(self.connectTimeout, serializer);
-    sse_encode_opt_box_autoadd_Chrono_Duration(
-      self.keepAliveTimeout,
-      serializer,
-    );
-    sse_encode_opt_box_autoadd_Chrono_Duration(self.keepAlivePing, serializer);
+    sse_encode_String(self.message, serializer);
   }
 
   @protected
-  void sse_encode_tls_settings(TlsSettings self, SseSerializer serializer) {
+  void sse_encode_transport_client_config_dto(
+    TransportClientConfigDto self,
+    SseSerializer serializer,
+  ) {
     // Codec=Sse (Serialization based), see doc to use other codecs
-    sse_encode_root_cert_source(self.rootCertSource, serializer);
-    sse_encode_list_list_prim_u_8_strict(
-      self.trustedRootCertificates,
-      serializer,
-    );
-    sse_encode_bool(self.verifyCertificates, serializer);
-    sse_encode_opt_box_autoadd_client_certificate(
-      self.clientCertificate,
-      serializer,
-    );
-    sse_encode_opt_box_autoadd_tls_version(self.minTlsVersion, serializer);
-    sse_encode_opt_box_autoadd_tls_version(self.maxTlsVersion, serializer);
-    sse_encode_bool(self.sni, serializer);
+    sse_encode_transport_http_version_dto(self.httpVersion, serializer);
+    sse_encode_transport_tls_mode_dto(self.tlsMode, serializer);
     sse_encode_opt_list_prim_u_8_strict(self.echConfigList, serializer);
+    sse_encode_list_transport_dns_override_dto(self.dnsOverrides, serializer);
+    sse_encode_opt_box_autoadd_i_64(self.connectTimeoutMs, serializer);
+    sse_encode_opt_box_autoadd_i_64(self.timeoutMs, serializer);
   }
 
   @protected
-  void sse_encode_tls_version(TlsVersion self, SseSerializer serializer) {
+  void sse_encode_transport_dns_override_dto(
+    TransportDnsOverrideDto self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_String(self.host, serializer);
+    sse_encode_list_String(self.addresses, serializer);
+  }
+
+  @protected
+  void sse_encode_transport_error_kind_dto(
+    TransportErrorKindDto self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_i_32(self.index, serializer);
+  }
+
+  @protected
+  void sse_encode_transport_ffi_error(
+    TransportFfiError self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_transport_error_kind_dto(self.kind, serializer);
+    sse_encode_String(self.message, serializer);
+  }
+
+  @protected
+  void sse_encode_transport_header_dto(
+    TransportHeaderDto self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_String(self.name, serializer);
+    sse_encode_String(self.value, serializer);
+  }
+
+  @protected
+  void sse_encode_transport_http_version_dto(
+    TransportHttpVersionDto self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_i_32(self.index, serializer);
+  }
+
+  @protected
+  void sse_encode_transport_request_dto(
+    TransportRequestDto self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_String(self.method, serializer);
+    sse_encode_String(self.url, serializer);
+    sse_encode_list_transport_header_dto(self.headers, serializer);
+    sse_encode_list_prim_u_8_strict(self.body, serializer);
+  }
+
+  @protected
+  void sse_encode_transport_response_dto(
+    TransportResponseDto self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_u_16(self.statusCode, serializer);
+    sse_encode_list_transport_header_dto(self.headers, serializer);
+    sse_encode_list_prim_u_8_strict(self.body, serializer);
+  }
+
+  @protected
+  void sse_encode_transport_stream_event_dto(
+    TransportStreamEventDto self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_transport_stream_event_kind_dto(self.kind, serializer);
+    sse_encode_opt_box_autoadd_u_16(self.statusCode, serializer);
+    sse_encode_opt_list_transport_header_dto(self.headers, serializer);
+    sse_encode_opt_list_prim_u_8_strict(self.chunk, serializer);
+    sse_encode_opt_box_autoadd_transport_error_kind_dto(
+      self.errorKind,
+      serializer,
+    );
+    sse_encode_opt_String(self.errorMessage, serializer);
+  }
+
+  @protected
+  void sse_encode_transport_stream_event_kind_dto(
+    TransportStreamEventKindDto self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_i_32(self.index, serializer);
+  }
+
+  @protected
+  void sse_encode_transport_tls_mode_dto(
+    TransportTlsModeDto self,
+    SseSerializer serializer,
+  ) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     sse_encode_i_32(self.index, serializer);
   }
@@ -5062,38 +4454,38 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
 }
 
 @sealed
-class CancellationTokenImpl extends RustOpaque implements CancellationToken {
+class NativeCancelTokenImpl extends RustOpaque implements NativeCancelToken {
   // Not to be used by end users
-  CancellationTokenImpl.frbInternalDcoDecode(List<dynamic> wire)
+  NativeCancelTokenImpl.frbInternalDcoDecode(List<dynamic> wire)
     : super.frbInternalDcoDecode(wire, _kStaticData);
 
   // Not to be used by end users
-  CancellationTokenImpl.frbInternalSseDecode(
+  NativeCancelTokenImpl.frbInternalSseDecode(
     BigInt ptr,
     int externalSizeOnNative,
   ) : super.frbInternalSseDecode(ptr, externalSizeOnNative, _kStaticData);
 
   static final _kStaticData = RustArcStaticData(
     rustArcIncrementStrongCount:
-        RustLib.instance.api.rust_arc_increment_strong_count_CancellationToken,
+        RustLib.instance.api.rust_arc_increment_strong_count_NativeCancelToken,
     rustArcDecrementStrongCount:
-        RustLib.instance.api.rust_arc_decrement_strong_count_CancellationToken,
+        RustLib.instance.api.rust_arc_decrement_strong_count_NativeCancelToken,
     rustArcDecrementStrongCountPtr: RustLib
         .instance
         .api
-        .rust_arc_decrement_strong_count_CancellationTokenPtr,
+        .rust_arc_decrement_strong_count_NativeCancelTokenPtr,
   );
 }
 
 @sealed
-class Dart2RustStreamReceiverImpl extends RustOpaque
-    implements Dart2RustStreamReceiver {
+class NativeImageRouteScoresImpl extends RustOpaque
+    implements NativeImageRouteScores {
   // Not to be used by end users
-  Dart2RustStreamReceiverImpl.frbInternalDcoDecode(List<dynamic> wire)
+  NativeImageRouteScoresImpl.frbInternalDcoDecode(List<dynamic> wire)
     : super.frbInternalDcoDecode(wire, _kStaticData);
 
   // Not to be used by end users
-  Dart2RustStreamReceiverImpl.frbInternalSseDecode(
+  NativeImageRouteScoresImpl.frbInternalSseDecode(
     BigInt ptr,
     int externalSizeOnNative,
   ) : super.frbInternalSseDecode(ptr, externalSizeOnNative, _kStaticData);
@@ -5102,27 +4494,27 @@ class Dart2RustStreamReceiverImpl extends RustOpaque
     rustArcIncrementStrongCount: RustLib
         .instance
         .api
-        .rust_arc_increment_strong_count_Dart2RustStreamReceiver,
+        .rust_arc_increment_strong_count_NativeImageRouteScores,
     rustArcDecrementStrongCount: RustLib
         .instance
         .api
-        .rust_arc_decrement_strong_count_Dart2RustStreamReceiver,
+        .rust_arc_decrement_strong_count_NativeImageRouteScores,
     rustArcDecrementStrongCountPtr: RustLib
         .instance
         .api
-        .rust_arc_decrement_strong_count_Dart2RustStreamReceiverPtr,
+        .rust_arc_decrement_strong_count_NativeImageRouteScoresPtr,
   );
 }
 
 @sealed
-class Dart2RustStreamSinkImpl extends RustOpaque
-    implements Dart2RustStreamSink {
+class NativeTransportClientImpl extends RustOpaque
+    implements NativeTransportClient {
   // Not to be used by end users
-  Dart2RustStreamSinkImpl.frbInternalDcoDecode(List<dynamic> wire)
+  NativeTransportClientImpl.frbInternalDcoDecode(List<dynamic> wire)
     : super.frbInternalDcoDecode(wire, _kStaticData);
 
   // Not to be used by end users
-  Dart2RustStreamSinkImpl.frbInternalSseDecode(
+  NativeTransportClientImpl.frbInternalSseDecode(
     BigInt ptr,
     int externalSizeOnNative,
   ) : super.frbInternalSseDecode(ptr, externalSizeOnNative, _kStaticData);
@@ -5131,43 +4523,15 @@ class Dart2RustStreamSinkImpl extends RustOpaque
     rustArcIncrementStrongCount: RustLib
         .instance
         .api
-        .rust_arc_increment_strong_count_Dart2RustStreamSink,
+        .rust_arc_increment_strong_count_NativeTransportClient,
     rustArcDecrementStrongCount: RustLib
         .instance
         .api
-        .rust_arc_decrement_strong_count_Dart2RustStreamSink,
+        .rust_arc_decrement_strong_count_NativeTransportClient,
     rustArcDecrementStrongCountPtr: RustLib
         .instance
         .api
-        .rust_arc_decrement_strong_count_Dart2RustStreamSinkPtr,
-  );
-
-  Future<void> add({required List<int> data}) => RustLib.instance.api
-      .crateApiStreamDart2RustStreamSinkAdd(that: this, data: data);
-
-  Future<void> close() =>
-      RustLib.instance.api.crateApiStreamDart2RustStreamSinkClose(
-        that: this,
-      );
-}
-
-@sealed
-class DnsSettingsImpl extends RustOpaque implements DnsSettings {
-  // Not to be used by end users
-  DnsSettingsImpl.frbInternalDcoDecode(List<dynamic> wire)
-    : super.frbInternalDcoDecode(wire, _kStaticData);
-
-  // Not to be used by end users
-  DnsSettingsImpl.frbInternalSseDecode(BigInt ptr, int externalSizeOnNative)
-    : super.frbInternalSseDecode(ptr, externalSizeOnNative, _kStaticData);
-
-  static final _kStaticData = RustArcStaticData(
-    rustArcIncrementStrongCount:
-        RustLib.instance.api.rust_arc_increment_strong_count_DnsSettings,
-    rustArcDecrementStrongCount:
-        RustLib.instance.api.rust_arc_decrement_strong_count_DnsSettings,
-    rustArcDecrementStrongCountPtr:
-        RustLib.instance.api.rust_arc_decrement_strong_count_DnsSettingsPtr,
+        .rust_arc_decrement_strong_count_NativeTransportClientPtr,
   );
 }
 
@@ -5197,25 +4561,5 @@ class NativeUgoiraArchiveImpl extends RustOpaque
         .instance
         .api
         .rust_arc_decrement_strong_count_NativeUgoiraArchivePtr,
-  );
-}
-
-@sealed
-class RequestClientImpl extends RustOpaque implements RequestClient {
-  // Not to be used by end users
-  RequestClientImpl.frbInternalDcoDecode(List<dynamic> wire)
-    : super.frbInternalDcoDecode(wire, _kStaticData);
-
-  // Not to be used by end users
-  RequestClientImpl.frbInternalSseDecode(BigInt ptr, int externalSizeOnNative)
-    : super.frbInternalSseDecode(ptr, externalSizeOnNative, _kStaticData);
-
-  static final _kStaticData = RustArcStaticData(
-    rustArcIncrementStrongCount:
-        RustLib.instance.api.rust_arc_increment_strong_count_RequestClient,
-    rustArcDecrementStrongCount:
-        RustLib.instance.api.rust_arc_decrement_strong_count_RequestClient,
-    rustArcDecrementStrongCountPtr:
-        RustLib.instance.api.rust_arc_decrement_strong_count_RequestClientPtr,
   );
 }

@@ -3,7 +3,9 @@
 # the whole history clean.
 # The public OAuth client secret every open-source pixiv client embeds.
 867cec27186dd34724efa8d83eef6518efbcb982:lib/core/network/pixiv_client_identity.dart:generic-api-key:11
+b59dd32a8abfae3ab69d1d584f9163f957ca446c:rust/crates/parfait-core/src/net/identity.rs:generic-api-key:7
 # Test URLs with a port, read as a key.
 da9f196391de279f20b10bcb7e4d3bd18bbd3197:test/next_page_parser_test.dart:generic-api-key:57
 5fd7b6d9a388e95ca2e6911ce0887b6a9dd3d798:test/restricted_compat_network_test.dart:generic-api-key:115
 96bb670b3759bcba935c4f325078eabc4b9c8baf:test/restricted_compat_network_test.dart:generic-api-key:64
+b59dd32a8abfae3ab69d1d584f9163f957ca446c:rust/crates/parfait-core/src/net/destination.rs:generic-api-key:367
