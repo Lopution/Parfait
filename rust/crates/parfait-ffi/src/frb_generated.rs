@@ -27,6 +27,7 @@
 
 // Section: imports
 
+use crate::api::media::*;
 use crate::api::net::*;
 use crate::api::storage::*;
 use crate::api::transport::*;
@@ -43,7 +44,7 @@ flutter_rust_bridge::frb_generated_boilerplate!(
     default_rust_auto_opaque = RustAutoOpaqueMoi,
 );
 pub(crate) const FLUTTER_RUST_BRIDGE_CODEGEN_VERSION: &str = "2.13.0";
-pub(crate) const FLUTTER_RUST_BRIDGE_CODEGEN_CONTENT_HASH: i32 = 1028619294;
+pub(crate) const FLUTTER_RUST_BRIDGE_CODEGEN_CONTENT_HASH: i32 = 1475705425;
 
 // Section: executor
 
@@ -350,6 +351,411 @@ fn wire__crate__api__init__init_app_impl(
                     })?;
                     std::result::Result::Ok(output_ok)
                 })())
+            }
+        },
+    )
+}
+fn wire__crate__api__media__media_encode_jpeg_rgba_impl(
+    port_: flutter_rust_bridge::for_generated::MessagePort,
+    ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
+    rust_vec_len_: i32,
+    data_len_: i32,
+) {
+    FLUTTER_RUST_BRIDGE_HANDLER.wrap_async::<flutter_rust_bridge::for_generated::SseCodec, _, _, _>(
+        flutter_rust_bridge::for_generated::TaskInfo {
+            debug_name: "media_encode_jpeg_rgba",
+            port: Some(port_),
+            mode: flutter_rust_bridge::for_generated::FfiCallMode::Normal,
+        },
+        move || {
+            let message = unsafe {
+                flutter_rust_bridge::for_generated::Dart2RustMessageSse::from_wire(
+                    ptr_,
+                    rust_vec_len_,
+                    data_len_,
+                )
+            };
+            let mut deserializer =
+                flutter_rust_bridge::for_generated::SseDeserializer::new(message);
+            let api_width = <u32>::sse_decode(&mut deserializer);
+            let api_height = <u32>::sse_decode(&mut deserializer);
+            let api_rgba = <Vec<u8>>::sse_decode(&mut deserializer);
+            let api_quality = <u8>::sse_decode(&mut deserializer);
+            deserializer.end();
+            move |context| async move {
+                transform_result_sse::<_, crate::api::media::MediaFfiError>(
+                    (move || async move {
+                        let output_ok = crate::api::media::media_encode_jpeg_rgba(
+                            api_width,
+                            api_height,
+                            api_rgba,
+                            api_quality,
+                        )
+                        .await?;
+                        std::result::Result::Ok(output_ok)
+                    })()
+                    .await,
+                )
+            }
+        },
+    )
+}
+fn wire__crate__api__media__media_gif_add_archive_frame_impl(
+    port_: flutter_rust_bridge::for_generated::MessagePort,
+    ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
+    rust_vec_len_: i32,
+    data_len_: i32,
+) {
+    FLUTTER_RUST_BRIDGE_HANDLER.wrap_async::<flutter_rust_bridge::for_generated::SseCodec, _, _, _>(
+        flutter_rust_bridge::for_generated::TaskInfo {
+            debug_name: "media_gif_add_archive_frame",
+            port: Some(port_),
+            mode: flutter_rust_bridge::for_generated::FfiCallMode::Normal,
+        },
+        move || {
+            let message = unsafe {
+                flutter_rust_bridge::for_generated::Dart2RustMessageSse::from_wire(
+                    ptr_,
+                    rust_vec_len_,
+                    data_len_,
+                )
+            };
+            let mut deserializer =
+                flutter_rust_bridge::for_generated::SseDeserializer::new(message);
+            let api_encoder = <RustOpaqueMoi<
+                flutter_rust_bridge::for_generated::RustAutoOpaqueInner<NativeGifEncoder>,
+            >>::sse_decode(&mut deserializer);
+            let api_archive = <RustOpaqueMoi<
+                flutter_rust_bridge::for_generated::RustAutoOpaqueInner<NativeUgoiraArchive>,
+            >>::sse_decode(&mut deserializer);
+            let api_index = <u32>::sse_decode(&mut deserializer);
+            let api_delay_cs = <u16>::sse_decode(&mut deserializer);
+            deserializer.end();
+            move |context| async move {
+                transform_result_sse::<_, crate::api::media::MediaFfiError>(
+                    (move || async move {
+                        let mut api_encoder_guard = None;
+                        let mut api_archive_guard = None;
+                        let decode_indices_ =
+                            flutter_rust_bridge::for_generated::lockable_compute_decode_order(
+                                vec![
+                                    flutter_rust_bridge::for_generated::LockableOrderInfo::new(
+                                        &api_encoder,
+                                        0,
+                                        false,
+                                    ),
+                                    flutter_rust_bridge::for_generated::LockableOrderInfo::new(
+                                        &api_archive,
+                                        1,
+                                        false,
+                                    ),
+                                ],
+                            );
+                        for i in decode_indices_ {
+                            match i {
+                                0 => {
+                                    api_encoder_guard =
+                                        Some(api_encoder.lockable_decode_async_ref().await)
+                                }
+                                1 => {
+                                    api_archive_guard =
+                                        Some(api_archive.lockable_decode_async_ref().await)
+                                }
+                                _ => unreachable!(),
+                            }
+                        }
+                        let api_encoder_guard = api_encoder_guard.unwrap();
+                        let api_archive_guard = api_archive_guard.unwrap();
+                        let output_ok = crate::api::media::media_gif_add_archive_frame(
+                            &*api_encoder_guard,
+                            &*api_archive_guard,
+                            api_index,
+                            api_delay_cs,
+                        )
+                        .await?;
+                        std::result::Result::Ok(output_ok)
+                    })()
+                    .await,
+                )
+            }
+        },
+    )
+}
+fn wire__crate__api__media__media_gif_add_encoded_frame_impl(
+    port_: flutter_rust_bridge::for_generated::MessagePort,
+    ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
+    rust_vec_len_: i32,
+    data_len_: i32,
+) {
+    FLUTTER_RUST_BRIDGE_HANDLER.wrap_async::<flutter_rust_bridge::for_generated::SseCodec, _, _, _>(
+        flutter_rust_bridge::for_generated::TaskInfo {
+            debug_name: "media_gif_add_encoded_frame",
+            port: Some(port_),
+            mode: flutter_rust_bridge::for_generated::FfiCallMode::Normal,
+        },
+        move || {
+            let message = unsafe {
+                flutter_rust_bridge::for_generated::Dart2RustMessageSse::from_wire(
+                    ptr_,
+                    rust_vec_len_,
+                    data_len_,
+                )
+            };
+            let mut deserializer =
+                flutter_rust_bridge::for_generated::SseDeserializer::new(message);
+            let api_encoder = <RustOpaqueMoi<
+                flutter_rust_bridge::for_generated::RustAutoOpaqueInner<NativeGifEncoder>,
+            >>::sse_decode(&mut deserializer);
+            let api_bytes = <Vec<u8>>::sse_decode(&mut deserializer);
+            let api_delay_cs = <u16>::sse_decode(&mut deserializer);
+            deserializer.end();
+            move |context| async move {
+                transform_result_sse::<_, crate::api::media::MediaFfiError>(
+                    (move || async move {
+                        let mut api_encoder_guard = None;
+                        let decode_indices_ =
+                            flutter_rust_bridge::for_generated::lockable_compute_decode_order(
+                                vec![flutter_rust_bridge::for_generated::LockableOrderInfo::new(
+                                    &api_encoder,
+                                    0,
+                                    false,
+                                )],
+                            );
+                        for i in decode_indices_ {
+                            match i {
+                                0 => {
+                                    api_encoder_guard =
+                                        Some(api_encoder.lockable_decode_async_ref().await)
+                                }
+                                _ => unreachable!(),
+                            }
+                        }
+                        let api_encoder_guard = api_encoder_guard.unwrap();
+                        let output_ok = crate::api::media::media_gif_add_encoded_frame(
+                            &*api_encoder_guard,
+                            api_bytes,
+                            api_delay_cs,
+                        )
+                        .await?;
+                        std::result::Result::Ok(output_ok)
+                    })()
+                    .await,
+                )
+            }
+        },
+    )
+}
+fn wire__crate__api__media__media_gif_add_rgba_frame_impl(
+    port_: flutter_rust_bridge::for_generated::MessagePort,
+    ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
+    rust_vec_len_: i32,
+    data_len_: i32,
+) {
+    FLUTTER_RUST_BRIDGE_HANDLER.wrap_async::<flutter_rust_bridge::for_generated::SseCodec, _, _, _>(
+        flutter_rust_bridge::for_generated::TaskInfo {
+            debug_name: "media_gif_add_rgba_frame",
+            port: Some(port_),
+            mode: flutter_rust_bridge::for_generated::FfiCallMode::Normal,
+        },
+        move || {
+            let message = unsafe {
+                flutter_rust_bridge::for_generated::Dart2RustMessageSse::from_wire(
+                    ptr_,
+                    rust_vec_len_,
+                    data_len_,
+                )
+            };
+            let mut deserializer =
+                flutter_rust_bridge::for_generated::SseDeserializer::new(message);
+            let api_encoder = <RustOpaqueMoi<
+                flutter_rust_bridge::for_generated::RustAutoOpaqueInner<NativeGifEncoder>,
+            >>::sse_decode(&mut deserializer);
+            let api_width = <u32>::sse_decode(&mut deserializer);
+            let api_height = <u32>::sse_decode(&mut deserializer);
+            let api_rgba = <Vec<u8>>::sse_decode(&mut deserializer);
+            let api_delay_cs = <u16>::sse_decode(&mut deserializer);
+            deserializer.end();
+            move |context| async move {
+                transform_result_sse::<_, crate::api::media::MediaFfiError>(
+                    (move || async move {
+                        let mut api_encoder_guard = None;
+                        let decode_indices_ =
+                            flutter_rust_bridge::for_generated::lockable_compute_decode_order(
+                                vec![flutter_rust_bridge::for_generated::LockableOrderInfo::new(
+                                    &api_encoder,
+                                    0,
+                                    false,
+                                )],
+                            );
+                        for i in decode_indices_ {
+                            match i {
+                                0 => {
+                                    api_encoder_guard =
+                                        Some(api_encoder.lockable_decode_async_ref().await)
+                                }
+                                _ => unreachable!(),
+                            }
+                        }
+                        let api_encoder_guard = api_encoder_guard.unwrap();
+                        let output_ok = crate::api::media::media_gif_add_rgba_frame(
+                            &*api_encoder_guard,
+                            api_width,
+                            api_height,
+                            api_rgba,
+                            api_delay_cs,
+                        )
+                        .await?;
+                        std::result::Result::Ok(output_ok)
+                    })()
+                    .await,
+                )
+            }
+        },
+    )
+}
+fn wire__crate__api__media__media_gif_dispose_impl(
+    port_: flutter_rust_bridge::for_generated::MessagePort,
+    ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
+    rust_vec_len_: i32,
+    data_len_: i32,
+) {
+    FLUTTER_RUST_BRIDGE_HANDLER.wrap_async::<flutter_rust_bridge::for_generated::SseCodec, _, _, _>(
+        flutter_rust_bridge::for_generated::TaskInfo {
+            debug_name: "media_gif_dispose",
+            port: Some(port_),
+            mode: flutter_rust_bridge::for_generated::FfiCallMode::Normal,
+        },
+        move || {
+            let message = unsafe {
+                flutter_rust_bridge::for_generated::Dart2RustMessageSse::from_wire(
+                    ptr_,
+                    rust_vec_len_,
+                    data_len_,
+                )
+            };
+            let mut deserializer =
+                flutter_rust_bridge::for_generated::SseDeserializer::new(message);
+            let api_encoder = <RustOpaqueMoi<
+                flutter_rust_bridge::for_generated::RustAutoOpaqueInner<NativeGifEncoder>,
+            >>::sse_decode(&mut deserializer);
+            deserializer.end();
+            move |context| async move {
+                transform_result_sse::<_, ()>(
+                    (move || async move {
+                        let mut api_encoder_guard = None;
+                        let decode_indices_ =
+                            flutter_rust_bridge::for_generated::lockable_compute_decode_order(
+                                vec![flutter_rust_bridge::for_generated::LockableOrderInfo::new(
+                                    &api_encoder,
+                                    0,
+                                    false,
+                                )],
+                            );
+                        for i in decode_indices_ {
+                            match i {
+                                0 => {
+                                    api_encoder_guard =
+                                        Some(api_encoder.lockable_decode_async_ref().await)
+                                }
+                                _ => unreachable!(),
+                            }
+                        }
+                        let api_encoder_guard = api_encoder_guard.unwrap();
+                        let output_ok = Ok::<_, ()>({
+                            crate::api::media::media_gif_dispose(&*api_encoder_guard).await;
+                        })?;
+                        std::result::Result::Ok(output_ok)
+                    })()
+                    .await,
+                )
+            }
+        },
+    )
+}
+fn wire__crate__api__media__media_gif_encoder_new_impl(
+    ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
+    rust_vec_len_: i32,
+    data_len_: i32,
+) -> flutter_rust_bridge::for_generated::WireSyncRust2DartSse {
+    FLUTTER_RUST_BRIDGE_HANDLER.wrap_sync::<flutter_rust_bridge::for_generated::SseCodec, _>(
+        flutter_rust_bridge::for_generated::TaskInfo {
+            debug_name: "media_gif_encoder_new",
+            port: None,
+            mode: flutter_rust_bridge::for_generated::FfiCallMode::Sync,
+        },
+        move || {
+            let message = unsafe {
+                flutter_rust_bridge::for_generated::Dart2RustMessageSse::from_wire(
+                    ptr_,
+                    rust_vec_len_,
+                    data_len_,
+                )
+            };
+            let mut deserializer =
+                flutter_rust_bridge::for_generated::SseDeserializer::new(message);
+            let api_limits = <crate::api::ugoira::UgoiraLimitsDto>::sse_decode(&mut deserializer);
+            deserializer.end();
+            transform_result_sse::<_, crate::api::media::MediaFfiError>((move || {
+                let output_ok = crate::api::media::media_gif_encoder_new(api_limits)?;
+                std::result::Result::Ok(output_ok)
+            })())
+        },
+    )
+}
+fn wire__crate__api__media__media_gif_finish_impl(
+    port_: flutter_rust_bridge::for_generated::MessagePort,
+    ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
+    rust_vec_len_: i32,
+    data_len_: i32,
+) {
+    FLUTTER_RUST_BRIDGE_HANDLER.wrap_async::<flutter_rust_bridge::for_generated::SseCodec, _, _, _>(
+        flutter_rust_bridge::for_generated::TaskInfo {
+            debug_name: "media_gif_finish",
+            port: Some(port_),
+            mode: flutter_rust_bridge::for_generated::FfiCallMode::Normal,
+        },
+        move || {
+            let message = unsafe {
+                flutter_rust_bridge::for_generated::Dart2RustMessageSse::from_wire(
+                    ptr_,
+                    rust_vec_len_,
+                    data_len_,
+                )
+            };
+            let mut deserializer =
+                flutter_rust_bridge::for_generated::SseDeserializer::new(message);
+            let api_encoder = <RustOpaqueMoi<
+                flutter_rust_bridge::for_generated::RustAutoOpaqueInner<NativeGifEncoder>,
+            >>::sse_decode(&mut deserializer);
+            deserializer.end();
+            move |context| async move {
+                transform_result_sse::<_, crate::api::media::MediaFfiError>(
+                    (move || async move {
+                        let mut api_encoder_guard = None;
+                        let decode_indices_ =
+                            flutter_rust_bridge::for_generated::lockable_compute_decode_order(
+                                vec![flutter_rust_bridge::for_generated::LockableOrderInfo::new(
+                                    &api_encoder,
+                                    0,
+                                    false,
+                                )],
+                            );
+                        for i in decode_indices_ {
+                            match i {
+                                0 => {
+                                    api_encoder_guard =
+                                        Some(api_encoder.lockable_decode_async_ref().await)
+                                }
+                                _ => unreachable!(),
+                            }
+                        }
+                        let api_encoder_guard = api_encoder_guard.unwrap();
+                        let output_ok =
+                            crate::api::media::media_gif_finish(&*api_encoder_guard).await?;
+                        std::result::Result::Ok(output_ok)
+                    })()
+                    .await,
+                )
             }
         },
     )
@@ -3356,6 +3762,9 @@ flutter_rust_bridge::frb_generated_moi_arc_impl_value!(
     flutter_rust_bridge::for_generated::RustAutoOpaqueInner<NativeCancelToken>
 );
 flutter_rust_bridge::frb_generated_moi_arc_impl_value!(
+    flutter_rust_bridge::for_generated::RustAutoOpaqueInner<NativeGifEncoder>
+);
+flutter_rust_bridge::frb_generated_moi_arc_impl_value!(
     flutter_rust_bridge::for_generated::RustAutoOpaqueInner<NativeImageRouteScores>
 );
 flutter_rust_bridge::frb_generated_moi_arc_impl_value!(
@@ -3383,6 +3792,16 @@ impl SseDecode for NativeCancelToken {
     fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
         let mut inner = <RustOpaqueMoi<
             flutter_rust_bridge::for_generated::RustAutoOpaqueInner<NativeCancelToken>,
+        >>::sse_decode(deserializer);
+        return flutter_rust_bridge::for_generated::rust_auto_opaque_decode_owned(inner);
+    }
+}
+
+impl SseDecode for NativeGifEncoder {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut inner = <RustOpaqueMoi<
+            flutter_rust_bridge::for_generated::RustAutoOpaqueInner<NativeGifEncoder>,
         >>::sse_decode(deserializer);
         return flutter_rust_bridge::for_generated::rust_auto_opaque_decode_owned(inner);
     }
@@ -3478,6 +3897,16 @@ impl SseDecode for std::collections::HashMap<i64, Vec<String>> {
 
 impl SseDecode
     for RustOpaqueMoi<flutter_rust_bridge::for_generated::RustAutoOpaqueInner<NativeCancelToken>>
+{
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut inner = <usize>::sse_decode(deserializer);
+        return decode_rust_opaque_moi(inner);
+    }
+}
+
+impl SseDecode
+    for RustOpaqueMoi<flutter_rust_bridge::for_generated::RustAutoOpaqueInner<NativeGifEncoder>>
 {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
@@ -4050,6 +4479,34 @@ impl SseDecode for Vec<crate::api::ugoira::UgoiraZipEntryDto> {
             ));
         }
         return ans_;
+    }
+}
+
+impl SseDecode for crate::api::media::MediaFfiError {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut var_kind = <crate::api::media::MediaFfiErrorKind>::sse_decode(deserializer);
+        let mut var_message = <String>::sse_decode(deserializer);
+        return crate::api::media::MediaFfiError {
+            kind: var_kind,
+            message: var_message,
+        };
+    }
+}
+
+impl SseDecode for crate::api::media::MediaFfiErrorKind {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut inner = <i32>::sse_decode(deserializer);
+        return match inner {
+            0 => crate::api::media::MediaFfiErrorKind::Disposed,
+            1 => crate::api::media::MediaFfiErrorKind::Finished,
+            2 => crate::api::media::MediaFfiErrorKind::UnsupportedEncodedFormat,
+            3 => crate::api::media::MediaFfiErrorKind::Archive,
+            4 => crate::api::media::MediaFfiErrorKind::IndexOutOfBounds,
+            5 => crate::api::media::MediaFfiErrorKind::Format,
+            _ => unreachable!("Invalid variant for MediaFfiErrorKind: {}", inner),
+        };
     }
 }
 
@@ -5315,76 +5772,99 @@ fn pde_ffi_dispatcher_primary_impl(
     // Codec=Pde (Serialization + dispatch), see doc to use other codecs
     match func_id {
         9 => wire__crate__api__init__init_app_impl(port, ptr, rust_vec_len, data_len),
-        32 => wire__crate__api__recommend__recommend_build_profile_and_skip_async_impl(
+        10 => {
+            wire__crate__api__media__media_encode_jpeg_rgba_impl(port, ptr, rust_vec_len, data_len)
+        }
+        11 => wire__crate__api__media__media_gif_add_archive_frame_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        34 => wire__crate__api__recommend__recommend_build_skip_evidence_async_impl(
+        12 => wire__crate__api__media__media_gif_add_encoded_frame_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        37 => wire__crate__api__recommend__recommend_build_taste_profile_async_impl(
+        13 => wire__crate__api__media__media_gif_add_rgba_frame_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        43 => wire__crate__api__recommend__recommend_rank_candidates_async_impl(
+        14 => wire__crate__api__media__media_gif_dispose_impl(port, ptr, rust_vec_len, data_len),
+        16 => wire__crate__api__media__media_gif_finish_impl(port, ptr, rust_vec_len, data_len),
+        39 => wire__crate__api__recommend__recommend_build_profile_and_skip_async_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        47 => wire__crate__api__storage__storage_actions_migrate_legacy_async_impl(
+        41 => wire__crate__api__recommend__recommend_build_skip_evidence_async_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        49 => wire__crate__api__storage__storage_call_async_impl(port, ptr, rust_vec_len, data_len),
-        51 => {
+        44 => wire__crate__api__recommend__recommend_build_taste_profile_async_impl(
+            port,
+            ptr,
+            rust_vec_len,
+            data_len,
+        ),
+        50 => wire__crate__api__recommend__recommend_rank_candidates_async_impl(
+            port,
+            ptr,
+            rust_vec_len,
+            data_len,
+        ),
+        54 => wire__crate__api__storage__storage_actions_migrate_legacy_async_impl(
+            port,
+            ptr,
+            rust_vec_len,
+            data_len,
+        ),
+        56 => wire__crate__api__storage__storage_call_async_impl(port, ptr, rust_vec_len, data_len),
+        58 => {
             wire__crate__api__storage__storage_close_async_impl(port, ptr, rust_vec_len, data_len)
         }
-        54 => wire__crate__api__storage__storage_migrate_legacy_file_async_impl(
+        61 => wire__crate__api__storage__storage_migrate_legacy_file_async_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        56 => wire__crate__api__storage__storage_open_async_impl(port, ptr, rust_vec_len, data_len),
-        58 => wire__crate__api__storage__storage_rec_build_profile_and_skip_async_impl(
+        63 => wire__crate__api__storage__storage_open_async_impl(port, ptr, rust_vec_len, data_len),
+        65 => wire__crate__api__storage__storage_rec_build_profile_and_skip_async_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        60 => wire__crate__api__storage__storage_rec_build_profile_async_impl(
+        67 => wire__crate__api__storage__storage_rec_build_profile_async_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        67 => wire__crate__api__transport__transport_request_bytes_impl(
+        74 => wire__crate__api__transport__transport_request_bytes_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        68 => wire__crate__api__transport__transport_request_stream_impl(
+        75 => wire__crate__api__transport__transport_request_stream_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        72 => {
+        79 => {
             wire__crate__api__ugoira__ugoira_inspect_frame_impl(port, ptr, rust_vec_len, data_len)
         }
-        74 => wire__crate__api__ugoira__ugoira_open_file_impl(port, ptr, rust_vec_len, data_len),
-        76 => wire__crate__api__ugoira__ugoira_read_frame_bytes_impl(
+        81 => wire__crate__api__ugoira__ugoira_open_file_impl(port, ptr, rust_vec_len, data_len),
+        83 => wire__crate__api__ugoira__ugoira_read_frame_bytes_impl(
             port,
             ptr,
             rust_vec_len,
@@ -5422,174 +5902,175 @@ fn pde_ffi_dispatcher_sync_impl(
         ),
         7 => wire__crate__api__auth__auth_transfer_parse_envelope_impl(ptr, rust_vec_len, data_len),
         8 => wire__crate__api__auth__auth_transfer_parse_input_impl(ptr, rust_vec_len, data_len),
-        10 => wire__crate__api__net__net_canonical_https_host_impl(ptr, rust_vec_len, data_len),
-        11 => wire__crate__api__net__net_dns_decode_response_impl(ptr, rust_vec_len, data_len),
-        12 => wire__crate__api__net__net_dns_ech_config_from_https_rdata_impl(
+        15 => wire__crate__api__media__media_gif_encoder_new_impl(ptr, rust_vec_len, data_len),
+        17 => wire__crate__api__net__net_canonical_https_host_impl(ptr, rust_vec_len, data_len),
+        18 => wire__crate__api__net__net_dns_decode_response_impl(ptr, rust_vec_len, data_len),
+        19 => wire__crate__api__net__net_dns_ech_config_from_https_rdata_impl(
             ptr,
             rust_vec_len,
             data_len,
         ),
-        13 => wire__crate__api__net__net_dns_encode_query_impl(ptr, rust_vec_len, data_len),
-        14 => wire__crate__api__net__net_dns_ipv4_hints_from_https_rdata_impl(
+        20 => wire__crate__api__net__net_dns_encode_query_impl(ptr, rust_vec_len, data_len),
+        21 => wire__crate__api__net__net_dns_ipv4_hints_from_https_rdata_impl(
             ptr,
             rust_vec_len,
             data_len,
         ),
-        15 => {
+        22 => {
             wire__crate__api__net__net_dns_parse_https_svc_params_impl(ptr, rust_vec_len, data_len)
         }
-        16 => wire__crate__api__net__net_image_route_sample_cost_impl(ptr, rust_vec_len, data_len),
-        17 => {
+        23 => wire__crate__api__net__net_image_route_sample_cost_impl(ptr, rust_vec_len, data_len),
+        24 => {
             wire__crate__api__net__net_image_route_scores_chosen_impl(ptr, rust_vec_len, data_len)
         }
-        18 => wire__crate__api__net__net_image_route_scores_new_impl(ptr, rust_vec_len, data_len),
-        19 => wire__crate__api__net__net_image_route_scores_note_ranges_impl(
+        25 => wire__crate__api__net__net_image_route_scores_new_impl(ptr, rust_vec_len, data_len),
+        26 => wire__crate__api__net__net_image_route_scores_note_ranges_impl(
             ptr,
             rust_vec_len,
             data_len,
         ),
-        20 => wire__crate__api__net__net_image_route_scores_order_impl(ptr, rust_vec_len, data_len),
-        21 => {
+        27 => wire__crate__api__net__net_image_route_scores_order_impl(ptr, rust_vec_len, data_len),
+        28 => {
             wire__crate__api__net__net_image_route_scores_record_impl(ptr, rust_vec_len, data_len)
         }
-        22 => {
+        29 => {
             wire__crate__api__net__net_image_route_scores_release_impl(ptr, rust_vec_len, data_len)
         }
-        23 => wire__crate__api__net__net_image_route_scores_seed_impl(ptr, rust_vec_len, data_len),
-        24 => wire__crate__api__net__net_image_route_scores_serves_ranges_impl(
+        30 => wire__crate__api__net__net_image_route_scores_seed_impl(ptr, rust_vec_len, data_len),
+        31 => wire__crate__api__net__net_image_route_scores_serves_ranges_impl(
             ptr,
             rust_vec_len,
             data_len,
         ),
-        25 => {
+        32 => {
             wire__crate__api__net__net_image_route_scores_snapshot_impl(ptr, rust_vec_len, data_len)
         }
-        26 => wire__crate__api__net__net_is_local_network_ip_impl(ptr, rust_vec_len, data_len),
-        27 => wire__crate__api__net__net_is_public_network_ip_impl(ptr, rust_vec_len, data_len),
-        28 => wire__crate__api__net__net_parse_content_range_impl(ptr, rust_vec_len, data_len),
-        29 => wire__crate__api__recommend__recommend_apply_author_diversity_impl(
+        33 => wire__crate__api__net__net_is_local_network_ip_impl(ptr, rust_vec_len, data_len),
+        34 => wire__crate__api__net__net_is_public_network_ip_impl(ptr, rust_vec_len, data_len),
+        35 => wire__crate__api__net__net_parse_content_range_impl(ptr, rust_vec_len, data_len),
+        36 => wire__crate__api__recommend__recommend_apply_author_diversity_impl(
             ptr,
             rust_vec_len,
             data_len,
         ),
-        30 => wire__crate__api__recommend__recommend_apply_oon_multiplier_impl(
+        37 => wire__crate__api__recommend__recommend_apply_oon_multiplier_impl(
             ptr,
             rust_vec_len,
             data_len,
         ),
-        31 => wire__crate__api__recommend__recommend_build_profile_and_skip_impl(
+        38 => wire__crate__api__recommend__recommend_build_profile_and_skip_impl(
             ptr,
             rust_vec_len,
             data_len,
         ),
-        33 => wire__crate__api__recommend__recommend_build_skip_evidence_impl(
+        40 => wire__crate__api__recommend__recommend_build_skip_evidence_impl(
             ptr,
             rust_vec_len,
             data_len,
         ),
-        35 => wire__crate__api__recommend__recommend_build_tag_alias_map_impl(
+        42 => wire__crate__api__recommend__recommend_build_tag_alias_map_impl(
             ptr,
             rust_vec_len,
             data_len,
         ),
-        36 => wire__crate__api__recommend__recommend_build_taste_profile_impl(
+        43 => wire__crate__api__recommend__recommend_build_taste_profile_impl(
             ptr,
             rust_vec_len,
             data_len,
         ),
-        38 => wire__crate__api__recommend__recommend_dwell_weight_for_duration_ms_impl(
+        45 => wire__crate__api__recommend__recommend_dwell_weight_for_duration_ms_impl(
             ptr,
             rust_vec_len,
             data_len,
         ),
-        39 => wire__crate__api__recommend__recommend_extract_rare_work_tags_impl(
+        46 => wire__crate__api__recommend__recommend_extract_rare_work_tags_impl(
             ptr,
             rust_vec_len,
             data_len,
         ),
-        40 => wire__crate__api__recommend__recommend_is_generic_stop_tag_impl(
+        47 => wire__crate__api__recommend__recommend_is_generic_stop_tag_impl(
             ptr,
             rust_vec_len,
             data_len,
         ),
-        41 => wire__crate__api__recommend__recommend_predict_action_probabilities_impl(
+        48 => wire__crate__api__recommend__recommend_predict_action_probabilities_impl(
             ptr,
             rust_vec_len,
             data_len,
         ),
-        42 => {
+        49 => {
             wire__crate__api__recommend__recommend_rank_candidates_impl(ptr, rust_vec_len, data_len)
         }
-        44 => wire__crate__api__recommend__recommend_recency_decay_micros_impl(
+        51 => wire__crate__api__recommend__recommend_recency_decay_micros_impl(
             ptr,
             rust_vec_len,
             data_len,
         ),
-        45 => wire__crate__api__recommend__recommend_select_diverse_author_seeds_impl(
+        52 => wire__crate__api__recommend__recommend_select_diverse_author_seeds_impl(
             ptr,
             rust_vec_len,
             data_len,
         ),
-        46 => wire__crate__api__recommend__recommend_tag_specificity_multiplier_impl(
+        53 => wire__crate__api__recommend__recommend_tag_specificity_multiplier_impl(
             ptr,
             rust_vec_len,
             data_len,
         ),
-        48 => wire__crate__api__storage__storage_actions_migrate_legacy_sync_impl(
+        55 => wire__crate__api__storage__storage_actions_migrate_legacy_sync_impl(
             ptr,
             rust_vec_len,
             data_len,
         ),
-        50 => wire__crate__api__storage__storage_call_sync_impl(ptr, rust_vec_len, data_len),
-        52 => wire__crate__api__storage__storage_close_sync_impl(ptr, rust_vec_len, data_len),
-        53 => wire__crate__api__storage__storage_is_closed_sync_impl(ptr, rust_vec_len, data_len),
-        55 => wire__crate__api__storage__storage_migrate_legacy_file_sync_impl(
+        57 => wire__crate__api__storage__storage_call_sync_impl(ptr, rust_vec_len, data_len),
+        59 => wire__crate__api__storage__storage_close_sync_impl(ptr, rust_vec_len, data_len),
+        60 => wire__crate__api__storage__storage_is_closed_sync_impl(ptr, rust_vec_len, data_len),
+        62 => wire__crate__api__storage__storage_migrate_legacy_file_sync_impl(
             ptr,
             rust_vec_len,
             data_len,
         ),
-        57 => wire__crate__api__storage__storage_open_sync_impl(ptr, rust_vec_len, data_len),
-        59 => wire__crate__api__storage__storage_rec_build_profile_and_skip_sync_impl(
+        64 => wire__crate__api__storage__storage_open_sync_impl(ptr, rust_vec_len, data_len),
+        66 => wire__crate__api__storage__storage_rec_build_profile_and_skip_sync_impl(
             ptr,
             rust_vec_len,
             data_len,
         ),
-        61 => wire__crate__api__storage__storage_rec_build_profile_sync_impl(
+        68 => wire__crate__api__storage__storage_rec_build_profile_sync_impl(
             ptr,
             rust_vec_len,
             data_len,
         ),
-        62 => wire__crate__api__transport__transport_cancel_token_cancel_impl(
+        69 => wire__crate__api__transport__transport_cancel_token_cancel_impl(
             ptr,
             rust_vec_len,
             data_len,
         ),
-        63 => wire__crate__api__transport__transport_cancel_token_new_impl(
+        70 => wire__crate__api__transport__transport_cancel_token_new_impl(
             ptr,
             rust_vec_len,
             data_len,
         ),
-        64 => wire__crate__api__transport__transport_client_create_sync_impl(
+        71 => wire__crate__api__transport__transport_client_create_sync_impl(
             ptr,
             rust_vec_len,
             data_len,
         ),
-        65 => wire__crate__api__transport__transport_client_dispose_sync_impl(
+        72 => wire__crate__api__transport__transport_client_dispose_sync_impl(
             ptr,
             rust_vec_len,
             data_len,
         ),
-        66 => wire__crate__api__transport__transport_client_is_disposed_impl(
+        73 => wire__crate__api__transport__transport_client_is_disposed_impl(
             ptr,
             rust_vec_len,
             data_len,
         ),
-        69 => wire__crate__api__ugoira__ugoira_archive_entries_impl(ptr, rust_vec_len, data_len),
-        70 => wire__crate__api__ugoira__ugoira_dispose_archive_impl(ptr, rust_vec_len, data_len),
-        71 => wire__crate__api__ugoira__ugoira_inflate_capped_impl(ptr, rust_vec_len, data_len),
-        73 => wire__crate__api__ugoira__ugoira_open_bytes_sync_impl(ptr, rust_vec_len, data_len),
-        75 => wire__crate__api__ugoira__ugoira_parse_frame_header_impl(ptr, rust_vec_len, data_len),
-        77 => {
+        76 => wire__crate__api__ugoira__ugoira_archive_entries_impl(ptr, rust_vec_len, data_len),
+        77 => wire__crate__api__ugoira__ugoira_dispose_archive_impl(ptr, rust_vec_len, data_len),
+        78 => wire__crate__api__ugoira__ugoira_inflate_capped_impl(ptr, rust_vec_len, data_len),
+        80 => wire__crate__api__ugoira__ugoira_open_bytes_sync_impl(ptr, rust_vec_len, data_len),
+        82 => wire__crate__api__ugoira__ugoira_parse_frame_header_impl(ptr, rust_vec_len, data_len),
+        84 => {
             wire__crate__api__ugoira__ugoira_validate_frame_header_impl(ptr, rust_vec_len, data_len)
         }
         _ => unreachable!(),
@@ -5609,6 +6090,21 @@ impl flutter_rust_bridge::for_generated::IntoDartExceptPrimitive for FrbWrapper<
 
 impl flutter_rust_bridge::IntoIntoDart<FrbWrapper<NativeCancelToken>> for NativeCancelToken {
     fn into_into_dart(self) -> FrbWrapper<NativeCancelToken> {
+        self.into()
+    }
+}
+
+// Codec=Dco (DartCObject based), see doc to use other codecs
+impl flutter_rust_bridge::IntoDart for FrbWrapper<NativeGifEncoder> {
+    fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
+        flutter_rust_bridge::for_generated::rust_auto_opaque_encode::<_, MoiArc<_>>(self.0)
+            .into_dart()
+    }
+}
+impl flutter_rust_bridge::for_generated::IntoDartExceptPrimitive for FrbWrapper<NativeGifEncoder> {}
+
+impl flutter_rust_bridge::IntoIntoDart<FrbWrapper<NativeGifEncoder>> for NativeGifEncoder {
+    fn into_into_dart(self) -> FrbWrapper<NativeGifEncoder> {
         self.into()
     }
 }
@@ -5880,6 +6376,52 @@ impl flutter_rust_bridge::IntoIntoDart<crate::api::net::ImageRouteScoreEntryDto>
     for crate::api::net::ImageRouteScoreEntryDto
 {
     fn into_into_dart(self) -> crate::api::net::ImageRouteScoreEntryDto {
+        self
+    }
+}
+// Codec=Dco (DartCObject based), see doc to use other codecs
+impl flutter_rust_bridge::IntoDart for crate::api::media::MediaFfiError {
+    fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
+        [
+            self.kind.into_into_dart().into_dart(),
+            self.message.into_into_dart().into_dart(),
+        ]
+        .into_dart()
+    }
+}
+impl flutter_rust_bridge::for_generated::IntoDartExceptPrimitive
+    for crate::api::media::MediaFfiError
+{
+}
+impl flutter_rust_bridge::IntoIntoDart<crate::api::media::MediaFfiError>
+    for crate::api::media::MediaFfiError
+{
+    fn into_into_dart(self) -> crate::api::media::MediaFfiError {
+        self
+    }
+}
+// Codec=Dco (DartCObject based), see doc to use other codecs
+impl flutter_rust_bridge::IntoDart for crate::api::media::MediaFfiErrorKind {
+    fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
+        match self {
+            Self::Disposed => 0.into_dart(),
+            Self::Finished => 1.into_dart(),
+            Self::UnsupportedEncodedFormat => 2.into_dart(),
+            Self::Archive => 3.into_dart(),
+            Self::IndexOutOfBounds => 4.into_dart(),
+            Self::Format => 5.into_dart(),
+            _ => unreachable!(),
+        }
+    }
+}
+impl flutter_rust_bridge::for_generated::IntoDartExceptPrimitive
+    for crate::api::media::MediaFfiErrorKind
+{
+}
+impl flutter_rust_bridge::IntoIntoDart<crate::api::media::MediaFfiErrorKind>
+    for crate::api::media::MediaFfiErrorKind
+{
+    fn into_into_dart(self) -> crate::api::media::MediaFfiErrorKind {
         self
     }
 }
@@ -7289,6 +7831,13 @@ impl SseEncode for NativeCancelToken {
     }
 }
 
+impl SseEncode for NativeGifEncoder {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <RustOpaqueMoi<flutter_rust_bridge::for_generated::RustAutoOpaqueInner<NativeGifEncoder>>>::sse_encode(flutter_rust_bridge::for_generated::rust_auto_opaque_encode::<_, MoiArc<_>>(self), serializer);
+    }
+}
+
 impl SseEncode for NativeImageRouteScores {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
@@ -7371,6 +7920,17 @@ impl SseEncode for std::collections::HashMap<i64, Vec<String>> {
 
 impl SseEncode
     for RustOpaqueMoi<flutter_rust_bridge::for_generated::RustAutoOpaqueInner<NativeCancelToken>>
+{
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        let (ptr, size) = self.sse_encode_raw();
+        <usize>::sse_encode(ptr, serializer);
+        <i32>::sse_encode(size, serializer);
+    }
+}
+
+impl SseEncode
+    for RustOpaqueMoi<flutter_rust_bridge::for_generated::RustAutoOpaqueInner<NativeGifEncoder>>
 {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
@@ -7826,6 +8386,34 @@ impl SseEncode for Vec<crate::api::ugoira::UgoiraZipEntryDto> {
         for item in self {
             <crate::api::ugoira::UgoiraZipEntryDto>::sse_encode(item, serializer);
         }
+    }
+}
+
+impl SseEncode for crate::api::media::MediaFfiError {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <crate::api::media::MediaFfiErrorKind>::sse_encode(self.kind, serializer);
+        <String>::sse_encode(self.message, serializer);
+    }
+}
+
+impl SseEncode for crate::api::media::MediaFfiErrorKind {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <i32>::sse_encode(
+            match self {
+                crate::api::media::MediaFfiErrorKind::Disposed => 0,
+                crate::api::media::MediaFfiErrorKind::Finished => 1,
+                crate::api::media::MediaFfiErrorKind::UnsupportedEncodedFormat => 2,
+                crate::api::media::MediaFfiErrorKind::Archive => 3,
+                crate::api::media::MediaFfiErrorKind::IndexOutOfBounds => 4,
+                crate::api::media::MediaFfiErrorKind::Format => 5,
+                _ => {
+                    unimplemented!("");
+                }
+            },
+            serializer,
+        );
     }
 }
 
@@ -8858,6 +9446,7 @@ mod io {
     // Section: imports
 
     use super::*;
+    use crate::api::media::*;
     use crate::api::net::*;
     use crate::api::storage::*;
     use crate::api::transport::*;
@@ -8884,6 +9473,20 @@ mod io {
         ptr: *const std::ffi::c_void,
     ) {
         MoiArc::<flutter_rust_bridge::for_generated::RustAutoOpaqueInner<NativeCancelToken>>::decrement_strong_count(ptr as _);
+    }
+
+    #[unsafe(no_mangle)]
+    pub extern "C" fn frbgen_parfait_native_rust_arc_increment_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerNativeGifEncoder(
+        ptr: *const std::ffi::c_void,
+    ) {
+        MoiArc::<flutter_rust_bridge::for_generated::RustAutoOpaqueInner<NativeGifEncoder>>::increment_strong_count(ptr as _);
+    }
+
+    #[unsafe(no_mangle)]
+    pub extern "C" fn frbgen_parfait_native_rust_arc_decrement_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerNativeGifEncoder(
+        ptr: *const std::ffi::c_void,
+    ) {
+        MoiArc::<flutter_rust_bridge::for_generated::RustAutoOpaqueInner<NativeGifEncoder>>::decrement_strong_count(ptr as _);
     }
 
     #[unsafe(no_mangle)]
@@ -8954,6 +9557,7 @@ mod web {
     // Section: imports
 
     use super::*;
+    use crate::api::media::*;
     use crate::api::net::*;
     use crate::api::storage::*;
     use crate::api::transport::*;
@@ -8982,6 +9586,20 @@ mod web {
         ptr: *const std::ffi::c_void,
     ) {
         MoiArc::<flutter_rust_bridge::for_generated::RustAutoOpaqueInner<NativeCancelToken>>::decrement_strong_count(ptr as _);
+    }
+
+    #[wasm_bindgen]
+    pub fn rust_arc_increment_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerNativeGifEncoder(
+        ptr: *const std::ffi::c_void,
+    ) {
+        MoiArc::<flutter_rust_bridge::for_generated::RustAutoOpaqueInner<NativeGifEncoder>>::increment_strong_count(ptr as _);
+    }
+
+    #[wasm_bindgen]
+    pub fn rust_arc_decrement_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerNativeGifEncoder(
+        ptr: *const std::ffi::c_void,
+    ) {
+        MoiArc::<flutter_rust_bridge::for_generated::RustAutoOpaqueInner<NativeGifEncoder>>::decrement_strong_count(ptr as _);
     }
 
     #[wasm_bindgen]

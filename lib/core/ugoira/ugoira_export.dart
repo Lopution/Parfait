@@ -1,10 +1,8 @@
 import 'dart:async';
-import 'dart:isolate';
 import 'dart:typed_data';
 import 'dart:ui' as ui;
 
-import 'package:image/image.dart' as img;
-import 'package:parfait_native/parfait_native.dart' show ParfaitNative;
+import 'package:parfait_native/parfait_native.dart' as native;
 
 import '../download/download_destination.dart';
 import '../download/download_manager.dart' show classifyDownloadFailure;
@@ -14,11 +12,11 @@ import '../download/download_sink.dart';
 import '../download/download_transport.dart';
 import '../log.dart';
 import '../logging/crash_log.dart';
+import '../network/rhttp_gate.dart';
 import 'ugoira_limits.dart';
 import 'ugoira_repository.dart';
 import 'ugoira_recovery.dart';
 import 'ugoira_zip.dart';
-import 'ugoira_zip_worker.dart';
 
 enum UgoiraExportStatus {
   queued,
@@ -68,23 +66,40 @@ abstract interface class UgoiraGifEncoder {
   Future<void> dispose();
 }
 
-/// Bounded, frame-at-a-time GIF encoder. Pixel extraction stays on the engine
-/// boundary, while quantization and GIF assembly run in one cancellable worker
-/// isolate. The worker retains at most the encoder's bounded output and its
-/// current/previous frame, never the complete decoded-frame list.
+/// Bounded, frame-at-a-time native GIF encoder backed by `parfait-core::media`
+/// on Rust's blocking pool (zero Dart worker isolate, zero UI-isolate decode
+/// for JPEG/PNG frames, bounded output buffer).
 class ImagePackageUgoiraGifEncoder implements UgoiraGifEncoder {
-  ImagePackageUgoiraGifEncoder({required this.limits})
-    : _worker = _UgoiraGifWorker(limits: limits);
+  ImagePackageUgoiraGifEncoder({required this.limits});
 
   final UgoiraLimits limits;
-  final _UgoiraGifWorker _worker;
+  native.NativeGifEncoder? _encoder;
   int? _width;
   int? _height;
   var _frameCount = 0;
   var _finished = false;
+  var _disposed = false;
+
+  Future<native.NativeGifEncoder> _ensureEncoder() async {
+    if (_disposed) throw StateError('GIF encoder is disposed');
+    if (_finished) throw StateError('GIF encoder is finished');
+    final existing = _encoder;
+    if (existing != null) return existing;
+    await (RhttpGate.ready ?? native.ParfaitNative.init());
+    if (_disposed) throw StateError('GIF encoder is disposed');
+    if (_finished) throw StateError('GIF encoder is finished');
+    final created =
+        runNativeFfiSync<native.NativeGifEncoder, native.MediaFfiError>(
+          () => native.mediaGifEncoderNew(limits: toNativeUgoiraLimits(limits)),
+          _mapMediaError,
+        );
+    _encoder = created;
+    return created;
+  }
 
   @override
   Future<void> addFrame(ui.Image image, {required Duration delay}) async {
+    if (_disposed) throw StateError('GIF encoder is disposed');
     if (_finished) throw StateError('GIF encoder is finished');
     if (image.width <= 0 || image.height <= 0) {
       throw const FormatException('GIF frame has invalid dimensions');
@@ -98,8 +113,6 @@ class ImagePackageUgoiraGifEncoder implements UgoiraGifEncoder {
     if (width != null && (width != image.width || height != image.height)) {
       throw const FormatException('GIF frames have inconsistent dimensions');
     }
-    _width = image.width;
-    _height = image.height;
     if (_frameCount >= limits.maxFrameCount) {
       throw const FormatException('GIF frame count exceeds limit');
     }
@@ -109,45 +122,99 @@ class ImagePackageUgoiraGifEncoder implements UgoiraGifEncoder {
     }
     final data = await image.toByteData(format: ui.ImageByteFormat.rawRgba);
     if (data == null) throw const FormatException('frame pixels unavailable');
-    final pixels = Uint8List.sublistView(
-      data.buffer.asUint8List(),
+    final pixels = data.buffer.asUint8List(
       data.offsetInBytes,
-      data.offsetInBytes + data.lengthInBytes,
+      data.lengthInBytes,
     );
-    await _worker.addFrame(
-      width: image.width,
-      height: image.height,
-      pixels: pixels,
-      delay: _centiseconds(delay),
+    final encoder = await _ensureEncoder();
+    await _runMediaAsync(
+      () => native.mediaGifAddRgbaFrame(
+        encoder: encoder,
+        width: image.width,
+        height: image.height,
+        rgba: pixels,
+        delayCs: _centiseconds(delay),
+      ),
     );
+    _width = image.width;
+    _height = image.height;
     _frameCount++;
   }
 
-  /// Decodes and quantizes one encoded JPEG/PNG frame directly inside the
-  /// worker isolate without UI-isolate `ui.Image` decode or `toByteData`.
-  Future<void> addEncodedFrame(
-    Uint8List encodedBytes, {
+  /// Reads frame [index] straight from [asset]'s native archive in Rust (zero
+  /// frame bytes across FFI), falling back to platform `ui.Image` decode only
+  /// for rare WebP/GIF source frames.
+  Future<void> addArchiveFrame(
+    UgoiraAsset asset,
+    int index, {
     required Duration delay,
   }) async {
+    if (_disposed) throw StateError('GIF encoder is disposed');
     if (_finished) throw StateError('GIF encoder is finished');
     if (_frameCount >= limits.maxFrameCount) {
       throw const FormatException('GIF frame count exceeds limit');
     }
-    await _worker.addEncodedFrame(
-      encodedBytes: encodedBytes,
-      delay: _centiseconds(delay),
+    final encoder = await _ensureEncoder();
+    try {
+      await native.mediaGifAddArchiveFrame(
+        encoder: encoder,
+        archive: asset.index.nativeHandle,
+        index: index,
+        delayCs: _centiseconds(delay),
+      );
+      _frameCount++;
+    } on native.MediaFfiError catch (error) {
+      if (error.kind == native.MediaFfiErrorKind.unsupportedEncodedFormat) {
+        ui.Image? image;
+        try {
+          image = await asset.decodeFrame(index);
+          await addFrame(image, delay: delay);
+        } finally {
+          image?.dispose();
+        }
+        return;
+      }
+      throw _mapMediaError(error);
+    }
+  }
+
+  /// Decodes and quantizes one encoded JPEG/PNG frame directly on Rust's
+  /// blocking pool without UI-isolate `ui.Image` decode or `toByteData`.
+  Future<void> addEncodedFrame(
+    Uint8List encodedBytes, {
+    required Duration delay,
+  }) async {
+    if (_disposed) throw StateError('GIF encoder is disposed');
+    if (_finished) throw StateError('GIF encoder is finished');
+    if (_frameCount >= limits.maxFrameCount) {
+      throw const FormatException('GIF frame count exceeds limit');
+    }
+    final encoder = await _ensureEncoder();
+    await _runMediaAsync(
+      () => native.mediaGifAddEncodedFrame(
+        encoder: encoder,
+        bytes: encodedBytes,
+        delayCs: _centiseconds(delay),
+      ),
     );
     _frameCount++;
   }
 
   @override
   Future<List<int>> finish() async {
+    if (_disposed) throw StateError('GIF encoder is disposed');
     if (_finished) throw StateError('GIF encoder is finished');
     _finished = true;
     if (_frameCount == 0) {
       throw const FormatException('cannot export an empty GIF');
     }
-    final bytes = await _worker.finish();
+    final encoder = _encoder;
+    if (encoder == null) {
+      throw const FormatException('cannot export an empty GIF');
+    }
+    final bytes = await _runMediaAsync(
+      () => native.mediaGifFinish(encoder: encoder),
+    );
     if (bytes.length > limits.maxExportBytes) {
       throw const FormatException('GIF output exceeds limit');
     }
@@ -155,7 +222,16 @@ class ImagePackageUgoiraGifEncoder implements UgoiraGifEncoder {
   }
 
   @override
-  Future<void> dispose() => _worker.dispose();
+  Future<void> dispose() async {
+    if (_disposed) return;
+    _disposed = true;
+    final encoder = _encoder;
+    _encoder = null;
+    if (encoder != null && !encoder.isDisposed) {
+      await native.mediaGifDispose(encoder: encoder);
+      encoder.dispose();
+    }
+  }
 
   static int _centiseconds(Duration delay) {
     final milliseconds = delay.inMilliseconds;
@@ -163,226 +239,19 @@ class ImagePackageUgoiraGifEncoder implements UgoiraGifEncoder {
   }
 }
 
-/// Owns one worker isolate for one export job. Sending pixels as transferable
-/// data keeps the UI isolate responsive and prevents a second decoded-image
-/// copy from being retained by the job.
-class _UgoiraGifWorker {
-  _UgoiraGifWorker({required UgoiraLimits limits})
-    : _host = UgoiraIsolateHost<Object?>(
-        entryPoint: _ugoiraGifWorkerMain,
-        args: <Object>[limits],
-        disposedError: () => StateError('GIF worker is disposed'),
-        workerError: (m) => StateError('GIF worker failed: $m'),
-        unexpectedExitError: () => StateError('GIF worker exited unexpectedly'),
-        decodeReply: _decodeReply,
-      );
+Future<T> _runMediaAsync<T>(Future<T> Function() fn) =>
+    runNativeFfiAsync<T, native.MediaFfiError>(fn, _mapMediaError);
 
-  final UgoiraIsolateHost<Object?> _host;
-
-  Future<void> addFrame({
-    required int width,
-    required int height,
-    required Uint8List pixels,
-    required int delay,
-  }) async {
-    if (pixels.length != width * height * 4) {
-      throw const FormatException('GIF frame pixel buffer has invalid size');
-    }
-    await _request({
-      'type': 'frame',
-      'width': width,
-      'height': height,
-      'delay': delay,
-      'pixels': TransferableTypedData.fromList([pixels]),
-    });
-  }
-
-  Future<void> addEncodedFrame({
-    required Uint8List encodedBytes,
-    required int delay,
-  }) async {
-    await _request({
-      'type': 'encodedFrame',
-      'delay': delay,
-      'bytes': TransferableTypedData.fromList([encodedBytes]),
-    });
-  }
-
-  Future<List<int>> finish() async {
-    final result = await _request(const {'type': 'finish'});
-    if (result is! Uint8List) {
-      throw const FormatException('GIF worker returned no output');
-    }
-    return result;
-  }
-
-  Future<Object?> _request(Map<String, Object?> message) =>
-      _host.request((id) => {...message, 'id': id});
-
-  Future<void> dispose() => _host.dispose();
-
-  static void _decodeReply(
-    Object? message,
-    Map<int, Completer<Object?>> pending,
-  ) {
-    if (message is! Map) return;
-    final id = message['id'];
-    if (id is! int) return;
-    final completer = pending.remove(id);
-    if (completer == null || completer.isCompleted) return;
-    if (message['ok'] == true) {
-      final rawBytes = message['bytes'];
-      completer.complete(
-        rawBytes is TransferableTypedData
-            ? rawBytes.materialize().asUint8List()
-            : null,
-      );
-    } else {
-      completer.completeError(
-        FormatException('${message['error'] ?? 'GIF worker failed'}'),
-      );
-    }
-  }
-}
-
-Future<void> _ugoiraGifWorkerMain(List<Object> args) async {
-  final parentPort = args[0] as SendPort;
-  final workerLimits = args[1] as UgoiraLimits;
-  await ParfaitNative.init();
-  final commands = ReceivePort();
-  parentPort.send(commands.sendPort);
-  final encoder = img.GifEncoder(
-    numColors: 256,
-    quantizerType: img.QuantizerType.octree,
-  );
-  var frameCount = 0;
-  var finished = false;
-  int? width;
-  int? height;
-
-  commands.listen((rawMessage) {
-    if (rawMessage is! Map) return;
-    final id = rawMessage['id'];
-    if (id is! int) return;
-    try {
-      if (finished) throw StateError('GIF worker is finished');
-      switch (rawMessage['type']) {
-        case 'encodedFrame':
-          final delay = rawMessage['delay'];
-          final transfer = rawMessage['bytes'];
-          if (delay is! int || transfer is! TransferableTypedData) {
-            throw const FormatException('GIF worker encoded frame malformed');
-          }
-          if (frameCount >= workerLimits.maxFrameCount) {
-            throw const FormatException('GIF frame count exceeds limit');
-          }
-          final encoded = transfer.materialize().asUint8List();
-          final header = UgoiraFrameHeader.parse(encoded);
-          header.validate(workerLimits);
-          final frame = img.decodeImage(encoded);
-          if (frame == null) {
-            throw const FormatException('GIF worker failed to decode frame');
-          }
-          if (frame.width != header.width || frame.height != header.height) {
-            throw const FormatException(
-              'decoded frame dimensions differ from header',
-            );
-          }
-          if (frame.width > 65535 ||
-              frame.height > 65535 ||
-              frame.width * frame.height > workerLimits.maxFramePixels) {
-            throw const FormatException('GIF frame dimensions are invalid');
-          }
-          if (width != null &&
-              (width != frame.width || height != frame.height)) {
-            throw const FormatException(
-              'GIF frames have inconsistent dimensions',
-            );
-          }
-          encoder.addFrame(frame, duration: delay);
-          final encodedLength = encoder.output?.length;
-          if (encodedLength != null &&
-              encodedLength > workerLimits.maxExportBytes) {
-            throw const FormatException('GIF output exceeds limit');
-          }
-          width = frame.width;
-          height = frame.height;
-          frameCount++;
-          break;
-        case 'frame':
-          final frameWidth = rawMessage['width'];
-          final frameHeight = rawMessage['height'];
-          final delay = rawMessage['delay'];
-          final transfer = rawMessage['pixels'];
-          if (frameWidth is! int ||
-              frameHeight is! int ||
-              delay is! int ||
-              transfer is! TransferableTypedData) {
-            throw const FormatException('GIF worker frame request malformed');
-          }
-          if (frameWidth <= 0 ||
-              frameHeight <= 0 ||
-              frameWidth > 65535 ||
-              frameHeight > 65535 ||
-              frameWidth > workerLimits.maxFrameDimension ||
-              frameHeight > workerLimits.maxFrameDimension ||
-              frameWidth * frameHeight > workerLimits.maxFramePixels) {
-            throw const FormatException('GIF frame dimensions are invalid');
-          }
-          if (frameCount >= workerLimits.maxFrameCount) {
-            throw const FormatException('GIF frame count exceeds limit');
-          }
-          if (width != null && (width != frameWidth || height != frameHeight)) {
-            throw const FormatException(
-              'GIF frames have inconsistent dimensions',
-            );
-          }
-          final pixels = transfer.materialize().asUint8List();
-          if (pixels.length != frameWidth * frameHeight * 4) {
-            throw const FormatException(
-              'GIF worker frame pixel buffer invalid',
-            );
-          }
-          final frame = img.Image.fromBytes(
-            width: frameWidth,
-            height: frameHeight,
-            bytes: pixels.buffer,
-            numChannels: 4,
-          );
-          encoder.addFrame(frame, duration: delay);
-          final encodedLength = encoder.output?.length;
-          if (encodedLength != null &&
-              encodedLength > workerLimits.maxExportBytes) {
-            throw const FormatException('GIF output exceeds limit');
-          }
-          width = frameWidth;
-          height = frameHeight;
-          frameCount++;
-          break;
-        case 'finish':
-          if (frameCount == 0) {
-            throw const FormatException('cannot export an empty GIF');
-          }
-          final bytes = encoder.finish();
-          if (bytes == null) {
-            throw const FormatException('GIF worker returned no output');
-          }
-          finished = true;
-          parentPort.send({
-            'id': id,
-            'ok': true,
-            'bytes': TransferableTypedData.fromList([bytes]),
-          });
-          return;
-        default:
-          throw const FormatException('GIF worker request unknown');
-      }
-      parentPort.send({'id': id, 'ok': true});
-    } catch (error) {
-      parentPort.send({'id': id, 'ok': false, 'error': error.toString()});
-    }
-  });
-}
+Object _mapMediaError(native.MediaFfiError error) => switch (error.kind) {
+  native.MediaFfiErrorKind.disposed ||
+  native.MediaFfiErrorKind.finished => StateError(error.message),
+  native.MediaFfiErrorKind.indexOutOfBounds => RangeError(error.message),
+  native.MediaFfiErrorKind.archive => UgoiraArchiveException(error.message),
+  native.MediaFfiErrorKind.format ||
+  native.MediaFfiErrorKind.unsupportedEncodedFormat => FormatException(
+    error.message,
+  ),
+};
 
 /// Post-process job for one Ugoira asset. It owns the pending output and emits
 /// exactly one terminal status. Cancelling aborts only its own MediaStore
@@ -473,22 +342,12 @@ class UgoiraExportJob {
       for (var index = 0; index < _asset.frameCount; index++) {
         _checkCanceled();
         _checkOwner();
-        final delay = Duration(
-          milliseconds: _asset.metadata.delayForIndex(index),
+        await encodeUgoiraAssetFrame(
+          encoder: encoder,
+          asset: _asset,
+          index: index,
+          runCancelable: _awaitCancelable,
         );
-        if (encoder is ImagePackageUgoiraGifEncoder) {
-          final raw = await _awaitCancelable(_asset.readFrameBytes(index));
-          final bytes = raw is Uint8List ? raw : Uint8List.fromList(raw);
-          await _awaitCancelable(encoder.addEncodedFrame(bytes, delay: delay));
-        } else {
-          ui.Image? image;
-          try {
-            image = await _asset.decodeFrame(index);
-            await _awaitCancelable(encoder.addFrame(image, delay: delay));
-          } finally {
-            image?.dispose();
-          }
-        }
         _checkCanceled();
         _emit(
           UgoiraExportSnapshot(
@@ -500,18 +359,15 @@ class UgoiraExportJob {
         await Future<void>.delayed(Duration.zero);
       }
       final output = await _awaitCancelable(encoder.finish());
-      if (output.length > _asset.limits.maxExportBytes) {
-        throw const FormatException('GIF output exceeds limit');
-      }
-      final outputBytes = output is Uint8List
-          ? output
-          : Uint8List.fromList(output);
-      for (var offset = 0; offset < outputBytes.length; offset += 64 * 1024) {
-        _checkCanceled();
-        _checkOwner();
-        final end = (offset + 64 * 1024).clamp(0, outputBytes.length);
-        await sink.write(Uint8List.sublistView(outputBytes, offset, end));
-      }
+      await writeUgoiraGifOutput(
+        output: output,
+        maxExportBytes: _asset.limits.maxExportBytes,
+        sink: sink,
+        beforeChunk: () {
+          _checkCanceled();
+          _checkOwner();
+        },
+      );
       _checkCanceled();
       _checkOwner();
       _emit(
@@ -532,36 +388,42 @@ class UgoiraExportJob {
       _emitTerminal(succeeded);
       await _persistBestEffort(value: succeeded, pendingOutputId: null);
     } on _UgoiraExportCanceledException {
-      final pendingOutputId = _pendingOutputId(sink);
-      await encoder?.dispose();
-      await _abort(sink);
-      _emitTerminal(
-        UgoiraExportSnapshot(
-          status: UgoiraExportStatus.canceled,
-          processedFrames: _snapshot.processedFrames,
-          totalFrames: _asset.frameCount,
-        ),
-      );
-      await _persistBestEffort(pendingOutputId: pendingOutputId);
+      await _finishInterrupted(sink, encoder, UgoiraExportStatus.canceled);
     } catch (error) {
-      final pendingOutputId = _pendingOutputId(sink);
-      await encoder?.dispose();
-      await _abort(sink);
-      _emitTerminal(
-        UgoiraExportSnapshot(
-          status: UgoiraExportStatus.failed,
-          processedFrames: _snapshot.processedFrames,
-          totalFrames: _asset.frameCount,
-          error: error.toString(),
-          failureKind: error is UgoiraExportOwnershipException
-              ? DownloadFailureKind.ownership
-              : classifyDownloadFailure(error),
-        ),
+      await _finishInterrupted(
+        sink,
+        encoder,
+        UgoiraExportStatus.failed,
+        error: error.toString(),
+        failureKind: error is UgoiraExportOwnershipException
+            ? DownloadFailureKind.ownership
+            : classifyDownloadFailure(error),
       );
-      await _persistBestEffort(pendingOutputId: pendingOutputId);
     }
     await encoder?.dispose();
     return _snapshot;
+  }
+
+  Future<void> _finishInterrupted(
+    DownloadSink? sink,
+    UgoiraGifEncoder? encoder,
+    UgoiraExportStatus status, {
+    String? error,
+    DownloadFailureKind? failureKind,
+  }) async {
+    final pendingOutputId = _pendingOutputId(sink);
+    await encoder?.dispose();
+    await _abort(sink);
+    _emitTerminal(
+      UgoiraExportSnapshot(
+        status: status,
+        processedFrames: _snapshot.processedFrames,
+        totalFrames: _asset.frameCount,
+        error: error,
+        failureKind: failureKind,
+      ),
+    );
+    await _persistBestEffort(pendingOutputId: pendingOutputId);
   }
 
   Future<T> _awaitCancelable<T>(Future<T> operation) {
@@ -679,6 +541,47 @@ class UgoiraExportJob {
     _snapshot = value;
     _terminal = true;
     if (!_events.isClosed) _events.add(value);
+  }
+}
+
+/// Encodes frame [index] from [asset] into [encoder], preferring the zero-copy
+/// native archive path when [encoder] is [ImagePackageUgoiraGifEncoder].
+Future<void> encodeUgoiraAssetFrame({
+  required UgoiraGifEncoder encoder,
+  required UgoiraAsset asset,
+  required int index,
+  required Future<void> Function(Future<void> operation) runCancelable,
+}) async {
+  final delay = Duration(milliseconds: asset.metadata.delayForIndex(index));
+  if (encoder is ImagePackageUgoiraGifEncoder) {
+    await runCancelable(encoder.addArchiveFrame(asset, index, delay: delay));
+    return;
+  }
+  ui.Image? image;
+  try {
+    image = await asset.decodeFrame(index);
+    await runCancelable(encoder.addFrame(image, delay: delay));
+  } finally {
+    image?.dispose();
+  }
+}
+
+/// Validates [output] against [maxExportBytes] and streams it to [sink] in
+/// bounded 64 KiB chunks, calling [beforeChunk] before each write.
+Future<void> writeUgoiraGifOutput({
+  required List<int> output,
+  required int maxExportBytes,
+  required DownloadSink sink,
+  required void Function() beforeChunk,
+}) async {
+  if (output.length > maxExportBytes) {
+    throw const FormatException('GIF output exceeds limit');
+  }
+  final outputBytes = output is Uint8List ? output : Uint8List.fromList(output);
+  for (var offset = 0; offset < outputBytes.length; offset += 64 * 1024) {
+    beforeChunk();
+    final end = (offset + 64 * 1024).clamp(0, outputBytes.length);
+    await sink.write(Uint8List.sublistView(outputBytes, offset, end));
   }
 }
 

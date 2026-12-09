@@ -3,11 +3,14 @@
 //! Usage:
 //!   parfait-cli ugoira inspect <zip-path>
 //!   parfait-cli ugoira verify <zip-path>
+//!   parfait-cli ugoira export-gif <zip-path> <out-gif-path> [delay-ms]
 
 use std::env;
+use std::fs;
 use std::path::Path;
 use std::process::ExitCode;
 
+use parfait_core::media::GifExportSession;
 use parfait_core::ugoira::{UgoiraArchiveHandle, UgoiraLimits};
 
 fn main() -> ExitCode {
@@ -25,20 +28,32 @@ fn main() -> ExitCode {
 }
 
 fn run(args: &[String]) -> Result<String, String> {
-    if args.len() != 3 || args[0] != "ugoira" {
+    if args.len() < 3 || args[0] != "ugoira" {
         return Err(usage());
     }
     let subcommand = args[1].as_str();
     let path = Path::new(&args[2]);
-    match subcommand {
-        "inspect" => inspect_ugoira(path),
-        "verify" => verify_ugoira(path),
+    match (subcommand, args.len()) {
+        ("inspect", 3) => inspect_ugoira(path),
+        ("verify", 3) => verify_ugoira(path),
+        ("export-gif", 4 | 5) => {
+            let out_path = Path::new(&args[3]);
+            let delay_ms: u32 = if args.len() == 5 {
+                args[4]
+                    .parse()
+                    .map_err(|_| "invalid delay-ms value".to_owned())?
+            } else {
+                80
+            };
+            export_ugoira_gif(path, out_path, delay_ms)
+        }
         _ => Err(usage()),
     }
 }
 
 fn usage() -> String {
-    "usage: parfait-cli ugoira <inspect|verify> <zip-path>".to_owned()
+    "usage: parfait-cli ugoira <inspect|verify> <zip-path> | export-gif <zip-path> <out-gif-path> [delay-ms]"
+        .to_owned()
 }
 
 fn inspect_ugoira(path: &Path) -> Result<String, String> {
@@ -92,6 +107,28 @@ fn verify_ugoira(path: &Path) -> Result<String, String> {
     }
     handle.dispose();
     Ok(out)
+}
+
+fn export_ugoira_gif(path: &Path, out_path: &Path, delay_ms: u32) -> Result<String, String> {
+    let limits = UgoiraLimits::default();
+    let handle =
+        UgoiraArchiveHandle::open_file_unfiltered(path, limits).map_err(|e| e.to_string())?;
+    let delay_cs = ((delay_ms.saturating_add(5)) / 10).clamp(1, u32::from(u16::MAX)) as u16;
+    let mut session = GifExportSession::new(limits).map_err(|e| e.to_string())?;
+    for i in 0..handle.frame_count() {
+        session
+            .add_archive_frame(&handle, i, delay_cs)
+            .map_err(|e| e.to_string())?;
+    }
+    let bytes = session.finish().map_err(|e| e.to_string())?;
+    let frames = handle.frame_count();
+    handle.dispose();
+    fs::write(out_path, &bytes).map_err(|e| e.to_string())?;
+    Ok(format!(
+        "exported: {} ({frames} frames, {} bytes)\n",
+        out_path.display(),
+        bytes.len()
+    ))
 }
 
 #[cfg(test)]

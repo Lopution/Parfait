@@ -171,7 +171,7 @@ impl From<UgoiraArchiveError> for UgoiraFfiError {
 /// Opaque handle keeping a validated Ugoira archive open on the Rust side.
 #[frb(opaque)]
 pub struct NativeUgoiraArchive {
-    inner: Arc<UgoiraArchiveHandle>,
+    pub(crate) inner: Arc<UgoiraArchiveHandle>,
 }
 
 #[frb(sync)]

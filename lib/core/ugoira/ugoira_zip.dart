@@ -96,7 +96,7 @@ class UgoiraFrameHeader {
           width: width,
           height: height,
         ),
-        limits: _toNativeLimits(limits),
+        limits: toNativeUgoiraLimits(limits),
       ),
     );
   }
@@ -135,15 +135,14 @@ class SafeZipIndex {
     UgoiraLimits limits = const UgoiraLimits(),
   }) {
     final data = bytes is Uint8List ? bytes : Uint8List.fromList(bytes);
-    final expectedFrames = [for (final frame in metadata.frames) frame.file];
     final handle = _runNativeSync(
       () => native.ugoiraOpenBytesSync(
         bytes: data,
-        expectedFrames: expectedFrames,
-        limits: _toNativeLimits(limits),
+        expectedFrames: _frameNames(metadata),
+        limits: toNativeUgoiraLimits(limits),
       ),
     );
-    return _wrapHandle(handle, metadata: metadata, limits: limits);
+    return _wrapHandle(handle, metadata, limits);
   }
 
   /// Opens and validates ZIP metadata/local headers on Rust's blocking pool.
@@ -152,23 +151,26 @@ class SafeZipIndex {
     required UgoiraMetadata metadata,
     UgoiraLimits limits = const UgoiraLimits(),
   }) async {
-    await _ensureNativeReady();
-    final expectedFrames = [for (final frame in metadata.frames) frame.file];
+    await (RhttpGate.ready ?? native.ParfaitNative.init());
     final handle = await _runNativeAsync(
       () => native.ugoiraOpenFile(
         path: file.path,
-        expectedFrames: expectedFrames,
-        limits: _toNativeLimits(limits),
+        expectedFrames: _frameNames(metadata),
+        limits: toNativeUgoiraLimits(limits),
       ),
     );
-    return _wrapHandle(handle, metadata: metadata, limits: limits);
+    return _wrapHandle(handle, metadata, limits);
   }
 
+  static List<String> _frameNames(UgoiraMetadata metadata) => [
+    for (final frame in metadata.frames) frame.file,
+  ];
+
   static SafeZipIndex _wrapHandle(
-    native.NativeUgoiraArchive handle, {
-    required UgoiraMetadata metadata,
-    required UgoiraLimits limits,
-  }) {
+    native.NativeUgoiraArchive handle,
+    UgoiraMetadata metadata,
+    UgoiraLimits limits,
+  ) {
     final rawEntries = native.ugoiraArchiveEntries(archive: handle);
     return SafeZipIndex._(
       handle: handle,
@@ -176,6 +178,12 @@ class SafeZipIndex {
       limits: limits,
       entries: [for (final dto in rawEntries) UgoiraZipEntry._fromNative(dto)],
     );
+  }
+
+  /// Native archive handle for zero-copy in-Rust frame reads (e.g. GIF export).
+  native.NativeUgoiraArchive get nativeHandle {
+    _ensureOpen();
+    return _handle;
   }
 
   Future<List<int>> readFrameBytes(int index) async {
@@ -228,15 +236,7 @@ class SafeZipIndex {
   }
 }
 
-Future<void> _ensureNativeReady() async {
-  final ready = RhttpGate.ready;
-  if (ready != null) {
-    await ready;
-  }
-  await native.ParfaitNative.init();
-}
-
-native.UgoiraLimitsDto _toNativeLimits(UgoiraLimits limits) =>
+native.UgoiraLimitsDto toNativeUgoiraLimits(UgoiraLimits limits) =>
     native.UgoiraLimitsDto(
       maxArchiveCompressedBytes: BigInt.from(limits.maxArchiveCompressedBytes),
       maxArchiveUncompressedBytes: BigInt.from(
@@ -253,21 +253,35 @@ native.UgoiraLimitsDto _toNativeLimits(UgoiraLimits limits) =>
       maxExportBytes: BigInt.from(limits.maxExportBytes),
     );
 
-T _runNativeSync<T>(T Function() fn) {
+/// Runs a synchronous FFI call and maps any thrown [E] via [mapError].
+T runNativeFfiSync<T, E extends Object>(
+  T Function() fn,
+  Object Function(E error) mapError,
+) {
   try {
     return fn();
-  } on native.UgoiraFfiError catch (error) {
-    throw _mapNativeError(error);
+  } on E catch (error) {
+    throw mapError(error);
   }
 }
 
-Future<T> _runNativeAsync<T>(Future<T> Function() fn) async {
+/// Runs an asynchronous FFI call and maps any thrown [E] via [mapError].
+Future<T> runNativeFfiAsync<T, E extends Object>(
+  Future<T> Function() fn,
+  Object Function(E error) mapError,
+) async {
   try {
     return await fn();
-  } on native.UgoiraFfiError catch (error) {
-    throw _mapNativeError(error);
+  } on E catch (error) {
+    throw mapError(error);
   }
 }
+
+T _runNativeSync<T>(T Function() fn) =>
+    runNativeFfiSync<T, native.UgoiraFfiError>(fn, _mapNativeError);
+
+Future<T> _runNativeAsync<T>(Future<T> Function() fn) =>
+    runNativeFfiAsync<T, native.UgoiraFfiError>(fn, _mapNativeError);
 
 Object _mapNativeError(native.UgoiraFfiError error) => switch (error.kind) {
   native.UgoiraFfiErrorKind.disposed => StateError(error.message),

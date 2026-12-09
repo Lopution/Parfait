@@ -1,10 +1,10 @@
 import 'dart:async';
 import 'dart:io';
 import 'dart:typed_data';
+import 'dart:ui' as ui;
 
 import 'package:archive/archive.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:image/image.dart' as img;
 import 'package:parfait/core/download/download_providers.dart';
 import 'package:parfait/core/download/download_recovery.dart';
 import 'package:parfait/core/download/download_sink.dart';
@@ -366,7 +366,7 @@ void main() {
           );
           final bytes = await encoder.finish();
           expect(bytes.sublist(0, 6), 'GIF89a'.codeUnits);
-          expect(img.GifDecoder().decode(Uint8List.fromList(bytes)), isNotNull);
+          expect(await _decodeGifFrameCount(bytes), greaterThanOrEqualTo(1));
         } finally {
           image.dispose();
           await encoder.dispose();
@@ -567,15 +567,22 @@ void main() {
         cache.clear();
 
         final dir = testTempDir('parfait_ugoira_iso_');
-        final png = img.encodePng(img.Image(width: 16, height: 16));
+        final png = solidPng(16, 16);
         final zipFile = File('${dir.path}/sample.zip')
           ..writeAsBytesSync(_zip({'000000.png': png, '000001.png': png}));
+        final metadata = _meta([('000000.png', 80), ('000001.png', 80)]);
         final index = await SafeZipIndex.open(
           zipFile,
-          metadata: _meta([('000000.png', 80), ('000001.png', 80)]),
+          metadata: metadata,
           limits: const UgoiraLimitsForTest(),
         );
-        addTearDown(index.dispose);
+        final asset = UgoiraAsset(
+          illustId: 42,
+          metadata: metadata,
+          index: index,
+          file: zipFile,
+        );
+        addTearDown(asset.dispose);
 
         final frame0 = await index.readFrameBytes(0);
         expect(frame0, orderedEquals(png));
@@ -594,15 +601,31 @@ void main() {
             Uint8List.fromList(frame0),
             delay: const Duration(milliseconds: 80),
           );
+          await encoder.addArchiveFrame(
+            asset,
+            1,
+            delay: const Duration(milliseconds: 80),
+          );
           final gif = await encoder.finish();
           expect(gif.sublist(0, 6), 'GIF89a'.codeUnits);
-          expect(img.GifDecoder().decode(Uint8List.fromList(gif)), isNotNull);
+          expect(await _decodeGifFrameCount(gif), 2);
         } finally {
           await encoder.dispose();
         }
       },
     );
   });
+}
+
+Future<int> _decodeGifFrameCount(List<int> bytes) async {
+  final codec = await ui.instantiateImageCodec(Uint8List.fromList(bytes));
+  try {
+    final frame = await codec.getNextFrame();
+    frame.image.dispose();
+    return codec.frameCount;
+  } finally {
+    codec.dispose();
+  }
 }
 
 Map<String, dynamic> _metadataJson(List<(String, int)> frames) => {
