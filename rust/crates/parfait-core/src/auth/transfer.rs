@@ -233,10 +233,19 @@ fn compute_checksum(version: u32, payload_type: &str, payload: &TransferAccountP
 }
 
 /// Recognized account-transfer input parsed from clipboard or manual paste.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Clone, PartialEq, Eq)]
 pub enum ParsedTransferInput {
     Envelope(TransferEnvelope),
     RefreshToken(String),
+}
+
+impl fmt::Debug for ParsedTransferInput {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::Envelope(env) => f.debug_tuple("Envelope").field(env).finish(),
+            Self::RefreshToken(_) => f.debug_tuple("RefreshToken").field(&"<redacted>").finish(),
+        }
+    }
 }
 
 /// Whether `raw` matches a bare Pixiv OAuth `refresh_token` shape (40–64
@@ -375,6 +384,10 @@ mod tests {
             parse_transfer_input(&format!("  {bare}  ")).unwrap(),
             ParsedTransferInput::RefreshToken(bare.to_owned())
         );
+
+        let token_debug = format!("{:?}", ParsedTransferInput::RefreshToken(bare.to_owned()));
+        assert!(!token_debug.contains(bare));
+        assert!(token_debug.contains("<redacted>"));
 
         let nested = format!(r#"{{"response":{{"credential":{{"refreshToken":"{bare}"}}}}}}"#);
         assert_eq!(

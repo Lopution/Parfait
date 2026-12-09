@@ -1,5 +1,7 @@
 //! RFC 7636 PKCE S256 helpers and `pixiv://account` redirect parsing.
 
+use std::fmt;
+
 use base64::{engine::general_purpose::URL_SAFE_NO_PAD, Engine as _};
 use sha2::{Digest, Sha256};
 
@@ -27,11 +29,25 @@ pub fn compute_challenge(verifier: &str) -> String {
 }
 
 /// Result of validating a `pixiv://account?code=...` redirect URI.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Clone, PartialEq, Eq)]
 pub enum PixivCallback {
     Code { code: String, state: Option<String> },
     Other,
     Invalid { reason: String },
+}
+
+impl fmt::Debug for PixivCallback {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::Code { state, .. } => f
+                .debug_struct("Code")
+                .field("code", &"<redacted>")
+                .field("has_state", &state.is_some())
+                .finish(),
+            Self::Other => f.write_str("Other"),
+            Self::Invalid { reason } => f.debug_struct("Invalid").field("reason", reason).finish(),
+        }
+    }
 }
 
 /// Parses a `pixiv://account` callback redirect URI.
@@ -191,6 +207,17 @@ mod tests {
                 state: Some("s1".to_owned()),
             }
         );
+
+        let cb_debug = format!(
+            "{:?}",
+            PixivCallback::Code {
+                code: "secret-auth-code".to_owned(),
+                state: Some("secret-state".to_owned()),
+            }
+        );
+        assert!(!cb_debug.contains("secret-auth-code"));
+        assert!(!cb_debug.contains("secret-state"));
+        assert!(cb_debug.contains("<redacted>"));
         for other in [
             "https://account?code=abc",
             "pixiv://other?code=abc",
