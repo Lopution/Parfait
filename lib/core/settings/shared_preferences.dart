@@ -5,7 +5,11 @@ import 'package:shared_preferences/shared_preferences.dart';
 ///
 /// Production code never constructs a preferences instance directly; stores
 /// receive one through their constructor from a provider that watches this.
-/// Tests override this provider or inject an in-memory implementation.
-final sharedPreferencesProvider = Provider<SharedPreferencesAsync>((ref) {
-  return SharedPreferencesAsync();
-});
+/// Pre-`runApp` bootstrap code (before [ProviderScope] exists) uses
+/// [createSharedPreferences]. Tests override [sharedPreferencesProvider] or
+/// inject an in-memory implementation.
+SharedPreferencesAsync createSharedPreferences() => SharedPreferencesAsync();
+
+final sharedPreferencesProvider = Provider<SharedPreferencesAsync>(
+  (ref) => createSharedPreferences(),
+);

@@ -35,7 +35,7 @@ class PreferencesSettingsRepository implements SettingsRepository {
   static const String legacyJsonKey = PreferenceKeys.legacyJson;
   static const String legacyGuideKey = PreferenceKeys.legacyGuideCompleted;
   static const String legacyLanguageKey = PreferenceKeys.legacyLanguage;
-  static const String legacyThemeKey = 'replica.theme';
+  static const String legacyThemeKey = PreferenceKeys.legacyTheme;
 
   final SharedPreferencesAsync _preferences;
 

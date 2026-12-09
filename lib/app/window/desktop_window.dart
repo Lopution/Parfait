@@ -10,7 +10,6 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:screen_retriever/screen_retriever.dart';
-import 'package:shared_preferences/shared_preferences.dart';
 import 'package:window_manager/window_manager.dart';
 
 import '../../core/image/image_worker_providers.dart';
@@ -21,6 +20,7 @@ import '../../core/platform/desktop_window_channel.dart';
 import '../../core/settings/app_settings.dart';
 import '../../core/settings/settings_controller.dart';
 import '../../core/settings/settings_repository.dart';
+import '../../core/settings/shared_preferences.dart';
 import '../../l10n/app_localizations.dart';
 import 'desktop_title_bar.dart';
 import 'desktop_window_adapter.dart';
@@ -75,7 +75,7 @@ Future<AppSettings> _readSettings(SettingsRepository? repository) async {
   try {
     final repo =
         repository ??
-        PreferencesSettingsRepository(preferences: SharedPreferencesAsync());
+        PreferencesSettingsRepository(preferences: createSharedPreferences());
     return await repo.load();
   } on Object catch (error) {
     log('window: settings unreadable, opening at the default place: $error');
@@ -88,27 +88,18 @@ Future<RestoredWindowGeometry> _restoreGeometry(
   required DesktopWindowAdapter adapter,
   required bool isWayland,
 }) async {
-  final Rect primaryArea;
-  final List<Rect> areas;
+  var primaryArea = const Rect.fromLTWH(0, 0, 1440, 900);
+  var areas = const <Rect>[];
   try {
-    final primary = await adapter.getPrimaryDisplay();
-    primaryArea = _workAreaOf(primary);
-    areas = [
+    final primary = _workAreaOf(await adapter.getPrimaryDisplay());
+    final all = [
       for (final display in await adapter.getAllDisplays())
         _workAreaOf(display),
     ];
+    primaryArea = primary;
+    areas = all;
   } on Object catch (error) {
     log('window: displays unreadable, opening at the default place: $error');
-    return resolveWindowGeometry(
-      width: settings.windowWidth,
-      height: settings.windowHeight,
-      x: settings.windowX,
-      y: settings.windowY,
-      maximized: settings.windowMaximized,
-      primaryArea: const Rect.fromLTWH(0, 0, 1440, 900),
-      workAreas: const [],
-      isWayland: isWayland,
-    );
   }
   return resolveWindowGeometry(
     width: settings.windowWidth,

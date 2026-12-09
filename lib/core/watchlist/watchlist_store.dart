@@ -8,6 +8,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../mutation/mutation_models.dart';
 import '../mutation/optimistic_toggle_store.dart';
 import '../series/series_store.dart';
+import '../settings/preference_keys.dart';
 import '../settings/shared_preferences.dart';
 import 'watchlist_models.dart';
 
@@ -144,7 +145,11 @@ class WatchlistReadCursor {
   final SharedPreferencesAsync _preferences;
 
   static String _key(String accountId, WatchlistKey key) =>
-      'watchlist.read_cursor.$accountId.${key.type.apiValue}.${key.seriesId}';
+      PreferenceKeys.watchlistReadCursor(
+        accountId,
+        key.type.apiValue,
+        key.seriesId,
+      );
 
   /// The latest content id the user has opened locally; null = never seen.
   Future<int?> read(String accountId, WatchlistKey key) async {

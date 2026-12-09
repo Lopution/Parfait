@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../entity/illust_entity.dart';
+import '../settings/preference_keys.dart';
 import 'download_destination.dart';
 import 'download_recovery.dart';
 import 'download_sink.dart';
@@ -48,17 +49,6 @@ class CaptionExporter {
     IllustType.ugoira,
   };
 
-  static String _dedupeKey(
-    DownloadSubmissionSnapshot submission,
-    int illustId,
-  ) {
-    final sub = submission.subdirectories.isEmpty
-        ? ''
-        : ':${submission.subdirectories.join('/')}';
-    return 'caption_exported:${submission.accountId}:$illustId:'
-        '${submission.destination.identity}$sub';
-  }
-
   /// Exports [illust]'s caption as `<pageZeroStem>.txt` into the same
   /// destination the submission used. No-op when already exported for this
   /// (account, illust, destination), or when the destination takes no
@@ -78,7 +68,12 @@ class CaptionExporter {
     )) {
       return;
     }
-    final key = _dedupeKey(submission, illust.id);
+    final key = PreferenceKeys.captionExported(
+      submission.accountId,
+      illust.id,
+      submission.destination.identity,
+      submission.subdirectories,
+    );
     if (await _preferences.getBool(key) ?? false) return;
 
     final dot = pageZeroName.lastIndexOf('.');
@@ -108,12 +103,13 @@ class CaptionExporter {
 
   /// Layout: 标题/作者/作者ID/作品ID/链接/标签/简介.
   static String _buildContent(IllustEntity illust) {
-    final buffer = StringBuffer()
-      ..write('标题：${illust.title}\n\n')
-      ..write('作者：${illust.user.name}\n\n')
-      ..write('作者ID：${illust.user.id}\n\n')
-      ..write('作品ID：${illust.id}\n\n')
-      ..write('作品链接：https://www.pixiv.net/artworks/${illust.id}\n\n');
+    final buffer = StringBuffer(
+      '标题：${illust.title}\n\n'
+      '作者：${illust.user.name}\n\n'
+      '作者ID：${illust.user.id}\n\n'
+      '作品ID：${illust.id}\n\n'
+      '作品链接：https://www.pixiv.net/artworks/${illust.id}\n\n',
+    );
     final tags = [
       for (final tag in illust.tags)
         if (tag.name.isNotEmpty) tag.name,
@@ -121,10 +117,7 @@ class CaptionExporter {
     if (tags.isNotEmpty) {
       buffer.write('标签：${tags.join(', ')}\n\n');
     }
-    buffer
-      ..write('简介：\n')
-      ..write(_captionText(illust.caption))
-      ..write('\n');
+    buffer.write('简介：\n${_captionText(illust.caption)}\n');
     return buffer.toString();
   }
 

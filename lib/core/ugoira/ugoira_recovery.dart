@@ -3,11 +3,12 @@ import 'package:meta/meta.dart';
 import '../download/download_recovery.dart';
 import '../download/download_sink.dart';
 import '../platform/android_platform_interfaces.dart';
+import '../settings/preference_keys.dart';
 
 /// Separate durable namespace for Ugoira post-process records. Ugoira output
 /// is not a normal URL download, so its records must never be consumed by the
 /// ordinary DownloadManager retry path.
-const kUgoiraRecoveryStorageKey = 'parfait.ugoira.recovery.v1';
+const kUgoiraRecoveryStorageKey = PreferenceKeys.ugoiraRecovery;
 const kUgoiraOutputOwnerPrefix = 'ugoira-output-';
 
 @immutable
@@ -116,11 +117,20 @@ Future<UgoiraRecoveryReport> recoverUgoiraExports({
         ? 'process restarted before Ugoira export completed; explicit reload is required'
         : record.error;
     final nextPendingId = cleanupOk ? null : pendingId;
-    final nextRecord = _copyRecord(
-      record,
+    final nextRecord = DownloadRecoveryRecord(
+      jobId: record.jobId,
+      dedupeKey: record.dedupeKey,
+      snapshot: record.snapshot,
+      owner: record.owner,
       status: nextStatus,
+      receivedBytes: record.receivedBytes,
+      totalBytes: record.totalBytes,
       pendingMediaStoreId: nextPendingId,
+      finalUri: record.finalUri,
       error: nextError,
+      failureKind: record.failureKind,
+      retryAfter: record.retryAfter,
+      unknownStatus: record.unknownStatus,
     );
     try {
       await store.upsert(nextRecord);
@@ -148,28 +158,5 @@ Future<UgoiraRecoveryReport> recoverUgoiraExports({
     cleanupFailedJobIds: List.unmodifiable(cleanupFailed),
     cleanupFailedPendingOutputIds: List.unmodifiable(cleanupFailedPending),
     error: recoveryError,
-  );
-}
-
-DownloadRecoveryRecord _copyRecord(
-  DownloadRecoveryRecord record, {
-  required DownloadStatus status,
-  required int? pendingMediaStoreId,
-  required String? error,
-}) {
-  return DownloadRecoveryRecord(
-    jobId: record.jobId,
-    dedupeKey: record.dedupeKey,
-    snapshot: record.snapshot,
-    owner: record.owner,
-    status: status,
-    receivedBytes: record.receivedBytes,
-    totalBytes: record.totalBytes,
-    pendingMediaStoreId: pendingMediaStoreId,
-    finalUri: record.finalUri,
-    error: error,
-    failureKind: record.failureKind,
-    retryAfter: record.retryAfter,
-    unknownStatus: record.unknownStatus,
   );
 }
