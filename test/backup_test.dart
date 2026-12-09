@@ -8,7 +8,6 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:http/testing.dart';
 import 'package:path/path.dart' as p;
 import 'package:shared_preferences/shared_preferences.dart';
-import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
 import 'package:parfait/app/ui/ui.dart';
 import 'package:parfait/core/auth/account.dart';
@@ -147,7 +146,6 @@ Future<_World> _world({
   final dir = await Directory.systemTemp.createTemp('pixiv-backup-test-');
   addTearDown(() => dir.delete(recursive: true));
   final database = HistoryDatabase(
-    factory: databaseFactoryFfi,
     databasePath: p.join(dir.path, 'history.db'),
   );
   addTearDown(database.close);
@@ -225,8 +223,6 @@ Matcher _throwsImportCode(BackupImportErrorCode code) =>
     throwsA(isA<BackupImportException>().having((e) => e.code, 'code', code));
 
 void main() {
-  setUpAll(sqfliteFfiInit);
-
   group('BackupEnvelope', () {
     test('round-trips settings, mutes and history rows', () {
       final envelope = BackupEnvelope(

@@ -4,7 +4,6 @@
 // ignore_for_file: invalid_use_of_internal_member, unused_import, unnecessary_import
 
 import '../frb_generated.dart';
-
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
 // These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `from`, `from`, `from`, `from`, `from`
@@ -135,7 +134,11 @@ class ContentRangeDto {
   final PlatformInt64 end;
   final PlatformInt64? total;
 
-  const ContentRangeDto({required this.start, required this.end, this.total});
+  const ContentRangeDto({
+    required this.start,
+    required this.end,
+    this.total,
+  });
 
   @override
   int get hashCode => start.hashCode ^ end.hashCode ^ total.hashCode;
@@ -189,7 +192,10 @@ class DnsFfiError implements FrbException {
   final DnsFfiErrorKind kind;
   final String message;
 
-  const DnsFfiError({required this.kind, required this.message});
+  const DnsFfiError({
+    required this.kind,
+    required this.message,
+  });
 
   @override
   int get hashCode => kind.hashCode ^ message.hashCode;
@@ -203,13 +209,19 @@ class DnsFfiError implements FrbException {
           message == other.message;
 }
 
-enum DnsFfiErrorKind { invalidArgument, codec }
+enum DnsFfiErrorKind {
+  invalidArgument,
+  codec,
+}
 
 class DnsQuestionDto {
   final String name;
   final int qtype;
 
-  const DnsQuestionDto({required this.name, required this.qtype});
+  const DnsQuestionDto({
+    required this.name,
+    required this.qtype,
+  });
 
   @override
   int get hashCode => name.hashCode ^ qtype.hashCode;
@@ -266,7 +278,10 @@ class HttpsSvcParamDto {
   final int key;
   final Uint8List value;
 
-  const HttpsSvcParamDto({required this.key, required this.value});
+  const HttpsSvcParamDto({
+    required this.key,
+    required this.value,
+  });
 
   @override
   int get hashCode => key.hashCode ^ value.hashCode;

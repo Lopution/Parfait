@@ -131,7 +131,6 @@ const _platformProbeAllowList = <String>{
   'lib/app/motion/app_overlays.dart',
   'lib/app/scroll_behavior.dart',
   'lib/app/widgets/display_actions.dart',
-  'lib/core/sqlite/sqlite_database.dart',
   'lib/features/settings/pages/motion_settings_page.dart',
   'lib/features/settings/settings_catalog.dart',
 };
@@ -209,11 +208,8 @@ const _delayedLoopAllowList = <String>{
 final _rawFfiDb = RegExp(r'\bdatabaseFactoryFfi\b');
 
 /// Widget-containing test files explicitly verifying on-disk SQLite
-/// persistence/backup behavior across isolates.
-const _widgetFfiDbAllowList = <String>{
-  'test/backup_test.dart',
-  'test/watch_later_store_test.dart',
-};
+/// persistence/backup behavior across isolates (now retired — kept empty).
+const _widgetFfiDbAllowList = <String>{};
 
 // ── Helpers ─────────────────────────────────────────────────────────────────
 

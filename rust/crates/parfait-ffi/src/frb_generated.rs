@@ -28,6 +28,7 @@
 // Section: imports
 
 use crate::api::net::*;
+use crate::api::storage::*;
 use crate::api::transport::*;
 use crate::api::ugoira::*;
 use flutter_rust_bridge::for_generated::byteorder::{NativeEndian, ReadBytesExt, WriteBytesExt};
@@ -42,7 +43,7 @@ flutter_rust_bridge::frb_generated_boilerplate!(
     default_rust_auto_opaque = RustAutoOpaqueMoi,
 );
 pub(crate) const FLUTTER_RUST_BRIDGE_CODEGEN_VERSION: &str = "2.13.0";
-pub(crate) const FLUTTER_RUST_BRIDGE_CODEGEN_CONTENT_HASH: i32 = -647901166;
+pub(crate) const FLUTTER_RUST_BRIDGE_CODEGEN_CONTENT_HASH: i32 = 1028619294;
 
 // Section: executor
 
@@ -1764,6 +1765,813 @@ fn wire__crate__api__recommend__recommend_tag_specificity_multiplier_impl(
         },
     )
 }
+fn wire__crate__api__storage__storage_actions_migrate_legacy_async_impl(
+    port_: flutter_rust_bridge::for_generated::MessagePort,
+    ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
+    rust_vec_len_: i32,
+    data_len_: i32,
+) {
+    FLUTTER_RUST_BRIDGE_HANDLER.wrap_async::<flutter_rust_bridge::for_generated::SseCodec, _, _, _>(
+        flutter_rust_bridge::for_generated::TaskInfo {
+            debug_name: "storage_actions_migrate_legacy_async",
+            port: Some(port_),
+            mode: flutter_rust_bridge::for_generated::FfiCallMode::Normal,
+        },
+        move || {
+            let message = unsafe {
+                flutter_rust_bridge::for_generated::Dart2RustMessageSse::from_wire(
+                    ptr_,
+                    rust_vec_len_,
+                    data_len_,
+                )
+            };
+            let mut deserializer =
+                flutter_rust_bridge::for_generated::SseDeserializer::new(message);
+            let api_actions_db = <RustOpaqueMoi<
+                flutter_rust_bridge::for_generated::RustAutoOpaqueInner<NativeStorageDb>,
+            >>::sse_decode(&mut deserializer);
+            let api_legacy_feeds_db = <RustOpaqueMoi<
+                flutter_rust_bridge::for_generated::RustAutoOpaqueInner<NativeStorageDb>,
+            >>::sse_decode(&mut deserializer);
+            deserializer.end();
+            move |context| async move {
+                transform_result_sse::<_, crate::api::storage::StorageFfiError>(
+                    (move || async move {
+                        let mut api_actions_db_guard = None;
+                        let mut api_legacy_feeds_db_guard = None;
+                        let decode_indices_ =
+                            flutter_rust_bridge::for_generated::lockable_compute_decode_order(
+                                vec![
+                                    flutter_rust_bridge::for_generated::LockableOrderInfo::new(
+                                        &api_actions_db,
+                                        0,
+                                        false,
+                                    ),
+                                    flutter_rust_bridge::for_generated::LockableOrderInfo::new(
+                                        &api_legacy_feeds_db,
+                                        1,
+                                        false,
+                                    ),
+                                ],
+                            );
+                        for i in decode_indices_ {
+                            match i {
+                                0 => {
+                                    api_actions_db_guard =
+                                        Some(api_actions_db.lockable_decode_async_ref().await)
+                                }
+                                1 => {
+                                    api_legacy_feeds_db_guard =
+                                        Some(api_legacy_feeds_db.lockable_decode_async_ref().await)
+                                }
+                                _ => unreachable!(),
+                            }
+                        }
+                        let api_actions_db_guard = api_actions_db_guard.unwrap();
+                        let api_legacy_feeds_db_guard = api_legacy_feeds_db_guard.unwrap();
+                        let output_ok = crate::api::storage::storage_actions_migrate_legacy_async(
+                            &*api_actions_db_guard,
+                            &*api_legacy_feeds_db_guard,
+                        )
+                        .await?;
+                        std::result::Result::Ok(output_ok)
+                    })()
+                    .await,
+                )
+            }
+        },
+    )
+}
+fn wire__crate__api__storage__storage_actions_migrate_legacy_sync_impl(
+    ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
+    rust_vec_len_: i32,
+    data_len_: i32,
+) -> flutter_rust_bridge::for_generated::WireSyncRust2DartSse {
+    FLUTTER_RUST_BRIDGE_HANDLER.wrap_sync::<flutter_rust_bridge::for_generated::SseCodec, _>(
+        flutter_rust_bridge::for_generated::TaskInfo {
+            debug_name: "storage_actions_migrate_legacy_sync",
+            port: None,
+            mode: flutter_rust_bridge::for_generated::FfiCallMode::Sync,
+        },
+        move || {
+            let message = unsafe {
+                flutter_rust_bridge::for_generated::Dart2RustMessageSse::from_wire(
+                    ptr_,
+                    rust_vec_len_,
+                    data_len_,
+                )
+            };
+            let mut deserializer =
+                flutter_rust_bridge::for_generated::SseDeserializer::new(message);
+            let api_actions_db = <RustOpaqueMoi<
+                flutter_rust_bridge::for_generated::RustAutoOpaqueInner<NativeStorageDb>,
+            >>::sse_decode(&mut deserializer);
+            let api_legacy_feeds_db = <RustOpaqueMoi<
+                flutter_rust_bridge::for_generated::RustAutoOpaqueInner<NativeStorageDb>,
+            >>::sse_decode(&mut deserializer);
+            deserializer.end();
+            transform_result_sse::<_, crate::api::storage::StorageFfiError>((move || {
+                let mut api_actions_db_guard = None;
+                let mut api_legacy_feeds_db_guard = None;
+                let decode_indices_ =
+                    flutter_rust_bridge::for_generated::lockable_compute_decode_order(vec![
+                        flutter_rust_bridge::for_generated::LockableOrderInfo::new(
+                            &api_actions_db,
+                            0,
+                            false,
+                        ),
+                        flutter_rust_bridge::for_generated::LockableOrderInfo::new(
+                            &api_legacy_feeds_db,
+                            1,
+                            false,
+                        ),
+                    ]);
+                for i in decode_indices_ {
+                    match i {
+                        0 => api_actions_db_guard = Some(api_actions_db.lockable_decode_sync_ref()),
+                        1 => {
+                            api_legacy_feeds_db_guard =
+                                Some(api_legacy_feeds_db.lockable_decode_sync_ref())
+                        }
+                        _ => unreachable!(),
+                    }
+                }
+                let api_actions_db_guard = api_actions_db_guard.unwrap();
+                let api_legacy_feeds_db_guard = api_legacy_feeds_db_guard.unwrap();
+                let output_ok = crate::api::storage::storage_actions_migrate_legacy_sync(
+                    &*api_actions_db_guard,
+                    &*api_legacy_feeds_db_guard,
+                )?;
+                std::result::Result::Ok(output_ok)
+            })())
+        },
+    )
+}
+fn wire__crate__api__storage__storage_call_async_impl(
+    port_: flutter_rust_bridge::for_generated::MessagePort,
+    ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
+    rust_vec_len_: i32,
+    data_len_: i32,
+) {
+    FLUTTER_RUST_BRIDGE_HANDLER.wrap_async::<flutter_rust_bridge::for_generated::SseCodec, _, _, _>(
+        flutter_rust_bridge::for_generated::TaskInfo {
+            debug_name: "storage_call_async",
+            port: Some(port_),
+            mode: flutter_rust_bridge::for_generated::FfiCallMode::Normal,
+        },
+        move || {
+            let message = unsafe {
+                flutter_rust_bridge::for_generated::Dart2RustMessageSse::from_wire(
+                    ptr_,
+                    rust_vec_len_,
+                    data_len_,
+                )
+            };
+            let mut deserializer =
+                flutter_rust_bridge::for_generated::SseDeserializer::new(message);
+            let api_db = <RustOpaqueMoi<
+                flutter_rust_bridge::for_generated::RustAutoOpaqueInner<NativeStorageDb>,
+            >>::sse_decode(&mut deserializer);
+            let api_request_json = <String>::sse_decode(&mut deserializer);
+            deserializer.end();
+            move |context| async move {
+                transform_result_sse::<_, crate::api::storage::StorageFfiError>(
+                    (move || async move {
+                        let mut api_db_guard = None;
+                        let decode_indices_ =
+                            flutter_rust_bridge::for_generated::lockable_compute_decode_order(
+                                vec![flutter_rust_bridge::for_generated::LockableOrderInfo::new(
+                                    &api_db, 0, false,
+                                )],
+                            );
+                        for i in decode_indices_ {
+                            match i {
+                                0 => api_db_guard = Some(api_db.lockable_decode_async_ref().await),
+                                _ => unreachable!(),
+                            }
+                        }
+                        let api_db_guard = api_db_guard.unwrap();
+                        let output_ok = crate::api::storage::storage_call_async(
+                            &*api_db_guard,
+                            api_request_json,
+                        )
+                        .await?;
+                        std::result::Result::Ok(output_ok)
+                    })()
+                    .await,
+                )
+            }
+        },
+    )
+}
+fn wire__crate__api__storage__storage_call_sync_impl(
+    ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
+    rust_vec_len_: i32,
+    data_len_: i32,
+) -> flutter_rust_bridge::for_generated::WireSyncRust2DartSse {
+    FLUTTER_RUST_BRIDGE_HANDLER.wrap_sync::<flutter_rust_bridge::for_generated::SseCodec, _>(
+        flutter_rust_bridge::for_generated::TaskInfo {
+            debug_name: "storage_call_sync",
+            port: None,
+            mode: flutter_rust_bridge::for_generated::FfiCallMode::Sync,
+        },
+        move || {
+            let message = unsafe {
+                flutter_rust_bridge::for_generated::Dart2RustMessageSse::from_wire(
+                    ptr_,
+                    rust_vec_len_,
+                    data_len_,
+                )
+            };
+            let mut deserializer =
+                flutter_rust_bridge::for_generated::SseDeserializer::new(message);
+            let api_db = <RustOpaqueMoi<
+                flutter_rust_bridge::for_generated::RustAutoOpaqueInner<NativeStorageDb>,
+            >>::sse_decode(&mut deserializer);
+            let api_request_json = <String>::sse_decode(&mut deserializer);
+            deserializer.end();
+            transform_result_sse::<_, crate::api::storage::StorageFfiError>((move || {
+                let mut api_db_guard = None;
+                let decode_indices_ =
+                    flutter_rust_bridge::for_generated::lockable_compute_decode_order(vec![
+                        flutter_rust_bridge::for_generated::LockableOrderInfo::new(
+                            &api_db, 0, false,
+                        ),
+                    ]);
+                for i in decode_indices_ {
+                    match i {
+                        0 => api_db_guard = Some(api_db.lockable_decode_sync_ref()),
+                        _ => unreachable!(),
+                    }
+                }
+                let api_db_guard = api_db_guard.unwrap();
+                let output_ok =
+                    crate::api::storage::storage_call_sync(&*api_db_guard, api_request_json)?;
+                std::result::Result::Ok(output_ok)
+            })())
+        },
+    )
+}
+fn wire__crate__api__storage__storage_close_async_impl(
+    port_: flutter_rust_bridge::for_generated::MessagePort,
+    ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
+    rust_vec_len_: i32,
+    data_len_: i32,
+) {
+    FLUTTER_RUST_BRIDGE_HANDLER.wrap_async::<flutter_rust_bridge::for_generated::SseCodec, _, _, _>(
+        flutter_rust_bridge::for_generated::TaskInfo {
+            debug_name: "storage_close_async",
+            port: Some(port_),
+            mode: flutter_rust_bridge::for_generated::FfiCallMode::Normal,
+        },
+        move || {
+            let message = unsafe {
+                flutter_rust_bridge::for_generated::Dart2RustMessageSse::from_wire(
+                    ptr_,
+                    rust_vec_len_,
+                    data_len_,
+                )
+            };
+            let mut deserializer =
+                flutter_rust_bridge::for_generated::SseDeserializer::new(message);
+            let api_db = <RustOpaqueMoi<
+                flutter_rust_bridge::for_generated::RustAutoOpaqueInner<NativeStorageDb>,
+            >>::sse_decode(&mut deserializer);
+            deserializer.end();
+            move |context| async move {
+                transform_result_sse::<_, ()>(
+                    (move || async move {
+                        let mut api_db_guard = None;
+                        let decode_indices_ =
+                            flutter_rust_bridge::for_generated::lockable_compute_decode_order(
+                                vec![flutter_rust_bridge::for_generated::LockableOrderInfo::new(
+                                    &api_db, 0, false,
+                                )],
+                            );
+                        for i in decode_indices_ {
+                            match i {
+                                0 => api_db_guard = Some(api_db.lockable_decode_async_ref().await),
+                                _ => unreachable!(),
+                            }
+                        }
+                        let api_db_guard = api_db_guard.unwrap();
+                        let output_ok = Ok::<_, ()>({
+                            crate::api::storage::storage_close_async(&*api_db_guard).await;
+                        })?;
+                        std::result::Result::Ok(output_ok)
+                    })()
+                    .await,
+                )
+            }
+        },
+    )
+}
+fn wire__crate__api__storage__storage_close_sync_impl(
+    ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
+    rust_vec_len_: i32,
+    data_len_: i32,
+) -> flutter_rust_bridge::for_generated::WireSyncRust2DartSse {
+    FLUTTER_RUST_BRIDGE_HANDLER.wrap_sync::<flutter_rust_bridge::for_generated::SseCodec, _>(
+        flutter_rust_bridge::for_generated::TaskInfo {
+            debug_name: "storage_close_sync",
+            port: None,
+            mode: flutter_rust_bridge::for_generated::FfiCallMode::Sync,
+        },
+        move || {
+            let message = unsafe {
+                flutter_rust_bridge::for_generated::Dart2RustMessageSse::from_wire(
+                    ptr_,
+                    rust_vec_len_,
+                    data_len_,
+                )
+            };
+            let mut deserializer =
+                flutter_rust_bridge::for_generated::SseDeserializer::new(message);
+            let api_db = <RustOpaqueMoi<
+                flutter_rust_bridge::for_generated::RustAutoOpaqueInner<NativeStorageDb>,
+            >>::sse_decode(&mut deserializer);
+            deserializer.end();
+            transform_result_sse::<_, ()>((move || {
+                let mut api_db_guard = None;
+                let decode_indices_ =
+                    flutter_rust_bridge::for_generated::lockable_compute_decode_order(vec![
+                        flutter_rust_bridge::for_generated::LockableOrderInfo::new(
+                            &api_db, 0, false,
+                        ),
+                    ]);
+                for i in decode_indices_ {
+                    match i {
+                        0 => api_db_guard = Some(api_db.lockable_decode_sync_ref()),
+                        _ => unreachable!(),
+                    }
+                }
+                let api_db_guard = api_db_guard.unwrap();
+                let output_ok = Ok::<_, ()>({
+                    crate::api::storage::storage_close_sync(&*api_db_guard);
+                })?;
+                std::result::Result::Ok(output_ok)
+            })())
+        },
+    )
+}
+fn wire__crate__api__storage__storage_is_closed_sync_impl(
+    ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
+    rust_vec_len_: i32,
+    data_len_: i32,
+) -> flutter_rust_bridge::for_generated::WireSyncRust2DartSse {
+    FLUTTER_RUST_BRIDGE_HANDLER.wrap_sync::<flutter_rust_bridge::for_generated::SseCodec, _>(
+        flutter_rust_bridge::for_generated::TaskInfo {
+            debug_name: "storage_is_closed_sync",
+            port: None,
+            mode: flutter_rust_bridge::for_generated::FfiCallMode::Sync,
+        },
+        move || {
+            let message = unsafe {
+                flutter_rust_bridge::for_generated::Dart2RustMessageSse::from_wire(
+                    ptr_,
+                    rust_vec_len_,
+                    data_len_,
+                )
+            };
+            let mut deserializer =
+                flutter_rust_bridge::for_generated::SseDeserializer::new(message);
+            let api_db = <RustOpaqueMoi<
+                flutter_rust_bridge::for_generated::RustAutoOpaqueInner<NativeStorageDb>,
+            >>::sse_decode(&mut deserializer);
+            deserializer.end();
+            transform_result_sse::<_, ()>((move || {
+                let mut api_db_guard = None;
+                let decode_indices_ =
+                    flutter_rust_bridge::for_generated::lockable_compute_decode_order(vec![
+                        flutter_rust_bridge::for_generated::LockableOrderInfo::new(
+                            &api_db, 0, false,
+                        ),
+                    ]);
+                for i in decode_indices_ {
+                    match i {
+                        0 => api_db_guard = Some(api_db.lockable_decode_sync_ref()),
+                        _ => unreachable!(),
+                    }
+                }
+                let api_db_guard = api_db_guard.unwrap();
+                let output_ok =
+                    Ok::<_, ()>(crate::api::storage::storage_is_closed_sync(&*api_db_guard))?;
+                std::result::Result::Ok(output_ok)
+            })())
+        },
+    )
+}
+fn wire__crate__api__storage__storage_migrate_legacy_file_async_impl(
+    port_: flutter_rust_bridge::for_generated::MessagePort,
+    ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
+    rust_vec_len_: i32,
+    data_len_: i32,
+) {
+    FLUTTER_RUST_BRIDGE_HANDLER.wrap_async::<flutter_rust_bridge::for_generated::SseCodec, _, _, _>(
+        flutter_rust_bridge::for_generated::TaskInfo {
+            debug_name: "storage_migrate_legacy_file_async",
+            port: Some(port_),
+            mode: flutter_rust_bridge::for_generated::FfiCallMode::Normal,
+        },
+        move || {
+            let message = unsafe {
+                flutter_rust_bridge::for_generated::Dart2RustMessageSse::from_wire(
+                    ptr_,
+                    rust_vec_len_,
+                    data_len_,
+                )
+            };
+            let mut deserializer =
+                flutter_rust_bridge::for_generated::SseDeserializer::new(message);
+            let api_from_path = <String>::sse_decode(&mut deserializer);
+            let api_to_path = <String>::sse_decode(&mut deserializer);
+            deserializer.end();
+            move |context| async move {
+                transform_result_sse::<_, crate::api::storage::StorageFfiError>(
+                    (move || async move {
+                        let output_ok = crate::api::storage::storage_migrate_legacy_file_async(
+                            api_from_path,
+                            api_to_path,
+                        )
+                        .await?;
+                        std::result::Result::Ok(output_ok)
+                    })()
+                    .await,
+                )
+            }
+        },
+    )
+}
+fn wire__crate__api__storage__storage_migrate_legacy_file_sync_impl(
+    ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
+    rust_vec_len_: i32,
+    data_len_: i32,
+) -> flutter_rust_bridge::for_generated::WireSyncRust2DartSse {
+    FLUTTER_RUST_BRIDGE_HANDLER.wrap_sync::<flutter_rust_bridge::for_generated::SseCodec, _>(
+        flutter_rust_bridge::for_generated::TaskInfo {
+            debug_name: "storage_migrate_legacy_file_sync",
+            port: None,
+            mode: flutter_rust_bridge::for_generated::FfiCallMode::Sync,
+        },
+        move || {
+            let message = unsafe {
+                flutter_rust_bridge::for_generated::Dart2RustMessageSse::from_wire(
+                    ptr_,
+                    rust_vec_len_,
+                    data_len_,
+                )
+            };
+            let mut deserializer =
+                flutter_rust_bridge::for_generated::SseDeserializer::new(message);
+            let api_from_path = <String>::sse_decode(&mut deserializer);
+            let api_to_path = <String>::sse_decode(&mut deserializer);
+            deserializer.end();
+            transform_result_sse::<_, crate::api::storage::StorageFfiError>((move || {
+                let output_ok = crate::api::storage::storage_migrate_legacy_file_sync(
+                    api_from_path,
+                    api_to_path,
+                )?;
+                std::result::Result::Ok(output_ok)
+            })())
+        },
+    )
+}
+fn wire__crate__api__storage__storage_open_async_impl(
+    port_: flutter_rust_bridge::for_generated::MessagePort,
+    ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
+    rust_vec_len_: i32,
+    data_len_: i32,
+) {
+    FLUTTER_RUST_BRIDGE_HANDLER.wrap_async::<flutter_rust_bridge::for_generated::SseCodec, _, _, _>(
+        flutter_rust_bridge::for_generated::TaskInfo {
+            debug_name: "storage_open_async",
+            port: Some(port_),
+            mode: flutter_rust_bridge::for_generated::FfiCallMode::Normal,
+        },
+        move || {
+            let message = unsafe {
+                flutter_rust_bridge::for_generated::Dart2RustMessageSse::from_wire(
+                    ptr_,
+                    rust_vec_len_,
+                    data_len_,
+                )
+            };
+            let mut deserializer =
+                flutter_rust_bridge::for_generated::SseDeserializer::new(message);
+            let api_kind = <crate::api::storage::StorageDbKindDto>::sse_decode(&mut deserializer);
+            let api_path = <Option<String>>::sse_decode(&mut deserializer);
+            deserializer.end();
+            move |context| async move {
+                transform_result_sse::<_, crate::api::storage::StorageFfiError>(
+                    (move || async move {
+                        let output_ok =
+                            crate::api::storage::storage_open_async(api_kind, api_path).await?;
+                        std::result::Result::Ok(output_ok)
+                    })()
+                    .await,
+                )
+            }
+        },
+    )
+}
+fn wire__crate__api__storage__storage_open_sync_impl(
+    ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
+    rust_vec_len_: i32,
+    data_len_: i32,
+) -> flutter_rust_bridge::for_generated::WireSyncRust2DartSse {
+    FLUTTER_RUST_BRIDGE_HANDLER.wrap_sync::<flutter_rust_bridge::for_generated::SseCodec, _>(
+        flutter_rust_bridge::for_generated::TaskInfo {
+            debug_name: "storage_open_sync",
+            port: None,
+            mode: flutter_rust_bridge::for_generated::FfiCallMode::Sync,
+        },
+        move || {
+            let message = unsafe {
+                flutter_rust_bridge::for_generated::Dart2RustMessageSse::from_wire(
+                    ptr_,
+                    rust_vec_len_,
+                    data_len_,
+                )
+            };
+            let mut deserializer =
+                flutter_rust_bridge::for_generated::SseDeserializer::new(message);
+            let api_kind = <crate::api::storage::StorageDbKindDto>::sse_decode(&mut deserializer);
+            let api_path = <Option<String>>::sse_decode(&mut deserializer);
+            deserializer.end();
+            transform_result_sse::<_, crate::api::storage::StorageFfiError>((move || {
+                let output_ok = crate::api::storage::storage_open_sync(api_kind, api_path)?;
+                std::result::Result::Ok(output_ok)
+            })())
+        },
+    )
+}
+fn wire__crate__api__storage__storage_rec_build_profile_and_skip_async_impl(
+    port_: flutter_rust_bridge::for_generated::MessagePort,
+    ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
+    rust_vec_len_: i32,
+    data_len_: i32,
+) {
+    FLUTTER_RUST_BRIDGE_HANDLER.wrap_async::<flutter_rust_bridge::for_generated::SseCodec, _, _, _>(
+        flutter_rust_bridge::for_generated::TaskInfo {
+            debug_name: "storage_rec_build_profile_and_skip_async",
+            port: Some(port_),
+            mode: flutter_rust_bridge::for_generated::FfiCallMode::Normal,
+        },
+        move || {
+            let message = unsafe {
+                flutter_rust_bridge::for_generated::Dart2RustMessageSse::from_wire(
+                    ptr_,
+                    rust_vec_len_,
+                    data_len_,
+                )
+            };
+            let mut deserializer =
+                flutter_rust_bridge::for_generated::SseDeserializer::new(message);
+            let api_db = <RustOpaqueMoi<
+                flutter_rust_bridge::for_generated::RustAutoOpaqueInner<NativeStorageDb>,
+            >>::sse_decode(&mut deserializer);
+            let api_account_id = <String>::sse_decode(&mut deserializer);
+            let api_content_type =
+                <crate::api::recommend::RecContentTypeDto>::sse_decode(&mut deserializer);
+            let api_now_micros = <i64>::sse_decode(&mut deserializer);
+            let api_impression_window_micros = <i64>::sse_decode(&mut deserializer);
+            let api_recent_viewed_ids = <Vec<i64>>::sse_decode(&mut deserializer);
+            let api_tag_fold =
+                <Option<crate::api::recommend::RecTagFoldDto>>::sse_decode(&mut deserializer);
+            let api_mutes =
+                <Option<crate::api::recommend::RecMuteFilterDto>>::sse_decode(&mut deserializer);
+            deserializer.end();
+            move |context| async move {
+                transform_result_sse::<_, crate::api::storage::StorageFfiError>(
+                    (move || async move {
+                        let mut api_db_guard = None;
+                        let decode_indices_ =
+                            flutter_rust_bridge::for_generated::lockable_compute_decode_order(
+                                vec![flutter_rust_bridge::for_generated::LockableOrderInfo::new(
+                                    &api_db, 0, false,
+                                )],
+                            );
+                        for i in decode_indices_ {
+                            match i {
+                                0 => api_db_guard = Some(api_db.lockable_decode_async_ref().await),
+                                _ => unreachable!(),
+                            }
+                        }
+                        let api_db_guard = api_db_guard.unwrap();
+                        let output_ok =
+                            crate::api::storage::storage_rec_build_profile_and_skip_async(
+                                &*api_db_guard,
+                                api_account_id,
+                                api_content_type,
+                                api_now_micros,
+                                api_impression_window_micros,
+                                api_recent_viewed_ids,
+                                api_tag_fold,
+                                api_mutes,
+                            )
+                            .await?;
+                        std::result::Result::Ok(output_ok)
+                    })()
+                    .await,
+                )
+            }
+        },
+    )
+}
+fn wire__crate__api__storage__storage_rec_build_profile_and_skip_sync_impl(
+    ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
+    rust_vec_len_: i32,
+    data_len_: i32,
+) -> flutter_rust_bridge::for_generated::WireSyncRust2DartSse {
+    FLUTTER_RUST_BRIDGE_HANDLER.wrap_sync::<flutter_rust_bridge::for_generated::SseCodec, _>(
+        flutter_rust_bridge::for_generated::TaskInfo {
+            debug_name: "storage_rec_build_profile_and_skip_sync",
+            port: None,
+            mode: flutter_rust_bridge::for_generated::FfiCallMode::Sync,
+        },
+        move || {
+            let message = unsafe {
+                flutter_rust_bridge::for_generated::Dart2RustMessageSse::from_wire(
+                    ptr_,
+                    rust_vec_len_,
+                    data_len_,
+                )
+            };
+            let mut deserializer =
+                flutter_rust_bridge::for_generated::SseDeserializer::new(message);
+            let api_db = <RustOpaqueMoi<
+                flutter_rust_bridge::for_generated::RustAutoOpaqueInner<NativeStorageDb>,
+            >>::sse_decode(&mut deserializer);
+            let api_account_id = <String>::sse_decode(&mut deserializer);
+            let api_content_type =
+                <crate::api::recommend::RecContentTypeDto>::sse_decode(&mut deserializer);
+            let api_now_micros = <i64>::sse_decode(&mut deserializer);
+            let api_impression_window_micros = <i64>::sse_decode(&mut deserializer);
+            let api_recent_viewed_ids = <Vec<i64>>::sse_decode(&mut deserializer);
+            let api_tag_fold =
+                <Option<crate::api::recommend::RecTagFoldDto>>::sse_decode(&mut deserializer);
+            let api_mutes =
+                <Option<crate::api::recommend::RecMuteFilterDto>>::sse_decode(&mut deserializer);
+            deserializer.end();
+            transform_result_sse::<_, crate::api::storage::StorageFfiError>((move || {
+                let mut api_db_guard = None;
+                let decode_indices_ =
+                    flutter_rust_bridge::for_generated::lockable_compute_decode_order(vec![
+                        flutter_rust_bridge::for_generated::LockableOrderInfo::new(
+                            &api_db, 0, false,
+                        ),
+                    ]);
+                for i in decode_indices_ {
+                    match i {
+                        0 => api_db_guard = Some(api_db.lockable_decode_sync_ref()),
+                        _ => unreachable!(),
+                    }
+                }
+                let api_db_guard = api_db_guard.unwrap();
+                let output_ok = crate::api::storage::storage_rec_build_profile_and_skip_sync(
+                    &*api_db_guard,
+                    api_account_id,
+                    api_content_type,
+                    api_now_micros,
+                    api_impression_window_micros,
+                    api_recent_viewed_ids,
+                    api_tag_fold,
+                    api_mutes,
+                )?;
+                std::result::Result::Ok(output_ok)
+            })())
+        },
+    )
+}
+fn wire__crate__api__storage__storage_rec_build_profile_async_impl(
+    port_: flutter_rust_bridge::for_generated::MessagePort,
+    ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
+    rust_vec_len_: i32,
+    data_len_: i32,
+) {
+    FLUTTER_RUST_BRIDGE_HANDLER.wrap_async::<flutter_rust_bridge::for_generated::SseCodec, _, _, _>(
+        flutter_rust_bridge::for_generated::TaskInfo {
+            debug_name: "storage_rec_build_profile_async",
+            port: Some(port_),
+            mode: flutter_rust_bridge::for_generated::FfiCallMode::Normal,
+        },
+        move || {
+            let message = unsafe {
+                flutter_rust_bridge::for_generated::Dart2RustMessageSse::from_wire(
+                    ptr_,
+                    rust_vec_len_,
+                    data_len_,
+                )
+            };
+            let mut deserializer =
+                flutter_rust_bridge::for_generated::SseDeserializer::new(message);
+            let api_db = <RustOpaqueMoi<
+                flutter_rust_bridge::for_generated::RustAutoOpaqueInner<NativeStorageDb>,
+            >>::sse_decode(&mut deserializer);
+            let api_account_id = <String>::sse_decode(&mut deserializer);
+            let api_content_type =
+                <crate::api::recommend::RecContentTypeDto>::sse_decode(&mut deserializer);
+            let api_now_micros = <i64>::sse_decode(&mut deserializer);
+            let api_tag_fold =
+                <Option<crate::api::recommend::RecTagFoldDto>>::sse_decode(&mut deserializer);
+            let api_mutes =
+                <Option<crate::api::recommend::RecMuteFilterDto>>::sse_decode(&mut deserializer);
+            deserializer.end();
+            move |context| async move {
+                transform_result_sse::<_, crate::api::storage::StorageFfiError>(
+                    (move || async move {
+                        let mut api_db_guard = None;
+                        let decode_indices_ =
+                            flutter_rust_bridge::for_generated::lockable_compute_decode_order(
+                                vec![flutter_rust_bridge::for_generated::LockableOrderInfo::new(
+                                    &api_db, 0, false,
+                                )],
+                            );
+                        for i in decode_indices_ {
+                            match i {
+                                0 => api_db_guard = Some(api_db.lockable_decode_async_ref().await),
+                                _ => unreachable!(),
+                            }
+                        }
+                        let api_db_guard = api_db_guard.unwrap();
+                        let output_ok = crate::api::storage::storage_rec_build_profile_async(
+                            &*api_db_guard,
+                            api_account_id,
+                            api_content_type,
+                            api_now_micros,
+                            api_tag_fold,
+                            api_mutes,
+                        )
+                        .await?;
+                        std::result::Result::Ok(output_ok)
+                    })()
+                    .await,
+                )
+            }
+        },
+    )
+}
+fn wire__crate__api__storage__storage_rec_build_profile_sync_impl(
+    ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
+    rust_vec_len_: i32,
+    data_len_: i32,
+) -> flutter_rust_bridge::for_generated::WireSyncRust2DartSse {
+    FLUTTER_RUST_BRIDGE_HANDLER.wrap_sync::<flutter_rust_bridge::for_generated::SseCodec, _>(
+        flutter_rust_bridge::for_generated::TaskInfo {
+            debug_name: "storage_rec_build_profile_sync",
+            port: None,
+            mode: flutter_rust_bridge::for_generated::FfiCallMode::Sync,
+        },
+        move || {
+            let message = unsafe {
+                flutter_rust_bridge::for_generated::Dart2RustMessageSse::from_wire(
+                    ptr_,
+                    rust_vec_len_,
+                    data_len_,
+                )
+            };
+            let mut deserializer =
+                flutter_rust_bridge::for_generated::SseDeserializer::new(message);
+            let api_db = <RustOpaqueMoi<
+                flutter_rust_bridge::for_generated::RustAutoOpaqueInner<NativeStorageDb>,
+            >>::sse_decode(&mut deserializer);
+            let api_account_id = <String>::sse_decode(&mut deserializer);
+            let api_content_type =
+                <crate::api::recommend::RecContentTypeDto>::sse_decode(&mut deserializer);
+            let api_now_micros = <i64>::sse_decode(&mut deserializer);
+            let api_tag_fold =
+                <Option<crate::api::recommend::RecTagFoldDto>>::sse_decode(&mut deserializer);
+            let api_mutes =
+                <Option<crate::api::recommend::RecMuteFilterDto>>::sse_decode(&mut deserializer);
+            deserializer.end();
+            transform_result_sse::<_, crate::api::storage::StorageFfiError>((move || {
+                let mut api_db_guard = None;
+                let decode_indices_ =
+                    flutter_rust_bridge::for_generated::lockable_compute_decode_order(vec![
+                        flutter_rust_bridge::for_generated::LockableOrderInfo::new(
+                            &api_db, 0, false,
+                        ),
+                    ]);
+                for i in decode_indices_ {
+                    match i {
+                        0 => api_db_guard = Some(api_db.lockable_decode_sync_ref()),
+                        _ => unreachable!(),
+                    }
+                }
+                let api_db_guard = api_db_guard.unwrap();
+                let output_ok = crate::api::storage::storage_rec_build_profile_sync(
+                    &*api_db_guard,
+                    api_account_id,
+                    api_content_type,
+                    api_now_micros,
+                    api_tag_fold,
+                    api_mutes,
+                )?;
+                std::result::Result::Ok(output_ok)
+            })())
+        },
+    )
+}
 fn wire__crate__api__transport__transport_cancel_token_cancel_impl(
     ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
     rust_vec_len_: i32,
@@ -2551,6 +3359,9 @@ flutter_rust_bridge::frb_generated_moi_arc_impl_value!(
     flutter_rust_bridge::for_generated::RustAutoOpaqueInner<NativeImageRouteScores>
 );
 flutter_rust_bridge::frb_generated_moi_arc_impl_value!(
+    flutter_rust_bridge::for_generated::RustAutoOpaqueInner<NativeStorageDb>
+);
+flutter_rust_bridge::frb_generated_moi_arc_impl_value!(
     flutter_rust_bridge::for_generated::RustAutoOpaqueInner<NativeTransportClient>
 );
 flutter_rust_bridge::frb_generated_moi_arc_impl_value!(
@@ -2582,6 +3393,16 @@ impl SseDecode for NativeImageRouteScores {
     fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
         let mut inner = <RustOpaqueMoi<
             flutter_rust_bridge::for_generated::RustAutoOpaqueInner<NativeImageRouteScores>,
+        >>::sse_decode(deserializer);
+        return flutter_rust_bridge::for_generated::rust_auto_opaque_decode_owned(inner);
+    }
+}
+
+impl SseDecode for NativeStorageDb {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut inner = <RustOpaqueMoi<
+            flutter_rust_bridge::for_generated::RustAutoOpaqueInner<NativeStorageDb>,
         >>::sse_decode(deserializer);
         return flutter_rust_bridge::for_generated::rust_auto_opaque_decode_owned(inner);
     }
@@ -2669,6 +3490,16 @@ impl SseDecode
     for RustOpaqueMoi<
         flutter_rust_bridge::for_generated::RustAutoOpaqueInner<NativeImageRouteScores>,
     >
+{
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut inner = <usize>::sse_decode(deserializer);
+        return decode_rust_opaque_moi(inner);
+    }
+}
+
+impl SseDecode
+    for RustOpaqueMoi<flutter_rust_bridge::for_generated::RustAutoOpaqueInner<NativeStorageDb>>
 {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
@@ -3560,6 +4391,22 @@ impl SseDecode for crate::api::recommend::RecContentTypeDto {
     }
 }
 
+impl SseDecode for crate::api::storage::RecDbProfileAndSkipOutputDto {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut var_profile = <crate::api::recommend::RecTasteProfileDto>::sse_decode(deserializer);
+        let mut var_skipEvidence =
+            <crate::api::recommend::RecNegativeSkipEvidenceDto>::sse_decode(deserializer);
+        let mut var_impressions =
+            <Vec<crate::api::recommend::RecImpressionDto>>::sse_decode(deserializer);
+        return crate::api::storage::RecDbProfileAndSkipOutputDto {
+            profile: var_profile,
+            skip_evidence: var_skipEvidence,
+            impressions: var_impressions,
+        };
+    }
+}
+
 impl SseDecode for crate::api::recommend::RecExplorationTiltDto {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
@@ -4062,6 +4909,51 @@ impl SseDecode for (String, String) {
     }
 }
 
+impl SseDecode for crate::api::storage::StorageDbKindDto {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut inner = <i32>::sse_decode(deserializer);
+        return match inner {
+            0 => crate::api::storage::StorageDbKindDto::Actions,
+            1 => crate::api::storage::StorageDbKindDto::Feeds,
+            2 => crate::api::storage::StorageDbKindDto::WatchLater,
+            3 => crate::api::storage::StorageDbKindDto::LocalNovels,
+            4 => crate::api::storage::StorageDbKindDto::History,
+            5 => crate::api::storage::StorageDbKindDto::Recommendation,
+            6 => crate::api::storage::StorageDbKindDto::Raw,
+            _ => unreachable!("Invalid variant for StorageDbKindDto: {}", inner),
+        };
+    }
+}
+
+impl SseDecode for crate::api::storage::StorageFfiError {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut var_kind = <crate::api::storage::StorageFfiErrorKind>::sse_decode(deserializer);
+        let mut var_message = <String>::sse_decode(deserializer);
+        return crate::api::storage::StorageFfiError {
+            kind: var_kind,
+            message: var_message,
+        };
+    }
+}
+
+impl SseDecode for crate::api::storage::StorageFfiErrorKind {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut inner = <i32>::sse_decode(deserializer);
+        return match inner {
+            0 => crate::api::storage::StorageFfiErrorKind::Closed,
+            1 => crate::api::storage::StorageFfiErrorKind::DowngradeRefused,
+            2 => crate::api::storage::StorageFfiErrorKind::InvalidArgument,
+            3 => crate::api::storage::StorageFfiErrorKind::CorruptData,
+            4 => crate::api::storage::StorageFfiErrorKind::Sqlite,
+            5 => crate::api::storage::StorageFfiErrorKind::Io,
+            _ => unreachable!("Invalid variant for StorageFfiErrorKind: {}", inner),
+        };
+    }
+}
+
 impl SseDecode for crate::api::auth::TransferEnvelopeDto {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
@@ -4447,23 +5339,52 @@ fn pde_ffi_dispatcher_primary_impl(
             rust_vec_len,
             data_len,
         ),
-        52 => wire__crate__api__transport__transport_request_bytes_impl(
+        47 => wire__crate__api__storage__storage_actions_migrate_legacy_async_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        53 => wire__crate__api__transport__transport_request_stream_impl(
+        49 => wire__crate__api__storage__storage_call_async_impl(port, ptr, rust_vec_len, data_len),
+        51 => {
+            wire__crate__api__storage__storage_close_async_impl(port, ptr, rust_vec_len, data_len)
+        }
+        54 => wire__crate__api__storage__storage_migrate_legacy_file_async_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        57 => {
+        56 => wire__crate__api__storage__storage_open_async_impl(port, ptr, rust_vec_len, data_len),
+        58 => wire__crate__api__storage__storage_rec_build_profile_and_skip_async_impl(
+            port,
+            ptr,
+            rust_vec_len,
+            data_len,
+        ),
+        60 => wire__crate__api__storage__storage_rec_build_profile_async_impl(
+            port,
+            ptr,
+            rust_vec_len,
+            data_len,
+        ),
+        67 => wire__crate__api__transport__transport_request_bytes_impl(
+            port,
+            ptr,
+            rust_vec_len,
+            data_len,
+        ),
+        68 => wire__crate__api__transport__transport_request_stream_impl(
+            port,
+            ptr,
+            rust_vec_len,
+            data_len,
+        ),
+        72 => {
             wire__crate__api__ugoira__ugoira_inspect_frame_impl(port, ptr, rust_vec_len, data_len)
         }
-        59 => wire__crate__api__ugoira__ugoira_open_file_impl(port, ptr, rust_vec_len, data_len),
-        61 => wire__crate__api__ugoira__ugoira_read_frame_bytes_impl(
+        74 => wire__crate__api__ugoira__ugoira_open_file_impl(port, ptr, rust_vec_len, data_len),
+        76 => wire__crate__api__ugoira__ugoira_read_frame_bytes_impl(
             port,
             ptr,
             rust_vec_len,
@@ -4614,37 +5535,61 @@ fn pde_ffi_dispatcher_sync_impl(
             rust_vec_len,
             data_len,
         ),
-        47 => wire__crate__api__transport__transport_cancel_token_cancel_impl(
+        48 => wire__crate__api__storage__storage_actions_migrate_legacy_sync_impl(
             ptr,
             rust_vec_len,
             data_len,
         ),
-        48 => wire__crate__api__transport__transport_cancel_token_new_impl(
+        50 => wire__crate__api__storage__storage_call_sync_impl(ptr, rust_vec_len, data_len),
+        52 => wire__crate__api__storage__storage_close_sync_impl(ptr, rust_vec_len, data_len),
+        53 => wire__crate__api__storage__storage_is_closed_sync_impl(ptr, rust_vec_len, data_len),
+        55 => wire__crate__api__storage__storage_migrate_legacy_file_sync_impl(
             ptr,
             rust_vec_len,
             data_len,
         ),
-        49 => wire__crate__api__transport__transport_client_create_sync_impl(
+        57 => wire__crate__api__storage__storage_open_sync_impl(ptr, rust_vec_len, data_len),
+        59 => wire__crate__api__storage__storage_rec_build_profile_and_skip_sync_impl(
             ptr,
             rust_vec_len,
             data_len,
         ),
-        50 => wire__crate__api__transport__transport_client_dispose_sync_impl(
+        61 => wire__crate__api__storage__storage_rec_build_profile_sync_impl(
             ptr,
             rust_vec_len,
             data_len,
         ),
-        51 => wire__crate__api__transport__transport_client_is_disposed_impl(
+        62 => wire__crate__api__transport__transport_cancel_token_cancel_impl(
             ptr,
             rust_vec_len,
             data_len,
         ),
-        54 => wire__crate__api__ugoira__ugoira_archive_entries_impl(ptr, rust_vec_len, data_len),
-        55 => wire__crate__api__ugoira__ugoira_dispose_archive_impl(ptr, rust_vec_len, data_len),
-        56 => wire__crate__api__ugoira__ugoira_inflate_capped_impl(ptr, rust_vec_len, data_len),
-        58 => wire__crate__api__ugoira__ugoira_open_bytes_sync_impl(ptr, rust_vec_len, data_len),
-        60 => wire__crate__api__ugoira__ugoira_parse_frame_header_impl(ptr, rust_vec_len, data_len),
-        62 => {
+        63 => wire__crate__api__transport__transport_cancel_token_new_impl(
+            ptr,
+            rust_vec_len,
+            data_len,
+        ),
+        64 => wire__crate__api__transport__transport_client_create_sync_impl(
+            ptr,
+            rust_vec_len,
+            data_len,
+        ),
+        65 => wire__crate__api__transport__transport_client_dispose_sync_impl(
+            ptr,
+            rust_vec_len,
+            data_len,
+        ),
+        66 => wire__crate__api__transport__transport_client_is_disposed_impl(
+            ptr,
+            rust_vec_len,
+            data_len,
+        ),
+        69 => wire__crate__api__ugoira__ugoira_archive_entries_impl(ptr, rust_vec_len, data_len),
+        70 => wire__crate__api__ugoira__ugoira_dispose_archive_impl(ptr, rust_vec_len, data_len),
+        71 => wire__crate__api__ugoira__ugoira_inflate_capped_impl(ptr, rust_vec_len, data_len),
+        73 => wire__crate__api__ugoira__ugoira_open_bytes_sync_impl(ptr, rust_vec_len, data_len),
+        75 => wire__crate__api__ugoira__ugoira_parse_frame_header_impl(ptr, rust_vec_len, data_len),
+        77 => {
             wire__crate__api__ugoira__ugoira_validate_frame_header_impl(ptr, rust_vec_len, data_len)
         }
         _ => unreachable!(),
@@ -4684,6 +5629,21 @@ impl flutter_rust_bridge::IntoIntoDart<FrbWrapper<NativeImageRouteScores>>
     for NativeImageRouteScores
 {
     fn into_into_dart(self) -> FrbWrapper<NativeImageRouteScores> {
+        self.into()
+    }
+}
+
+// Codec=Dco (DartCObject based), see doc to use other codecs
+impl flutter_rust_bridge::IntoDart for FrbWrapper<NativeStorageDb> {
+    fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
+        flutter_rust_bridge::for_generated::rust_auto_opaque_encode::<_, MoiArc<_>>(self.0)
+            .into_dart()
+    }
+}
+impl flutter_rust_bridge::for_generated::IntoDartExceptPrimitive for FrbWrapper<NativeStorageDb> {}
+
+impl flutter_rust_bridge::IntoIntoDart<FrbWrapper<NativeStorageDb>> for NativeStorageDb {
+    fn into_into_dart(self) -> FrbWrapper<NativeStorageDb> {
         self.into()
     }
 }
@@ -5198,6 +6158,28 @@ impl flutter_rust_bridge::IntoIntoDart<crate::api::recommend::RecContentTypeDto>
     for crate::api::recommend::RecContentTypeDto
 {
     fn into_into_dart(self) -> crate::api::recommend::RecContentTypeDto {
+        self
+    }
+}
+// Codec=Dco (DartCObject based), see doc to use other codecs
+impl flutter_rust_bridge::IntoDart for crate::api::storage::RecDbProfileAndSkipOutputDto {
+    fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
+        [
+            self.profile.into_into_dart().into_dart(),
+            self.skip_evidence.into_into_dart().into_dart(),
+            self.impressions.into_into_dart().into_dart(),
+        ]
+        .into_dart()
+    }
+}
+impl flutter_rust_bridge::for_generated::IntoDartExceptPrimitive
+    for crate::api::storage::RecDbProfileAndSkipOutputDto
+{
+}
+impl flutter_rust_bridge::IntoIntoDart<crate::api::storage::RecDbProfileAndSkipOutputDto>
+    for crate::api::storage::RecDbProfileAndSkipOutputDto
+{
+    fn into_into_dart(self) -> crate::api::storage::RecDbProfileAndSkipOutputDto {
         self
     }
 }
@@ -5774,6 +6756,78 @@ impl flutter_rust_bridge::IntoIntoDart<crate::api::recommend::RecWorkSubtypeDto>
     }
 }
 // Codec=Dco (DartCObject based), see doc to use other codecs
+impl flutter_rust_bridge::IntoDart for crate::api::storage::StorageDbKindDto {
+    fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
+        match self {
+            Self::Actions => 0.into_dart(),
+            Self::Feeds => 1.into_dart(),
+            Self::WatchLater => 2.into_dart(),
+            Self::LocalNovels => 3.into_dart(),
+            Self::History => 4.into_dart(),
+            Self::Recommendation => 5.into_dart(),
+            Self::Raw => 6.into_dart(),
+            _ => unreachable!(),
+        }
+    }
+}
+impl flutter_rust_bridge::for_generated::IntoDartExceptPrimitive
+    for crate::api::storage::StorageDbKindDto
+{
+}
+impl flutter_rust_bridge::IntoIntoDart<crate::api::storage::StorageDbKindDto>
+    for crate::api::storage::StorageDbKindDto
+{
+    fn into_into_dart(self) -> crate::api::storage::StorageDbKindDto {
+        self
+    }
+}
+// Codec=Dco (DartCObject based), see doc to use other codecs
+impl flutter_rust_bridge::IntoDart for crate::api::storage::StorageFfiError {
+    fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
+        [
+            self.kind.into_into_dart().into_dart(),
+            self.message.into_into_dart().into_dart(),
+        ]
+        .into_dart()
+    }
+}
+impl flutter_rust_bridge::for_generated::IntoDartExceptPrimitive
+    for crate::api::storage::StorageFfiError
+{
+}
+impl flutter_rust_bridge::IntoIntoDart<crate::api::storage::StorageFfiError>
+    for crate::api::storage::StorageFfiError
+{
+    fn into_into_dart(self) -> crate::api::storage::StorageFfiError {
+        self
+    }
+}
+// Codec=Dco (DartCObject based), see doc to use other codecs
+impl flutter_rust_bridge::IntoDart for crate::api::storage::StorageFfiErrorKind {
+    fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
+        match self {
+            Self::Closed => 0.into_dart(),
+            Self::DowngradeRefused => 1.into_dart(),
+            Self::InvalidArgument => 2.into_dart(),
+            Self::CorruptData => 3.into_dart(),
+            Self::Sqlite => 4.into_dart(),
+            Self::Io => 5.into_dart(),
+            _ => unreachable!(),
+        }
+    }
+}
+impl flutter_rust_bridge::for_generated::IntoDartExceptPrimitive
+    for crate::api::storage::StorageFfiErrorKind
+{
+}
+impl flutter_rust_bridge::IntoIntoDart<crate::api::storage::StorageFfiErrorKind>
+    for crate::api::storage::StorageFfiErrorKind
+{
+    fn into_into_dart(self) -> crate::api::storage::StorageFfiErrorKind {
+        self
+    }
+}
+// Codec=Dco (DartCObject based), see doc to use other codecs
 impl flutter_rust_bridge::IntoDart for crate::api::auth::TransferEnvelopeDto {
     fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
         [
@@ -6247,6 +7301,13 @@ impl SseEncode for NativeImageRouteScores {
     }
 }
 
+impl SseEncode for NativeStorageDb {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <RustOpaqueMoi<flutter_rust_bridge::for_generated::RustAutoOpaqueInner<NativeStorageDb>>>::sse_encode(flutter_rust_bridge::for_generated::rust_auto_opaque_encode::<_, MoiArc<_>>(self), serializer);
+    }
+}
+
 impl SseEncode for NativeTransportClient {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
@@ -6323,6 +7384,17 @@ impl SseEncode
     for RustOpaqueMoi<
         flutter_rust_bridge::for_generated::RustAutoOpaqueInner<NativeImageRouteScores>,
     >
+{
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        let (ptr, size) = self.sse_encode_raw();
+        <usize>::sse_encode(ptr, serializer);
+        <i32>::sse_encode(size, serializer);
+    }
+}
+
+impl SseEncode
+    for RustOpaqueMoi<flutter_rust_bridge::for_generated::RustAutoOpaqueInner<NativeStorageDb>>
 {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
@@ -7021,6 +8093,18 @@ impl SseEncode for crate::api::recommend::RecContentTypeDto {
     }
 }
 
+impl SseEncode for crate::api::storage::RecDbProfileAndSkipOutputDto {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <crate::api::recommend::RecTasteProfileDto>::sse_encode(self.profile, serializer);
+        <crate::api::recommend::RecNegativeSkipEvidenceDto>::sse_encode(
+            self.skip_evidence,
+            serializer,
+        );
+        <Vec<crate::api::recommend::RecImpressionDto>>::sse_encode(self.impressions, serializer);
+    }
+}
+
 impl SseEncode for crate::api::recommend::RecExplorationTiltDto {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
@@ -7422,6 +8506,55 @@ impl SseEncode for (String, String) {
     }
 }
 
+impl SseEncode for crate::api::storage::StorageDbKindDto {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <i32>::sse_encode(
+            match self {
+                crate::api::storage::StorageDbKindDto::Actions => 0,
+                crate::api::storage::StorageDbKindDto::Feeds => 1,
+                crate::api::storage::StorageDbKindDto::WatchLater => 2,
+                crate::api::storage::StorageDbKindDto::LocalNovels => 3,
+                crate::api::storage::StorageDbKindDto::History => 4,
+                crate::api::storage::StorageDbKindDto::Recommendation => 5,
+                crate::api::storage::StorageDbKindDto::Raw => 6,
+                _ => {
+                    unimplemented!("");
+                }
+            },
+            serializer,
+        );
+    }
+}
+
+impl SseEncode for crate::api::storage::StorageFfiError {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <crate::api::storage::StorageFfiErrorKind>::sse_encode(self.kind, serializer);
+        <String>::sse_encode(self.message, serializer);
+    }
+}
+
+impl SseEncode for crate::api::storage::StorageFfiErrorKind {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <i32>::sse_encode(
+            match self {
+                crate::api::storage::StorageFfiErrorKind::Closed => 0,
+                crate::api::storage::StorageFfiErrorKind::DowngradeRefused => 1,
+                crate::api::storage::StorageFfiErrorKind::InvalidArgument => 2,
+                crate::api::storage::StorageFfiErrorKind::CorruptData => 3,
+                crate::api::storage::StorageFfiErrorKind::Sqlite => 4,
+                crate::api::storage::StorageFfiErrorKind::Io => 5,
+                _ => {
+                    unimplemented!("");
+                }
+            },
+            serializer,
+        );
+    }
+}
+
 impl SseEncode for crate::api::auth::TransferEnvelopeDto {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
@@ -7726,6 +8859,7 @@ mod io {
 
     use super::*;
     use crate::api::net::*;
+    use crate::api::storage::*;
     use crate::api::transport::*;
     use crate::api::ugoira::*;
     use flutter_rust_bridge::for_generated::byteorder::{
@@ -7764,6 +8898,20 @@ mod io {
         ptr: *const std::ffi::c_void,
     ) {
         MoiArc::<flutter_rust_bridge::for_generated::RustAutoOpaqueInner<NativeImageRouteScores>>::decrement_strong_count(ptr as _);
+    }
+
+    #[unsafe(no_mangle)]
+    pub extern "C" fn frbgen_parfait_native_rust_arc_increment_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerNativeStorageDb(
+        ptr: *const std::ffi::c_void,
+    ) {
+        MoiArc::<flutter_rust_bridge::for_generated::RustAutoOpaqueInner<NativeStorageDb>>::increment_strong_count(ptr as _);
+    }
+
+    #[unsafe(no_mangle)]
+    pub extern "C" fn frbgen_parfait_native_rust_arc_decrement_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerNativeStorageDb(
+        ptr: *const std::ffi::c_void,
+    ) {
+        MoiArc::<flutter_rust_bridge::for_generated::RustAutoOpaqueInner<NativeStorageDb>>::decrement_strong_count(ptr as _);
     }
 
     #[unsafe(no_mangle)]
@@ -7807,6 +8955,7 @@ mod web {
 
     use super::*;
     use crate::api::net::*;
+    use crate::api::storage::*;
     use crate::api::transport::*;
     use crate::api::ugoira::*;
     use flutter_rust_bridge::for_generated::byteorder::{
@@ -7847,6 +8996,20 @@ mod web {
         ptr: *const std::ffi::c_void,
     ) {
         MoiArc::<flutter_rust_bridge::for_generated::RustAutoOpaqueInner<NativeImageRouteScores>>::decrement_strong_count(ptr as _);
+    }
+
+    #[wasm_bindgen]
+    pub fn rust_arc_increment_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerNativeStorageDb(
+        ptr: *const std::ffi::c_void,
+    ) {
+        MoiArc::<flutter_rust_bridge::for_generated::RustAutoOpaqueInner<NativeStorageDb>>::increment_strong_count(ptr as _);
+    }
+
+    #[wasm_bindgen]
+    pub fn rust_arc_decrement_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerNativeStorageDb(
+        ptr: *const std::ffi::c_void,
+    ) {
+        MoiArc::<flutter_rust_bridge::for_generated::RustAutoOpaqueInner<NativeStorageDb>>::decrement_strong_count(ptr as _);
     }
 
     #[wasm_bindgen]

@@ -16,7 +16,10 @@ pub mod recommendation;
 pub mod watch_later;
 
 pub use actions::{ActionDraft, ActionStatus, ActionStore, RecoverResult, StoredAction};
-pub use connection::{DatabaseTarget, DowngradePolicy, SchemaSpec, StorageDatabase};
+pub use connection::{
+    migrate_legacy_db_file, DatabaseTarget, DowngradePolicy, SchemaSpec, StorageDatabase,
+    RAW_SCHEMA,
+};
 pub use error::{StorageError, StorageResult};
 pub use feeds::{FeedStore, RawFeedSnapshot, ReadRawOutcome};
 pub use history::{

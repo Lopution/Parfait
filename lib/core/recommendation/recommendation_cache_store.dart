@@ -1,17 +1,13 @@
-/// Ephemeral SQLite caches for the local recommendation engine: shown-item
-/// impressions LRU, raw 6-hour `/v2/illust/related` seed cache, and per-account
-/// cold-start warm-up cooldown metadata.
+/// Ephemeral SQLite caches for the local recommendation engine backed by
+/// `parfait-storage` (`recommendation.db`): shown-item impressions LRU, raw
+/// 6-hour `/v2/illust/related` seed cache, and per-account warm-up metadata.
 library;
 
 import 'dart:convert';
 
-import 'package:sqflite/sqflite.dart';
-
 import '../entity/illust_entity.dart';
 import '../network/data_worker.dart';
-import 'recommendation_compute.dart';
 import 'recommendation_database.dart';
-import 'recommendation_maintenance.dart';
 import 'recommendation_models.dart';
 
 List<IllustEntity>? _decodeSeedCacheJson(String payloadJson) {
@@ -68,40 +64,21 @@ class RecommendationCacheStore {
     _validateAccount(accountId);
     final items = [
       for (final entity in entities)
-        if (entity.id > 0) entity,
+        if (entity.id > 0)
+          {
+            'work_id': entity.id,
+            'author_id': entity.user.id,
+            'tags': [for (final t in entity.tags) t.name],
+          },
     ];
     if (items.isEmpty) return;
     final db = await _database.database;
-    final nowMicros = _now().toUtc().microsecondsSinceEpoch;
-    await db.transaction((txn) async {
-      final batch = txn.batch();
-      for (final entity in items) {
-        final tagsText = encodeRecommendationTags([
-          for (final t in entity.tags) t.name,
-        ]);
-        batch.rawInsert(
-          '''
-          INSERT INTO ${RecommendationDatabase.impressionsTable}
-            (account_id, content_type, work_id, author_id, tags_text, last_shown_at, show_count)
-          VALUES (?, ?, ?, ?, ?, ?, 1)
-          ON CONFLICT(account_id, content_type, work_id) DO UPDATE SET
-            author_id = CASE WHEN excluded.author_id > 0 THEN excluded.author_id ELSE author_id END,
-            tags_text = COALESCE(excluded.tags_text, tags_text),
-            last_shown_at = excluded.last_shown_at,
-            show_count = show_count + 1
-          ''',
-          [
-            accountId,
-            contentType.storageValue,
-            entity.id,
-            entity.user.id,
-            tagsText,
-            nowMicros,
-          ],
-        );
-      }
-      await batch.commit(noResult: true);
-      await _pruneImpressions(txn, accountId, contentType);
+    await db.call({
+      'op': 'rec_record_entity_impressions',
+      'account_id': accountId,
+      'entities': items,
+      'content_type': contentType.storageValue,
+      'now_micros': _now().toUtc().microsecondsSinceEpoch,
     });
   }
 
@@ -118,44 +95,13 @@ class RecommendationCacheStore {
     ];
     if (ids.isEmpty) return;
     final db = await _database.database;
-    final nowMicros = _now().toUtc().microsecondsSinceEpoch;
-    await db.transaction((txn) async {
-      final batch = txn.batch();
-      for (final id in ids) {
-        batch.rawInsert(
-          '''
-          INSERT INTO ${RecommendationDatabase.impressionsTable}
-            (account_id, content_type, work_id, last_shown_at, show_count)
-          VALUES (?, ?, ?, ?, 1)
-          ON CONFLICT(account_id, content_type, work_id) DO UPDATE SET
-            last_shown_at = excluded.last_shown_at,
-            show_count = show_count + 1
-          ''',
-          [accountId, contentType.storageValue, id, nowMicros],
-        );
-      }
-      await batch.commit(noResult: true);
-      await _pruneImpressions(txn, accountId, contentType);
+    await db.call({
+      'op': 'rec_record_impressions',
+      'account_id': accountId,
+      'work_ids': ids,
+      'content_type': contentType.storageValue,
+      'now_micros': _now().toUtc().microsecondsSinceEpoch,
     });
-  }
-
-  Future<void> _pruneImpressions(
-    Transaction txn,
-    String accountId,
-    RecommendationContentType contentType,
-  ) async {
-    await txn.rawDelete(
-      '''
-      DELETE FROM ${RecommendationDatabase.impressionsTable}
-      WHERE rowid IN (
-        SELECT rowid FROM ${RecommendationDatabase.impressionsTable}
-        WHERE account_id = ? AND content_type = ?
-        ORDER BY last_shown_at DESC
-        LIMIT -1 OFFSET ?
-      )
-      ''',
-      [accountId, contentType.storageValue, maxImpressionsPerAccount],
-    );
   }
 
   /// Returns `workId -> showCount` for works shown within [window].
@@ -181,20 +127,17 @@ class RecommendationCacheStore {
     _validateAccount(accountId);
     final db = await _database.database;
     final cutoff = _now().toUtc().subtract(window).microsecondsSinceEpoch;
-    final rows = await db.query(
-      RecommendationDatabase.impressionsTable,
-      columns: const ['work_id', 'show_count', 'author_id', 'tags_text'],
-      where: 'account_id = ? AND content_type = ? AND last_shown_at >= ?',
-      whereArgs: [accountId, contentType.storageValue, cutoff],
-    );
-    if (rows.length >= recommendationWorkerRowThreshold) {
-      return _worker.run(
-        parseImpressionRows,
-        rows,
-        label: 'rec.impressions.parse',
-      );
-    }
-    return parseImpressionRows(rows);
+    final rows =
+        await db.call({
+              'op': 'rec_load_recent_impression_details',
+              'account_id': accountId,
+              'content_type': contentType.storageValue,
+              'cutoff_micros': cutoff,
+            })
+            as List<Object?>;
+    return [
+      for (final raw in rows) _impressionFromWire(raw! as Map<String, Object?>),
+    ];
   }
 
   /// Reads raw cached `/v2/illust/related` entities for [seedWorkId] if still
@@ -206,24 +149,18 @@ class RecommendationCacheStore {
   }) async {
     _validateAccount(accountId);
     final db = await _database.database;
-    final rows = await db.query(
-      RecommendationDatabase.seedCacheTable,
-      columns: const ['fetched_at', 'payload_json'],
-      where: 'account_id = ? AND seed_work_id = ?',
-      whereArgs: [accountId, seedWorkId],
-      limit: 1,
-    );
-    if (rows.isEmpty) return null;
-    final fetchedAt = DateTime.fromMicrosecondsSinceEpoch(
-      (rows.first['fetched_at'] as num).toInt(),
-      isUtc: true,
-    );
-    if (_now().toUtc().difference(fetchedAt) > seedCacheTtl) {
-      return null;
-    }
+    final payloadJson =
+        await db.call({
+              'op': 'rec_read_seed_cache_json',
+              'account_id': accountId,
+              'seed_work_id': seedWorkId,
+              'now_micros': _now().toUtc().microsecondsSinceEpoch,
+            })
+            as String?;
+    if (payloadJson == null) return null;
     return _worker.run(
       _decodeSeedCacheJson,
-      rows.first['payload_json'] as String,
+      payloadJson,
       label: 'rec.seed_cache.decode',
     );
   }
@@ -237,49 +174,29 @@ class RecommendationCacheStore {
   }) async {
     _validateAccount(accountId);
     final db = await _database.database;
-    final nowMicros = _now().toUtc().microsecondsSinceEpoch;
     final bounded = illusts.take(maxItemsPerCachedSeed).toList(growable: false);
     final encoded = await _worker.run(
       _encodeSeedCacheJson,
       bounded,
       label: 'rec.seed_cache.encode',
     );
-    await db.transaction((txn) async {
-      await txn.insert(RecommendationDatabase.seedCacheTable, {
-        'account_id': accountId,
-        'seed_work_id': seedWorkId,
-        'fetched_at': nowMicros,
-        'payload_json': encoded,
-      }, conflictAlgorithm: ConflictAlgorithm.replace);
-      await txn.rawDelete(
-        '''
-        DELETE FROM ${RecommendationDatabase.seedCacheTable}
-        WHERE account_id = ?
-          AND seed_work_id NOT IN (
-            SELECT seed_work_id FROM ${RecommendationDatabase.seedCacheTable}
-            WHERE account_id = ?
-            ORDER BY fetched_at DESC
-            LIMIT ?
-          )
-        ''',
-        [accountId, accountId, maxSeedCacheEntriesPerAccount],
-      );
+    await db.call({
+      'op': 'rec_write_seed_cache_json',
+      'account_id': accountId,
+      'seed_work_id': seedWorkId,
+      'payload_json': encoded,
+      'now_micros': _now().toUtc().microsecondsSinceEpoch,
     });
   }
 
   Future<RecommendationAccountMeta> readAccountMeta(String accountId) async {
     _validateAccount(accountId);
     final db = await _database.database;
-    final rows = await db.query(
-      RecommendationDatabase.accountMetaTable,
-      where: 'account_id = ?',
-      whereArgs: [accountId],
-      limit: 1,
-    );
-    if (rows.isEmpty) return const RecommendationAccountMeta();
-    final row = rows.first;
-    final warmup = row['bookmark_warmup_at'] as num?;
-    final rebuilt = row['last_rebuilt_at'] as num?;
+    final row =
+        await db.call({'op': 'rec_read_account_meta', 'account_id': accountId})
+            as Map<String, Object?>;
+    final warmup = row['bookmark_warmup_at_micros'] as num?;
+    final rebuilt = row['last_rebuilt_at_micros'] as num?;
     return RecommendationAccountMeta(
       bookmarkWarmupAt: warmup == null
           ? null
@@ -293,39 +210,20 @@ class RecommendationCacheStore {
   Future<void> markBookmarkWarmup(String accountId) async {
     _validateAccount(accountId);
     final db = await _database.database;
-    final nowMicros = _now().toUtc().microsecondsSinceEpoch;
-    await db.rawInsert(
-      '''
-      INSERT INTO ${RecommendationDatabase.accountMetaTable}
-        (account_id, bookmark_warmup_at)
-      VALUES (?, ?)
-      ON CONFLICT(account_id) DO UPDATE SET
-        bookmark_warmup_at = excluded.bookmark_warmup_at
-      ''',
-      [accountId, nowMicros],
-    );
+    await db.call({
+      'op': 'rec_mark_bookmark_warmup',
+      'account_id': accountId,
+      'now_micros': _now().toUtc().microsecondsSinceEpoch,
+    });
   }
 
   /// Clears ephemeral caches on account removal (`STORE-14`).
   Future<void> clearEphemeralCaches(String accountId) async {
     _validateAccount(accountId);
     final db = await _database.database;
-    await db.transaction((txn) async {
-      await txn.delete(
-        RecommendationDatabase.seedCacheTable,
-        where: 'account_id = ?',
-        whereArgs: [accountId],
-      );
-      await txn.delete(
-        RecommendationDatabase.impressionsTable,
-        where: 'account_id = ?',
-        whereArgs: [accountId],
-      );
-      await txn.delete(
-        RecommendationDatabase.accountMetaTable,
-        where: 'account_id = ?',
-        whereArgs: [accountId],
-      );
+    await db.call({
+      'op': 'rec_clear_ephemeral_caches',
+      'account_id': accountId,
     });
   }
 
@@ -334,4 +232,12 @@ class RecommendationCacheStore {
       throw ArgumentError.value(accountId, 'accountId', 'must not be empty');
     }
   }
+
+  static ImpressionRecord _impressionFromWire(Map<String, Object?> row) =>
+      ImpressionRecord(
+        workId: (row['work_id']! as num).toInt(),
+        showCount: (row['show_count']! as num).toInt(),
+        authorId: (row['author_id']! as num).toInt(),
+        tags: [for (final tag in row['tags']! as List<Object?>) tag! as String],
+      );
 }

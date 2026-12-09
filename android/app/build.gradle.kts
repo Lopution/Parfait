@@ -178,10 +178,10 @@ android {
         }
     }
 
-    // Android history uses platform SQLite (`sqflite.databaseFactory`).
-    // `sqflite_common_ffi` stays a main dependency for desktop/tests (D-4)
-    // and would otherwise ship `libsqlite3.so` (~1.73 MB/ABI) as a native
-    // asset that the production factory never loads.
+    // Local SQLite is statically linked inside `libparfait_native.so`
+    // (`parfait-storage` via `rusqlite(bundled)` with trimmed `LIBSQLITE3_FLAGS`).
+    // Keep `libsqlite3.so` excluded as a safeguard against any transitive
+    // native asset accidentally reintroducing a duplicate SQLite library.
     packaging {
         jniLibs {
             excludes += "**/libsqlite3.so"

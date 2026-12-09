@@ -7,7 +7,6 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:path/path.dart' as path;
-import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
 import 'package:parfait/core/auth/account.dart';
 import 'package:parfait/core/auth/account_store.dart';
@@ -140,7 +139,6 @@ Future<_World> _makeWorld({
   final fixture = NovelRankingFixture();
   final directory = await Directory.systemTemp.createTemp('pixiv-feeds-test-');
   final database = FeedDatabase(
-    factory: databaseFactoryFfi,
     databasePath: path.join(directory.path, 'feeds.db'),
   );
   if (blockR18) await seedFilterSettings(blockR18: true);
@@ -157,8 +155,6 @@ Future<_World> _makeWorld({
 }
 
 void main() {
-  setUpAll(sqfliteFfiInit);
-
   final provider = novelRankingFeedProvider((
     mode: NovelRankingMode.day,
     date: null,

@@ -4,7 +4,6 @@ import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:path/path.dart' as path;
-import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
 import 'package:parfait/core/auth/account_store.dart';
 import 'package:parfait/core/entity/illust_entity.dart';
@@ -56,8 +55,6 @@ IllustEntity _illust(int id, {String title = 'work'}) => IllustEntity(
 );
 
 void main() {
-  setUpAll(sqfliteFfiInit);
-
   late Directory directory;
   late WatchLaterDatabase database;
   late WatchLaterRepository repository;
@@ -66,7 +63,6 @@ void main() {
   setUp(() async {
     directory = await Directory.systemTemp.createTemp('watchlater-test-');
     database = WatchLaterDatabase(
-      factory: databaseFactoryFfi,
       databasePath: path.join(directory.path, 'watchlater.db'),
     );
     now = DateTime.utc(2026, 9, 1);
@@ -252,10 +248,12 @@ void main() {
       );
       await tester.pump();
       expect(answered, 2);
-      final databases = await tester.runAsync(
-        databaseFactoryFfi.getDatabasesPath,
-      );
-      expect(Directory(databases!).listSync(), isEmpty, reason: 'in memory');
+      final wlDb = await container.read(watchLaterDatabaseProvider).database;
+      final histDb = await container.read(historyDatabaseProvider).database;
+      final wlList = await wlDb.rawQuery('PRAGMA database_list');
+      final histList = await histDb.rawQuery('PRAGMA database_list');
+      expect(wlList.first['file'], isEmpty, reason: 'in memory');
+      expect(histList.first['file'], isEmpty, reason: 'in memory');
     },
   );
 }

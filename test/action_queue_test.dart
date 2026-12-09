@@ -5,7 +5,6 @@ import 'dart:io';
 import 'package:fake_async/fake_async.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:path/path.dart' as path;
-import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
 import 'package:parfait/core/actionqueue/action_database.dart';
 import 'package:parfait/core/actionqueue/action_models.dart';
@@ -13,6 +12,7 @@ import 'package:parfait/core/actionqueue/action_queue.dart';
 import 'package:parfait/core/actionqueue/action_store.dart';
 import 'package:parfait/core/network/api_error.dart';
 import 'package:parfait/core/paging/feed_database.dart';
+import 'package:parfait/core/sqlite/sqlite_database.dart';
 
 import 'helpers/action_store_faults.dart';
 import 'helpers/waits.dart';
@@ -378,12 +378,9 @@ void main() {
     late Directory directory;
     late SqliteActionStore store;
 
-    setUpAll(sqfliteFfiInit);
-
     setUp(() {
       directory = testTempDir('pixiv-aq-test-');
       database = ActionDatabase(
-        factory: databaseFactoryFfi,
         databasePath: path.join(directory.path, 'actions.db'),
       );
       store = SqliteActionStore(database: database);
@@ -469,46 +466,41 @@ void main() {
       'migrates legacy feeds.db action_queue once and survives feeds downgrade',
       () async {
         final feedsPath = path.join(directory.path, 'feeds.db');
-        final legacy = await databaseFactoryFfi.openDatabase(
+        final legacy = await openRawSqliteDatabase(
           feedsPath,
-          options: OpenDatabaseOptions(
-            version: 2,
-            onCreate: (db, _) async {
-              await db.execute('''
-                CREATE TABLE feed_snapshots (
-                  account_id TEXT NOT NULL, feed_key TEXT NOT NULL,
-                  ids TEXT NOT NULL, entities TEXT NOT NULL, cursor TEXT,
-                  saved_at INTEGER NOT NULL, snapshot_version INTEGER NOT NULL DEFAULT 1,
-                  PRIMARY KEY (account_id, feed_key)
-                )''');
-              await db.execute('''
-                CREATE TABLE action_queue (
-                  id INTEGER PRIMARY KEY AUTOINCREMENT,
-                  owner TEXT NOT NULL, type TEXT NOT NULL,
-                  dedupe_key TEXT NOT NULL, payload TEXT NOT NULL,
-                  status TEXT NOT NULL, attempt INTEGER NOT NULL DEFAULT 0,
-                  next_attempt_at INTEGER, created_at INTEGER NOT NULL
-                )''');
-              await db.insert('action_queue', {
-                'owner': 'acc',
-                'type': 'follow.add',
-                'dedupe_key': 'follow:7',
-                'payload': '{"user":7}',
-                'status': 'pending',
-                'attempt': 1,
-                'next_attempt_at': null,
-                'created_at': 100,
-              });
-            },
-          ),
+          version: 2,
+          onCreate: (db) async {
+            await db.execute('''
+              CREATE TABLE feed_snapshots (
+                account_id TEXT NOT NULL, feed_key TEXT NOT NULL,
+                ids TEXT NOT NULL, entities TEXT NOT NULL, cursor TEXT,
+                saved_at INTEGER NOT NULL, snapshot_version INTEGER NOT NULL DEFAULT 1,
+                PRIMARY KEY (account_id, feed_key)
+              )''');
+            await db.execute('''
+              CREATE TABLE action_queue (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                owner TEXT NOT NULL, type TEXT NOT NULL,
+                dedupe_key TEXT NOT NULL, payload TEXT NOT NULL,
+                status TEXT NOT NULL, attempt INTEGER NOT NULL DEFAULT 0,
+                next_attempt_at INTEGER, created_at INTEGER NOT NULL
+              )''');
+            await db.insert('action_queue', {
+              'owner': 'acc',
+              'type': 'follow.add',
+              'dedupe_key': 'follow:7',
+              'payload': '{"user":7}',
+              'status': 'pending',
+              'attempt': 1,
+              'next_attempt_at': null,
+              'created_at': 100,
+            });
+          },
         );
         await legacy.close();
 
         // Simulate FeedDatabase opening v2 -> v3 BEFORE SqliteActionStore initializes.
-        final feedsDb = FeedDatabase(
-          factory: databaseFactoryFfi,
-          databasePath: feedsPath,
-        );
+        final feedsDb = FeedDatabase(databasePath: feedsPath);
         await feedsDb.database;
         final migratedStore = SqliteActionStore(
           database: database,
@@ -525,18 +517,13 @@ void main() {
         await feedsDb.close();
 
         // Idempotent re-open & feeds downgrade leaves actions.db intact.
-        final newerFeeds = await databaseFactoryFfi.openDatabase(
+        final newerFeeds = await openRawSqliteDatabase(
           feedsPath,
-          options: OpenDatabaseOptions(
-            version: FeedDatabase.schemaVersion + 1,
-            onUpgrade: (db, _, _) => db.execute('CREATE TABLE newer (id INT)'),
-          ),
+          version: FeedDatabase.schemaVersion + 1,
+          onCreate: (db) => db.execute('CREATE TABLE newer (id INT)'),
         );
         await newerFeeds.close();
-        final rebuiltFeeds = FeedDatabase(
-          factory: databaseFactoryFfi,
-          databasePath: feedsPath,
-        );
+        final rebuiltFeeds = FeedDatabase(databasePath: feedsPath);
         addTearDown(rebuiltFeeds.close);
         final reopened = SqliteActionStore(
           database: database,

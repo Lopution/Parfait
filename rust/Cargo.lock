@@ -859,6 +859,9 @@ dependencies = [
  "flutter_rust_bridge",
  "parfait-core",
  "parfait-net",
+ "parfait-storage",
+ "serde",
+ "serde_json",
  "tokio",
 ]
 

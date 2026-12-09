@@ -8,6 +8,7 @@ import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.EventChannel
 import io.flutter.plugin.common.MethodCall
 import io.flutter.plugin.common.MethodChannel
+import java.io.File
 import java.util.concurrent.Executor
 import java.util.concurrent.ExecutorService
 
@@ -102,6 +103,7 @@ object AndroidIntentChannel {
                 when (call.method) {
                     "getInitialIntent" -> relay.answer(snapshot(activity.intent), result)
                     "openUrl" -> openUrl(activity, call, result)
+                    "getDatabasesPath" -> result.success(databasesDirectory(activity.applicationContext))
                     else -> result.notImplemented()
                 }
             }
@@ -119,6 +121,14 @@ object AndroidIntentChannel {
 
     fun dispatch(intent: Intent) {
         relay?.emit(snapshot(intent))
+    }
+
+    /** Matches Android's standard SQLite databases directory (`context.getDatabasePath`). */
+    internal fun databasesDirectory(context: Context): String {
+        val dir = context.getDatabasePath("parfait.db").parentFile
+            ?: File(context.applicationInfo.dataDir, "databases")
+        if (!dir.exists()) dir.mkdirs()
+        return dir.path
     }
 
     private fun openUrl(activity: MainActivity, call: MethodCall, result: MethodChannel.Result) {

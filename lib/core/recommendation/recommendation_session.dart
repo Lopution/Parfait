@@ -127,37 +127,69 @@ loadMixerAccountContext(
           since: now.toUtc().subtract(const Duration(days: 30)),
         )
       : null;
+
+  if (needProfile) {
+    if (historyFuture != null) {
+      session
+        ..cachedViewedIds = await historyFuture
+        ..cachedHistoryVersion = historyVersion;
+    }
+    final viewedIds = session.cachedViewedIds ?? const <int>{};
+    if (needImpressions) {
+      final built = await repository.buildProfileAndSkipFromDb(
+        accountId: accountId,
+        recentViewedIds: viewedIds,
+        now: now,
+        tagFold: tagFold.snapshot(),
+        mutes: mutes,
+        worker: worker,
+      );
+      session
+        ..setImpressions(built.impressions)
+        ..cachedProfile = built.profile
+        ..cachedMutes = mutes
+        ..cachedStructuralVersion = structuralVersion
+        ..cachedSignalVersion = repoVersion
+        ..cachedProfileBuiltAt = now
+        ..cachedSkipEvidence = built.skipEvidence
+        ..impressionsDirty = false;
+      return (
+        built.profile,
+        viewedIds,
+        session.cachedImpressionCounts,
+        built.skipEvidence,
+      );
+    }
+    final impressionList =
+        session.cachedImpressions?.values.toList(growable: false) ??
+        const <ImpressionRecord>[];
+    final profile = await repository.buildProfileFromDb(
+      accountId: accountId,
+      now: now,
+      tagFold: tagFold.snapshot(),
+      mutes: mutes,
+    );
+    final skipEvidence = await runBuildSkipEvidence(worker, (
+      impressions: impressionList,
+      recentViewedIds: viewedIds,
+      profile: profile,
+      tagFold: tagFold.snapshot(),
+    ), label: 'rec.profile_and_skip');
+    session
+      ..cachedProfile = profile
+      ..cachedMutes = mutes
+      ..cachedStructuralVersion = structuralVersion
+      ..cachedSignalVersion = repoVersion
+      ..cachedProfileBuiltAt = now
+      ..cachedSkipEvidence = skipEvidence
+      ..impressionsDirty = false;
+    return (profile, viewedIds, session.cachedImpressionCounts, skipEvidence);
+  }
+
   final impressionsFuture = needImpressions
       ? repository.loadRecentImpressionDetails(accountId: accountId)
       : null;
-
-  List<RecommendationSignal>? signals;
-  List<SoftDislikeEntry>? dislikes;
-  List<ProfileSuppression>? suppressions;
-  if (needProfile) {
-    final (s, d, p, viewed, impressions) = await (
-      repository.loadRecentSignals(accountId: accountId),
-      repository.loadSoftDislikes(
-        accountId: accountId,
-        contentType: RecommendationContentType.illust,
-      ),
-      repository.loadSuppressions(
-        accountId: accountId,
-        contentType: RecommendationContentType.illust,
-      ),
-      historyFuture ?? Future<Set<int>?>.value(null),
-      impressionsFuture ?? Future<List<ImpressionRecord>?>.value(null),
-    ).wait;
-    signals = s;
-    dislikes = d;
-    suppressions = p;
-    if (viewed != null) {
-      session
-        ..cachedViewedIds = viewed
-        ..cachedHistoryVersion = historyVersion;
-    }
-    if (impressions != null) session.setImpressions(impressions);
-  } else if (historyFuture != null || impressionsFuture != null) {
+  if (historyFuture != null || impressionsFuture != null) {
     final (viewed, impressions) = await (
       historyFuture ?? Future<Set<int>?>.value(null),
       impressionsFuture ?? Future<List<ImpressionRecord>?>.value(null),
@@ -175,28 +207,6 @@ loadMixerAccountContext(
       session.cachedImpressions?.values.toList(growable: false) ??
       const <ImpressionRecord>[];
   final impressionCounts = session.cachedImpressionCounts;
-
-  if (needProfile) {
-    final built = await runBuildProfileAndSkipEvidence(worker, (
-      signals: signals!,
-      softDislikes: dislikes!,
-      suppressions: suppressions!,
-      impressions: impressionList,
-      recentViewedIds: viewedIds,
-      now: now,
-      tagFold: tagFold.snapshot(),
-      mutes: mutes,
-    ), label: 'rec.profile_and_skip');
-    session
-      ..cachedProfile = built.profile
-      ..cachedMutes = mutes
-      ..cachedStructuralVersion = structuralVersion
-      ..cachedSignalVersion = repoVersion
-      ..cachedProfileBuiltAt = now
-      ..cachedSkipEvidence = built.skipEvidence
-      ..impressionsDirty = false;
-    return (built.profile, viewedIds, impressionCounts, built.skipEvidence);
-  }
 
   final NegativeSkipEvidence skipEvidence;
   final existingSkip = session.cachedSkipEvidence;

@@ -6,16 +6,14 @@
 import 'api/auth.dart';
 import 'api/net.dart';
 import 'api/recommend.dart';
+import 'api/storage.dart';
 import 'api/transport.dart';
 import 'api/ugoira.dart';
-
 import 'dart:async';
 import 'dart:convert';
-
 import 'frb_generated.dart';
 import 'frb_generated.io.dart'
     if (dart.library.js_interop) 'frb_generated.web.dart';
-
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
 /// Main entrypoint of the Rust API
@@ -42,8 +40,12 @@ class RustLib extends BaseEntrypoint<RustLibApi, RustLibApiImpl, RustLibWire> {
 
   /// Initialize flutter_rust_bridge in mock mode.
   /// No libraries for FFI are loaded.
-  static void initMock({required RustLibApi api}) {
-    instance.initMockImpl(api: api);
+  static void initMock({
+    required RustLibApi api,
+  }) {
+    instance.initMockImpl(
+      api: api,
+    );
   }
 
   /// Dispose flutter_rust_bridge
@@ -73,7 +75,7 @@ class RustLib extends BaseEntrypoint<RustLibApi, RustLibApiImpl, RustLibWire> {
   String get codegenVersion => '2.13.0';
 
   @override
-  int get rustContentHash => -647901166;
+  int get rustContentHash => 1028619294;
 
   static const kDefaultExternalLibraryLoaderConfig =
       ExternalLibraryLoaderConfig(
@@ -290,6 +292,94 @@ abstract class RustLibApi extends BaseApi {
     required PlatformInt64 corpusSize,
   });
 
+  Future<void> crateApiStorageStorageActionsMigrateLegacyAsync({
+    required NativeStorageDb actionsDb,
+    required NativeStorageDb legacyFeedsDb,
+  });
+
+  void crateApiStorageStorageActionsMigrateLegacySync({
+    required NativeStorageDb actionsDb,
+    required NativeStorageDb legacyFeedsDb,
+  });
+
+  Future<String> crateApiStorageStorageCallAsync({
+    required NativeStorageDb db,
+    required String requestJson,
+  });
+
+  String crateApiStorageStorageCallSync({
+    required NativeStorageDb db,
+    required String requestJson,
+  });
+
+  Future<void> crateApiStorageStorageCloseAsync({required NativeStorageDb db});
+
+  void crateApiStorageStorageCloseSync({required NativeStorageDb db});
+
+  bool crateApiStorageStorageIsClosedSync({required NativeStorageDb db});
+
+  Future<bool> crateApiStorageStorageMigrateLegacyFileAsync({
+    required String fromPath,
+    required String toPath,
+  });
+
+  bool crateApiStorageStorageMigrateLegacyFileSync({
+    required String fromPath,
+    required String toPath,
+  });
+
+  Future<NativeStorageDb> crateApiStorageStorageOpenAsync({
+    required StorageDbKindDto kind,
+    String? path,
+  });
+
+  NativeStorageDb crateApiStorageStorageOpenSync({
+    required StorageDbKindDto kind,
+    String? path,
+  });
+
+  Future<RecDbProfileAndSkipOutputDto>
+  crateApiStorageStorageRecBuildProfileAndSkipAsync({
+    required NativeStorageDb db,
+    required String accountId,
+    required RecContentTypeDto contentType,
+    required PlatformInt64 nowMicros,
+    required PlatformInt64 impressionWindowMicros,
+    required Int64List recentViewedIds,
+    RecTagFoldDto? tagFold,
+    RecMuteFilterDto? mutes,
+  });
+
+  RecDbProfileAndSkipOutputDto
+  crateApiStorageStorageRecBuildProfileAndSkipSync({
+    required NativeStorageDb db,
+    required String accountId,
+    required RecContentTypeDto contentType,
+    required PlatformInt64 nowMicros,
+    required PlatformInt64 impressionWindowMicros,
+    required Int64List recentViewedIds,
+    RecTagFoldDto? tagFold,
+    RecMuteFilterDto? mutes,
+  });
+
+  Future<RecTasteProfileDto> crateApiStorageStorageRecBuildProfileAsync({
+    required NativeStorageDb db,
+    required String accountId,
+    required RecContentTypeDto contentType,
+    required PlatformInt64 nowMicros,
+    RecTagFoldDto? tagFold,
+    RecMuteFilterDto? mutes,
+  });
+
+  RecTasteProfileDto crateApiStorageStorageRecBuildProfileSync({
+    required NativeStorageDb db,
+    required String accountId,
+    required RecContentTypeDto contentType,
+    required PlatformInt64 nowMicros,
+    RecTagFoldDto? tagFold,
+    RecMuteFilterDto? mutes,
+  });
+
   void crateApiTransportTransportCancelTokenCancel({
     required NativeCancelToken token,
   });
@@ -382,6 +472,15 @@ abstract class RustLibApi extends BaseApi {
 
   CrossPlatformFinalizerArg
   get rust_arc_decrement_strong_count_NativeImageRouteScoresPtr;
+
+  RustArcIncrementStrongCountFnType
+  get rust_arc_increment_strong_count_NativeStorageDb;
+
+  RustArcDecrementStrongCountFnType
+  get rust_arc_decrement_strong_count_NativeStorageDb;
+
+  CrossPlatformFinalizerArg
+  get rust_arc_decrement_strong_count_NativeStorageDbPtr;
 
   RustArcIncrementStrongCountFnType
   get rust_arc_increment_strong_count_NativeTransportClient;
@@ -684,8 +783,10 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     );
   }
 
-  TaskConstMeta get kCrateApiInitInitAppConstMeta =>
-      const TaskConstMeta(debugName: "init_app", argNames: []);
+  TaskConstMeta get kCrateApiInitInitAppConstMeta => const TaskConstMeta(
+    debugName: "init_app",
+    argNames: [],
+  );
 
   @override
   String? crateApiNetNetCanonicalHttpsHost({required String url}) {
@@ -1828,6 +1929,614 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       );
 
   @override
+  Future<void> crateApiStorageStorageActionsMigrateLegacyAsync({
+    required NativeStorageDb actionsDb,
+    required NativeStorageDb legacyFeedsDb,
+  }) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerNativeStorageDb(
+            actionsDb,
+            serializer,
+          );
+          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerNativeStorageDb(
+            legacyFeedsDb,
+            serializer,
+          );
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 47,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_unit,
+          decodeErrorData: sse_decode_storage_ffi_error,
+        ),
+        constMeta: kCrateApiStorageStorageActionsMigrateLegacyAsyncConstMeta,
+        argValues: [actionsDb, legacyFeedsDb],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiStorageStorageActionsMigrateLegacyAsyncConstMeta =>
+      const TaskConstMeta(
+        debugName: "storage_actions_migrate_legacy_async",
+        argNames: ["actionsDb", "legacyFeedsDb"],
+      );
+
+  @override
+  void crateApiStorageStorageActionsMigrateLegacySync({
+    required NativeStorageDb actionsDb,
+    required NativeStorageDb legacyFeedsDb,
+  }) {
+    return handler.executeSync(
+      SyncTask(
+        callFfi: () {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerNativeStorageDb(
+            actionsDb,
+            serializer,
+          );
+          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerNativeStorageDb(
+            legacyFeedsDb,
+            serializer,
+          );
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 48)!;
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_unit,
+          decodeErrorData: sse_decode_storage_ffi_error,
+        ),
+        constMeta: kCrateApiStorageStorageActionsMigrateLegacySyncConstMeta,
+        argValues: [actionsDb, legacyFeedsDb],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiStorageStorageActionsMigrateLegacySyncConstMeta =>
+      const TaskConstMeta(
+        debugName: "storage_actions_migrate_legacy_sync",
+        argNames: ["actionsDb", "legacyFeedsDb"],
+      );
+
+  @override
+  Future<String> crateApiStorageStorageCallAsync({
+    required NativeStorageDb db,
+    required String requestJson,
+  }) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerNativeStorageDb(
+            db,
+            serializer,
+          );
+          sse_encode_String(requestJson, serializer);
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 49,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_String,
+          decodeErrorData: sse_decode_storage_ffi_error,
+        ),
+        constMeta: kCrateApiStorageStorageCallAsyncConstMeta,
+        argValues: [db, requestJson],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiStorageStorageCallAsyncConstMeta =>
+      const TaskConstMeta(
+        debugName: "storage_call_async",
+        argNames: ["db", "requestJson"],
+      );
+
+  @override
+  String crateApiStorageStorageCallSync({
+    required NativeStorageDb db,
+    required String requestJson,
+  }) {
+    return handler.executeSync(
+      SyncTask(
+        callFfi: () {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerNativeStorageDb(
+            db,
+            serializer,
+          );
+          sse_encode_String(requestJson, serializer);
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 50)!;
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_String,
+          decodeErrorData: sse_decode_storage_ffi_error,
+        ),
+        constMeta: kCrateApiStorageStorageCallSyncConstMeta,
+        argValues: [db, requestJson],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiStorageStorageCallSyncConstMeta =>
+      const TaskConstMeta(
+        debugName: "storage_call_sync",
+        argNames: ["db", "requestJson"],
+      );
+
+  @override
+  Future<void> crateApiStorageStorageCloseAsync({required NativeStorageDb db}) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerNativeStorageDb(
+            db,
+            serializer,
+          );
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 51,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_unit,
+          decodeErrorData: null,
+        ),
+        constMeta: kCrateApiStorageStorageCloseAsyncConstMeta,
+        argValues: [db],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiStorageStorageCloseAsyncConstMeta =>
+      const TaskConstMeta(
+        debugName: "storage_close_async",
+        argNames: ["db"],
+      );
+
+  @override
+  void crateApiStorageStorageCloseSync({required NativeStorageDb db}) {
+    return handler.executeSync(
+      SyncTask(
+        callFfi: () {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerNativeStorageDb(
+            db,
+            serializer,
+          );
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 52)!;
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_unit,
+          decodeErrorData: null,
+        ),
+        constMeta: kCrateApiStorageStorageCloseSyncConstMeta,
+        argValues: [db],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiStorageStorageCloseSyncConstMeta =>
+      const TaskConstMeta(
+        debugName: "storage_close_sync",
+        argNames: ["db"],
+      );
+
+  @override
+  bool crateApiStorageStorageIsClosedSync({required NativeStorageDb db}) {
+    return handler.executeSync(
+      SyncTask(
+        callFfi: () {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerNativeStorageDb(
+            db,
+            serializer,
+          );
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 53)!;
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_bool,
+          decodeErrorData: null,
+        ),
+        constMeta: kCrateApiStorageStorageIsClosedSyncConstMeta,
+        argValues: [db],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiStorageStorageIsClosedSyncConstMeta =>
+      const TaskConstMeta(
+        debugName: "storage_is_closed_sync",
+        argNames: ["db"],
+      );
+
+  @override
+  Future<bool> crateApiStorageStorageMigrateLegacyFileAsync({
+    required String fromPath,
+    required String toPath,
+  }) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_String(fromPath, serializer);
+          sse_encode_String(toPath, serializer);
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 54,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_bool,
+          decodeErrorData: sse_decode_storage_ffi_error,
+        ),
+        constMeta: kCrateApiStorageStorageMigrateLegacyFileAsyncConstMeta,
+        argValues: [fromPath, toPath],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiStorageStorageMigrateLegacyFileAsyncConstMeta =>
+      const TaskConstMeta(
+        debugName: "storage_migrate_legacy_file_async",
+        argNames: ["fromPath", "toPath"],
+      );
+
+  @override
+  bool crateApiStorageStorageMigrateLegacyFileSync({
+    required String fromPath,
+    required String toPath,
+  }) {
+    return handler.executeSync(
+      SyncTask(
+        callFfi: () {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_String(fromPath, serializer);
+          sse_encode_String(toPath, serializer);
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 55)!;
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_bool,
+          decodeErrorData: sse_decode_storage_ffi_error,
+        ),
+        constMeta: kCrateApiStorageStorageMigrateLegacyFileSyncConstMeta,
+        argValues: [fromPath, toPath],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiStorageStorageMigrateLegacyFileSyncConstMeta =>
+      const TaskConstMeta(
+        debugName: "storage_migrate_legacy_file_sync",
+        argNames: ["fromPath", "toPath"],
+      );
+
+  @override
+  Future<NativeStorageDb> crateApiStorageStorageOpenAsync({
+    required StorageDbKindDto kind,
+    String? path,
+  }) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_storage_db_kind_dto(kind, serializer);
+          sse_encode_opt_String(path, serializer);
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 56,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData:
+              sse_decode_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerNativeStorageDb,
+          decodeErrorData: sse_decode_storage_ffi_error,
+        ),
+        constMeta: kCrateApiStorageStorageOpenAsyncConstMeta,
+        argValues: [kind, path],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiStorageStorageOpenAsyncConstMeta =>
+      const TaskConstMeta(
+        debugName: "storage_open_async",
+        argNames: ["kind", "path"],
+      );
+
+  @override
+  NativeStorageDb crateApiStorageStorageOpenSync({
+    required StorageDbKindDto kind,
+    String? path,
+  }) {
+    return handler.executeSync(
+      SyncTask(
+        callFfi: () {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_storage_db_kind_dto(kind, serializer);
+          sse_encode_opt_String(path, serializer);
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 57)!;
+        },
+        codec: SseCodec(
+          decodeSuccessData:
+              sse_decode_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerNativeStorageDb,
+          decodeErrorData: sse_decode_storage_ffi_error,
+        ),
+        constMeta: kCrateApiStorageStorageOpenSyncConstMeta,
+        argValues: [kind, path],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiStorageStorageOpenSyncConstMeta =>
+      const TaskConstMeta(
+        debugName: "storage_open_sync",
+        argNames: ["kind", "path"],
+      );
+
+  @override
+  Future<RecDbProfileAndSkipOutputDto>
+  crateApiStorageStorageRecBuildProfileAndSkipAsync({
+    required NativeStorageDb db,
+    required String accountId,
+    required RecContentTypeDto contentType,
+    required PlatformInt64 nowMicros,
+    required PlatformInt64 impressionWindowMicros,
+    required Int64List recentViewedIds,
+    RecTagFoldDto? tagFold,
+    RecMuteFilterDto? mutes,
+  }) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerNativeStorageDb(
+            db,
+            serializer,
+          );
+          sse_encode_String(accountId, serializer);
+          sse_encode_rec_content_type_dto(contentType, serializer);
+          sse_encode_i_64(nowMicros, serializer);
+          sse_encode_i_64(impressionWindowMicros, serializer);
+          sse_encode_list_prim_i_64_strict(recentViewedIds, serializer);
+          sse_encode_opt_box_autoadd_rec_tag_fold_dto(tagFold, serializer);
+          sse_encode_opt_box_autoadd_rec_mute_filter_dto(mutes, serializer);
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 58,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_rec_db_profile_and_skip_output_dto,
+          decodeErrorData: sse_decode_storage_ffi_error,
+        ),
+        constMeta: kCrateApiStorageStorageRecBuildProfileAndSkipAsyncConstMeta,
+        argValues: [
+          db,
+          accountId,
+          contentType,
+          nowMicros,
+          impressionWindowMicros,
+          recentViewedIds,
+          tagFold,
+          mutes,
+        ],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta
+  get kCrateApiStorageStorageRecBuildProfileAndSkipAsyncConstMeta =>
+      const TaskConstMeta(
+        debugName: "storage_rec_build_profile_and_skip_async",
+        argNames: [
+          "db",
+          "accountId",
+          "contentType",
+          "nowMicros",
+          "impressionWindowMicros",
+          "recentViewedIds",
+          "tagFold",
+          "mutes",
+        ],
+      );
+
+  @override
+  RecDbProfileAndSkipOutputDto
+  crateApiStorageStorageRecBuildProfileAndSkipSync({
+    required NativeStorageDb db,
+    required String accountId,
+    required RecContentTypeDto contentType,
+    required PlatformInt64 nowMicros,
+    required PlatformInt64 impressionWindowMicros,
+    required Int64List recentViewedIds,
+    RecTagFoldDto? tagFold,
+    RecMuteFilterDto? mutes,
+  }) {
+    return handler.executeSync(
+      SyncTask(
+        callFfi: () {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerNativeStorageDb(
+            db,
+            serializer,
+          );
+          sse_encode_String(accountId, serializer);
+          sse_encode_rec_content_type_dto(contentType, serializer);
+          sse_encode_i_64(nowMicros, serializer);
+          sse_encode_i_64(impressionWindowMicros, serializer);
+          sse_encode_list_prim_i_64_strict(recentViewedIds, serializer);
+          sse_encode_opt_box_autoadd_rec_tag_fold_dto(tagFold, serializer);
+          sse_encode_opt_box_autoadd_rec_mute_filter_dto(mutes, serializer);
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 59)!;
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_rec_db_profile_and_skip_output_dto,
+          decodeErrorData: sse_decode_storage_ffi_error,
+        ),
+        constMeta: kCrateApiStorageStorageRecBuildProfileAndSkipSyncConstMeta,
+        argValues: [
+          db,
+          accountId,
+          contentType,
+          nowMicros,
+          impressionWindowMicros,
+          recentViewedIds,
+          tagFold,
+          mutes,
+        ],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta
+  get kCrateApiStorageStorageRecBuildProfileAndSkipSyncConstMeta =>
+      const TaskConstMeta(
+        debugName: "storage_rec_build_profile_and_skip_sync",
+        argNames: [
+          "db",
+          "accountId",
+          "contentType",
+          "nowMicros",
+          "impressionWindowMicros",
+          "recentViewedIds",
+          "tagFold",
+          "mutes",
+        ],
+      );
+
+  @override
+  Future<RecTasteProfileDto> crateApiStorageStorageRecBuildProfileAsync({
+    required NativeStorageDb db,
+    required String accountId,
+    required RecContentTypeDto contentType,
+    required PlatformInt64 nowMicros,
+    RecTagFoldDto? tagFold,
+    RecMuteFilterDto? mutes,
+  }) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerNativeStorageDb(
+            db,
+            serializer,
+          );
+          sse_encode_String(accountId, serializer);
+          sse_encode_rec_content_type_dto(contentType, serializer);
+          sse_encode_i_64(nowMicros, serializer);
+          sse_encode_opt_box_autoadd_rec_tag_fold_dto(tagFold, serializer);
+          sse_encode_opt_box_autoadd_rec_mute_filter_dto(mutes, serializer);
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 60,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_rec_taste_profile_dto,
+          decodeErrorData: sse_decode_storage_ffi_error,
+        ),
+        constMeta: kCrateApiStorageStorageRecBuildProfileAsyncConstMeta,
+        argValues: [db, accountId, contentType, nowMicros, tagFold, mutes],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiStorageStorageRecBuildProfileAsyncConstMeta =>
+      const TaskConstMeta(
+        debugName: "storage_rec_build_profile_async",
+        argNames: [
+          "db",
+          "accountId",
+          "contentType",
+          "nowMicros",
+          "tagFold",
+          "mutes",
+        ],
+      );
+
+  @override
+  RecTasteProfileDto crateApiStorageStorageRecBuildProfileSync({
+    required NativeStorageDb db,
+    required String accountId,
+    required RecContentTypeDto contentType,
+    required PlatformInt64 nowMicros,
+    RecTagFoldDto? tagFold,
+    RecMuteFilterDto? mutes,
+  }) {
+    return handler.executeSync(
+      SyncTask(
+        callFfi: () {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerNativeStorageDb(
+            db,
+            serializer,
+          );
+          sse_encode_String(accountId, serializer);
+          sse_encode_rec_content_type_dto(contentType, serializer);
+          sse_encode_i_64(nowMicros, serializer);
+          sse_encode_opt_box_autoadd_rec_tag_fold_dto(tagFold, serializer);
+          sse_encode_opt_box_autoadd_rec_mute_filter_dto(mutes, serializer);
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 61)!;
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_rec_taste_profile_dto,
+          decodeErrorData: sse_decode_storage_ffi_error,
+        ),
+        constMeta: kCrateApiStorageStorageRecBuildProfileSyncConstMeta,
+        argValues: [db, accountId, contentType, nowMicros, tagFold, mutes],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiStorageStorageRecBuildProfileSyncConstMeta =>
+      const TaskConstMeta(
+        debugName: "storage_rec_build_profile_sync",
+        argNames: [
+          "db",
+          "accountId",
+          "contentType",
+          "nowMicros",
+          "tagFold",
+          "mutes",
+        ],
+      );
+
+  @override
   void crateApiTransportTransportCancelTokenCancel({
     required NativeCancelToken token,
   }) {
@@ -1839,7 +2548,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
             token,
             serializer,
           );
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 47)!;
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 62)!;
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_unit,
@@ -1864,7 +2573,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       SyncTask(
         callFfi: () {
           final serializer = SseSerializer(generalizedFrbRustBinding);
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 48)!;
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 63)!;
         },
         codec: SseCodec(
           decodeSuccessData:
@@ -1896,7 +2605,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
             config,
             serializer,
           );
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 49)!;
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 64)!;
         },
         codec: SseCodec(
           decodeSuccessData:
@@ -1930,7 +2639,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
             serializer,
           );
           sse_encode_bool(cancelRunning, serializer);
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 50)!;
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 65)!;
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_unit,
@@ -1961,7 +2670,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
             client,
             serializer,
           );
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 51)!;
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 66)!;
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_bool,
@@ -2002,7 +2711,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 52,
+            funcId: 67,
             port: port_,
           );
         },
@@ -2051,7 +2760,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
             pdeCallFfi(
               generalizedFrbRustBinding,
               serializer,
-              funcId: 53,
+              funcId: 68,
               port: port_,
             );
           },
@@ -2086,7 +2795,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
             archive,
             serializer,
           );
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 54)!;
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 69)!;
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_list_ugoira_zip_entry_dto,
@@ -2117,7 +2826,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
             archive,
             serializer,
           );
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 55)!;
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 70)!;
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_unit,
@@ -2147,7 +2856,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           final serializer = SseSerializer(generalizedFrbRustBinding);
           sse_encode_list_prim_u_8_loose(compressed, serializer);
           sse_encode_u_64(declaredSize, serializer);
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 56)!;
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 71)!;
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_list_prim_u_8_strict,
@@ -2183,7 +2892,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 57,
+            funcId: 72,
             port: port_,
           );
         },
@@ -2217,7 +2926,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           sse_encode_list_prim_u_8_loose(bytes, serializer);
           sse_encode_list_String(expectedFrames, serializer);
           sse_encode_box_autoadd_ugoira_limits_dto(limits, serializer);
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 58)!;
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 73)!;
         },
         codec: SseCodec(
           decodeSuccessData:
@@ -2253,7 +2962,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 59,
+            funcId: 74,
             port: port_,
           );
         },
@@ -2284,7 +2993,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
         callFfi: () {
           final serializer = SseSerializer(generalizedFrbRustBinding);
           sse_encode_list_prim_u_8_loose(bytes, serializer);
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 60)!;
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 75)!;
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_ugoira_frame_header_dto,
@@ -2320,7 +3029,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 61,
+            funcId: 76,
             port: port_,
           );
         },
@@ -2352,7 +3061,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           final serializer = SseSerializer(generalizedFrbRustBinding);
           sse_encode_box_autoadd_ugoira_frame_header_dto(header, serializer);
           sse_encode_box_autoadd_ugoira_limits_dto(limits, serializer);
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 62)!;
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 77)!;
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_unit,
@@ -2386,6 +3095,14 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   RustArcDecrementStrongCountFnType
   get rust_arc_decrement_strong_count_NativeImageRouteScores => wire
       .rust_arc_decrement_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerNativeImageRouteScores;
+
+  RustArcIncrementStrongCountFnType
+  get rust_arc_increment_strong_count_NativeStorageDb => wire
+      .rust_arc_increment_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerNativeStorageDb;
+
+  RustArcDecrementStrongCountFnType
+  get rust_arc_decrement_strong_count_NativeStorageDb => wire
+      .rust_arc_decrement_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerNativeStorageDb;
 
   RustArcIncrementStrongCountFnType
   get rust_arc_increment_strong_count_NativeTransportClient => wire
@@ -2430,6 +3147,15 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  NativeStorageDb
+  dco_decode_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerNativeStorageDb(
+    dynamic raw,
+  ) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return NativeStorageDbImpl.frbInternalDcoDecode(raw as List<dynamic>);
+  }
+
+  @protected
   NativeTransportClient
   dco_decode_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerNativeTransportClient(
     dynamic raw,
@@ -2468,6 +3194,15 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  NativeStorageDb
+  dco_decode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerNativeStorageDb(
+    dynamic raw,
+  ) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return NativeStorageDbImpl.frbInternalDcoDecode(raw as List<dynamic>);
+  }
+
+  @protected
   NativeTransportClient
   dco_decode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerNativeTransportClient(
     dynamic raw,
@@ -2489,8 +3224,9 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   Map<String, String> dco_decode_Map_String_String_None(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     return Map.fromEntries(
-      dco_decode_list_record_string_string(raw)
-          .map((e) => MapEntry(e.$1, e.$2)),
+      dco_decode_list_record_string_string(
+        raw,
+      ).map((e) => MapEntry(e.$1, e.$2)),
     );
   }
 
@@ -2532,8 +3268,9 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   ) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     return Map.fromEntries(
-      dco_decode_list_record_i_64_list_string(raw)
-          .map((e) => MapEntry(e.$1, e.$2)),
+      dco_decode_list_record_i_64_list_string(
+        raw,
+      ).map((e) => MapEntry(e.$1, e.$2)),
     );
   }
 
@@ -2555,6 +3292,15 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     return NativeImageRouteScoresImpl.frbInternalDcoDecode(
       raw as List<dynamic>,
     );
+  }
+
+  @protected
+  NativeStorageDb
+  dco_decode_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerNativeStorageDb(
+    dynamic raw,
+  ) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return NativeStorageDbImpl.frbInternalDcoDecode(raw as List<dynamic>);
   }
 
   @protected
@@ -3273,6 +4019,21 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  RecDbProfileAndSkipOutputDto dco_decode_rec_db_profile_and_skip_output_dto(
+    dynamic raw,
+  ) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    final arr = raw as List<dynamic>;
+    if (arr.length != 3)
+      throw Exception('unexpected arr length: expect 3 but see ${arr.length}');
+    return RecDbProfileAndSkipOutputDto(
+      profile: dco_decode_rec_taste_profile_dto(arr[0]),
+      skipEvidence: dco_decode_rec_negative_skip_evidence_dto(arr[1]),
+      impressions: dco_decode_list_rec_impression_dto(arr[2]),
+    );
+  }
+
+  @protected
   RecExplorationTiltDto dco_decode_rec_exploration_tilt_dto(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     return RecExplorationTiltDto.values[raw as int];
@@ -3595,7 +4356,10 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     if (arr.length != 2) {
       throw Exception('Expected 2 elements, got ${arr.length}');
     }
-    return (dco_decode_i_64(arr[0]), dco_decode_f_64(arr[1]));
+    return (
+      dco_decode_i_64(arr[0]),
+      dco_decode_f_64(arr[1]),
+    );
   }
 
   @protected
@@ -3605,7 +4369,10 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     if (arr.length != 2) {
       throw Exception('Expected 2 elements, got ${arr.length}');
     }
-    return (dco_decode_i_64(arr[0]), dco_decode_i_64(arr[1]));
+    return (
+      dco_decode_i_64(arr[0]),
+      dco_decode_i_64(arr[1]),
+    );
   }
 
   @protected
@@ -3617,7 +4384,10 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     if (arr.length != 2) {
       throw Exception('Expected 2 elements, got ${arr.length}');
     }
-    return (dco_decode_i_64(arr[0]), dco_decode_list_String(arr[1]));
+    return (
+      dco_decode_i_64(arr[0]),
+      dco_decode_list_String(arr[1]),
+    );
   }
 
   @protected
@@ -3627,7 +4397,10 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     if (arr.length != 2) {
       throw Exception('Expected 2 elements, got ${arr.length}');
     }
-    return (dco_decode_String(arr[0]), dco_decode_f_64(arr[1]));
+    return (
+      dco_decode_String(arr[0]),
+      dco_decode_f_64(arr[1]),
+    );
   }
 
   @protected
@@ -3637,7 +4410,10 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     if (arr.length != 2) {
       throw Exception('Expected 2 elements, got ${arr.length}');
     }
-    return (dco_decode_String(arr[0]), dco_decode_i_64(arr[1]));
+    return (
+      dco_decode_String(arr[0]),
+      dco_decode_i_64(arr[1]),
+    );
   }
 
   @protected
@@ -3647,7 +4423,34 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     if (arr.length != 2) {
       throw Exception('Expected 2 elements, got ${arr.length}');
     }
-    return (dco_decode_String(arr[0]), dco_decode_String(arr[1]));
+    return (
+      dco_decode_String(arr[0]),
+      dco_decode_String(arr[1]),
+    );
+  }
+
+  @protected
+  StorageDbKindDto dco_decode_storage_db_kind_dto(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return StorageDbKindDto.values[raw as int];
+  }
+
+  @protected
+  StorageFfiError dco_decode_storage_ffi_error(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    final arr = raw as List<dynamic>;
+    if (arr.length != 2)
+      throw Exception('unexpected arr length: expect 2 but see ${arr.length}');
+    return StorageFfiError(
+      kind: dco_decode_storage_ffi_error_kind(arr[0]),
+      message: dco_decode_String(arr[1]),
+    );
+  }
+
+  @protected
+  StorageFfiErrorKind dco_decode_storage_ffi_error_kind(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return StorageFfiErrorKind.values[raw as int];
   }
 
   @protected
@@ -3674,7 +4477,9 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     final arr = raw as List<dynamic>;
     if (arr.length != 1)
       throw Exception('unexpected arr length: expect 1 but see ${arr.length}');
-    return TransferFfiError(message: dco_decode_String(arr[0]));
+    return TransferFfiError(
+      message: dco_decode_String(arr[0]),
+    );
   }
 
   @protected
@@ -3942,6 +4747,18 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  NativeStorageDb
+  sse_decode_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerNativeStorageDb(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    return NativeStorageDbImpl.frbInternalSseDecode(
+      sse_decode_usize(deserializer),
+      sse_decode_i_32(deserializer),
+    );
+  }
+
+  @protected
   NativeTransportClient
   sse_decode_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerNativeTransportClient(
     SseDeserializer deserializer,
@@ -3984,6 +4801,18 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   ) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     return NativeImageRouteScoresImpl.frbInternalSseDecode(
+      sse_decode_usize(deserializer),
+      sse_decode_i_32(deserializer),
+    );
+  }
+
+  @protected
+  NativeStorageDb
+  sse_decode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerNativeStorageDb(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    return NativeStorageDbImpl.frbInternalSseDecode(
       sse_decode_usize(deserializer),
       sse_decode_i_32(deserializer),
     );
@@ -4086,6 +4915,18 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   ) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     return NativeImageRouteScoresImpl.frbInternalSseDecode(
+      sse_decode_usize(deserializer),
+      sse_decode_i_32(deserializer),
+    );
+  }
+
+  @protected
+  NativeStorageDb
+  sse_decode_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerNativeStorageDb(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    return NativeStorageDbImpl.frbInternalSseDecode(
       sse_decode_usize(deserializer),
       sse_decode_i_32(deserializer),
     );
@@ -5098,6 +5939,23 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  RecDbProfileAndSkipOutputDto sse_decode_rec_db_profile_and_skip_output_dto(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var var_profile = sse_decode_rec_taste_profile_dto(deserializer);
+    var var_skipEvidence = sse_decode_rec_negative_skip_evidence_dto(
+      deserializer,
+    );
+    var var_impressions = sse_decode_list_rec_impression_dto(deserializer);
+    return RecDbProfileAndSkipOutputDto(
+      profile: var_profile,
+      skipEvidence: var_skipEvidence,
+      impressions: var_impressions,
+    );
+  }
+
+  @protected
   RecExplorationTiltDto sse_decode_rec_exploration_tilt_dto(
     SseDeserializer deserializer,
   ) {
@@ -5575,6 +6433,32 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  StorageDbKindDto sse_decode_storage_db_kind_dto(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var inner = sse_decode_i_32(deserializer);
+    return StorageDbKindDto.values[inner];
+  }
+
+  @protected
+  StorageFfiError sse_decode_storage_ffi_error(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var var_kind = sse_decode_storage_ffi_error_kind(deserializer);
+    var var_message = sse_decode_String(deserializer);
+    return StorageFfiError(kind: var_kind, message: var_message);
+  }
+
+  @protected
+  StorageFfiErrorKind sse_decode_storage_ffi_error_kind(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var inner = sse_decode_i_32(deserializer);
+    return StorageFfiErrorKind.values[inner];
+  }
+
+  @protected
   TransferEnvelopeDto sse_decode_transfer_envelope_dto(
     SseDeserializer deserializer,
   ) {
@@ -5917,6 +6801,19 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
 
   @protected
   void
+  sse_encode_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerNativeStorageDb(
+    NativeStorageDb self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_usize(
+      (self as NativeStorageDbImpl).frbInternalSseEncode(move: true),
+      serializer,
+    );
+  }
+
+  @protected
+  void
   sse_encode_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerNativeTransportClient(
     NativeTransportClient self,
     SseSerializer serializer,
@@ -5963,6 +6860,19 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     // Codec=Sse (Serialization based), see doc to use other codecs
     sse_encode_usize(
       (self as NativeImageRouteScoresImpl).frbInternalSseEncode(move: false),
+      serializer,
+    );
+  }
+
+  @protected
+  void
+  sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerNativeStorageDb(
+    NativeStorageDb self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_usize(
+      (self as NativeStorageDbImpl).frbInternalSseEncode(move: false),
       serializer,
     );
   }
@@ -6087,6 +6997,19 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     // Codec=Sse (Serialization based), see doc to use other codecs
     sse_encode_usize(
       (self as NativeImageRouteScoresImpl).frbInternalSseEncode(move: null),
+      serializer,
+    );
+  }
+
+  @protected
+  void
+  sse_encode_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerNativeStorageDb(
+    NativeStorageDb self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_usize(
+      (self as NativeStorageDbImpl).frbInternalSseEncode(move: null),
       serializer,
     );
   }
@@ -7015,6 +7938,17 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  void sse_encode_rec_db_profile_and_skip_output_dto(
+    RecDbProfileAndSkipOutputDto self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_rec_taste_profile_dto(self.profile, serializer);
+    sse_encode_rec_negative_skip_evidence_dto(self.skipEvidence, serializer);
+    sse_encode_list_rec_impression_dto(self.impressions, serializer);
+  }
+
+  @protected
   void sse_encode_rec_exploration_tilt_dto(
     RecExplorationTiltDto self,
     SseSerializer serializer,
@@ -7364,6 +8298,34 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  void sse_encode_storage_db_kind_dto(
+    StorageDbKindDto self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_i_32(self.index, serializer);
+  }
+
+  @protected
+  void sse_encode_storage_ffi_error(
+    StorageFfiError self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_storage_ffi_error_kind(self.kind, serializer);
+    sse_encode_String(self.message, serializer);
+  }
+
+  @protected
+  void sse_encode_storage_ffi_error_kind(
+    StorageFfiErrorKind self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_i_32(self.index, serializer);
+  }
+
+  @protected
   void sse_encode_transfer_envelope_dto(
     TransferEnvelopeDto self,
     SseSerializer serializer,
@@ -7668,6 +8630,26 @@ class NativeImageRouteScoresImpl extends RustOpaque
         .instance
         .api
         .rust_arc_decrement_strong_count_NativeImageRouteScoresPtr,
+  );
+}
+
+@sealed
+class NativeStorageDbImpl extends RustOpaque implements NativeStorageDb {
+  // Not to be used by end users
+  NativeStorageDbImpl.frbInternalDcoDecode(List<dynamic> wire)
+    : super.frbInternalDcoDecode(wire, _kStaticData);
+
+  // Not to be used by end users
+  NativeStorageDbImpl.frbInternalSseDecode(BigInt ptr, int externalSizeOnNative)
+    : super.frbInternalSseDecode(ptr, externalSizeOnNative, _kStaticData);
+
+  static final _kStaticData = RustArcStaticData(
+    rustArcIncrementStrongCount:
+        RustLib.instance.api.rust_arc_increment_strong_count_NativeStorageDb,
+    rustArcDecrementStrongCount:
+        RustLib.instance.api.rust_arc_decrement_strong_count_NativeStorageDb,
+    rustArcDecrementStrongCountPtr:
+        RustLib.instance.api.rust_arc_decrement_strong_count_NativeStorageDbPtr,
   );
 }
 

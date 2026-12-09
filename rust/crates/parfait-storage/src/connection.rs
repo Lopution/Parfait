@@ -2,12 +2,27 @@
 //! and downgrade policy (`SQLITE-01`, `SQLITE-02`).
 
 use std::fs;
+use std::io;
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::Mutex;
 
-use rusqlite::{Connection, OpenFlags, ToSql, Transaction, TransactionBehavior};
+use rusqlite::types::{Value, ValueRef};
+use rusqlite::{params_from_iter, Connection, OpenFlags, ToSql, Transaction, TransactionBehavior};
 
 use crate::error::{StorageError, StorageResult};
+
+/// Schema spec for raw diagnostic/test connections that never enforce or mutate
+/// `PRAGMA user_version` automatically.
+pub const RAW_SCHEMA: SchemaSpec = SchemaSpec {
+    db_name: "raw.db",
+    closed_message: "database is closed",
+    schema_version: 0,
+    foreign_keys: false,
+    downgrade_policy: DowngradePolicy::Refuse,
+    on_create: |_| Ok(()),
+    on_upgrade: |_, _, _| Ok(()),
+};
 
 /// Where a database connection lives.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -148,6 +163,175 @@ impl StorageDatabase {
             Ok(details)
         })
     }
+
+    /// Executes a raw SQL batch (used by diagnostic/test fixtures).
+    pub fn raw_exec_batch(&self, sql: &str) -> StorageResult<()> {
+        self.with_conn(|conn| {
+            conn.execute_batch(sql)?;
+            Ok(())
+        })
+    }
+
+    /// Executes one parameterized SQL statement and returns `last_insert_rowid`.
+    pub fn raw_exec_params(&self, sql: &str, params_json: Option<&str>) -> StorageResult<i64> {
+        let bound = parse_json_params(params_json)?;
+        self.with_conn(|conn| {
+            conn.execute(sql, params_from_iter(bound.iter()))?;
+            Ok(conn.last_insert_rowid())
+        })
+    }
+
+    /// Executes one SQL query (or PRAGMA returning rows) and serializes rows as
+    /// a JSON array of column-keyed objects.
+    pub fn raw_query_json(&self, sql: &str, params_json: Option<&str>) -> StorageResult<String> {
+        let bound = parse_json_params(params_json)?;
+        self.with_conn(|conn| {
+            let mut stmt = conn.prepare(sql)?;
+            let col_names: Vec<String> = stmt.column_names().map(str::to_owned).collect();
+            let mut rows = stmt.query(params_from_iter(bound.iter()))?;
+            let mut out = Vec::new();
+            while let Some(row) = rows.next()? {
+                let mut map = serde_json::Map::with_capacity(col_names.len());
+                for (i, name) in col_names.iter().enumerate() {
+                    let val = match row.get_ref(i)? {
+                        ValueRef::Null => serde_json::Value::Null,
+                        ValueRef::Integer(n) => serde_json::Value::from(n),
+                        ValueRef::Real(f) => serde_json::Value::from(f),
+                        ValueRef::Text(b) => {
+                            serde_json::Value::String(String::from_utf8_lossy(b).into_owned())
+                        }
+                        ValueRef::Blob(b) => serde_json::Value::Array(
+                            b.iter()
+                                .map(|&byte| serde_json::Value::from(byte))
+                                .collect(),
+                        ),
+                    };
+                    map.insert(name.clone(), val);
+                }
+                out.push(serde_json::Value::Object(map));
+            }
+            serde_json::to_string(&out).map_err(|e| StorageError::CorruptData(e.to_string()))
+        })
+    }
+}
+
+static MIGRATE_TEMP_SEQ: AtomicU64 = AtomicU64::new(0);
+
+/// Safely migrates an existing desktop SQLite file from `from` to `to` if `to`
+/// does not exist yet: checkpoints any WAL frames into `from`, copies to a
+/// unique sibling temporary file, fsyncs, and installs into `to` without
+/// overwriting an existing destination.
+pub fn migrate_legacy_db_file(from: &Path, to: &Path) -> StorageResult<bool> {
+    if to.exists() || !from.exists() {
+        return Ok(false);
+    }
+    if let Some(parent) = to.parent() {
+        if !parent.as_os_str().is_empty() {
+            fs::create_dir_all(parent)?;
+        }
+    }
+    // Fold any legacy WAL frames into the main DB file before copying.
+    // Fail loudly if opening fails or checkpointing is incomplete so
+    // uncheckpointed `-wal` commits are never silently dropped.
+    {
+        let flags = OpenFlags::SQLITE_OPEN_READ_WRITE | OpenFlags::SQLITE_OPEN_NO_MUTEX;
+        let conn = Connection::open_with_flags(from, flags)?;
+        conn.pragma_update(None, "busy_timeout", 5000)?;
+        let (busy, log, checkpointed): (i32, i32, i32) =
+            conn.query_row("PRAGMA wal_checkpoint(TRUNCATE)", [], |row| {
+                Ok((row.get(0)?, row.get(1)?, row.get(2)?))
+            })?;
+        if busy != 0 || (log > 0 && checkpointed < log) {
+            return Err(StorageError::Io(io::Error::other(format!(
+                "incomplete WAL checkpoint for {}: busy={busy}, log={log}, checkpointed={checkpointed}",
+                from.display()
+            ))));
+        }
+    }
+    let seq = MIGRATE_TEMP_SEQ.fetch_add(1, Ordering::Relaxed);
+    let mut tmp_name = to.as_os_str().to_os_string();
+    tmp_name.push(format!(".migrating.{}.{seq}.tmp", std::process::id()));
+    let tmp_path = PathBuf::from(tmp_name);
+
+    let copy_and_sync = || -> io::Result<()> {
+        fs::copy(from, &tmp_path)?;
+        let file = fs::OpenOptions::new().write(true).open(&tmp_path)?;
+        file.sync_all()?;
+        Ok(())
+    };
+    if let Err(err) = copy_and_sync() {
+        let _ = fs::remove_file(&tmp_path);
+        return Err(StorageError::Io(err));
+    }
+
+    #[cfg(unix)]
+    {
+        let link_res = fs::hard_link(&tmp_path, to);
+        let _ = fs::remove_file(&tmp_path);
+        match link_res {
+            Ok(()) => Ok(true),
+            Err(err) if err.kind() == io::ErrorKind::AlreadyExists => Ok(false),
+            Err(err) => Err(StorageError::Io(err)),
+        }
+    }
+    #[cfg(not(unix))]
+    {
+        if to.exists() {
+            let _ = fs::remove_file(&tmp_path);
+            return Ok(false);
+        }
+        match fs::rename(&tmp_path, to) {
+            Ok(()) => Ok(true),
+            Err(err) if err.kind() == io::ErrorKind::AlreadyExists => {
+                let _ = fs::remove_file(&tmp_path);
+                Ok(false)
+            }
+            Err(err) => {
+                let _ = fs::remove_file(&tmp_path);
+                Err(StorageError::Io(err))
+            }
+        }
+    }
+}
+
+fn parse_json_params(params_json: Option<&str>) -> StorageResult<Vec<Value>> {
+    let Some(raw) = params_json else {
+        return Ok(Vec::new());
+    };
+    if raw.trim().is_empty() {
+        return Ok(Vec::new());
+    }
+    let parsed: serde_json::Value =
+        serde_json::from_str(raw).map_err(|e| StorageError::InvalidArgument(e.to_string()))?;
+    let arr = parsed.as_array().ok_or_else(|| {
+        StorageError::InvalidArgument("params_json must be a JSON array".to_owned())
+    })?;
+    let mut out = Vec::with_capacity(arr.len());
+    for item in arr {
+        let val = match item {
+            serde_json::Value::Null => Value::Null,
+            serde_json::Value::Bool(b) => Value::Integer(if *b { 1 } else { 0 }),
+            serde_json::Value::Number(n) => {
+                if let Some(i) = n.as_i64() {
+                    Value::Integer(i)
+                } else if let Some(f) = n.as_f64() {
+                    Value::Real(f)
+                } else {
+                    return Err(StorageError::InvalidArgument(
+                        "unsupported numeric param".to_owned(),
+                    ));
+                }
+            }
+            serde_json::Value::String(s) => Value::Text(s.clone()),
+            _ => {
+                return Err(StorageError::InvalidArgument(
+                    "SQL parameter must be null, bool, number, or string".to_owned(),
+                ));
+            }
+        };
+        out.push(val);
+    }
+    Ok(out)
 }
 
 fn open_and_migrate(target: &DatabaseTarget, spec: SchemaSpec) -> StorageResult<Connection> {
@@ -156,6 +340,11 @@ fn open_and_migrate(target: &DatabaseTarget, spec: SchemaSpec) -> StorageResult<
     // user_version respects SQLITE-01 without mutating a future-version file
     // if DowngradePolicy::Refuse triggers.
     conn.pragma_update(None, "busy_timeout", 5000)?;
+
+    if spec.schema_version <= 0 {
+        configure_connection(&conn, target, spec)?;
+        return Ok(conn);
+    }
 
     let current_version: i32 = conn.query_row("PRAGMA user_version", [], |row| row.get(0))?;
     if current_version > spec.schema_version {

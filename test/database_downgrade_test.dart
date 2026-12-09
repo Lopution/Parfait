@@ -2,21 +2,21 @@ import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:path/path.dart' as path;
-import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
 import 'package:parfait/core/actionqueue/action_database.dart';
 import 'package:parfait/core/history/history_database.dart';
 import 'package:parfait/core/localnovel/local_novel_database.dart';
 import 'package:parfait/core/paging/feed_database.dart';
 import 'package:parfait/core/recommendation/recommendation_database.dart';
+import 'package:parfait/core/sqlite/sqlite_database.dart';
 import 'package:parfait/core/watchlater/watch_later_database.dart';
 
 typedef _Owner = ({
-  Future<Database> Function() database,
+  Future<SqliteConnection> Function() database,
   Future<void> Function() close,
 });
 
-Future<List<String>> _tables(Database db) async => [
+Future<List<String>> _tables(SqliteConnection db) async => [
   for (final row in await db.rawQuery(
     "SELECT name FROM sqlite_master WHERE type = 'table'",
   ))
@@ -24,9 +24,6 @@ Future<List<String>> _tables(Database db) async => [
 ];
 
 void main() {
-  setUpAll(sqfliteFfiInit);
-  final ffi = databaseFactoryFfi;
-
   // The feeds cache is rebuilt; a database holding the user's data refuses
   // to open, so the newer build finds its schema intact when it returns.
   final cases = <(String, int, bool, _Owner Function(String))>[
@@ -35,7 +32,7 @@ void main() {
       FeedDatabase.schemaVersion,
       true,
       (file) {
-        final d = FeedDatabase(factory: ffi, databasePath: file);
+        final d = FeedDatabase(databasePath: file);
         return (database: () => d.database, close: d.close);
       },
     ),
@@ -44,7 +41,7 @@ void main() {
       ActionDatabase.schemaVersion,
       false,
       (file) {
-        final d = ActionDatabase(factory: ffi, databasePath: file);
+        final d = ActionDatabase(databasePath: file);
         return (database: () => d.database, close: d.close);
       },
     ),
@@ -53,7 +50,7 @@ void main() {
       HistoryDatabase.schemaVersion,
       false,
       (f) {
-        final d = HistoryDatabase(factory: ffi, databasePath: f);
+        final d = HistoryDatabase(databasePath: f);
         return (database: () => d.database, close: d.close);
       },
     ),
@@ -62,7 +59,7 @@ void main() {
       WatchLaterDatabase.schemaVersion,
       false,
       (f) {
-        final d = WatchLaterDatabase(factory: ffi, databasePath: f);
+        final d = WatchLaterDatabase(databasePath: f);
         return (database: () => d.database, close: d.close);
       },
     ),
@@ -71,7 +68,7 @@ void main() {
       LocalNovelDatabase.schemaVersion,
       false,
       (f) {
-        final d = LocalNovelDatabase(factory: ffi, databasePath: f);
+        final d = LocalNovelDatabase(databasePath: f);
         return (database: () => d.database, close: d.close);
       },
     ),
@@ -80,7 +77,7 @@ void main() {
       RecommendationDatabase.schemaVersion,
       false,
       (f) {
-        final d = RecommendationDatabase(factory: ffi, databasePath: f);
+        final d = RecommendationDatabase(databasePath: f);
         return (database: () => d.database, close: d.close);
       },
     ),
@@ -96,12 +93,10 @@ void main() {
         await current.database();
         await current.close();
         // What a newer build leaves: one version up, with a table of its own.
-        final newer = await ffi.openDatabase(
+        final newer = await openRawSqliteDatabase(
           file,
-          options: OpenDatabaseOptions(
-            version: version + 1,
-            onUpgrade: (db, _, _) => db.execute('CREATE TABLE newer (id INT)'),
-          ),
+          version: version + 1,
+          onCreate: (db) => db.execute('CREATE TABLE newer (id INT)'),
         );
         await newer.close();
 
@@ -114,7 +109,7 @@ void main() {
         }
         await expectLater(older.database(), throwsStateError);
         await older.close();
-        final after = await ffi.openDatabase(file);
+        final after = await openRawSqliteDatabase(file);
         expect(await after.getVersion(), version + 1);
         expect(await _tables(after), contains('newer'));
         await after.close();
