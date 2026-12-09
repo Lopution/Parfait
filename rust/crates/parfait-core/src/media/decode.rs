@@ -76,7 +76,20 @@ fn decode_jpeg_rgba(bytes: &[u8], limits: &UgoiraLimits) -> Result<DecodedRgbaFr
         .ok_or_else(|| MediaError::DecodeFailed("missing JPEG frame header".to_owned()))?;
     let width = u32::from(info.width);
     let height = u32::from(info.height);
+    let components = info.components;
     check_decoded_bounds(width, height, limits)?;
+
+    // zune-jpeg 0.4.21 marks Adobe APP14 transform=0 as CMYK during header
+    // parsing and reclassifies 3-component frames to RGB inside `decode()`,
+    // where `(RGB, RGBA)` is unimplemented while `(RGB, RGB)` is supported.
+    let is_rgb_jpeg = matches!(decoder.get_input_colorspace(), Some(ColorSpace::RGB))
+        || (components == 3 && decoder.get_input_colorspace() == Some(ColorSpace::CMYK));
+    if is_rgb_jpeg {
+        let opts = decoder
+            .get_options()
+            .jpeg_set_out_colorspace(ColorSpace::RGB);
+        decoder.set_options(opts);
+    }
 
     let raw = decoder
         .decode()
@@ -214,7 +227,7 @@ fn decode_png_rgba(bytes: &[u8], limits: &UgoiraLimits) -> Result<DecodedRgbaFra
             for rgb in raw.as_chunks::<3>().0 {
                 out.extend_from_slice(&[rgb[0], rgb[1], rgb[2], 255]);
             }
-            Ok::<_, MediaError>(out)?
+            out
         }
         PngColorType::GrayscaleAlpha => {
             if raw.len() != pixels * 2 {

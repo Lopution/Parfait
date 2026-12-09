@@ -3,9 +3,10 @@
 //! Retains only the bounded GIF output stream and the single frame currently
 //! being quantized — never the full decoded frame sequence.
 
+use std::fmt;
 use std::io::{self, Write};
 
-use gif::{Encoder as GifEncoder, Frame as GifFrame, Repeat};
+use gif::{DisposalMethod, Encoder as GifEncoder, Frame as GifFrame, Repeat};
 
 use crate::ugoira::{UgoiraArchiveHandle, UgoiraLimits};
 
@@ -14,12 +15,23 @@ use super::MediaError;
 
 const QUANTIZE_SPEED: i32 = 10;
 
+/// Structural IO error payload signaling that the GIF stream hit `max_export_bytes`.
+#[derive(Debug)]
+struct ExportLimitExceeded;
+
+impl fmt::Display for ExportLimitExceeded {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str("GIF output exceeds limit")
+    }
+}
+
+impl std::error::Error for ExportLimitExceeded {}
+
 /// Writer capping accumulated GIF bytes strictly at `max_bytes` so oversized
 /// exports abort mid-frame without unbounded heap growth.
 struct BoundedVecWriter {
     buf: Vec<u8>,
     max_bytes: usize,
-    exceeded: bool,
 }
 
 impl BoundedVecWriter {
@@ -27,7 +39,6 @@ impl BoundedVecWriter {
         Self {
             buf: Vec::new(),
             max_bytes,
-            exceeded: false,
         }
     }
 
@@ -39,8 +50,7 @@ impl BoundedVecWriter {
 impl Write for BoundedVecWriter {
     fn write(&mut self, data: &[u8]) -> io::Result<usize> {
         if self.buf.len().saturating_add(data.len()) > self.max_bytes {
-            self.exceeded = true;
-            return Err(io::Error::other("GIF output exceeds limit"));
+            return Err(io::Error::other(ExportLimitExceeded));
         }
         self.buf.extend_from_slice(data);
         Ok(data.len())
@@ -170,24 +180,30 @@ impl GifExportSession {
 
         if self.encoder.is_none() {
             let writer = BoundedVecWriter::new(self.max_export_bytes);
-            let mut enc = GifEncoder::new(writer, w_u16, h_u16, &[])
-                .map_err(|e| map_gif_encode_error(e, false))?;
-            enc.set_repeat(Repeat::Infinite)
-                .map_err(|e| map_gif_encode_error(e, false))?;
+            let mut enc = match GifEncoder::new(writer, w_u16, h_u16, &[]) {
+                Ok(enc) => enc,
+                Err(err) => {
+                    self.dispose();
+                    return Err(map_gif_encode_error(err));
+                }
+            };
+            if let Err(err) = enc.set_repeat(Repeat::Infinite) {
+                self.dispose();
+                return Err(map_gif_encode_error(err));
+            }
             self.encoder = Some(enc);
         }
 
         let mut frame = GifFrame::from_rgba_speed(w_u16, h_u16, &mut rgba, QUANTIZE_SPEED);
         frame.delay = delay_cs.max(1);
+        if frame.transparent.is_some() {
+            frame.dispose = DisposalMethod::Background;
+        }
 
         let enc = self.encoder.as_mut().expect("encoder initialized above");
         if let Err(err) = enc.write_frame(&frame) {
-            let exceeded = self
-                .encoder
-                .take()
-                .and_then(|e| e.into_inner().ok())
-                .is_some_and(|w| w.exceeded);
-            return Err(map_gif_encode_error(err, exceeded));
+            self.dispose();
+            return Err(map_gif_encode_error(err));
         }
 
         self.width = Some(w_u16);
@@ -204,12 +220,9 @@ impl GifExportSession {
         }
         self.finished = true;
         let enc = self.encoder.take().ok_or(MediaError::EmptyGif)?;
-        let writer = enc
-            .into_inner()
-            .map_err(|e| map_gif_encode_error(e, false))?;
-        let exceeded = writer.exceeded;
+        let writer = enc.into_inner().map_err(map_gif_encode_error)?;
         let bytes = writer.into_inner();
-        if exceeded || bytes.len() > self.max_export_bytes {
+        if bytes.len() > self.max_export_bytes {
             return Err(MediaError::ExportSizeExceeded);
         }
         Ok(bytes)
@@ -232,12 +245,13 @@ impl GifExportSession {
     }
 }
 
-fn map_gif_encode_error(err: gif::EncodingError, writer_exceeded: bool) -> MediaError {
-    if writer_exceeded {
-        return MediaError::ExportSizeExceeded;
-    }
+fn map_gif_encode_error(err: gif::EncodingError) -> MediaError {
     if let gif::EncodingError::Io(ref io_err) = err {
-        if io_err.to_string().contains("GIF output exceeds limit") {
+        if io_err
+            .get_ref()
+            .and_then(|inner| inner.downcast_ref::<ExportLimitExceeded>())
+            .is_some()
+        {
             return MediaError::ExportSizeExceeded;
         }
     }
@@ -389,7 +403,8 @@ mod tests {
             .read_info(Cursor::new(&bytes))
             .unwrap();
         assert_eq!((dec.width(), dec.height()), (1, 1));
-        assert!(dec.read_next_frame().unwrap().is_some());
+        let frame = dec.read_next_frame().unwrap().expect("alpha frame");
+        assert_eq!(frame.dispose, DisposalMethod::Background);
     }
 
     #[test]
@@ -422,7 +437,7 @@ mod tests {
             Err(MediaError::FrameCountExceeded)
         );
 
-        // Export size cap rejected mid-write
+        // Export size cap rejected mid-write on frame 1 and poisons session
         let mut tiny_cap = GifExportSession::new(UgoiraLimits {
             max_export_bytes: 32,
             ..UgoiraLimits::default()
@@ -432,6 +447,34 @@ mod tests {
             tiny_cap.add_rgba_frame(16, 16, solid_rgba(16, 16, [255, 128, 64, 255]), 8),
             Err(MediaError::ExportSizeExceeded)
         );
+        assert!(tiny_cap.is_disposed());
+        assert_eq!(tiny_cap.finish(), Err(MediaError::Disposed));
+
+        // Mid-stream ExportSizeExceeded on frame 2 poisons session so neither
+        // subsequent add_rgba_frame nor finish succeeds or returns EmptyGif.
+        let mut probe = GifExportSession::new(UgoiraLimits::default()).unwrap();
+        probe
+            .add_rgba_frame(16, 16, solid_rgba(16, 16, [255, 0, 0, 255]), 8)
+            .unwrap();
+        let one_frame_len = probe.finish().unwrap().len();
+        let mut mid_stream = GifExportSession::new(UgoiraLimits {
+            max_export_bytes: one_frame_len as u64,
+            ..UgoiraLimits::default()
+        })
+        .unwrap();
+        mid_stream
+            .add_rgba_frame(16, 16, solid_rgba(16, 16, [255, 0, 0, 255]), 8)
+            .unwrap();
+        assert_eq!(
+            mid_stream.add_rgba_frame(16, 16, solid_rgba(16, 16, [0, 255, 0, 255]), 8),
+            Err(MediaError::ExportSizeExceeded)
+        );
+        assert!(mid_stream.is_disposed());
+        assert_eq!(
+            mid_stream.add_rgba_frame(16, 16, solid_rgba(16, 16, [0, 0, 255, 255]), 8),
+            Err(MediaError::Disposed)
+        );
+        assert_eq!(mid_stream.finish(), Err(MediaError::Disposed));
 
         // Dispose rejects further calls and is idempotent
         let mut disposed = GifExportSession::new(UgoiraLimits::default()).unwrap();
@@ -480,5 +523,26 @@ mod tests {
                 UgoiraImageFormat::Webp
             ))
         );
+    }
+
+    #[test]
+    fn decodes_adobe_app14_rgb_jpeg() {
+        let base_jpg =
+            encode_jpeg_rgba(16, 16, &solid_rgba(16, 16, [180, 90, 45, 255]), 95).unwrap();
+        // Splice an Adobe APP14 marker (transform=0 -> 3-component RGB in zune-jpeg)
+        // right after SOI (0xFF 0xD8).
+        let app14: [u8; 16] = [
+            0xFF, 0xEE, 0x00, 0x0E, b'A', b'd', b'o', b'b', b'e', 0x00, 0x00, 0x64, 0x00, 0x00,
+            0x00, 0x00,
+        ];
+        let mut rgb_jpg = Vec::with_capacity(base_jpg.len() + app14.len());
+        rgb_jpg.extend_from_slice(&base_jpg[..2]);
+        rgb_jpg.extend_from_slice(&app14);
+        rgb_jpg.extend_from_slice(&base_jpg[2..]);
+
+        let decoded = decode_frame_to_rgba(&rgb_jpg, &UgoiraLimits::default()).unwrap();
+        assert_eq!((decoded.width, decoded.height), (16, 16));
+        assert_eq!(decoded.rgba.len(), 16 * 16 * 4);
+        assert_eq!(decoded.rgba[3], 255);
     }
 }

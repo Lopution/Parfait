@@ -165,6 +165,7 @@ class ImagePackageUgoiraGifEncoder implements UgoiraGifEncoder {
       _frameCount++;
     } on native.MediaFfiError catch (error) {
       if (error.kind == native.MediaFfiErrorKind.unsupportedEncodedFormat) {
+        if (_disposed) throw StateError('GIF encoder is disposed');
         ui.Image? image;
         try {
           image = await asset.decodeFrame(index);
