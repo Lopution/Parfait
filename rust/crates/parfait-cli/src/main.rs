@@ -1,17 +1,27 @@
-//! Standalone CLI proving `parfait-core` runs cleanly with zero Flutter dependency.
+//! Standalone CLI proving `parfait-core` and `parfait-net` run cleanly with
+//! zero Flutter dependency.
 //!
 //! Usage:
 //!   parfait-cli ugoira inspect <zip-path>
 //!   parfait-cli ugoira verify <zip-path>
 //!   parfait-cli ugoira export-gif <zip-path> <out-gif-path> [delay-ms]
+//!   parfait-cli net resolve <host> [--system] [--doh <url>]
+//!   parfait-cli net ech [front-host] [--doh <url>]
+//!   parfait-cli net probe <url> [--purpose api|oauth|image|web] [--mode auto|compat|direct]
 
 use std::env;
 use std::fs;
 use std::path::Path;
 use std::process::ExitCode;
+use std::sync::Arc;
 
 use parfait_core::media::GifExportSession;
+use parfait_core::net::destination::{NetworkMode, PixivDestinationPurpose};
 use parfait_core::ugoira::{UgoiraArchiveHandle, UgoiraLimits};
+use parfait_net::policy::{ParfaitNetworkPolicy, PolicyConfig, PolicyHttpRequest};
+use parfait_net::resolver::{
+    DohResolver, DohResolverConfig, NetworkRevision, SecureResolver, SystemSecureResolver,
+};
 
 fn main() -> ExitCode {
     let args: Vec<String> = env::args().skip(1).collect();
@@ -28,18 +38,29 @@ fn main() -> ExitCode {
 }
 
 fn run(args: &[String]) -> Result<String, String> {
-    if args.len() < 3 || args[0] != "ugoira" {
+    if args.len() < 2 {
         return Err(usage());
     }
-    let subcommand = args[1].as_str();
-    let path = Path::new(&args[2]);
+    match args[0].as_str() {
+        "ugoira" => run_ugoira(&args[1..]),
+        "net" => run_net(&args[1..]),
+        _ => Err(usage()),
+    }
+}
+
+fn run_ugoira(args: &[String]) -> Result<String, String> {
+    if args.len() < 2 {
+        return Err(usage());
+    }
+    let subcommand = args[0].as_str();
+    let path = Path::new(&args[1]);
     match (subcommand, args.len()) {
-        ("inspect", 3) => inspect_ugoira(path),
-        ("verify", 3) => verify_ugoira(path),
-        ("export-gif", 4 | 5) => {
-            let out_path = Path::new(&args[3]);
-            let delay_ms: u32 = if args.len() == 5 {
-                args[4]
+        ("inspect", 2) => inspect_ugoira(path),
+        ("verify", 2) => verify_ugoira(path),
+        ("export-gif", 3 | 4) => {
+            let out_path = Path::new(&args[2]);
+            let delay_ms: u32 = if args.len() == 4 {
+                args[3]
                     .parse()
                     .map_err(|_| "invalid delay-ms value".to_owned())?
             } else {
@@ -51,9 +72,201 @@ fn run(args: &[String]) -> Result<String, String> {
     }
 }
 
+fn run_net(args: &[String]) -> Result<String, String> {
+    if args.is_empty() {
+        return Err(usage());
+    }
+    let rt = tokio::runtime::Builder::new_multi_thread()
+        .enable_all()
+        .build()
+        .map_err(|e| format!("failed to start tokio runtime: {e}"))?;
+
+    match args[0].as_str() {
+        "resolve" => {
+            if args.len() < 2 {
+                return Err(usage());
+            }
+            let host = args[1].clone();
+            let mut use_system = false;
+            let mut doh_override: Option<String> = None;
+            let mut i = 2;
+            while i < args.len() {
+                match args[i].as_str() {
+                    "--system" => {
+                        use_system = true;
+                        i += 1;
+                    }
+                    "--doh" if i + 1 < args.len() => {
+                        doh_override = Some(args[i + 1].clone());
+                        i += 2;
+                    }
+                    _ => return Err(usage()),
+                }
+            }
+            rt.block_on(net_resolve(host, use_system, doh_override))
+        }
+        "ech" => {
+            let mut front = "cloudflare-ech.com".to_owned();
+            let mut doh_override: Option<String> = None;
+            let mut i = 1;
+            while i < args.len() {
+                if args[i] == "--doh" && i + 1 < args.len() {
+                    doh_override = Some(args[i + 1].clone());
+                    i += 2;
+                } else if !args[i].starts_with("--") && i == 1 {
+                    front = args[i].clone();
+                    i += 1;
+                } else {
+                    return Err(usage());
+                }
+            }
+            rt.block_on(net_ech(front, doh_override))
+        }
+        "probe" => {
+            if args.len() < 2 {
+                return Err(usage());
+            }
+            let url = args[1].clone();
+            let mut purpose = PixivDestinationPurpose::AppApi;
+            let mut mode = NetworkMode::Automatic;
+            let mut i = 2;
+            while i < args.len() {
+                match args[i].as_str() {
+                    "--purpose" if i + 1 < args.len() => {
+                        purpose = match args[i + 1].as_str() {
+                            "api" => PixivDestinationPurpose::AppApi,
+                            "oauth" => PixivDestinationPurpose::OAuth,
+                            "image" => PixivDestinationPurpose::Image,
+                            "web" => PixivDestinationPurpose::PixivWeb,
+                            _ => return Err(usage()),
+                        };
+                        i += 2;
+                    }
+                    "--mode" if i + 1 < args.len() => {
+                        mode = match args[i + 1].as_str() {
+                            "auto" => NetworkMode::Automatic,
+                            "compat" => NetworkMode::CompatPrefer,
+                            "direct" => NetworkMode::DirectOnly,
+                            _ => return Err(usage()),
+                        };
+                        i += 2;
+                    }
+                    _ => return Err(usage()),
+                }
+            }
+            rt.block_on(net_probe(url, purpose, mode))
+        }
+        _ => Err(usage()),
+    }
+}
+
+async fn net_resolve(
+    host: String,
+    use_system: bool,
+    doh_override: Option<String>,
+) -> Result<String, String> {
+    let rev = NetworkRevision::initial();
+    let resolved = if use_system {
+        SystemSecureResolver::default()
+            .resolve(host, rev, None)
+            .await
+            .map_err(|e| e.to_string())?
+    } else {
+        let mut cfg = DohResolverConfig::default();
+        if let Some(url) = doh_override {
+            cfg.endpoint_urls = vec![url];
+        }
+        let resolver = DohResolver::new(cfg).map_err(|e| e.to_string())?;
+        let res = resolver
+            .resolve(host, rev, None)
+            .await
+            .map_err(|e| e.to_string())?;
+        resolver.dispose();
+        res
+    };
+    let addrs: Vec<String> = resolved.addresses.iter().map(ToString::to_string).collect();
+    Ok(format!(
+        "host: {}\nsource: {}\nttl_s: {}\naddresses: {}\n",
+        resolved.host,
+        resolved.dns_source.as_str(),
+        resolved.ttl.as_secs(),
+        addrs.join(", ")
+    ))
+}
+
+async fn net_ech(front_host: String, doh_override: Option<String>) -> Result<String, String> {
+    let mut cfg = DohResolverConfig::default();
+    if let Some(url) = doh_override {
+        cfg.ech_endpoint_urls = vec![url];
+    }
+    let resolver = DohResolver::new(cfg).map_err(|e| e.to_string())?;
+    let ech = resolver
+        .lookup_ech_config(front_host.clone(), NetworkRevision::initial(), None)
+        .await
+        .map_err(|e| e.to_string())?;
+    resolver.dispose();
+    let fronts: Vec<String> = ech
+        .front_addresses
+        .iter()
+        .map(ToString::to_string)
+        .collect();
+    Ok(format!(
+        "front: {front_host}\nech_bytes: {}\nttl_s: {}\nfront_hints: {}\n",
+        ech.ech_config.len(),
+        ech.ttl.as_secs(),
+        fronts.join(", ")
+    ))
+}
+
+async fn net_probe(
+    url: String,
+    purpose: PixivDestinationPurpose,
+    mode: NetworkMode,
+) -> Result<String, String> {
+    let resolver: Arc<dyn SecureResolver> =
+        Arc::new(DohResolver::new(DohResolverConfig::default()).map_err(|e| e.to_string())?);
+    let cfg = PolicyConfig {
+        mode,
+        bootstrap_no_sni_enabled: true,
+        ..PolicyConfig::default()
+    };
+    let policy = ParfaitNetworkPolicy::new(cfg, resolver);
+    let outcome = policy
+        .execute_buffered(
+            PolicyHttpRequest {
+                purpose,
+                method: "GET".to_owned(),
+                url,
+                headers: Vec::new(),
+                body: Vec::new(),
+                background: false,
+                pin: None,
+                track: None,
+            },
+            None,
+        )
+        .await
+        .map_err(|e| e.to_string())?;
+    let diagnostics = policy.diagnostics_events().len();
+    policy.dispose();
+    Ok(format!(
+        "status: {}\nroute: {:?}\nbody_bytes: {}\ndiagnostic_events: {diagnostics}\n",
+        outcome.response.status_code,
+        outcome.route.kind,
+        outcome.response.body.len()
+    ))
+}
+
 fn usage() -> String {
-    "usage: parfait-cli ugoira <inspect|verify> <zip-path> | export-gif <zip-path> <out-gif-path> [delay-ms]"
-        .to_owned()
+    concat!(
+        "usage:\n",
+        "  parfait-cli ugoira <inspect|verify> <zip-path>\n",
+        "  parfait-cli ugoira export-gif <zip-path> <out-gif-path> [delay-ms]\n",
+        "  parfait-cli net resolve <host> [--system] [--doh <url>]\n",
+        "  parfait-cli net ech [front-host] [--doh <url>]\n",
+        "  parfait-cli net probe <url> [--purpose api|oauth|image|web] [--mode auto|compat|direct]"
+    )
+    .to_owned()
 }
 
 fn inspect_ugoira(path: &Path) -> Result<String, String> {
@@ -139,6 +352,16 @@ mod tests {
     fn rejects_invalid_cli_arguments() {
         assert!(run(&[]).is_err());
         assert!(run(&["ugoira".to_owned()]).is_err());
+        assert!(run(&["net".to_owned()]).is_err());
+        assert!(run(&["net".to_owned(), "unknown".to_owned()]).is_err());
+        assert!(run(&[
+            "net".to_owned(),
+            "probe".to_owned(),
+            "https://evil.example.com/".to_owned(),
+            "--purpose".to_owned(),
+            "api".to_owned(),
+        ])
+        .is_err());
         assert!(run(&[
             "ugoira".to_owned(),
             "unknown".to_owned(),

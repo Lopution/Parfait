@@ -29,6 +29,7 @@
 
 use crate::api::media::*;
 use crate::api::net::*;
+use crate::api::policy::*;
 use crate::api::storage::*;
 use crate::api::transport::*;
 use crate::api::ugoira::*;
@@ -44,7 +45,7 @@ flutter_rust_bridge::frb_generated_boilerplate!(
     default_rust_auto_opaque = RustAutoOpaqueMoi,
 );
 pub(crate) const FLUTTER_RUST_BRIDGE_CODEGEN_VERSION: &str = "2.13.0";
-pub(crate) const FLUTTER_RUST_BRIDGE_CODEGEN_CONTENT_HASH: i32 = 1475705425;
+pub(crate) const FLUTTER_RUST_BRIDGE_CODEGEN_CONTENT_HASH: i32 = 106245007;
 
 // Section: executor
 
@@ -1520,6 +1521,724 @@ fn wire__crate__api__net__net_parse_content_range_impl(
                 let output_ok = Ok::<_, ()>(crate::api::net::net_parse_content_range(api_value))?;
                 std::result::Result::Ok(output_ok)
             })())
+        },
+    )
+}
+fn wire__crate__api__policy__policy_control_sync_impl(
+    ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
+    rust_vec_len_: i32,
+    data_len_: i32,
+) -> flutter_rust_bridge::for_generated::WireSyncRust2DartSse {
+    FLUTTER_RUST_BRIDGE_HANDLER.wrap_sync::<flutter_rust_bridge::for_generated::SseCodec, _>(
+        flutter_rust_bridge::for_generated::TaskInfo {
+            debug_name: "policy_control_sync",
+            port: None,
+            mode: flutter_rust_bridge::for_generated::FfiCallMode::Sync,
+        },
+        move || {
+            let message = unsafe {
+                flutter_rust_bridge::for_generated::Dart2RustMessageSse::from_wire(
+                    ptr_,
+                    rust_vec_len_,
+                    data_len_,
+                )
+            };
+            let mut deserializer =
+                flutter_rust_bridge::for_generated::SseDeserializer::new(message);
+            let api_policy = <RustOpaqueMoi<
+                flutter_rust_bridge::for_generated::RustAutoOpaqueInner<NativeNetworkPolicy>,
+            >>::sse_decode(&mut deserializer);
+            let api_request_json = <String>::sse_decode(&mut deserializer);
+            deserializer.end();
+            transform_result_sse::<_, crate::api::policy::PolicyFfiError>((move || {
+                let mut api_policy_guard = None;
+                let decode_indices_ =
+                    flutter_rust_bridge::for_generated::lockable_compute_decode_order(vec![
+                        flutter_rust_bridge::for_generated::LockableOrderInfo::new(
+                            &api_policy,
+                            0,
+                            false,
+                        ),
+                    ]);
+                for i in decode_indices_ {
+                    match i {
+                        0 => api_policy_guard = Some(api_policy.lockable_decode_sync_ref()),
+                        _ => unreachable!(),
+                    }
+                }
+                let api_policy_guard = api_policy_guard.unwrap();
+                let output_ok =
+                    crate::api::policy::policy_control_sync(&*api_policy_guard, api_request_json)?;
+                std::result::Result::Ok(output_ok)
+            })())
+        },
+    )
+}
+fn wire__crate__api__policy__policy_dispose_impl(
+    ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
+    rust_vec_len_: i32,
+    data_len_: i32,
+) -> flutter_rust_bridge::for_generated::WireSyncRust2DartSse {
+    FLUTTER_RUST_BRIDGE_HANDLER.wrap_sync::<flutter_rust_bridge::for_generated::SseCodec, _>(
+        flutter_rust_bridge::for_generated::TaskInfo {
+            debug_name: "policy_dispose",
+            port: None,
+            mode: flutter_rust_bridge::for_generated::FfiCallMode::Sync,
+        },
+        move || {
+            let message = unsafe {
+                flutter_rust_bridge::for_generated::Dart2RustMessageSse::from_wire(
+                    ptr_,
+                    rust_vec_len_,
+                    data_len_,
+                )
+            };
+            let mut deserializer =
+                flutter_rust_bridge::for_generated::SseDeserializer::new(message);
+            let api_policy = <RustOpaqueMoi<
+                flutter_rust_bridge::for_generated::RustAutoOpaqueInner<NativeNetworkPolicy>,
+            >>::sse_decode(&mut deserializer);
+            deserializer.end();
+            transform_result_sse::<_, ()>((move || {
+                let mut api_policy_guard = None;
+                let decode_indices_ =
+                    flutter_rust_bridge::for_generated::lockable_compute_decode_order(vec![
+                        flutter_rust_bridge::for_generated::LockableOrderInfo::new(
+                            &api_policy,
+                            0,
+                            false,
+                        ),
+                    ]);
+                for i in decode_indices_ {
+                    match i {
+                        0 => api_policy_guard = Some(api_policy.lockable_decode_sync_ref()),
+                        _ => unreachable!(),
+                    }
+                }
+                let api_policy_guard = api_policy_guard.unwrap();
+                let output_ok = Ok::<_, ()>({
+                    crate::api::policy::policy_dispose(&*api_policy_guard);
+                })?;
+                std::result::Result::Ok(output_ok)
+            })())
+        },
+    )
+}
+fn wire__crate__api__policy__policy_doh_control_sync_impl(
+    ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
+    rust_vec_len_: i32,
+    data_len_: i32,
+) -> flutter_rust_bridge::for_generated::WireSyncRust2DartSse {
+    FLUTTER_RUST_BRIDGE_HANDLER.wrap_sync::<flutter_rust_bridge::for_generated::SseCodec, _>(
+        flutter_rust_bridge::for_generated::TaskInfo {
+            debug_name: "policy_doh_control_sync",
+            port: None,
+            mode: flutter_rust_bridge::for_generated::FfiCallMode::Sync,
+        },
+        move || {
+            let message = unsafe {
+                flutter_rust_bridge::for_generated::Dart2RustMessageSse::from_wire(
+                    ptr_,
+                    rust_vec_len_,
+                    data_len_,
+                )
+            };
+            let mut deserializer =
+                flutter_rust_bridge::for_generated::SseDeserializer::new(message);
+            let api_resolver = <RustOpaqueMoi<
+                flutter_rust_bridge::for_generated::RustAutoOpaqueInner<NativeDohResolver>,
+            >>::sse_decode(&mut deserializer);
+            let api_request_json = <String>::sse_decode(&mut deserializer);
+            deserializer.end();
+            transform_result_sse::<_, crate::api::policy::PolicyFfiError>((move || {
+                let mut api_resolver_guard = None;
+                let decode_indices_ =
+                    flutter_rust_bridge::for_generated::lockable_compute_decode_order(vec![
+                        flutter_rust_bridge::for_generated::LockableOrderInfo::new(
+                            &api_resolver,
+                            0,
+                            false,
+                        ),
+                    ]);
+                for i in decode_indices_ {
+                    match i {
+                        0 => api_resolver_guard = Some(api_resolver.lockable_decode_sync_ref()),
+                        _ => unreachable!(),
+                    }
+                }
+                let api_resolver_guard = api_resolver_guard.unwrap();
+                let output_ok = crate::api::policy::policy_doh_control_sync(
+                    &*api_resolver_guard,
+                    api_request_json,
+                )?;
+                std::result::Result::Ok(output_ok)
+            })())
+        },
+    )
+}
+fn wire__crate__api__policy__policy_doh_dispose_impl(
+    ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
+    rust_vec_len_: i32,
+    data_len_: i32,
+) -> flutter_rust_bridge::for_generated::WireSyncRust2DartSse {
+    FLUTTER_RUST_BRIDGE_HANDLER.wrap_sync::<flutter_rust_bridge::for_generated::SseCodec, _>(
+        flutter_rust_bridge::for_generated::TaskInfo {
+            debug_name: "policy_doh_dispose",
+            port: None,
+            mode: flutter_rust_bridge::for_generated::FfiCallMode::Sync,
+        },
+        move || {
+            let message = unsafe {
+                flutter_rust_bridge::for_generated::Dart2RustMessageSse::from_wire(
+                    ptr_,
+                    rust_vec_len_,
+                    data_len_,
+                )
+            };
+            let mut deserializer =
+                flutter_rust_bridge::for_generated::SseDeserializer::new(message);
+            let api_resolver = <RustOpaqueMoi<
+                flutter_rust_bridge::for_generated::RustAutoOpaqueInner<NativeDohResolver>,
+            >>::sse_decode(&mut deserializer);
+            deserializer.end();
+            transform_result_sse::<_, ()>((move || {
+                let mut api_resolver_guard = None;
+                let decode_indices_ =
+                    flutter_rust_bridge::for_generated::lockable_compute_decode_order(vec![
+                        flutter_rust_bridge::for_generated::LockableOrderInfo::new(
+                            &api_resolver,
+                            0,
+                            false,
+                        ),
+                    ]);
+                for i in decode_indices_ {
+                    match i {
+                        0 => api_resolver_guard = Some(api_resolver.lockable_decode_sync_ref()),
+                        _ => unreachable!(),
+                    }
+                }
+                let api_resolver_guard = api_resolver_guard.unwrap();
+                let output_ok = Ok::<_, ()>({
+                    crate::api::policy::policy_doh_dispose(&*api_resolver_guard);
+                })?;
+                std::result::Result::Ok(output_ok)
+            })())
+        },
+    )
+}
+fn wire__crate__api__policy__policy_doh_lookup_ech_impl(
+    port_: flutter_rust_bridge::for_generated::MessagePort,
+    ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
+    rust_vec_len_: i32,
+    data_len_: i32,
+) {
+    FLUTTER_RUST_BRIDGE_HANDLER.wrap_async::<flutter_rust_bridge::for_generated::SseCodec, _, _, _>(
+        flutter_rust_bridge::for_generated::TaskInfo {
+            debug_name: "policy_doh_lookup_ech",
+            port: Some(port_),
+            mode: flutter_rust_bridge::for_generated::FfiCallMode::Normal,
+        },
+        move || {
+            let message = unsafe {
+                flutter_rust_bridge::for_generated::Dart2RustMessageSse::from_wire(
+                    ptr_,
+                    rust_vec_len_,
+                    data_len_,
+                )
+            };
+            let mut deserializer =
+                flutter_rust_bridge::for_generated::SseDeserializer::new(message);
+            let api_resolver = <RustOpaqueMoi<
+                flutter_rust_bridge::for_generated::RustAutoOpaqueInner<NativeDohResolver>,
+            >>::sse_decode(&mut deserializer);
+            let api_front_host = <String>::sse_decode(&mut deserializer);
+            let api_revision_value = <i64>::sse_decode(&mut deserializer);
+            let api_network_identity = <String>::sse_decode(&mut deserializer);
+            let api_cancel_token = <RustOpaqueMoi<
+                flutter_rust_bridge::for_generated::RustAutoOpaqueInner<NativeCancelToken>,
+            >>::sse_decode(&mut deserializer);
+            deserializer.end();
+            move |context| async move {
+                transform_result_sse::<_, crate::api::policy::PolicyFfiError>(
+                    (move || async move {
+                        let mut api_resolver_guard = None;
+                        let mut api_cancel_token_guard = None;
+                        let decode_indices_ =
+                            flutter_rust_bridge::for_generated::lockable_compute_decode_order(
+                                vec![
+                                    flutter_rust_bridge::for_generated::LockableOrderInfo::new(
+                                        &api_resolver,
+                                        0,
+                                        false,
+                                    ),
+                                    flutter_rust_bridge::for_generated::LockableOrderInfo::new(
+                                        &api_cancel_token,
+                                        1,
+                                        false,
+                                    ),
+                                ],
+                            );
+                        for i in decode_indices_ {
+                            match i {
+                                0 => {
+                                    api_resolver_guard =
+                                        Some(api_resolver.lockable_decode_async_ref().await)
+                                }
+                                1 => {
+                                    api_cancel_token_guard =
+                                        Some(api_cancel_token.lockable_decode_async_ref().await)
+                                }
+                                _ => unreachable!(),
+                            }
+                        }
+                        let api_resolver_guard = api_resolver_guard.unwrap();
+                        let api_cancel_token_guard = api_cancel_token_guard.unwrap();
+                        let output_ok = crate::api::policy::policy_doh_lookup_ech(
+                            &*api_resolver_guard,
+                            api_front_host,
+                            api_revision_value,
+                            api_network_identity,
+                            &*api_cancel_token_guard,
+                        )
+                        .await?;
+                        std::result::Result::Ok(output_ok)
+                    })()
+                    .await,
+                )
+            }
+        },
+    )
+}
+fn wire__crate__api__policy__policy_doh_resolve_impl(
+    port_: flutter_rust_bridge::for_generated::MessagePort,
+    ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
+    rust_vec_len_: i32,
+    data_len_: i32,
+) {
+    FLUTTER_RUST_BRIDGE_HANDLER.wrap_async::<flutter_rust_bridge::for_generated::SseCodec, _, _, _>(
+        flutter_rust_bridge::for_generated::TaskInfo {
+            debug_name: "policy_doh_resolve",
+            port: Some(port_),
+            mode: flutter_rust_bridge::for_generated::FfiCallMode::Normal,
+        },
+        move || {
+            let message = unsafe {
+                flutter_rust_bridge::for_generated::Dart2RustMessageSse::from_wire(
+                    ptr_,
+                    rust_vec_len_,
+                    data_len_,
+                )
+            };
+            let mut deserializer =
+                flutter_rust_bridge::for_generated::SseDeserializer::new(message);
+            let api_resolver = <RustOpaqueMoi<
+                flutter_rust_bridge::for_generated::RustAutoOpaqueInner<NativeDohResolver>,
+            >>::sse_decode(&mut deserializer);
+            let api_host = <String>::sse_decode(&mut deserializer);
+            let api_revision_value = <i64>::sse_decode(&mut deserializer);
+            let api_network_identity = <String>::sse_decode(&mut deserializer);
+            let api_cancel_token = <RustOpaqueMoi<
+                flutter_rust_bridge::for_generated::RustAutoOpaqueInner<NativeCancelToken>,
+            >>::sse_decode(&mut deserializer);
+            deserializer.end();
+            move |context| async move {
+                transform_result_sse::<_, crate::api::policy::PolicyFfiError>(
+                    (move || async move {
+                        let mut api_resolver_guard = None;
+                        let mut api_cancel_token_guard = None;
+                        let decode_indices_ =
+                            flutter_rust_bridge::for_generated::lockable_compute_decode_order(
+                                vec![
+                                    flutter_rust_bridge::for_generated::LockableOrderInfo::new(
+                                        &api_resolver,
+                                        0,
+                                        false,
+                                    ),
+                                    flutter_rust_bridge::for_generated::LockableOrderInfo::new(
+                                        &api_cancel_token,
+                                        1,
+                                        false,
+                                    ),
+                                ],
+                            );
+                        for i in decode_indices_ {
+                            match i {
+                                0 => {
+                                    api_resolver_guard =
+                                        Some(api_resolver.lockable_decode_async_ref().await)
+                                }
+                                1 => {
+                                    api_cancel_token_guard =
+                                        Some(api_cancel_token.lockable_decode_async_ref().await)
+                                }
+                                _ => unreachable!(),
+                            }
+                        }
+                        let api_resolver_guard = api_resolver_guard.unwrap();
+                        let api_cancel_token_guard = api_cancel_token_guard.unwrap();
+                        let output_ok = crate::api::policy::policy_doh_resolve(
+                            &*api_resolver_guard,
+                            api_host,
+                            api_revision_value,
+                            api_network_identity,
+                            &*api_cancel_token_guard,
+                        )
+                        .await?;
+                        std::result::Result::Ok(output_ok)
+                    })()
+                    .await,
+                )
+            }
+        },
+    )
+}
+fn wire__crate__api__policy__policy_doh_resolver_new_impl(
+    ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
+    rust_vec_len_: i32,
+    data_len_: i32,
+) -> flutter_rust_bridge::for_generated::WireSyncRust2DartSse {
+    FLUTTER_RUST_BRIDGE_HANDLER.wrap_sync::<flutter_rust_bridge::for_generated::SseCodec, _>(
+        flutter_rust_bridge::for_generated::TaskInfo {
+            debug_name: "policy_doh_resolver_new",
+            port: None,
+            mode: flutter_rust_bridge::for_generated::FfiCallMode::Sync,
+        },
+        move || {
+            let message = unsafe {
+                flutter_rust_bridge::for_generated::Dart2RustMessageSse::from_wire(
+                    ptr_,
+                    rust_vec_len_,
+                    data_len_,
+                )
+            };
+            let mut deserializer =
+                flutter_rust_bridge::for_generated::SseDeserializer::new(message);
+            let api_config_json = <String>::sse_decode(&mut deserializer);
+            deserializer.end();
+            transform_result_sse::<_, crate::api::policy::PolicyFfiError>((move || {
+                let output_ok = crate::api::policy::policy_doh_resolver_new(api_config_json)?;
+                std::result::Result::Ok(output_ok)
+            })())
+        },
+    )
+}
+fn wire__crate__api__policy__policy_execute_buffered_impl(
+    port_: flutter_rust_bridge::for_generated::MessagePort,
+    ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
+    rust_vec_len_: i32,
+    data_len_: i32,
+) {
+    FLUTTER_RUST_BRIDGE_HANDLER.wrap_async::<flutter_rust_bridge::for_generated::SseCodec, _, _, _>(
+        flutter_rust_bridge::for_generated::TaskInfo {
+            debug_name: "policy_execute_buffered",
+            port: Some(port_),
+            mode: flutter_rust_bridge::for_generated::FfiCallMode::Normal,
+        },
+        move || {
+            let message = unsafe {
+                flutter_rust_bridge::for_generated::Dart2RustMessageSse::from_wire(
+                    ptr_,
+                    rust_vec_len_,
+                    data_len_,
+                )
+            };
+            let mut deserializer =
+                flutter_rust_bridge::for_generated::SseDeserializer::new(message);
+            let api_policy = <RustOpaqueMoi<
+                flutter_rust_bridge::for_generated::RustAutoOpaqueInner<NativeNetworkPolicy>,
+            >>::sse_decode(&mut deserializer);
+            let api_request =
+                <crate::api::policy::PolicyHttpRequestDto>::sse_decode(&mut deserializer);
+            let api_cancel_token = <RustOpaqueMoi<
+                flutter_rust_bridge::for_generated::RustAutoOpaqueInner<NativeCancelToken>,
+            >>::sse_decode(&mut deserializer);
+            deserializer.end();
+            move |context| async move {
+                transform_result_sse::<_, crate::api::policy::PolicyFfiError>(
+                    (move || async move {
+                        let mut api_policy_guard = None;
+                        let mut api_cancel_token_guard = None;
+                        let decode_indices_ =
+                            flutter_rust_bridge::for_generated::lockable_compute_decode_order(
+                                vec![
+                                    flutter_rust_bridge::for_generated::LockableOrderInfo::new(
+                                        &api_policy,
+                                        0,
+                                        false,
+                                    ),
+                                    flutter_rust_bridge::for_generated::LockableOrderInfo::new(
+                                        &api_cancel_token,
+                                        1,
+                                        false,
+                                    ),
+                                ],
+                            );
+                        for i in decode_indices_ {
+                            match i {
+                                0 => {
+                                    api_policy_guard =
+                                        Some(api_policy.lockable_decode_async_ref().await)
+                                }
+                                1 => {
+                                    api_cancel_token_guard =
+                                        Some(api_cancel_token.lockable_decode_async_ref().await)
+                                }
+                                _ => unreachable!(),
+                            }
+                        }
+                        let api_policy_guard = api_policy_guard.unwrap();
+                        let api_cancel_token_guard = api_cancel_token_guard.unwrap();
+                        let output_ok = crate::api::policy::policy_execute_buffered(
+                            &*api_policy_guard,
+                            api_request,
+                            &*api_cancel_token_guard,
+                        )
+                        .await?;
+                        std::result::Result::Ok(output_ok)
+                    })()
+                    .await,
+                )
+            }
+        },
+    )
+}
+fn wire__crate__api__policy__policy_execute_stream_impl(
+    port_: flutter_rust_bridge::for_generated::MessagePort,
+    ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
+    rust_vec_len_: i32,
+    data_len_: i32,
+) {
+    FLUTTER_RUST_BRIDGE_HANDLER.wrap_async::<flutter_rust_bridge::for_generated::SseCodec, _, _, _>(
+        flutter_rust_bridge::for_generated::TaskInfo {
+            debug_name: "policy_execute_stream",
+            port: Some(port_),
+            mode: flutter_rust_bridge::for_generated::FfiCallMode::Normal,
+        },
+        move || {
+            let message = unsafe {
+                flutter_rust_bridge::for_generated::Dart2RustMessageSse::from_wire(
+                    ptr_,
+                    rust_vec_len_,
+                    data_len_,
+                )
+            };
+            let mut deserializer =
+                flutter_rust_bridge::for_generated::SseDeserializer::new(message);
+            let api_policy = <RustOpaqueMoi<
+                flutter_rust_bridge::for_generated::RustAutoOpaqueInner<NativeNetworkPolicy>,
+            >>::sse_decode(&mut deserializer);
+            let api_request =
+                <crate::api::policy::PolicyHttpRequestDto>::sse_decode(&mut deserializer);
+            let api_cancel_token = <RustOpaqueMoi<
+                flutter_rust_bridge::for_generated::RustAutoOpaqueInner<NativeCancelToken>,
+            >>::sse_decode(&mut deserializer);
+            let api_sink = <StreamSink<
+                crate::api::policy::PolicyStreamEventDto,
+                flutter_rust_bridge::for_generated::SseCodec,
+            >>::sse_decode(&mut deserializer);
+            deserializer.end();
+            move |context| async move {
+                transform_result_sse::<_, ()>(
+                    (move || async move {
+                        let mut api_policy_guard = None;
+                        let mut api_cancel_token_guard = None;
+                        let decode_indices_ =
+                            flutter_rust_bridge::for_generated::lockable_compute_decode_order(
+                                vec![
+                                    flutter_rust_bridge::for_generated::LockableOrderInfo::new(
+                                        &api_policy,
+                                        0,
+                                        false,
+                                    ),
+                                    flutter_rust_bridge::for_generated::LockableOrderInfo::new(
+                                        &api_cancel_token,
+                                        1,
+                                        false,
+                                    ),
+                                ],
+                            );
+                        for i in decode_indices_ {
+                            match i {
+                                0 => {
+                                    api_policy_guard =
+                                        Some(api_policy.lockable_decode_async_ref().await)
+                                }
+                                1 => {
+                                    api_cancel_token_guard =
+                                        Some(api_cancel_token.lockable_decode_async_ref().await)
+                                }
+                                _ => unreachable!(),
+                            }
+                        }
+                        let api_policy_guard = api_policy_guard.unwrap();
+                        let api_cancel_token_guard = api_cancel_token_guard.unwrap();
+                        let output_ok = Ok::<_, ()>({
+                            crate::api::policy::policy_execute_stream(
+                                &*api_policy_guard,
+                                api_request,
+                                &*api_cancel_token_guard,
+                                api_sink,
+                            )
+                            .await;
+                        })?;
+                        std::result::Result::Ok(output_ok)
+                    })()
+                    .await,
+                )
+            }
+        },
+    )
+}
+fn wire__crate__api__policy__policy_new_with_doh_impl(
+    ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
+    rust_vec_len_: i32,
+    data_len_: i32,
+) -> flutter_rust_bridge::for_generated::WireSyncRust2DartSse {
+    FLUTTER_RUST_BRIDGE_HANDLER.wrap_sync::<flutter_rust_bridge::for_generated::SseCodec, _>(
+        flutter_rust_bridge::for_generated::TaskInfo {
+            debug_name: "policy_new_with_doh",
+            port: None,
+            mode: flutter_rust_bridge::for_generated::FfiCallMode::Sync,
+        },
+        move || {
+            let message = unsafe {
+                flutter_rust_bridge::for_generated::Dart2RustMessageSse::from_wire(
+                    ptr_,
+                    rust_vec_len_,
+                    data_len_,
+                )
+            };
+            let mut deserializer =
+                flutter_rust_bridge::for_generated::SseDeserializer::new(message);
+            let api_config_json = <String>::sse_decode(&mut deserializer);
+            let api_doh_resolver = <RustOpaqueMoi<
+                flutter_rust_bridge::for_generated::RustAutoOpaqueInner<NativeDohResolver>,
+            >>::sse_decode(&mut deserializer);
+            deserializer.end();
+            transform_result_sse::<_, crate::api::policy::PolicyFfiError>((move || {
+                let mut api_doh_resolver_guard = None;
+                let decode_indices_ =
+                    flutter_rust_bridge::for_generated::lockable_compute_decode_order(vec![
+                        flutter_rust_bridge::for_generated::LockableOrderInfo::new(
+                            &api_doh_resolver,
+                            0,
+                            false,
+                        ),
+                    ]);
+                for i in decode_indices_ {
+                    match i {
+                        0 => {
+                            api_doh_resolver_guard =
+                                Some(api_doh_resolver.lockable_decode_sync_ref())
+                        }
+                        _ => unreachable!(),
+                    }
+                }
+                let api_doh_resolver_guard = api_doh_resolver_guard.unwrap();
+                let output_ok = crate::api::policy::policy_new_with_doh(
+                    api_config_json,
+                    &*api_doh_resolver_guard,
+                )?;
+                std::result::Result::Ok(output_ok)
+            })())
+        },
+    )
+}
+fn wire__crate__api__policy__policy_new_with_system_impl(
+    ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
+    rust_vec_len_: i32,
+    data_len_: i32,
+) -> flutter_rust_bridge::for_generated::WireSyncRust2DartSse {
+    FLUTTER_RUST_BRIDGE_HANDLER.wrap_sync::<flutter_rust_bridge::for_generated::SseCodec, _>(
+        flutter_rust_bridge::for_generated::TaskInfo {
+            debug_name: "policy_new_with_system",
+            port: None,
+            mode: flutter_rust_bridge::for_generated::FfiCallMode::Sync,
+        },
+        move || {
+            let message = unsafe {
+                flutter_rust_bridge::for_generated::Dart2RustMessageSse::from_wire(
+                    ptr_,
+                    rust_vec_len_,
+                    data_len_,
+                )
+            };
+            let mut deserializer =
+                flutter_rust_bridge::for_generated::SseDeserializer::new(message);
+            let api_config_json = <String>::sse_decode(&mut deserializer);
+            deserializer.end();
+            transform_result_sse::<_, crate::api::policy::PolicyFfiError>((move || {
+                let output_ok = crate::api::policy::policy_new_with_system(api_config_json)?;
+                std::result::Result::Ok(output_ok)
+            })())
+        },
+    )
+}
+fn wire__crate__api__policy__policy_system_resolve_impl(
+    port_: flutter_rust_bridge::for_generated::MessagePort,
+    ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
+    rust_vec_len_: i32,
+    data_len_: i32,
+) {
+    FLUTTER_RUST_BRIDGE_HANDLER.wrap_async::<flutter_rust_bridge::for_generated::SseCodec, _, _, _>(
+        flutter_rust_bridge::for_generated::TaskInfo {
+            debug_name: "policy_system_resolve",
+            port: Some(port_),
+            mode: flutter_rust_bridge::for_generated::FfiCallMode::Normal,
+        },
+        move || {
+            let message = unsafe {
+                flutter_rust_bridge::for_generated::Dart2RustMessageSse::from_wire(
+                    ptr_,
+                    rust_vec_len_,
+                    data_len_,
+                )
+            };
+            let mut deserializer =
+                flutter_rust_bridge::for_generated::SseDeserializer::new(message);
+            let api_host = <String>::sse_decode(&mut deserializer);
+            let api_revision_value = <i64>::sse_decode(&mut deserializer);
+            let api_network_identity = <String>::sse_decode(&mut deserializer);
+            let api_timeout_ms = <i64>::sse_decode(&mut deserializer);
+            let api_cancel_token = <RustOpaqueMoi<
+                flutter_rust_bridge::for_generated::RustAutoOpaqueInner<NativeCancelToken>,
+            >>::sse_decode(&mut deserializer);
+            deserializer.end();
+            move |context| async move {
+                transform_result_sse::<_, crate::api::policy::PolicyFfiError>(
+                    (move || async move {
+                        let mut api_cancel_token_guard = None;
+                        let decode_indices_ =
+                            flutter_rust_bridge::for_generated::lockable_compute_decode_order(
+                                vec![flutter_rust_bridge::for_generated::LockableOrderInfo::new(
+                                    &api_cancel_token,
+                                    0,
+                                    false,
+                                )],
+                            );
+                        for i in decode_indices_ {
+                            match i {
+                                0 => {
+                                    api_cancel_token_guard =
+                                        Some(api_cancel_token.lockable_decode_async_ref().await)
+                                }
+                                _ => unreachable!(),
+                            }
+                        }
+                        let api_cancel_token_guard = api_cancel_token_guard.unwrap();
+                        let output_ok = crate::api::policy::policy_system_resolve(
+                            api_host,
+                            api_revision_value,
+                            api_network_identity,
+                            api_timeout_ms,
+                            &*api_cancel_token_guard,
+                        )
+                        .await?;
+                        std::result::Result::Ok(output_ok)
+                    })()
+                    .await,
+                )
+            }
         },
     )
 }
@@ -3762,10 +4481,16 @@ flutter_rust_bridge::frb_generated_moi_arc_impl_value!(
     flutter_rust_bridge::for_generated::RustAutoOpaqueInner<NativeCancelToken>
 );
 flutter_rust_bridge::frb_generated_moi_arc_impl_value!(
+    flutter_rust_bridge::for_generated::RustAutoOpaqueInner<NativeDohResolver>
+);
+flutter_rust_bridge::frb_generated_moi_arc_impl_value!(
     flutter_rust_bridge::for_generated::RustAutoOpaqueInner<NativeGifEncoder>
 );
 flutter_rust_bridge::frb_generated_moi_arc_impl_value!(
     flutter_rust_bridge::for_generated::RustAutoOpaqueInner<NativeImageRouteScores>
+);
+flutter_rust_bridge::frb_generated_moi_arc_impl_value!(
+    flutter_rust_bridge::for_generated::RustAutoOpaqueInner<NativeNetworkPolicy>
 );
 flutter_rust_bridge::frb_generated_moi_arc_impl_value!(
     flutter_rust_bridge::for_generated::RustAutoOpaqueInner<NativeStorageDb>
@@ -3797,6 +4522,16 @@ impl SseDecode for NativeCancelToken {
     }
 }
 
+impl SseDecode for NativeDohResolver {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut inner = <RustOpaqueMoi<
+            flutter_rust_bridge::for_generated::RustAutoOpaqueInner<NativeDohResolver>,
+        >>::sse_decode(deserializer);
+        return flutter_rust_bridge::for_generated::rust_auto_opaque_decode_owned(inner);
+    }
+}
+
 impl SseDecode for NativeGifEncoder {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
@@ -3812,6 +4547,16 @@ impl SseDecode for NativeImageRouteScores {
     fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
         let mut inner = <RustOpaqueMoi<
             flutter_rust_bridge::for_generated::RustAutoOpaqueInner<NativeImageRouteScores>,
+        >>::sse_decode(deserializer);
+        return flutter_rust_bridge::for_generated::rust_auto_opaque_decode_owned(inner);
+    }
+}
+
+impl SseDecode for NativeNetworkPolicy {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut inner = <RustOpaqueMoi<
+            flutter_rust_bridge::for_generated::RustAutoOpaqueInner<NativeNetworkPolicy>,
         >>::sse_decode(deserializer);
         return flutter_rust_bridge::for_generated::rust_auto_opaque_decode_owned(inner);
     }
@@ -3906,6 +4651,16 @@ impl SseDecode
 }
 
 impl SseDecode
+    for RustOpaqueMoi<flutter_rust_bridge::for_generated::RustAutoOpaqueInner<NativeDohResolver>>
+{
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut inner = <usize>::sse_decode(deserializer);
+        return decode_rust_opaque_moi(inner);
+    }
+}
+
+impl SseDecode
     for RustOpaqueMoi<flutter_rust_bridge::for_generated::RustAutoOpaqueInner<NativeGifEncoder>>
 {
     // Codec=Sse (Serialization based), see doc to use other codecs
@@ -3919,6 +4674,16 @@ impl SseDecode
     for RustOpaqueMoi<
         flutter_rust_bridge::for_generated::RustAutoOpaqueInner<NativeImageRouteScores>,
     >
+{
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut inner = <usize>::sse_decode(deserializer);
+        return decode_rust_opaque_moi(inner);
+    }
+}
+
+impl SseDecode
+    for RustOpaqueMoi<flutter_rust_bridge::for_generated::RustAutoOpaqueInner<NativeNetworkPolicy>>
 {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
@@ -3956,6 +4721,19 @@ impl SseDecode
     fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
         let mut inner = <usize>::sse_decode(deserializer);
         return decode_rust_opaque_moi(inner);
+    }
+}
+
+impl SseDecode
+    for StreamSink<
+        crate::api::policy::PolicyStreamEventDto,
+        flutter_rust_bridge::for_generated::SseCodec,
+    >
+{
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut inner = <String>::sse_decode(deserializer);
+        return StreamSink::deserialize(inner);
     }
 }
 
@@ -4071,6 +4849,20 @@ impl SseDecode for crate::api::net::DnsResponseDto {
             question: var_question,
             answers: var_answers,
             raw_size: var_rawSize,
+        };
+    }
+}
+
+impl SseDecode for crate::api::policy::EchConfigResultDto {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut var_echConfig = <Vec<u8>>::sse_decode(deserializer);
+        let mut var_ttlMs = <i64>::sse_decode(deserializer);
+        let mut var_frontAddresses = <Vec<String>>::sse_decode(deserializer);
+        return crate::api::policy::EchConfigResultDto {
+            ech_config: var_echConfig,
+            ttl_ms: var_ttlMs,
+            front_addresses: var_frontAddresses,
         };
     }
 }
@@ -4521,6 +5313,17 @@ impl SseDecode for Option<String> {
     }
 }
 
+impl SseDecode for Option<bool> {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        if (<bool>::sse_decode(deserializer)) {
+            return Some(<bool>::sse_decode(deserializer));
+        } else {
+            return None;
+        }
+    }
+}
+
 impl SseDecode for Option<crate::api::net::ContentRangeDto> {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
@@ -4548,6 +5351,32 @@ impl SseDecode for Option<i64> {
     fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
         if (<bool>::sse_decode(deserializer)) {
             return Some(<i64>::sse_decode(deserializer));
+        } else {
+            return None;
+        }
+    }
+}
+
+impl SseDecode for Option<crate::api::policy::PolicyFailureKindDto> {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        if (<bool>::sse_decode(deserializer)) {
+            return Some(<crate::api::policy::PolicyFailureKindDto>::sse_decode(
+                deserializer,
+            ));
+        } else {
+            return None;
+        }
+    }
+}
+
+impl SseDecode for Option<crate::api::policy::PolicyFfiError> {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        if (<bool>::sse_decode(deserializer)) {
+            return Some(<crate::api::policy::PolicyFfiError>::sse_decode(
+                deserializer,
+            ));
         } else {
             return None;
         }
@@ -4611,6 +5440,17 @@ impl SseDecode for Option<u16> {
     fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
         if (<bool>::sse_decode(deserializer)) {
             return Some(<u16>::sse_decode(deserializer));
+        } else {
+            return None;
+        }
+    }
+}
+
+impl SseDecode for Option<Vec<String>> {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        if (<bool>::sse_decode(deserializer)) {
+            return Some(<Vec<String>>::sse_decode(deserializer));
         } else {
             return None;
         }
@@ -4693,6 +5533,186 @@ impl SseDecode for crate::api::auth::PixivCallbackKindDto {
             1 => crate::api::auth::PixivCallbackKindDto::Other,
             2 => crate::api::auth::PixivCallbackKindDto::Invalid,
             _ => unreachable!("Invalid variant for PixivCallbackKindDto: {}", inner),
+        };
+    }
+}
+
+impl SseDecode for crate::api::policy::PolicyBufferedResponseDto {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut var_statusCode = <u16>::sse_decode(deserializer);
+        let mut var_headers =
+            <Vec<crate::api::transport::TransportHeaderDto>>::sse_decode(deserializer);
+        let mut var_body = <Vec<u8>>::sse_decode(deserializer);
+        let mut var_sideEffectsJson = <String>::sse_decode(deserializer);
+        return crate::api::policy::PolicyBufferedResponseDto {
+            status_code: var_statusCode,
+            headers: var_headers,
+            body: var_body,
+            side_effects_json: var_sideEffectsJson,
+        };
+    }
+}
+
+impl SseDecode for crate::api::policy::PolicyDestinationPurposeDto {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut inner = <i32>::sse_decode(deserializer);
+        return match inner {
+            0 => crate::api::policy::PolicyDestinationPurposeDto::AppApi,
+            1 => crate::api::policy::PolicyDestinationPurposeDto::OAuth,
+            2 => crate::api::policy::PolicyDestinationPurposeDto::AccountsWeb,
+            3 => crate::api::policy::PolicyDestinationPurposeDto::PixivWeb,
+            4 => crate::api::policy::PolicyDestinationPurposeDto::Image,
+            _ => unreachable!("Invalid variant for PolicyDestinationPurposeDto: {}", inner),
+        };
+    }
+}
+
+impl SseDecode for crate::api::policy::PolicyDnsSourceDto {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut inner = <i32>::sse_decode(deserializer);
+        return match inner {
+            0 => crate::api::policy::PolicyDnsSourceDto::None,
+            1 => crate::api::policy::PolicyDnsSourceDto::System,
+            2 => crate::api::policy::PolicyDnsSourceDto::Doh,
+            _ => unreachable!("Invalid variant for PolicyDnsSourceDto: {}", inner),
+        };
+    }
+}
+
+impl SseDecode for crate::api::policy::PolicyErrorKindDto {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut inner = <i32>::sse_decode(deserializer);
+        return match inner {
+            0 => crate::api::policy::PolicyErrorKindDto::Disposed,
+            1 => crate::api::policy::PolicyErrorKindDto::StaleRevision,
+            2 => crate::api::policy::PolicyErrorKindDto::DestinationNotAllowed,
+            3 => crate::api::policy::PolicyErrorKindDto::LocalNetworkBlocked,
+            4 => crate::api::policy::PolicyErrorKindDto::NoOtherImageRoute,
+            5 => crate::api::policy::PolicyErrorKindDto::NoImageFront,
+            6 => crate::api::policy::PolicyErrorKindDto::Redirect,
+            7 => crate::api::policy::PolicyErrorKindDto::InvalidRoute,
+            8 => crate::api::policy::PolicyErrorKindDto::InvalidName,
+            9 => crate::api::policy::PolicyErrorKindDto::InvalidEndpoint,
+            10 => crate::api::policy::PolicyErrorKindDto::Cancelled,
+            11 => crate::api::policy::PolicyErrorKindDto::Timeout,
+            12 => crate::api::policy::PolicyErrorKindDto::Resolution,
+            13 => crate::api::policy::PolicyErrorKindDto::Transport,
+            _ => unreachable!("Invalid variant for PolicyErrorKindDto: {}", inner),
+        };
+    }
+}
+
+impl SseDecode for crate::api::policy::PolicyFailureKindDto {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut inner = <i32>::sse_decode(deserializer);
+        return match inner {
+            0 => crate::api::policy::PolicyFailureKindDto::Dns,
+            1 => crate::api::policy::PolicyFailureKindDto::Connect,
+            2 => crate::api::policy::PolicyFailureKindDto::Timeout,
+            3 => crate::api::policy::PolicyFailureKindDto::Reset,
+            4 => crate::api::policy::PolicyFailureKindDto::TlsHandshake,
+            5 => crate::api::policy::PolicyFailureKindDto::CertificateMismatch,
+            6 => crate::api::policy::PolicyFailureKindDto::Cancelled,
+            7 => crate::api::policy::PolicyFailureKindDto::Http,
+            8 => crate::api::policy::PolicyFailureKindDto::Auth,
+            9 => crate::api::policy::PolicyFailureKindDto::RateLimit,
+            10 => crate::api::policy::PolicyFailureKindDto::Parse,
+            11 => crate::api::policy::PolicyFailureKindDto::Redirect,
+            12 => crate::api::policy::PolicyFailureKindDto::Unknown,
+            _ => unreachable!("Invalid variant for PolicyFailureKindDto: {}", inner),
+        };
+    }
+}
+
+impl SseDecode for crate::api::policy::PolicyFfiError {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut var_kind = <crate::api::policy::PolicyErrorKindDto>::sse_decode(deserializer);
+        let mut var_failureKind =
+            <Option<crate::api::policy::PolicyFailureKindDto>>::sse_decode(deserializer);
+        let mut var_statusCode = <Option<u16>>::sse_decode(deserializer);
+        let mut var_host = <Option<String>>::sse_decode(deserializer);
+        let mut var_message = <String>::sse_decode(deserializer);
+        return crate::api::policy::PolicyFfiError {
+            kind: var_kind,
+            failure_kind: var_failureKind,
+            status_code: var_statusCode,
+            host: var_host,
+            message: var_message,
+        };
+    }
+}
+
+impl SseDecode for crate::api::policy::PolicyHttpRequestDto {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut var_purpose =
+            <crate::api::policy::PolicyDestinationPurposeDto>::sse_decode(deserializer);
+        let mut var_method = <String>::sse_decode(deserializer);
+        let mut var_url = <String>::sse_decode(deserializer);
+        let mut var_headers =
+            <Vec<crate::api::transport::TransportHeaderDto>>::sse_decode(deserializer);
+        let mut var_body = <Vec<u8>>::sse_decode(deserializer);
+        let mut var_background = <bool>::sse_decode(deserializer);
+        let mut var_pinResuming = <Option<bool>>::sse_decode(deserializer);
+        let mut var_pinAway = <Option<String>>::sse_decode(deserializer);
+        let mut var_pinRoute = <Option<String>>::sse_decode(deserializer);
+        let mut var_avoidCandidates = <Vec<String>>::sse_decode(deserializer);
+        return crate::api::policy::PolicyHttpRequestDto {
+            purpose: var_purpose,
+            method: var_method,
+            url: var_url,
+            headers: var_headers,
+            body: var_body,
+            background: var_background,
+            pin_resuming: var_pinResuming,
+            pin_away: var_pinAway,
+            pin_route: var_pinRoute,
+            avoid_candidates: var_avoidCandidates,
+        };
+    }
+}
+
+impl SseDecode for crate::api::policy::PolicyStreamEventDto {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut var_kind = <crate::api::policy::PolicyStreamEventKindDto>::sse_decode(deserializer);
+        let mut var_statusCode = <Option<u16>>::sse_decode(deserializer);
+        let mut var_headers =
+            <Option<Vec<crate::api::transport::TransportHeaderDto>>>::sse_decode(deserializer);
+        let mut var_chunk = <Option<Vec<u8>>>::sse_decode(deserializer);
+        let mut var_pinnedRoute = <Option<String>>::sse_decode(deserializer);
+        let mut var_sentCandidates = <Option<Vec<String>>>::sse_decode(deserializer);
+        let mut var_sideEffectsJson = <Option<String>>::sse_decode(deserializer);
+        let mut var_error = <Option<crate::api::policy::PolicyFfiError>>::sse_decode(deserializer);
+        return crate::api::policy::PolicyStreamEventDto {
+            kind: var_kind,
+            status_code: var_statusCode,
+            headers: var_headers,
+            chunk: var_chunk,
+            pinned_route: var_pinnedRoute,
+            sent_candidates: var_sentCandidates,
+            side_effects_json: var_sideEffectsJson,
+            error: var_error,
+        };
+    }
+}
+
+impl SseDecode for crate::api::policy::PolicyStreamEventKindDto {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut inner = <i32>::sse_decode(deserializer);
+        return match inner {
+            0 => crate::api::policy::PolicyStreamEventKindDto::Head,
+            1 => crate::api::policy::PolicyStreamEventKindDto::Chunk,
+            2 => crate::api::policy::PolicyStreamEventKindDto::Done,
+            3 => crate::api::policy::PolicyStreamEventKindDto::Error,
+            _ => unreachable!("Invalid variant for PolicyStreamEventKindDto: {}", inner),
         };
     }
 }
@@ -5366,6 +6386,26 @@ impl SseDecode for (String, String) {
     }
 }
 
+impl SseDecode for crate::api::policy::ResolvedHostDto {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut var_host = <String>::sse_decode(deserializer);
+        let mut var_addresses = <Vec<String>>::sse_decode(deserializer);
+        let mut var_dnsSource = <crate::api::policy::PolicyDnsSourceDto>::sse_decode(deserializer);
+        let mut var_revisionValue = <i64>::sse_decode(deserializer);
+        let mut var_networkIdentity = <String>::sse_decode(deserializer);
+        let mut var_ttlMs = <i64>::sse_decode(deserializer);
+        return crate::api::policy::ResolvedHostDto {
+            host: var_host,
+            addresses: var_addresses,
+            dns_source: var_dnsSource,
+            revision_value: var_revisionValue,
+            network_identity: var_networkIdentity,
+            ttl_ms: var_ttlMs,
+        };
+    }
+}
+
 impl SseDecode for crate::api::storage::StorageDbKindDto {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
@@ -5795,76 +6835,92 @@ fn pde_ffi_dispatcher_primary_impl(
         ),
         14 => wire__crate__api__media__media_gif_dispose_impl(port, ptr, rust_vec_len, data_len),
         16 => wire__crate__api__media__media_gif_finish_impl(port, ptr, rust_vec_len, data_len),
-        39 => wire__crate__api__recommend__recommend_build_profile_and_skip_async_impl(
+        40 => {
+            wire__crate__api__policy__policy_doh_lookup_ech_impl(port, ptr, rust_vec_len, data_len)
+        }
+        41 => wire__crate__api__policy__policy_doh_resolve_impl(port, ptr, rust_vec_len, data_len),
+        43 => wire__crate__api__policy__policy_execute_buffered_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        41 => wire__crate__api__recommend__recommend_build_skip_evidence_async_impl(
+        44 => {
+            wire__crate__api__policy__policy_execute_stream_impl(port, ptr, rust_vec_len, data_len)
+        }
+        47 => {
+            wire__crate__api__policy__policy_system_resolve_impl(port, ptr, rust_vec_len, data_len)
+        }
+        51 => wire__crate__api__recommend__recommend_build_profile_and_skip_async_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        44 => wire__crate__api__recommend__recommend_build_taste_profile_async_impl(
+        53 => wire__crate__api__recommend__recommend_build_skip_evidence_async_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        50 => wire__crate__api__recommend__recommend_rank_candidates_async_impl(
+        56 => wire__crate__api__recommend__recommend_build_taste_profile_async_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        54 => wire__crate__api__storage__storage_actions_migrate_legacy_async_impl(
+        62 => wire__crate__api__recommend__recommend_rank_candidates_async_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        56 => wire__crate__api__storage__storage_call_async_impl(port, ptr, rust_vec_len, data_len),
-        58 => {
+        66 => wire__crate__api__storage__storage_actions_migrate_legacy_async_impl(
+            port,
+            ptr,
+            rust_vec_len,
+            data_len,
+        ),
+        68 => wire__crate__api__storage__storage_call_async_impl(port, ptr, rust_vec_len, data_len),
+        70 => {
             wire__crate__api__storage__storage_close_async_impl(port, ptr, rust_vec_len, data_len)
         }
-        61 => wire__crate__api__storage__storage_migrate_legacy_file_async_impl(
+        73 => wire__crate__api__storage__storage_migrate_legacy_file_async_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        63 => wire__crate__api__storage__storage_open_async_impl(port, ptr, rust_vec_len, data_len),
-        65 => wire__crate__api__storage__storage_rec_build_profile_and_skip_async_impl(
+        75 => wire__crate__api__storage__storage_open_async_impl(port, ptr, rust_vec_len, data_len),
+        77 => wire__crate__api__storage__storage_rec_build_profile_and_skip_async_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        67 => wire__crate__api__storage__storage_rec_build_profile_async_impl(
+        79 => wire__crate__api__storage__storage_rec_build_profile_async_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        74 => wire__crate__api__transport__transport_request_bytes_impl(
+        86 => wire__crate__api__transport__transport_request_bytes_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        75 => wire__crate__api__transport__transport_request_stream_impl(
+        87 => wire__crate__api__transport__transport_request_stream_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        79 => {
+        91 => {
             wire__crate__api__ugoira__ugoira_inspect_frame_impl(port, ptr, rust_vec_len, data_len)
         }
-        81 => wire__crate__api__ugoira__ugoira_open_file_impl(port, ptr, rust_vec_len, data_len),
-        83 => wire__crate__api__ugoira__ugoira_read_frame_bytes_impl(
+        93 => wire__crate__api__ugoira__ugoira_open_file_impl(port, ptr, rust_vec_len, data_len),
+        95 => wire__crate__api__ugoira__ugoira_read_frame_bytes_impl(
             port,
             ptr,
             rust_vec_len,
@@ -5948,129 +7004,136 @@ fn pde_ffi_dispatcher_sync_impl(
         33 => wire__crate__api__net__net_is_local_network_ip_impl(ptr, rust_vec_len, data_len),
         34 => wire__crate__api__net__net_is_public_network_ip_impl(ptr, rust_vec_len, data_len),
         35 => wire__crate__api__net__net_parse_content_range_impl(ptr, rust_vec_len, data_len),
-        36 => wire__crate__api__recommend__recommend_apply_author_diversity_impl(
+        36 => wire__crate__api__policy__policy_control_sync_impl(ptr, rust_vec_len, data_len),
+        37 => wire__crate__api__policy__policy_dispose_impl(ptr, rust_vec_len, data_len),
+        38 => wire__crate__api__policy__policy_doh_control_sync_impl(ptr, rust_vec_len, data_len),
+        39 => wire__crate__api__policy__policy_doh_dispose_impl(ptr, rust_vec_len, data_len),
+        42 => wire__crate__api__policy__policy_doh_resolver_new_impl(ptr, rust_vec_len, data_len),
+        45 => wire__crate__api__policy__policy_new_with_doh_impl(ptr, rust_vec_len, data_len),
+        46 => wire__crate__api__policy__policy_new_with_system_impl(ptr, rust_vec_len, data_len),
+        48 => wire__crate__api__recommend__recommend_apply_author_diversity_impl(
             ptr,
             rust_vec_len,
             data_len,
         ),
-        37 => wire__crate__api__recommend__recommend_apply_oon_multiplier_impl(
+        49 => wire__crate__api__recommend__recommend_apply_oon_multiplier_impl(
             ptr,
             rust_vec_len,
             data_len,
         ),
-        38 => wire__crate__api__recommend__recommend_build_profile_and_skip_impl(
+        50 => wire__crate__api__recommend__recommend_build_profile_and_skip_impl(
             ptr,
             rust_vec_len,
             data_len,
         ),
-        40 => wire__crate__api__recommend__recommend_build_skip_evidence_impl(
+        52 => wire__crate__api__recommend__recommend_build_skip_evidence_impl(
             ptr,
             rust_vec_len,
             data_len,
         ),
-        42 => wire__crate__api__recommend__recommend_build_tag_alias_map_impl(
+        54 => wire__crate__api__recommend__recommend_build_tag_alias_map_impl(
             ptr,
             rust_vec_len,
             data_len,
         ),
-        43 => wire__crate__api__recommend__recommend_build_taste_profile_impl(
+        55 => wire__crate__api__recommend__recommend_build_taste_profile_impl(
             ptr,
             rust_vec_len,
             data_len,
         ),
-        45 => wire__crate__api__recommend__recommend_dwell_weight_for_duration_ms_impl(
+        57 => wire__crate__api__recommend__recommend_dwell_weight_for_duration_ms_impl(
             ptr,
             rust_vec_len,
             data_len,
         ),
-        46 => wire__crate__api__recommend__recommend_extract_rare_work_tags_impl(
+        58 => wire__crate__api__recommend__recommend_extract_rare_work_tags_impl(
             ptr,
             rust_vec_len,
             data_len,
         ),
-        47 => wire__crate__api__recommend__recommend_is_generic_stop_tag_impl(
+        59 => wire__crate__api__recommend__recommend_is_generic_stop_tag_impl(
             ptr,
             rust_vec_len,
             data_len,
         ),
-        48 => wire__crate__api__recommend__recommend_predict_action_probabilities_impl(
+        60 => wire__crate__api__recommend__recommend_predict_action_probabilities_impl(
             ptr,
             rust_vec_len,
             data_len,
         ),
-        49 => {
+        61 => {
             wire__crate__api__recommend__recommend_rank_candidates_impl(ptr, rust_vec_len, data_len)
         }
-        51 => wire__crate__api__recommend__recommend_recency_decay_micros_impl(
+        63 => wire__crate__api__recommend__recommend_recency_decay_micros_impl(
             ptr,
             rust_vec_len,
             data_len,
         ),
-        52 => wire__crate__api__recommend__recommend_select_diverse_author_seeds_impl(
+        64 => wire__crate__api__recommend__recommend_select_diverse_author_seeds_impl(
             ptr,
             rust_vec_len,
             data_len,
         ),
-        53 => wire__crate__api__recommend__recommend_tag_specificity_multiplier_impl(
+        65 => wire__crate__api__recommend__recommend_tag_specificity_multiplier_impl(
             ptr,
             rust_vec_len,
             data_len,
         ),
-        55 => wire__crate__api__storage__storage_actions_migrate_legacy_sync_impl(
+        67 => wire__crate__api__storage__storage_actions_migrate_legacy_sync_impl(
             ptr,
             rust_vec_len,
             data_len,
         ),
-        57 => wire__crate__api__storage__storage_call_sync_impl(ptr, rust_vec_len, data_len),
-        59 => wire__crate__api__storage__storage_close_sync_impl(ptr, rust_vec_len, data_len),
-        60 => wire__crate__api__storage__storage_is_closed_sync_impl(ptr, rust_vec_len, data_len),
-        62 => wire__crate__api__storage__storage_migrate_legacy_file_sync_impl(
+        69 => wire__crate__api__storage__storage_call_sync_impl(ptr, rust_vec_len, data_len),
+        71 => wire__crate__api__storage__storage_close_sync_impl(ptr, rust_vec_len, data_len),
+        72 => wire__crate__api__storage__storage_is_closed_sync_impl(ptr, rust_vec_len, data_len),
+        74 => wire__crate__api__storage__storage_migrate_legacy_file_sync_impl(
             ptr,
             rust_vec_len,
             data_len,
         ),
-        64 => wire__crate__api__storage__storage_open_sync_impl(ptr, rust_vec_len, data_len),
-        66 => wire__crate__api__storage__storage_rec_build_profile_and_skip_sync_impl(
+        76 => wire__crate__api__storage__storage_open_sync_impl(ptr, rust_vec_len, data_len),
+        78 => wire__crate__api__storage__storage_rec_build_profile_and_skip_sync_impl(
             ptr,
             rust_vec_len,
             data_len,
         ),
-        68 => wire__crate__api__storage__storage_rec_build_profile_sync_impl(
+        80 => wire__crate__api__storage__storage_rec_build_profile_sync_impl(
             ptr,
             rust_vec_len,
             data_len,
         ),
-        69 => wire__crate__api__transport__transport_cancel_token_cancel_impl(
+        81 => wire__crate__api__transport__transport_cancel_token_cancel_impl(
             ptr,
             rust_vec_len,
             data_len,
         ),
-        70 => wire__crate__api__transport__transport_cancel_token_new_impl(
+        82 => wire__crate__api__transport__transport_cancel_token_new_impl(
             ptr,
             rust_vec_len,
             data_len,
         ),
-        71 => wire__crate__api__transport__transport_client_create_sync_impl(
+        83 => wire__crate__api__transport__transport_client_create_sync_impl(
             ptr,
             rust_vec_len,
             data_len,
         ),
-        72 => wire__crate__api__transport__transport_client_dispose_sync_impl(
+        84 => wire__crate__api__transport__transport_client_dispose_sync_impl(
             ptr,
             rust_vec_len,
             data_len,
         ),
-        73 => wire__crate__api__transport__transport_client_is_disposed_impl(
+        85 => wire__crate__api__transport__transport_client_is_disposed_impl(
             ptr,
             rust_vec_len,
             data_len,
         ),
-        76 => wire__crate__api__ugoira__ugoira_archive_entries_impl(ptr, rust_vec_len, data_len),
-        77 => wire__crate__api__ugoira__ugoira_dispose_archive_impl(ptr, rust_vec_len, data_len),
-        78 => wire__crate__api__ugoira__ugoira_inflate_capped_impl(ptr, rust_vec_len, data_len),
-        80 => wire__crate__api__ugoira__ugoira_open_bytes_sync_impl(ptr, rust_vec_len, data_len),
-        82 => wire__crate__api__ugoira__ugoira_parse_frame_header_impl(ptr, rust_vec_len, data_len),
-        84 => {
+        88 => wire__crate__api__ugoira__ugoira_archive_entries_impl(ptr, rust_vec_len, data_len),
+        89 => wire__crate__api__ugoira__ugoira_dispose_archive_impl(ptr, rust_vec_len, data_len),
+        90 => wire__crate__api__ugoira__ugoira_inflate_capped_impl(ptr, rust_vec_len, data_len),
+        92 => wire__crate__api__ugoira__ugoira_open_bytes_sync_impl(ptr, rust_vec_len, data_len),
+        94 => wire__crate__api__ugoira__ugoira_parse_frame_header_impl(ptr, rust_vec_len, data_len),
+        96 => {
             wire__crate__api__ugoira__ugoira_validate_frame_header_impl(ptr, rust_vec_len, data_len)
         }
         _ => unreachable!(),
@@ -6090,6 +7153,21 @@ impl flutter_rust_bridge::for_generated::IntoDartExceptPrimitive for FrbWrapper<
 
 impl flutter_rust_bridge::IntoIntoDart<FrbWrapper<NativeCancelToken>> for NativeCancelToken {
     fn into_into_dart(self) -> FrbWrapper<NativeCancelToken> {
+        self.into()
+    }
+}
+
+// Codec=Dco (DartCObject based), see doc to use other codecs
+impl flutter_rust_bridge::IntoDart for FrbWrapper<NativeDohResolver> {
+    fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
+        flutter_rust_bridge::for_generated::rust_auto_opaque_encode::<_, MoiArc<_>>(self.0)
+            .into_dart()
+    }
+}
+impl flutter_rust_bridge::for_generated::IntoDartExceptPrimitive for FrbWrapper<NativeDohResolver> {}
+
+impl flutter_rust_bridge::IntoIntoDart<FrbWrapper<NativeDohResolver>> for NativeDohResolver {
+    fn into_into_dart(self) -> FrbWrapper<NativeDohResolver> {
         self.into()
     }
 }
@@ -6125,6 +7203,24 @@ impl flutter_rust_bridge::IntoIntoDart<FrbWrapper<NativeImageRouteScores>>
     for NativeImageRouteScores
 {
     fn into_into_dart(self) -> FrbWrapper<NativeImageRouteScores> {
+        self.into()
+    }
+}
+
+// Codec=Dco (DartCObject based), see doc to use other codecs
+impl flutter_rust_bridge::IntoDart for FrbWrapper<NativeNetworkPolicy> {
+    fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
+        flutter_rust_bridge::for_generated::rust_auto_opaque_encode::<_, MoiArc<_>>(self.0)
+            .into_dart()
+    }
+}
+impl flutter_rust_bridge::for_generated::IntoDartExceptPrimitive
+    for FrbWrapper<NativeNetworkPolicy>
+{
+}
+
+impl flutter_rust_bridge::IntoIntoDart<FrbWrapper<NativeNetworkPolicy>> for NativeNetworkPolicy {
+    fn into_into_dart(self) -> FrbWrapper<NativeNetworkPolicy> {
         self.into()
     }
 }
@@ -6307,6 +7403,28 @@ impl flutter_rust_bridge::IntoIntoDart<crate::api::net::DnsResponseDto>
     for crate::api::net::DnsResponseDto
 {
     fn into_into_dart(self) -> crate::api::net::DnsResponseDto {
+        self
+    }
+}
+// Codec=Dco (DartCObject based), see doc to use other codecs
+impl flutter_rust_bridge::IntoDart for crate::api::policy::EchConfigResultDto {
+    fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
+        [
+            self.ech_config.into_into_dart().into_dart(),
+            self.ttl_ms.into_into_dart().into_dart(),
+            self.front_addresses.into_into_dart().into_dart(),
+        ]
+        .into_dart()
+    }
+}
+impl flutter_rust_bridge::for_generated::IntoDartExceptPrimitive
+    for crate::api::policy::EchConfigResultDto
+{
+}
+impl flutter_rust_bridge::IntoIntoDart<crate::api::policy::EchConfigResultDto>
+    for crate::api::policy::EchConfigResultDto
+{
+    fn into_into_dart(self) -> crate::api::policy::EchConfigResultDto {
         self
     }
 }
@@ -6510,6 +7628,243 @@ impl flutter_rust_bridge::IntoIntoDart<crate::api::auth::PixivCallbackKindDto>
     for crate::api::auth::PixivCallbackKindDto
 {
     fn into_into_dart(self) -> crate::api::auth::PixivCallbackKindDto {
+        self
+    }
+}
+// Codec=Dco (DartCObject based), see doc to use other codecs
+impl flutter_rust_bridge::IntoDart for crate::api::policy::PolicyBufferedResponseDto {
+    fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
+        [
+            self.status_code.into_into_dart().into_dart(),
+            self.headers.into_into_dart().into_dart(),
+            self.body.into_into_dart().into_dart(),
+            self.side_effects_json.into_into_dart().into_dart(),
+        ]
+        .into_dart()
+    }
+}
+impl flutter_rust_bridge::for_generated::IntoDartExceptPrimitive
+    for crate::api::policy::PolicyBufferedResponseDto
+{
+}
+impl flutter_rust_bridge::IntoIntoDart<crate::api::policy::PolicyBufferedResponseDto>
+    for crate::api::policy::PolicyBufferedResponseDto
+{
+    fn into_into_dart(self) -> crate::api::policy::PolicyBufferedResponseDto {
+        self
+    }
+}
+// Codec=Dco (DartCObject based), see doc to use other codecs
+impl flutter_rust_bridge::IntoDart for crate::api::policy::PolicyDestinationPurposeDto {
+    fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
+        match self {
+            Self::AppApi => 0.into_dart(),
+            Self::OAuth => 1.into_dart(),
+            Self::AccountsWeb => 2.into_dart(),
+            Self::PixivWeb => 3.into_dart(),
+            Self::Image => 4.into_dart(),
+            _ => unreachable!(),
+        }
+    }
+}
+impl flutter_rust_bridge::for_generated::IntoDartExceptPrimitive
+    for crate::api::policy::PolicyDestinationPurposeDto
+{
+}
+impl flutter_rust_bridge::IntoIntoDart<crate::api::policy::PolicyDestinationPurposeDto>
+    for crate::api::policy::PolicyDestinationPurposeDto
+{
+    fn into_into_dart(self) -> crate::api::policy::PolicyDestinationPurposeDto {
+        self
+    }
+}
+// Codec=Dco (DartCObject based), see doc to use other codecs
+impl flutter_rust_bridge::IntoDart for crate::api::policy::PolicyDnsSourceDto {
+    fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
+        match self {
+            Self::None => 0.into_dart(),
+            Self::System => 1.into_dart(),
+            Self::Doh => 2.into_dart(),
+            _ => unreachable!(),
+        }
+    }
+}
+impl flutter_rust_bridge::for_generated::IntoDartExceptPrimitive
+    for crate::api::policy::PolicyDnsSourceDto
+{
+}
+impl flutter_rust_bridge::IntoIntoDart<crate::api::policy::PolicyDnsSourceDto>
+    for crate::api::policy::PolicyDnsSourceDto
+{
+    fn into_into_dart(self) -> crate::api::policy::PolicyDnsSourceDto {
+        self
+    }
+}
+// Codec=Dco (DartCObject based), see doc to use other codecs
+impl flutter_rust_bridge::IntoDart for crate::api::policy::PolicyErrorKindDto {
+    fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
+        match self {
+            Self::Disposed => 0.into_dart(),
+            Self::StaleRevision => 1.into_dart(),
+            Self::DestinationNotAllowed => 2.into_dart(),
+            Self::LocalNetworkBlocked => 3.into_dart(),
+            Self::NoOtherImageRoute => 4.into_dart(),
+            Self::NoImageFront => 5.into_dart(),
+            Self::Redirect => 6.into_dart(),
+            Self::InvalidRoute => 7.into_dart(),
+            Self::InvalidName => 8.into_dart(),
+            Self::InvalidEndpoint => 9.into_dart(),
+            Self::Cancelled => 10.into_dart(),
+            Self::Timeout => 11.into_dart(),
+            Self::Resolution => 12.into_dart(),
+            Self::Transport => 13.into_dart(),
+            _ => unreachable!(),
+        }
+    }
+}
+impl flutter_rust_bridge::for_generated::IntoDartExceptPrimitive
+    for crate::api::policy::PolicyErrorKindDto
+{
+}
+impl flutter_rust_bridge::IntoIntoDart<crate::api::policy::PolicyErrorKindDto>
+    for crate::api::policy::PolicyErrorKindDto
+{
+    fn into_into_dart(self) -> crate::api::policy::PolicyErrorKindDto {
+        self
+    }
+}
+// Codec=Dco (DartCObject based), see doc to use other codecs
+impl flutter_rust_bridge::IntoDart for crate::api::policy::PolicyFailureKindDto {
+    fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
+        match self {
+            Self::Dns => 0.into_dart(),
+            Self::Connect => 1.into_dart(),
+            Self::Timeout => 2.into_dart(),
+            Self::Reset => 3.into_dart(),
+            Self::TlsHandshake => 4.into_dart(),
+            Self::CertificateMismatch => 5.into_dart(),
+            Self::Cancelled => 6.into_dart(),
+            Self::Http => 7.into_dart(),
+            Self::Auth => 8.into_dart(),
+            Self::RateLimit => 9.into_dart(),
+            Self::Parse => 10.into_dart(),
+            Self::Redirect => 11.into_dart(),
+            Self::Unknown => 12.into_dart(),
+            _ => unreachable!(),
+        }
+    }
+}
+impl flutter_rust_bridge::for_generated::IntoDartExceptPrimitive
+    for crate::api::policy::PolicyFailureKindDto
+{
+}
+impl flutter_rust_bridge::IntoIntoDart<crate::api::policy::PolicyFailureKindDto>
+    for crate::api::policy::PolicyFailureKindDto
+{
+    fn into_into_dart(self) -> crate::api::policy::PolicyFailureKindDto {
+        self
+    }
+}
+// Codec=Dco (DartCObject based), see doc to use other codecs
+impl flutter_rust_bridge::IntoDart for crate::api::policy::PolicyFfiError {
+    fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
+        [
+            self.kind.into_into_dart().into_dart(),
+            self.failure_kind.into_into_dart().into_dart(),
+            self.status_code.into_into_dart().into_dart(),
+            self.host.into_into_dart().into_dart(),
+            self.message.into_into_dart().into_dart(),
+        ]
+        .into_dart()
+    }
+}
+impl flutter_rust_bridge::for_generated::IntoDartExceptPrimitive
+    for crate::api::policy::PolicyFfiError
+{
+}
+impl flutter_rust_bridge::IntoIntoDart<crate::api::policy::PolicyFfiError>
+    for crate::api::policy::PolicyFfiError
+{
+    fn into_into_dart(self) -> crate::api::policy::PolicyFfiError {
+        self
+    }
+}
+// Codec=Dco (DartCObject based), see doc to use other codecs
+impl flutter_rust_bridge::IntoDart for crate::api::policy::PolicyHttpRequestDto {
+    fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
+        [
+            self.purpose.into_into_dart().into_dart(),
+            self.method.into_into_dart().into_dart(),
+            self.url.into_into_dart().into_dart(),
+            self.headers.into_into_dart().into_dart(),
+            self.body.into_into_dart().into_dart(),
+            self.background.into_into_dart().into_dart(),
+            self.pin_resuming.into_into_dart().into_dart(),
+            self.pin_away.into_into_dart().into_dart(),
+            self.pin_route.into_into_dart().into_dart(),
+            self.avoid_candidates.into_into_dart().into_dart(),
+        ]
+        .into_dart()
+    }
+}
+impl flutter_rust_bridge::for_generated::IntoDartExceptPrimitive
+    for crate::api::policy::PolicyHttpRequestDto
+{
+}
+impl flutter_rust_bridge::IntoIntoDart<crate::api::policy::PolicyHttpRequestDto>
+    for crate::api::policy::PolicyHttpRequestDto
+{
+    fn into_into_dart(self) -> crate::api::policy::PolicyHttpRequestDto {
+        self
+    }
+}
+// Codec=Dco (DartCObject based), see doc to use other codecs
+impl flutter_rust_bridge::IntoDart for crate::api::policy::PolicyStreamEventDto {
+    fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
+        [
+            self.kind.into_into_dart().into_dart(),
+            self.status_code.into_into_dart().into_dart(),
+            self.headers.into_into_dart().into_dart(),
+            self.chunk.into_into_dart().into_dart(),
+            self.pinned_route.into_into_dart().into_dart(),
+            self.sent_candidates.into_into_dart().into_dart(),
+            self.side_effects_json.into_into_dart().into_dart(),
+            self.error.into_into_dart().into_dart(),
+        ]
+        .into_dart()
+    }
+}
+impl flutter_rust_bridge::for_generated::IntoDartExceptPrimitive
+    for crate::api::policy::PolicyStreamEventDto
+{
+}
+impl flutter_rust_bridge::IntoIntoDart<crate::api::policy::PolicyStreamEventDto>
+    for crate::api::policy::PolicyStreamEventDto
+{
+    fn into_into_dart(self) -> crate::api::policy::PolicyStreamEventDto {
+        self
+    }
+}
+// Codec=Dco (DartCObject based), see doc to use other codecs
+impl flutter_rust_bridge::IntoDart for crate::api::policy::PolicyStreamEventKindDto {
+    fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
+        match self {
+            Self::Head => 0.into_dart(),
+            Self::Chunk => 1.into_dart(),
+            Self::Done => 2.into_dart(),
+            Self::Error => 3.into_dart(),
+            _ => unreachable!(),
+        }
+    }
+}
+impl flutter_rust_bridge::for_generated::IntoDartExceptPrimitive
+    for crate::api::policy::PolicyStreamEventKindDto
+{
+}
+impl flutter_rust_bridge::IntoIntoDart<crate::api::policy::PolicyStreamEventKindDto>
+    for crate::api::policy::PolicyStreamEventKindDto
+{
+    fn into_into_dart(self) -> crate::api::policy::PolicyStreamEventKindDto {
         self
     }
 }
@@ -7298,6 +8653,31 @@ impl flutter_rust_bridge::IntoIntoDart<crate::api::recommend::RecWorkSubtypeDto>
     }
 }
 // Codec=Dco (DartCObject based), see doc to use other codecs
+impl flutter_rust_bridge::IntoDart for crate::api::policy::ResolvedHostDto {
+    fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
+        [
+            self.host.into_into_dart().into_dart(),
+            self.addresses.into_into_dart().into_dart(),
+            self.dns_source.into_into_dart().into_dart(),
+            self.revision_value.into_into_dart().into_dart(),
+            self.network_identity.into_into_dart().into_dart(),
+            self.ttl_ms.into_into_dart().into_dart(),
+        ]
+        .into_dart()
+    }
+}
+impl flutter_rust_bridge::for_generated::IntoDartExceptPrimitive
+    for crate::api::policy::ResolvedHostDto
+{
+}
+impl flutter_rust_bridge::IntoIntoDart<crate::api::policy::ResolvedHostDto>
+    for crate::api::policy::ResolvedHostDto
+{
+    fn into_into_dart(self) -> crate::api::policy::ResolvedHostDto {
+        self
+    }
+}
+// Codec=Dco (DartCObject based), see doc to use other codecs
 impl flutter_rust_bridge::IntoDart for crate::api::storage::StorageDbKindDto {
     fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
         match self {
@@ -7831,6 +9211,13 @@ impl SseEncode for NativeCancelToken {
     }
 }
 
+impl SseEncode for NativeDohResolver {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <RustOpaqueMoi<flutter_rust_bridge::for_generated::RustAutoOpaqueInner<NativeDohResolver>>>::sse_encode(flutter_rust_bridge::for_generated::rust_auto_opaque_encode::<_, MoiArc<_>>(self), serializer);
+    }
+}
+
 impl SseEncode for NativeGifEncoder {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
@@ -7847,6 +9234,13 @@ impl SseEncode for NativeImageRouteScores {
             flutter_rust_bridge::for_generated::rust_auto_opaque_encode::<_, MoiArc<_>>(self),
             serializer,
         );
+    }
+}
+
+impl SseEncode for NativeNetworkPolicy {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <RustOpaqueMoi<flutter_rust_bridge::for_generated::RustAutoOpaqueInner<NativeNetworkPolicy>>>::sse_encode(flutter_rust_bridge::for_generated::rust_auto_opaque_encode::<_, MoiArc<_>>(self), serializer);
     }
 }
 
@@ -7930,6 +9324,17 @@ impl SseEncode
 }
 
 impl SseEncode
+    for RustOpaqueMoi<flutter_rust_bridge::for_generated::RustAutoOpaqueInner<NativeDohResolver>>
+{
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        let (ptr, size) = self.sse_encode_raw();
+        <usize>::sse_encode(ptr, serializer);
+        <i32>::sse_encode(size, serializer);
+    }
+}
+
+impl SseEncode
     for RustOpaqueMoi<flutter_rust_bridge::for_generated::RustAutoOpaqueInner<NativeGifEncoder>>
 {
     // Codec=Sse (Serialization based), see doc to use other codecs
@@ -7944,6 +9349,17 @@ impl SseEncode
     for RustOpaqueMoi<
         flutter_rust_bridge::for_generated::RustAutoOpaqueInner<NativeImageRouteScores>,
     >
+{
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        let (ptr, size) = self.sse_encode_raw();
+        <usize>::sse_encode(ptr, serializer);
+        <i32>::sse_encode(size, serializer);
+    }
+}
+
+impl SseEncode
+    for RustOpaqueMoi<flutter_rust_bridge::for_generated::RustAutoOpaqueInner<NativeNetworkPolicy>>
 {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
@@ -7985,6 +9401,18 @@ impl SseEncode
         let (ptr, size) = self.sse_encode_raw();
         <usize>::sse_encode(ptr, serializer);
         <i32>::sse_encode(size, serializer);
+    }
+}
+
+impl SseEncode
+    for StreamSink<
+        crate::api::policy::PolicyStreamEventDto,
+        flutter_rust_bridge::for_generated::SseCodec,
+    >
+{
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        unimplemented!("")
     }
 }
 
@@ -8075,6 +9503,15 @@ impl SseEncode for crate::api::net::DnsResponseDto {
         <Option<crate::api::net::DnsQuestionDto>>::sse_encode(self.question, serializer);
         <Vec<crate::api::net::DnsAnswerDto>>::sse_encode(self.answers, serializer);
         <u32>::sse_encode(self.raw_size, serializer);
+    }
+}
+
+impl SseEncode for crate::api::policy::EchConfigResultDto {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <Vec<u8>>::sse_encode(self.ech_config, serializer);
+        <i64>::sse_encode(self.ttl_ms, serializer);
+        <Vec<String>>::sse_encode(self.front_addresses, serializer);
     }
 }
 
@@ -8427,6 +9864,16 @@ impl SseEncode for Option<String> {
     }
 }
 
+impl SseEncode for Option<bool> {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <bool>::sse_encode(self.is_some(), serializer);
+        if let Some(value) = self {
+            <bool>::sse_encode(value, serializer);
+        }
+    }
+}
+
 impl SseEncode for Option<crate::api::net::ContentRangeDto> {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
@@ -8453,6 +9900,26 @@ impl SseEncode for Option<i64> {
         <bool>::sse_encode(self.is_some(), serializer);
         if let Some(value) = self {
             <i64>::sse_encode(value, serializer);
+        }
+    }
+}
+
+impl SseEncode for Option<crate::api::policy::PolicyFailureKindDto> {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <bool>::sse_encode(self.is_some(), serializer);
+        if let Some(value) = self {
+            <crate::api::policy::PolicyFailureKindDto>::sse_encode(value, serializer);
+        }
+    }
+}
+
+impl SseEncode for Option<crate::api::policy::PolicyFfiError> {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <bool>::sse_encode(self.is_some(), serializer);
+        if let Some(value) = self {
+            <crate::api::policy::PolicyFfiError>::sse_encode(value, serializer);
         }
     }
 }
@@ -8503,6 +9970,16 @@ impl SseEncode for Option<u16> {
         <bool>::sse_encode(self.is_some(), serializer);
         if let Some(value) = self {
             <u16>::sse_encode(value, serializer);
+        }
+    }
+}
+
+impl SseEncode for Option<Vec<String>> {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <bool>::sse_encode(self.is_some(), serializer);
+        if let Some(value) = self {
+            <Vec<String>>::sse_encode(value, serializer);
         }
     }
 }
@@ -8570,6 +10047,172 @@ impl SseEncode for crate::api::auth::PixivCallbackKindDto {
                 crate::api::auth::PixivCallbackKindDto::Code => 0,
                 crate::api::auth::PixivCallbackKindDto::Other => 1,
                 crate::api::auth::PixivCallbackKindDto::Invalid => 2,
+                _ => {
+                    unimplemented!("");
+                }
+            },
+            serializer,
+        );
+    }
+}
+
+impl SseEncode for crate::api::policy::PolicyBufferedResponseDto {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <u16>::sse_encode(self.status_code, serializer);
+        <Vec<crate::api::transport::TransportHeaderDto>>::sse_encode(self.headers, serializer);
+        <Vec<u8>>::sse_encode(self.body, serializer);
+        <String>::sse_encode(self.side_effects_json, serializer);
+    }
+}
+
+impl SseEncode for crate::api::policy::PolicyDestinationPurposeDto {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <i32>::sse_encode(
+            match self {
+                crate::api::policy::PolicyDestinationPurposeDto::AppApi => 0,
+                crate::api::policy::PolicyDestinationPurposeDto::OAuth => 1,
+                crate::api::policy::PolicyDestinationPurposeDto::AccountsWeb => 2,
+                crate::api::policy::PolicyDestinationPurposeDto::PixivWeb => 3,
+                crate::api::policy::PolicyDestinationPurposeDto::Image => 4,
+                _ => {
+                    unimplemented!("");
+                }
+            },
+            serializer,
+        );
+    }
+}
+
+impl SseEncode for crate::api::policy::PolicyDnsSourceDto {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <i32>::sse_encode(
+            match self {
+                crate::api::policy::PolicyDnsSourceDto::None => 0,
+                crate::api::policy::PolicyDnsSourceDto::System => 1,
+                crate::api::policy::PolicyDnsSourceDto::Doh => 2,
+                _ => {
+                    unimplemented!("");
+                }
+            },
+            serializer,
+        );
+    }
+}
+
+impl SseEncode for crate::api::policy::PolicyErrorKindDto {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <i32>::sse_encode(
+            match self {
+                crate::api::policy::PolicyErrorKindDto::Disposed => 0,
+                crate::api::policy::PolicyErrorKindDto::StaleRevision => 1,
+                crate::api::policy::PolicyErrorKindDto::DestinationNotAllowed => 2,
+                crate::api::policy::PolicyErrorKindDto::LocalNetworkBlocked => 3,
+                crate::api::policy::PolicyErrorKindDto::NoOtherImageRoute => 4,
+                crate::api::policy::PolicyErrorKindDto::NoImageFront => 5,
+                crate::api::policy::PolicyErrorKindDto::Redirect => 6,
+                crate::api::policy::PolicyErrorKindDto::InvalidRoute => 7,
+                crate::api::policy::PolicyErrorKindDto::InvalidName => 8,
+                crate::api::policy::PolicyErrorKindDto::InvalidEndpoint => 9,
+                crate::api::policy::PolicyErrorKindDto::Cancelled => 10,
+                crate::api::policy::PolicyErrorKindDto::Timeout => 11,
+                crate::api::policy::PolicyErrorKindDto::Resolution => 12,
+                crate::api::policy::PolicyErrorKindDto::Transport => 13,
+                _ => {
+                    unimplemented!("");
+                }
+            },
+            serializer,
+        );
+    }
+}
+
+impl SseEncode for crate::api::policy::PolicyFailureKindDto {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <i32>::sse_encode(
+            match self {
+                crate::api::policy::PolicyFailureKindDto::Dns => 0,
+                crate::api::policy::PolicyFailureKindDto::Connect => 1,
+                crate::api::policy::PolicyFailureKindDto::Timeout => 2,
+                crate::api::policy::PolicyFailureKindDto::Reset => 3,
+                crate::api::policy::PolicyFailureKindDto::TlsHandshake => 4,
+                crate::api::policy::PolicyFailureKindDto::CertificateMismatch => 5,
+                crate::api::policy::PolicyFailureKindDto::Cancelled => 6,
+                crate::api::policy::PolicyFailureKindDto::Http => 7,
+                crate::api::policy::PolicyFailureKindDto::Auth => 8,
+                crate::api::policy::PolicyFailureKindDto::RateLimit => 9,
+                crate::api::policy::PolicyFailureKindDto::Parse => 10,
+                crate::api::policy::PolicyFailureKindDto::Redirect => 11,
+                crate::api::policy::PolicyFailureKindDto::Unknown => 12,
+                _ => {
+                    unimplemented!("");
+                }
+            },
+            serializer,
+        );
+    }
+}
+
+impl SseEncode for crate::api::policy::PolicyFfiError {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <crate::api::policy::PolicyErrorKindDto>::sse_encode(self.kind, serializer);
+        <Option<crate::api::policy::PolicyFailureKindDto>>::sse_encode(
+            self.failure_kind,
+            serializer,
+        );
+        <Option<u16>>::sse_encode(self.status_code, serializer);
+        <Option<String>>::sse_encode(self.host, serializer);
+        <String>::sse_encode(self.message, serializer);
+    }
+}
+
+impl SseEncode for crate::api::policy::PolicyHttpRequestDto {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <crate::api::policy::PolicyDestinationPurposeDto>::sse_encode(self.purpose, serializer);
+        <String>::sse_encode(self.method, serializer);
+        <String>::sse_encode(self.url, serializer);
+        <Vec<crate::api::transport::TransportHeaderDto>>::sse_encode(self.headers, serializer);
+        <Vec<u8>>::sse_encode(self.body, serializer);
+        <bool>::sse_encode(self.background, serializer);
+        <Option<bool>>::sse_encode(self.pin_resuming, serializer);
+        <Option<String>>::sse_encode(self.pin_away, serializer);
+        <Option<String>>::sse_encode(self.pin_route, serializer);
+        <Vec<String>>::sse_encode(self.avoid_candidates, serializer);
+    }
+}
+
+impl SseEncode for crate::api::policy::PolicyStreamEventDto {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <crate::api::policy::PolicyStreamEventKindDto>::sse_encode(self.kind, serializer);
+        <Option<u16>>::sse_encode(self.status_code, serializer);
+        <Option<Vec<crate::api::transport::TransportHeaderDto>>>::sse_encode(
+            self.headers,
+            serializer,
+        );
+        <Option<Vec<u8>>>::sse_encode(self.chunk, serializer);
+        <Option<String>>::sse_encode(self.pinned_route, serializer);
+        <Option<Vec<String>>>::sse_encode(self.sent_candidates, serializer);
+        <Option<String>>::sse_encode(self.side_effects_json, serializer);
+        <Option<crate::api::policy::PolicyFfiError>>::sse_encode(self.error, serializer);
+    }
+}
+
+impl SseEncode for crate::api::policy::PolicyStreamEventKindDto {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <i32>::sse_encode(
+            match self {
+                crate::api::policy::PolicyStreamEventKindDto::Head => 0,
+                crate::api::policy::PolicyStreamEventKindDto::Chunk => 1,
+                crate::api::policy::PolicyStreamEventKindDto::Done => 2,
+                crate::api::policy::PolicyStreamEventKindDto::Error => 3,
                 _ => {
                     unimplemented!("");
                 }
@@ -9094,6 +10737,18 @@ impl SseEncode for (String, String) {
     }
 }
 
+impl SseEncode for crate::api::policy::ResolvedHostDto {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <String>::sse_encode(self.host, serializer);
+        <Vec<String>>::sse_encode(self.addresses, serializer);
+        <crate::api::policy::PolicyDnsSourceDto>::sse_encode(self.dns_source, serializer);
+        <i64>::sse_encode(self.revision_value, serializer);
+        <String>::sse_encode(self.network_identity, serializer);
+        <i64>::sse_encode(self.ttl_ms, serializer);
+    }
+}
+
 impl SseEncode for crate::api::storage::StorageDbKindDto {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
@@ -9448,6 +11103,7 @@ mod io {
     use super::*;
     use crate::api::media::*;
     use crate::api::net::*;
+    use crate::api::policy::*;
     use crate::api::storage::*;
     use crate::api::transport::*;
     use crate::api::ugoira::*;
@@ -9476,6 +11132,20 @@ mod io {
     }
 
     #[unsafe(no_mangle)]
+    pub extern "C" fn frbgen_parfait_native_rust_arc_increment_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerNativeDohResolver(
+        ptr: *const std::ffi::c_void,
+    ) {
+        MoiArc::<flutter_rust_bridge::for_generated::RustAutoOpaqueInner<NativeDohResolver>>::increment_strong_count(ptr as _);
+    }
+
+    #[unsafe(no_mangle)]
+    pub extern "C" fn frbgen_parfait_native_rust_arc_decrement_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerNativeDohResolver(
+        ptr: *const std::ffi::c_void,
+    ) {
+        MoiArc::<flutter_rust_bridge::for_generated::RustAutoOpaqueInner<NativeDohResolver>>::decrement_strong_count(ptr as _);
+    }
+
+    #[unsafe(no_mangle)]
     pub extern "C" fn frbgen_parfait_native_rust_arc_increment_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerNativeGifEncoder(
         ptr: *const std::ffi::c_void,
     ) {
@@ -9501,6 +11171,20 @@ mod io {
         ptr: *const std::ffi::c_void,
     ) {
         MoiArc::<flutter_rust_bridge::for_generated::RustAutoOpaqueInner<NativeImageRouteScores>>::decrement_strong_count(ptr as _);
+    }
+
+    #[unsafe(no_mangle)]
+    pub extern "C" fn frbgen_parfait_native_rust_arc_increment_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerNativeNetworkPolicy(
+        ptr: *const std::ffi::c_void,
+    ) {
+        MoiArc::<flutter_rust_bridge::for_generated::RustAutoOpaqueInner<NativeNetworkPolicy>>::increment_strong_count(ptr as _);
+    }
+
+    #[unsafe(no_mangle)]
+    pub extern "C" fn frbgen_parfait_native_rust_arc_decrement_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerNativeNetworkPolicy(
+        ptr: *const std::ffi::c_void,
+    ) {
+        MoiArc::<flutter_rust_bridge::for_generated::RustAutoOpaqueInner<NativeNetworkPolicy>>::decrement_strong_count(ptr as _);
     }
 
     #[unsafe(no_mangle)]
@@ -9559,6 +11243,7 @@ mod web {
     use super::*;
     use crate::api::media::*;
     use crate::api::net::*;
+    use crate::api::policy::*;
     use crate::api::storage::*;
     use crate::api::transport::*;
     use crate::api::ugoira::*;
@@ -9589,6 +11274,20 @@ mod web {
     }
 
     #[wasm_bindgen]
+    pub fn rust_arc_increment_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerNativeDohResolver(
+        ptr: *const std::ffi::c_void,
+    ) {
+        MoiArc::<flutter_rust_bridge::for_generated::RustAutoOpaqueInner<NativeDohResolver>>::increment_strong_count(ptr as _);
+    }
+
+    #[wasm_bindgen]
+    pub fn rust_arc_decrement_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerNativeDohResolver(
+        ptr: *const std::ffi::c_void,
+    ) {
+        MoiArc::<flutter_rust_bridge::for_generated::RustAutoOpaqueInner<NativeDohResolver>>::decrement_strong_count(ptr as _);
+    }
+
+    #[wasm_bindgen]
     pub fn rust_arc_increment_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerNativeGifEncoder(
         ptr: *const std::ffi::c_void,
     ) {
@@ -9614,6 +11313,20 @@ mod web {
         ptr: *const std::ffi::c_void,
     ) {
         MoiArc::<flutter_rust_bridge::for_generated::RustAutoOpaqueInner<NativeImageRouteScores>>::decrement_strong_count(ptr as _);
+    }
+
+    #[wasm_bindgen]
+    pub fn rust_arc_increment_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerNativeNetworkPolicy(
+        ptr: *const std::ffi::c_void,
+    ) {
+        MoiArc::<flutter_rust_bridge::for_generated::RustAutoOpaqueInner<NativeNetworkPolicy>>::increment_strong_count(ptr as _);
+    }
+
+    #[wasm_bindgen]
+    pub fn rust_arc_decrement_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerNativeNetworkPolicy(
+        ptr: *const std::ffi::c_void,
+    ) {
+        MoiArc::<flutter_rust_bridge::for_generated::RustAutoOpaqueInner<NativeNetworkPolicy>>::decrement_strong_count(ptr as _);
     }
 
     #[wasm_bindgen]

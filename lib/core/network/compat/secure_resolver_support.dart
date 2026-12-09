@@ -1,10 +1,9 @@
 import 'dart:async';
 import 'dart:io';
 
-import 'package:http/http.dart' as http;
-import 'package:http/io_client.dart';
 import 'package:parfait_native/parfait_native.dart' as native;
 
+import '../local_network_address.dart';
 import 'network_contracts.dart';
 
 Future<T> raceResolverCancellation<T>(
@@ -30,51 +29,90 @@ void validateDnsName(String host) {
   }
 }
 
-/// A dart:io client whose connectionFactory steers known endpoint hosts to
-/// static IPs while keeping the URI's real hostname (SNI, Host header,
-/// certificate chain and hostname verification all unchanged). Pinned by
-/// test/tls_sni_behaviour_test.dart: a raw connectionFactory socket skips
-/// TLS entirely, so every steered socket MUST be wrapped in
-/// `SecureSocket.secure(socket, host: url.host)`.
-http.Client staticMappedDohClient(
-  Map<String, List<InternetAddress>> overrides,
-) {
-  final client = HttpClient();
-  client.findProxy = (_) => 'DIRECT';
-  if (overrides.isNotEmpty) {
-    client.connectionFactory = (url, proxyHost, proxyPort) {
-      if (url.scheme.toLowerCase() != 'https') {
-        throw const SocketException('non-https DoH endpoint rejected');
-      }
-      final addresses = overrides[url.host];
-      if (addresses == null || addresses.isEmpty) {
-        if (proxyHost != null || proxyPort != null) {
-          throw const SocketException('proxy route rejected');
-        }
-        return Socket.startConnect(url.host, url.port).then(
-          (rawTask) => ConnectionTask.fromSocket<Socket>(
-            rawTask.socket.then<Socket>(
-              (socket) => SecureSocket.secure(socket, host: url.host),
-            ),
-            rawTask.cancel,
-          ),
-        );
-      }
-      if (proxyHost != null || proxyPort != null) {
-        throw const SocketException('proxy route rejected');
-      }
-      return Socket.startConnect(addresses.first, url.port).then(
-        (rawTask) => ConnectionTask.fromSocket<Socket>(
-          rawTask.socket.then<Socket>(
-            (socket) => SecureSocket.secure(socket, host: url.host),
-          ),
-          rawTask.cancel,
-        ),
-      );
-    };
-  }
-  return IOClient(client);
-}
-
 bool isPublicNetworkAddress(InternetAddress address) =>
     native.netIsPublicNetworkIp(rawBytes: address.rawAddress);
+
+({native.NativeCancelToken token, void Function() release}) bindNativeCancel(
+  NetworkCancelSignal? cancelSignal,
+) => native.ParfaitPolicyHttp.bindCancel(
+  isCancelled: cancelSignal?.isCancelled ?? false,
+  whenCancel: cancelSignal?.whenCancel,
+);
+
+DnsSource dnsSourceFromDto(native.PolicyDnsSourceDto dto) =>
+    DnsSource.values.byName(dto.name);
+
+native.PolicyDestinationPurposeDto purposeToDto(PixivDestinationPurpose v) =>
+    switch (v) {
+      PixivDestinationPurpose.appApi =>
+        native.PolicyDestinationPurposeDto.appApi,
+      PixivDestinationPurpose.oauth => native.PolicyDestinationPurposeDto.oAuth,
+      PixivDestinationPurpose.accountsWeb =>
+        native.PolicyDestinationPurposeDto.accountsWeb,
+      PixivDestinationPurpose.pixivWeb =>
+        native.PolicyDestinationPurposeDto.pixivWeb,
+      PixivDestinationPurpose.image => native.PolicyDestinationPurposeDto.image,
+    };
+
+NetworkFailureKind failureKindFromDto(native.PolicyFailureKindDto dto) =>
+    NetworkFailureKind.values.byName(dto.name);
+
+Map<String, Object?> routeToJson(NetworkRoute route) => {
+  'kind': route.kind.name,
+  'revisionValue': route.revision.value,
+  'networkIdentity': route.revision.networkIdentity,
+  'address': route.address?.address,
+  'dnsSource': route.dnsSource.name,
+  'ttlMs': route.ttl?.inMilliseconds,
+  'echConfig': route.echConfig,
+};
+
+NetworkRoute routeFromJson(Map<String, Object?> raw) => NetworkRoute.remembered(
+  NetworkRevision(
+    (raw['revisionValue']! as num).toInt(),
+    networkIdentity: raw['networkIdentity']! as String,
+  ),
+  NetworkRouteKind.values.byName(raw['kind']! as String),
+  raw['address'] is String
+      ? InternetAddress.tryParse(raw['address']! as String)
+      : null,
+  dnsSource: DnsSource.values.byName(raw['dnsSource']! as String),
+  ttl: raw['ttlMs'] is num
+      ? Duration(milliseconds: (raw['ttlMs']! as num).toInt())
+      : null,
+  echConfig: (raw['echConfig'] as List?)?.cast<int>(),
+);
+
+Object mapPolicyFfiError(
+  native.PolicyFfiError error, {
+  PixivDestinationPurpose purpose = PixivDestinationPurpose.appApi,
+}) => switch (error.kind) {
+  native.PolicyErrorKindDto.disposed ||
+  native.PolicyErrorKindDto.staleRevision => StateError(error.message),
+  native.PolicyErrorKindDto.destinationNotAllowed => PixivDestinationException(
+    purpose,
+  ),
+  native.PolicyErrorKindDto.localNetworkBlocked => LocalNetworkBlocked(
+    error.host ?? '',
+  ),
+  native.PolicyErrorKindDto.noOtherImageRoute => const NoOtherImageRoute(),
+  native.PolicyErrorKindDto.noImageFront => const NoImageFront(),
+  native.PolicyErrorKindDto.redirect => NetworkRedirectException(
+    error.statusCode ?? 302,
+  ),
+  native.PolicyErrorKindDto.invalidRoute => ArgumentError(error.message),
+  native.PolicyErrorKindDto.cancelled => const NetworkFailureException(
+    NetworkFailureKind.cancelled,
+  ),
+  native.PolicyErrorKindDto.timeout => TimeoutException(error.message),
+  native.PolicyErrorKindDto.invalidName ||
+  native.PolicyErrorKindDto.invalidEndpoint ||
+  native.PolicyErrorKindDto.resolution => SecureResolutionException(
+    error.message,
+  ),
+  native.PolicyErrorKindDto.transport => NetworkFailureException(
+    failureKindFromDto(
+      error.failureKind ?? native.PolicyFailureKindDto.unknown,
+    ),
+  ),
+};

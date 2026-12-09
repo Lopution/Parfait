@@ -3,7 +3,9 @@ name = "parfait-cli"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
-description = "Standalone CLI proving parfait-core runs without Flutter."
+description = "Standalone CLI proving parfait-core and parfait-net run without Flutter."
 
 [dependencies]
 parfait-core.workspace = true
+parfait-net.workspace = true
+tokio = { version = "1.52", features = ["rt-multi-thread"] }

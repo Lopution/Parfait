@@ -837,6 +837,8 @@ name = "parfait-cli"
 version = "0.1.0"
 dependencies = [
  "parfait-core",
+ "parfait-net",
+ "tokio",
 ]
 
 [[package]]

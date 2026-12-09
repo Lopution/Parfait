@@ -183,7 +183,7 @@ pub struct NativeTransportClient {
 
 #[frb(opaque)]
 pub struct NativeCancelToken {
-    inner: CancellationToken,
+    pub(crate) inner: CancellationToken,
 }
 
 #[frb(sync)]
