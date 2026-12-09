@@ -1,6 +1,6 @@
 import 'dart:convert';
 
-import '../settings/app_settings.dart';
+import '../settings/settings_enums.dart';
 import 'json_read.dart';
 
 /// Non-secret value objects describing one Pixiv illust.

@@ -6,6 +6,7 @@ applies_to:
   - lib/core/network/api_error.dart
   - lib/core/network/local_network_address.dart
   - lib/core/network/compat/continued_fetch.dart
+  - lib/core/network/compat/forwarding_byte_subscription.dart
   - lib/core/network/compat/network_policy.dart
   - lib/core/network/compat/network_policy_idle_guard.dart
   - lib/core/network/compat/network_policy_ladder.dart
@@ -18,7 +19,7 @@ applies_to:
   - lib/core/image/image_worker_providers.dart
   - lib/core/platform/local_network.dart
   - lib/core/settings/network_endpoint_validation.dart
-reviewed: 2026-12-05
+reviewed: 2026-12-09
 ---
 
 # Network auth, clients, diagnostics and continued transfers
@@ -53,7 +54,7 @@ reviewed: 2026-12-05
 - **Rule:** The image idle guard drops late cancel errors from rhttp streams and resolves `cancel()` immediately without waiting on Rust; any other rhttp body cancel wraps `cancel()` in `try` or `.ignore()`, never `unawaited`.
 - **Why:** Uncaught late `AnyhowException` killed the image worker isolate and delayed stall detection by 15–30 s.
 - **Check:** `test/restricted_compat_image_test.dart` "a body error after the idle timeout is dropped" "a cancel completes though the body errs after it" "a mapped body errors after an idle gap though its cancel waits"
-- **Code:** `lib/core/network/compat/network_policy.dart`, `lib/core/network/compat/network_policy_idle_guard.dart`
+- **Code:** `lib/core/network/compat/forwarding_byte_subscription.dart`, `lib/core/network/compat/network_policy.dart`, `lib/core/network/compat/network_policy_idle_guard.dart`
 
 ## Clients and diagnostics
 

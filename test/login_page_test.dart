@@ -8,7 +8,7 @@ import 'package:http/testing.dart';
 import 'package:parfait/app/navigation/routes.dart';
 import 'package:parfait/app/ui/ui.dart';
 import 'package:parfait/core/auth/account.dart';
-import 'package:parfait/core/auth/account_store.dart';
+import 'package:parfait/core/auth/oauth_providers.dart';
 import 'package:parfait/core/auth/account_transfer_service.dart';
 import 'package:parfait/core/auth/credential.dart';
 import 'package:parfait/core/auth/oauth_service.dart';

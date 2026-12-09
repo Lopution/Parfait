@@ -2,28 +2,14 @@ import 'package:flutter/foundation.dart';
 
 import '../mutation/mutation_models.dart';
 import '../mutation/optimistic_toggle_store.dart';
+import '../settings/settings_enums.dart';
+
+export '../settings/settings_enums.dart'
+    show BookmarkRestrict, bookmarkRestrictFromJson, bookmarkRestrictWire;
 
 /// Entity types that support bookmarks. Novel is reserved for the Novel
 /// surfaces; this task only validates the Illust path (design §Compatibility).
 enum BookmarkEntityType { illust, novel }
-
-/// Bookmark visibility, mirroring the Pixiv `restrict` values.
-enum BookmarkRestrict { public, private }
-
-/// Wire value for the Pixiv `restrict` parameter.
-String bookmarkRestrictWire(BookmarkRestrict restrict) =>
-    restrict == BookmarkRestrict.private ? 'private' : 'public';
-
-/// Decodes a persisted [BookmarkRestrict] wire string, keeping [fallback] on
-/// missing or unknown values.
-BookmarkRestrict bookmarkRestrictFromJson(
-  Object? value,
-  BookmarkRestrict fallback,
-) => switch (value) {
-  'private' => BookmarkRestrict.private,
-  'public' => BookmarkRestrict.public,
-  _ => fallback,
-};
 
 /// Pixiv wire sentinel for bookmarks that have no user bookmark tags.
 const String kUncategorizedBookmarkTag = '未分類';

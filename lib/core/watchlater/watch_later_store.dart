@@ -3,31 +3,14 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../auth/account_store.dart';
 import '../entity/illust_entity.dart';
 import '../errors/no_retry.dart';
-import '../network/data_worker.dart';
-import '../platform/app_storage_paths.dart';
 import '../recommendation/recommendation_providers.dart';
-import 'watch_later_database.dart';
+import 'watch_later_providers.dart';
 import 'watch_later_repository.dart';
 
-final watchLaterDatabaseProvider = Provider<WatchLaterDatabase>((ref) {
-  final database = WatchLaterDatabase(
-    databasePath: ref
-        .watch(appStoragePathsProvider)
-        .databasePath(WatchLaterDatabase.databaseName),
-  );
-  ref.onDispose(database.close);
-  return database;
-});
+export 'watch_later_providers.dart';
 
 /// What [WatchLaterStore.removeAll] took off whose list.
 typedef WatchLaterRemoval = ({String accountId, List<WatchLaterEntry> entries});
-
-final watchLaterRepositoryProvider = Provider<WatchLaterRepository>((ref) {
-  return WatchLaterRepository(
-    database: ref.watch(watchLaterDatabaseProvider),
-    worker: ref.watch(dataWorkerProvider),
-  );
-});
 
 /// Account-scoped watch-later list, newest first. Pure-local: the store
 /// talks to SQLite only, so the feature works without connectivity and an

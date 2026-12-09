@@ -2,7 +2,7 @@ import 'package:flutter/scheduler.dart';
 import 'package:flutter/widgets.dart';
 
 import '../../core/platform/desktop_window_channel.dart';
-import 'desktop_title_bar.dart';
+import '../layout/window_layout_spec.dart';
 
 /// Returns the global bounding [Rect] of the render box attached to [key],
 /// or `null` when not yet attached or sized.

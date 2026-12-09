@@ -2,13 +2,20 @@ import 'dart:async';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_riverpod/misc.dart' show Override;
+import 'package:go_router/go_router.dart';
 import 'package:http/http.dart' as http;
+import 'package:parfait/app/navigation/route_extras.dart';
+import 'package:parfait/app/navigation/route_query_codecs.dart';
+import 'package:parfait/app/navigation/route_search_facade.dart';
 import 'package:parfait/core/auth/account.dart';
 import 'package:parfait/core/search/search_repository.dart';
+import 'package:parfait/features/search/search_page.dart';
+import 'package:parfait/features/search/search_result_page.dart';
 
 import 'api_responses.dart';
 import 'fake_account.dart';
 import 'illust_fixtures.dart';
+import 'stub_router.dart';
 
 /// The App API's search endpoints. Every search answers [illusts] or
 /// [novels] (App API JSON) as its one page, and no users; [requests] logs
@@ -105,4 +112,47 @@ Future<ProviderContainer> searchWorld(
   }).client,
   account: account,
   overrides: overrides,
+);
+
+/// Search-only router using the production query codecs without pulling
+/// `routes.dart` and unrelated features into search widget tests.
+GoRouter searchStubRouter(String initialLocation) => stubGoRouter(
+  initialLocation,
+  routes: [
+    GoRoute(
+      path: '/search',
+      builder: (_, _) => const SearchHomePage(),
+      routes: [
+        GoRoute(
+          path: 'input',
+          builder: (context, state) {
+            final carried = state.extra is SearchInputDraft
+                ? state.extra! as SearchInputDraft
+                : null;
+            return SearchInputPage(
+              initialKeyword:
+                  carried?.keyword ?? state.uri.queryParameters['q'] ?? '',
+              initialType:
+                  carried?.type ??
+                  searchTypeFromQuery(state.uri.queryParameters['type']),
+              initialIllustFilters: carried?.illustFilters,
+              initialNovelFilters: carried?.novelFilters,
+              onTypeChanged: (keyword, type) =>
+                  replaceSearchInput(context, keyword: keyword, type: type),
+            );
+          },
+        ),
+        GoRoute(
+          path: 'results',
+          builder: (context, state) => SearchResultPage(
+            query: searchQueryFromState(state),
+            onTypeChanged: (query) => replaceSearchResults(context, query),
+          ),
+        ),
+        stubRoute('user/:userId'),
+        stubRoute('illust/:illustId'),
+        stubRoute('novel/:novelId'),
+      ],
+    ),
+  ],
 );

@@ -5,6 +5,7 @@ import 'package:clock/clock.dart';
 import 'package:http/http.dart' as http;
 import 'package:meta/meta.dart';
 
+import '../network/compat/forwarding_byte_subscription.dart';
 import '../network/compat/network_contracts.dart';
 import 'image_fetch_scheduler.dart' show ImageFlight;
 
@@ -384,65 +385,48 @@ class _EndableBody extends Stream<List<int>> {
   }
 }
 
-class _EndableSubscription implements StreamSubscription<List<int>> {
+class _EndableSubscription extends ForwardingByteSubscription {
   _EndableSubscription(
     Stream<List<int>> source, {
-    required void Function(List<int> event)? onData,
-    required Function? onError,
-    required void Function()? onDone,
-    required bool cancelOnError,
-  }) : _onData = onData,
-       _onError = onError,
-       _onDone = onDone,
-       _cancelOnError = cancelOnError {
-    _source = source.listen(_data, onError: _sourceError, onDone: _done);
+    required super.onData,
+    required super.onError,
+    required super.onDone,
+    required super.cancelOnError,
+  }) {
+    attach(source);
   }
 
-  final Zone _zone = Zone.current;
-  final bool _cancelOnError;
-  late final StreamSubscription<List<int>> _source;
-  void Function(List<int> event)? _onData;
-  Function? _onError;
-  void Function()? _onDone;
   var _ended = false;
   var _cancelled = false;
 
-  void _data(List<int> event) {
-    if (!_ended) _onData?.call(event);
+  @override
+  void handleData(List<int> event) {
+    if (!_ended) emitData(event);
   }
 
-  void _sourceError(Object error, StackTrace stack) {
+  @override
+  void handleSourceError(Object error, StackTrace stack) {
     if (_ended) return;
-    if (_cancelOnError) {
+    if (cancelOnError) {
       _ended = true;
-      _source.cancel().ignore();
+      source.cancel().ignore();
     }
-    _error(error, stack);
+    emitError(error, stack);
   }
 
-  void _done() {
+  @override
+  void handleDone() {
     if (_ended) return;
     _ended = true;
-    _onDone?.call();
+    emitDone();
   }
 
   void end(Object error) {
     if (_ended) return;
     _ended = true;
-    _source.cancel().ignore();
-    _error(error, StackTrace.current);
-    if (!_cancelled) _onDone?.call();
-  }
-
-  void _error(Object error, StackTrace stack) {
-    final handler = _onError;
-    if (handler is void Function(Object, StackTrace)) {
-      handler(error, stack);
-    } else if (handler is void Function(Object)) {
-      handler(error);
-    } else {
-      _zone.handleUncaughtError(error, stack);
-    }
+    source.cancel().ignore();
+    emitError(error, StackTrace.current);
+    if (!_cancelled) emitDone();
   }
 
   /// Completes at once, as the idle guard's cancel does: a `map` hands an
@@ -452,38 +436,8 @@ class _EndableSubscription implements StreamSubscription<List<int>> {
     _cancelled = true;
     if (!_ended) {
       _ended = true;
-      _source.cancel().ignore();
+      source.cancel().ignore();
     }
     return Future<void>.value();
-  }
-
-  @override
-  void onData(void Function(List<int> data)? handleData) =>
-      _onData = handleData;
-
-  @override
-  void onError(Function? handleError) => _onError = handleError;
-
-  @override
-  void onDone(void Function()? handleDone) => _onDone = handleDone;
-
-  @override
-  void pause([Future<void>? resumeSignal]) => _source.pause(resumeSignal);
-
-  @override
-  void resume() => _source.resume();
-
-  @override
-  bool get isPaused => _source.isPaused;
-
-  @override
-  Future<E> asFuture<E>([E? futureValue]) {
-    final result = Completer<E>();
-    _onDone = () => result.complete(futureValue as E);
-    _onError = (Object error, StackTrace stack) {
-      cancel().ignore();
-      result.completeError(error, stack);
-    };
-    return result.future;
   }
 }

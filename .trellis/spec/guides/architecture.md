@@ -5,7 +5,7 @@ applies_to:
   - tool/gen_app_icon.py
   - tool/build_readme_assets.py
   - tool/gen_l10n_lookup.py
-reviewed: 2026-12-06
+reviewed: 2026-12-09
 ---
 
 # Architecture and ownership
@@ -24,10 +24,12 @@ reviewed: 2026-12-06
   `route_query_codecs.dart`. `lib/app/window/desktop_command_bar.dart` is
   imported only by `lib/app/app.dart` (R8); pages and shared widgets use
   `desktop_command_bar_scope.dart`. The test's allow-list stays empty.
+  Within `lib/core/`, file-level cross-subpackage cycles stay zero (intra-subpackage
+  SCCs `<= 3`); within `lib/app/`, file-level SCCs stay `<= 4`.
 - **Why:** Coupling caller facades and `DesktopCommandBarScope` to
-  `routes.dart` pulled ~538 `lib/` files into 102 test files, causing
-  slow incremental compiles and 4G local OOM kills.
-- **Check:** `test/architecture/layering_and_hygiene_test.dart` "lib import graph respects layering rules (allow-list must shrink to empty)"
+  `routes.dart` pulled ~538 `lib/` files into 102 test files, and core/app
+  import cycles forced wide incremental compiles and 4G local OOM kills.
+- **Check:** `test/architecture/layering_and_hygiene_test.dart` "lib import graph respects layering rules (allow-list must shrink to empty)" "ARCH-01 lib/core and lib/app file-level cycles stay within ratchets"
 - **Code:** `lib/app/navigation/routes.dart`, `lib/app/navigation/route_facade.dart`, `lib/app/window/desktop_command_bar_scope.dart`
 
 ### ARCH-02 Data code lives in core; shared widgets live in app

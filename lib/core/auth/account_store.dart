@@ -4,20 +4,66 @@
 library;
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import '../settings/shared_preferences.dart';
 
-import '../actionqueue/action_bootstrap.dart';
-import '../paging/feed_snapshot_store.dart';
+import '../settings/shared_preferences.dart';
 import 'account.dart';
 import 'account_repository.dart';
 import 'credential.dart';
 import 'credential_store.dart';
-import 'oauth_service.dart';
-import '../history/history_repository.dart';
-import '../network/compat/network_contracts.dart';
-import '../network/compat/network_providers.dart';
-import '../profile/web_profile_session.dart';
-import '../recommendation/recommendation_providers.dart';
+
+typedef AccountRemovalCleanup = Future<void> Function(String accountId);
+
+typedef _AccountLifecycleHooks = ({
+  void Function()? onSessionReset,
+  Future<void> Function()? onClearWebViewSession,
+  List<AccountRemovalCleanup> onAccountRemoved,
+});
+
+/// Process-scoped lifecycle hooks decoupled from [AccountStore] so auth stays
+/// acyclic with downstream stores. Production wiring lives in
+/// `account_lifecycle_wiring.dart`.
+final class AccountLifecycleRegistry {
+  final Map<Object, _AccountLifecycleHooks> _entries = {};
+
+  void Function() register({
+    void Function()? onSessionReset,
+    Future<void> Function()? onClearWebViewSession,
+    List<AccountRemovalCleanup> onAccountRemoved = const [],
+  }) {
+    final token = Object();
+    _entries[token] = (
+      onSessionReset: onSessionReset,
+      onClearWebViewSession: onClearWebViewSession,
+      onAccountRemoved: onAccountRemoved,
+    );
+    return () => _entries.remove(token);
+  }
+
+  void resetNetworkSession() {
+    for (final hooks in [..._entries.values]) {
+      hooks.onSessionReset?.call();
+    }
+  }
+
+  Future<void> clearWebViewSession() async {
+    for (final hooks in [..._entries.values]) {
+      try {
+        await hooks.onClearWebViewSession?.call();
+      } on Object {
+        // Non-fatal: missing WebView runtime must not block account transitions.
+      }
+    }
+  }
+
+  List<Future<void> Function()> removalCleanups(String accountId) => [
+    for (final hooks in [..._entries.values])
+      for (final cleanup in hooks.onAccountRemoved) () => cleanup(accountId),
+  ];
+}
+
+final accountLifecycleRegistryProvider = Provider<AccountLifecycleRegistry>(
+  (ref) => AccountLifecycleRegistry(),
+);
 
 /// Lifecycle status of the account domain.
 enum AccountStatus { ready, failure }
@@ -308,12 +354,7 @@ class AccountStore extends AsyncNotifier<AccountState> {
     StackTrace? failureStack;
     for (final cleanup in <Future<void> Function()>[
       () => credentials.delete(accountId),
-      () => ref.read(historyRepositoryProvider).clearOutbox(accountId),
-      () => ref.read(actionStoreProvider).clearAccount(accountId),
-      () => ref.read(feedSnapshotStoreProvider).clearAccount(accountId),
-      () => ref
-          .read(recommendationRepositoryProvider)
-          .clearEphemeralCaches(accountId),
+      ...ref.read(accountLifecycleRegistryProvider).removalCleanups(accountId),
     ]) {
       try {
         await cleanup();
@@ -325,13 +366,8 @@ class AccountStore extends AsyncNotifier<AccountState> {
     if (failure != null) Error.throwWithStackTrace(failure, failureStack!);
   });
 
-  Future<void> _clearWebViewSession() async {
-    try {
-      await ref.read(webProfileSessionProvider).clearSession();
-    } on Object {
-      // Non-fatal: missing WebView runtime must not block account transitions.
-    }
-  }
+  Future<void> _clearWebViewSession() =>
+      ref.read(accountLifecycleRegistryProvider).clearWebViewSession();
 
   Future<List<Account>> _resolveAuthStates(
     CredentialStore credentials,
@@ -367,7 +403,7 @@ class AccountStore extends AsyncNotifier<AccountState> {
   }
 
   void _resetNetworkSession() {
-    ref.read(networkAccessPolicyProvider).advanceNetworkRevision();
+    ref.read(accountLifecycleRegistryProvider).resetNetworkSession();
   }
 }
 
@@ -412,11 +448,3 @@ final class AccountClaim {
   static String? _currentAccountId(Ref ref) =>
       ref.read(accountStoreProvider).value?.current?.id;
 }
-
-final oauthServiceProvider = Provider<OAuthService>((ref) {
-  return OAuthService(
-    client: ref
-        .watch(pixivNetworkFactoryProvider)
-        .client(PixivDestinationPurpose.oauth),
-  );
-});

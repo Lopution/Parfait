@@ -17,6 +17,7 @@ import 'ugoira_limits.dart';
 import 'ugoira_repository.dart';
 import 'ugoira_recovery.dart';
 import 'ugoira_zip.dart';
+import 'ugoira_zip_worker.dart';
 
 enum UgoiraExportStatus {
   queued,
@@ -165,47 +166,17 @@ class ImagePackageUgoiraGifEncoder implements UgoiraGifEncoder {
 /// data keeps the UI isolate responsive and prevents a second decoded-image
 /// copy from being retained by the job.
 class _UgoiraGifWorker {
-  _UgoiraGifWorker({required this.limits}) {
-    _responses.listen(_handleMessage);
-    _errors.listen(_handleWorkerError);
-    _exits.listen((_) => _handleWorkerExit());
-    unawaited(_spawn());
-  }
-
-  final UgoiraLimits limits;
-  final _responses = ReceivePort();
-  final _errors = ReceivePort();
-  final _exits = ReceivePort();
-  final _ready = Completer<SendPort>();
-  final _pending = <int, Completer<Object?>>{};
-  Isolate? _isolate;
-  var _nextId = 0;
-  var _disposed = false;
-
-  Future<void> _spawn() async {
-    try {
-      final isolate = await Isolate.spawn<List<Object>>(
-        _ugoiraGifWorkerMain,
-        <Object>[
-          _responses.sendPort,
-          limits.maxFrameCount,
-          limits.maxFramePixels,
-          limits.maxFrameDimension,
-          limits.maxExportBytes,
-        ],
-        onError: _errors.sendPort,
-        onExit: _exits.sendPort,
-        errorsAreFatal: true,
+  _UgoiraGifWorker({required UgoiraLimits limits})
+    : _host = UgoiraIsolateHost<Object?>(
+        entryPoint: _ugoiraGifWorkerMain,
+        args: <Object>[limits],
+        disposedError: () => StateError('GIF worker is disposed'),
+        workerError: (m) => StateError('GIF worker failed: $m'),
+        unexpectedExitError: () => StateError('GIF worker exited unexpectedly'),
+        decodeReply: _decodeReply,
       );
-      if (_disposed) {
-        isolate.kill(priority: Isolate.immediate);
-        return;
-      }
-      _isolate = isolate;
-    } catch (error, stackTrace) {
-      _fail(error, stackTrace);
-    }
-  }
+
+  final UgoiraIsolateHost<Object?> _host;
 
   Future<void> addFrame({
     required int width,
@@ -244,86 +215,43 @@ class _UgoiraGifWorker {
     return result;
   }
 
-  Future<Object?> _request(Map<String, Object?> message) async {
-    if (_disposed) throw StateError('GIF worker is disposed');
-    final port = await _ready.future;
-    if (_disposed) throw StateError('GIF worker is disposed');
-    final id = _nextId++;
-    final completer = Completer<Object?>();
-    _pending[id] = completer;
-    port.send({...message, 'id': id});
-    return completer.future;
-  }
+  Future<Object?> _request(Map<String, Object?> message) =>
+      _host.request((id) => {...message, 'id': id});
 
-  Future<void> dispose() async {
-    if (_disposed) return;
-    _disposed = true;
-    _responses.close();
-    _errors.close();
-    _exits.close();
-    _isolate?.kill(priority: Isolate.immediate);
-    _fail(StateError('GIF worker disposed'), StackTrace.current);
-  }
+  Future<void> dispose() => _host.dispose();
 
-  void _handleMessage(Object? message) {
-    if (message is SendPort) {
-      if (!_ready.isCompleted) _ready.complete(message);
-      return;
-    }
+  static void _decodeReply(
+    Object? message,
+    Map<int, Completer<Object?>> pending,
+  ) {
     if (message is! Map) return;
     final id = message['id'];
     if (id is! int) return;
-    final completer = _pending.remove(id);
+    final completer = pending.remove(id);
     if (completer == null || completer.isCompleted) return;
     if (message['ok'] == true) {
       final rawBytes = message['bytes'];
-      if (rawBytes is TransferableTypedData) {
-        completer.complete(rawBytes.materialize().asUint8List());
-      } else {
-        completer.complete();
-      }
+      completer.complete(
+        rawBytes is TransferableTypedData
+            ? rawBytes.materialize().asUint8List()
+            : null,
+      );
     } else {
       completer.completeError(
         FormatException('${message['error'] ?? 'GIF worker failed'}'),
       );
     }
   }
-
-  void _handleWorkerError(Object? message) {
-    _fail(StateError('GIF worker failed: $message'), StackTrace.current);
-  }
-
-  void _handleWorkerExit() {
-    if (_disposed) return;
-    _fail(StateError('GIF worker exited unexpectedly'), StackTrace.current);
-  }
-
-  void _fail(Object error, StackTrace stackTrace) {
-    if (!_ready.isCompleted) _ready.completeError(error, stackTrace);
-    for (final completer in _pending.values) {
-      if (!completer.isCompleted) completer.completeError(error, stackTrace);
-    }
-    _pending.clear();
-  }
 }
 
 void _ugoiraGifWorkerMain(List<Object> args) {
   final parentPort = args[0] as SendPort;
-  final maxFrameCount = args[1] as int;
-  final maxFramePixels = args[2] as int;
-  final maxFrameDimension = args[3] as int;
-  final maxExportBytes = args[4] as int;
+  final workerLimits = args[1] as UgoiraLimits;
   final commands = ReceivePort();
   parentPort.send(commands.sendPort);
   final encoder = img.GifEncoder(
     numColors: 256,
     quantizerType: img.QuantizerType.octree,
-  );
-  final workerLimits = UgoiraLimits(
-    maxFrameCount: maxFrameCount,
-    maxFramePixels: maxFramePixels,
-    maxFrameDimension: maxFrameDimension,
-    maxExportBytes: maxExportBytes,
   );
   var frameCount = 0;
   var finished = false;
@@ -343,7 +271,7 @@ void _ugoiraGifWorkerMain(List<Object> args) {
           if (delay is! int || transfer is! TransferableTypedData) {
             throw const FormatException('GIF worker encoded frame malformed');
           }
-          if (frameCount >= maxFrameCount) {
+          if (frameCount >= workerLimits.maxFrameCount) {
             throw const FormatException('GIF frame count exceeds limit');
           }
           final encoded = transfer.materialize().asUint8List();
@@ -360,7 +288,7 @@ void _ugoiraGifWorkerMain(List<Object> args) {
           }
           if (frame.width > 65535 ||
               frame.height > 65535 ||
-              frame.width * frame.height > maxFramePixels) {
+              frame.width * frame.height > workerLimits.maxFramePixels) {
             throw const FormatException('GIF frame dimensions are invalid');
           }
           if (width != null &&
@@ -371,7 +299,8 @@ void _ugoiraGifWorkerMain(List<Object> args) {
           }
           encoder.addFrame(frame, duration: delay);
           final encodedLength = encoder.output?.length;
-          if (encodedLength != null && encodedLength > maxExportBytes) {
+          if (encodedLength != null &&
+              encodedLength > workerLimits.maxExportBytes) {
             throw const FormatException('GIF output exceeds limit');
           }
           width = frame.width;
@@ -393,12 +322,12 @@ void _ugoiraGifWorkerMain(List<Object> args) {
               frameHeight <= 0 ||
               frameWidth > 65535 ||
               frameHeight > 65535 ||
-              frameWidth > maxFrameDimension ||
-              frameHeight > maxFrameDimension ||
-              frameWidth * frameHeight > maxFramePixels) {
+              frameWidth > workerLimits.maxFrameDimension ||
+              frameHeight > workerLimits.maxFrameDimension ||
+              frameWidth * frameHeight > workerLimits.maxFramePixels) {
             throw const FormatException('GIF frame dimensions are invalid');
           }
-          if (frameCount >= maxFrameCount) {
+          if (frameCount >= workerLimits.maxFrameCount) {
             throw const FormatException('GIF frame count exceeds limit');
           }
           if (width != null && (width != frameWidth || height != frameHeight)) {
@@ -420,7 +349,8 @@ void _ugoiraGifWorkerMain(List<Object> args) {
           );
           encoder.addFrame(frame, duration: delay);
           final encodedLength = encoder.output?.length;
-          if (encodedLength != null && encodedLength > maxExportBytes) {
+          if (encodedLength != null &&
+              encodedLength > workerLimits.maxExportBytes) {
             throw const FormatException('GIF output exceeds limit');
           }
           width = frameWidth;

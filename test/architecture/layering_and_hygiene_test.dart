@@ -87,7 +87,7 @@ const _grandfatheredFileLineCaps = <String, int>{
   'lib/core/download/download_manager.dart': 1770,
   'lib/core/network/compat/network_policy.dart': 840,
   'lib/core/network/compat/network_policy_ladder.dart': 1179,
-  'lib/core/novel/novel_entity.dart': 1902,
+  'lib/core/novel/novel_entity.dart': 1901,
   'lib/core/paging/paged_feed_controller.dart': 911,
   'lib/core/search/search_models.dart': 921,
   'lib/features/illust/detail/illust_detail_pager_page.dart': 1040,
@@ -108,7 +108,7 @@ const _grandfatheredFileLineCaps = <String, int>{
 const _grandfatheredLibraryLineCaps = <String, int>{
   'lib/app/motion/hero_transition.dart': 1636,
   'lib/core/download/download_manager.dart': 1997,
-  'lib/core/network/compat/network_policy.dart': 2377,
+  'lib/core/network/compat/network_policy.dart': 2342,
   'lib/features/illust/viewer/image_viewer_page.dart': 2248,
   'lib/features/novel/novel_reader.dart': 1710,
   'lib/features/novel/novel_reader_stage.dart': 1777,
@@ -285,6 +285,50 @@ double _overlap(List<String> a, List<String> b) {
     }
   }
   return common / (a.length < b.length ? a.length : b.length);
+}
+
+/// Tarjan SCC over a directed file graph, returning components with > 1 node
+/// sorted largest-first.
+List<List<String>> _findSccs(
+  Iterable<String> nodes,
+  Map<String, Set<String>> adj,
+) {
+  var nextIndex = 0;
+  final index = <String, int>{};
+  final low = <String, int>{};
+  final stack = <String>[];
+  final onStack = <String>{};
+  final sccs = <List<String>>[];
+
+  void visit(String v) {
+    index[v] = low[v] = nextIndex++;
+    stack.add(v);
+    onStack.add(v);
+    for (final w in adj[v] ?? const <String>{}) {
+      if (!index.containsKey(w)) {
+        visit(w);
+        if (low[w]! < low[v]!) low[v] = low[w]!;
+      } else if (onStack.contains(w)) {
+        if (index[w]! < low[v]!) low[v] = index[w]!;
+      }
+    }
+    if (low[v] == index[v]) {
+      final comp = <String>[];
+      while (true) {
+        final w = stack.removeLast();
+        onStack.remove(w);
+        comp.add(w);
+        if (w == v) break;
+      }
+      if (comp.length > 1) sccs.add(comp..sort());
+    }
+  }
+
+  for (final node in nodes) {
+    if (!index.containsKey(node)) visit(node);
+  }
+  sccs.sort((a, b) => b.length.compareTo(a.length));
+  return sccs;
 }
 
 void main() {
@@ -790,5 +834,55 @@ void main() {
         'lib/app/motion/motion_tokens.dart',
       },
     ),
+  );
+
+  test(
+    'ARCH-01 lib/core and lib/app file-level cycles stay within ratchets',
+    () {
+      List<List<String>> layerSccs(String prefix) {
+        final nodes = {
+          for (final path in libNoComments.keys)
+            if (path.startsWith(prefix)) path,
+        };
+        final adj = <String, Set<String>>{};
+        for (final f in nodes) {
+          final src = libNoComments[f]!;
+          final targets = adj[f] = <String>{};
+          for (final m in _importOrExportRegExp.allMatches(src)) {
+            final to = _resolveUri(f, m.group(1)!);
+            if (to != null && to != f && nodes.contains(to)) targets.add(to);
+          }
+        }
+        return _findSccs(nodes, adj);
+      }
+
+      final coreSccs = layerSccs('lib/core/');
+      final coreViolations = <String>[
+        for (final comp in coreSccs)
+          if (comp.length > 3 ||
+              {for (final f in comp) f.split('/')[2]}.length > 1)
+            '[${comp.length}] ${comp.join(', ')}',
+      ];
+      expect(
+        coreViolations,
+        isEmpty,
+        reason:
+            'ARCH-01 lib/core must keep zero cross-subpackage file cycles and '
+            'intra-subpackage SCCs <= 3:\n${coreViolations.join('\n')}',
+      );
+
+      final appSccs = layerSccs('lib/app/');
+      final appViolations = <String>[
+        for (final comp in appSccs)
+          if (comp.length > 4) '[${comp.length}] ${comp.join(', ')}',
+      ];
+      expect(
+        appViolations,
+        isEmpty,
+        reason:
+            'ARCH-01 lib/app file cycles must stay <= 4 files per SCC:\n'
+            '${appViolations.join('\n')}',
+      );
+    },
   );
 }

@@ -5,10 +5,8 @@ library;
 
 import 'dart:ui';
 
-import '../bookmark/bookmark_models.dart';
 import '../download/download_destination.dart';
 import '../download/naming_rule.dart';
-import '../recommendation/recommendation_models.dart';
 import '../reverse_image/reverse_image_engine.dart';
 import '../search/search_models.dart';
 import '../updater/update_mirror.dart';
@@ -20,8 +18,6 @@ import 'settings_enums.dart';
 import 'theme_appearance_settings.dart';
 
 export 'image_mirror.dart' show ImageSourceMode, ImageMirror;
-export '../recommendation/recommendation_models.dart'
-    show ExplorationTilt, RecommendationMode;
 export '../updater/update_mirror.dart' show UpdateMirror;
 export 'settings_enums.dart';
 export 'theme_appearance_settings.dart';

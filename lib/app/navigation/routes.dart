@@ -3,7 +3,7 @@ import 'package:go_router/go_router.dart';
 import 'package:flutter/widgets.dart';
 
 import '../layout/form_factor.dart';
-import '../../core/auth/account_store.dart';
+import '../../core/auth/oauth_providers.dart';
 import '../../core/entity/comment_entity.dart';
 import '../../core/entity/illust_entity.dart';
 import '../../core/entity/illust_store.dart';

@@ -18,12 +18,17 @@ import 'package:parfait/core/paging/paged_feed_controller.dart';
 import 'package:parfait/features/login/login_webview_error_card.dart';
 import 'helpers/fake_account.dart';
 import 'helpers/localized_app.dart';
-import 'helpers/pixiv_router.dart';
 import 'helpers/prompt_host.dart';
+import 'helpers/stub_router.dart';
 import 'helpers/view_size.dart';
 
 Future<GoRouter> _pumpAuthorOnRouter(WidgetTester tester, Widget row) async {
-  final router = pixivRouter('/recommended');
+  final router = stubGoRouter(
+    '/recommended',
+    routes: [
+      stubRoute('/recommended', [stubRoute('user/:userId')]),
+    ],
+  );
   await tester.pumpWidget(
     localizedRouterApp(
       router,

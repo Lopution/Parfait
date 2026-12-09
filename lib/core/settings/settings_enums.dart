@@ -219,3 +219,88 @@ enum DownloadSubfolderMode {
   static DownloadSubfolderMode? tryFromName(Object? value) =>
       _byName(values, value);
 }
+
+/// Bookmark visibility, mirroring the Pixiv `restrict` values.
+enum BookmarkRestrict { public, private }
+
+/// Wire value for the Pixiv `restrict` parameter.
+String bookmarkRestrictWire(BookmarkRestrict restrict) =>
+    restrict == BookmarkRestrict.private ? 'private' : 'public';
+
+/// Decodes a persisted [BookmarkRestrict] wire string, keeping [fallback] on
+/// missing or unknown values.
+BookmarkRestrict bookmarkRestrictFromJson(
+  Object? value,
+  BookmarkRestrict fallback,
+) => switch (value) {
+  'private' => BookmarkRestrict.private,
+  'public' => BookmarkRestrict.public,
+  _ => fallback,
+};
+
+/// User-facing feed mode for Home Recommended (`illust` and `manga` tabs).
+enum RecommendationMode {
+  /// Direct pass-through of Pixiv's `/v1/illust/recommended`.
+  official('official'),
+
+  /// On-device taste profile + dual-source recall + weighted diversity rerank.
+  personalized('personalized');
+
+  const RecommendationMode(this.storageValue);
+
+  final String storageValue;
+
+  static RecommendationMode fromStorage(Object? value) =>
+      _byName(values, value) ?? RecommendationMode.official;
+}
+
+/// Balances In-Network / close taste against Out-of-Network discovery (`OonScorer`).
+enum ExplorationTilt {
+  /// Favors In-Network followed artists & close taste (~10% explore slots).
+  focused(
+    'focused',
+    relatedShare: 0.50,
+    exploreRatio: 0.10,
+    inNetworkMultiplier: 1.15,
+    oonMultiplier: 0.88,
+  ),
+
+  /// Default balance between In-Network and Out-of-Network (~20% explore slots).
+  balanced(
+    'balanced',
+    relatedShare: 0.35,
+    exploreRatio: 0.20,
+    inNetworkMultiplier: 1.00,
+    oonMultiplier: 1.00,
+  ),
+
+  /// Elevates Out-of-Network discovery (~35% explore slots).
+  explore(
+    'explore',
+    relatedShare: 0.15,
+    exploreRatio: 0.35,
+    inNetworkMultiplier: 0.82,
+    oonMultiplier: 1.18,
+  );
+
+  const ExplorationTilt(
+    this.storageValue, {
+    required this.relatedShare,
+    required this.exploreRatio,
+    required this.inNetworkMultiplier,
+    required this.oonMultiplier,
+  });
+
+  final String storageValue;
+  final double relatedShare;
+  final double exploreRatio;
+
+  /// `OonScorer` multiplier applied to In-Network (`Thunder`) candidates.
+  final double inNetworkMultiplier;
+
+  /// `OonScorer` multiplier applied to Out-of-Network (`Phoenix`) candidates.
+  final double oonMultiplier;
+
+  static ExplorationTilt fromStorage(Object? value) =>
+      _byName(values, value) ?? ExplorationTilt.balanced;
+}

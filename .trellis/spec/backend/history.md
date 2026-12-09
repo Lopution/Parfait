@@ -77,7 +77,7 @@ reviewed: 2026-11-28
   flushes after `ProviderContainer` teardown threw `StateError` when checking the
   current account.
 - **Check:** `test/history_persistence_test.dart` "flushes successful work and retains failures with backoff" "a server error waits out its backoff without a report" "a visit made while its POST is in flight stays queued" "clear removes only the selected account and its outbox"; `test/illust_detail_pager_test.dart` "disabled TickerMode suppresses history and container dispose stops flush"
-- **Code:** `lib/core/history/history_repository.dart`, `lib/core/auth/account_store.dart`, `lib/features/illust/detail/illust_detail_shells.dart`, `lib/features/novel/novel_page.dart`
+- **Code:** `lib/core/history/history_repository.dart`, `lib/core/auth/account_store.dart`, `lib/core/auth/account_lifecycle_wiring.dart`, `lib/features/illust/detail/illust_detail_shells.dart`, `lib/features/novel/novel_page.dart`
 
 ### HIST-05 Switches stop writes, never delete
 - **Rule:** Turning off local history or Pixiv sync stops new writes for

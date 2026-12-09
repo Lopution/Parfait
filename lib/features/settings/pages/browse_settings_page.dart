@@ -6,7 +6,6 @@ import '../../../app/widgets/settings/settings_control.dart';
 import '../../../app/widgets/settings/settings_group.dart';
 import '../../../app/widgets/settings/settings_menu_tile.dart';
 import '../../../app/widgets/settings/settings_tile.dart';
-import '../../../core/bookmark/bookmark_models.dart';
 import '../../../core/settings/app_settings.dart';
 import '../../../l10n/context.dart';
 import '../settings_catalog.dart';
