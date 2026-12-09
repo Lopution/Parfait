@@ -10,6 +10,7 @@ pub mod client;
 pub mod connector;
 pub mod error;
 pub mod gzip;
+pub mod image_pipeline;
 pub mod tls;
 
 pub use client::{
