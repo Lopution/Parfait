@@ -6,9 +6,11 @@
 // Static analysis wrongly picks the IO variant, thus ignore this
 // ignore_for_file: argument_type_not_assignable
 
+import 'api/auth.dart';
 import 'api/client.dart';
 import 'api/error.dart';
 import 'api/http.dart';
+import 'api/net.dart';
 import 'api/stream.dart';
 import 'api/ugoira.dart';
 import 'dart:async';
@@ -40,6 +42,10 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   CrossPlatformFinalizerArg
   get rust_arc_decrement_strong_count_DnsSettingsPtr => wire
       .rust_arc_decrement_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerDnsSettings;
+
+  CrossPlatformFinalizerArg
+  get rust_arc_decrement_strong_count_NativeImageRouteScoresPtr => wire
+      .rust_arc_decrement_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerNativeImageRouteScores;
 
   CrossPlatformFinalizerArg
   get rust_arc_decrement_strong_count_NativeUgoiraArchivePtr => wire
@@ -83,6 +89,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  NativeImageRouteScores
+  dco_decode_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerNativeImageRouteScores(
+    dynamic raw,
+  );
+
+  @protected
   NativeUgoiraArchive
   dco_decode_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerNativeUgoiraArchive(
     dynamic raw,
@@ -103,6 +115,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   CancellationToken
   dco_decode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerCancellationToken(
+    dynamic raw,
+  );
+
+  @protected
+  NativeImageRouteScores
+  dco_decode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerNativeImageRouteScores(
     dynamic raw,
   );
 
@@ -177,6 +195,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  NativeImageRouteScores
+  dco_decode_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerNativeImageRouteScores(
+    dynamic raw,
+  );
+
+  @protected
   NativeUgoiraArchive
   dco_decode_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerNativeUgoiraArchive(
     dynamic raw,
@@ -221,7 +245,13 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   ClientSettings dco_decode_box_autoadd_client_settings(dynamic raw);
 
   @protected
+  ContentRangeDto dco_decode_box_autoadd_content_range_dto(dynamic raw);
+
+  @protected
   CookieSettings dco_decode_box_autoadd_cookie_settings(dynamic raw);
+
+  @protected
+  DnsQuestionDto dco_decode_box_autoadd_dns_question_dto(dynamic raw);
 
   @protected
   HttpBody dco_decode_box_autoadd_http_body(dynamic raw);
@@ -234,6 +264,14 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   HttpResponseBody dco_decode_box_autoadd_http_response_body(dynamic raw);
+
+  @protected
+  PlatformInt64 dco_decode_box_autoadd_i_64(dynamic raw);
+
+  @protected
+  ImageRouteSampleDto dco_decode_box_autoadd_image_route_sample_dto(
+    dynamic raw,
+  );
 
   @protected
   MultipartPayload dco_decode_box_autoadd_multipart_payload(dynamic raw);
@@ -257,6 +295,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   TlsVersion dco_decode_box_autoadd_tls_version(dynamic raw);
 
   @protected
+  TransferEnvelopeDto dco_decode_box_autoadd_transfer_envelope_dto(dynamic raw);
+
+  @protected
   UgoiraFrameHeaderDto dco_decode_box_autoadd_ugoira_frame_header_dto(
     dynamic raw,
   );
@@ -271,10 +312,28 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   ClientSettings dco_decode_client_settings(dynamic raw);
 
   @protected
+  ContentRangeDto dco_decode_content_range_dto(dynamic raw);
+
+  @protected
   CookieSettings dco_decode_cookie_settings(dynamic raw);
 
   @protected
   CustomProxy dco_decode_custom_proxy(dynamic raw);
+
+  @protected
+  DnsAnswerDto dco_decode_dns_answer_dto(dynamic raw);
+
+  @protected
+  DnsFfiError dco_decode_dns_ffi_error(dynamic raw);
+
+  @protected
+  DnsFfiErrorKind dco_decode_dns_ffi_error_kind(dynamic raw);
+
+  @protected
+  DnsQuestionDto dco_decode_dns_question_dto(dynamic raw);
+
+  @protected
+  DnsResponseDto dco_decode_dns_response_dto(dynamic raw);
 
   @protected
   double dco_decode_f_64(dynamic raw);
@@ -304,10 +363,19 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   HttpVersionPref dco_decode_http_version_pref(dynamic raw);
 
   @protected
+  HttpsSvcParamDto dco_decode_https_svc_param_dto(dynamic raw);
+
+  @protected
   int dco_decode_i_32(dynamic raw);
 
   @protected
   PlatformInt64 dco_decode_i_64(dynamic raw);
+
+  @protected
+  ImageRouteSampleDto dco_decode_image_route_sample_dto(dynamic raw);
+
+  @protected
+  ImageRouteScoreEntryDto dco_decode_image_route_score_entry_dto(dynamic raw);
 
   @protected
   PlatformInt64 dco_decode_isize(dynamic raw);
@@ -317,6 +385,17 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   List<CustomProxy> dco_decode_list_custom_proxy(dynamic raw);
+
+  @protected
+  List<DnsAnswerDto> dco_decode_list_dns_answer_dto(dynamic raw);
+
+  @protected
+  List<HttpsSvcParamDto> dco_decode_list_https_svc_param_dto(dynamic raw);
+
+  @protected
+  List<ImageRouteScoreEntryDto> dco_decode_list_image_route_score_entry_dto(
+    dynamic raw,
+  );
 
   @protected
   List<Uint8List> dco_decode_list_list_prim_u_8_strict(dynamic raw);
@@ -383,13 +462,22 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   ClientSettings? dco_decode_opt_box_autoadd_client_settings(dynamic raw);
 
   @protected
+  ContentRangeDto? dco_decode_opt_box_autoadd_content_range_dto(dynamic raw);
+
+  @protected
   CookieSettings? dco_decode_opt_box_autoadd_cookie_settings(dynamic raw);
+
+  @protected
+  DnsQuestionDto? dco_decode_opt_box_autoadd_dns_question_dto(dynamic raw);
 
   @protected
   HttpBody? dco_decode_opt_box_autoadd_http_body(dynamic raw);
 
   @protected
   HttpHeaders? dco_decode_opt_box_autoadd_http_headers(dynamic raw);
+
+  @protected
+  PlatformInt64? dco_decode_opt_box_autoadd_i_64(dynamic raw);
 
   @protected
   ProxySettings? dco_decode_opt_box_autoadd_proxy_settings(dynamic raw);
@@ -407,10 +495,29 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   TlsVersion? dco_decode_opt_box_autoadd_tls_version(dynamic raw);
 
   @protected
+  TransferEnvelopeDto? dco_decode_opt_box_autoadd_transfer_envelope_dto(
+    dynamic raw,
+  );
+
+  @protected
   Uint8List? dco_decode_opt_list_prim_u_8_strict(dynamic raw);
 
   @protected
   List<(String, String)>? dco_decode_opt_list_record_string_string(dynamic raw);
+
+  @protected
+  ParsedTransferInputDto dco_decode_parsed_transfer_input_dto(dynamic raw);
+
+  @protected
+  ParsedTransferInputKindDto dco_decode_parsed_transfer_input_kind_dto(
+    dynamic raw,
+  );
+
+  @protected
+  PixivCallbackDto dco_decode_pixiv_callback_dto(dynamic raw);
+
+  @protected
+  PixivCallbackKindDto dco_decode_pixiv_callback_kind_dto(dynamic raw);
 
   @protected
   ProxyCondition dco_decode_proxy_condition(dynamic raw);
@@ -453,6 +560,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   TlsVersion dco_decode_tls_version(dynamic raw);
+
+  @protected
+  TransferEnvelopeDto dco_decode_transfer_envelope_dto(dynamic raw);
+
+  @protected
+  TransferFfiError dco_decode_transfer_ffi_error(dynamic raw);
 
   @protected
   int dco_decode_u_16(dynamic raw);
@@ -524,6 +637,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  NativeImageRouteScores
+  sse_decode_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerNativeImageRouteScores(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   NativeUgoiraArchive
   sse_decode_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerNativeUgoiraArchive(
     SseDeserializer deserializer,
@@ -544,6 +663,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   CancellationToken
   sse_decode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerCancellationToken(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  NativeImageRouteScores
+  sse_decode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerNativeImageRouteScores(
     SseDeserializer deserializer,
   );
 
@@ -600,6 +725,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  NativeImageRouteScores
+  sse_decode_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerNativeImageRouteScores(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   NativeUgoiraArchive
   sse_decode_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerNativeUgoiraArchive(
     SseDeserializer deserializer,
@@ -648,7 +779,17 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  ContentRangeDto sse_decode_box_autoadd_content_range_dto(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   CookieSettings sse_decode_box_autoadd_cookie_settings(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  DnsQuestionDto sse_decode_box_autoadd_dns_question_dto(
     SseDeserializer deserializer,
   );
 
@@ -663,6 +804,14 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   HttpResponseBody sse_decode_box_autoadd_http_response_body(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  PlatformInt64 sse_decode_box_autoadd_i_64(SseDeserializer deserializer);
+
+  @protected
+  ImageRouteSampleDto sse_decode_box_autoadd_image_route_sample_dto(
     SseDeserializer deserializer,
   );
 
@@ -698,6 +847,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   TlsVersion sse_decode_box_autoadd_tls_version(SseDeserializer deserializer);
 
   @protected
+  TransferEnvelopeDto sse_decode_box_autoadd_transfer_envelope_dto(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   UgoiraFrameHeaderDto sse_decode_box_autoadd_ugoira_frame_header_dto(
     SseDeserializer deserializer,
   );
@@ -714,10 +868,28 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   ClientSettings sse_decode_client_settings(SseDeserializer deserializer);
 
   @protected
+  ContentRangeDto sse_decode_content_range_dto(SseDeserializer deserializer);
+
+  @protected
   CookieSettings sse_decode_cookie_settings(SseDeserializer deserializer);
 
   @protected
   CustomProxy sse_decode_custom_proxy(SseDeserializer deserializer);
+
+  @protected
+  DnsAnswerDto sse_decode_dns_answer_dto(SseDeserializer deserializer);
+
+  @protected
+  DnsFfiError sse_decode_dns_ffi_error(SseDeserializer deserializer);
+
+  @protected
+  DnsFfiErrorKind sse_decode_dns_ffi_error_kind(SseDeserializer deserializer);
+
+  @protected
+  DnsQuestionDto sse_decode_dns_question_dto(SseDeserializer deserializer);
+
+  @protected
+  DnsResponseDto sse_decode_dns_response_dto(SseDeserializer deserializer);
 
   @protected
   double sse_decode_f_64(SseDeserializer deserializer);
@@ -747,10 +919,23 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   HttpVersionPref sse_decode_http_version_pref(SseDeserializer deserializer);
 
   @protected
+  HttpsSvcParamDto sse_decode_https_svc_param_dto(SseDeserializer deserializer);
+
+  @protected
   int sse_decode_i_32(SseDeserializer deserializer);
 
   @protected
   PlatformInt64 sse_decode_i_64(SseDeserializer deserializer);
+
+  @protected
+  ImageRouteSampleDto sse_decode_image_route_sample_dto(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  ImageRouteScoreEntryDto sse_decode_image_route_score_entry_dto(
+    SseDeserializer deserializer,
+  );
 
   @protected
   PlatformInt64 sse_decode_isize(SseDeserializer deserializer);
@@ -760,6 +945,21 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   List<CustomProxy> sse_decode_list_custom_proxy(SseDeserializer deserializer);
+
+  @protected
+  List<DnsAnswerDto> sse_decode_list_dns_answer_dto(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  List<HttpsSvcParamDto> sse_decode_list_https_svc_param_dto(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  List<ImageRouteScoreEntryDto> sse_decode_list_image_route_score_entry_dto(
+    SseDeserializer deserializer,
+  );
 
   @protected
   List<Uint8List> sse_decode_list_list_prim_u_8_strict(
@@ -838,7 +1038,17 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  ContentRangeDto? sse_decode_opt_box_autoadd_content_range_dto(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   CookieSettings? sse_decode_opt_box_autoadd_cookie_settings(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  DnsQuestionDto? sse_decode_opt_box_autoadd_dns_question_dto(
     SseDeserializer deserializer,
   );
 
@@ -849,6 +1059,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   HttpHeaders? sse_decode_opt_box_autoadd_http_headers(
     SseDeserializer deserializer,
   );
+
+  @protected
+  PlatformInt64? sse_decode_opt_box_autoadd_i_64(SseDeserializer deserializer);
 
   @protected
   ProxySettings? sse_decode_opt_box_autoadd_proxy_settings(
@@ -876,10 +1089,33 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  TransferEnvelopeDto? sse_decode_opt_box_autoadd_transfer_envelope_dto(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   Uint8List? sse_decode_opt_list_prim_u_8_strict(SseDeserializer deserializer);
 
   @protected
   List<(String, String)>? sse_decode_opt_list_record_string_string(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  ParsedTransferInputDto sse_decode_parsed_transfer_input_dto(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  ParsedTransferInputKindDto sse_decode_parsed_transfer_input_kind_dto(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  PixivCallbackDto sse_decode_pixiv_callback_dto(SseDeserializer deserializer);
+
+  @protected
+  PixivCallbackKindDto sse_decode_pixiv_callback_kind_dto(
     SseDeserializer deserializer,
   );
 
@@ -932,6 +1168,14 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   TlsVersion sse_decode_tls_version(SseDeserializer deserializer);
+
+  @protected
+  TransferEnvelopeDto sse_decode_transfer_envelope_dto(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  TransferFfiError sse_decode_transfer_ffi_error(SseDeserializer deserializer);
 
   @protected
   int sse_decode_u_16(SseDeserializer deserializer);
@@ -1020,6 +1264,13 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   void
+  sse_encode_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerNativeImageRouteScores(
+    NativeImageRouteScores self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void
   sse_encode_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerNativeUgoiraArchive(
     NativeUgoiraArchive self,
     SseSerializer serializer,
@@ -1043,6 +1294,13 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   void
   sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerCancellationToken(
     CancellationToken self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void
+  sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerNativeImageRouteScores(
+    NativeImageRouteScores self,
     SseSerializer serializer,
   );
 
@@ -1133,6 +1391,13 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   void
+  sse_encode_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerNativeImageRouteScores(
+    NativeImageRouteScores self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void
   sse_encode_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerNativeUgoiraArchive(
     NativeUgoiraArchive self,
     SseSerializer serializer,
@@ -1190,8 +1455,20 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_box_autoadd_content_range_dto(
+    ContentRangeDto self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_box_autoadd_cookie_settings(
     CookieSettings self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_box_autoadd_dns_question_dto(
+    DnsQuestionDto self,
     SseSerializer serializer,
   );
 
@@ -1216,6 +1493,18 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_box_autoadd_http_response_body(
     HttpResponseBody self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_box_autoadd_i_64(
+    PlatformInt64 self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_box_autoadd_image_route_sample_dto(
+    ImageRouteSampleDto self,
     SseSerializer serializer,
   );
 
@@ -1262,6 +1551,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_box_autoadd_transfer_envelope_dto(
+    TransferEnvelopeDto self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_box_autoadd_ugoira_frame_header_dto(
     UgoiraFrameHeaderDto self,
     SseSerializer serializer,
@@ -1286,6 +1581,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_content_range_dto(
+    ContentRangeDto self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_cookie_settings(
     CookieSettings self,
     SseSerializer serializer,
@@ -1293,6 +1594,30 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   void sse_encode_custom_proxy(CustomProxy self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_dns_answer_dto(DnsAnswerDto self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_dns_ffi_error(DnsFfiError self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_dns_ffi_error_kind(
+    DnsFfiErrorKind self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_dns_question_dto(
+    DnsQuestionDto self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_dns_response_dto(
+    DnsResponseDto self,
+    SseSerializer serializer,
+  );
 
   @protected
   void sse_encode_f_64(double self, SseSerializer serializer);
@@ -1331,10 +1656,28 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_https_svc_param_dto(
+    HttpsSvcParamDto self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_i_32(int self, SseSerializer serializer);
 
   @protected
   void sse_encode_i_64(PlatformInt64 self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_image_route_sample_dto(
+    ImageRouteSampleDto self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_image_route_score_entry_dto(
+    ImageRouteScoreEntryDto self,
+    SseSerializer serializer,
+  );
 
   @protected
   void sse_encode_isize(PlatformInt64 self, SseSerializer serializer);
@@ -1345,6 +1688,24 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_list_custom_proxy(
     List<CustomProxy> self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_list_dns_answer_dto(
+    List<DnsAnswerDto> self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_list_https_svc_param_dto(
+    List<HttpsSvcParamDto> self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_list_image_route_score_entry_dto(
+    List<ImageRouteScoreEntryDto> self,
     SseSerializer serializer,
   );
 
@@ -1445,8 +1806,20 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_opt_box_autoadd_content_range_dto(
+    ContentRangeDto? self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_opt_box_autoadd_cookie_settings(
     CookieSettings? self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_opt_box_autoadd_dns_question_dto(
+    DnsQuestionDto? self,
     SseSerializer serializer,
   );
 
@@ -1459,6 +1832,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_opt_box_autoadd_http_headers(
     HttpHeaders? self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_opt_box_autoadd_i_64(
+    PlatformInt64? self,
     SseSerializer serializer,
   );
 
@@ -1493,6 +1872,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_opt_box_autoadd_transfer_envelope_dto(
+    TransferEnvelopeDto? self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_opt_list_prim_u_8_strict(
     Uint8List? self,
     SseSerializer serializer,
@@ -1501,6 +1886,30 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_opt_list_record_string_string(
     List<(String, String)>? self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_parsed_transfer_input_dto(
+    ParsedTransferInputDto self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_parsed_transfer_input_kind_dto(
+    ParsedTransferInputKindDto self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_pixiv_callback_dto(
+    PixivCallbackDto self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_pixiv_callback_kind_dto(
+    PixivCallbackKindDto self,
     SseSerializer serializer,
   );
 
@@ -1570,6 +1979,18 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   void sse_encode_tls_version(TlsVersion self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_transfer_envelope_dto(
+    TransferEnvelopeDto self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_transfer_ffi_error(
+    TransferFfiError self,
+    SseSerializer serializer,
+  );
 
   @protected
   void sse_encode_u_16(int self, SseSerializer serializer);
@@ -1696,6 +2117,22 @@ class RustLibWire implements BaseWire {
       );
 
   void
+  rust_arc_increment_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerNativeImageRouteScores(
+    int ptr,
+  ) => wasmModule
+      .rust_arc_increment_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerNativeImageRouteScores(
+        ptr,
+      );
+
+  void
+  rust_arc_decrement_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerNativeImageRouteScores(
+    int ptr,
+  ) => wasmModule
+      .rust_arc_decrement_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerNativeImageRouteScores(
+        ptr,
+      );
+
+  void
   rust_arc_increment_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerNativeUgoiraArchive(
     int ptr,
   ) => wasmModule
@@ -1771,6 +2208,16 @@ extension type RustLibWasmModule._(JSObject _) implements JSObject {
 
   external void
   rust_arc_decrement_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerDnsSettings(
+    int ptr,
+  );
+
+  external void
+  rust_arc_increment_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerNativeImageRouteScores(
+    int ptr,
+  );
+
+  external void
+  rust_arc_decrement_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerNativeImageRouteScores(
     int ptr,
   );
 

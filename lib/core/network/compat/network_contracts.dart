@@ -5,6 +5,7 @@ import 'dart:typed_data';
 import '../pixiv_client_identity.dart';
 
 import 'package:http/http.dart' as http;
+import 'package:parfait_native/parfait_native.dart' as native;
 import 'package:parfait_native/rhttp_compat.dart' as rhttp;
 
 import '../api_error.dart';
@@ -51,17 +52,8 @@ class PixivDestinationRegistry {
   }
 
   static String? _canonicalHost(Uri uri) {
-    if (uri.scheme.toLowerCase() != 'https') return null;
-    if (uri.host.isEmpty || uri.userInfo.isNotEmpty || uri.hasFragment) {
-      return null;
-    }
-    if (uri.hasPort && uri.port != 443) return null;
-    final host = uri.host.toLowerCase();
-    if (host.endsWith('.') || host.codeUnits.any((value) => value > 0x7f)) {
-      return null;
-    }
-    if (InternetAddress.tryParse(host) != null) return null;
-    return host;
+    if (uri.hasFragment || uri.userInfo.isNotEmpty) return null;
+    return native.netCanonicalHttpsHost(url: uri.toString());
   }
 
   bool _allows(String host, PixivDestinationPurpose purpose) {

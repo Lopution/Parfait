@@ -1,4 +1,4 @@
-import 'dart:math' as math;
+import 'package:parfait_native/parfait_native.dart' as native;
 
 /// One finished image transfer's verdict on the route candidate it took.
 class ImageRouteSample {
@@ -18,9 +18,11 @@ class ImageRouteSample {
     required int bytes,
     required DateTime at,
   }) {
-    final body =
-        _seconds(total - headers) * 100 * 1024 / math.max(bytes, 16 * 1024);
-    final cost = (_seconds(headers) + body).clamp(0.2, 30.0);
+    final cost = native.netImageRouteSampleCost(
+      headersUs: headers.inMicroseconds,
+      totalUs: total.inMicroseconds,
+      bytes: bytes,
+    );
     return ImageRouteSample(candidate, cost, failed: false, at: at);
   }
 
@@ -54,9 +56,6 @@ class ImageRouteSample {
     'failed': failed,
     'at': at.millisecondsSinceEpoch,
   };
-
-  static double _seconds(Duration duration) =>
-      duration.inMicroseconds / Duration.microsecondsPerSecond;
 }
 
 /// What a network taught about one candidate: kept per network identity,
@@ -156,20 +155,14 @@ class ImageRouteStanding {
 }
 
 /// Learns which route loads pixiv's images best on one network, from the
-/// images themselves.
-///
-/// Each candidate's expected cost is the mean of its recent samples,
-/// blended with a prior worth half a sample. A sample loses half its
-/// weight every [halfLife], and a candidate's samples together weigh at
-/// most [maxWeight], so a route that turns bad is dropped after a few
-/// loads however long it served well. An unseen candidate's prior is its
-/// place in the default order, or what the network taught last time.
+/// images themselves. Backed by `parfait-core::net::scores` via `parfait_native`.
 class ImageRouteScores {
   ImageRouteScores({
     Map<String, ImageRouteScore> seed = const {},
     DateTime Function()? clock,
-  }) : _clock = clock ?? DateTime.now {
-    this.seed(seed);
+  }) : _clock = clock ?? DateTime.now,
+       _native = native.netImageRouteScoresNew() {
+    if (seed.isNotEmpty) this.seed(seed);
   }
 
   static const halfLife = Duration(minutes: 10);
@@ -188,202 +181,92 @@ class ImageRouteScores {
   /// An exploring request that never reports frees the slot after this.
   static const exploreLease = Duration(seconds: 30);
 
-  static const _priorWeight = 0.5;
-  static const _firstPrior = 2.0;
-  static const _priorStep = 0.2;
-
   final DateTime Function() _clock;
-  final Map<String, _Tally> _tallies = {};
-  String? _chosen;
-  String? _exploring;
-  DateTime? _exploringSince;
+  final native.NativeImageRouteScores _native;
 
   /// The candidate foreground requests go to, once one has been chosen.
-  String? get chosen => _chosen;
+  String? get chosen => native.netImageRouteScoresChosen(board: _native);
 
-  /// [candidates] in the order a request tries them. They arrive in the
-  /// default order, which gives the unseen ones their prior. A background
-  /// request may go first to one candidate that has no recent sample, one
-  /// such request at a time; foreground requests never explore.
+  /// [candidates] in the order a request tries them.
   List<String> order(List<String> candidates, {bool background = false}) {
     if (candidates.isEmpty) return const [];
-    final now = _clock();
-    final costs = {
-      for (final (place, candidate) in candidates.indexed)
-        candidate: _costOf(candidate, place, now),
-    };
-    // Ties keep the default order (`sort` is not stable).
-    final ranked = [...candidates]
-      ..sort((a, b) {
-        final byCost = costs[a]!.compareTo(costs[b]!);
-        return byCost != 0
-            ? byCost
-            : candidates.indexOf(a).compareTo(candidates.indexOf(b));
-      });
-    final current = _chosen;
-    if (current != null &&
-        costs.containsKey(current) &&
-        costs[ranked.first]! > costs[current]! * switchRatio) {
-      ranked
-        ..remove(current)
-        ..insert(0, current);
-    }
-    _chosen = ranked.first;
-    if (background) {
-      final explore = _toExplore(ranked.skip(1), now);
-      if (explore != null) {
-        _exploring = explore;
-        _exploringSince = now;
-        ranked
-          ..remove(explore)
-          ..insert(0, explore);
-      }
-    }
-    return ranked;
+    return native.netImageRouteScoresOrder(
+      board: _native,
+      candidates: candidates,
+      background: background,
+      nowMs: _clock().millisecondsSinceEpoch,
+    );
   }
 
   void record(ImageRouteSample sample) {
-    final now = _clock();
-    final tally = _tallies.putIfAbsent(sample.candidate, _Tally.new)
-      ..decayTo(now);
-    tally
-      ..weight += 1
-      ..weightedCost += sample.cost
-      ..weightedFailures += sample.failed ? 1 : 0
-      ..lastSample = sample.at;
-    if (tally.weight > maxWeight) tally.scale(maxWeight / tally.weight);
-    release(sample.candidate);
+    native.netImageRouteScoresRecord(
+      board: _native,
+      sample: native.ImageRouteSampleDto(
+        candidate: sample.candidate,
+        cost: sample.cost,
+        failed: sample.failed,
+        atMs: sample.at.millisecondsSinceEpoch,
+      ),
+      nowMs: _clock().millisecondsSinceEpoch,
+    );
   }
 
   /// Frees the exploring slot when [candidate] holds it and its request
   /// ended without a sample.
   void release(String candidate) {
-    if (_exploring == candidate) _exploring = null;
+    native.netImageRouteScoresRelease(board: _native, candidate: candidate);
   }
 
   /// Records whether [candidate] answered a `Range` request with a range.
   void noteRanges(String candidate, {required bool served}) {
-    _tallies.putIfAbsent(candidate, _Tally.new).servesRanges = served;
+    native.netImageRouteScoresNoteRanges(
+      board: _native,
+      candidate: candidate,
+      served: served,
+    );
   }
 
-  bool servesRanges(String candidate) =>
-      _tallies[candidate]?.servesRanges ?? true;
+  bool servesRanges(String candidate) => native.netImageRouteScoresServesRanges(
+    board: _native,
+    candidate: candidate,
+  );
 
-  /// What this board has learned, to persist or to seed another board:
-  /// each cost as the board ranks it, so a candidate known from one sample
-  /// keeps the doubt its prior adds. Candidates it knows nothing about are
-  /// left out.
+  /// What this board has learned, to persist or to seed another board.
   Map<String, ImageRouteScore> snapshot() {
-    final now = _clock();
+    final entries = native.netImageRouteScoresSnapshot(
+      board: _native,
+      nowMs: _clock().millisecondsSinceEpoch,
+    );
     return {
-      for (final MapEntry(key: candidate, value: tally) in _tallies.entries)
-        if (tally.lastSample != null || !tally.servesRanges)
-          candidate: ImageRouteScore(
-            cost: tally.cost(tally.prior ?? tally.place ?? _firstPrior, now),
-            weight: tally.weightAt(now),
-            failureShare: tally.failureShareAt(now),
-            at: tally.lastSample ?? now,
-            servesRanges: tally.servesRanges,
-          ),
+      for (final e in entries)
+        e.candidate: ImageRouteScore(
+          cost: e.cost,
+          weight: e.weight,
+          failureShare: e.failureShare,
+          at: DateTime.fromMillisecondsSinceEpoch(e.atMs),
+          servesRanges: e.servesRanges,
+        ),
     };
   }
 
   /// Adds what another board learned: its samples, at their age, and its
-  /// costs as the priors of the candidates this board has not seen. An
-  /// entry without weight holds only a range mark.
+  /// costs as the priors of the candidates this board has not seen.
   void seed(Map<String, ImageRouteScore> scores) {
-    final now = _clock();
-    for (final MapEntry(key: candidate, value: score) in scores.entries) {
-      final tally = _tallies.putIfAbsent(candidate, _Tally.new)..decayTo(now);
-      final age = now.difference(score.at);
-      final weight =
-          score.weight * _decay(age.isNegative ? Duration.zero : age);
-      tally
-        ..weight += weight
-        ..weightedCost += score.cost * weight
-        ..weightedFailures += score.failureShare * weight
-        ..prior ??= score.weight > 0 ? score.cost : null
-        ..servesRanges = tally.servesRanges && score.servesRanges;
-      final last = tally.lastSample;
-      if (last == null || score.at.isAfter(last)) tally.lastSample = score.at;
-      if (tally.weight > maxWeight) tally.scale(maxWeight / tally.weight);
-    }
-  }
-
-  double _costOf(String candidate, int place, DateTime now) {
-    final fallback = _firstPrior + _priorStep * place;
-    final tally = _tallies[candidate];
-    if (tally == null) return fallback;
-    tally.place = fallback;
-    return tally.cost(tally.prior ?? fallback, now);
-  }
-
-  String? _toExplore(Iterable<String> others, DateTime now) {
-    final since = _exploringSince;
-    if (_exploring != null &&
-        since != null &&
-        now.difference(since) < exploreLease) {
-      return null;
-    }
-    _exploring = null;
-    String? stalest;
-    DateTime? stalestAt;
-    for (final candidate in others) {
-      final last = _tallies[candidate]?.lastSample;
-      if (last == null) return candidate;
-      if (now.difference(last) < exploreAfter) continue;
-      if (stalestAt == null || last.isBefore(stalestAt)) {
-        stalest = candidate;
-        stalestAt = last;
-      }
-    }
-    return stalest;
-  }
-
-  static double _decay(Duration age) =>
-      math.pow(0.5, age.inMilliseconds / halfLife.inMilliseconds).toDouble();
-}
-
-class _Tally {
-  double weight = 0;
-  double weightedCost = 0;
-  double weightedFailures = 0;
-  DateTime? decayedAt;
-  DateTime? lastSample;
-
-  /// What the last network visit taught, which outranks [place].
-  double? prior;
-
-  /// The prior of the candidate's place in the last default order seen.
-  double? place;
-  bool servesRanges = true;
-
-  void decayTo(DateTime now) {
-    final since = decayedAt;
-    decayedAt = now;
-    if (since == null || !now.isAfter(since)) return;
-    scale(ImageRouteScores._decay(now.difference(since)));
-  }
-
-  void scale(double factor) {
-    weight *= factor;
-    weightedCost *= factor;
-    weightedFailures *= factor;
-  }
-
-  double weightAt(DateTime now) {
-    decayTo(now);
-    return weight;
-  }
-
-  double cost(double prior, DateTime now) {
-    decayTo(now);
-    return (weightedCost + ImageRouteScores._priorWeight * prior) /
-        (weight + ImageRouteScores._priorWeight);
-  }
-
-  double failureShareAt(DateTime now) {
-    decayTo(now);
-    return weight == 0 ? 0 : weightedFailures / weight;
+    if (scores.isEmpty) return;
+    native.netImageRouteScoresSeed(
+      board: _native,
+      scores: [
+        for (final MapEntry(key: candidate, value: score) in scores.entries)
+          native.ImageRouteScoreEntryDto(
+            candidate: candidate,
+            cost: score.cost,
+            weight: score.weight,
+            failureShare: score.failureShare,
+            atMs: score.at.millisecondsSinceEpoch,
+            servesRanges: score.servesRanges,
+          ),
+      ],
+      nowMs: _clock().millisecondsSinceEpoch,
+    );
   }
 }

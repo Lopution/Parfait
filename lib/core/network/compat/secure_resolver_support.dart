@@ -3,6 +3,7 @@ import 'dart:io';
 
 import 'package:http/http.dart' as http;
 import 'package:http/io_client.dart';
+import 'package:parfait_native/parfait_native.dart' as native;
 
 import 'network_contracts.dart';
 
@@ -75,44 +76,5 @@ http.Client staticMappedDohClient(
   return IOClient(client);
 }
 
-bool isPublicNetworkAddress(InternetAddress address) {
-  final bytes = address.rawAddress;
-  if (address.isLoopback || address.isLinkLocal || address.isMulticast) {
-    return false;
-  }
-  if (address.type == InternetAddressType.IPv4 && bytes.length == 4) {
-    final a = bytes[0];
-    final b = bytes[1];
-    final c = bytes[2];
-    if (a == 0 ||
-        a == 10 ||
-        a == 127 ||
-        (a == 100 && b >= 64 && b <= 127) ||
-        (a == 169 && b == 254) ||
-        (a == 172 && b >= 16 && b <= 31) ||
-        (a == 192 && (b == 0 || b == 2 || b == 168)) ||
-        (a == 198 && (b == 18 || b == 19 || b == 51)) ||
-        (a == 203 && b == 0 && c == 113) ||
-        a >= 224) {
-      return false;
-    }
-    return true;
-  }
-  if (address.type == InternetAddressType.IPv6 && bytes.length == 16) {
-    final first = bytes[0];
-    final second = bytes[1];
-    if (bytes.every((value) => value == 0) ||
-        (first & 0xfe) == 0xfc ||
-        (first == 0x20 &&
-            second == 0x01 &&
-            bytes[2] == 0x0d &&
-            bytes[3] == 0xb8) ||
-        bytes.sublist(0, 10).every((value) => value == 0) &&
-            bytes[10] == 0xff &&
-            bytes[11] == 0xff) {
-      return false;
-    }
-    return true;
-  }
-  return false;
-}
+bool isPublicNetworkAddress(InternetAddress address) =>
+    native.netIsPublicNetworkIp(rawBytes: address.rawAddress);

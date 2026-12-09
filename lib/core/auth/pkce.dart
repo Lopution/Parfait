@@ -1,12 +1,11 @@
-import 'dart:convert';
 import 'dart:math';
 
-import 'package:crypto/crypto.dart';
+import 'package:parfait_native/parfait_native.dart' as native;
 
 /// RFC 7636 PKCE helpers and Pixiv callback parsing.
 ///
-/// Pure Dart, no I/O: every function here is deterministic or uses
-/// [Random.secure] and is directly unit-testable.
+/// Challenge hashing and `pixiv://account` redirect parsing delegate to
+/// `parfait-core::auth::pkce` via `parfait_native`.
 abstract final class Pkce {
   /// RFC 7636 unreserved characters allowed inside a code verifier.
   static const String verifierCharset =
@@ -24,11 +23,8 @@ abstract final class Pkce {
   }
 
   /// S256 challenge: base64url(SHA-256(ascii(verifier))) without padding.
-  static String computeChallenge(String verifier) {
-    return base64Url
-        .encode(sha256.convert(ascii.encode(verifier)).bytes)
-        .replaceAll('=', '');
-  }
+  static String computeChallenge(String verifier) =>
+      native.authPkceComputeChallenge(verifier: verifier);
 }
 
 /// Result of validating a `pixiv://account?code=...` redirect.
@@ -71,23 +67,16 @@ class PixivCallbackInvalid extends PixivCallback {
 /// Only the parts that make a code genuinely ambiguous are rejected here; the
 /// authorization code is still worthless without this session's PKCE verifier.
 PixivCallback parsePixivAccountCallback(Uri uri) {
-  if (uri.scheme != 'pixiv' || uri.host != 'account') {
-    return PixivCallbackOther(uri);
-  }
-  final codes = uri.queryParametersAll['code'];
-  if (codes == null) {
-    return PixivCallbackInvalid(uri, 'missing code');
-  }
-  if (codes.length > 1) {
-    return PixivCallbackInvalid(uri, 'duplicate code');
-  }
-  final code = codes.single;
-  if (code.isEmpty) {
-    return PixivCallbackInvalid(uri, 'empty code');
-  }
-  final states = uri.queryParametersAll['state'];
-  if (states != null && states.length > 1) {
-    return PixivCallbackInvalid(uri, 'duplicate state');
-  }
-  return PixivCallbackCode(code, state: states?.single);
+  final dto = native.authParsePixivAccountCallback(rawUri: uri.toString());
+  return switch (dto.kind) {
+    native.PixivCallbackKindDto.code => PixivCallbackCode(
+      dto.code!,
+      state: dto.state,
+    ),
+    native.PixivCallbackKindDto.other => PixivCallbackOther(uri),
+    native.PixivCallbackKindDto.invalid => PixivCallbackInvalid(
+      uri,
+      dto.reason ?? 'invalid callback',
+    ),
+  };
 }

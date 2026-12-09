@@ -1,23 +1,18 @@
 import 'dart:async';
 
 import 'package:http/http.dart' as http;
+import 'package:parfait_native/parfait_native.dart' as native;
 
 import 'network_contracts.dart';
 
 /// `Content-Range: bytes <start>-<end>/<total>`; [total] is null for `*`.
 typedef ContentRange = ({int start, int end, int? total});
 
-final _contentRangePattern = RegExp(r'^bytes (\d+)-(\d+)/(\d+|\*)$');
-
 ContentRange? parseContentRange(String? value) {
-  final match = _contentRangePattern.firstMatch(value?.trim() ?? '');
-  if (match == null) return null;
-  final total = match.group(3)!;
-  return (
-    start: int.parse(match.group(1)!),
-    end: int.parse(match.group(2)!),
-    total: total == '*' ? null : int.parse(total),
-  );
+  if (value == null) return null;
+  final parsed = native.netParseContentRange(value: value);
+  if (parsed == null) return null;
+  return (start: parsed.start, end: parsed.end, total: parsed.total);
 }
 
 /// One ranged response. Header names are lowercase.
