@@ -25,15 +25,13 @@ import 'package:parfait/core/novel/novel_entity.dart';
 import 'package:parfait/core/platform/platform_caps.dart';
 import 'package:parfait/core/platform/saf_tree.dart';
 import 'package:parfait/core/settings/settings_controller.dart';
+import 'package:parfait/core/sqlite/sqlite_database.dart';
 import 'package:parfait/core/user/user_entity.dart';
 import 'package:parfait/features/novel/novel_layout.dart';
-import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
 import 'helpers/download_world.dart';
 
 void main() {
-  sqfliteFfiInit();
-
   group('decoder', () {
     test('plain UTF-8 decodes as utf8', () {
       final (text, encoding) = decodeLocalNovelText(
@@ -91,7 +89,6 @@ void main() {
     setUp(() async {
       dir = await Directory.systemTemp.createTemp('local-novels-test');
       database = LocalNovelDatabase(
-        factory: databaseFactoryFfi,
         databasePath: '${dir.path}/local_novels.db',
       );
       repository = LocalNovelRepository(database: database);
@@ -232,22 +229,20 @@ void main() {
         final v1Path = '${dir.path}/v1_novels.db';
         final legacyFile = File('${dir.path}/legacy_v1.txt')
           ..writeAsStringSync('旧版正文');
-        final raw = await databaseFactoryFfi.openDatabase(
+        final raw = await openRawSqliteDatabase(
           v1Path,
-          options: OpenDatabaseOptions(
-            version: 1,
-            onCreate: (db, _) => db.execute('''
-              CREATE TABLE ${LocalNovelDatabase.table} (
-                id INTEGER PRIMARY KEY AUTOINCREMENT,
-                title TEXT NOT NULL,
-                author TEXT,
-                path TEXT NOT NULL UNIQUE,
-                char_count INTEGER NOT NULL DEFAULT 0,
-                imported_at INTEGER NOT NULL,
-                read_offset INTEGER
-              )
-            '''),
-          ),
+          version: 1,
+          onCreate: (db) => db.execute('''
+            CREATE TABLE ${LocalNovelDatabase.table} (
+              id INTEGER PRIMARY KEY AUTOINCREMENT,
+              title TEXT NOT NULL,
+              author TEXT,
+              path TEXT NOT NULL UNIQUE,
+              char_count INTEGER NOT NULL DEFAULT 0,
+              imported_at INTEGER NOT NULL,
+              read_offset INTEGER
+            )
+          '''),
         );
         final legacyId = await raw.insert(LocalNovelDatabase.table, {
           'title': '旧版小说',
@@ -259,10 +254,7 @@ void main() {
         });
         await raw.close();
 
-        final upgradedDb = LocalNovelDatabase(
-          factory: databaseFactoryFfi,
-          databasePath: v1Path,
-        );
+        final upgradedDb = LocalNovelDatabase(databasePath: v1Path);
         addTearDown(upgradedDb.close);
         final upgradedRepo = LocalNovelRepository(database: upgradedDb);
 
@@ -321,7 +313,6 @@ void main() {
     setUp(() async {
       dir = await Directory.systemTemp.createTemp('local-novels-store');
       final database = LocalNovelDatabase(
-        factory: databaseFactoryFfi,
         databasePath: '${dir.path}/local_novels.db',
       );
       addTearDown(database.close);
@@ -487,7 +478,6 @@ void main() {
           if (await dir.exists()) await dir.delete(recursive: true);
         });
         final database = LocalNovelDatabase(
-          factory: databaseFactoryFfi,
           databasePath: '${dir.path}/local_novels.db',
         );
         addTearDown(database.close);

@@ -1,0 +1,1397 @@
+//! `recommendation.db` (schema v2, 6 tables, `PRAGMA foreign_keys = ON`)
+//! + direct `build_profile_from_db` bridge to `parfait-core::recommend`.
+
+use std::collections::HashSet;
+use std::path::PathBuf;
+
+use parfait_core::recommend::{
+    build_negative_skip_evidence, build_taste_profile, encode_recommendation_tags,
+    extract_rare_work_tags, recency_decay_micros, split_recommendation_tags, ImpressionRecord,
+    MuteFilter, NegativeSkipEvidence, ProfileSuppression, ProfileSuppressionKind,
+    RecommendationContentType, RecommendationSignal, RecommendationSignalKind, SoftDislikeEntry,
+    SoftDislikeTargetKind, TagFoldTable, TasteProfile, WorkSubtype, MICROSECONDS_PER_DAY,
+    SIGNAL_HALF_LIFE_DAYS, WORK_DISLIKE_TTL_DAYS,
+};
+use rusqlite::types::Value;
+use rusqlite::{params, params_from_iter, OptionalExtension, Transaction};
+
+use crate::connection::{DatabaseTarget, DowngradePolicy, SchemaSpec, StorageDatabase};
+use crate::error::{validate_account_id, StorageError, StorageResult};
+
+pub const DATABASE_NAME: &str = "recommendation.db";
+pub const SIGNALS_TABLE: &str = "rec_signal_events";
+pub const SOFT_DISLIKES_TABLE: &str = "rec_soft_dislikes";
+pub const SUPPRESSIONS_TABLE: &str = "rec_profile_suppressions";
+pub const IMPRESSIONS_TABLE: &str = "rec_impressions";
+pub const SEED_CACHE_TABLE: &str = "rec_seed_cache";
+pub const ACCOUNT_META_TABLE: &str = "rec_account_meta";
+pub const SCHEMA_VERSION: i32 = 2;
+
+pub const MAX_SIGNALS_PER_ACCOUNT: usize = 2000;
+pub const MAX_IMPRESSIONS_PER_ACCOUNT: usize = 1500;
+pub const MAX_SEED_CACHE_ENTRIES_PER_ACCOUNT: usize = 24;
+pub const SEED_CACHE_TTL_MICROS: i64 = 6 * 3600 * 1_000_000;
+pub const MAX_SOFT_PENALTY: f64 = 3.0;
+pub const WORK_TAG_SOFT_PENALTY: f64 = 0.8;
+pub const WORK_AUTHOR_SOFT_PENALTY: f64 = 1.2;
+
+pub const RECOMMENDATION_SCHEMA: SchemaSpec = SchemaSpec {
+    db_name: DATABASE_NAME,
+    closed_message: "recommendation database is closed",
+    schema_version: SCHEMA_VERSION,
+    foreign_keys: true,
+    downgrade_policy: DowngradePolicy::Refuse,
+    on_create: create_schema,
+    on_upgrade: upgrade_schema,
+};
+
+fn create_schema(tx: &Transaction<'_>) -> StorageResult<()> {
+    tx.execute_batch(
+        "CREATE TABLE rec_signal_events (
+            id INTEGER NOT NULL PRIMARY KEY AUTOINCREMENT,
+            account_id TEXT NOT NULL,
+            content_type TEXT NOT NULL CHECK (content_type IN ('illust', 'novel')),
+            work_subtype TEXT NOT NULL DEFAULT 'unknown'
+              CHECK (work_subtype IN ('illust', 'manga', 'unknown')),
+            work_id INTEGER NOT NULL,
+            author_id INTEGER NOT NULL DEFAULT 0,
+            author_name TEXT NOT NULL DEFAULT '',
+            signal_kind TEXT NOT NULL CHECK (
+              signal_kind IN (
+                'dwell',
+                'bookmark',
+                'watch_later',
+                'download',
+                'bookmark_warmup'
+              )
+            ),
+            weight REAL NOT NULL,
+            tags_text TEXT,
+            occurred_at INTEGER NOT NULL
+        );
+        CREATE UNIQUE INDEX rec_signal_events_identity
+        ON rec_signal_events (account_id, content_type, work_id, signal_kind);
+        CREATE INDEX rec_signal_events_recent
+        ON rec_signal_events (account_id, content_type, occurred_at DESC);
+
+        CREATE TABLE rec_soft_dislikes (
+            account_id TEXT NOT NULL,
+            content_type TEXT NOT NULL CHECK (content_type IN ('illust', 'novel')),
+            target_kind TEXT NOT NULL CHECK (target_kind IN ('work', 'tag', 'author')),
+            target_key TEXT NOT NULL,
+            display_label TEXT NOT NULL DEFAULT '',
+            penalty REAL NOT NULL,
+            created_at INTEGER NOT NULL,
+            PRIMARY KEY (account_id, content_type, target_kind, target_key)
+        );
+
+        CREATE TABLE rec_profile_suppressions (
+            account_id TEXT NOT NULL,
+            content_type TEXT NOT NULL CHECK (content_type IN ('illust', 'novel')),
+            target_kind TEXT NOT NULL CHECK (target_kind IN ('tag', 'author')),
+            target_key TEXT NOT NULL,
+            display_label TEXT NOT NULL DEFAULT '',
+            created_at INTEGER NOT NULL,
+            PRIMARY KEY (account_id, content_type, target_kind, target_key)
+        );
+
+        CREATE TABLE rec_impressions (
+            account_id TEXT NOT NULL,
+            content_type TEXT NOT NULL CHECK (content_type IN ('illust', 'novel')),
+            work_id INTEGER NOT NULL,
+            author_id INTEGER NOT NULL DEFAULT 0,
+            tags_text TEXT,
+            last_shown_at INTEGER NOT NULL,
+            show_count INTEGER NOT NULL DEFAULT 1,
+            PRIMARY KEY (account_id, content_type, work_id)
+        );
+        CREATE INDEX rec_impressions_lru
+        ON rec_impressions (account_id, content_type, last_shown_at DESC);
+
+        CREATE TABLE rec_seed_cache (
+            account_id TEXT NOT NULL,
+            seed_work_id INTEGER NOT NULL,
+            fetched_at INTEGER NOT NULL,
+            payload_json TEXT NOT NULL,
+            PRIMARY KEY (account_id, seed_work_id)
+        );
+        CREATE INDEX rec_seed_cache_lru
+        ON rec_seed_cache (account_id, fetched_at DESC);
+
+        CREATE TABLE rec_account_meta (
+            account_id TEXT NOT NULL PRIMARY KEY,
+            bookmark_warmup_at INTEGER,
+            last_rebuilt_at INTEGER
+        );",
+    )?;
+    Ok(())
+}
+
+fn upgrade_schema(tx: &Transaction<'_>, old_version: i32, _new_version: i32) -> StorageResult<()> {
+    if old_version < 1 {
+        create_schema(tx)?;
+        return Ok(());
+    }
+    if old_version < 2 {
+        let mut stmt = tx.prepare("PRAGMA table_info(rec_impressions)")?;
+        let existing: HashSet<String> = stmt
+            .query_map([], |row| row.get::<_, String>(1))?
+            .collect::<Result<_, _>>()?;
+        drop(stmt);
+        if !existing.contains("author_id") {
+            tx.execute(
+                "ALTER TABLE rec_impressions ADD COLUMN author_id INTEGER NOT NULL DEFAULT 0",
+                [],
+            )?;
+        }
+        if !existing.contains("tags_text") {
+            tx.execute("ALTER TABLE rec_impressions ADD COLUMN tags_text TEXT", [])?;
+        }
+    }
+    Ok(())
+}
+
+/// Work metadata required to record a soft dislike + transactional undo token.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SoftDislikeWorkInput {
+    pub work_id: i64,
+    pub title: String,
+    pub author_id: i64,
+    pub author_name: String,
+    pub tags: Vec<String>,
+}
+
+/// Exact transactional rollback token captured by `add_soft_dislike_for_work`.
+#[derive(Debug, Clone, PartialEq)]
+pub struct SoftDislikeUndoToken {
+    pub account_id: String,
+    pub content_type: RecommendationContentType,
+    pub touched_keys: Vec<(SoftDislikeTargetKind, String)>,
+    pub previous_rows: Vec<SoftDislikeEntry>,
+}
+
+/// Entity projection for recording shown impressions.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ImpressionEntityInput {
+    pub work_id: i64,
+    pub author_id: i64,
+    pub tags: Vec<String>,
+}
+
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct RecommendationAccountMeta {
+    pub bookmark_warmup_at_micros: Option<i64>,
+    pub last_rebuilt_at_micros: Option<i64>,
+}
+
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct RecommendationBackupData {
+    pub soft_dislikes: Vec<SoftDislikeEntry>,
+    pub suppressions: Vec<ProfileSuppression>,
+}
+
+impl RecommendationBackupData {
+    pub fn is_empty(&self) -> bool {
+        self.soft_dislikes.is_empty() && self.suppressions.is_empty()
+    }
+}
+
+/// Persistent store over `recommendation.db`.
+pub struct RecommendationStore {
+    db: StorageDatabase,
+}
+
+impl RecommendationStore {
+    pub fn open_in_memory() -> Self {
+        Self {
+            db: StorageDatabase::in_memory(RECOMMENDATION_SCHEMA),
+        }
+    }
+
+    pub fn open_file(path: impl Into<PathBuf>) -> Self {
+        Self {
+            db: StorageDatabase::file(path, RECOMMENDATION_SCHEMA),
+        }
+    }
+
+    pub fn open(target: DatabaseTarget) -> Self {
+        Self {
+            db: StorageDatabase::new(target, RECOMMENDATION_SCHEMA),
+        }
+    }
+
+    pub fn database(&self) -> &StorageDatabase {
+        &self.db
+    }
+
+    pub fn close(&self) {
+        self.db.close();
+    }
+
+    /// Records or updates one positive interaction signal; preserves max decayed
+    /// weight and prior metadata for `Dwell` signals.
+    pub fn record_signal(&self, signal: &RecommendationSignal) -> StorageResult<()> {
+        validate_account_id(&signal.account_id)?;
+        if signal.work_id <= 0 || signal.weight <= 0.0 {
+            return Ok(());
+        }
+        let tags_text = encode_recommendation_tags(&signal.tags);
+
+        self.db.with_tx(|tx| {
+            let mut effective_weight = signal.weight;
+            let mut effective_subtype = signal.work_subtype;
+            let mut effective_author_id = signal.author_id;
+            let mut effective_author_name = signal.author_name.clone();
+            let mut effective_tags_text = tags_text;
+
+            if signal.signal_kind == RecommendationSignalKind::Dwell {
+                let existing = tx
+                    .query_row(
+                        "SELECT weight, occurred_at, work_subtype, author_id, author_name, tags_text
+                         FROM rec_signal_events
+                         WHERE account_id = ?1 AND content_type = ?2 AND work_id = ?3 AND signal_kind = ?4
+                         LIMIT 1",
+                        params![
+                            signal.account_id,
+                            signal.content_type.as_str(),
+                            signal.work_id,
+                            signal.signal_kind.as_str(),
+                        ],
+                        |row| {
+                            Ok((
+                                row.get::<_, f64>(0)?,
+                                row.get::<_, i64>(1)?,
+                                row.get::<_, String>(2)?,
+                                row.get::<_, Option<i64>>(3)?.unwrap_or(0),
+                                row.get::<_, Option<String>>(4)?.unwrap_or_default(),
+                                row.get::<_, Option<String>>(5)?,
+                            ))
+                        },
+                    )
+                    .optional()?;
+
+                if let Some((old_weight, old_micros, old_subtype, old_author_id, old_author_name, old_tags)) =
+                    existing
+                {
+                    let elapsed_micros = signal.occurred_at_micros.saturating_sub(old_micros).max(0);
+                    let decayed_old =
+                        old_weight * recency_decay_micros(elapsed_micros, SIGNAL_HALF_LIFE_DAYS);
+                    effective_weight = decayed_old.max(signal.weight);
+                    if effective_subtype == WorkSubtype::Unknown {
+                        effective_subtype = WorkSubtype::from_storage(&old_subtype);
+                    }
+                    if effective_author_id <= 0 {
+                        effective_author_id = old_author_id;
+                    }
+                    if effective_author_name.is_empty() {
+                        effective_author_name = old_author_name;
+                    }
+                    if effective_tags_text.as_deref().is_none_or(str::is_empty) {
+                        if let Some(prev_tags) = old_tags {
+                            effective_tags_text = Some(prev_tags);
+                        }
+                    }
+                }
+            }
+
+            tx.execute(
+                "INSERT OR REPLACE INTO rec_signal_events
+                 (account_id, content_type, work_subtype, work_id, author_id, author_name,
+                  signal_kind, weight, tags_text, occurred_at)
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10)",
+                params![
+                    signal.account_id,
+                    signal.content_type.as_str(),
+                    effective_subtype.as_str(),
+                    signal.work_id,
+                    effective_author_id,
+                    effective_author_name,
+                    signal.signal_kind.as_str(),
+                    effective_weight,
+                    effective_tags_text,
+                    signal.occurred_at_micros,
+                ],
+            )?;
+            prune_signals(tx, &signal.account_id, signal.content_type, MAX_SIGNALS_PER_ACCOUNT)?;
+            Ok(())
+        })
+    }
+
+    pub fn record_signals_batch(&self, signals: &[RecommendationSignal]) -> StorageResult<()> {
+        let valid: Vec<&RecommendationSignal> = signals
+            .iter()
+            .filter(|s| !s.account_id.trim().is_empty() && s.work_id > 0 && s.weight > 0.0)
+            .collect();
+        if valid.is_empty() {
+            return Ok(());
+        }
+        self.db.with_tx(|tx| {
+            let mut touched = HashSet::new();
+            let mut stmt = tx.prepare(
+                "INSERT OR REPLACE INTO rec_signal_events
+                 (account_id, content_type, work_subtype, work_id, author_id, author_name,
+                  signal_kind, weight, tags_text, occurred_at)
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10)",
+            )?;
+            for signal in &valid {
+                touched.insert((signal.account_id.as_str(), signal.content_type));
+                stmt.execute(params![
+                    signal.account_id,
+                    signal.content_type.as_str(),
+                    signal.work_subtype.as_str(),
+                    signal.work_id,
+                    signal.author_id,
+                    signal.author_name,
+                    signal.signal_kind.as_str(),
+                    signal.weight,
+                    encode_recommendation_tags(&signal.tags),
+                    signal.occurred_at_micros,
+                ])?;
+            }
+            drop(stmt);
+            for (account_id, content_type) in touched {
+                prune_signals(tx, account_id, content_type, MAX_SIGNALS_PER_ACCOUNT)?;
+            }
+            Ok(())
+        })
+    }
+
+    pub fn remove_signals_for_work(
+        &self,
+        account_id: &str,
+        content_type: RecommendationContentType,
+        work_id: i64,
+        signal_kinds: &[RecommendationSignalKind],
+    ) -> StorageResult<usize> {
+        validate_account_id(account_id)?;
+        if signal_kinds.is_empty() {
+            return Ok(0);
+        }
+        let placeholders = vec!["?"; signal_kinds.len()].join(", ");
+        let sql = format!(
+            "DELETE FROM rec_signal_events
+             WHERE account_id = ? AND content_type = ? AND work_id = ?
+               AND signal_kind IN ({placeholders})"
+        );
+        let mut args: Vec<Value> = Vec::with_capacity(signal_kinds.len() + 3);
+        args.push(Value::Text(account_id.to_owned()));
+        args.push(Value::Text(content_type.as_str().to_owned()));
+        args.push(Value::Integer(work_id));
+        for &kind in signal_kinds {
+            args.push(Value::Text(kind.as_str().to_owned()));
+        }
+        self.db.with_conn(|conn| {
+            let deleted = conn.execute(&sql, params_from_iter(args.iter()))?;
+            Ok(deleted)
+        })
+    }
+
+    pub fn remove_signals_for_works(
+        &self,
+        account_id: &str,
+        content_type: RecommendationContentType,
+        work_ids: &[i64],
+        signal_kind: RecommendationSignalKind,
+    ) -> StorageResult<usize> {
+        validate_account_id(account_id)?;
+        let ids: Vec<i64> = work_ids.iter().copied().filter(|&id| id > 0).collect();
+        if ids.is_empty() {
+            return Ok(0);
+        }
+        self.db.with_tx(|tx| {
+            let mut deleted = 0;
+            for chunk in ids.chunks(200) {
+                let placeholders = vec!["?"; chunk.len()].join(", ");
+                let sql = format!(
+                    "DELETE FROM rec_signal_events
+                     WHERE account_id = ? AND content_type = ? AND signal_kind = ?
+                       AND work_id IN ({placeholders})"
+                );
+                let mut args: Vec<Value> = Vec::with_capacity(chunk.len() + 3);
+                args.push(Value::Text(account_id.to_owned()));
+                args.push(Value::Text(content_type.as_str().to_owned()));
+                args.push(Value::Text(signal_kind.as_str().to_owned()));
+                for &id in chunk {
+                    args.push(Value::Integer(id));
+                }
+                deleted += tx.execute(&sql, params_from_iter(args.iter()))?;
+            }
+            Ok(deleted)
+        })
+    }
+
+    pub fn remove_signals_by_kind(
+        &self,
+        account_id: &str,
+        content_type: RecommendationContentType,
+        signal_kind: RecommendationSignalKind,
+    ) -> StorageResult<usize> {
+        validate_account_id(account_id)?;
+        self.db.with_conn(|conn| {
+            let deleted = conn.execute(
+                "DELETE FROM rec_signal_events
+                 WHERE account_id = ?1 AND content_type = ?2 AND signal_kind = ?3",
+                params![account_id, content_type.as_str(), signal_kind.as_str()],
+            )?;
+            Ok(deleted)
+        })
+    }
+
+    pub fn load_recent_signals(
+        &self,
+        account_id: &str,
+        content_type: RecommendationContentType,
+        limit: usize,
+    ) -> StorageResult<Vec<RecommendationSignal>> {
+        validate_account_id(account_id)?;
+        self.db
+            .with_conn(|conn| load_recent_signals_conn(conn, account_id, content_type, limit))
+    }
+
+    pub fn add_soft_dislike_for_work(
+        &self,
+        account_id: &str,
+        work: &SoftDislikeWorkInput,
+        content_type: RecommendationContentType,
+        now_micros: i64,
+        tag_fold: Option<&TagFoldTable>,
+    ) -> StorageResult<SoftDislikeUndoToken> {
+        validate_account_id(account_id)?;
+        let rare_tags = extract_rare_work_tags(&work.tags, tag_fold, 4);
+        let mut updates: Vec<(SoftDislikeTargetKind, String, String, f64, bool)> =
+            Vec::with_capacity(2 + rare_tags.len());
+        updates.push((
+            SoftDislikeTargetKind::Work,
+            work.work_id.to_string(),
+            work.title.clone(),
+            1.0,
+            true,
+        ));
+        if work.author_id > 0 {
+            updates.push((
+                SoftDislikeTargetKind::Author,
+                work.author_id.to_string(),
+                work.author_name.clone(),
+                WORK_AUTHOR_SOFT_PENALTY,
+                false,
+            ));
+        }
+        for (key, display) in rare_tags {
+            updates.push((
+                SoftDislikeTargetKind::Tag,
+                key,
+                display,
+                WORK_TAG_SOFT_PENALTY,
+                false,
+            ));
+        }
+
+        let mut previous_rows = Vec::new();
+        let mut touched_keys = Vec::with_capacity(updates.len());
+
+        self.db.with_tx(|tx| {
+            for (kind, key, label, delta, replace) in updates {
+                touched_keys.push((kind, key.clone()));
+                let existing = tx
+                    .query_row(
+                        "SELECT content_type, target_kind, target_key, display_label, penalty, created_at
+                         FROM rec_soft_dislikes
+                         WHERE account_id = ?1 AND content_type = ?2 AND target_kind = ?3 AND target_key = ?4
+                         LIMIT 1",
+                        params![account_id, content_type.as_str(), kind.as_str(), key],
+                        |row| Ok(soft_dislike_from_row(row)),
+                    )
+                    .optional()?
+                    .transpose()?;
+
+                let mut next_penalty = delta;
+                if let Some(prev) = existing {
+                    if !replace {
+                        next_penalty = (prev.penalty + delta).min(MAX_SOFT_PENALTY);
+                    }
+                    previous_rows.push(prev);
+                }
+
+                tx.execute(
+                    "INSERT OR REPLACE INTO rec_soft_dislikes
+                     (account_id, content_type, target_kind, target_key, display_label, penalty, created_at)
+                     VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)",
+                    params![
+                        account_id,
+                        content_type.as_str(),
+                        kind.as_str(),
+                        key,
+                        label,
+                        next_penalty,
+                        now_micros,
+                    ],
+                )?;
+            }
+            Ok(())
+        })?;
+
+        Ok(SoftDislikeUndoToken {
+            account_id: account_id.to_owned(),
+            content_type,
+            touched_keys,
+            previous_rows,
+        })
+    }
+
+    pub fn undo_soft_dislike(&self, token: &SoftDislikeUndoToken) -> StorageResult<()> {
+        validate_account_id(&token.account_id)?;
+        self.db.with_tx(|tx| {
+            for (kind, key) in &token.touched_keys {
+                tx.execute(
+                    "DELETE FROM rec_soft_dislikes
+                     WHERE account_id = ?1 AND content_type = ?2 AND target_kind = ?3 AND target_key = ?4",
+                    params![
+                        token.account_id,
+                        token.content_type.as_str(),
+                        kind.as_str(),
+                        key,
+                    ],
+                )?;
+            }
+            for prev in &token.previous_rows {
+                tx.execute(
+                    "INSERT OR REPLACE INTO rec_soft_dislikes
+                     (account_id, content_type, target_kind, target_key, display_label, penalty, created_at)
+                     VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)",
+                    params![
+                        token.account_id,
+                        prev.content_type.as_str(),
+                        prev.target_kind.as_str(),
+                        prev.target_key,
+                        prev.display_label,
+                        prev.penalty,
+                        prev.created_at_micros,
+                    ],
+                )?;
+            }
+            Ok(())
+        })
+    }
+
+    pub fn remove_soft_dislike(
+        &self,
+        account_id: &str,
+        target_kind: SoftDislikeTargetKind,
+        target_key: &str,
+        content_type: RecommendationContentType,
+    ) -> StorageResult<Option<SoftDislikeEntry>> {
+        validate_account_id(account_id)?;
+        self.db.with_tx(|tx| {
+            let existing = tx
+                .query_row(
+                    "SELECT content_type, target_kind, target_key, display_label, penalty, created_at
+                     FROM rec_soft_dislikes
+                     WHERE account_id = ?1 AND content_type = ?2 AND target_kind = ?3 AND target_key = ?4
+                     LIMIT 1",
+                    params![account_id, content_type.as_str(), target_kind.as_str(), target_key],
+                    |row| Ok(soft_dislike_from_row(row)),
+                )
+                .optional()?
+                .transpose()?;
+            if existing.is_some() {
+                tx.execute(
+                    "DELETE FROM rec_soft_dislikes
+                     WHERE account_id = ?1 AND content_type = ?2 AND target_kind = ?3 AND target_key = ?4",
+                    params![account_id, content_type.as_str(), target_kind.as_str(), target_key],
+                )?;
+            }
+            Ok(existing)
+        })
+    }
+
+    pub fn upsert_soft_dislike(
+        &self,
+        account_id: &str,
+        entry: &SoftDislikeEntry,
+    ) -> StorageResult<()> {
+        validate_account_id(account_id)?;
+        self.db.with_conn(|conn| {
+            conn.execute(
+                "INSERT OR REPLACE INTO rec_soft_dislikes
+                 (account_id, content_type, target_kind, target_key, display_label, penalty, created_at)
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)",
+                params![
+                    account_id,
+                    entry.content_type.as_str(),
+                    entry.target_kind.as_str(),
+                    entry.target_key,
+                    entry.display_label,
+                    entry.penalty,
+                    entry.created_at_micros,
+                ],
+            )?;
+            Ok(())
+        })
+    }
+
+    pub fn load_soft_dislikes(
+        &self,
+        account_id: &str,
+        content_type: Option<RecommendationContentType>,
+    ) -> StorageResult<Vec<SoftDislikeEntry>> {
+        validate_account_id(account_id)?;
+        self.db
+            .with_conn(|conn| load_soft_dislikes_conn(conn, account_id, content_type))
+    }
+
+    pub fn load_disliked_work_ids(
+        &self,
+        account_id: &str,
+        content_type: RecommendationContentType,
+        now_micros: i64,
+    ) -> StorageResult<HashSet<i64>> {
+        validate_account_id(account_id)?;
+        let cutoff = now_micros.saturating_sub(WORK_DISLIKE_TTL_DAYS * MICROSECONDS_PER_DAY);
+        self.db.with_conn(|conn| {
+            let mut stmt = conn.prepare(
+                "SELECT target_key FROM rec_soft_dislikes
+                 WHERE account_id = ?1 AND content_type = ?2 AND target_kind = ?3 AND created_at >= ?4",
+            )?;
+            let mapped = stmt.query_map(
+                params![
+                    account_id,
+                    content_type.as_str(),
+                    SoftDislikeTargetKind::Work.as_str(),
+                    cutoff,
+                ],
+                |row| row.get::<_, String>(0),
+            )?;
+            let mut ids = HashSet::new();
+            for key in mapped {
+                if let Ok(id) = key?.parse::<i64>() {
+                    ids.insert(id);
+                }
+            }
+            Ok(ids)
+        })
+    }
+
+    pub fn add_suppression(
+        &self,
+        account_id: &str,
+        item: &ProfileSuppression,
+    ) -> StorageResult<()> {
+        validate_account_id(account_id)?;
+        self.db.with_conn(|conn| {
+            conn.execute(
+                "INSERT OR REPLACE INTO rec_profile_suppressions
+                 (account_id, content_type, target_kind, target_key, display_label, created_at)
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
+                params![
+                    account_id,
+                    item.content_type.as_str(),
+                    item.target_kind.as_str(),
+                    item.target_key,
+                    item.display_label,
+                    item.created_at_micros,
+                ],
+            )?;
+            Ok(())
+        })
+    }
+
+    pub fn remove_suppression(
+        &self,
+        account_id: &str,
+        target_kind: ProfileSuppressionKind,
+        target_key: &str,
+        content_type: RecommendationContentType,
+    ) -> StorageResult<usize> {
+        validate_account_id(account_id)?;
+        self.db.with_conn(|conn| {
+            let deleted = conn.execute(
+                "DELETE FROM rec_profile_suppressions
+                 WHERE account_id = ?1 AND content_type = ?2 AND target_kind = ?3 AND target_key = ?4",
+                params![
+                    account_id,
+                    content_type.as_str(),
+                    target_kind.as_str(),
+                    target_key,
+                ],
+            )?;
+            Ok(deleted)
+        })
+    }
+
+    pub fn load_suppressions(
+        &self,
+        account_id: &str,
+        content_type: Option<RecommendationContentType>,
+    ) -> StorageResult<Vec<ProfileSuppression>> {
+        validate_account_id(account_id)?;
+        self.db
+            .with_conn(|conn| load_suppressions_conn(conn, account_id, content_type))
+    }
+
+    pub fn record_entity_impressions(
+        &self,
+        account_id: &str,
+        entities: &[ImpressionEntityInput],
+        content_type: RecommendationContentType,
+        now_micros: i64,
+    ) -> StorageResult<()> {
+        validate_account_id(account_id)?;
+        let valid: Vec<&ImpressionEntityInput> =
+            entities.iter().filter(|e| e.work_id > 0).collect();
+        if valid.is_empty() {
+            return Ok(());
+        }
+        self.db.with_tx(|tx| {
+            let mut stmt = tx.prepare(
+                "INSERT INTO rec_impressions
+                   (account_id, content_type, work_id, author_id, tags_text, last_shown_at, show_count)
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, 1)
+                 ON CONFLICT(account_id, content_type, work_id) DO UPDATE SET
+                   author_id = CASE WHEN excluded.author_id > 0 THEN excluded.author_id ELSE author_id END,
+                   tags_text = COALESCE(excluded.tags_text, tags_text),
+                   last_shown_at = excluded.last_shown_at,
+                   show_count = show_count + 1",
+            )?;
+            for entity in valid {
+                stmt.execute(params![
+                    account_id,
+                    content_type.as_str(),
+                    entity.work_id,
+                    entity.author_id,
+                    encode_recommendation_tags(&entity.tags),
+                    now_micros,
+                ])?;
+            }
+            drop(stmt);
+            prune_impressions(tx, account_id, content_type, MAX_IMPRESSIONS_PER_ACCOUNT)?;
+            Ok(())
+        })
+    }
+
+    pub fn record_impressions(
+        &self,
+        account_id: &str,
+        work_ids: &[i64],
+        content_type: RecommendationContentType,
+        now_micros: i64,
+    ) -> StorageResult<()> {
+        validate_account_id(account_id)?;
+        let ids: Vec<i64> = work_ids.iter().copied().filter(|&id| id > 0).collect();
+        if ids.is_empty() {
+            return Ok(());
+        }
+        self.db.with_tx(|tx| {
+            let mut stmt = tx.prepare(
+                "INSERT INTO rec_impressions
+                   (account_id, content_type, work_id, last_shown_at, show_count)
+                 VALUES (?1, ?2, ?3, ?4, 1)
+                 ON CONFLICT(account_id, content_type, work_id) DO UPDATE SET
+                   last_shown_at = excluded.last_shown_at,
+                   show_count = show_count + 1",
+            )?;
+            for id in ids {
+                stmt.execute(params![account_id, content_type.as_str(), id, now_micros])?;
+            }
+            drop(stmt);
+            prune_impressions(tx, account_id, content_type, MAX_IMPRESSIONS_PER_ACCOUNT)?;
+            Ok(())
+        })
+    }
+
+    pub fn load_recent_impression_details(
+        &self,
+        account_id: &str,
+        content_type: RecommendationContentType,
+        cutoff_micros: i64,
+    ) -> StorageResult<Vec<ImpressionRecord>> {
+        validate_account_id(account_id)?;
+        self.db.with_conn(|conn| {
+            load_recent_impressions_conn(conn, account_id, content_type, cutoff_micros)
+        })
+    }
+
+    pub fn read_seed_cache_json(
+        &self,
+        account_id: &str,
+        seed_work_id: i64,
+        now_micros: i64,
+    ) -> StorageResult<Option<String>> {
+        validate_account_id(account_id)?;
+        self.db.with_conn(|conn| {
+            let row: Option<(i64, String)> = conn
+                .query_row(
+                    "SELECT fetched_at, payload_json
+                     FROM rec_seed_cache
+                     WHERE account_id = ?1 AND seed_work_id = ?2
+                     LIMIT 1",
+                    params![account_id, seed_work_id],
+                    |r| Ok((r.get(0)?, r.get(1)?)),
+                )
+                .optional()?;
+            let Some((fetched_at, payload_json)) = row else {
+                return Ok(None);
+            };
+            if now_micros.saturating_sub(fetched_at) > SEED_CACHE_TTL_MICROS {
+                return Ok(None);
+            }
+            Ok(Some(payload_json))
+        })
+    }
+
+    pub fn write_seed_cache_json(
+        &self,
+        account_id: &str,
+        seed_work_id: i64,
+        payload_json: &str,
+        now_micros: i64,
+    ) -> StorageResult<()> {
+        validate_account_id(account_id)?;
+        self.db.with_tx(|tx| {
+            tx.execute(
+                "INSERT OR REPLACE INTO rec_seed_cache
+                 (account_id, seed_work_id, fetched_at, payload_json)
+                 VALUES (?1, ?2, ?3, ?4)",
+                params![account_id, seed_work_id, now_micros, payload_json],
+            )?;
+            tx.execute(
+                "DELETE FROM rec_seed_cache
+                 WHERE account_id = ?1
+                   AND seed_work_id NOT IN (
+                     SELECT seed_work_id FROM rec_seed_cache
+                     WHERE account_id = ?2
+                     ORDER BY fetched_at DESC
+                     LIMIT ?3
+                   )",
+                params![
+                    account_id,
+                    account_id,
+                    MAX_SEED_CACHE_ENTRIES_PER_ACCOUNT as i64
+                ],
+            )?;
+            Ok(())
+        })
+    }
+
+    pub fn read_account_meta(&self, account_id: &str) -> StorageResult<RecommendationAccountMeta> {
+        validate_account_id(account_id)?;
+        self.db.with_conn(|conn| {
+            let row = conn
+                .query_row(
+                    "SELECT bookmark_warmup_at, last_rebuilt_at
+                     FROM rec_account_meta
+                     WHERE account_id = ?1
+                     LIMIT 1",
+                    params![account_id],
+                    |r| {
+                        Ok(RecommendationAccountMeta {
+                            bookmark_warmup_at_micros: r.get(0)?,
+                            last_rebuilt_at_micros: r.get(1)?,
+                        })
+                    },
+                )
+                .optional()?;
+            Ok(row.unwrap_or_default())
+        })
+    }
+
+    pub fn mark_bookmark_warmup(&self, account_id: &str, now_micros: i64) -> StorageResult<()> {
+        validate_account_id(account_id)?;
+        self.db.with_conn(|conn| {
+            conn.execute(
+                "INSERT INTO rec_account_meta (account_id, bookmark_warmup_at)
+                 VALUES (?1, ?2)
+                 ON CONFLICT(account_id) DO UPDATE SET
+                   bookmark_warmup_at = excluded.bookmark_warmup_at",
+                params![account_id, now_micros],
+            )?;
+            Ok(())
+        })
+    }
+
+    pub fn clear_ephemeral_caches(&self, account_id: &str) -> StorageResult<()> {
+        validate_account_id(account_id)?;
+        self.db.with_tx(|tx| {
+            for table in [SEED_CACHE_TABLE, IMPRESSIONS_TABLE, ACCOUNT_META_TABLE] {
+                let sql = format!("DELETE FROM {table} WHERE account_id = ?1");
+                tx.execute(&sql, params![account_id])?;
+            }
+            Ok(())
+        })
+    }
+
+    pub fn clear_account_data(&self, account_id: &str, now_micros: i64) -> StorageResult<()> {
+        validate_account_id(account_id)?;
+        self.db.with_tx(|tx| {
+            for table in [
+                SIGNALS_TABLE,
+                SOFT_DISLIKES_TABLE,
+                SUPPRESSIONS_TABLE,
+                IMPRESSIONS_TABLE,
+                SEED_CACHE_TABLE,
+            ] {
+                let sql = format!("DELETE FROM {table} WHERE account_id = ?1");
+                tx.execute(&sql, params![account_id])?;
+            }
+            tx.execute(
+                "INSERT INTO rec_account_meta (account_id, bookmark_warmup_at, last_rebuilt_at)
+                 VALUES (?1, ?2, ?3)
+                 ON CONFLICT(account_id) DO UPDATE SET
+                   bookmark_warmup_at = excluded.bookmark_warmup_at,
+                   last_rebuilt_at = excluded.last_rebuilt_at",
+                params![account_id, now_micros, now_micros],
+            )?;
+            Ok(())
+        })
+    }
+
+    /// Replaces `'dwell'` and `'watch_later'` signals atomically while keeping
+    /// explicit bookmark/download/warmup signals, soft dislikes, and suppressions.
+    pub fn rebuild_signals_from_sources(
+        &self,
+        account_id: &str,
+        rebuilt: &[RecommendationSignal],
+        now_micros: i64,
+    ) -> StorageResult<usize> {
+        validate_account_id(account_id)?;
+        self.db.with_tx(|tx| {
+            tx.execute(
+                "DELETE FROM rec_signal_events
+                 WHERE account_id = ?1 AND content_type = 'illust'
+                   AND signal_kind IN ('dwell', 'watch_later')",
+                params![account_id],
+            )?;
+            let mut stmt = tx.prepare(
+                "INSERT OR REPLACE INTO rec_signal_events
+                 (account_id, content_type, work_subtype, work_id, author_id, author_name,
+                  signal_kind, weight, tags_text, occurred_at)
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10)",
+            )?;
+            for signal in rebuilt {
+                stmt.execute(params![
+                    signal.account_id,
+                    signal.content_type.as_str(),
+                    signal.work_subtype.as_str(),
+                    signal.work_id,
+                    signal.author_id,
+                    signal.author_name,
+                    signal.signal_kind.as_str(),
+                    signal.weight,
+                    encode_recommendation_tags(&signal.tags),
+                    signal.occurred_at_micros,
+                ])?;
+            }
+            drop(stmt);
+            prune_signals(
+                tx,
+                account_id,
+                RecommendationContentType::Illust,
+                MAX_SIGNALS_PER_ACCOUNT,
+            )?;
+            tx.execute(
+                "INSERT INTO rec_account_meta (account_id, last_rebuilt_at)
+                 VALUES (?1, ?2)
+                 ON CONFLICT(account_id) DO UPDATE SET
+                   last_rebuilt_at = excluded.last_rebuilt_at",
+                params![account_id, now_micros],
+            )?;
+            Ok(rebuilt.len())
+        })
+    }
+
+    pub fn export_backup(&self, account_id: &str) -> StorageResult<RecommendationBackupData> {
+        validate_account_id(account_id)?;
+        self.db.with_conn(|conn| {
+            let soft_dislikes = load_soft_dislikes_conn(conn, account_id, None)?;
+            let suppressions = load_suppressions_conn(conn, account_id, None)?;
+            Ok(RecommendationBackupData {
+                soft_dislikes,
+                suppressions,
+            })
+        })
+    }
+
+    pub fn merge_backup(
+        &self,
+        account_id: &str,
+        data: &RecommendationBackupData,
+    ) -> StorageResult<()> {
+        validate_account_id(account_id)?;
+        if data.is_empty() {
+            return Ok(());
+        }
+        self.db.with_tx(|tx| {
+            for item in &data.soft_dislikes {
+                tx.execute(
+                    "INSERT INTO rec_soft_dislikes
+                       (account_id, content_type, target_kind, target_key, display_label, penalty, created_at)
+                     VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)
+                     ON CONFLICT(account_id, content_type, target_kind, target_key) DO UPDATE SET
+                       display_label = CASE WHEN excluded.created_at >= created_at THEN excluded.display_label ELSE display_label END,
+                       penalty = MAX(penalty, excluded.penalty),
+                       created_at = MAX(created_at, excluded.created_at)",
+                    params![
+                        account_id,
+                        item.content_type.as_str(),
+                        item.target_kind.as_str(),
+                        item.target_key,
+                        item.display_label,
+                        item.penalty,
+                        item.created_at_micros,
+                    ],
+                )?;
+            }
+            for item in &data.suppressions {
+                tx.execute(
+                    "INSERT INTO rec_profile_suppressions
+                       (account_id, content_type, target_kind, target_key, display_label, created_at)
+                     VALUES (?1, ?2, ?3, ?4, ?5, ?6)
+                     ON CONFLICT(account_id, content_type, target_kind, target_key) DO UPDATE SET
+                       display_label = CASE WHEN excluded.created_at >= created_at THEN excluded.display_label ELSE display_label END,
+                       created_at = MAX(created_at, excluded.created_at)",
+                    params![
+                        account_id,
+                        item.content_type.as_str(),
+                        item.target_kind.as_str(),
+                        item.target_key,
+                        item.display_label,
+                        item.created_at_micros,
+                    ],
+                )?;
+            }
+            Ok(())
+        })
+    }
+
+    pub fn replace_backup(
+        &self,
+        account_id: &str,
+        data: &RecommendationBackupData,
+    ) -> StorageResult<()> {
+        validate_account_id(account_id)?;
+        self.db.with_tx(|tx| {
+            tx.execute(
+                "DELETE FROM rec_soft_dislikes WHERE account_id = ?1",
+                params![account_id],
+            )?;
+            tx.execute(
+                "DELETE FROM rec_profile_suppressions WHERE account_id = ?1",
+                params![account_id],
+            )?;
+            for item in &data.soft_dislikes {
+                tx.execute(
+                    "INSERT OR REPLACE INTO rec_soft_dislikes
+                     (account_id, content_type, target_kind, target_key, display_label, penalty, created_at)
+                     VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)",
+                    params![
+                        account_id,
+                        item.content_type.as_str(),
+                        item.target_kind.as_str(),
+                        item.target_key,
+                        item.display_label,
+                        item.penalty,
+                        item.created_at_micros,
+                    ],
+                )?;
+            }
+            for item in &data.suppressions {
+                tx.execute(
+                    "INSERT OR REPLACE INTO rec_profile_suppressions
+                     (account_id, content_type, target_kind, target_key, display_label, created_at)
+                     VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
+                    params![
+                        account_id,
+                        item.content_type.as_str(),
+                        item.target_kind.as_str(),
+                        item.target_key,
+                        item.display_label,
+                        item.created_at_micros,
+                    ],
+                )?;
+            }
+            Ok(())
+        })
+    }
+
+    /// Directly synthesizes `TasteProfile` from `recommendation.db` inside Rust
+    /// without marshaling up to 2,000 raw signal rows across FFI.
+    pub fn build_profile_from_db(
+        &self,
+        account_id: &str,
+        content_type: RecommendationContentType,
+        now_micros: i64,
+        tag_fold: Option<&TagFoldTable>,
+        mutes: Option<&MuteFilter>,
+    ) -> StorageResult<TasteProfile> {
+        validate_account_id(account_id)?;
+        let (signals, dislikes, suppressions) = self.db.with_conn(|conn| {
+            let s =
+                load_recent_signals_conn(conn, account_id, content_type, MAX_SIGNALS_PER_ACCOUNT)?;
+            let d = load_soft_dislikes_conn(conn, account_id, Some(content_type))?;
+            let p = load_suppressions_conn(conn, account_id, Some(content_type))?;
+            Ok((s, d, p))
+        })?;
+        Ok(build_taste_profile(
+            &signals,
+            &dislikes,
+            &suppressions,
+            now_micros,
+            tag_fold,
+            mutes,
+        ))
+    }
+
+    /// Synthesizes both `TasteProfile` and `NegativeSkipEvidence` directly from
+    /// `recommendation.db` in one native call.
+    #[allow(clippy::too_many_arguments)]
+    pub fn build_profile_and_skip_from_db(
+        &self,
+        account_id: &str,
+        content_type: RecommendationContentType,
+        now_micros: i64,
+        impression_window_micros: i64,
+        recent_viewed_ids: &HashSet<i64>,
+        tag_fold: Option<&TagFoldTable>,
+        mutes: Option<&MuteFilter>,
+    ) -> StorageResult<(TasteProfile, NegativeSkipEvidence, Vec<ImpressionRecord>)> {
+        validate_account_id(account_id)?;
+        let cutoff = now_micros.saturating_sub(impression_window_micros);
+        let (signals, dislikes, suppressions, impressions) = self.db.with_conn(|conn| {
+            let s =
+                load_recent_signals_conn(conn, account_id, content_type, MAX_SIGNALS_PER_ACCOUNT)?;
+            let d = load_soft_dislikes_conn(conn, account_id, Some(content_type))?;
+            let p = load_suppressions_conn(conn, account_id, Some(content_type))?;
+            let imp = load_recent_impressions_conn(conn, account_id, content_type, cutoff)?;
+            Ok((s, d, p, imp))
+        })?;
+        let profile = build_taste_profile(
+            &signals,
+            &dislikes,
+            &suppressions,
+            now_micros,
+            tag_fold,
+            mutes,
+        );
+        let mut engaged = profile.positive_work_ids.clone();
+        engaged.extend(recent_viewed_ids.iter().copied());
+        let skip = build_negative_skip_evidence(&impressions, &engaged, &profile, tag_fold);
+        Ok((profile, skip, impressions))
+    }
+}
+
+fn prune_signals(
+    tx: &Transaction<'_>,
+    account_id: &str,
+    content_type: RecommendationContentType,
+    max_signals: usize,
+) -> StorageResult<()> {
+    tx.execute(
+        "DELETE FROM rec_signal_events
+         WHERE id IN (
+           SELECT id FROM rec_signal_events
+           WHERE account_id = ?1 AND content_type = ?2
+           ORDER BY occurred_at DESC, id DESC
+           LIMIT -1 OFFSET ?3
+         )",
+        params![account_id, content_type.as_str(), max_signals as i64],
+    )?;
+    Ok(())
+}
+
+fn prune_impressions(
+    tx: &Transaction<'_>,
+    account_id: &str,
+    content_type: RecommendationContentType,
+    max_impressions: usize,
+) -> StorageResult<()> {
+    tx.execute(
+        "DELETE FROM rec_impressions
+         WHERE rowid IN (
+           SELECT rowid FROM rec_impressions
+           WHERE account_id = ?1 AND content_type = ?2
+           ORDER BY last_shown_at DESC
+           LIMIT -1 OFFSET ?3
+         )",
+        params![account_id, content_type.as_str(), max_impressions as i64],
+    )?;
+    Ok(())
+}
+
+fn load_recent_signals_conn(
+    conn: &rusqlite::Connection,
+    account_id: &str,
+    content_type: RecommendationContentType,
+    limit: usize,
+) -> StorageResult<Vec<RecommendationSignal>> {
+    let mut stmt = conn.prepare(
+        "SELECT account_id, content_type, work_subtype, work_id, author_id,
+                author_name, signal_kind, weight, tags_text, occurred_at
+         FROM rec_signal_events
+         WHERE account_id = ?1 AND content_type = ?2
+         ORDER BY occurred_at DESC, id DESC
+         LIMIT ?3",
+    )?;
+    let mut rows = stmt.query(params![account_id, content_type.as_str(), limit as i64])?;
+    let mut out = Vec::new();
+    while let Some(row) = rows.next()? {
+        let ct_raw: String = row.get(1)?;
+        let ct = RecommendationContentType::from_storage(&ct_raw).ok_or_else(|| {
+            StorageError::CorruptData(format!("unknown recommendation content type: {ct_raw}"))
+        })?;
+        let subtype_raw: String = row.get(2)?;
+        let kind_raw: String = row.get(6)?;
+        let kind = RecommendationSignalKind::from_storage(&kind_raw).ok_or_else(|| {
+            StorageError::CorruptData(format!("unknown recommendation signal kind: {kind_raw}"))
+        })?;
+        let tags_raw: Option<String> = row.get(8)?;
+        out.push(RecommendationSignal {
+            account_id: row.get(0)?,
+            content_type: ct,
+            work_subtype: WorkSubtype::from_storage(&subtype_raw),
+            work_id: row.get(3)?,
+            author_id: row.get::<_, Option<i64>>(4)?.unwrap_or(0),
+            author_name: row.get::<_, Option<String>>(5)?.unwrap_or_default(),
+            signal_kind: kind,
+            weight: row.get(7)?,
+            tags: split_recommendation_tags(tags_raw.as_deref()),
+            occurred_at_micros: row.get(9)?,
+        });
+    }
+    Ok(out)
+}
+
+fn load_soft_dislikes_conn(
+    conn: &rusqlite::Connection,
+    account_id: &str,
+    content_type: Option<RecommendationContentType>,
+) -> StorageResult<Vec<SoftDislikeEntry>> {
+    let mut out = Vec::new();
+    match content_type {
+        None => {
+            let mut stmt = conn.prepare(
+                "SELECT content_type, target_kind, target_key, display_label, penalty, created_at
+                 FROM rec_soft_dislikes
+                 WHERE account_id = ?1
+                 ORDER BY created_at DESC",
+            )?;
+            let mut rows = stmt.query(params![account_id])?;
+            while let Some(row) = rows.next()? {
+                out.push(soft_dislike_from_row(row)?);
+            }
+        }
+        Some(ct) => {
+            let mut stmt = conn.prepare(
+                "SELECT content_type, target_kind, target_key, display_label, penalty, created_at
+                 FROM rec_soft_dislikes
+                 WHERE account_id = ?1 AND content_type = ?2
+                 ORDER BY created_at DESC",
+            )?;
+            let mut rows = stmt.query(params![account_id, ct.as_str()])?;
+            while let Some(row) = rows.next()? {
+                out.push(soft_dislike_from_row(row)?);
+            }
+        }
+    }
+    Ok(out)
+}
+
+fn load_suppressions_conn(
+    conn: &rusqlite::Connection,
+    account_id: &str,
+    content_type: Option<RecommendationContentType>,
+) -> StorageResult<Vec<ProfileSuppression>> {
+    let mut out = Vec::new();
+    match content_type {
+        None => {
+            let mut stmt = conn.prepare(
+                "SELECT content_type, target_kind, target_key, display_label, created_at
+                 FROM rec_profile_suppressions
+                 WHERE account_id = ?1
+                 ORDER BY created_at DESC",
+            )?;
+            let mut rows = stmt.query(params![account_id])?;
+            while let Some(row) = rows.next()? {
+                out.push(suppression_from_row(row)?);
+            }
+        }
+        Some(ct) => {
+            let mut stmt = conn.prepare(
+                "SELECT content_type, target_kind, target_key, display_label, created_at
+                 FROM rec_profile_suppressions
+                 WHERE account_id = ?1 AND content_type = ?2
+                 ORDER BY created_at DESC",
+            )?;
+            let mut rows = stmt.query(params![account_id, ct.as_str()])?;
+            while let Some(row) = rows.next()? {
+                out.push(suppression_from_row(row)?);
+            }
+        }
+    }
+    Ok(out)
+}
+
+fn load_recent_impressions_conn(
+    conn: &rusqlite::Connection,
+    account_id: &str,
+    content_type: RecommendationContentType,
+    cutoff_micros: i64,
+) -> StorageResult<Vec<ImpressionRecord>> {
+    let mut stmt = conn.prepare(
+        "SELECT work_id, show_count, author_id, tags_text
+         FROM rec_impressions
+         WHERE account_id = ?1 AND content_type = ?2 AND last_shown_at >= ?3",
+    )?;
+    let mapped = stmt.query_map(
+        params![account_id, content_type.as_str(), cutoff_micros],
+        |row| {
+            let tags_raw: Option<String> = row.get(3)?;
+            Ok(ImpressionRecord {
+                work_id: row.get(0)?,
+                show_count: row.get(1)?,
+                author_id: row.get::<_, Option<i64>>(2)?.unwrap_or(0),
+                tags: split_recommendation_tags(tags_raw.as_deref()),
+            })
+        },
+    )?;
+    let mut out = Vec::new();
+    for item in mapped {
+        out.push(item?);
+    }
+    Ok(out)
+}
+
+fn soft_dislike_from_row(row: &rusqlite::Row<'_>) -> StorageResult<SoftDislikeEntry> {
+    let ct_raw: String = row.get(0)?;
+    let ct = RecommendationContentType::from_storage(&ct_raw).ok_or_else(|| {
+        StorageError::CorruptData(format!("unknown recommendation content type: {ct_raw}"))
+    })?;
+    let kind_raw: String = row.get(1)?;
+    let kind = SoftDislikeTargetKind::from_storage(&kind_raw).ok_or_else(|| {
+        StorageError::CorruptData(format!("unknown soft dislike target kind: {kind_raw}"))
+    })?;
+    Ok(SoftDislikeEntry {
+        content_type: ct,
+        target_kind: kind,
+        target_key: row.get(2)?,
+        display_label: row.get::<_, Option<String>>(3)?.unwrap_or_default(),
+        penalty: row.get(4)?,
+        created_at_micros: row.get(5)?,
+    })
+}
+
+fn suppression_from_row(row: &rusqlite::Row<'_>) -> StorageResult<ProfileSuppression> {
+    let ct_raw: String = row.get(0)?;
+    let ct = RecommendationContentType::from_storage(&ct_raw).ok_or_else(|| {
+        StorageError::CorruptData(format!("unknown recommendation content type: {ct_raw}"))
+    })?;
+    let kind_raw: String = row.get(1)?;
+    let kind = ProfileSuppressionKind::from_storage(&kind_raw).ok_or_else(|| {
+        StorageError::CorruptData(format!("unknown profile suppression kind: {kind_raw}"))
+    })?;
+    Ok(ProfileSuppression {
+        content_type: ct,
+        target_kind: kind,
+        target_key: row.get(2)?,
+        display_label: row.get::<_, Option<String>>(3)?.unwrap_or_default(),
+        created_at_micros: row.get(4)?,
+    })
+}

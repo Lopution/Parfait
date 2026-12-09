@@ -15,6 +15,10 @@ Enforces previously-manual spec rules via stdlib Python (no external deps):
               bloat, and `parfait-core` stays Flutter/runtime-free.
   - RHTTP-06: `rust/Cargo.toml` keeps release `opt-level = 3`.
   - RHTTP-08: `rust/Cargo.lock` pins `libc >= 0.2.191`.
+  - SQLITE-01: `rusqlite` keeps `default-features = false` + `bundled`,
+               `.cargo/config.toml` sets trimmed `LIBSQLITE3_FLAGS`,
+               `parfait-core` forbids `rusqlite`, and `pubspec.yaml` retires
+               `sqflite` / `sqflite_common_ffi`.
   - DOC-LINKS: Tracked project Markdown files have no broken local links.
 
 Usage:
@@ -58,7 +62,16 @@ _FORBIDDEN_CORE_CRATES = frozenset({
     'rustls',
     'reqwest',
     'jni',
+    'rusqlite',
+    'libsqlite3-sys',
 })
+_REQUIRED_SQLITE_FLAGS = (
+    '-USQLITE_ENABLE_FTS5',
+    '-USQLITE_ENABLE_RTREE',
+    '-DSQLITE_OMIT_JSON',
+    '-DSQLITE_DQS=0',
+)
+_RETIRED_SQLITE_PUB_PACKAGES = ('sqflite', 'sqflite_common_ffi')
 
 
 def _semver_tuple(raw: str) -> tuple[int, ...]:
@@ -285,11 +298,72 @@ def check_markdown_links(repo: Path, tracked_md: list[str] | None = None) -> lis
     return errors
 
 
+def check_storage_config(repo: Path) -> list[str]:
+    errors: list[str] = []
+    ws_toml = repo / 'rust/Cargo.toml'
+    if ws_toml.is_file():
+        ws_data = tomllib.loads(ws_toml.read_text(encoding='utf-8'))
+        rusqlite = ((ws_data.get('workspace') or {}).get('dependencies') or {}).get(
+            'rusqlite'
+        )
+        if not isinstance(rusqlite, dict):
+            errors.append(
+                'SQLITE-01 rust/Cargo.toml [workspace.dependencies].rusqlite '
+                'must be an inline table with default-features = false'
+            )
+        else:
+            if rusqlite.get('default-features') is not False:
+                errors.append(
+                    'SQLITE-01 rust/Cargo.toml rusqlite must set default-features = false'
+                )
+            feats = rusqlite.get('features') or []
+            if 'bundled' not in feats:
+                errors.append(
+                    'SQLITE-01 rust/Cargo.toml rusqlite must enable feature "bundled"'
+                )
+            extra = sorted(set(feats) - {'bundled'})
+            if extra:
+                errors.append(
+                    f'SQLITE-01 rust/Cargo.toml rusqlite enables unexpected features: {", ".join(extra)}'
+                )
+    else:
+        errors.append('SQLITE-01 missing rust/Cargo.toml')
+
+    cargo_cfg = repo / '.cargo/config.toml'
+    if cargo_cfg.is_file():
+        cfg_data = tomllib.loads(cargo_cfg.read_text(encoding='utf-8'))
+        raw_flags = (cfg_data.get('env') or {}).get('LIBSQLITE3_FLAGS')
+        flags_val = raw_flags.get('value') if isinstance(raw_flags, dict) else raw_flags
+        if not isinstance(flags_val, str) or not flags_val.strip():
+            errors.append('SQLITE-01 .cargo/config.toml must define [env].LIBSQLITE3_FLAGS')
+        else:
+            tokens = set(flags_val.split())
+            missing_flags = [f for f in _REQUIRED_SQLITE_FLAGS if f not in tokens]
+            if missing_flags:
+                errors.append(
+                    'SQLITE-01 .cargo/config.toml LIBSQLITE3_FLAGS missing: '
+                    + ', '.join(missing_flags)
+                )
+    else:
+        errors.append('SQLITE-01 missing .cargo/config.toml')
+
+    pubspec = repo / 'pubspec.yaml'
+    if pubspec.is_file():
+        pub_text = pubspec.read_text(encoding='utf-8')
+        for pkg in _RETIRED_SQLITE_PUB_PACKAGES:
+            if re.search(rf'^\s+{re.escape(pkg)}:', pub_text, re.M):
+                errors.append(
+                    f'SQLITE-01 pubspec.yaml must not depend on retired package {pkg}'
+                )
+    return errors
+
+
 def run_all(repo: Path, tracked_md: list[str] | None = None) -> list[str]:
     return [
         *check_workflows(repo),
         *check_rust_toolchain_and_plugins(repo),
         *check_rhttp_config(repo),
+        *check_storage_config(repo),
         *check_markdown_links(repo, tracked_md=tracked_md),
     ]
 
@@ -321,8 +395,15 @@ def _self_test() -> int:
         (tmp / 'plugins/parfait_native/android/build.gradle.kts').write_text(
             '// do NOT apply org.jetbrains.kotlin.android\nplugins { id("com.android.library") }\n'
         )
+        (tmp / '.cargo').mkdir(parents=True)
+        (tmp / '.cargo/config.toml').write_text(
+            '[env]\nLIBSQLITE3_FLAGS = "-USQLITE_ENABLE_FTS5 -USQLITE_ENABLE_RTREE -DSQLITE_OMIT_JSON -DSQLITE_DQS=0"\n'
+        )
+        (tmp / 'pubspec.yaml').write_text('name: parfait\ndependencies:\n  path: ^1.9.1\n')
         (tmp / 'rust/Cargo.toml').write_text(
             '[workspace]\nmembers = ["crates/parfait-core", "crates/parfait-net", "crates/parfait-ffi"]\n\n'
+            '[workspace.dependencies]\n'
+            'rusqlite = { version = "0.43", default-features = false, features = ["bundled"] }\n\n'
             '[profile.release]\nopt-level = 3\n'
         )
         (tmp / 'rust/crates/parfait-core/Cargo.toml').write_text(
@@ -357,7 +438,13 @@ def _self_test() -> int:
         )
         (tmp / 'rust/Cargo.toml').write_text(
             '[workspace]\nmembers = ["crates/parfait-ffi"]\n\n'
+            '[workspace.dependencies]\n'
+            'rusqlite = { version = "0.43", features = ["bundled", "modern_sqlite"] }\n\n'
             '[profile.release]\nopt-level = "s"\n'
+        )
+        (tmp / '.cargo/config.toml').write_text('[env]\nLIBSQLITE3_FLAGS = ""\n')
+        (tmp / 'pubspec.yaml').write_text(
+            'name: parfait\ndependencies:\n  sqflite: ^2.4.3\n'
         )
         (tmp / 'rust/crates/parfait-ffi/Cargo.toml').write_text(
             '[dependencies]\nreqwest = "0.12"\n'
@@ -383,7 +470,7 @@ def _self_test() -> int:
         bad_errs = run_all(tmp, tracked_md=['README.md'])
         expected_codes = (
             'REL-08', 'REL-12', 'REL-17', 'REL-18',
-            'RHTTP-04', 'RHTTP-05', 'RHTTP-06', 'RHTTP-08', 'DOC-LINKS',
+            'RHTTP-04', 'RHTTP-05', 'RHTTP-06', 'RHTTP-08', 'SQLITE-01', 'DOC-LINKS',
         )
         for code in expected_codes:
             assert any(e.startswith(code) for e in bad_errs), (
@@ -401,7 +488,7 @@ def main(argv: list[str]) -> int:
         for err in errors:
             print(f'error: {err}', file=sys.stderr)
         return 1
-    print('check_repo_invariants: ok (REL-08/12/17/18, RHTTP-04/05/06/08, DOC-LINKS)')
+    print('check_repo_invariants: ok (REL-08/12/17/18, RHTTP-04/05/06/08, SQLITE-01, DOC-LINKS)')
     return 0
 
 

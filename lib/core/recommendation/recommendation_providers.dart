@@ -13,7 +13,6 @@ import '../history/history_repository.dart';
 import '../mute/mute_store.dart';
 import '../network/data_worker.dart';
 import '../platform/app_storage_paths.dart';
-import 'recommendation_compute.dart';
 import 'recommendation_database.dart';
 import 'recommendation_mixer.dart';
 import 'recommendation_models.dart';
@@ -193,7 +192,6 @@ class RecommendationProfileController
     final repository = ref.watch(recommendationRepositoryProvider);
     final mutes = ref.watch(effectiveMutesProvider);
     final tagFold = ref.watch(recommendationTagFoldProvider);
-    final worker = ref.watch(dataWorkerProvider);
 
     unawaited(_sub?.cancel());
     _sub = null;
@@ -214,34 +212,30 @@ class RecommendationProfileController
       _sub = null;
     });
 
-    final signals = await repository.loadRecentSignals(accountId: accountId);
-    final dislikes = await repository.loadSoftDislikes(
-      accountId: accountId,
-      contentType: RecommendationContentType.illust,
-    );
-    final suppressions = await repository.loadSuppressions(
-      accountId: accountId,
-      contentType: RecommendationContentType.illust,
-    );
-    final TasteProfile profile;
-    if (signals.isEmpty && dislikes.isEmpty && suppressions.isEmpty) {
-      profile = TasteProfile.empty;
-    } else if (!ref.mounted) {
+    final (profile, dislikes, suppressions) = await (
+      repository.buildProfileFromDb(
+        accountId: accountId,
+        contentType: RecommendationContentType.illust,
+        now: clock.now(),
+        tagFold: tagFold.snapshot(),
+        mutes: mutes,
+      ),
+      repository.loadSoftDislikes(
+        accountId: accountId,
+        contentType: RecommendationContentType.illust,
+      ),
+      repository.loadSuppressions(
+        accountId: accountId,
+        contentType: RecommendationContentType.illust,
+      ),
+    ).wait;
+    if (!ref.mounted) {
       return const RecommendationProfileSnapshot(
         accountId: null,
         profile: TasteProfile.empty,
         softDislikes: [],
         suppressions: [],
       );
-    } else {
-      profile = await worker.run(buildTasteProfileTask, (
-        signals: signals,
-        softDislikes: dislikes,
-        suppressions: suppressions,
-        now: clock.now(),
-        tagFold: tagFold.snapshot(),
-        mutes: mutes,
-      ), label: 'rec.profile.build');
     }
     return RecommendationProfileSnapshot(
       accountId: accountId,

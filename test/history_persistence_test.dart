@@ -2,7 +2,6 @@ import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:path/path.dart' as path;
-import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
 import 'package:parfait/core/history/history_database.dart';
 import 'package:parfait/core/history/history_models.dart';
@@ -10,6 +9,7 @@ import 'package:parfait/core/history/history_repository.dart';
 import 'package:parfait/core/history/history_snapshot.dart';
 import 'package:parfait/core/history/history_tracker.dart';
 import 'package:parfait/core/network/api_error.dart';
+import 'package:parfait/core/sqlite/sqlite_database.dart';
 
 const _illust = HistoryContentType.illust;
 const _novel = HistoryContentType.novel;
@@ -19,10 +19,7 @@ DateTime _at([int minute = 0]) => DateTime.utc(2026, 8, 27, 12, minute);
 Future<({Directory dir, HistoryDatabase db, HistoryRepository repo})>
 _openHistoryWorld(String prefix, DateTime Function() now) async {
   final dir = await Directory.systemTemp.createTemp(prefix);
-  final db = HistoryDatabase(
-    factory: databaseFactoryFfi,
-    databasePath: path.join(dir.path, 'history.db'),
-  );
+  final db = HistoryDatabase(databasePath: path.join(dir.path, 'history.db'));
   addTearDown(() async {
     await db.close();
     await dir.delete(recursive: true);
@@ -34,39 +31,37 @@ Future<void> _seedLegacyDb(
   Directory dir,
   int version, {
   String extraColumns = '',
-  Future<void> Function(Database db)? afterCreate,
+  Future<void> Function(SqliteConnection db)? afterCreate,
 }) async {
-  final legacy = await databaseFactoryFfi.openDatabase(
+  final legacy = await openRawSqliteDatabase(
     path.join(dir.path, 'history.db'),
-    options: OpenDatabaseOptions(
-      version: version,
-      onCreate: (db, _) async {
-        await db.execute('''
-          CREATE TABLE history_records (
-            id INTEGER NOT NULL PRIMARY KEY AUTOINCREMENT,
-            account_id TEXT NOT NULL,
-            content_type TEXT NOT NULL,
-            content_id INTEGER NOT NULL,
-            last_viewed_at INTEGER NOT NULL,
-            title TEXT NOT NULL,
-            author_name TEXT NOT NULL,
-            author_id INTEGER,
-            cover_url TEXT,
-            content_version TEXT,
-            anchor_paragraph_id TEXT,
-            anchor_offset INTEGER,
-            visible_duration_ms INTEGER NOT NULL DEFAULT 0$extraColumns
-          )
-        ''');
-        await afterCreate?.call(db);
-      },
-    ),
+    version: version,
+    onCreate: (db) async {
+      await db.execute('''
+        CREATE TABLE history_records (
+          id INTEGER NOT NULL PRIMARY KEY AUTOINCREMENT,
+          account_id TEXT NOT NULL,
+          content_type TEXT NOT NULL,
+          content_id INTEGER NOT NULL,
+          last_viewed_at INTEGER NOT NULL,
+          title TEXT NOT NULL,
+          author_name TEXT NOT NULL,
+          author_id INTEGER,
+          cover_url TEXT,
+          content_version TEXT,
+          anchor_paragraph_id TEXT,
+          anchor_offset INTEGER,
+          visible_duration_ms INTEGER NOT NULL DEFAULT 0$extraColumns
+        )
+      ''');
+      await afterCreate?.call(db);
+    },
   );
   await legacy.close();
 }
 
 Future<List<String>> _explain(
-  Database db,
+  SqliteConnection db,
   String sql, [
   List<Object?> args = const [],
 ]) async {
@@ -75,8 +70,6 @@ Future<List<String>> _explain(
 }
 
 void main() {
-  setUpAll(sqfliteFfiInit);
-
   group('HistoryRepository', () {
     late Directory directory;
     late HistoryDatabase database;

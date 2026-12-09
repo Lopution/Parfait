@@ -1,13 +1,13 @@
 {
   "domains": {
     "lib/app": 53703,
-    "lib/core": 59068,
+    "lib/core": 57916,
     "lib/features": 47725,
     "lib/other": 319
   },
   "non_feat_net_lib_max": 250,
   "clone_window_tokens": 60,
-  "max_weak_clone_pct": 4.29,
+  "max_weak_clone_pct": 4.20,
   "max_unused_arb_keys": 0,
   "max_orphan_lib_files": 0,
   "entrypoints": [

@@ -17,7 +17,6 @@
 # covers first-party plugins. Third-party plugin classes that use
 # reflection internally are kept below conservatively:
 -keep class com.pichillilorenzo.** { *; }
--keep class com.tekartik.** { *; }
 -keep class com.it_nomads.** { *; }
 -keep class com.baseflow.** { *; }
 -keep class be.tramckrijte.** { *; }
