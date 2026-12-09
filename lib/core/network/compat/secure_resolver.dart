@@ -72,17 +72,26 @@ class SystemSecureResolver implements SecureResolver {
     String host, {
     required NetworkRevision revision,
     NetworkCancelSignal? cancelSignal,
-  }) => _runNative(
-    cancelSignal,
-    (token) => native.policySystemResolve(
-      host: host,
-      revisionValue: revision.value,
-      networkIdentity: revision.networkIdentity,
-      timeoutMs: lookupTimeout.inMilliseconds,
-      cancelToken: token,
-    ),
-    _resolvedFromDto,
-  );
+  }) async {
+    validateDnsName(host);
+    if (cancelSignal?.isCancelled ?? false) {
+      throw const NetworkFailureException(NetworkFailureKind.cancelled);
+    }
+    if (!native.ParfaitTransport.isLiveEnabled) {
+      throw StateError('ParfaitTransport.init() has not been called');
+    }
+    return _runNative(
+      cancelSignal,
+      (token) => native.policySystemResolve(
+        host: host,
+        revisionValue: revision.value,
+        networkIdentity: revision.networkIdentity,
+        timeoutMs: lookupTimeout.inMilliseconds,
+        cancelToken: token,
+      ),
+      _resolvedFromDto,
+    );
+  }
 
   @override
   Future<void> dispose() async {}
@@ -326,6 +335,17 @@ class DohResolver implements SecureResolver, EchConfigResolver {
   }) async {
     if (_disposed) throw StateError('DoH resolver is disposed');
     if (_native case final handle?) {
+      validateDnsName(host);
+      if (cancelSignal?.isCancelled ?? false) {
+        throw const NetworkFailureException(NetworkFailureKind.cancelled);
+      }
+      if (prefix == 'e') {
+        final hit = cachedEchConfig(host, revision);
+        if (hit != null) return hit as T;
+      }
+      if (!native.ParfaitTransport.isLiveEnabled) {
+        throw StateError('ParfaitTransport.init() has not been called');
+      }
       return _runNative(cancelSignal, (t) => nativeCall(handle, t), mapDto);
     }
     return _testLookup<T>(

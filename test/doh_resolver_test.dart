@@ -641,6 +641,11 @@ void main() {
           ),
         );
 
+        await expectLater(
+          resolver.resolve('app-api.pixiv.net', revision: _revision),
+          throwsA(isA<StateError>()),
+        );
+
         await resolver.dispose();
         expect(resolver.nativeHandle, isNull);
         await expectLater(
@@ -672,6 +677,10 @@ void main() {
               NetworkFailureKind.cancelled,
             ),
           ),
+        );
+        await expectLater(
+          resolver.resolve('app-api.pixiv.net', revision: _revision),
+          throwsA(isA<StateError>()),
         );
       },
     );
