@@ -148,6 +148,30 @@ else
   failed=1
 fi
 
+build_host_native() {
+  local cargo_bin=""
+  if command -v cargo >/dev/null 2>&1; then
+    cargo_bin="$(command -v cargo)"
+  elif [[ -x "${HOME:-}/.cargo/bin/cargo" ]]; then
+    cargo_bin="${HOME}/.cargo/bin/cargo"
+  else
+    echo "gate: cargo is required to build host parfait_native for tests" >&2
+    return 1
+  fi
+  local cmd=("$cargo_bin" build --manifest-path rust/Cargo.toml -p parfait_native --locked)
+  if command -v systemd-run >/dev/null &&
+    systemd-run --scope --quiet -p "MemoryMax=4G" true 2>/dev/null; then
+    systemd-run --scope --quiet -p "MemoryMax=4G" -p MemorySwapMax=0 "${cmd[@]}"
+  else
+    "${cmd[@]}"
+  fi
+}
+
+run_test_step() {
+  step "host parfait_native build" build_host_native
+  step "$1" run_tests
+}
+
 run_tests() {
   local memory="${GATE_TEST_MEMORY:-}" concurrency="${GATE_TEST_CONCURRENCY:-}"
   local log since status=0 file heavy=0
@@ -227,12 +251,12 @@ case "$mode" in
   full)
     whole_suite_reason="--full"
     test_args=(-x matrix)
-    step "tests (PR whole suite, -x matrix)" run_tests
+    run_test_step "tests (PR whole suite, -x matrix)"
     ;;
   matrix)
     test_args=(-t matrix)
     tests=(test/locale_layout/)
-    step "tests (matrix, -t matrix)" run_tests
+    run_test_step "tests (matrix, -t matrix)"
     ;;
   fast)
     selection="$(mktemp -t gate-selection.XXXXXX)"
@@ -247,18 +271,18 @@ case "$mode" in
       failed=1
     fi
     mapfile -t tests < "$selection"
-    step "tests (fast: ${#tests[@]} files)" run_tests
+    run_test_step "tests (fast: ${#tests[@]} files)"
     ;;
   changed)
     if [[ ${#explicit[@]} -gt 0 ]]; then
       tests=("${explicit[@]}")
-      step "tests (${#tests[@]} explicit files)" run_tests
+      run_test_step "tests (${#tests[@]} explicit files)"
     elif [[ "$affected_mode" == "skip_dart" ]]; then
       results+=("skip  tests ($affected_reason)")
     elif [[ "$affected_mode" == "whole_suite" ]]; then
       whole_suite_reason="$affected_reason"
       test_args=(-x matrix)
-      step "tests (PR whole suite: $whole_suite_reason)" run_tests
+      run_test_step "tests (PR whole suite: $whole_suite_reason)"
     else
       # Exclude pure file-level @Tags(['matrix']) files when running -x matrix,
       # keeping architecture and PR-tier affected tests clean without triggering
@@ -285,7 +309,7 @@ PY
       if [[ ${#tests[@]} -eq 0 ]]; then
         results+=("skip  tests (0 PR-tier affected files; use --matrix for matrix tests)")
       else
-        step "tests (${#tests[@]} files)" run_tests
+        run_test_step "tests (${#tests[@]} files)"
       fi
     fi
     ;;
@@ -293,8 +317,8 @@ esac
 
 for file in "${changed[@]}"; do
   case "$file" in
-    android/* | plugins/*)
-      results+=("note  android/ or plugins/ changed: CI's android-unit and plugin jobs cover them")
+    android/* | plugins/* | rust/*)
+      results+=("note  android/, plugins/, or rust/ changed: CI's android-unit and rust jobs cover them")
       break
       ;;
   esac

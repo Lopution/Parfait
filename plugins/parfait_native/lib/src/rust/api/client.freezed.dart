@@ -176,7 +176,7 @@ return customProxyList(_that.field0);case _:
 
 class ProxySettings_NoProxy extends ProxySettings {
   const ProxySettings_NoProxy(): super._();
-  
+
 
 
 
@@ -208,7 +208,7 @@ String toString() {
 
 class ProxySettings_CustomProxyList extends ProxySettings {
   const ProxySettings_CustomProxyList(final  List<CustomProxy> field0): _field0 = field0,super._();
-  
+
 
  final  List<CustomProxy> _field0;
  List<CustomProxy> get field0 {
@@ -440,7 +440,7 @@ return limitedRedirects(_that.field0);case _:
 
 class RedirectSettings_NoRedirect extends RedirectSettings {
   const RedirectSettings_NoRedirect(): super._();
-  
+
 
 
 
@@ -472,7 +472,7 @@ String toString() {
 
 class RedirectSettings_LimitedRedirects extends RedirectSettings {
   const RedirectSettings_LimitedRedirects(this.field0): super._();
-  
+
 
  final  int field0;
 

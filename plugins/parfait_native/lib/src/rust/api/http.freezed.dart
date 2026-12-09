@@ -194,7 +194,7 @@ return multipart(_that.field0);case _:
 
 class HttpBody_Text extends HttpBody {
   const HttpBody_Text(this.field0): super._();
-  
+
 
  final  String field0;
 
@@ -260,7 +260,7 @@ as String,
 
 class HttpBody_Bytes extends HttpBody {
   const HttpBody_Bytes(this.field0): super._();
-  
+
 
  final  Uint8List field0;
 
@@ -326,7 +326,7 @@ as Uint8List,
 
 class HttpBody_BytesStream extends HttpBody {
   const HttpBody_BytesStream(): super._();
-  
+
 
 
 
@@ -358,7 +358,7 @@ String toString() {
 
 class HttpBody_Form extends HttpBody {
   const HttpBody_Form(final  Map<String, String> field0): _field0 = field0,super._();
-  
+
 
  final  Map<String, String> _field0;
  Map<String, String> get field0 {
@@ -430,7 +430,7 @@ as Map<String, String>,
 
 class HttpBody_Multipart extends HttpBody {
   const HttpBody_Multipart(this.field0): super._();
-  
+
 
  final  MultipartPayload field0;
 
@@ -656,7 +656,7 @@ return list(_that.field0);case _:
 
 class HttpHeaders_Map extends HttpHeaders {
   const HttpHeaders_Map(final  Map<String, String> field0): _field0 = field0,super._();
-  
+
 
  final  Map<String, String> _field0;
 @override Map<String, String> get field0 {
@@ -728,7 +728,7 @@ as Map<String, String>,
 
 class HttpHeaders_List extends HttpHeaders {
   const HttpHeaders_List(final  List<(String, String)> field0): _field0 = field0,super._();
-  
+
 
  final  List<(String, String)> _field0;
 @override List<(String, String)> get field0 {
@@ -966,7 +966,7 @@ return stream();case _:
 
 class HttpResponseBody_Text extends HttpResponseBody {
   const HttpResponseBody_Text(this.field0): super._();
-  
+
 
  final  String field0;
 
@@ -1032,7 +1032,7 @@ as String,
 
 class HttpResponseBody_Bytes extends HttpResponseBody {
   const HttpResponseBody_Bytes(this.field0): super._();
-  
+
 
  final  Uint8List field0;
 
@@ -1098,7 +1098,7 @@ as Uint8List,
 
 class HttpResponseBody_Stream extends HttpResponseBody {
   const HttpResponseBody_Stream(): super._();
-  
+
 
 
 
@@ -1296,7 +1296,7 @@ return file(_that.field0);case _:
 
 class MultipartValue_Text extends MultipartValue {
   const MultipartValue_Text(this.field0): super._();
-  
+
 
 @override final  String field0;
 
@@ -1362,7 +1362,7 @@ as String,
 
 class MultipartValue_Bytes extends MultipartValue {
   const MultipartValue_Bytes(this.field0): super._();
-  
+
 
 @override final  Uint8List field0;
 
@@ -1428,7 +1428,7 @@ as Uint8List,
 
 class MultipartValue_File extends MultipartValue {
   const MultipartValue_File(this.field0): super._();
-  
+
 
 @override final  String field0;
 

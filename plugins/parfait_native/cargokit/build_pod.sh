@@ -22,8 +22,10 @@ export CARGOKIT_DARWIN_ARCHS=$ARCHS
 # Current build configuration (Debug, Release)
 export CARGOKIT_CONFIGURATION=$CONFIGURATION
 
-# Path to directory containing Cargo.toml.
-export CARGOKIT_MANIFEST_DIR=$PODS_TARGET_SRCROOT/$1
+# Path to directory containing Cargo.toml. Resolve $PODS_TARGET_SRCROOT first so
+# relative paths escaping .symlinks/plugins/<plugin> traverse the real plugin dir.
+PODS_REAL_SRCROOT=$(cd "$PODS_TARGET_SRCROOT" ; pwd -P)
+export CARGOKIT_MANIFEST_DIR=$(cd "$PODS_REAL_SRCROOT/$1" ; pwd -P)
 
 # Temporary directory for build artifacts.
 export CARGOKIT_TARGET_TEMP_DIR=$TARGET_TEMP_DIR

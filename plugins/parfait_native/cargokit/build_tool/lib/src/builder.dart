@@ -220,13 +220,20 @@ final _toolchainVersionPattern = RegExp(r'^channel\s*=\s*"([^"]+)"$');
 
 /// Returns the toolchain version preferring the one from the project's rust-toolchain.toml file.
 String _getToolchainVersion(String fallback) {
-  final candidates = <String>[];
-  final rootProjectDir = Platform.environment['CARGOKIT_ROOT_PROJECT_DIR'];
-  if (rootProjectDir != null && rootProjectDir.isNotEmpty) {
-    final normalizedRoot = rootProjectDir.replaceAll('\\', '/');
-    candidates.add(normalizedRoot);
-    candidates.add(path.dirname(normalizedRoot));
+  final candidates = <String>{};
+  void addAncestors(String? rawStart) {
+    if (rawStart == null || rawStart.isEmpty) return;
+    var current = path.normalize(rawStart);
+    for (var depth = 0; depth < 6; depth++) {
+      candidates.add(current);
+      final parent = path.dirname(current);
+      if (parent == current) break;
+      current = parent;
+    }
   }
+
+  addAncestors(Platform.environment['CARGOKIT_MANIFEST_DIR']);
+  addAncestors(Platform.environment['CARGOKIT_ROOT_PROJECT_DIR']);
 
   final workingDirectory = path.current.replaceAll('\\', '/');
   // Transform .../build/windows/x64/plugins/<plugin>/cargokit_build/tool
@@ -238,7 +245,7 @@ String _getToolchainVersion(String fallback) {
   );
   final buildIndex = normalizedCwd.lastIndexOf('/build/');
   if (buildIndex != -1) {
-    candidates.add(normalizedCwd.substring(0, buildIndex));
+    addAncestors(normalizedCwd.substring(0, buildIndex));
   }
 
   for (final dir in candidates) {
@@ -246,7 +253,7 @@ String _getToolchainVersion(String fallback) {
     if (toolchainFile.existsSync()) {
       final content = toolchainFile.readAsStringSync();
       for (final line in content.split('\n')) {
-        final match = _toolchainVersionPattern.firstMatch(line);
+        final match = _toolchainVersionPattern.firstMatch(line.trim());
         if (match != null) {
           return match.group(1)!;
         }

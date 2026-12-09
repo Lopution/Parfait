@@ -33,11 +33,15 @@ in one shared library.
     `RootCertSource::Platform` on Android; no `rustls-platform-verifier` AAR).
   - `rust/Cargo.lock` keeps `libc >= 0.2.191` for iOS `backtrace` `_dyld_*` symbols.
 - **Cargokit & Android build fixes (`RHTTP-03`/`RHTTP-04`/`REL-12`)**:
-  - `cargokit/gradle/plugin.gradle`: deletes `jniLibs/<buildType>` before build (`RHTTP-03`)
+  - `cargokit/gradle/plugin.gradle`: deletes `jniLibs/<buildType>` before build (`RHTTP-03`),
+    resolves `manifestDir` from `sourceFile.parentFile.toPath().toRealPath()`,
     and parses `compileSdkVersion` major from `"android-37.0"`.
-  - `cargokit/build_tool/lib/src/builder.dart`: resolves `<app root>/rust-toolchain.toml`
-    via `CARGOKIT_ROOT_PROJECT_DIR` and a generalized `[^/]+/build/build_tool$` regex
-    instead of hardcoding `rhttp/build/build_tool`.
+  - `cargokit/cmake/cargokit.cmake` & `cargokit/build_pod.sh`: resolve plugin symlink
+    roots (`REALPATH` + `resolve_symlinks.ps1` on Windows; `pwd -P` in `build_pod.sh`)
+    before applying `../../../rust/crates/parfait-ffi`.
+  - `cargokit/build_tool/lib/src/builder.dart`: walks ancestor directories from
+    `CARGOKIT_MANIFEST_DIR`, `CARGOKIT_ROOT_PROJECT_DIR`, and cwd to locate
+    `<app root>/rust-toolchain.toml` across all 5 platforms (`REL-12`).
   - `android/build.gradle.kts`: AGP 9 built-in Kotlin (does not apply
     `org.jetbrains.kotlin.android`).
 - **FRB exact pin (`RHTTP-02`)**:

@@ -33,10 +33,19 @@ function(apply_cargokit target manifest_dir lib_name any_symbol_name)
         set(CARGOKIT_TARGET_PLATFORM "windows-x64")
     endif()
 
+    # Resolve symlinks on CMAKE_CURRENT_SOURCE_DIR before applying manifest_dir
+    # so relative paths escaping the plugin dir (e.g. ../../../rust/crates/parfait-ffi)
+    # do not collapse lexically against .plugin_symlinks on Windows/Linux.
+    get_filename_component(CARGOKIT_REAL_SOURCE_DIR "${CMAKE_CURRENT_SOURCE_DIR}" REALPATH)
+    if(WIN32)
+        execute_process(COMMAND powershell -ExecutionPolicy Bypass -File "${cargokit_cmake_root}/cmake/resolve_symlinks.ps1" "${CARGOKIT_REAL_SOURCE_DIR}" OUTPUT_VARIABLE CARGOKIT_REAL_SOURCE_DIR OUTPUT_STRIP_TRAILING_WHITESPACE)
+    endif()
+    get_filename_component(CARGOKIT_RESOLVED_MANIFEST_DIR "${CARGOKIT_REAL_SOURCE_DIR}/${manifest_dir}" ABSOLUTE)
+
     set(CARGOKIT_ENV
         "CARGOKIT_CMAKE=${CMAKE_COMMAND}"
         "CARGOKIT_CONFIGURATION=$<CONFIG>"
-        "CARGOKIT_MANIFEST_DIR=${CMAKE_CURRENT_SOURCE_DIR}/${manifest_dir}"
+        "CARGOKIT_MANIFEST_DIR=${CARGOKIT_RESOLVED_MANIFEST_DIR}"
         "CARGOKIT_TARGET_TEMP_DIR=${CARGOKIT_TEMP_DIR}"
         "CARGOKIT_OUTPUT_DIR=${CARGOKIT_OUTPUT_DIR}"
         "CARGOKIT_TARGET_PLATFORM=${CARGOKIT_TARGET_PLATFORM}"

@@ -58,7 +58,7 @@ abstract class CargoKitBuildTask extends DefaultTask {
         def executableName = Os.isFamily(Os.FAMILY_WINDOWS) ? "run_build_tool.cmd" : "run_build_tool.sh"
         def path = Paths.get(new File(pluginFile).parent, "..", executableName);
 
-        def manifestDir = Paths.get(project.buildscript.sourceFile.parent, project.cargokit.manifestDir)
+        def manifestDir = project.buildscript.sourceFile.parentFile.toPath().toRealPath().resolve(project.cargokit.manifestDir).normalize()
 
         def rootProjectDir = project.rootProject.projectDir
         
@@ -71,7 +71,7 @@ abstract class CargoKitBuildTask extends DefaultTask {
         // build_gradle.dart only copySyncs this invocation's targets and
         // never deletes leftover ABI directories (see native-and-build-audit
         // §0.2). Wipe the output dir so a later single-ABI cargo build cannot
-        // ship stale librhttp.so from a previous 3-ABI run.
+        // ship stale libparfait_native.so from a previous 3-ABI run.
         project.delete(outputDir)
         
         execOperations.exec {

@@ -71,13 +71,21 @@ abstract final class ParfaitNative {
 
     var dir = Directory.current.absolute;
     for (var depth = 0; depth < 4; depth++) {
+      File? newest;
+      DateTime? newestMtime;
       for (final profile in const ['release', 'debug']) {
         final candidate = File(
           '${dir.path}/rust/target/$profile/$libFileName',
         );
-        if (candidate.existsSync()) {
-          return ExternalLibrary.open(candidate.path);
+        if (!candidate.existsSync()) continue;
+        final mtime = candidate.lastModifiedSync();
+        if (newest == null || mtime.isAfter(newestMtime!)) {
+          newest = candidate;
+          newestMtime = mtime;
         }
+      }
+      if (newest != null) {
+        return ExternalLibrary.open(newest.path);
       }
       final parent = dir.parent;
       if (parent.path == dir.path) break;

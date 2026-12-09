@@ -206,7 +206,7 @@ return rhttpUnknownError(_that.field0);case _:
 
 class RhttpError_RhttpCancelError extends RhttpError {
   const RhttpError_RhttpCancelError(): super._();
-  
+
 
 
 
@@ -238,7 +238,7 @@ String toString() {
 
 class RhttpError_RhttpTimeoutError extends RhttpError {
   const RhttpError_RhttpTimeoutError(): super._();
-  
+
 
 
 
@@ -270,7 +270,7 @@ String toString() {
 
 class RhttpError_RhttpRedirectError extends RhttpError {
   const RhttpError_RhttpRedirectError(): super._();
-  
+
 
 
 
@@ -302,7 +302,7 @@ String toString() {
 
 class RhttpError_RhttpStatusCodeError extends RhttpError {
   const RhttpError_RhttpStatusCodeError(this.field0, final  List<(String, String)> field1, this.field2): _field1 = field1,super._();
-  
+
 
  final  int field0;
  final  List<(String, String)> _field1;
@@ -375,7 +375,7 @@ as HttpResponseBody,
 @override
 @pragma('vm:prefer-inline')
 $HttpResponseBodyCopyWith<$Res> get field2 {
-  
+
   return $HttpResponseBodyCopyWith<$Res>(_self.field2, (value) {
     return _then(_self.copyWith(field2: value));
   });
@@ -387,7 +387,7 @@ $HttpResponseBodyCopyWith<$Res> get field2 {
 
 class RhttpError_RhttpInvalidCertificateError extends RhttpError {
   const RhttpError_RhttpInvalidCertificateError(this.field0): super._();
-  
+
 
  final  String field0;
 
@@ -453,7 +453,7 @@ as String,
 
 class RhttpError_RhttpConnectionError extends RhttpError {
   const RhttpError_RhttpConnectionError(this.field0): super._();
-  
+
 
  final  String field0;
 
@@ -519,7 +519,7 @@ as String,
 
 class RhttpError_RhttpUnknownError extends RhttpError {
   const RhttpError_RhttpUnknownError(this.field0): super._();
-  
+
 
  final  String field0;
 
