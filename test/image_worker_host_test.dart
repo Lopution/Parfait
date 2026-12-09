@@ -38,6 +38,7 @@ class _LoopbackRangeServer {
     this.honorRange = true,
     this.holdFirst = false,
     this.failOnceAt,
+    this.firstChunkBytes,
     this.onBeforeChunk,
   }) {
     inner.autoCompress = false;
@@ -49,6 +50,7 @@ class _LoopbackRangeServer {
   final bool honorRange;
   bool holdFirst;
   int? failOnceAt;
+  final int? firstChunkBytes;
   final Future<void> Function(String path, int chunkIndex)? onBeforeChunk;
   final ranges = <String?>[];
   final referers = <String?>[];
@@ -125,7 +127,14 @@ class _LoopbackRangeServer {
       return;
     }
     try {
-      for (var i = 0, idx = 1; i < payload.length; i += _chunk, idx++) {
+      var i = 0;
+      if (firstChunkBytes case final first? when first < payload.length) {
+        if (onBeforeChunk != null) await onBeforeChunk!(path, 0);
+        res.add(Uint8List.sublistView(payload, 0, first));
+        await res.flush();
+        i = first;
+      }
+      for (var idx = 1; i < payload.length; i += _chunk, idx++) {
         if (onBeforeChunk != null) await onBeforeChunk!(path, idx);
         res.add(
           Uint8List.sublistView(
@@ -393,14 +402,15 @@ void main() {
         '/img-master/dropped.jpg': patternBytes(size),
       },
       honorRange: false,
+      firstChunkBytes: 1024,
       onBeforeChunk: (path, chunkIndex) async {
         if (path != '/img-master/watched.jpg') return;
-        if (chunkIndex > 1) {
-          await pollUntil(() => h.progress.length >= chunkIndex - 1);
+        if (chunkIndex > 0) {
+          await pollUntil(() => h.progress.length >= chunkIndex);
+          pipelineSync(h.backend.nativeHandle, 'advance_clock_ms', {
+            'deltaMs': 1000,
+          });
         }
-        pipelineSync(h.backend.nativeHandle, 'advance_clock_ms', {
-          'deltaMs': 1000,
-        });
       },
     );
     addTearDown(rangeServer.stop);
