@@ -42,6 +42,18 @@ export 'src/rust/api/auth.dart'
         authTransferIsBareRefreshToken,
         authTransferParseEnvelope,
         authTransferParseInput;
+export 'src/rust/api/media.dart'
+    show
+        MediaFfiError,
+        MediaFfiErrorKind,
+        NativeGifEncoder,
+        mediaEncodeJpegRgba,
+        mediaGifAddArchiveFrame,
+        mediaGifAddEncodedFrame,
+        mediaGifAddRgbaFrame,
+        mediaGifDispose,
+        mediaGifEncoderNew,
+        mediaGifFinish;
 export 'src/rust/api/net.dart'
     show
         ContentRangeDto,

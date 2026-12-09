@@ -1,10 +1,10 @@
 import 'dart:io';
-import 'dart:isolate';
 import 'dart:math' as math;
 import 'dart:ui' as ui;
 
-import 'package:image/image.dart' as img;
+import 'package:parfait_native/parfait_native.dart' as native;
 
+import '../network/rhttp_gate.dart';
 import 'image_input.dart';
 
 /// Shrinks a large picked image before it is uploaded, instead of turning
@@ -70,17 +70,16 @@ abstract final class ReverseImageDownscale {
         'image could not be scaled',
       );
     }
-    final pixels = rgba.buffer.asUint8List();
-    final jpeg = await Isolate.run(
-      () => img.encodeJpg(
-        img.Image.fromBytes(
-          width: width,
-          height: height,
-          bytes: pixels.buffer,
-          numChannels: 4,
-        ),
-        quality: _jpegQuality,
-      ),
+    final pixels = rgba.buffer.asUint8List(
+      rgba.offsetInBytes,
+      rgba.lengthInBytes,
+    );
+    await (RhttpGate.ready ?? native.ParfaitNative.init());
+    final jpeg = await native.mediaEncodeJpegRgba(
+      width: width,
+      height: height,
+      rgba: pixels,
+      quality: _jpegQuality,
     );
     await File(target).writeAsBytes(jpeg, flush: true);
   }
