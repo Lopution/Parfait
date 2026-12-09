@@ -7,17 +7,37 @@
 //!   cancel-grace retention, and stall/abortable cancellation.
 //! - [`hedge::HedgedImageFetch`]: stall-detecting hedged image GET with clean
 //!   [`hedge::ImageAttemptBackend`] abstraction ready for `ParfaitNetworkPolicy`.
+//! - [`route_discovery::ImageRouteDiscovery`] & [`front_discovery::FrontDiscovery`]:
+//!   per-network Cloudflare front sampling, probing, colo labeling, and degradation
+//!   eviction (`NET-20`).
+//! - [`origin_refresh::OriginRefresh`]: daily idle DoH-backed Pixiv origin IP
+//!   verification with pause/resume (`NET-21`).
 
 pub mod cache;
+pub mod front_discovery;
 pub mod hedge;
+pub mod origin_refresh;
+pub mod route_discovery;
 pub mod scheduler;
 
 pub use cache::{CacheClock, DiskImageCache, ImageCacheError, ImageStoreError};
+pub use front_discovery::{
+    system_epoch_clock, EpochClock, FrontDiscovery, FrontDiscoveryBackend, FrontDiscoveryRules,
+    FrontProbeError, FrontProbeHttpResponse, IdleCheckFn, ProbeImageFn,
+};
 pub use hedge::{
     HedgeBudget, HedgeConfig, HedgeDiagnostics, HedgePermit, HedgeStreamError, HedgeWinner,
     HedgedFetchError, HedgedFetchOutcome, HedgedImageFetch, ImageAttemptBackend,
     ImageAttemptRequest, ImageAttemptResponse, ImageBodyStream, ImageRouteTrack, ImageStall,
     ImageStoreFn, ProgressCallback,
+};
+pub use origin_refresh::{
+    OriginRefresh, OriginRefreshBackend, OriginRefreshRules, ProvenOrigins, ProvenOriginsMemory,
+    BUILTIN_ORIGIN_ADDRESSES, BUILTIN_ORIGIN_BOOTSTRAP,
+};
+pub use route_discovery::{
+    ech_candidate, parse_ech_candidate, CloudflarePrefixes, ExtraFront, FrontColo, FrontProbe,
+    FrontRng, ImageRouteDiscovery, ImageRouteDiscoveryMemory, OsFrontRng, SeededFrontRng,
 };
 pub use scheduler::{
     AbortableFn, BoxFuture, FetchExecuteFn, ImageFetchDropped, ImageFetchError, ImageFetchHandle,
