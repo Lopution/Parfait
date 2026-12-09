@@ -149,8 +149,13 @@ class NetworkAccessPolicy {
   void Function(NetworkRevision revision)? onRevisionAdvanced;
 
   SecureResolver get resolver => _resolver;
+  native.NativeNetworkPolicy get nativeHandle => _native;
   bool get usesNativeTransport =>
       !_customSeams && native.ParfaitTransport.isLiveEnabled;
+
+  void drainNativeSideEffects() {
+    if (!_disposed) _flushEffectsList(_ctl('drain_side_effects')! as List);
+  }
 
   ImageRouteDiscovery _discovery = ImageRouteDiscovery.initial;
   int _boardGeneration = 0;

@@ -11,6 +11,7 @@ pub mod connector;
 pub mod error;
 pub mod gzip;
 pub mod image_pipeline;
+pub mod pixiv;
 pub mod policy;
 pub mod resolver;
 pub mod tls;

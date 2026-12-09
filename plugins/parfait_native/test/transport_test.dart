@@ -219,4 +219,26 @@ void main() {
       isA<TransportUnknownException>(),
     );
   });
+
+  test('ParfaitPixivBridge.decodePairs and ParfaitPolicyHttp.foldHeaders', () {
+    expect(
+      ParfaitPixivBridge.decodePairs([
+        ['X-Client-Time', '2026-01-01T00:00:00+00:00'],
+        ['X-Client-Hash', 'deadbeef'],
+        ['ignored'],
+      ]),
+      {
+        'X-Client-Time': '2026-01-01T00:00:00+00:00',
+        'X-Client-Hash': 'deadbeef',
+      },
+    );
+    expect(
+      ParfaitPolicyHttp.foldHeaders(const [
+        TransportHeaderDto(name: 'Set-Cookie', value: 'a=1'),
+        TransportHeaderDto(name: 'set-cookie', value: 'b=2'),
+        TransportHeaderDto(name: 'Retry-After', value: '7'),
+      ]),
+      {'set-cookie': 'a=1, b=2', 'retry-after': '7'},
+    );
+  });
 }

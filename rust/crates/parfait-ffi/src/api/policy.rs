@@ -38,7 +38,7 @@ pub struct NativeDohResolver {
 
 #[frb(opaque)]
 pub struct NativeNetworkPolicy {
-    inner: Arc<ParfaitNetworkPolicy>,
+    pub(crate) inner: Arc<ParfaitNetworkPolicy>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
