@@ -4,17 +4,13 @@
 // ignore_for_file: unused_import, unused_element, unnecessary_import, duplicate_ignore, invalid_use_of_internal_member, annotate_overrides, non_constant_identifier_names, curly_braces_in_flow_control_structures, prefer_const_literals_to_create_immutables, unused_field
 
 import 'api/auth.dart';
-import 'api/client.dart';
-import 'api/error.dart';
-import 'api/http.dart';
 import 'api/net.dart';
-import 'api/stream.dart';
+import 'api/transport.dart';
 import 'api/ugoira.dart';
 import 'dart:async';
 import 'dart:convert';
 import 'dart:ffi' as ffi;
 import 'frb_generated.dart';
-import 'lib.dart';
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated_io.dart';
 
 abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
@@ -26,63 +22,27 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   });
 
   CrossPlatformFinalizerArg
-  get rust_arc_decrement_strong_count_CancellationTokenPtr => wire
-      ._rust_arc_decrement_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerCancellationTokenPtr;
-
-  CrossPlatformFinalizerArg
-  get rust_arc_decrement_strong_count_Dart2RustStreamReceiverPtr => wire
-      ._rust_arc_decrement_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerDart2RustStreamReceiverPtr;
-
-  CrossPlatformFinalizerArg
-  get rust_arc_decrement_strong_count_Dart2RustStreamSinkPtr => wire
-      ._rust_arc_decrement_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerDart2RustStreamSinkPtr;
-
-  CrossPlatformFinalizerArg
-  get rust_arc_decrement_strong_count_DnsSettingsPtr => wire
-      ._rust_arc_decrement_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerDnsSettingsPtr;
+  get rust_arc_decrement_strong_count_NativeCancelTokenPtr => wire
+      ._rust_arc_decrement_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerNativeCancelTokenPtr;
 
   CrossPlatformFinalizerArg
   get rust_arc_decrement_strong_count_NativeImageRouteScoresPtr => wire
       ._rust_arc_decrement_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerNativeImageRouteScoresPtr;
 
   CrossPlatformFinalizerArg
-  get rust_arc_decrement_strong_count_NativeUgoiraArchivePtr => wire
-      ._rust_arc_decrement_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerNativeUgoiraArchivePtr;
+  get rust_arc_decrement_strong_count_NativeTransportClientPtr => wire
+      ._rust_arc_decrement_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerNativeTransportClientPtr;
 
   CrossPlatformFinalizerArg
-  get rust_arc_decrement_strong_count_RequestClientPtr => wire
-      ._rust_arc_decrement_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerRequestClientPtr;
+  get rust_arc_decrement_strong_count_NativeUgoiraArchivePtr => wire
+      ._rust_arc_decrement_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerNativeUgoiraArchivePtr;
 
   @protected
   AnyhowException dco_decode_AnyhowException(dynamic raw);
 
   @protected
-  RequestClient
-  dco_decode_AutoExplicit_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerRequestClient(
-    dynamic raw,
-  );
-
-  @protected
-  CancellationToken
-  dco_decode_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerCancellationToken(
-    dynamic raw,
-  );
-
-  @protected
-  Dart2RustStreamReceiver
-  dco_decode_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerDart2RustStreamReceiver(
-    dynamic raw,
-  );
-
-  @protected
-  Dart2RustStreamSink
-  dco_decode_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerDart2RustStreamSink(
-    dynamic raw,
-  );
-
-  @protected
-  DnsSettings
-  dco_decode_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerDnsSettings(
+  NativeCancelToken
+  dco_decode_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerNativeCancelToken(
     dynamic raw,
   );
 
@@ -93,26 +53,20 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  NativeTransportClient
+  dco_decode_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerNativeTransportClient(
+    dynamic raw,
+  );
+
+  @protected
   NativeUgoiraArchive
   dco_decode_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerNativeUgoiraArchive(
     dynamic raw,
   );
 
   @protected
-  RequestClient
-  dco_decode_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerRequestClient(
-    dynamic raw,
-  );
-
-  @protected
-  Dart2RustStreamSink
-  dco_decode_Auto_RefMut_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerDart2RustStreamSink(
-    dynamic raw,
-  );
-
-  @protected
-  CancellationToken
-  dco_decode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerCancellationToken(
+  NativeCancelToken
+  dco_decode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerNativeCancelToken(
     dynamic raw,
   );
 
@@ -123,72 +77,20 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  NativeTransportClient
+  dco_decode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerNativeTransportClient(
+    dynamic raw,
+  );
+
+  @protected
   NativeUgoiraArchive
   dco_decode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerNativeUgoiraArchive(
     dynamic raw,
   );
 
   @protected
-  RequestClient
-  dco_decode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerRequestClient(
-    dynamic raw,
-  );
-
-  @protected
-  Duration dco_decode_Chrono_Duration(dynamic raw);
-
-  @protected
-  FutureOr<void> Function(CancellationToken)
-  dco_decode_DartFn_Inputs_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerCancellationToken_Output_unit_AnyhowException(
-    dynamic raw,
-  );
-
-  @protected
-  FutureOr<List<String>> Function(String)
-  dco_decode_DartFn_Inputs_String_Output_list_String_AnyhowException(
-    dynamic raw,
-  );
-
-  @protected
-  FutureOr<void> Function(HttpResponse)
-  dco_decode_DartFn_Inputs_http_response_Output_unit_AnyhowException(
-    dynamic raw,
-  );
-
-  @protected
-  FutureOr<void> Function(RhttpError)
-  dco_decode_DartFn_Inputs_rhttp_error_Output_unit_AnyhowException(dynamic raw);
-
-  @protected
-  Object dco_decode_DartOpaque(dynamic raw);
-
-  @protected
-  Map<String, String> dco_decode_Map_String_String_None(dynamic raw);
-
-  @protected
-  Map<String, List<String>> dco_decode_Map_String_list_String_None(dynamic raw);
-
-  @protected
-  CancellationToken
-  dco_decode_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerCancellationToken(
-    dynamic raw,
-  );
-
-  @protected
-  Dart2RustStreamReceiver
-  dco_decode_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerDart2RustStreamReceiver(
-    dynamic raw,
-  );
-
-  @protected
-  Dart2RustStreamSink
-  dco_decode_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerDart2RustStreamSink(
-    dynamic raw,
-  );
-
-  @protected
-  DnsSettings
-  dco_decode_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerDnsSettings(
+  NativeCancelToken
+  dco_decode_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerNativeCancelToken(
     dynamic raw,
   );
 
@@ -199,21 +101,20 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  NativeTransportClient
+  dco_decode_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerNativeTransportClient(
+    dynamic raw,
+  );
+
+  @protected
   NativeUgoiraArchive
   dco_decode_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerNativeUgoiraArchive(
     dynamic raw,
   );
 
   @protected
-  RequestClient
-  dco_decode_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerRequestClient(
-    dynamic raw,
-  );
-
-  @protected
-  RustStreamSink<Uint8List> dco_decode_StreamSink_list_prim_u_8_strict_Sse(
-    dynamic raw,
-  );
+  RustStreamSink<TransportStreamEventDto>
+  dco_decode_StreamSink_transport_stream_event_dto_Sse(dynamic raw);
 
   @protected
   String dco_decode_String(dynamic raw);
@@ -222,46 +123,10 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   bool dco_decode_bool(dynamic raw);
 
   @protected
-  Dart2RustStreamReceiver
-  dco_decode_box_autoadd_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerDart2RustStreamReceiver(
-    dynamic raw,
-  );
-
-  @protected
-  DnsSettings
-  dco_decode_box_autoadd_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerDnsSettings(
-    dynamic raw,
-  );
-
-  @protected
-  Duration dco_decode_box_autoadd_Chrono_Duration(dynamic raw);
-
-  @protected
-  ClientCertificate dco_decode_box_autoadd_client_certificate(dynamic raw);
-
-  @protected
-  ClientSettings dco_decode_box_autoadd_client_settings(dynamic raw);
-
-  @protected
   ContentRangeDto dco_decode_box_autoadd_content_range_dto(dynamic raw);
 
   @protected
-  CookieSettings dco_decode_box_autoadd_cookie_settings(dynamic raw);
-
-  @protected
   DnsQuestionDto dco_decode_box_autoadd_dns_question_dto(dynamic raw);
-
-  @protected
-  HttpBody dco_decode_box_autoadd_http_body(dynamic raw);
-
-  @protected
-  HttpHeaders dco_decode_box_autoadd_http_headers(dynamic raw);
-
-  @protected
-  HttpMethod dco_decode_box_autoadd_http_method(dynamic raw);
-
-  @protected
-  HttpResponseBody dco_decode_box_autoadd_http_response_body(dynamic raw);
 
   @protected
   PlatformInt64 dco_decode_box_autoadd_i_64(dynamic raw);
@@ -272,28 +137,23 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
-  MultipartPayload dco_decode_box_autoadd_multipart_payload(dynamic raw);
-
-  @protected
-  ProxySettings dco_decode_box_autoadd_proxy_settings(dynamic raw);
-
-  @protected
-  RedirectSettings dco_decode_box_autoadd_redirect_settings(dynamic raw);
-
-  @protected
-  StaticDnsSettings dco_decode_box_autoadd_static_dns_settings(dynamic raw);
-
-  @protected
-  TimeoutSettings dco_decode_box_autoadd_timeout_settings(dynamic raw);
-
-  @protected
-  TlsSettings dco_decode_box_autoadd_tls_settings(dynamic raw);
-
-  @protected
-  TlsVersion dco_decode_box_autoadd_tls_version(dynamic raw);
-
-  @protected
   TransferEnvelopeDto dco_decode_box_autoadd_transfer_envelope_dto(dynamic raw);
+
+  @protected
+  TransportClientConfigDto dco_decode_box_autoadd_transport_client_config_dto(
+    dynamic raw,
+  );
+
+  @protected
+  TransportErrorKindDto dco_decode_box_autoadd_transport_error_kind_dto(
+    dynamic raw,
+  );
+
+  @protected
+  TransportRequestDto dco_decode_box_autoadd_transport_request_dto(dynamic raw);
+
+  @protected
+  int dco_decode_box_autoadd_u_16(dynamic raw);
 
   @protected
   UgoiraFrameHeaderDto dco_decode_box_autoadd_ugoira_frame_header_dto(
@@ -304,19 +164,7 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   UgoiraLimitsDto dco_decode_box_autoadd_ugoira_limits_dto(dynamic raw);
 
   @protected
-  ClientCertificate dco_decode_client_certificate(dynamic raw);
-
-  @protected
-  ClientSettings dco_decode_client_settings(dynamic raw);
-
-  @protected
   ContentRangeDto dco_decode_content_range_dto(dynamic raw);
-
-  @protected
-  CookieSettings dco_decode_cookie_settings(dynamic raw);
-
-  @protected
-  CustomProxy dco_decode_custom_proxy(dynamic raw);
 
   @protected
   DnsAnswerDto dco_decode_dns_answer_dto(dynamic raw);
@@ -337,30 +185,6 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   double dco_decode_f_64(dynamic raw);
 
   @protected
-  HttpBody dco_decode_http_body(dynamic raw);
-
-  @protected
-  HttpExpectBody dco_decode_http_expect_body(dynamic raw);
-
-  @protected
-  HttpHeaders dco_decode_http_headers(dynamic raw);
-
-  @protected
-  HttpMethod dco_decode_http_method(dynamic raw);
-
-  @protected
-  HttpResponse dco_decode_http_response(dynamic raw);
-
-  @protected
-  HttpResponseBody dco_decode_http_response_body(dynamic raw);
-
-  @protected
-  HttpVersion dco_decode_http_version(dynamic raw);
-
-  @protected
-  HttpVersionPref dco_decode_http_version_pref(dynamic raw);
-
-  @protected
   HttpsSvcParamDto dco_decode_https_svc_param_dto(dynamic raw);
 
   @protected
@@ -376,13 +200,7 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   ImageRouteScoreEntryDto dco_decode_image_route_score_entry_dto(dynamic raw);
 
   @protected
-  PlatformInt64 dco_decode_isize(dynamic raw);
-
-  @protected
   List<String> dco_decode_list_String(dynamic raw);
-
-  @protected
-  List<CustomProxy> dco_decode_list_custom_proxy(dynamic raw);
 
   @protected
   List<DnsAnswerDto> dco_decode_list_dns_answer_dto(dynamic raw);
@@ -405,92 +223,27 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   Uint8List dco_decode_list_prim_u_8_strict(dynamic raw);
 
   @protected
-  List<(String, List<String>)> dco_decode_list_record_string_list_string(
+  List<TransportDnsOverrideDto> dco_decode_list_transport_dns_override_dto(
     dynamic raw,
   );
 
   @protected
-  List<(String, MultipartItem)> dco_decode_list_record_string_multipart_item(
-    dynamic raw,
-  );
-
-  @protected
-  List<(String, String)> dco_decode_list_record_string_string(dynamic raw);
+  List<TransportHeaderDto> dco_decode_list_transport_header_dto(dynamic raw);
 
   @protected
   List<UgoiraZipEntryDto> dco_decode_list_ugoira_zip_entry_dto(dynamic raw);
 
   @protected
-  MultipartItem dco_decode_multipart_item(dynamic raw);
-
-  @protected
-  MultipartPayload dco_decode_multipart_payload(dynamic raw);
-
-  @protected
-  MultipartValue dco_decode_multipart_value(dynamic raw);
-
-  @protected
-  RequestClient?
-  dco_decode_opt_AutoExplicit_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerRequestClient(
-    dynamic raw,
-  );
-
-  @protected
   String? dco_decode_opt_String(dynamic raw);
-
-  @protected
-  Dart2RustStreamReceiver?
-  dco_decode_opt_box_autoadd_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerDart2RustStreamReceiver(
-    dynamic raw,
-  );
-
-  @protected
-  DnsSettings?
-  dco_decode_opt_box_autoadd_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerDnsSettings(
-    dynamic raw,
-  );
-
-  @protected
-  Duration? dco_decode_opt_box_autoadd_Chrono_Duration(dynamic raw);
-
-  @protected
-  ClientCertificate? dco_decode_opt_box_autoadd_client_certificate(dynamic raw);
-
-  @protected
-  ClientSettings? dco_decode_opt_box_autoadd_client_settings(dynamic raw);
 
   @protected
   ContentRangeDto? dco_decode_opt_box_autoadd_content_range_dto(dynamic raw);
 
   @protected
-  CookieSettings? dco_decode_opt_box_autoadd_cookie_settings(dynamic raw);
-
-  @protected
   DnsQuestionDto? dco_decode_opt_box_autoadd_dns_question_dto(dynamic raw);
 
   @protected
-  HttpBody? dco_decode_opt_box_autoadd_http_body(dynamic raw);
-
-  @protected
-  HttpHeaders? dco_decode_opt_box_autoadd_http_headers(dynamic raw);
-
-  @protected
   PlatformInt64? dco_decode_opt_box_autoadd_i_64(dynamic raw);
-
-  @protected
-  ProxySettings? dco_decode_opt_box_autoadd_proxy_settings(dynamic raw);
-
-  @protected
-  RedirectSettings? dco_decode_opt_box_autoadd_redirect_settings(dynamic raw);
-
-  @protected
-  TimeoutSettings? dco_decode_opt_box_autoadd_timeout_settings(dynamic raw);
-
-  @protected
-  TlsSettings? dco_decode_opt_box_autoadd_tls_settings(dynamic raw);
-
-  @protected
-  TlsVersion? dco_decode_opt_box_autoadd_tls_version(dynamic raw);
 
   @protected
   TransferEnvelopeDto? dco_decode_opt_box_autoadd_transfer_envelope_dto(
@@ -498,10 +251,20 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  TransportErrorKindDto? dco_decode_opt_box_autoadd_transport_error_kind_dto(
+    dynamic raw,
+  );
+
+  @protected
+  int? dco_decode_opt_box_autoadd_u_16(dynamic raw);
+
+  @protected
   Uint8List? dco_decode_opt_list_prim_u_8_strict(dynamic raw);
 
   @protected
-  List<(String, String)>? dco_decode_opt_list_record_string_string(dynamic raw);
+  List<TransportHeaderDto>? dco_decode_opt_list_transport_header_dto(
+    dynamic raw,
+  );
 
   @protected
   ParsedTransferInputDto dco_decode_parsed_transfer_input_dto(dynamic raw);
@@ -518,52 +281,45 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   PixivCallbackKindDto dco_decode_pixiv_callback_kind_dto(dynamic raw);
 
   @protected
-  ProxyCondition dco_decode_proxy_condition(dynamic raw);
-
-  @protected
-  ProxySettings dco_decode_proxy_settings(dynamic raw);
-
-  @protected
-  (Dart2RustStreamSink, Dart2RustStreamReceiver)
-  dco_decode_record_auto_owned_rust_opaque_flutter_rust_bridgefor_generated_rust_auto_opaque_inner_dart_2_rust_stream_sink_auto_owned_rust_opaque_flutter_rust_bridgefor_generated_rust_auto_opaque_inner_dart_2_rust_stream_receiver(
-    dynamic raw,
-  );
-
-  @protected
-  (String, List<String>) dco_decode_record_string_list_string(dynamic raw);
-
-  @protected
-  (String, MultipartItem) dco_decode_record_string_multipart_item(dynamic raw);
-
-  @protected
-  (String, String) dco_decode_record_string_string(dynamic raw);
-
-  @protected
-  RedirectSettings dco_decode_redirect_settings(dynamic raw);
-
-  @protected
-  RhttpError dco_decode_rhttp_error(dynamic raw);
-
-  @protected
-  RootCertSource dco_decode_root_cert_source(dynamic raw);
-
-  @protected
-  StaticDnsSettings dco_decode_static_dns_settings(dynamic raw);
-
-  @protected
-  TimeoutSettings dco_decode_timeout_settings(dynamic raw);
-
-  @protected
-  TlsSettings dco_decode_tls_settings(dynamic raw);
-
-  @protected
-  TlsVersion dco_decode_tls_version(dynamic raw);
-
-  @protected
   TransferEnvelopeDto dco_decode_transfer_envelope_dto(dynamic raw);
 
   @protected
   TransferFfiError dco_decode_transfer_ffi_error(dynamic raw);
+
+  @protected
+  TransportClientConfigDto dco_decode_transport_client_config_dto(dynamic raw);
+
+  @protected
+  TransportDnsOverrideDto dco_decode_transport_dns_override_dto(dynamic raw);
+
+  @protected
+  TransportErrorKindDto dco_decode_transport_error_kind_dto(dynamic raw);
+
+  @protected
+  TransportFfiError dco_decode_transport_ffi_error(dynamic raw);
+
+  @protected
+  TransportHeaderDto dco_decode_transport_header_dto(dynamic raw);
+
+  @protected
+  TransportHttpVersionDto dco_decode_transport_http_version_dto(dynamic raw);
+
+  @protected
+  TransportRequestDto dco_decode_transport_request_dto(dynamic raw);
+
+  @protected
+  TransportResponseDto dco_decode_transport_response_dto(dynamic raw);
+
+  @protected
+  TransportStreamEventDto dco_decode_transport_stream_event_dto(dynamic raw);
+
+  @protected
+  TransportStreamEventKindDto dco_decode_transport_stream_event_kind_dto(
+    dynamic raw,
+  );
+
+  @protected
+  TransportTlsModeDto dco_decode_transport_tls_mode_dto(dynamic raw);
 
   @protected
   int dco_decode_u_16(dynamic raw);
@@ -605,32 +361,8 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   AnyhowException sse_decode_AnyhowException(SseDeserializer deserializer);
 
   @protected
-  RequestClient
-  sse_decode_AutoExplicit_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerRequestClient(
-    SseDeserializer deserializer,
-  );
-
-  @protected
-  CancellationToken
-  sse_decode_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerCancellationToken(
-    SseDeserializer deserializer,
-  );
-
-  @protected
-  Dart2RustStreamReceiver
-  sse_decode_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerDart2RustStreamReceiver(
-    SseDeserializer deserializer,
-  );
-
-  @protected
-  Dart2RustStreamSink
-  sse_decode_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerDart2RustStreamSink(
-    SseDeserializer deserializer,
-  );
-
-  @protected
-  DnsSettings
-  sse_decode_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerDnsSettings(
+  NativeCancelToken
+  sse_decode_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerNativeCancelToken(
     SseDeserializer deserializer,
   );
 
@@ -641,26 +373,20 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  NativeTransportClient
+  sse_decode_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerNativeTransportClient(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   NativeUgoiraArchive
   sse_decode_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerNativeUgoiraArchive(
     SseDeserializer deserializer,
   );
 
   @protected
-  RequestClient
-  sse_decode_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerRequestClient(
-    SseDeserializer deserializer,
-  );
-
-  @protected
-  Dart2RustStreamSink
-  sse_decode_Auto_RefMut_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerDart2RustStreamSink(
-    SseDeserializer deserializer,
-  );
-
-  @protected
-  CancellationToken
-  sse_decode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerCancellationToken(
+  NativeCancelToken
+  sse_decode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerNativeCancelToken(
     SseDeserializer deserializer,
   );
 
@@ -671,54 +397,20 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  NativeTransportClient
+  sse_decode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerNativeTransportClient(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   NativeUgoiraArchive
   sse_decode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerNativeUgoiraArchive(
     SseDeserializer deserializer,
   );
 
   @protected
-  RequestClient
-  sse_decode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerRequestClient(
-    SseDeserializer deserializer,
-  );
-
-  @protected
-  Duration sse_decode_Chrono_Duration(SseDeserializer deserializer);
-
-  @protected
-  Object sse_decode_DartOpaque(SseDeserializer deserializer);
-
-  @protected
-  Map<String, String> sse_decode_Map_String_String_None(
-    SseDeserializer deserializer,
-  );
-
-  @protected
-  Map<String, List<String>> sse_decode_Map_String_list_String_None(
-    SseDeserializer deserializer,
-  );
-
-  @protected
-  CancellationToken
-  sse_decode_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerCancellationToken(
-    SseDeserializer deserializer,
-  );
-
-  @protected
-  Dart2RustStreamReceiver
-  sse_decode_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerDart2RustStreamReceiver(
-    SseDeserializer deserializer,
-  );
-
-  @protected
-  Dart2RustStreamSink
-  sse_decode_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerDart2RustStreamSink(
-    SseDeserializer deserializer,
-  );
-
-  @protected
-  DnsSettings
-  sse_decode_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerDnsSettings(
+  NativeCancelToken
+  sse_decode_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerNativeCancelToken(
     SseDeserializer deserializer,
   );
 
@@ -729,19 +421,20 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  NativeTransportClient
+  sse_decode_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerNativeTransportClient(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   NativeUgoiraArchive
   sse_decode_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerNativeUgoiraArchive(
     SseDeserializer deserializer,
   );
 
   @protected
-  RequestClient
-  sse_decode_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerRequestClient(
-    SseDeserializer deserializer,
-  );
-
-  @protected
-  RustStreamSink<Uint8List> sse_decode_StreamSink_list_prim_u_8_strict_Sse(
+  RustStreamSink<TransportStreamEventDto>
+  sse_decode_StreamSink_transport_stream_event_dto_Sse(
     SseDeserializer deserializer,
   );
 
@@ -752,56 +445,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   bool sse_decode_bool(SseDeserializer deserializer);
 
   @protected
-  Dart2RustStreamReceiver
-  sse_decode_box_autoadd_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerDart2RustStreamReceiver(
-    SseDeserializer deserializer,
-  );
-
-  @protected
-  DnsSettings
-  sse_decode_box_autoadd_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerDnsSettings(
-    SseDeserializer deserializer,
-  );
-
-  @protected
-  Duration sse_decode_box_autoadd_Chrono_Duration(SseDeserializer deserializer);
-
-  @protected
-  ClientCertificate sse_decode_box_autoadd_client_certificate(
-    SseDeserializer deserializer,
-  );
-
-  @protected
-  ClientSettings sse_decode_box_autoadd_client_settings(
-    SseDeserializer deserializer,
-  );
-
-  @protected
   ContentRangeDto sse_decode_box_autoadd_content_range_dto(
     SseDeserializer deserializer,
   );
 
   @protected
-  CookieSettings sse_decode_box_autoadd_cookie_settings(
-    SseDeserializer deserializer,
-  );
-
-  @protected
   DnsQuestionDto sse_decode_box_autoadd_dns_question_dto(
-    SseDeserializer deserializer,
-  );
-
-  @protected
-  HttpBody sse_decode_box_autoadd_http_body(SseDeserializer deserializer);
-
-  @protected
-  HttpHeaders sse_decode_box_autoadd_http_headers(SseDeserializer deserializer);
-
-  @protected
-  HttpMethod sse_decode_box_autoadd_http_method(SseDeserializer deserializer);
-
-  @protected
-  HttpResponseBody sse_decode_box_autoadd_http_response_body(
     SseDeserializer deserializer,
   );
 
@@ -814,40 +463,27 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
-  MultipartPayload sse_decode_box_autoadd_multipart_payload(
-    SseDeserializer deserializer,
-  );
-
-  @protected
-  ProxySettings sse_decode_box_autoadd_proxy_settings(
-    SseDeserializer deserializer,
-  );
-
-  @protected
-  RedirectSettings sse_decode_box_autoadd_redirect_settings(
-    SseDeserializer deserializer,
-  );
-
-  @protected
-  StaticDnsSettings sse_decode_box_autoadd_static_dns_settings(
-    SseDeserializer deserializer,
-  );
-
-  @protected
-  TimeoutSettings sse_decode_box_autoadd_timeout_settings(
-    SseDeserializer deserializer,
-  );
-
-  @protected
-  TlsSettings sse_decode_box_autoadd_tls_settings(SseDeserializer deserializer);
-
-  @protected
-  TlsVersion sse_decode_box_autoadd_tls_version(SseDeserializer deserializer);
-
-  @protected
   TransferEnvelopeDto sse_decode_box_autoadd_transfer_envelope_dto(
     SseDeserializer deserializer,
   );
+
+  @protected
+  TransportClientConfigDto sse_decode_box_autoadd_transport_client_config_dto(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  TransportErrorKindDto sse_decode_box_autoadd_transport_error_kind_dto(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  TransportRequestDto sse_decode_box_autoadd_transport_request_dto(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  int sse_decode_box_autoadd_u_16(SseDeserializer deserializer);
 
   @protected
   UgoiraFrameHeaderDto sse_decode_box_autoadd_ugoira_frame_header_dto(
@@ -860,19 +496,7 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
-  ClientCertificate sse_decode_client_certificate(SseDeserializer deserializer);
-
-  @protected
-  ClientSettings sse_decode_client_settings(SseDeserializer deserializer);
-
-  @protected
   ContentRangeDto sse_decode_content_range_dto(SseDeserializer deserializer);
-
-  @protected
-  CookieSettings sse_decode_cookie_settings(SseDeserializer deserializer);
-
-  @protected
-  CustomProxy sse_decode_custom_proxy(SseDeserializer deserializer);
 
   @protected
   DnsAnswerDto sse_decode_dns_answer_dto(SseDeserializer deserializer);
@@ -891,30 +515,6 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   double sse_decode_f_64(SseDeserializer deserializer);
-
-  @protected
-  HttpBody sse_decode_http_body(SseDeserializer deserializer);
-
-  @protected
-  HttpExpectBody sse_decode_http_expect_body(SseDeserializer deserializer);
-
-  @protected
-  HttpHeaders sse_decode_http_headers(SseDeserializer deserializer);
-
-  @protected
-  HttpMethod sse_decode_http_method(SseDeserializer deserializer);
-
-  @protected
-  HttpResponse sse_decode_http_response(SseDeserializer deserializer);
-
-  @protected
-  HttpResponseBody sse_decode_http_response_body(SseDeserializer deserializer);
-
-  @protected
-  HttpVersion sse_decode_http_version(SseDeserializer deserializer);
-
-  @protected
-  HttpVersionPref sse_decode_http_version_pref(SseDeserializer deserializer);
 
   @protected
   HttpsSvcParamDto sse_decode_https_svc_param_dto(SseDeserializer deserializer);
@@ -936,13 +536,7 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
-  PlatformInt64 sse_decode_isize(SseDeserializer deserializer);
-
-  @protected
   List<String> sse_decode_list_String(SseDeserializer deserializer);
-
-  @protected
-  List<CustomProxy> sse_decode_list_custom_proxy(SseDeserializer deserializer);
 
   @protected
   List<DnsAnswerDto> sse_decode_list_dns_answer_dto(
@@ -971,17 +565,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   Uint8List sse_decode_list_prim_u_8_strict(SseDeserializer deserializer);
 
   @protected
-  List<(String, List<String>)> sse_decode_list_record_string_list_string(
+  List<TransportDnsOverrideDto> sse_decode_list_transport_dns_override_dto(
     SseDeserializer deserializer,
   );
 
   @protected
-  List<(String, MultipartItem)> sse_decode_list_record_string_multipart_item(
-    SseDeserializer deserializer,
-  );
-
-  @protected
-  List<(String, String)> sse_decode_list_record_string_string(
+  List<TransportHeaderDto> sse_decode_list_transport_header_dto(
     SseDeserializer deserializer,
   );
 
@@ -991,57 +580,10 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
-  MultipartItem sse_decode_multipart_item(SseDeserializer deserializer);
-
-  @protected
-  MultipartPayload sse_decode_multipart_payload(SseDeserializer deserializer);
-
-  @protected
-  MultipartValue sse_decode_multipart_value(SseDeserializer deserializer);
-
-  @protected
-  RequestClient?
-  sse_decode_opt_AutoExplicit_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerRequestClient(
-    SseDeserializer deserializer,
-  );
-
-  @protected
   String? sse_decode_opt_String(SseDeserializer deserializer);
 
   @protected
-  Dart2RustStreamReceiver?
-  sse_decode_opt_box_autoadd_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerDart2RustStreamReceiver(
-    SseDeserializer deserializer,
-  );
-
-  @protected
-  DnsSettings?
-  sse_decode_opt_box_autoadd_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerDnsSettings(
-    SseDeserializer deserializer,
-  );
-
-  @protected
-  Duration? sse_decode_opt_box_autoadd_Chrono_Duration(
-    SseDeserializer deserializer,
-  );
-
-  @protected
-  ClientCertificate? sse_decode_opt_box_autoadd_client_certificate(
-    SseDeserializer deserializer,
-  );
-
-  @protected
-  ClientSettings? sse_decode_opt_box_autoadd_client_settings(
-    SseDeserializer deserializer,
-  );
-
-  @protected
   ContentRangeDto? sse_decode_opt_box_autoadd_content_range_dto(
-    SseDeserializer deserializer,
-  );
-
-  @protected
-  CookieSettings? sse_decode_opt_box_autoadd_cookie_settings(
     SseDeserializer deserializer,
   );
 
@@ -1051,40 +593,7 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
-  HttpBody? sse_decode_opt_box_autoadd_http_body(SseDeserializer deserializer);
-
-  @protected
-  HttpHeaders? sse_decode_opt_box_autoadd_http_headers(
-    SseDeserializer deserializer,
-  );
-
-  @protected
   PlatformInt64? sse_decode_opt_box_autoadd_i_64(SseDeserializer deserializer);
-
-  @protected
-  ProxySettings? sse_decode_opt_box_autoadd_proxy_settings(
-    SseDeserializer deserializer,
-  );
-
-  @protected
-  RedirectSettings? sse_decode_opt_box_autoadd_redirect_settings(
-    SseDeserializer deserializer,
-  );
-
-  @protected
-  TimeoutSettings? sse_decode_opt_box_autoadd_timeout_settings(
-    SseDeserializer deserializer,
-  );
-
-  @protected
-  TlsSettings? sse_decode_opt_box_autoadd_tls_settings(
-    SseDeserializer deserializer,
-  );
-
-  @protected
-  TlsVersion? sse_decode_opt_box_autoadd_tls_version(
-    SseDeserializer deserializer,
-  );
 
   @protected
   TransferEnvelopeDto? sse_decode_opt_box_autoadd_transfer_envelope_dto(
@@ -1092,10 +601,18 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  TransportErrorKindDto? sse_decode_opt_box_autoadd_transport_error_kind_dto(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  int? sse_decode_opt_box_autoadd_u_16(SseDeserializer deserializer);
+
+  @protected
   Uint8List? sse_decode_opt_list_prim_u_8_strict(SseDeserializer deserializer);
 
   @protected
-  List<(String, String)>? sse_decode_opt_list_record_string_string(
+  List<TransportHeaderDto>? sse_decode_opt_list_transport_header_dto(
     SseDeserializer deserializer,
   );
 
@@ -1118,62 +635,67 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
-  ProxyCondition sse_decode_proxy_condition(SseDeserializer deserializer);
-
-  @protected
-  ProxySettings sse_decode_proxy_settings(SseDeserializer deserializer);
-
-  @protected
-  (Dart2RustStreamSink, Dart2RustStreamReceiver)
-  sse_decode_record_auto_owned_rust_opaque_flutter_rust_bridgefor_generated_rust_auto_opaque_inner_dart_2_rust_stream_sink_auto_owned_rust_opaque_flutter_rust_bridgefor_generated_rust_auto_opaque_inner_dart_2_rust_stream_receiver(
-    SseDeserializer deserializer,
-  );
-
-  @protected
-  (String, List<String>) sse_decode_record_string_list_string(
-    SseDeserializer deserializer,
-  );
-
-  @protected
-  (String, MultipartItem) sse_decode_record_string_multipart_item(
-    SseDeserializer deserializer,
-  );
-
-  @protected
-  (String, String) sse_decode_record_string_string(
-    SseDeserializer deserializer,
-  );
-
-  @protected
-  RedirectSettings sse_decode_redirect_settings(SseDeserializer deserializer);
-
-  @protected
-  RhttpError sse_decode_rhttp_error(SseDeserializer deserializer);
-
-  @protected
-  RootCertSource sse_decode_root_cert_source(SseDeserializer deserializer);
-
-  @protected
-  StaticDnsSettings sse_decode_static_dns_settings(
-    SseDeserializer deserializer,
-  );
-
-  @protected
-  TimeoutSettings sse_decode_timeout_settings(SseDeserializer deserializer);
-
-  @protected
-  TlsSettings sse_decode_tls_settings(SseDeserializer deserializer);
-
-  @protected
-  TlsVersion sse_decode_tls_version(SseDeserializer deserializer);
-
-  @protected
   TransferEnvelopeDto sse_decode_transfer_envelope_dto(
     SseDeserializer deserializer,
   );
 
   @protected
   TransferFfiError sse_decode_transfer_ffi_error(SseDeserializer deserializer);
+
+  @protected
+  TransportClientConfigDto sse_decode_transport_client_config_dto(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  TransportDnsOverrideDto sse_decode_transport_dns_override_dto(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  TransportErrorKindDto sse_decode_transport_error_kind_dto(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  TransportFfiError sse_decode_transport_ffi_error(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  TransportHeaderDto sse_decode_transport_header_dto(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  TransportHttpVersionDto sse_decode_transport_http_version_dto(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  TransportRequestDto sse_decode_transport_request_dto(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  TransportResponseDto sse_decode_transport_response_dto(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  TransportStreamEventDto sse_decode_transport_stream_event_dto(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  TransportStreamEventKindDto sse_decode_transport_stream_event_kind_dto(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  TransportTlsModeDto sse_decode_transport_tls_mode_dto(
+    SseDeserializer deserializer,
+  );
 
   @protected
   int sse_decode_u_16(SseDeserializer deserializer);
@@ -1227,36 +749,8 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   void
-  sse_encode_AutoExplicit_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerRequestClient(
-    RequestClient self,
-    SseSerializer serializer,
-  );
-
-  @protected
-  void
-  sse_encode_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerCancellationToken(
-    CancellationToken self,
-    SseSerializer serializer,
-  );
-
-  @protected
-  void
-  sse_encode_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerDart2RustStreamReceiver(
-    Dart2RustStreamReceiver self,
-    SseSerializer serializer,
-  );
-
-  @protected
-  void
-  sse_encode_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerDart2RustStreamSink(
-    Dart2RustStreamSink self,
-    SseSerializer serializer,
-  );
-
-  @protected
-  void
-  sse_encode_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerDnsSettings(
-    DnsSettings self,
+  sse_encode_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerNativeCancelToken(
+    NativeCancelToken self,
     SseSerializer serializer,
   );
 
@@ -1269,6 +763,13 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   void
+  sse_encode_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerNativeTransportClient(
+    NativeTransportClient self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void
   sse_encode_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerNativeUgoiraArchive(
     NativeUgoiraArchive self,
     SseSerializer serializer,
@@ -1276,22 +777,8 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   void
-  sse_encode_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerRequestClient(
-    RequestClient self,
-    SseSerializer serializer,
-  );
-
-  @protected
-  void
-  sse_encode_Auto_RefMut_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerDart2RustStreamSink(
-    Dart2RustStreamSink self,
-    SseSerializer serializer,
-  );
-
-  @protected
-  void
-  sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerCancellationToken(
-    CancellationToken self,
+  sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerNativeCancelToken(
+    NativeCancelToken self,
     SseSerializer serializer,
   );
 
@@ -1304,6 +791,13 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   void
+  sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerNativeTransportClient(
+    NativeTransportClient self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void
   sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerNativeUgoiraArchive(
     NativeUgoiraArchive self,
     SseSerializer serializer,
@@ -1311,79 +805,8 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   void
-  sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerRequestClient(
-    RequestClient self,
-    SseSerializer serializer,
-  );
-
-  @protected
-  void sse_encode_Chrono_Duration(Duration self, SseSerializer serializer);
-
-  @protected
-  void
-  sse_encode_DartFn_Inputs_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerCancellationToken_Output_unit_AnyhowException(
-    FutureOr<void> Function(CancellationToken) self,
-    SseSerializer serializer,
-  );
-
-  @protected
-  void sse_encode_DartFn_Inputs_String_Output_list_String_AnyhowException(
-    FutureOr<List<String>> Function(String) self,
-    SseSerializer serializer,
-  );
-
-  @protected
-  void sse_encode_DartFn_Inputs_http_response_Output_unit_AnyhowException(
-    FutureOr<void> Function(HttpResponse) self,
-    SseSerializer serializer,
-  );
-
-  @protected
-  void sse_encode_DartFn_Inputs_rhttp_error_Output_unit_AnyhowException(
-    FutureOr<void> Function(RhttpError) self,
-    SseSerializer serializer,
-  );
-
-  @protected
-  void sse_encode_DartOpaque(Object self, SseSerializer serializer);
-
-  @protected
-  void sse_encode_Map_String_String_None(
-    Map<String, String> self,
-    SseSerializer serializer,
-  );
-
-  @protected
-  void sse_encode_Map_String_list_String_None(
-    Map<String, List<String>> self,
-    SseSerializer serializer,
-  );
-
-  @protected
-  void
-  sse_encode_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerCancellationToken(
-    CancellationToken self,
-    SseSerializer serializer,
-  );
-
-  @protected
-  void
-  sse_encode_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerDart2RustStreamReceiver(
-    Dart2RustStreamReceiver self,
-    SseSerializer serializer,
-  );
-
-  @protected
-  void
-  sse_encode_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerDart2RustStreamSink(
-    Dart2RustStreamSink self,
-    SseSerializer serializer,
-  );
-
-  @protected
-  void
-  sse_encode_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerDnsSettings(
-    DnsSettings self,
+  sse_encode_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerNativeCancelToken(
+    NativeCancelToken self,
     SseSerializer serializer,
   );
 
@@ -1396,21 +819,21 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   void
+  sse_encode_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerNativeTransportClient(
+    NativeTransportClient self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void
   sse_encode_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerNativeUgoiraArchive(
     NativeUgoiraArchive self,
     SseSerializer serializer,
   );
 
   @protected
-  void
-  sse_encode_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerRequestClient(
-    RequestClient self,
-    SseSerializer serializer,
-  );
-
-  @protected
-  void sse_encode_StreamSink_list_prim_u_8_strict_Sse(
-    RustStreamSink<Uint8List> self,
+  void sse_encode_StreamSink_transport_stream_event_dto_Sse(
+    RustStreamSink<TransportStreamEventDto> self,
     SseSerializer serializer,
   );
 
@@ -1421,76 +844,14 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   void sse_encode_bool(bool self, SseSerializer serializer);
 
   @protected
-  void
-  sse_encode_box_autoadd_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerDart2RustStreamReceiver(
-    Dart2RustStreamReceiver self,
-    SseSerializer serializer,
-  );
-
-  @protected
-  void
-  sse_encode_box_autoadd_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerDnsSettings(
-    DnsSettings self,
-    SseSerializer serializer,
-  );
-
-  @protected
-  void sse_encode_box_autoadd_Chrono_Duration(
-    Duration self,
-    SseSerializer serializer,
-  );
-
-  @protected
-  void sse_encode_box_autoadd_client_certificate(
-    ClientCertificate self,
-    SseSerializer serializer,
-  );
-
-  @protected
-  void sse_encode_box_autoadd_client_settings(
-    ClientSettings self,
-    SseSerializer serializer,
-  );
-
-  @protected
   void sse_encode_box_autoadd_content_range_dto(
     ContentRangeDto self,
     SseSerializer serializer,
   );
 
   @protected
-  void sse_encode_box_autoadd_cookie_settings(
-    CookieSettings self,
-    SseSerializer serializer,
-  );
-
-  @protected
   void sse_encode_box_autoadd_dns_question_dto(
     DnsQuestionDto self,
-    SseSerializer serializer,
-  );
-
-  @protected
-  void sse_encode_box_autoadd_http_body(
-    HttpBody self,
-    SseSerializer serializer,
-  );
-
-  @protected
-  void sse_encode_box_autoadd_http_headers(
-    HttpHeaders self,
-    SseSerializer serializer,
-  );
-
-  @protected
-  void sse_encode_box_autoadd_http_method(
-    HttpMethod self,
-    SseSerializer serializer,
-  );
-
-  @protected
-  void sse_encode_box_autoadd_http_response_body(
-    HttpResponseBody self,
     SseSerializer serializer,
   );
 
@@ -1507,52 +868,31 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
-  void sse_encode_box_autoadd_multipart_payload(
-    MultipartPayload self,
-    SseSerializer serializer,
-  );
-
-  @protected
-  void sse_encode_box_autoadd_proxy_settings(
-    ProxySettings self,
-    SseSerializer serializer,
-  );
-
-  @protected
-  void sse_encode_box_autoadd_redirect_settings(
-    RedirectSettings self,
-    SseSerializer serializer,
-  );
-
-  @protected
-  void sse_encode_box_autoadd_static_dns_settings(
-    StaticDnsSettings self,
-    SseSerializer serializer,
-  );
-
-  @protected
-  void sse_encode_box_autoadd_timeout_settings(
-    TimeoutSettings self,
-    SseSerializer serializer,
-  );
-
-  @protected
-  void sse_encode_box_autoadd_tls_settings(
-    TlsSettings self,
-    SseSerializer serializer,
-  );
-
-  @protected
-  void sse_encode_box_autoadd_tls_version(
-    TlsVersion self,
-    SseSerializer serializer,
-  );
-
-  @protected
   void sse_encode_box_autoadd_transfer_envelope_dto(
     TransferEnvelopeDto self,
     SseSerializer serializer,
   );
+
+  @protected
+  void sse_encode_box_autoadd_transport_client_config_dto(
+    TransportClientConfigDto self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_box_autoadd_transport_error_kind_dto(
+    TransportErrorKindDto self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_box_autoadd_transport_request_dto(
+    TransportRequestDto self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_box_autoadd_u_16(int self, SseSerializer serializer);
 
   @protected
   void sse_encode_box_autoadd_ugoira_frame_header_dto(
@@ -1567,31 +907,10 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
-  void sse_encode_client_certificate(
-    ClientCertificate self,
-    SseSerializer serializer,
-  );
-
-  @protected
-  void sse_encode_client_settings(
-    ClientSettings self,
-    SseSerializer serializer,
-  );
-
-  @protected
   void sse_encode_content_range_dto(
     ContentRangeDto self,
     SseSerializer serializer,
   );
-
-  @protected
-  void sse_encode_cookie_settings(
-    CookieSettings self,
-    SseSerializer serializer,
-  );
-
-  @protected
-  void sse_encode_custom_proxy(CustomProxy self, SseSerializer serializer);
 
   @protected
   void sse_encode_dns_answer_dto(DnsAnswerDto self, SseSerializer serializer);
@@ -1621,39 +940,6 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   void sse_encode_f_64(double self, SseSerializer serializer);
 
   @protected
-  void sse_encode_http_body(HttpBody self, SseSerializer serializer);
-
-  @protected
-  void sse_encode_http_expect_body(
-    HttpExpectBody self,
-    SseSerializer serializer,
-  );
-
-  @protected
-  void sse_encode_http_headers(HttpHeaders self, SseSerializer serializer);
-
-  @protected
-  void sse_encode_http_method(HttpMethod self, SseSerializer serializer);
-
-  @protected
-  void sse_encode_http_response(HttpResponse self, SseSerializer serializer);
-
-  @protected
-  void sse_encode_http_response_body(
-    HttpResponseBody self,
-    SseSerializer serializer,
-  );
-
-  @protected
-  void sse_encode_http_version(HttpVersion self, SseSerializer serializer);
-
-  @protected
-  void sse_encode_http_version_pref(
-    HttpVersionPref self,
-    SseSerializer serializer,
-  );
-
-  @protected
   void sse_encode_https_svc_param_dto(
     HttpsSvcParamDto self,
     SseSerializer serializer,
@@ -1678,16 +964,7 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
-  void sse_encode_isize(PlatformInt64 self, SseSerializer serializer);
-
-  @protected
   void sse_encode_list_String(List<String> self, SseSerializer serializer);
-
-  @protected
-  void sse_encode_list_custom_proxy(
-    List<CustomProxy> self,
-    SseSerializer serializer,
-  );
 
   @protected
   void sse_encode_list_dns_answer_dto(
@@ -1723,20 +1000,14 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
-  void sse_encode_list_record_string_list_string(
-    List<(String, List<String>)> self,
+  void sse_encode_list_transport_dns_override_dto(
+    List<TransportDnsOverrideDto> self,
     SseSerializer serializer,
   );
 
   @protected
-  void sse_encode_list_record_string_multipart_item(
-    List<(String, MultipartItem)> self,
-    SseSerializer serializer,
-  );
-
-  @protected
-  void sse_encode_list_record_string_string(
-    List<(String, String)> self,
+  void sse_encode_list_transport_header_dto(
+    List<TransportHeaderDto> self,
     SseSerializer serializer,
   );
 
@@ -1747,71 +1018,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
-  void sse_encode_multipart_item(MultipartItem self, SseSerializer serializer);
-
-  @protected
-  void sse_encode_multipart_payload(
-    MultipartPayload self,
-    SseSerializer serializer,
-  );
-
-  @protected
-  void sse_encode_multipart_value(
-    MultipartValue self,
-    SseSerializer serializer,
-  );
-
-  @protected
-  void
-  sse_encode_opt_AutoExplicit_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerRequestClient(
-    RequestClient? self,
-    SseSerializer serializer,
-  );
-
-  @protected
   void sse_encode_opt_String(String? self, SseSerializer serializer);
-
-  @protected
-  void
-  sse_encode_opt_box_autoadd_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerDart2RustStreamReceiver(
-    Dart2RustStreamReceiver? self,
-    SseSerializer serializer,
-  );
-
-  @protected
-  void
-  sse_encode_opt_box_autoadd_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerDnsSettings(
-    DnsSettings? self,
-    SseSerializer serializer,
-  );
-
-  @protected
-  void sse_encode_opt_box_autoadd_Chrono_Duration(
-    Duration? self,
-    SseSerializer serializer,
-  );
-
-  @protected
-  void sse_encode_opt_box_autoadd_client_certificate(
-    ClientCertificate? self,
-    SseSerializer serializer,
-  );
-
-  @protected
-  void sse_encode_opt_box_autoadd_client_settings(
-    ClientSettings? self,
-    SseSerializer serializer,
-  );
 
   @protected
   void sse_encode_opt_box_autoadd_content_range_dto(
     ContentRangeDto? self,
-    SseSerializer serializer,
-  );
-
-  @protected
-  void sse_encode_opt_box_autoadd_cookie_settings(
-    CookieSettings? self,
     SseSerializer serializer,
   );
 
@@ -1822,50 +1033,8 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
-  void sse_encode_opt_box_autoadd_http_body(
-    HttpBody? self,
-    SseSerializer serializer,
-  );
-
-  @protected
-  void sse_encode_opt_box_autoadd_http_headers(
-    HttpHeaders? self,
-    SseSerializer serializer,
-  );
-
-  @protected
   void sse_encode_opt_box_autoadd_i_64(
     PlatformInt64? self,
-    SseSerializer serializer,
-  );
-
-  @protected
-  void sse_encode_opt_box_autoadd_proxy_settings(
-    ProxySettings? self,
-    SseSerializer serializer,
-  );
-
-  @protected
-  void sse_encode_opt_box_autoadd_redirect_settings(
-    RedirectSettings? self,
-    SseSerializer serializer,
-  );
-
-  @protected
-  void sse_encode_opt_box_autoadd_timeout_settings(
-    TimeoutSettings? self,
-    SseSerializer serializer,
-  );
-
-  @protected
-  void sse_encode_opt_box_autoadd_tls_settings(
-    TlsSettings? self,
-    SseSerializer serializer,
-  );
-
-  @protected
-  void sse_encode_opt_box_autoadd_tls_version(
-    TlsVersion? self,
     SseSerializer serializer,
   );
 
@@ -1876,14 +1045,23 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_opt_box_autoadd_transport_error_kind_dto(
+    TransportErrorKindDto? self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_opt_box_autoadd_u_16(int? self, SseSerializer serializer);
+
+  @protected
   void sse_encode_opt_list_prim_u_8_strict(
     Uint8List? self,
     SseSerializer serializer,
   );
 
   @protected
-  void sse_encode_opt_list_record_string_string(
-    List<(String, String)>? self,
+  void sse_encode_opt_list_transport_header_dto(
+    List<TransportHeaderDto>? self,
     SseSerializer serializer,
   );
 
@@ -1912,73 +1090,6 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
-  void sse_encode_proxy_condition(
-    ProxyCondition self,
-    SseSerializer serializer,
-  );
-
-  @protected
-  void sse_encode_proxy_settings(ProxySettings self, SseSerializer serializer);
-
-  @protected
-  void
-  sse_encode_record_auto_owned_rust_opaque_flutter_rust_bridgefor_generated_rust_auto_opaque_inner_dart_2_rust_stream_sink_auto_owned_rust_opaque_flutter_rust_bridgefor_generated_rust_auto_opaque_inner_dart_2_rust_stream_receiver(
-    (Dart2RustStreamSink, Dart2RustStreamReceiver) self,
-    SseSerializer serializer,
-  );
-
-  @protected
-  void sse_encode_record_string_list_string(
-    (String, List<String>) self,
-    SseSerializer serializer,
-  );
-
-  @protected
-  void sse_encode_record_string_multipart_item(
-    (String, MultipartItem) self,
-    SseSerializer serializer,
-  );
-
-  @protected
-  void sse_encode_record_string_string(
-    (String, String) self,
-    SseSerializer serializer,
-  );
-
-  @protected
-  void sse_encode_redirect_settings(
-    RedirectSettings self,
-    SseSerializer serializer,
-  );
-
-  @protected
-  void sse_encode_rhttp_error(RhttpError self, SseSerializer serializer);
-
-  @protected
-  void sse_encode_root_cert_source(
-    RootCertSource self,
-    SseSerializer serializer,
-  );
-
-  @protected
-  void sse_encode_static_dns_settings(
-    StaticDnsSettings self,
-    SseSerializer serializer,
-  );
-
-  @protected
-  void sse_encode_timeout_settings(
-    TimeoutSettings self,
-    SseSerializer serializer,
-  );
-
-  @protected
-  void sse_encode_tls_settings(TlsSettings self, SseSerializer serializer);
-
-  @protected
-  void sse_encode_tls_version(TlsVersion self, SseSerializer serializer);
-
-  @protected
   void sse_encode_transfer_envelope_dto(
     TransferEnvelopeDto self,
     SseSerializer serializer,
@@ -1987,6 +1098,72 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_transfer_ffi_error(
     TransferFfiError self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_transport_client_config_dto(
+    TransportClientConfigDto self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_transport_dns_override_dto(
+    TransportDnsOverrideDto self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_transport_error_kind_dto(
+    TransportErrorKindDto self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_transport_ffi_error(
+    TransportFfiError self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_transport_header_dto(
+    TransportHeaderDto self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_transport_http_version_dto(
+    TransportHttpVersionDto self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_transport_request_dto(
+    TransportRequestDto self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_transport_response_dto(
+    TransportResponseDto self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_transport_stream_event_dto(
+    TransportStreamEventDto self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_transport_stream_event_kind_dto(
+    TransportStreamEventKindDto self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_transport_tls_mode_dto(
+    TransportTlsModeDto self,
     SseSerializer serializer,
   );
 
@@ -2060,139 +1237,37 @@ class RustLibWire implements BaseWire {
     : _lookup = dynamicLibrary.lookup;
 
   void
-  rust_arc_increment_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerCancellationToken(
+  rust_arc_increment_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerNativeCancelToken(
     ffi.Pointer<ffi.Void> ptr,
   ) {
-    return _rust_arc_increment_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerCancellationToken(
+    return _rust_arc_increment_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerNativeCancelToken(
       ptr,
     );
   }
 
-  late final _rust_arc_increment_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerCancellationTokenPtr =
+  late final _rust_arc_increment_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerNativeCancelTokenPtr =
       _lookup<ffi.NativeFunction<ffi.Void Function(ffi.Pointer<ffi.Void>)>>(
-        'frbgen_parfait_native_rust_arc_increment_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerCancellationToken',
+        'frbgen_parfait_native_rust_arc_increment_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerNativeCancelToken',
       );
-  late final _rust_arc_increment_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerCancellationToken =
-      _rust_arc_increment_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerCancellationTokenPtr
+  late final _rust_arc_increment_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerNativeCancelToken =
+      _rust_arc_increment_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerNativeCancelTokenPtr
           .asFunction<void Function(ffi.Pointer<ffi.Void>)>();
 
   void
-  rust_arc_decrement_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerCancellationToken(
+  rust_arc_decrement_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerNativeCancelToken(
     ffi.Pointer<ffi.Void> ptr,
   ) {
-    return _rust_arc_decrement_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerCancellationToken(
+    return _rust_arc_decrement_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerNativeCancelToken(
       ptr,
     );
   }
 
-  late final _rust_arc_decrement_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerCancellationTokenPtr =
+  late final _rust_arc_decrement_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerNativeCancelTokenPtr =
       _lookup<ffi.NativeFunction<ffi.Void Function(ffi.Pointer<ffi.Void>)>>(
-        'frbgen_parfait_native_rust_arc_decrement_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerCancellationToken',
+        'frbgen_parfait_native_rust_arc_decrement_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerNativeCancelToken',
       );
-  late final _rust_arc_decrement_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerCancellationToken =
-      _rust_arc_decrement_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerCancellationTokenPtr
-          .asFunction<void Function(ffi.Pointer<ffi.Void>)>();
-
-  void
-  rust_arc_increment_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerDart2RustStreamReceiver(
-    ffi.Pointer<ffi.Void> ptr,
-  ) {
-    return _rust_arc_increment_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerDart2RustStreamReceiver(
-      ptr,
-    );
-  }
-
-  late final _rust_arc_increment_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerDart2RustStreamReceiverPtr =
-      _lookup<ffi.NativeFunction<ffi.Void Function(ffi.Pointer<ffi.Void>)>>(
-        'frbgen_parfait_native_rust_arc_increment_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerDart2RustStreamReceiver',
-      );
-  late final _rust_arc_increment_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerDart2RustStreamReceiver =
-      _rust_arc_increment_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerDart2RustStreamReceiverPtr
-          .asFunction<void Function(ffi.Pointer<ffi.Void>)>();
-
-  void
-  rust_arc_decrement_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerDart2RustStreamReceiver(
-    ffi.Pointer<ffi.Void> ptr,
-  ) {
-    return _rust_arc_decrement_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerDart2RustStreamReceiver(
-      ptr,
-    );
-  }
-
-  late final _rust_arc_decrement_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerDart2RustStreamReceiverPtr =
-      _lookup<ffi.NativeFunction<ffi.Void Function(ffi.Pointer<ffi.Void>)>>(
-        'frbgen_parfait_native_rust_arc_decrement_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerDart2RustStreamReceiver',
-      );
-  late final _rust_arc_decrement_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerDart2RustStreamReceiver =
-      _rust_arc_decrement_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerDart2RustStreamReceiverPtr
-          .asFunction<void Function(ffi.Pointer<ffi.Void>)>();
-
-  void
-  rust_arc_increment_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerDart2RustStreamSink(
-    ffi.Pointer<ffi.Void> ptr,
-  ) {
-    return _rust_arc_increment_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerDart2RustStreamSink(
-      ptr,
-    );
-  }
-
-  late final _rust_arc_increment_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerDart2RustStreamSinkPtr =
-      _lookup<ffi.NativeFunction<ffi.Void Function(ffi.Pointer<ffi.Void>)>>(
-        'frbgen_parfait_native_rust_arc_increment_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerDart2RustStreamSink',
-      );
-  late final _rust_arc_increment_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerDart2RustStreamSink =
-      _rust_arc_increment_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerDart2RustStreamSinkPtr
-          .asFunction<void Function(ffi.Pointer<ffi.Void>)>();
-
-  void
-  rust_arc_decrement_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerDart2RustStreamSink(
-    ffi.Pointer<ffi.Void> ptr,
-  ) {
-    return _rust_arc_decrement_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerDart2RustStreamSink(
-      ptr,
-    );
-  }
-
-  late final _rust_arc_decrement_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerDart2RustStreamSinkPtr =
-      _lookup<ffi.NativeFunction<ffi.Void Function(ffi.Pointer<ffi.Void>)>>(
-        'frbgen_parfait_native_rust_arc_decrement_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerDart2RustStreamSink',
-      );
-  late final _rust_arc_decrement_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerDart2RustStreamSink =
-      _rust_arc_decrement_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerDart2RustStreamSinkPtr
-          .asFunction<void Function(ffi.Pointer<ffi.Void>)>();
-
-  void
-  rust_arc_increment_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerDnsSettings(
-    ffi.Pointer<ffi.Void> ptr,
-  ) {
-    return _rust_arc_increment_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerDnsSettings(
-      ptr,
-    );
-  }
-
-  late final _rust_arc_increment_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerDnsSettingsPtr =
-      _lookup<ffi.NativeFunction<ffi.Void Function(ffi.Pointer<ffi.Void>)>>(
-        'frbgen_parfait_native_rust_arc_increment_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerDnsSettings',
-      );
-  late final _rust_arc_increment_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerDnsSettings =
-      _rust_arc_increment_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerDnsSettingsPtr
-          .asFunction<void Function(ffi.Pointer<ffi.Void>)>();
-
-  void
-  rust_arc_decrement_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerDnsSettings(
-    ffi.Pointer<ffi.Void> ptr,
-  ) {
-    return _rust_arc_decrement_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerDnsSettings(
-      ptr,
-    );
-  }
-
-  late final _rust_arc_decrement_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerDnsSettingsPtr =
-      _lookup<ffi.NativeFunction<ffi.Void Function(ffi.Pointer<ffi.Void>)>>(
-        'frbgen_parfait_native_rust_arc_decrement_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerDnsSettings',
-      );
-  late final _rust_arc_decrement_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerDnsSettings =
-      _rust_arc_decrement_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerDnsSettingsPtr
+  late final _rust_arc_decrement_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerNativeCancelToken =
+      _rust_arc_decrement_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerNativeCancelTokenPtr
           .asFunction<void Function(ffi.Pointer<ffi.Void>)>();
 
   void
@@ -2230,6 +1305,40 @@ class RustLibWire implements BaseWire {
           .asFunction<void Function(ffi.Pointer<ffi.Void>)>();
 
   void
+  rust_arc_increment_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerNativeTransportClient(
+    ffi.Pointer<ffi.Void> ptr,
+  ) {
+    return _rust_arc_increment_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerNativeTransportClient(
+      ptr,
+    );
+  }
+
+  late final _rust_arc_increment_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerNativeTransportClientPtr =
+      _lookup<ffi.NativeFunction<ffi.Void Function(ffi.Pointer<ffi.Void>)>>(
+        'frbgen_parfait_native_rust_arc_increment_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerNativeTransportClient',
+      );
+  late final _rust_arc_increment_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerNativeTransportClient =
+      _rust_arc_increment_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerNativeTransportClientPtr
+          .asFunction<void Function(ffi.Pointer<ffi.Void>)>();
+
+  void
+  rust_arc_decrement_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerNativeTransportClient(
+    ffi.Pointer<ffi.Void> ptr,
+  ) {
+    return _rust_arc_decrement_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerNativeTransportClient(
+      ptr,
+    );
+  }
+
+  late final _rust_arc_decrement_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerNativeTransportClientPtr =
+      _lookup<ffi.NativeFunction<ffi.Void Function(ffi.Pointer<ffi.Void>)>>(
+        'frbgen_parfait_native_rust_arc_decrement_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerNativeTransportClient',
+      );
+  late final _rust_arc_decrement_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerNativeTransportClient =
+      _rust_arc_decrement_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerNativeTransportClientPtr
+          .asFunction<void Function(ffi.Pointer<ffi.Void>)>();
+
+  void
   rust_arc_increment_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerNativeUgoiraArchive(
     ffi.Pointer<ffi.Void> ptr,
   ) {
@@ -2261,39 +1370,5 @@ class RustLibWire implements BaseWire {
       );
   late final _rust_arc_decrement_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerNativeUgoiraArchive =
       _rust_arc_decrement_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerNativeUgoiraArchivePtr
-          .asFunction<void Function(ffi.Pointer<ffi.Void>)>();
-
-  void
-  rust_arc_increment_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerRequestClient(
-    ffi.Pointer<ffi.Void> ptr,
-  ) {
-    return _rust_arc_increment_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerRequestClient(
-      ptr,
-    );
-  }
-
-  late final _rust_arc_increment_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerRequestClientPtr =
-      _lookup<ffi.NativeFunction<ffi.Void Function(ffi.Pointer<ffi.Void>)>>(
-        'frbgen_parfait_native_rust_arc_increment_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerRequestClient',
-      );
-  late final _rust_arc_increment_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerRequestClient =
-      _rust_arc_increment_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerRequestClientPtr
-          .asFunction<void Function(ffi.Pointer<ffi.Void>)>();
-
-  void
-  rust_arc_decrement_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerRequestClient(
-    ffi.Pointer<ffi.Void> ptr,
-  ) {
-    return _rust_arc_decrement_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerRequestClient(
-      ptr,
-    );
-  }
-
-  late final _rust_arc_decrement_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerRequestClientPtr =
-      _lookup<ffi.NativeFunction<ffi.Void Function(ffi.Pointer<ffi.Void>)>>(
-        'frbgen_parfait_native_rust_arc_decrement_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerRequestClient',
-      );
-  late final _rust_arc_decrement_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerRequestClient =
-      _rust_arc_decrement_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerRequestClientPtr
           .asFunction<void Function(ffi.Pointer<ffi.Void>)>();
 }

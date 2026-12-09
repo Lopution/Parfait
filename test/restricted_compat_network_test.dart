@@ -6,7 +6,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'package:http/http.dart' as http;
-import 'package:parfait_native/rhttp_compat.dart' as rhttp;
+import 'package:parfait_native/parfait_native.dart' as native;
 import 'package:parfait/core/download/download_transport.dart';
 import 'package:parfait/core/network/compat/network_contracts.dart';
 import 'package:parfait/core/network/compat/pixiv_network_factory.dart';
@@ -152,32 +152,22 @@ void main() {
   );
 
   test('rhttp structured exceptions map without textual security guesses', () {
-    final request = rhttp.HttpRequest(
-      method: rhttp.HttpMethod.get,
-      url: 'https://app-api.pixiv.net/v1/illust/prime',
-    );
+    final uri = Uri.parse('https://app-api.pixiv.net/v1/illust/prime');
     for (final (inner, kind) in [
       (
-        rhttp.RhttpInvalidCertificateException(
-          request: request,
-          message: 'hostname mismatch',
-        ),
+        const native.TransportInvalidCertificateException('hostname mismatch'),
         NetworkFailureKind.certificateMismatch,
       ),
-      (rhttp.RhttpTimeoutException(request), NetworkFailureKind.timeout),
+      (const native.TransportTimeoutException(), NetworkFailureKind.timeout),
       (
-        rhttp.RhttpConnectionException(request, 'handshake reset'),
+        const native.TransportConnectionException('handshake reset'),
         NetworkFailureKind.reset,
       ),
-      (rhttp.RhttpCancelException(request), NetworkFailureKind.cancelled),
+      (const native.TransportCancelException(), NetworkFailureKind.cancelled),
     ]) {
       expect(
         TransportFailureClassifier.classify(
-          rhttp.RhttpWrappedClientException(
-            'ignored',
-            Uri.parse(request.url),
-            inner,
-          ),
+          native.TransportWrappedClientException('ignored', uri, inner),
         ).kind,
         kind,
       );

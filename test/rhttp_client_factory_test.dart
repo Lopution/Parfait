@@ -3,7 +3,7 @@ import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:parfait/core/network/compat/network_contracts.dart';
 import 'package:parfait/core/network/compat/rhttp_client_factory.dart';
-import 'package:parfait_native/rhttp_compat.dart' as rhttp;
+import 'package:parfait_native/parfait_native.dart' as native;
 
 const _revision = NetworkRevision(0);
 const _ech = [0xfe, 0x0d];
@@ -18,7 +18,7 @@ const _nonImagePurposes = [
   PixivDestinationPurpose.pixivWeb,
 ];
 
-rhttp.ClientSettings _settings(
+native.TransportClientConfig _settings(
   NetworkRoute route, {
   String host = 'app-api.pixiv.net',
   PixivDestinationPurpose purpose = PixivDestinationPurpose.appApi,
@@ -28,7 +28,7 @@ rhttp.ClientSettings _settings(
   purpose: purpose,
 );
 
-rhttp.TimeoutSettings _timeouts(
+native.TransportTimeoutConfig _timeouts(
   NetworkRoute route, {
   String host = 'app-api.pixiv.net',
   PixivDestinationPurpose purpose = PixivDestinationPurpose.appApi,
@@ -42,42 +42,72 @@ void main() {
   group('RhttpClientFactory.settingsFor', () {
     test('each route sets its SNI and ECH and keeps verification on', () {
       const ech = [0xfe, 0x0d, 1, 2, 3];
-      for (final (route, image, sni, echConfig) in [
-        (NetworkRoute.direct(_revision), false, true, null),
-        (NetworkRoute.ech(_revision, _cdn, ech), false, true, ech),
-        (NetworkRoute.secureDns(_revision, _cdn), false, true, null),
-        (NetworkRoute.noSni(_revision, _origin), true, false, null),
+      for (final (route, image, tlsMode, echConfig) in [
+        (
+          NetworkRoute.direct(_revision),
+          false,
+          native.TransportTlsMode.realSni,
+          null,
+        ),
+        (
+          NetworkRoute.ech(_revision, _cdn, ech),
+          false,
+          native.TransportTlsMode.ech,
+          ech,
+        ),
+        (
+          NetworkRoute.secureDns(_revision, _cdn),
+          false,
+          native.TransportTlsMode.realSni,
+          null,
+        ),
+        (
+          NetworkRoute.noSni(_revision, _origin),
+          true,
+          native.TransportTlsMode.noSni,
+          null,
+        ),
         (
           NetworkRoute.bootstrapNoSni(_revision, _bootstrap),
           false,
-          false,
+          native.TransportTlsMode.noSni,
           null,
         ),
         // A remembered kind keeps its tier's semantics.
         (
           NetworkRoute.remembered(_revision, NetworkRouteKind.noSni, _origin),
           true,
-          false,
+          native.TransportTlsMode.noSni,
           null,
         ),
       ]) {
+        final host = image ? 'i.pximg.net' : 'app-api.pixiv.net';
         final settings = _settings(
           route,
-          host: image ? 'i.pximg.net' : 'app-api.pixiv.net',
+          host: host,
           purpose: image
               ? PixivDestinationPurpose.image
               : PixivDestinationPurpose.appApi,
         );
-        final tls = settings.tlsSettings!;
         final reason = route.kind.name;
-        expect(tls.sni, sni, reason: reason);
-        expect(tls.verifyCertificates, isTrue, reason: reason);
-        expect(tls.echConfigList, echConfig, reason: reason);
-        expect(settings.dnsSettings, isA<rhttp.DnsSettings>());
+        expect(settings.tlsMode, tlsMode, reason: reason);
+        expect(settings.verifyCertificates, isTrue, reason: reason);
+        expect(settings.echConfigList, echConfig, reason: reason);
+        expect(
+          settings.dnsOverrides,
+          route.address == null
+              ? isEmpty
+              : {
+                  host: [route.address!.address],
+                },
+          reason: reason,
+        );
         // An API exit negotiates by ALPN, never forcing h2 prior knowledge.
         expect(
-          settings.httpVersionPref,
-          image ? rhttp.HttpVersionPref.http1_1 : rhttp.HttpVersionPref.all,
+          settings.httpVersion,
+          image
+              ? native.TransportHttpVersion.http1Only
+              : native.TransportHttpVersion.negotiate,
           reason: reason,
         );
       }
@@ -96,11 +126,7 @@ void main() {
           host: 'oauth.secure.pixiv.net',
           purpose: PixivDestinationPurpose.oauth,
         );
-        expect(
-          settings.tlsSettings!.verifyCertificates,
-          isTrue,
-          reason: '$kind',
-        );
+        expect(settings.verifyCertificates, isTrue, reason: '$kind');
       }
     });
 
@@ -130,15 +156,15 @@ void main() {
           purpose: PixivDestinationPurpose.image,
         );
         expect(
-          settings.httpVersionPref,
-          rhttp.HttpVersionPref.http1_1,
+          settings.httpVersion,
+          native.TransportHttpVersion.http1Only,
           reason: route.kind.name,
         );
       }
       for (final purpose in _nonImagePurposes) {
         expect(
           RhttpClientFactory.httpVersionFor(purpose),
-          rhttp.HttpVersionPref.all,
+          native.TransportHttpVersion.negotiate,
           reason: purpose.name,
         );
       }
@@ -146,7 +172,7 @@ void main() {
 
     test('redirects are disabled (manual policy owns redirect semantics)', () {
       final settings = _settings(NetworkRoute.direct(_revision));
-      expect(settings.redirectSettings, isA<rhttp.RedirectSettings>());
+      expect(settings.followRedirects, isFalse);
     });
   });
 
@@ -222,17 +248,20 @@ void main() {
 
     test('settingsFor wires the budget through', () {
       final settings = _settings(NetworkRoute.direct(_revision));
-      expect(settings.timeoutSettings, isNotNull);
       expect(
-        settings.timeoutSettings!.connectTimeout,
+        settings.timeouts.connectTimeout,
         RhttpClientFactory.directConnectTimeout,
+      );
+      expect(
+        settings.timeouts.timeout,
+        RhttpClientFactory.directRequestTimeout,
       );
     });
 
     test(
       'create fails loudly before Rhttp.init even when ParfaitNative is initialized',
       () {
-        expect(rhttp.Rhttp.isInitialized, isFalse);
+        expect(native.ParfaitTransport.isLiveEnabled, isFalse);
         expect(
           () => RhttpClientFactory.create(
             NetworkRoute.direct(_revision),

@@ -3,7 +3,7 @@ Pod::Spec.new do |s|
   s.version          = '0.1.0'
   s.summary          = 'Unified Flutter FFI plugin for Parfait.'
   s.description      = <<-DESC
-Unified Flutter FFI plugin bundling parfait-core and the transitional MIT rhttp ECH transport into one static library.
+Unified Flutter FFI plugin bundling parfait-core and the native parfait-net HTTP/TLS transport into one static library.
                        DESC
   s.homepage         = 'https://github.com/Lopution/Parfait'
   s.license          = { :file => '../LICENSE' }

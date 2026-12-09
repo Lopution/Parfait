@@ -11,7 +11,6 @@ import 'dart:typed_data';
 import 'package:clock/clock.dart';
 import 'package:http/http.dart' as http;
 import 'package:parfait_native/parfait_native.dart' as native;
-import 'package:parfait_native/rhttp_compat.dart' as rhttp;
 
 import '../auth/credential.dart';
 import '../auth/token_refresh_gate.dart';
@@ -547,7 +546,7 @@ class PixivHttpClient {
       if (error is Error) rethrow;
       // The route ladder and secure resolver raise their own exception
       // types (NetworkFailureException, SecureResolutionException,
-      // redirect/probe signals, unwrapped rhttp errors). Normalize them
+      // redirect/probe signals, unwrapped transport errors). Normalize them
       // through the shared taxonomy so callers only ever see ApiError.
       throw _normalizeTransportError(error);
     }
@@ -581,7 +580,6 @@ class PixivHttpClient {
     ApiHttpError(:final statusCode) => statusCode,
     NetworkRedirectException(:final statusCode) => statusCode,
     NetworkRouteProbeException(:final statusCode) => statusCode,
-    rhttp.RhttpStatusCodeException(:final statusCode) => statusCode,
     _ => null,
   };
 

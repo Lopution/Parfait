@@ -7,7 +7,7 @@ import 'package:go_router/go_router.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_riverpod/misc.dart' show Override;
-import 'package:parfait_native/rhttp_compat.dart' as rhttp;
+import 'package:parfait_native/parfait_native.dart' as native;
 
 import 'app/app.dart';
 import 'app/window/desktop_window.dart';
@@ -22,15 +22,15 @@ import 'core/platform/platform_caps.dart';
 import 'core/platform/raster_affinity.dart';
 import 'core/platform/touch_resampler.dart';
 
-/// Entrypoint: initializes the Rust transport (rhttp) before the first
-/// widget builds, since every native Pixiv API, image, download and diagnostic
-/// request funnels through the shared policy client. The ordinary login
-/// WebView keeps its platform-owned browser transport.
+/// Entrypoint: initializes the native Rust transport (`parfait-net`) before the
+/// first widget builds, since every native Pixiv API, image, download and
+/// diagnostic request funnels through the shared policy client. The ordinary
+/// login WebView keeps its platform-owned browser transport.
 ///
-/// `Rhttp.init` (forwarding to `ParfaitNative.init`) is idempotent. A failure
-/// here means the native `libparfait_native.so` could not be loaded for this
-/// ABI — the app must not silently pretend networking works, so the error
-/// propagates instead of being swallowed.
+/// `ParfaitTransport.init` (forwarding to `ParfaitNative.init`) is idempotent.
+/// A failure here means the native `libparfait_native.so` could not be loaded
+/// for this ABI — the app must not silently pretend networking works, so the
+/// error propagates instead of being swallowed.
 /// App binding: keeps the decoded image cache across background trips.
 ///
 /// Android posts TRIM_MEMORY_UI_HIDDEN on every backgrounding — even when
@@ -163,9 +163,9 @@ Future<void> _run({
   // the three retained feeds + a detail page resident.
   PaintingBinding.instance.imageCache.maximumSizeBytes = 256 << 20;
   // Initialize the unified Rust native library (parfait_native) before runApp
-  // so synchronous parfait-core FFI helpers (IP/DNS/route-score/PKCE/transfer
-  // codecs) and the transitional rhttp transport are ready on the first frame.
-  await (RhttpGate.ready = rhttp.Rhttp.init());
+  // so synchronous parfait-core FFI helpers and the parfait-net transport are
+  // ready on the first frame.
+  await (RhttpGate.ready = native.ParfaitTransport.init());
   if (PlatformCaps.system().isAndroid) unawaited(freeRasterThreads());
   // The desktop window is placed before the first frame: the saved size and
   // position, fitted to a display's work area, instead of the runner's
