@@ -43,7 +43,7 @@ pub use refresh_gate::{RefreshCancelled, RefreshFailure, RefreshOutcome, TokenRe
 
 /// Standard Pixiv Android `X-Client-Hash` MD5 salt (`md5(X-Client-Time + salt)`).
 pub const PIXIV_HASH_SECRET: &str =
-    "28c1fdd170a5204386cb1313c7077b34f83e4aaf4aa829ce78c231e05b0bae2c";
+    "28c1fdd170a5204386cb1313c7077b34f83e4aaf4aa829ce78c231e05b0bae2c"; // gitleaks:allow
 pub const DEFAULT_LANGUAGE_TAG: &str = "zh-CN";
 
 pub type BoxFuture<'a, T> = Pin<Box<dyn Future<Output = T> + Send + 'a>>;
@@ -247,6 +247,8 @@ pub enum PixivTransportError {
     Timeout,
     Cancelled,
     DestinationNotAllowed(PixivDestinationPurpose),
+    LocalNetworkBlocked(String),
+    PolicyDisposed,
     Redirect(u16),
     Network(NetworkFailureKind, String),
 }
@@ -259,6 +261,10 @@ impl fmt::Debug for PixivTransportError {
             Self::DestinationNotAllowed(p) => {
                 f.debug_tuple("DestinationNotAllowed").field(p).finish()
             }
+            Self::LocalNetworkBlocked(host) => {
+                f.debug_tuple("LocalNetworkBlocked").field(host).finish()
+            }
+            Self::PolicyDisposed => f.write_str("PolicyDisposed"),
             Self::Redirect(code) => f.debug_tuple("Redirect").field(code).finish(),
             Self::Network(kind, _) => f
                 .debug_tuple("Network")
@@ -275,6 +281,8 @@ impl fmt::Display for PixivTransportError {
             Self::Timeout => f.write_str("request timed out"),
             Self::Cancelled => f.write_str("request cancelled"),
             Self::DestinationNotAllowed(p) => write!(f, "destination not allowed for {p:?}"),
+            Self::LocalNetworkBlocked(host) => write!(f, "local network access blocked for {host}"),
+            Self::PolicyDisposed => f.write_str("network policy is disposed"),
             Self::Redirect(code) => write!(f, "unexpected redirect HTTP {code}"),
             Self::Network(kind, _) => write!(f, "network error ({kind:?})"),
         }
@@ -350,7 +358,7 @@ impl PixivHttpTransport for PolicyPixivTransport {
                 pin: None,
                 track: None,
             };
-            let fut = policy.execute_buffered(req, Some(child.clone()));
+            let fut = policy.execute_buffered_keep_side_effects(req, Some(child.clone()));
             let timed = tokio::time::timeout(timeout, fut);
             let res = tokio::select! {
                 biased;
@@ -367,13 +375,17 @@ impl PixivHttpTransport for PolicyPixivTransport {
                 }
             };
             match res {
-                Ok(outcome) => Ok(PixivRawResponse {
-                    status_code: outcome.response.status_code,
-                    headers: outcome.response.headers,
-                    body: outcome.response.body,
+                Ok((response, _route)) => Ok(PixivRawResponse {
+                    status_code: response.status_code,
+                    headers: response.headers,
+                    body: response.body,
                 }),
+                Err(PolicyError::Disposed) => Err(PixivTransportError::PolicyDisposed),
                 Err(PolicyError::DestinationNotAllowed(p)) => {
                     Err(PixivTransportError::DestinationNotAllowed(p))
+                }
+                Err(PolicyError::LocalNetworkBlocked(host)) => {
+                    Err(PixivTransportError::LocalNetworkBlocked(host))
                 }
                 Err(PolicyError::Redirect(code)) => Err(PixivTransportError::Redirect(code)),
                 Err(PolicyError::Transport(NetworkFailureKind::Cancelled, _)) => {

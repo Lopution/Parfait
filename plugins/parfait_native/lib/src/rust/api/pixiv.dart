@@ -119,24 +119,15 @@ class PixivApiResponseDto {
   final int statusCode;
   final List<TransportHeaderDto> headers;
   final Uint8List body;
-  final String? errorBodyDetail;
-  final bool isAuthFailure;
 
   const PixivApiResponseDto({
     required this.statusCode,
     required this.headers,
     required this.body,
-    this.errorBodyDetail,
-    required this.isAuthFailure,
   });
 
   @override
-  int get hashCode =>
-      statusCode.hashCode ^
-      headers.hashCode ^
-      body.hashCode ^
-      errorBodyDetail.hashCode ^
-      isAuthFailure.hashCode;
+  int get hashCode => statusCode.hashCode ^ headers.hashCode ^ body.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -145,9 +136,7 @@ class PixivApiResponseDto {
           runtimeType == other.runtimeType &&
           statusCode == other.statusCode &&
           headers == other.headers &&
-          body == other.body &&
-          errorBodyDetail == other.errorBodyDetail &&
-          isAuthFailure == other.isAuthFailure;
+          body == other.body;
 }
 
 class PixivFfiError implements FrbException {
@@ -188,6 +177,8 @@ enum PixivFfiErrorKindDto {
   network,
   format,
   destinationNotAllowed,
+  localNetworkBlocked,
+  disposed,
   cancelled,
   unauthorized,
   rateLimited,

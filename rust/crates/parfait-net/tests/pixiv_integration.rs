@@ -1,4 +1,5 @@
-use std::collections::HashMap;
+use std::collections::{BTreeSet, HashMap};
+use std::net::{IpAddr, Ipv4Addr};
 use std::sync::atomic::{AtomicI64, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
@@ -7,19 +8,28 @@ use http_body_util::{BodyExt, Full};
 use hyper::body::{Bytes, Incoming};
 use hyper::service::service_fn;
 use hyper::{Request, Response, StatusCode};
-use hyper_util::rt::TokioIo;
-use parfait_core::net::destination::{NetworkFailureKind, PixivDestinationPurpose};
+use hyper_util::rt::{TokioExecutor, TokioIo};
+use hyper_util::server::conn::auto::Builder as ServerBuilder;
+use parfait_core::net::destination::{
+    NetworkFailureKind, NetworkRouteKind, PixivDestinationPurpose,
+};
 use parfait_net::client::{ParfaitClientConfig, ParfaitTransportClient, TransportRequest};
 use parfait_net::pixiv::{
-    compute_client_hash, validate_post_response_json, BoxFuture, OAuthError, OAuthErrorKind,
-    OAuthService, OAuthServiceConfig, PixivApiError, PixivAuthSession, PixivClientCore,
-    PixivHttpClient, PixivHttpClientConfig, PixivHttpTransport, PixivPostValidationError,
-    PixivRawRequest, PixivRawResponse, PixivTransportError, RedirectDecision, RefreshFailure,
-    RefreshOutcome, TokenRefreshGate, PIXIV_CLIENT_ID, PIXIV_CLIENT_SECRET,
-    PIXIV_OAUTH_REDIRECT_URI,
+    compute_client_hash, validate_post_response_json, BoxFuture, OAuthBeginResult, OAuthError,
+    OAuthErrorKind, OAuthService, OAuthServiceConfig, PixivApiError, PixivAuthSession,
+    PixivClientCore, PixivHttpClient, PixivHttpClientConfig, PixivHttpTransport,
+    PixivPostValidationError, PixivRawRequest, PixivRawResponse, PixivTransportError,
+    PolicyPixivTransport, RedirectDecision, RefreshFailure, RefreshOutcome, TokenRefreshGate,
+    PIXIV_CLIENT_ID, PIXIV_CLIENT_SECRET, PIXIV_OAUTH_REDIRECT_URI,
 };
+use parfait_net::policy::{ParfaitNetworkPolicy, PolicyConfig, PolicySideEffect, RouteGroup};
+use parfait_net::resolver::{
+    DnsSource, NetworkRevision, ResolvedHost, ResolverError, SecureResolver,
+};
+use rustls::pki_types::{CertificateDer, PrivateKeyDer, PrivatePkcs8KeyDer};
 use tokio::net::TcpListener;
 use tokio::sync::{Barrier, Notify};
+use tokio_rustls::TlsAcceptor;
 use tokio_util::sync::CancellationToken;
 
 struct LoopbackTransport {
@@ -1018,4 +1028,215 @@ fn pixiv_validate_post_response_json_and_redacted_debug_net13() {
     let net_err = PixivApiError::Network(NetworkFailureKind::Connect, format!("Bearer {secret}"));
     assert!(!format!("{net_err:?}").contains(secret));
     assert!(!format!("{net_err}").contains(secret));
+
+    let begin = OAuthBeginResult {
+        authorize_url: format!(
+            "https://app-api.pixiv.net/web/v1/login?code_challenge=abc&state={secret}"
+        ),
+        session_id: "sess-1".to_owned(),
+        state: secret.to_owned(),
+    };
+    let begin_dbg = format!("{begin:?}");
+    assert!(!begin_dbg.contains(secret), "leaked state: {begin_dbg}");
+    assert!(
+        !begin_dbg.contains("code_challenge="),
+        "leaked authorize query: {begin_dbg}"
+    );
+    assert!(begin_dbg.contains("sess-1"));
+
+    let redirect = RedirectDecision::Code {
+        code: secret.to_owned(),
+        state: Some(format!("state-{secret}")),
+    };
+    let redir_dbg = format!("{redirect:?}");
+    assert!(
+        !redir_dbg.contains(secret),
+        "leaked code/state: {redir_dbg}"
+    );
+
+    let local_err = PixivApiError::LocalNetworkBlocked("router.local".to_owned());
+    assert!(format!("{local_err:?}").contains("router.local"));
+}
+
+struct LoopbackDohResolver;
+
+impl SecureResolver for LoopbackDohResolver {
+    fn resolve(
+        &self,
+        host: String,
+        revision: NetworkRevision,
+        _cancel: Option<CancellationToken>,
+    ) -> BoxFuture<'static, Result<ResolvedHost, ResolverError>> {
+        Box::pin(async move {
+            Ok(ResolvedHost {
+                host,
+                addresses: vec![IpAddr::V4(Ipv4Addr::LOCALHOST)],
+                dns_source: DnsSource::Doh,
+                revision,
+                ttl: Duration::from_secs(60),
+            })
+        })
+    }
+}
+
+#[tokio::test]
+async fn policy_pixiv_transport_preserves_learned_side_effects_local_block_and_disposed() {
+    let san_hosts = vec![
+        "app-api.pixiv.net".to_owned(),
+        "oauth.secure.pixiv.net".to_owned(),
+    ];
+    let certified = rcgen::generate_simple_self_signed(san_hosts).expect("cert");
+    let cert_der = certified.cert.der().to_vec();
+    let key_der = certified.key_pair.serialize_der();
+
+    let provider = Arc::new(rustls::crypto::aws_lc_rs::default_provider());
+    let mut server_cfg = rustls::ServerConfig::builder_with_provider(provider)
+        .with_safe_default_protocol_versions()
+        .unwrap()
+        .with_no_client_auth()
+        .with_single_cert(
+            vec![CertificateDer::from(cert_der.clone())],
+            PrivateKeyDer::Pkcs8(PrivatePkcs8KeyDer::from(key_der)),
+        )
+        .unwrap();
+    server_cfg.alpn_protocols = vec![b"http/1.1".to_vec()];
+    let acceptor = TlsAcceptor::from(Arc::new(server_cfg));
+
+    let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).await.unwrap();
+    let port = listener.local_addr().unwrap().port();
+    let server = tokio::spawn(async move {
+        while let Ok((tcp, _)) = listener.accept().await {
+            let acceptor = acceptor.clone();
+            tokio::spawn(async move {
+                let Ok(tls) = acceptor.accept(tcp).await else {
+                    return;
+                };
+                let service = service_fn(|_req: Request<Incoming>| async move {
+                    Ok::<_, hyper::Error>(
+                        Response::builder()
+                            .status(StatusCode::OK)
+                            .header("content-type", "application/json")
+                            .body(Full::new(Bytes::from_static(br#"{"ok":true}"#)))
+                            .unwrap(),
+                    )
+                });
+                let _ = ServerBuilder::new(TokioExecutor::new())
+                    .serve_connection(TokioIo::new(tls), service)
+                    .await;
+            });
+        }
+    });
+
+    let resolver: Arc<dyn SecureResolver> = Arc::new(LoopbackDohResolver);
+    let policy = Arc::new(ParfaitNetworkPolicy::new(PolicyConfig::default(), resolver));
+    policy.set_test_tls_loopback(Some(port), vec![cert_der]);
+
+    // 1. Live PolicyPixivTransport request over ParfaitNetworkPolicy succeeds via DohRealSni
+    //    and leaves LearnedGroupKind in policy.side_effects for Dart's drainNativeSideEffects().
+    let core = PixivClientCore::with_policy(PixivHttpClientConfig::default(), Arc::clone(&policy));
+    let resp = core
+        .issue(
+            "https://app-api.pixiv.net/v1/illust/detail?illust_id=1",
+            "GET",
+            Vec::new(),
+            None,
+            "access-token",
+            None,
+            None,
+        )
+        .await
+        .expect("loopback TLS through ParfaitNetworkPolicy succeeds");
+    assert_eq!(resp.status_code, 200);
+
+    let drained = policy.drain_side_effects();
+    assert!(
+        drained.iter().any(|eff| matches!(
+            eff,
+            PolicySideEffect::LearnedGroupKind {
+                group: RouteGroup::Cloudflare,
+                kind: NetworkRouteKind::DohRealSni,
+                ..
+            }
+        )),
+        "expected LearnedGroupKind(Cloudflare -> DohRealSni) to remain drainable after PolicyPixivTransport::send, got: {drained:?}"
+    );
+
+    // 2. NET-17 LocalNetworkBlocked propagates through PolicyPixivTransport to both OAuthService & PixivClientCore.
+    let mut blocked_hosts = BTreeSet::new();
+    blocked_hosts.insert("oauth.secure.pixiv.net".to_owned());
+    blocked_hosts.insert("app-api.pixiv.net".to_owned());
+    let blocked_policy = Arc::new(ParfaitNetworkPolicy::new(
+        PolicyConfig {
+            local_network_blocked_hosts: blocked_hosts,
+            ..PolicyConfig::default()
+        },
+        Arc::new(LoopbackDohResolver),
+    ));
+
+    let oauth_blocked =
+        OAuthService::with_policy(OAuthServiceConfig::default(), Arc::clone(&blocked_policy))
+            .expect("oauth service");
+    let oauth_err = oauth_blocked
+        .refresh_session("refresh-tok", None)
+        .await
+        .expect_err("must preserve LocalNetworkBlocked");
+    assert_eq!(oauth_err.kind, OAuthErrorKind::LocalNetworkBlocked);
+    assert_eq!(oauth_err.message, "oauth.secure.pixiv.net");
+    assert!(!oauth_err.rejects_credential());
+
+    let api_blocked = PixivClientCore::with_policy(
+        PixivHttpClientConfig::default(),
+        Arc::clone(&blocked_policy),
+    );
+    let api_err = api_blocked
+        .issue(
+            "https://app-api.pixiv.net/v1/user/detail",
+            "GET",
+            Vec::new(),
+            None,
+            "tok",
+            None,
+            None,
+        )
+        .await
+        .expect_err("must preserve LocalNetworkBlocked");
+    assert_eq!(
+        api_err,
+        PixivApiError::LocalNetworkBlocked("app-api.pixiv.net".to_owned())
+    );
+
+    // 3. Disposed policy maps structurally to PolicyDisposed / OAuthErrorKind::Disposed.
+    policy.dispose();
+    let api_disposed = core
+        .issue(
+            "https://app-api.pixiv.net/v1/user/detail",
+            "GET",
+            Vec::new(),
+            None,
+            "tok",
+            None,
+            None,
+        )
+        .await
+        .expect_err("disposed policy");
+    assert_eq!(api_disposed, PixivApiError::PolicyDisposed);
+
+    let oauth_transport =
+        PolicyPixivTransport::new(Arc::clone(&policy), PixivDestinationPurpose::OAuth);
+    let tx_err = oauth_transport
+        .send(
+            PixivRawRequest {
+                method: "POST".to_owned(),
+                url: "https://oauth.secure.pixiv.net/auth/token".to_owned(),
+                headers: Vec::new(),
+                body: Vec::new(),
+            },
+            Duration::from_secs(5),
+            None,
+        )
+        .await
+        .expect_err("disposed transport");
+    assert_eq!(tx_err, PixivTransportError::PolicyDisposed);
+
+    server.abort();
 }

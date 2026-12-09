@@ -8,6 +8,7 @@ import 'package:parfait_native/parfait_native.dart' as native;
 import '../network/compat/network_contracts.dart';
 import '../network/compat/network_policy.dart';
 import '../network/compat/pixiv_network_factory.dart';
+import '../network/local_network_address.dart';
 import '../network/pixiv_client_identity.dart';
 import 'credential.dart';
 import 'pkce.dart';
@@ -82,12 +83,16 @@ class OAuthService {
                tokenEndpoint == null
            ? client.policy
            : null {
+    final ttlMs = sessionTtl.inMilliseconds < 0 ? 0 : sessionTtl.inMilliseconds;
+    final timeoutMs = exchangeTimeout.inMilliseconds < 0
+        ? 0
+        : exchangeTimeout.inMilliseconds;
     final config = jsonEncode({
       if (tokenEndpoint != null) 'tokenEndpoint': tokenEndpoint.toString(),
       if (authorizeEndpoint != null)
         'authorizeEndpoint': authorizeEndpoint.toString(),
-      'sessionTtlMs': sessionTtl.inMilliseconds,
-      'exchangeTimeoutMs': exchangeTimeout.inMilliseconds,
+      'sessionTtlMs': ttlMs,
+      'exchangeTimeoutMs': timeoutMs,
     });
     try {
       _native = _nativePolicy != null
@@ -170,6 +175,7 @@ class OAuthService {
     String op,
     Map<String, Object?> args,
   ) async {
+    await _nativePolicy?.prepareNativeExit();
     try {
       return _decodeResult(
         await native.ParfaitPixivBridge.oauthExecute(_native, op, args),
@@ -245,6 +251,11 @@ class OAuthService {
     ),
   );
 
-  static OAuthException _mapError(native.PixivFfiError error) =>
-      OAuthException(error.message, statusCode: error.statusCode);
+  static Object _mapError(native.PixivFfiError error) => switch (error.kind) {
+    native.PixivFfiErrorKindDto.disposed => StateError(error.message),
+    native.PixivFfiErrorKindDto.localNetworkBlocked => LocalNetworkBlocked(
+      error.message,
+    ),
+    _ => OAuthException(error.message, statusCode: error.statusCode),
+  };
 }

@@ -5407,14 +5407,12 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   PixivApiResponseDto dco_decode_pixiv_api_response_dto(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     final arr = raw as List<dynamic>;
-    if (arr.length != 5)
-      throw Exception('unexpected arr length: expect 5 but see ${arr.length}');
+    if (arr.length != 3)
+      throw Exception('unexpected arr length: expect 3 but see ${arr.length}');
     return PixivApiResponseDto(
       statusCode: dco_decode_u_16(arr[0]),
       headers: dco_decode_list_transport_header_dto(arr[1]),
       body: dco_decode_list_prim_u_8_strict(arr[2]),
-      errorBodyDetail: dco_decode_opt_String(arr[3]),
-      isAuthFailure: dco_decode_bool(arr[4]),
     );
   }
 
@@ -7774,14 +7772,10 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     var var_statusCode = sse_decode_u_16(deserializer);
     var var_headers = sse_decode_list_transport_header_dto(deserializer);
     var var_body = sse_decode_list_prim_u_8_strict(deserializer);
-    var var_errorBodyDetail = sse_decode_opt_String(deserializer);
-    var var_isAuthFailure = sse_decode_bool(deserializer);
     return PixivApiResponseDto(
       statusCode: var_statusCode,
       headers: var_headers,
       body: var_body,
-      errorBodyDetail: var_errorBodyDetail,
-      isAuthFailure: var_isAuthFailure,
     );
   }
 
@@ -10365,8 +10359,6 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     sse_encode_u_16(self.statusCode, serializer);
     sse_encode_list_transport_header_dto(self.headers, serializer);
     sse_encode_list_prim_u_8_strict(self.body, serializer);
-    sse_encode_opt_String(self.errorBodyDetail, serializer);
-    sse_encode_bool(self.isAuthFailure, serializer);
   }
 
   @protected

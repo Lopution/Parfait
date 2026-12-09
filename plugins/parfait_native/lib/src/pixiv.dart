@@ -64,10 +64,7 @@ abstract final class ParfaitPixivBridge {
 
   /// Executes a buffered Pixiv App API request through Rust's
   /// `PixivClientCore` (with Rust GET coalescing + `X-Client-Time`/`X-Client-Hash`).
-  static Future<
-    ({http.Response response, bool isAuthFailure, String? errorBodyDetail})
-  >
-  clientExecute({
+  static Future<http.Response> clientExecute({
     required NativePixivClient client,
     required String method,
     required Uri uri,
@@ -95,16 +92,12 @@ abstract final class ParfaitPixivBridge {
         ),
         cancelToken: cancel.token,
       );
-      return (
-        response: http.Response.bytes(
-          res.body,
-          res.statusCode,
-          headers: ParfaitPolicyHttp.foldHeaders(res.headers),
-          isRedirect: false,
-          persistentConnection: true,
-        ),
-        isAuthFailure: res.isAuthFailure,
-        errorBodyDetail: res.errorBodyDetail,
+      return http.Response.bytes(
+        res.body,
+        res.statusCode,
+        headers: ParfaitPolicyHttp.foldHeaders(res.headers),
+        isRedirect: false,
+        persistentConnection: true,
       );
     } finally {
       cancel.release();

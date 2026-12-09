@@ -52,6 +52,8 @@ pub enum PixivApiError {
     Timeout,
     Cancelled,
     DestinationNotAllowed(PixivDestinationPurpose),
+    LocalNetworkBlocked(String),
+    PolicyDisposed,
     Http {
         status_code: u16,
         detail: Option<String>,
@@ -76,6 +78,10 @@ impl fmt::Debug for PixivApiError {
             Self::DestinationNotAllowed(p) => {
                 f.debug_tuple("DestinationNotAllowed").field(p).finish()
             }
+            Self::LocalNetworkBlocked(host) => {
+                f.debug_tuple("LocalNetworkBlocked").field(host).finish()
+            }
+            Self::PolicyDisposed => f.write_str("PolicyDisposed"),
             Self::Http {
                 status_code,
                 detail,
@@ -101,6 +107,8 @@ impl fmt::Display for PixivApiError {
             Self::Timeout => f.write_str("timeout"),
             Self::Cancelled => f.write_str("cancelled"),
             Self::DestinationNotAllowed(p) => write!(f, "destination not allowed for {p:?}"),
+            Self::LocalNetworkBlocked(host) => write!(f, "local network access blocked for {host}"),
+            Self::PolicyDisposed => f.write_str("network policy is disposed"),
             Self::Http {
                 status_code,
                 detail: Some(d),
@@ -461,6 +469,8 @@ fn map_api_transport_err(err: PixivTransportError) -> PixivApiError {
         PixivTransportError::Timeout => PixivApiError::Timeout,
         PixivTransportError::Cancelled => PixivApiError::Cancelled,
         PixivTransportError::DestinationNotAllowed(p) => PixivApiError::DestinationNotAllowed(p),
+        PixivTransportError::LocalNetworkBlocked(host) => PixivApiError::LocalNetworkBlocked(host),
+        PixivTransportError::PolicyDisposed => PixivApiError::PolicyDisposed,
         PixivTransportError::Redirect(code) => PixivApiError::Http {
             status_code: code,
             detail: None,

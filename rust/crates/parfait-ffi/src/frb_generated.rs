@@ -6009,14 +6009,10 @@ impl SseDecode for crate::api::pixiv::PixivApiResponseDto {
         let mut var_headers =
             <Vec<crate::api::transport::TransportHeaderDto>>::sse_decode(deserializer);
         let mut var_body = <Vec<u8>>::sse_decode(deserializer);
-        let mut var_errorBodyDetail = <Option<String>>::sse_decode(deserializer);
-        let mut var_isAuthFailure = <bool>::sse_decode(deserializer);
         return crate::api::pixiv::PixivApiResponseDto {
             status_code: var_statusCode,
             headers: var_headers,
             body: var_body,
-            error_body_detail: var_errorBodyDetail,
-            is_auth_failure: var_isAuthFailure,
         };
     }
 }
@@ -6077,9 +6073,11 @@ impl SseDecode for crate::api::pixiv::PixivFfiErrorKindDto {
             3 => crate::api::pixiv::PixivFfiErrorKindDto::Network,
             4 => crate::api::pixiv::PixivFfiErrorKindDto::Format,
             5 => crate::api::pixiv::PixivFfiErrorKindDto::DestinationNotAllowed,
-            6 => crate::api::pixiv::PixivFfiErrorKindDto::Cancelled,
-            7 => crate::api::pixiv::PixivFfiErrorKindDto::Unauthorized,
-            8 => crate::api::pixiv::PixivFfiErrorKindDto::RateLimited,
+            6 => crate::api::pixiv::PixivFfiErrorKindDto::LocalNetworkBlocked,
+            7 => crate::api::pixiv::PixivFfiErrorKindDto::Disposed,
+            8 => crate::api::pixiv::PixivFfiErrorKindDto::Cancelled,
+            9 => crate::api::pixiv::PixivFfiErrorKindDto::Unauthorized,
+            10 => crate::api::pixiv::PixivFfiErrorKindDto::RateLimited,
             _ => unreachable!("Invalid variant for PixivFfiErrorKindDto: {}", inner),
         };
     }
@@ -8213,8 +8211,6 @@ impl flutter_rust_bridge::IntoDart for crate::api::pixiv::PixivApiResponseDto {
             self.status_code.into_into_dart().into_dart(),
             self.headers.into_into_dart().into_dart(),
             self.body.into_into_dart().into_dart(),
-            self.error_body_detail.into_into_dart().into_dart(),
-            self.is_auth_failure.into_into_dart().into_dart(),
         ]
         .into_dart()
     }
@@ -8308,9 +8304,11 @@ impl flutter_rust_bridge::IntoDart for crate::api::pixiv::PixivFfiErrorKindDto {
             Self::Network => 3.into_dart(),
             Self::Format => 4.into_dart(),
             Self::DestinationNotAllowed => 5.into_dart(),
-            Self::Cancelled => 6.into_dart(),
-            Self::Unauthorized => 7.into_dart(),
-            Self::RateLimited => 8.into_dart(),
+            Self::LocalNetworkBlocked => 6.into_dart(),
+            Self::Disposed => 7.into_dart(),
+            Self::Cancelled => 8.into_dart(),
+            Self::Unauthorized => 9.into_dart(),
+            Self::RateLimited => 10.into_dart(),
             _ => unreachable!(),
         }
     }
@@ -10778,8 +10776,6 @@ impl SseEncode for crate::api::pixiv::PixivApiResponseDto {
         <u16>::sse_encode(self.status_code, serializer);
         <Vec<crate::api::transport::TransportHeaderDto>>::sse_encode(self.headers, serializer);
         <Vec<u8>>::sse_encode(self.body, serializer);
-        <Option<String>>::sse_encode(self.error_body_detail, serializer);
-        <bool>::sse_encode(self.is_auth_failure, serializer);
     }
 }
 
@@ -10831,9 +10827,11 @@ impl SseEncode for crate::api::pixiv::PixivFfiErrorKindDto {
                 crate::api::pixiv::PixivFfiErrorKindDto::Network => 3,
                 crate::api::pixiv::PixivFfiErrorKindDto::Format => 4,
                 crate::api::pixiv::PixivFfiErrorKindDto::DestinationNotAllowed => 5,
-                crate::api::pixiv::PixivFfiErrorKindDto::Cancelled => 6,
-                crate::api::pixiv::PixivFfiErrorKindDto::Unauthorized => 7,
-                crate::api::pixiv::PixivFfiErrorKindDto::RateLimited => 8,
+                crate::api::pixiv::PixivFfiErrorKindDto::LocalNetworkBlocked => 6,
+                crate::api::pixiv::PixivFfiErrorKindDto::Disposed => 7,
+                crate::api::pixiv::PixivFfiErrorKindDto::Cancelled => 8,
+                crate::api::pixiv::PixivFfiErrorKindDto::Unauthorized => 9,
+                crate::api::pixiv::PixivFfiErrorKindDto::RateLimited => 10,
                 _ => {
                     unimplemented!("");
                 }

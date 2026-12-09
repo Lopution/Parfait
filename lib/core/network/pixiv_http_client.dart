@@ -19,6 +19,7 @@ import 'compat/network_contracts.dart';
 import 'compat/network_policy.dart';
 import 'compat/pixiv_network_factory.dart';
 import 'data_worker.dart';
+import 'local_network_address.dart';
 import 'request_account.dart';
 
 /// Cooperative cancellation signal for Pixiv requests.
@@ -80,9 +81,12 @@ class PixivHttpClient {
            client is PixivPolicyHttpClient && client.policy.usesNativeTransport
            ? client.policy
            : null {
+    final timeoutMs = requestTimeout.inMilliseconds < 0
+        ? 0
+        : requestTimeout.inMilliseconds;
     final configJson = jsonEncode({
       'languageTag': languageTag,
-      'requestTimeoutMs': requestTimeout.inMilliseconds,
+      'requestTimeoutMs': timeoutMs,
     });
     _native = _nativePolicy != null
         ? native.pixivClientNewWithPolicy(
@@ -408,8 +412,9 @@ class PixivHttpClient {
     final effectiveCt = isPost && bodyBytes == null
         ? 'application/x-www-form-urlencoded; charset=utf-8'
         : contentType;
+    await _nativePolicy?.prepareNativeExit();
     try {
-      return (await native.ParfaitPixivBridge.clientExecute(
+      return await native.ParfaitPixivBridge.clientExecute(
         client: _native,
         method: method,
         uri: uri,
@@ -419,7 +424,7 @@ class PixivHttpClient {
         acceptLanguage: languageTag,
         isCancelled: cancelToken?.isCancelled ?? false,
         whenCancel: cancelToken?.whenCancel,
-      )).response;
+      );
     } on native.PixivFfiError catch (error) {
       throw _mapFfiError(error);
     } finally {
@@ -498,8 +503,12 @@ class PixivHttpClient {
     }
   }
 
-  static ApiError _mapFfiError(native.PixivFfiError error) =>
+  static Object _mapFfiError(native.PixivFfiError error) =>
       switch (error.kind) {
+        native.PixivFfiErrorKindDto.disposed => StateError(error.message),
+        native.PixivFfiErrorKindDto.localNetworkBlocked => ApiNetworkError(
+          LocalNetworkBlocked(error.message),
+        ),
         native.PixivFfiErrorKindDto.cancelled => const ApiCancelled(),
         native.PixivFfiErrorKindDto.timeout => const ApiTimeout(),
         native.PixivFfiErrorKindDto.unauthorized => ApiUnauthorized(

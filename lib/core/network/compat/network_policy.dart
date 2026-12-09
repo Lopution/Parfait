@@ -153,6 +153,12 @@ class NetworkAccessPolicy {
   bool get usesNativeTransport =>
       !_customSeams && native.ParfaitTransport.isLiveEnabled;
 
+  Future<void> prepareNativeExit() async {
+    _checkUsable();
+    final rhttpReady = RhttpGate.ready;
+    if (rhttpReady != null) await rhttpReady;
+  }
+
   void drainNativeSideEffects() {
     if (!_disposed) _flushEffectsList(_ctl('drain_side_effects')! as List);
   }

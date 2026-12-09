@@ -34,6 +34,8 @@ pub enum OAuthErrorKind {
     Network,
     Format,
     DestinationNotAllowed,
+    LocalNetworkBlocked,
+    Disposed,
 }
 
 /// Redacted OAuth failure (`NET-13`): never contains verifiers or tokens.
@@ -81,6 +83,22 @@ impl OAuthError {
         Self {
             kind: OAuthErrorKind::Format,
             message: message.into(),
+            status_code: None,
+        }
+    }
+
+    pub fn local_network_blocked(host: impl Into<String>) -> Self {
+        Self {
+            kind: OAuthErrorKind::LocalNetworkBlocked,
+            message: host.into(),
+            status_code: None,
+        }
+    }
+
+    pub fn disposed() -> Self {
+        Self {
+            kind: OAuthErrorKind::Disposed,
+            message: "network policy is disposed".to_owned(),
             status_code: None,
         }
     }
@@ -135,19 +153,50 @@ impl Default for OAuthServiceConfig {
 }
 
 /// Output of [`OAuthService::begin_session`].
-#[derive(Debug, Clone, PartialEq, Eq)]
+/// `Debug` redacts PKCE `state` and `authorize_url` query parameters (`NET-13`).
+#[derive(Clone, PartialEq, Eq)]
 pub struct OAuthBeginResult {
     pub authorize_url: String,
     pub session_id: String,
     pub state: String,
 }
 
+impl fmt::Debug for OAuthBeginResult {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        let base_url = self
+            .authorize_url
+            .split('?')
+            .next()
+            .unwrap_or(&self.authorize_url);
+        f.debug_struct("OAuthBeginResult")
+            .field("authorize_base_url", &base_url)
+            .field("session_id", &self.session_id)
+            .field("state", &"<redacted>")
+            .finish()
+    }
+}
+
 /// Result of [`OAuthService::validate_redirect`].
-#[derive(Debug, Clone, PartialEq, Eq)]
+/// `Debug` redacts authorization `code` and `state` (`NET-13`).
+#[derive(Clone, PartialEq, Eq)]
 pub enum RedirectDecision {
     Code { code: String, state: Option<String> },
     Other,
     Invalid(String),
+}
+
+impl fmt::Debug for RedirectDecision {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::Code { state, .. } => f
+                .debug_struct("Code")
+                .field("code", &"<redacted>")
+                .field("has_state", &state.is_some())
+                .finish(),
+            Self::Other => f.write_str("Other"),
+            Self::Invalid(reason) => f.debug_tuple("Invalid").field(reason).finish(),
+        }
+    }
 }
 
 /// Signed HTTP POST material prepared by [`OAuthService`] for either native
@@ -582,6 +631,8 @@ fn map_transport_err(err: PixivTransportError, is_refresh: bool) -> OAuthError {
             message: format!("destination not allowed for {p:?}"),
             status_code: None,
         },
+        PixivTransportError::LocalNetworkBlocked(host) => OAuthError::local_network_blocked(host),
+        PixivTransportError::PolicyDisposed => OAuthError::disposed(),
         _ => OAuthError::network(format!("{prefix} network error")),
     }
 }

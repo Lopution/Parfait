@@ -14,7 +14,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use flutter_rust_bridge::frb;
-use parfait_core::auth::oauth::{is_auth_failure, OAuthTokenResult};
+use parfait_core::auth::oauth::OAuthTokenResult;
 use parfait_net::pixiv::{
     sanitize_error_body_detail, system_now_ms, OAuthError, OAuthErrorKind, OAuthService,
     OAuthServiceConfig, OAuthTokenRequest, PixivApiError, PixivClientCore, PixivHttpClientConfig,
@@ -43,6 +43,8 @@ pub enum PixivFfiErrorKindDto {
     Network,
     Format,
     DestinationNotAllowed,
+    LocalNetworkBlocked,
+    Disposed,
     Cancelled,
     Unauthorized,
     RateLimited,
@@ -84,6 +86,8 @@ impl From<OAuthError> for PixivFfiError {
             OAuthErrorKind::Network => PixivFfiErrorKindDto::Network,
             OAuthErrorKind::Format => PixivFfiErrorKindDto::Format,
             OAuthErrorKind::DestinationNotAllowed => PixivFfiErrorKindDto::DestinationNotAllowed,
+            OAuthErrorKind::LocalNetworkBlocked => PixivFfiErrorKindDto::LocalNetworkBlocked,
+            OAuthErrorKind::Disposed => PixivFfiErrorKindDto::Disposed,
         };
         Self {
             kind,
@@ -120,6 +124,18 @@ impl From<PixivApiError> for PixivFfiError {
                 status_code: None,
                 retry_after_ms: None,
                 message: "destination not allowed".to_owned(),
+            },
+            PixivApiError::LocalNetworkBlocked(host) => Self {
+                kind: PixivFfiErrorKindDto::LocalNetworkBlocked,
+                status_code: None,
+                retry_after_ms: None,
+                message: host,
+            },
+            PixivApiError::PolicyDisposed => Self {
+                kind: PixivFfiErrorKindDto::Disposed,
+                status_code: None,
+                retry_after_ms: None,
+                message: "network policy is disposed".to_owned(),
             },
             PixivApiError::Http {
                 status_code,
@@ -164,9 +180,10 @@ pub struct PixivApiRequestDto {
 
 impl fmt::Debug for PixivApiRequestDto {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        let base_url = self.url.split('?').next().unwrap_or(&self.url);
         f.debug_struct("PixivApiRequestDto")
             .field("method", &self.method)
-            .field("url", &self.url)
+            .field("base_url", &base_url)
             .field("body_len", &self.body.len())
             .field("access_token", &"<redacted>")
             .field("accept_language", &self.accept_language)
@@ -179,8 +196,6 @@ pub struct PixivApiResponseDto {
     pub status_code: u16,
     pub headers: Vec<TransportHeaderDto>,
     pub body: Vec<u8>,
-    pub error_body_detail: Option<String>,
-    pub is_auth_failure: bool,
 }
 
 impl fmt::Debug for PixivApiResponseDto {
@@ -189,7 +204,6 @@ impl fmt::Debug for PixivApiResponseDto {
             .field("status_code", &self.status_code)
             .field("header_count", &self.headers.len())
             .field("body_len", &self.body.len())
-            .field("is_auth_failure", &self.is_auth_failure)
             .finish()
     }
 }
@@ -597,12 +611,6 @@ pub async fn pixiv_client_execute(
             Some(cancel_token.inner.clone()),
         )
         .await?;
-    let auth_fail = is_auth_failure(resp.status_code, &resp.body);
-    let error_detail = if !(200..300).contains(&resp.status_code) {
-        sanitize_error_body_detail(&resp.body)
-    } else {
-        None
-    };
     Ok(PixivApiResponseDto {
         status_code: resp.status_code,
         headers: resp
@@ -611,8 +619,6 @@ pub async fn pixiv_client_execute(
             .map(|(name, value)| TransportHeaderDto { name, value })
             .collect(),
         body: resp.body,
-        error_body_detail: error_detail,
-        is_auth_failure: auth_fail,
     })
 }
 
@@ -621,11 +627,12 @@ mod tests {
     use super::*;
 
     #[test]
-    fn pixiv_ffi_dtos_redact_tokens_and_bodies() {
+    fn pixiv_ffi_dtos_redact_tokens_queries_and_bodies() {
         let secret = "secret-bearer-token-999";
+        let query_secret = "query-secret-abc";
         let req = PixivApiRequestDto {
             method: "POST".to_owned(),
-            url: "https://app-api.pixiv.net/v2/illust/bookmark/add".to_owned(),
+            url: format!("https://app-api.pixiv.net/v2/illust/bookmark/add?token={query_secret}"),
             body: format!("token={secret}").into_bytes(),
             content_type: Some("application/x-www-form-urlencoded".to_owned()),
             access_token: secret.to_owned(),
@@ -633,6 +640,8 @@ mod tests {
         };
         let req_dbg = format!("{req:?}");
         assert!(!req_dbg.contains(secret));
+        assert!(!req_dbg.contains(query_secret));
+        assert!(req_dbg.contains("https://app-api.pixiv.net/v2/illust/bookmark/add"));
 
         let resp = PixivApiResponseDto {
             status_code: 200,
@@ -641,12 +650,16 @@ mod tests {
                 value: format!("Bearer {secret}"),
             }],
             body: secret.as_bytes().to_vec(),
-            error_body_detail: None,
-            is_auth_failure: false,
         };
         let resp_dbg = format!("{resp:?}");
         assert!(!resp_dbg.contains(secret));
         assert!(!resp_dbg.contains("Bearer"));
+
+        let oauth_local = PixivFfiError::from(OAuthError::local_network_blocked("nas.local"));
+        assert_eq!(oauth_local.kind, PixivFfiErrorKindDto::LocalNetworkBlocked);
+        assert_eq!(oauth_local.message, "nas.local");
+        let api_disposed = PixivFfiError::from(PixivApiError::PolicyDisposed);
+        assert_eq!(api_disposed.kind, PixivFfiErrorKindDto::Disposed);
     }
 
     #[test]
