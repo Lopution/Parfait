@@ -3,6 +3,7 @@ resolver = "2"
 members = [
     "crates/parfait-core",
     "crates/parfait-cli",
+    "crates/parfait-ffi",
 ]
 
 [workspace.package]

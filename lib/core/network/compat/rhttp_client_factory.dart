@@ -2,7 +2,7 @@ import 'dart:async';
 import 'dart:typed_data';
 
 import 'package:http/http.dart' as http;
-import 'package:rhttp/rhttp.dart' as rhttp;
+import 'package:parfait_native/rhttp_compat.dart' as rhttp;
 
 import 'network_contracts.dart';
 
@@ -77,6 +77,9 @@ abstract final class RhttpClientFactory {
     String canonicalHost,
     PixivDestinationPurpose purpose,
   ) {
+    if (!rhttp.Rhttp.isInitialized) {
+      throw StateError('Rhttp.init() has not been called');
+    }
     final settings = settingsFor(
       route,
       destinationHost: canonicalHost,

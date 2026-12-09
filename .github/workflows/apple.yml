@@ -10,6 +10,7 @@ on:
       - 'ios/**'
       - 'macos/**'
       - 'plugins/**'
+      - 'rust/**'
       - 'pubspec.yaml'
       - 'pubspec.lock'
       - 'rust-toolchain.toml'
@@ -75,7 +76,7 @@ jobs:
               case "$file" in
                 macos/*) build_macos=true ;;
                 ios/*) build_ios=true ;;
-                plugins/*|pubspec.yaml|pubspec.lock|rust-toolchain.toml|.github/workflows/apple.yml)
+                plugins/*|rust/*|pubspec.yaml|pubspec.lock|rust-toolchain.toml|.github/workflows/apple.yml)
                   build_macos=true
                   build_ios=true
                   ;;
@@ -108,16 +109,16 @@ jobs:
         if: matrix.profile == 'debug'
         with:
           workspaces: |
-            plugins/rhttp/rhttp/rust -> ../../../../build/macos/Build/Intermediates.noindex/Pods.build/Debug/rhttp.build
-            plugins/rhttp/rhttp/rust -> ../../../../build/ios/Intermediates.noindex/Pods.build/Debug-iphoneos/rhttp.build
+            rust -> ../build/macos/Build/Intermediates.noindex/Pods.build/Debug/parfait_native.build
+            rust -> ../build/ios/Intermediates.noindex/Pods.build/Debug-iphoneos/parfait_native.build
           shared-key: apple-debug
 
       - uses: Swatinem/rust-cache@6323deb102c322ba6fcbdcafc7e3dddab59af2b6 # v2.9.2
         if: matrix.profile == 'release'
         with:
           workspaces: |
-            plugins/rhttp/rhttp/rust -> ../../../../build/macos/Build/Intermediates.noindex/Pods.build/Release/rhttp.build
-            plugins/rhttp/rhttp/rust -> ../../../../build/ios/Intermediates.noindex/Pods.build/Release-iphoneos/rhttp.build
+            rust -> ../build/macos/Build/Intermediates.noindex/Pods.build/Release/parfait_native.build
+            rust -> ../build/ios/Intermediates.noindex/Pods.build/Release-iphoneos/parfait_native.build
           shared-key: apple-release
 
       - run: flutter pub get --enforce-lockfile

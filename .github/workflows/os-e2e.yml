@@ -12,6 +12,7 @@ on:
     paths:
       - 'android/**'
       - 'plugins/**'
+      - 'rust/**'
       - 'tool/dev_workbench/**'
       - 'lib/core/platform/**'
       - 'lib/app/clipboard.dart'
@@ -71,7 +72,7 @@ jobs:
           cache: true
       - uses: Swatinem/rust-cache@6323deb102c322ba6fcbdcafc7e3dddab59af2b6 # v2.9.2
         with:
-          workspaces: plugins/rhttp/rhttp/rust -> ../../../../build/linux/x64/debug/plugins/rhttp/cargokit_build
+          workspaces: rust -> ../build/linux/x64/debug/plugins/parfait_native/cargokit_build
           shared-key: linux-debug
       - run: flutter pub get --enforce-lockfile
       - name: Build Linux dev harness
@@ -116,7 +117,7 @@ jobs:
       - run: rustup toolchain install
       - uses: Swatinem/rust-cache@6323deb102c322ba6fcbdcafc7e3dddab59af2b6 # v2.9.2
         with:
-          workspaces: plugins/rhttp/rhttp/rust -> ../../../../build/rhttp/build
+          workspaces: rust -> ../build/parfait_native/build
           shared-key: android-debug
           save-if: ${{ github.event_name != 'pull_request' }}
       - run: flutter pub get --enforce-lockfile

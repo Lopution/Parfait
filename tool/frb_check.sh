@@ -3,13 +3,13 @@ set -euo pipefail
 
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 
-plugin="$root/plugins/rhttp/rhttp"
+plugin="$root/plugins/parfait_native"
 lock_root="$root/pubspec.lock"
 lock_plugin="$plugin/pubspec.lock"
 yaml_plugin="$plugin/pubspec.yaml"
 generated="$plugin/lib/src/rust/frb_generated.dart"
-cargo_toml="$plugin/rust/Cargo.toml"
-cargo_lock="$plugin/rust/Cargo.lock"
+cargo_toml="$root/rust/crates/parfait-ffi/Cargo.toml"
+cargo_lock="$root/rust/Cargo.lock"
 
 fail() {
   echo "mismatch: $*" >&2

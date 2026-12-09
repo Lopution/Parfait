@@ -4,7 +4,7 @@ import 'dart:isolate';
 
 import 'package:meta/meta.dart';
 import 'package:http/http.dart' as http;
-import 'package:rhttp/rhttp.dart';
+import 'package:parfait_native/rhttp_compat.dart';
 
 import '../network/compat/front_discovery.dart';
 import '../network/compat/network_contracts.dart';

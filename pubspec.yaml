@@ -13,7 +13,6 @@ environment:
   flutter: '>=3.47.8'
 
 dependencies:
-  archive: ^4.2.0
   charset: ^2.0.1
   clock: ^1.1.2
   connectivity_plus: ^7.3.1
@@ -51,10 +50,10 @@ dependencies:
   material_ui: ^1.5.0
   meta: ^1.16.0
   package_info_plus: ^10.2.1
+  parfait_native:
+    path: plugins/parfait_native
   path: ^1.9.1
   path_provider: ^2.1.5
-  rhttp:
-    path: plugins/rhttp/rhttp
   screen_retriever: ^0.2.2
   share_plus: ^13.3.0
   shared_preferences: ^2.5.0
@@ -72,6 +71,7 @@ dependency_overrides:
     path: plugins/flutter_inappwebview_android
 
 dev_dependencies:
+  archive: ^4.2.0
   fake_async: ^1.3.0
   flutter_lints: ^6.0.0
   flutter_test:
