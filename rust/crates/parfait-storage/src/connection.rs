@@ -6,9 +6,12 @@ use std::io;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::Mutex;
+use std::time::{Duration, Instant};
 
 use rusqlite::types::{Value, ValueRef};
-use rusqlite::{params_from_iter, Connection, OpenFlags, ToSql, Transaction, TransactionBehavior};
+use rusqlite::{
+    params_from_iter, Connection, ErrorCode, OpenFlags, ToSql, Transaction, TransactionBehavior,
+};
 
 use crate::error::{StorageError, StorageResult};
 
@@ -422,6 +425,53 @@ fn open_raw(target: &DatabaseTarget) -> StorageResult<Connection> {
     }
 }
 
+static WAL_RETRY_JITTER: AtomicU64 = AtomicU64::new(0);
+
+/// Enables WAL mode on an on-disk database, retrying transient `SQLITE_BUSY`
+/// errors during concurrent fresh-file opens.
+///
+/// SQLite immediately returns `SQLITE_BUSY` (bypassing `busy_timeout`) when
+/// two connections concurrently hold SHARED locks and attempt the rollback-to-
+/// WAL exclusive header transition. Checking `PRAGMA journal_mode` first skips
+/// the exclusive lock completely once WAL is active, and a jittered retry
+/// resolves concurrent first-open collisions cleanly.
+fn enable_wal_mode(conn: &Connection) -> StorageResult<()> {
+    let deadline = Instant::now() + Duration::from_millis(5000);
+    let mut attempt: u32 = 0;
+    loop {
+        match conn.query_row("PRAGMA journal_mode", [], |row| row.get::<_, String>(0)) {
+            Ok(mode) if mode.eq_ignore_ascii_case("wal") => return Ok(()),
+            Ok(_) => {}
+            Err(rusqlite::Error::SqliteFailure(err, _))
+                if err.code == ErrorCode::DatabaseBusy && Instant::now() < deadline =>
+            {
+                sleep_wal_retry(&mut attempt);
+                continue;
+            }
+            Err(err) => return Err(StorageError::Sqlite(err)),
+        }
+
+        match conn.query_row("PRAGMA journal_mode = WAL", [], |row| {
+            row.get::<_, String>(0)
+        }) {
+            Ok(_) => return Ok(()),
+            Err(rusqlite::Error::SqliteFailure(err, _))
+                if err.code == ErrorCode::DatabaseBusy && Instant::now() < deadline =>
+            {
+                sleep_wal_retry(&mut attempt);
+            }
+            Err(err) => return Err(StorageError::Sqlite(err)),
+        }
+    }
+}
+
+fn sleep_wal_retry(attempt: &mut u32) {
+    *attempt = attempt.saturating_add(1);
+    let jitter = WAL_RETRY_JITTER.fetch_add(1, Ordering::Relaxed) % 7;
+    let delay_ms = (3 + jitter + u64::from((*attempt).min(8)) * 4).min(50);
+    std::thread::sleep(Duration::from_millis(delay_ms));
+}
+
 fn configure_connection(
     conn: &Connection,
     target: &DatabaseTarget,
@@ -431,7 +481,7 @@ fn configure_connection(
     // BEFORE caller onConfigure (PRAGMA foreign_keys = ON).
     conn.pragma_update(None, "busy_timeout", 5000)?;
     if matches!(target, DatabaseTarget::File(_)) {
-        let _: String = conn.query_row("PRAGMA journal_mode = WAL", [], |row| row.get(0))?;
+        enable_wal_mode(conn)?;
         conn.pragma_update(None, "synchronous", "NORMAL")?;
     }
     if spec.foreign_keys {
