@@ -74,7 +74,7 @@ class PngServer {
         hits[path] = (hits[path] ?? 0) + 1;
         referers.add(req.headers.value('referer') ?? '');
         targetHosts.add(req.headers.value('x-parfait-target-host'));
-        if (path.startsWith('/hold/')) {
+        if (path.contains('/hold/')) {
           _held[path] = req.response;
           return;
         }

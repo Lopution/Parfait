@@ -13,22 +13,18 @@
 //! - `image_pipeline_dispose`: tears down pipeline resources without disposing
 //!   the shared `Arc<ParfaitNetworkPolicy>`.
 
-use std::collections::{BTreeMap, HashMap, HashSet, VecDeque};
+use std::collections::BTreeMap;
 use std::fmt;
 use std::net::IpAddr;
-use std::sync::atomic::{AtomicI64, AtomicUsize, Ordering};
-use std::sync::{Arc, Mutex, RwLock};
-use std::time::{Duration, SystemTime, UNIX_EPOCH};
+use std::sync::{Arc, RwLock};
+use std::time::Duration;
 
 use flutter_rust_bridge::frb;
-use parfait_core::net::scores::{ImageRouteSample, ImageRouteScore};
 use parfait_net::image_pipeline::{
-    BoxFuture, CloudflarePrefixes, DiskImageCache, ExtraFront, FetchImageRequest, FrontColo,
-    FrontDiscovery, FrontDiscoveryBackend, FrontDiscoveryRules, FrontProbeError,
-    FrontProbeHttpResponse, HedgeConfig, HedgeWinner, ImageMirrorSpec, ImagePipelineConfig,
-    ImagePipelineError, ImagePipelineSideEffect, ImageProgressThrottle, ImageRouteDiscovery,
-    LoopbackImageTransport, NoopFrontDiscoveryBackend, NoopOriginRefreshBackend, OriginRefresh,
-    OriginRefreshBackend, ParfaitImagePipeline, ProvenOrigins, SeededFrontRng,
+    ExtraFront, FetchImageRequest, FrontColo, HedgeConfig, HedgeWinner, ImageMirrorSpec,
+    ImagePipelineConfig, ImagePipelineError, ImagePipelineSideEffect, ImageRouteDiscovery,
+    LoopbackImageTransport, NoopFrontDiscoveryBackend, NoopOriginRefreshBackend,
+    ParfaitImagePipeline, ProvenOrigins,
 };
 use parfait_net::policy::{route_kind_name, ContinuedFetchConfig, PolicyError};
 use serde::Deserialize;
@@ -41,7 +37,8 @@ use crate::frb_generated::StreamSink;
 #[frb(opaque)]
 pub struct NativeImagePipeline {
     inner: ParfaitImagePipeline,
-    clock_ms: Option<Arc<AtomicI64>>,
+    #[cfg(debug_assertions)]
+    clock_ms: Option<Arc<std::sync::atomic::AtomicI64>>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -198,10 +195,12 @@ struct PipelineInitJson {
     initial_discovery: Option<Value>,
     #[serde(default)]
     initial_proven_origins: Option<Value>,
+    #[cfg(debug_assertions)]
     #[serde(default)]
     initial_clock_ms: Option<i64>,
     #[serde(default)]
     dev_loopback_origin: Option<String>,
+    #[cfg(debug_assertions)]
     #[serde(default)]
     dev_loopback_hedge_origin: Option<String>,
 }
@@ -276,16 +275,21 @@ pub fn image_pipeline_new(
         cfg.initial_proven_origins = parse_proven_origins_json(orig_val);
     }
 
-    let clock_ms = init.initial_clock_ms.map(|ms| Arc::new(AtomicI64::new(ms)));
-    if let Some(ref shared_ms) = clock_ms {
-        let ep = Arc::clone(shared_ms);
-        cfg.clock = Some(Arc::new(move || ep.load(Ordering::Acquire)));
-        let cp = Arc::clone(shared_ms);
-        cfg.cache_clock = Some(Arc::new(move || {
-            let ms = cp.load(Ordering::Acquire).max(0) as u64;
-            UNIX_EPOCH + Duration::from_millis(ms)
-        }));
-    }
+    #[cfg(debug_assertions)]
+    let clock_ms = {
+        use std::sync::atomic::{AtomicI64, Ordering};
+        let clk = init.initial_clock_ms.map(|ms| Arc::new(AtomicI64::new(ms)));
+        if let Some(ref shared_ms) = clk {
+            let ep = Arc::clone(shared_ms);
+            cfg.clock = Some(Arc::new(move || ep.load(Ordering::Acquire)));
+            let cp = Arc::clone(shared_ms);
+            cfg.cache_clock = Some(Arc::new(move || {
+                let ms = cp.load(Ordering::Acquire).max(0) as u64;
+                std::time::UNIX_EPOCH + Duration::from_millis(ms)
+            }));
+        }
+        clk
+    };
 
     let shared_policy = Arc::clone(&policy.inner);
     let inner = if let Some(loopback) = init
@@ -293,12 +297,17 @@ pub fn image_pipeline_new(
         .as_deref()
         .filter(|s| !s.trim().is_empty())
     {
+        #[cfg(debug_assertions)]
+        let hedge_origin = init.dev_loopback_hedge_origin.as_deref();
+        #[cfg(not(debug_assertions))]
+        let hedge_origin: Option<&str> = None;
+
         let mirror = Arc::new(RwLock::new(ImageMirrorSpec::from_optional(
             cfg.image_mirror.as_deref(),
         )));
         let transport = LoopbackImageTransport::new(
             loopback,
-            init.dev_loopback_hedge_origin.as_deref(),
+            hedge_origin,
             Arc::clone(&mirror),
             cfg.referer.clone(),
             cfg.continued_fetch_config,
@@ -325,7 +334,11 @@ pub fn image_pipeline_new(
         })?
     };
 
-    Ok(NativeImagePipeline { inner, clock_ms })
+    Ok(NativeImagePipeline {
+        inner,
+        #[cfg(debug_assertions)]
+        clock_ms,
+    })
 }
 
 /// Fetches `url` from disk cache or network via Rust `ParfaitImagePipeline`.
@@ -509,128 +522,16 @@ pub fn image_pipeline_control_sync(
             json!({ "effects": effects })
         }
         "is_disposed" => json!({ "disposed": pipeline.inner.is_disposed() }),
-        "key_for" => {
-            let url = req_str(&req, "url")?;
-            json!({ "key": DiskImageCache::key_for(url) })
-        }
-        "set_clock_ms" => {
-            let ms = req
-                .get("ms")
-                .and_then(Value::as_i64)
-                .ok_or_else(|| ImagePipelineFfiError::invalid("missing ms"))?;
-            let Some(ref clk) = pipeline.clock_ms else {
-                return Err(ImagePipelineFfiError::invalid(
-                    "pipeline was not initialized with initialClockMs",
-                ));
-            };
-            clk.store(ms, Ordering::Release);
-            json!({ "ms": ms })
-        }
-        "advance_clock_ms" => {
-            let delta = req
-                .get("deltaMs")
-                .and_then(Value::as_i64)
-                .ok_or_else(|| ImagePipelineFfiError::invalid("missing deltaMs"))?;
-            let Some(ref clk) = pipeline.clock_ms else {
-                return Err(ImagePipelineFfiError::invalid(
-                    "pipeline was not initialized with initialClockMs",
-                ));
-            };
-            let next = clk.fetch_add(delta, Ordering::AcqRel) + delta;
-            json!({ "ms": next })
-        }
-        "progress_throttle_eval" => {
-            let interval_ms = req.get("intervalMs").and_then(Value::as_u64);
-            let mut throttle = match interval_ms {
-                Some(ms) => ImageProgressThrottle::new(Duration::from_millis(ms)),
-                None => ImageProgressThrottle::default(),
-            };
-            let events = req
-                .get("events")
-                .and_then(Value::as_array)
-                .ok_or_else(|| ImagePipelineFfiError::invalid("missing events"))?;
-            let mut reports = Vec::with_capacity(events.len());
-            for ev in events {
-                let arr = ev
-                    .as_array()
-                    .ok_or_else(|| ImagePipelineFfiError::invalid("event must be array"))?;
-                if arr.len() != 3 {
-                    return Err(ImagePipelineFfiError::invalid(
-                        "event must be [received, total, nowMs]",
-                    ));
-                }
-                let received = arr[0]
-                    .as_u64()
-                    .ok_or_else(|| ImagePipelineFfiError::invalid("invalid received"))?;
-                let total = arr[1].as_u64();
-                let now_ms = arr[2]
-                    .as_i64()
-                    .ok_or_else(|| ImagePipelineFfiError::invalid("invalid nowMs"))?;
-                reports.push(throttle.should_report(received, total, now_ms));
-            }
-            json!({ "reports": reports })
-        }
-        "cloudflare_prefixes" => {
-            json!({ "all": CloudflarePrefixes::ALL_CIDRS })
-        }
-        "sample_cloudflare_prefixes" => {
-            let seed = req
-                .get("seed")
-                .and_then(Value::as_u64)
-                .ok_or_else(|| ImagePipelineFfiError::invalid("missing seed"))?;
-            let count = req
-                .get("count")
-                .and_then(Value::as_u64)
-                .ok_or_else(|| ImagePipelineFfiError::invalid("missing count"))?
-                as usize;
-            let mut exclude = HashSet::new();
-            if let Some(arr) = req.get("exclude").and_then(Value::as_array) {
-                for item in arr {
-                    if let Some(ip) = item.as_str().and_then(|s| s.parse::<IpAddr>().ok()) {
-                        exclude.insert(ip);
-                    }
-                }
-            }
-            let mut rng = SeededFrontRng::new(seed);
-            let addrs: Vec<String> = CloudflarePrefixes::sample(&mut rng, count, &exclude)
-                .into_iter()
-                .map(|ip| ip.to_string())
-                .collect();
-            json!({ "addresses": addrs })
-        }
-        "front_discovery_due" => {
-            let state = req
-                .get("discovery")
-                .map(parse_discovery_json)
-                .unwrap_or_else(ImageRouteDiscovery::initial);
-            let loads = req.get("loads").and_then(Value::as_u64).unwrap_or(0) as u32;
-            let scores = req.get("scores").map(parse_scores_json).unwrap_or_default();
-            let now_ms = req
-                .get("nowMs")
-                .and_then(Value::as_i64)
-                .ok_or_else(|| ImagePipelineFfiError::invalid("missing nowMs"))?;
-            let due = FrontDiscoveryRules::due(&state, loads, &scores, now_ms);
-            json!({ "due": due })
-        }
-        "front_discovery_judge" => {
-            let fronts = req
-                .get("fronts")
-                .map(parse_extra_fronts_json)
-                .unwrap_or_default();
-            let scores = req.get("scores").map(parse_scores_json).unwrap_or_default();
-            let now_ms = req
-                .get("nowMs")
-                .and_then(Value::as_i64)
-                .ok_or_else(|| ImagePipelineFfiError::invalid("missing nowMs"))?;
-            let judged = FrontDiscoveryRules::judge(&fronts, &scores, now_ms);
-            match judged {
-                None => json!({ "fronts": Value::Null }),
-                Some(list) => json!({
-                    "fronts": list.into_iter().map(extra_front_to_json).collect::<Vec<_>>()
-                }),
-            }
-        }
         other => {
+            #[cfg(debug_assertions)]
+            if let Some(debug_resp) = debug_ops::try_control_sync(pipeline, other, &req)? {
+                debug_resp
+            } else {
+                return Err(ImagePipelineFfiError::invalid(format!(
+                    "unknown image_pipeline_control_sync op: {other}"
+                )));
+            }
+            #[cfg(not(debug_assertions))]
             return Err(ImagePipelineFfiError::invalid(format!(
                 "unknown image_pipeline_control_sync op: {other}"
             )));
@@ -690,55 +591,16 @@ pub async fn image_pipeline_control_async(
             pipeline.inner.wait_cache_ready().await;
             json!({ "ok": true })
         }
-        "store_chunks" => {
-            let url = req_str(&req, "url")?;
-            let chunks_val = req
-                .get("chunks")
-                .and_then(Value::as_array)
-                .ok_or_else(|| ImagePipelineFfiError::invalid("missing chunks"))?;
-            let mut chunks = Vec::with_capacity(chunks_val.len());
-            let mut total = 0u64;
-            for c in chunks_val {
-                let arr = c
-                    .as_array()
-                    .ok_or_else(|| ImagePipelineFfiError::invalid("chunk must be byte array"))?;
-                let mut bytes = Vec::with_capacity(arr.len());
-                for b in arr {
-                    let v = b
-                        .as_u64()
-                        .ok_or_else(|| ImagePipelineFfiError::invalid("invalid byte"))?;
-                    bytes.push(v as u8);
-                }
-                total = total.saturating_add(bytes.len() as u64);
-                chunks.push(bytes);
-            }
-            let expected = req.get("expectedLength").and_then(Value::as_u64);
-            let path = pipeline
-                .inner
-                .cache()
-                .store_chunks(url, chunks, expected)
-                .await
-                .map_err(|e| ImagePipelineFfiError {
-                    kind: ImagePipelineErrorKindDto::Cache,
-                    status_code: None,
-                    message: e.to_string(),
-                })?;
-            json!({
-                "path": path.to_string_lossy(),
-                "bytes": expected.unwrap_or(total),
-            })
-        }
-        "front_discovery_settled" => {
-            pipeline.inner.front_discovery_settled().await;
-            json!({ "ok": true })
-        }
-        "origin_refresh_settled" => {
-            pipeline.inner.origin_refresh_settled().await;
-            json!({ "ok": true })
-        }
-        "simulate_front_discovery" => run_front_discovery_sim(&req).await?,
-        "simulate_origin_refresh" => run_origin_refresh_sim(&req).await?,
         other => {
+            #[cfg(debug_assertions)]
+            if let Some(debug_resp) = debug_ops::try_control_async(pipeline, other, &req).await? {
+                debug_resp
+            } else {
+                return Err(ImagePipelineFfiError::invalid(format!(
+                    "unknown image_pipeline_control_async op: {other}"
+                )));
+            }
+            #[cfg(not(debug_assertions))]
             return Err(ImagePipelineFfiError::invalid(format!(
                 "unknown image_pipeline_control_async op: {other}"
             )));
@@ -943,523 +805,741 @@ fn parse_proven_origins_json(val: &Value) -> Option<ProvenOrigins> {
     Some(ProvenOrigins::new(addresses, refreshed_at_ms))
 }
 
-fn parse_scores_json(val: &Value) -> BTreeMap<String, ImageRouteScore> {
-    let mut out = BTreeMap::new();
-    let Some(map) = val.as_object() else {
-        return out;
+#[cfg(debug_assertions)]
+mod debug_ops {
+    use std::collections::{BTreeMap, HashMap, HashSet, VecDeque};
+    use std::net::IpAddr;
+    use std::sync::atomic::{AtomicI64, AtomicUsize, Ordering};
+    use std::sync::{Arc, Mutex};
+    use std::time::{Duration, SystemTime, UNIX_EPOCH};
+
+    use parfait_core::net::scores::{ImageRouteSample, ImageRouteScore};
+    use parfait_net::image_pipeline::{
+        BoxFuture, CloudflarePrefixes, DiskImageCache, FrontDiscovery, FrontDiscoveryBackend,
+        FrontDiscoveryRules, FrontProbeError, FrontProbeHttpResponse, ImageProgressThrottle,
+        ImageRouteDiscovery, OriginRefresh, OriginRefreshBackend, ProvenOrigins, SeededFrontRng,
     };
-    for (k, v) in map {
-        if let (Some(cost), Some(weight), Some(failure_share), Some(at_ms)) = (
-            v.get("cost").and_then(Value::as_f64),
-            v.get("weight").and_then(Value::as_f64),
-            v.get("failureShare").and_then(Value::as_f64),
-            v.get("at").and_then(Value::as_i64),
-        ) {
-            let serves_ranges = v
-                .get("servesRanges")
-                .and_then(Value::as_bool)
-                .unwrap_or(true);
-            out.insert(
-                k.clone(),
-                ImageRouteScore {
-                    cost,
-                    weight,
-                    failure_share,
-                    at_ms,
-                    serves_ranges,
-                },
-            );
-        }
-    }
-    out
-}
+    use serde::Deserialize;
+    use serde_json::{json, Value};
 
-#[derive(Debug, Deserialize)]
-#[serde(rename_all = "camelCase")]
-struct SimFrontSpec {
-    colo: Option<String>,
-    #[serde(default = "default_ok_status")]
-    status: u16,
-    #[serde(default)]
-    headers_ms: u64,
-    #[serde(default)]
-    total_ms: Option<u64>,
-    #[serde(default)]
-    refused: bool,
-    #[serde(default)]
-    timeout: bool,
-}
+    use super::{
+        discovery_to_json, extra_front_to_json, parse_discovery_json, parse_extra_fronts_json,
+        parse_proven_origins_json, proven_origins_to_json, req_str, ImagePipelineErrorKindDto,
+        ImagePipelineFfiError, NativeImagePipeline,
+    };
 
-fn default_ok_status() -> u16 {
-    200
-}
-
-#[derive(Debug, Deserialize)]
-#[serde(rename_all = "camelCase")]
-struct SimFrontStep {
-    kind: String,
-    #[serde(default)]
-    idle: Option<bool>,
-    #[serde(default)]
-    now_ms: Option<i64>,
-    #[serde(default)]
-    identity: Option<String>,
-    #[serde(default)]
-    candidate: Option<String>,
-    #[serde(default)]
-    failed: Option<bool>,
-    #[serde(default)]
-    cost: Option<f64>,
-}
-
-struct SimFrontBackend {
-    identity: Mutex<String>,
-    discovery: Mutex<ImageRouteDiscovery>,
-    scores: Mutex<BTreeMap<String, ImageRouteScore>>,
-    named: Vec<IpAddr>,
-    specs: HashMap<IpAddr, SimFrontSpec>,
-    paths: Mutex<HashMap<IpAddr, Vec<String>>>,
-    updates: Mutex<Vec<(String, ImageRouteDiscovery)>>,
-}
-
-impl FrontDiscoveryBackend for SimFrontBackend {
-    fn current_network_identity(&self) -> String {
-        self.identity
-            .lock()
-            .unwrap_or_else(|e| e.into_inner())
-            .clone()
-    }
-
-    fn image_route_discovery(&self) -> ImageRouteDiscovery {
-        self.discovery
-            .lock()
-            .unwrap_or_else(|e| e.into_inner())
-            .clone()
-    }
-
-    fn current_image_route_scores(&self) -> BTreeMap<String, ImageRouteScore> {
-        self.scores
-            .lock()
-            .unwrap_or_else(|e| e.into_inner())
-            .clone()
-    }
-
-    fn update_image_route_discovery(&self, network_identity: &str, discovery: ImageRouteDiscovery) {
-        *self.discovery.lock().unwrap_or_else(|e| e.into_inner()) = discovery.clone();
-        self.updates
-            .lock()
-            .unwrap_or_else(|e| e.into_inner())
-            .push((network_identity.to_owned(), discovery));
-    }
-
-    fn image_fronts_named(&self) -> BoxFuture<'_, Option<Vec<IpAddr>>> {
-        let named = self.named.clone();
-        Box::pin(async move { Some(named) })
-    }
-
-    fn probe_get(
-        &self,
-        front: IpAddr,
-        url: String,
-        _max_bytes: usize,
-        _cancel: parfait_net::CancellationToken,
-    ) -> BoxFuture<'_, Result<FrontProbeHttpResponse, FrontProbeError>> {
-        let path = url
-            .split_once("://")
-            .and_then(|(_, rest)| rest.find('/').map(|idx| rest[idx..].to_owned()))
-            .unwrap_or_else(|| url.clone());
-        self.paths
-            .lock()
-            .unwrap_or_else(|e| e.into_inner())
-            .entry(front)
-            .or_default()
-            .push(path.clone());
-
-        let spec = self.specs.get(&front);
-        let result = match spec {
-            None => Err(FrontProbeError::Failed("refused".to_owned())),
-            Some(s) if s.refused => Err(FrontProbeError::Failed("refused".to_owned())),
-            Some(s) if s.timeout => Err(FrontProbeError::Failed("timeout".to_owned())),
-            Some(s) if path == "/cdn-cgi/trace" => {
-                let body = match &s.colo {
-                    Some(colo) => format!("fl=1\ncolo={colo}\n").into_bytes(),
-                    None => b"fl=1\n".to_vec(),
+    pub(super) fn try_control_sync(
+        pipeline: &NativeImagePipeline,
+        op: &str,
+        req: &Value,
+    ) -> Result<Option<Value>, ImagePipelineFfiError> {
+        let resp = match op {
+            "key_for" => {
+                let url = req_str(req, "url")?;
+                json!({ "key": DiskImageCache::key_for(url) })
+            }
+            "set_clock_ms" => {
+                let ms = req
+                    .get("ms")
+                    .and_then(Value::as_i64)
+                    .ok_or_else(|| ImagePipelineFfiError::invalid("missing ms"))?;
+                let Some(ref clk) = pipeline.clock_ms else {
+                    return Err(ImagePipelineFfiError::invalid(
+                        "pipeline was not initialized with initialClockMs",
+                    ));
                 };
-                Ok(FrontProbeHttpResponse {
-                    status_code: 200,
-                    body,
-                    headers_elapsed: Duration::from_millis(5),
-                    total_elapsed: Duration::from_millis(10),
-                })
+                clk.store(ms, Ordering::Release);
+                json!({ "ms": ms })
             }
-            Some(s) => {
-                let headers_ms = s.headers_ms;
-                let total_ms = s.total_ms.unwrap_or(headers_ms);
-                Ok(FrontProbeHttpResponse {
-                    status_code: s.status,
-                    body: vec![0u8; 20 * 1024],
-                    headers_elapsed: Duration::from_millis(headers_ms),
-                    total_elapsed: Duration::from_millis(total_ms),
-                })
+            "advance_clock_ms" => {
+                let delta = req
+                    .get("deltaMs")
+                    .and_then(Value::as_i64)
+                    .ok_or_else(|| ImagePipelineFfiError::invalid("missing deltaMs"))?;
+                let Some(ref clk) = pipeline.clock_ms else {
+                    return Err(ImagePipelineFfiError::invalid(
+                        "pipeline was not initialized with initialClockMs",
+                    ));
+                };
+                let next = clk.fetch_add(delta, Ordering::AcqRel) + delta;
+                json!({ "ms": next })
             }
+            "progress_throttle_eval" => {
+                let interval_ms = req.get("intervalMs").and_then(Value::as_u64);
+                let mut throttle = match interval_ms {
+                    Some(ms) => ImageProgressThrottle::new(Duration::from_millis(ms)),
+                    None => ImageProgressThrottle::default(),
+                };
+                let events = req
+                    .get("events")
+                    .and_then(Value::as_array)
+                    .ok_or_else(|| ImagePipelineFfiError::invalid("missing events"))?;
+                let mut reports = Vec::with_capacity(events.len());
+                for ev in events {
+                    let arr = ev
+                        .as_array()
+                        .ok_or_else(|| ImagePipelineFfiError::invalid("event must be array"))?;
+                    if arr.len() != 3 {
+                        return Err(ImagePipelineFfiError::invalid(
+                            "event must be [received, total, nowMs]",
+                        ));
+                    }
+                    let received = arr[0]
+                        .as_u64()
+                        .ok_or_else(|| ImagePipelineFfiError::invalid("invalid received"))?;
+                    let total = arr[1].as_u64();
+                    let now_ms = arr[2]
+                        .as_i64()
+                        .ok_or_else(|| ImagePipelineFfiError::invalid("invalid nowMs"))?;
+                    reports.push(throttle.should_report(received, total, now_ms));
+                }
+                json!({ "reports": reports })
+            }
+            "cloudflare_prefixes" => json!({ "all": CloudflarePrefixes::ALL_CIDRS }),
+            "sample_cloudflare_prefixes" => {
+                let seed = req
+                    .get("seed")
+                    .and_then(Value::as_u64)
+                    .ok_or_else(|| ImagePipelineFfiError::invalid("missing seed"))?;
+                let count = req
+                    .get("count")
+                    .and_then(Value::as_u64)
+                    .ok_or_else(|| ImagePipelineFfiError::invalid("missing count"))?
+                    as usize;
+                let mut exclude = HashSet::new();
+                if let Some(arr) = req.get("exclude").and_then(Value::as_array) {
+                    for item in arr {
+                        if let Some(ip) = item.as_str().and_then(|s| s.parse::<IpAddr>().ok()) {
+                            exclude.insert(ip);
+                        }
+                    }
+                }
+                let mut rng = SeededFrontRng::new(seed);
+                let addrs: Vec<String> = CloudflarePrefixes::sample(&mut rng, count, &exclude)
+                    .into_iter()
+                    .map(|ip| ip.to_string())
+                    .collect();
+                json!({ "addresses": addrs })
+            }
+            "front_discovery_due" => {
+                let state = req
+                    .get("discovery")
+                    .map(parse_discovery_json)
+                    .unwrap_or_else(ImageRouteDiscovery::initial);
+                let loads = req.get("loads").and_then(Value::as_u64).unwrap_or(0) as u32;
+                let scores = req.get("scores").map(parse_scores_json).unwrap_or_default();
+                let now_ms = req
+                    .get("nowMs")
+                    .and_then(Value::as_i64)
+                    .ok_or_else(|| ImagePipelineFfiError::invalid("missing nowMs"))?;
+                let due = FrontDiscoveryRules::due(&state, loads, &scores, now_ms);
+                json!({ "due": due })
+            }
+            "front_discovery_judge" => {
+                let fronts = req
+                    .get("fronts")
+                    .map(parse_extra_fronts_json)
+                    .unwrap_or_default();
+                let scores = req.get("scores").map(parse_scores_json).unwrap_or_default();
+                let now_ms = req
+                    .get("nowMs")
+                    .and_then(Value::as_i64)
+                    .ok_or_else(|| ImagePipelineFfiError::invalid("missing nowMs"))?;
+                let judged = FrontDiscoveryRules::judge(&fronts, &scores, now_ms);
+                match judged {
+                    None => json!({ "fronts": Value::Null }),
+                    Some(list) => json!({
+                        "fronts": list.into_iter().map(extra_front_to_json).collect::<Vec<_>>()
+                    }),
+                }
+            }
+            _ => return Ok(None),
         };
-        Box::pin(async move { result })
+        Ok(Some(resp))
     }
-}
 
-async fn run_front_discovery_sim(req: &Value) -> Result<Value, ImagePipelineFfiError> {
-    let seed = req.get("seed").and_then(Value::as_u64).unwrap_or(3);
-    let initial_identity = req_str(req, "identity")?.to_owned();
-    let probe_url = req
-        .get("probeUrl")
-        .and_then(Value::as_str)
-        .unwrap_or(FrontDiscoveryRules::FALLBACK_IMAGE_URL)
-        .to_owned();
-    let initial_now = req
-        .get("nowMs")
-        .and_then(Value::as_i64)
-        .unwrap_or(1_700_000_000_000);
-    let named: Vec<IpAddr> = req
-        .get("namedFronts")
-        .and_then(Value::as_array)
-        .map(|arr| {
-            arr.iter()
-                .filter_map(|v| v.as_str()?.parse::<IpAddr>().ok())
-                .collect()
-        })
-        .unwrap_or_default();
-    let mut specs = HashMap::new();
-    if let Some(map) = req.get("fronts").and_then(Value::as_object) {
+    pub(super) async fn try_control_async(
+        pipeline: &NativeImagePipeline,
+        op: &str,
+        req: &Value,
+    ) -> Result<Option<Value>, ImagePipelineFfiError> {
+        let resp = match op {
+            "store_chunks" => {
+                let url = req_str(req, "url")?;
+                let chunks_val = req
+                    .get("chunks")
+                    .and_then(Value::as_array)
+                    .ok_or_else(|| ImagePipelineFfiError::invalid("missing chunks"))?;
+                let mut chunks = Vec::with_capacity(chunks_val.len());
+                let mut total = 0u64;
+                for c in chunks_val {
+                    let arr = c.as_array().ok_or_else(|| {
+                        ImagePipelineFfiError::invalid("chunk must be byte array")
+                    })?;
+                    let mut bytes = Vec::with_capacity(arr.len());
+                    for b in arr {
+                        let v = b
+                            .as_u64()
+                            .ok_or_else(|| ImagePipelineFfiError::invalid("invalid byte"))?;
+                        bytes.push(v as u8);
+                    }
+                    total = total.saturating_add(bytes.len() as u64);
+                    chunks.push(bytes);
+                }
+                let expected = req.get("expectedLength").and_then(Value::as_u64);
+                let path = pipeline
+                    .inner
+                    .cache()
+                    .store_chunks(url, chunks, expected)
+                    .await
+                    .map_err(|e| ImagePipelineFfiError {
+                        kind: ImagePipelineErrorKindDto::Cache,
+                        status_code: None,
+                        message: e.to_string(),
+                    })?;
+                json!({
+                    "path": path.to_string_lossy(),
+                    "bytes": expected.unwrap_or(total),
+                })
+            }
+            "front_discovery_settled" => {
+                pipeline.inner.front_discovery_settled().await;
+                json!({ "ok": true })
+            }
+            "origin_refresh_settled" => {
+                pipeline.inner.origin_refresh_settled().await;
+                json!({ "ok": true })
+            }
+            "simulate_front_discovery" => run_front_discovery_sim(req).await?,
+            "simulate_origin_refresh" => run_origin_refresh_sim(req).await?,
+            _ => return Ok(None),
+        };
+        Ok(Some(resp))
+    }
+
+    fn parse_scores_json(val: &Value) -> BTreeMap<String, ImageRouteScore> {
+        let mut out = BTreeMap::new();
+        let Some(map) = val.as_object() else {
+            return out;
+        };
         for (k, v) in map {
-            let ip: IpAddr = k
-                .parse()
-                .map_err(|_| ImagePipelineFfiError::invalid(format!("invalid IP {k}")))?;
-            let spec: SimFrontSpec = serde_json::from_value(v.clone())
-                .map_err(|e| ImagePipelineFfiError::invalid(format!("invalid front spec: {e}")))?;
-            specs.insert(ip, spec);
-        }
-    }
-    let scores = req.get("scores").map(parse_scores_json).unwrap_or_default();
-    let steps: Vec<SimFrontStep> = req
-        .get("steps")
-        .cloned()
-        .map(serde_json::from_value)
-        .transpose()
-        .map_err(|e| ImagePipelineFfiError::invalid(format!("invalid steps: {e}")))?
-        .unwrap_or_default();
-
-    let clock_ms = Arc::new(AtomicI64::new(initial_now));
-    let idle_flag = Arc::new(std::sync::atomic::AtomicBool::new(false));
-    let backend = Arc::new(SimFrontBackend {
-        identity: Mutex::new(initial_identity),
-        discovery: Mutex::new(ImageRouteDiscovery::initial()),
-        scores: Mutex::new(scores),
-        named,
-        specs,
-        paths: Mutex::new(HashMap::new()),
-        updates: Mutex::new(Vec::new()),
-    });
-
-    let idle_ref = Arc::clone(&idle_flag);
-    let clock_ref = Arc::clone(&clock_ms);
-    let fd = FrontDiscovery::with_options(
-        Arc::clone(&backend),
-        Arc::new(move || idle_ref.load(Ordering::Acquire)),
-        Arc::new(move || probe_url.clone()),
-        Box::new(SeededFrontRng::new(seed)),
-        Arc::new(move || clock_ref.load(Ordering::Acquire)),
-    );
-
-    for step in steps {
-        match step.kind.as_str() {
-            "set_idle" => {
-                idle_flag.store(step.idle.unwrap_or(true), Ordering::Release);
-            }
-            "set_now" => {
-                if let Some(ms) = step.now_ms {
-                    clock_ms.store(ms, Ordering::Release);
-                }
-            }
-            "set_identity" => {
-                if let Some(id) = step.identity {
-                    *backend.identity.lock().unwrap_or_else(|e| e.into_inner()) = id.clone();
-                    *backend.discovery.lock().unwrap_or_else(|e| e.into_inner()) =
-                        ImageRouteDiscovery::initial();
-                    fd.reset_for_network(&id);
-                }
-            }
-            "sample" => {
-                let id = step
-                    .identity
-                    .unwrap_or_else(|| backend.current_network_identity());
-                let cand = step.candidate.unwrap_or_default();
-                let failed = step.failed.unwrap_or(true);
-                let at_ms = clock_ms.load(Ordering::Acquire);
-                let sample = if failed {
-                    ImageRouteSample::failure(cand.clone(), at_ms)
-                } else {
-                    ImageRouteSample {
-                        candidate: cand.clone(),
-                        cost: step.cost.unwrap_or(1.0),
-                        failed: false,
+            if let (Some(cost), Some(weight), Some(failure_share), Some(at_ms)) = (
+                v.get("cost").and_then(Value::as_f64),
+                v.get("weight").and_then(Value::as_f64),
+                v.get("failureShare").and_then(Value::as_f64),
+                v.get("at").and_then(Value::as_i64),
+            ) {
+                let serves_ranges = v
+                    .get("servesRanges")
+                    .and_then(Value::as_bool)
+                    .unwrap_or(true);
+                out.insert(
+                    k.clone(),
+                    ImageRouteScore {
+                        cost,
+                        weight,
+                        failure_share,
                         at_ms,
-                    }
-                };
-                {
-                    let mut sc = backend.scores.lock().unwrap_or_else(|e| e.into_inner());
-                    let entry = sc.entry(cand).or_insert(ImageRouteScore {
-                        cost: sample.cost,
-                        weight: 0.0,
-                        failure_share: 0.0,
-                        at_ms,
-                        serves_ranges: true,
-                    });
-                    entry.weight += 1.0;
-                    entry.cost = sample.cost;
-                    if failed {
-                        entry.failure_share = 1.0;
-                    }
-                    entry.at_ms = at_ms;
-                }
-                fd.note_sample(&id, &sample);
-            }
-            "settle" => {
-                fd.settled().await;
-            }
-            other => {
-                return Err(ImagePipelineFfiError::invalid(format!(
-                    "unknown sim front step: {other}"
-                )));
-            }
-        }
-    }
-    fd.settled().await;
-    fd.close();
-
-    let paths_map: serde_json::Map<String, Value> = backend
-        .paths
-        .lock()
-        .unwrap_or_else(|e| e.into_inner())
-        .iter()
-        .map(|(ip, list)| (ip.to_string(), json!(list)))
-        .collect();
-    let updates: Vec<Value> = backend
-        .updates
-        .lock()
-        .unwrap_or_else(|e| e.into_inner())
-        .iter()
-        .cloned()
-        .map(|(id, d)| json!({ "identity": id, "discovery": discovery_to_json(d) }))
-        .collect();
-    let final_disc = backend.image_route_discovery();
-    Ok(json!({
-        "paths": paths_map,
-        "updates": updates,
-        "discovery": discovery_to_json(final_disc),
-    }))
-}
-
-#[derive(Debug, Deserialize)]
-#[serde(rename_all = "camelCase")]
-struct SimOriginStep {
-    kind: String,
-    #[serde(default)]
-    idle: Option<bool>,
-    #[serde(default)]
-    now_ms: Option<i64>,
-    #[serde(default)]
-    pause_after_probes: Option<usize>,
-}
-
-struct SimOriginBackend {
-    resolved: Vec<IpAddr>,
-    ok_ips: HashSet<IpAddr>,
-    resolve_calls: AtomicUsize,
-    probed: Mutex<Vec<String>>,
-    saved: Mutex<Option<ProvenOrigins>>,
-    history: Mutex<Vec<ProvenOrigins>>,
-    pause_after: Mutex<Option<usize>>,
-    idle_flag: Arc<std::sync::atomic::AtomicBool>,
-}
-
-impl OriginRefreshBackend for SimOriginBackend {
-    fn bootstrap_no_sni_enabled(&self) -> bool {
-        true
-    }
-
-    fn proven_origins(&self) -> BoxFuture<'_, Option<ProvenOrigins>> {
-        let cur = self.saved.lock().unwrap_or_else(|e| e.into_inner()).clone();
-        Box::pin(async move { cur })
-    }
-
-    fn remember_proven_origins(&self, origins: ProvenOrigins) {
-        *self.saved.lock().unwrap_or_else(|e| e.into_inner()) = Some(origins.clone());
-        self.history
-            .lock()
-            .unwrap_or_else(|e| e.into_inner())
-            .push(origins);
-    }
-
-    fn resolve_image_origins(&self) -> BoxFuture<'_, Result<Option<Vec<IpAddr>>, String>> {
-        self.resolve_calls.fetch_add(1, Ordering::AcqRel);
-        let ips = self.resolved.clone();
-        Box::pin(async move { Ok(Some(ips)) })
-    }
-
-    fn probe_origin_image(
-        &self,
-        origin_ip: IpAddr,
-        _url: String,
-        _cancel: parfait_net::CancellationToken,
-    ) -> BoxFuture<'_, bool> {
-        let ok = self.ok_ips.contains(&origin_ip);
-        let count = {
-            let mut list = self.probed.lock().unwrap_or_else(|e| e.into_inner());
-            list.push(origin_ip.to_string());
-            list.len()
-        };
-        if self
-            .pause_after
-            .lock()
-            .unwrap_or_else(|e| e.into_inner())
-            .is_some_and(|n| count == n)
-        {
-            self.idle_flag.store(false, Ordering::Release);
-        }
-        Box::pin(async move { ok })
-    }
-}
-
-async fn run_origin_refresh_sim(req: &Value) -> Result<Value, ImagePipelineFfiError> {
-    let initial_now = req.get("nowMs").and_then(Value::as_i64).unwrap_or_else(|| {
-        SystemTime::now()
-            .duration_since(UNIX_EPOCH)
-            .map(|d| d.as_millis() as i64)
-            .unwrap_or(1_700_000_000_000)
-    });
-    let resolved: Vec<IpAddr> = req
-        .get("resolved")
-        .and_then(Value::as_array)
-        .map(|arr| {
-            arr.iter()
-                .filter_map(|v| v.as_str()?.parse::<IpAddr>().ok())
-                .collect()
-        })
-        .unwrap_or_default();
-    let ok_ips: HashSet<IpAddr> = req
-        .get("okIps")
-        .and_then(Value::as_array)
-        .map(|arr| {
-            arr.iter()
-                .filter_map(|v| v.as_str()?.parse::<IpAddr>().ok())
-                .collect()
-        })
-        .unwrap_or_default();
-    let initial_proven = req
-        .get("initialProven")
-        .filter(|v| !v.is_null())
-        .and_then(parse_proven_origins_json);
-    let steps: Vec<SimOriginStep> = req
-        .get("steps")
-        .cloned()
-        .map(serde_json::from_value)
-        .transpose()
-        .map_err(|e| ImagePipelineFfiError::invalid(format!("invalid steps: {e}")))?
-        .unwrap_or_default();
-
-    let clock_ms = Arc::new(AtomicI64::new(initial_now));
-    let idle_flag = Arc::new(std::sync::atomic::AtomicBool::new(false));
-    let backend = Arc::new(SimOriginBackend {
-        resolved,
-        ok_ips,
-        resolve_calls: AtomicUsize::new(0),
-        probed: Mutex::new(Vec::new()),
-        saved: Mutex::new(initial_proven),
-        history: Mutex::new(Vec::new()),
-        pause_after: Mutex::new(None),
-        idle_flag: Arc::clone(&idle_flag),
-    });
-
-    let idle_ref = Arc::clone(&idle_flag);
-    let clock_ref = Arc::clone(&clock_ms);
-    let mut refresh = OriginRefresh::with_clock(
-        Arc::clone(&backend),
-        Arc::new(move || idle_ref.load(Ordering::Acquire)),
-        Arc::new(|| FrontDiscoveryRules::FALLBACK_IMAGE_URL.to_owned()),
-        Arc::new(move || clock_ref.load(Ordering::Acquire)),
-    );
-
-    let mut snapshots = Vec::new();
-    let sample = ImageRouteSample::failure("origin", initial_now);
-    let mut queue = VecDeque::from(steps);
-    while let Some(step) = queue.pop_front() {
-        match step.kind.as_str() {
-            "set_idle" => idle_flag.store(step.idle.unwrap_or(true), Ordering::Release),
-            "set_now" => {
-                if let Some(ms) = step.now_ms {
-                    clock_ms.store(ms, Ordering::Release);
-                }
-            }
-            "pause_after_probes" => {
-                *backend
-                    .pause_after
-                    .lock()
-                    .unwrap_or_else(|e| e.into_inner()) = step.pause_after_probes;
-            }
-            "note_sample" => refresh.note_sample("unicom", &sample),
-            "settle" => refresh.settled().await,
-            "snapshot" => {
-                let saved = backend
-                    .saved
-                    .lock()
-                    .unwrap_or_else(|e| e.into_inner())
-                    .clone();
-                let probed = backend
-                    .probed
-                    .lock()
-                    .unwrap_or_else(|e| e.into_inner())
-                    .clone();
-                snapshots.push(json!({
-                    "resolveCalls": backend.resolve_calls.load(Ordering::Acquire),
-                    "probed": probed,
-                    "saved": saved.map(proven_origins_to_json),
-                }));
-            }
-            "recreate" => {
-                refresh.close();
-                let idle_ref = Arc::clone(&idle_flag);
-                let clock_ref = Arc::clone(&clock_ms);
-                refresh = OriginRefresh::with_clock(
-                    Arc::clone(&backend),
-                    Arc::new(move || idle_ref.load(Ordering::Acquire)),
-                    Arc::new(|| FrontDiscoveryRules::FALLBACK_IMAGE_URL.to_owned()),
-                    Arc::new(move || clock_ref.load(Ordering::Acquire)),
+                        serves_ranges,
+                    },
                 );
             }
-            other => {
-                return Err(ImagePipelineFfiError::invalid(format!(
-                    "unknown sim origin step: {other}"
-                )));
-            }
+        }
+        out
+    }
+
+    #[derive(Debug, Deserialize)]
+    #[serde(rename_all = "camelCase")]
+    struct SimFrontSpec {
+        colo: Option<String>,
+        #[serde(default = "default_ok_status")]
+        status: u16,
+        #[serde(default)]
+        headers_ms: u64,
+        #[serde(default)]
+        total_ms: Option<u64>,
+        #[serde(default)]
+        refused: bool,
+        #[serde(default)]
+        timeout: bool,
+    }
+
+    fn default_ok_status() -> u16 {
+        200
+    }
+
+    #[derive(Debug, Deserialize)]
+    #[serde(rename_all = "camelCase")]
+    struct SimFrontStep {
+        kind: String,
+        #[serde(default)]
+        idle: Option<bool>,
+        #[serde(default)]
+        now_ms: Option<i64>,
+        #[serde(default)]
+        identity: Option<String>,
+        #[serde(default)]
+        candidate: Option<String>,
+        #[serde(default)]
+        failed: Option<bool>,
+        #[serde(default)]
+        cost: Option<f64>,
+    }
+
+    struct SimFrontBackend {
+        identity: Mutex<String>,
+        discovery: Mutex<ImageRouteDiscovery>,
+        scores: Mutex<BTreeMap<String, ImageRouteScore>>,
+        named: Vec<IpAddr>,
+        specs: HashMap<IpAddr, SimFrontSpec>,
+        paths: Mutex<HashMap<IpAddr, Vec<String>>>,
+        updates: Mutex<Vec<(String, ImageRouteDiscovery)>>,
+    }
+
+    impl FrontDiscoveryBackend for SimFrontBackend {
+        fn current_network_identity(&self) -> String {
+            self.identity
+                .lock()
+                .unwrap_or_else(|e| e.into_inner())
+                .clone()
+        }
+
+        fn image_route_discovery(&self) -> ImageRouteDiscovery {
+            self.discovery
+                .lock()
+                .unwrap_or_else(|e| e.into_inner())
+                .clone()
+        }
+
+        fn current_image_route_scores(&self) -> BTreeMap<String, ImageRouteScore> {
+            self.scores
+                .lock()
+                .unwrap_or_else(|e| e.into_inner())
+                .clone()
+        }
+
+        fn update_image_route_discovery(
+            &self,
+            network_identity: &str,
+            discovery: ImageRouteDiscovery,
+        ) {
+            *self.discovery.lock().unwrap_or_else(|e| e.into_inner()) = discovery.clone();
+            self.updates
+                .lock()
+                .unwrap_or_else(|e| e.into_inner())
+                .push((network_identity.to_owned(), discovery));
+        }
+
+        fn image_fronts_named(&self) -> BoxFuture<'_, Option<Vec<IpAddr>>> {
+            let named = self.named.clone();
+            Box::pin(async move { Some(named) })
+        }
+
+        fn probe_get(
+            &self,
+            front: IpAddr,
+            url: String,
+            _max_bytes: usize,
+            _cancel: parfait_net::CancellationToken,
+        ) -> BoxFuture<'_, Result<FrontProbeHttpResponse, FrontProbeError>> {
+            let path = url
+                .split_once("://")
+                .and_then(|(_, rest)| rest.find('/').map(|idx| rest[idx..].to_owned()))
+                .unwrap_or_else(|| url.clone());
+            self.paths
+                .lock()
+                .unwrap_or_else(|e| e.into_inner())
+                .entry(front)
+                .or_default()
+                .push(path.clone());
+
+            let spec = self.specs.get(&front);
+            let result = match spec {
+                None => Err(FrontProbeError::Failed("refused".to_owned())),
+                Some(s) if s.refused => Err(FrontProbeError::Failed("refused".to_owned())),
+                Some(s) if s.timeout => Err(FrontProbeError::Failed("timeout".to_owned())),
+                Some(s) if path == "/cdn-cgi/trace" => {
+                    let body = match &s.colo {
+                        Some(colo) => format!("fl=1\ncolo={colo}\n").into_bytes(),
+                        None => b"fl=1\n".to_vec(),
+                    };
+                    Ok(FrontProbeHttpResponse {
+                        status_code: 200,
+                        body,
+                        headers_elapsed: Duration::from_millis(5),
+                        total_elapsed: Duration::from_millis(10),
+                    })
+                }
+                Some(s) => {
+                    let headers_ms = s.headers_ms;
+                    let total_ms = s.total_ms.unwrap_or(headers_ms);
+                    Ok(FrontProbeHttpResponse {
+                        status_code: s.status,
+                        body: vec![0u8; 20 * 1024],
+                        headers_elapsed: Duration::from_millis(headers_ms),
+                        total_elapsed: Duration::from_millis(total_ms),
+                    })
+                }
+            };
+            Box::pin(async move { result })
         }
     }
-    refresh.settled().await;
-    refresh.close();
 
-    let saved = backend
-        .saved
-        .lock()
-        .unwrap_or_else(|e| e.into_inner())
-        .clone();
-    let probed = backend
-        .probed
-        .lock()
-        .unwrap_or_else(|e| e.into_inner())
-        .clone();
-    Ok(json!({
-        "resolveCalls": backend.resolve_calls.load(Ordering::Acquire),
-        "probed": probed,
-        "saved": saved.map(proven_origins_to_json),
-        "snapshots": snapshots,
-    }))
+    async fn run_front_discovery_sim(req: &Value) -> Result<Value, ImagePipelineFfiError> {
+        let seed = req.get("seed").and_then(Value::as_u64).unwrap_or(3);
+        let initial_identity = req_str(req, "identity")?.to_owned();
+        let probe_url = req
+            .get("probeUrl")
+            .and_then(Value::as_str)
+            .unwrap_or(FrontDiscoveryRules::FALLBACK_IMAGE_URL)
+            .to_owned();
+        let initial_now = req
+            .get("nowMs")
+            .and_then(Value::as_i64)
+            .unwrap_or(1_700_000_000_000);
+        let named: Vec<IpAddr> = req
+            .get("namedFronts")
+            .and_then(Value::as_array)
+            .map(|arr| {
+                arr.iter()
+                    .filter_map(|v| v.as_str()?.parse::<IpAddr>().ok())
+                    .collect()
+            })
+            .unwrap_or_default();
+        let mut specs = HashMap::new();
+        if let Some(map) = req.get("fronts").and_then(Value::as_object) {
+            for (k, v) in map {
+                let ip: IpAddr = k
+                    .parse()
+                    .map_err(|_| ImagePipelineFfiError::invalid(format!("invalid IP {k}")))?;
+                let spec: SimFrontSpec = serde_json::from_value(v.clone()).map_err(|e| {
+                    ImagePipelineFfiError::invalid(format!("invalid front spec: {e}"))
+                })?;
+                specs.insert(ip, spec);
+            }
+        }
+        let scores = req.get("scores").map(parse_scores_json).unwrap_or_default();
+        let steps: Vec<SimFrontStep> = req
+            .get("steps")
+            .cloned()
+            .map(serde_json::from_value)
+            .transpose()
+            .map_err(|e| ImagePipelineFfiError::invalid(format!("invalid steps: {e}")))?
+            .unwrap_or_default();
+
+        let clock_ms = Arc::new(AtomicI64::new(initial_now));
+        let idle_flag = Arc::new(std::sync::atomic::AtomicBool::new(false));
+        let backend = Arc::new(SimFrontBackend {
+            identity: Mutex::new(initial_identity),
+            discovery: Mutex::new(ImageRouteDiscovery::initial()),
+            scores: Mutex::new(scores),
+            named,
+            specs,
+            paths: Mutex::new(HashMap::new()),
+            updates: Mutex::new(Vec::new()),
+        });
+
+        let idle_ref = Arc::clone(&idle_flag);
+        let clock_ref = Arc::clone(&clock_ms);
+        let fd = FrontDiscovery::with_options(
+            Arc::clone(&backend),
+            Arc::new(move || idle_ref.load(Ordering::Acquire)),
+            Arc::new(move || probe_url.clone()),
+            Box::new(SeededFrontRng::new(seed)),
+            Arc::new(move || clock_ref.load(Ordering::Acquire)),
+        );
+
+        for step in steps {
+            match step.kind.as_str() {
+                "set_idle" => {
+                    idle_flag.store(step.idle.unwrap_or(true), Ordering::Release);
+                }
+                "set_now" => {
+                    if let Some(ms) = step.now_ms {
+                        clock_ms.store(ms, Ordering::Release);
+                    }
+                }
+                "set_identity" => {
+                    if let Some(id) = step.identity {
+                        *backend.identity.lock().unwrap_or_else(|e| e.into_inner()) = id.clone();
+                        *backend.discovery.lock().unwrap_or_else(|e| e.into_inner()) =
+                            ImageRouteDiscovery::initial();
+                        fd.reset_for_network(&id);
+                    }
+                }
+                "sample" => {
+                    let id = step
+                        .identity
+                        .unwrap_or_else(|| backend.current_network_identity());
+                    let cand = step.candidate.unwrap_or_default();
+                    let failed = step.failed.unwrap_or(true);
+                    let at_ms = clock_ms.load(Ordering::Acquire);
+                    let sample = if failed {
+                        ImageRouteSample::failure(cand.clone(), at_ms)
+                    } else {
+                        ImageRouteSample {
+                            candidate: cand.clone(),
+                            cost: step.cost.unwrap_or(1.0),
+                            failed: false,
+                            at_ms,
+                        }
+                    };
+                    {
+                        let mut sc = backend.scores.lock().unwrap_or_else(|e| e.into_inner());
+                        let entry = sc.entry(cand).or_insert(ImageRouteScore {
+                            cost: sample.cost,
+                            weight: 0.0,
+                            failure_share: 0.0,
+                            at_ms,
+                            serves_ranges: true,
+                        });
+                        entry.weight += 1.0;
+                        entry.cost = sample.cost;
+                        if failed {
+                            entry.failure_share = 1.0;
+                        }
+                        entry.at_ms = at_ms;
+                    }
+                    fd.note_sample(&id, &sample);
+                }
+                "settle" => {
+                    fd.settled().await;
+                }
+                other => {
+                    return Err(ImagePipelineFfiError::invalid(format!(
+                        "unknown sim front step: {other}"
+                    )));
+                }
+            }
+        }
+        fd.settled().await;
+        fd.close();
+
+        let paths_map: serde_json::Map<String, Value> = backend
+            .paths
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .iter()
+            .map(|(ip, list)| (ip.to_string(), json!(list)))
+            .collect();
+        let updates: Vec<Value> = backend
+            .updates
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .iter()
+            .cloned()
+            .map(|(id, d)| json!({ "identity": id, "discovery": discovery_to_json(d) }))
+            .collect();
+        let final_disc = backend.image_route_discovery();
+        Ok(json!({
+            "paths": paths_map,
+            "updates": updates,
+            "discovery": discovery_to_json(final_disc),
+        }))
+    }
+
+    #[derive(Debug, Deserialize)]
+    #[serde(rename_all = "camelCase")]
+    struct SimOriginStep {
+        kind: String,
+        #[serde(default)]
+        idle: Option<bool>,
+        #[serde(default)]
+        now_ms: Option<i64>,
+        #[serde(default)]
+        pause_after_probes: Option<usize>,
+    }
+
+    struct SimOriginBackend {
+        resolved: Vec<IpAddr>,
+        ok_ips: HashSet<IpAddr>,
+        resolve_calls: AtomicUsize,
+        probed: Mutex<Vec<String>>,
+        saved: Mutex<Option<ProvenOrigins>>,
+        history: Mutex<Vec<ProvenOrigins>>,
+        pause_after: Mutex<Option<usize>>,
+        idle_flag: Arc<std::sync::atomic::AtomicBool>,
+    }
+
+    impl OriginRefreshBackend for SimOriginBackend {
+        fn bootstrap_no_sni_enabled(&self) -> bool {
+            true
+        }
+
+        fn proven_origins(&self) -> BoxFuture<'_, Option<ProvenOrigins>> {
+            let cur = self.saved.lock().unwrap_or_else(|e| e.into_inner()).clone();
+            Box::pin(async move { cur })
+        }
+
+        fn remember_proven_origins(&self, origins: ProvenOrigins) {
+            *self.saved.lock().unwrap_or_else(|e| e.into_inner()) = Some(origins.clone());
+            self.history
+                .lock()
+                .unwrap_or_else(|e| e.into_inner())
+                .push(origins);
+        }
+
+        fn resolve_image_origins(&self) -> BoxFuture<'_, Result<Option<Vec<IpAddr>>, String>> {
+            self.resolve_calls.fetch_add(1, Ordering::AcqRel);
+            let ips = self.resolved.clone();
+            Box::pin(async move { Ok(Some(ips)) })
+        }
+
+        fn probe_origin_image(
+            &self,
+            origin_ip: IpAddr,
+            _url: String,
+            _cancel: parfait_net::CancellationToken,
+        ) -> BoxFuture<'_, bool> {
+            let ok = self.ok_ips.contains(&origin_ip);
+            let count = {
+                let mut list = self.probed.lock().unwrap_or_else(|e| e.into_inner());
+                list.push(origin_ip.to_string());
+                list.len()
+            };
+            if self
+                .pause_after
+                .lock()
+                .unwrap_or_else(|e| e.into_inner())
+                .is_some_and(|n| count == n)
+            {
+                self.idle_flag.store(false, Ordering::Release);
+            }
+            Box::pin(async move { ok })
+        }
+    }
+
+    async fn run_origin_refresh_sim(req: &Value) -> Result<Value, ImagePipelineFfiError> {
+        let initial_now = req.get("nowMs").and_then(Value::as_i64).unwrap_or_else(|| {
+            SystemTime::now()
+                .duration_since(UNIX_EPOCH)
+                .map(|d| d.as_millis() as i64)
+                .unwrap_or(1_700_000_000_000)
+        });
+        let resolved: Vec<IpAddr> = req
+            .get("resolved")
+            .and_then(Value::as_array)
+            .map(|arr| {
+                arr.iter()
+                    .filter_map(|v| v.as_str()?.parse::<IpAddr>().ok())
+                    .collect()
+            })
+            .unwrap_or_default();
+        let ok_ips: HashSet<IpAddr> = req
+            .get("okIps")
+            .and_then(Value::as_array)
+            .map(|arr| {
+                arr.iter()
+                    .filter_map(|v| v.as_str()?.parse::<IpAddr>().ok())
+                    .collect()
+            })
+            .unwrap_or_default();
+        let initial_proven = req
+            .get("initialProven")
+            .filter(|v| !v.is_null())
+            .and_then(parse_proven_origins_json);
+        let steps: Vec<SimOriginStep> = req
+            .get("steps")
+            .cloned()
+            .map(serde_json::from_value)
+            .transpose()
+            .map_err(|e| ImagePipelineFfiError::invalid(format!("invalid steps: {e}")))?
+            .unwrap_or_default();
+
+        let clock_ms = Arc::new(AtomicI64::new(initial_now));
+        let idle_flag = Arc::new(std::sync::atomic::AtomicBool::new(false));
+        let backend = Arc::new(SimOriginBackend {
+            resolved,
+            ok_ips,
+            resolve_calls: AtomicUsize::new(0),
+            probed: Mutex::new(Vec::new()),
+            saved: Mutex::new(initial_proven),
+            history: Mutex::new(Vec::new()),
+            pause_after: Mutex::new(None),
+            idle_flag: Arc::clone(&idle_flag),
+        });
+
+        let idle_ref = Arc::clone(&idle_flag);
+        let clock_ref = Arc::clone(&clock_ms);
+        let mut refresh = OriginRefresh::with_clock(
+            Arc::clone(&backend),
+            Arc::new(move || idle_ref.load(Ordering::Acquire)),
+            Arc::new(|| FrontDiscoveryRules::FALLBACK_IMAGE_URL.to_owned()),
+            Arc::new(move || clock_ref.load(Ordering::Acquire)),
+        );
+
+        let mut snapshots = Vec::new();
+        let sample = ImageRouteSample::failure("origin", initial_now);
+        let mut queue = VecDeque::from(steps);
+        while let Some(step) = queue.pop_front() {
+            match step.kind.as_str() {
+                "set_idle" => idle_flag.store(step.idle.unwrap_or(true), Ordering::Release),
+                "set_now" => {
+                    if let Some(ms) = step.now_ms {
+                        clock_ms.store(ms, Ordering::Release);
+                    }
+                }
+                "pause_after_probes" => {
+                    *backend
+                        .pause_after
+                        .lock()
+                        .unwrap_or_else(|e| e.into_inner()) = step.pause_after_probes;
+                }
+                "note_sample" => refresh.note_sample("unicom", &sample),
+                "settle" => refresh.settled().await,
+                "snapshot" => {
+                    let saved = backend
+                        .saved
+                        .lock()
+                        .unwrap_or_else(|e| e.into_inner())
+                        .clone();
+                    let probed = backend
+                        .probed
+                        .lock()
+                        .unwrap_or_else(|e| e.into_inner())
+                        .clone();
+                    snapshots.push(json!({
+                        "resolveCalls": backend.resolve_calls.load(Ordering::Acquire),
+                        "probed": probed,
+                        "saved": saved.map(proven_origins_to_json),
+                    }));
+                }
+                "recreate" => {
+                    refresh.close();
+                    let idle_ref = Arc::clone(&idle_flag);
+                    let clock_ref = Arc::clone(&clock_ms);
+                    refresh = OriginRefresh::with_clock(
+                        Arc::clone(&backend),
+                        Arc::new(move || idle_ref.load(Ordering::Acquire)),
+                        Arc::new(|| FrontDiscoveryRules::FALLBACK_IMAGE_URL.to_owned()),
+                        Arc::new(move || clock_ref.load(Ordering::Acquire)),
+                    );
+                }
+                other => {
+                    return Err(ImagePipelineFfiError::invalid(format!(
+                        "unknown sim origin step: {other}"
+                    )));
+                }
+            }
+        }
+        refresh.settled().await;
+        refresh.close();
+
+        let saved = backend
+            .saved
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .clone();
+        let probed = backend
+            .probed
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .clone();
+        Ok(json!({
+            "resolveCalls": backend.resolve_calls.load(Ordering::Acquire),
+            "probed": probed,
+            "saved": saved.map(proven_origins_to_json),
+            "snapshots": snapshots,
+        }))
+    }
 }

@@ -633,14 +633,16 @@ void main() {
         (standing.cloudflare, standing.colo, standing.inUse),
         (2, 'HKG', true),
       );
+      const loopbackPort = 8080;
+      final loopbackUrl = 'http://127.0.0.1:$loopbackPort';
       final cfgJson = _cfg(
         mode: 'automatic',
         network: 'home',
-        loopback: 'http://127.0.0.1:8080',
+        loopback: loopbackUrl,
       ).toNativeConfigJson(h.dir.path);
       expect(
         (cfgJson['cacheDir'], cfgJson['devLoopbackOrigin']),
-        (h.dir.path, 'http://127.0.0.1:8080'),
+        (h.dir.path, loopbackUrl),
       );
     },
   );
@@ -737,14 +739,22 @@ void main() {
       );
       expect(s1.targetHosts, ['i.pximg.net']);
 
+      const holdPath = '/__pixiv__/i.pximg.net/hold/rebuild.png';
+      final midFlight = fetch('https://i.pximg.net/hold/rebuild.png');
+      await pollUntil(() => s1.hits[holdPath] == 1);
       backend.applyConfig(_cfg(mode: 'auto', doh: doh, loopback: s2.origin));
+      await pollUntil(() => s2.hits[holdPath] == 1);
+      s2.release();
+      expect((await midFlight).bytes, onePixelPng.length);
+      expect(s2.targetHosts, ['i.pximg.net']);
+
       expect(
         (await fetch(
           'https://i.pximg.net/img-master/img/loopback_2.png',
         )).bytes,
         onePixelPng.length,
       );
-      expect(s2.targetHosts, ['i.pximg.net']);
+      expect(s2.targetHosts, ['i.pximg.net', 'i.pximg.net']);
 
       active = mkPol(NetworkMode.directOnly);
       backend.applyConfig(_cfg(mode: 'directOnly', doh: doh, blocked: blocked));
@@ -758,8 +768,8 @@ void main() {
           ),
         ),
       );
-      expect(s1.targetHosts, hasLength(1));
-      expect(s2.targetHosts, hasLength(1));
+      expect(s1.targetHosts, hasLength(2));
+      expect(s2.targetHosts, hasLength(2));
     },
   );
 }

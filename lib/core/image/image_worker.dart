@@ -82,19 +82,22 @@ class ImageWorkerConfig {
     return imageSource;
   }
 
+  static int? _nonNegativeMs(Duration? d) =>
+      d == null ? null : (d.inMilliseconds < 0 ? 0 : d.inMilliseconds);
+
   Map<String, Object?> toNativeConfigJson(String cacheDir) => {
     'cacheDir': cacheDir,
     'maxCacheBytes': maxCacheBytes,
     'deferredCacheScan': deferredCacheScan,
     'foregroundSlots': ?foregroundSlots,
     'backgroundSlots': ?backgroundSlots,
-    'cancelGraceMs': ?cancelGrace?.inMilliseconds,
+    'cancelGraceMs': ?_nonNegativeMs(cancelGrace),
     'maxHedges': ?maxHedges,
-    'headersTimeoutMs': ?headersTimeout?.inMilliseconds,
-    'bodyTimeoutMs': ?bodyTimeout?.inMilliseconds,
+    'headersTimeoutMs': ?_nonNegativeMs(headersTimeout),
+    'bodyTimeoutMs': ?_nonNegativeMs(bodyTimeout),
     'maxHedgeBytes': ?maxHedgeBytes,
-    'continuedStallMs': ?continuedStall?.inMilliseconds,
-    'continuedHeadersStallMs': ?continuedHeadersStall?.inMilliseconds,
+    'continuedStallMs': ?_nonNegativeMs(continuedStall),
+    'continuedHeadersStallMs': ?_nonNegativeMs(continuedHeadersStall),
     'continuedMaxContinuations': ?continuedMaxContinuations,
     'imageMirror': ?effectiveMirrorSource,
     'echFrontHost': echFrontHost,

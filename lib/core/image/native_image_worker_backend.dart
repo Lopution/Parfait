@@ -27,6 +27,7 @@ class NativeImageWorkerBackend implements ImageWorkerBackend {
     required bool requireLiveTransport,
   }) : _policyReader = policyReader,
        _activePolicy = activePolicy,
+       _lastPolicyRevision = activePolicy.revision.value,
        _config = config,
        _cacheDir = cacheDir,
        _pipeline = pipeline,
@@ -63,6 +64,7 @@ class NativeImageWorkerBackend implements ImageWorkerBackend {
 
   final NetworkAccessPolicy Function() _policyReader;
   NetworkAccessPolicy _activePolicy;
+  int _lastPolicyRevision;
   ImageWorkerConfig _config;
   final String _cacheDir;
   final ImageDemand demand;
@@ -184,7 +186,12 @@ class NativeImageWorkerBackend implements ImageWorkerBackend {
     return completer.future;
   }
 
-  Future<void> _runFetch(int id, _PendingFetch entry, bool foreground) async {
+  Future<void> _runFetch(
+    int id,
+    _PendingFetch entry,
+    bool foreground, {
+    bool retriedOnRebuild = false,
+  }) async {
     if (entry.cancel.isCompleted) return;
     final pipeline = _pipeline;
     try {
@@ -210,6 +217,14 @@ class NativeImageWorkerBackend implements ImageWorkerBackend {
       );
     } on native.ImagePipelineFfiError catch (error) {
       _drainSideEffects(pipeline);
+      if (error.kind == native.ImagePipelineErrorKindDto.disposed &&
+          !retriedOnRebuild &&
+          _dead == null &&
+          !identical(pipeline, _pipeline) &&
+          !entry.cancel.isCompleted &&
+          _pending.containsKey(id)) {
+        return _runFetch(id, entry, foreground, retriedOnRebuild: true);
+      }
       _finish(id, (pending) {
         switch (error.kind) {
           case native.ImagePipelineErrorKindDto.dropped:
@@ -395,7 +410,10 @@ class NativeImageWorkerBackend implements ImageWorkerBackend {
         'origins': origins.toJson(),
       });
     }
-    if (config.networkIdentity != previous.networkIdentity) {
+    final latestRev = latestPolicy.revision.value;
+    if (config.networkIdentity != previous.networkIdentity ||
+        latestRev != _lastPolicyRevision) {
+      _lastPolicyRevision = latestRev;
       _controlSyncSafe(_pipeline, 'sync_network_revision');
     }
     _drainSideEffects(_pipeline);
@@ -413,6 +431,7 @@ class NativeImageWorkerBackend implements ImageWorkerBackend {
       config: config.toNativeConfigJson(_cacheDir),
     );
     _activePolicy = nextPolicy;
+    _lastPolicyRevision = nextPolicy.revision.value;
     _pipeline = nextPipeline;
     _attachProgressStream();
     _kickDeferredScanIfNeeded(_pipeline, config);
@@ -436,10 +455,12 @@ class NativeImageWorkerBackend implements ImageWorkerBackend {
     bool bindIfInitial = true,
   }) {
     if (_dead != null) return;
-    _controlSyncSafe(_pipeline, 'on_network_changed', {
+    final res = _controlSyncSafe(_pipeline, 'on_network_changed', {
       'networkIdentity': networkIdentity,
       'bindIfInitial': bindIfInitial,
     });
+    final rev = (res?['revisionValue'] as num?)?.toInt();
+    if (rev != null) _lastPolicyRevision = rev;
     _drainSideEffects(_pipeline);
   }
 
@@ -503,15 +524,16 @@ class NativeImageWorkerBackend implements ImageWorkerBackend {
     }
   }
 
-  void _controlSyncSafe(
+  Map<String, Object?>? _controlSyncSafe(
     native.NativeImagePipeline pipeline,
     String op, [
     Map<String, Object?>? args,
   ]) {
     try {
-      native.ParfaitImagePipelineBridge.controlSync(pipeline, op, args);
+      return native.ParfaitImagePipelineBridge.controlSync(pipeline, op, args);
     } on Object {
       // Disposed pipeline ignores late control calls.
+      return null;
     }
   }
 

@@ -6,7 +6,7 @@ use std::collections::{HashMap, HashSet};
 use std::error::Error;
 use std::fmt;
 use std::path::PathBuf;
-use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicI64, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, RwLock};
 use std::time::Duration;
 
@@ -356,6 +356,7 @@ struct PipelineInner {
     global_progress_listener: Arc<Mutex<Option<UrlProgressListener>>>,
     next_request_id: AtomicU64,
     network_epoch: Arc<AtomicU64>,
+    last_synced_revision: AtomicI64,
     disposed: AtomicBool,
 }
 
@@ -541,7 +542,8 @@ impl ParfaitImagePipeline {
         };
 
         // Sync initial persisted discovery & proven origins into the shared policy.
-        let active_identity = policy.revision().network_identity;
+        let initial_rev = policy.revision();
+        let active_identity = initial_rev.network_identity;
         if let Some(initial_disc) = config.initial_discovery.take() {
             discovery_memory.reseed(&active_identity, Some(initial_disc.clone()));
             sync_discovery_to_policy(&policy, &active_identity, &initial_disc);
@@ -645,6 +647,7 @@ impl ParfaitImagePipeline {
                 global_progress_listener,
                 next_request_id: AtomicU64::new(1),
                 network_epoch,
+                last_synced_revision: AtomicI64::new(initial_rev.value),
                 disposed: AtomicBool::new(false),
             }),
         })
@@ -854,17 +857,25 @@ impl ParfaitImagePipeline {
     pub fn reseed_discovery(&self, network_identity: &str, discovery: Option<ImageRouteDiscovery>) {
         self.inner
             .discovery_memory
-            .reseed(network_identity, discovery.clone());
+            .reseed(network_identity, discovery);
         if self.inner.policy.revision().network_identity == network_identity {
-            let effective = discovery.unwrap_or_else(ImageRouteDiscovery::initial);
+            let effective = self
+                .inner
+                .discovery_memory
+                .discovery_or_initial(network_identity);
             sync_discovery_to_policy(&self.inner.policy, network_identity, &effective);
         }
     }
 
     /// Replaces remembered proven origin IPs and syncs them into the shared policy.
     pub fn reseed_proven_origins(&self, origins: Option<ProvenOrigins>) {
-        self.inner.origins_memory.reseed(origins.clone());
-        let addrs = origins.map(|p| p.addresses).unwrap_or_default();
+        self.inner.origins_memory.reseed(origins);
+        let addrs = self
+            .inner
+            .origins_memory
+            .current()
+            .map(|p| p.addresses)
+            .unwrap_or_default();
         self.inner.policy.remember_proven_origins(addrs);
     }
 
@@ -902,7 +913,11 @@ impl ParfaitImagePipeline {
                 .advance_network_revision(Some(new_identity))
         };
 
-        if next.value != prev.value {
+        let prev_synced = self
+            .inner
+            .last_synced_revision
+            .swap(next.value, Ordering::AcqRel);
+        if next.value != prev.value || next.value != prev_synced {
             self.inner.network_epoch.fetch_add(1, Ordering::AcqRel);
             self.inner
                 .front_discovery
@@ -918,13 +933,20 @@ impl ParfaitImagePipeline {
     }
 
     /// Synchronizes front discovery and retry-epoch state after the shared
-    /// [`ParfaitNetworkPolicy`] already advanced its revision externally.
+    /// [`ParfaitNetworkPolicy`] already updated its revision or bound its
+    /// initial network identity (`NET-19`) externally.
     pub fn sync_network_revision(&self) -> NetworkRevision {
         let rev = self.inner.policy.revision();
-        self.inner.network_epoch.fetch_add(1, Ordering::AcqRel);
-        self.inner
-            .front_discovery
-            .reset_for_network(&rev.network_identity);
+        let prev = self
+            .inner
+            .last_synced_revision
+            .swap(rev.value, Ordering::AcqRel);
+        if rev.value != prev {
+            self.inner.network_epoch.fetch_add(1, Ordering::AcqRel);
+            self.inner
+                .front_discovery
+                .reset_for_network(&rev.network_identity);
+        }
         let disc = self
             .inner
             .discovery_memory
