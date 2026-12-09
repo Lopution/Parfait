@@ -1,0 +1,9 @@
+[package]
+name = "parfait-cli"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "Standalone CLI proving parfait-core runs without Flutter."
+
+[dependencies]
+parfait-core.workspace = true
