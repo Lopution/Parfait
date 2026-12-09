@@ -10,6 +10,7 @@ import 'dart:typed_data';
 
 import 'package:clock/clock.dart';
 import 'package:http/http.dart' as http;
+import 'package:parfait_native/parfait_native.dart' as native;
 import 'package:parfait_native/rhttp_compat.dart' as rhttp;
 
 import '../auth/credential.dart';
@@ -414,15 +415,11 @@ class PixivHttpClient {
 
   /// 401 always; 400 only when the OAuth error body says invalid_grant
   /// (expired token surfaced as 400 by some endpoints).
-  static bool _isAuthFailure(http.Response response) {
-    if (response.statusCode == 401) return true;
-    if (response.statusCode != 400) return false;
-    try {
-      return utf8.decode(response.bodyBytes).contains('invalid_grant');
-    } on FormatException {
-      return false;
-    }
-  }
+  static bool _isAuthFailure(http.Response response) =>
+      native.authIsAuthFailure(
+        statusCode: response.statusCode,
+        body: response.bodyBytes,
+      );
 
   /// Shares only uncancelled GETs. A caller with a cancellation token keeps an
   /// independent request so cancelling one view cannot cancel another view's

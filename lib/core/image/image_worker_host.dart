@@ -4,6 +4,7 @@ import 'dart:isolate';
 
 import 'package:meta/meta.dart';
 import 'package:http/http.dart' as http;
+import 'package:parfait_native/parfait_native.dart';
 import 'package:parfait_native/rhttp_compat.dart';
 
 import '../network/compat/front_discovery.dart';
@@ -73,13 +74,20 @@ class ImageProgressThrottle {
 /// Isolate entry point. Spawned with a map:
 /// `{sendPort, config, cacheDir}`.
 @pragma('vm:entry-point')
-void imageWorkerEntry(Map<String, Object?> args) {
+Future<void> imageWorkerEntry(Map<String, Object?> args) async {
+  final sendPort = args['sendPort'] as SendPort;
+  try {
+    await ParfaitNative.init();
+  } on Object catch (error) {
+    sendPort.send(encodeWorkerEvent(InitErrorEvent('$error')));
+    return;
+  }
   final host = ImageWorkerHost(
-    mainSendPort: args['sendPort'] as SendPort,
+    mainSendPort: sendPort,
     config: ImageWorkerConfig.fromJson((args['config'] as Map).cast()),
     cacheDir: args['cacheDir'] as String,
   );
-  unawaited(host.run());
+  await host.run();
 }
 
 /// The orchestrator inside the image-worker isolate.

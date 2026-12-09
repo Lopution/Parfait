@@ -162,12 +162,10 @@ Future<void> _run({
   // detail visit re-decodes evicted cards (visible stutter). 256MB keeps
   // the three retained feeds + a detail page resident.
   PaintingBinding.instance.imageCache.maximumSizeBytes = 256 << 20;
-  // Start the Rust transport without blocking the first frame: the network
-  // policy waits on [RhttpGate.ready] before any request, so the UI (boot,
-  // settings load, account restore) renders while rhttp initialises. The
-  // original behaviour propagated init failure by throwing here; the gate
-  // now surfaces it as a network error on the first request instead.
-  RhttpGate.ready = rhttp.Rhttp.init();
+  // Initialize the unified Rust native library (parfait_native) before runApp
+  // so synchronous parfait-core FFI helpers (IP/DNS/route-score/PKCE/transfer
+  // codecs) and the transitional rhttp transport are ready on the first frame.
+  await (RhttpGate.ready = rhttp.Rhttp.init());
   if (PlatformCaps.system().isAndroid) unawaited(freeRasterThreads());
   // The desktop window is placed before the first frame: the saved size and
   // position, fitted to a display's work area, instead of the runner's
