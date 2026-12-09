@@ -4,7 +4,7 @@ reviewed: 2026-12-05
 
 # Backend
 
-Data, platform and build code: `lib/core`, `android/`, `plugins/rhttp`,
+Data, platform and build code: `lib/core`, `android/`, `rust/`, `plugins/parfait_native`,
 `.github/workflows`, `tool/`. Format and admission rules for every spec
 file are in the [spec root](../index.md).
 
@@ -33,7 +33,7 @@ file are in the [spec root](../index.md).
 | [errors.md](./errors.md) | Error types, user-facing failure copy, CrashLog, logging. |
 | [settings-store.md](./settings-store.md) | Persisted settings, secrets, credentials, account transfer. |
 | [android.md](./android.md) | Platform channels, intents, haptics, the login WebView. |
-| [rust-plugin.md](./rust-plugin.md) | The rhttp fork, FRB versions, Cargo features. |
+| [rust-plugin.md](./rust-plugin.md) | Unified `parfait_native` plugin, `parfait-core`, FRB versions, Cargo features. |
 | [release.md](./release.md) | APK builds, signing, size gates, the updater, CI workflows, toolchain upgrades. |
 
 ## Quality Check

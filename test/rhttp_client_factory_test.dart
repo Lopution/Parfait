@@ -3,7 +3,7 @@ import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:parfait/core/network/compat/network_contracts.dart';
 import 'package:parfait/core/network/compat/rhttp_client_factory.dart';
-import 'package:rhttp/rhttp.dart' as rhttp;
+import 'package:parfait_native/rhttp_compat.dart' as rhttp;
 
 const _revision = NetworkRevision(0);
 const _ech = [0xfe, 0x0d];
@@ -228,5 +228,20 @@ void main() {
         RhttpClientFactory.directConnectTimeout,
       );
     });
+
+    test(
+      'create fails loudly before Rhttp.init even when ParfaitNative is initialized',
+      () {
+        expect(rhttp.Rhttp.isInitialized, isFalse);
+        expect(
+          () => RhttpClientFactory.create(
+            NetworkRoute.direct(_revision),
+            'app-api.pixiv.net',
+            PixivDestinationPurpose.appApi,
+          ),
+          throwsStateError,
+        );
+      },
+    );
   });
 }

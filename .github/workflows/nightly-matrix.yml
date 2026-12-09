@@ -42,5 +42,13 @@ jobs:
           channel: "stable"
           cache: true
       - run: flutter pub get --enforce-lockfile
+      - run: rustup toolchain install
+      - uses: Swatinem/rust-cache@6323deb102c322ba6fcbdcafc7e3dddab59af2b6 # v2.9.2
+        with:
+          workspaces: rust
+          shared-key: host-test
+          save-if: "false"
+      - name: Build host parfait_native library for matrix tests
+        run: cargo build --manifest-path rust/Cargo.toml -p parfait_native --locked
       - name: Run full matrix tests
         run: flutter test -t matrix test/locale_layout/

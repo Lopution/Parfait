@@ -112,14 +112,14 @@ reviewed: 2026-12-06
 ## CI
 
 ### REL-08 The Rust cache names cargokit's target directory
-- **Rule:** cargokit builds into `build/rhttp/build` (Android),
-  `build/windows/x64/plugins/rhttp/cargokit_build` (Windows),
-  `build/linux/x64/<mode>/plugins/rhttp/cargokit_build` (Linux) and the Xcode
-  Pods `rhttp.build` intermediates (macOS/iOS), not `rust/target`; the
+- **Rule:** cargokit builds into `build/parfait_native/build` (Android),
+  `build/windows/x64/plugins/parfait_native/cargokit_build` (Windows),
+  `build/linux/x64/<mode>/plugins/parfait_native/cargokit_build` (Linux) and the Xcode
+  Pods `parfait_native.build` intermediates (macOS/iOS), not `rust/target`; the
   `Swatinem/rust-cache` `workspaces` entry must name those directories and
   separate `shared-key` by build profile. `ci.yml` and `release.yml` share
   `shared-key: android`.
-- **Why:** Naming `rust/target` gave cache hits that rebuilt rhttp from
+- **Why:** Naming `rust/target` gave cache hits that rebuilt `parfait_native` from
   scratch.
 - **Check:** `tool/check_repo_invariants.py`
 - **Code:** `.github/workflows/ci.yml`, `.github/workflows/windows.yml`, `.github/workflows/linux.yml`, `.github/workflows/apple.yml`
@@ -182,7 +182,7 @@ reviewed: 2026-12-06
 - **Why:** Hand-merged locks and half-done coupled upgrades broke builds
   and storage formats.
 - **Check:** manual
-- **Code:** `pubspec.lock`, `plugins/rhttp/rhttp/rust/Cargo.lock`
+- **Code:** `pubspec.lock`, `rust/Cargo.lock`
 
 ### REL-12 One Rust pin, at the app root
 - **Rule:** `rust-toolchain.toml` lives at the repository root; bumping
@@ -197,14 +197,14 @@ reviewed: 2026-12-06
 - **Rule:** A package vendored under `plugins/` keeps an `UPSTREAM.md`
   with the upstream repository, tag and version, every difference and why,
   and when the fork can be dropped. The commit that syncs upstream or
-  changes the fork updates it. `plugins/rhttp/UPSTREAM.md` and
+  changes the fork updates it. `plugins/parfait_native/UPSTREAM.md` and
   `plugins/flutter_inappwebview_android/UPSTREAM.md` are the two today. A
   dependency pinned to a fork commit in `pubspec.yaml` says the same in
   its comment there (`easy_refresh`).
 - **Why:** The webview fork's pubspec note claimed one difference while
   it carried two; a sync would have dropped the reverse-image upload slot.
 - **Check:** `tool/check_repo_invariants.py`
-- **Code:** `plugins/rhttp/UPSTREAM.md`, `plugins/flutter_inappwebview_android/UPSTREAM.md`, `pubspec.yaml`
+- **Code:** `plugins/parfait_native/UPSTREAM.md`, `plugins/flutter_inappwebview_android/UPSTREAM.md`, `pubspec.yaml`
 
 ### REL-17 Dependency upgrades start from a risk table
 - **Rule:** Monthly, review `flutter pub outdated` (app and plugin),
@@ -220,7 +220,7 @@ reviewed: 2026-12-06
 - **Why:** Version-number upgrades risked breaking Android builds
   (`rustls-platform-verifier`) and profile fling physics (`easy_refresh`).
 - **Check:** `tool/check_repo_invariants.py` (workflow action SHA pinning); risk table manual
-- **Code:** `pubspec.yaml`, `plugins/rhttp/rhttp/rust/Cargo.toml`, `.github/workflows/ci.yml`
+- **Code:** `pubspec.yaml`, `rust/Cargo.toml`, `rust/crates/parfait-ffi/Cargo.toml`, `.github/workflows/ci.yml`
 
 ## Process
 

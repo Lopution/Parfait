@@ -4,6 +4,7 @@ import 'dart:typed_data';
 import 'dart:ui' as ui;
 
 import 'package:image/image.dart' as img;
+import 'package:parfait_native/parfait_native.dart' show ParfaitNative;
 
 import '../download/download_destination.dart';
 import '../download/download_manager.dart' show classifyDownloadFailure;
@@ -244,9 +245,10 @@ class _UgoiraGifWorker {
   }
 }
 
-void _ugoiraGifWorkerMain(List<Object> args) {
+Future<void> _ugoiraGifWorkerMain(List<Object> args) async {
   final parentPort = args[0] as SendPort;
   final workerLimits = args[1] as UgoiraLimits;
+  await ParfaitNative.init();
   final commands = ReceivePort();
   parentPort.send(commands.sendPort);
   final encoder = img.GifEncoder(

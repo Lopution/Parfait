@@ -8,11 +8,11 @@ Enforces previously-manual spec rules via stdlib Python (no external deps):
   - REL-12: One `rust-toolchain.toml` at repo root, none nested under `plugins/`.
   - REL-17: Every third-party workflow `uses:` is pinned to a 40-char commit SHA.
   - REL-18: Every vendored directory under `plugins/*/` carries `UPSTREAM.md`.
-  - RHTTP-04: `plugins/rhttp/rhttp/android/build.gradle.kts` does not apply
+  - RHTTP-04: `plugins/parfait_native/android/build.gradle.kts` does not apply
               `org.jetbrains.kotlin.android`.
-  - RHTTP-05: `plugins/rhttp/rhttp/rust/Cargo.toml` keeps reqwest `"query"`.
-  - RHTTP-06: `plugins/rhttp/rhttp/rust/Cargo.toml` keeps release `opt-level = 3`.
-  - RHTTP-08: `plugins/rhttp/rhttp/rust/Cargo.lock` pins `libc >= 0.2.191`.
+  - RHTTP-05: `rust/crates/parfait-ffi/Cargo.toml` keeps reqwest `"query"`.
+  - RHTTP-06: `rust/Cargo.toml` keeps release `opt-level = 3`.
+  - RHTTP-08: `rust/Cargo.lock` pins `libc >= 0.2.191`.
   - DOC-LINKS: Tracked project Markdown files have no broken local links.
 
 Usage:
@@ -87,8 +87,11 @@ def check_workflows(repo: Path) -> list[str]:
                         block.append(nxt)
                         j += 1
                     block_text = '\n'.join(block)
-                    is_plugin_cargo_job = wf.name == 'ci.yml' and cur_job == 'plugin'
-                    if not is_plugin_cargo_job:
+                    is_host_cargo_job = (
+                        (wf.name == 'ci.yml' and cur_job in ('plugin', 'test', 'test-dev'))
+                        or (wf.name == 'nightly-matrix.yml' and cur_job == 'matrix')
+                    )
+                    if not is_host_cargo_job:
                         if '->' not in block_text:
                             errors.append(
                                 f'REL-08 {rel}:{i + 1} (job {cur_job}): Swatinem/rust-cache '
@@ -151,36 +154,42 @@ def check_rust_toolchain_and_plugins(repo: Path) -> list[str]:
 
 def check_rhttp_config(repo: Path) -> list[str]:
     errors: list[str] = []
-    gradle = repo / 'plugins/rhttp/rhttp/android/build.gradle.kts'
+    gradle = repo / 'plugins/parfait_native/android/build.gradle.kts'
     if gradle.is_file():
         code = _strip_kotlin_comments(gradle.read_text(encoding='utf-8'))
         if 'org.jetbrains.kotlin.android' in code:
             errors.append(
-                'RHTTP-04 plugins/rhttp/rhttp/android/build.gradle.kts must not '
+                'RHTTP-04 plugins/parfait_native/android/build.gradle.kts must not '
                 'apply org.jetbrains.kotlin.android under AGP 9'
             )
     else:
-        errors.append('RHTTP-04 missing plugins/rhttp/rhttp/android/build.gradle.kts')
+        errors.append('RHTTP-04 missing plugins/parfait_native/android/build.gradle.kts')
 
-    cargo_toml = repo / 'plugins/rhttp/rhttp/rust/Cargo.toml'
-    if cargo_toml.is_file():
-        data = tomllib.loads(cargo_toml.read_text(encoding='utf-8'))
+    ffi_toml = repo / 'rust/crates/parfait-ffi/Cargo.toml'
+    if ffi_toml.is_file():
+        data = tomllib.loads(ffi_toml.read_text(encoding='utf-8'))
         req = (data.get('dependencies') or {}).get('reqwest') or {}
         features = req.get('features') or []
         if 'query' not in features:
             errors.append(
-                'RHTTP-05 plugins/rhttp/rhttp/rust/Cargo.toml must keep reqwest "query" feature'
+                'RHTTP-05 rust/crates/parfait-ffi/Cargo.toml must keep reqwest "query" feature'
             )
-        opt = ((data.get('profile') or {}).get('release') or {}).get('opt-level')
+    else:
+        errors.append('RHTTP-05 missing rust/crates/parfait-ffi/Cargo.toml')
+
+    ws_toml = repo / 'rust/Cargo.toml'
+    if ws_toml.is_file():
+        ws_data = tomllib.loads(ws_toml.read_text(encoding='utf-8'))
+        opt = ((ws_data.get('profile') or {}).get('release') or {}).get('opt-level')
         if opt != 3:
             errors.append(
-                f'RHTTP-06 plugins/rhttp/rhttp/rust/Cargo.toml profile.release.opt-level '
+                f'RHTTP-06 rust/Cargo.toml profile.release.opt-level '
                 f'must stay 3 (got {opt!r})'
             )
     else:
-        errors.append('RHTTP-05 missing plugins/rhttp/rhttp/rust/Cargo.toml')
+        errors.append('RHTTP-06 missing rust/Cargo.toml')
 
-    cargo_lock = repo / 'plugins/rhttp/rhttp/rust/Cargo.lock'
+    cargo_lock = repo / 'rust/Cargo.lock'
     if cargo_lock.is_file():
         lock = tomllib.loads(cargo_lock.read_text(encoding='utf-8'))
         libc_versions = [
@@ -189,15 +198,15 @@ def check_rhttp_config(repo: Path) -> list[str]:
             if pkg.get('name') == 'libc'
         ]
         if not libc_versions:
-            errors.append('RHTTP-08 libc package not found in Cargo.lock')
+            errors.append('RHTTP-08 libc package not found in rust/Cargo.lock')
         else:
             for ver in libc_versions:
                 if _semver_tuple(ver) < _MIN_LIBC:
                     errors.append(
-                        f'RHTTP-08 Cargo.lock libc {ver} < 0.2.191 (breaks iOS backtrace build)'
+                        f'RHTTP-08 rust/Cargo.lock libc {ver} < 0.2.191 (breaks iOS backtrace build)'
                     )
     else:
-        errors.append('RHTTP-08 missing plugins/rhttp/rhttp/rust/Cargo.lock')
+        errors.append('RHTTP-08 missing rust/Cargo.lock')
     return errors
 
 
@@ -214,7 +223,6 @@ def check_markdown_links(repo: Path, tracked_md: list[str] | None = None) -> lis
         tracked_md = [
             p for p in out
             if p != 'CHANGELOG.md'
-            and not p.startswith('plugins/rhttp/rhttp/')
             and not p.startswith('plugins/flutter_inappwebview_android/CHANGELOG')
         ]
 
@@ -249,35 +257,38 @@ def _self_test() -> int:
     with tempfile.TemporaryDirectory() as td:
         tmp = Path(td)
         (tmp / '.github/workflows').mkdir(parents=True)
-        (tmp / 'plugins/rhttp/rhttp/android').mkdir(parents=True)
-        (tmp / 'plugins/rhttp/rhttp/rust').mkdir(parents=True)
-        (tmp / 'rust-toolchain.toml').write_text('[toolchain]\nchannel = "1.94.0"\n')
-        (tmp / 'plugins/rhttp/UPSTREAM.md').write_text('# upstream\n')
+        (tmp / 'plugins/parfait_native/android').mkdir(parents=True)
+        (tmp / 'rust/crates/parfait-ffi').mkdir(parents=True)
+        (tmp / 'rust-toolchain.toml').write_text('[toolchain]\nchannel = "1.98.0"\n')
+        (tmp / 'plugins/parfait_native/UPSTREAM.md').write_text('# upstream\n')
         (tmp / '.github/workflows/ci.yml').write_text(
             'jobs:\n'
             '  android-release:\n'
             '    steps:\n'
             '      - uses: Swatinem/rust-cache@' + 'a' * 40 + ' # v2\n'
             '        with:\n'
-            '          workspaces: plugins/rhttp/rhttp/rust -> ../../../../build/rhttp/build\n'
+            '          workspaces: rust -> ../build/parfait_native/build\n'
             '          shared-key: android\n'
             '  plugin:\n'
             '    steps:\n'
             '      - uses: Swatinem/rust-cache@' + 'a' * 40 + ' # v2\n'
             '        with:\n'
-            '          workspaces: plugins/rhttp/rhttp/rust\n'
+            '          workspaces: rust\n'
         )
-        (tmp / 'plugins/rhttp/rhttp/android/build.gradle.kts').write_text(
+        (tmp / 'plugins/parfait_native/android/build.gradle.kts').write_text(
             '// do NOT apply org.jetbrains.kotlin.android\nplugins { id("com.android.library") }\n'
         )
-        (tmp / 'plugins/rhttp/rhttp/rust/Cargo.toml').write_text(
-            '[dependencies.reqwest]\nfeatures = ["http2", "query"]\n\n'
+        (tmp / 'rust/Cargo.toml').write_text(
+            '[workspace]\nmembers = ["crates/parfait-ffi"]\n\n'
             '[profile.release]\nopt-level = 3\n'
         )
-        (tmp / 'plugins/rhttp/rhttp/rust/Cargo.lock').write_text(
+        (tmp / 'rust/crates/parfait-ffi/Cargo.toml').write_text(
+            '[dependencies.reqwest]\nfeatures = ["http2", "query"]\n'
+        )
+        (tmp / 'rust/Cargo.lock').write_text(
             '[[package]]\nname = "libc"\nversion = "0.2.191"\n'
         )
-        (tmp / 'README.md').write_text('[ok](plugins/rhttp/UPSTREAM.md)\n')
+        (tmp / 'README.md').write_text('[ok](plugins/parfait_native/UPSTREAM.md)\n')
 
         ok_errs = run_all(tmp, tracked_md=['README.md'])
         assert not ok_errs, f'clean fixture failed: {ok_errs}'
@@ -287,18 +298,21 @@ def _self_test() -> int:
             'jobs:\n  build:\n    steps:\n'
             '      - uses: actions/checkout@v4\n'
             '      - uses: Swatinem/rust-cache@' + 'b' * 40 + '\n'
-            '        with:\n          workspaces: plugins/rhttp/rhttp/rust/target\n'
+            '        with:\n          workspaces: rust/target\n'
         )
-        (tmp / 'plugins/rhttp/rust-toolchain.toml').write_text('[toolchain]\n')
+        (tmp / 'plugins/parfait_native/rust-toolchain.toml').write_text('[toolchain]\n')
         (tmp / 'plugins/foo').mkdir()
-        (tmp / 'plugins/rhttp/rhttp/android/build.gradle.kts').write_text(
+        (tmp / 'plugins/parfait_native/android/build.gradle.kts').write_text(
             'plugins { id("org.jetbrains.kotlin.android") }\n'
         )
-        (tmp / 'plugins/rhttp/rhttp/rust/Cargo.toml').write_text(
-            '[dependencies.reqwest]\nfeatures = ["http2"]\n\n'
+        (tmp / 'rust/Cargo.toml').write_text(
+            '[workspace]\nmembers = ["crates/parfait-ffi"]\n\n'
             '[profile.release]\nopt-level = "s"\n'
         )
-        (tmp / 'plugins/rhttp/rhttp/rust/Cargo.lock').write_text(
+        (tmp / 'rust/crates/parfait-ffi/Cargo.toml').write_text(
+            '[dependencies.reqwest]\nfeatures = ["http2"]\n'
+        )
+        (tmp / 'rust/Cargo.lock').write_text(
             '[[package]]\nname = "libc"\nversion = "0.2.190"\n'
         )
         (tmp / 'README.md').write_text('[broken](missing.md)\n')
@@ -307,7 +321,7 @@ def _self_test() -> int:
             'jobs:\n  build-android:\n    steps:\n'
             '      - uses: Swatinem/rust-cache@' + 'c' * 40 + ' # v2\n'
             '        with:\n'
-            '          workspaces: plugins/rhttp/rhttp/rust -> ../../../../build/rhttp/build\n'
+            '          workspaces: rust -> ../build/parfait_native/build\n'
         )
         missing_sk_errs = check_workflows(tmp)
         assert any('must set shared-key: android' in e for e in missing_sk_errs), (

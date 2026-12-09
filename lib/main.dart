@@ -7,7 +7,7 @@ import 'package:go_router/go_router.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_riverpod/misc.dart' show Override;
-import 'package:rhttp/rhttp.dart' as rhttp;
+import 'package:parfait_native/rhttp_compat.dart' as rhttp;
 
 import 'app/app.dart';
 import 'app/window/desktop_window.dart';
@@ -27,9 +27,10 @@ import 'core/platform/touch_resampler.dart';
 /// request funnels through the shared policy client. The ordinary login
 /// WebView keeps its platform-owned browser transport.
 ///
-/// `Rhttp.init` is idempotent. A failure here means the native librhttp.so
-/// could not be loaded for this ABI — the app must not silently pretend
-/// networking works, so the error propagates instead of being swallowed.
+/// `Rhttp.init` (forwarding to `ParfaitNative.init`) is idempotent. A failure
+/// here means the native `libparfait_native.so` could not be loaded for this
+/// ABI — the app must not silently pretend networking works, so the error
+/// propagates instead of being swallowed.
 /// App binding: keeps the decoded image cache across background trips.
 ///
 /// Android posts TRIM_MEMORY_UI_HIDDEN on every backgrounding — even when
