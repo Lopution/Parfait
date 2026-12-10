@@ -1136,7 +1136,8 @@ impl MockSend {
             route: None,
             body: stream,
         };
-        if let Some(tx) = self.headers_tx.lock().unwrap().take() {
+        let tx = self.headers_tx.lock().unwrap().take();
+        if let Some(tx) = tx {
             let _ = tx.send(Ok(resp));
         }
     }
@@ -1146,7 +1147,8 @@ impl MockSend {
     }
 
     fn fail_headers(&self, msg: &str) {
-        if let Some(tx) = self.headers_tx.lock().unwrap().take() {
+        let tx = self.headers_tx.lock().unwrap().take();
+        if let Some(tx) = tx {
             let _ = tx.send(Err(TestErr::new(msg)));
         }
     }

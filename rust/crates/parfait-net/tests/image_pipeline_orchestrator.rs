@@ -2523,3 +2523,35 @@ async fn sync_network_revision_only_bumps_retry_epoch_when_revision_advances() {
         policy.dispose();
     }
 }
+
+#[test]
+fn on_idle_and_drain_outside_tokio_runtime_never_panic() {
+    assert!(tokio::runtime::Handle::try_current().is_err());
+    let dir = TempDirGuard::new("sync-no-rt");
+    let doh = Arc::new(
+        DohResolver::new(DohResolverConfig {
+            endpoint_urls: vec!["https://1.1.1.1/dns-query".to_owned()],
+            ech_endpoint_urls: Vec::new(),
+            blocked_hosts: BTreeSet::from(["i.pximg.net".to_owned()]),
+            ..DohResolverConfig::default()
+        })
+        .unwrap(),
+    );
+    let policy = Arc::new(ParfaitNetworkPolicy::new(
+        PolicyConfig {
+            mode: NetworkMode::Automatic,
+            revision: NetworkRevision::new(1, "wifi:sync"),
+            bootstrap_no_sni_enabled: true,
+            ..PolicyConfig::default()
+        },
+        doh,
+    ));
+    let mut cfg = ImagePipelineConfig::new(&dir.path);
+    cfg.bootstrap_no_sni_enabled = true;
+    let pipeline = ParfaitImagePipeline::new(Arc::clone(&policy), cfg).unwrap();
+
+    pipeline.on_idle();
+    let _ = pipeline.drain_side_effects();
+    pipeline.dispose();
+    policy.dispose();
+}

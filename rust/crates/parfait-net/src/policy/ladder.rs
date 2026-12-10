@@ -1385,8 +1385,8 @@ impl ParfaitNetworkPolicy {
                     let body = body.clone();
                     let cancel = cancel.clone();
                     async move {
-                        let (canonical_host, guard_cfg, observe_image) = {
-                            let st = self.lock_state();
+                        let (canonical_host, guard_cfg, observe_image, client, wire_url) = {
+                            let mut st = self.lock_state();
                             let host = st
                                 .registry
                                 .resolve_host(&target_url, purpose)
@@ -1397,11 +1397,17 @@ impl ParfaitNetworkPolicy {
                                 headers_stall: st.image_headers_stall,
                                 body_stall: st.image_body_stall,
                             };
-                            (host.clone(), cfg, is_pixiv_image(purpose, &host))
+                            let client = st.client_for(purpose, &route, &host)?;
+                            #[cfg(feature = "test-roots")]
+                            let wire_url = match st.test_tls_port_override {
+                                Some(port) => rewrite_https_loopback_port(&target_url, port),
+                                None => target_url,
+                            };
+                            #[cfg(not(feature = "test-roots"))]
+                            let wire_url = target_url;
+                            let observe = is_pixiv_image(purpose, &host);
+                            (host, cfg, observe, client, wire_url)
                         };
-                        let client =
-                            self.lock_state()
-                                .client_for(purpose, &route, &canonical_host)?;
                         let caller_cancel = cancel.unwrap_or_default();
                         let abort_token = CancellationToken::new();
                         let started_at = Instant::now();
@@ -1409,7 +1415,7 @@ impl ParfaitNetworkPolicy {
                         let open_fut = client.request_stream(
                             TransportRequest {
                                 method,
-                                url: target_url,
+                                url: wire_url,
                                 headers,
                                 body,
                             },
@@ -1443,28 +1449,30 @@ impl ParfaitNetworkPolicy {
                         }
 
                         let on_end = if observe_image {
-                            if has_range_header && (status == 200 || status == 206) {
-                                if let Some(cand) = self.lock_state().current_candidate(&route) {
-                                    self.lock_state().note_image_route_ranges(
-                                        &route.revision.network_identity,
-                                        &cand,
-                                        status == 206,
-                                    );
+                            let needs_body_observer = {
+                                let mut st = self.lock_state();
+                                if has_range_header && (status == 200 || status == 206) {
+                                    if let Some(cand) = st.current_candidate(&route) {
+                                        st.note_image_route_ranges(
+                                            &route.revision.network_identity,
+                                            &cand,
+                                            status == 206,
+                                        );
+                                    }
                                 }
-                            }
-                            if status >= 500 {
-                                self.lock_state().image_route_failed(
-                                    &canonical_host,
-                                    &route,
-                                    (self.clock)(),
-                                );
-                                None
-                            } else if !(200..300).contains(&status) {
-                                if let Some(cand) = self.lock_state().current_candidate(&route) {
-                                    self.lock_state().image_scores.release(&cand);
+                                if status >= 500 {
+                                    st.image_route_failed(&canonical_host, &route, (self.clock)());
+                                    false
+                                } else if !(200..300).contains(&status) {
+                                    if let Some(cand) = st.current_candidate(&route) {
+                                        st.image_scores.release(&cand);
+                                    }
+                                    false
+                                } else {
+                                    true
                                 }
-                                None
-                            } else {
+                            };
+                            if needs_body_observer {
                                 let state_ref = Arc::clone(&self.state);
                                 let clock_ref = Arc::clone(&self.clock);
                                 let route_for_cb = route.clone();
@@ -1506,6 +1514,8 @@ impl ParfaitNetworkPolicy {
                                     }
                                 })
                                     as crate::policy::idle_guard::BodyOutcomeCallback)
+                            } else {
+                                None
                             }
                         } else {
                             None

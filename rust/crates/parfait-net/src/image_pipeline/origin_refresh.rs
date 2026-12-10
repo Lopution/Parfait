@@ -274,6 +274,9 @@ impl<B: OriginRefreshBackend + ?Sized + 'static> OriginRefresh<B> {
         if !self.inner.backend.bootstrap_no_sni_enabled() || !(self.inner.idle)() {
             return;
         }
+        let Ok(rt) = tokio::runtime::Handle::try_current() else {
+            return;
+        };
         let now_ms = (self.inner.clock)();
         let cancel = {
             let mut state = self.inner.state.lock().unwrap();
@@ -289,7 +292,7 @@ impl<B: OriginRefreshBackend + ?Sized + 'static> OriginRefresh<B> {
         };
 
         let inner = Arc::clone(&self.inner);
-        tokio::spawn(async move {
+        rt.spawn(async move {
             let _guard = RefreshGuard {
                 inner: Arc::clone(&inner),
             };

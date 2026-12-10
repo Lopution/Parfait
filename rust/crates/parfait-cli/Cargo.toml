@@ -9,3 +9,6 @@ description = "Standalone CLI proving parfait-core and parfait-net run without F
 parfait-core.workspace = true
 parfait-net.workspace = true
 tokio = { version = "1.52", features = ["rt-multi-thread"] }
+
+[lints]
+workspace = true

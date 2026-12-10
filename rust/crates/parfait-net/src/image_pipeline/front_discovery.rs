@@ -643,6 +643,16 @@ fn pump<B: FrontDiscoveryBackend + ?Sized + 'static>(inner: &Arc<FrontDiscoveryI
         return;
     }
 
+    // Never panic or pop queued work if invoked synchronously outside a Tokio
+    // runtime; work stays queued until a runtime is active.
+    let Ok(rt) = tokio::runtime::Handle::try_current() else {
+        let state = inner.state.lock().unwrap();
+        if !state.busy {
+            let _ = inner.settled_tx.send_replace(true);
+        }
+        return;
+    };
+
     let next_step = {
         let mut state = inner.state.lock().unwrap();
         if state.closed || state.busy {
@@ -681,7 +691,7 @@ fn pump<B: FrontDiscoveryBackend + ?Sized + 'static>(inner: &Arc<FrontDiscoveryI
 
     let (work, cancel) = next_step;
     let inner_clone = Arc::clone(inner);
-    tokio::spawn(async move {
+    rt.spawn(async move {
         let _guard = StepGuard {
             inner: Arc::clone(&inner_clone),
         };
@@ -724,10 +734,11 @@ fn is_current<B: FrontDiscoveryBackend + ?Sized + 'static>(
     inner: &FrontDiscoveryInner<B>,
     identity: &str,
 ) -> bool {
-    let state = inner.state.lock().unwrap();
-    !state.closed
-        && state.identity.as_deref() == Some(identity)
-        && inner.backend.current_network_identity() == identity
+    let local_current = {
+        let state = inner.state.lock().unwrap();
+        !state.closed && state.identity.as_deref() == Some(identity)
+    };
+    local_current && inner.backend.current_network_identity() == identity
 }
 
 async fn run_label<B: FrontDiscoveryBackend + ?Sized + 'static>(

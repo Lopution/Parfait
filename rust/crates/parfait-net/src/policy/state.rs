@@ -1203,9 +1203,17 @@ impl PolicyState {
     }
 
     pub fn seed_fast_route(&mut self, host: &str, address: IpAddr) {
-        if is_public_network_ip(address) && DOWNLOAD_HOSTS.contains(&host) {
+        if self.is_allowed_origin_ip(address) && DOWNLOAD_HOSTS.contains(&host) {
             self.fast_route_seeds.insert(host.to_owned(), address);
         }
+    }
+
+    fn is_allowed_origin_ip(&self, ip: IpAddr) -> bool {
+        #[cfg(feature = "test-roots")]
+        if self.test_tls_port_override.is_some() && ip.is_loopback() {
+            return true;
+        }
+        is_public_network_ip(ip)
     }
 
     pub fn remember_proven_origins(&mut self, addresses: Vec<IpAddr>) {
@@ -1214,7 +1222,7 @@ impl PolicyState {
         }
         self.proven_origins = addresses
             .into_iter()
-            .filter(|ip| is_public_network_ip(*ip))
+            .filter(|ip| self.is_allowed_origin_ip(*ip))
             .collect();
         self.origin_books.clear();
     }
@@ -1235,12 +1243,12 @@ impl PolicyState {
                 });
             let mut ordered = Vec::new();
             if let Some(ip) = first {
-                if is_public_network_ip(ip) {
+                if self.is_allowed_origin_ip(ip) {
                     ordered.push(ip);
                 }
             }
             for &ip in &self.proven_origins {
-                if is_public_network_ip(ip) && !ordered.contains(&ip) {
+                if self.is_allowed_origin_ip(ip) && !ordered.contains(&ip) {
                     ordered.push(ip);
                 }
             }

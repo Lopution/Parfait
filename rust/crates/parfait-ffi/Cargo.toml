@@ -28,3 +28,6 @@ tokio = { version = "1.52", features = ["rt-multi-thread", "sync"] }
 
 [lints.rust]
 unexpected_cfgs = { level = "warn", check-cfg = ['cfg(frb_expand)'] }
+
+[lints.clippy]
+significant_drop_in_scrutinee = "warn"
