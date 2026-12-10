@@ -734,10 +734,11 @@ fn is_current<B: FrontDiscoveryBackend + ?Sized + 'static>(
     inner: &FrontDiscoveryInner<B>,
     identity: &str,
 ) -> bool {
-    let state = inner.state.lock().unwrap();
-    !state.closed
-        && state.identity.as_deref() == Some(identity)
-        && inner.backend.current_network_identity() == identity
+    let local_current = {
+        let state = inner.state.lock().unwrap();
+        !state.closed && state.identity.as_deref() == Some(identity)
+    };
+    local_current && inner.backend.current_network_identity() == identity
 }
 
 async fn run_label<B: FrontDiscoveryBackend + ?Sized + 'static>(

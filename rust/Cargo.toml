@@ -29,6 +29,9 @@ serde_json = "1.0"
 sha2 = "0.10"
 zune-jpeg = "0.4.21"
 
+[workspace.lints.clippy]
+significant_drop_in_scrutinee = "warn"
+
 # Release optimization and size profile for the unified libparfait_native
 # cdylib (RHTTP-06).
 [profile.release]

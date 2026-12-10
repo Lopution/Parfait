@@ -43,3 +43,6 @@ hyper-util = { version = "0.1.21", features = ["client-legacy", "server", "serve
 parfait-net = { path = ".", features = ["test-roots"] }
 rcgen = { version = "0.13", default-features = false, features = ["aws_lc_rs", "crypto"] }
 tokio = { version = "1.52", features = ["test-util"] }
+
+[lints]
+workspace = true
