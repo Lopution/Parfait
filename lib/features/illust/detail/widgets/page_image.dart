@@ -30,6 +30,7 @@ import '../../../../app/navigation/route_facade.dart';
 import '../../../../app/theme/func_semantic_tokens.dart';
 import '../../../../app/icons/app_icons.dart';
 import '../../../../app/icons/ui_icons.dart';
+import '../detail_page_activity.dart';
 import 'detail_page_actions.dart';
 
 class DetailPageImage extends ConsumerStatefulWidget {
@@ -249,9 +250,10 @@ class _DetailPageImageState extends ConsumerState<DetailPageImage> {
         widget.index == 0 &&
         widget.heroImageUrl != null &&
         (widget.detailUrl == null || !_routeTransitionComplete);
+    // Keep off-screen pager neighbours on the feed/large tier until active.
     final previewUrl = onHeroPhase
         ? widget.heroImageUrl!
-        : widget.detailUrl ??
+        : (DetailPageActivity.of(context) ? widget.detailUrl : null) ??
               (entity.pageCount > 1 && widget.index < entity.metaPages.length
                   ? entity.metaPages[widget.index].large
                   : entity.imageUrls.large);
@@ -505,9 +507,9 @@ class _DetailPageImageState extends ConsumerState<DetailPageImage> {
               alignment: Alignment.topCenter,
               tierUpgrade: false,
               decodeWidth: decodeWidth,
-              // Nothing over the box until the copy is there: the square
-              // above stays the one thing shown, as without a copy.
-              placeholderWidget: const SizedBox.expand(),
+              // Nothing over the box until the copy is there: transparent
+              // placeholderColor avoids a FadeTransition saveLayer on decode.
+              placeholderColor: const Color(0x00000000),
               filterColor: filterColor,
               filterBlendMode: filterBlendMode,
             ),
@@ -776,6 +778,10 @@ class _PanoramaFrameState extends State<_PanoramaFrame> {
 
   @override
   Widget build(BuildContext context) {
+    // Only wide landscapes can trip panoramaHeight (width / aspectRatio < 168dp).
+    // Skipping LayoutBuilder on normal/portrait works removes a synchronous
+    // layout callback from every detail-page open frame.
+    if (widget.aspectRatio <= 1.6) return widget.builder(null);
     return LayoutBuilder(
       builder: (context, constraints) {
         final contentSize = HomeShellChrome.contentSizeOf(context);
@@ -801,28 +807,15 @@ class _PanoramaFrameState extends State<_PanoramaFrame> {
             _EdgeAwareDragRecognizer:
                 GestureRecognizerFactoryWithHandlers<_EdgeAwareDragRecognizer>(
                   () => _EdgeAwareDragRecognizer(canScroll: _canScroll),
-                  (recognizer) {
-                    recognizer
-                      // The device slop: the pager around it waits for
-                      // twice that, so the panorama moves first.
-                      ..gestureSettings = MediaQuery.maybeGestureSettingsOf(
-                        context,
-                      )
-                      ..onStart = (details) {
-                        _drag = controller.position.drag(
-                          details,
-                          () => _drag = null,
-                        );
-                      }
-                      ..onUpdate = (details) {
-                        _drag?.update(details);
-                      }
-                      ..onEnd = (details) {
-                        _drag?.end(details);
-                      }
-                      ..onCancel = () {
-                        _drag?.cancel();
-                      };
+                  (r) {
+                    r.gestureSettings = MediaQuery.maybeGestureSettingsOf(
+                      context,
+                    );
+                    r.onStart = (d) =>
+                        _drag = controller.position.drag(d, () => _drag = null);
+                    r.onUpdate = (d) => _drag?.update(d);
+                    r.onEnd = (d) => _drag?.end(d);
+                    r.onCancel = () => _drag?.cancel();
                   },
                 ),
           },

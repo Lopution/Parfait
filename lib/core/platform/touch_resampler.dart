@@ -101,16 +101,22 @@ class TouchResampler {
   void sample(Duration frameTime, Duration framePeriod) {
     if (_pointers.isEmpty) return;
     final sampleTime = frameTime - framePeriod - kResampleLatency;
-    for (final pointer in _pointers.values.toList()) {
-      final queue = pointer.queue;
-      while (queue.isNotEmpty && queue.first.timeStamp <= sampleTime) {
-        _dispatchReal(pointer, queue.removeFirst());
-      }
-      // Also on a frame that took no new sample: a touch rate below the
-      // display's still moves every frame.
-      final next = queue.firstOrNull;
-      if (next != null) _interpolate(pointer, next, sampleTime);
+    if (_pointers.length == 1) {
+      _samplePointer(_pointers.values.first, sampleTime);
+      return;
     }
+    for (final pointer in _pointers.values.toList(growable: false)) {
+      _samplePointer(pointer, sampleTime);
+    }
+  }
+
+  void _samplePointer(_Pointer pointer, Duration sampleTime) {
+    final queue = pointer.queue;
+    while (queue.isNotEmpty && queue.first.timeStamp <= sampleTime) {
+      _dispatchReal(pointer, queue.removeFirst());
+    }
+    final next = queue.firstOrNull;
+    if (next != null) _interpolate(pointer, next, sampleTime);
   }
 
   /// Dispatches every queued move as it came, oldest first.

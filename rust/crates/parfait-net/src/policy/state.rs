@@ -770,6 +770,7 @@ pub struct PolicyState {
     pub registry: PixivDestinationRegistry,
     pub mode: NetworkMode,
     pub revision: NetworkRevision,
+    pub pool_epoch: u64,
     pub rebound_from_initial: bool,
     pub ech_front_host: String,
     pub bootstrap_no_sni_enabled: bool,
@@ -803,6 +804,7 @@ impl PolicyState {
             registry: PixivDestinationRegistry::new(config.extra_image_hosts),
             mode: config.mode,
             revision: config.revision,
+            pool_epoch: 0,
             rebound_from_initial: false,
             ech_front_host: config.ech_front_host,
             bootstrap_no_sni_enabled: config.bootstrap_no_sni_enabled,
@@ -915,6 +917,7 @@ impl PolicyState {
     }
 
     pub fn forget_routes(&mut self) {
+        self.pool_epoch = self.pool_epoch.wrapping_add(1);
         for (_, client) in self.clients.drain(..) {
             client.dispose(false);
         }
@@ -931,14 +934,28 @@ impl PolicyState {
         self.disposed = true;
         self.forget_routes();
     }
+}
 
-    /// Returns a pooled [`ParfaitTransportClient`] for `(purpose, route, canonical_host)`.
-    pub fn client_for(
+/// Result of checking the pooled transport client cache under `PolicyState`.
+pub(crate) enum ClientLookup {
+    Hit(ParfaitTransportClient),
+    Build {
+        key: String,
+        cfg: ParfaitClientConfig,
+        expected_revision: NetworkRevision,
+        expected_pool_epoch: u64,
+        #[cfg(feature = "test-roots")]
+        extra_roots_der: Vec<Vec<u8>>,
+    },
+}
+
+impl PolicyState {
+    pub(crate) fn lookup_or_plan_client(
         &mut self,
         purpose: PixivDestinationPurpose,
         route: &NetworkRoute,
         canonical_host: &str,
-    ) -> Result<ParfaitTransportClient, PolicyError> {
+    ) -> Result<ClientLookup, PolicyError> {
         self.check_usable()?;
         if !self.revision_matches(&route.revision) {
             return Err(PolicyError::StaleRevision);
@@ -958,11 +975,62 @@ impl PolicyState {
             let entry = self.clients.remove(pos);
             let client = entry.1.clone();
             self.clients.push(entry);
-            return Ok(client);
+            return Ok(ClientLookup::Hit(client));
         }
 
         let cfg = transport_config_for(&normalized, canonical_host, purpose)?;
-        let client = self.build_transport_client(cfg)?;
+        Ok(ClientLookup::Build {
+            key,
+            cfg,
+            expected_revision: self.revision.clone(),
+            expected_pool_epoch: self.pool_epoch,
+            #[cfg(feature = "test-roots")]
+            extra_roots_der: self.extra_roots_der.clone(),
+        })
+    }
+
+    pub(crate) fn build_transport_client_unlocked(
+        cfg: ParfaitClientConfig,
+        #[cfg(feature = "test-roots")] extra_roots_der: &[Vec<u8>],
+    ) -> Result<ParfaitTransportClient, PolicyError> {
+        #[cfg(feature = "test-roots")]
+        let res = if extra_roots_der.is_empty() {
+            ParfaitTransportClient::new(cfg)
+        } else {
+            ParfaitTransportClient::new_with_extra_roots(cfg, extra_roots_der)
+        };
+        #[cfg(not(feature = "test-roots"))]
+        let res = ParfaitTransportClient::new(cfg);
+        res.map_err(|e| PolicyError::Transport(classify_transport_error(&e), e.to_string()))
+    }
+
+    pub(crate) fn install_built_client(
+        &mut self,
+        mut key: String,
+        expected_revision: NetworkRevision,
+        expected_pool_epoch: u64,
+        client: ParfaitTransportClient,
+    ) -> Result<ParfaitTransportClient, PolicyError> {
+        if self.disposed
+            || self.pool_epoch != expected_pool_epoch
+            || !self.revision_matches(&expected_revision)
+        {
+            client.dispose(false);
+            self.check_usable()?;
+            return Err(PolicyError::StaleRevision);
+        }
+        if expected_revision.is_initial() && self.rebound_from_initial {
+            if let Some(rest) = key.strip_prefix("0|initial|") {
+                key = format!("0|{}|{rest}", self.revision.network_identity);
+            }
+        }
+        if let Some(pos) = self.clients.iter().position(|(k, _)| k == &key) {
+            let entry = self.clients.remove(pos);
+            let existing = entry.1.clone();
+            self.clients.push(entry);
+            client.dispose(false);
+            return Ok(existing);
+        }
         self.clients.push((key, client.clone()));
         while self.clients.len() > MAX_POOLED_CLIENTS {
             let (_, evicted) = self.clients.remove(0);
@@ -971,19 +1039,31 @@ impl PolicyState {
         Ok(client)
     }
 
-    fn build_transport_client(
-        &self,
-        cfg: ParfaitClientConfig,
+    /// Returns a pooled [`ParfaitTransportClient`] for `(purpose, route, canonical_host)`.
+    pub fn client_for(
+        &mut self,
+        purpose: PixivDestinationPurpose,
+        route: &NetworkRoute,
+        canonical_host: &str,
     ) -> Result<ParfaitTransportClient, PolicyError> {
-        #[cfg(feature = "test-roots")]
-        let res = if self.extra_roots_der.is_empty() {
-            ParfaitTransportClient::new(cfg)
-        } else {
-            ParfaitTransportClient::new_with_extra_roots(cfg, &self.extra_roots_der)
-        };
-        #[cfg(not(feature = "test-roots"))]
-        let res = ParfaitTransportClient::new(cfg);
-        res.map_err(|e| PolicyError::Transport(classify_transport_error(&e), e.to_string()))
+        match self.lookup_or_plan_client(purpose, route, canonical_host)? {
+            ClientLookup::Hit(client) => Ok(client),
+            ClientLookup::Build {
+                key,
+                cfg,
+                expected_revision,
+                expected_pool_epoch,
+                #[cfg(feature = "test-roots")]
+                extra_roots_der,
+            } => {
+                let client = Self::build_transport_client_unlocked(
+                    cfg,
+                    #[cfg(feature = "test-roots")]
+                    &extra_roots_der,
+                )?;
+                self.install_built_client(key, expected_revision, expected_pool_epoch, client)
+            }
+        }
     }
 
     pub fn has_strict_route_memory(&self, host: &str, now_ms: i64) -> bool {
@@ -1528,5 +1608,86 @@ mod tests {
         health.failed(proven, now);
         assert!(health.skips(proven, now));
         assert!(!health.skips(proven, now + ORIGIN_SKIP_FOR_MS));
+    }
+
+    #[test]
+    fn install_built_client_rejects_pool_epoch_change_and_rekeys_initial_rebind() {
+        let mut state = PolicyState::new(PolicyConfig::default());
+        let initial = state.revision.clone();
+        let route = NetworkRoute::direct(initial);
+
+        // Plan a client build before mode switch / forget_routes.
+        let ClientLookup::Build {
+            key,
+            cfg,
+            expected_revision,
+            expected_pool_epoch,
+            #[cfg(feature = "test-roots")]
+            extra_roots_der,
+        } = state
+            .lookup_or_plan_client(PixivDestinationPurpose::AppApi, &route, "app-api.pixiv.net")
+            .unwrap()
+        else {
+            panic!("expected Build on cold cache");
+        };
+        let built = PolicyState::build_transport_client_unlocked(
+            cfg,
+            #[cfg(feature = "test-roots")]
+            &extra_roots_der,
+        )
+        .unwrap();
+
+        // Pool clear (e.g. set_mode/forget_routes) bumps pool_epoch while revision stays 0/initial.
+        state.forget_routes();
+        let Err(err) =
+            state.install_built_client(key, expected_revision, expected_pool_epoch, built.clone())
+        else {
+            panic!("expected StaleRevision after pool_epoch bump");
+        };
+        assert!(matches!(err, PolicyError::StaleRevision));
+        assert!(built.is_disposed());
+        assert!(state.clients.is_empty());
+
+        // Plan another client build on 0/initial, then rebind in place before install.
+        let ClientLookup::Build {
+            key,
+            cfg,
+            expected_revision,
+            expected_pool_epoch,
+            #[cfg(feature = "test-roots")]
+            extra_roots_der,
+        } = state
+            .lookup_or_plan_client(PixivDestinationPurpose::AppApi, &route, "app-api.pixiv.net")
+            .unwrap()
+        else {
+            panic!("expected Build after pool clear");
+        };
+        assert!(key.starts_with("0|initial|"));
+        let built2 = PolicyState::build_transport_client_unlocked(
+            cfg,
+            #[cfg(feature = "test-roots")]
+            &extra_roots_der,
+        )
+        .unwrap();
+        let (rebound, did_rebind) = state.bind_initial_network_identity("wifi:abc");
+        assert!(did_rebind);
+        let installed = state
+            .install_built_client(key, expected_revision, expected_pool_epoch, built2)
+            .unwrap();
+        assert!(!installed.is_disposed());
+        assert_eq!(state.clients.len(), 1);
+        assert!(state.clients[0].0.starts_with("0|wifi:abc|"));
+        // Subsequent lookup under rebound revision hits the exact same client.
+        let rebound_route = NetworkRoute::direct(rebound);
+        assert!(matches!(
+            state
+                .lookup_or_plan_client(
+                    PixivDestinationPurpose::AppApi,
+                    &rebound_route,
+                    "app-api.pixiv.net"
+                )
+                .unwrap(),
+            ClientLookup::Hit(_)
+        ));
     }
 }

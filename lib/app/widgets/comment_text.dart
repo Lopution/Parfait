@@ -31,13 +31,15 @@ class CommentText extends StatelessWidget {
   /// Null shows the whole comment; a preview caps it with an ellipsis.
   final int? maxLines;
 
+  static final _emojiPattern = RegExp(r'\(([A-Za-z0-9_]+)\)');
+
   @override
   Widget build(BuildContext context) {
     final baseStyle = style ?? DefaultTextStyle.of(context).style;
     final fontSize = baseStyle.fontSize ?? 14;
     final spans = <InlineSpan>[];
     var cursor = 0;
-    for (final match in RegExp(r'\(([A-Za-z0-9_]+)\)').allMatches(text)) {
+    for (final match in _emojiPattern.allMatches(text)) {
       if (match.start > cursor) {
         spans.add(TextSpan(text: text.substring(cursor, match.start)));
       }

@@ -268,12 +268,8 @@ class _BoneShape extends LeafRenderObjectWidget {
   final BorderRadius? borderRadius;
 
   @override
-  _RenderBoneShape createRenderObject(BuildContext context) => _RenderBoneShape(
-    color: color,
-    highlight: highlight,
-    sweep: sweep,
-    borderRadius: borderRadius,
-  );
+  _RenderBoneShape createRenderObject(BuildContext context) =>
+      _RenderBoneShape(color, highlight, sweep, borderRadius);
 
   @override
   void updateRenderObject(BuildContext context, _RenderBoneShape renderObject) {
@@ -288,15 +284,12 @@ class _BoneShape extends LeafRenderObjectWidget {
 /// Fills its box like an empty [Container]: the full extent where the
 /// constraints are bounded, zero where they are not.
 class _RenderBoneShape extends RenderBox {
-  _RenderBoneShape({
-    required Color color,
-    required Color highlight,
-    required Animation<double>? sweep,
-    required BorderRadius? borderRadius,
-  }) : _color = color,
-       _highlight = highlight,
-       _sweep = sweep,
-       _borderRadius = borderRadius;
+  _RenderBoneShape(
+    this._color,
+    this._highlight,
+    this._sweep,
+    this._borderRadius,
+  );
 
   Color _color;
   set color(Color value) {
@@ -315,9 +308,10 @@ class _RenderBoneShape extends RenderBox {
   Animation<double>? _sweep;
   set sweep(Animation<double>? value) {
     if (value == _sweep) return;
-    if (attached) _sweep?.removeListener(markNeedsPaint);
+    if (attached) _sweep?.removeListener(_onSweepTick);
     _sweep = value;
-    if (attached) _sweep?.addListener(markNeedsPaint);
+    _lastStep = -1;
+    if (attached) _sweep?.addListener(_onSweepTick);
     markNeedsPaint();
   }
 
@@ -328,15 +322,30 @@ class _RenderBoneShape extends RenderBox {
     markNeedsPaint();
   }
 
+  _RenderSkeletonRoot? _cachedRoot;
+  int _lastStep = -1;
+  Rect? _cachedBounds;
+  BorderRadius? _cachedRadius;
+  RSuperellipse? _cachedRse;
+
+  void _onSweepTick() {
+    final step = ((_sweep?.value ?? 0) * 45).floor();
+    if (step == _lastStep) return;
+    _lastStep = step;
+    markNeedsPaint();
+  }
+
   @override
   void attach(PipelineOwner owner) {
     super.attach(owner);
-    _sweep?.addListener(markNeedsPaint);
+    _cachedRoot = _findRoot();
+    _sweep?.addListener(_onSweepTick);
   }
 
   @override
   void detach() {
-    _sweep?.removeListener(markNeedsPaint);
+    _sweep?.removeListener(_onSweepTick);
+    _cachedRoot = null;
     super.detach();
   }
 
@@ -356,8 +365,8 @@ class _RenderBoneShape extends RenderBox {
     final bounds = offset & size;
     final paint = Paint()..color = _color;
     final sweep = _sweep;
-    final root = _root();
-    if (sweep != null && root != null) {
+    final root = _cachedRoot;
+    if (sweep != null && root != null && root.attached && root.hasSize) {
       // A diagonal highlight band sweeps left→right across the whole
       // skeleton. The gradient's own axis travels with the controller:
       // outside the band the edge colours clamp to the plain bone colour.
@@ -375,20 +384,25 @@ class _RenderBoneShape extends RenderBox {
     if (radius == null) {
       context.canvas.drawOval(bounds, paint);
     } else {
-      context.canvas.drawRSuperellipse(
-        RSuperellipse.fromRectAndCorners(
-          bounds,
-          topLeft: radius.topLeft,
-          topRight: radius.topRight,
-          bottomLeft: radius.bottomLeft,
-          bottomRight: radius.bottomRight,
-        ),
-        paint,
-      );
+      final rse =
+          _cachedRse != null &&
+              _cachedBounds == bounds &&
+              _cachedRadius == radius
+          ? _cachedRse!
+          : (_cachedRse = RSuperellipse.fromRectAndCorners(
+              bounds,
+              topLeft: radius.topLeft,
+              topRight: radius.topRight,
+              bottomLeft: radius.bottomLeft,
+              bottomRight: radius.bottomRight,
+            ));
+      _cachedBounds = bounds;
+      _cachedRadius = radius;
+      context.canvas.drawRSuperellipse(rse, paint);
     }
   }
 
-  _RenderSkeletonRoot? _root() {
+  _RenderSkeletonRoot? _findRoot() {
     for (RenderObject? node = parent; node != null; node = node.parent) {
       if (node is _RenderSkeletonRoot) return node;
     }

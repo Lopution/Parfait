@@ -3,6 +3,8 @@ import 'dart:async';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/widgets.dart';
 
+import '../../core/platform/app_root_pipeline_owner.dart';
+import '../motion/motion_tokens.dart' show TickerModeWatch;
 import '../pixiv_image.dart' show AspectFitBox;
 
 /// Lightweight native image surface replacing `OctoImage` inside `PixivImage`.
@@ -59,16 +61,21 @@ class PixivImageSurface extends StatefulWidget {
   State<PixivImageSurface> createState() => _PixivImageSurfaceState();
 }
 
-class _PixivImageSurfaceState extends State<PixivImageSurface> {
+class _PixivImageSurfaceState extends State<PixivImageSurface>
+    with TickerModeWatch {
   late final DisposableBuildContext<State<PixivImageSurface>>
   _scrollAwareContext = DisposableBuildContext<State<PixivImageSurface>>(this);
   ImageStream? _imageStream;
   ImageStreamListener? _listener;
   ImageInfo? _imageInfo;
   Object? _error;
-  bool _currentResolved = false;
-  bool _showFadeOut = false;
-  bool _inResolve = false;
+  bool _currentResolved = false, _everResolved = false, _showFadeOut = false;
+  bool _inResolve = false, _releasedOffscreen = false;
+  bool _waitingMotionForRelease = false;
+  int _releaseToken = 0;
+
+  bool get _hasVisiblePlaceholder =>
+      widget.customPlaceholderBuilder != null || widget.placeholderColor.a > 0;
 
   ImageStreamListener _getListener() => _listener ??= ImageStreamListener(
     _handleImageFrame,
@@ -79,19 +86,80 @@ class _PixivImageSurfaceState extends State<PixivImageSurface> {
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    if (_imageStream == null) {
-      _resolveImage();
+    if (_imageStream == null && tickersEnabled) _resolveImage();
+  }
+
+  void _setMotionReleaseWatch(bool on) {
+    if (_waitingMotionForRelease == on) return;
+    _waitingMotionForRelease = on;
+    on
+        ? AppRootPipelineOwner.addMotionListener(_onMotionSettledForRelease)
+        : AppRootPipelineOwner.removeMotionListener(_onMotionSettledForRelease);
+  }
+
+  void _onMotionSettledForRelease() {
+    if (AppRootPipelineOwner.isMotionActive) return;
+    _setMotionReleaseWatch(false);
+    if (mounted && !tickersEnabled) _releaseOffscreenNow();
+  }
+
+  void _releaseOffscreenNow() {
+    _stopListeningToStream();
+    if (_imageInfo == null) return;
+    setState(() {
+      _imageInfo!.dispose();
+      _imageInfo = null;
+      _currentResolved = _showFadeOut = false;
+      _releasedOffscreen = true;
+    });
+  }
+
+  @override
+  void didChangeTickerMode(bool enabled) {
+    final token = ++_releaseToken;
+    _setMotionReleaseWatch(false);
+    if (enabled) {
+      if (_imageStream == null && _error == null) {
+        final wasReleased = _releasedOffscreen;
+        _releasedOffscreen = false;
+        _resolveImage();
+        if ((wasReleased || _imageInfo != null) && mounted) setState(() {});
+      }
+      return;
     }
+    if (_imageInfo == null && _imageStream == null) return;
+    // Wait past active transitions (and frame-1 CappedSnapshotWidget capture)
+    // so outgoing branches never rebuild mid-slide before unpinning VRAM.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || tickersEnabled || token != _releaseToken) return;
+      if (AppRootPipelineOwner.isMotionActive) {
+        _setMotionReleaseWatch(true);
+        return;
+      }
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted || tickersEnabled || token != _releaseToken) return;
+        _releaseOffscreenNow();
+      });
+    });
   }
 
   @override
   void didUpdateWidget(PixivImageSurface oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (widget.fadeOutDuration == Duration.zero && _showFadeOut) {
-      _showFadeOut = false;
-    }
-    if (widget.image != oldWidget.image) {
+    if (widget.fadeOutDuration == Duration.zero) _showFadeOut = false;
+    if (widget.image == oldWidget.image) return;
+    _everResolved = false;
+    if (tickersEnabled) {
+      _releasedOffscreen = false;
       _resolveImage();
+      return;
+    }
+    _stopListeningToStream();
+    _error = null;
+    _currentResolved = false;
+    if (!widget.gaplessPlayback) {
+      _imageInfo?.dispose();
+      _imageInfo = null;
     }
   }
 
@@ -103,6 +171,7 @@ class _PixivImageSurfaceState extends State<PixivImageSurface> {
 
   @override
   void dispose() {
+    _setMotionReleaseWatch(false);
     _stopListeningToStream();
     _imageInfo?.dispose();
     _imageInfo = null;
@@ -143,85 +212,66 @@ class _PixivImageSurfaceState extends State<PixivImageSurface> {
   }
 
   void _stopListeningToStream() {
-    final listener = _listener;
-    if (listener != null) {
-      _imageStream?.removeListener(listener);
-    }
+    if (_listener case final listener?) _imageStream?.removeListener(listener);
     _imageStream = null;
   }
 
   void _handleImageFrame(ImageInfo imageInfo, bool synchronousCall) {
     final firstForCurrent = !_currentResolved;
     final hadPriorFrame = _imageInfo != null;
-    final oldInfo = _imageInfo;
+    final wasEverResolved = _everResolved;
+    _imageInfo?.dispose();
     _imageInfo = imageInfo;
-    oldInfo?.dispose();
-    _currentResolved = true;
+    _currentResolved = _everResolved = true;
     _error = null;
     if (firstForCurrent) {
       widget.onFirstFrame?.call();
       widget.onLoadSettled?.call();
       if (!synchronousCall &&
           !hadPriorFrame &&
+          !wasEverResolved &&
+          _hasVisiblePlaceholder &&
           widget.fadeOutDuration > Duration.zero) {
         _showFadeOut = true;
       }
     }
-    if (!_inResolve && mounted) {
-      setState(() {});
-    }
+    if (!_inResolve && mounted) setState(() {});
   }
 
   void _handleImageError(Object exception, StackTrace? stackTrace) {
     _imageInfo?.dispose();
     _imageInfo = null;
-    _currentResolved = false;
-    _showFadeOut = false;
+    _currentResolved = _showFadeOut = false;
     _error = exception;
     widget.onLoadSettled?.call();
-    if (!_inResolve && mounted) {
-      setState(() {});
-    }
+    if (!_inResolve && mounted) setState(() {});
   }
 
   void _onFadeComplete() {
-    if (mounted && _showFadeOut) {
-      setState(() => _showFadeOut = false);
-    }
+    if (mounted && _showFadeOut) setState(() => _showFadeOut = false);
   }
 
-  Widget _wrapSize(Widget child) {
-    if (widget.fillBoundedWidth) return _FillBoundedWidth(child: child);
-    return child;
-  }
+  Widget _wrapSize(Widget child) =>
+      widget.fillBoundedWidth ? _FillBoundedWidth(child: child) : child;
+
+  Widget _wrapBox(Widget child) => _wrapSize(
+    widget.width != null || widget.height != null
+        ? SizedBox(width: widget.width, height: widget.height, child: child)
+        : child,
+  );
 
   @override
   Widget build(BuildContext context) {
     if (_error case final error?) {
-      Widget failed = widget.errorBuilder(context, error);
-      if (widget.width != null || widget.height != null) {
-        failed = SizedBox(
-          width: widget.width,
-          height: widget.height,
-          child: failed,
-        );
-      }
-      return _wrapSize(failed);
+      return _wrapBox(widget.errorBuilder(context, error));
     }
 
     final info = _imageInfo;
     if (info == null) {
-      Widget placeholder =
-          widget.customPlaceholderBuilder?.call(context) ??
-          ColoredBox(color: widget.placeholderColor);
-      if (widget.width != null || widget.height != null) {
-        placeholder = SizedBox(
-          width: widget.width,
-          height: widget.height,
-          child: placeholder,
-        );
-      }
-      return _wrapSize(placeholder);
+      return _wrapBox(
+        widget.customPlaceholderBuilder?.call(context) ??
+            ColoredBox(color: widget.placeholderColor),
+      );
     }
 
     Widget image = ExcludeSemantics(
@@ -242,7 +292,9 @@ class _PixivImageSurfaceState extends State<PixivImageSurface> {
       image = AspectFitBox(child: image);
     }
 
-    if (_showFadeOut && widget.fadeOutDuration > Duration.zero) {
+    if (_showFadeOut &&
+        widget.fadeOutDuration > Duration.zero &&
+        _hasVisiblePlaceholder) {
       image = Stack(
         fit: StackFit.passthrough,
         children: [
@@ -319,13 +371,14 @@ class _PlaceholderFadeOut extends StatefulWidget {
 
 class _PlaceholderFadeOutState extends State<_PlaceholderFadeOut>
     with SingleTickerProviderStateMixin {
-  late final AnimationController _controller;
+  late final AnimationController _controller = AnimationController(
+    vsync: this,
+    duration: widget.duration,
+  )..addStatusListener(_onStatus);
 
   @override
   void initState() {
     super.initState();
-    _controller = AnimationController(vsync: this, duration: widget.duration)
-      ..addStatusListener(_onStatus);
     unawaited(_controller.forward());
   }
 
@@ -338,9 +391,7 @@ class _PlaceholderFadeOutState extends State<_PlaceholderFadeOut>
   }
 
   void _onStatus(AnimationStatus status) {
-    if (status == AnimationStatus.completed) {
-      widget.onComplete();
-    }
+    if (status == AnimationStatus.completed) widget.onComplete();
   }
 
   @override
@@ -354,27 +405,24 @@ class _PlaceholderFadeOutState extends State<_PlaceholderFadeOut>
   @override
   Widget build(BuildContext context) {
     final customBuilder = widget.customPlaceholderBuilder;
-    if (customBuilder == null) {
-      final baseColor = widget.placeholderColor;
-      return AnimatedBuilder(
-        animation: _controller,
-        builder: (context, _) {
-          final opacity = (1.0 - widget.curve.transform(_controller.value))
-              .clamp(0.0, 1.0);
-          return ColoredBox(
-            color: baseColor.withValues(alpha: baseColor.a * opacity),
-          );
-        },
+    if (customBuilder != null) {
+      return FadeTransition(
+        opacity: _controller.drive(
+          Tween(begin: 1.0, end: 0.0).chain(CurveTween(curve: widget.curve)),
+        ),
+        child: customBuilder(context),
       );
     }
-    return FadeTransition(
-      opacity: _controller.drive(
-        Tween<double>(
-          begin: 1.0,
-          end: 0.0,
-        ).chain(CurveTween(curve: widget.curve)),
+    final baseColor = widget.placeholderColor;
+    return AnimatedBuilder(
+      animation: _controller,
+      builder: (context, _) => ColoredBox(
+        color: baseColor.withValues(
+          alpha:
+              baseColor.a *
+              (1.0 - widget.curve.transform(_controller.value)).clamp(0.0, 1.0),
+        ),
       ),
-      child: customBuilder(context),
     );
   }
 }

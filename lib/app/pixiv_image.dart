@@ -186,6 +186,7 @@ class PixivImage extends ConsumerStatefulWidget {
     String? tierKey,
     IllustImageTier? tier,
     bool tierUpgrade = true,
+    Color? placeholderColor,
     Widget? placeholderWidget,
     ValueNotifier<ImageLoadProgress>? progress,
     // Hero hand-off phase: decode at the source card's width so the first
@@ -206,6 +207,7 @@ class PixivImage extends ConsumerStatefulWidget {
          tierKey: tierKey,
          tier: tier,
          tierUpgrade: tierUpgrade,
+         placeholderColor: placeholderColor,
          placeholderWidget: placeholderWidget,
          progress: progress,
        );
@@ -437,12 +439,17 @@ class PixivImage extends ConsumerStatefulWidget {
     ImageFetchPriority priority = ImageFetchPriority.foreground,
     double? blurPerWidth,
   }) {
-    final base = WorkerImageProvider(worker, url, priority: priority);
+    final base = WorkerImageProvider(
+      worker,
+      url,
+      priority: priority,
+      maxDecodePixels: decodeWidth == null ? 24000000 : null,
+    );
     final ImageProvider decoded = decodeWidth == null
         ? base
         : JpegEdgeSafeResizeImage.appliesTo(url)
         ? JpegEdgeSafeResizeImage(base, width: decodeWidth)
-        : ResizeImage(base, width: decodeWidth);
+        : BoundedResizeImage(base, width: decodeWidth);
     return blurPerWidth == null
         ? decoded
         : BlurredImage(decoded, sigmaPerWidth: blurPerWidth);
@@ -505,24 +512,29 @@ class PixivImage extends ConsumerStatefulWidget {
   static bool _imageCompleted(_HistoryEntry entry) =>
       _completedDecodes.contains(_decodeKey(entry));
 
+  static final Expando<LinkedHashMap<String, Object>> _liveKeyCache = Expando();
+
   /// True when [entry]'s decode completed AND is still resident in Flutter's
-  /// `imageCache` (`keepAlive` or `live`). Prevents evicted originals from
-  /// forcing uncapped re-decodes and evicted stand-ins from launching duplicate
-  /// placeholder decodes.
+  /// `imageCache` (`keepAlive` or `live`).
   static bool _isLiveInImageCache(_HistoryEntry entry, ImageWorker worker) {
-    if (!_completedDecodes.contains(_decodeKey(entry))) return false;
-    Object? key;
-    // WorkerImageProvider and ResizeImage/JpegEdgeSafeResizeImage resolve keys
-    // synchronously via SynchronousFuture.
-    unawaited(
-      _imageProvider(
-        entry.$1,
-        entry.$2,
-        worker: worker,
-      ).obtainKey(ImageConfiguration.empty).then((value) => key = value),
-    );
-    if (key == null) return false;
-    final status = PaintingBinding.instance.imageCache.statusForKey(key!);
+    final decodeKey = _decodeKey(entry);
+    if (!_completedDecodes.contains(decodeKey)) return false;
+    final map = _liveKeyCache[worker] ??= LinkedHashMap();
+    var key = map[decodeKey];
+    if (key == null) {
+      Object? resolved;
+      unawaited(
+        _imageProvider(
+          entry.$1,
+          entry.$2,
+          worker: worker,
+        ).obtainKey(ImageConfiguration.empty).then((v) => resolved = v),
+      );
+      if (resolved == null) return false;
+      key = map[decodeKey] = resolved!;
+      if (map.length > _maxCompletedDecodes) map.remove(map.keys.first);
+    }
+    final status = PaintingBinding.instance.imageCache.statusForKey(key);
     return status.tracked && !status.pending;
   }
 
@@ -815,8 +827,25 @@ class _PixivImageState extends ConsumerState<PixivImage> with TickerModeWatch {
 
   /// The entry on screen as a failure a retry can fix, for a regained
   /// network to reload; null once a reload starts.
-  _HistoryEntry? _fixableFailure;
-  double? _fixableFailureBlurPerWidth;
+  (_HistoryEntry, double?)? _fixableFailure;
+  ProviderSubscription<int>? _networkRestoreSub;
+
+  void _listenForNetworkRestore() {
+    _networkRestoreSub ??= ref.listenManual(networkRestoreSignalProvider, (
+      _,
+      _,
+    ) {
+      final failure = _fixableFailure;
+      if (failure == null) return;
+      _resetRetry();
+      _reload(
+        failure.$1,
+        ref.read(imageWorkerProvider),
+        automatic: false,
+        blurPerWidth: failure.$2,
+      );
+    });
+  }
 
   void _resetRetry() {
     _retryTimer?.cancel();
@@ -824,7 +853,8 @@ class _PixivImageState extends ConsumerState<PixivImage> with TickerModeWatch {
     _retryScheduled = false;
     _attempt = 0;
     _fixableFailure = null;
-    _fixableFailureBlurPerWidth = null;
+    _networkRestoreSub?.close();
+    _networkRestoreSub = null;
   }
 
   @override
@@ -835,6 +865,8 @@ class _PixivImageState extends ConsumerState<PixivImage> with TickerModeWatch {
 
   @override
   void dispose() {
+    _networkRestoreSub?.close();
+    _networkRestoreSub = null;
     _retryTimer?.cancel();
     _detachProgress();
     _release();
@@ -935,8 +967,8 @@ class _PixivImageState extends ConsumerState<PixivImage> with TickerModeWatch {
   }) {
     final status = error is FetchFailure ? error.statusCode : null;
     if (_permanentStatuses.contains(status)) return false;
-    _fixableFailure = entry;
-    _fixableFailureBlurPerWidth = blurPerWidth;
+    _fixableFailure = (entry, blurPerWidth);
+    _listenForNetworkRestore();
     if (_attempt >= _retryBackoff.length) return false;
     if (!_retryScheduled) {
       _retryScheduled = true;
@@ -1006,7 +1038,6 @@ class _PixivImageState extends ConsumerState<PixivImage> with TickerModeWatch {
           _attempt = automatic ? _attempt + 1 : 0;
           _retryScheduled = false;
           _fixableFailure = null;
-          _fixableFailureBlurPerWidth = null;
           _load++;
         });
       }),
@@ -1056,25 +1087,23 @@ class _PixivImageState extends ConsumerState<PixivImage> with TickerModeWatch {
       targetDecodeWidth = null;
       blurPerWidth = null;
     }
-    // A URL's only decoded entry can be the viewer's frame (its preview,
-    // twice the screen wide, or the whole file once zoomed). Requesting a
-    // fresh narrower decode of it leaves a placeholder/swap window — the
-    // flash when a detail page re-lands after the viewer fetched the
-    // original. A decode at least as wide is sharp enough: paint it.
+    // Reuse a live uncapped or wider decode (`IMG-03`) to avoid flashing when a
+    // detail page re-lands after the viewer decoded a wider/original frame.
     var current = entryAt(targetDecodeWidth);
-    if (current.$2 case final width?
-        when !PixivImage._isLiveInImageCache(current, worker)) {
-      final wider = switch (PixivImage._lastDecodeOfUrl[imageUrl]) {
-        final last?
-            when (last.$2 ?? width) >= width &&
-                PixivImage._isLiveInImageCache(last, worker) =>
-          last,
-        _ => null,
-      };
-      if (PixivImage._isLiveInImageCache(entryAt(null), worker)) {
-        current = entryAt(null);
-      } else if (wider != null) {
+    var currentLive = PixivImage._isLiveInImageCache(current, worker);
+    if (current.$2 case final width? when !currentLive) {
+      final uncapped = entryAt(null);
+      final last = PixivImage._lastDecodeOfUrl[imageUrl];
+      final wider = PixivImage._isLiveInImageCache(uncapped, worker)
+          ? uncapped
+          : (last != null &&
+                (last.$2 == null || last.$2! >= width) &&
+                PixivImage._isLiveInImageCache(last, worker))
+          ? last
+          : null;
+      if (wider != null) {
         current = wider;
+        currentLive = true;
       }
     }
     final (_, effectiveWidth) = current;
@@ -1098,7 +1127,7 @@ class _PixivImageState extends ConsumerState<PixivImage> with TickerModeWatch {
             blurPerWidth == null &&
             widget.tierKey != null &&
             effectiveTier != null &&
-            !PixivImage._isLiveInImageCache(current, worker)
+            !currentLive
         ? IllustTierCache.bestBelow(widget.tierKey!, effectiveTier)
         : null;
     // The tier record does not say which width decoded it; paint the
@@ -1181,15 +1210,6 @@ class _PixivImageState extends ConsumerState<PixivImage> with TickerModeWatch {
             color: placeholderColor,
             child: _errorView(current, worker, blurPerWidth: blurPerWidth),
           );
-    // A regained network reloads a failure it may have caused at once,
-    // spent retries included (HCI 9, as the feeds do).
-    ref.listen(networkRestoreSignalProvider, (_, _) {
-      final failure = _fixableFailure;
-      if (failure == null) return;
-      final failureBlur = _fixableFailureBlurPerWidth;
-      _resetRetry();
-      _reload(failure, worker, automatic: false, blurPerWidth: failureBlur);
-    });
     return PixivImageSurface(
       key: ValueKey((_load, blurPerWidth != null)),
       image: PixivImage._imageProvider(

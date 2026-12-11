@@ -36,6 +36,8 @@ typedef _Fold = ({double lastLineTop, double baseline, double height});
 
 class _ExpandableTextState extends State<ExpandableText> {
   bool _expanded = false;
+  Object? _foldCacheKey;
+  _Fold? _foldCacheValue;
 
   void _toggle() => setState(() => _expanded = !_expanded);
 
@@ -51,24 +53,43 @@ class _ExpandableTextState extends State<ExpandableText> {
   /// the [style], scaling and line rules [Text.rich] paints with; null
   /// when the text fits in [ExpandableText.maxLines].
   _Fold? _fold(BuildContext context, TextStyle style, double maxWidth) {
+    final direction = Directionality.of(context);
+    final scaler = MediaQuery.textScalerOf(context);
+    final locale = Localizations.maybeLocaleOf(context);
     final defaults = DefaultTextStyle.of(context);
+    final key = (
+      widget.text,
+      style,
+      widget.maxLines,
+      maxWidth,
+      direction,
+      scaler,
+      locale,
+      defaults.textWidthBasis,
+      defaults.textHeightBehavior,
+    );
+    if (_foldCacheKey == key) return _foldCacheValue;
     final painter = TextPainter(
       text: TextSpan(style: style, children: [widget.text]),
       maxLines: widget.maxLines,
-      textDirection: Directionality.of(context),
-      textScaler: MediaQuery.textScalerOf(context),
-      locale: Localizations.maybeLocaleOf(context),
+      textDirection: direction,
+      textScaler: scaler,
+      locale: locale,
       textWidthBasis: defaults.textWidthBasis,
       textHeightBehavior: defaults.textHeightBehavior,
     )..layout(maxWidth: maxWidth);
     try {
-      if (!painter.didExceedMaxLines) return null;
-      final last = painter.computeLineMetrics().last;
-      return (
-        lastLineTop: last.baseline - last.ascent,
-        baseline: last.baseline,
-        height: painter.height,
-      );
+      _Fold? result;
+      if (painter.didExceedMaxLines) {
+        final last = painter.computeLineMetrics().last;
+        result = (
+          lastLineTop: last.baseline - last.ascent,
+          baseline: last.baseline,
+          height: painter.height,
+        );
+      }
+      _foldCacheKey = key;
+      return _foldCacheValue = result;
     } finally {
       painter.dispose();
     }

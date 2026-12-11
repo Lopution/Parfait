@@ -226,9 +226,9 @@ class _DetailOverlayFrameState extends State<DetailOverlayFrame> {
             child: SizedBox.expand(
               child: DecoratedBox(
                 key: const ValueKey('detail-overlay-card'),
-                decoration: ShapeDecoration(
-                  shape: ParfaitShape.superellipse(ParfaitShape.dialog),
-                  shadows: ParfaitElevation.dialogFor(theme.brightness),
+                decoration: BoxDecoration(
+                  borderRadius: ParfaitShape.dialog,
+                  boxShadow: ParfaitElevation.dialogFor(theme.brightness),
                 ),
                 child: ClipRSuperellipse(
                   borderRadius: ParfaitShape.dialog,

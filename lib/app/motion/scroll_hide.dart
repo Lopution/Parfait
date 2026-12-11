@@ -1,6 +1,7 @@
 import 'package:flutter/rendering.dart' show ScrollDirection;
 import 'package:flutter/widgets.dart';
 
+import '../../core/platform/app_root_pipeline_owner.dart';
 import 'motion_tokens.dart';
 
 /// Moves chrome that gets out of the way while reading — the shell's bottom
@@ -187,17 +188,36 @@ void slideChrome(
       : visibility.value == target) {
     return;
   }
-  if (!MotionTokens.enabled(context)) {
+  final tickers = TickerMode.getValuesNotifier(context);
+  if (!MotionTokens.enabled(context) || !tickers.value.enabled) {
     visibility.value = target;
-  } else if (hidden) {
-    visibility.animateBack(target, curve: MotionTokens.chromeCurve);
-  } else {
-    visibility.animateTo(target, curve: MotionTokens.chromeCurve);
+    return;
   }
+  final release = AppRootPipelineOwner.holdSemantics();
+  void onTickerMode() {
+    if (tickers.value.enabled) return;
+    tickers.removeListener(onTickerMode);
+    release();
+    if (visibility.isAnimating &&
+        visibility.status.isForwardOrCompleted == !hidden) {
+      visibility.value = target;
+    }
+  }
+
+  tickers.addListener(onTickerMode);
+  final ticker = hidden
+      ? visibility.animateBack(target, curve: MotionTokens.chromeCurve)
+      : visibility.animateTo(target, curve: MotionTokens.chromeCurve);
+  ticker.whenCompleteOrCancel(() {
+    tickers.removeListener(onTickerMode);
+    release();
+  });
 }
 
 /// Chrome at the screen bottom that [ScrollHideTracker] and [slideChrome]
-/// move: it slides down by its own height and fades out at the end.
+/// move: it slides cleanly offscreen with zero `OpacityLayer` (`saveLayer`),
+/// and hides completely (skipping paint, shadow, hit-testing, semantics, and
+/// `BackdropFilter`) once `visibility == 0`.
 class ScrollHiddenChrome extends StatelessWidget {
   const ScrollHiddenChrome({
     super.key,
@@ -210,26 +230,25 @@ class ScrollHiddenChrome extends StatelessWidget {
   final Animation<double> visibility;
   final Widget child;
 
-  /// The share of the way out over which chrome fades, at the hidden end.
-  /// Opaque while it moves, it never lets the page show through while a
-  /// finger holds it part way; the fade takes the shadow it casts up with
-  /// it once it is all but out.
-  static const _fade = Interval(0, 0.25);
-
-  /// The opacity of chrome at [visibility].
-  static Animation<double> opacityOf(Animation<double> visibility) =>
-      visibility.drive(CurveTween(curve: _fade));
+  static final _slide = Tween<Offset>(
+    begin: const Offset(0, 1.0),
+    end: Offset.zero,
+  );
+  static final _slides = Expando<Animation<Offset>>();
 
   @override
-  Widget build(BuildContext context) {
-    return FadeTransition(
-      opacity: opacityOf(visibility),
-      child: SlideTransition(
-        position: visibility.drive(
-          Tween<Offset>(begin: const Offset(0, 1), end: Offset.zero),
-        ),
-        child: child,
+  Widget build(BuildContext context) => SlideTransition(
+    position: _slides[visibility] ??= visibility.drive(_slide),
+    child: AnimatedBuilder(
+      animation: visibility,
+      child: child,
+      builder: (_, bar) => Visibility(
+        visible: visibility.value > 0.001,
+        maintainState: true,
+        maintainAnimation: true,
+        maintainSize: true,
+        child: bar!,
       ),
-    );
-  }
+    ),
+  );
 }

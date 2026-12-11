@@ -75,20 +75,32 @@ class MainActivity : FlutterActivity() {
                     override fun surfaceDestroyed(holder: SurfaceHolder) {}
                 },
             )
-            voteMaxRefreshRate(flutterSurfaceView.holder.surface)
+            if (flutterSurfaceView.holder.surface.isValid) {
+                voteMaxRefreshRate(flutterSurfaceView.holder.surface)
+            }
         }
     }
 
     private fun voteMaxRefreshRate(surface: Surface) {
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) return
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R || !surface.isValid) return
         val dm = getSystemService(Context.DISPLAY_SERVICE) as? DisplayManager
-        val maxRate =
-            dm?.getDisplay(Display.DEFAULT_DISPLAY)
-                ?.supportedModes
-                ?.maxOfOrNull { it.refreshRate }
-                ?: return
+        val display = dm?.getDisplay(Display.DEFAULT_DISPLAY) ?: return
+        val active = display.mode
+        val sameResMax =
+            display.supportedModes
+                .filter {
+                    it.physicalWidth == active.physicalWidth &&
+                        it.physicalHeight == active.physicalHeight
+                }
+                .maxOfOrNull { it.refreshRate }
+                ?: active.refreshRate
+        // Avoid voting an unreachable game-only 144Hz mode when the OS active
+        // display mode is capped at 120Hz (prevents Display HAL ModeChange
+        // stutter on ColorOS/LTPO panels).
+        val targetRate =
+            if (active.refreshRate > 120.5f) sameResMax else minOf(sameResMax, 120f)
         try {
-            surface.setFrameRate(maxRate, Surface.FRAME_RATE_COMPATIBILITY_DEFAULT)
+            surface.setFrameRate(targetRate, Surface.FRAME_RATE_COMPATIBILITY_DEFAULT)
         } catch (t: Throwable) {
             // Advisory hint only — an invalid/recreated surface just skips.
         }

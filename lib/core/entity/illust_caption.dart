@@ -91,75 +91,57 @@ IllustCaptionParse parseIllustCaption(String html) {
   void flushText() {
     if (buffer.isEmpty) return;
     final decoded = _decodeEntities(buffer.toString());
-    if (decoded.isNotEmpty) {
-      spans.add(CaptionText(decoded));
-    }
+    if (decoded.isNotEmpty) spans.add(CaptionText(decoded));
     buffer.clear();
   }
 
+  String? lowerHtml;
   var index = 0;
   while (index < html.length) {
     final open = html.indexOf('<', index);
     if (open < 0) {
       buffer.write(html.substring(index));
-      index = html.length;
-      continue;
+      break;
     }
-    if (open > index) {
-      buffer.write(html.substring(index, open));
-    }
+    if (open > index) buffer.write(html.substring(index, open));
 
     final close = html.indexOf('>', open);
     if (close < 0) {
       // Unclosed tag: keep the remainder as text (observable).
       buffer.write(html.substring(open));
-      index = html.length;
-      continue;
+      break;
     }
     final tag = html.substring(open + 1, close).trim();
     index = close + 1;
-
-    if (tag.isEmpty || tag.startsWith('!--')) {
-      // Comments and empty constructs are stripped silently (they are not
-      // content).
-      continue;
-    }
+    if (tag.isEmpty || tag.startsWith('!--')) continue;
 
     final isClosing = tag.startsWith('/');
     var tagName = isClosing ? tag.substring(1) : tag;
     if (!isClosing && tagName.endsWith('/')) {
-      // `<br/>` self-closing form.
       tagName = tagName.substring(0, tagName.length - 1);
     }
     // Tag name is the first token (`<span class=...>` -> `span`).
-    tagName = tagName.split(RegExp(r'\s')).first.trim().toLowerCase();
+    tagName = tagName.split(_captionWhitespaceRe).first.trim().toLowerCase();
     if (tagName.isEmpty) continue;
 
-    if (!isClosing && (tagName == 'br')) {
+    if (tagName == 'br') {
       flushText();
       spans.add(const CaptionBreak());
       continue;
     }
-    if (isClosing && (tagName == 'br')) {
-      // `</br>` is invalid HTML but occurs in the wild; treat as a break.
+    if (tagName == 'a') {
+      if (isClosing) continue;
+      final href = _captionHrefRe.firstMatch(tag)?.group(1) ?? '';
+      final end = (lowerHtml ??= html.toLowerCase()).indexOf('</a', index);
+      final inner = html.substring(index, end < 0 ? html.length : end);
       flushText();
-      spans.add(const CaptionBreak());
-      continue;
-    }
-    if (!isClosing && tagName == 'a') {
-      final href = _extractHref(tag);
-      // Consume until the matching `</a>`.
-      final end = html.toLowerCase().indexOf('</a', index);
-      final contentEnd = end < 0 ? html.length : end;
-      final inner = html.substring(index, contentEnd);
-      final linkText = _decodeEntities(_stripTags(inner));
-      flushText();
-      spans.add(CaptionLink(href: href, text: linkText));
+      spans.add(
+        CaptionLink(
+          href: href,
+          text: _decodeEntities(inner.replaceAll(_captionStripTagsRe, '')),
+        ),
+      );
       index = end < 0 ? html.length : html.indexOf('>', end) + 1;
-      continue;
-    }
-    if (isClosing && tagName == 'a') {
-      // A stray closing tag; nothing to open.
       continue;
     }
 
@@ -174,18 +156,12 @@ IllustCaptionParse parseIllustCaption(String html) {
   );
 }
 
-String _extractHref(String tag) {
-  final match = RegExp(
-    r"""href\s*=\s*["']([^"']+)["']""",
-    caseSensitive: false,
-  ).firstMatch(tag);
-  return match?.group(1) ?? '';
-}
-
-/// Removes any remaining `<...>` fragments inside link text.
-String _stripTags(String input) {
-  return input.replaceAll(RegExp(r'<[^>]*>'), '');
-}
+final _captionWhitespaceRe = RegExp(r'\s');
+final _captionHrefRe = RegExp(
+  r"""href\s*=\s*["']([^"']+)["']""",
+  caseSensitive: false,
+);
+final _captionStripTagsRe = RegExp(r'<[^>]*>');
 
 /// Decodes the HTML entities present in Pixiv captions.
 String _decodeEntities(String input) {
@@ -208,45 +184,39 @@ String _decodeEntities(String input) {
     }
     final entity = input.substring(amp + 1, semi);
     final decoded = _namedEntity(entity) ?? _numericEntity(entity);
-    if (decoded == null) {
-      buffer.write(input.substring(amp, semi + 1));
-    } else {
-      buffer.write(decoded);
-    }
+    buffer.write(decoded ?? input.substring(amp, semi + 1));
     index = semi + 1;
   }
   return buffer.toString();
 }
 
-String? _namedEntity(String entity) {
-  return switch (entity.toLowerCase()) {
-    'amp' => '&',
-    'lt' => '<',
-    'gt' => '>',
-    'quot' => '"',
-    'apos' || 'lsquo' || 'rsquo' => "'",
-    'nbsp' => '\u00a0',
-    'hellip' => '…',
-    'ndash' => '–',
-    'mdash' => '—',
-    'copy' => '©',
-    'reg' => '®',
-    'trade' => '™',
-    'bull' => '•',
-    'middot' => '·',
-    'tilde' => '~',
-    _ => null,
-  };
-}
+String? _namedEntity(String entity) => switch (entity.toLowerCase()) {
+  'amp' => '&',
+  'lt' => '<',
+  'gt' => '>',
+  'quot' => '"',
+  'apos' || 'lsquo' || 'rsquo' => "'",
+  'nbsp' => '\u00a0',
+  'hellip' => '…',
+  'ndash' => '–',
+  'mdash' => '—',
+  'copy' => '©',
+  'reg' => '®',
+  'trade' => '™',
+  'bull' => '•',
+  'middot' => '·',
+  'tilde' => '~',
+  _ => null,
+};
 
 String? _numericEntity(String entity) {
-  if (entity.startsWith('#')) {
-    final radix = entity.startsWith('#x') || entity.startsWith('#X') ? 16 : 10;
-    final digits = entity.substring(radix == 16 ? 2 : 1);
-    final code = int.tryParse(digits, radix: radix);
-    if (code != null && code >= 0 && code <= 0x10ffff) {
-      return String.fromCharCode(code);
-    }
-  }
-  return null;
+  if (!entity.startsWith('#')) return null;
+  final radix = entity.startsWith('#x') || entity.startsWith('#X') ? 16 : 10;
+  final code = int.tryParse(
+    entity.substring(radix == 16 ? 2 : 1),
+    radix: radix,
+  );
+  return code != null && code >= 0 && code <= 0x10ffff
+      ? String.fromCharCode(code)
+      : null;
 }

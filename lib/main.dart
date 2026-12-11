@@ -157,11 +157,10 @@ Future<void> _run({
   // they were the only animations stuck in the throttled window.
   // preferredDisplayModeId is deliberately NOT pinned: it neither stopped
   // the throttle nor is needed once the surface votes for its own rate.
-  // Decoded-thumbnail cache: the default 100MB barely covers one retained
-  // feed tab at physical-pixel decode sizes, so scrolling back after a
-  // detail visit re-decodes evicted cards (visible stutter). 256MB keeps
-  // the three retained feeds + a detail page resident.
-  PaintingBinding.instance.imageCache.maximumSizeBytes = 256 << 20;
+  // Decoded-thumbnail cache: 160MB keeps the active feed + detail pages
+  // resident once offscreen tabs unpin _liveImages, curbing Vulkan VRAM
+  // pressure and kgsl allocator fragmentation on 4x-DPR phones.
+  PaintingBinding.instance.imageCache.maximumSizeBytes = 160 << 20;
   // Initialize the unified Rust native library (parfait_native) before runApp
   // so synchronous parfait-core FFI helpers and the parfait-net transport are
   // ready on the first frame.

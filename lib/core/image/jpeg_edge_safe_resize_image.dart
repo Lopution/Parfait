@@ -1,22 +1,15 @@
+import 'dart:math' as math;
 import 'dart:ui' as ui;
 
 import 'package:flutter/widgets.dart';
 
-/// A [ResizeImage] for JPEG files that never leaves a stray column on the
-/// right edge.
-///
-/// A decoder asked for a smaller JPEG shrinks it inside the DCT: an 8×8
-/// block becomes n×n pixels, n/8 picked from the requested width. When the
-/// source width times n/8 is fractional, the last output pixel spans the
-/// padding the encoder put past the right edge of the last block. pixiv
-/// fills that padding with zeros, which decode as a green column. So the
-/// decode width is raised to the nearest one the blocks divide into whole
-/// pixels — the full width at worst — and painting scales it down to the
-/// slot. The bottom padding of pixiv's files replicates the last row and
-/// is left alone.
-class JpegEdgeSafeResizeImage extends ResizeImage {
-  const JpegEdgeSafeResizeImage(super.imageProvider, {required int width})
+/// A [ResizeImage] that caps total decoded pixels to [_maxDecodePixels] so
+/// extreme tall strips never allocate 40–80 MB GPU textures.
+class BoundedResizeImage extends ResizeImage {
+  const BoundedResizeImage(super.imageProvider, {required int width})
     : super(width: width);
+
+  int adjustWidth(int width, int intrinsicWidth) => width;
 
   @override
   ImageStreamCompleter loadImage(
@@ -28,16 +21,26 @@ class JpegEdgeSafeResizeImage extends ResizeImage {
       buffer,
       getTargetSize: getTargetSize == null
           ? null
-          : (intrinsicWidth, intrinsicHeight) {
-              final size = getTargetSize(intrinsicWidth, intrinsicHeight);
+          : (w, h) {
+              final size = getTargetSize(w, h);
               final width = size.width;
               if (width == null) return size;
-              return ui.TargetImageSize(
-                width: jpegEdgeSafeDecodeWidth(width, intrinsicWidth),
-              );
+              final cap = cappedDecodeWidth(w, h, _maxDecodePixels);
+              final bounded = cap != null && width > cap ? cap : width;
+              return ui.TargetImageSize(width: adjustWidth(bounded, w));
             },
     ),
   );
+}
+
+/// A [BoundedResizeImage] for JPEG files that never leaves a stray column on
+/// the right edge.
+class JpegEdgeSafeResizeImage extends BoundedResizeImage {
+  const JpegEdgeSafeResizeImage(super.imageProvider, {required super.width});
+
+  @override
+  int adjustWidth(int width, int intrinsicWidth) =>
+      jpegEdgeSafeDecodeWidth(width, intrinsicWidth);
 
   /// Whether [url] names a JPEG file, the only kind decoded by DCT blocks.
   static bool appliesTo(String url) {
@@ -72,3 +75,15 @@ int jpegEdgeSafeDecodeWidth(int target, int intrinsic) {
 
 /// The JPEG block size, the denominator of every scale a decoder applies.
 const _dctBlock = 8;
+
+/// Returns a capped decode width keeping `w * h <= maxPixels`, or `null` when
+/// the intrinsic dimensions already fit.
+int? cappedDecodeWidth(int w, int h, int maxPixels) {
+  if (w <= 0 || h <= 0 || w * h <= maxPixels) return null;
+  final target = math.sqrt(maxPixels * w / h).floor();
+  return target > 0 ? target : null;
+}
+
+/// Soft decoded pixel ceiling (~32 MB RGBA) so extreme vertical comics stay
+/// sharp on 4x screens while never decoding into 80+ MB GPU textures.
+const _maxDecodePixels = 8000000;

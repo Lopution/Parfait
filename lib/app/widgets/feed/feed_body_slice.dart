@@ -6,6 +6,7 @@ import 'package:flutter_riverpod/misc.dart' show ProviderListenable;
 
 import '../../../core/paging/paged_feed_controller.dart';
 import '../../../l10n/context.dart';
+import '../../motion/motion_tokens.dart' show TickerModeWatch;
 import '../../pull_to_refresh.dart';
 import '../../theme/func_semantic_tokens.dart';
 import '../app_snack_bar.dart';
@@ -145,16 +146,27 @@ class FeedRefreshErrorListener extends ConsumerStatefulWidget {
 }
 
 class _FeedRefreshErrorListenerState
-    extends ConsumerState<FeedRefreshErrorListener> {
+    extends ConsumerState<FeedRefreshErrorListener>
+    with TickerModeWatch {
   static const _maxVisibleRetryFrames = 60;
 
   bool _awaitingVisibleFrame = false;
   int _visibleRetryFrames = 0;
 
   bool get _isActive =>
-      mounted &&
-      TickerMode.getValuesNotifier(context).value.enabled &&
-      (ModalRoute.of(context)?.isCurrent ?? true);
+      mounted && tickersEnabled && (ModalRoute.isCurrentOf(context) ?? true);
+
+  @override
+  void didChangeTickerMode(bool enabled) {
+    if (enabled &&
+        _isActive &&
+        ref.read(widget.provider).asData?.value.refreshPhase ==
+            FeedPhase.error &&
+        widget.controller().hasRefreshError) {
+      _visibleRetryFrames = 0;
+      _scheduleCheck();
+    }
+  }
 
   void _scheduleCheck() {
     if (_awaitingVisibleFrame || !mounted) return;
@@ -200,9 +212,7 @@ class _FeedRefreshErrorListenerState
 
   @override
   Widget build(BuildContext context) {
-    final active =
-        TickerMode.valuesOf(context).enabled &&
-        (ModalRoute.of(context)?.isCurrent ?? true);
+    final active = tickersEnabled && (ModalRoute.isCurrentOf(context) ?? true);
     if (active &&
         ref.read(widget.provider).asData?.value.refreshPhase ==
             FeedPhase.error &&

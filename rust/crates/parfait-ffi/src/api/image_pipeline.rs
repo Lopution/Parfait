@@ -606,6 +606,19 @@ pub async fn image_pipeline_control_async(
             pipeline.inner.wait_cache_ready().await;
             json!({ "ok": true })
         }
+        "drain_side_effects" => {
+            let effects: Vec<Value> = pipeline
+                .inner
+                .drain_side_effects()
+                .into_iter()
+                .map(side_effect_to_json)
+                .collect();
+            json!({ "effects": effects })
+        }
+        "on_idle" => {
+            pipeline.inner.on_idle();
+            json!({ "ok": true })
+        }
         other => {
             #[cfg(debug_assertions)]
             if let Some(debug_resp) = debug_ops::try_control_async(pipeline, other, &req).await? {

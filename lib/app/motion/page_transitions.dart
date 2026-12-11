@@ -1,6 +1,8 @@
-import 'dart:async';
+import 'dart:math' as math;
+import 'dart:ui' as ui;
 
 import 'package:flutter/foundation.dart' show ValueListenable;
+import 'package:flutter/rendering.dart';
 import 'package:flutter/widgets.dart';
 
 import '../../core/platform/app_root_pipeline_owner.dart';
@@ -127,35 +129,19 @@ class FuncTransitionGuard extends StatelessWidget {
   }
 }
 
-/// Keeps a page real-time through a route transition and freezes into a
-/// single texture only while it leaves the stage.
-///
-/// The official zoom transition also snapshots by role: with
-/// `allowEnterRouteSnapshotting: false` its entering roles (the pushed and
-/// the revealed page) stay live and its exiting roles (the popped and the
-/// covered page) become textures. This widget keeps the pushed page live
-/// the same way but swaps the two secondary roles — the press that opened
-/// the route is still fading on the covered page, and a texture captured
-/// at reveal time shows the page as it is now:
+/// Keeps the exiting route's subtree frozen into a capped-DPR raster texture
+/// while popping so Impeller moves a single textured quad instead of
+/// re-rasterizing the departing widget tree every frame:
 ///
 /// - entering (own [animation] forward): always live — icons, bookmark
 ///   state and image fades keep updating during the push;
-/// - exiting (own [animation] reverse): one texture — the raster-heavy
-///   direction, kept snapshotted like the official transitions;
-/// - covered ([secondaryAnimation] forward): live, so press feedback
-///   finishes visibly instead of baking into a texture; once the covering
-///   opaque route completes, the Overlay stops its tickers anyway;
-/// - revealed ([secondaryAnimation] reverse): a freshly captured texture —
-///   `clear()` + re-capture at reveal start, so the replayed frame shows
-///   the current state after the press highlight has faded.
+/// - exiting (own [animation] reverse): one capped-DPR texture captured one
+///   frame after pop starts (after Hero placeholder swap lands);
+/// - covered ([secondaryAnimation] forward) and revealed ([secondaryAnimation]
+///   reverse): live inside its [RepaintBoundary], so a push or pop pays at
+///   most one cheap snapshot instead of two full-screen captures.
 ///
-/// A reveal that starts while the press feedback that opened the route
-/// could still be fading (back interrupting the push, inside
-/// [_pressSettleDuration] of the cover start) keeps the page live for that
-/// whole reveal rather than freezing a half-faded highlight into the
-/// texture. A finger put down on the revealed page turns it live for the
-/// rest of the reveal, so a scroll or a press shows as it happens, not
-/// when the reveal ends. The live subtree stays mounted throughout.
+/// The live subtree stays mounted throughout.
 class RoutePopSnapshot extends StatefulWidget {
   const RoutePopSnapshot({
     super.key,
@@ -179,34 +165,9 @@ class RoutePopSnapshot extends StatefulWidget {
 class _RoutePopSnapshotState extends State<RoutePopSnapshot> {
   final _controller = SnapshotController();
 
-  /// How long after a cover starts a press highlight on this page could
-  /// still be fading. Covers the PressScale spring-back (~225ms), the
-  /// ink-highlight fade (200ms) and Android's M3 ink sparkle, which runs
-  /// 617ms from the tap: with 400ms, back pressed half a second after a
-  /// tap froze the fading sparkle into the reveal's texture, and it went
-  /// at once when the reveal ended.
-  static const _pressSettleDuration = Duration(milliseconds: 650);
-
-  /// Releases this page's semantics hold while it transitions.
   VoidCallback? _releaseSemantics;
-
-  /// Whether this page is being covered by a route pushing on top of it.
-  /// Starting a cover re-opens the press window: the pointer-up that
-  /// triggered the push happened at most a frame before it.
-  bool _covering = false;
-
-  /// Whether the press feedback around the last cover start has had
-  /// [_pressSettleDuration] to finish. True until the first cover begins;
-  /// the wall-clock timer keeps running while the covered page's own
-  /// tickers are frozen by the Overlay, so a later reveal always sees it
-  /// settled.
-  bool _pressSettled = true;
-  Timer? _pressSettleTimer;
   bool _captureScheduled = false;
   int _captureToken = 0;
-
-  /// Whether a finger came down on this page during the current reveal.
-  bool _touched = false;
 
   bool get _animating =>
       widget.animation.isAnimating || widget.secondaryAnimation.isAnimating;
@@ -214,25 +175,6 @@ class _RoutePopSnapshotState extends State<RoutePopSnapshot> {
   bool get _popping =>
       widget.animation.isAnimating &&
       widget.animation.status == AnimationStatus.reverse;
-
-  bool get _revealing =>
-      widget.secondaryAnimation.isAnimating &&
-      widget.secondaryAnimation.status == AnimationStatus.reverse;
-
-  /// Whether this page should be a texture right now. Only pages leaving
-  /// the stage are ever frozen: the route popping out, and a covered route
-  /// coming back into view once its press feedback has settled, until a
-  /// finger touches it.
-  bool get _wantsSnapshot {
-    if (_popping) return true;
-    return _revealing && _pressSettled && !_touched;
-  }
-
-  void _onPointerDown(PointerDownEvent _) {
-    if (!_revealing || _touched) return;
-    _touched = true;
-    _sync();
-  }
 
   @override
   void initState() {
@@ -242,17 +184,17 @@ class _RoutePopSnapshotState extends State<RoutePopSnapshot> {
     _sync();
   }
 
+  void _rebind(Animation<double> prev, Animation<double> next) {
+    if (identical(prev, next)) return;
+    prev.removeStatusListener(_sync);
+    next.addStatusListener(_sync);
+  }
+
   @override
   void didUpdateWidget(RoutePopSnapshot oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (!identical(oldWidget.animation, widget.animation)) {
-      oldWidget.animation.removeStatusListener(_sync);
-      widget.animation.addStatusListener(_sync);
-    }
-    if (!identical(oldWidget.secondaryAnimation, widget.secondaryAnimation)) {
-      oldWidget.secondaryAnimation.removeStatusListener(_sync);
-      widget.secondaryAnimation.addStatusListener(_sync);
-    }
+    _rebind(oldWidget.animation, widget.animation);
+    _rebind(oldWidget.secondaryAnimation, widget.secondaryAnimation);
     _sync();
   }
 
@@ -260,32 +202,14 @@ class _RoutePopSnapshotState extends State<RoutePopSnapshot> {
   void dispose() {
     widget.animation.removeStatusListener(_sync);
     widget.secondaryAnimation.removeStatusListener(_sync);
-    _pressSettleTimer?.cancel();
     _holdSemantics(false);
     _controller.dispose();
     super.dispose();
   }
 
-  void _updatePressWindow() {
-    final covering =
-        widget.secondaryAnimation.isAnimating &&
-        widget.secondaryAnimation.status == AnimationStatus.forward;
-    if (covering == _covering) return;
-    _covering = covering;
-    if (!covering) return;
-    _pressSettled = false;
-    _pressSettleTimer?.cancel();
-    _pressSettleTimer = Timer(_pressSettleDuration, () {
-      _pressSettleTimer = null;
-      _pressSettled = true;
-    });
-  }
-
   void _sync([AnimationStatus? _]) {
     _holdSemantics(_animating);
-    _updatePressWindow();
-    if (!_revealing) _touched = false;
-    if (!_wantsSnapshot) {
+    if (!_popping) {
       _captureScheduled = false;
       _captureToken++;
       _controller.allowSnapshotting = false;
@@ -293,59 +217,152 @@ class _RoutePopSnapshotState extends State<RoutePopSnapshot> {
     }
     if (_controller.allowSnapshotting || _captureScheduled) return;
     // Defer snapshotting by one frame for the exiting route so HeroController's
-    // post-frame placeholder swap lands first (no double image). Stagger the
-    // revealed route underneath by one additional frame so the two routes never
-    // run two full-screen `toImageSync` captures on the same frame.
+    // post-frame placeholder swap lands first (no double image).
     _captureScheduled = true;
     final token = ++_captureToken;
-    final staggerReveal = !_popping && _revealing;
-    void commitCapture() {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
       if (token != _captureToken) return;
       _captureScheduled = false;
-      if (mounted && _wantsSnapshot) {
-        // Re-capture rather than replay: the texture a reveal shows is the
-        // page's current state, including changes made while it was
-        // covered and the press highlight after it finished fading.
+      if (mounted && _popping) {
         _controller
           ..clear()
           ..allowSnapshotting = true;
       }
-    }
-
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (token != _captureToken || !mounted || !_wantsSnapshot) {
-        if (token == _captureToken) _captureScheduled = false;
-        return;
-      }
-      if (staggerReveal && !_popping) {
-        WidgetsBinding.instance.addPostFrameCallback((_) => commitCapture());
-        return;
-      }
-      commitCapture();
     });
   }
 
   void _holdSemantics(bool active) {
-    if (active == (_releaseSemantics != null)) return;
     if (active) {
-      _releaseSemantics = AppRootPipelineOwner.holdSemantics();
-    } else {
-      _releaseSemantics!();
-      _releaseSemantics = null;
+      _releaseSemantics ??= AppRootPipelineOwner.holdSemantics();
+      return;
     }
+    _releaseSemantics?.call();
+    _releaseSemantics = null;
   }
 
   @override
-  Widget build(BuildContext context) {
-    return Listener(
-      onPointerDown: _onPointerDown,
-      child: SnapshotWidget(
-        // permissive: a route containing a platform view/texture paints
-        // live instead of throwing on an uncapturable subtree.
-        mode: SnapshotMode.permissive,
-        controller: _controller,
-        child: RepaintBoundary(child: widget.child),
-      ),
+  Widget build(BuildContext context) => CappedSnapshotWidget(
+    controller: _controller,
+    child: RepaintBoundary(child: widget.child),
+  );
+}
+
+/// Captures its child via `toImageSync` capped at `1.5x` DPR without altering
+/// descendant [MediaQuery] DPR (7x fewer pixels on 4x screens).
+class CappedSnapshotWidget extends SingleChildRenderObjectWidget {
+  const CappedSnapshotWidget({
+    super.key,
+    required this.controller,
+    required super.child,
+  });
+
+  final SnapshotController controller;
+
+  static double _capDpr(BuildContext context) =>
+      math.min(MediaQuery.devicePixelRatioOf(context), 1.5);
+
+  @override
+  RenderObject createRenderObject(BuildContext context) =>
+      _RenderCappedSnapshot(controller, _capDpr(context));
+
+  @override
+  void updateRenderObject(BuildContext context, RenderObject renderObject) =>
+      (renderObject as _RenderCappedSnapshot).update(
+        controller,
+        _capDpr(context),
+      );
+}
+
+class _RenderCappedSnapshot extends RenderProxyBox {
+  _RenderCappedSnapshot(this._controller, this._dpr);
+
+  SnapshotController _controller;
+  double _dpr;
+  ui.Image? _raster;
+  Size _rasterSize = Size.zero;
+  bool _disabled = false;
+
+  void update(SnapshotController controller, double dpr) {
+    final swapped = !identical(_controller, controller);
+    if (swapped) {
+      if (attached) _controller.removeListener(_onChange);
+      _controller = controller;
+      if (attached) _controller.addListener(_onChange);
+    }
+    if (swapped || _dpr != dpr) {
+      _dpr = dpr;
+      _onChange();
+    }
+  }
+
+  void _clear() {
+    _raster?.dispose();
+    _raster = null;
+    _rasterSize = Size.zero;
+  }
+
+  void _onChange() {
+    _disabled = false;
+    _clear();
+    markNeedsPaint();
+  }
+
+  @override
+  void attach(PipelineOwner owner) {
+    super.attach(owner);
+    _controller.addListener(_onChange);
+  }
+
+  @override
+  void detach() {
+    _disabled = false;
+    _controller.removeListener(_onChange);
+    _clear();
+    super.detach();
+  }
+
+  @override
+  void dispose() {
+    _controller.removeListener(_onChange);
+    _clear();
+    super.dispose();
+  }
+
+  @override
+  void paint(PaintingContext context, Offset offset) {
+    if (size.isEmpty || !_controller.allowSnapshotting || _disabled) {
+      _clear();
+      if (!size.isEmpty) super.paint(context, offset);
+      return;
+    }
+    final expectedSize = size * _dpr;
+    if (_raster != null && _rasterSize != expectedSize) _clear();
+    var image = _raster;
+    if (image == null) {
+      final layer = OffsetLayer();
+      try {
+        final ctx = PaintingContext(layer, Offset.zero & size);
+        super.paint(ctx, Offset.zero);
+        // Matches Flutter's RenderSnapshotWidget before calling toImageSync.
+        // ignore: invalid_use_of_protected_member
+        ctx.stopRecordingIfNeeded();
+        image = _raster = layer.supportsRasterization()
+            ? layer.toImageSync(Offset.zero & size, pixelRatio: _dpr)
+            : null;
+        _rasterSize = image == null ? Size.zero : size * _dpr;
+      } finally {
+        layer.dispose();
+      }
+      if (image == null) {
+        _disabled = true;
+        return super.paint(context, offset);
+      }
+    }
+    context.canvas.drawImageRect(
+      image,
+      Offset.zero & _rasterSize,
+      offset & size,
+      Paint()..filterQuality = FilterQuality.low,
     );
   }
 }
@@ -383,18 +400,23 @@ class ParfaitMobileRouteTransition extends StatelessWidget {
   static const double _canvasBgScaleDelta = 0.086;
   static const double _canvasBgScaleSettleProgress = 0.35;
 
+  static Widget _dimScrim(double alpha) => Positioned.fill(
+    child: IgnorePointer(
+      child: ColoredBox(color: Color.fromRGBO(0, 0, 0, alpha)),
+    ),
+  );
+
   @override
   Widget build(BuildContext context) {
     final rtl = Directionality.maybeOf(context) == TextDirection.rtl;
-    final primaryOffset = Tween<Offset>(
-      begin: Offset(rtl ? -1.0 : 1.0, 0.0),
+    final primaryOffset = Tween(
+      begin: Offset(rtl ? -1 : 1, 0),
       end: Offset.zero,
     );
-    final secondaryOffset = Tween<Offset>(
+    final secondaryOffset = Tween(
       begin: Offset.zero,
-      end: Offset(rtl ? _parallaxFraction : -_parallaxFraction, 0.0),
+      end: Offset(rtl ? _parallaxFraction : -_parallaxFraction, 0),
     );
-
     Widget inner = child;
     final canvasProgress = aboveCanvasProgress;
     if (canvasProgress != null && !reduceMotion) {
@@ -404,18 +426,14 @@ class ParfaitMobileRouteTransition extends StatelessWidget {
         builder: (context, progress, body) {
           final p = progress.clamp(0.0, 1.0);
           final active = p > 0.001 && p < 0.999;
-          final double scale;
-          final double dimAlpha;
-          if (!active) {
-            scale = 1.0;
-            dimAlpha = 0.0;
-          } else {
-            final scaleT = Curves.easeOut.transform(
-              (p / _canvasBgScaleSettleProgress).clamp(0.0, 1.0),
-            );
-            scale = _canvasBgRestScale + _canvasBgScaleDelta * scaleT;
-            dimAlpha = _maxDimOpacity * (1.0 - p);
-          }
+          final scale = active
+              ? _canvasBgRestScale +
+                    _canvasBgScaleDelta *
+                        Curves.easeOut.transform(
+                          (p / _canvasBgScaleSettleProgress).clamp(0.0, 1.0),
+                        )
+              : 1.0;
+          final dimAlpha = active ? _maxDimOpacity * (1.0 - p) : 0.0;
           // Keep widget hierarchy invariant across all progress values so
           // ModalRoute's GlobalKey subtree, RoutePopSnapshot, and
           // _IosEdgeBackDetector are never reparented mid-drag.
@@ -424,56 +442,33 @@ class ParfaitMobileRouteTransition extends StatelessWidget {
             alignment: Alignment.center,
             child: Stack(
               fit: StackFit.passthrough,
-              children: [
-                body!,
-                if (dimAlpha > 0.002)
-                  Positioned.fill(
-                    child: IgnorePointer(
-                      child: ColoredBox(
-                        color: Color.fromRGBO(0, 0, 0, dimAlpha),
-                      ),
-                    ),
-                  ),
-              ],
+              children: [body!, if (dimAlpha > 0.002) _dimScrim(dimAlpha)],
             ),
           );
         },
       );
     }
-
     // Secondary parallax + 15% dim scrim while covered by a pushed route.
     // Keep FractionalTranslation + Stack structure invariant so frame 1 of
     // push and the final frame of pop never reparent the underlying route.
-    final secondaryLayered = AnimatedBuilder(
-      animation: secondaryRouteAnimation,
-      child: inner,
-      builder: (context, body) {
-        final t = secondaryRouteAnimation.value.clamp(0.0, 1.0);
-        final active = t > 0.001;
-        return FractionalTranslation(
-          translation: active ? secondaryOffset.transform(t) : Offset.zero,
-          transformHitTests: false,
-          child: Stack(
-            fit: StackFit.passthrough,
-            children: [
-              body!,
-              if (active)
-                Positioned.fill(
-                  child: IgnorePointer(
-                    child: ColoredBox(
-                      color: Color.fromRGBO(0, 0, 0, _maxDimOpacity * t),
-                    ),
-                  ),
-                ),
-            ],
-          ),
-        );
-      },
-    );
-
     return SlideTransition(
       position: primaryRouteAnimation.drive(primaryOffset),
-      child: secondaryLayered,
+      child: AnimatedBuilder(
+        animation: secondaryRouteAnimation,
+        child: inner,
+        builder: (context, body) {
+          final t = secondaryRouteAnimation.value.clamp(0.0, 1.0);
+          final active = t > 0.001;
+          return FractionalTranslation(
+            translation: active ? secondaryOffset.transform(t) : Offset.zero,
+            transformHitTests: false,
+            child: Stack(
+              fit: StackFit.passthrough,
+              children: [body!, if (active) _dimScrim(_maxDimOpacity * t)],
+            ),
+          );
+        },
+      ),
     );
   }
 }

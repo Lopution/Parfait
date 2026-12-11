@@ -28,6 +28,8 @@ mixin KeyedStoreSubscription<K, V, W extends ConsumerStatefulWidget>
   V? _lastValue;
   ValueListenable<TickerModeData>? _tickerNotifier;
   bool _dirtyWhileHidden = false;
+  late final VoidCallback _onKeyChangedCb = _onKeyChanged;
+  late final VoidCallback _onTickerChangedCb = _onTickerChanged;
 
   void _onKeyChanged() {
     final read = _read;
@@ -38,7 +40,7 @@ mixin KeyedStoreSubscription<K, V, W extends ConsumerStatefulWidget>
       if (!_dirtyWhileHidden) {
         _dirtyWhileHidden = true;
         _tickerNotifier = ticker;
-        ticker.addListener(_onTickerChanged);
+        ticker.addListener(_onTickerChangedCb);
       }
       return;
     }
@@ -57,7 +59,7 @@ mixin KeyedStoreSubscription<K, V, W extends ConsumerStatefulWidget>
   }
 
   void _detachTicker() {
-    _tickerNotifier?.removeListener(_onTickerChanged);
+    _tickerNotifier?.removeListener(_onTickerChangedCb);
     _tickerNotifier = null;
     _dirtyWhileHidden = false;
   }
@@ -75,7 +77,7 @@ mixin KeyedStoreSubscription<K, V, W extends ConsumerStatefulWidget>
       detachKeyedEntry();
       _store = store;
       _key = key;
-      store.addKeyListener(key, _onKeyChanged);
+      store.addKeyListener(key, _onKeyChangedCb);
     }
     _read = read;
     return _lastValue = read(key);
@@ -86,7 +88,7 @@ mixin KeyedStoreSubscription<K, V, W extends ConsumerStatefulWidget>
     final store = _store;
     final key = _key;
     if (store != null && key != null) {
-      store.removeKeyListener(key, _onKeyChanged);
+      store.removeKeyListener(key, _onKeyChangedCb);
     }
     _store = null;
     _key = null;

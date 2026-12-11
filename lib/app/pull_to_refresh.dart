@@ -311,23 +311,22 @@ class _PullToRefreshState extends State<PullToRefresh> {
                     left: 0,
                     right: 0,
                     child: Center(
-                      child: Opacity(
-                        opacity: terminal,
-                        child: AnimatedScale(
-                          duration: indicatorExit,
-                          scale:
-                              state.mode == IndicatorMode.processed ||
-                                  state.mode == IndicatorMode.done
-                              ? 0
-                              : 1,
-                          child: SakuraRefreshIndicator(
-                            progress: (state.offset / state.actualTriggerOffset)
-                                .clamp(0.0, 1.0),
-                            spinning:
-                                state.mode == IndicatorMode.ready ||
-                                state.mode == IndicatorMode.processing,
-                            color: color,
-                            trackColor: trackColor,
+                      child: AnimatedScale(
+                        duration: indicatorExit,
+                        scale:
+                            state.mode == IndicatorMode.processed ||
+                                state.mode == IndicatorMode.done
+                            ? 0
+                            : 1,
+                        child: SakuraRefreshIndicator(
+                          progress: (state.offset / state.actualTriggerOffset)
+                              .clamp(0.0, 1.0),
+                          spinning:
+                              state.mode == IndicatorMode.ready ||
+                              state.mode == IndicatorMode.processing,
+                          color: color.withValues(alpha: color.a * terminal),
+                          trackColor: trackColor.withValues(
+                            alpha: trackColor.a * terminal,
                           ),
                         ),
                       ),

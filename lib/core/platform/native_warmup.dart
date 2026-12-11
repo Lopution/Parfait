@@ -2,6 +2,7 @@ import 'package:flutter/scheduler.dart';
 import 'package:flutter/services.dart';
 
 import '../profile/web_profile_session.dart';
+import 'app_root_pipeline_owner.dart';
 
 /// One native first-use cost to pay ahead of time.
 typedef WarmupStep = Future<void> Function();
@@ -21,8 +22,9 @@ List<WarmupStep> androidChannelWarmupSteps() => [
 ];
 
 /// Runs [steps] one by one after the app has drawn no frame for [quietFor] —
-/// or after [maxWait] so looping skeleton shimmers and staggered image fade-ins
-/// cannot starve native warmup until the user's first tap.
+/// or after [maxWait] once active touch/scroll motion has ended so looping
+/// skeleton shimmers cannot starve warmup while active scrolling is never
+/// interrupted by a main-thread channel stall.
 Future<void> warmUpWhenQuiet(
   List<WarmupStep> steps, {
   SchedulerBinding? binding,
@@ -46,8 +48,17 @@ Future<void> _untilQuiet(
   var lastFrame = binding.currentSystemFrameTimeStamp;
   var quiet = Duration.zero;
   var waited = Duration.zero;
-  while (quiet < quietFor && waited < maxWait) {
+  final hardCap = maxWait * 3;
+  var elapsed = Duration.zero;
+  while (quiet < quietFor &&
+      elapsed < hardCap &&
+      (waited < maxWait || AppRootPipelineOwner.isMotionActive)) {
     await Future<void>.delayed(poll);
+    elapsed += poll;
+    if (AppRootPipelineOwner.isMotionActive) {
+      quiet = Duration.zero;
+      continue;
+    }
     waited += poll;
     final frame = binding.currentSystemFrameTimeStamp;
     if (binding.hasScheduledFrame || frame != lastFrame) {

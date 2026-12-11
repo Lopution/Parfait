@@ -5,6 +5,7 @@ import 'dart:math' as math;
 import 'package:flutter/scheduler.dart';
 import 'package:flutter/widgets.dart';
 
+import '../../../core/platform/app_root_pipeline_owner.dart';
 import '../../format/content_locale.dart';
 
 /// One paragraph of card text, described exactly as the card lays it out:
@@ -85,6 +86,7 @@ class FeedTextWarmup {
   int? _frameCallback;
   Timer? _gap;
   bool _waiting = false;
+  bool _waitingMotion = false;
   bool _disposed = false;
 
   /// Queues [texts], the lines of feed item [item], behind any still
@@ -118,18 +120,36 @@ class FeedTextWarmup {
   @visibleForTesting
   int get pendingCount => _pending.length;
 
+  void _setMotionWait(bool on) {
+    if (_waitingMotion == on) return;
+    _waitingMotion = on;
+    on
+        ? AppRootPipelineOwner.addMotionListener(_onMotionSettled)
+        : AppRootPipelineOwner.removeMotionListener(_onMotionSettled);
+  }
+
   void dispose() {
     _disposed = true;
-    final frameCallback = _frameCallback;
-    if (frameCallback != null) {
-      SchedulerBinding.instance.cancelFrameCallbackWithId(frameCallback);
+    _setMotionWait(false);
+    if (_frameCallback case final id?) {
+      SchedulerBinding.instance.cancelFrameCallbackWithId(id);
     }
     _gap?.cancel();
     _pending.clear();
   }
 
+  void _onMotionSettled() {
+    if (AppRootPipelineOwner.isMotionActive) return;
+    _setMotionWait(false);
+    _schedule();
+  }
+
   void _schedule() {
     if (_waiting || _pending.isEmpty || _disposed) return;
+    if (AppRootPipelineOwner.isMotionActive) {
+      _setMotionWait(true);
+      return;
+    }
     _waiting = true;
     final scheduler = SchedulerBinding.instance;
     if (scheduler.schedulerPhase != SchedulerPhase.idle) {
@@ -163,6 +183,7 @@ class FeedTextWarmup {
 
   /// Whether a paragraph started now ends before the next frame is due.
   bool _fits(Duration? frameStart) {
+    if (AppRootPipelineOwner.isMotionActive) return false;
     if (!SchedulerBinding.instance.hasScheduledFrame) return true;
     if (frameStart == null) return false;
     return _now() - frameStart + itemCost <= vsync;

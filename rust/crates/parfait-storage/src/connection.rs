@@ -4,7 +4,7 @@
 use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::Mutex;
 use std::time::{Duration, Instant};
 
@@ -67,6 +67,7 @@ enum ConnectionState {
 pub struct StorageDatabase {
     target: DatabaseTarget,
     spec: SchemaSpec,
+    closed: AtomicBool,
     state: Mutex<ConnectionState>,
 }
 
@@ -75,6 +76,7 @@ impl StorageDatabase {
         Self {
             target,
             spec,
+            closed: AtomicBool::new(false),
             state: Mutex::new(ConnectionState::Unopened),
         }
     }
@@ -142,11 +144,11 @@ impl StorageDatabase {
     pub fn close(&self) {
         let mut guard = self.state.lock().unwrap_or_else(|e| e.into_inner());
         *guard = ConnectionState::Closed;
+        self.closed.store(true, Ordering::Release);
     }
 
     pub fn is_closed(&self) -> bool {
-        let guard = self.state.lock().unwrap_or_else(|e| e.into_inner());
-        matches!(*guard, ConnectionState::Closed)
+        self.closed.load(Ordering::Acquire)
     }
 
     /// Returns `EXPLAIN QUERY PLAN` detail rows for index verification tests.
@@ -483,6 +485,11 @@ fn configure_connection(
     if matches!(target, DatabaseTarget::File(_)) {
         enable_wal_mode(conn)?;
         conn.pragma_update(None, "synchronous", "NORMAL")?;
+        // Keep WAL checkpoints small (~1 MiB) and bound idle WAL size (~4 MiB)
+        // so background commits never stall Android flash storage on multi-MB
+        // monolithic checkpoints.
+        conn.pragma_update(None, "wal_autocheckpoint", 250)?;
+        conn.pragma_update(None, "journal_size_limit", 4 * 1024 * 1024_i64)?;
     }
     if spec.foreign_keys {
         conn.pragma_update(None, "foreign_keys", "ON")?;

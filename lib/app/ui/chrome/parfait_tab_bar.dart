@@ -695,20 +695,22 @@ class _TabLabelTextState extends State<_TabLabelText> {
   }
 
   @override
-  Widget build(BuildContext context) => Text(
-    widget.label,
-    style: _proximity <= 0.0
-        ? widget.unselectedStyle
-        : _proximity >= 1.0
-        ? widget.selectedStyle
-        : TextStyle.lerp(
-            widget.unselectedStyle,
-            widget.selectedStyle,
-            _proximity,
-          )!,
-    softWrap: false,
-    overflow: TextOverflow.fade,
-  );
+  Widget build(BuildContext context) {
+    // Lerp color smoothly and snap fontWeight at midpoint to avoid variable-font
+    // GlyphAtlas churn on every tab swipe frame.
+    final sel = widget.selectedStyle, unsel = widget.unselectedStyle;
+    final base = _proximity >= 0.5 ? sel : unsel;
+    return Text(
+      widget.label,
+      style: _proximity <= 0.0 || _proximity >= 1.0
+          ? base
+          : base.copyWith(
+              color: Color.lerp(unsel.color, sel.color, _proximity),
+            ),
+      softWrap: false,
+      overflow: TextOverflow.fade,
+    );
+  }
 }
 
 /// One tab slot inside [ParfaitTabBar] (non-Material counterpart to `Tab`).

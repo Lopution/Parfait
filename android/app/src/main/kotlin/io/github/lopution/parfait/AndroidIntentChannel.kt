@@ -11,6 +11,7 @@ import io.flutter.plugin.common.MethodChannel
 import java.io.File
 import java.util.concurrent.Executor
 import java.util.concurrent.ExecutorService
+import java.util.concurrent.Executors
 
 /** What the channel reads from an Intent on main: plain values, no IO. */
 internal data class IntentSnapshot(
@@ -87,6 +88,10 @@ object AndroidIntentChannel {
 
     private var relay: IntentRelay? = null
     private var io: ExecutorService? = null
+    private val localIo: ExecutorService =
+        Executors.newSingleThreadExecutor { task ->
+            Thread(task, "parfait-local-io").apply { isDaemon = true }
+        }
 
     fun configure(activity: MainActivity, engine: FlutterEngine) {
         io?.shutdownNow()
@@ -103,7 +108,27 @@ object AndroidIntentChannel {
                 when (call.method) {
                     "getInitialIntent" -> relay.answer(snapshot(activity.intent), result)
                     "openUrl" -> openUrl(activity, call, result)
-                    "getDatabasesPath" -> result.success(databasesDirectory(activity.applicationContext))
+                    "getDatabasesPath" -> {
+                        val appContext = activity.applicationContext
+                        try {
+                            localIo.execute {
+                                try {
+                                    val path = databasesDirectory(appContext)
+                                    AndroidMainThreadPoster.post { result.success(path) }
+                                } catch (error: Throwable) {
+                                    AndroidMainThreadPoster.post {
+                                        result.error(
+                                            "databases_path_failed",
+                                            error.message,
+                                            null,
+                                        )
+                                    }
+                                }
+                            }
+                        } catch (error: Throwable) {
+                            result.error("databases_path_failed", error.message, null)
+                        }
+                    }
                     else -> result.notImplemented()
                 }
             }

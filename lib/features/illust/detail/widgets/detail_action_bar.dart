@@ -6,7 +6,6 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../../app/icons/app_icons.dart';
 import '../../../../app/icons/ui_icons.dart';
-import '../../../../app/motion/scroll_hide.dart';
 import '../../../../app/motion/state_icon_switcher.dart';
 import '../../../../app/ui/ui.dart';
 import '../../../../app/widgets/bookmark_switch_button.dart';
@@ -52,6 +51,12 @@ class DetailActionBar extends StatefulWidget {
 class _DetailActionBarState extends State<DetailActionBar> {
   /// The height the bar covers right now, for the prompt anchor.
   final _visibleExtent = ValueNotifier<double>(0);
+  late final _hidden = ValueNotifier<bool>(widget.visibility.value == 0);
+  late Animation<Offset> _slide = widget.visibility.drive(_slideTween);
+  static final _slideTween = Tween<Offset>(
+    begin: const Offset(0, 1.35),
+    end: Offset.zero,
+  );
   double _restingExtent = 0;
 
   @override
@@ -66,6 +71,8 @@ class _DetailActionBarState extends State<DetailActionBar> {
     if (!identical(oldWidget.visibility, widget.visibility)) {
       oldWidget.visibility.removeListener(_publish);
       widget.visibility.addListener(_publish);
+      _slide = widget.visibility.drive(_slideTween);
+      _publish();
     }
   }
 
@@ -73,12 +80,17 @@ class _DetailActionBarState extends State<DetailActionBar> {
   void dispose() {
     widget.visibility.removeListener(_publish);
     _visibleExtent.dispose();
+    _hidden.dispose();
     super.dispose();
   }
 
-  void _publish() => _visibleExtent.value =
-      math.max(0.0, _restingExtent - ParfaitSpacing.sm) *
-      widget.visibility.value;
+  void _publish() {
+    final shown = widget.visibility.value;
+    _visibleExtent.value =
+        math.max(0.0, _restingExtent - ParfaitSpacing.sm) * shown;
+    final isHidden = shown == 0;
+    if (_hidden.value != isHidden) _hidden.value = isHidden;
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -129,42 +141,26 @@ class _DetailActionBarState extends State<DetailActionBar> {
   }
 
   Widget _host(BuildContext context, double bottomInset, Widget toolbar) {
+    final content = SafeArea(
+      top: false,
+      minimum: EdgeInsets.only(bottom: bottomInset + DetailActionBar.margin),
+      child: Align(
+        alignment: Alignment.bottomCenter,
+        heightFactor: 1,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: ParfaitSpacing.lg),
+          child: toolbar,
+        ),
+      ),
+    );
     return PromptAnchor(
       extent: _visibleExtent,
-      child: FadeTransition(
-        opacity: ScrollHiddenChrome.opacityOf(widget.visibility),
-        child: AnimatedBuilder(
-          animation: widget.visibility,
-          builder: (context, child) {
-            final shown = widget.visibility.value;
-            // Hidden means gone for touch and screen readers too.
-            return ExcludeSemantics(
-              excluding: shown == 0,
-              child: IgnorePointer(
-                ignoring: shown == 0,
-                child: Transform.translate(
-                  offset: Offset(0, (1 - shown) * _restingExtent),
-                  child: child,
-                ),
-              ),
-            );
-          },
-          child: SafeArea(
-            top: false,
-            minimum: EdgeInsets.only(
-              bottom: bottomInset + DetailActionBar.margin,
-            ),
-            child: Align(
-              alignment: Alignment.bottomCenter,
-              heightFactor: 1,
-              child: Padding(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: ParfaitSpacing.lg,
-                ),
-                child: toolbar,
-              ),
-            ),
-          ),
+      child: ValueListenableBuilder<bool>(
+        valueListenable: _hidden,
+        child: SlideTransition(position: _slide, child: content),
+        builder: (_, hidden, child) => ExcludeSemantics(
+          excluding: hidden,
+          child: IgnorePointer(ignoring: hidden, child: child),
         ),
       ),
     );

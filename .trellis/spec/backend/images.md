@@ -29,7 +29,7 @@ reviewed: 2026-12-09
   or warmed by `PixivImage.preload`; both load through `ImageWorker` backed by
   Rust `ParfaitImagePipeline` (`NativeImageWorkerBackend`) sharing the single
   process-wide `Arc<ParfaitNetworkPolicy>`, with in-flight codec decodes
-  bounded to 4 concurrent frames in `WorkerImageProvider`. Never paint
+  bounded to 2 concurrent frames in `WorkerImageProvider`. Never paint
   `WorkerImageProvider` directly. There is no fallback pipeline: `PixivImage`
   must sit under a `ProviderScope`.
 - **Why:** A surface painting the provider directly held no demand, so a
