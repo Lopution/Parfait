@@ -88,10 +88,10 @@ class PromptHostState extends State<PromptHost>
   final _stacked = <_StackedPrompt>[];
   late final AnimationController _presence = AnimationController(vsync: this)
     ..addStatusListener(_onPresenceStatus);
-  late final Animation<double> _scale = _presence.drive(
-    Tween<double>(
-      begin: MotionTokens.promptEnterScale,
-      end: 1,
+  late final Animation<Offset> _slide = _presence.drive(
+    Tween<Offset>(
+      begin: const Offset(0, 0.14),
+      end: Offset.zero,
     ).chain(CurveTween(curve: MotionTokens.promptScaleCurve)),
   );
   _Prompt? _current;
@@ -319,8 +319,12 @@ class PromptHostState extends State<PromptHost>
                       cover: _cover,
                       child: FadeTransition(
                         opacity: _presence,
-                        child: ScaleTransition(
-                          scale: _scale,
+                        // Pure translation keeps the OpacityLayer's pixel size
+                        // constant across frames (ScaleTransition inside
+                        // FadeTransition misses Impeller's render-target pool
+                        // on every frame, triggering kgsl_sharedmem_alloc).
+                        child: SlideTransition(
+                          position: _slide,
                           child: ParfaitBannerCard(
                             promptKey: PromptHost.promptKey,
                             dismissKey: ObjectKey(prompt),

@@ -1,5 +1,7 @@
 import 'package:flutter/widgets.dart';
 
+import '../../core/platform/app_root_pipeline_owner.dart';
+import '../motion/motion_tokens.dart' show TickerModeWatch;
 import '../motion/still_work.dart';
 import '../motion/swipe_paging.dart';
 import '../navigation/frozen_while_hidden.dart';
@@ -36,13 +38,30 @@ class TabSwipeSwitcher extends StatefulWidget {
 }
 
 class _TabSwipeSwitcherState extends State<TabSwipeSwitcher>
-    with SingleTickerProviderStateMixin, StillWork, SwipePaging {
-  /// How far the tabs are pulled past the first or last one, in tabs. The
-  /// controller stays between those, so the body slides by this instead.
+    with
+        SingleTickerProviderStateMixin,
+        StillWork,
+        SwipePaging,
+        TickerModeWatch {
   final _overscroll = ValueNotifier<double>(0);
+  VoidCallback? _tabHold;
   int _lastTabIndex = 0;
 
   ParfaitTabController get _tc => widget.tabController;
+
+  void _holdTab(bool on) {
+    if (on && tickersEnabled) {
+      _tabHold ??= AppRootPipelineOwner.holdSemantics();
+      return;
+    }
+    _tabHold?.call();
+    _tabHold = null;
+  }
+
+  @override
+  void didChangeTickerMode(bool enabled) {
+    if (!enabled) _holdTab(false);
+  }
 
   @override
   void initState() {
@@ -57,10 +76,9 @@ class _TabSwipeSwitcherState extends State<TabSwipeSwitcher>
     super.didUpdateWidget(oldWidget);
     if (widget.tabController == oldWidget.tabController) return;
     oldWidget.tabController.removeListener(_onTabChanged);
+    _holdTab(false);
     _lastTabIndex = _tc.index;
     _tc.addListener(_onTabChanged);
-    // A new controller (the tab list changed): a swipe in flight indexes
-    // the old list.
     stopPaging();
     _overscroll.value = 0;
     scheduleStillWork();
@@ -69,11 +87,13 @@ class _TabSwipeSwitcherState extends State<TabSwipeSwitcher>
   @override
   void dispose() {
     _tc.removeListener(_onTabChanged);
+    _holdTab(false);
     _overscroll.dispose();
     super.dispose();
   }
 
   void _onTabChanged() {
+    _holdTab(_tc.indexIsChanging);
     final index = _tc.index;
     if (index != _lastTabIndex) {
       _lastTabIndex = index;

@@ -123,14 +123,14 @@ reviewed: 2026-12-06
 - **Check:** `test/image_load_progress_test.dart` "a slow load shows its percentage, then the ring goes"
 - **Code:** `lib/app/motion/state_fade.dart`, `lib/app/widgets/image_load_progress.dart`
 
-### MOTION-13 Semantics reach the platform at most every 100 ms
-- **Rule:** The root pipeline owner throttles semantics flushes to `kSemanticsPushInterval` (100 ms); scrolls (`ScrollSemanticsHold`) hold pushes up to `kSemanticsHoldLimit` (2 s) and release their hold cleanly on unmount.
-- **Why:** Per-frame semantics pushes cost 7–11 ms under active accessibility services during scrolls, and leaked holds freeze semantics updates.
+### MOTION-13 Semantics reach the platform at most every 250 ms
+- **Rule:** The root pipeline owner throttles semantics flushes to `kSemanticsPushInterval` (250 ms) and publishes `motionActive` while active motion holds are live; scrolls (`ScrollSemanticsHold`), swipes, tab switches, and route transitions hold pushes up to `kSemanticsHoldLimit` (15 s) and release their hold cleanly on unmount.
+- **Why:** Under permanent accessibility services (e.g. GKD/Scene), a 2 s cap expired mid-scroll and pushed semantics every 100 ms (3–8.6 ms/frame on Android UI); holding for continuous gestures and spacing steady flushes to 250 ms eliminates mid-scroll semantics jank while preserving final-state sync and leak protection.
 - **Check:** `test/semantics_push_throttle_test.dart` "a scrolling feed pushes semantics at most once per interval and the last state arrives once it stops" "a list unmounted mid-fling releases its hold"
 - **Code:** `lib/core/platform/app_root_pipeline_owner.dart`, `lib/app/scroll_behavior.dart`, `lib/app/motion/page_transitions.dart`, `lib/app/widgets/home_branch_stack.dart`
 
 ### MOTION-12 Slow first channel calls are warmed up
-- **Rule:** Channels with heavy first-call main-thread latency warm sequentially in `androidChannelWarmupSteps`, each waiting for a 300 ms idle gap (bounded by `maxWait` 1200 ms so looping shimmers cannot starve warmup); background workers (`dataWorker`, `imageWorker`), local SQLite databases, and active Ultra glass shaders pre-warm once settings hydrate.
+- **Rule:** Channels with heavy first-call main-thread latency warm sequentially in `androidChannelWarmupSteps`, each waiting for a 300 ms idle gap (bounded by `maxWait` 1200 ms so looping shimmers cannot starve warmup); background workers (`dataWorker`, `imageWorker`) and local SQLite databases pre-warm once settings hydrate.
 - **Why:** Eliminated first-use and first-tap jank without triggering during active interaction or letting skeleton shimmers defer warmup indefinitely.
 - **Check:** manual
 - **Code:** `lib/core/platform/native_warmup.dart`, `lib/app/app.dart`

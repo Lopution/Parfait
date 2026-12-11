@@ -1443,3 +1443,58 @@ fn migrate_legacy_db_file_checkpoints_wal_and_is_idempotent() {
         .collect();
     assert!(leftovers.is_empty(), "leftover temp files: {leftovers:?}");
 }
+
+#[test]
+fn storage_is_closed_stays_false_until_active_query_drops_and_bounds_wal() {
+    use parfait_storage::{StorageDatabase, RAW_SCHEMA};
+    use std::sync::Barrier;
+
+    let tmp = TempDirGuard::new("wal_bounds");
+    let path = tmp.join("wal_bounds.db");
+    let db = Arc::new(StorageDatabase::file(&path, RAW_SCHEMA));
+
+    // Verify bounded WAL pragmas are applied on on-disk databases.
+    let (autocheckpoint, size_limit): (i64, i64) = db
+        .with_conn(|conn| {
+            let ac: i64 = conn.query_row("PRAGMA wal_autocheckpoint", [], |r| r.get(0))?;
+            let jl: i64 = conn.query_row("PRAGMA journal_size_limit", [], |r| r.get(0))?;
+            Ok((ac, jl))
+        })
+        .unwrap();
+    assert_eq!(autocheckpoint, 250);
+    assert_eq!(size_limit, 4 * 1024 * 1024);
+
+    // Hold the connection mutex in one thread while another calls close():
+    // lock-free is_closed() must remain false until close() acquires the lock
+    // and drops the SQLite handle.
+    let entered = Arc::new(Barrier::new(2));
+    let release = Arc::new(Barrier::new(2));
+    let db_holder = Arc::clone(&db);
+    let entered_h = Arc::clone(&entered);
+    let release_h = Arc::clone(&release);
+    let holder = std::thread::spawn(move || {
+        db_holder
+            .with_conn(|_| {
+                entered_h.wait();
+                release_h.wait();
+                Ok(())
+            })
+            .unwrap();
+    });
+
+    entered.wait();
+    let db_closer = Arc::clone(&db);
+    let closer = std::thread::spawn(move || {
+        db_closer.close();
+    });
+    // Give closer thread a brief window to block on the mutex.
+    std::thread::sleep(std::time::Duration::from_millis(20));
+    assert!(
+        !db.is_closed(),
+        "is_closed() must stay false while with_conn holds the connection"
+    );
+    release.wait();
+    holder.join().unwrap();
+    closer.join().unwrap();
+    assert!(db.is_closed());
+}

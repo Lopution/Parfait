@@ -37,8 +37,6 @@ class PixivFastRouteStore implements FastRouteMemory {
       imageHost: InternetAddress('210.140.139.133'),
   });
 
-  static final Map<String, InternetAddress> _bootstrap = bootstrap;
-
   /// Pixiv's image origin addresses: every one served both image hosts
   /// with a valid certificate on an empty SNI (2026-11-03).
   static final List<InternetAddress> originAddresses = List.unmodifiable([
@@ -54,10 +52,8 @@ class PixivFastRouteStore implements FastRouteMemory {
   Future<void> _writeTail = Future<void>.value();
 
   @override
-  Future<InternetAddress?> addressFor(String host) async {
-    final persisted = (await _load())[host];
-    return persisted ?? _bootstrap[host];
-  }
+  Future<InternetAddress?> addressFor(String host) async =>
+      (await _load())[host] ?? bootstrap[host];
 
   /// Records a public address after a route has actually served a request.
   /// Writes are serialized because API, OAuth, and image requests can finish
@@ -66,7 +62,7 @@ class PixivFastRouteStore implements FastRouteMemory {
   /// next success writes it again.
   @override
   Future<void> remember(String host, InternetAddress address) {
-    if (!isPublicNetworkAddress(address) || !_bootstrap.containsKey(host)) {
+    if (!isPublicNetworkAddress(address) || !bootstrap.containsKey(host)) {
       return Future<void>.value();
     }
     return _writeTail = _writeTail.then<void>((_) async {
@@ -94,23 +90,28 @@ class PixivFastRouteStore implements FastRouteMemory {
   @override
   void proveOrigins(ProvenOrigins origins) {
     _origins = Future.value(origins);
+    final encoded = jsonEncode(origins.toJson());
+    if (encoded == _lastOriginsJson) return;
+    _lastOriginsJson = encoded;
     _writeTail = _writeTail.then<void>((_) async {
       try {
-        await _preferences.setString(originsKey, jsonEncode(origins.toJson()));
+        await _preferences.setString(originsKey, encoded);
       } on Object catch (error) {
+        _lastOriginsJson = null;
         log('origin addresses not saved: $error');
       }
     });
   }
 
   Future<ProvenOrigins?>? _origins;
+  String? _lastOriginsJson;
 
   Future<ProvenOrigins?> _readOrigins() async {
     try {
       final raw = await _preferences.getString(originsKey);
-      return raw == null || raw.isEmpty
-          ? null
-          : ProvenOrigins.fromJson(jsonDecode(raw));
+      if (raw == null || raw.isEmpty) return null;
+      _lastOriginsJson = raw;
+      return ProvenOrigins.fromJson(jsonDecode(raw));
     } on Object catch (error) {
       log('origin addresses not read: $error');
       return null;
@@ -121,33 +122,25 @@ class PixivFastRouteStore implements FastRouteMemory {
   /// the image worker's in-memory copy.
   Future<Map<String, InternetAddress>> learned() async => Map.of(await _load());
 
-  Future<Map<String, InternetAddress>> _load() {
-    return _loadFuture ??= _read();
-  }
+  Future<Map<String, InternetAddress>> _load() => _loadFuture ??= _read();
 
   Future<Map<String, InternetAddress>> _read() async {
     try {
       final raw = await _preferences.getString(storageKey);
-      if (raw == null || raw.isEmpty) return <String, InternetAddress>{};
+      if (raw == null || raw.isEmpty) return {};
       final decoded = jsonDecode(raw);
-      if (decoded is! Map<String, dynamic>) {
-        return <String, InternetAddress>{};
-      }
-      final result = <String, InternetAddress>{};
-      for (final entry in decoded.entries) {
-        final host = entry.key;
-        final value = entry.value;
-        if (!_bootstrap.containsKey(host) || value is! String) continue;
-        final address = InternetAddress.tryParse(value);
-        if (address != null && isPublicNetworkAddress(address)) {
-          result[host] = address;
-        }
-      }
-      return result;
+      if (decoded is! Map<String, dynamic>) return {};
+      return {
+        for (final MapEntry(:key, :value) in decoded.entries)
+          if (bootstrap.containsKey(key) && value is String)
+            if (InternetAddress.tryParse(value) case final addr?
+                when isPublicNetworkAddress(addr))
+              key: addr,
+      };
     } on Object {
       // A damaged or unavailable non-secret cache falls back to the bundled
       // bootstrap addresses and is rewritten after the next success.
-      return <String, InternetAddress>{};
+      return {};
     }
   }
 }

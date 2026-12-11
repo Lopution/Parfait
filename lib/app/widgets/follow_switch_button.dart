@@ -191,56 +191,54 @@ class _FollowSwitchButtonState extends ConsumerState<FollowSwitchButton>
               minWidth: minSize.width,
               minHeight: minSize.height,
             ),
-            child: IntrinsicWidth(
-              child: Semantics(
-                container: true,
-                button: true,
-                toggled: followed,
-                label: semanticLabel,
-                onTap: () => _toggle(followed),
-                onLongPress: onLongPress,
-                child: ExcludeSemantics(
-                  child: ParfaitSurface(
-                    color: bg,
+            child: Semantics(
+              container: true,
+              button: true,
+              toggled: followed,
+              label: semanticLabel,
+              onTap: () => _toggle(followed),
+              onLongPress: onLongPress,
+              child: ExcludeSemantics(
+                child: ParfaitSurface(
+                  color: bg,
+                  borderRadius: ParfaitShape.pill,
+                  borderSide: followed
+                      ? BorderSide(color: colors.accentSoftBorder)
+                      : BorderSide.none,
+                  child: ParfaitTappable(
+                    onTap: () => _toggle(followed),
+                    onLongPress: onLongPress,
                     borderRadius: ParfaitShape.pill,
-                    borderSide: followed
-                        ? BorderSide(color: colors.accentSoftBorder)
-                        : BorderSide.none,
-                    child: ParfaitTappable(
-                      onTap: () => _toggle(followed),
-                      onLongPress: onLongPress,
-                      borderRadius: ParfaitShape.pill,
-                      hoverColor: colors.hoverOverlay,
-                      highlightColor: colors.pressOverlay,
-                      focusRingColor: colors.focusRing,
-                      minSize: minSize,
-                      child: Padding(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: _labelPadding,
-                        ),
-                        child: Center(
-                          widthFactor: 1,
-                          heightFactor: 1,
-                          child: AnimatedSwitcher(
-                            duration: labelFade,
-                            switchInCurve: labelCurve,
-                            child: DefaultTextStyle.merge(
-                              key: ValueKey(followed),
-                              style: labelStyle,
-                              child: FitLabel(
-                                semanticLabel,
-                                fit: LabelFit.group(
-                                  labels: [semanticLabel],
-                                  style: LabelFit.paintedStyle(
-                                    context,
-                                    labelStyle,
-                                  ),
-                                  textScaler: MediaQuery.textScalerOf(context),
-                                  textDirection: Directionality.of(context),
-                                  slotWidth:
-                                      constraints.maxWidth - 2 * _labelPadding,
-                                  locale: Localizations.maybeLocaleOf(context),
+                    hoverColor: colors.hoverOverlay,
+                    highlightColor: colors.pressOverlay,
+                    focusRingColor: colors.focusRing,
+                    minSize: minSize,
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: _labelPadding,
+                      ),
+                      child: Center(
+                        widthFactor: 1,
+                        heightFactor: 1,
+                        child: AnimatedSwitcher(
+                          duration: labelFade,
+                          switchInCurve: labelCurve,
+                          child: DefaultTextStyle.merge(
+                            key: ValueKey(followed),
+                            style: labelStyle,
+                            child: FitLabel(
+                              semanticLabel,
+                              fit: LabelFit.group(
+                                labels: [semanticLabel],
+                                style: LabelFit.paintedStyle(
+                                  context,
+                                  labelStyle,
                                 ),
+                                textScaler: MediaQuery.textScalerOf(context),
+                                textDirection: Directionality.of(context),
+                                slotWidth:
+                                    constraints.maxWidth - 2 * _labelPadding,
+                                locale: Localizations.maybeLocaleOf(context),
                               ),
                             ),
                           ),

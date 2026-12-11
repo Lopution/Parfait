@@ -88,14 +88,16 @@ class ProfileAboutTab extends ConsumerWidget {
     ];
     return ContentWidthCap(
       maxWidth: ContentWidths.management,
-      child: ListView(
-        key: PageStorageKey('profile-about-${user.id}'),
-        restorationId: 'profile-about-${user.id}',
-        padding: EdgeInsets.only(
-          top: FuncSpacing.md,
-          bottom: FuncSpacing.xxl + MediaQuery.paddingOf(context).bottom,
+      child: ParfaitSelectionArea(
+        child: ListView(
+          key: PageStorageKey('profile-about-${user.id}'),
+          restorationId: 'profile-about-${user.id}',
+          padding: EdgeInsets.only(
+            top: FuncSpacing.md,
+            bottom: FuncSpacing.xxl + MediaQuery.paddingOf(context).bottom,
+          ),
+          children: entries,
         ),
-        children: entries,
       ),
     );
   }
@@ -125,7 +127,7 @@ class _ProfileAboutTextEntry extends StatelessWidget {
       children: [
         Text(label, style: const TextStyle(fontWeight: FontWeight.bold)),
         const SizedBox(height: FuncSpacing.xs),
-        ParfaitSelectableText(value),
+        Text(value),
       ],
     ),
   );
@@ -172,18 +174,16 @@ class _ProfileIntroductionState extends ConsumerState<_ProfileIntroduction>
         ),
         Padding(
           padding: const EdgeInsets.symmetric(horizontal: FuncSpacing.lg),
-          child: ParfaitSelectionArea(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Text(widget.text),
-                TranslationPanel(
-                  translating: translating,
-                  translations: translations,
-                  failure: translationFailure,
-                ),
-              ],
-            ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Text(widget.text),
+              TranslationPanel(
+                translating: translating,
+                translations: translations,
+                failure: translationFailure,
+              ),
+            ],
           ),
         ),
       ],
@@ -219,7 +219,7 @@ class _ProfileSocialLinkRow extends StatelessWidget {
         const SizedBox(height: FuncSpacing.xs),
         Row(
           children: [
-            Expanded(child: ParfaitSelectableText(value)),
+            Expanded(child: Text(value)),
             ParfaitButton.iconCircle(
               key: ValueKey('profile-link-open-$id'),
               tooltip: context.l10n.openLink,

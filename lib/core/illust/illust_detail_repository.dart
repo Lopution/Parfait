@@ -32,14 +32,12 @@ class IllustDetailRepository {
   final http.Client? _webClient;
   final DataWorker _worker;
 
-  static const String _path = '/v1/illust/detail';
-
   Future<IllustEntity> fetch(int illustId) async {
     final json = await _client.getJson(
       Uri(
         scheme: PixivClientIdentity.appApiBase.scheme,
         host: PixivClientIdentity.appApiBase.host,
-        path: _path,
+        path: '/v1/illust/detail',
         queryParameters: {'illust_id': '$illustId'},
       ),
     );
@@ -70,45 +68,51 @@ class IllustDetailRepository {
       if (expectedUserId != null && expectedUserId > 0) {
         try {
           final raw = await _session.readSessionCookie();
-          if (webSessionUserId(raw) == expectedUserId) {
-            cookie = raw;
-          }
+          if (webSessionUserId(raw) == expectedUserId) cookie = raw;
         } on Object {
           cookie = null;
         }
       }
-      final uri = Uri.https(
-        PixivClientIdentity.webHost,
-        '/ajax/illust/$illustId/pages',
-        const {'lang': 'zh'},
-      );
-      final request = http.Request('GET', uri)
-        ..headers.addAll({
-          if (cookie != null && cookie.isNotEmpty) 'cookie': cookie,
-          'user-agent': PixivClientIdentity.webUserAgent,
-          'accept-language': 'zh-CN,zh;q=0.9,ja;q=0.8',
-          'referer': 'https://www.pixiv.net/artworks/$illustId',
-          'x-requested-with': 'XMLHttpRequest',
-          'accept': 'application/json',
-        });
-      final client = _webClient ?? _newWebClient();
-      final streamed = await client.send(request);
-      final body = await streamed.stream.transform(utf8.decoder).join();
-      if (streamed.statusCode != 200) return null;
-      return await _worker.run(
-        _parsePageDimensionsBody,
-        body,
-        label: 'illust.page_dimensions',
-      );
+      final request =
+          http.Request(
+              'GET',
+              Uri.https(
+                PixivClientIdentity.webHost,
+                '/ajax/illust/$illustId/pages',
+                const {'lang': 'zh'},
+              ),
+            )
+            ..headers.addAll({
+              if (cookie != null && cookie.isNotEmpty) 'cookie': cookie,
+              'user-agent': PixivClientIdentity.webUserAgent,
+              'accept-language': 'zh-CN,zh;q=0.9,ja;q=0.8',
+              'referer': 'https://www.pixiv.net/artworks/$illustId',
+              'x-requested-with': 'XMLHttpRequest',
+              'accept': 'application/json',
+            });
+      final ownedClient = _webClient == null
+          ? PixivPolicyHttpClient(
+              policy: _policy ?? NetworkAccessPolicy(),
+              purpose: PixivDestinationPurpose.pixivWeb,
+            )
+          : null;
+      final client = _webClient ?? ownedClient!;
+      try {
+        final streamed = await client.send(request);
+        final body = await streamed.stream.transform(utf8.decoder).join();
+        if (streamed.statusCode != 200) return null;
+        return await _worker.run(
+          _parsePageDimensionsBody,
+          body,
+          label: 'illust.page_dimensions',
+        );
+      } finally {
+        ownedClient?.close();
+      }
     } on Object {
       return null;
     }
   }
-
-  http.Client _newWebClient() => PixivPolicyHttpClient(
-    policy: _policy ?? NetworkAccessPolicy(),
-    purpose: PixivDestinationPurpose.pixivWeb,
-  );
 
   static List<({int width, int height})>? _parsePageDimensionsBody(
     String body,

@@ -95,9 +95,12 @@ ui.Image? _captureStaticBackdrop(
       return null;
     }
     final dpr = View.maybeOf(context)?.devicePixelRatio ?? 1.0;
-    final captureRatio = (dpr * 0.25).clamp(0.15, 0.75);
+    // Blurred frosted backdrop needs far fewer pixels than sharp UI: cap at
+    // 0.35x logical (~126x274 on 360x784) so both synchronous toImageSync calls
+    // stay under ~2ms on 4x DPR phones.
+    final captureRatio = (dpr * 0.10).clamp(0.15, 0.35);
     final raw = boundary.toImageSync(pixelRatio: captureRatio);
-    // Pre-bake the blur once onto the 0.25x texture: Impeller has no
+    // Pre-bake the blur once onto the downscaled texture: Impeller has no
     // RasterCache, so wrapping RawImage in ImageFiltered(blur) would recompute
     // a full-screen Gaussian blur every frame at 120Hz during menu open/close.
     final recorder = ui.PictureRecorder();
@@ -108,8 +111,8 @@ ui.Image? _captureStaticBackdrop(
       Paint()
         ..filterQuality = FilterQuality.low
         ..imageFilter = ui.ImageFilter.blur(
-          sigmaX: 4.0,
-          sigmaY: 4.0,
+          sigmaX: 2.2,
+          sigmaY: 2.2,
           tileMode: TileMode.clamp,
         ),
     );
@@ -320,13 +323,15 @@ class ParfaitCardContextMenu extends ConsumerWidget {
         .clamp(safeTop, math.max(safeTop, safeBottom - totalHeight))
         .toDouble();
 
-    // Already pre-blurred at 0.25x capture time: painting a plain RawImage
-    // pays 0 per-frame GPU blur passes on Impeller during the 120Hz animation.
+    final opacityAnim = reduceMotion ? kAlwaysCompleteAnimation : animation;
+    // Already pre-blurred at capture time: pass opacity directly to RawImage
+    // so Impeller skips a full-screen 1440x3136 FadeTransition saveLayer.
     final staticBlurredBackdrop = (!reduceMotion && backdropImage != null)
         ? RawImage(
             image: backdropImage,
             fit: BoxFit.cover,
             filterQuality: FilterQuality.low,
+            opacity: opacityAnim,
           )
         : null;
 
@@ -445,22 +450,23 @@ class ParfaitCardContextMenu extends ConsumerWidget {
       const Color(0xFF000000).withValues(alpha: 0.28),
     );
 
-    final opacityAnim = reduceMotion ? kAlwaysCompleteAnimation : animation;
-    final previewScaleAnim = reduceMotion
-        ? kAlwaysCompleteAnimation
+    Animation<Offset> slideFrom(double dy, Curve curve) => reduceMotion
+        ? const AlwaysStoppedAnimation<Offset>(Offset.zero)
         : animation.drive(
-            Tween<double>(
-              begin: 0.95,
-              end: 1.03,
-            ).chain(CurveTween(curve: springCurve)),
+            Tween<Offset>(
+              begin: Offset(0, dy),
+              end: Offset.zero,
+            ).chain(CurveTween(curve: curve)),
           );
-    final menuScaleAnim = reduceMotion
-        ? kAlwaysCompleteAnimation
+    final previewSlideAnim = slideFrom(0.03, springCurve);
+    final menuSlideAnim = slideFrom(-0.04, Curves.easeOutCubic);
+    final cardScaleAnim = reduceMotion
+        ? const AlwaysStoppedAnimation<double>(1.0)
         : animation.drive(
             Tween<double>(
-              begin: 0.88,
+              begin: 0.94,
               end: 1.0,
-            ).chain(CurveTween(curve: Curves.easeOutCubic)),
+            ).chain(CurveTween(curve: springCurve)),
           );
 
     final scrim = GestureDetector(
@@ -473,15 +479,13 @@ class ParfaitCardContextMenu extends ConsumerWidget {
           key: const Key('ios-card-context-backdrop'),
           fit: StackFit.expand,
           children: [
-            if (staticBlurredBackdrop != null)
-              FadeTransition(
-                opacity: opacityAnim,
-                child: staticBlurredBackdrop,
-              ),
-            FadeTransition(
-              opacity: opacityAnim,
-              child: ColoredBox(
-                color: scrimTint,
+            ?staticBlurredBackdrop,
+            AnimatedBuilder(
+              animation: opacityAnim,
+              builder: (context, _) => ColoredBox(
+                color: scrimTint.withValues(
+                  alpha: scrimTint.a * opacityAnim.value,
+                ),
                 child: const SizedBox.expand(),
               ),
             ),
@@ -498,10 +502,9 @@ class ParfaitCardContextMenu extends ConsumerWidget {
           top: blockTop,
           width: previewWidth,
           height: previewHeight,
-          child: ScaleTransition(
-            scale: previewScaleAnim,
-            alignment: Alignment.center,
-            child: FadeTransition(opacity: opacityAnim, child: previewCard),
+          child: SlideTransition(
+            position: previewSlideAnim,
+            child: ScaleTransition(scale: cardScaleAnim, child: previewCard),
           ),
         ),
         Positioned(
@@ -510,10 +513,9 @@ class ParfaitCardContextMenu extends ConsumerWidget {
           width: menuWidth,
           child: ConstrainedBox(
             constraints: BoxConstraints(maxHeight: menuMaxHeight),
-            child: ScaleTransition(
-              scale: menuScaleAnim,
-              alignment: Alignment.topLeft,
-              child: FadeTransition(opacity: opacityAnim, child: menuCard),
+            child: SlideTransition(
+              position: menuSlideAnim,
+              child: ScaleTransition(scale: cardScaleAnim, child: menuCard),
             ),
           ),
         ),
@@ -545,42 +547,47 @@ class _PreviewCard extends StatelessWidget {
     final tier = preview.tier;
     return DecoratedBox(
       key: const Key('ios-card-context-preview'),
-      decoration: ShapeDecoration(
-        color: colors.surfaces.floating,
-        shape: ParfaitShape.superellipse(ParfaitShape.card),
-        shadows: theme.isDark
+      decoration: BoxDecoration(
+        borderRadius: ParfaitShape.card,
+        boxShadow: theme.isDark
             ? ParfaitElevation.floatingDark
             : ParfaitElevation.groupLight,
       ),
-      child: ClipRSuperellipse(
-        borderRadius: ParfaitShape.card,
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Expanded(
-              child: muted || url.isEmpty
-                  ? buildCardActionMutedPlaceholder(context, muted: muted)
-                  : PixivImage.feed(
-                      url,
-                      layoutWidth: width,
-                      decodeWidth: decodeWidth,
-                      fit: BoxFit.cover,
-                      alignment: preview.crop == IllustCardCrop.top
-                          ? Alignment.topCenter
-                          : Alignment.center,
-                      tierKey: tier == null ? null : entity.imageTierKeyAt(0),
-                      tier: tier,
-                      tierUpgrade: false,
-                    ),
-            ),
-            Padding(
-              padding: const EdgeInsets.symmetric(
-                horizontal: ParfaitSpacing.md,
-                vertical: ParfaitSpacing.sm,
+      child: DecoratedBox(
+        decoration: ShapeDecoration(
+          color: colors.surfaces.floating,
+          shape: ParfaitShape.superellipse(ParfaitShape.card),
+        ),
+        child: ClipRSuperellipse(
+          borderRadius: ParfaitShape.card,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Expanded(
+                child: muted || url.isEmpty
+                    ? buildCardActionMutedPlaceholder(context, muted: muted)
+                    : PixivImage.feed(
+                        url,
+                        layoutWidth: width,
+                        decodeWidth: decodeWidth,
+                        fit: BoxFit.cover,
+                        alignment: preview.crop == IllustCardCrop.top
+                            ? Alignment.topCenter
+                            : Alignment.center,
+                        tierKey: tier == null ? null : entity.imageTierKeyAt(0),
+                        tier: tier,
+                        tierUpgrade: false,
+                      ),
               ),
-              child: CardActionEntityHeader(entity: entity),
-            ),
-          ],
+              Padding(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: ParfaitSpacing.md,
+                  vertical: ParfaitSpacing.sm,
+                ),
+                child: CardActionEntityHeader(entity: entity),
+              ),
+            ],
+          ),
         ),
       ),
     );

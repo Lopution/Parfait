@@ -17,23 +17,17 @@ import 'image_worker.dart';
 /// `Arc<ParfaitNetworkPolicy>` (`NET-12`) — zero Dart worker isolate, zero
 /// `SendPort` protocol, and zero duplicate policy/resolver/pool state.
 class NativeImageWorkerBackend implements ImageWorkerBackend {
-  NativeImageWorkerBackend._({
-    required NetworkAccessPolicy Function() policyReader,
-    required NetworkAccessPolicy activePolicy,
-    required ImageWorkerConfig config,
-    required String cacheDir,
-    required this.demand,
-    required native.NativeImagePipeline pipeline,
-    required bool requireLiveTransport,
-  }) : _policyReader = policyReader,
-       _activePolicy = activePolicy,
-       _lastPolicyRevision = activePolicy.revision.value,
-       _config = config,
-       _cacheDir = cacheDir,
-       _pipeline = pipeline,
-       _requireLiveTransport = requireLiveTransport {
+  NativeImageWorkerBackend._(
+    this._policyReader,
+    this._activePolicy,
+    this._config,
+    this._cacheDir,
+    this.demand,
+    this._pipeline,
+    this._requireLiveTransport,
+  ) : _lastPolicyRevision = _activePolicy.revision.value {
     _attachProgressStream();
-    _kickDeferredScanIfNeeded(_pipeline, config);
+    if (_config.deferredCacheScan) _asyncOp('wait_cache_ready');
     demand.onMaybeUnwanted = _onMaybeUnwanted;
   }
 
@@ -47,18 +41,17 @@ class NativeImageWorkerBackend implements ImageWorkerBackend {
     bool requireLiveTransport = true,
   }) {
     final policy = policyReader();
-    final pipeline = native.ParfaitImagePipelineBridge.create(
-      policy: policy.nativeHandle,
-      config: config.toNativeConfigJson(cacheDir),
-    );
     return NativeImageWorkerBackend._(
-      policyReader: policyReader,
-      activePolicy: policy,
-      config: config,
-      cacheDir: cacheDir,
-      demand: demand,
-      pipeline: pipeline,
-      requireLiveTransport: requireLiveTransport,
+      policyReader,
+      policy,
+      config,
+      cacheDir,
+      demand,
+      native.ParfaitImagePipelineBridge.create(
+        policy: policy.nativeHandle,
+        config: config.toNativeConfigJson(cacheDir),
+      ),
+      requireLiveTransport,
     );
   }
 
@@ -114,41 +107,23 @@ class NativeImageWorkerBackend implements ImageWorkerBackend {
   @visibleForTesting
   ImageWorkerConfig get currentConfig => _config;
 
-  void _kickDeferredScanIfNeeded(
-    native.NativeImagePipeline pipeline,
-    ImageWorkerConfig config,
-  ) {
-    if (!config.deferredCacheScan) return;
-    unawaited(
-      native.ParfaitImagePipelineBridge.controlAsync(
-        pipeline,
-        'wait_cache_ready',
-      ).then<void>((_) {}, onError: (_) {}),
-    );
+  bool get _liveBlocked =>
+      _requireLiveTransport &&
+      _config.devLoopbackOrigin == null &&
+      !native.ParfaitTransport.isLiveEnabled;
+
+  void _checkAlive() {
+    if (_dead case final dead?) throw dead;
   }
 
   void _attachProgressStream() {
     _progressSub = native
         .imagePipelineProgressStream(pipeline: _pipeline)
         .listen(
-          (event) {
-            onProgress?.call(
-              event.url,
-              event.received.toInt(),
-              event.total?.toInt(),
-            );
-          },
+          (e) => onProgress?.call(e.url, e.received.toInt(), e.total?.toInt()),
           onError: (Object _) {},
           cancelOnError: false,
         );
-  }
-
-  void _ensureLiveAllowed() {
-    if (!_requireLiveTransport) return;
-    if (_config.devLoopbackOrigin != null) return;
-    if (!native.ParfaitTransport.isLiveEnabled) {
-      throw StateError('ParfaitTransport.init() has not been called');
-    }
   }
 
   @override
@@ -156,19 +131,10 @@ class NativeImageWorkerBackend implements ImageWorkerBackend {
     String url, {
     required ImageFetchPriority priority,
   }) async {
-    final dead = _dead;
-    if (dead != null) throw dead;
-
-    // Guard live outbound network fetches when `ParfaitTransport.init()` has
-    // not been called (e.g. FakeAsync widget tests), while still answering
-    // local disk hits cleanly.
-    if (_requireLiveTransport &&
-        _config.devLoopbackOrigin == null &&
-        !native.ParfaitTransport.isLiveEnabled) {
+    _checkAlive();
+    if (_liveBlocked) {
       final hit = await _peekCachedEntry(url);
-      if (hit != null) {
-        return FetchResult(_nextId++, File(hit.$1), hit.$2);
-      }
+      if (hit != null) return FetchResult(_nextId++, File(hit.$1), hit.$2);
       throw FetchFailure(
         _nextId++,
         'ParfaitTransport.init() has not been called',
@@ -176,12 +142,10 @@ class NativeImageWorkerBackend implements ImageWorkerBackend {
     }
 
     final id = _nextId++;
-    final cancel = Completer<void>();
     final completer = Completer<FetchResult>();
-    final entry = _PendingFetch(url: url, cancel: cancel, completer: completer);
+    final entry = (url: url, cancel: Completer<void>(), completer: completer);
     _pending[id] = entry;
     (_idsByUrl[url] ??= {}).add(id);
-
     unawaited(_runFetch(id, entry, priority == ImageFetchPriority.foreground));
     return completer.future;
   }
@@ -202,13 +166,7 @@ class NativeImageWorkerBackend implements ImageWorkerBackend {
         isCancelled: entry.cancel.isCompleted,
         whenCancel: entry.cancel.future,
       );
-      _drainSideEffects(pipeline);
-      if (_dead == null &&
-          identical(pipeline, _pipeline) &&
-          _config.devLoopbackOrigin == null &&
-          native.ParfaitTransport.isLiveEnabled) {
-        _controlSyncSafe(pipeline, 'on_idle');
-      }
+      if (!outcome.fromCache) unawaited(_scheduleSideEffectDrain(pipeline));
       _finish(
         id,
         (pending) => pending.completer.complete(
@@ -216,7 +174,7 @@ class NativeImageWorkerBackend implements ImageWorkerBackend {
         ),
       );
     } on native.ImagePipelineFfiError catch (error) {
-      _drainSideEffects(pipeline);
+      unawaited(_scheduleSideEffectDrain(pipeline));
       if (error.kind == native.ImagePipelineErrorKindDto.disposed &&
           !retriedOnRebuild &&
           _dead == null &&
@@ -225,29 +183,26 @@ class NativeImageWorkerBackend implements ImageWorkerBackend {
           _pending.containsKey(id)) {
         return _runFetch(id, entry, foreground, retriedOnRebuild: true);
       }
-      _finish(id, (pending) {
-        switch (error.kind) {
-          case native.ImagePipelineErrorKindDto.dropped:
-            pending.completer.completeError(ImageFetchDropped(pending.url));
-          case native.ImagePipelineErrorKindDto.disposed:
-            pending.completer.completeError(
-              _dead ?? const ImageWorkerUnavailable('disposed'),
-            );
-          case native.ImagePipelineErrorKindDto.httpStatus:
-            pending.completer.completeError(
-              FetchFailure(id, error.message, statusCode: error.statusCode),
-            );
-          case native.ImagePipelineErrorKindDto.localNetworkBlocked:
-            pending.completer.completeError(
-              FetchFailure(id, 'local network blocked: ${error.message}'),
-            );
-          case native.ImagePipelineErrorKindDto.invalidConfig:
-          case native.ImagePipelineErrorKindDto.cache:
-          case native.ImagePipelineErrorKindDto.destinationNotAllowed:
-          case native.ImagePipelineErrorKindDto.transport:
-            pending.completer.completeError(FetchFailure(id, error.message));
-        }
-      });
+      _finish(
+        id,
+        (pending) => pending.completer.completeError(switch (error.kind) {
+          native.ImagePipelineErrorKindDto.dropped => ImageFetchDropped(
+            pending.url,
+          ),
+          native.ImagePipelineErrorKindDto.disposed =>
+            _dead ?? const ImageWorkerUnavailable('disposed'),
+          native.ImagePipelineErrorKindDto.httpStatus => FetchFailure(
+            id,
+            error.message,
+            statusCode: error.statusCode,
+          ),
+          native.ImagePipelineErrorKindDto.localNetworkBlocked => FetchFailure(
+            id,
+            'local network blocked: ${error.message}',
+          ),
+          _ => FetchFailure(id, error.message),
+        }),
+      );
     } on Object catch (error) {
       _finish(
         id,
@@ -257,89 +212,84 @@ class NativeImageWorkerBackend implements ImageWorkerBackend {
     }
   }
 
+  void _notifyIdleIfDrained() {
+    if (_pending.isEmpty &&
+        _dead == null &&
+        _config.devLoopbackOrigin == null &&
+        native.ParfaitTransport.isLiveEnabled) {
+      _asyncOp('on_idle');
+    }
+  }
+
   void _finish(int id, void Function(_PendingFetch entry) complete) {
     final entry = _pending.remove(id);
     if (entry == null) return;
     final ids = _idsByUrl[entry.url];
-    ids?.remove(id);
-    if (ids != null && ids.isEmpty) _idsByUrl.remove(entry.url);
-    if (!entry.completer.isCompleted) {
-      complete(entry);
-    }
+    if (ids != null && (ids..remove(id)).isEmpty) _idsByUrl.remove(entry.url);
+    _notifyIdleIfDrained();
+    if (!entry.completer.isCompleted) complete(entry);
   }
 
   @override
   void cancelUrl(String url) {
     final ids = _idsByUrl.remove(url);
     if (ids == null) return;
+    var removedAny = false;
     for (final id in ids) {
       final entry = _pending.remove(id);
       if (entry == null) continue;
+      removedAny = true;
       if (!entry.cancel.isCompleted) entry.cancel.complete();
       if (!entry.completer.isCompleted) {
         entry.completer.completeError(ImageFetchDropped(url));
       }
     }
+    if (removedAny) _notifyIdleIfDrained();
   }
 
   @override
   void promoteUrl(String url) {
-    if (_dead != null) return;
-    if (_idsByUrl.containsKey(url)) {
-      _controlSyncSafe(_pipeline, 'promote_url', {'url': url});
+    if (_dead == null && _idsByUrl.containsKey(url)) {
+      _sync('promote_url', {'url': url});
     }
   }
 
   @override
   void watchProgress(String url, {required bool watching}) {
-    if (watching) {
-      _watchedUrls.add(url);
-    } else {
-      _watchedUrls.remove(url);
-    }
-    if (_dead != null) return;
-    _controlSyncSafe(_pipeline, 'watch_url', {
-      'url': url,
-      'watching': watching,
-    });
+    watching ? _watchedUrls.add(url) : _watchedUrls.remove(url);
+    if (_dead == null) _sync('watch_url', {'url': url, 'watching': watching});
   }
 
   @override
   void discard(String url) {
-    if (_dead != null) return;
-    unawaited(
-      native.ParfaitImagePipelineBridge.controlAsync(_pipeline, 'evict_url', {
-        'url': url,
-      }).then<void>((_) {}, onError: (_) {}),
-    );
+    if (_dead == null) _asyncOp('evict_url', {'url': url});
   }
 
   @override
   Future<ImageWorkerStatus> status() async {
-    final dead = _dead;
-    if (dead != null) throw dead;
+    _checkAlive();
     await native.ParfaitImagePipelineBridge.controlAsync(
       _pipeline,
       'wait_cache_ready',
     );
-    if (_dead case final err?) throw err;
+    _checkAlive();
     final res = native.ParfaitImagePipelineBridge.controlSync(
       _pipeline,
       'cache_stats',
     );
+    int n(String k) => (res[k] as num).toInt();
     return ImageWorkerStatus(
-      inFlight: (res['inFlight'] as num).toInt(),
-      queued: (res['queued'] as num).toInt(),
-      diskEntries: (res['entryCount'] as num).toInt(),
-      diskBytes: (res['totalBytes'] as num).toInt(),
-      diskMaxBytes: (res['maxBytes'] as num).toInt(),
+      inFlight: n('inFlight'),
+      queued: n('queued'),
+      diskEntries: n('entryCount'),
+      diskBytes: n('totalBytes'),
+      diskMaxBytes: n('maxBytes'),
     );
   }
 
   @override
   Future<ImageWorkerRoutes> routeSnapshot() async {
-    final dead = _dead;
-    if (dead != null) throw dead;
+    _checkAlive();
     final res = native.ParfaitImagePipelineBridge.controlSync(
       _pipeline,
       'route_snapshot',
@@ -360,8 +310,7 @@ class NativeImageWorkerBackend implements ImageWorkerBackend {
 
   @override
   Future<File?> cachedFile(String url) async {
-    final dead = _dead;
-    if (dead != null) throw dead;
+    _checkAlive();
     final hit = await _peekCachedEntry(url);
     return hit == null ? null : File(hit.$1);
   }
@@ -393,31 +342,28 @@ class NativeImageWorkerBackend implements ImageWorkerBackend {
       return;
     }
 
-    _controlSyncSafe(_pipeline, 'set_image_mirror', {
-      'mirrorSource': config.effectiveMirrorSource,
-    });
-    _controlSyncSafe(_pipeline, 'set_bootstrap_no_sni', {
-      'enabled': config.bootstrapNoSniEnabled,
-    });
+    _sync('set_image_mirror', {'mirrorSource': config.effectiveMirrorSource});
+    _sync('set_bootstrap_no_sni', {'enabled': config.bootstrapNoSniEnabled});
     if (config.routeDiscovery case final disc?) {
-      _controlSyncSafe(_pipeline, 'reseed_discovery', {
+      _sync('reseed_discovery', {
         'networkIdentity': config.networkIdentity,
         'discovery': disc.toJson(),
       });
     }
     if (config.provenOrigins case final origins?) {
-      _controlSyncSafe(_pipeline, 'reseed_proven_origins', {
-        'origins': origins.toJson(),
-      });
+      _sync('reseed_proven_origins', {'origins': origins.toJson()});
     }
     final latestRev = latestPolicy.revision.value;
     if (config.networkIdentity != previous.networkIdentity ||
         latestRev != _lastPolicyRevision) {
       _lastPolicyRevision = latestRev;
-      _controlSyncSafe(_pipeline, 'sync_network_revision');
+      _sync('sync_network_revision');
     }
     _drainSideEffects(_pipeline);
   }
+
+  Map<String, Object?>? _sync(String op, [Map<String, Object?>? args]) =>
+      _controlSyncSafe(_pipeline, op, args);
 
   void _rebuildPipeline(
     NetworkAccessPolicy nextPolicy,
@@ -426,17 +372,16 @@ class NativeImageWorkerBackend implements ImageWorkerBackend {
     final oldPipeline = _pipeline;
     final oldSub = _progressSub;
     _progressSub = null;
-    final nextPipeline = native.ParfaitImagePipelineBridge.create(
+    _activePolicy = nextPolicy;
+    _lastPolicyRevision = nextPolicy.revision.value;
+    _pipeline = native.ParfaitImagePipelineBridge.create(
       policy: nextPolicy.nativeHandle,
       config: config.toNativeConfigJson(_cacheDir),
     );
-    _activePolicy = nextPolicy;
-    _lastPolicyRevision = nextPolicy.revision.value;
-    _pipeline = nextPipeline;
     _attachProgressStream();
-    _kickDeferredScanIfNeeded(_pipeline, config);
+    if (config.deferredCacheScan) _asyncOp('wait_cache_ready');
     for (final url in _watchedUrls) {
-      _controlSyncSafe(_pipeline, 'watch_url', {'url': url, 'watching': true});
+      _sync('watch_url', {'url': url, 'watching': true});
     }
     _drainSideEffects(oldPipeline);
     native.imagePipelineDispose(pipeline: oldPipeline);
@@ -455,12 +400,13 @@ class NativeImageWorkerBackend implements ImageWorkerBackend {
     bool bindIfInitial = true,
   }) {
     if (_dead != null) return;
-    final res = _controlSyncSafe(_pipeline, 'on_network_changed', {
+    final res = _sync('on_network_changed', {
       'networkIdentity': networkIdentity,
       'bindIfInitial': bindIfInitial,
     });
-    final rev = (res?['revisionValue'] as num?)?.toInt();
-    if (rev != null) _lastPolicyRevision = rev;
+    if ((res?['revisionValue'] as num?)?.toInt() case final rev?) {
+      _lastPolicyRevision = rev;
+    }
     _drainSideEffects(_pipeline);
   }
 
@@ -468,61 +414,88 @@ class NativeImageWorkerBackend implements ImageWorkerBackend {
   /// transport is active.
   void notifyIdle() {
     if (_dead != null) return;
-    _ensureLiveAllowed();
-    _controlSyncSafe(_pipeline, 'on_idle');
+    if (_liveBlocked) {
+      throw StateError('ParfaitTransport.init() has not been called');
+    }
+    _sync('on_idle');
     _drainSideEffects(_pipeline);
   }
 
-  void _drainSideEffects(native.NativeImagePipeline pipeline) {
+  bool _drainingEffects = false;
+  bool _drainQueued = false;
+
+  Future<void> _scheduleSideEffectDrain(
+    native.NativeImagePipeline target,
+  ) async {
+    if (_drainingEffects) {
+      _drainQueued = true;
+      return;
+    }
+    _drainingEffects = true;
     try {
-      final res = native.ParfaitImagePipelineBridge.controlSync(
-        pipeline,
-        'drain_side_effects',
-      );
-      final effects = res['effects'] as List? ?? const [];
-      for (final raw in effects) {
-        if (raw is! Map) continue;
-        switch (raw['kind']) {
-          case 'learnedFastRoute':
-            onFastRouteLearned?.call(
-              raw['host'] as String,
-              raw['address'] as String,
-            );
-          case 'learnedGroupKind':
-            onRouteKindLearned?.call(
-              raw['networkIdentity'] as String,
-              raw['group'] as String,
-              raw['routeKind'] as String,
-            );
-          case 'imageSample':
-            onImageRouteSample?.call(
-              raw['networkIdentity'] as String,
-              ImageRouteSample.fromJson(
-                (raw['sample'] as Map).cast<String, Object?>(),
-              ),
-            );
-          case 'imageRangeNote':
-            onImageRouteRanges?.call(
-              raw['networkIdentity'] as String,
-              raw['candidate'] as String,
-              raw['served'] as bool,
-            );
-          case 'imageHostExhausted':
-            onRouteExhausted?.call(raw['host'] as String);
-          case 'routeDiscoveryUpdated':
-            onRouteDiscovery?.call(
-              raw['networkIdentity'] as String,
-              ImageRouteDiscovery.fromJson(raw['discovery']),
-            );
-          case 'provenOriginsUpdated':
-            final origins = ProvenOrigins.fromJson(raw['origins']);
-            if (origins != null) onOriginsProven?.call(origins);
+      for (var current = target; ; current = _pipeline) {
+        _drainQueued = false;
+        try {
+          final res = await native.ParfaitImagePipelineBridge.controlAsync(
+            current,
+            'drain_side_effects',
+          );
+          if (_dead == null) _applySideEffects(res);
+        } on Object catch (error) {
+          _reportControlError('drain_side_effects', error);
         }
+        if (!_drainQueued || _dead != null) break;
       }
-    } on Object {
-      // Ignore drain errors on an already-disposed pipeline.
+    } finally {
+      _drainingEffects = false;
     }
   }
+
+  void _drainSideEffects(native.NativeImagePipeline pipeline) {
+    if (_controlSyncSafe(pipeline, 'drain_side_effects') case final res?) {
+      _applySideEffects(res);
+    }
+  }
+
+  void _applySideEffects(Map<String, Object?> res) {
+    for (final raw in res['effects'] as List? ?? const []) {
+      if (raw is! Map) continue;
+      String s(String k) => raw[k] as String;
+      final id = raw['networkIdentity'] as String?;
+      switch (raw['kind']) {
+        case 'learnedFastRoute':
+          onFastRouteLearned?.call(s('host'), s('address'));
+        case 'learnedGroupKind':
+          onRouteKindLearned?.call(id!, s('group'), s('routeKind'));
+        case 'imageSample':
+          onImageRouteSample?.call(
+            id!,
+            ImageRouteSample.fromJson((raw['sample'] as Map).cast()),
+          );
+        case 'imageRangeNote':
+          onImageRouteRanges?.call(id!, s('candidate'), raw['served'] as bool);
+        case 'imageHostExhausted':
+          onRouteExhausted?.call(s('host'));
+        case 'routeDiscoveryUpdated':
+          onRouteDiscovery?.call(
+            id!,
+            ImageRouteDiscovery.fromJson(raw['discovery']),
+          );
+        case 'provenOriginsUpdated':
+          if (ProvenOrigins.fromJson(raw['origins']) case final o?) {
+            onOriginsProven?.call(o);
+          }
+      }
+    }
+  }
+
+  void _asyncOp(String op, [Map<String, Object?>? args]) => unawaited(
+    native.ParfaitImagePipelineBridge.controlAsync(
+      _pipeline,
+      op,
+      args,
+    ).then<void>((_) {}, onError: (Object e) => _reportControlError(op, e)),
+  );
 
   Map<String, Object?>? _controlSyncSafe(
     native.NativeImagePipeline pipeline,
@@ -531,36 +504,37 @@ class NativeImageWorkerBackend implements ImageWorkerBackend {
   ]) {
     try {
       return native.ParfaitImagePipelineBridge.controlSync(pipeline, op, args);
-    } on Object {
-      // Disposed pipeline ignores late control calls.
+    } on Object catch (e) {
+      _reportControlError(op, e);
       return null;
     }
   }
 
+  static void _reportControlError(String op, Object error) {
+    assert(
+      error is native.ImagePipelineFfiError &&
+          error.kind == native.ImagePipelineErrorKindDto.disposed,
+      'Unexpected image pipeline control error ($op): $error',
+    );
+  }
+
   void _onMaybeUnwanted(String url) {
     if (!_idsByUrl.containsKey(url)) return;
-    if (!demand.wants(url)) {
-      cancelUrl(url);
-      return;
-    }
+    if (!demand.wants(url)) return cancelUrl(url);
     _rechecks[url] ??= Timer(releaseGrace, () {
       _rechecks.remove(url);
       if (!demand.wants(url)) cancelUrl(url);
     });
   }
 
-  void _cancelRechecks() {
-    for (final timer in _rechecks.values) {
-      timer.cancel();
-    }
-    _rechecks.clear();
-  }
-
   @override
   Future<void> dispose() async {
     if (_dead != null) return;
     final dead = _dead = const ImageWorkerUnavailable('disposed');
-    _cancelRechecks();
+    for (final timer in _rechecks.values) {
+      timer.cancel();
+    }
+    _rechecks.clear();
     for (final entry in _pending.values) {
       if (!entry.cancel.isCompleted) entry.cancel.complete();
       if (!entry.completer.isCompleted) entry.completer.completeError(dead);
@@ -578,14 +552,8 @@ class NativeImageWorkerBackend implements ImageWorkerBackend {
   }
 }
 
-class _PendingFetch {
-  _PendingFetch({
-    required this.url,
-    required this.cancel,
-    required this.completer,
-  });
-
-  final String url;
-  final Completer<void> cancel;
-  final Completer<FetchResult> completer;
-}
+typedef _PendingFetch = ({
+  String url,
+  Completer<void> cancel,
+  Completer<FetchResult> completer,
+});

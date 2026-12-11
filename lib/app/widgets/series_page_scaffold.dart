@@ -129,6 +129,14 @@ class _SeriesPageScaffoldState extends ConsumerState<SeriesPageScaffold> {
           ),
     );
 
+    final titleColor = ParfaitTheme.colorsOf(context).textPrimary;
+    Widget fadedText(double opacity, Widget child) => DefaultTextStyle.merge(
+      style: TextStyle(
+        color: titleColor.withValues(alpha: opacity.clamp(0.0, 1.0)),
+      ),
+      child: child,
+    );
+
     return ParfaitScaffold(
       appBar: AppTopBar(
         title: !hasHeaderTitle
@@ -138,22 +146,13 @@ class _SeriesPageScaffoldState extends ConsumerState<SeriesPageScaffold> {
                 builder: (context, reveal, child) {
                   if (desktopOwned) {
                     if (reveal <= 0.45) {
-                      return Opacity(
-                        opacity: (1.0 - reveal / 0.45).clamp(0.0, 1.0),
-                        child: categoryText,
-                      );
+                      return fadedText(1.0 - reveal / 0.45, categoryText);
                     }
-                    return Opacity(
-                      opacity: ((reveal - 0.45) / 0.55).clamp(0.0, 1.0),
-                      child: child,
-                    );
+                    return fadedText((reveal - 0.45) / 0.55, child!);
                   }
-                  return Opacity(
-                    opacity: reveal,
-                    child: ExcludeSemantics(
-                      excluding: reveal < 0.5,
-                      child: child,
-                    ),
+                  return ExcludeSemantics(
+                    excluding: reveal < 0.5,
+                    child: fadedText(reveal, child!),
                   );
                 },
                 child: titleText,

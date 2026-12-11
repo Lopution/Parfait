@@ -213,10 +213,18 @@ class _ImageViewerPageState extends ConsumerState<ImageViewerPage>
     );
     _pageController.addListener(_onPageChanged);
     _transformationFor(_activePage).addListener(_onTransformed);
+    if (!viewerSessionChromeVisible) _setSystemChrome(visible: false);
+  }
+
+  bool _initialPrefetched = false;
+
+  void _maybePrefetchInitial() {
+    if (_initialPrefetched || !mounted) return;
+    if (_observedAnimation?.status == AnimationStatus.forward) return;
+    _initialPrefetched = true;
     WidgetsBinding.instance.addPostFrameCallback(
       (_) => _prefetchNeighbours(_activePage),
     );
-    if (!viewerSessionChromeVisible) _setSystemChrome(visible: false);
   }
 
   @override
@@ -239,10 +247,13 @@ class _ImageViewerPageState extends ConsumerState<ImageViewerPage>
     _accessibleNav = pinsImmersiveChromeForAccessibility(context);
     if (_accessibleNav) _setSystemChrome(visible: true);
     _syncCommandBarHidden();
+    _maybePrefetchInitial();
   }
 
-  void _onRouteAnimationStatus(AnimationStatus status) =>
-      _syncCommandBarHidden();
+  void _onRouteAnimationStatus(AnimationStatus status) {
+    _syncCommandBarHidden();
+    if (status == AnimationStatus.completed) _maybePrefetchInitial();
+  }
 
   void _syncCommandBarHidden() {
     final controller = _commandBarController;
@@ -308,15 +319,15 @@ class _ImageViewerPageState extends ConsumerState<ImageViewerPage>
     _chromeHideTimer?.cancel();
     _prefetchDemand?.clearPrefetchWindow(this);
     unawaited(_downloadEvents?.cancel());
-    for (final controller in _transformations.values) {
-      controller.dispose();
-    }
-    for (final progress in _progress.values) {
-      progress.dispose();
+    for (final c in <ChangeNotifier>[
+      ..._transformations.values,
+      ..._progress.values,
+      _pageController,
+    ]) {
+      c.dispose();
     }
     _zoomCurve.dispose();
     _zoomController.dispose();
-    _pageController.dispose();
     if (!viewerSessionChromeVisible) _setSystemChrome(visible: true);
     super.dispose();
   }
@@ -1451,33 +1462,27 @@ class _ViewerInfoPanelSlotState extends State<_ViewerInfoPanelSlot>
     }
   }
 
+  bool _syncInstantDuration() {
+    final d = MotionTokens.resolve(context, MotionTokens.chrome);
+    _controller
+      ..duration = d
+      ..reverseDuration = d;
+    if (d != Duration.zero) return false;
+    _controller.value = widget.open ? 1 : 0;
+    return true;
+  }
+
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    final duration = MotionTokens.resolve(context, MotionTokens.chrome);
-    _controller.duration = duration;
-    _controller.reverseDuration = duration;
-    if (duration == Duration.zero) {
-      _controller.value = widget.open ? 1 : 0;
-    }
+    _syncInstantDuration();
   }
 
   @override
   void didUpdateWidget(covariant _ViewerInfoPanelSlot oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (oldWidget.open == widget.open) return;
-    final duration = MotionTokens.resolve(context, MotionTokens.chrome);
-    _controller.duration = duration;
-    _controller.reverseDuration = duration;
-    if (duration == Duration.zero) {
-      _controller.value = widget.open ? 1 : 0;
-      return;
-    }
-    if (widget.open) {
-      unawaited(_controller.forward());
-    } else {
-      unawaited(_controller.reverse());
-    }
+    if (oldWidget.open == widget.open || _syncInstantDuration()) return;
+    unawaited(widget.open ? _controller.forward() : _controller.reverse());
   }
 
   @override

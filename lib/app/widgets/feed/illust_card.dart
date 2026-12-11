@@ -682,7 +682,13 @@ class _IllustCardBody extends ConsumerWidget {
     );
     final avatarUrl = entity.user.profileImageUrl;
     if (avatarUrl != null) {
-      unawaited(PixivImage.preload(context, avatarUrl));
+      unawaited(
+        PixivImage.preload(
+          context,
+          avatarUrl,
+          memCacheWidth: PixivImage.decodeWidthOf(context, 48, listen: false),
+        ),
+      );
     }
     // Warm the detail-tier page-0 image too: the detail page swaps off the
     // preview URL as soon as its payload lands, and without this the bigger

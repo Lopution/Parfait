@@ -29,17 +29,17 @@ class ImageRouteScoreStore implements ImageRouteScoreMemory {
       preferences: preferences,
       key: storageKey,
       label: 'image route scores',
-      decode: (raw) {
-        if (raw is! Map) return null;
-        return ImageRouteScores(
-          seed: {
-            for (final MapEntry(key: candidate, value: score) in raw.entries)
-              if (candidate is String)
-                candidate: ?ImageRouteScore.fromJson(score),
-          },
-          clock: _clock,
-        );
-      },
+      decode: (raw) => raw is! Map
+          ? null
+          : ImageRouteScores(
+              seed: {
+                for (final MapEntry(key: candidate, value: score)
+                    in raw.entries)
+                  if (candidate is String)
+                    candidate: ?ImageRouteScore.fromJson(score),
+              },
+              clock: _clock,
+            ),
       encode: (board) => {
         for (final MapEntry(key: candidate, value: score)
             in (board.snapshot().entries.toList()
@@ -61,7 +61,7 @@ class ImageRouteScoreStore implements ImageRouteScoreMemory {
   static const discoveryKey = PreferenceKeys.imageRouteDiscovery;
   static const maxIdentities = 16;
   static const maxCandidates = 8;
-  static const writeDelay = Duration(seconds: 10);
+  static const writeDelay = Duration(seconds: 30);
 
   final DateTime Function() _clock;
   late final _DebouncedIdentityStore<ImageRouteScores> _boards;
@@ -91,9 +91,8 @@ class ImageRouteScoreStore implements ImageRouteScoreMemory {
       (await _discoveries.load())[networkIdentity];
 
   @override
-  void discovered(String networkIdentity, ImageRouteDiscovery discovery) {
-    _discoveries.mutate(networkIdentity, (_) => discovery);
-  }
+  void discovered(String networkIdentity, ImageRouteDiscovery discovery) =>
+      _discoveries.mutate(networkIdentity, (_) => discovery);
 
   /// Writes the changes still waiting for their [writeDelay], those
   /// waiting for the load included.
@@ -153,8 +152,7 @@ class _DebouncedIdentityStore<V> {
 
   Future<void> flush() async {
     await load();
-    final pending = _pendingWrite;
-    if (pending != null) {
+    if (_pendingWrite case final pending?) {
       pending.cancel();
       _pendingWrite = null;
       await _write();
@@ -174,19 +172,17 @@ class _DebouncedIdentityStore<V> {
   }
 
   Future<Map<String, V>> _read() async {
-    final entries = <String, V>{};
     try {
       final raw = await preferences.getString(key);
       final decoded = raw == null || raw.isEmpty ? null : jsonDecode(raw);
-      if (decoded is! Map) return entries;
-      for (final MapEntry(key: identity, :value) in decoded.entries) {
-        if (identity is! String) continue;
-        final parsed = decode(value);
-        if (parsed != null) entries[identity] = parsed;
-      }
+      if (decoded is! Map) return {};
+      return {
+        for (final MapEntry(key: id, :value) in decoded.entries)
+          if (id is String) id: ?decode(value),
+      };
     } on Object catch (error) {
       log('$label not read: $error');
+      return {};
     }
-    return entries;
   }
 }

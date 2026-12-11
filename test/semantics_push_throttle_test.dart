@@ -2,9 +2,12 @@ import 'package:flutter/rendering.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:parfait/app/motion/state_fade.dart';
 import 'package:parfait/app/scroll_behavior.dart';
+import 'package:parfait/app/ui/ui.dart';
 import 'package:parfait/app/widgets/feed/feed_grid.dart';
 import 'package:parfait/core/platform/app_root_pipeline_owner.dart';
+import 'package:parfait/core/settings/theme_appearance_settings.dart';
 
 import 'helpers/localized_app.dart';
 
@@ -96,13 +99,13 @@ void main() {
       2500,
     );
     var frames = 0;
-    for (; frames < 60; frames++) {
+    for (; frames < 90; frames++) {
       await tester.pump(const Duration(milliseconds: 8));
     }
-    // Half a second of frames, all while the fling runs.
+    // ~720ms of frames, all while the fling runs.
     expect(controller.position.isScrollingNotifier.value, isTrue);
-    expect(pushes.length, greaterThanOrEqualTo(5));
-    expect(pushes.length, lessThan(frames ~/ 6));
+    expect(pushes.length, greaterThanOrEqualTo(2));
+    expect(pushes.length, lessThan(frames ~/ 12));
     for (var i = 1; i < pushes.length; i++) {
       expect(
         pushes[i] - pushes[i - 1],
@@ -110,7 +113,7 @@ void main() {
       );
     }
 
-    await tester.pumpAndSettle();
+    await tester.pumpAndSettle(kSemanticsPushInterval);
     await tester.binding.delayed(kSemanticsPushInterval * 2);
     expect(tester.binding.hasScheduledFrame, isFalse);
     expect(controller.offset, greaterThan(1000));
@@ -174,4 +177,87 @@ void main() {
     await tester.binding.delayed(kSemanticsPushInterval);
     handle.dispose();
   });
+
+  testWidgets(
+    'active motion pauses LiquidGlassSurface backdrop and skips StateFade opacity layer',
+    (tester) async {
+      int backdropLayers() {
+        var count = 0;
+        void visit(Layer layer) {
+          if (layer is BackdropFilterLayer) count++;
+          if (layer is ContainerLayer) {
+            for (var c = layer.firstChild; c != null; c = c.nextSibling) {
+              visit(c);
+            }
+          }
+        }
+
+        visit(tester.binding.renderViews.first.debugLayer!);
+        return count;
+      }
+
+      double fadeOpacity(String label) {
+        final fade = tester.widget<FadeTransition>(
+          find
+              .ancestor(
+                of: find.text(label),
+                matching: find.byType(FadeTransition),
+              )
+              .first,
+        );
+        return fade.opacity.value;
+      }
+
+      Widget harness(String label) => localizedApp(
+        body: ParfaitTheme(
+          data: ParfaitThemeData.resolve(brightness: Brightness.light),
+          child: GlassScope(
+            mode: GlassMaterialMode.ultra,
+            child: LiquidGlassHost(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  const LiquidGlassSurface(
+                    borderRadius: ParfaitShape.pill,
+                    child: SizedBox(width: 240, height: 56),
+                  ),
+                  StateFade(kind: label, child: Text(label)),
+                ],
+              ),
+            ),
+          ),
+        ),
+      );
+
+      await tester.pumpWidget(harness('skeleton'));
+      await tester.pump();
+      expect(backdropLayers(), 1);
+
+      // Motion active: BackdropFilterLayer pauses and StateFade jumps straight to 1.
+      final hold = AppRootPipelineOwner.holdSemantics();
+      addTearDown(hold);
+      await tester.pumpWidget(harness('content'));
+      await tester.pump();
+      expect(backdropLayers(), 0);
+      expect(fadeOpacity('content'), 1);
+
+      // Once settled, BackdropFilterLayer resumes and StateFade animates again.
+      hold();
+      await tester.binding.delayed(kSemanticsPushInterval * 2);
+      await tester.pump();
+      expect(backdropLayers(), 1);
+
+      // Starting motion mid-fade snaps StateFade to 1 immediately.
+      await tester.pumpWidget(harness('loaded'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 16));
+      expect(fadeOpacity('loaded'), inExclusiveRange(0, 1));
+      final midHold = AppRootPipelineOwner.holdSemantics();
+      addTearDown(midHold);
+      await tester.pump();
+      expect(fadeOpacity('loaded'), 1);
+      midHold();
+      await tester.binding.delayed(kSemanticsPushInterval * 2);
+    },
+  );
 }

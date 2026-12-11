@@ -802,7 +802,10 @@ class _PagerSlotState extends State<_PagerSlot>
           excluding: !active,
           child: HeroMode(
             enabled: isCurrent,
-            child: DetailPageActivity(active: active, child: child!),
+            child: LiquidGlassSuppressionScope(
+              suppressed: !isCurrent,
+              child: DetailPageActivity(active: active, child: child!),
+            ),
           ),
         );
       },

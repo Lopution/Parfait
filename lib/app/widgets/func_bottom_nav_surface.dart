@@ -6,14 +6,11 @@ import 'package:flutter/physics.dart';
 import 'package:flutter/scheduler.dart';
 import 'package:flutter/widgets.dart';
 
-import '../../core/settings/theme_appearance_settings.dart'
-    show GlassMaterialMode;
 import '../haptics/app_haptics.dart';
 import '../motion/motion_tokens.dart';
 import '../theme/func_semantic_tokens.dart';
 import '../theme/func_tokens.dart';
 import '../ui/glass/liquid_glass_surface.dart';
-import '../ui/theme/glass_scope.dart';
 import '../ui/theme/parfait_theme_data.dart';
 import '../ui/tokens/parfait_elevation.dart';
 import '../ui/tokens/parfait_shape.dart';
@@ -153,20 +150,16 @@ class FuncBottomNavSurface extends StatelessWidget {
       );
     }
 
-    final glassSurface = LiquidGlassSurface(
-      borderRadius: ParfaitShape.pill,
-      opaqueColor: fill,
-      shadows: dark
-          ? ParfaitElevation.floatingDark
-          : ParfaitElevation.floatingLight,
-      child: child,
+    return RepaintBoundary(
+      child: LiquidGlassSurface(
+        borderRadius: ParfaitShape.pill,
+        opaqueColor: fill,
+        shadows: dark
+            ? ParfaitElevation.floatingDark
+            : ParfaitElevation.floatingLight,
+        child: child,
+      ),
     );
-    // Ultra refraction reads global bounds per frame; an outer RepaintBoundary
-    // would freeze u_bounds during ScrollHiddenChrome slides and dock swell.
-    if (GlassScope.of(context) == GlassMaterialMode.ultra) {
-      return glassSurface;
-    }
-    return RepaintBoundary(child: glassSurface);
   }
 }
 
@@ -227,13 +220,14 @@ ShapeDecoration navLensDecoration(
 /// physics (pure 2D spring transforms; optional GPU glass via `LiquidGlassSurface`):
 ///
 /// * **Instant pointer-down response** via raw [Listener] (no 18dp drag-slop
-///   delay): pressing immediately swells the entire floating capsule, lifts &
-///   expands the active lens, slides it under the touched tab, and lights a
-///   subtle radial touch wash beneath the finger.
+///   delay): pressing immediately lifts & expands the active lens, slides it
+///   under the touched tab, and lights a subtle radial touch wash beneath the
+///   finger (kept at strict 1.0x text scale to avoid Impeller CJK glyph atlas
+///   thrashing).
 /// * **Coupled spring dragging**: dragging smoothly follows the finger on
 ///   [MotionSpring.spatialFast] with velocity-and-braking-driven jelly
-///   deformation ([MotionSpring.dockJelly]), whole-dock elastic edge stretching
-///   past either end, live icon/label magnification under the lens, 100ms fling
+///   deformation ([MotionSpring.dockJelly]), whole-dock horizontal edge
+///   overdrag translation, 1.0x optical tinting under the lens, 100ms fling
 ///   projection on release, and [AppHaptics.tick] only on discrete slot
 ///   crossings (`FB-10`).
 class FuncBottomNavDock extends StatefulWidget {
@@ -280,8 +274,6 @@ class _FuncBottomNavDockState extends State<FuncBottomNavDock>
     with TickerProviderStateMixin, WidgetsBindingObserver {
   static const double _overdragSlots = 0.32;
   static const double _pullLimitShare = 7 / 32;
-  static const double _pullStretchFactor = 0.45;
-  static const double _swellGrowth = 0.04;
   static const double _lensLiftScale = 0.11;
   static const double _jellySpeed = 3.2;
   static const double _jellyStretch = 0.16;
@@ -297,14 +289,12 @@ class _FuncBottomNavDockState extends State<FuncBottomNavDock>
     (widget.selectedIndex ?? 0).toDouble(),
   );
   late final _SpringDriver _lift = _SpringDriver(this, 0);
-  late final _SpringDriver _swell = _SpringDriver(this, 0);
   late final _SpringDriver _stretch = _SpringDriver(this, 0);
   late final _SpringDriver _jelly = _SpringDriver(this, 0);
   late final _SpringDriver _glow = _SpringDriver(this, 0);
   final ValueNotifier<Offset> _glowCenter = ValueNotifier<Offset>(Offset.zero);
   final ValueNotifier<int> _touchSignal = ValueNotifier<int>(0);
 
-  late final Listenable _barMotion = Listenable.merge([_swell, _stretch]);
   late final Listenable _lensMotion = Listenable.merge([
     _lens,
     _lift,
@@ -369,12 +359,15 @@ class _FuncBottomNavDockState extends State<FuncBottomNavDock>
     _lift
       ..removeListener(_maybeDropLift)
       ..dispose();
-    _swell.dispose();
-    _stretch.dispose();
-    _jelly.dispose();
-    _glow.dispose();
-    _glowCenter.dispose();
-    _touchSignal.dispose();
+    for (final c in <ChangeNotifier>[
+      _stretch,
+      _jelly,
+      _glow,
+      _glowCenter,
+      _touchSignal,
+    ]) {
+      c.dispose();
+    }
     super.dispose();
   }
 
@@ -441,7 +434,6 @@ class _FuncBottomNavDockState extends State<FuncBottomNavDock>
     final index = _indexAt(pos);
     _pressedIndex = index;
 
-    final pressSpring = MotionTokens.spring(context, MotionSpring.dockPress);
     final travelSpring = MotionTokens.spring(
       context,
       MotionSpring.expressiveSpatialFast,
@@ -450,7 +442,6 @@ class _FuncBottomNavDockState extends State<FuncBottomNavDock>
       context,
       MotionSpring.spatialDefault,
     );
-    if (widget.floating) _swell.springTo(1, pressSpring);
     _lift.springTo(1, liftSpring);
     _glow.springTo(1, MotionTokens.spring(context, MotionSpring.effectsFast));
     _lens.springTo(index.toDouble(), travelSpring);
@@ -529,7 +520,6 @@ class _FuncBottomNavDockState extends State<FuncBottomNavDock>
       context,
       MotionSpring.expressiveSpatialFast,
     );
-    _swell.springTo(0, pressSpring);
     _stretch.springTo(0, pressSpring);
     _glow.springTo(
       0,
@@ -538,16 +528,11 @@ class _FuncBottomNavDockState extends State<FuncBottomNavDock>
     _lens.springTo(finalIndex.toDouble(), travelSpring);
     _maybeDropLift();
     _touchSignal.value++;
-
-    final scrubHandled = wasDragging
-        ? (widget.onLensScrubEnd?.call(commit ? finalIndex : null) ?? false)
-        : false;
-    if (wasDragging && !scrubHandled) {
-      widget.onLensScrub?.call(null);
-    }
-    if (commit && !scrubHandled) {
-      widget.onSelected(finalIndex);
-    }
+    final scrubHandled =
+        wasDragging &&
+        (widget.onLensScrubEnd?.call(commit ? finalIndex : null) ?? false);
+    if (wasDragging && !scrubHandled) widget.onLensScrub?.call(null);
+    if (commit && !scrubHandled) widget.onSelected(finalIndex);
   }
 
   @override
@@ -636,13 +621,18 @@ class _FuncBottomNavDockState extends State<FuncBottomNavDock>
                       // When the lens is settled on the active tab, paint the
                       // active tab's tint directly and disable DockLensComposite
                       // so normal home scrolling pays 0 ClipPath/ColorFilter
-                      // compositor layers instead of 4.
+                      // compositor layers instead of 4. Because DockLensComposite
+                      // paints at strict 1.0x scale (zero glyph-atlas churn),
+                      // enabling it whenever the lens is in motion preserves
+                      // smooth optical tinting during press, tap, drag & rebound.
                       final lensSettled =
                           showLens &&
+                          _pointer == null &&
                           lift <= 0.001 &&
                           jelly.abs() <= 0.001 &&
                           widget.selectedIndex != null &&
                           (lensPos - widget.selectedIndex!).abs() <= 0.001;
+                      final useLensComposite = showLens && !lensSettled;
 
                       return Stack(
                         clipBehavior: Clip.none,
@@ -663,12 +653,11 @@ class _FuncBottomNavDockState extends State<FuncBottomNavDock>
                               ),
                             ),
                           DockLensComposite(
-                            showLens: showLens && !lensSettled,
+                            showLens: useLensComposite,
                             lensRect: lensRect,
-                            lift: lift,
                             activeColor: activeColor,
                             child: DockDirectTintScope(
-                              directTint: lensSettled,
+                              directTint: !useLensComposite,
                               child: itemsChild!,
                             ),
                           ),
@@ -695,48 +684,24 @@ class _FuncBottomNavDockState extends State<FuncBottomNavDock>
           ),
         );
 
-        final surface = MouseRegion(
-          onEnter: (_) {
-            if (widget.floating && _pointer == null) {
-              _swell.springTo(
-                0.35,
-                MotionTokens.spring(context, MotionSpring.effectsFast),
-              );
-            }
-          },
-          onExit: (_) {
-            if (widget.floating && _pointer == null) {
-              _swell.springTo(
-                0,
-                MotionTokens.spring(context, MotionSpring.effectsFast),
-              );
-            }
-          },
-          child: FuncBottomNavSurface(
-            floating: widget.floating,
-            child: widget.floating ? track : SafeArea(top: false, child: track),
-          ),
+        final surface = FuncBottomNavSurface(
+          floating: widget.floating,
+          child: widget.floating ? track : SafeArea(top: false, child: track),
         );
 
         if (!widget.floating) return surface;
 
         return AnimatedBuilder(
-          animation: _barMotion,
+          animation: _stretch,
           builder: (context, child) {
-            final swell = _swell.value;
             final pullDx = _stretch.value;
-            final resting = swell.abs() < 0.0005 && pullDx.abs() < 0.05;
-            final Matrix4 matrix;
-            if (resting) {
-              matrix = Matrix4.identity();
-            } else {
-              final baseScale = 1.0 + swell * _swellGrowth;
-              final width = math.max(1.0, _dockWidth);
-              final stretchX =
-                  baseScale * (1.0 + pullDx.abs() / width * _pullStretchFactor);
-              matrix = Matrix4.diagonal3Values(stretchX, baseScale, 1.0)
-                ..setTranslationRaw(pullDx, 0, 0);
-            }
+            final resting = pullDx.abs() < 0.05;
+            // Pure horizontal translation on edge overdrag — never apply
+            // continuous fractional scaling over the text-bearing dock, which
+            // busts Impeller's CJK glyph atlas on every press/release frame.
+            final matrix = resting
+                ? Matrix4.identity()
+                : (Matrix4.identity()..setTranslationRaw(pullDx, 0, 0));
             // Keep Transform permanently mounted so pressing/releasing never
             // unmounts and recreates FuncBottomNavSurface / LiquidGlassSurface.
             return Transform(

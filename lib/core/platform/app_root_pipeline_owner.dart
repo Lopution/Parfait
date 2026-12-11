@@ -4,52 +4,43 @@ import 'dart:ui' show SemanticsUpdate;
 import 'package:flutter/rendering.dart';
 import 'package:flutter/scheduler.dart';
 
-/// Shortest gap between two semantics pushes to the platform. Android
-/// throttles a native view's content-change and scroll accessibility events
-/// to the same interval
-/// (`ViewConfiguration.getSendRecurringAccessibilityEventsInterval()`).
-const kSemanticsPushInterval = Duration(milliseconds: 100);
+/// Shortest gap between two semantics pushes to the platform.
+const kSemanticsPushInterval = Duration(milliseconds: 250);
 
 /// Longest semantics stay held, counted from the first hold to the push:
 /// past it they flow again, so a transition that never ends or an
 /// animation that never stops cannot leave the platform behind.
-const kSemanticsHoldLimit = Duration(seconds: 2);
+const kSemanticsHoldLimit = Duration(seconds: 15);
 
 /// The app's root pipeline owner: pushes semantics at most once per
-/// [kSemanticsPushInterval].
-///
-/// Flutter pushes every changed semantics node to Android in each frame it
-/// draws, and the embedding answers each push with a subtree
-/// content-changed and a scroll event. With an accessibility service on (the
-/// user runs one permanently) a scrolling feed spent about 2 ms of every
-/// frame there. Native views are read on demand and their events are
-/// throttled, so this owner keeps the platform at most one interval behind:
-/// a frame within the interval of the last push skips the flush, which
-/// keeps every dirty node for the next one, and a timer asks for a frame
-/// when the interval ends so the last change always arrives.
-///
-/// Route transitions, branch switches and scrolls hold pushes back
-/// ([holdSemantics]): a page entering or returning re-sent its whole tree
-/// mid-animation, up to 11.6 ms in one frame, and a fling pushed about
-/// every 108 ms, 7.5–11 ms each. The tree goes out at least one interval
-/// after the last hold ends, in the first frame after which no animation is
-/// ticking: an image or content fade still running would miss a frame to
-/// the push.
+/// [kSemanticsPushInterval] and publishes [motionActive] while scrolls,
+/// swipes, or route transitions hold motion.
 final class AppRootPipelineOwner extends PipelineOwner {
   AppRootPipelineOwner() : super(onSemanticsUpdate: _noRootSemantics);
 
-  // The root owner has no root node, so it never produces semantics.
   static void _noRootSemantics(SemanticsUpdate _) {}
 
-  /// Holds semantics pushes until the returned release runs; releasing
-  /// twice is harmless. Without this owner (tests) or with semantics off
-  /// nothing is held, and the release asks for no frame.
-  static VoidCallback holdSemantics() {
-    final owner = RendererBinding.instance.rootPipelineOwner;
-    return owner is AppRootPipelineOwner && owner.semanticsOwner != null
-        ? owner._hold()
-        : _noRelease;
+  static AppRootPipelineOwner? get _owner {
+    final o = RendererBinding.instance.rootPipelineOwner;
+    return o is AppRootPipelineOwner ? o : null;
   }
+
+  /// True while any scroll, fling, swipe, tab switch, or route transition
+  /// holds motion (and for one [kSemanticsPushInterval] settle window after).
+  static bool get isMotionActive => _owner?._motionActive ?? false;
+
+  /// Subscribes [listener] to [isMotionActive] transitions.
+  static void addMotionListener(VoidCallback listener) =>
+      _owner?._motionListeners.add(listener);
+
+  /// Unsubscribes [listener] from [isMotionActive] transitions.
+  static void removeMotionListener(VoidCallback listener) =>
+      _owner?._motionListeners.remove(listener);
+
+  /// Holds semantics pushes and marks active motion until the returned
+  /// release runs; releasing twice is harmless. Without this owner (tests),
+  /// nothing is held and the release asks for no frame.
+  static VoidCallback holdSemantics() => _owner?._hold() ?? _noRelease;
 
   static void _noRelease() {}
 
@@ -57,6 +48,9 @@ final class AppRootPipelineOwner extends PipelineOwner {
   Timer? _pendingPush;
 
   int _holds = 0;
+  bool _motionActive = false;
+  bool _motionNotifyScheduled = false;
+  final Set<VoidCallback> _motionListeners = {};
 
   /// The hold limit ran out: pushes flow while holds remain.
   bool _holdExpired = false;
@@ -72,8 +66,7 @@ final class AppRootPipelineOwner extends PipelineOwner {
   bool get _held => !_holdExpired && (_holds > 0 || _settling);
 
   VoidCallback _hold() {
-    // A hold arriving while the last one settles continues its episode,
-    // and so its limit.
+    _setMotion(true);
     if (_holds++ == 0 && !_settling) _beginEpisode();
     var released = false;
     return () {
@@ -81,6 +74,35 @@ final class AppRootPipelineOwner extends PipelineOwner {
       released = true;
       if (--_holds == 0) _settle();
     };
+  }
+
+  void _setMotion(bool active) {
+    if (_motionActive == active) return;
+    _motionActive = active;
+    void notify() {
+      for (final listener in _motionListeners.toList(growable: false)) {
+        if (_motionListeners.contains(listener)) listener();
+      }
+    }
+
+    if (SchedulerBinding.instance.schedulerPhase !=
+        SchedulerPhase.persistentCallbacks) {
+      return notify();
+    }
+    if (_motionNotifyScheduled) return;
+    _motionNotifyScheduled = true;
+    SchedulerBinding.instance.addPostFrameCallback((_) {
+      _motionNotifyScheduled = false;
+      notify();
+    });
+  }
+
+  @override
+  void dispose() {
+    _pendingPush?.cancel();
+    _endEpisode();
+    _motionListeners.clear();
+    super.dispose();
   }
 
   void _beginEpisode() {
@@ -91,18 +113,21 @@ final class AppRootPipelineOwner extends PipelineOwner {
 
   void _expire() {
     _holdLimit = null;
+    _setMotion(false);
     if (_holds == 0) {
       _endEpisode();
     } else {
       _holdExpired = true;
     }
-    SchedulerBinding.instance.ensureVisualUpdate();
+    if (semanticsOwner != null) SchedulerBinding.instance.ensureVisualUpdate();
   }
 
   void _settle() {
     if (_holdExpired) {
       _endEpisode();
-      SchedulerBinding.instance.ensureVisualUpdate();
+      if (semanticsOwner != null) {
+        SchedulerBinding.instance.ensureVisualUpdate();
+      }
       return;
     }
     _settling = true;
@@ -110,13 +135,15 @@ final class AppRootPipelineOwner extends PipelineOwner {
     _settleTimer?.cancel();
     _settleTimer = Timer(kSemanticsPushInterval, () {
       _settleTimer = null;
-      _pushWhenStill(run);
+      if (_holds == 0) _setMotion(false);
+      if (semanticsOwner == null) {
+        if (run == _settleRun && _holds == 0) _endEpisode();
+      } else {
+        _pushWhenStill(run);
+      }
     });
   }
 
-  /// Ends the settle once no animation has a frame callback queued; until
-  /// then checks again after every frame. Tickers under a disabled
-  /// [TickerMode] (covered routes, hidden branches) queue none.
   void _pushWhenStill(int run) {
     if (run != _settleRun || _holds > 0) return;
     final scheduler = SchedulerBinding.instance;
@@ -130,18 +157,15 @@ final class AppRootPipelineOwner extends PipelineOwner {
 
   void _endEpisode() {
     _holdLimit?.cancel();
-    _holdLimit = null;
-    _holdExpired = false;
-    _settling = false;
-    _settleRun++;
     _settleTimer?.cancel();
-    _settleTimer = null;
+    _holdLimit = _settleTimer = null;
+    _holdExpired = _settling = false;
+    _settleRun++;
+    if (_holds == 0) _setMotion(false);
   }
 
   @override
-  void flushSemantics() => _flushThrottled();
-
-  void _flushThrottled() {
+  void flushSemantics() {
     // Semantics off: nothing to push and nothing to schedule.
     if (semanticsOwner == null) return super.flushSemantics();
     // Held: the release asks for the frame that pushes.

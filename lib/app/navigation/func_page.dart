@@ -1,7 +1,6 @@
 import 'dart:math' as math;
 import 'dart:ui' as ui show lerpDouble;
 
-import 'package:flutter/foundation.dart' show ValueListenable;
 import 'package:flutter/gestures.dart';
 import 'package:flutter/scheduler.dart';
 import 'package:flutter/widgets.dart';
@@ -237,17 +236,21 @@ class _FuncPageRoute<T> extends PageRoute<T> {
   /// Combines [_backdropFade] with interactive drag transparency so dragging
   /// a shared-element detail route reveals the underlying page smoothly and
   /// hands off to reverse playback without snapping opaque.
-  late final Animation<double> _interactiveBackdropFade = _MultipliedAnimation(
-    base: _backdropFade,
-    factor: _canvasBackdropFactor,
+  late final Animation<double> _interactiveBackdropFade = _CombinedAnimation(
+    _backdropFade,
+    _canvasBackdropFactor,
+    _backdropFade,
+    () => (_backdropFade.value * _canvasBackdropFactor.value).clamp(0.0, 1.0),
   );
 
   /// A shared-element page's content: over its background, or over the
-  /// page below without one.
+  /// page below without one. When [_backdrop] is true, content stays at 0
+  /// until the opaque backdrop finishes covering (`[0.3, 0.8]` in / `[0.65, 1]`
+  /// out), allowing the foreground veil to fade content with zero `saveLayer`.
   late final Animation<double> _contentFade = _backdrop
       ? TurnCurve.drive(
           controller!,
-          curve: const _Primed(MotionTokens.sharedElementContentIn),
+          curve: MotionTokens.sharedElementContentIn,
           reverseCurve: MotionTokens.sharedElementContentOut,
         )
       : TurnCurve.drive(
@@ -255,6 +258,24 @@ class _FuncPageRoute<T> extends PageRoute<T> {
           curve: const _Primed(MotionTokens.sharedElementFadeIn),
           reverseCurve: Curves.easeInOutCubic,
         );
+
+  /// Layer opacity for [_sharedElementStage]: `1.0` (zero `OpacityLayer`)
+  /// whenever the opaque backdrop lets the foreground cover veil handle the
+  /// fade. Subscribes directly to [controller] + [_canvasBackdropFactor] so
+  /// each 120Hz frame notifies listeners once rather than twice.
+  late final Animation<double> _contentLayerOpacity = _CombinedAnimation(
+    controller!,
+    _canvasBackdropFactor,
+    _contentFade,
+    () => _veilAlpha() > 0.0 ? 1.0 : _contentFade.value.clamp(0.0, 1.0),
+  );
+
+  double _veilAlpha() {
+    final c = _contentFade.value.clamp(0.0, 1.0);
+    return c > 0.0 && c < 1.0 && _interactiveBackdropFade.value >= 0.999
+        ? 1.0 - c
+        : 0.0;
+  }
 
   /// Full-cycle fade for a wide bounded detail overlay (`DetailOverlayFrame`),
   /// so its scrim and modal card ease in from frame 1 instead of staying
@@ -265,10 +286,16 @@ class _FuncPageRoute<T> extends PageRoute<T> {
     reverseCurve: Curves.easeInCubic,
   );
 
-  late final Animation<double> _heroPageCoverOpacity = _BoundedSwitchAnimation(
-    bounded: () => _boundedOverlayActive,
-    whenBounded: _boundedOverlayFade,
-    whenFullPage: _backdrop ? _interactiveBackdropFade : _contentFade,
+  late final Animation<double> _heroPageCoverOpacity = _CombinedAnimation(
+    controller!,
+    _canvasBackdropFactor,
+    _boundedOverlayFade,
+    () => _boundedOverlayActive
+        ? _boundedOverlayFade.value
+        : (_backdrop ? _interactiveBackdropFade : _contentFade).value,
+    () => _boundedOverlayActive
+        ? _boundedOverlayFade.status
+        : (_backdrop ? _interactiveBackdropFade : _contentFade).status,
   );
 
   /// The route a shared-element page covers, for [HeroPageCover].
@@ -593,31 +620,54 @@ class _FuncPageRoute<T> extends PageRoute<T> {
     bool supportsCanvasDismiss = false,
   }) {
     final boundedOverlay = _isBoundedOverlay(context);
-    final content = FadeTransition(
-      opacity: !supportsCanvasDismiss && popGestureInProgress
-          ? kAlwaysCompleteAnimation
-          : boundedOverlay
-          ? _boundedOverlayFade
-          : _contentFade,
-      child: HeroLiftHole(animation: controller!, child: child),
-    );
-    if (!_backdrop || boundedOverlay) return content;
+    final hole = HeroLiftHole(animation: controller!, child: child);
+    final fullDuringPop = !supportsCanvasDismiss && popGestureInProgress;
+    if (!_backdrop || boundedOverlay) {
+      return FadeTransition(
+        opacity: fullDuringPop
+            ? kAlwaysCompleteAnimation
+            : (boundedOverlay ? _boundedOverlayFade : _contentFade),
+        alwaysIncludeSemantics: true,
+        child: hole,
+      );
+    }
     final pageColor = ParfaitTheme.colorsOf(context).surfaces.pageGallery;
+    final opaqueVeil = !fullDuringPop && pageColor.a >= 0.999;
+    final backdrop = fullDuringPop
+        ? kAlwaysCompleteAnimation
+        : _interactiveBackdropFade;
+    final layer = fullDuringPop
+        ? kAlwaysCompleteAnimation
+        : (opaqueVeil ? _contentLayerOpacity : _contentFade);
+    Widget fill(Listenable anim, double Function() alpha, bool ignore) {
+      final box = AnimatedBuilder(
+        animation: anim,
+        builder: (_, _) => alpha() <= 0
+            ? const SizedBox.shrink()
+            : ColoredBox(
+                color: pageColor.withValues(alpha: pageColor.a * alpha()),
+              ),
+      );
+      return Positioned.fill(child: ignore ? IgnorePointer(child: box) : box);
+    }
+
     return Stack(
       fit: StackFit.passthrough,
       children: [
-        Positioned.fill(
-          child: FadeTransition(
-            opacity: !supportsCanvasDismiss && popGestureInProgress
-                ? kAlwaysCompleteAnimation
-                : _interactiveBackdropFade,
-            child: ColoredBox(color: pageColor),
-          ),
-        ),
+        fill(backdrop, () => backdrop.value, false),
         Positioned.fill(
           child: HeroBarsCover(route: this, color: pageColor),
         ),
-        content,
+        FadeTransition(
+          opacity: layer,
+          alwaysIncludeSemantics: true,
+          child: hole,
+        ),
+        fill(
+          opaqueVeil ? _contentLayerOpacity : kAlwaysDismissedAnimation,
+          () => opaqueVeil ? _veilAlpha() : 0.0,
+          true,
+        ),
       ],
     );
   }
@@ -681,72 +731,43 @@ class _CanvasDragState {
   );
 }
 
-class _MultipliedAnimation extends Animation<double>
+class _CombinedAnimation extends Animation<double>
     with
         AnimationLazyListenerMixin,
         AnimationLocalListenersMixin,
         AnimationLocalStatusListenersMixin {
-  _MultipliedAnimation({required this.base, required this.factor});
+  _CombinedAnimation(
+    this._first,
+    this._second,
+    this._statusListenable,
+    this._evaluate, [
+    this._statusOf,
+  ]);
 
-  final Animation<double> base;
-  final ValueListenable<double> factor;
+  final Listenable _first, _second;
+  final Animation<double> _statusListenable;
+  final double Function() _evaluate;
+  final AnimationStatus Function()? _statusOf;
 
   @override
   void didStartListening() {
-    base.addListener(notifyListeners);
-    factor.addListener(notifyListeners);
-    base.addStatusListener(notifyStatusListeners);
+    _first.addListener(notifyListeners);
+    _second.addListener(notifyListeners);
+    _statusListenable.addStatusListener(notifyStatusListeners);
   }
 
   @override
   void didStopListening() {
-    base.removeListener(notifyListeners);
-    factor.removeListener(notifyListeners);
-    base.removeStatusListener(notifyStatusListeners);
+    _first.removeListener(notifyListeners);
+    _second.removeListener(notifyListeners);
+    _statusListenable.removeStatusListener(notifyStatusListeners);
   }
 
   @override
-  AnimationStatus get status => base.status;
+  AnimationStatus get status => _statusOf?.call() ?? _statusListenable.status;
 
   @override
-  double get value => (base.value * factor.value).clamp(0.0, 1.0);
-}
-
-class _BoundedSwitchAnimation extends Animation<double>
-    with
-        AnimationLazyListenerMixin,
-        AnimationLocalListenersMixin,
-        AnimationLocalStatusListenersMixin {
-  _BoundedSwitchAnimation({
-    required this.bounded,
-    required this.whenBounded,
-    required this.whenFullPage,
-  });
-
-  final ValueGetter<bool> bounded;
-  final Animation<double> whenBounded;
-  final Animation<double> whenFullPage;
-
-  @override
-  void didStartListening() {
-    whenBounded.addListener(notifyListeners);
-    whenFullPage.addListener(notifyListeners);
-    whenBounded.addStatusListener(notifyStatusListeners);
-  }
-
-  @override
-  void didStopListening() {
-    whenBounded.removeListener(notifyListeners);
-    whenFullPage.removeListener(notifyListeners);
-    whenBounded.removeStatusListener(notifyStatusListeners);
-  }
-
-  @override
-  AnimationStatus get status =>
-      bounded() ? whenBounded.status : whenFullPage.status;
-
-  @override
-  double get value => bounded() ? whenBounded.value : whenFullPage.value;
+  double get value => _evaluate();
 }
 
 class _IosEdgeBackDetector<T> extends StatefulWidget {
@@ -1405,12 +1426,9 @@ bool underSharedElement(Route<dynamic> route) {
       !above.animation!.isDismissed;
 }
 
-/// [curve], but never below the faintest alpha that still paints once the
-/// opening has begun. A layer at alpha 0 is not painted at all, so content
-/// that waits for its fade drew a whole page of text for the first time
-/// mid-flight, a raster frame of 12–20ms that stalled the image. Painted
-/// unseen from the start, that first draw falls on takeoff, where the
-/// image barely moves.
+/// [curve], floored at `1/255` so translucent shared-element routes (viewer
+/// stage, wide bounded overlay) paint on frame 0 instead of deferring their
+/// first raster pass into the Hero flight.
 class _Primed extends Curve {
   const _Primed(this.curve);
 

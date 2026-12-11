@@ -104,6 +104,14 @@ class _TagChipState extends State<TagChip> {
   /// Keyboard focus thickens the outline in place of the ink highlight.
   var _focused = false;
   var _hovered = false;
+  late final Map<Type, Action<Intent>> _actions = <Type, Action<Intent>>{
+    ActivateIntent: CallbackAction<ActivateIntent>(
+      onInvoke: (_) {
+        widget.onTap?.call();
+        return null;
+      },
+    ),
+  };
 
   @override
   Widget build(BuildContext context) {
@@ -148,6 +156,27 @@ class _TagChipState extends State<TagChip> {
         ),
       ),
     );
+    final modality =
+        InputModalityScope.maybeOf(context) ??
+        defaultInputModalityFor(parfait.platform);
+    final interactiveBody = Semantics(
+      button: interactive,
+      onTap: widget.onTap,
+      onLongPress: widget.onLongPress,
+      child: GestureDetector(
+        excludeFromSemantics: true,
+        behavior: HitTestBehavior.opaque,
+        onTap: widget.onTap,
+        onLongPress: widget.onLongPress,
+        onSecondaryTapUp: widget.onSecondaryTapAt == null
+            ? null
+            : (details) => widget.onSecondaryTapAt!(details.globalPosition),
+        onSecondaryTap: widget.onSecondaryTapAt == null
+            ? widget.onLongPress
+            : null,
+        child: Padding(padding: _hitMargin, child: pill),
+      ),
+    );
     Widget chip = PressScale(
       scale: MotionTokens.pillPressScale,
       enabled: interactive,
@@ -158,32 +187,8 @@ class _TagChipState extends State<TagChip> {
             ? (isHovered) => setState(() => _hovered = isHovered)
             : null,
         onShowFocusHighlight: (focused) => setState(() => _focused = focused),
-        actions: <Type, Action<Intent>>{
-          ActivateIntent: CallbackAction<ActivateIntent>(
-            onInvoke: (_) {
-              widget.onTap?.call();
-              return null;
-            },
-          ),
-        },
-        child: Semantics(
-          button: interactive,
-          onTap: widget.onTap,
-          onLongPress: widget.onLongPress,
-          child: GestureDetector(
-            excludeFromSemantics: true,
-            behavior: HitTestBehavior.opaque,
-            onTap: widget.onTap,
-            onLongPress: widget.onLongPress,
-            onSecondaryTapUp: widget.onSecondaryTapAt == null
-                ? null
-                : (details) => widget.onSecondaryTapAt!(details.globalPosition),
-            onSecondaryTap: widget.onSecondaryTapAt == null
-                ? widget.onLongPress
-                : null,
-            child: Padding(padding: _hitMargin, child: pill),
-          ),
-        ),
+        actions: _actions,
+        child: interactiveBody,
       ),
     );
     if (widget.onMiddleClick != null) {
@@ -192,9 +197,6 @@ class _TagChipState extends State<TagChip> {
         child: chip,
       );
     }
-    final modality =
-        InputModalityScope.maybeOf(context) ??
-        defaultInputModalityFor(parfait.platform);
     Widget wrap(Widget child) => modality == InputModality.pointer
         ? child
         : SelectionContainer.disabled(child: child);

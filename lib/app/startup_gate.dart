@@ -6,6 +6,7 @@ import 'package:flutter/widgets.dart';
 
 import 'ui/chrome/parfait_scaffold.dart';
 import 'ui/controls/parfait_button.dart';
+import 'ui/glass/liquid_glass_surface.dart';
 import 'ui/theme/parfait_theme_data.dart';
 import 'ui/tokens/parfait_elevation.dart';
 import 'ui/tokens/parfait_shape.dart';
@@ -266,14 +267,12 @@ class _PipelineWarmupState extends State<PipelineWarmup> {
   }
 
   void _tick() {
-    if (_ticking) return;
+    if (_ticking || _framesLeft <= 0) return;
     _ticking = true;
     WidgetsBinding.instance.addPostFrameCallback((_) {
       _ticking = false;
       if (!mounted || _framesLeft <= 0) return;
-      setState(() {
-        _framesLeft--;
-      });
+      setState(() => _framesLeft--);
       _tick();
     });
   }
@@ -359,6 +358,14 @@ class _PipelineWarmupState extends State<PipelineWarmup> {
                                 ),
                               ),
                             ),
+                          ),
+                        ),
+                        const LiquidGlassHost(
+                          child: LiquidGlassSurface(
+                            borderRadius: ParfaitShape.pill,
+                            modeOverride: GlassMaterialMode.standard,
+                            shadows: ParfaitElevation.none,
+                            child: SizedBox.expand(),
                           ),
                         ),
                       ],

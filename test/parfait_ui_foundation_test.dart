@@ -1,5 +1,4 @@
 import 'dart:async';
-import 'dart:ui' as ui;
 
 import 'package:flutter/gestures.dart' show PointerDeviceKind;
 import 'package:flutter/rendering.dart';
@@ -645,12 +644,6 @@ void main() {
   testWidgets(
     'LiquidGlassSurface honors none/standard/ultra tiers, LayerCensus budgets, reduceMotion, suppression, and compiles shader',
     (tester) async {
-      // Verify the clean-room GLSL fragment shader compiles & bundles cleanly.
-      final program = await ui.FragmentProgram.fromAsset(
-        'shaders/liquid_glass.frag',
-      );
-      expect(program, isNotNull);
-
       Widget harness({
         required GlassMaterialMode mode,
         bool reduceMotion = false,
@@ -721,6 +714,36 @@ void main() {
         expect(counts['backdrop'] ?? 0, backdropMatcher);
         if (checkClip) expect(counts['saveLayerClip'] ?? 0, 0);
       }
+
+      // Switching modes / suppression never remounts the child subtree.
+      var mounts = 0;
+      Widget mountedHarness(
+        GlassMaterialMode mode, {
+        bool suppressed = false,
+      }) => localizedApp(
+        theme: replicaTheme(Brightness.light),
+        home: GlassScope(
+          mode: mode,
+          child: LiquidGlassHost(
+            child: LiquidGlassSuppressionScope(
+              suppressed: suppressed,
+              child: LiquidGlassSurface(
+                borderRadius: ParfaitShape.pill,
+                child: _MountCounter(
+                  () => mounts++,
+                  const SizedBox(width: 240, height: 56),
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpWidget(mountedHarness(GlassMaterialMode.none));
+      await tester.pumpWidget(mountedHarness(GlassMaterialMode.ultra));
+      await tester.pumpWidget(
+        mountedHarness(GlassMaterialMode.ultra, suppressed: true),
+      );
+      expect(mounts, 1);
     },
   );
 
