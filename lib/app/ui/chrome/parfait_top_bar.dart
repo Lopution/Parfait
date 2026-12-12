@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/foundation.dart' show ValueListenable;
 import 'package:flutter/widgets.dart';
 
@@ -49,12 +51,9 @@ class BarItemPresence extends StatelessWidget {
       duration: duration,
       switchInCurve: curve,
       switchOutCurve: curve,
-      transitionBuilder: (child, animation) => FadeTransition(
-        opacity: animation,
-        child: ScaleTransition(
-          scale: Tween<double>(begin: 0.86, end: 1.0).animate(animation),
-          child: child,
-        ),
+      transitionBuilder: (child, animation) => ScaleTransition(
+        scale: Tween<double>(begin: 0.86, end: 1.0).animate(animation),
+        child: FadeTransition(opacity: animation, child: child),
       ),
       child: visible
           ? KeyedSubtree(key: const ValueKey(true), child: child)
@@ -97,22 +96,13 @@ class ParfaitBackButton extends StatelessWidget {
       onTap: handler,
       semanticLabel: tip,
       borderRadius: ParfaitShape.pill,
-      hoverColor: colors.hoverOverlay,
-      highlightColor: colors.pressOverlay,
-      focusRingColor: colors.focusRing,
-      minSize: const Size(ParfaitSpacing.touchMin, ParfaitSpacing.touchMin),
+      minHitSize: const Size(ParfaitSpacing.touchMin, ParfaitSpacing.touchMin),
       child: ParfaitTooltip(
         message: tip,
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(
-            minWidth: ParfaitSpacing.touchMin,
-            minHeight: ParfaitSpacing.touchMin,
-          ),
-          child: Center(
-            widthFactor: 1,
-            heightFactor: 1,
-            child: Icon(UiIcons.arrowBack, size: 22, color: fg),
-          ),
+        child: SizedBox(
+          width: 40,
+          height: 40,
+          child: Center(child: Icon(UiIcons.arrowBack, size: 22, color: fg)),
         ),
       ),
     );
@@ -285,6 +275,17 @@ class ParfaitTopBar extends StatefulWidget
   static const double _largeTitleExtraHeight = 44.0;
   static const double _largeSingleRowHeight = 56.0;
 
+  static bool _compactInlineBlocked(
+    double width,
+    TextScaler scaler,
+    bool hasActions,
+  ) => hasActions && (width < 360 || scaler.scale(22) > 26);
+
+  static double _largeRowHeight(TextScaler scaler) => math.max(
+    _largeTitleExtraHeight,
+    scaler.scale(24) * 1.25 + ParfaitSpacing.xs,
+  );
+
   /// Computes the rendered chrome height (excluding status bar inset) matching
   /// [_ParfaitTopBarState._buildChrome]'s inline vs two-row large-title layout.
   static double computeBarHeight(
@@ -305,9 +306,7 @@ class ParfaitTopBar extends StatefulWidget
     final toolbar = flatWorkspace
         ? kParfaitDesktopHeaderHeight
         : kParfaitToolbarHeight;
-    if (!showLargeTitle) {
-      return toolbar + extensionHeight;
-    }
+    if (!showLargeTitle) return toolbar + extensionHeight;
     final implyBack = automaticallyImplyLeading && !(desktopOwned && !embedded);
     final hasLeading =
         hasLeadingWidget ||
@@ -316,17 +315,10 @@ class ParfaitTopBar extends StatefulWidget
     final width = MediaQuery.maybeWidthOf(context) ?? 400.0;
     final textScaler =
         MediaQuery.maybeTextScalerOf(context) ?? TextScaler.noScaling;
-    final compactInlineBlocked =
-        hasActions && (width < 360 || textScaler.scale(22) > 26);
-    final inlineLargeTitle = !hasLeading && !compactInlineBlocked;
-    if (inlineLargeTitle) {
+    if (!hasLeading && !_compactInlineBlocked(width, textScaler, hasActions)) {
       return _largeSingleRowHeight + extensionHeight;
     }
-    final scaledLargeHeight = textScaler.scale(24) * 1.25 + ParfaitSpacing.xs;
-    final largeRowHeight = scaledLargeHeight > _largeTitleExtraHeight
-        ? scaledLargeHeight
-        : _largeTitleExtraHeight;
-    return toolbar + largeRowHeight + extensionHeight;
+    return toolbar + _largeRowHeight(textScaler) + extensionHeight;
   }
 
   bool get occludesContent => (immersion?.value ?? 1) > 0;
@@ -492,11 +484,11 @@ class _ParfaitTopBarState extends State<ParfaitTopBar> {
     }
     final rawActions = widget.actions;
     final hasActions = rawActions != null && rawActions.isNotEmpty;
-    final compactInlineBlocked =
-        hasActions &&
-        (maxWidth < 360 || MediaQuery.textScalerOf(context).scale(22) > 26);
+    final textScaler = MediaQuery.textScalerOf(context);
     final inlineLargeTitle =
-        showLargeTitle && leading == null && !compactInlineBlocked;
+        showLargeTitle &&
+        leading == null &&
+        !ParfaitTopBar._compactInlineBlocked(maxWidth, textScaler, hasActions);
     final twoRowLargeTitle = showLargeTitle && !inlineLargeTitle;
     final effectiveToolbarHeight = inlineLargeTitle
         ? ParfaitTopBar._largeSingleRowHeight
@@ -541,50 +533,30 @@ class _ParfaitTopBarState extends State<ParfaitTopBar> {
       _ => true,
     };
 
-    final Widget? headerTitle;
-    if (widget.tabsBesideTitle &&
-        widget.title != null &&
-        widget.bottom != null) {
-      headerTitle = Row(
-        children: [
-          Flexible(
-            child: Semantics(
-              header: true,
-              namesRoute: switch (FormFactor.targetPlatformOf(context)) {
-                TargetPlatform.iOS || TargetPlatform.macOS => null,
-                _ => true,
-              },
-              child: DefaultTextStyle.merge(
-                style: titleStyle,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                child: widget.title!,
-              ),
-            ),
-          ),
-          const SizedBox(width: ParfaitSpacing.lgPlus),
-          Expanded(child: widget.bottom!),
-        ],
-      );
-    } else if (widget.title != null) {
+    Widget? headerTitle;
+    if (widget.title != null) {
       final styledTitle = DefaultTextStyle.merge(
         style: titleStyle,
         maxLines: 1,
         overflow: TextOverflow.ellipsis,
         child: widget.title!,
       );
-      headerTitle = widget.titleIsTabs
+      final semanticTitle = Semantics(
+        header: true,
+        namesRoute: namesRoute,
+        child: styledTitle,
+      );
+      headerTitle = widget.tabsBesideTitle && widget.bottom != null
+          ? Row(
+              children: [
+                Flexible(child: semanticTitle),
+                const SizedBox(width: ParfaitSpacing.lgPlus),
+                Expanded(child: widget.bottom!),
+              ],
+            )
+          : widget.titleIsTabs
           ? styledTitle
-          : Semantics(
-              header: true,
-              namesRoute: switch (FormFactor.targetPlatformOf(context)) {
-                TargetPlatform.iOS || TargetPlatform.macOS => null,
-                _ => true,
-              },
-              child: styledTitle,
-            );
-    } else {
-      headerTitle = null;
+          : semanticTitle;
     }
 
     final startGap = leading != null
@@ -600,6 +572,21 @@ class _ParfaitTopBarState extends State<ParfaitTopBar> {
     final startPadding = startInset > 0
         ? startInset
         : (leading != null ? ParfaitSpacing.xs : 0.0);
+
+    Widget collapsingTitle(TextStyle expanded, TextStyle collapsed) =>
+        ValueListenableBuilder<double>(
+          valueListenable: _largeTitleCollapse,
+          builder: (context, collapse, _) => Semantics(
+            header: true,
+            namesRoute: namesRoute,
+            child: DefaultTextStyle.merge(
+              style: TextStyle.lerp(expanded, collapsed, collapse)!,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              child: widget.title!,
+            ),
+          ),
+        );
 
     final toolbarRow = ConstrainedBox(
       constraints: BoxConstraints(minHeight: effectiveToolbarHeight),
@@ -618,23 +605,7 @@ class _ParfaitTopBarState extends State<ParfaitTopBar> {
                   child: Padding(
                     padding: EdgeInsetsDirectional.only(start: startGap),
                     child: inlineLargeTitle
-                        ? ValueListenableBuilder<double>(
-                            valueListenable: _largeTitleCollapse,
-                            builder: (context, collapse, _) => Semantics(
-                              header: true,
-                              namesRoute: namesRoute,
-                              child: DefaultTextStyle.merge(
-                                style: TextStyle.lerp(
-                                  largeTitleStyle,
-                                  inlineCollapsedStyle,
-                                  collapse,
-                                )!,
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                child: widget.title!,
-                              ),
-                            ),
-                          )
+                        ? collapsingTitle(largeTitleStyle, inlineCollapsedStyle)
                         : twoRowLargeTitle
                         ? const SizedBox.shrink()
                         : widget.immersion != null
@@ -662,17 +633,10 @@ class _ParfaitTopBarState extends State<ParfaitTopBar> {
       ),
     );
 
-    final scaledLargeHeight = !twoRowLargeTitle
-        ? 0.0
-        : MediaQuery.textScalerOf(context).scale(24) * 1.25 + ParfaitSpacing.xs;
-    final largeRowHeight =
-        scaledLargeHeight > ParfaitTopBar._largeTitleExtraHeight
-        ? scaledLargeHeight
-        : ParfaitTopBar._largeTitleExtraHeight;
     final largeRow = !twoRowLargeTitle
         ? null
         : SizedBox(
-            height: largeRowHeight,
+            height: ParfaitTopBar._largeRowHeight(textScaler),
             child: Padding(
               padding: EdgeInsetsDirectional.only(
                 start: (startInset > 0 ? startInset : 0.0) + ParfaitSpacing.lg,
@@ -680,23 +644,7 @@ class _ParfaitTopBarState extends State<ParfaitTopBar> {
               ),
               child: Align(
                 alignment: AlignmentDirectional.centerStart,
-                child: ValueListenableBuilder<double>(
-                  valueListenable: _largeTitleCollapse,
-                  builder: (context, collapse, _) => Semantics(
-                    header: true,
-                    namesRoute: namesRoute,
-                    child: DefaultTextStyle.merge(
-                      style: TextStyle.lerp(
-                        largeTitleStyle,
-                        twoRowCollapsedStyle,
-                        collapse,
-                      )!,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      child: widget.title!,
-                    ),
-                  ),
-                ),
+                child: collapsingTitle(largeTitleStyle, twoRowCollapsedStyle),
               ),
             ),
           );

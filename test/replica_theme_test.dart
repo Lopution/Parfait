@@ -9,10 +9,15 @@ import 'package:material_ui/material_ui.dart';
 
 import 'package:parfait/app/theme/replica_theme.dart';
 import 'package:parfait/app/theme/system_colors.dart';
+import 'package:parfait/app/ui/controls/parfait_switch.dart';
+import 'package:parfait/app/ui/overlays/parfait_banner.dart';
+import 'package:parfait/app/ui/primitives/parfait_surface.dart';
 import 'package:parfait/app/ui/theme/material_host_adapter.dart';
 import 'package:parfait/app/ui/theme/parfait_theme_data.dart';
+import 'package:parfait/app/ui/tokens/parfait_color_engine.dart';
+import 'package:parfait/app/ui/tokens/parfait_typography.dart';
 import 'package:parfait/app/widgets/ambient_wash.dart';
-import 'package:parfait/app/ui/controls/parfait_switch.dart';
+import 'package:parfait/core/settings/theme_appearance_settings.dart';
 import 'helpers/platform_channels.dart';
 import 'support/contrast.dart';
 
@@ -216,8 +221,109 @@ void main() {
       expect(color, isNot(theme.colorScheme.primary));
       expect(color, isNot(parfait.colors.accentFill));
       expect(color.a, lessThan(0.6));
+      _expectNeutral(color.withValues(alpha: 1.0));
+      _expectNeutral(
+        Color.alphaBlend(color, parfait.colors.surfaces.pageGallery),
+      );
     }
   });
+
+  test(
+    'ParfaitColorEngine covers floating/inset/insetDeep, calibrates hints, and drops Android/Linux Roboto',
+    () {
+      for (final brightness in Brightness.values) {
+        for (final palette in const [
+          AccentPalette.sakura,
+          AccentPalette.emerald,
+          AccentPalette.amber,
+          AccentPalette.monochrome,
+        ]) {
+          final tokens = ParfaitColorEngine.resolve(
+            brightness: brightness,
+            accentPalette: palette,
+          );
+          for (final bg in [
+            tokens.surfaces.floating,
+            tokens.surfaces.inset,
+            tokens.surfaces.insetDeep,
+            if (brightness == Brightness.dark) ...[
+              tokens.elevatedSurfaces.floating,
+              tokens.elevatedSurfaces.inset,
+              tokens.elevatedSurfaces.insetDeep,
+            ],
+          ]) {
+            _expectContrast(
+              tokens.accentText,
+              bg,
+              reason: '$brightness/$palette accentText on $bg',
+            );
+          }
+          _expectContrast(
+            Color.alphaBlend(tokens.textTertiary, tokens.surfaces.inset),
+            tokens.surfaces.inset,
+            reason: '$brightness hint legibility on inset',
+          );
+        }
+      }
+      for (final platform in const [
+        TargetPlatform.android,
+        TargetPlatform.linux,
+      ]) {
+        final typo = ParfaitTypography.resolve(
+          textPrimary: const Color(0xFF16181D),
+          textSecondary: const Color(0xFF5A606E),
+          platform: platform,
+        );
+        expect(typo.bodyMedium.fontFamily, isNull);
+      }
+    },
+  );
+
+  testWidgets(
+    'ParfaitBannerCard honors custom palette and calibrated dark inverse surface',
+    (tester) async {
+      const emerald = ThemeAppearanceSettings(
+        accentPalette: AccentPalette.emerald,
+      );
+      for (final brightness in Brightness.values) {
+        final theme = replicaTheme(brightness, appearance: emerald);
+        await tester.pumpWidget(
+          MaterialApp(
+            theme: theme,
+            home: Center(
+              child: ParfaitBannerCard(
+                message: 'Saved',
+                actionLabel: 'Undo',
+                onAction: () {},
+              ),
+            ),
+          ),
+        );
+        final surface = tester.widget<ParfaitSurface>(
+          find
+              .descendant(
+                of: find.byType(ParfaitBannerCard),
+                matching: find.byType(ParfaitSurface),
+              )
+              .first,
+        );
+        final bg = surface.color!;
+        final actionColor = DefaultTextStyle.of(
+          tester.element(find.text('Undo')),
+        ).style.color!;
+        final msgColor = DefaultTextStyle.of(
+          tester.element(find.text('Saved')),
+        ).style.color!;
+        expect(
+          bg.computeLuminance(),
+          brightness == Brightness.dark ? greaterThan(0.7) : lessThan(0.1),
+        );
+        expect(actionColor, isNot(const Color(0xFFFFA8C2)));
+        _expectContrast(msgColor, bg, reason: '$brightness banner message');
+        _expectContrast(actionColor, bg, reason: '$brightness banner action');
+      }
+    },
+  );
 
   test(
     'a system palette drives accent roles while keeping neutral surfaces',

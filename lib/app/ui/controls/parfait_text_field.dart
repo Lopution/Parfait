@@ -1,3 +1,4 @@
+import 'package:flutter/semantics.dart' show SemanticsValidationResult;
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -7,6 +8,7 @@ import '../theme/parfait_theme_data.dart';
 import '../theme/surface_scope.dart';
 import '../tokens/parfait_shape.dart';
 import '../tokens/parfait_spacing.dart';
+import '../tokens/parfait_typography.dart';
 
 /// Resolves standard [ContextMenuButtonItem] labels (which are `null` in
 /// `material_ui`) while preserving custom non-null labels (such as Android
@@ -130,9 +132,9 @@ class _ParfaitTextFieldState extends State<ParfaitTextField> {
 
   TextEditingController? get _effectiveController {
     if (widget.controller != null) return widget.controller;
-    if (widget.initialValue != null) {
+    if (widget.initialValue != null || widget.maxLength != null) {
       return _ownController ??= TextEditingController(
-        text: widget.initialValue,
+        text: widget.initialValue ?? '',
       );
     }
     return _ownController;
@@ -193,6 +195,61 @@ class _ParfaitTextFieldState extends State<ParfaitTextField> {
     );
   }
 
+  Widget _buildFooter(
+    ParfaitThemeData theme, {
+    required String? error,
+    required TextEditingController? controller,
+  }) {
+    final colors = theme.colors;
+    final showError = error != null && error.isNotEmpty;
+    final hasCounter = widget.maxLength != null;
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Expanded(
+          child: showError
+              ? Semantics(
+                  container: true,
+                  liveRegion: true,
+                  child: Text(
+                    error,
+                    style: theme.typography.bodySmall.copyWith(
+                      color: colors.danger,
+                    ),
+                  ),
+                )
+              : widget.helperText != null
+              ? Text(
+                  widget.helperText!,
+                  style: theme.typography.bodySmall.copyWith(
+                    color: colors.textSecondary,
+                  ),
+                )
+              : const SizedBox.shrink(),
+        ),
+        if (hasCounter) ...[
+          const SizedBox(width: ParfaitSpacing.sm),
+          ValueListenableBuilder<TextEditingValue>(
+            valueListenable: controller!,
+            builder: (_, value, _) {
+              final count = value.text.characters.length;
+              return Text(
+                '$count / ${widget.maxLength}',
+                style: ParfaitTypography.tabular(
+                  theme.typography.bodySmall.copyWith(
+                    color: count > widget.maxLength!
+                        ? colors.danger
+                        : colors.textSecondary,
+                  ),
+                ),
+              );
+            },
+          ),
+        ],
+      ],
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final theme = ParfaitTheme.of(context);
@@ -226,11 +283,6 @@ class _ParfaitTextFieldState extends State<ParfaitTextField> {
     final decoration = InputDecoration(
       isDense: true,
       border: InputBorder.none,
-      enabledBorder: InputBorder.none,
-      focusedBorder: InputBorder.none,
-      errorBorder: InputBorder.none,
-      focusedErrorBorder: InputBorder.none,
-      disabledBorder: InputBorder.none,
       filled: false,
       contentPadding: innerPadding,
       hintText: widget.hintText,
@@ -243,45 +295,66 @@ class _ParfaitTextFieldState extends State<ParfaitTextField> {
     Widget buildField(FormFieldState<String>? fieldState) {
       final effectiveError = widget.errorText ?? fieldState?.errorText;
       final showError = effectiveError != null && effectiveError.isNotEmpty;
+      final hasCounter = widget.maxLength != null;
+      final controller = _effectiveController;
       final effectiveBorder = widget.borderless
           ? BorderSide.none
           : showError
           ? BorderSide(color: colors.danger, width: 1.5)
           : borderSide;
 
-      final editable = Material(
-        type: MaterialType.transparency,
-        child: TextField(
-          controller: _effectiveController,
-          focusNode: _focusNode,
-          decoration: decoration,
-          keyboardType: widget.keyboardType,
-          textInputAction: widget.textInputAction,
-          textCapitalization: widget.textCapitalization,
-          style: effectiveStyle,
-          textAlign: widget.textAlign,
-          autofocus: widget.autofocus,
-          readOnly: widget.readOnly,
-          obscureText: widget.obscureText,
-          autocorrect: widget.autocorrect,
-          enableSuggestions: widget.enableSuggestions,
-          enabled: widget.enabled,
-          maxLines: widget.obscureText ? 1 : widget.maxLines,
-          minLines: widget.minLines,
-          maxLength: widget.maxLength,
-          expands: widget.expands,
-          inputFormatters: widget.inputFormatters,
-          autofillHints: widget.autofillHints,
-          cursorColor: colors.accentGraphic,
-          onChanged: (value) {
-            fieldState?.didChange(value);
-            widget.onChanged?.call(value);
-          },
-          onSubmitted: widget.onSubmitted,
-          onTap: widget.onTap,
-          contextMenuBuilder: _buildContextMenu,
+      final editable = Semantics(
+        container: true,
+        label: widget.labelText,
+        validationResult: showError
+            ? SemanticsValidationResult.invalid
+            : SemanticsValidationResult.none,
+        child: Material(
+          type: MaterialType.transparency,
+          child: TextField(
+            controller: controller,
+            focusNode: _focusNode,
+            decoration: decoration,
+            keyboardType: widget.keyboardType,
+            textInputAction: widget.textInputAction,
+            textCapitalization: widget.textCapitalization,
+            style: effectiveStyle,
+            textAlign: widget.textAlign,
+            autofocus: widget.autofocus,
+            readOnly: widget.readOnly,
+            obscureText: widget.obscureText,
+            autocorrect: widget.autocorrect,
+            enableSuggestions: widget.enableSuggestions,
+            enabled: widget.enabled,
+            maxLines: widget.obscureText ? 1 : widget.maxLines,
+            minLines: widget.minLines,
+            maxLength: widget.maxLength,
+            expands: widget.expands,
+            inputFormatters: widget.inputFormatters,
+            autofillHints: widget.autofillHints,
+            cursorColor: colors.accentGraphic,
+            onChanged: (value) {
+              fieldState?.didChange(value);
+              widget.onChanged?.call(value);
+            },
+            onSubmitted: widget.onSubmitted,
+            onTap: widget.onTap,
+            contextMenuBuilder: _buildContextMenu,
+          ),
         ),
       );
+
+      Widget? affix(Widget? child, {required bool start}) => child == null
+          ? null
+          : Padding(
+              padding: start
+                  ? const EdgeInsetsDirectional.only(start: ParfaitSpacing.md)
+                  : const EdgeInsetsDirectional.only(end: ParfaitSpacing.sm),
+              child: IconTheme.merge(
+                data: IconThemeData(color: colors.textSecondary, size: 18),
+                child: child,
+              ),
+            );
 
       final shell = KeyedSubtree(
         key: _shellKey,
@@ -299,33 +372,16 @@ class _ParfaitTextFieldState extends State<ParfaitTextField> {
           ),
           child: Row(
             children: [
-              if (widget.prefix != null)
-                Padding(
-                  padding: const EdgeInsetsDirectional.only(
-                    start: ParfaitSpacing.md,
-                  ),
-                  child: IconTheme.merge(
-                    data: IconThemeData(color: colors.textSecondary, size: 18),
-                    child: widget.prefix!,
-                  ),
-                ),
+              ?affix(widget.prefix, start: true),
               Expanded(child: editable),
-              if (widget.suffix != null)
-                Padding(
-                  padding: const EdgeInsetsDirectional.only(
-                    end: ParfaitSpacing.sm,
-                  ),
-                  child: IconTheme.merge(
-                    data: IconThemeData(color: colors.textSecondary, size: 18),
-                    child: widget.suffix!,
-                  ),
-                ),
+              ?affix(widget.suffix, start: false),
             ],
           ),
         ),
       );
 
-      if (widget.labelText == null && !showError && widget.helperText == null) {
+      final showFooter = showError || widget.helperText != null || hasCounter;
+      if (widget.labelText == null && !showFooter) {
         return shell;
       }
 
@@ -334,29 +390,20 @@ class _ParfaitTextFieldState extends State<ParfaitTextField> {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           if (widget.labelText != null) ...[
-            Text(
-              widget.labelText!,
-              style: theme.typography.labelLarge.copyWith(
-                color: showError ? colors.danger : colors.textSecondary,
+            ExcludeSemantics(
+              child: Text(
+                widget.labelText!,
+                style: theme.typography.labelLarge.copyWith(
+                  color: showError ? colors.danger : colors.textSecondary,
+                ),
               ),
             ),
             const SizedBox(height: ParfaitSpacing.xs),
           ],
           shell,
-          if (showError) ...[
+          if (showFooter) ...[
             const SizedBox(height: ParfaitSpacing.xs),
-            Text(
-              effectiveError,
-              style: theme.typography.bodySmall.copyWith(color: colors.danger),
-            ),
-          ] else if (widget.helperText != null) ...[
-            const SizedBox(height: ParfaitSpacing.xs),
-            Text(
-              widget.helperText!,
-              style: theme.typography.bodySmall.copyWith(
-                color: colors.textSecondary,
-              ),
-            ),
+            _buildFooter(theme, error: effectiveError, controller: controller),
           ],
         ],
       );

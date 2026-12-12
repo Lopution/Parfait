@@ -4,6 +4,7 @@ import '../layout/input_modality.dart';
 import '../motion/motion_tokens.dart';
 import '../motion/press_scale.dart';
 import '../ui/theme/parfait_theme_data.dart';
+import '../ui/theme/surface_scope.dart';
 import '../ui/tokens/parfait_spacing.dart';
 import 'feed/feed_text_warmup.dart';
 import 'middle_click_region.dart';
@@ -128,7 +129,10 @@ class _TagChipState extends State<TagChip> {
     final radius = widget.borderRadius;
     final pill = DecoratedBox(
       decoration: ShapeDecoration(
-        color: hovered ? colors.surfaces.floating : colors.surfaces.inset,
+        color: SurfaceScope.resolveSurface(
+          context,
+          level: hovered ? SurfaceLevel.floating : SurfaceLevel.inset,
+        ),
         shape: radius == null
             ? StadiumBorder(side: side)
             : RoundedSuperellipseBorder(borderRadius: radius, side: side),

@@ -10,9 +10,11 @@ import 'package:flutter/widgets.dart';
 import '../../haptics/app_haptics.dart';
 import '../../layout/form_factor.dart';
 import '../../motion/motion_tokens.dart';
+import '../primitives/parfait_surface.dart';
 import '../theme/parfait_theme_data.dart';
 import '../theme/surface_scope.dart';
 import '../tokens/parfait_elevation.dart';
+import '../tokens/parfait_shape.dart';
 import '../tokens/parfait_spacing.dart';
 
 /// Pure-widgets non-Material slider unifying standard gapped capsule tracks and
@@ -29,7 +31,7 @@ class ParfaitSlider extends StatefulWidget {
     this.onChangeEnd,
     this.focusNode,
     this.autofocus = false,
-    this.canRequestFocus = false,
+    this.canRequestFocus = true,
   }) : _scrubber = false;
 
   /// Dark-scrim viewer page scrubber with 24dp horizontal inset so page-preview
@@ -45,7 +47,7 @@ class ParfaitSlider extends StatefulWidget {
     this.onChangeEnd,
     this.focusNode,
     this.autofocus = false,
-    this.canRequestFocus = false,
+    this.canRequestFocus = true,
   }) : _scrubber = true;
 
   final double value;
@@ -82,7 +84,8 @@ class _ParfaitSliderState extends State<ParfaitSlider>
   static const _touchHeight = 48.0;
 
   double get _horizontalPad => widget._scrubber ? 24.0 : 10.0;
-  bool get _allowFocus => widget.canRequestFocus || widget.autofocus;
+  bool get _allowFocus =>
+      widget.onChanged != null && (widget.canRequestFocus || widget.autofocus);
 
   FocusNode get _effectiveFocusNode {
     if (widget.focusNode != null) return widget.focusNode!;
@@ -104,9 +107,12 @@ class _ParfaitSliderState extends State<ParfaitSlider>
         ..canRequestFocus = _allowFocus
         ..skipTraversal = !_allowFocus;
     }
-    if (widget.onChanged == null && _interacting) {
-      _lastEmitted = null;
-      _setInteracting(false);
+    if (widget.onChanged == null) {
+      if (_interacting) {
+        _lastEmitted = null;
+        _setInteracting(false);
+      }
+      _focused = false;
     }
   }
 
@@ -195,15 +201,50 @@ class _ParfaitSliderState extends State<ParfaitSlider>
     return _denormalize(t);
   }
 
-  String _semanticLabel(double value) =>
-      widget.label ?? value.toStringAsFixed(_discrete ? 0 : 1);
+  String _formatNumber(double value) =>
+      value.toStringAsFixed(_step >= 1 ? 0 : (_step >= 0.1 ? 1 : 2));
 
-  void _stepBy(int direction) {
+  String _semanticValue(double target, {required bool current}) {
+    final formatted = _formatNumber(target);
+    final label = widget.label;
+    if (label == null) return formatted;
+    if (current) return label;
+    final replaced = label.replaceFirst(_formatNumber(widget.value), formatted);
+    if (replaced != label) return replaced;
+    return formatted == label ? target.toStringAsFixed(3) : formatted;
+  }
+
+  void _stepTo(double next) {
     if (widget.onChanged == null) return;
-    final next = _denormalize(_normalize(widget.value + direction * _step));
     _emit(next);
     _lastEmitted = null;
     widget.onChangeEnd?.call(next);
+  }
+
+  void _stepBy(int direction) =>
+      _stepTo(_denormalize(_normalize(widget.value + direction * _step)));
+
+  KeyEventResult _handleKeyEvent(KeyEvent event, bool rtl) {
+    if (event is! KeyDownEvent && event is! KeyRepeatEvent) {
+      return KeyEventResult.ignored;
+    }
+    switch (event.logicalKey) {
+      case LogicalKeyboardKey.arrowRight:
+        _stepBy(rtl ? -1 : 1);
+      case LogicalKeyboardKey.arrowLeft:
+        _stepBy(rtl ? 1 : -1);
+      case LogicalKeyboardKey.arrowUp:
+        _stepBy(1);
+      case LogicalKeyboardKey.arrowDown:
+        _stepBy(-1);
+      case LogicalKeyboardKey.home:
+        _stepTo(widget.min);
+      case LogicalKeyboardKey.end:
+        _stepTo(widget.max);
+      default:
+        return KeyEventResult.ignored;
+    }
+    return KeyEventResult.handled;
   }
 
   Widget _buildBubble(BuildContext context, double thumbX) {
@@ -236,30 +277,28 @@ class _ParfaitSliderState extends State<ParfaitSlider>
                 ),
               );
             },
-            child: DecoratedBox(
-              decoration: ShapeDecoration(
-                color: colors.surfaces.floating,
-                shape: StadiumBorder(
-                  side: BorderSide(color: colors.specularBorder),
-                ),
-                shadows: theme.isDark
-                    ? ParfaitElevation.floatingDark
-                    : ParfaitElevation.groupLight,
+            child: ParfaitSurface(
+              color: SurfaceScope.resolveSurface(
+                context,
+                level: SurfaceLevel.floating,
               ),
-              child: Padding(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: ParfaitSpacing.sm,
-                  vertical: ParfaitSpacing.xs,
-                ),
-                child: Text(
-                  label,
-                  maxLines: 1,
-                  softWrap: false,
-                  style: theme.typography.labelSmall.copyWith(
-                    color: colors.textPrimary,
-                    fontWeight: FontWeight.w600,
-                    fontFeatures: const [FontFeature.tabularFigures()],
-                  ),
+              borderRadius: ParfaitShape.pill,
+              borderSide: BorderSide(color: colors.specularBorder),
+              shadows: theme.isDark
+                  ? ParfaitElevation.floatingDark
+                  : ParfaitElevation.groupLight,
+              padding: const EdgeInsets.symmetric(
+                horizontal: ParfaitSpacing.sm,
+                vertical: ParfaitSpacing.xs,
+              ),
+              child: Text(
+                label,
+                maxLines: 1,
+                softWrap: false,
+                style: theme.typography.labelSmall.copyWith(
+                  color: colors.textPrimary,
+                  fontWeight: FontWeight.w600,
+                  fontFeatures: const [FontFeature.tabularFigures()],
                 ),
               ),
             ),
@@ -298,16 +337,20 @@ class _ParfaitSliderState extends State<ParfaitSlider>
       alpha: enabled ? 0.45 : 0.2,
     );
 
-    final inc = (widget.value + _step).clamp(widget.min, widget.max);
-    final dec = (widget.value - _step).clamp(widget.min, widget.max);
+    final inc = _denormalize(_normalize(widget.value + _step));
+    final dec = _denormalize(_normalize(widget.value - _step));
     final pad = _horizontalPad;
 
     return Semantics(
       slider: true,
       enabled: enabled,
-      value: _semanticLabel(widget.value),
-      increasedValue: _semanticLabel(inc),
-      decreasedValue: _semanticLabel(dec),
+      value: _semanticValue(widget.value, current: true),
+      increasedValue: inc == widget.value
+          ? null
+          : _semanticValue(inc, current: false),
+      decreasedValue: dec == widget.value
+          ? null
+          : _semanticValue(dec, current: false),
       onIncrease: enabled ? () => _stepBy(1) : null,
       onDecrease: enabled ? () => _stepBy(-1) : null,
       child: Focus(
@@ -318,22 +361,7 @@ class _ParfaitSliderState extends State<ParfaitSlider>
         onFocusChange: (focused) {
           if (_focused != focused) setState(() => _focused = focused);
         },
-        onKeyEvent: enabled
-            ? (_, event) {
-                if (event is! KeyDownEvent && event is! KeyRepeatEvent) {
-                  return KeyEventResult.ignored;
-                }
-                if (event.logicalKey == LogicalKeyboardKey.arrowRight) {
-                  _stepBy(rtl ? -1 : 1);
-                  return KeyEventResult.handled;
-                }
-                if (event.logicalKey == LogicalKeyboardKey.arrowLeft) {
-                  _stepBy(rtl ? 1 : -1);
-                  return KeyEventResult.handled;
-                }
-                return KeyEventResult.ignored;
-              }
-            : null,
+        onKeyEvent: enabled ? (_, event) => _handleKeyEvent(event, rtl) : null,
         child: LayoutBuilder(
           builder: (context, constraints) {
             _trackWidth = constraints.maxWidth.isFinite
@@ -356,40 +384,28 @@ class _ParfaitSliderState extends State<ParfaitSlider>
                     behavior: HitTestBehavior.opaque,
                     dragStartBehavior: DragStartBehavior.down,
                     onTapUp: enabled
-                        ? (details) {
-                            final next = _valueAtLocalDx(
-                              details.localPosition.dx,
-                              direction,
-                            );
-                            _emit(next);
-                            _lastEmitted = null;
+                        ? (d) {
                             _setInteracting(false);
-                            widget.onChangeEnd?.call(next);
+                            _stepTo(
+                              _valueAtLocalDx(d.localPosition.dx, direction),
+                            );
                           }
                         : null,
                     onHorizontalDragDown: enabled
                         ? (_) => _setInteracting(true)
                         : null,
                     onHorizontalDragStart: enabled
-                        ? (details) {
+                        ? (d) {
                             _setInteracting(true);
                             _emit(
-                              _valueAtLocalDx(
-                                details.localPosition.dx,
-                                direction,
-                              ),
+                              _valueAtLocalDx(d.localPosition.dx, direction),
                             );
                           }
                         : null,
                     onHorizontalDragUpdate: enabled
-                        ? (details) {
-                            _emit(
-                              _valueAtLocalDx(
-                                details.localPosition.dx,
-                                direction,
-                              ),
-                            );
-                          }
+                        ? (d) => _emit(
+                            _valueAtLocalDx(d.localPosition.dx, direction),
+                          )
                         : null,
                     onHorizontalDragEnd: enabled
                         ? (_) {
@@ -434,6 +450,7 @@ class _ParfaitSliderState extends State<ParfaitSlider>
                                   horizontalPad: pad,
                                   activeColor: activeColor,
                                   inactiveColor: inactiveColor,
+                                  focusRingColor: colors.focusRing,
                                   tickColor: tickColor,
                                   activeTickColor: activeTickColor,
                                 ),
@@ -541,6 +558,7 @@ class _GappedSliderPainter extends CustomPainter {
     required this.horizontalPad,
     required this.activeColor,
     required this.inactiveColor,
+    required this.focusRingColor,
     required this.tickColor,
     required this.activeTickColor,
   });
@@ -553,6 +571,7 @@ class _GappedSliderPainter extends CustomPainter {
   final double horizontalPad;
   final Color activeColor;
   final Color inactiveColor;
+  final Color focusRingColor;
   final Color tickColor;
   final Color activeTickColor;
 
@@ -581,43 +600,40 @@ class _GappedSliderPainter extends CustomPainter {
     final leftEnd = thumbX - halfGap;
     final rightStart = thumbX + halfGap;
 
-    final leftPaint = Paint()..color = rtl ? inactiveColor : activeColor;
-    final rightPaint = Paint()..color = rtl ? activeColor : inactiveColor;
+    void drawTrack(
+      double a,
+      double b,
+      Radius leftR,
+      Radius rightR,
+      Color color,
+    ) {
+      if (b - a <= 1.0) return;
+      canvas.drawRRect(
+        RRect.fromRectAndCorners(
+          Rect.fromLTRB(a, cy - _trackHeight / 2, b, cy + _trackHeight / 2),
+          topLeft: leftR,
+          bottomLeft: leftR,
+          topRight: rightR,
+          bottomRight: rightR,
+        ),
+        Paint()..color = color,
+      );
+    }
 
-    if (leftEnd > startX + 1.0) {
-      canvas.drawRRect(
-        RRect.fromRectAndCorners(
-          Rect.fromLTRB(
-            startX,
-            cy - _trackHeight / 2,
-            leftEnd,
-            cy + _trackHeight / 2,
-          ),
-          topLeft: outerCap,
-          bottomLeft: outerCap,
-          topRight: innerCap,
-          bottomRight: innerCap,
-        ),
-        leftPaint,
-      );
-    }
-    if (rightStart < endX - 1.0) {
-      canvas.drawRRect(
-        RRect.fromRectAndCorners(
-          Rect.fromLTRB(
-            rightStart,
-            cy - _trackHeight / 2,
-            endX,
-            cy + _trackHeight / 2,
-          ),
-          topLeft: innerCap,
-          bottomLeft: innerCap,
-          topRight: outerCap,
-          bottomRight: outerCap,
-        ),
-        rightPaint,
-      );
-    }
+    drawTrack(
+      startX,
+      leftEnd,
+      outerCap,
+      innerCap,
+      rtl ? inactiveColor : activeColor,
+    );
+    drawTrack(
+      rightStart,
+      endX,
+      innerCap,
+      outerCap,
+      rtl ? activeColor : inactiveColor,
+    );
 
     final div = divisions;
     if (div != null && div > 0 && div <= 12) {
@@ -640,10 +656,18 @@ class _GappedSliderPainter extends CustomPainter {
       height: thumbH,
     );
     if (focused) {
-      final haloRect = thumbRect.inflate(4);
+      final r = thumbRect.inflate(4);
+      final rr = RRect.fromRectXY(r, r.width / 2, r.width / 2);
       canvas.drawRRect(
-        RRect.fromRectXY(haloRect, haloRect.width / 2, haloRect.width / 2),
-        Paint()..color = activeColor.withValues(alpha: 0.22),
+        rr,
+        Paint()..color = focusRingColor.withValues(alpha: 0.22),
+      );
+      canvas.drawRRect(
+        rr,
+        Paint()
+          ..color = focusRingColor
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 1.5,
       );
     }
     canvas.drawRRect(
@@ -660,5 +684,6 @@ class _GappedSliderPainter extends CustomPainter {
       oldDelegate.focused != focused ||
       oldDelegate.divisions != divisions ||
       oldDelegate.activeColor != activeColor ||
-      oldDelegate.inactiveColor != inactiveColor;
+      oldDelegate.inactiveColor != inactiveColor ||
+      oldDelegate.focusRingColor != focusRingColor;
 }

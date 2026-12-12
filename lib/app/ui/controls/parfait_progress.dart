@@ -2,7 +2,6 @@ import 'package:flutter/widgets.dart';
 
 import '../../motion/motion_tokens.dart';
 import '../theme/parfait_theme_data.dart';
-import '../theme/surface_scope.dart';
 import '../tokens/parfait_shape.dart';
 
 /// Native Parfait capsule progress bar (determinate and indeterminate).
@@ -71,16 +70,20 @@ class _ParfaitProgressBarState extends State<ParfaitProgressBar>
 
   @override
   Widget build(BuildContext context) {
-    final trackColor =
-        widget.trackColor ??
-        SurfaceScope.resolveSurface(context, level: SurfaceLevel.insetDeep);
-    final fillColor =
-        widget.fillColor ?? ParfaitTheme.colorsOf(context).accentFill;
+    final colors = ParfaitTheme.colorsOf(context);
+    final trackColor = widget.trackColor ?? colors.neutralHairline;
+    final fillColor = widget.fillColor ?? colors.accentGraphic;
     final current = widget.value?.clamp(0.0, 1.0);
     final semanticsValue = current == null
         ? null
         : '${(current * 100).round()}%';
 
+    final fill = DecoratedBox(
+      decoration: BoxDecoration(
+        color: fillColor,
+        borderRadius: ParfaitShape.pill,
+      ),
+    );
     Widget bar;
     if (current != null) {
       bar = Align(
@@ -90,12 +93,7 @@ class _ParfaitProgressBarState extends State<ParfaitProgressBar>
           curve: MotionTokens.stateFadeCurve,
           widthFactor: current,
           heightFactor: 1,
-          child: DecoratedBox(
-            decoration: BoxDecoration(
-              color: fillColor,
-              borderRadius: ParfaitShape.pill,
-            ),
-          ),
+          child: fill,
         ),
       );
     } else if (_controller case final controller? when controller.isAnimating) {
@@ -104,7 +102,6 @@ class _ParfaitProgressBarState extends State<ParfaitProgressBar>
           animation: controller,
           builder: (context, child) {
             final t = Curves.easeInOutCubic.transform(controller.value);
-            // Sweep a 38% capsule smoothly across the track.
             return FractionalTranslation(
               translation: Offset(-0.4 + t * 1.4, 0),
               child: child,
@@ -115,29 +112,18 @@ class _ParfaitProgressBarState extends State<ParfaitProgressBar>
             child: FractionallySizedBox(
               widthFactor: 0.38,
               heightFactor: 1,
-              child: DecoratedBox(
-                decoration: BoxDecoration(
-                  color: fillColor,
-                  borderRadius: ParfaitShape.pill,
-                ),
-              ),
+              child: fill,
             ),
           ),
         ),
       );
     } else {
-      // Static mid-track indicator when reduced motion is active.
       bar = Align(
         alignment: Alignment.center,
         child: FractionallySizedBox(
           widthFactor: 0.35,
           heightFactor: 1,
-          child: DecoratedBox(
-            decoration: BoxDecoration(
-              color: fillColor,
-              borderRadius: ParfaitShape.pill,
-            ),
-          ),
+          child: fill,
         ),
       );
     }
