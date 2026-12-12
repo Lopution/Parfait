@@ -46,16 +46,12 @@ class ParfaitChip extends StatelessWidget {
     final theme = ParfaitTheme.of(context);
     final colors = theme.colors;
     final enabled = onSelected != null || onTap != null;
+    final interactive = enabled || onDeleted != null;
     final radius = pill ? ParfaitShape.pill : ParfaitShape.chip;
-    final elevated = SurfaceScope.isElevatedOf(context);
     final bg = selected
         ? colors.accentSoft
-        : SurfaceScope.resolveColor(
-            colors,
-            level: SurfaceLevel.inset,
-            elevated: elevated,
-          );
-    final fg = !enabled
+        : SurfaceScope.resolveSurface(context, level: SurfaceLevel.inset);
+    final fg = !interactive
         ? colors.textTertiary
         : selected
         ? colors.accentText
@@ -119,7 +115,7 @@ class ParfaitChip extends StatelessWidget {
       enabled: enabled,
       scaleOnPress: scale,
       borderRadius: radius,
-      minHitSize: scale ? const Size(0, ParfaitSpacing.touchMin) : null,
+      minHitSize: const Size(0, ParfaitSpacing.touchMin),
       onTap: onActivate,
       child: child,
     );
@@ -134,25 +130,16 @@ class ParfaitChip extends StatelessWidget {
             ),
             scale: true,
           )
-        : ConstrainedBox(
-            constraints: const BoxConstraints(
-              minHeight: ParfaitSpacing.touchMin,
-            ),
-            child: Center(
-              widthFactor: 1,
-              heightFactor: 1,
-              child: ParfaitSurface(
-                color: bg,
-                borderRadius: radius,
-                borderSide: borderSide,
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Flexible(child: buildTappable(bodyPadding)),
-                    _buildDeleteButton(fg),
-                  ],
-                ),
-              ),
+        : ParfaitSurface(
+            color: bg,
+            borderRadius: radius,
+            borderSide: borderSide,
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Flexible(child: buildTappable(bodyPadding)),
+                _buildDeleteButton(fg),
+              ],
             ),
           );
     if (tooltip case final tip? when tip.isNotEmpty) {
@@ -166,6 +153,7 @@ class ParfaitChip extends StatelessWidget {
       onTap: onDeleted,
       semanticLabel: deleteTooltip,
       borderRadius: ParfaitShape.pill,
+      minHitSize: const Size(36, ParfaitSpacing.touchMin),
       child: Padding(
         padding: ParfaitSpacing.allSm,
         child: Icon(UiIcons.close, size: 14, color: fg),

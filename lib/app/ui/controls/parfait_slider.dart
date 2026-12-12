@@ -4,6 +4,7 @@ import 'dart:ui' show lerpDouble;
 
 import 'package:flutter/gestures.dart';
 import 'package:flutter/physics.dart';
+import 'package:flutter/scheduler.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 
@@ -162,7 +163,16 @@ class _ParfaitSliderState extends State<ParfaitSlider>
       if (next && widget.label != null) {
         _bubbleController.show();
       } else if (!next && _bubbleController.isShowing) {
-        _bubbleController.hide();
+        final binding = SchedulerBinding.instance;
+        if (binding.schedulerPhase == SchedulerPhase.persistentCallbacks) {
+          binding.addPostFrameCallback((_) {
+            if (mounted && !_interacting && _bubbleController.isShowing) {
+              _bubbleController.hide();
+            }
+          });
+        } else {
+          _bubbleController.hide();
+        }
       }
     }
     final spring = MotionTokens.spring(context, MotionSpring.spatialFast);
@@ -590,14 +600,10 @@ class _GappedSliderPainter extends CustomPainter {
     final leftEnd = thumbX - halfGap;
     final rightStart = thumbX + halfGap;
 
-    void drawTrack(
-      double a,
-      double b,
-      Radius leftR,
-      Radius rightR,
-      Color color,
-    ) {
+    void drawTrack(double a, double b, bool leftOuter, Color color) {
       if (b - a <= 1.0) return;
+      final leftR = leftOuter ? outerCap : innerCap;
+      final rightR = leftOuter ? innerCap : outerCap;
       canvas.drawRRect(
         RRect.fromRectAndCorners(
           Rect.fromLTRB(a, cy - _trackHeight / 2, b, cy + _trackHeight / 2),
@@ -610,20 +616,8 @@ class _GappedSliderPainter extends CustomPainter {
       );
     }
 
-    drawTrack(
-      startX,
-      leftEnd,
-      outerCap,
-      innerCap,
-      rtl ? inactiveColor : activeColor,
-    );
-    drawTrack(
-      rightStart,
-      endX,
-      innerCap,
-      outerCap,
-      rtl ? activeColor : inactiveColor,
-    );
+    drawTrack(startX, leftEnd, true, rtl ? inactiveColor : activeColor);
+    drawTrack(rightStart, endX, false, rtl ? activeColor : inactiveColor);
 
     final div = divisions;
     if (div != null && div > 0 && div <= 12) {

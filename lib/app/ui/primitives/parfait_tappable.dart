@@ -24,6 +24,7 @@ class ParfaitTappable extends StatefulWidget {
     this.onTap,
     this.onLongPress,
     this.onSecondaryTapDown,
+    this.focusNode,
     this.borderRadius = ParfaitShape.control,
     this.highlightColor,
     this.hoverColor,
@@ -43,6 +44,7 @@ class ParfaitTappable extends StatefulWidget {
   final VoidCallback? onTap;
   final VoidCallback? onLongPress;
   final GestureTapDownCallback? onSecondaryTapDown;
+  final FocusNode? focusNode;
   final BorderRadiusGeometry borderRadius;
   final Color? highlightColor;
   final Color? hoverColor;
@@ -319,6 +321,7 @@ class _ParfaitTappableState extends State<ParfaitTappable>
       ),
     );
     return FocusableActionDetector(
+      focusNode: widget.focusNode,
       enabled: interactive,
       mouseCursor: interactive ? SystemMouseCursors.click : MouseCursor.defer,
       onShowHoverHighlight: _setHovered,

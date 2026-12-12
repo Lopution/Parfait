@@ -96,10 +96,7 @@ class ParfaitTooltip extends StatelessWidget {
         preferBelow: preferBelow,
         margin: ParfaitSpacing.md,
       ),
-      tooltipBuilder: (_, animation) => InheritedTheme.capture(
-        from: context,
-        to: Overlay.maybeOf(context)?.context,
-      ).wrap(Builder(builder: (c) => _buildBubble(c, animation))),
+      tooltipBuilder: _buildBubble,
       child: child,
     );
   }

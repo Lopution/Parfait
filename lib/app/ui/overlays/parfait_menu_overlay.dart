@@ -420,6 +420,7 @@ class _ParfaitMenuSurfaceState<T> extends State<_ParfaitMenuSurface<T>> {
     );
 
     final menuCard = SurfaceScope(
+      level: SurfaceLevel.floating,
       elevated: true,
       child: Builder(
         builder: (elevatedContext) {

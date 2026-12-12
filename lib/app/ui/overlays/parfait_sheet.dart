@@ -413,6 +413,7 @@ class ParfaitSheetState extends State<ParfaitSheet>
         final Widget surfaceContent;
         if (!transparentHost) {
           surfaceContent = SurfaceScope(
+            level: SurfaceLevel.floating,
             elevated: true,
             child: Builder(
               builder: (elevatedContext) {

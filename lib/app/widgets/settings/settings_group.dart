@@ -204,7 +204,9 @@ class SettingsCard extends StatelessWidget {
     final colors = theme.colors;
     final canvas = SurfaceScope.canvasOf(context);
     final elevated = SurfaceScope.isElevatedOf(context);
-    final onPaper = canvas == SurfaceCanvas.grouped;
+    final onPaper =
+        canvas == SurfaceCanvas.grouped &&
+        SurfaceScope.levelOf(context) == SurfaceLevel.page;
     final surfaceColor = SurfaceScope.resolveSurface(
       context,
       level: SurfaceLevel.group,

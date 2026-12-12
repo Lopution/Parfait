@@ -29,7 +29,7 @@ class ParfaitSegmentOption<T> {
 ///
 /// Reserved strictly for compact 2–4 option mode, filter, or Theme Studio
 /// toggles; peer page-level navigation stays on `ParfaitTabBar`.
-class ParfaitSegmented<T> extends StatelessWidget {
+class ParfaitSegmented<T> extends StatefulWidget {
   const ParfaitSegmented({
     super.key,
     required this.options,
@@ -43,6 +43,35 @@ class ParfaitSegmented<T> extends StatelessWidget {
   final ValueChanged<T>? onSelected;
   final bool expand;
 
+  @override
+  State<ParfaitSegmented<T>> createState() => _ParfaitSegmentedState<T>();
+}
+
+class _ParfaitSegmentedState<T> extends State<ParfaitSegmented<T>> {
+  late final List<FocusNode> _focusNodes = List.generate(
+    widget.options.length,
+    (_) => FocusNode(),
+  );
+
+  @override
+  void didUpdateWidget(ParfaitSegmented<T> oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    while (_focusNodes.length < widget.options.length) {
+      _focusNodes.add(FocusNode());
+    }
+    while (_focusNodes.length > widget.options.length) {
+      _focusNodes.removeLast().dispose();
+    }
+  }
+
+  @override
+  void dispose() {
+    for (final node in _focusNodes) {
+      node.dispose();
+    }
+    super.dispose();
+  }
+
   KeyEventResult _handleKey(KeyEvent event, int resolvedIndex, bool rtl) {
     if (event is! KeyDownEvent && event is! KeyRepeatEvent) {
       return KeyEventResult.ignored;
@@ -53,23 +82,25 @@ class ParfaitSegmented<T> extends StatelessWidget {
       _ => 0,
     };
     if (delta == 0) return KeyEventResult.ignored;
+    final options = widget.options;
     final next = (resolvedIndex + delta + options.length) % options.length;
     if (next != resolvedIndex) {
       AppHaptics.select();
-      onSelected!(options[next].value);
+      _focusNodes[next].requestFocus();
+      widget.onSelected!(options[next].value);
     }
     return KeyEventResult.handled;
   }
 
-  Widget _buildOption(
-    ParfaitThemeData theme,
-    ParfaitSegmentOption<T> option,
-    bool isSelected, {
-    Color? thumbColor,
-  }) {
+  Widget _buildOption(ParfaitThemeData theme, int index, {Color? thumbColor}) {
+    final option = widget.options[index];
+    final isSelected = option.value == widget.selected;
+    final onSelected = widget.onSelected;
     final colors = theme.colors;
     final fg = isSelected ? colors.textPrimary : colors.textSecondary;
-    final padH = options.length >= 4 ? ParfaitSpacing.sm : ParfaitSpacing.md;
+    final padH = widget.options.length >= 4
+        ? ParfaitSpacing.sm
+        : ParfaitSpacing.md;
     Widget visual = Padding(
       padding: EdgeInsets.symmetric(
         horizontal: padH,
@@ -78,7 +109,6 @@ class ParfaitSegmented<T> extends StatelessWidget {
       child: Center(
         child: Row(
           mainAxisSize: MainAxisSize.min,
-          mainAxisAlignment: MainAxisAlignment.center,
           children: [
             if (option.icon != null) ...[
               Icon(option.icon, size: 15, color: fg),
@@ -112,6 +142,7 @@ class ParfaitSegmented<T> extends StatelessWidget {
       );
     }
     return ParfaitTappable(
+      focusNode: _focusNodes[index],
       selected: isSelected,
       enabled: onSelected != null,
       borderRadius: ParfaitShape.chip,
@@ -124,7 +155,7 @@ class ParfaitSegmented<T> extends StatelessWidget {
           : () {
               if (isSelected) return;
               AppHaptics.select();
-              onSelected!(option.value);
+              onSelected(option.value);
             },
       child: visual,
     );
@@ -132,52 +163,40 @@ class ParfaitSegmented<T> extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final options = widget.options;
     final theme = ParfaitTheme.of(context);
     final colors = theme.colors;
-    final elevated = SurfaceScope.isElevatedOf(context);
-    final trackColor = SurfaceScope.resolveColor(
-      colors,
-      level: SurfaceLevel.inset,
-      elevated: elevated,
-    );
-    final activeThumb = SurfaceScope.resolveColor(
-      colors,
-      level: SurfaceLevel.floating,
-      elevated: elevated,
-    );
+    final surfaces = SurfaceScope.isElevatedOf(context)
+        ? colors.elevatedSurfaces
+        : colors.surfaces;
     final (duration, curve) = MotionTokens.springCurve(
       context,
       MotionSpring.spatialFast,
     );
-    final selectedIndex = options.indexWhere((o) => o.value == selected);
+    final selectedIndex = options.indexWhere((o) => o.value == widget.selected);
     final resolvedIndex = selectedIndex < 0 ? 0 : selectedIndex;
     final rtl = Directionality.of(context) == TextDirection.rtl;
 
     return Focus(
       canRequestFocus: false,
       skipTraversal: true,
-      onKeyEvent: onSelected == null
+      onKeyEvent: widget.onSelected == null
           ? null
           : (_, event) => _handleKey(event, resolvedIndex, rtl),
       child: ParfaitSurface(
-        color: trackColor,
+        color: surfaces.inset,
         borderRadius: ParfaitShape.control,
         padding: const EdgeInsets.symmetric(horizontal: ParfaitSpacing.xs),
         child: LayoutBuilder(
           builder: (context, constraints) {
-            final useFullWidth = expand && constraints.hasBoundedWidth;
+            final useFullWidth = widget.expand && constraints.hasBoundedWidth;
             if (!useFullWidth) {
               return Wrap(
                 spacing: ParfaitSpacing.xs,
                 runSpacing: ParfaitSpacing.xs,
                 children: [
-                  for (final option in options)
-                    _buildOption(
-                      theme,
-                      option,
-                      option.value == selected,
-                      thumbColor: activeThumb,
-                    ),
+                  for (var i = 0; i < options.length; i++)
+                    _buildOption(theme, i, thumbColor: surfaces.floating),
                 ],
               );
             }
@@ -202,7 +221,7 @@ class ParfaitSegmented<T> extends StatelessWidget {
                         width: slotWidth,
                         height: double.infinity,
                         child: ParfaitSurface(
-                          color: activeThumb,
+                          color: surfaces.floating,
                           borderRadius: ParfaitShape.chip,
                           borderSide: theme.isDark
                               ? BorderSide(color: colors.specularBorder)
@@ -217,14 +236,8 @@ class ParfaitSegmented<T> extends StatelessWidget {
                 ),
                 Row(
                   children: [
-                    for (final option in options)
-                      Expanded(
-                        child: _buildOption(
-                          theme,
-                          option,
-                          option.value == selected,
-                        ),
-                      ),
+                    for (var i = 0; i < options.length; i++)
+                      Expanded(child: _buildOption(theme, i)),
                   ],
                 ),
               ],

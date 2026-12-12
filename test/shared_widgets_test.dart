@@ -23,6 +23,7 @@ import 'package:parfait/core/network/api_error.dart';
 import 'package:parfait/core/network/network_restore_signal.dart';
 import 'package:parfait/core/paging/paged_feed_controller.dart';
 import 'package:parfait/features/login/login_webview_error_card.dart';
+
 import 'helpers/fake_account.dart';
 import 'helpers/localized_app.dart';
 import 'helpers/prompt_host.dart';
@@ -658,35 +659,52 @@ void main() {
           addTearDown(ctrl.dispose);
           var segment = 'a';
           var sliderVal = 0.5;
+          var sliderEnabled = true;
+          late StateSetter rebuild;
+          final lightTheme = replicaTheme(Brightness.light);
+          final lightColors = lightTheme
+              .extension<ParfaitThemeExtension>()!
+              .data
+              .colors;
 
           await tester.pumpWidget(
             localizedApp(
-              theme: replicaTheme(Brightness.light),
+              theme: lightTheme,
               body: StatefulBuilder(
-                builder: (_, setState) => Column(
-                  children: [
-                    ParfaitTextField(
-                      controller: ctrl,
-                      labelText: 'Bio',
-                      errorText: 'Too short',
-                      maxLength: 20,
-                    ),
-                    ParfaitSegmented<String>(
-                      options: const [
-                        ParfaitSegmentOption(value: 'a', label: 'A'),
-                        ParfaitSegmentOption(value: 'b', label: 'B'),
-                        ParfaitSegmentOption(value: 'c', label: 'C'),
-                      ],
-                      selected: segment,
-                      onSelected: (v) => setState(() => segment = v),
-                    ),
-                    ParfaitSlider(
-                      value: sliderVal,
-                      label: '0.50',
-                      onChanged: (v) => setState(() => sliderVal = v),
-                    ),
-                  ],
-                ),
+                builder: (_, setState) {
+                  rebuild = setState;
+                  return Column(
+                    children: [
+                      ParfaitTextField(
+                        controller: ctrl,
+                        labelText: 'Bio',
+                        errorText: 'Too short',
+                        maxLength: 20,
+                      ),
+                      ParfaitSegmented<String>(
+                        options: const [
+                          ParfaitSegmentOption(value: 'a', label: 'A'),
+                          ParfaitSegmentOption(value: 'b', label: 'B'),
+                          ParfaitSegmentOption(value: 'c', label: 'C'),
+                        ],
+                        selected: segment,
+                        onSelected: (v) => setState(() => segment = v),
+                      ),
+                      ParfaitChip(
+                        label: const Text('Tag'),
+                        selected: true,
+                        onDeleted: () {},
+                      ),
+                      ParfaitSlider(
+                        value: sliderVal,
+                        label: '0.50',
+                        onChanged: sliderEnabled
+                            ? (v) => setState(() => sliderVal = v)
+                            : null,
+                      ),
+                    ],
+                  );
+                },
               ),
             ),
           );
@@ -725,6 +743,17 @@ void main() {
           await tester.sendKeyEvent(LogicalKeyboardKey.arrowRight);
           await tester.pump();
           expect(segment, 'b');
+          expect(Focus.of(tester.element(find.text('B'))).hasFocus, isTrue);
+
+          // Delete-only ParfaitChip keeps active accentText foreground.
+          expect(
+            DefaultTextStyle.of(tester.element(find.text('Tag'))).style.color,
+            lightColors.accentText,
+          );
+          expect(
+            tester.widget<Icon>(find.byIcon(UiIcons.close)).color,
+            lightColors.accentText,
+          );
 
           // ParfaitSlider: focusable by default with distinct semantic values & stepping.
           final sliderNode = tester.getSemantics(find.byType(ParfaitSlider));
@@ -746,6 +775,19 @@ void main() {
           await tester.sendKeyEvent(LogicalKeyboardKey.arrowRight);
           await tester.pump();
           expect(sliderVal, greaterThan(0.5));
+
+          // Disabling an actively dragged ParfaitSlider(label: ...) hides bubble safely.
+          final drag = await tester.startGesture(
+            tester.getCenter(find.byType(ParfaitSlider)),
+          );
+          await drag.moveBy(const Offset(20, 0));
+          await tester.pump();
+          expect(find.text('0.50'), findsOneWidget);
+          rebuild(() => sliderEnabled = false);
+          await tester.pumpAndSettle();
+          expect(find.text('0.50'), findsNothing);
+          await drag.up();
+          await tester.pumpAndSettle();
         } finally {
           semantics.dispose();
         }

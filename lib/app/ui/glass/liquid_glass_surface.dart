@@ -22,6 +22,7 @@ typedef _BackdropSpec = (
   double,
   bool,
   BackdropKey?,
+  (Size, EdgeInsets)?,
 );
 
 /// Suppresses GPU translucency in a subtree during texture-snapshot captures
@@ -260,6 +261,9 @@ class _LiquidGlassSurfaceState extends State<LiquidGlassSurface> {
           program != null ? MediaQuery.devicePixelRatioOf(context) : 1.0,
           dark,
           enabled ? BackdropGroup.of(context)?.backdropKey : null,
+          enabled && program != null
+              ? (MediaQuery.sizeOf(context), MediaQuery.viewInsetsOf(context))
+              : null,
         ),
         child: DecoratedBox(
           decoration: ShapeDecoration(

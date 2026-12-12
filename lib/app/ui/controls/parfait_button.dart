@@ -1,9 +1,11 @@
 import 'package:flutter/widgets.dart';
 
+import '../../../core/settings/theme_appearance_settings.dart';
 import '../glass/liquid_glass_surface.dart';
 import '../primitives/parfait_surface.dart';
 import '../primitives/parfait_tappable.dart';
 import '../primitives/parfait_tooltip.dart';
+import '../theme/glass_scope.dart';
 import '../theme/parfait_theme_data.dart';
 import '../theme/surface_scope.dart';
 import '../tokens/parfait_elevation.dart';
@@ -144,17 +146,11 @@ class ParfaitButton extends StatelessWidget {
     final enabled = onPressed != null;
     final radius = borderRadius ?? ParfaitShape.pill;
 
-    final elevated = SurfaceScope.isElevatedOf(context);
-    final insetSurface = SurfaceScope.resolveColor(
-      colors,
-      level: SurfaceLevel.inset,
-      elevated: elevated,
-    );
-    final floatingSurface = SurfaceScope.resolveColor(
-      colors,
-      level: SurfaceLevel.floating,
-      elevated: elevated,
-    );
+    final surfaces = SurfaceScope.isElevatedOf(context)
+        ? colors.elevatedSurfaces
+        : colors.surfaces;
+    final insetSurface = surfaces.inset;
+    final floatingSurface = surfaces.floating;
 
     final (bg, fg) = switch (variant) {
       ParfaitButtonVariant.primary => (
@@ -346,8 +342,6 @@ class _ParfaitIconCircleButton extends StatelessWidget {
         : ParfaitSurface(
             color: bg,
             borderRadius: ParfaitShape.pill,
-            borderSide: BorderSide.none,
-            shadows: ParfaitElevation.none,
             child: iconContent,
           );
 
@@ -400,10 +394,10 @@ class ParfaitTonalButtonGroup extends StatelessWidget {
               level: SurfaceLevel.inset,
             ),
             borderRadius: ParfaitShape.pill,
-            borderSide: BorderSide.none,
-            shadows: ParfaitElevation.none,
             child: row,
           );
-    return RepaintBoundary(child: pill);
+    return floating && GlassScope.of(context) == GlassMaterialMode.ultra
+        ? pill
+        : RepaintBoundary(child: pill);
   }
 }
