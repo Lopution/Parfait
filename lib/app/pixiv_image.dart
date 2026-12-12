@@ -1024,20 +1024,20 @@ class _PixivImageState extends ConsumerState<PixivImage> with TickerModeWatch {
     required bool automatic,
     required double? blurPerWidth,
   }) {
-    final (url, decodeWidth) = entry;
     final provider = PixivImage._imageProvider(
-      url,
-      decodeWidth,
+      entry.$1,
+      entry.$2,
       worker: worker,
       blurPerWidth: blurPerWidth,
     );
     unawaited(
       provider.evict().then((_) {
         if (!mounted) return;
+        _networkRestoreSub?.close();
         setState(() {
           _attempt = automatic ? _attempt + 1 : 0;
           _retryScheduled = false;
-          _fixableFailure = null;
+          _fixableFailure = _networkRestoreSub = null;
           _load++;
         });
       }),

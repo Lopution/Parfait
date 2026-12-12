@@ -9,7 +9,7 @@ class BoundedResizeImage extends ResizeImage {
   const BoundedResizeImage(super.imageProvider, {required int width})
     : super(width: width);
 
-  int adjustWidth(int width, int intrinsicWidth) => width;
+  int adjustWidth(int width, int intrinsicWidth, {int? maxWidth}) => width;
 
   @override
   ImageStreamCompleter loadImage(
@@ -26,8 +26,10 @@ class BoundedResizeImage extends ResizeImage {
               final width = size.width;
               if (width == null) return size;
               final cap = cappedDecodeWidth(w, h, _maxDecodePixels);
-              final bounded = cap != null && width > cap ? cap : width;
-              return ui.TargetImageSize(width: adjustWidth(bounded, w));
+              final bounded = cap == null ? width : math.min(width, cap);
+              return ui.TargetImageSize(
+                width: adjustWidth(bounded, w, maxWidth: cap),
+              );
             },
     ),
   );
@@ -39,8 +41,8 @@ class JpegEdgeSafeResizeImage extends BoundedResizeImage {
   const JpegEdgeSafeResizeImage(super.imageProvider, {required super.width});
 
   @override
-  int adjustWidth(int width, int intrinsicWidth) =>
-      jpegEdgeSafeDecodeWidth(width, intrinsicWidth);
+  int adjustWidth(int width, int intrinsicWidth, {int? maxWidth}) =>
+      jpegEdgeSafeDecodeWidth(width, intrinsicWidth, maxWidth: maxWidth);
 
   /// Whether [url] names a JPEG file, the only kind decoded by DCT blocks.
   static bool appliesTo(String url) {
@@ -60,17 +62,25 @@ const int kJpegEdgeSafeMaxIntrinsicWidth = 1024;
 /// The smallest width of at least [target] that a JPEG [intrinsic] pixels
 /// wide shrinks to in whole pixels: `intrinsic * n / 8` for some `n` in `1..8`,
 /// bounded for high-resolution sources above [kJpegEdgeSafeMaxIntrinsicWidth].
-int jpegEdgeSafeDecodeWidth(int target, int intrinsic) {
-  if (target >= intrinsic) return target;
+int jpegEdgeSafeDecodeWidth(int target, int intrinsic, {int? maxWidth}) {
+  final clamped = maxWidth == null ? target : math.min(target, maxWidth);
+  if (clamped >= intrinsic) return clamped;
   final highResCap = intrinsic > kJpegEdgeSafeMaxIntrinsicWidth
-      ? (target * 5) ~/ 4
+      ? (clamped * 5) ~/ 4
       : intrinsic;
+  final ceiling = maxWidth == null
+      ? highResCap
+      : math.min(maxWidth, highResCap);
+  var below = 0;
   for (var n = 1; n < _dctBlock; n++) {
     if (intrinsic * n % _dctBlock != 0) continue;
     final width = intrinsic * n ~/ _dctBlock;
-    if (width >= target && width <= highResCap) return width;
+    if (width >= clamped && width <= ceiling) return width;
+    if (width <= ceiling) below = width;
   }
-  return intrinsic > kJpegEdgeSafeMaxIntrinsicWidth ? target : intrinsic;
+  return maxWidth != null && maxWidth < intrinsic
+      ? (below > 0 ? below : clamped)
+      : (intrinsic > kJpegEdgeSafeMaxIntrinsicWidth ? clamped : intrinsic);
 }
 
 /// The JPEG block size, the denominator of every scale a decoder applies.

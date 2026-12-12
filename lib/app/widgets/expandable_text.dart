@@ -39,6 +39,23 @@ class _ExpandableTextState extends State<ExpandableText> {
   Object? _foldCacheKey;
   _Fold? _foldCacheValue;
 
+  @override
+  void initState() {
+    super.initState();
+    PaintingBinding.instance.systemFonts.addListener(_onSystemFontsChanged);
+  }
+
+  @override
+  void dispose() {
+    PaintingBinding.instance.systemFonts.removeListener(_onSystemFontsChanged);
+    super.dispose();
+  }
+
+  void _onSystemFontsChanged() {
+    _foldCacheKey = _foldCacheValue = null;
+    if (mounted) setState(() {});
+  }
+
   void _toggle() => setState(() => _expanded = !_expanded);
 
   /// The style [Text.rich] paints [widget.text] with.
@@ -164,14 +181,12 @@ class _ExpandableTextState extends State<ExpandableText> {
     // than it (a caption's own line breaks) would shrink the block under a
     // loose constraint, landing the label on the text and ending the
     // fade's mask at the text's own end.
-    Widget lines() {
-      final text = Text.rich(
-        widget.text,
-        style: widget.style,
-        maxLines: widget.maxLines,
-      );
-      return width.isFinite ? SizedBox(width: width, child: text) : text;
-    }
+    final text = Text.rich(
+      widget.text,
+      style: widget.style,
+      maxLines: widget.maxLines,
+    );
+    final lines = width.isFinite ? SizedBox(width: width, child: text) : text;
 
     final surface = SurfaceScope.resolveSurface(
       context,
@@ -199,7 +214,7 @@ class _ExpandableTextState extends State<ExpandableText> {
           // smaller last line's.
           clipBehavior: Clip.none,
           children: [
-            lines(),
+            lines,
             PositionedDirectional(
               top: fold.lastLineTop,
               end: 0,

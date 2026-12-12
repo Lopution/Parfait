@@ -90,13 +90,15 @@ class IllustDetailRepository {
               'x-requested-with': 'XMLHttpRequest',
               'accept': 'application/json',
             });
-      final ownedClient = _webClient == null
-          ? PixivPolicyHttpClient(
-              policy: _policy ?? NetworkAccessPolicy(),
-              purpose: PixivDestinationPurpose.pixivWeb,
-            )
+      final ownedPolicy = _webClient == null && _policy == null
+          ? NetworkAccessPolicy()
           : null;
-      final client = _webClient ?? ownedClient!;
+      final client =
+          _webClient ??
+          PixivPolicyHttpClient(
+            policy: _policy ?? ownedPolicy!,
+            purpose: PixivDestinationPurpose.pixivWeb,
+          );
       try {
         final streamed = await client.send(request);
         final body = await streamed.stream.transform(utf8.decoder).join();
@@ -107,7 +109,8 @@ class IllustDetailRepository {
           label: 'illust.page_dimensions',
         );
       } finally {
-        ownedClient?.close();
+        if (_webClient == null) client.close();
+        await ownedPolicy?.dispose();
       }
     } on Object {
       return null;
@@ -128,9 +131,6 @@ class IllustDetailRepository {
     ];
   }
 
-  static int _readInt(Object? value) {
-    if (value is int) return value;
-    if (value is String) return int.tryParse(value) ?? 0;
-    return 0;
-  }
+  static int _readInt(Object? value) =>
+      value is int ? value : (value is String ? int.tryParse(value) ?? 0 : 0);
 }

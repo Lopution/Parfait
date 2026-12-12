@@ -6,6 +6,7 @@ import 'package:parfait/app/motion/state_fade.dart';
 import 'package:parfait/app/scroll_behavior.dart';
 import 'package:parfait/app/ui/ui.dart';
 import 'package:parfait/app/widgets/feed/feed_grid.dart';
+import 'package:parfait/app/widgets/tab_swipe_switcher.dart';
 import 'package:parfait/core/platform/app_root_pipeline_owner.dart';
 import 'package:parfait/core/settings/theme_appearance_settings.dart';
 
@@ -258,6 +259,59 @@ void main() {
       expect(fadeOpacity('loaded'), 1);
       midHold();
       await tester.binding.delayed(kSemanticsPushInterval * 2);
+    },
+  );
+
+  testWidgets(
+    'tab switch hold tracks ticker mute/resume and owner dispose clears active holds',
+    (tester) async {
+      final controller = ParfaitTabController(length: 2, vsync: tester);
+      try {
+        Widget buildHost({required bool tickers}) => localizedApp(
+          body: TickerMode(
+            enabled: tickers,
+            child: TabSwipeSwitcher(
+              tabController: controller,
+              child: const SizedBox(width: 200, height: 200),
+            ),
+          ),
+        );
+
+        await tester.pumpWidget(buildHost(tickers: true));
+        expect(AppRootPipelineOwner.isMotionActive, isFalse);
+
+        controller.animateTo(1, duration: const Duration(seconds: 2));
+        await tester.pump();
+        expect(AppRootPipelineOwner.isMotionActive, isTrue);
+
+        // Muting tickers releases the hold; resuming mid-animation restores it.
+        await tester.pumpWidget(buildHost(tickers: false));
+        await tester.binding.delayed(kSemanticsPushInterval * 2);
+        await tester.pump();
+        expect(AppRootPipelineOwner.isMotionActive, isFalse);
+
+        await tester.pumpWidget(buildHost(tickers: true));
+        await tester.pump();
+        expect(controller.indexIsChanging, isTrue);
+        expect(AppRootPipelineOwner.isMotionActive, isTrue);
+
+        // Unmounting mid-transition releases cleanly.
+        await tester.pumpWidget(const SizedBox.shrink());
+        await tester.binding.delayed(kSemanticsPushInterval * 2);
+        await tester.pump();
+        expect(AppRootPipelineOwner.isMotionActive, isFalse);
+      } finally {
+        controller.dispose();
+      }
+
+      // Disposing an owner with an active hold resets motion and keeps late release idempotent.
+      final owner = AppRootPipelineOwner();
+      final release = owner.hold();
+      expect(owner.motionActive, isTrue);
+      owner.dispose();
+      expect(owner.motionActive, isFalse);
+      release();
+      expect(owner.motionActive, isFalse);
     },
   );
 }

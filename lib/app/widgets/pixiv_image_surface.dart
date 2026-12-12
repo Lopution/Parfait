@@ -91,8 +91,7 @@ class _PixivImageSurfaceState extends State<PixivImageSurface>
 
   void _setMotionReleaseWatch(bool on) {
     if (_waitingMotionForRelease == on) return;
-    _waitingMotionForRelease = on;
-    on
+    (_waitingMotionForRelease = on)
         ? AppRootPipelineOwner.addMotionListener(_onMotionSettledForRelease)
         : AppRootPipelineOwner.removeMotionListener(_onMotionSettledForRelease);
   }
@@ -103,12 +102,16 @@ class _PixivImageSurfaceState extends State<PixivImageSurface>
     if (mounted && !tickersEnabled) _releaseOffscreenNow();
   }
 
+  void _clearImageInfo() {
+    _imageInfo?.dispose();
+    _imageInfo = null;
+  }
+
   void _releaseOffscreenNow() {
     _stopListeningToStream();
     if (_imageInfo == null) return;
     setState(() {
-      _imageInfo!.dispose();
-      _imageInfo = null;
+      _clearImageInfo();
       _currentResolved = _showFadeOut = false;
       _releasedOffscreen = true;
     });
@@ -123,7 +126,9 @@ class _PixivImageSurfaceState extends State<PixivImageSurface>
         final wasReleased = _releasedOffscreen;
         _releasedOffscreen = false;
         _resolveImage();
-        if ((wasReleased || _imageInfo != null) && mounted) setState(() {});
+        if (mounted && (wasReleased || _imageInfo != null || _error != null)) {
+          setState(() {});
+        }
       }
       return;
     }
@@ -157,10 +162,7 @@ class _PixivImageSurfaceState extends State<PixivImageSurface>
     _stopListeningToStream();
     _error = null;
     _currentResolved = false;
-    if (!widget.gaplessPlayback) {
-      _imageInfo?.dispose();
-      _imageInfo = null;
-    }
+    if (!widget.gaplessPlayback) _clearImageInfo();
   }
 
   @override
@@ -173,8 +175,7 @@ class _PixivImageSurfaceState extends State<PixivImageSurface>
   void dispose() {
     _setMotionReleaseWatch(false);
     _stopListeningToStream();
-    _imageInfo?.dispose();
-    _imageInfo = null;
+    _clearImageInfo();
     _scrollAwareContext.dispose();
     super.dispose();
   }
@@ -200,10 +201,7 @@ class _PixivImageSurfaceState extends State<PixivImageSurface>
       _currentResolved = false;
       _error = null;
       _showFadeOut = false;
-      if (!widget.gaplessPlayback) {
-        _imageInfo?.dispose();
-        _imageInfo = null;
-      }
+      if (!widget.gaplessPlayback) _clearImageInfo();
       _imageStream = newStream;
       newStream.addListener(_getListener());
     } finally {
@@ -239,8 +237,7 @@ class _PixivImageSurfaceState extends State<PixivImageSurface>
   }
 
   void _handleImageError(Object exception, StackTrace? stackTrace) {
-    _imageInfo?.dispose();
-    _imageInfo = null;
+    _clearImageInfo();
     _currentResolved = _showFadeOut = false;
     _error = exception;
     widget.onLoadSettled?.call();
@@ -288,9 +285,7 @@ class _PixivImageSurfaceState extends State<PixivImageSurface>
         filterQuality: widget.filterQuality,
       ),
     );
-    if (widget.sizeToImage) {
-      image = AspectFitBox(child: image);
-    }
+    if (widget.sizeToImage) image = AspectFitBox(child: image);
 
     if (_showFadeOut &&
         widget.fadeOutDuration > Duration.zero &&
