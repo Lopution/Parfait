@@ -5,6 +5,7 @@ import '../ui/chrome/parfait_scaffold.dart';
 import '../ui/chrome/parfait_top_bar.dart';
 import '../ui/theme/parfait_theme_data.dart';
 import '../ui/chrome/parfait_tab_bar.dart';
+import '../window/desktop_command_bar_scope.dart' show DesktopCommandBarScope;
 import 'artwork_controls.dart';
 
 export '../ui/chrome/parfait_top_bar.dart'
@@ -110,7 +111,23 @@ class AppTopBar extends StatelessWidget
       return themed;
     }
 
-    final wrappedLeading = leading == null ? null : wrapAction(leading!);
+    final desktopOwned = DesktopCommandBarScope.isActiveOf(context);
+    final embedded = EmbeddedHeaderScope.isActiveOf(context);
+    final implyBack = automaticallyImplyLeading && !(desktopOwned && !embedded);
+    final Widget? effectiveLeading =
+        leading ??
+        (implyBack &&
+                immersion != null &&
+                overArtwork &&
+                (ModalRoute.of(context)?.impliesAppBarDismissal ?? false)
+            ? ParfaitBackButton(
+                color: foregroundColor,
+                floating: floatingActions,
+              )
+            : null);
+    final wrappedLeading = effectiveLeading == null
+        ? null
+        : wrapAction(effectiveLeading);
     final wrappedActions = actions == null
         ? null
         : [for (final action in actions!) wrapAction(action)];

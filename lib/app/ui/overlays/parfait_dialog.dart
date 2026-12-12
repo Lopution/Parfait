@@ -1,6 +1,5 @@
 import 'package:flutter/widgets.dart';
 
-import '../../motion/motion_tokens.dart';
 import '../primitives/parfait_surface.dart';
 import '../theme/parfait_theme_data.dart';
 import '../theme/surface_scope.dart';
@@ -41,24 +40,25 @@ class ParfaitDialog extends StatelessWidget {
   /// provide an inner transparent `Material` for legacy dialog children).
   final Widget Function(BuildContext context, Widget child)? contentWrapper;
 
-  @override
-  Widget build(BuildContext context) {
+  Widget _buildSurface(BuildContext context) {
     final theme = ParfaitTheme.of(context);
     final colors = theme.colors;
     final resolvedBrightness = brightness ?? theme.brightness;
     final isDark = resolvedBrightness == Brightness.dark;
-    final resolvedBackground = backgroundColor ?? colors.surfaces.floating;
-    final resolvedBorder =
+    final bg =
+        backgroundColor ??
+        SurfaceScope.resolveSurface(context, level: SurfaceLevel.floating);
+    final side =
         borderSide ??
-        (isDark ? BorderSide(color: colors.specularBorder) : BorderSide.none);
+        BorderSide(
+          color: isDark ? colors.specularBorder : colors.neutralHairline,
+        );
     final resolvedTitleStyle =
         titleStyle ??
         theme.typography.titleMedium.copyWith(color: colors.textPrimary);
     final resolvedBodyStyle =
         bodyStyle ??
         theme.typography.bodyMedium.copyWith(color: colors.textSecondary);
-
-    final hasActions = actions != null && actions!.isNotEmpty;
     final styledTitle = title == null
         ? null
         : DefaultTextStyle.merge(style: resolvedTitleStyle, child: title!);
@@ -92,7 +92,7 @@ class ParfaitDialog extends StatelessWidget {
           if (styledContent != null)
             Flexible(child: SingleChildScrollView(child: styledContent)),
         ],
-        if (hasActions) ...[
+        if (actions != null && actions!.isNotEmpty) ...[
           const SizedBox(height: ParfaitSpacing.lg),
           OverflowBar(
             alignment: MainAxisAlignment.end,
@@ -112,37 +112,38 @@ class ParfaitDialog extends StatelessWidget {
       bodyColumn = contentWrapper!(context, bodyColumn);
     }
 
-    final keyboardInset = MediaQuery.viewInsetsOf(context).bottom;
-    return AnimatedPadding(
-      padding: EdgeInsets.only(bottom: keyboardInset),
-      duration: MotionTokens.resolve(context, MotionTokens.stateFade),
-      curve: MotionTokens.stateFadeCurve,
-      child: MediaQuery.removeViewInsets(
-        context: context,
-        removeBottom: true,
-        child: SafeArea(
-          child: Center(
-            child: Padding(
-              padding: ParfaitSpacing.allLg,
-              child: ConstrainedBox(
-                constraints: const BoxConstraints(minWidth: 280, maxWidth: 460),
-                child: SurfaceScope(
-                  level: SurfaceLevel.floating,
-                  elevated: true,
-                  child: ParfaitSurface(
-                    color: resolvedBackground,
-                    borderRadius: ParfaitShape.dialog,
-                    borderSide: resolvedBorder,
-                    shadows: ParfaitElevation.dialogFor(resolvedBrightness),
-                    clipContent: true,
-                    child: bodyColumn,
-                  ),
-                ),
+    return ParfaitSurface(
+      color: bg,
+      borderRadius: ParfaitShape.dialog,
+      borderSide: side,
+      shadows: ParfaitElevation.dialogFor(resolvedBrightness),
+      clipContent: true,
+      child: bodyColumn,
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: EdgeInsets.only(bottom: MediaQuery.viewInsetsOf(context).bottom),
+    child: MediaQuery.removeViewInsets(
+      context: context,
+      removeBottom: true,
+      child: SafeArea(
+        child: Center(
+          child: Padding(
+            padding: ParfaitSpacing.allLg,
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(minWidth: 280, maxWidth: 460),
+              child: SurfaceScope(
+                canvas: SurfaceScope.canvasOf(context),
+                level: SurfaceLevel.floating,
+                elevated: true,
+                child: Builder(builder: _buildSurface),
               ),
             ),
           ),
         ),
       ),
-    );
-  }
+    ),
+  );
 }

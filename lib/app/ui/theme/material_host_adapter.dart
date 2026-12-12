@@ -5,7 +5,6 @@ import '../../../core/settings/theme_appearance_settings.dart';
 import '../../theme/replica_theme.dart';
 import '../../theme/system_colors.dart';
 import '../chrome/parfait_scaffold.dart';
-import '../tokens/parfait_palette.dart';
 import 'parfait_theme_data.dart';
 import 'surface_scope.dart';
 
@@ -149,7 +148,7 @@ ThemeData replicaTheme(
   final seeded = ColorScheme.fromSeed(
     seedColor: customAppearance
         ? colors.accentGraphic
-        : (effectiveSystemSeed ?? ParfaitPaletteSeeds.sakura),
+        : (effectiveSystemSeed ?? colors.accentGraphic),
     brightness: brightness,
   );
   final colorScheme = seeded.copyWith(
@@ -158,7 +157,7 @@ ThemeData replicaTheme(
     onPrimaryContainer:
         systemColors?.onPrimaryContainer ?? seeded.onPrimaryContainer,
     inversePrimary: inversePrimary,
-    surfaceTint: systemColors?.surfaceTint ?? seeded.surfaceTint,
+    surfaceTint: systemColors?.surfaceTint ?? colors.accentGraphic,
     secondary: textSecondary,
     surface: background,
     surfaceContainerLowest: containerLowest,
@@ -189,9 +188,9 @@ ThemeData replicaTheme(
     TextStyle? base,
     double size,
     FontWeight weight,
-    double height, {
+    double height, [
     double? letterSpacing,
-  }) => base?.copyWith(
+  ]) => base?.copyWith(
     fontSize: size,
     fontWeight: weight,
     height: height,
@@ -205,7 +204,7 @@ ThemeData replicaTheme(
           22,
           FontWeight.w700,
           1.28,
-          letterSpacing: -0.25,
+          -0.25,
         ),
         titleLarge: role(baseText.titleLarge, 20, FontWeight.w600, 1.30),
         titleMedium: role(baseText.titleMedium, 16, FontWeight.w600, 1.35),
@@ -357,7 +356,6 @@ class ParfaitThemeScope extends StatelessWidget {
       }
     }
     if (materialTheme == null) {
-      final colors = parfaitTheme.colors;
       final matched = replicaTheme(
         parfaitTheme.brightness,
         platform: parfaitTheme.platform,
@@ -372,20 +370,7 @@ class ParfaitThemeScope extends StatelessWidget {
         ),
         parfaitData: parfaitTheme,
       );
-      materialTheme = matched.copyWith(
-        visualDensity: density,
-        colorScheme: matched.colorScheme.copyWith(
-          surface: colors.surfaces.pageGallery,
-          onSurface: colors.textPrimary,
-          onSurfaceVariant: colors.textSecondary,
-        ),
-        scaffoldBackgroundColor: colors.surfaces.pageGallery,
-        textTheme: matched.textTheme.apply(
-          bodyColor: colors.textPrimary,
-          displayColor: colors.textPrimary,
-        ),
-        iconTheme: matched.iconTheme.copyWith(color: colors.textPrimary),
-      );
+      materialTheme = matched.copyWith(visualDensity: density);
       _customSurfaceThemeCache.add((
         parfait: parfaitTheme,
         density: density,

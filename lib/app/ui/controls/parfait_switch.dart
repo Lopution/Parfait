@@ -182,9 +182,11 @@ class _ParfaitSwitchState extends State<ParfaitSwitch>
             colors.textPrimary.withValues(alpha: 0.14),
             insetDeep,
           );
-    final onTrack = showLocked
+    final onTrack = _enabled
+        ? colors.accentFill
+        : showLocked
         ? Color.alphaBlend(colors.accentFill.withValues(alpha: 0.40), insetDeep)
-        : colors.accentFill;
+        : offTrack;
     final disabledFactor = _enabled || showLocked ? 1.0 : 0.45;
     final offThumbFill = _enabled
         ? (dark

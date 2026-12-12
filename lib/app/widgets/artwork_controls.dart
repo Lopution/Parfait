@@ -2,6 +2,7 @@ import 'package:flutter/widgets.dart';
 
 import '../ui/primitives/parfait_surface.dart';
 import '../ui/theme/parfait_theme_data.dart';
+import '../ui/theme/surface_scope.dart';
 import '../ui/tokens/parfait_elevation.dart';
 import '../ui/tokens/parfait_shape.dart';
 
@@ -80,6 +81,9 @@ class ArtworkControls extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final icons = iconTheme(context, glyph: glyph, halo: halo);
-    return IconTheme.merge(data: icons, child: child);
+    return ArtworkControlsScope(
+      iconTheme: icons,
+      child: IconTheme.merge(data: icons, child: child),
+    );
   }
 }

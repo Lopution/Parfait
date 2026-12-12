@@ -1,6 +1,7 @@
 import 'package:flutter/widgets.dart';
 
 import '../../icons/ui_icons.dart';
+import '../../theme/replica_theme.dart' show ensureReadableAccent;
 import '../controls/parfait_button.dart';
 import '../primitives/parfait_surface.dart';
 import '../theme/parfait_theme_data.dart';
@@ -55,19 +56,25 @@ class ParfaitBannerCard extends StatelessWidget {
     final colors = theme.colors;
     final dark = theme.isDark;
 
-    final (Color? tint, IconData? icon) = switch (kind) {
+    final (Color? rawTint, IconData? icon) = switch (kind) {
       PromptKind.info => (null, null),
       PromptKind.success => (colors.success, UiIcons.check),
       PromptKind.warning => (colors.warning, UiIcons.warning),
       PromptKind.error => (colors.danger, UiIcons.errorOutline),
     };
 
-    final backgroundColor = dark
-        ? colors.surfaces.floating
-        : const Color(0xFF1F2229);
-    final foregroundColor = dark ? colors.textPrimary : const Color(0xFFF6F7FA);
+    final backgroundColor = colors.textPrimary;
+    final foregroundColor = colors.surfaces.pageGallery;
+    final tint = rawTint == null
+        ? null
+        : ensureReadableAccent(rawTint, backgroundColor, goLighter: !dark);
     final actionColor =
-        tint ?? (dark ? colors.accentText : const Color(0xFFFFA8C2));
+        tint ??
+        ensureReadableAccent(
+          dark ? colors.accentText : colors.accentGraphic,
+          backgroundColor,
+          goLighter: !dark,
+        );
 
     final contentTextStyle = theme.typography.bodyMedium.copyWith(
       color: foregroundColor,
@@ -118,7 +125,7 @@ class ParfaitBannerCard extends StatelessWidget {
         borderSide: BorderSide(
           color: tint != null
               ? tint.withValues(alpha: dark ? 0.35 : 0.45)
-              : (dark ? colors.specularBorder : const Color(0x22FFFFFF)),
+              : (dark ? const Color(0x14000000) : const Color(0x22FFFFFF)),
         ),
         shadows: dark
             ? ParfaitElevation.floatingDark

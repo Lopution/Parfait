@@ -2,6 +2,7 @@ import 'package:flutter/widgets.dart';
 
 import '../primitives/parfait_surface.dart';
 import '../theme/parfait_theme_data.dart';
+import '../theme/surface_scope.dart';
 import '../tokens/parfait_shape.dart';
 import '../tokens/parfait_spacing.dart';
 import '../tokens/parfait_typography.dart';
@@ -28,7 +29,10 @@ class ParfaitBadge extends StatelessWidget {
     final theme = ParfaitTheme.of(context);
     final colors = theme.colors;
     final (bg, fg) = switch (tone) {
-      ParfaitBadgeTone.neutral => (colors.surfaces.inset, colors.textSecondary),
+      ParfaitBadgeTone.neutral => (
+        SurfaceScope.resolveSurface(context, level: SurfaceLevel.inset),
+        colors.textSecondary,
+      ),
       ParfaitBadgeTone.accent => (colors.accentSoft, colors.accentText),
       ParfaitBadgeTone.success => (colors.successSoft, colors.success),
       ParfaitBadgeTone.warning => (colors.warningSoft, colors.warning),

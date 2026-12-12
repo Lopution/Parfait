@@ -33,7 +33,7 @@ enum SurfaceLevel {
 
 /// Ambient surface tier context that lets nested containers auto-step contrast
 /// and automatically shifts dark/OLED modals up by `+1` luminance tier.
-class SurfaceScope extends InheritedWidget {
+class SurfaceScope extends InheritedTheme {
   const SurfaceScope({
     super.key,
     this.canvas = SurfaceCanvas.gallery,
@@ -95,8 +95,36 @@ class SurfaceScope extends InheritedWidget {
   }
 
   @override
+  Widget wrap(BuildContext context, Widget child) => SurfaceScope(
+    canvas: canvas,
+    level: level,
+    elevated: elevated,
+    child: child,
+  );
+
+  @override
   bool updateShouldNotify(SurfaceScope oldWidget) =>
       oldWidget.canvas != canvas ||
       oldWidget.level != level ||
       oldWidget.elevated != elevated;
+}
+
+/// Explicit [InheritedWidget] marker published by `ArtworkControls` so unboxed
+/// icon buttons honor artwork glyph contrast without reading root `IconTheme`.
+class ArtworkControlsScope extends InheritedWidget {
+  const ArtworkControlsScope({
+    super.key,
+    required this.iconTheme,
+    required super.child,
+  });
+
+  final IconThemeData iconTheme;
+
+  static IconThemeData? maybeOf(BuildContext context) => context
+      .dependOnInheritedWidgetOfExactType<ArtworkControlsScope>()
+      ?.iconTheme;
+
+  @override
+  bool updateShouldNotify(ArtworkControlsScope oldWidget) =>
+      oldWidget.iconTheme != iconTheme;
 }
