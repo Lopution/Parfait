@@ -10,6 +10,7 @@ import '../network/compat/network_contracts.dart';
 import '../network/compat/proven_origins.dart';
 import 'image_demand.dart';
 
+export '../network/local_network_address.dart' show LocalNetworkBlocked;
 export 'image_demand.dart' show ImageFetchDropped, ImageFetchPriority;
 
 /// Directory name inside the app's temp folder for the content-addressed

@@ -99,17 +99,6 @@ Future<int> rebuildRecommendationSignals({
   return count.toInt();
 }
 
-String? encodeRecommendationTags(List<String> tags) {
-  final cleaned = <String>[];
-  final seen = <String>{};
-  for (final raw in tags) {
-    final trimmed = raw.trim();
-    if (trimmed.isEmpty) continue;
-    if (seen.add(normalizeTagKey(trimmed))) cleaned.add(trimmed);
-  }
-  return cleaned.isEmpty ? null : cleaned.join('\n');
-}
-
 List<String> splitRecommendationTags(String? raw) {
   if (raw == null || raw.isEmpty) return const [];
   return [

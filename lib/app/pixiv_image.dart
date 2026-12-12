@@ -956,15 +956,15 @@ class _PixivImageState extends ConsumerState<PixivImage> with TickerModeWatch {
     _progressNotifier = null;
   }
 
-  /// Notes a failure and schedules its automatic retry: a transient one
-  /// retries on its own up to [_retryBackoff].length times. False when it
-  /// is permanent or the retries are spent.
+  /// Schedules automatic retry up to [_retryBackoff].length times; false if
+  /// permanent, local-network blocked, or retries are spent.
   bool _retrying(
     Object error,
     _HistoryEntry entry,
     ImageWorker worker, {
     required double? blurPerWidth,
   }) {
+    if (error is LocalNetworkBlocked) return false;
     final status = error is FetchFailure ? error.statusCode : null;
     if (_permanentStatuses.contains(status)) return false;
     _fixableFailure = (entry, blurPerWidth);

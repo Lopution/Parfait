@@ -75,7 +75,10 @@ class OAuthService {
     Uri? authorizeEndpoint,
     Duration sessionTtl = defaultSessionTtl,
     Duration exchangeTimeout = defaultExchangeTimeout,
-  }) : _client = client ?? http.Client(),
+    String languageTag = 'zh-CN',
+  }) : client = client ?? http.Client(),
+       _ownsClient = client == null,
+       _languageTag = languageTag,
        _exchangeTimeout = exchangeTimeout,
        _nativePolicy =
            client is PixivPolicyHttpClient &&
@@ -83,16 +86,14 @@ class OAuthService {
                tokenEndpoint == null
            ? client.policy
            : null {
-    final ttlMs = sessionTtl.inMilliseconds < 0 ? 0 : sessionTtl.inMilliseconds;
-    final timeoutMs = exchangeTimeout.inMilliseconds < 0
-        ? 0
-        : exchangeTimeout.inMilliseconds;
+    final ttlMs = sessionTtl.inMilliseconds;
+    final timeoutMs = exchangeTimeout.inMilliseconds;
     final config = jsonEncode({
-      if (tokenEndpoint != null) 'tokenEndpoint': tokenEndpoint.toString(),
-      if (authorizeEndpoint != null)
-        'authorizeEndpoint': authorizeEndpoint.toString(),
-      'sessionTtlMs': ttlMs,
-      'exchangeTimeoutMs': timeoutMs,
+      'tokenEndpoint': ?tokenEndpoint?.toString(),
+      'authorizeEndpoint': ?authorizeEndpoint?.toString(),
+      'sessionTtlMs': ttlMs < 0 ? 0 : ttlMs,
+      'exchangeTimeoutMs': timeoutMs < 0 ? 0 : timeoutMs,
+      'languageTag': _languageTag,
     });
     try {
       _native = _nativePolicy != null
@@ -116,14 +117,30 @@ class OAuthService {
   static const Duration defaultSessionTtl = Duration(minutes: 10);
   static const Duration defaultExchangeTimeout = Duration(seconds: 15);
 
-  final http.Client _client;
+  final http.Client client;
+  final bool _ownsClient;
   final Duration _exchangeTimeout;
   final NetworkAccessPolicy? _nativePolicy;
   late final native.NativeOAuthService _native;
+  String _languageTag;
+  bool _disposed = false;
 
-  http.Client get client => _client;
+  String get languageTag => _languageTag;
 
-  bool get hasLiveSession => _ctl('has_live_session')['live'] as bool;
+  void setLanguageTag(String tag) {
+    if (_languageTag == tag || _disposed) return;
+    _ctl('set_language_tag', {'languageTag': _languageTag = tag});
+  }
+
+  void dispose() {
+    if (_disposed) return;
+    discardSession(forDispose: true);
+    _disposed = true;
+    if (_ownsClient) client.close();
+  }
+
+  bool get hasLiveSession =>
+      !_disposed && (_ctl('has_live_session')['live'] as bool);
 
   ({Uri authorizeUrl, String sessionId, String state}) beginSession() {
     final res = _ctl('begin_session');
@@ -149,7 +166,9 @@ class OAuthService {
     };
   }
 
-  void markCallbackHandoff() => _ctl('mark_callback_handoff');
+  void markCallbackHandoff() {
+    if (!_disposed) _ctl('mark_callback_handoff');
+  }
 
   Future<OAuthResult> exchangeCode(String code) async => _nativePolicy != null
       ? _executeNative('exchange_code', {'code': code})
@@ -158,10 +177,10 @@ class OAuthService {
           isRefresh: false,
         );
 
-  void discardSession({String? sessionId, bool forDispose = false}) => _ctl(
-    'discard_session',
-    {'sessionId': sessionId, 'forDispose': forDispose},
-  );
+  void discardSession({String? sessionId, bool forDispose = false}) {
+    if (_disposed) return;
+    _ctl('discard_session', {'sessionId': sessionId, 'forDispose': forDispose});
+  }
 
   Future<OAuthResult> refreshSession(String refreshToken) async =>
       _nativePolicy != null
@@ -176,6 +195,7 @@ class OAuthService {
     Map<String, Object?> args,
   ) async {
     await _nativePolicy?.prepareNativeExit();
+    if (_disposed) throw const OAuthException('oauth service disposed');
     try {
       return _decodeResult(
         await native.ParfaitPixivBridge.oauthExecute(_native, op, args),
@@ -198,7 +218,7 @@ class OAuthService {
       prepared['formFields'],
     );
     try {
-      final response = await _client
+      final response = await client
           .post(
             Uri.parse(prepared['url']! as String),
             headers: headers,
@@ -229,6 +249,7 @@ class OAuthService {
   }
 
   Map<String, dynamic> _ctl(String op, [Map<String, Object?>? args]) {
+    if (_disposed) throw const OAuthException('oauth service disposed');
     try {
       return native.ParfaitPixivBridge.oauthControl(_native, op, args);
     } on native.PixivFfiError catch (error) {
@@ -256,6 +277,10 @@ class OAuthService {
     native.PixivFfiErrorKindDto.localNetworkBlocked => LocalNetworkBlocked(
       error.message,
     ),
-    _ => OAuthException(error.message, statusCode: error.statusCode),
+    _ => OAuthException(
+      error.message,
+      statusCode: error.statusCode,
+      cause: error,
+    ),
   };
 }

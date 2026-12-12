@@ -154,7 +154,11 @@ void main() {
       ),
     );
     expect(_painted(tester), isTrue, reason: 'the card frame stands in');
-    final uncapped = WorkerImageProvider(world.worker, url);
+    final uncapped = WorkerImageProvider(
+      world.worker,
+      url,
+      maxDecodePixels: 24000000,
+    );
     await pumpIoUntil(
       tester,
       () =>
@@ -298,7 +302,11 @@ void main() {
 
     // Only the narrower resized entry should be populated — not the evicted
     // uncapped key.
-    final uncapped = WorkerImageProvider(world.worker, url);
+    final uncapped = WorkerImageProvider(
+      world.worker,
+      url,
+      maxDecodePixels: 24000000,
+    );
     expect(
       PaintingBinding.instance.imageCache.statusForKey(uncapped).tracked,
       isFalse,

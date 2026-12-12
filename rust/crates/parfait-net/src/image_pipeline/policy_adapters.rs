@@ -338,6 +338,11 @@ impl Default for ImageProgressThrottle {
 /// Callback invoked whenever policy execution emits [`PolicySideEffect`]s.
 pub type PolicySideEffectSink = Arc<dyn Fn(Vec<PolicySideEffect>) + Send + Sync>;
 
+/// Callback invoked after policy stream execution/completion so the pipeline can
+/// flush `PolicyState.pipeline_image_samples` into `FrontDiscovery` / `OriginRefresh`
+/// without draining `dart_side_effects` (`NET-12`).
+pub type PipelineSampleFlusher = Arc<dyn Fn() + Send + Sync>;
+
 /// Response returned when opening an `/img-original/` range-continued transfer.
 pub struct PolicyOriginalResponse {
     pub status_code: u16,
@@ -355,8 +360,7 @@ pub struct PolicyImageAttemptBackend {
     referer: String,
     continued_config: ContinuedFetchConfig,
     on_side_effects: PolicySideEffectSink,
-    discovery_memory: Option<ImageRouteDiscoveryMemory>,
-    bootstrap_no_sni_enabled: Option<Arc<AtomicBool>>,
+    on_samples_ready: Option<PipelineSampleFlusher>,
 }
 
 impl PolicyImageAttemptBackend {
@@ -373,22 +377,14 @@ impl PolicyImageAttemptBackend {
             referer: referer.into(),
             continued_config,
             on_side_effects,
-            discovery_memory: None,
-            bootstrap_no_sni_enabled: None,
+            on_samples_ready: None,
         }
     }
 
-    /// Attaches discovery memory and the bootstrap-origin flag so primary
-    /// attempts can pre-seed `ImageRouteTrack::sent` with the policy's top
-    /// candidate before `execute_stream` returns headers (enabling 2.5s
-    /// headers-stall hedging while `PolicyHttpRequest::track` is passed by value).
-    pub fn with_route_hint_sources(
-        mut self,
-        discovery_memory: ImageRouteDiscoveryMemory,
-        bootstrap_no_sni_enabled: Arc<AtomicBool>,
-    ) -> Self {
-        self.discovery_memory = Some(discovery_memory);
-        self.bootstrap_no_sni_enabled = Some(bootstrap_no_sni_enabled);
+    /// Installs a lock-decoupled pipeline sample flusher (`NET-12`) that drains
+    /// `PolicyState.pipeline_image_samples` without draining `dart_side_effects`.
+    pub fn with_sample_flusher(mut self, flusher: PipelineSampleFlusher) -> Self {
+        self.on_samples_ready = Some(flusher);
         self
     }
 
@@ -415,42 +411,13 @@ impl PolicyImageAttemptBackend {
         vec![("referer".to_owned(), self.referer.clone())]
     }
 
-    fn predict_first_image_candidate(&self, background: bool) -> Option<String> {
-        if self.policy.mode() == NetworkMode::DirectOnly {
-            return None;
+    fn flush_samples_if_configured(&self) {
+        if let Some(ref flusher) = self.on_samples_ready {
+            flusher();
         }
-        let mut candidates: Vec<String> = Vec::new();
-        if let Some(ech) = self.policy.cached_ech_config() {
-            if !ech.ech_config.is_empty() {
-                let id = self.policy.revision().network_identity;
-                let fronts = match &self.discovery_memory {
-                    Some(mem) => mem
-                        .discovery_or_initial(&id)
-                        .fronts_after(&ech.front_addresses),
-                    None => ImageRouteDiscovery::initial().fronts_after(&ech.front_addresses),
-                };
-                for front in fronts {
-                    candidates.push(format!("ech:{front}"));
-                }
-            }
-        }
-        if self
-            .bootstrap_no_sni_enabled
-            .as_ref()
-            .is_some_and(|flag| flag.load(Ordering::Acquire))
-        {
-            candidates.push("origin".to_owned());
-        }
-        if candidates.is_empty() {
-            return None;
-        }
-        self.policy
-            .image_scores_order(&candidates, background, None)
-            .into_iter()
-            .next()
     }
 
-    /// Opens an `/img-original/` transfer using `ParfaitNetworkPolicy::execute_continued_fetch`
+    /// Opens an `/img-original/` transfer using `ParfaitNetworkPolicy::execute_continued_fetch_keep_side_effects`
     /// (`NET-15`, `NET-16`), falling back cleanly to a plain 200 stream when the
     /// server ignores `Range`.
     pub async fn open_original(
@@ -471,10 +438,17 @@ impl PolicyImageAttemptBackend {
             track: None,
         };
 
-        let outcome = self
-            .policy
-            .execute_continued_fetch(req, self.continued_config, Some(cancel))
-            .await?;
+        let outcome = if self.on_samples_ready.is_some() {
+            self.policy
+                .execute_continued_fetch_keep_side_effects(req, self.continued_config, Some(cancel))
+                .await?
+        } else {
+            self.policy
+                .execute_continued_fetch(req, self.continued_config, Some(cancel))
+                .await?
+        };
+
+        self.flush_samples_if_configured();
 
         match outcome {
             PolicyContinuedOutcome::Continued {
@@ -490,10 +464,13 @@ impl PolicyImageAttemptBackend {
                     .and_then(|raw| parse_content_range(&raw))
                     .and_then(|r| r.total);
                 let route_label = route_label(&route);
-                let policy = Arc::clone(&self.policy);
-                let sink = Arc::clone(&self.on_side_effects);
+                let drain = DrainOnDrop {
+                    policy: Arc::clone(&self.policy),
+                    sink: Arc::clone(&self.on_side_effects),
+                    on_samples_ready: self.on_samples_ready.clone(),
+                };
                 let body: ImageBodyStream<PolicyError> = Box::pin(stream::unfold(
-                    (Some(cf_stream), DrainOnDrop { policy, sink }),
+                    (Some(cf_stream), drain),
                     |(mut opt_stream, drain)| async move {
                         let cf = opt_stream.as_mut()?;
                         match cf.next_chunk().await {
@@ -529,6 +506,7 @@ impl PolicyImageAttemptBackend {
                     plain.stream,
                     Arc::clone(&self.policy),
                     Arc::clone(&self.on_side_effects),
+                    self.on_samples_ready.clone(),
                 );
                 Ok(PolicyOriginalResponse {
                     status_code,
@@ -553,20 +531,24 @@ impl ImageAttemptBackend for PolicyImageAttemptBackend {
             let target_host = extract_host(&target_url).unwrap_or_default();
             let pixiv_img = is_pixiv_image(PixivDestinationPurpose::Image, &target_host);
 
-            let policy_track = if pixiv_img {
-                if request.track.avoid().is_empty() {
-                    if let Some(predicted) = self.predict_first_image_candidate(request.background)
-                    {
-                        request.track.record_sent(predicted);
-                    }
-                }
-                Some(PolicyTrack {
+            // Pass a shared `Arc<Mutex<PolicyTrack>>` plus a live selection hook
+            // into `policy.execute_stream_keep_side_effects_tracked(...)` so
+            // `select_image_route` calls `ImageRouteScores::order()` ONCE (`NET-04`)
+            // and publishes the actually selected candidate immediately before
+            // dialing (supporting 2.5s headers-stall hedging without double `order()`).
+            let shared_track = pixiv_img.then(|| {
+                Arc::new(Mutex::new(PolicyTrack {
                     avoid: request.track.avoid().clone(),
                     sent: BTreeSet::new(),
-                })
-            } else {
-                None
-            };
+                }))
+            });
+            let on_selected: Option<crate::policy::ImageCandidateSelectedCallback> = pixiv_img
+                .then(|| {
+                    let track_ref = request.track.clone();
+                    Arc::new(move |cand: &str| {
+                        track_ref.record_sent(cand.to_owned());
+                    }) as crate::policy::ImageCandidateSelectedCallback
+                });
 
             let req = PolicyHttpRequest {
                 purpose: PixivDestinationPurpose::Image,
@@ -576,16 +558,23 @@ impl ImageAttemptBackend for PolicyImageAttemptBackend {
                 body: Vec::new(),
                 background: request.background,
                 pin: None,
-                track: policy_track,
+                track: None,
             };
 
             let outcome = self
                 .policy
-                .execute_stream(req, Some(request.cancel.clone()))
+                .execute_stream_keep_side_effects_tracked(
+                    req,
+                    shared_track,
+                    on_selected,
+                    Some(request.cancel.clone()),
+                )
                 .await?;
 
-            if !outcome.side_effects.is_empty() {
-                (self.on_side_effects)(outcome.side_effects);
+            if let Some(ref flusher) = self.on_samples_ready {
+                flusher();
+            } else {
+                drain_into_sink(&self.policy, &self.on_side_effects);
             }
 
             if pixiv_img {
@@ -614,6 +603,7 @@ impl ImageAttemptBackend for PolicyImageAttemptBackend {
                 outcome.stream,
                 Arc::clone(&self.policy),
                 Arc::clone(&self.on_side_effects),
+                self.on_samples_ready.clone(),
             );
 
             Ok(ImageAttemptResponse {
@@ -953,11 +943,16 @@ fn build_probe_client(
 struct DrainOnDrop {
     policy: Arc<ParfaitNetworkPolicy>,
     sink: PolicySideEffectSink,
+    on_samples_ready: Option<PipelineSampleFlusher>,
 }
 
 impl DrainOnDrop {
     fn flush(&self) {
-        drain_into_sink(&self.policy, &self.sink);
+        if let Some(ref flusher) = self.on_samples_ready {
+            flusher();
+        } else {
+            drain_into_sink(&self.policy, &self.sink);
+        }
     }
 }
 
@@ -971,6 +966,7 @@ fn wrap_guarded_stream<S>(
     stream: S,
     policy: Arc<ParfaitNetworkPolicy>,
     sink: PolicySideEffectSink,
+    on_samples_ready: Option<PipelineSampleFlusher>,
 ) -> ImageBodyStream<PolicyError>
 where
     S: AsyncChunkStream + Send + 'static,
@@ -978,7 +974,14 @@ where
     // Field 0 (`opt_stream`) drops before field 1 (`drain`), so any Abandoned
     // side-effect recorded in `IdleGuardedStream::drop` is flushed immediately.
     Box::pin(stream::unfold(
-        (Some(stream), DrainOnDrop { policy, sink }),
+        (
+            Some(stream),
+            DrainOnDrop {
+                policy,
+                sink,
+                on_samples_ready,
+            },
+        ),
         |(mut opt_stream, drain)| async move {
             let s = opt_stream.as_mut()?;
             match s.next_chunk().await {
@@ -1012,6 +1015,8 @@ fn map_continued_error(err: ContinuedFetchError) -> PolicyError {
         ContinuedFetchError::Cancelled => {
             PolicyError::Transport(NetworkFailureKind::Cancelled, "cancelled".to_owned())
         }
+        ContinuedFetchError::Disposed => PolicyError::Disposed,
+        ContinuedFetchError::LocalNetworkBlocked(host) => PolicyError::LocalNetworkBlocked(host),
         ContinuedFetchError::Transport(kind, msg) => PolicyError::Transport(kind, msg),
         ContinuedFetchError::Mismatch(msg) => {
             PolicyError::Transport(NetworkFailureKind::Unknown, msg)
@@ -1257,8 +1262,12 @@ impl ContinuationOpener<LoopbackChunkStream> for LoopbackRangeOpener {
                     Some(abort_token.clone()),
                 )
                 .await
-                .map_err(|e| {
-                    ContinuedFetchError::Transport(classify_transport_error(&e), e.to_string())
+                .map_err(|e| match e {
+                    crate::error::TransportError::ClientDisposed => ContinuedFetchError::Disposed,
+                    other => ContinuedFetchError::Transport(
+                        classify_transport_error(&other),
+                        other.to_string(),
+                    ),
                 })?;
             let status_code = next.head.status_code;
             let content_range = find_header(&next.head.headers, "content-range");
@@ -1376,6 +1385,20 @@ impl super::ImagePipelineTransport for LoopbackImageTransport {
                                         Ok(None) => None,
                                         Err(ContinuedFetchError::Cancelled) => {
                                             Some((Err(super::ImagePipelineError::Dropped), s))
+                                        }
+                                        Err(ContinuedFetchError::Disposed) => Some((
+                                            Err(super::ImagePipelineError::Policy(
+                                                PolicyError::Disposed,
+                                            )),
+                                            s,
+                                        )),
+                                        Err(ContinuedFetchError::LocalNetworkBlocked(host)) => {
+                                            Some((
+                                                Err(super::ImagePipelineError::Policy(
+                                                    PolicyError::LocalNetworkBlocked(host),
+                                                )),
+                                                s,
+                                            ))
                                         }
                                         Err(err) => Some((
                                             Err(super::ImagePipelineError::Transport(

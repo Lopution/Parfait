@@ -57,7 +57,8 @@ export 'src/rust/api/image_pipeline.dart'
         imagePipelineDispose,
         imagePipelineFetch,
         imagePipelineNew,
-        imagePipelineProgressStream;
+        imagePipelineProgressStream,
+        imagePipelineRebuildWithPolicy;
 export 'src/rust/api/media.dart'
     show
         MediaFfiError,
@@ -115,6 +116,7 @@ export 'src/rust/api/pixiv.dart'
         PixivApiResponseDto,
         PixivFfiError,
         PixivFfiErrorKindDto,
+        PixivNetworkFailureKindDto,
         pixivClientControlSync,
         pixivClientExecute,
         pixivClientNew,
@@ -184,6 +186,7 @@ export 'src/rust/api/recommend.dart'
         RecTagFoldDto,
         RecTasteProfileDto,
         RecWorkSubtypeDto,
+        RecommendFfiError,
         recommendApplyAuthorDiversity,
         recommendApplyOonMultiplier,
         recommendBuildProfileAndSkip,

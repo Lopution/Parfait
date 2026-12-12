@@ -163,10 +163,12 @@ class NativeImageWorkerBackend implements ImageWorkerBackend {
       if (error.kind == native.ImagePipelineErrorKindDto.disposed &&
           !retriedOnRebuild &&
           _dead == null &&
-          !identical(pipeline, _pipeline) &&
           !entry.cancel.isCompleted &&
           _pending.containsKey(id)) {
-        return _runFetch(id, entry, foreground, retriedOnRebuild: true);
+        if (identical(pipeline, _pipeline)) syncPolicy();
+        if (!identical(pipeline, _pipeline)) {
+          return _runFetch(id, entry, foreground, retriedOnRebuild: true);
+        }
       }
       _finish(
         id,
@@ -181,10 +183,8 @@ class NativeImageWorkerBackend implements ImageWorkerBackend {
             error.message,
             statusCode: error.statusCode,
           ),
-          native.ImagePipelineErrorKindDto.localNetworkBlocked => FetchFailure(
-            id,
-            'local network blocked: ${error.message}',
-          ),
+          native.ImagePipelineErrorKindDto.localNetworkBlocked =>
+            LocalNetworkBlocked(error.message),
           _ => FetchFailure(id, error.message),
         }),
       );
@@ -316,7 +316,6 @@ class NativeImageWorkerBackend implements ImageWorkerBackend {
   void applyConfig(ImageWorkerConfig config) {
     if (_dead != null) return;
     final previous = _config;
-    _config = config;
     final latestPolicy = _policyReader();
     final needsRebuild =
         !identical(latestPolicy, _activePolicy) ||
@@ -326,6 +325,7 @@ class NativeImageWorkerBackend implements ImageWorkerBackend {
       _rebuildPipeline(latestPolicy, config);
       return;
     }
+    _config = config;
 
     _sync('set_image_mirror', {'mirrorSource': config.effectiveMirrorSource});
     _sync('set_bootstrap_no_sni', {'enabled': config.bootstrapNoSniEnabled});
@@ -350,19 +350,28 @@ class NativeImageWorkerBackend implements ImageWorkerBackend {
   Map<String, Object?>? _sync(String op, [Map<String, Object?>? args]) =>
       _controlSyncSafe(_pipeline, op, args);
 
+  /// Synchronously rebuilds the pipeline when the shared [NetworkAccessPolicy]
+  /// instance has been replaced, closing the window before async [applyConfig].
+  void syncPolicy() {
+    if (_dead != null) return;
+    final latest = _policyReader();
+    if (!identical(latest, _activePolicy)) _rebuildPipeline(latest, _config);
+  }
+
   void _rebuildPipeline(
     NetworkAccessPolicy nextPolicy,
     ImageWorkerConfig config,
   ) {
     final oldPipeline = _pipeline;
     final oldSub = _progressSub;
-    _progressSub = null;
-    _activePolicy = nextPolicy;
-    _lastPolicyRevision = nextPolicy.revision.value;
-    _pipeline = native.ParfaitImagePipelineBridge.create(
+    _pipeline = native.ParfaitImagePipelineBridge.rebuildWithPolicy(
+      old: oldPipeline,
       policy: nextPolicy.nativeHandle,
       config: config.toNativeConfigJson(_cacheDir),
     );
+    _activePolicy = nextPolicy;
+    _lastPolicyRevision = nextPolicy.revision.value;
+    _config = config;
     _attachProgressStream();
     if (config.deferredCacheScan) _asyncOp('wait_cache_ready');
     for (final url in _watchedUrls) {
@@ -370,7 +379,7 @@ class NativeImageWorkerBackend implements ImageWorkerBackend {
     }
     _drainSideEffects(oldPipeline);
     native.imagePipelineDispose(pipeline: oldPipeline);
-    if (oldSub != null) unawaited(oldSub.cancel());
+    unawaited(oldSub?.cancel());
   }
 
   /// Explicitly drains any accumulated Rust side-effects into the registered

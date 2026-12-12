@@ -3,7 +3,7 @@
 //! book/health (`NET-21`), pooled `ParfaitTransportClient` LRU cache (`NET-05`,
 //! `NET-07`), and secret-free diagnostics (`NET-13`).
 
-use std::collections::{BTreeMap, BTreeSet, HashMap};
+use std::collections::{BTreeMap, BTreeSet, HashMap, VecDeque};
 use std::fmt;
 use std::net::{IpAddr, Ipv4Addr};
 use std::time::Duration;
@@ -29,6 +29,12 @@ pub const ORIGIN_SKIP_AFTER: u32 = 3;
 pub const ORIGIN_SKIP_FOR_MS: i64 = 24 * 60 * 60 * 1000;
 pub const MAX_IMAGE_FRONTS: usize = 4;
 pub const MAX_NAMED_IMAGE_FRONTS: usize = 3;
+/// Bounded cap on `PolicyState.dart_side_effects` (drained by Dart persistence).
+pub const MAX_DART_SIDE_EFFECTS: usize = 1024;
+/// Bounded cap on `PolicyState.pipeline_image_samples` (drained exclusively by
+/// `ParfaitImagePipeline` for `FrontDiscovery` / `OriginRefresh` after releasing
+/// `PolicyState`'s mutex).
+pub const MAX_PIPELINE_IMAGE_SAMPLES: usize = 1024;
 
 pub const DIRECT_CONNECT_TIMEOUT: Duration = Duration::from_secs(3);
 pub const FALLBACK_CONNECT_TIMEOUT: Duration = Duration::from_secs(4);
@@ -651,18 +657,21 @@ impl OriginBook {
             addresses,
             index: 0,
         };
-        if !book.addresses.is_empty() && health.skips(book.current(), now_ms) {
-            book.move_on(health, now_ms);
+        if let Some(ip) = book.current() {
+            if health.skips(ip, now_ms) {
+                book.move_on(health, now_ms);
+            }
         }
         book
     }
 
-    pub fn current(&self) -> IpAddr {
-        self.addresses[self.index]
+    /// Returns the currently selected origin address, or `None` if the book is empty.
+    pub fn current(&self) -> Option<IpAddr> {
+        self.addresses.get(self.index).copied()
     }
 
     pub fn moved_off(&mut self, failed_ip: IpAddr, health: &OriginHealth, now_ms: i64) {
-        if !self.addresses.is_empty() && self.current() == failed_ip {
+        if self.current() == Some(failed_ip) {
             self.move_on(health, now_ms);
         }
     }
@@ -674,8 +683,10 @@ impl OriginBook {
         }
         for _ in 0..len {
             self.index = (self.index + 1) % len;
-            if !health.skips(self.current(), now_ms) {
-                break;
+            if let Some(ip) = self.current() {
+                if !health.skips(ip, now_ms) {
+                    break;
+                }
             }
         }
     }
@@ -791,7 +802,13 @@ pub struct PolicyState {
     pub fast_route_seeds: HashMap<String, IpAddr>,
     pub proven_origins: Vec<IpAddr>,
     pub diagnostics: NetworkDiagnostics,
-    pub side_effects: Vec<PolicySideEffect>,
+    /// Bounded side-effect queue drained by Dart persistence (`NET-12`, `PREF-09`).
+    pub dart_side_effects: VecDeque<PolicySideEffect>,
+    /// Separate bounded sample queue NEVER drained by Dart; drained exclusively
+    /// by `ParfaitImagePipeline` and fed to `FrontDiscovery` / `OriginRefresh`
+    /// AFTER releasing `PolicyState`'s mutex (prevents lock re-entry deadlock
+    /// and cross-caller starvation).
+    pub pipeline_image_samples: VecDeque<(String, ImageRouteSample)>,
     #[cfg(feature = "test-roots")]
     pub extra_roots_der: Vec<Vec<u8>>,
     #[cfg(feature = "test-roots")]
@@ -829,7 +846,8 @@ impl PolicyState {
             fast_route_seeds: HashMap::new(),
             proven_origins: Vec::new(),
             diagnostics: NetworkDiagnostics::new(config.max_diagnostic_events),
-            side_effects: Vec::new(),
+            dart_side_effects: VecDeque::new(),
+            pipeline_image_samples: VecDeque::new(),
             #[cfg(feature = "test-roots")]
             extra_roots_der: Vec::new(),
             #[cfg(feature = "test-roots")]
@@ -917,9 +935,13 @@ impl PolicyState {
     }
 
     pub fn forget_routes(&mut self) {
+        self.forget_routes_inner(false);
+    }
+
+    fn forget_routes_inner(&mut self, cancel_running: bool) {
         self.pool_epoch = self.pool_epoch.wrapping_add(1);
         for (_, client) in self.clients.drain(..) {
-            client.dispose(false);
+            client.dispose(cancel_running);
         }
         self.route_memory.clear();
         self.group_memory.clear();
@@ -932,7 +954,7 @@ impl PolicyState {
             return;
         }
         self.disposed = true;
-        self.forget_routes();
+        self.forget_routes_inner(true);
     }
 }
 
@@ -1015,7 +1037,7 @@ impl PolicyState {
             || self.pool_epoch != expected_pool_epoch
             || !self.revision_matches(&expected_revision)
         {
-            client.dispose(false);
+            client.dispose(self.disposed);
             self.check_usable()?;
             return Err(PolicyError::StaleRevision);
         }
@@ -1222,7 +1244,7 @@ impl PolicyState {
         }
         self.trim_route_memory();
         if let Some(ref eff) = effect {
-            self.side_effects.push(eff.clone());
+            self.push_dart_side_effect(eff.clone());
         }
         effect
     }
@@ -1344,7 +1366,7 @@ impl PolicyState {
         let ip = self
             .origin_books
             .get(host)
-            .map(OriginBook::current)
+            .and_then(OriginBook::current)
             .unwrap_or(DEFAULT_BOOTSTRAP_ORIGIN);
         NetworkRoute::bootstrap_no_sni(
             self.revision.clone(),
@@ -1370,7 +1392,8 @@ impl PolicyState {
         if !self.disposed && network_identity == self.revision.network_identity {
             self.image_scores.record(&sample, now_ms);
         }
-        self.side_effects.push(PolicySideEffect::ImageSample {
+        self.push_pipeline_image_sample(network_identity.to_owned(), sample.clone());
+        self.push_dart_side_effect(PolicySideEffect::ImageSample {
             network_identity: network_identity.to_owned(),
             sample,
         });
@@ -1385,7 +1408,7 @@ impl PolicyState {
         if !self.disposed && network_identity == self.revision.network_identity {
             self.image_scores.note_ranges(candidate, served);
         }
-        self.side_effects.push(PolicySideEffect::ImageRangeNote {
+        self.push_dart_side_effect(PolicySideEffect::ImageRangeNote {
             network_identity: network_identity.to_owned(),
             candidate: candidate.to_owned(),
             served,
@@ -1502,8 +1525,31 @@ impl PolicyState {
         });
     }
 
+    pub(crate) fn push_dart_side_effect(&mut self, effect: PolicySideEffect) {
+        if self.dart_side_effects.len() >= MAX_DART_SIDE_EFFECTS {
+            self.dart_side_effects.pop_front();
+        }
+        self.dart_side_effects.push_back(effect);
+    }
+
+    pub(crate) fn push_pipeline_image_sample(
+        &mut self,
+        network_identity: String,
+        sample: ImageRouteSample,
+    ) {
+        if self.pipeline_image_samples.len() >= MAX_PIPELINE_IMAGE_SAMPLES {
+            self.pipeline_image_samples.pop_front();
+        }
+        self.pipeline_image_samples
+            .push_back((network_identity, sample));
+    }
+
     pub fn drain_side_effects(&mut self) -> Vec<PolicySideEffect> {
-        std::mem::take(&mut self.side_effects)
+        self.dart_side_effects.drain(..).collect()
+    }
+
+    pub fn drain_pipeline_image_samples(&mut self) -> Vec<(String, ImageRouteSample)> {
+        self.pipeline_image_samples.drain(..).collect()
     }
 }
 
@@ -1689,5 +1735,107 @@ mod tests {
                 .unwrap(),
             ClientLookup::Hit(_)
         ));
+    }
+
+    #[test]
+    fn origin_book_handles_empty_addresses_without_panicking() {
+        let health = OriginHealth::default();
+        let mut empty = OriginBook::new(Vec::new(), &health, 1_000);
+        assert_eq!(empty.current(), None);
+        empty.moved_off(DEFAULT_BOOTSTRAP_ORIGIN, &health, 1_000);
+        assert_eq!(empty.current(), None);
+
+        let ip = IpAddr::V4(Ipv4Addr::new(210, 140, 139, 200));
+        let single = OriginBook::new(vec![ip], &health, 1_000);
+        assert_eq!(single.current(), Some(ip));
+    }
+
+    #[test]
+    fn dual_side_effect_queues_are_independent_and_bounded() {
+        let mut state = PolicyState::new(PolicyConfig::default());
+        let overflow = MAX_DART_SIDE_EFFECTS + 25;
+        for i in 0..overflow {
+            state.record_image_route_sample(
+                "initial",
+                ImageRouteSample::load("origin", 10_000, 50_000, 64_000, i as i64),
+                i as i64,
+            );
+        }
+        assert_eq!(state.dart_side_effects.len(), MAX_DART_SIDE_EFFECTS);
+        assert_eq!(
+            state.pipeline_image_samples.len(),
+            MAX_PIPELINE_IMAGE_SAMPLES
+        );
+
+        // Draining Dart persistence queue MUST NOT drain pipeline_image_samples.
+        let dart_drained = state.drain_side_effects();
+        assert_eq!(dart_drained.len(), MAX_DART_SIDE_EFFECTS);
+        assert!(state.dart_side_effects.is_empty());
+        assert_eq!(
+            state.pipeline_image_samples.len(),
+            MAX_PIPELINE_IMAGE_SAMPLES
+        );
+        // Oldest entries were evicted on overflow, retaining the newest `MAX_*` items.
+        if let Some(PolicySideEffect::ImageSample { sample, .. }) = dart_drained.first() {
+            assert_eq!(sample.at_ms, 25);
+        } else {
+            panic!("expected ImageSample");
+        }
+
+        // Pipeline queue independently delivers all retained samples.
+        let pipe_drained = state.drain_pipeline_image_samples();
+        assert_eq!(pipe_drained.len(), MAX_PIPELINE_IMAGE_SAMPLES);
+        assert_eq!(pipe_drained.first().unwrap().1.at_ms, 25);
+        assert!(state.pipeline_image_samples.is_empty());
+    }
+
+    #[tokio::test]
+    async fn policy_state_dispose_cancels_running_requests_on_pooled_clients() {
+        use tokio::net::TcpListener;
+
+        let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).await.unwrap();
+        let port = listener.local_addr().unwrap().port();
+        // Accept TCP and hold it open forever so request_bytes stays in flight.
+        let accept_task = tokio::spawn(async move {
+            let mut held = Vec::new();
+            while let Ok((stream, _)) = listener.accept().await {
+                held.push(stream);
+            }
+        });
+
+        let mut state = PolicyState::new(PolicyConfig::default());
+        let route = NetworkRoute::direct(state.revision.clone());
+        let client = state
+            .client_for(PixivDestinationPurpose::AppApi, &route, "127.0.0.1")
+            .unwrap();
+
+        let client_for_req = client.clone();
+        let req_task = tokio::spawn(async move {
+            client_for_req
+                .request_bytes(
+                    crate::client::TransportRequest {
+                        method: "GET".to_owned(),
+                        url: format!("http://127.0.0.1:{port}/hang"),
+                        headers: Vec::new(),
+                        body: Vec::new(),
+                    },
+                    None,
+                )
+                .await
+        });
+
+        tokio::time::sleep(Duration::from_millis(50)).await;
+        // Disposing PolicyState must call `client.dispose(true)` so the in-flight
+        // request cancels immediately instead of hanging until timeout.
+        state.dispose();
+        assert!(client.is_disposed());
+
+        let err = tokio::time::timeout(Duration::from_secs(1), req_task)
+            .await
+            .expect("in-flight request must cancel promptly on PolicyState::dispose")
+            .unwrap()
+            .unwrap_err();
+        assert_eq!(err, TransportError::Cancel);
+        accept_task.abort();
     }
 }

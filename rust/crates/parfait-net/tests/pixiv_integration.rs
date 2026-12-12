@@ -1240,3 +1240,167 @@ async fn policy_pixiv_transport_preserves_learned_side_effects_local_block_and_d
 
     server.abort();
 }
+
+#[tokio::test]
+async fn pixiv_client_and_oauth_support_live_language_update_cooldown_clear_and_cert_failure_kind()
+{
+    use parfait_core::net::destination::NetworkFailureKind;
+
+    // 1. Live language tag update preserves 429 cooldowns; clear_429_cooldown clears per-account or all.
+    let core = PixivClientCore::new(
+        PixivHttpClientConfig {
+            language_tag: "zh-CN".to_owned(),
+            ..PixivHttpClientConfig::default()
+        },
+        None,
+        Arc::new(|| 1_000),
+    );
+    core.record_429("acc-1", Some("12"), Some(1_000));
+    core.record_429("acc-2", Some("12"), Some(1_000));
+    core.set_language_tag("ja-JP");
+    assert_eq!(core.language_tag(), "ja-JP");
+    let headers = core.api_headers(Some("tok"), None, Some(1_000));
+    assert!(headers
+        .iter()
+        .any(|(k, v)| k == "Accept-Language" && v == "ja-JP"));
+    assert_eq!(core.check_read_cooldown("acc-1", Some(2_000)), Some(11_000));
+
+    core.clear_429_cooldown(Some("acc-1"));
+    assert_eq!(core.check_read_cooldown("acc-1", Some(2_000)), None);
+    assert_eq!(core.check_read_cooldown("acc-2", Some(2_000)), Some(11_000));
+    core.clear_429_cooldown(None);
+    assert_eq!(core.check_read_cooldown("acc-2", Some(2_000)), None);
+
+    // 2. OAuthService live language update preserves live PKCE session and updates token headers.
+    struct CertMismatchTransport;
+    impl PixivHttpTransport for CertMismatchTransport {
+        fn send(
+            &self,
+            _request: PixivRawRequest,
+            _timeout: Duration,
+            _cancel: Option<CancellationToken>,
+        ) -> BoxFuture<'_, Result<PixivRawResponse, PixivTransportError>> {
+            Box::pin(async {
+                Err(PixivTransportError::Network(
+                    NetworkFailureKind::CertificateMismatch,
+                    "forged cert".to_owned(),
+                ))
+            })
+        }
+    }
+
+    let oauth = OAuthService::new(
+        OAuthServiceConfig {
+            language_tag: "zh-CN".to_owned(),
+            ..OAuthServiceConfig::default()
+        },
+        Some(Arc::new(CertMismatchTransport)),
+    )
+    .expect("oauth");
+    let _session = oauth.begin_session().expect("begin");
+    assert!(oauth.has_live_session());
+    oauth.set_language_tag("en-US");
+    assert!(oauth.has_live_session());
+    let refresh_req = oauth.build_refresh_request("r-tok");
+    assert!(refresh_req
+        .headers
+        .iter()
+        .any(|(k, v)| k == "Accept-Language" && v == "en-US"));
+
+    // 3. CertificateMismatch preserves structured NetworkFailureKind on OAuthError (NET-07).
+    let cert_err = oauth
+        .refresh_session("r-tok", None)
+        .await
+        .expect_err("cert mismatch");
+    assert_eq!(cert_err.kind, OAuthErrorKind::Network);
+    assert_eq!(
+        cert_err.failure_kind,
+        Some(NetworkFailureKind::CertificateMismatch)
+    );
+}
+
+#[tokio::test]
+async fn pixiv_client_core_dispose_cancels_active_coalesced_get_and_rejects_subsequent_requests() {
+    use tokio::sync::Notify;
+
+    struct BlockingTransport {
+        calls: AtomicUsize,
+        entered: Arc<Notify>,
+        cancelled: Arc<Notify>,
+    }
+
+    impl PixivHttpTransport for BlockingTransport {
+        fn send(
+            &self,
+            _request: PixivRawRequest,
+            _timeout: Duration,
+            cancel: Option<CancellationToken>,
+        ) -> BoxFuture<'_, Result<PixivRawResponse, PixivTransportError>> {
+            self.calls.fetch_add(1, Ordering::AcqRel);
+            let entered = Arc::clone(&self.entered);
+            let cancelled = Arc::clone(&self.cancelled);
+            Box::pin(async move {
+                entered.notify_waiters();
+                if let Some(tok) = cancel {
+                    tok.cancelled().await;
+                    cancelled.notify_waiters();
+                } else {
+                    std::future::pending::<()>().await;
+                }
+                Err(PixivTransportError::Cancelled)
+            })
+        }
+    }
+
+    let entered = Arc::new(Notify::new());
+    let cancelled = Arc::new(Notify::new());
+    let transport = Arc::new(BlockingTransport {
+        calls: AtomicUsize::new(0),
+        entered: Arc::clone(&entered),
+        cancelled: Arc::clone(&cancelled),
+    });
+    let core = Arc::new(PixivClientCore::new(
+        PixivHttpClientConfig::default(),
+        Some(Arc::clone(&transport) as Arc<dyn PixivHttpTransport>),
+        Arc::new(|| 1_000),
+    ));
+
+    let url = "https://app-api.pixiv.net/v1/illust/recommended";
+    let c1 = Arc::clone(&core);
+    let c2 = Arc::clone(&core);
+    let f1 = tokio::spawn(async move {
+        c1.issue(url, "GET", Vec::new(), None, "tok", None, None)
+            .await
+    });
+    let f2 = tokio::spawn(async move {
+        c2.issue(url, "GET", Vec::new(), None, "tok", None, None)
+            .await
+    });
+
+    tokio::time::timeout(Duration::from_secs(2), entered.notified())
+        .await
+        .expect("coalesced GET entered transport");
+    assert_eq!(transport.calls.load(Ordering::Acquire), 1);
+
+    core.dispose();
+    assert!(core.is_disposed());
+
+    tokio::time::timeout(Duration::from_secs(2), cancelled.notified())
+        .await
+        .expect("dispose cancelled active coalesced GET flight");
+    assert_eq!(f1.await.unwrap(), Err(PixivApiError::Cancelled));
+    assert_eq!(f2.await.unwrap(), Err(PixivApiError::Cancelled));
+
+    // Subsequent GET and POST requests fail immediately without touching transport.
+    assert_eq!(
+        core.issue(url, "GET", Vec::new(), None, "tok", None, None)
+            .await,
+        Err(PixivApiError::Cancelled)
+    );
+    assert_eq!(
+        core.issue(url, "POST", b"a=1".to_vec(), None, "tok", None, None)
+            .await,
+        Err(PixivApiError::Cancelled)
+    );
+    assert_eq!(transport.calls.load(Ordering::Acquire), 1);
+}

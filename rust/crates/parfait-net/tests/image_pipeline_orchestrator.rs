@@ -2555,3 +2555,347 @@ fn on_idle_and_drain_outside_tokio_runtime_never_panic() {
     pipeline.dispose();
     policy.dispose();
 }
+
+#[tokio::test]
+async fn new_with_cache_shares_single_disk_cache_instance_across_policy_rebuilds() {
+    let dir = TempDirGuard::new("new_with_cache_rebuild");
+    let policy1 = make_noop_policy(NetworkMode::Automatic, "wifi:one");
+    let policy2 = make_noop_policy(NetworkMode::Automatic, "wifi:two");
+
+    let mut cfg1 = ImagePipelineConfig::new(dir.path());
+    cfg1.deferred_cache_scan = false;
+    let old_pipeline = ParfaitImagePipeline::new(Arc::clone(&policy1), cfg1).unwrap();
+
+    // Store one image into the old pipeline's cache.
+    let url = "https://i.pximg.net/img-master/shared_cache_rebuild.jpg";
+    let payload = pattern_bytes(1024);
+    old_pipeline
+        .cache()
+        .store_bytes(url, payload.clone())
+        .await
+        .unwrap();
+
+    // Rebuild onto policy2 sharing `old_pipeline.cache().clone()` via `new_with_cache`.
+    let mut cfg2 = ImagePipelineConfig::new(dir.path());
+    cfg2.deferred_cache_scan = true; // Must NOT trigger a second scan because cache is reused!
+    let rebuilt = ParfaitImagePipeline::new_with_cache(
+        Arc::clone(&policy2),
+        old_pipeline.cache().clone(),
+        cfg2,
+    );
+
+    assert!(
+        rebuilt.cache().same_instance(old_pipeline.cache()),
+        "rebuilt pipeline must share the exact same Arc<CacheInner>"
+    );
+    assert!(!rebuilt.cache().is_scanning());
+    assert_eq!(rebuilt.cache().entry_count(), 1);
+    assert_eq!(rebuilt.cache().total_bytes(), payload.len() as u64);
+
+    // Disposing old_pipeline does NOT break rebuilt's cache hits.
+    old_pipeline.dispose();
+    let hit = rebuilt
+        .fetch(FetchImageRequest::foreground(url))
+        .await
+        .expect("rebuilt pipeline hits shared cache immediately");
+    assert!(hit.from_cache);
+    assert_eq!(hit.bytes, payload.len() as u64);
+
+    rebuilt.dispose();
+    policy1.dispose();
+    policy2.dispose();
+}
+
+#[tokio::test]
+async fn dual_queues_prevent_dart_drain_from_starving_front_discovery_and_origin_refresh_without_deadlock(
+) {
+    let dir = TempDirGuard::new("dual_queues_no_starve");
+    let policy = make_noop_policy(NetworkMode::Automatic, "home");
+    let mirror = Arc::new(RwLock::new(ImageMirrorSpec::Direct));
+    let front_backend = Arc::new(ScriptedFrontBackend {
+        policy: Arc::clone(&policy),
+        discovery: Mutex::new(ImageRouteDiscovery::initial()),
+    });
+    let proven_ip = IpAddr::V4(Ipv4Addr::new(210, 140, 139, 201));
+    let origin_backend = Arc::new(ScriptedOriginBackend {
+        origins: vec![proven_ip],
+        saved: Mutex::new(None),
+    });
+
+    let mut cfg = ImagePipelineConfig::new(dir.path());
+    cfg.deferred_cache_scan = false;
+    cfg.bootstrap_no_sni_enabled = true;
+    cfg.clock = Some(Arc::new(|| 1_700_000_000_000i64));
+    cfg.discovery_rng = Some(Box::new(SeededFrontRng::new(42)));
+
+    let transport = Arc::new(FirstBreaksTransport {
+        attempts: AtomicUsize::new(0),
+        first_started: Notify::new(),
+        release_first: Notify::new(),
+        first_status: None,
+        payload: Vec::new(),
+    });
+
+    let pipeline = ParfaitImagePipeline::with_backends(
+        Arc::clone(&policy),
+        cfg,
+        mirror,
+        transport,
+        front_backend,
+        origin_backend,
+    )
+    .unwrap();
+
+    // Record RUN_AFTER_LOADS samples on the shared policy.
+    let loads = FrontDiscoveryRules::RUN_AFTER_LOADS as i64;
+    for i in 0..loads {
+        policy.record_image_route_sample(
+            "home",
+            ImageRouteSample::load(
+                "ech:104.18.10.118",
+                50_000,
+                200_000,
+                16_384,
+                1_700_000_000_000 + i,
+            ),
+            Some(1_700_000_000_000 + i),
+        );
+    }
+
+    // Simulate Dart `drainNativeSideEffects()` draining `dart_side_effects` FIRST
+    // before `pipeline.on_idle()` runs.
+    let dart_drained = policy.drain_side_effects();
+    assert_eq!(dart_drained.len(), loads as usize);
+    assert!(policy.drain_side_effects().is_empty());
+
+    // Now `pipeline.on_idle()` MUST still receive all 20 samples via `pipeline_image_samples`
+    // (without deadlocking when FrontDiscovery::note_sample re-acquires PolicyState's mutex!)
+    // and trigger both FrontDiscovery and OriginRefresh.
+    pipeline.on_idle();
+    tokio::time::timeout(Duration::from_secs(5), pipeline.front_discovery_settled())
+        .await
+        .expect("front discovery settled without deadlock or starvation");
+    tokio::time::timeout(Duration::from_secs(5), pipeline.origin_refresh_settled())
+        .await
+        .expect("origin refresh settled without deadlock or starvation");
+
+    let pipe_effects = pipeline.drain_side_effects();
+    assert!(
+        pipe_effects.iter().any(|e| matches!(
+            e,
+            ImagePipelineSideEffect::RouteDiscoveryUpdated { network_identity, discovery }
+            if network_identity == "home" && discovery.last_run_at_ms.is_some()
+        )),
+        "FrontDiscovery must still fire after Dart drained dart_side_effects: {pipe_effects:?}"
+    );
+    assert!(
+        pipe_effects.iter().any(|e| matches!(
+            e,
+            ImagePipelineSideEffect::ProvenOriginsUpdated { origins }
+            if origins.addresses == vec![proven_ip]
+        )),
+        "OriginRefresh must still fire after Dart drained dart_side_effects: {pipe_effects:?}"
+    );
+
+    pipeline.dispose();
+    policy.dispose();
+}
+
+#[tokio::test]
+async fn original_non_200_error_body_drain_aborts_immediately_on_cancel() {
+    struct StalledNon200OriginalTransport {
+        opened: Notify,
+    }
+    impl ImagePipelineTransport for StalledNon200OriginalTransport {
+        fn send_attempt(
+            &self,
+            _request: ImageAttemptRequest,
+        ) -> BoxFuture<'_, Result<ImageAttemptResponse<ImagePipelineError>, ImagePipelineError>>
+        {
+            Box::pin(async { Err(ImagePipelineError::Transport("unused".to_owned())) })
+        }
+
+        fn open_original(
+            &self,
+            _canonical_url: String,
+            _background: bool,
+            _cancel: CancellationToken,
+        ) -> BoxFuture<'_, Result<OpenedOriginalStream, ImagePipelineError>> {
+            self.opened.notify_waiters();
+            // Non-200 error response whose body stream never ends.
+            let pending_body: ImageBodyStream<ImagePipelineError> =
+                Box::pin(futures_util::stream::pending::<
+                    Result<Bytes, ImagePipelineError>,
+                >());
+            Box::pin(async move {
+                Ok(OpenedOriginalStream {
+                    status_code: 503,
+                    total_bytes: None,
+                    route: Some("origin".to_owned()),
+                    body: pending_body,
+                })
+            })
+        }
+    }
+
+    let dir = TempDirGuard::new("original_non_200_cancel");
+    let policy = make_noop_policy(NetworkMode::Automatic, "home");
+    let mirror = Arc::new(RwLock::new(ImageMirrorSpec::Direct));
+    let transport = Arc::new(StalledNon200OriginalTransport {
+        opened: Notify::new(),
+    });
+    let mut cfg = ImagePipelineConfig::new(dir.path());
+    cfg.deferred_cache_scan = false;
+
+    let pipeline = ParfaitImagePipeline::with_backends(
+        Arc::clone(&policy),
+        cfg,
+        mirror,
+        Arc::clone(&transport) as Arc<dyn ImagePipelineTransport>,
+        Arc::new(NoopFrontBackend {
+            identity: "home".to_owned(),
+        }),
+        Arc::new(NoopOriginBackend),
+    )
+    .unwrap();
+
+    let cancel = CancellationToken::new();
+    let cancel_bg = cancel.clone();
+    let p = pipeline.clone();
+    let fetch_task = tokio::spawn(async move {
+        p.fetch(
+            FetchImageRequest::foreground("https://i.pximg.net/img-original/stalled_503.png")
+                .with_cancel(cancel_bg),
+        )
+        .await
+    });
+
+    tokio::time::timeout(Duration::from_secs(2), transport.opened.notified())
+        .await
+        .expect("opened non-200 original");
+    cancel.cancel();
+
+    let err = tokio::time::timeout(Duration::from_secs(1), fetch_task)
+        .await
+        .expect("cancel must abort non-200 body drain promptly")
+        .unwrap()
+        .unwrap_err();
+    assert!(matches!(err, ImagePipelineError::Dropped), "got {err:?}");
+
+    pipeline.dispose();
+    policy.dispose();
+}
+
+#[tokio::test]
+async fn sync_network_revision_resets_front_discovery_on_initial_identity_rebind() {
+    let dir = TempDirGuard::new("sync_rev_initial_rebind_front");
+    let policy = make_noop_policy(NetworkMode::Automatic, "initial");
+    let mirror = Arc::new(RwLock::new(ImageMirrorSpec::Direct));
+    let front_backend = Arc::new(ScriptedFrontBackend {
+        policy: Arc::clone(&policy),
+        discovery: Mutex::new(ImageRouteDiscovery::initial()),
+    });
+    let transport = Arc::new(FirstBreaksTransport {
+        attempts: AtomicUsize::new(0),
+        first_started: Notify::new(),
+        release_first: Notify::new(),
+        first_status: None,
+        payload: Vec::new(),
+    });
+
+    let mut cfg = ImagePipelineConfig::new(dir.path());
+    cfg.deferred_cache_scan = false;
+    cfg.clock = Some(Arc::new(|| 1_700_000_000_000i64));
+    cfg.discovery_rng = Some(Box::new(SeededFrontRng::new(7)));
+
+    let pipeline = ParfaitImagePipeline::with_backends(
+        Arc::clone(&policy),
+        cfg,
+        mirror,
+        transport,
+        front_backend,
+        Arc::new(NoopOriginBackend),
+    )
+    .unwrap();
+
+    // Feed RUN_AFTER_LOADS - 1 (19) loads while still on `0/initial`.
+    let loads_before = (FrontDiscoveryRules::RUN_AFTER_LOADS - 1) as i64;
+    for i in 0..loads_before {
+        policy.record_image_route_sample(
+            "initial",
+            ImageRouteSample::load(
+                "ech:104.18.10.118",
+                40_000,
+                100_000,
+                16_384,
+                1_700_000_000_000 + i,
+            ),
+            Some(1_700_000_000_000 + i),
+        );
+    }
+    pipeline.on_idle();
+    pipeline.front_discovery_settled().await;
+    let _ = pipeline.drain_side_effects();
+
+    // Rebind `0/initial -> 0/wifi:home` externally on shared policy, then sync.
+    let (bound, did_rebind) = policy.bind_initial_network_identity("wifi:home");
+    assert!(did_rebind);
+    assert_eq!(bound.value, 0);
+    let synced = pipeline.sync_network_revision();
+    assert_eq!(synced.value, 0);
+    assert_eq!(synced.network_identity, "wifi:home");
+
+    // 1 single sample on `wifi:home` MUST NOT trigger discovery (proving FrontDiscovery's
+    // load counter was reset on the `0/initial -> 0/wifi:home` rebind!).
+    policy.record_image_route_sample(
+        "wifi:home",
+        ImageRouteSample::load(
+            "ech:104.18.10.118",
+            40_000,
+            100_000,
+            16_384,
+            1_700_000_000_100,
+        ),
+        Some(1_700_000_000_100),
+    );
+    pipeline.on_idle();
+    pipeline.front_discovery_settled().await;
+    let after_one = pipeline.drain_side_effects();
+    assert!(
+        !after_one
+            .iter()
+            .any(|e| matches!(e, ImagePipelineSideEffect::RouteDiscoveryUpdated { .. })),
+        "FrontDiscovery load counter should have reset on 0/initial -> 0/wifi:home rebind"
+    );
+
+    // Remaining 19 samples on `wifi:home` reach RUN_AFTER_LOADS (20) and trigger discovery for `wifi:home`.
+    for i in 1..FrontDiscoveryRules::RUN_AFTER_LOADS as i64 {
+        policy.record_image_route_sample(
+            "wifi:home",
+            ImageRouteSample::load(
+                "ech:104.18.10.118",
+                40_000,
+                100_000,
+                16_384,
+                1_700_000_000_200 + i,
+            ),
+            Some(1_700_000_000_200 + i),
+        );
+    }
+    pipeline.on_idle();
+    tokio::time::timeout(Duration::from_secs(5), pipeline.front_discovery_settled())
+        .await
+        .expect("discovery settles on wifi:home");
+    let after_twenty = pipeline.drain_side_effects();
+    assert!(
+        after_twenty.iter().any(|e| matches!(
+            e,
+            ImagePipelineSideEffect::RouteDiscoveryUpdated { network_identity, discovery }
+            if network_identity == "wifi:home" && discovery.last_run_at_ms.is_some()
+        )),
+        "expected RouteDiscoveryUpdated for wifi:home: {after_twenty:?}"
+    );
+
+    pipeline.dispose();
+    policy.dispose();
+}

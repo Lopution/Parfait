@@ -460,12 +460,11 @@ abstract final class TransportFailureClassifier {
     // so a certificate failure cannot be mistaken for a generic connection
     // error.
     if (error is native.TransportWrappedClientException) {
-      return _classifyTransport(error.transportException);
-    }
-    if (error is native.TransportException) {
-      return _classifyTransport(error);
+      return classify(error.transportException);
     }
     final kind = switch (error) {
+      native.TransportException() => _classifyTransport(error),
+      native.PixivFfiError() => _classifyPixivFfi(error),
       NetworkFailureException(:final kind) => kind,
       // A secure-resolution failure is a DNS-class transport failure: no
       // address was ever produced, so nothing reached the server.
@@ -552,36 +551,39 @@ abstract final class TransportFailureClassifier {
     return fallback;
   }
 
-  static NetworkFailure _classifyTransport(native.TransportException error) {
-    return switch (error) {
-      native.TransportInvalidCertificateException() => NetworkFailure(
-        NetworkFailureKind.certificateMismatch,
-        cause: error,
-      ),
-      native.TransportTimeoutException() => NetworkFailure(
-        NetworkFailureKind.timeout,
-        cause: error,
-      ),
-      native.TransportCancelException() => NetworkFailure(
-        NetworkFailureKind.cancelled,
-        cause: error,
-      ),
-      native.TransportConnectionException(:final message) => NetworkFailure(
-        _classifyText(
-          message,
-          fallback: NetworkFailureKind.connect,
-          handshakeFirst: false,
-        ),
-        cause: error,
-      ),
-      native.TransportProtocolException() ||
-      native.TransportClientDisposedException() ||
-      native.TransportUnknownException() => NetworkFailure(
-        NetworkFailureKind.unknown,
-        cause: error,
-      ),
-    };
-  }
+  static NetworkFailureKind _classifyTransport(
+    native.TransportException error,
+  ) => switch (error) {
+    native.TransportInvalidCertificateException() =>
+      NetworkFailureKind.certificateMismatch,
+    native.TransportTimeoutException() => NetworkFailureKind.timeout,
+    native.TransportCancelException() => NetworkFailureKind.cancelled,
+    native.TransportConnectionException(:final message) => _classifyText(
+      message,
+      fallback: NetworkFailureKind.connect,
+      handshakeFirst: false,
+    ),
+    native.TransportProtocolException() ||
+    native.TransportClientDisposedException() ||
+    native.TransportUnknownException() => NetworkFailureKind.unknown,
+  };
+
+  static NetworkFailureKind _classifyPixivFfi(native.PixivFfiError e) =>
+      switch (e.failureKind) {
+        null ||
+        native.PixivNetworkFailureKindDto.localNetworkBlocked ||
+        native.PixivNetworkFailureKindDto.unknown => switch (e.kind) {
+          native.PixivFfiErrorKindDto.cancelled => NetworkFailureKind.cancelled,
+          native.PixivFfiErrorKindDto.timeout => NetworkFailureKind.timeout,
+          native.PixivFfiErrorKindDto.unauthorized => NetworkFailureKind.auth,
+          native.PixivFfiErrorKindDto.rateLimited =>
+            NetworkFailureKind.rateLimit,
+          native.PixivFfiErrorKindDto.http => NetworkFailureKind.http,
+          native.PixivFfiErrorKindDto.format => NetworkFailureKind.parse,
+          _ => NetworkFailureKind.unknown,
+        },
+        final fk => NetworkFailureKind.values.byName(fk.name),
+      };
 }
 
 /// Safe, bounded diagnostics. Events carry only canonical host and route

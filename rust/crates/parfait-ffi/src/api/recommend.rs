@@ -6,6 +6,7 @@
 //! the Flutter UI thread without spawning uninitialized Dart worker isolates.
 
 use std::collections::{HashMap, HashSet};
+use std::fmt;
 
 use flutter_rust_bridge::frb;
 use parfait_core::recommend::{
@@ -19,6 +20,25 @@ use parfait_core::recommend::{
     RecommendationSignalKind, ScoredCandidateRef, SeedCandidate, SoftDislikeEntry,
     SoftDislikeTargetKind, TagFoldTable, TasteProfile, WorkSubtype,
 };
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct RecommendFfiError {
+    pub message: String,
+}
+
+impl fmt::Display for RecommendFfiError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(&self.message)
+    }
+}
+
+impl std::error::Error for RecommendFfiError {}
+
+fn join_error(op: &str, err: tokio::task::JoinError) -> RecommendFfiError {
+    RecommendFfiError {
+        message: format!("{op} worker failed: {err}"),
+    }
+}
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum RecContentTypeDto {
@@ -773,10 +793,10 @@ pub fn recommend_build_taste_profile(input: RecBuildProfileInputDto) -> RecTaste
 
 pub async fn recommend_build_taste_profile_async(
     input: RecBuildProfileInputDto,
-) -> RecTasteProfileDto {
+) -> Result<RecTasteProfileDto, RecommendFfiError> {
     tokio::task::spawn_blocking(move || recommend_build_taste_profile(input))
         .await
-        .expect("recommend_build_taste_profile_async worker failed")
+        .map_err(|err| join_error("recommend_build_taste_profile_async", err))
 }
 
 #[frb(sync)]
@@ -812,10 +832,10 @@ pub fn recommend_build_profile_and_skip(
 
 pub async fn recommend_build_profile_and_skip_async(
     input: RecBuildProfileAndSkipInputDto,
-) -> RecProfileAndSkipOutputDto {
+) -> Result<RecProfileAndSkipOutputDto, RecommendFfiError> {
     tokio::task::spawn_blocking(move || recommend_build_profile_and_skip(input))
         .await
-        .expect("recommend_build_profile_and_skip_async worker failed")
+        .map_err(|err| join_error("recommend_build_profile_and_skip_async", err))
 }
 
 #[frb(sync)]
@@ -830,10 +850,10 @@ pub fn recommend_build_skip_evidence(input: RecBuildSkipInputDto) -> RecNegative
 
 pub async fn recommend_build_skip_evidence_async(
     input: RecBuildSkipInputDto,
-) -> RecNegativeSkipEvidenceDto {
+) -> Result<RecNegativeSkipEvidenceDto, RecommendFfiError> {
     tokio::task::spawn_blocking(move || recommend_build_skip_evidence(input))
         .await
-        .expect("recommend_build_skip_evidence_async worker failed")
+        .map_err(|err| join_error("recommend_build_skip_evidence_async", err))
 }
 
 #[frb(sync)]
@@ -904,8 +924,10 @@ pub fn recommend_rank_candidates(input: RecRankInputDto) -> RecRankOutputDto {
     .into()
 }
 
-pub async fn recommend_rank_candidates_async(input: RecRankInputDto) -> RecRankOutputDto {
+pub async fn recommend_rank_candidates_async(
+    input: RecRankInputDto,
+) -> Result<RecRankOutputDto, RecommendFfiError> {
     tokio::task::spawn_blocking(move || recommend_rank_candidates(input))
         .await
-        .expect("recommend_rank_candidates_async worker failed")
+        .map_err(|err| join_error("recommend_rank_candidates_async", err))
 }

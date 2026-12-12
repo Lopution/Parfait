@@ -21,10 +21,10 @@ use std::time::Duration;
 
 use flutter_rust_bridge::frb;
 use parfait_net::image_pipeline::{
-    ExtraFront, FetchImageRequest, FrontColo, HedgeConfig, HedgeWinner, ImageMirrorSpec,
-    ImagePipelineConfig, ImagePipelineError, ImagePipelineSideEffect, ImageRouteDiscovery,
-    LoopbackImageTransport, NoopFrontDiscoveryBackend, NoopOriginRefreshBackend,
-    ParfaitImagePipeline, ProvenOrigins,
+    DiskImageCache, ExtraFront, FetchImageRequest, FrontColo, HedgeConfig, HedgeWinner,
+    ImageMirrorSpec, ImagePipelineConfig, ImagePipelineError, ImagePipelineSideEffect,
+    ImageRouteDiscovery, LoopbackImageTransport, NoopFrontDiscoveryBackend,
+    NoopOriginRefreshBackend, ParfaitImagePipeline, ProvenOrigins,
 };
 use parfait_net::policy::{route_kind_name, ContinuedFetchConfig, PolicyError};
 use serde::Deserialize;
@@ -225,8 +225,28 @@ pub fn image_pipeline_new(
     policy: &NativeNetworkPolicy,
     config_json: String,
 ) -> Result<NativeImagePipeline, ImagePipelineFfiError> {
+    build_pipeline_from_json(policy, &config_json, None)
+}
+
+/// Rebuilds a [`NativeImagePipeline`] onto `policy` while sharing `old`'s
+/// existing [`DiskImageCache`] (`Arc<CacheInner>`) so no concurrent startup scan
+/// runs against the same cache directory (`IMG-12`).
+#[frb(sync)]
+pub fn image_pipeline_rebuild_with_policy(
+    old: &NativeImagePipeline,
+    policy: &NativeNetworkPolicy,
+    config_json: String,
+) -> Result<NativeImagePipeline, ImagePipelineFfiError> {
+    build_pipeline_from_json(policy, &config_json, Some(old.inner.cache().clone()))
+}
+
+fn build_pipeline_from_json(
+    policy: &NativeNetworkPolicy,
+    config_json: &str,
+    reuse_cache: Option<DiskImageCache>,
+) -> Result<NativeImagePipeline, ImagePipelineFfiError> {
     let _rt = enter_runtime_if_needed();
-    let init: PipelineInitJson = serde_json::from_str(&config_json).map_err(|e| {
+    let init: PipelineInitJson = serde_json::from_str(config_json).map_err(|e| {
         ImagePipelineFfiError::invalid(format!("invalid pipeline config JSON: {e}"))
     })?;
 
@@ -327,25 +347,41 @@ pub fn image_pipeline_new(
             cfg.continued_fetch_config,
         )
         .map_err(ImagePipelineFfiError::invalid)?;
-        ParfaitImagePipeline::with_backends(
-            Arc::clone(&shared_policy),
-            cfg,
-            mirror,
-            Arc::new(transport),
-            Arc::new(NoopFrontDiscoveryBackend::new(shared_policy)),
-            Arc::new(NoopOriginRefreshBackend),
-        )
-        .map_err(|e| ImagePipelineFfiError {
-            kind: ImagePipelineErrorKindDto::Cache,
-            status_code: None,
-            message: e.to_string(),
-        })?
+        match reuse_cache {
+            Some(cache) => ParfaitImagePipeline::with_backends_and_cache(
+                Arc::clone(&shared_policy),
+                cache,
+                cfg,
+                mirror,
+                Arc::new(transport),
+                Arc::new(NoopFrontDiscoveryBackend::new(shared_policy)),
+                Arc::new(NoopOriginRefreshBackend),
+            ),
+            None => ParfaitImagePipeline::with_backends(
+                Arc::clone(&shared_policy),
+                cfg,
+                mirror,
+                Arc::new(transport),
+                Arc::new(NoopFrontDiscoveryBackend::new(shared_policy)),
+                Arc::new(NoopOriginRefreshBackend),
+            )
+            .map_err(|e| ImagePipelineFfiError {
+                kind: ImagePipelineErrorKindDto::Cache,
+                status_code: None,
+                message: e.to_string(),
+            })?,
+        }
     } else {
-        ParfaitImagePipeline::new(shared_policy, cfg).map_err(|e| ImagePipelineFfiError {
-            kind: ImagePipelineErrorKindDto::Cache,
-            status_code: None,
-            message: e.to_string(),
-        })?
+        match reuse_cache {
+            Some(cache) => ParfaitImagePipeline::new_with_cache(shared_policy, cache, cfg),
+            None => ParfaitImagePipeline::new(shared_policy, cfg).map_err(|e| {
+                ImagePipelineFfiError {
+                    kind: ImagePipelineErrorKindDto::Cache,
+                    status_code: None,
+                    message: e.to_string(),
+                }
+            })?,
+        }
     };
 
     Ok(NativeImagePipeline {
@@ -1653,6 +1689,85 @@ mod tests {
 
         image_pipeline_dispose(&pipeline);
         policy_dispose(&policy);
+        policy_doh_dispose(&doh);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn image_pipeline_rebuild_with_policy_reuses_cache_and_preserves_local_network_blocked() {
+        let dir = std::env::temp_dir().join(format!(
+            "parfait-ffi-rebuild-cache-{}",
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .unwrap_or_default()
+                .as_nanos()
+        ));
+        std::fs::create_dir_all(&dir).unwrap();
+
+        let doh_cfg = json!({
+            "endpointUrls": ["https://1.1.1.1/dns-query"],
+            "echEndpointUrls": [],
+            "hostOverrides": {},
+            "blockedHosts": ["i.pximg.net"],
+            "maxResponseBytes": 65536,
+            "minTtlMs": 1000,
+            "maxTtlMs": 60000,
+            "requestTimeoutMs": 1000,
+            "maxAddresses": 4,
+            "endpointFailureWindowMs": 1000,
+        })
+        .to_string();
+        let doh = policy_doh_resolver_new(doh_cfg).unwrap();
+
+        let policy_cfg = json!({
+            "extraImageHosts": [],
+            "mode": "automatic",
+            "revisionValue": 1,
+            "networkIdentity": "wifi-rebuild",
+            "echFrontHost": "i.pximg.net",
+            "bootstrapNoSniEnabled": true,
+            "localNetworkBlockedHosts": [],
+            "maxDiagnosticEvents": 32,
+            "imageHeadersTimeoutMs": 5000,
+            "imageIdleTimeoutMs": 5000,
+            "imageHeadersStallMs": 5000,
+            "imageBodyStallMs": 5000,
+        })
+        .to_string();
+        let policy1 = policy_new_with_doh(policy_cfg.clone(), &doh).unwrap();
+        let policy2 = policy_new_with_doh(policy_cfg, &doh).unwrap();
+
+        let pipe_cfg = json!({
+            "cacheDir": dir.to_string_lossy(),
+            "maxCacheBytes": 1024 * 1024,
+            "deferredCacheScan": true,
+            "bootstrapNoSniEnabled": true,
+        })
+        .to_string();
+        let old_pipeline = image_pipeline_new(&policy1, pipe_cfg.clone()).unwrap();
+        let rebuilt = image_pipeline_rebuild_with_policy(&old_pipeline, &policy2, pipe_cfg)
+            .expect("rebuild with new policy");
+        assert!(
+            rebuilt
+                .inner
+                .cache()
+                .same_instance(old_pipeline.inner.cache()),
+            "rebuilt pipeline must share the exact DiskImageCache instance"
+        );
+
+        let local_err = ImagePipelineFfiError::from(ImagePipelineError::Policy(
+            parfait_net::policy::PolicyError::LocalNetworkBlocked("192.168.1.42".to_owned()),
+        ));
+        assert_eq!(
+            local_err.kind,
+            ImagePipelineErrorKindDto::LocalNetworkBlocked
+        );
+        assert_eq!(local_err.message, "192.168.1.42");
+
+        image_pipeline_dispose(&rebuilt);
+        image_pipeline_dispose(&old_pipeline);
+        policy_dispose(&policy2);
+        policy_dispose(&policy1);
         policy_doh_dispose(&doh);
         let _ = std::fs::remove_dir_all(&dir);
     }
