@@ -230,7 +230,7 @@ pub fn image_pipeline_new(
 
 /// Rebuilds a [`NativeImagePipeline`] onto `policy` while sharing `old`'s
 /// existing [`DiskImageCache`] (`Arc<CacheInner>`) so no concurrent startup scan
-/// runs against the same cache directory (`M1-B2`).
+/// runs against the same cache directory (`IMG-12`).
 #[frb(sync)]
 pub fn image_pipeline_rebuild_with_policy(
     old: &NativeImagePipeline,

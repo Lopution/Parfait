@@ -160,17 +160,13 @@ impl Write for BoundedWriter {
 }
 
 pub(crate) enum StreamingDecoder {
-    Identity {
-        total_written: usize,
-        max_total_bytes: Option<usize>,
-    },
     Gzip(WriteGzDecoder<BoundedWriter>),
     Deflate(WriteZlibDecoder<BoundedWriter>),
 }
 
 impl StreamingDecoder {
     #[cfg_attr(not(test), allow(dead_code))]
-    pub(crate) fn new(encoding: ResponseEncoding) -> Self {
+    pub(crate) fn new(encoding: ResponseEncoding) -> Option<Self> {
         Self::with_limits(encoding, DEFAULT_MAX_STREAM_PUSH_BYTES, None)
     }
 
@@ -178,19 +174,15 @@ impl StreamingDecoder {
         encoding: ResponseEncoding,
         max_push_bytes: usize,
         max_total_bytes: Option<usize>,
-    ) -> Self {
+    ) -> Option<Self> {
         match encoding {
-            ResponseEncoding::Identity => Self::Identity {
-                total_written: 0,
-                max_total_bytes,
-            },
-            ResponseEncoding::Gzip => Self::Gzip(WriteGzDecoder::new(BoundedWriter::new(
+            ResponseEncoding::Identity => None,
+            ResponseEncoding::Gzip => Some(Self::Gzip(WriteGzDecoder::new(BoundedWriter::new(
                 max_push_bytes,
                 max_total_bytes,
-            ))),
-            ResponseEncoding::Deflate => Self::Deflate(WriteZlibDecoder::new(BoundedWriter::new(
-                max_push_bytes,
-                max_total_bytes,
+            )))),
+            ResponseEncoding::Deflate => Some(Self::Deflate(WriteZlibDecoder::new(
+                BoundedWriter::new(max_push_bytes, max_total_bytes),
             ))),
         }
     }
@@ -200,21 +192,6 @@ impl StreamingDecoder {
             return Ok(Vec::new());
         }
         match self {
-            Self::Identity {
-                total_written,
-                max_total_bytes,
-            } => {
-                let next_total = total_written.saturating_add(chunk.len());
-                if let Some(cap) = *max_total_bytes {
-                    if next_total > cap {
-                        return Err(TransportError::Protocol(format!(
-                            "response stream exceeded {cap} byte total limit"
-                        )));
-                    }
-                }
-                *total_written = next_total;
-                Ok(chunk.to_vec())
-            }
             Self::Gzip(dec) => {
                 dec.get_mut().reset_push();
                 dec.write_all(chunk)
@@ -232,7 +209,6 @@ impl StreamingDecoder {
 
     pub(crate) fn finish(self) -> Result<Vec<u8>, TransportError> {
         match self {
-            Self::Identity { .. } => Ok(Vec::new()),
             Self::Gzip(mut dec) => {
                 dec.get_mut().reset_push();
                 dec.finish()
@@ -267,7 +243,8 @@ mod tests {
             payload
         );
 
-        let mut stream_dec = StreamingDecoder::new(ResponseEncoding::Gzip);
+        assert!(StreamingDecoder::new(ResponseEncoding::Identity).is_none());
+        let mut stream_dec = StreamingDecoder::new(ResponseEncoding::Gzip).unwrap();
         let mut assembled = Vec::new();
         for piece in compressed.chunks(7) {
             assembled.extend_from_slice(&stream_dec.push(piece).unwrap());
@@ -284,7 +261,7 @@ mod tests {
             decode_buffered(ResponseEncoding::Gzip, &multi, expected_multi.len()).unwrap(),
             expected_multi
         );
-        let mut multi_stream = StreamingDecoder::new(ResponseEncoding::Gzip);
+        let mut multi_stream = StreamingDecoder::new(ResponseEncoding::Gzip).unwrap();
         let mut multi_out = Vec::new();
         for piece in multi.chunks(11) {
             multi_out.extend_from_slice(&multi_stream.push(piece).unwrap());
@@ -322,7 +299,8 @@ mod tests {
         enc.write_all(&bomb_plain).unwrap();
         let gz_bomb = enc.finish().unwrap();
 
-        let mut push_capped = StreamingDecoder::with_limits(ResponseEncoding::Gzip, 4096, None);
+        let mut push_capped =
+            StreamingDecoder::with_limits(ResponseEncoding::Gzip, 4096, None).unwrap();
         let err = push_capped.push(&gz_bomb).unwrap_err();
         assert!(matches!(err, TransportError::Protocol(msg) if msg.contains("per-push limit")));
 
@@ -332,7 +310,8 @@ mod tests {
         member.write_all(&[b'x'; 2048]).unwrap();
         let member_bytes = member.finish().unwrap();
 
-        let mut unlimited_total = StreamingDecoder::with_limits(ResponseEncoding::Gzip, 4096, None);
+        let mut unlimited_total =
+            StreamingDecoder::with_limits(ResponseEncoding::Gzip, 4096, None).unwrap();
         let mut out_len = 0usize;
         for _ in 0..5 {
             out_len += unlimited_total.push(&member_bytes).unwrap().len();
@@ -342,7 +321,7 @@ mod tests {
 
         // 3. Same multi-chunk stream fails when optional total_limit is exceeded.
         let mut total_capped =
-            StreamingDecoder::with_limits(ResponseEncoding::Gzip, 4096, Some(5000));
+            StreamingDecoder::with_limits(ResponseEncoding::Gzip, 4096, Some(5000)).unwrap();
         let mut total_err = None;
         for _ in 0..5 {
             if let Err(err) = total_capped.push(&member_bytes) {

@@ -76,7 +76,7 @@ class OAuthService {
     Duration sessionTtl = defaultSessionTtl,
     Duration exchangeTimeout = defaultExchangeTimeout,
     String languageTag = 'zh-CN',
-  }) : _client = client ?? http.Client(),
+  }) : client = client ?? http.Client(),
        _ownsClient = client == null,
        _languageTag = languageTag,
        _exchangeTimeout = exchangeTimeout,
@@ -117,7 +117,7 @@ class OAuthService {
   static const Duration defaultSessionTtl = Duration(minutes: 10);
   static const Duration defaultExchangeTimeout = Duration(seconds: 15);
 
-  final http.Client _client;
+  final http.Client client;
   final bool _ownsClient;
   final Duration _exchangeTimeout;
   final NetworkAccessPolicy? _nativePolicy;
@@ -125,7 +125,6 @@ class OAuthService {
   String _languageTag;
   bool _disposed = false;
 
-  http.Client get client => _client;
   String get languageTag => _languageTag;
 
   void setLanguageTag(String tag) {
@@ -135,13 +134,13 @@ class OAuthService {
 
   void dispose() {
     if (_disposed) return;
-    _disposed = true;
     discardSession(forDispose: true);
-    _native.dispose();
-    if (_ownsClient) _client.close();
+    _disposed = true;
+    if (_ownsClient) client.close();
   }
 
-  bool get hasLiveSession => _ctl('has_live_session')['live'] as bool;
+  bool get hasLiveSession =>
+      !_disposed && (_ctl('has_live_session')['live'] as bool);
 
   ({Uri authorizeUrl, String sessionId, String state}) beginSession() {
     final res = _ctl('begin_session');
@@ -167,7 +166,9 @@ class OAuthService {
     };
   }
 
-  void markCallbackHandoff() => _ctl('mark_callback_handoff');
+  void markCallbackHandoff() {
+    if (!_disposed) _ctl('mark_callback_handoff');
+  }
 
   Future<OAuthResult> exchangeCode(String code) async => _nativePolicy != null
       ? _executeNative('exchange_code', {'code': code})
@@ -176,10 +177,10 @@ class OAuthService {
           isRefresh: false,
         );
 
-  void discardSession({String? sessionId, bool forDispose = false}) => _ctl(
-    'discard_session',
-    {'sessionId': sessionId, 'forDispose': forDispose},
-  );
+  void discardSession({String? sessionId, bool forDispose = false}) {
+    if (_disposed) return;
+    _ctl('discard_session', {'sessionId': sessionId, 'forDispose': forDispose});
+  }
 
   Future<OAuthResult> refreshSession(String refreshToken) async =>
       _nativePolicy != null
@@ -194,6 +195,7 @@ class OAuthService {
     Map<String, Object?> args,
   ) async {
     await _nativePolicy?.prepareNativeExit();
+    if (_disposed) throw const OAuthException('oauth service disposed');
     try {
       return _decodeResult(
         await native.ParfaitPixivBridge.oauthExecute(_native, op, args),
@@ -216,7 +218,7 @@ class OAuthService {
       prepared['formFields'],
     );
     try {
-      final response = await _client
+      final response = await client
           .post(
             Uri.parse(prepared['url']! as String),
             headers: headers,
@@ -247,6 +249,7 @@ class OAuthService {
   }
 
   Map<String, dynamic> _ctl(String op, [Map<String, Object?>? args]) {
+    if (_disposed) throw const OAuthException('oauth service disposed');
     try {
       return native.ParfaitPixivBridge.oauthControl(_native, op, args);
     } on native.PixivFfiError catch (error) {

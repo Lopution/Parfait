@@ -340,7 +340,7 @@ pub type PolicySideEffectSink = Arc<dyn Fn(Vec<PolicySideEffect>) + Send + Sync>
 
 /// Callback invoked after policy stream execution/completion so the pipeline can
 /// flush `PolicyState.pipeline_image_samples` into `FrontDiscovery` / `OriginRefresh`
-/// without draining `dart_side_effects` (`M1-B1`).
+/// without draining `dart_side_effects` (`NET-12`).
 pub type PipelineSampleFlusher = Arc<dyn Fn() + Send + Sync>;
 
 /// Response returned when opening an `/img-original/` range-continued transfer.
@@ -381,7 +381,7 @@ impl PolicyImageAttemptBackend {
         }
     }
 
-    /// Installs a lock-decoupled pipeline sample flusher (`M1-B1`) that drains
+    /// Installs a lock-decoupled pipeline sample flusher (`NET-12`) that drains
     /// `PolicyState.pipeline_image_samples` without draining `dart_side_effects`.
     pub fn with_sample_flusher(mut self, flusher: PipelineSampleFlusher) -> Self {
         self.on_samples_ready = Some(flusher);
@@ -418,7 +418,7 @@ impl PolicyImageAttemptBackend {
     }
 
     /// Opens an `/img-original/` transfer using `ParfaitNetworkPolicy::execute_continued_fetch_keep_side_effects`
-    /// (`NET-15`, `NET-16`, `M1-B1`), falling back cleanly to a plain 200 stream when the
+    /// (`NET-15`, `NET-16`), falling back cleanly to a plain 200 stream when the
     /// server ignores `Range`.
     pub async fn open_original(
         &self,
@@ -1015,6 +1015,7 @@ fn map_continued_error(err: ContinuedFetchError) -> PolicyError {
         ContinuedFetchError::Cancelled => {
             PolicyError::Transport(NetworkFailureKind::Cancelled, "cancelled".to_owned())
         }
+        ContinuedFetchError::Disposed => PolicyError::Disposed,
         ContinuedFetchError::LocalNetworkBlocked(host) => PolicyError::LocalNetworkBlocked(host),
         ContinuedFetchError::Transport(kind, msg) => PolicyError::Transport(kind, msg),
         ContinuedFetchError::Mismatch(msg) => {
@@ -1261,8 +1262,12 @@ impl ContinuationOpener<LoopbackChunkStream> for LoopbackRangeOpener {
                     Some(abort_token.clone()),
                 )
                 .await
-                .map_err(|e| {
-                    ContinuedFetchError::Transport(classify_transport_error(&e), e.to_string())
+                .map_err(|e| match e {
+                    crate::error::TransportError::ClientDisposed => ContinuedFetchError::Disposed,
+                    other => ContinuedFetchError::Transport(
+                        classify_transport_error(&other),
+                        other.to_string(),
+                    ),
                 })?;
             let status_code = next.head.status_code;
             let content_range = find_header(&next.head.headers, "content-range");
@@ -1381,6 +1386,12 @@ impl super::ImagePipelineTransport for LoopbackImageTransport {
                                         Err(ContinuedFetchError::Cancelled) => {
                                             Some((Err(super::ImagePipelineError::Dropped), s))
                                         }
+                                        Err(ContinuedFetchError::Disposed) => Some((
+                                            Err(super::ImagePipelineError::Policy(
+                                                PolicyError::Disposed,
+                                            )),
+                                            s,
+                                        )),
                                         Err(ContinuedFetchError::LocalNetworkBlocked(host)) => {
                                             Some((
                                                 Err(super::ImagePipelineError::Policy(

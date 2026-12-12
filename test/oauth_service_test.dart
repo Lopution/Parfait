@@ -147,13 +147,17 @@ void main() {
     });
 
     test('setLanguageTag updates in place and dispose releases session', () {
-      final service = OAuthService(languageTag: 'ja-JP')..beginSession();
+      final service = OAuthService(languageTag: 'ja-JP');
+      final session = service.beginSession();
       expect(service.languageTag, 'ja-JP');
       service.setLanguageTag('en-US');
       expect((service.languageTag, service.hasLiveSession), ('en-US', true));
       service
         ..dispose()
-        ..dispose();
+        ..dispose()
+        ..discardSession(sessionId: session.sessionId, forDispose: true)
+        ..discardSession();
+      expect(service.hasLiveSession, isFalse);
     });
   });
 

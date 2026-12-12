@@ -2,7 +2,7 @@
 
 use std::collections::HashMap;
 use std::fmt;
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, RwLock};
 use std::time::Duration;
 
@@ -207,16 +207,9 @@ pub struct PixivClientCore {
     cooldowns: Mutex<RateLimitCooldowns>,
     get_flights: Arc<Mutex<HashMap<GetFlightKey, GetFlightEntry>>>,
     next_flight_id: AtomicU64,
+    disposed: AtomicBool,
+    dispose_cancel: CancellationToken,
     clock: Arc<dyn Fn() -> i64 + Send + Sync>,
-}
-
-impl Drop for PixivClientCore {
-    fn drop(&mut self) {
-        let mut flights = self.get_flights.lock().unwrap_or_else(|e| e.into_inner());
-        for (_, entry) in flights.drain() {
-            entry.flight_cancel.cancel();
-        }
-    }
 }
 
 impl fmt::Debug for PixivClientCore {
@@ -230,6 +223,7 @@ impl fmt::Debug for PixivClientCore {
             .field("language_tag", &lang)
             .field("request_timeout", &self.request_timeout)
             .field("has_transport", &self.transport.is_some())
+            .field("disposed", &self.disposed.load(Ordering::Relaxed))
             .finish()
     }
 }
@@ -255,8 +249,28 @@ impl PixivClientCore {
             cooldowns: Mutex::new(RateLimitCooldowns::new()),
             get_flights: Arc::new(Mutex::new(HashMap::new())),
             next_flight_id: AtomicU64::new(1),
+            disposed: AtomicBool::new(false),
+            dispose_cancel: CancellationToken::new(),
             clock,
         }
+    }
+
+    /// Logically disposes this client core without requiring synchronous FFI
+    /// handle teardown: cancels all in-flight coalesced GET flights immediately
+    /// and causes subsequent requests to fail cleanly with [`PixivApiError::Cancelled`].
+    pub fn dispose(&self) {
+        let mut flights = self.get_flights.lock().unwrap_or_else(|e| e.into_inner());
+        if self.disposed.swap(true, Ordering::AcqRel) {
+            return;
+        }
+        self.dispose_cancel.cancel();
+        for (_, entry) in flights.drain() {
+            entry.flight_cancel.cancel();
+        }
+    }
+
+    pub fn is_disposed(&self) -> bool {
+        self.disposed.load(Ordering::Acquire)
     }
 
     pub fn language_tag(&self) -> String {
@@ -344,7 +358,9 @@ impl PixivClientCore {
         accept_language: Option<&str>,
         cancel: Option<CancellationToken>,
     ) -> Result<PixivRawResponse, PixivApiError> {
-        if cancel.as_ref().is_some_and(CancellationToken::is_cancelled) {
+        if self.disposed.load(Ordering::Acquire)
+            || cancel.as_ref().is_some_and(CancellationToken::is_cancelled)
+        {
             return Err(PixivApiError::Cancelled);
         }
         if method != "GET" {
@@ -371,6 +387,9 @@ impl PixivClientCore {
         };
         let (flight_id, mut rx) = {
             let mut flights = self.get_flights.lock().unwrap_or_else(|e| e.into_inner());
+            if self.disposed.load(Ordering::Acquire) {
+                return Err(PixivApiError::Cancelled);
+            }
             if let Some(existing) = flights
                 .get_mut(&key)
                 .filter(|e| e.waiters > 0 && !e.flight_cancel.is_cancelled())
@@ -446,11 +465,16 @@ impl PixivClientCore {
         if let Some(token) = cancel {
             tokio::select! {
                 biased;
+                _ = self.dispose_cancel.cancelled() => Err(PixivApiError::Cancelled),
                 _ = token.cancelled() => Err(PixivApiError::Cancelled),
                 res = wait_fut => res,
             }
         } else {
-            wait_fut.await
+            tokio::select! {
+                biased;
+                _ = self.dispose_cancel.cancelled() => Err(PixivApiError::Cancelled),
+                res = wait_fut => res,
+            }
         }
     }
 

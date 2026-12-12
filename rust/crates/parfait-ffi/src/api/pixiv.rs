@@ -434,6 +434,7 @@ enum ClientControlReq {
         #[serde(default, rename = "accountId")]
         account_id: Option<String>,
     },
+    Dispose,
 }
 
 fn format_error(message: String) -> PixivFfiError {
@@ -666,6 +667,10 @@ pub fn pixiv_client_control_sync(
             client.inner.clear_429_cooldown(account_id.as_deref());
             Ok(r#"{"ok":true}"#.to_owned())
         }
+        ClientControlReq::Dispose => {
+            client.inner.dispose();
+            Ok(r#"{"ok":true}"#.to_owned())
+        }
     }
 }
 
@@ -804,6 +809,15 @@ mod tests {
         )
         .expect("api_headers");
         assert!(headers.contains("ja-JP"));
+
+        // Logical dispose op is idempotent and flips core's disposed flag.
+        let disposed =
+            pixiv_client_control_sync(&client, r#"{"op":"dispose"}"#.to_owned()).expect("dispose");
+        assert!(disposed.contains("\"ok\":true"));
+        assert!(client.inner.is_disposed());
+        let disposed_again = pixiv_client_control_sync(&client, r#"{"op":"dispose"}"#.to_owned())
+            .expect("dispose twice");
+        assert!(disposed_again.contains("\"ok\":true"));
     }
 
     #[test]

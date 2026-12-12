@@ -885,3 +885,128 @@ async fn policy_image_attempt_backend_uses_single_order_call_for_net_04_explorat
     policy.dispose();
     server.abort();
 }
+
+#[tokio::test]
+async fn original_continued_fetch_propagates_policy_disposed_immediately_without_retries() {
+    use futures_util::StreamExt;
+    use parfait_net::image_pipeline::PolicyImageAttemptBackend;
+    use parfait_net::policy::PolicyError;
+
+    let certified =
+        rcgen::generate_simple_self_signed(vec!["i.pximg.net".to_owned()]).expect("cert");
+    let cert_der = certified.cert.der().to_vec();
+    let key_der = certified.key_pair.serialize_der();
+
+    let provider = Arc::new(rustls::crypto::aws_lc_rs::default_provider());
+    let mut server_cfg = rustls::ServerConfig::builder_with_provider(provider)
+        .with_safe_default_protocol_versions()
+        .unwrap()
+        .with_no_client_auth()
+        .with_single_cert(
+            vec![CertificateDer::from(cert_der.clone())],
+            PrivateKeyDer::Pkcs8(PrivatePkcs8KeyDer::from(key_der)),
+        )
+        .unwrap();
+    server_cfg.alpn_protocols = vec![b"http/1.1".to_vec()];
+    let acceptor = TlsAcceptor::from(Arc::new(server_cfg));
+
+    let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).await.unwrap();
+    let port = listener.local_addr().unwrap().port();
+    let req_count = Arc::new(std::sync::atomic::AtomicUsize::new(0));
+    let req_count_srv = Arc::clone(&req_count);
+    let server = tokio::spawn(async move {
+        while let Ok((tcp, _)) = listener.accept().await {
+            let acceptor = acceptor.clone();
+            let req_count = Arc::clone(&req_count_srv);
+            tokio::spawn(async move {
+                let Ok(tls) = acceptor.accept(tcp).await else {
+                    return;
+                };
+                let service = service_fn(move |_req: hyper::Request<hyper::body::Incoming>| {
+                    req_count.fetch_add(1, std::sync::atomic::Ordering::AcqRel);
+                    async move {
+                        // Sized 206 claiming 8 total bytes, delivering only 4 then truncated EOF.
+                        Ok::<_, hyper::Error>(
+                            Response::builder()
+                                .status(StatusCode::PARTIAL_CONTENT)
+                                .header("content-range", "bytes 0-3/8")
+                                .body(Full::new(Bytes::from_static(b"1234")))
+                                .unwrap(),
+                        )
+                    }
+                });
+                let _ = ServerBuilder::new(TokioExecutor::new())
+                    .serve_connection(TokioIo::new(tls), service)
+                    .await;
+            });
+        }
+    });
+
+    struct OfflineResolver;
+    impl SecureResolver for OfflineResolver {
+        fn resolve(
+            &self,
+            _host: String,
+            _revision: NetworkRevision,
+            _cancel: Option<CancellationToken>,
+        ) -> parfait_net::resolver::BoxFuture<
+            'static,
+            Result<parfait_net::resolver::ResolvedHost, parfait_net::resolver::ResolverError>,
+        > {
+            Box::pin(async {
+                Err(parfait_net::resolver::ResolverError::Resolution(
+                    "offline".into(),
+                ))
+            })
+        }
+    }
+
+    let policy = Arc::new(ParfaitNetworkPolicy::new(
+        PolicyConfig {
+            bootstrap_no_sni_enabled: true,
+            ..PolicyConfig::default()
+        },
+        Arc::new(OfflineResolver),
+    ));
+    policy.set_test_tls_loopback(Some(port), vec![cert_der]);
+    policy.seed_fast_route("i.pximg.net", IpAddr::V4(Ipv4Addr::LOCALHOST));
+
+    // Verify PolicyContinuationOpener + ContinuedFetchStream + PolicyImageAttemptBackend::open_original
+    // propagate PolicyError::Disposed immediately on the first continuation hop (no retries).
+    let backend = PolicyImageAttemptBackend::direct(Arc::clone(&policy));
+    let mut original = backend
+        .open_original(
+            "https://i.pximg.net/img-original/disposed.jpg",
+            false,
+            CancellationToken::new(),
+        )
+        .await
+        .expect("hop 1 opens sized 206");
+    assert_eq!(original.status_code, 200);
+    assert_eq!(original.total_bytes, Some(8));
+
+    let first_chunk = original
+        .body
+        .next()
+        .await
+        .expect("chunk 1")
+        .expect("chunk 1 ok");
+    assert_eq!(&first_chunk[..], b"1234");
+
+    // Dispose policy mid-stream before continuation hop attempts to resume bytes 4..8.
+    policy.dispose();
+
+    let next_err = original
+        .body
+        .next()
+        .await
+        .expect("terminal error")
+        .expect_err("expected PolicyError::Disposed");
+    assert!(
+        matches!(next_err, PolicyError::Disposed),
+        "expected PolicyError::Disposed, got {next_err:?}"
+    );
+    assert_eq!(req_count.load(std::sync::atomic::Ordering::Acquire), 1);
+
+    server.abort();
+}

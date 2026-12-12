@@ -836,6 +836,18 @@ void main() {
         ),
       );
       expect(identical(backend.nativeHandle, secondHandle), isFalse);
+      final thirdHandle = backend.nativeHandle;
+      // Atomic rebuild: invalid config fails before mutating active handle/policy.
+      active = mkPol();
+      expect(
+        () => backend.applyConfig(
+          _cfg(mode: 'directOnly', doh: const [], loopback: 'https://bad.host'),
+        ),
+        throwsA(pipelineError(native.ImagePipelineErrorKindDto.invalidConfig)),
+      );
+      expect(identical(backend.nativeHandle, thirdHandle), isTrue);
+      backend.syncPolicy();
+      expect(identical(backend.nativeHandle, thirdHandle), isFalse);
     },
   );
 }

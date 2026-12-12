@@ -437,7 +437,7 @@ impl ParfaitNetworkPolicy {
     }
 
     /// Drains the pipeline-private bounded image sample queue without touching
-    /// `dart_side_effects` (`M1-B1`). Always releases `PolicyState`'s mutex
+    /// `dart_side_effects` (`NET-12`). Always releases `PolicyState`'s mutex
     /// before returning so callers can safely invoke `FrontDiscovery::note_sample`
     /// and `OriginRefresh::note_sample` without lock re-entry deadlock.
     pub fn drain_pipeline_image_samples(&self) -> Vec<(String, ImageRouteSample)> {
@@ -1504,7 +1504,7 @@ impl ParfaitNetworkPolicy {
     /// shared `Arc<Mutex<ImageRouteTrack>>` (so `select_image_route` publishes the
     /// selected candidate immediately before dialing for headers-stall hedging without
     /// a second `order()` call, `NET-04`) and WITHOUT draining `dart_side_effects`
-    /// (`M1-B1`).
+    /// (`NET-12`).
     pub async fn execute_stream_keep_side_effects_tracked(
         &self,
         req: PolicyHttpRequest,
@@ -1736,7 +1736,7 @@ impl ParfaitNetworkPolicy {
             .await
     }
 
-    /// Opens a continued transfer without draining `dart_side_effects` (`M1-B1`).
+    /// Opens a continued transfer without draining `dart_side_effects` (`NET-15`).
     pub async fn execute_continued_fetch_keep_side_effects(
         self: &Arc<Self>,
         req: PolicyHttpRequest,
@@ -1893,13 +1893,14 @@ impl ContinuationOpener<IdleGuardedStream<StreamingResponse>> for PolicyContinua
             track: None,
         };
         Box::pin(async move {
-            // Do NOT drain `dart_side_effects` during continuation hops (`M1-B1`):
+            // Do NOT drain `dart_side_effects` during continuation hops (`NET-15`):
             // preserves NET-15 range-ignoring notes & concurrently queued effects.
             let outcome = self
                 .policy
                 .execute_stream_inner(req, None, None, Some(cancel.clone()), false)
                 .await
                 .map_err(|err| match err {
+                    PolicyError::Disposed => ContinuedFetchError::Disposed,
                     PolicyError::LocalNetworkBlocked(host) => {
                         ContinuedFetchError::LocalNetworkBlocked(host)
                     }

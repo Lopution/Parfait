@@ -316,7 +316,6 @@ class NativeImageWorkerBackend implements ImageWorkerBackend {
   void applyConfig(ImageWorkerConfig config) {
     if (_dead != null) return;
     final previous = _config;
-    _config = config;
     final latestPolicy = _policyReader();
     final needsRebuild =
         !identical(latestPolicy, _activePolicy) ||
@@ -326,6 +325,7 @@ class NativeImageWorkerBackend implements ImageWorkerBackend {
       _rebuildPipeline(latestPolicy, config);
       return;
     }
+    _config = config;
 
     _sync('set_image_mirror', {'mirrorSource': config.effectiveMirrorSource});
     _sync('set_bootstrap_no_sni', {'enabled': config.bootstrapNoSniEnabled});
@@ -364,14 +364,14 @@ class NativeImageWorkerBackend implements ImageWorkerBackend {
   ) {
     final oldPipeline = _pipeline;
     final oldSub = _progressSub;
-    _progressSub = null;
-    _activePolicy = nextPolicy;
-    _lastPolicyRevision = nextPolicy.revision.value;
     _pipeline = native.ParfaitImagePipelineBridge.rebuildWithPolicy(
       old: oldPipeline,
       policy: nextPolicy.nativeHandle,
       config: config.toNativeConfigJson(_cacheDir),
     );
+    _activePolicy = nextPolicy;
+    _lastPolicyRevision = nextPolicy.revision.value;
+    _config = config;
     _attachProgressStream();
     if (config.deferredCacheScan) _asyncOp('wait_cache_ready');
     for (final url in _watchedUrls) {
@@ -379,7 +379,7 @@ class NativeImageWorkerBackend implements ImageWorkerBackend {
     }
     _drainSideEffects(oldPipeline);
     native.imagePipelineDispose(pipeline: oldPipeline);
-    if (oldSub != null) unawaited(oldSub.cancel());
+    unawaited(oldSub?.cancel());
   }
 
   /// Explicitly drains any accumulated Rust side-effects into the registered

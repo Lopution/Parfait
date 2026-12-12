@@ -65,8 +65,11 @@ class _Fixture {
   final bool plain400;
 
   int refreshStatus;
-  Duration refreshDelay = Duration.zero;
   Duration apiDelay;
+
+  /// Holds the OAuth refresh until completed; [refreshArrived] says it entered.
+  Completer<void>? holdRefresh;
+  final refreshArrived = Completer<void>();
 
   /// When true the token endpoint is unreachable (connection-level failure).
   bool refreshUnreachable = false;
@@ -108,8 +111,9 @@ class _Fixture {
   http.Client buildOauthTransport() {
     return MockClient((request) async {
       refreshCalls += 1;
-      if (refreshDelay > Duration.zero) {
-        await Future<void>.delayed(refreshDelay);
+      if (holdRefresh != null) {
+        if (!refreshArrived.isCompleted) refreshArrived.complete();
+        await holdRefresh!.future;
       }
       if (refreshUnreachable) {
         throw http.ClientException('connection reset', request.url);
@@ -337,7 +341,7 @@ void main() {
           ),
         );
         final fixture = _Fixture(rejectStaleSeed: true)
-          ..refreshDelay = const Duration(milliseconds: 20);
+          ..holdRefresh = Completer<void>();
         var return429 = false;
         final seenLangs = <String?>[];
         final credentials = FakeCredentialStore(
@@ -382,9 +386,11 @@ void main() {
 
         final f1 = client.getJson(Uri.parse('https://$_apiHost/v1/a'));
         final f2 = client.getJson(Uri.parse('https://$_apiHost/v1/b'));
+        await fixture.refreshArrived.future;
         await container
             .read(settingsProvider.notifier)
             .patch((s) => s.copyWith(languageTag: 'en-US'));
+        fixture.holdRefresh!.complete();
         await Future.wait([f1, f2]);
         expect(fixture.refreshCalls, 1);
         expect(seenLangs.last, 'en-US');
@@ -416,6 +422,15 @@ void main() {
             );
         expect(await client.getJson(_apiUri), {'ok': true});
         expect(seenLangs.last, 'zh-CN');
+        client
+          ..dispose()
+          ..dispose()
+          ..setLanguageTag('ja-JP')
+          ..clearRateLimitCooldown('100');
+        await expectLater(
+          client.getJson(_apiUri),
+          throwsA(isA<ApiCancelled>()),
+        );
       });
     },
   );

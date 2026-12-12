@@ -407,9 +407,8 @@ impl ParfaitTransportClient {
             ResponseEncoding::from_headers(response.headers())
         };
         let headers = headers_to_vec(response.headers(), encoding.is_compressed());
-        let decoder = encoding.is_compressed().then(|| {
-            StreamingDecoder::with_limits(encoding, DEFAULT_MAX_STREAM_PUSH_BYTES, max_total_bytes)
-        });
+        let decoder =
+            StreamingDecoder::with_limits(encoding, DEFAULT_MAX_STREAM_PUSH_BYTES, max_total_bytes);
 
         Ok(StreamingResponse {
             head: StreamResponseHead {

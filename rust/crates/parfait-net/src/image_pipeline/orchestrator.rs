@@ -390,7 +390,7 @@ impl ParfaitImagePipeline {
 
     /// Creates a production pipeline over an existing shared [`DiskImageCache`]
     /// (`Arc<CacheInner>`), avoiding concurrent cold-start directory scans when
-    /// rebuilding on a new policy (`M1-B2`).
+    /// rebuilding on a new policy (`IMG-12`).
     pub fn new_with_cache(
         policy: Arc<ParfaitNetworkPolicy>,
         cache: DiskImageCache,
@@ -493,7 +493,7 @@ impl ParfaitImagePipeline {
         ))
     }
 
-    /// Like [`Self::with_backends`], reusing an existing shared [`DiskImageCache`] (`M1-B2`).
+    /// Like [`Self::with_backends`], reusing an existing shared [`DiskImageCache`] (`IMG-12`).
     pub fn with_backends_and_cache(
         policy: Arc<ParfaitNetworkPolicy>,
         cache: DiskImageCache,
@@ -988,7 +988,7 @@ impl ParfaitImagePipeline {
     }
 
     /// Nudges background idle work (`FrontDiscovery` `NET-20` and `OriginRefresh`
-    /// `NET-21`) after flushing any pending pipeline image route samples (`M1-B1`).
+    /// `NET-21`) after flushing any pending pipeline image route samples (`NET-12`).
     pub fn on_idle(&self) {
         if self.inner.disposed.load(Ordering::Acquire) {
             return;
@@ -1395,7 +1395,7 @@ fn flush_hooks_policy_effects(hooks: &PipelineRuntimeHooks) {
 
 /// Drains `PolicyState.pipeline_image_samples` (releasing `PolicyState`'s lock
 /// first!) and feeds them into `FrontDiscovery::note_sample` / `OriginRefresh::note_sample`
-/// without draining `dart_side_effects` (`M1-B1`).
+/// without draining `dart_side_effects` (`NET-12`).
 fn flush_pipeline_image_samples(
     policy: &ParfaitNetworkPolicy,
     front_slot: &Mutex<Option<FrontDiscovery<dyn FrontDiscoveryBackend>>>,

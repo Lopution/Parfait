@@ -1318,3 +1318,89 @@ async fn pixiv_client_and_oauth_support_live_language_update_cooldown_clear_and_
         Some(NetworkFailureKind::CertificateMismatch)
     );
 }
+
+#[tokio::test]
+async fn pixiv_client_core_dispose_cancels_active_coalesced_get_and_rejects_subsequent_requests() {
+    use tokio::sync::Notify;
+
+    struct BlockingTransport {
+        calls: AtomicUsize,
+        entered: Arc<Notify>,
+        cancelled: Arc<Notify>,
+    }
+
+    impl PixivHttpTransport for BlockingTransport {
+        fn send(
+            &self,
+            _request: PixivRawRequest,
+            _timeout: Duration,
+            cancel: Option<CancellationToken>,
+        ) -> BoxFuture<'_, Result<PixivRawResponse, PixivTransportError>> {
+            self.calls.fetch_add(1, Ordering::AcqRel);
+            let entered = Arc::clone(&self.entered);
+            let cancelled = Arc::clone(&self.cancelled);
+            Box::pin(async move {
+                entered.notify_waiters();
+                if let Some(tok) = cancel {
+                    tok.cancelled().await;
+                    cancelled.notify_waiters();
+                } else {
+                    std::future::pending::<()>().await;
+                }
+                Err(PixivTransportError::Cancelled)
+            })
+        }
+    }
+
+    let entered = Arc::new(Notify::new());
+    let cancelled = Arc::new(Notify::new());
+    let transport = Arc::new(BlockingTransport {
+        calls: AtomicUsize::new(0),
+        entered: Arc::clone(&entered),
+        cancelled: Arc::clone(&cancelled),
+    });
+    let core = Arc::new(PixivClientCore::new(
+        PixivHttpClientConfig::default(),
+        Some(Arc::clone(&transport) as Arc<dyn PixivHttpTransport>),
+        Arc::new(|| 1_000),
+    ));
+
+    let url = "https://app-api.pixiv.net/v1/illust/recommended";
+    let c1 = Arc::clone(&core);
+    let c2 = Arc::clone(&core);
+    let f1 = tokio::spawn(async move {
+        c1.issue(url, "GET", Vec::new(), None, "tok", None, None)
+            .await
+    });
+    let f2 = tokio::spawn(async move {
+        c2.issue(url, "GET", Vec::new(), None, "tok", None, None)
+            .await
+    });
+
+    tokio::time::timeout(Duration::from_secs(2), entered.notified())
+        .await
+        .expect("coalesced GET entered transport");
+    assert_eq!(transport.calls.load(Ordering::Acquire), 1);
+
+    core.dispose();
+    assert!(core.is_disposed());
+
+    tokio::time::timeout(Duration::from_secs(2), cancelled.notified())
+        .await
+        .expect("dispose cancelled active coalesced GET flight");
+    assert_eq!(f1.await.unwrap(), Err(PixivApiError::Cancelled));
+    assert_eq!(f2.await.unwrap(), Err(PixivApiError::Cancelled));
+
+    // Subsequent GET and POST requests fail immediately without touching transport.
+    assert_eq!(
+        core.issue(url, "GET", Vec::new(), None, "tok", None, None)
+            .await,
+        Err(PixivApiError::Cancelled)
+    );
+    assert_eq!(
+        core.issue(url, "POST", b"a=1".to_vec(), None, "tok", None, None)
+            .await,
+        Err(PixivApiError::Cancelled)
+    );
+    assert_eq!(transport.calls.load(Ordering::Acquire), 1);
+}
