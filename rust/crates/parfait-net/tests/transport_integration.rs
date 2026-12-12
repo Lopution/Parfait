@@ -476,3 +476,213 @@ async fn plain_http_loopback_and_mid_stream_cancel_and_redacted_debug() {
         .expect("must cancel");
     assert_eq!(err, TransportError::Cancel);
 }
+
+#[tokio::test]
+async fn buffered_wire_cap_gzip_bomb_identity_non_decompress_doh_cap_and_hyper_redaction() {
+    use parfait_net::resolver::{DohWireTransport, ParfaitDohTransport, ResolverError};
+    use tokio::io::AsyncWriteExt;
+
+    // Pre-build a 256 KiB gzip bomb (~300 bytes compressed) and a 100 KiB raw payload.
+    let bomb_plain = vec![b'Z'; 256 * 1024];
+    let mut gz_enc = GzEncoder::new(Vec::new(), Compression::best());
+    gz_enc.write_all(&bomb_plain).unwrap();
+    let gz_bomb = gz_enc.finish().unwrap();
+    assert!(gz_bomb.len() < 1024);
+
+    let big_wire = vec![b'W'; 100 * 1024];
+    let gz_bomb_srv = gz_bomb.clone();
+    let big_wire_srv = big_wire.clone();
+
+    let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).await.unwrap();
+    let port = listener.local_addr().unwrap().port();
+    tokio::spawn(async move {
+        while let Ok((tcp, _)) = listener.accept().await {
+            let gz_bomb = gz_bomb_srv.clone();
+            let big_wire = big_wire_srv.clone();
+            tokio::spawn(async move {
+                let service = service_fn(move |req: hyper::Request<hyper::body::Incoming>| {
+                    let gz_bomb = gz_bomb.clone();
+                    let big_wire = big_wire.clone();
+                    async move {
+                        let resp = match req.uri().path() {
+                            "/gzip-bomb" => Response::builder()
+                                .status(StatusCode::OK)
+                                .header(http::header::CONTENT_ENCODING, "gzip")
+                                .body(Full::new(Bytes::from(gz_bomb)))
+                                .unwrap(),
+                            "/big-wire" => Response::builder()
+                                .status(StatusCode::OK)
+                                .body(Full::new(Bytes::from(big_wire)))
+                                .unwrap(),
+                            _ => Response::builder()
+                                .status(StatusCode::OK)
+                                .body(Full::new(Bytes::from_static(b"ok")))
+                                .unwrap(),
+                        };
+                        Ok::<_, std::convert::Infallible>(resp)
+                    }
+                });
+                let _ = ServerBuilder::new(TokioExecutor::new())
+                    .serve_connection(TokioIo::new(tcp), service)
+                    .await;
+            });
+        }
+    });
+
+    let client = ParfaitTransportClient::new(ParfaitClientConfig::default()).unwrap();
+
+    // 1. Wire body cap rejects oversized buffered response.
+    let wire_err = client
+        .request_bytes_with_limit(
+            TransportRequest {
+                method: "GET".to_owned(),
+                url: format!("http://127.0.0.1:{port}/big-wire"),
+                headers: vec![],
+                body: vec![],
+            },
+            None,
+            16 * 1024,
+        )
+        .await
+        .unwrap_err();
+    assert!(matches!(wire_err, TransportError::Protocol(msg) if msg.contains("exceeded")));
+
+    // 2. Buffered gzip bomb is rejected by decode_buffered cap even though wire bytes are < 1 KiB.
+    let bomb_err = client
+        .request_bytes_with_limit(
+            TransportRequest {
+                method: "GET".to_owned(),
+                url: format!("http://127.0.0.1:{port}/gzip-bomb"),
+                headers: vec![],
+                body: vec![],
+            },
+            None,
+            16 * 1024,
+        )
+        .await
+        .unwrap_err();
+    assert!(matches!(bomb_err, TransportError::Protocol(msg) if msg.contains("exceeded")));
+
+    // 3. Streaming gzip bomb with optional total cap is rejected cleanly.
+    let mut stream = client
+        .request_stream_with_limit(
+            TransportRequest {
+                method: "GET".to_owned(),
+                url: format!("http://127.0.0.1:{port}/gzip-bomb"),
+                headers: vec![],
+                body: vec![],
+            },
+            None,
+            Some(16 * 1024),
+        )
+        .await
+        .unwrap();
+    let stream_bomb_err = stream.next_chunk().await.unwrap_err();
+    assert!(matches!(stream_bomb_err, TransportError::Protocol(msg) if msg.contains("limit")));
+
+    // 4. Outbound `Accept-Encoding: identity` MUST disable automatic gzip decompression
+    //    for BOTH buffered and streaming responses (closing ParfaitDohTransport bypass).
+    let id_resp = client
+        .request_bytes_with_limit(
+            TransportRequest {
+                method: "GET".to_owned(),
+                url: format!("http://127.0.0.1:{port}/gzip-bomb"),
+                headers: vec![("accept-encoding".to_owned(), "identity".to_owned())],
+                body: vec![],
+            },
+            None,
+            16 * 1024,
+        )
+        .await
+        .unwrap();
+    assert_eq!(id_resp.body, gz_bomb);
+    assert!(id_resp
+        .headers
+        .iter()
+        .any(|(k, v)| k == "content-encoding" && v == "gzip"));
+
+    let mut id_stream = client
+        .request_stream_with_limit(
+            TransportRequest {
+                method: "GET".to_owned(),
+                url: format!("http://127.0.0.1:{port}/gzip-bomb"),
+                headers: vec![("Accept-Encoding".to_owned(), "IDENTITY".to_owned())],
+                body: vec![],
+            },
+            None,
+            Some(16 * 1024),
+        )
+        .await
+        .unwrap();
+    assert!(id_stream
+        .head
+        .headers
+        .iter()
+        .any(|(k, v)| k == "content-encoding" && v == "gzip"));
+    let mut raw_chunks = Vec::new();
+    while let Some(chunk) = id_stream.next_chunk().await.unwrap() {
+        raw_chunks.extend_from_slice(&chunk);
+    }
+    assert_eq!(raw_chunks, gz_bomb);
+
+    // 5. ParfaitDohTransport enforces the 64 KiB cap even if caller passes a larger limit,
+    //    and does NOT decompress a Content-Encoding: gzip response.
+    let doh_transport = ParfaitDohTransport::new(HashMap::new(), Duration::from_secs(3)).unwrap();
+    let doh_big_err = doh_transport
+        .post_dns(
+            format!("http://127.0.0.1:{port}/big-wire"),
+            vec![0, 1],
+            Duration::from_secs(3),
+            1024 * 1024,
+        )
+        .await
+        .unwrap_err();
+    assert!(matches!(doh_big_err, ResolverError::Resolution(msg) if msg.contains("too large")));
+
+    let (doh_status, doh_gz_raw) = doh_transport
+        .post_dns(
+            format!("http://127.0.0.1:{port}/gzip-bomb"),
+            vec![0, 1],
+            Duration::from_secs(3),
+            64 * 1024,
+        )
+        .await
+        .unwrap();
+    assert_eq!(doh_status, 200);
+    assert_eq!(doh_gz_raw, gz_bomb);
+
+    // 6. Raw hyper errors (malformed HTTP / abrupt close) are redacted (NET-13):
+    //    no query secrets or raw wire bytes leak into TransportError strings.
+    let bad_listener = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).await.unwrap();
+    let bad_port = bad_listener.local_addr().unwrap().port();
+    tokio::spawn(async move {
+        if let Ok((mut tcp, _)) = bad_listener.accept().await {
+            let _ = tcp
+                .write_all(b"NOT_HTTP_SECRET_LEAK_TOKEN_999\r\n\r\n")
+                .await;
+            let _ = tcp.shutdown().await;
+        }
+    });
+    let secret_query = "super-secret-query-param-xyz";
+    let bad_err = client
+        .request_bytes(
+            TransportRequest {
+                method: "GET".to_owned(),
+                url: format!("http://127.0.0.1:{bad_port}/v1/secret?token={secret_query}"),
+                headers: vec![],
+                body: vec![],
+            },
+            None,
+        )
+        .await
+        .unwrap_err();
+    let rendered = format!("{bad_err} | {bad_err:?}");
+    assert!(
+        !rendered.contains(secret_query),
+        "leaked URL query: {rendered}"
+    );
+    assert!(
+        !rendered.contains("NOT_HTTP_SECRET_LEAK_TOKEN_999"),
+        "leaked raw hyper wire string: {rendered}"
+    );
+}

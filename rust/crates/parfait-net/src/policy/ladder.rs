@@ -64,6 +64,11 @@ pub struct ImageRouteTrack {
     pub sent: BTreeSet<String>,
 }
 
+/// Callback invoked immediately when `select_image_route` picks a candidate,
+/// before dialing, so headers-stall hedging knows which candidate is in flight
+/// without calling `ImageRouteScores::order()` a second time (`NET-04`).
+pub type ImageCandidateSelectedCallback = Arc<dyn Fn(&str) + Send + Sync>;
+
 /// Request descriptor executed through [`ParfaitNetworkPolicy`].
 #[derive(Clone)]
 pub struct PolicyHttpRequest {
@@ -431,6 +436,14 @@ impl ParfaitNetworkPolicy {
         self.lock_state().drain_side_effects()
     }
 
+    /// Drains the pipeline-private bounded image sample queue without touching
+    /// `dart_side_effects` (`M1-B1`). Always releases `PolicyState`'s mutex
+    /// before returning so callers can safely invoke `FrontDiscovery::note_sample`
+    /// and `OriginRefresh::note_sample` without lock re-entry deadlock.
+    pub fn drain_pipeline_image_samples(&self) -> Vec<(String, ImageRouteSample)> {
+        self.lock_state().drain_pipeline_image_samples()
+    }
+
     /// Resolves `canonical_host` through the configured resolver, validating
     /// revision consistency and public IP constraints (`NET-02`).
     pub async fn resolve_host(
@@ -676,7 +689,8 @@ impl ParfaitNetworkPolicy {
         memo: &mut HostResolveMemo,
         explore: bool,
         pin: Option<&ImageRoutePin>,
-        track: Option<&mut ImageRouteTrack>,
+        track: Option<&Arc<Mutex<ImageRouteTrack>>>,
+        on_candidate_selected: Option<&(dyn Fn(&str) + Send + Sync)>,
         cancel: Option<CancellationToken>,
     ) -> Result<NetworkRoute, PolicyError> {
         let pinned = pin.and_then(|p| p.route.as_deref());
@@ -686,7 +700,9 @@ impl ParfaitNetworkPolicy {
             None
         };
         let resuming = pin.is_some_and(|p| p.resuming && pinned.is_none());
-        let avoid: BTreeSet<String> = track.as_ref().map(|t| t.avoid.clone()).unwrap_or_default();
+        let avoid: BTreeSet<String> = track
+            .map(|t| t.lock().unwrap_or_else(|e| e.into_inner()).avoid.clone())
+            .unwrap_or_default();
 
         let candidates = self
             .image_candidates(canonical_host, cancel.clone())
@@ -733,14 +749,19 @@ impl ParfaitNetworkPolicy {
             order = filtered;
         }
 
-        let mut track_opt = track;
         for candidate in order {
             if avoid.contains(&candidate) {
                 continue;
             }
             if attempted_keys.insert(format!("candidate:{candidate}")) {
-                if let Some(ref mut t) = track_opt {
-                    t.sent.insert(candidate.clone());
+                if let Some(t) = track {
+                    t.lock()
+                        .unwrap_or_else(|e| e.into_inner())
+                        .sent
+                        .insert(candidate.clone());
+                }
+                if let Some(cb) = on_candidate_selected {
+                    cb(&candidate);
                 }
                 return Ok(candidate_map[&candidate].clone());
             }
@@ -765,8 +786,14 @@ impl ParfaitNetworkPolicy {
             {
                 Ok(Some(route)) => {
                     if attempted_keys.insert(route.key()) {
-                        if let Some(ref mut t) = track_opt {
-                            t.sent.insert(kname.to_owned());
+                        if let Some(t) = track {
+                            t.lock()
+                                .unwrap_or_else(|e| e.into_inner())
+                                .sent
+                                .insert(kname.to_owned());
+                        }
+                        if let Some(cb) = on_candidate_selected {
+                            cb(kname);
                         }
                         return Ok(route);
                     }
@@ -800,7 +827,8 @@ impl ParfaitNetworkPolicy {
         remember: bool,
         explore: bool,
         pin: Option<&ImageRoutePin>,
-        track: Option<&mut ImageRouteTrack>,
+        track: Option<&Arc<Mutex<ImageRouteTrack>>>,
+        on_candidate_selected: Option<&(dyn Fn(&str) + Send + Sync)>,
         cancel: Option<CancellationToken>,
     ) -> Result<NetworkRoute, PolicyError> {
         let now = (self.clock)();
@@ -811,7 +839,8 @@ impl ParfaitNetworkPolicy {
         };
 
         if mode == NetworkMode::DirectOnly {
-            if track.as_ref().is_some_and(|t| !t.avoid.is_empty()) {
+            if track.is_some_and(|t| !t.lock().unwrap_or_else(|e| e.into_inner()).avoid.is_empty())
+            {
                 return Err(PolicyError::NoOtherImageRoute);
             }
             let direct = NetworkRoute::direct(rev);
@@ -832,6 +861,7 @@ impl ParfaitNetworkPolicy {
                     explore,
                     pin,
                     track,
+                    on_candidate_selected,
                     cancel,
                 )
                 .await;
@@ -927,8 +957,54 @@ impl ParfaitNetworkPolicy {
         can_replay: bool,
         race_when_cold: bool,
         background: bool,
+        pin: Option<&mut ImageRoutePin>,
+        track: Option<&mut ImageRouteTrack>,
+        cancel: Option<CancellationToken>,
+        attempt: F,
+        on_discard: D,
+    ) -> Result<(T, NetworkRoute), PolicyError>
+    where
+        T: Send + 'static,
+        F: Fn(NetworkRoute, String) -> Fut + Send + Sync,
+        Fut: Future<Output = Result<T, PolicyError>> + Send,
+        D: Fn(T) + Send + Sync,
+    {
+        let shared = track.as_ref().map(|t| Arc::new(Mutex::new((**t).clone())));
+        let res = self
+            .run_ladder_shared(
+                purpose,
+                url,
+                can_replay,
+                race_when_cold,
+                background,
+                pin,
+                shared.as_ref(),
+                None,
+                cancel,
+                attempt,
+                on_discard,
+            )
+            .await;
+        if let (Some(out), Some(shared_track)) = (track, shared) {
+            *out = shared_track
+                .lock()
+                .unwrap_or_else(|e| e.into_inner())
+                .clone();
+        }
+        res
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    async fn run_ladder_shared<T, F, Fut, D>(
+        &self,
+        purpose: PixivDestinationPurpose,
+        url: &str,
+        can_replay: bool,
+        race_when_cold: bool,
+        background: bool,
         mut pin: Option<&mut ImageRoutePin>,
-        mut track: Option<&mut ImageRouteTrack>,
+        track: Option<&Arc<Mutex<ImageRouteTrack>>>,
+        on_candidate_selected: Option<&(dyn Fn(&str) + Send + Sync)>,
         cancel: Option<CancellationToken>,
         attempt: F,
         on_discard: D,
@@ -992,8 +1068,9 @@ impl ParfaitNetworkPolicy {
                         true,
                         explore,
                         if pixiv_img { pin.as_deref() } else { None },
+                        if pixiv_img { track } else { None },
                         if pixiv_img {
-                            track.as_deref_mut()
+                            on_candidate_selected
                         } else {
                             None
                         },
@@ -1019,7 +1096,7 @@ impl ParfaitNetworkPolicy {
                             st.remember_route(&canonical_host, &route, purpose, now);
                             if route.kind == NetworkRouteKind::BootstrapNoSni {
                                 if let Some(ip) = route.address {
-                                    st.side_effects.push(PolicySideEffect::LearnedFastRoute {
+                                    st.push_dart_side_effect(PolicySideEffect::LearnedFastRoute {
                                         host: canonical_host.clone(),
                                         address: ip,
                                     });
@@ -1087,8 +1164,7 @@ impl ParfaitNetworkPolicy {
             && !DOWNLOAD_HOSTS.contains(&canonical_host.as_str())
         {
             self.lock_state()
-                .side_effects
-                .push(PolicySideEffect::ImageHostExhausted {
+                .push_dart_side_effect(PolicySideEffect::ImageHostExhausted {
                     host: canonical_host,
                 });
         }
@@ -1137,6 +1213,7 @@ impl ParfaitNetworkPolicy {
                 false,
                 false,
                 false,
+                None,
                 None,
                 None,
                 cancel.clone(),
@@ -1192,6 +1269,7 @@ impl ParfaitNetworkPolicy {
                                 false,
                                 false,
                                 false,
+                                None,
                                 None,
                                 None,
                                 Some(sel_cancel),
@@ -1418,6 +1496,34 @@ impl ParfaitNetworkPolicy {
         req: PolicyHttpRequest,
         cancel: Option<CancellationToken>,
     ) -> Result<PolicyStreamOutcome, PolicyError> {
+        self.execute_stream_inner(req, None, None, cancel, true)
+            .await
+    }
+
+    /// Executes a streaming request like [`Self::execute_stream`] using a caller-owned
+    /// shared `Arc<Mutex<ImageRouteTrack>>` (so `select_image_route` publishes the
+    /// selected candidate immediately before dialing for headers-stall hedging without
+    /// a second `order()` call, `NET-04`) and WITHOUT draining `dart_side_effects`
+    /// (`M1-B1`).
+    pub async fn execute_stream_keep_side_effects_tracked(
+        &self,
+        req: PolicyHttpRequest,
+        shared_track: Option<Arc<Mutex<ImageRouteTrack>>>,
+        on_candidate_selected: Option<ImageCandidateSelectedCallback>,
+        cancel: Option<CancellationToken>,
+    ) -> Result<PolicyStreamOutcome, PolicyError> {
+        self.execute_stream_inner(req, shared_track, on_candidate_selected, cancel, false)
+            .await
+    }
+
+    async fn execute_stream_inner(
+        &self,
+        req: PolicyHttpRequest,
+        shared_track: Option<Arc<Mutex<ImageRouteTrack>>>,
+        on_candidate_selected: Option<ImageCandidateSelectedCallback>,
+        cancel: Option<CancellationToken>,
+        drain_effects: bool,
+    ) -> Result<PolicyStreamOutcome, PolicyError> {
         let can_replay = req.can_replay();
         let purpose = req.purpose;
         let race_when_cold = purpose == PixivDestinationPurpose::Image && can_replay;
@@ -1427,17 +1533,19 @@ impl ParfaitNetworkPolicy {
         let url = req.url.clone();
         let has_range_header = headers.iter().any(|(k, _)| k.eq_ignore_ascii_case("range"));
         let mut pin = req.pin;
-        let mut track = req.track;
+        let track_arc = shared_track.or_else(|| req.track.map(|t| Arc::new(Mutex::new(t))));
+        let on_selected_ref = on_candidate_selected.as_deref();
 
         let (stream, route) = self
-            .run_ladder(
+            .run_ladder_shared(
                 purpose,
                 &url,
                 can_replay,
                 race_when_cold,
                 req.background,
                 pin.as_mut(),
-                track.as_mut(),
+                track_arc.as_ref(),
+                on_selected_ref,
                 cancel.clone(),
                 |route, target_url| {
                     let method = method.clone();
@@ -1601,7 +1709,12 @@ impl ParfaitNetworkPolicy {
             )
             .await?;
 
-        let side_effects = self.drain_side_effects();
+        let track = track_arc.map(|arc| arc.lock().unwrap_or_else(|e| e.into_inner()).clone());
+        let side_effects = if drain_effects {
+            self.drain_side_effects()
+        } else {
+            Vec::new()
+        };
         Ok(PolicyStreamOutcome {
             stream,
             route,
@@ -1615,9 +1728,31 @@ impl ParfaitNetworkPolicy {
     /// continuation when the initial response is a sized 206.
     pub async fn execute_continued_fetch(
         self: &Arc<Self>,
+        req: PolicyHttpRequest,
+        config: ContinuedFetchConfig,
+        cancel: Option<CancellationToken>,
+    ) -> Result<PolicyContinuedOutcome, PolicyError> {
+        self.execute_continued_fetch_inner(req, config, cancel, true)
+            .await
+    }
+
+    /// Opens a continued transfer without draining `dart_side_effects` (`M1-B1`).
+    pub async fn execute_continued_fetch_keep_side_effects(
+        self: &Arc<Self>,
+        req: PolicyHttpRequest,
+        config: ContinuedFetchConfig,
+        cancel: Option<CancellationToken>,
+    ) -> Result<PolicyContinuedOutcome, PolicyError> {
+        self.execute_continued_fetch_inner(req, config, cancel, false)
+            .await
+    }
+
+    async fn execute_continued_fetch_inner(
+        self: &Arc<Self>,
         mut req: PolicyHttpRequest,
         config: ContinuedFetchConfig,
         cancel: Option<CancellationToken>,
+        drain_effects: bool,
     ) -> Result<PolicyContinuedOutcome, PolicyError> {
         let has_range = req
             .headers
@@ -1640,7 +1775,13 @@ impl ParfaitNetworkPolicy {
 
         let caller_cancel = cancel.unwrap_or_default();
         let outcome = self
-            .execute_stream(req.clone(), Some(caller_cancel.clone()))
+            .execute_stream_inner(
+                req.clone(),
+                None,
+                None,
+                Some(caller_cancel.clone()),
+                drain_effects,
+            )
             .await?;
         let status = outcome.stream.head.status_code;
         let content_range = find_header(&outcome.stream.head.headers, "content-range");
@@ -1752,15 +1893,21 @@ impl ContinuationOpener<IdleGuardedStream<StreamingResponse>> for PolicyContinua
             track: None,
         };
         Box::pin(async move {
+            // Do NOT drain `dart_side_effects` during continuation hops (`M1-B1`):
+            // preserves NET-15 range-ignoring notes & concurrently queued effects.
             let outcome = self
                 .policy
-                .execute_stream(req, Some(cancel.clone()))
+                .execute_stream_inner(req, None, None, Some(cancel.clone()), false)
                 .await
-                .map_err(|err| {
-                    if err.failure_kind() == NetworkFailureKind::Cancelled {
+                .map_err(|err| match err {
+                    PolicyError::LocalNetworkBlocked(host) => {
+                        ContinuedFetchError::LocalNetworkBlocked(host)
+                    }
+                    other if other.failure_kind() == NetworkFailureKind::Cancelled => {
                         ContinuedFetchError::Cancelled
-                    } else {
-                        ContinuedFetchError::Transport(err.failure_kind(), err.to_string())
+                    }
+                    other => {
+                        ContinuedFetchError::Transport(other.failure_kind(), other.to_string())
                     }
                 })?;
             self.adopt_pin(outcome.pin);

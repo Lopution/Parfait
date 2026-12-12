@@ -3,7 +3,7 @@
 use std::collections::HashMap;
 use std::fmt;
 use std::sync::atomic::{AtomicU64, Ordering};
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, RwLock};
 use std::time::Duration;
 
 use parfait_core::auth::oauth::is_auth_failure;
@@ -202,7 +202,7 @@ impl Drop for FlightWaiterGuard {
 /// headers, and optional policy transport.
 pub struct PixivClientCore {
     transport: Option<Arc<dyn PixivHttpTransport>>,
-    language_tag: String,
+    language_tag: RwLock<String>,
     request_timeout: Duration,
     cooldowns: Mutex<RateLimitCooldowns>,
     get_flights: Arc<Mutex<HashMap<GetFlightKey, GetFlightEntry>>>,
@@ -210,10 +210,24 @@ pub struct PixivClientCore {
     clock: Arc<dyn Fn() -> i64 + Send + Sync>,
 }
 
+impl Drop for PixivClientCore {
+    fn drop(&mut self) {
+        let mut flights = self.get_flights.lock().unwrap_or_else(|e| e.into_inner());
+        for (_, entry) in flights.drain() {
+            entry.flight_cancel.cancel();
+        }
+    }
+}
+
 impl fmt::Debug for PixivClientCore {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        let lang = self
+            .language_tag
+            .read()
+            .unwrap_or_else(|e| e.into_inner())
+            .clone();
         f.debug_struct("PixivClientCore")
-            .field("language_tag", &self.language_tag)
+            .field("language_tag", &lang)
             .field("request_timeout", &self.request_timeout)
             .field("has_transport", &self.transport.is_some())
             .finish()
@@ -236,7 +250,7 @@ impl PixivClientCore {
     ) -> Self {
         Self {
             transport,
-            language_tag: config.language_tag,
+            language_tag: RwLock::new(config.language_tag),
             request_timeout: config.request_timeout,
             cooldowns: Mutex::new(RateLimitCooldowns::new()),
             get_flights: Arc::new(Mutex::new(HashMap::new())),
@@ -245,8 +259,17 @@ impl PixivClientCore {
         }
     }
 
-    pub fn language_tag(&self) -> &str {
-        &self.language_tag
+    pub fn language_tag(&self) -> String {
+        self.language_tag
+            .read()
+            .unwrap_or_else(|e| e.into_inner())
+            .clone()
+    }
+
+    /// Updates the default `Accept-Language` tag in place without tearing down
+    /// cooldowns or in-flight state.
+    pub fn set_language_tag(&self, language_tag: impl Into<String>) {
+        *self.language_tag.write().unwrap_or_else(|e| e.into_inner()) = language_tag.into();
     }
 
     pub fn request_timeout(&self) -> Duration {
@@ -278,6 +301,15 @@ impl PixivClientCore {
         retry_ms
     }
 
+    /// Clears the 429 read cooldown for `account_id`, or all accounts when `None`.
+    pub fn clear_429_cooldown(&self, account_id: Option<&str>) {
+        let mut cooldowns = self.cooldowns.lock().unwrap_or_else(|e| e.into_inner());
+        match account_id {
+            Some(id) => cooldowns.clear_account(id),
+            None => cooldowns.clear_all(),
+        }
+    }
+
     /// Builds centralized API headers for this client's locale (or optional
     /// per-request `accept_language` override) and `access_token`.
     pub fn api_headers(
@@ -286,11 +318,15 @@ impl PixivClientCore {
         accept_language: Option<&str>,
         now_ms: Option<i64>,
     ) -> Vec<(String, String)> {
-        pixiv_api_headers(
-            accept_language.unwrap_or(&self.language_tag),
-            access_token,
-            now_ms.unwrap_or_else(|| (self.clock)()),
-        )
+        let fallback_lang;
+        let lang = match accept_language {
+            Some(explicit) => explicit,
+            None => {
+                fallback_lang = self.language_tag();
+                &fallback_lang
+            }
+        };
+        pixiv_api_headers(lang, access_token, now_ms.unwrap_or_else(|| (self.clock)()))
     }
 
     /// Issues one raw HTTP call with GET in-flight coalescing keyed by
@@ -325,7 +361,9 @@ impl PixivClientCore {
                 .await;
         }
 
-        let effective_lang = accept_language.unwrap_or(&self.language_tag).to_owned();
+        let effective_lang = accept_language
+            .map(str::to_owned)
+            .unwrap_or_else(|| self.language_tag());
         let key = GetFlightKey {
             url: url.to_owned(),
             access_token: access_token.to_owned(),

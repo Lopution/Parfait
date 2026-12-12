@@ -47,6 +47,8 @@ pub enum ContinuedFetchError {
     Mismatch(String),
     /// Transfer cancelled cooperatively (`NET-16`).
     Cancelled,
+    /// Destination resolved or matched a blocked local-network host (`NET-17`).
+    LocalNetworkBlocked(String),
     /// Underlying transport/socket failure after continuations were exhausted (`NET-16`).
     Transport(NetworkFailureKind, String),
 }
@@ -56,6 +58,9 @@ impl fmt::Display for ContinuedFetchError {
         match self {
             Self::Mismatch(msg) => write!(f, "ContinuedFetchMismatch: {msg}"),
             Self::Cancelled => f.write_str("ContinuedFetchCancelled"),
+            Self::LocalNetworkBlocked(host) => {
+                write!(f, "local network access blocked for {host}")
+            }
             Self::Transport(kind, msg) => write!(f, "NetworkFailure({kind:?}): {msg}"),
         }
     }
@@ -492,6 +497,10 @@ impl<S: AsyncChunkStream, O: ContinuationOpener<S>> ContinuedFetchStream<S, O> {
                 Err(ContinuedFetchError::Cancelled) => {
                     self.tracker.close();
                     return Err(ContinuedFetchError::Cancelled);
+                }
+                Err(ContinuedFetchError::LocalNetworkBlocked(host)) => {
+                    self.tracker.close();
+                    return Err(ContinuedFetchError::LocalNetworkBlocked(host));
                 }
                 Err(ContinuedFetchError::Mismatch(msg)) => {
                     self.tracker.close();

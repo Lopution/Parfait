@@ -1240,3 +1240,81 @@ async fn policy_pixiv_transport_preserves_learned_side_effects_local_block_and_d
 
     server.abort();
 }
+
+#[tokio::test]
+async fn pixiv_client_and_oauth_support_live_language_update_cooldown_clear_and_cert_failure_kind()
+{
+    use parfait_core::net::destination::NetworkFailureKind;
+
+    // 1. Live language tag update preserves 429 cooldowns; clear_429_cooldown clears per-account or all.
+    let core = PixivClientCore::new(
+        PixivHttpClientConfig {
+            language_tag: "zh-CN".to_owned(),
+            ..PixivHttpClientConfig::default()
+        },
+        None,
+        Arc::new(|| 1_000),
+    );
+    core.record_429("acc-1", Some("12"), Some(1_000));
+    core.record_429("acc-2", Some("12"), Some(1_000));
+    core.set_language_tag("ja-JP");
+    assert_eq!(core.language_tag(), "ja-JP");
+    let headers = core.api_headers(Some("tok"), None, Some(1_000));
+    assert!(headers
+        .iter()
+        .any(|(k, v)| k == "Accept-Language" && v == "ja-JP"));
+    assert_eq!(core.check_read_cooldown("acc-1", Some(2_000)), Some(11_000));
+
+    core.clear_429_cooldown(Some("acc-1"));
+    assert_eq!(core.check_read_cooldown("acc-1", Some(2_000)), None);
+    assert_eq!(core.check_read_cooldown("acc-2", Some(2_000)), Some(11_000));
+    core.clear_429_cooldown(None);
+    assert_eq!(core.check_read_cooldown("acc-2", Some(2_000)), None);
+
+    // 2. OAuthService live language update preserves live PKCE session and updates token headers.
+    struct CertMismatchTransport;
+    impl PixivHttpTransport for CertMismatchTransport {
+        fn send(
+            &self,
+            _request: PixivRawRequest,
+            _timeout: Duration,
+            _cancel: Option<CancellationToken>,
+        ) -> BoxFuture<'_, Result<PixivRawResponse, PixivTransportError>> {
+            Box::pin(async {
+                Err(PixivTransportError::Network(
+                    NetworkFailureKind::CertificateMismatch,
+                    "forged cert".to_owned(),
+                ))
+            })
+        }
+    }
+
+    let oauth = OAuthService::new(
+        OAuthServiceConfig {
+            language_tag: "zh-CN".to_owned(),
+            ..OAuthServiceConfig::default()
+        },
+        Some(Arc::new(CertMismatchTransport)),
+    )
+    .expect("oauth");
+    let _session = oauth.begin_session().expect("begin");
+    assert!(oauth.has_live_session());
+    oauth.set_language_tag("en-US");
+    assert!(oauth.has_live_session());
+    let refresh_req = oauth.build_refresh_request("r-tok");
+    assert!(refresh_req
+        .headers
+        .iter()
+        .any(|(k, v)| k == "Accept-Language" && v == "en-US"));
+
+    // 3. CertificateMismatch preserves structured NetworkFailureKind on OAuthError (NET-07).
+    let cert_err = oauth
+        .refresh_session("r-tok", None)
+        .await
+        .expect_err("cert mismatch");
+    assert_eq!(cert_err.kind, OAuthErrorKind::Network);
+    assert_eq!(
+        cert_err.failure_kind,
+        Some(NetworkFailureKind::CertificateMismatch)
+    );
+}
