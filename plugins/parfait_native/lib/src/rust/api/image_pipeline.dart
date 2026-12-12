@@ -4,15 +4,13 @@
 // ignore_for_file: invalid_use_of_internal_member, unused_import, unnecessary_import
 
 import '../frb_generated.dart';
-
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
-
 import 'policy.dart';
 import 'transport.dart';
 
-// These functions are ignored because they are not marked as `pub`: `default_ok_status`, `discovery_to_json`, `extra_front_to_json`, `invalid`, `parse_discovery_json`, `parse_extra_fronts_json`, `parse_proven_origins_json`, `parse_scores_json`, `proven_origins_to_json`, `req_str`, `run_front_discovery_sim`, `run_origin_refresh_sim`, `side_effect_to_json`
-// These types are ignored because they are neither used by any `pub` functions nor (for structs and enums) marked `#[frb(unignore)]`: `PipelineInitJson`, `SimFrontBackend`, `SimFrontSpec`, `SimFrontStep`, `SimOriginBackend`, `SimOriginStep`
-// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `bootstrap_no_sni_enabled`, `clone`, `clone`, `clone`, `clone`, `current_image_route_scores`, `current_network_identity`, `eq`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `from`, `image_fronts_named`, `image_route_discovery`, `probe_get`, `probe_origin_image`, `proven_origins`, `remember_proven_origins`, `resolve_image_origins`, `update_image_route_discovery`
+// These functions are ignored because they are not marked as `pub`: `build_pipeline_from_json`, `discovery_to_json`, `enter_runtime_if_needed`, `extra_front_to_json`, `invalid`, `parse_discovery_json`, `parse_extra_fronts_json`, `parse_proven_origins_json`, `proven_origins_to_json`, `req_str`, `side_effect_to_json`
+// These types are ignored because they are neither used by any `pub` functions nor (for structs and enums) marked `#[frb(unignore)]`: `PipelineInitJson`
+// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `clone`, `clone`, `clone`, `clone`, `eq`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `from`
 
 /// Creates a new [`NativeImagePipeline`] sharing the exact `Arc<ParfaitNetworkPolicy>`
 /// owned by `policy`.
@@ -20,6 +18,19 @@ NativeImagePipeline imagePipelineNew({
   required NativeNetworkPolicy policy,
   required String configJson,
 }) => RustLib.instance.api.crateApiImagePipelineImagePipelineNew(
+  policy: policy,
+  configJson: configJson,
+);
+
+/// Rebuilds a [`NativeImagePipeline`] onto `policy` while sharing `old`'s
+/// existing [`DiskImageCache`] (`Arc<CacheInner>`) so no concurrent startup scan
+/// runs against the same cache directory (`M1-B2`).
+NativeImagePipeline imagePipelineRebuildWithPolicy({
+  required NativeImagePipeline old,
+  required NativeNetworkPolicy policy,
+  required String configJson,
+}) => RustLib.instance.api.crateApiImagePipelineImagePipelineRebuildWithPolicy(
+  old: old,
   policy: policy,
   configJson: configJson,
 );

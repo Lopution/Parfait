@@ -8,9 +8,9 @@ import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 import 'policy.dart';
 import 'transport.dart';
 
-// These functions are ignored because they are not marked as `pub`: `parse_client_config`, `parse_oauth_config`, `to_json_string`
+// These functions are ignored because they are not marked as `pub`: `format_error`, `parse_client_config`, `parse_oauth_config`, `to_json_string`
 // These types are ignored because they are neither used by any `pub` functions nor (for structs and enums) marked `#[frb(unignore)]`: `ClientConfigJson`, `ClientControlReq`, `OAuthConfigJson`, `OAuthControlReq`, `OAuthExecuteReq`, `OAuthTokenRequestJson`, `OAuthTokenResultJson`
-// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `assert_fields_are_eq`, `clone`, `clone`, `clone`, `clone`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `from`, `from`, `from`, `from`
+// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `clone`, `clone`, `clone`, `clone`, `clone`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `from`, `from`, `from`, `from`, `from`
 
 NativeOAuthService pixivOauthNew({required String configJson}) =>
     RustLib.instance.api.crateApiPixivPixivOauthNew(configJson: configJson);
@@ -141,12 +141,14 @@ class PixivApiResponseDto {
 
 class PixivFfiError implements FrbException {
   final PixivFfiErrorKindDto kind;
+  final PixivNetworkFailureKindDto? failureKind;
   final int? statusCode;
   final PlatformInt64? retryAfterMs;
   final String message;
 
   const PixivFfiError({
     required this.kind,
+    this.failureKind,
     this.statusCode,
     this.retryAfterMs,
     required this.message,
@@ -155,6 +157,7 @@ class PixivFfiError implements FrbException {
   @override
   int get hashCode =>
       kind.hashCode ^
+      failureKind.hashCode ^
       statusCode.hashCode ^
       retryAfterMs.hashCode ^
       message.hashCode;
@@ -165,6 +168,7 @@ class PixivFfiError implements FrbException {
       other is PixivFfiError &&
           runtimeType == other.runtimeType &&
           kind == other.kind &&
+          failureKind == other.failureKind &&
           statusCode == other.statusCode &&
           retryAfterMs == other.retryAfterMs &&
           message == other.message;
@@ -182,4 +186,17 @@ enum PixivFfiErrorKindDto {
   cancelled,
   unauthorized,
   rateLimited,
+}
+
+enum PixivNetworkFailureKindDto {
+  dns,
+  connect,
+  timeout,
+  reset,
+  tlsHandshake,
+  certificateMismatch,
+  localNetworkBlocked,
+  cancelled,
+  redirect,
+  unknown,
 }

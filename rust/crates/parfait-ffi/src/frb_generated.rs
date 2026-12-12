@@ -47,7 +47,7 @@ flutter_rust_bridge::frb_generated_boilerplate!(
     default_rust_auto_opaque = RustAutoOpaqueMoi,
 );
 pub(crate) const FLUTTER_RUST_BRIDGE_CODEGEN_VERSION: &str = "2.13.0";
-pub(crate) const FLUTTER_RUST_BRIDGE_CODEGEN_CONTENT_HASH: i32 = -724094315;
+pub(crate) const FLUTTER_RUST_BRIDGE_CODEGEN_CONTENT_HASH: i32 = -398210197;
 
 // Section: executor
 
@@ -685,6 +685,70 @@ fn wire__crate__api__image_pipeline__image_pipeline_progress_stream_impl(
                     })(),
                 )
             }
+        },
+    )
+}
+fn wire__crate__api__image_pipeline__image_pipeline_rebuild_with_policy_impl(
+    ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
+    rust_vec_len_: i32,
+    data_len_: i32,
+) -> flutter_rust_bridge::for_generated::WireSyncRust2DartSse {
+    FLUTTER_RUST_BRIDGE_HANDLER.wrap_sync::<flutter_rust_bridge::for_generated::SseCodec, _>(
+        flutter_rust_bridge::for_generated::TaskInfo {
+            debug_name: "image_pipeline_rebuild_with_policy",
+            port: None,
+            mode: flutter_rust_bridge::for_generated::FfiCallMode::Sync,
+        },
+        move || {
+            let message = unsafe {
+                flutter_rust_bridge::for_generated::Dart2RustMessageSse::from_wire(
+                    ptr_,
+                    rust_vec_len_,
+                    data_len_,
+                )
+            };
+            let mut deserializer =
+                flutter_rust_bridge::for_generated::SseDeserializer::new(message);
+            let api_old = <RustOpaqueMoi<
+                flutter_rust_bridge::for_generated::RustAutoOpaqueInner<NativeImagePipeline>,
+            >>::sse_decode(&mut deserializer);
+            let api_policy = <RustOpaqueMoi<
+                flutter_rust_bridge::for_generated::RustAutoOpaqueInner<NativeNetworkPolicy>,
+            >>::sse_decode(&mut deserializer);
+            let api_config_json = <String>::sse_decode(&mut deserializer);
+            deserializer.end();
+            transform_result_sse::<_, crate::api::image_pipeline::ImagePipelineFfiError>(
+                (move || {
+                    let mut api_old_guard = None;
+                    let mut api_policy_guard = None;
+                    let decode_indices_ =
+                        flutter_rust_bridge::for_generated::lockable_compute_decode_order(vec![
+                            flutter_rust_bridge::for_generated::LockableOrderInfo::new(
+                                &api_old, 0, false,
+                            ),
+                            flutter_rust_bridge::for_generated::LockableOrderInfo::new(
+                                &api_policy,
+                                1,
+                                false,
+                            ),
+                        ]);
+                    for i in decode_indices_ {
+                        match i {
+                            0 => api_old_guard = Some(api_old.lockable_decode_sync_ref()),
+                            1 => api_policy_guard = Some(api_policy.lockable_decode_sync_ref()),
+                            _ => unreachable!(),
+                        }
+                    }
+                    let api_old_guard = api_old_guard.unwrap();
+                    let api_policy_guard = api_policy_guard.unwrap();
+                    let output_ok = crate::api::image_pipeline::image_pipeline_rebuild_with_policy(
+                        &*api_old_guard,
+                        &*api_policy_guard,
+                        api_config_json,
+                    )?;
+                    std::result::Result::Ok(output_ok)
+                })(),
+            )
         },
     )
 }
@@ -3169,14 +3233,13 @@ fn wire__crate__api__recommend__recommend_build_profile_and_skip_async_impl(
             );
             deserializer.end();
             move |context| async move {
-                transform_result_sse::<_, ()>(
+                transform_result_sse::<_, crate::api::recommend::RecommendFfiError>(
                     (move || async move {
-                        let output_ok = Ok::<_, ()>(
+                        let output_ok =
                             crate::api::recommend::recommend_build_profile_and_skip_async(
                                 api_input,
                             )
-                            .await,
-                        )?;
+                            .await?;
                         std::result::Result::Ok(output_ok)
                     })()
                     .await,
@@ -3244,12 +3307,11 @@ fn wire__crate__api__recommend__recommend_build_skip_evidence_async_impl(
                 <crate::api::recommend::RecBuildSkipInputDto>::sse_decode(&mut deserializer);
             deserializer.end();
             move |context| async move {
-                transform_result_sse::<_, ()>(
+                transform_result_sse::<_, crate::api::recommend::RecommendFfiError>(
                     (move || async move {
-                        let output_ok = Ok::<_, ()>(
+                        let output_ok =
                             crate::api::recommend::recommend_build_skip_evidence_async(api_input)
-                                .await,
-                        )?;
+                                .await?;
                         std::result::Result::Ok(output_ok)
                     })()
                     .await,
@@ -3356,12 +3418,11 @@ fn wire__crate__api__recommend__recommend_build_taste_profile_async_impl(
                 <crate::api::recommend::RecBuildProfileInputDto>::sse_decode(&mut deserializer);
             deserializer.end();
             move |context| async move {
-                transform_result_sse::<_, ()>(
+                transform_result_sse::<_, crate::api::recommend::RecommendFfiError>(
                     (move || async move {
-                        let output_ok = Ok::<_, ()>(
+                        let output_ok =
                             crate::api::recommend::recommend_build_taste_profile_async(api_input)
-                                .await,
-                        )?;
+                                .await?;
                         std::result::Result::Ok(output_ok)
                     })()
                     .await,
@@ -3561,11 +3622,11 @@ fn wire__crate__api__recommend__recommend_rank_candidates_async_impl(
             let api_input = <crate::api::recommend::RecRankInputDto>::sse_decode(&mut deserializer);
             deserializer.end();
             move |context| async move {
-                transform_result_sse::<_, ()>(
+                transform_result_sse::<_, crate::api::recommend::RecommendFfiError>(
                     (move || async move {
-                        let output_ok = Ok::<_, ()>(
-                            crate::api::recommend::recommend_rank_candidates_async(api_input).await,
-                        )?;
+                        let output_ok =
+                            crate::api::recommend::recommend_rank_candidates_async(api_input)
+                                .await?;
                         std::result::Result::Ok(output_ok)
                     })()
                     .await,
@@ -6299,6 +6360,19 @@ impl SseDecode for Option<i64> {
     }
 }
 
+impl SseDecode for Option<crate::api::pixiv::PixivNetworkFailureKindDto> {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        if (<bool>::sse_decode(deserializer)) {
+            return Some(<crate::api::pixiv::PixivNetworkFailureKindDto>::sse_decode(
+                deserializer,
+            ));
+        } else {
+            return None;
+        }
+    }
+}
+
 impl SseDecode for Option<crate::api::policy::PolicyFailureKindDto> {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
@@ -6529,11 +6603,14 @@ impl SseDecode for crate::api::pixiv::PixivFfiError {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
         let mut var_kind = <crate::api::pixiv::PixivFfiErrorKindDto>::sse_decode(deserializer);
+        let mut var_failureKind =
+            <Option<crate::api::pixiv::PixivNetworkFailureKindDto>>::sse_decode(deserializer);
         let mut var_statusCode = <Option<u16>>::sse_decode(deserializer);
         let mut var_retryAfterMs = <Option<i64>>::sse_decode(deserializer);
         let mut var_message = <String>::sse_decode(deserializer);
         return crate::api::pixiv::PixivFfiError {
             kind: var_kind,
+            failure_kind: var_failureKind,
             status_code: var_statusCode,
             retry_after_ms: var_retryAfterMs,
             message: var_message,
@@ -6558,6 +6635,26 @@ impl SseDecode for crate::api::pixiv::PixivFfiErrorKindDto {
             9 => crate::api::pixiv::PixivFfiErrorKindDto::Unauthorized,
             10 => crate::api::pixiv::PixivFfiErrorKindDto::RateLimited,
             _ => unreachable!("Invalid variant for PixivFfiErrorKindDto: {}", inner),
+        };
+    }
+}
+
+impl SseDecode for crate::api::pixiv::PixivNetworkFailureKindDto {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut inner = <i32>::sse_decode(deserializer);
+        return match inner {
+            0 => crate::api::pixiv::PixivNetworkFailureKindDto::Dns,
+            1 => crate::api::pixiv::PixivNetworkFailureKindDto::Connect,
+            2 => crate::api::pixiv::PixivNetworkFailureKindDto::Timeout,
+            3 => crate::api::pixiv::PixivNetworkFailureKindDto::Reset,
+            4 => crate::api::pixiv::PixivNetworkFailureKindDto::TlsHandshake,
+            5 => crate::api::pixiv::PixivNetworkFailureKindDto::CertificateMismatch,
+            6 => crate::api::pixiv::PixivNetworkFailureKindDto::LocalNetworkBlocked,
+            7 => crate::api::pixiv::PixivNetworkFailureKindDto::Cancelled,
+            8 => crate::api::pixiv::PixivNetworkFailureKindDto::Redirect,
+            9 => crate::api::pixiv::PixivNetworkFailureKindDto::Unknown,
+            _ => unreachable!("Invalid variant for PixivNetworkFailureKindDto: {}", inner),
         };
     }
 }
@@ -7357,6 +7454,16 @@ impl SseDecode for crate::api::recommend::RecWorkSubtypeDto {
     }
 }
 
+impl SseDecode for crate::api::recommend::RecommendFfiError {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut var_message = <String>::sse_decode(deserializer);
+        return crate::api::recommend::RecommendFfiError {
+            message: var_message,
+        };
+    }
+}
+
 impl SseDecode for (i64, f64) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
@@ -7854,118 +7961,118 @@ fn pde_ffi_dispatcher_primary_impl(
             rust_vec_len,
             data_len,
         ),
-        15 => wire__crate__api__init__init_app_impl(port, ptr, rust_vec_len, data_len),
-        16 => {
+        16 => wire__crate__api__init__init_app_impl(port, ptr, rust_vec_len, data_len),
+        17 => {
             wire__crate__api__media__media_encode_jpeg_rgba_impl(port, ptr, rust_vec_len, data_len)
         }
-        17 => wire__crate__api__media__media_gif_add_archive_frame_impl(
+        18 => wire__crate__api__media__media_gif_add_archive_frame_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        18 => wire__crate__api__media__media_gif_add_encoded_frame_impl(
+        19 => wire__crate__api__media__media_gif_add_encoded_frame_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        19 => wire__crate__api__media__media_gif_add_rgba_frame_impl(
+        20 => wire__crate__api__media__media_gif_add_rgba_frame_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        20 => wire__crate__api__media__media_gif_dispose_impl(port, ptr, rust_vec_len, data_len),
-        22 => wire__crate__api__media__media_gif_finish_impl(port, ptr, rust_vec_len, data_len),
-        43 => wire__crate__api__pixiv__pixiv_client_execute_impl(port, ptr, rust_vec_len, data_len),
-        47 => wire__crate__api__pixiv__pixiv_oauth_execute_impl(port, ptr, rust_vec_len, data_len),
-        54 => {
+        21 => wire__crate__api__media__media_gif_dispose_impl(port, ptr, rust_vec_len, data_len),
+        23 => wire__crate__api__media__media_gif_finish_impl(port, ptr, rust_vec_len, data_len),
+        44 => wire__crate__api__pixiv__pixiv_client_execute_impl(port, ptr, rust_vec_len, data_len),
+        48 => wire__crate__api__pixiv__pixiv_oauth_execute_impl(port, ptr, rust_vec_len, data_len),
+        55 => {
             wire__crate__api__policy__policy_doh_lookup_ech_impl(port, ptr, rust_vec_len, data_len)
         }
-        55 => wire__crate__api__policy__policy_doh_resolve_impl(port, ptr, rust_vec_len, data_len),
-        57 => wire__crate__api__policy__policy_execute_buffered_impl(
+        56 => wire__crate__api__policy__policy_doh_resolve_impl(port, ptr, rust_vec_len, data_len),
+        58 => wire__crate__api__policy__policy_execute_buffered_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        58 => {
+        59 => {
             wire__crate__api__policy__policy_execute_stream_impl(port, ptr, rust_vec_len, data_len)
         }
-        61 => {
+        62 => {
             wire__crate__api__policy__policy_system_resolve_impl(port, ptr, rust_vec_len, data_len)
         }
-        65 => wire__crate__api__recommend__recommend_build_profile_and_skip_async_impl(
+        66 => wire__crate__api__recommend__recommend_build_profile_and_skip_async_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        67 => wire__crate__api__recommend__recommend_build_skip_evidence_async_impl(
+        68 => wire__crate__api__recommend__recommend_build_skip_evidence_async_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        70 => wire__crate__api__recommend__recommend_build_taste_profile_async_impl(
+        71 => wire__crate__api__recommend__recommend_build_taste_profile_async_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        76 => wire__crate__api__recommend__recommend_rank_candidates_async_impl(
+        77 => wire__crate__api__recommend__recommend_rank_candidates_async_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        80 => wire__crate__api__storage__storage_actions_migrate_legacy_async_impl(
+        81 => wire__crate__api__storage__storage_actions_migrate_legacy_async_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        82 => wire__crate__api__storage__storage_call_async_impl(port, ptr, rust_vec_len, data_len),
-        84 => {
+        83 => wire__crate__api__storage__storage_call_async_impl(port, ptr, rust_vec_len, data_len),
+        85 => {
             wire__crate__api__storage__storage_close_async_impl(port, ptr, rust_vec_len, data_len)
         }
-        87 => wire__crate__api__storage__storage_migrate_legacy_file_async_impl(
+        88 => wire__crate__api__storage__storage_migrate_legacy_file_async_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        89 => wire__crate__api__storage__storage_open_async_impl(port, ptr, rust_vec_len, data_len),
-        91 => wire__crate__api__storage__storage_rec_build_profile_and_skip_async_impl(
+        90 => wire__crate__api__storage__storage_open_async_impl(port, ptr, rust_vec_len, data_len),
+        92 => wire__crate__api__storage__storage_rec_build_profile_and_skip_async_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        93 => wire__crate__api__storage__storage_rec_build_profile_async_impl(
+        94 => wire__crate__api__storage__storage_rec_build_profile_async_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        100 => wire__crate__api__transport__transport_request_bytes_impl(
+        101 => wire__crate__api__transport__transport_request_bytes_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        101 => wire__crate__api__transport__transport_request_stream_impl(
+        102 => wire__crate__api__transport__transport_request_stream_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        105 => {
+        106 => {
             wire__crate__api__ugoira__ugoira_inspect_frame_impl(port, ptr, rust_vec_len, data_len)
         }
-        107 => wire__crate__api__ugoira__ugoira_open_file_impl(port, ptr, rust_vec_len, data_len),
-        109 => wire__crate__api__ugoira__ugoira_read_frame_bytes_impl(
+        108 => wire__crate__api__ugoira__ugoira_open_file_impl(port, ptr, rust_vec_len, data_len),
+        110 => wire__crate__api__ugoira__ugoira_read_frame_bytes_impl(
             port,
             ptr,
             rust_vec_len,
@@ -8016,194 +8123,199 @@ fn pde_ffi_dispatcher_sync_impl(
         13 => {
             wire__crate__api__image_pipeline__image_pipeline_new_impl(ptr, rust_vec_len, data_len)
         }
-        21 => wire__crate__api__media__media_gif_encoder_new_impl(ptr, rust_vec_len, data_len),
-        23 => wire__crate__api__net__net_canonical_https_host_impl(ptr, rust_vec_len, data_len),
-        24 => wire__crate__api__net__net_dns_decode_response_impl(ptr, rust_vec_len, data_len),
-        25 => wire__crate__api__net__net_dns_ech_config_from_https_rdata_impl(
+        15 => wire__crate__api__image_pipeline__image_pipeline_rebuild_with_policy_impl(
             ptr,
             rust_vec_len,
             data_len,
         ),
-        26 => wire__crate__api__net__net_dns_encode_query_impl(ptr, rust_vec_len, data_len),
-        27 => wire__crate__api__net__net_dns_ipv4_hints_from_https_rdata_impl(
+        22 => wire__crate__api__media__media_gif_encoder_new_impl(ptr, rust_vec_len, data_len),
+        24 => wire__crate__api__net__net_canonical_https_host_impl(ptr, rust_vec_len, data_len),
+        25 => wire__crate__api__net__net_dns_decode_response_impl(ptr, rust_vec_len, data_len),
+        26 => wire__crate__api__net__net_dns_ech_config_from_https_rdata_impl(
             ptr,
             rust_vec_len,
             data_len,
         ),
-        28 => {
+        27 => wire__crate__api__net__net_dns_encode_query_impl(ptr, rust_vec_len, data_len),
+        28 => wire__crate__api__net__net_dns_ipv4_hints_from_https_rdata_impl(
+            ptr,
+            rust_vec_len,
+            data_len,
+        ),
+        29 => {
             wire__crate__api__net__net_dns_parse_https_svc_params_impl(ptr, rust_vec_len, data_len)
         }
-        29 => wire__crate__api__net__net_image_route_sample_cost_impl(ptr, rust_vec_len, data_len),
-        30 => {
+        30 => wire__crate__api__net__net_image_route_sample_cost_impl(ptr, rust_vec_len, data_len),
+        31 => {
             wire__crate__api__net__net_image_route_scores_chosen_impl(ptr, rust_vec_len, data_len)
         }
-        31 => wire__crate__api__net__net_image_route_scores_new_impl(ptr, rust_vec_len, data_len),
-        32 => wire__crate__api__net__net_image_route_scores_note_ranges_impl(
+        32 => wire__crate__api__net__net_image_route_scores_new_impl(ptr, rust_vec_len, data_len),
+        33 => wire__crate__api__net__net_image_route_scores_note_ranges_impl(
             ptr,
             rust_vec_len,
             data_len,
         ),
-        33 => wire__crate__api__net__net_image_route_scores_order_impl(ptr, rust_vec_len, data_len),
-        34 => {
+        34 => wire__crate__api__net__net_image_route_scores_order_impl(ptr, rust_vec_len, data_len),
+        35 => {
             wire__crate__api__net__net_image_route_scores_record_impl(ptr, rust_vec_len, data_len)
         }
-        35 => {
+        36 => {
             wire__crate__api__net__net_image_route_scores_release_impl(ptr, rust_vec_len, data_len)
         }
-        36 => wire__crate__api__net__net_image_route_scores_seed_impl(ptr, rust_vec_len, data_len),
-        37 => wire__crate__api__net__net_image_route_scores_serves_ranges_impl(
+        37 => wire__crate__api__net__net_image_route_scores_seed_impl(ptr, rust_vec_len, data_len),
+        38 => wire__crate__api__net__net_image_route_scores_serves_ranges_impl(
             ptr,
             rust_vec_len,
             data_len,
         ),
-        38 => {
+        39 => {
             wire__crate__api__net__net_image_route_scores_snapshot_impl(ptr, rust_vec_len, data_len)
         }
-        39 => wire__crate__api__net__net_is_local_network_ip_impl(ptr, rust_vec_len, data_len),
-        40 => wire__crate__api__net__net_is_public_network_ip_impl(ptr, rust_vec_len, data_len),
-        41 => wire__crate__api__net__net_parse_content_range_impl(ptr, rust_vec_len, data_len),
-        42 => wire__crate__api__pixiv__pixiv_client_control_sync_impl(ptr, rust_vec_len, data_len),
-        44 => wire__crate__api__pixiv__pixiv_client_new_impl(ptr, rust_vec_len, data_len),
-        45 => {
+        40 => wire__crate__api__net__net_is_local_network_ip_impl(ptr, rust_vec_len, data_len),
+        41 => wire__crate__api__net__net_is_public_network_ip_impl(ptr, rust_vec_len, data_len),
+        42 => wire__crate__api__net__net_parse_content_range_impl(ptr, rust_vec_len, data_len),
+        43 => wire__crate__api__pixiv__pixiv_client_control_sync_impl(ptr, rust_vec_len, data_len),
+        45 => wire__crate__api__pixiv__pixiv_client_new_impl(ptr, rust_vec_len, data_len),
+        46 => {
             wire__crate__api__pixiv__pixiv_client_new_with_policy_impl(ptr, rust_vec_len, data_len)
         }
-        46 => wire__crate__api__pixiv__pixiv_oauth_control_sync_impl(ptr, rust_vec_len, data_len),
-        48 => wire__crate__api__pixiv__pixiv_oauth_new_impl(ptr, rust_vec_len, data_len),
-        49 => {
+        47 => wire__crate__api__pixiv__pixiv_oauth_control_sync_impl(ptr, rust_vec_len, data_len),
+        49 => wire__crate__api__pixiv__pixiv_oauth_new_impl(ptr, rust_vec_len, data_len),
+        50 => {
             wire__crate__api__pixiv__pixiv_oauth_new_with_policy_impl(ptr, rust_vec_len, data_len)
         }
-        50 => wire__crate__api__policy__policy_control_sync_impl(ptr, rust_vec_len, data_len),
-        51 => wire__crate__api__policy__policy_dispose_impl(ptr, rust_vec_len, data_len),
-        52 => wire__crate__api__policy__policy_doh_control_sync_impl(ptr, rust_vec_len, data_len),
-        53 => wire__crate__api__policy__policy_doh_dispose_impl(ptr, rust_vec_len, data_len),
-        56 => wire__crate__api__policy__policy_doh_resolver_new_impl(ptr, rust_vec_len, data_len),
-        59 => wire__crate__api__policy__policy_new_with_doh_impl(ptr, rust_vec_len, data_len),
-        60 => wire__crate__api__policy__policy_new_with_system_impl(ptr, rust_vec_len, data_len),
-        62 => wire__crate__api__recommend__recommend_apply_author_diversity_impl(
+        51 => wire__crate__api__policy__policy_control_sync_impl(ptr, rust_vec_len, data_len),
+        52 => wire__crate__api__policy__policy_dispose_impl(ptr, rust_vec_len, data_len),
+        53 => wire__crate__api__policy__policy_doh_control_sync_impl(ptr, rust_vec_len, data_len),
+        54 => wire__crate__api__policy__policy_doh_dispose_impl(ptr, rust_vec_len, data_len),
+        57 => wire__crate__api__policy__policy_doh_resolver_new_impl(ptr, rust_vec_len, data_len),
+        60 => wire__crate__api__policy__policy_new_with_doh_impl(ptr, rust_vec_len, data_len),
+        61 => wire__crate__api__policy__policy_new_with_system_impl(ptr, rust_vec_len, data_len),
+        63 => wire__crate__api__recommend__recommend_apply_author_diversity_impl(
             ptr,
             rust_vec_len,
             data_len,
         ),
-        63 => wire__crate__api__recommend__recommend_apply_oon_multiplier_impl(
+        64 => wire__crate__api__recommend__recommend_apply_oon_multiplier_impl(
             ptr,
             rust_vec_len,
             data_len,
         ),
-        64 => wire__crate__api__recommend__recommend_build_profile_and_skip_impl(
+        65 => wire__crate__api__recommend__recommend_build_profile_and_skip_impl(
             ptr,
             rust_vec_len,
             data_len,
         ),
-        66 => wire__crate__api__recommend__recommend_build_skip_evidence_impl(
+        67 => wire__crate__api__recommend__recommend_build_skip_evidence_impl(
             ptr,
             rust_vec_len,
             data_len,
         ),
-        68 => wire__crate__api__recommend__recommend_build_tag_alias_map_impl(
+        69 => wire__crate__api__recommend__recommend_build_tag_alias_map_impl(
             ptr,
             rust_vec_len,
             data_len,
         ),
-        69 => wire__crate__api__recommend__recommend_build_taste_profile_impl(
+        70 => wire__crate__api__recommend__recommend_build_taste_profile_impl(
             ptr,
             rust_vec_len,
             data_len,
         ),
-        71 => wire__crate__api__recommend__recommend_dwell_weight_for_duration_ms_impl(
+        72 => wire__crate__api__recommend__recommend_dwell_weight_for_duration_ms_impl(
             ptr,
             rust_vec_len,
             data_len,
         ),
-        72 => wire__crate__api__recommend__recommend_extract_rare_work_tags_impl(
+        73 => wire__crate__api__recommend__recommend_extract_rare_work_tags_impl(
             ptr,
             rust_vec_len,
             data_len,
         ),
-        73 => wire__crate__api__recommend__recommend_is_generic_stop_tag_impl(
+        74 => wire__crate__api__recommend__recommend_is_generic_stop_tag_impl(
             ptr,
             rust_vec_len,
             data_len,
         ),
-        74 => wire__crate__api__recommend__recommend_predict_action_probabilities_impl(
+        75 => wire__crate__api__recommend__recommend_predict_action_probabilities_impl(
             ptr,
             rust_vec_len,
             data_len,
         ),
-        75 => {
+        76 => {
             wire__crate__api__recommend__recommend_rank_candidates_impl(ptr, rust_vec_len, data_len)
         }
-        77 => wire__crate__api__recommend__recommend_recency_decay_micros_impl(
+        78 => wire__crate__api__recommend__recommend_recency_decay_micros_impl(
             ptr,
             rust_vec_len,
             data_len,
         ),
-        78 => wire__crate__api__recommend__recommend_select_diverse_author_seeds_impl(
+        79 => wire__crate__api__recommend__recommend_select_diverse_author_seeds_impl(
             ptr,
             rust_vec_len,
             data_len,
         ),
-        79 => wire__crate__api__recommend__recommend_tag_specificity_multiplier_impl(
+        80 => wire__crate__api__recommend__recommend_tag_specificity_multiplier_impl(
             ptr,
             rust_vec_len,
             data_len,
         ),
-        81 => wire__crate__api__storage__storage_actions_migrate_legacy_sync_impl(
+        82 => wire__crate__api__storage__storage_actions_migrate_legacy_sync_impl(
             ptr,
             rust_vec_len,
             data_len,
         ),
-        83 => wire__crate__api__storage__storage_call_sync_impl(ptr, rust_vec_len, data_len),
-        85 => wire__crate__api__storage__storage_close_sync_impl(ptr, rust_vec_len, data_len),
-        86 => wire__crate__api__storage__storage_is_closed_sync_impl(ptr, rust_vec_len, data_len),
-        88 => wire__crate__api__storage__storage_migrate_legacy_file_sync_impl(
+        84 => wire__crate__api__storage__storage_call_sync_impl(ptr, rust_vec_len, data_len),
+        86 => wire__crate__api__storage__storage_close_sync_impl(ptr, rust_vec_len, data_len),
+        87 => wire__crate__api__storage__storage_is_closed_sync_impl(ptr, rust_vec_len, data_len),
+        89 => wire__crate__api__storage__storage_migrate_legacy_file_sync_impl(
             ptr,
             rust_vec_len,
             data_len,
         ),
-        90 => wire__crate__api__storage__storage_open_sync_impl(ptr, rust_vec_len, data_len),
-        92 => wire__crate__api__storage__storage_rec_build_profile_and_skip_sync_impl(
+        91 => wire__crate__api__storage__storage_open_sync_impl(ptr, rust_vec_len, data_len),
+        93 => wire__crate__api__storage__storage_rec_build_profile_and_skip_sync_impl(
             ptr,
             rust_vec_len,
             data_len,
         ),
-        94 => wire__crate__api__storage__storage_rec_build_profile_sync_impl(
+        95 => wire__crate__api__storage__storage_rec_build_profile_sync_impl(
             ptr,
             rust_vec_len,
             data_len,
         ),
-        95 => wire__crate__api__transport__transport_cancel_token_cancel_impl(
+        96 => wire__crate__api__transport__transport_cancel_token_cancel_impl(
             ptr,
             rust_vec_len,
             data_len,
         ),
-        96 => wire__crate__api__transport__transport_cancel_token_new_impl(
+        97 => wire__crate__api__transport__transport_cancel_token_new_impl(
             ptr,
             rust_vec_len,
             data_len,
         ),
-        97 => wire__crate__api__transport__transport_client_create_sync_impl(
+        98 => wire__crate__api__transport__transport_client_create_sync_impl(
             ptr,
             rust_vec_len,
             data_len,
         ),
-        98 => wire__crate__api__transport__transport_client_dispose_sync_impl(
+        99 => wire__crate__api__transport__transport_client_dispose_sync_impl(
             ptr,
             rust_vec_len,
             data_len,
         ),
-        99 => wire__crate__api__transport__transport_client_is_disposed_impl(
+        100 => wire__crate__api__transport__transport_client_is_disposed_impl(
             ptr,
             rust_vec_len,
             data_len,
         ),
-        102 => wire__crate__api__ugoira__ugoira_archive_entries_impl(ptr, rust_vec_len, data_len),
-        103 => wire__crate__api__ugoira__ugoira_dispose_archive_impl(ptr, rust_vec_len, data_len),
-        104 => wire__crate__api__ugoira__ugoira_inflate_capped_impl(ptr, rust_vec_len, data_len),
-        106 => wire__crate__api__ugoira__ugoira_open_bytes_sync_impl(ptr, rust_vec_len, data_len),
-        108 => {
+        103 => wire__crate__api__ugoira__ugoira_archive_entries_impl(ptr, rust_vec_len, data_len),
+        104 => wire__crate__api__ugoira__ugoira_dispose_archive_impl(ptr, rust_vec_len, data_len),
+        105 => wire__crate__api__ugoira__ugoira_inflate_capped_impl(ptr, rust_vec_len, data_len),
+        107 => wire__crate__api__ugoira__ugoira_open_bytes_sync_impl(ptr, rust_vec_len, data_len),
+        109 => {
             wire__crate__api__ugoira__ugoira_parse_frame_header_impl(ptr, rust_vec_len, data_len)
         }
-        110 => {
+        111 => {
             wire__crate__api__ugoira__ugoira_validate_frame_header_impl(ptr, rust_vec_len, data_len)
         }
         _ => unreachable!(),
@@ -8900,6 +9012,7 @@ impl flutter_rust_bridge::IntoDart for crate::api::pixiv::PixivFfiError {
     fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
         [
             self.kind.into_into_dart().into_dart(),
+            self.failure_kind.into_into_dart().into_dart(),
             self.status_code.into_into_dart().into_dart(),
             self.retry_after_ms.into_into_dart().into_dart(),
             self.message.into_into_dart().into_dart(),
@@ -8945,6 +9058,35 @@ impl flutter_rust_bridge::IntoIntoDart<crate::api::pixiv::PixivFfiErrorKindDto>
     for crate::api::pixiv::PixivFfiErrorKindDto
 {
     fn into_into_dart(self) -> crate::api::pixiv::PixivFfiErrorKindDto {
+        self
+    }
+}
+// Codec=Dco (DartCObject based), see doc to use other codecs
+impl flutter_rust_bridge::IntoDart for crate::api::pixiv::PixivNetworkFailureKindDto {
+    fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
+        match self {
+            Self::Dns => 0.into_dart(),
+            Self::Connect => 1.into_dart(),
+            Self::Timeout => 2.into_dart(),
+            Self::Reset => 3.into_dart(),
+            Self::TlsHandshake => 4.into_dart(),
+            Self::CertificateMismatch => 5.into_dart(),
+            Self::LocalNetworkBlocked => 6.into_dart(),
+            Self::Cancelled => 7.into_dart(),
+            Self::Redirect => 8.into_dart(),
+            Self::Unknown => 9.into_dart(),
+            _ => unreachable!(),
+        }
+    }
+}
+impl flutter_rust_bridge::for_generated::IntoDartExceptPrimitive
+    for crate::api::pixiv::PixivNetworkFailureKindDto
+{
+}
+impl flutter_rust_bridge::IntoIntoDart<crate::api::pixiv::PixivNetworkFailureKindDto>
+    for crate::api::pixiv::PixivNetworkFailureKindDto
+{
+    fn into_into_dart(self) -> crate::api::pixiv::PixivNetworkFailureKindDto {
         self
     }
 }
@@ -9966,6 +10108,23 @@ impl flutter_rust_bridge::IntoIntoDart<crate::api::recommend::RecWorkSubtypeDto>
     for crate::api::recommend::RecWorkSubtypeDto
 {
     fn into_into_dart(self) -> crate::api::recommend::RecWorkSubtypeDto {
+        self
+    }
+}
+// Codec=Dco (DartCObject based), see doc to use other codecs
+impl flutter_rust_bridge::IntoDart for crate::api::recommend::RecommendFfiError {
+    fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
+        [self.message.into_into_dart().into_dart()].into_dart()
+    }
+}
+impl flutter_rust_bridge::for_generated::IntoDartExceptPrimitive
+    for crate::api::recommend::RecommendFfiError
+{
+}
+impl flutter_rust_bridge::IntoIntoDart<crate::api::recommend::RecommendFfiError>
+    for crate::api::recommend::RecommendFfiError
+{
+    fn into_into_dart(self) -> crate::api::recommend::RecommendFfiError {
         self
     }
 }
@@ -11339,6 +11498,16 @@ impl SseEncode for Option<i64> {
     }
 }
 
+impl SseEncode for Option<crate::api::pixiv::PixivNetworkFailureKindDto> {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <bool>::sse_encode(self.is_some(), serializer);
+        if let Some(value) = self {
+            <crate::api::pixiv::PixivNetworkFailureKindDto>::sse_encode(value, serializer);
+        }
+    }
+}
+
 impl SseEncode for Option<crate::api::policy::PolicyFailureKindDto> {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
@@ -11526,6 +11695,10 @@ impl SseEncode for crate::api::pixiv::PixivFfiError {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
         <crate::api::pixiv::PixivFfiErrorKindDto>::sse_encode(self.kind, serializer);
+        <Option<crate::api::pixiv::PixivNetworkFailureKindDto>>::sse_encode(
+            self.failure_kind,
+            serializer,
+        );
         <Option<u16>>::sse_encode(self.status_code, serializer);
         <Option<i64>>::sse_encode(self.retry_after_ms, serializer);
         <String>::sse_encode(self.message, serializer);
@@ -11548,6 +11721,30 @@ impl SseEncode for crate::api::pixiv::PixivFfiErrorKindDto {
                 crate::api::pixiv::PixivFfiErrorKindDto::Cancelled => 8,
                 crate::api::pixiv::PixivFfiErrorKindDto::Unauthorized => 9,
                 crate::api::pixiv::PixivFfiErrorKindDto::RateLimited => 10,
+                _ => {
+                    unimplemented!("");
+                }
+            },
+            serializer,
+        );
+    }
+}
+
+impl SseEncode for crate::api::pixiv::PixivNetworkFailureKindDto {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <i32>::sse_encode(
+            match self {
+                crate::api::pixiv::PixivNetworkFailureKindDto::Dns => 0,
+                crate::api::pixiv::PixivNetworkFailureKindDto::Connect => 1,
+                crate::api::pixiv::PixivNetworkFailureKindDto::Timeout => 2,
+                crate::api::pixiv::PixivNetworkFailureKindDto::Reset => 3,
+                crate::api::pixiv::PixivNetworkFailureKindDto::TlsHandshake => 4,
+                crate::api::pixiv::PixivNetworkFailureKindDto::CertificateMismatch => 5,
+                crate::api::pixiv::PixivNetworkFailureKindDto::LocalNetworkBlocked => 6,
+                crate::api::pixiv::PixivNetworkFailureKindDto::Cancelled => 7,
+                crate::api::pixiv::PixivNetworkFailureKindDto::Redirect => 8,
+                crate::api::pixiv::PixivNetworkFailureKindDto::Unknown => 9,
                 _ => {
                     unimplemented!("");
                 }
@@ -12187,6 +12384,13 @@ impl SseEncode for crate::api::recommend::RecWorkSubtypeDto {
             },
             serializer,
         );
+    }
+}
+
+impl SseEncode for crate::api::recommend::RecommendFfiError {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <String>::sse_encode(self.message, serializer);
     }
 }
 
