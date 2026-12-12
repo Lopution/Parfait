@@ -215,37 +215,6 @@ class PixivHistoryOutboxEntry {
   final DateTime lastViewedAt;
   final int attempts;
   final DateTime? nextAttemptAt;
-
-  factory PixivHistoryOutboxEntry.fromRow(Map<String, Object?> row) {
-    final accountId = row['account_id'];
-    final contentId = row['content_id'];
-    final duration = row['duration_ms'];
-    final lastViewedAt = row['last_viewed_at'];
-    if (accountId is! String ||
-        contentId is! num ||
-        duration is! num ||
-        lastViewedAt is! num) {
-      throw const FormatException('history outbox row is malformed');
-    }
-    final nextAttempt = row['next_attempt_at'];
-    return PixivHistoryOutboxEntry(
-      accountId: accountId,
-      contentType: HistoryContentType.fromStorage(row['content_type']),
-      contentId: contentId.toInt(),
-      unsubmittedDuration: Duration(milliseconds: duration.toInt()),
-      lastViewedAt: DateTime.fromMicrosecondsSinceEpoch(
-        lastViewedAt.toInt(),
-        isUtc: true,
-      ),
-      attempts: (row['attempts'] as num?)?.toInt() ?? 0,
-      nextAttemptAt: nextAttempt is num
-          ? DateTime.fromMicrosecondsSinceEpoch(
-              nextAttempt.toInt(),
-              isUtc: true,
-            )
-          : null,
-    );
-  }
 }
 
 class HistoryPageResult {

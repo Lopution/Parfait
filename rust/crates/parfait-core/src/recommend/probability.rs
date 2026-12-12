@@ -335,6 +335,9 @@ fn sigmoid(x: f64) -> f64 {
 /// deterministic; Pixiv API always emits `+09:00` or `Z`).
 pub fn parse_iso8601_utc_micros(raw: &str) -> Option<i64> {
     let s = raw.trim();
+    if !s.is_ascii() {
+        return None;
+    }
     let bytes = s.as_bytes();
     if bytes.len() < 10 {
         return None;
@@ -473,4 +476,86 @@ fn days_from_civil(year: i64, month: u32, day: u32) -> i64 {
     let doy = (153 * (if m > 2 { m - 3 } else { m + 9 }) + 2) / 5 + d - 1;
     let doe = yoe * 365 + yoe / 4 - yoe / 100 + doy;
     era * 146_097 + doe as i64 - 719_468
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn parse_iso8601_rejects_multibyte_utf8_at_every_sliced_offset_without_panicking() {
+        // Explicit cases that previously sliced mid-codepoint (bytes 0..4, 5..7,
+        // 8..10, hour/minute/second pos..pos+2, fractional, and tz offset len 2/4/5).
+        let explicit_cases = [
+            "２０26-01-01",
+            "20é-01-01",
+            "2026-é-01",
+            "2026-あ-01",
+            "2026-01-é",
+            "2026-01-日",
+            "2026-01-0é",
+            "2026-01-01Té:00",
+            "2026-01-01T1é:00",
+            "2026-01-01T時:00",
+            "2026-01-01T12:é",
+            "2026-01-01T12:0é",
+            "2026-01-01T12:分",
+            "2026-01-01T12:34:é",
+            "2026-01-01T12:34:5é",
+            "2026-01-01T12:34:秒",
+            "2026-01-01T12:34:56.1éZ",
+            "2026-01-01T12:34:56+é",
+            "2026-01-01T12:34:56-あ",
+            "2026-01-01T12:34:56+0é0",
+            "2026-01-01T12:34:56+09é",
+            "2026-01-01T12:34:56+é00",
+            "2026-01-01T12:34:56+é:00",
+            "2026-01-01T12:34:56+09:é",
+            "2026-01-01T12:34:56+09:0é",
+        ];
+        for raw in explicit_cases {
+            assert_eq!(
+                parse_iso8601_utc_micros(raw),
+                None,
+                "expected None for non-ASCII input {raw:?}"
+            );
+        }
+
+        // Sweep every single byte position in valid full and compact-offset
+        // timestamps with 2-byte, 3-byte, and 4-byte UTF-8 sequences.
+        let templates = [
+            "2026-12-01",
+            "2026-12-01T10:20:30Z",
+            "2026-12-01T10:20:30.123456+09:00",
+            "2026-12-01T10:20:30+0900",
+            "2026-12-01T10:20:30-05",
+        ];
+        let replacements = ["é", "日", "🦀"];
+        for template in templates {
+            assert!(parse_iso8601_utc_micros(template).is_some());
+            for pos in 0..template.len() {
+                for rep in replacements {
+                    let mut replaced = String::new();
+                    replaced.push_str(&template[..pos]);
+                    replaced.push_str(rep);
+                    replaced.push_str(&template[pos + 1..]);
+                    assert_eq!(
+                        parse_iso8601_utc_micros(&replaced),
+                        None,
+                        "expected None for replaced {replaced:?}"
+                    );
+
+                    let mut inserted = String::new();
+                    inserted.push_str(&template[..pos]);
+                    inserted.push_str(rep);
+                    inserted.push_str(&template[pos..]);
+                    assert_eq!(
+                        parse_iso8601_utc_micros(&inserted),
+                        None,
+                        "expected None for inserted {inserted:?}"
+                    );
+                }
+            }
+        }
+    }
 }

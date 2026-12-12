@@ -159,6 +159,7 @@ class RustBuilder {
         '--target-dir',
         environment.targetTempDir,
       ],
+      workingDirectory: environment.manifestDir,
       environment: {
         ...(await _buildEnvironment()),
         ..._additionalEnv,

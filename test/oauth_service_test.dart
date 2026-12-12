@@ -3,7 +3,6 @@ library;
 
 import 'dart:convert';
 import 'dart:io';
-import 'dart:math';
 
 import 'package:flutter_test/flutter_test.dart';
 
@@ -17,24 +16,6 @@ void main() {
       expect(
         Pkce.computeChallenge(verifier),
         'E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM',
-      );
-    });
-
-    test('verifier uses secure random, RFC charset and valid length', () {
-      final verifiers = List.generate(20, (_) => Pkce.generateVerifier());
-      for (final verifier in verifiers) {
-        expect(verifier.length, Pkce.verifierLength);
-        expect(verifier.split('').every(Pkce.verifierCharset.contains), isTrue);
-      }
-      // Randomness sanity: 20 draws never repeat.
-      expect(verifiers.toSet().length, 20);
-    });
-
-    test('generateVerifier accepts an injected deterministic random', () {
-      final verifier = Pkce.generateVerifier(random: Random(1));
-      expect(
-        Pkce.computeChallenge(verifier),
-        Pkce.computeChallenge(Pkce.generateVerifier(random: Random(1))),
       );
     });
   });

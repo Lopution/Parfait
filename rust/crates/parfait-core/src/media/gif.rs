@@ -196,9 +196,7 @@ impl GifExportSession {
 
         let mut frame = GifFrame::from_rgba_speed(w_u16, h_u16, &mut rgba, QUANTIZE_SPEED);
         frame.delay = delay_cs.max(1);
-        if frame.transparent.is_some() {
-            frame.dispose = DisposalMethod::Background;
-        }
+        frame.dispose = DisposalMethod::Background;
 
         let enc = self.encoder.as_mut().expect("encoder initialized above");
         if let Err(err) = enc.write_frame(&frame) {
@@ -386,8 +384,78 @@ mod tests {
         assert_eq!((dec.width(), dec.height()), (16, 12));
         let f0 = dec.read_next_frame().unwrap().expect("frame 0");
         assert_eq!(f0.delay, 8);
+        assert_eq!(f0.dispose, DisposalMethod::Background);
         let f1 = dec.read_next_frame().unwrap().expect("frame 1");
         assert_eq!(f1.delay, 12);
+        assert_eq!(f1.dispose, DisposalMethod::Background);
+        assert!(dec.read_next_frame().unwrap().is_none());
+    }
+
+    #[test]
+    fn sets_background_disposal_on_opaque_frame_to_prevent_transparent_ghosting() {
+        let mut session = GifExportSession::new(UgoiraLimits::default()).unwrap();
+        // Frame 0: completely opaque red.
+        let frame0 = solid_rgba(4, 4, [255, 0, 0, 255]);
+        // Frame 1: left half opaque blue, right half fully transparent.
+        let mut frame1 = Vec::with_capacity(4 * 4 * 4);
+        for _y in 0..4 {
+            for x in 0..4 {
+                if x < 2 {
+                    frame1.extend_from_slice(&[0, 0, 255, 255]);
+                } else {
+                    frame1.extend_from_slice(&[0, 0, 0, 0]);
+                }
+            }
+        }
+        session.add_rgba_frame(4, 4, frame0, 8).unwrap();
+        session.add_rgba_frame(4, 4, frame1, 10).unwrap();
+        let gif_bytes = session.finish().unwrap();
+
+        let mut dec = gif::DecodeOptions::new()
+            .read_info(Cursor::new(&gif_bytes))
+            .unwrap();
+        let global_palette = dec.global_palette().map(|p| p.to_vec());
+
+        // Composite helper honoring GIF disposal methods and transparency index.
+        let mut canvas = vec![[0u8; 4]; 16];
+        let composite_frame = |canvas: &mut [[u8; 4]], frame: &gif::Frame<'_>| {
+            let palette = frame
+                .palette
+                .as_deref()
+                .or(global_palette.as_deref())
+                .expect("palette present");
+            for (idx, &color_idx) in frame.buffer.iter().enumerate() {
+                if frame.transparent == Some(color_idx) {
+                    continue;
+                }
+                let p = usize::from(color_idx) * 3;
+                canvas[idx] = [palette[p], palette[p + 1], palette[p + 2], 255];
+            }
+        };
+
+        let f0 = dec.read_next_frame().unwrap().expect("frame 0").clone();
+        assert_eq!(f0.transparent, None);
+        assert_eq!(f0.dispose, DisposalMethod::Background);
+        composite_frame(&mut canvas, &f0);
+        assert!(canvas.iter().all(|&px| px == [255, 0, 0, 255]));
+        if f0.dispose == DisposalMethod::Background {
+            canvas.fill([0, 0, 0, 0]);
+        }
+
+        let f1 = dec.read_next_frame().unwrap().expect("frame 1").clone();
+        assert!(f1.transparent.is_some());
+        assert_eq!(f1.dispose, DisposalMethod::Background);
+        composite_frame(&mut canvas, &f1);
+        for y in 0..4usize {
+            for x in 0..4usize {
+                let px = canvas[y * 4 + x];
+                if x < 2 {
+                    assert_eq!(px, [0, 0, 255, 255], "opaque pixel ({x}, {y})");
+                } else {
+                    assert_eq!(px, [0, 0, 0, 0], "transparent pixel ({x}, {y}) ghosted");
+                }
+            }
+        }
         assert!(dec.read_next_frame().unwrap().is_none());
     }
 

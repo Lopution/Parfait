@@ -12,7 +12,7 @@ Unified Flutter FFI plugin bundling parfait-core and the native parfait-net HTTP
   s.source           = { :path => '.' }
   s.source_files     = 'Classes/**/*'
   s.dependency 'Flutter'
-  s.platform         = :ios, '11.0'
+  s.platform         = :ios, '15.0'
   s.swift_version    = '5.0'
 
   s.script_phase = {
