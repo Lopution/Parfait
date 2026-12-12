@@ -8,6 +8,7 @@ import 'package:flutter_test/flutter_test.dart';
 
 import 'package:parfait/core/auth/oauth_service.dart';
 import 'package:parfait/core/auth/pkce.dart';
+import 'package:parfait_native/parfait_native.dart' as native;
 
 void main() {
   group('PKCE (RFC 7636)', () {
@@ -144,6 +145,16 @@ void main() {
       service.beginSession();
       expect(service.hasLiveSession, isFalse);
     });
+
+    test('setLanguageTag updates in place and dispose releases session', () {
+      final service = OAuthService(languageTag: 'ja-JP')..beginSession();
+      expect(service.languageTag, 'ja-JP');
+      service.setLanguageTag('en-US');
+      expect((service.languageTag, service.hasLiveSession), ('en-US', true));
+      service
+        ..dispose()
+        ..dispose();
+    });
   });
 
   group('token exchange', () {
@@ -272,7 +283,13 @@ void main() {
     test('exchange without a live session fails', () async {
       await expectLater(
         service.exchangeCode('code'),
-        throwsA(isA<OAuthException>()),
+        throwsA(
+          isA<OAuthException>().having(
+            (e) => e.cause,
+            'cause',
+            isA<native.PixivFfiError>(),
+          ),
+        ),
       );
     });
 

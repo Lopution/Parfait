@@ -7,6 +7,7 @@ import 'package:flutter_test/flutter_test.dart';
 
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
+import 'package:parfait/core/actionqueue/action_models.dart';
 import 'package:parfait/core/auth/account.dart';
 import 'package:parfait/core/auth/account_store.dart';
 import 'package:parfait/core/auth/oauth_providers.dart';
@@ -14,6 +15,7 @@ import 'package:parfait/core/auth/credential.dart';
 import 'package:parfait/core/auth/oauth_service.dart';
 import 'package:parfait/core/auth/token_refresh_gate.dart';
 import 'package:parfait/core/network/api_error.dart';
+import 'package:parfait/core/network/local_network_address.dart';
 import 'package:parfait/core/network/pixiv_client_identity.dart';
 import 'package:parfait/core/network/data_worker.dart';
 import 'package:parfait/core/network/http_client_providers.dart';
@@ -24,6 +26,7 @@ import 'package:parfait/core/network/compat/network_policy.dart';
 import 'package:parfait/core/network/compat/network_providers.dart';
 import 'package:parfait/core/settings/app_settings.dart';
 import 'package:parfait/core/settings/settings_controller.dart';
+import 'package:parfait_native/parfait_native.dart' as native;
 
 import 'helpers/fake_account.dart';
 import 'helpers/fake_settings.dart';
@@ -276,15 +279,146 @@ void main() {
     );
     await container.read(settingsProvider.future);
 
-    expect(container.read(pixivHttpClientProvider).languageTag, 'ja-JP');
+    final client = container.read(pixivHttpClientProvider);
+    final oauth = container.read(oauthServiceProvider);
+    expect((client.languageTag, oauth.languageTag), ('ja-JP', 'ja-JP'));
 
     await container
         .read(settingsProvider.notifier)
         .patch((s) => s.copyWith(languageTag: 'en-US'));
 
-    // The provider watches `settings.languageTag`, so the client is rebuilt.
-    expect(container.read(pixivHttpClientProvider).languageTag, 'en-US');
+    // Providers listen to `settings.languageTag` and update in place.
+    expect(identical(container.read(pixivHttpClientProvider), client), isTrue);
+    expect(identical(container.read(oauthServiceProvider), oauth), isTrue);
+    expect((client.languageTag, oauth.languageTag), ('en-US', 'en-US'));
   });
+
+  test('PixivFfiError.certificateMismatch stays terminal (NET-06/07)', () {
+    final cert = PixivHttpClient.mapFfiError(
+      const native.PixivFfiError(
+        kind: native.PixivFfiErrorKindDto.network,
+        failureKind: native.PixivNetworkFailureKindDto.certificateMismatch,
+        message: 'network error',
+      ),
+    );
+    expect(cert, isA<ApiNetworkError>());
+    expect(
+      TransportFailureClassifier.classify(cert).kind,
+      NetworkFailureKind.certificateMismatch,
+    );
+    expect(TransportFailureClassifier.isFallbackEligible(cert), isFalse);
+    expect(isConnectivityError(cert), isFalse);
+    expect(
+      PixivHttpClient.mapFfiError(
+        const native.PixivFfiError(
+          kind: native.PixivFfiErrorKindDto.network,
+          failureKind: native.PixivNetworkFailureKindDto.localNetworkBlocked,
+          message: 'nas.local',
+        ),
+      ),
+      isA<ApiNetworkError>().having(
+        (e) => e.cause,
+        'cause',
+        isA<LocalNetworkBlocked>(),
+      ),
+    );
+  });
+
+  test(
+    'live languageTag preserves refresh gate & 429 cooldown; removeAccount clears 429',
+    () async {
+      final now = DateTime(2026, 10, 8, 12);
+      await withClock(Clock(() => now), () async {
+        await seedSettings(
+          const AppSettings(
+            guideCompleted: true,
+            languageTag: 'ja-JP',
+            themeCode: AppSettings.systemTheme,
+          ),
+        );
+        final fixture = _Fixture(rejectStaleSeed: true)
+          ..refreshDelay = const Duration(milliseconds: 20);
+        var return429 = false;
+        final seenLangs = <String?>[];
+        final credentials = FakeCredentialStore(
+          values: const {
+            '100': Credential(
+              accessToken: 'old-access',
+              refreshToken: 'old-refresh',
+            ),
+          },
+        );
+        const acct = Account(id: '100', userId: 100, name: 'u100');
+        await seedAccounts([acct], currentId: '100');
+        final container = ProviderContainer.test(
+          overrides: [
+            credentialStoreProvider.overrideWithValue(credentials),
+            pixivNetworkFactoryProvider.overrideWithValue(
+              PixivNetworkFactory(
+                NetworkAccessPolicy(
+                  clientFactory: (_, _, purpose) =>
+                      purpose == PixivDestinationPurpose.oauth
+                      ? fixture.buildOauthTransport()
+                      : MockClient((req) async {
+                          seenLangs.add(req.headers['Accept-Language']);
+                          if (return429) return http.Response('limited', 429);
+                          if (req.headers['Authorization'] ==
+                              'Bearer old-access') {
+                            return http.Response(
+                              '{"error":"invalid_grant"}',
+                              401,
+                            );
+                          }
+                          return http.Response('{"ok":true}', 200);
+                        }),
+                ),
+              ),
+            ),
+          ],
+        );
+        await container.read(settingsProvider.future);
+        await container.read(accountStoreProvider.future);
+        final client = container.read(pixivHttpClientProvider);
+
+        final f1 = client.getJson(Uri.parse('https://$_apiHost/v1/a'));
+        final f2 = client.getJson(Uri.parse('https://$_apiHost/v1/b'));
+        await container
+            .read(settingsProvider.notifier)
+            .patch((s) => s.copyWith(languageTag: 'en-US'));
+        await Future.wait([f1, f2]);
+        expect(fixture.refreshCalls, 1);
+        expect(seenLangs.last, 'en-US');
+
+        return429 = true;
+        await expectLater(
+          client.getJson(_apiUri),
+          throwsA(isA<ApiRateLimited>()),
+        );
+        return429 = false;
+        await container
+            .read(settingsProvider.notifier)
+            .patch((s) => s.copyWith(languageTag: 'zh-CN'));
+        await expectLater(
+          client.getJson(_apiUri),
+          throwsA(isA<ApiRateLimited>()),
+        );
+        await container
+            .read(accountStoreProvider.notifier)
+            .removeAccount('100');
+        await container
+            .read(accountStoreProvider.notifier)
+            .upsertAccount(
+              acct,
+              const Credential(
+                accessToken: 'new-access',
+                refreshToken: 'new-refresh',
+              ),
+            );
+        expect(await client.getJson(_apiUri), {'ok': true});
+        expect(seenLangs.last, 'zh-CN');
+      });
+    },
+  );
 
   test(
     'pre-import verification can use a supplied token without switching stores',

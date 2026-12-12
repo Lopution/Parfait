@@ -109,6 +109,7 @@ final imageWorkerProvider = Provider<ImageWorker>((ref) {
   ref
     ..listen<NetworkAccessPolicy>(networkAccessPolicyProvider, (_, policy) {
       policy.onRevisionAdvanced = (NetworkRevision _) => push();
+      if (worker.live case final NativeImageWorkerBackend b) b.syncPolicy();
       push();
     }, fireImmediately: true)
     ..listen(imageMirrorProvider, (_, _) => push())

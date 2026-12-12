@@ -163,10 +163,12 @@ class NativeImageWorkerBackend implements ImageWorkerBackend {
       if (error.kind == native.ImagePipelineErrorKindDto.disposed &&
           !retriedOnRebuild &&
           _dead == null &&
-          !identical(pipeline, _pipeline) &&
           !entry.cancel.isCompleted &&
           _pending.containsKey(id)) {
-        return _runFetch(id, entry, foreground, retriedOnRebuild: true);
+        if (identical(pipeline, _pipeline)) syncPolicy();
+        if (!identical(pipeline, _pipeline)) {
+          return _runFetch(id, entry, foreground, retriedOnRebuild: true);
+        }
       }
       _finish(
         id,
@@ -181,10 +183,8 @@ class NativeImageWorkerBackend implements ImageWorkerBackend {
             error.message,
             statusCode: error.statusCode,
           ),
-          native.ImagePipelineErrorKindDto.localNetworkBlocked => FetchFailure(
-            id,
-            'local network blocked: ${error.message}',
-          ),
+          native.ImagePipelineErrorKindDto.localNetworkBlocked =>
+            LocalNetworkBlocked(error.message),
           _ => FetchFailure(id, error.message),
         }),
       );
@@ -350,6 +350,14 @@ class NativeImageWorkerBackend implements ImageWorkerBackend {
   Map<String, Object?>? _sync(String op, [Map<String, Object?>? args]) =>
       _controlSyncSafe(_pipeline, op, args);
 
+  /// Synchronously rebuilds the pipeline when the shared [NetworkAccessPolicy]
+  /// instance has been replaced, closing the window before async [applyConfig].
+  void syncPolicy() {
+    if (_dead != null) return;
+    final latest = _policyReader();
+    if (!identical(latest, _activePolicy)) _rebuildPipeline(latest, _config);
+  }
+
   void _rebuildPipeline(
     NetworkAccessPolicy nextPolicy,
     ImageWorkerConfig config,
@@ -359,7 +367,8 @@ class NativeImageWorkerBackend implements ImageWorkerBackend {
     _progressSub = null;
     _activePolicy = nextPolicy;
     _lastPolicyRevision = nextPolicy.revision.value;
-    _pipeline = native.ParfaitImagePipelineBridge.create(
+    _pipeline = native.ParfaitImagePipelineBridge.rebuildWithPolicy(
+      old: oldPipeline,
       policy: nextPolicy.nativeHandle,
       config: config.toNativeConfigJson(_cacheDir),
     );

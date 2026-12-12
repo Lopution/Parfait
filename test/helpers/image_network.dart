@@ -547,8 +547,11 @@ class _HttpClientImageBackend extends _TestBackendBase {
     } on Object catch (e) {
       _finish(
         f,
-        (id, c) =>
-            c.completeError(e is FetchFailure ? e : FetchFailure(id, '$e')),
+        (id, c) => c.completeError(
+          e is FetchFailure || e is LocalNetworkBlocked
+              ? e
+              : FetchFailure(id, '$e'),
+        ),
       );
     } finally {
       _flights.remove(f.url);

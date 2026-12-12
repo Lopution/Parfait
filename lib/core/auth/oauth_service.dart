@@ -75,7 +75,10 @@ class OAuthService {
     Uri? authorizeEndpoint,
     Duration sessionTtl = defaultSessionTtl,
     Duration exchangeTimeout = defaultExchangeTimeout,
+    String languageTag = 'zh-CN',
   }) : _client = client ?? http.Client(),
+       _ownsClient = client == null,
+       _languageTag = languageTag,
        _exchangeTimeout = exchangeTimeout,
        _nativePolicy =
            client is PixivPolicyHttpClient &&
@@ -83,16 +86,14 @@ class OAuthService {
                tokenEndpoint == null
            ? client.policy
            : null {
-    final ttlMs = sessionTtl.inMilliseconds < 0 ? 0 : sessionTtl.inMilliseconds;
-    final timeoutMs = exchangeTimeout.inMilliseconds < 0
-        ? 0
-        : exchangeTimeout.inMilliseconds;
+    final ttlMs = sessionTtl.inMilliseconds;
+    final timeoutMs = exchangeTimeout.inMilliseconds;
     final config = jsonEncode({
-      if (tokenEndpoint != null) 'tokenEndpoint': tokenEndpoint.toString(),
-      if (authorizeEndpoint != null)
-        'authorizeEndpoint': authorizeEndpoint.toString(),
-      'sessionTtlMs': ttlMs,
-      'exchangeTimeoutMs': timeoutMs,
+      'tokenEndpoint': ?tokenEndpoint?.toString(),
+      'authorizeEndpoint': ?authorizeEndpoint?.toString(),
+      'sessionTtlMs': ttlMs < 0 ? 0 : ttlMs,
+      'exchangeTimeoutMs': timeoutMs < 0 ? 0 : timeoutMs,
+      'languageTag': _languageTag,
     });
     try {
       _native = _nativePolicy != null
@@ -117,11 +118,28 @@ class OAuthService {
   static const Duration defaultExchangeTimeout = Duration(seconds: 15);
 
   final http.Client _client;
+  final bool _ownsClient;
   final Duration _exchangeTimeout;
   final NetworkAccessPolicy? _nativePolicy;
   late final native.NativeOAuthService _native;
+  String _languageTag;
+  bool _disposed = false;
 
   http.Client get client => _client;
+  String get languageTag => _languageTag;
+
+  void setLanguageTag(String tag) {
+    if (_languageTag == tag || _disposed) return;
+    _ctl('set_language_tag', {'languageTag': _languageTag = tag});
+  }
+
+  void dispose() {
+    if (_disposed) return;
+    _disposed = true;
+    discardSession(forDispose: true);
+    _native.dispose();
+    if (_ownsClient) _client.close();
+  }
 
   bool get hasLiveSession => _ctl('has_live_session')['live'] as bool;
 
@@ -256,6 +274,10 @@ class OAuthService {
     native.PixivFfiErrorKindDto.localNetworkBlocked => LocalNetworkBlocked(
       error.message,
     ),
-    _ => OAuthException(error.message, statusCode: error.statusCode),
+    _ => OAuthException(
+      error.message,
+      statusCode: error.statusCode,
+      cause: error,
+    ),
   };
 }

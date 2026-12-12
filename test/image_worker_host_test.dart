@@ -8,6 +8,7 @@ import 'dart:math' as math;
 import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:parfait/core/errors/error_category.dart';
 import 'package:parfait/core/image/image_demand.dart';
 import 'package:parfait/core/image/image_worker.dart';
 import 'package:parfait/core/image/native_image_worker_backend.dart';
@@ -768,18 +769,73 @@ void main() {
 
       active = mkPol(NetworkMode.directOnly);
       backend.applyConfig(_cfg(mode: 'directOnly', doh: doh, blocked: blocked));
+      Object? blockedErr;
+      try {
+        await fetch('https://i.pximg.net/img-master/img/blocked_live.png');
+      } on Object catch (e) {
+        blockedErr = e;
+      }
+      expect(
+        blockedErr,
+        isA<LocalNetworkBlocked>().having((e) => e.host, 'host', 'i.pximg.net'),
+      );
+      expect(categorizeError(blockedErr!), ErrorCategory.localNetwork);
+      expect(s1.targetHosts, hasLength(2));
+      expect(s2.targetHosts, hasLength(2));
+    },
+  );
+
+  test(
+    'sync policy dispose before applyConfig rebuilds with shared cache and retries once',
+    () async {
+      const blocked = {'i.pximg.net'};
+      NetworkAccessPolicy mkPol({Set<String> blockedHosts = const {}}) {
+        final p = NetworkAccessPolicy(
+          mode: NetworkMode.directOnly,
+          revision: const NetworkRevision(0, networkIdentity: 'test-net'),
+          dohEndpoints: const [],
+          localNetworkBlockedHosts: blockedHosts,
+        );
+        addTearDown(p.dispose);
+        return p;
+      }
+
+      var active = mkPol();
+      final backend = NativeImageWorkerBackend.start(
+        policyReader: () => active,
+        config: _cfg(mode: 'directOnly', doh: const []),
+        cacheDir: testTempDir('parfait-sync-dispose-').path,
+        demand: ImageDemand(),
+        requireLiveTransport: false,
+      );
+      addTearDown(backend.dispose);
+
+      // Synchronous policy replacement (ref.listen path) rebuilds immediately.
+      final firstHandle = backend.nativeHandle;
+      final pol2 = mkPol();
+      active = pol2;
+      backend.syncPolicy();
+      final secondHandle = backend.nativeHandle;
+      expect(identical(secondHandle, firstHandle), isFalse);
+
+      // Sync-dispose before applyConfig/syncPolicy: _runFetch rebuilds onto pol3
+      // and retries once instead of failing with ImageWorkerUnavailable.
+      active = mkPol(blockedHosts: blocked);
+      await pol2.dispose();
       await expectLater(
-        fetch('https://i.pximg.net/img-master/img/blocked_live.png'),
+        backend.fetch(
+          'https://i.pximg.net/img-master/img/after_sync_dispose.png',
+          priority: ImageFetchPriority.foreground,
+        ),
         throwsA(
-          isA<FetchFailure>().having(
-            (f) => f.message,
-            'message',
-            contains('local network blocked'),
+          isA<LocalNetworkBlocked>().having(
+            (e) => e.host,
+            'host',
+            'i.pximg.net',
           ),
         ),
       );
-      expect(s1.targetHosts, hasLength(2));
-      expect(s2.targetHosts, hasLength(2));
+      expect(identical(backend.nativeHandle, secondHandle), isFalse);
     },
   );
 }

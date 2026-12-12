@@ -10,6 +10,7 @@ import 'dart:typed_data';
 
 import 'package:clock/clock.dart';
 import 'package:http/http.dart' as http;
+import 'package:meta/meta.dart';
 import 'package:parfait_native/parfait_native.dart' as native;
 
 import '../auth/credential.dart';
@@ -70,10 +71,12 @@ class PixivHttpClient {
     http.Client? client,
     required PixivAuthSession authSession,
     TokenRefreshGate? refreshGate,
-    this.languageTag = 'zh-CN',
+    String languageTag = 'zh-CN',
     this.requestTimeout = defaultRequestTimeout,
     DataWorker dataWorker = const InlineDataWorker(),
   }) : _client = client ?? http.Client(),
+       _ownsClient = client == null,
+       _languageTag = languageTag,
        _dataWorker = dataWorker,
        _authSession = authSession,
        _refreshGate = refreshGate ?? TokenRefreshGate(),
@@ -81,12 +84,10 @@ class PixivHttpClient {
            client is PixivPolicyHttpClient && client.policy.usesNativeTransport
            ? client.policy
            : null {
-    final timeoutMs = requestTimeout.inMilliseconds < 0
-        ? 0
-        : requestTimeout.inMilliseconds;
+    final ms = requestTimeout.inMilliseconds;
     final configJson = jsonEncode({
-      'languageTag': languageTag,
-      'requestTimeoutMs': timeoutMs,
+      'languageTag': _languageTag,
+      'requestTimeoutMs': ms < 0 ? 0 : ms,
     });
     _native = _nativePolicy != null
         ? native.pixivClientNewWithPolicy(
@@ -102,15 +103,34 @@ class PixivHttpClient {
   static const maxRateLimitCooldown = Duration(minutes: 2);
 
   final http.Client _client;
+  final bool _ownsClient;
   final PixivAuthSession _authSession;
   final TokenRefreshGate _refreshGate;
   final DataWorker _dataWorker;
   final NetworkAccessPolicy? _nativePolicy;
   late final native.NativePixivClient _native;
   DataWorker get dataWorker => _dataWorker;
-  final String languageTag;
+  String _languageTag;
+  bool _disposed = false;
+  String get languageTag => _languageTag;
   final Duration requestTimeout;
   final Map<String, Future<http.Response>> _getFlights = {};
+
+  void setLanguageTag(String tag) {
+    if (_languageTag == tag || _disposed) return;
+    _ctl('set_language_tag', {'languageTag': _languageTag = tag});
+  }
+
+  void clearRateLimitCooldown([String? accountId]) {
+    if (!_disposed) _ctl('clear_429_cooldown', {'accountId': ?accountId});
+  }
+
+  void dispose() {
+    if (_disposed) return;
+    _disposed = true;
+    _native.dispose();
+    if (_ownsClient) _client.close();
+  }
 
   Map<String, dynamic> _ctl(String op, [Map<String, Object?>? args]) =>
       native.ParfaitPixivBridge.clientControl(_native, op, args);
@@ -357,17 +377,35 @@ class PixivHttpClient {
     Uint8List? bodyBytes,
     String? contentType,
     CancelToken? cancelToken,
-  }) {
-    if (_nativePolicy != null) {
-      return _issueNative(
-        uri,
-        method,
-        body,
-        accessToken,
-        bodyBytes: bodyBytes,
-        contentType: contentType,
-        cancelToken: cancelToken,
-      );
+  }) async {
+    if (_nativePolicy case final policy?) {
+      final isPost = method == 'POST';
+      final payload = !isPost
+          ? Uint8List(0)
+          : bodyBytes ??
+                Uint8List.fromList(
+                  utf8.encode(Uri(queryParameters: body).query),
+                );
+      await policy.prepareNativeExit();
+      try {
+        return await native.ParfaitPixivBridge.clientExecute(
+          client: _native,
+          method: method,
+          uri: uri,
+          body: payload,
+          contentType: isPost && bodyBytes == null
+              ? 'application/x-www-form-urlencoded; charset=utf-8'
+              : contentType,
+          accessToken: accessToken,
+          acceptLanguage: _languageTag,
+          isCancelled: cancelToken?.isCancelled ?? false,
+          whenCancel: cancelToken?.whenCancel,
+        );
+      } on native.PixivFfiError catch (error) {
+        throw mapFfiError(error);
+      } finally {
+        policy.drainNativeSideEffects();
+      }
     }
     if (method != 'GET' || cancelToken != null) {
       return _issueMock(
@@ -380,7 +418,7 @@ class PixivHttpClient {
         cancelToken: cancelToken,
       );
     }
-    final key = '$uri\x00$accessToken\x00$languageTag';
+    final key = '$uri\x00$accessToken\x00$_languageTag';
     final pending = _getFlights[key];
     if (pending != null) return pending;
     final future = _issueMock(uri, method, body, accessToken);
@@ -393,43 +431,6 @@ class PixivHttpClient {
 
     unawaited(future.then<void>((_) => forget(), onError: (_, _) => forget()));
     return future;
-  }
-
-  Future<http.Response> _issueNative(
-    Uri uri,
-    String method,
-    Map<String, String> body,
-    String accessToken, {
-    Uint8List? bodyBytes,
-    String? contentType,
-    CancelToken? cancelToken,
-  }) async {
-    final isPost = method == 'POST';
-    final payload = !isPost
-        ? Uint8List(0)
-        : bodyBytes ??
-              Uint8List.fromList(utf8.encode(Uri(queryParameters: body).query));
-    final effectiveCt = isPost && bodyBytes == null
-        ? 'application/x-www-form-urlencoded; charset=utf-8'
-        : contentType;
-    await _nativePolicy?.prepareNativeExit();
-    try {
-      return await native.ParfaitPixivBridge.clientExecute(
-        client: _native,
-        method: method,
-        uri: uri,
-        body: payload,
-        contentType: effectiveCt,
-        accessToken: accessToken,
-        acceptLanguage: languageTag,
-        isCancelled: cancelToken?.isCancelled ?? false,
-        whenCancel: cancelToken?.whenCancel,
-      );
-    } on native.PixivFfiError catch (error) {
-      throw _mapFfiError(error);
-    } finally {
-      _nativePolicy?.drainNativeSideEffects();
-    }
   }
 
   Future<http.Response> _issueMock(
@@ -466,11 +467,11 @@ class PixivHttpClient {
     });
     if (cancelToken != null) {
       unawaited(
-        cancelToken.whenCancel.then((_) {
-          if (!completer.isCompleted) {
-            completer.completeError(const ApiCancelled());
-          }
-        }),
+        cancelToken.whenCancel.then(
+          (_) => completer.isCompleted
+              ? null
+              : completer.completeError(const ApiCancelled()),
+        ),
       );
     }
     unawaited(
@@ -478,12 +479,9 @@ class PixivHttpClient {
           .send(request)
           .then(http.Response.fromStream)
           .then(
-            (v) {
-              if (!completer.isCompleted) completer.complete(v);
-            },
-            onError: (Object e, StackTrace s) {
-              if (!completer.isCompleted) completer.completeError(e, s);
-            },
+            (v) => completer.isCompleted ? null : completer.complete(v),
+            onError: (Object e, StackTrace s) =>
+                completer.isCompleted ? null : completer.completeError(e, s),
           ),
     );
     try {
@@ -503,29 +501,33 @@ class PixivHttpClient {
     }
   }
 
-  static Object _mapFfiError(native.PixivFfiError error) =>
-      switch (error.kind) {
-        native.PixivFfiErrorKindDto.disposed => StateError(error.message),
-        native.PixivFfiErrorKindDto.localNetworkBlocked => ApiNetworkError(
-          LocalNetworkBlocked(error.message),
-        ),
-        native.PixivFfiErrorKindDto.cancelled => const ApiCancelled(),
-        native.PixivFfiErrorKindDto.timeout => const ApiTimeout(),
-        native.PixivFfiErrorKindDto.unauthorized => ApiUnauthorized(
-          error.message,
-        ),
-        native.PixivFfiErrorKindDto.rateLimited => ApiRateLimited(
-          error.retryAfterMs == null
-              ? null
-              : Duration(milliseconds: error.retryAfterMs!),
-        ),
-        native.PixivFfiErrorKindDto.http => ApiHttpError(
-          error.statusCode ?? 0,
-          error.message,
-        ),
-        native.PixivFfiErrorKindDto.format => ApiParseError(error.message),
-        _ => ApiNetworkError(error),
-      };
+  @visibleForTesting
+  static Object mapFfiError(native.PixivFfiError e) {
+    final fk = e.failureKind;
+    if (e.kind == native.PixivFfiErrorKindDto.localNetworkBlocked ||
+        fk == native.PixivNetworkFailureKindDto.localNetworkBlocked) {
+      return ApiNetworkError(LocalNetworkBlocked(e.message));
+    }
+    return switch (e.kind) {
+      native.PixivFfiErrorKindDto.disposed => StateError(e.message),
+      native.PixivFfiErrorKindDto.cancelled => const ApiCancelled(),
+      native.PixivFfiErrorKindDto.timeout => const ApiTimeout(),
+      native.PixivFfiErrorKindDto.unauthorized => ApiUnauthorized(e.message),
+      native.PixivFfiErrorKindDto.rateLimited => ApiRateLimited(
+        e.retryAfterMs == null ? null : Duration(milliseconds: e.retryAfterMs!),
+      ),
+      native.PixivFfiErrorKindDto.http => ApiHttpError(
+        e.statusCode ?? 0,
+        e.message,
+      ),
+      native.PixivFfiErrorKindDto.format => ApiParseError(e.message),
+      _ => switch (fk) {
+        native.PixivNetworkFailureKindDto.cancelled => const ApiCancelled(),
+        native.PixivNetworkFailureKindDto.timeout => const ApiTimeout(),
+        _ => ApiNetworkError(e),
+      },
+    };
+  }
 
   static ApiError _normalizeTransportError(
     Object error,
