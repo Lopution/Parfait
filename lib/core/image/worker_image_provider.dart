@@ -6,6 +6,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/widgets.dart';
 
 import 'image_worker.dart';
+import 'jpeg_edge_safe_resize_image.dart';
 
 /// An [ImageProvider] whose bytes come from the background image worker:
 /// it resolves the worker's committed file path and hands it to the engine
@@ -21,6 +22,7 @@ class WorkerImageProvider extends ImageProvider<WorkerImageProvider> {
     this.worker,
     this.url, {
     this.priority = ImageFetchPriority.foreground,
+    this.maxDecodePixels,
   });
 
   final ImageFetcher worker;
@@ -31,10 +33,14 @@ class WorkerImageProvider extends ImageProvider<WorkerImageProvider> {
   /// the worker fetch instead of starting a second stream.
   final ImageFetchPriority priority;
 
+  /// Optional decoded pixel cap for unresized viewer decodes (`ResizeImage`
+  /// asserts `getTargetSize == null`, so resized providers cap in
+  /// [BoundedResizeImage] and leave this `null`).
+  final int? maxDecodePixels;
+
   @override
-  Future<WorkerImageProvider> obtainKey(ImageConfiguration configuration) {
-    return SynchronousFuture(this);
-  }
+  Future<WorkerImageProvider> obtainKey(ImageConfiguration configuration) =>
+      SynchronousFuture(this);
 
   @override
   ImageStreamCompleter loadImage(
@@ -59,7 +65,7 @@ class WorkerImageProvider extends ImageProvider<WorkerImageProvider> {
     _DecodeSession session,
   ) async {
     final result = await worker.fetch(url, priority: priority);
-    if (session.disposed) return Completer<ui.Codec>().future;
+    if (session.disposed) return _never();
     final release = await _decodeGate.acquire(priority);
     // The file may be evicted between the worker's commit and this read —
     // a rare LRU race; it surfaces as an ordinary image error, which the
@@ -71,20 +77,27 @@ class WorkerImageProvider extends ImageProvider<WorkerImageProvider> {
         if (session.disposed) {
           buffer.dispose();
         } else {
-          codec = await decode(buffer);
+          final cap = maxDecodePixels;
+          codec = await decode(
+            buffer,
+            getTargetSize: cap == null
+                ? null
+                : (w, h) =>
+                      ui.TargetImageSize(width: cappedDecodeWidth(w, h, cap)),
+          );
         }
       }
     } on Object {
-      if (session.disposed) return Completer<ui.Codec>().future;
+      if (session.disposed) return _never();
       _discard();
       rethrow;
     } finally {
       release();
     }
-    if (codec == null) return Completer<ui.Codec>().future;
+    if (codec == null) return _never();
     if (session.disposed) {
       codec.dispose();
-      return Completer<ui.Codec>().future;
+      return _never();
     }
     return _GatedCodec(codec, priority, _discard);
   }
@@ -104,9 +117,10 @@ class WorkerImageProvider extends ImageProvider<WorkerImageProvider> {
   String toString() => 'WorkerImageProvider("$url")';
 }
 
+Future<T> _never<T>() => Completer<T>().future;
+
 class _DecodeSession {
   bool disposed = false;
-
   void dispose() => disposed = true;
 }
 
@@ -164,7 +178,7 @@ class _DecodeGate {
   }
 }
 
-final _decodeGate = _DecodeGate(4);
+final _decodeGate = _DecodeGate(2);
 
 /// [_codec], gating frame decode inside a local `try/finally` so a permit can
 /// never leak across stream eviction or disposal, and calling [_onFailure]
@@ -186,24 +200,22 @@ class _GatedCodec implements ui.Codec {
 
   @override
   Future<ui.FrameInfo> getNextFrame() async {
-    if (_disposed) return Completer<ui.FrameInfo>().future;
+    if (_disposed) return _never();
     final release = await _decodeGate.acquire(_priority);
     ui.FrameInfo? frame;
     try {
-      if (!_disposed) {
-        frame = await _codec.getNextFrame();
-      }
+      if (!_disposed) frame = await _codec.getNextFrame();
     } on Object {
-      if (_disposed) return Completer<ui.FrameInfo>().future;
+      if (_disposed) return _never();
       _onFailure();
       rethrow;
     } finally {
       release();
     }
-    if (frame == null) return Completer<ui.FrameInfo>().future;
+    if (frame == null) return _never();
     if (_disposed) {
       frame.image.dispose();
-      return Completer<ui.FrameInfo>().future;
+      return _never();
     }
     return frame;
   }

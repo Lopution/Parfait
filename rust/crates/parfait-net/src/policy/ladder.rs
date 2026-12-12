@@ -30,8 +30,9 @@ use crate::policy::diagnostics::NetworkDiagnosticEvent;
 use crate::policy::idle_guard::{guard_headers, BodyOutcome, IdleGuardConfig, IdleGuardedStream};
 use crate::policy::state::{
     classify_resolver_error, classify_transport_error, fallback_tiers_for, image_candidate_key,
-    is_pixiv_image, is_retry_eligible, route_kind_name, ImageRouteStanding, NetworkRoute,
-    PolicyConfig, PolicyError, PolicySideEffect, PolicyState, DEFAULT_ROUTE_MEMORY_TTL_MS,
+    is_pixiv_image, is_retry_eligible, route_kind_name, ClientLookup, ImageRouteStanding,
+    NetworkRoute, PolicyConfig, PolicyError, PolicySideEffect, PolicyState,
+    DEFAULT_ROUTE_MEMORY_TTL_MS,
 };
 use crate::resolver::{
     system_clock, Clock, DnsSource, EchConfigResult, NetworkRevision, ResolvedHost, ResolverError,
@@ -140,6 +141,7 @@ impl ParfaitNetworkPolicy {
     pub fn set_extra_roots_der(&self, roots: Vec<Vec<u8>>) {
         let mut st = self.lock_state();
         st.extra_roots_der = roots;
+        st.forget_routes();
     }
 
     #[cfg(feature = "test-roots")]
@@ -147,6 +149,7 @@ impl ParfaitNetworkPolicy {
         let mut st = self.lock_state();
         st.test_tls_port_override = port;
         st.extra_roots_der = roots;
+        st.forget_routes();
     }
 
     pub fn resolver(&self) -> &Arc<dyn SecureResolver> {
@@ -155,6 +158,39 @@ impl ParfaitNetworkPolicy {
 
     fn lock_state(&self) -> std::sync::MutexGuard<'_, PolicyState> {
         self.state.lock().unwrap_or_else(|e| e.into_inner())
+    }
+
+    /// Completes a [`ClientLookup`] by constructing any uncached
+    /// [`crate::client::ParfaitTransportClient`] **outside** `self.state` so
+    /// TLS / `WEBPKI_ROOTS` initialization never blocks concurrent policy reads
+    /// or sync FFI calls.
+    fn finish_client_lookup(
+        &self,
+        lookup: ClientLookup,
+    ) -> Result<crate::client::ParfaitTransportClient, PolicyError> {
+        match lookup {
+            ClientLookup::Hit(client) => Ok(client),
+            ClientLookup::Build {
+                key,
+                cfg,
+                expected_revision,
+                expected_pool_epoch,
+                #[cfg(feature = "test-roots")]
+                extra_roots_der,
+            } => {
+                let client = PolicyState::build_transport_client_unlocked(
+                    cfg,
+                    #[cfg(feature = "test-roots")]
+                    &extra_roots_der,
+                )?;
+                self.lock_state().install_built_client(
+                    key,
+                    expected_revision,
+                    expected_pool_epoch,
+                    client,
+                )
+            }
+        }
     }
 
     pub fn mode(&self) -> NetworkMode {
@@ -943,6 +979,7 @@ impl ParfaitNetworkPolicy {
                 use_memory = false;
             }
 
+            let mut stale_retries = 0u8;
             loop {
                 let route = self
                     .select_route(
@@ -998,6 +1035,17 @@ impl ParfaitNetworkPolicy {
                             }
                         }
                         return Ok((value, route));
+                    }
+                    Err(PolicyError::StaleRevision)
+                        if stale_retries < 2
+                            && !cancel.as_ref().is_some_and(CancellationToken::is_cancelled) =>
+                    {
+                        stale_retries += 1;
+                        attempted_keys.clear();
+                        attempted_kinds.clear();
+                        memo = HostResolveMemo::default();
+                        use_memory = true;
+                        continue;
                     }
                     Err(err) => {
                         let elapsed_ms = started.elapsed().as_millis() as u64;
@@ -1230,11 +1278,16 @@ impl ParfaitNetworkPolicy {
         }
 
         // All raced legs failed: record failures and propagate terminal or last real error.
+        let mut saw_stale = false;
         let mut terminal_err: Option<PolicyError> = None;
         let mut last_err: Option<PolicyError> = None;
         {
             let mut st = self.lock_state();
             for (route, err, latency_ms) in failures {
+                if matches!(err, PolicyError::StaleRevision) {
+                    saw_stale = true;
+                    continue;
+                }
                 let failure = err.failure_kind();
                 st.record_failure(
                     canonical_host,
@@ -1251,6 +1304,12 @@ impl ParfaitNetworkPolicy {
                     last_err = Some(err);
                 }
             }
+        }
+        if saw_stale && terminal_err.is_none() {
+            attempted_keys.clear();
+            attempted_kinds.clear();
+            *memo = HostResolveMemo::default();
+            return Ok(None);
         }
         if let Some(err) = terminal_err {
             return Err(err);
@@ -1309,13 +1368,13 @@ impl ParfaitNetworkPolicy {
                 let body = body.clone();
                 let cancel = cancel.clone();
                 async move {
-                    let (canonical_host, client, wire_url) = {
+                    let (canonical_host, lookup, wire_url) = {
                         let mut st = self.lock_state();
                         let canonical_host = st
                             .registry
                             .resolve_host(&target_url, purpose)
                             .ok_or(PolicyError::DestinationNotAllowed(purpose))?;
-                        let client = st.client_for(purpose, &route, &canonical_host)?;
+                        let lookup = st.lookup_or_plan_client(purpose, &route, &canonical_host)?;
                         #[cfg(feature = "test-roots")]
                         let wire_url = match st.test_tls_port_override {
                             Some(port) => rewrite_https_loopback_port(&target_url, port),
@@ -1323,8 +1382,9 @@ impl ParfaitNetworkPolicy {
                         };
                         #[cfg(not(feature = "test-roots"))]
                         let wire_url = target_url;
-                        (canonical_host, client, wire_url)
+                        (canonical_host, lookup, wire_url)
                     };
+                    let client = self.finish_client_lookup(lookup)?;
                     let _ = canonical_host;
                     let resp = client
                         .request_bytes(
@@ -1385,7 +1445,7 @@ impl ParfaitNetworkPolicy {
                     let body = body.clone();
                     let cancel = cancel.clone();
                     async move {
-                        let (canonical_host, guard_cfg, observe_image, client, wire_url) = {
+                        let (canonical_host, guard_cfg, observe_image, lookup, wire_url) = {
                             let mut st = self.lock_state();
                             let host = st
                                 .registry
@@ -1397,7 +1457,7 @@ impl ParfaitNetworkPolicy {
                                 headers_stall: st.image_headers_stall,
                                 body_stall: st.image_body_stall,
                             };
-                            let client = st.client_for(purpose, &route, &host)?;
+                            let lookup = st.lookup_or_plan_client(purpose, &route, &host)?;
                             #[cfg(feature = "test-roots")]
                             let wire_url = match st.test_tls_port_override {
                                 Some(port) => rewrite_https_loopback_port(&target_url, port),
@@ -1406,8 +1466,9 @@ impl ParfaitNetworkPolicy {
                             #[cfg(not(feature = "test-roots"))]
                             let wire_url = target_url;
                             let observe = is_pixiv_image(purpose, &host);
-                            (host, cfg, observe, client, wire_url)
+                            (host, cfg, observe, lookup, wire_url)
                         };
+                        let client = self.finish_client_lookup(lookup)?;
                         let caller_cancel = cancel.unwrap_or_default();
                         let abort_token = CancellationToken::new();
                         let started_at = Instant::now();

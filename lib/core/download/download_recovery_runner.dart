@@ -35,21 +35,12 @@ Future<DownloadRecoveryReport> runDownloadRecovery(
       recoveryError = error;
     }
   }
-  final pendingByOwner = <String, PendingMediaStoreItem>{};
-  for (final item in pendingItems) {
-    final ownerId = item.ownerId;
-    if (ownerId != null) pendingByOwner[ownerId] = item;
-  }
+  final pendingByOwner = {for (final item in pendingItems) ?item.ownerId: item};
 
-  final retryable = <String>[];
-  final orphaned = <String>[];
-  final orphanedPending = <int>{};
-  final restored = <String>[];
-  final skipped = <String>[];
-  final cleanupFailed = <String>{};
-  final cleanupFailedPending = <int>{};
-  final matchedPending = <int>{};
-  final supersededJobIds = <String>[];
+  final retryable = <String>[], orphaned = <String>[], restored = <String>[];
+  final skipped = <String>[], supersededJobIds = <String>[];
+  final orphanedPending = <int>{}, cleanupFailedPending = <int>{};
+  final matchedPending = <int>{}, cleanupFailed = <String>{};
 
   // A crash or an upgrade can leave more than one durable attempt for the
   // same identity. Keep the newest submission and retire older records
@@ -112,18 +103,19 @@ Future<DownloadRecoveryReport> runDownloadRecovery(
     rt.persistRemove(record.jobId);
     supersededJobIds.add(record.jobId);
   }
-  final recordsByOwner = <String, DownloadRecoveryRecord>{};
-  for (final record in records) {
-    recordsByOwner[record.owner.ownerId] = record;
-  }
+  final recordsByOwner = {for (final r in records) r.owner.ownerId: r};
+  var anyRestored = false;
   for (final record in records) {
     if (rt.isLive(record)) {
       skipped.add(record.jobId);
       continue;
     }
-    final cleanupOk = await reconcilePending(record);
+    final hasPendingOutput =
+        record.pendingMediaStoreId != null ||
+        pendingByOwner.containsKey(record.owner.ownerId);
+    final cleanupOk = hasPendingOutput ? await reconcilePending(record) : true;
     // The cleanup may have awaited; a retry may have taken the identity since.
-    if (rt.isLive(record)) {
+    if (hasPendingOutput && rt.isLive(record)) {
       skipped.add(record.jobId);
       continue;
     }
@@ -134,17 +126,27 @@ Future<DownloadRecoveryReport> runDownloadRecovery(
     final request = record.snapshot.request;
     final recordContext = currentContext ?? rt.resolveContext(request.target);
     if (recordContext == null) continue;
+    void orphan(String error, {bool persist = false, bool notify = true}) {
+      final job = recoveredDownloadJobOf(
+        record,
+        status: DownloadStatus.orphaned,
+        error: error,
+        failureKind: DownloadFailureKind.ownership,
+      );
+      if (cleanupOk) job.pendingOutputId = null;
+      rt.putJob(job);
+      if (notify) rt.notifyChange();
+      rt.registerRecoveredGroup(job);
+      if (persist) rt.persist(job);
+      rt.complete(job, DownloadEvent.orphaned(job.snapshot, error));
+      orphaned.add(record.jobId);
+    }
+
     try {
       validateDownloadUrl(request.url, target: request.target);
       validateDisplayName(record.snapshot.displayName);
     } on Object catch (error) {
-      _recordOrphanedRecovery(
-        rt,
-        record,
-        error: 'recovery record rejected: ${error.runtimeType}',
-        cleanupOk: cleanupOk,
-        orphaned: orphaned,
-      );
+      orphan('recovery record rejected: ${error.runtimeType}');
       continue;
     }
 
@@ -155,56 +157,48 @@ Future<DownloadRecoveryReport> runDownloadRecovery(
         record.owner.accountId == recordContext.accountId;
     final pending = !isTerminal(record.status);
     if (pending && !owned) {
-      _recordOrphanedRecovery(
-        rt,
-        record,
-        error: 'recovery output owner does not match the current account',
-        cleanupOk: cleanupOk,
-        orphaned: orphaned,
-      );
+      orphan('recovery output owner does not match the current account');
       continue;
     }
 
     final finalizationInterrupted =
         record.status == DownloadStatus.finalizing ||
         (pending && isCustomDownloadTarget(request.target));
-    final status = finalizationInterrupted
-        ? DownloadStatus.orphaned
-        : pending
-        ? DownloadStatus.retryable
-        : record.status;
+    if (finalizationInterrupted) {
+      orphan(
+        'process restarted during output finalization; output state requires inspection',
+        persist: true,
+        notify: false,
+      );
+      anyRestored = true;
+      continue;
+    }
+    final status = pending ? DownloadStatus.retryable : record.status;
     final job = recoveredDownloadJobOf(
       record,
       status: status,
-      error: finalizationInterrupted
-          ? 'process restarted during output finalization; output state requires inspection'
-          : pending
+      error: pending
           ? cleanupFailed.contains(record.jobId)
                 ? 'process restarted; pending output cleanup needs attention'
                 : 'process restarted; explicit retry is required'
           : record.error,
-      failureKind: finalizationInterrupted
-          ? DownloadFailureKind.ownership
-          : record.failureKind,
+      failureKind: record.failureKind,
     );
     if (cleanupOk) job.pendingOutputId = null;
     rt.putJob(job);
-    rt.notifyChange();
+    anyRestored = true;
     rt.registerRecoveredGroup(job);
-    rt.persist(job);
-    if (finalizationInterrupted) {
-      orphaned.add(record.jobId);
-      rt.complete(
-        job,
-        DownloadEvent.orphaned(job.snapshot, job.snapshot.error),
-      );
-    } else if (pending) {
+    if (pending || (cleanupOk && record.pendingMediaStoreId != null)) {
+      rt.persist(job);
+    }
+    if (pending) {
       retryable.add(record.jobId);
     } else {
       restored.add(record.jobId);
       if (isTerminal(status)) job.terminalEmitted = true;
     }
   }
+  if (anyRestored) rt.notifyChange();
 
   // Rows without a matching durable owner record are never deleted. A
   // process may have crashed before the Dart metadata write completed, so
@@ -247,27 +241,6 @@ Future<DownloadRecoveryReport> runDownloadRecovery(
 bool _keepsOutput(DownloadRecoveryRecord record) =>
     record.resumeAnchor != null && record.status != DownloadStatus.canceled;
 
-void _recordOrphanedRecovery(
-  DownloadRuntime rt,
-  DownloadRecoveryRecord record, {
-  required String error,
-  required bool cleanupOk,
-  required List<String> orphaned,
-}) {
-  final job = recoveredDownloadJobOf(
-    record,
-    status: DownloadStatus.orphaned,
-    error: error,
-    failureKind: DownloadFailureKind.ownership,
-  );
-  if (cleanupOk) job.pendingOutputId = null;
-  rt.putJob(job);
-  rt.notifyChange();
-  rt.registerRecoveredGroup(job);
-  rt.complete(job, DownloadEvent.orphaned(job.snapshot, job.snapshot.error));
-  orphaned.add(record.jobId);
-}
-
 Future<bool> _cleanupPendingOutput(
   DownloadSinkFactory factory,
   int id,
@@ -275,10 +248,8 @@ Future<bool> _cleanupPendingOutput(
 ) async {
   if (factory is! RecoverableDownloadSinkFactory) return false;
   try {
-    return await (factory as RecoverableDownloadSinkFactory).cleanupPending(
-      id,
-      owner: owner,
-    );
+    final recoverable = factory as RecoverableDownloadSinkFactory;
+    return await recoverable.cleanupPending(id, owner: owner);
   } on Object catch (error) {
     log('download pending output cleanup failed: ${CrashLog.describe(error)}');
     return false;

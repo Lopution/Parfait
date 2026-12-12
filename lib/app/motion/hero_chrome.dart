@@ -168,27 +168,28 @@ class _RenderHeroChromeOpacity extends RenderProxyBox {
   _RenderHeroChromeOpacity({required Animation<double> opacity})
     : _opacity = opacity;
 
+  late final VoidCallback _updateOpacityCb = _updateOpacity;
   Animation<double> _opacity;
   int _alpha = 255;
 
   set opacity(Animation<double> value) {
     if (identical(_opacity, value)) return;
-    if (attached) _opacity.removeListener(_updateOpacity);
+    if (attached) _opacity.removeListener(_updateOpacityCb);
     _opacity = value;
-    if (attached) _opacity.addListener(_updateOpacity);
+    if (attached) _opacity.addListener(_updateOpacityCb);
     _updateOpacity();
   }
 
   @override
   void attach(PipelineOwner owner) {
     super.attach(owner);
-    _opacity.addListener(_updateOpacity);
+    _opacity.addListener(_updateOpacityCb);
     _updateOpacity();
   }
 
   @override
   void detach() {
-    _opacity.removeListener(_updateOpacity);
+    _opacity.removeListener(_updateOpacityCb);
     super.detach();
   }
 

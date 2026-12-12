@@ -168,25 +168,44 @@ class _UserPreviewStrip extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Row(
-      children: [
-        for (var i = 0; i < UserRelationPage.previewLimit; i++) ...[
-          if (i > 0) const SizedBox(width: _gap),
-          Expanded(
-            child: i < previews.length
-                ? _UserPreviewThumbnail(entity: previews[i])
-                : const SizedBox.shrink(),
-          ),
-        ],
-      ],
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final tileWidth =
+            (constraints.maxWidth -
+                _gap * (UserRelationPage.previewLimit - 1)) /
+            UserRelationPage.previewLimit;
+        final decodeWidth = PixivImage.decodeWidthOf(context, tileWidth);
+        return Row(
+          children: [
+            for (var i = 0; i < UserRelationPage.previewLimit; i++) ...[
+              if (i > 0) const SizedBox(width: _gap),
+              Expanded(
+                child: i < previews.length
+                    ? _UserPreviewThumbnail(
+                        entity: previews[i],
+                        tileWidth: tileWidth,
+                        decodeWidth: decodeWidth,
+                      )
+                    : const SizedBox.shrink(),
+              ),
+            ],
+          ],
+        );
+      },
     );
   }
 }
 
 class _UserPreviewThumbnail extends StatelessWidget {
-  const _UserPreviewThumbnail({required this.entity});
+  const _UserPreviewThumbnail({
+    required this.entity,
+    required this.tileWidth,
+    required this.decodeWidth,
+  });
 
   final IllustEntity entity;
+  final double tileWidth;
+  final int decodeWidth;
 
   @override
   Widget build(BuildContext context) {
@@ -194,6 +213,29 @@ class _UserPreviewThumbnail extends StatelessWidget {
     final hasHero = !entity.isUgoira && isTopSquareThumbnail(url);
     final heroScope = 'user-preview-${entity.user.id}';
     final heroTag = illustHeroTag(heroScope, entity.id);
+    Widget image = PixivImage.feed(
+      url,
+      layoutWidth: tileWidth,
+      decodeWidth: decodeWidth,
+      transitionKey: hasHero ? heroTag : null,
+    );
+    if (hasHero) {
+      image = Hero(
+        tag: heroTag,
+        curve: MotionTokens.spatialCurve,
+        createRectTween: illustHeroRectTween,
+        flightShuttleBuilder: illustHeroFlightShuttleBuilder,
+        child: IllustHeroCardFrame(
+          cropAspect: entity.pageAspectRatioAt(0),
+          topSquare: true,
+          borderRadius: ParfaitShape.chip,
+          child: image,
+        ),
+      );
+    } else {
+      image = ClipRSuperellipse(borderRadius: ParfaitShape.chip, child: image);
+    }
+    final colors = ParfaitTheme.colorsOf(context);
     return PressScale(
       child: Semantics(
         container: true,
@@ -201,71 +243,37 @@ class _UserPreviewThumbnail extends StatelessWidget {
         label: entity.title,
         child: AspectRatio(
           aspectRatio: 1,
-          child: LayoutBuilder(
-            builder: (context, constraints) {
-              final decodeWidth = PixivImage.decodeWidthOf(
-                context,
-                constraints.maxWidth,
-              );
-              Widget image = PixivImage.feed(
-                url,
-                layoutWidth: constraints.maxWidth,
-                decodeWidth: decodeWidth,
-                transitionKey: hasHero ? heroTag : null,
-              );
-              if (hasHero) {
-                image = Hero(
-                  tag: heroTag,
-                  curve: MotionTokens.spatialCurve,
-                  createRectTween: illustHeroRectTween,
-                  flightShuttleBuilder: illustHeroFlightShuttleBuilder,
-                  child: IllustHeroCardFrame(
-                    cropAspect: entity.pageAspectRatioAt(0),
-                    topSquare: true,
-                    borderRadius: ParfaitShape.chip,
-                    child: image,
-                  ),
-                );
-              } else {
-                image = ClipRSuperellipse(
+          child: Stack(
+            fit: StackFit.expand,
+            children: [
+              image,
+              MiddleClickRegion(
+                onMiddleClick: () => DesktopWorkspaceTabsScope.maybeOf(
+                  context,
+                  listen: false,
+                )?.openTargetInBackground(IllustTabTarget(entity)),
+                child: ParfaitTappable(
+                  semanticButton: false,
                   borderRadius: ParfaitShape.chip,
-                  child: image,
-                );
-              }
-              final colors = ParfaitTheme.colorsOf(context);
-              return Stack(
-                fit: StackFit.expand,
-                children: [
-                  image,
-                  MiddleClickRegion(
-                    onMiddleClick: () => DesktopWorkspaceTabsScope.maybeOf(
-                      context,
-                      listen: false,
-                    )?.openTargetInBackground(IllustTabTarget(entity)),
-                    child: ParfaitTappable(
-                      semanticButton: false,
-                      borderRadius: ParfaitShape.chip,
-                      hoverColor: colors.hoverOverlay,
-                      highlightColor: const Color(0x00000000),
-                      focusRingColor: colors.focusRing,
-                      onTap: () {
-                        unawaited(
-                          openIllust(
-                            context,
-                            entity.id,
-                            initialEntity: entity,
-                            heroScope: heroScope,
-                            heroImageUrl: hasHero ? url : null,
-                            heroImageDecodeWidth: hasHero ? decodeWidth : null,
-                          ),
-                        );
-                      },
-                      child: const SizedBox.expand(),
-                    ),
-                  ),
-                ],
-              );
-            },
+                  hoverColor: colors.hoverOverlay,
+                  highlightColor: const Color(0x00000000),
+                  focusRingColor: colors.focusRing,
+                  onTap: () {
+                    unawaited(
+                      openIllust(
+                        context,
+                        entity.id,
+                        initialEntity: entity,
+                        heroScope: heroScope,
+                        heroImageUrl: hasHero ? url : null,
+                        heroImageDecodeWidth: hasHero ? decodeWidth : null,
+                      ),
+                    );
+                  },
+                  child: const SizedBox.expand(),
+                ),
+              ),
+            ],
           ),
         ),
       ),

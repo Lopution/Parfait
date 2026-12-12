@@ -15,6 +15,7 @@ import '../ui/glass/liquid_glass_surface.dart';
 import '../layout/app_breakpoints.dart';
 import '../layout/form_factor.dart';
 import '../motion/motion_tokens.dart';
+import '../motion/page_transitions.dart' show CappedSnapshotWidget;
 import '../motion/scroll_hide.dart';
 import '../motion/still_work.dart';
 import '../motion/swipe_paging.dart';
@@ -87,9 +88,14 @@ class _HomeBranchStackState extends ConsumerState<HomeBranchStack>
   double _bottomBarExtent = 0;
   final _swipe = ValueNotifier<double?>(null);
   int? _swipeLo, _swipeHi;
+  VoidCallback? _swipeHold;
   bool _rail = false;
   bool _touchExploration = false;
   GoRouter? _watchedRouter;
+  Object? _switchAnimKey;
+  Animation<Offset> _inSlide = _still, _outSlide = _still;
+  Animation<double> _inFade = kAlwaysCompleteAnimation,
+      _outFade = kAlwaysCompleteAnimation;
   DesktopRailSection _lastRailSection = DesktopRailSection.none;
   int? _returnBranch;
   bool _branch4LeftOnDedicatedSection = false;
@@ -316,6 +322,7 @@ class _HomeBranchStackState extends ConsumerState<HomeBranchStack>
 
   @override
   void dispose() {
+    _releaseSwipeHold();
     _attachRouter(null);
     _rememberDestination();
     WidgetsBinding.instance.removeObserver(this);
@@ -399,8 +406,14 @@ class _HomeBranchStackState extends ConsumerState<HomeBranchStack>
     return pageSettling || (place >= 0 && place < _barBranches.length);
   }
 
+  void _releaseSwipeHold() {
+    _swipeHold?.call();
+    _swipeHold = null;
+  }
+
   void _dropSwipe() {
     stopPaging();
+    _releaseSwipeHold();
     _swipe.value = null;
     _swipeLo = _swipeHi = null;
   }
@@ -413,6 +426,7 @@ class _HomeBranchStackState extends ConsumerState<HomeBranchStack>
 
   @override
   void showPagePosition(double position) {
+    _swipeHold ??= AppRootPipelineOwner.holdSemantics();
     _swipe.value = position;
     if (_barBranches.isEmpty) return;
     final last = _barBranches.length - 1;
@@ -431,6 +445,7 @@ class _HomeBranchStackState extends ConsumerState<HomeBranchStack>
   @override
   void landOnPage(int page) {
     final target = _barBranches[page];
+    _releaseSwipeHold();
     _swipe.value = null;
     setState(() {
       _swipeLo = _swipeHi = null;
@@ -494,50 +509,42 @@ class _HomeBranchStackState extends ConsumerState<HomeBranchStack>
     return false;
   }
 
-  /// Branch slide offset for switch animation (horizontal bar or vertical rail).
-  Animation<Offset> _slideOf(
-    int i, {
-    required bool rail,
-    required List<HomeDestination> order,
-    required TabTransitionStyle transition,
-  }) {
+  void _syncSwitchAnimations(
+    bool rail,
+    List<HomeDestination> order,
+    TabTransitionStyle transition,
+  ) {
     final outgoing = _outgoing;
-    if (transition != TabTransitionStyle.slide ||
-        outgoing == null ||
-        (i != _current && i != outgoing)) {
-      return _still;
-    }
-    int position(int branch) => order.indexOf(HomeDestination.ofBranch(branch));
-    var sign = position(_current) > position(outgoing) ? 1.0 : -1.0;
-    if (!rail && Directionality.of(context) == TextDirection.rtl) {
-      sign = -sign;
-    }
-    final away = rail ? Offset(0, 0.03 * sign) : Offset(sign, 0);
-    final tween = i == _current
-        ? Tween<Offset>(begin: away, end: Offset.zero)
-        : Tween<Offset>(begin: Offset.zero, end: -away);
-    return _switch.drive(
-      tween.chain(CurveTween(curve: MotionTokens.branchSwitchCurve)),
-    );
+    final rtl = !rail && Directionality.of(context) == TextDirection.rtl;
+    final sign = outgoing == null
+        ? 0
+        : (order.indexOf(HomeDestination.ofBranch(_current)) >
+                  order.indexOf(HomeDestination.ofBranch(outgoing))
+              ? (rtl ? -1 : 1)
+              : (rtl ? 1 : -1));
+    final key = (_current, outgoing, rail, transition, sign);
+    if (key == _switchAnimKey) return;
+    _switchAnimKey = key;
+    final curve = CurveTween(curve: MotionTokens.branchSwitchCurve);
+    Animation<T> drive<T>(T a, T b) =>
+        _switch.drive(Tween<T>(begin: a, end: b).chain(curve));
+    final away = rail ? Offset(0, 0.03 * sign) : Offset(sign.toDouble(), 0);
+    final slide = transition == TabTransitionStyle.slide && outgoing != null;
+    final fade =
+        (rail || transition == TabTransitionStyle.fade) && outgoing != null;
+    _inSlide = slide ? drive(away, Offset.zero) : _still;
+    _outSlide = slide ? drive(Offset.zero, -away) : _still;
+    _inFade = fade ? drive(0.0, 1.0) : kAlwaysCompleteAnimation;
+    _outFade = fade ? drive(1.0, 0.0) : kAlwaysCompleteAnimation;
   }
 
-  Animation<double> _fadeOf(
-    int i, {
-    required bool rail,
-    required TabTransitionStyle transition,
-  }) {
-    final outgoing = _outgoing;
-    final useFade = rail || transition == TabTransitionStyle.fade;
-    if (!useFade || outgoing == null || (i != _current && i != outgoing)) {
-      return kAlwaysCompleteAnimation;
-    }
-    final tween = i == _current
-        ? Tween<double>(begin: 0, end: 1)
-        : Tween<double>(begin: 1, end: 0);
-    return _switch.drive(
-      tween.chain(CurveTween(curve: MotionTokens.branchSwitchCurve)),
-    );
-  }
+  Animation<Offset> _slideOf(int i) => i == _current && _outgoing != null
+      ? _inSlide
+      : (i == _outgoing ? _outSlide : _still);
+
+  Animation<double> _fadeOf(int i) => i == _current && _outgoing != null
+      ? _inFade
+      : (i == _outgoing ? _outFade : kAlwaysCompleteAnimation);
 
   void _openDesktopRailSection(
     BuildContext context, {
@@ -635,12 +642,7 @@ class _HomeBranchStackState extends ConsumerState<HomeBranchStack>
     );
   }
 
-  Widget _buildBranch(
-    int i, {
-    required bool rail,
-    required List<HomeDestination> order,
-    required TabTransitionStyle transition,
-  }) {
+  Widget _buildBranch(int i) {
     final swiping = i == _swipeLo || i == _swipeHi;
     return _swipeSlide(
       i,
@@ -651,7 +653,7 @@ class _HomeBranchStackState extends ConsumerState<HomeBranchStack>
           child: HeroMode(
             enabled: i == _current,
             child: FadeTransition(
-              opacity: _fadeOf(i, rail: rail, transition: transition),
+              opacity: _fadeOf(i),
               child: IgnorePointer(
                 ignoring: i != _current,
                 child: ExcludeFocus(
@@ -659,16 +661,10 @@ class _HomeBranchStackState extends ConsumerState<HomeBranchStack>
                   child: ExcludeSemantics(
                     excluding: i != _current,
                     child: SlideTransition(
-                      position: _slideOf(
-                        i,
-                        rail: rail,
-                        order: order,
-                        transition: transition,
-                      ),
+                      position: _slideOf(i),
                       child: LiquidGlassSuppressionScope(
                         suppressed: i == _outgoing,
-                        child: SnapshotWidget(
-                          mode: SnapshotMode.permissive,
+                        child: CappedSnapshotWidget(
                           controller: i == _outgoing
                               ? _switchSnapshot
                               : _idleSnapshot,
@@ -706,6 +702,10 @@ class _HomeBranchStackState extends ConsumerState<HomeBranchStack>
       // Returning from rail layout mounts FuncShellBottomNav fresh: never
       // start it hidden from an earlier narrow session.
       _navVisibility.value = 1.0;
+    } else if (!wasRail &&
+        rail &&
+        (_swipe.value != null || _swipeLo != null || _swipeHi != null)) {
+      _dropSwipe();
     }
     final desktopOwned = DesktopCommandBarScope.isActiveOf(context);
     // An immersive page (the novel reader) takes the rail's room too.
@@ -754,6 +754,7 @@ class _HomeBranchStackState extends ConsumerState<HomeBranchStack>
         ? 0.0
         : FuncBottomNav.restingExtentOf(context);
     final tabTransition = ref.watch(tabTransitionStyleProvider);
+    _syncSwitchAnimations(rail, order, tabTransition);
     final Widget rawBranches = Stack(
       fit: StackFit.expand,
       clipBehavior: Clip.hardEdge,
@@ -766,12 +767,7 @@ class _HomeBranchStackState extends ConsumerState<HomeBranchStack>
               fit: StackFit.expand,
               children: [
                 for (var i = 0; i < widget.children.length; i++)
-                  _buildBranch(
-                    i,
-                    rail: rail,
-                    order: order,
-                    transition: tabTransition,
-                  ),
+                  _buildBranch(i),
               ],
             ),
           ),

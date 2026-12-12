@@ -66,9 +66,13 @@ class _ThemeCrossFadeState extends State<ThemeCrossFade>
     final layer = ro.layer;
     if (layer is! OffsetLayer) return;
     final dpr = MediaQuery.maybeDevicePixelRatioOf(context) ?? 1.0;
+    final captureDpr = dpr > 2.0 ? 2.0 : dpr;
     ui.Image? captured;
     try {
-      captured = layer.toImageSync(Offset.zero & ro.size, pixelRatio: dpr);
+      captured = layer.toImageSync(
+        Offset.zero & ro.size,
+        pixelRatio: captureDpr,
+      );
     } catch (_) {
       return;
     }

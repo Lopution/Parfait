@@ -27,13 +27,10 @@ SpotlightArticleBody parseSpotlightArticle(String html) {
     throw const ApiParseError('spotlight article has no .am__body');
   }
   // `_feature` articles wrap the real blocks in a single inner container.
-  var container = bodyElement;
-  for (final child in bodyElement.children) {
-    if (child.classes.contains('_feature')) {
-      container = child;
-      break;
-    }
-  }
+  final container = bodyElement.children.firstWhere(
+    (c) => c.classes.contains('_feature'),
+    orElse: () => bodyElement,
+  );
   final blocks = <SpotlightBlock>[];
   for (final element in container.children) {
     _collectBlock(element, blocks);
@@ -110,13 +107,15 @@ void _collectBlock(dom.Element element, List<SpotlightBlock> out) {
   }
 }
 
+final _articleWhitespaceRe = RegExp(r'\s+');
+
 /// Flattens a paragraph into ordered (text, href) runs; nested inline
 /// markup (em/strong inside or around links) keeps the link context.
 List<({String text, String? href})> _paragraphSegments(dom.Element element) {
   final segments = <({String text, String? href})>[];
   void walk(dom.Node node, String? href) {
     if (node is dom.Text) {
-      final text = node.text.replaceAll(RegExp(r'\s+'), ' ');
+      final text = node.text.replaceAll(_articleWhitespaceRe, ' ');
       if (text.trim().isNotEmpty) segments.add((text: text, href: href));
       return;
     }
@@ -136,11 +135,10 @@ List<({String text, String? href})> _paragraphSegments(dom.Element element) {
 }
 
 /// The eyecatch is the `aie__image` inside `._article-illust-eyecatch`.
-SpotlightImage? _imageBlock(dom.Element img) {
-  final url = _imageUrl(img);
-  if (url == null) return null;
-  return SpotlightImage(url, cover: img.classes.contains('aie__image'));
-}
+SpotlightImage? _imageBlock(dom.Element img) => switch (_imageUrl(img)) {
+  final url? => SpotlightImage(url, cover: img.classes.contains('aie__image')),
+  null => null,
+};
 
 String? _imageUrl(dom.Element img) {
   for (final attr in const ['src', 'data-src', 'data-original']) {
@@ -153,11 +151,11 @@ String? _imageUrl(dom.Element img) {
 final _artworksPattern = RegExp(r'/artworks/(\d+)');
 final _usersPattern = RegExp(r'/users/(\d+)');
 
-int? _idFromHref(dom.Element? link, RegExp pattern) {
-  final href = link?.attributes['href'];
-  if (href == null) return null;
-  return int.tryParse(pattern.firstMatch(href)?.group(1) ?? '');
-}
+int? _idFromHref(dom.Element? link, RegExp pattern) =>
+    switch (link?.attributes['href']) {
+      final href? => int.tryParse(pattern.firstMatch(href)?.group(1) ?? ''),
+      null => null,
+    };
 
 SpotlightIllustCard? _parseIllustCard(dom.Element element) {
   final link = element.querySelector('a[href*="/artworks/"]');

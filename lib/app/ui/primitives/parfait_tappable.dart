@@ -256,6 +256,29 @@ class _ParfaitTappableState extends State<ParfaitTappable>
       );
     }
 
+    final target = Semantics(
+      button: widget.semanticButton,
+      enabled: interactive,
+      selected: widget.selected,
+      expanded: widget.expanded,
+      label: widget.semanticLabel,
+      onTapHint: widget.onTapHint,
+      onTap: widget.onTap != null && interactive ? _activate : null,
+      onLongPress: widget.onLongPress != null && interactive
+          ? widget.onLongPress
+          : null,
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        excludeFromSemantics: true,
+        onTap: interactive ? widget.onTap : null,
+        onLongPress: interactive ? widget.onLongPress : null,
+        onSecondaryTapDown: interactive ? widget.onSecondaryTapDown : null,
+        onTapDown: interactive ? (_) => _setPressed(true) : null,
+        onTapUp: interactive ? (_) => _setPressed(false) : null,
+        onTapCancel: interactive ? () => _setPressed(false) : null,
+        child: content,
+      ),
+    );
     return FocusableActionDetector(
       enabled: interactive,
       mouseCursor: interactive ? SystemMouseCursors.click : MouseCursor.defer,
@@ -266,29 +289,7 @@ class _ParfaitTappableState extends State<ParfaitTappable>
         SingleActivator(LogicalKeyboardKey.space): ActivateIntent(),
       },
       actions: _actions,
-      child: Semantics(
-        button: widget.semanticButton,
-        enabled: interactive,
-        selected: widget.selected,
-        expanded: widget.expanded,
-        label: widget.semanticLabel,
-        onTapHint: widget.onTapHint,
-        onTap: widget.onTap != null && interactive ? _activate : null,
-        onLongPress: widget.onLongPress != null && interactive
-            ? widget.onLongPress
-            : null,
-        child: GestureDetector(
-          behavior: HitTestBehavior.opaque,
-          excludeFromSemantics: true,
-          onTap: interactive ? widget.onTap : null,
-          onLongPress: interactive ? widget.onLongPress : null,
-          onSecondaryTapDown: interactive ? widget.onSecondaryTapDown : null,
-          onTapDown: interactive ? (_) => _setPressed(true) : null,
-          onTapUp: interactive ? (_) => _setPressed(false) : null,
-          onTapCancel: interactive ? () => _setPressed(false) : null,
-          child: content,
-        ),
-      ),
+      child: target,
     );
   }
 }

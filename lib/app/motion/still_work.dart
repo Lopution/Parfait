@@ -41,6 +41,7 @@ mixin StillWork<T extends StatefulWidget> on State<T> {
 
   ValueListenable<TickerModeData>? _visible;
   ValueListenable<int>? _imageLoads;
+  late final VoidCallback _wakeCb = _wake;
   final _scrolling = <BuildContext>{};
   var _scheduled = false;
   var _checkQueued = false;
@@ -49,7 +50,7 @@ mixin StillWork<T extends StatefulWidget> on State<T> {
   @override
   void initState() {
     super.initState();
-    _Pointers.instance.addListener(_wake);
+    _Pointers.instance.addListener(_wakeCb);
   }
 
   @override
@@ -57,22 +58,22 @@ mixin StillWork<T extends StatefulWidget> on State<T> {
     super.didChangeDependencies();
     final visible = TickerMode.getValuesNotifier(context);
     if (!identical(visible, _visible)) {
-      _visible?.removeListener(_wake);
-      _visible = visible..addListener(_wake);
+      _visible?.removeListener(_wakeCb);
+      _visible = visible..addListener(_wakeCb);
     }
     if (stillWorkWaitsForImages && _imageLoads == null) {
       _imageLoads = ProviderScope.containerOf(
         context,
         listen: false,
-      ).read(imageWorkerProvider).foregroundLoads..addListener(_wake);
+      ).read(imageWorkerProvider).foregroundLoads..addListener(_wakeCb);
     }
   }
 
   @override
   void dispose() {
-    _Pointers.instance.removeListener(_wake);
-    _visible?.removeListener(_wake);
-    _imageLoads?.removeListener(_wake);
+    _Pointers.instance.removeListener(_wakeCb);
+    _visible?.removeListener(_wakeCb);
+    _imageLoads?.removeListener(_wakeCb);
     super.dispose();
   }
 

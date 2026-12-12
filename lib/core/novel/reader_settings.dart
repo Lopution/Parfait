@@ -54,28 +54,27 @@ class NovelReaderPalette {
   final Brightness? brightness;
 }
 
-NovelReaderPalette novelReaderPalette(NovelReaderTheme theme) {
-  return switch (theme) {
-    NovelReaderTheme.system => const NovelReaderPalette(),
-    // Warm paper white — closest to a printed page in daylight.
-    NovelReaderTheme.paper => const NovelReaderPalette(
-      background: Color(0xFFF5F0E6),
-      foreground: Color(0xFF2B2620),
-      brightness: Brightness.light,
-    ),
-    // Classic 绿豆沙 eye-care green used by reading apps.
-    NovelReaderTheme.sepia => const NovelReaderPalette(
-      background: Color(0xFFC7E5C8),
-      foreground: Color(0xFF22331F),
-      brightness: Brightness.light,
-    ),
-    NovelReaderTheme.night => const NovelReaderPalette(
-      background: Color(0xFF101318),
-      foreground: Color(0xFFC9CDD4),
-      brightness: Brightness.dark,
-    ),
-  };
-}
+NovelReaderPalette novelReaderPalette(NovelReaderTheme theme) =>
+    switch (theme) {
+      NovelReaderTheme.system => const NovelReaderPalette(),
+      // Warm paper white — closest to a printed page in daylight.
+      NovelReaderTheme.paper => const NovelReaderPalette(
+        background: Color(0xFFF5F0E6),
+        foreground: Color(0xFF2B2620),
+        brightness: Brightness.light,
+      ),
+      // Classic 绿豆沙 eye-care green used by reading apps.
+      NovelReaderTheme.sepia => const NovelReaderPalette(
+        background: Color(0xFFC7E5C8),
+        foreground: Color(0xFF22331F),
+        brightness: Brightness.light,
+      ),
+      NovelReaderTheme.night => const NovelReaderPalette(
+        background: Color(0xFF101318),
+        foreground: Color(0xFFC9CDD4),
+        brightness: Brightness.dark,
+      ),
+    };
 
 /// Persistent typography/surface choices for the novel reader. The type and
 /// palette fields map onto `NovelLayoutStyle` inputs — changing any of them
@@ -139,15 +138,14 @@ class NovelReaderSettings {
   int get hashCode =>
       Object.hash(fontSize, lineHeight, theme, pageTurn, spreadMode);
 
-  static NovelReaderSettings fromJson(Map<String, Object?> json) {
-    return NovelReaderSettings(
-      fontSize: (json['fontSize'] as num?)?.toDouble() ?? 17,
-      lineHeight: (json['lineHeight'] as num?)?.toDouble() ?? 1.7,
-      theme: NovelReaderTheme.parse(json['theme'] as String?),
-      pageTurn: NovelPageTurn.parse(json['pageTurn'] as String?),
-      spreadMode: NovelSpreadMode.parse(json['spreadMode'] as String?),
-    ).copyWith();
-  }
+  static NovelReaderSettings fromJson(Map<String, Object?> json) =>
+      NovelReaderSettings(
+        fontSize: (json['fontSize'] as num?)?.toDouble() ?? 17,
+        lineHeight: (json['lineHeight'] as num?)?.toDouble() ?? 1.7,
+        theme: NovelReaderTheme.parse(json['theme'] as String?),
+        pageTurn: NovelPageTurn.parse(json['pageTurn'] as String?),
+        spreadMode: NovelSpreadMode.parse(json['spreadMode'] as String?),
+      ).copyWith();
 }
 
 /// SharedPreferences-backed store for [NovelReaderSettings] — one global
@@ -214,6 +212,7 @@ class NovelProgressStore {
     PreferenceKeys.novelProgress,
     _accountEntryKey(accountId, novelId),
     {'p': paragraphId, 'o': offset},
+    skipIfUnchanged: true,
   );
 }
 
@@ -270,7 +269,11 @@ Future<void> _putRecent(
   bool skipIfUnchanged = false,
 }) async {
   final all = await _readMap(preferences, key);
-  if (skipIfUnchanged && all[entryKey] == value) return;
+  if (skipIfUnchanged &&
+      all.containsKey(entryKey) &&
+      jsonEncode(all[entryKey]) == jsonEncode(value)) {
+    return;
+  }
   // Reinserted at the end so trimming from the front drops the stalest.
   all.remove(entryKey);
   all[entryKey] = value;

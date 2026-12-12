@@ -1,5 +1,6 @@
 import 'package:flutter/widgets.dart';
 
+import '../../core/platform/app_root_pipeline_owner.dart';
 import 'motion_tokens.dart';
 
 /// Fades a screen state in over the [MotionSpring.effectsFast] spring when
@@ -46,6 +47,24 @@ class _StateFadeState extends State<StateFade>
     value: 1,
   );
   late bool _pendingMountFade = widget.fadeOnMount;
+  bool _watchingMotion = false;
+  int _fadeToken = 0;
+
+  void _setMotionWatch(bool active) {
+    if (_watchingMotion == active) return;
+    (_watchingMotion = active)
+        ? AppRootPipelineOwner.addMotionListener(_onMotionChanged)
+        : AppRootPipelineOwner.removeMotionListener(_onMotionChanged);
+  }
+
+  void _snap() {
+    _setMotionWatch(false);
+    _opacity.value = 1;
+  }
+
+  void _onMotionChanged() {
+    if (AppRootPipelineOwner.isMotionActive && mounted) _snap();
+  }
 
   @override
   void didChangeDependencies() {
@@ -65,6 +84,8 @@ class _StateFadeState extends State<StateFade>
 
   @override
   void dispose() {
+    _fadeToken++;
+    _setMotionWatch(false);
     _opacity.dispose();
     super.dispose();
   }
@@ -79,21 +100,21 @@ class _StateFadeState extends State<StateFade>
   /// first frame (building the content) would jump the fade halfway into a
   /// first paint.
   void _fadeIn() {
-    if (_fadeCurve() == null) {
-      _opacity.value = 1;
-      return;
-    }
+    final token = ++_fadeToken;
+    if (_fadeCurve() == null) return _snap();
     _opacity.value = _firstPaint;
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (!mounted) return;
+      if (!mounted || token != _fadeToken) return;
       // Reduced motion or a transition may have begun since.
       final fade = _fadeCurve();
-      if (fade == null) {
-        _opacity.value = 1;
-        return;
-      }
+      if (fade == null) return _snap();
       final (duration, curve) = fade;
-      _opacity.animateTo(1, duration: duration, curve: curve);
+      _setMotionWatch(true);
+      _opacity
+          .animateTo(1, duration: duration, curve: curve)
+          .whenCompleteOrCancel(() {
+            if (token == _fadeToken) _setMotionWatch(false);
+          });
     });
   }
 
@@ -104,9 +125,15 @@ class _StateFadeState extends State<StateFade>
       MotionSpring.effectsFast,
     );
     // Read, not depended on: a dependency would rebuild this on every
-    // transition's ticker flip for nothing.
+    // transition's ticker flip for nothing. Also skip full-subtree OpacityLayer
+    // allocation while a route/branch/scroll motion is active so Impeller never
+    // reallocates resizing 4x-MSAA offscreen targets every frame.
     final tickersEnabled = TickerMode.getValuesNotifier(context).value.enabled;
-    if (duration == Duration.zero || !tickersEnabled) return null;
+    if (duration == Duration.zero ||
+        !tickersEnabled ||
+        AppRootPipelineOwner.isMotionActive) {
+      return null;
+    }
     return (duration, curve);
   }
 

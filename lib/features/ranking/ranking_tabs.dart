@@ -94,7 +94,7 @@ class _RankingTabsState<M extends RankingCategory>
   late List<M> _modes;
   late M _selected;
 
-  static const int _maxLoadedModes = 5;
+  static const int _maxLoadedModes = 3;
 
   /// A hidden category the route opened: shown first for this visit and
   /// not saved, until the user shows or hides it.

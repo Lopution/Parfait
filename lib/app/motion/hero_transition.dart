@@ -769,23 +769,36 @@ class _RenderHeroLiftHole extends RenderProxyBox {
     return hole;
   }
 
+  Rect? _cachedBounds;
+  Rect? _cachedHole;
+  Path? _cachedPath;
+
   @override
   void paint(PaintingContext context, Offset offset) {
     final hole = _hole();
     if (child == null || hole == null) {
       _clip.layer = null;
+      _cachedBounds = null;
+      _cachedHole = null;
+      _cachedPath = null;
       super.paint(context, offset);
       return;
     }
     final bounds = Offset.zero & size;
+    final path =
+        _cachedBounds == bounds && _cachedHole == hole && _cachedPath != null
+        ? _cachedPath!
+        : (_cachedPath = Path()
+            ..fillType = PathFillType.evenOdd
+            ..addRect(bounds)
+            ..addRect(hole));
+    _cachedBounds = bounds;
+    _cachedHole = hole;
     _clip.layer = context.pushClipPath(
       needsCompositing,
       offset,
       bounds,
-      Path()
-        ..fillType = PathFillType.evenOdd
-        ..addRect(bounds)
-        ..addRect(hole),
+      path,
       super.paint,
       clipBehavior: Clip.hardEdge,
       oldLayer: _clip.layer,

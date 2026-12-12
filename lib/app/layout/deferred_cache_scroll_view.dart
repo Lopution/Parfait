@@ -98,16 +98,15 @@ class _DeferredCacheViewport extends StatefulWidget {
 
 class _DeferredCacheViewportState extends State<_DeferredCacheViewport> {
   static const _onScreen = ScrollCacheExtent.pixels(0);
-  static const _rampSteps = <double>[250.0, 800.0];
+  static const _rampSteps = <double>[80.0, 250.0, 800.0];
 
   int _stage = 0; // 0 = deferred (0px), 1..n = ramping, -1 = settled
   Animation<double>? _routeAnimation;
   bool _scheduled = false;
 
   List<double> _stopsFor(ScrollCacheExtent? target) {
-    if (target == null || target.style != CacheExtentStyle.pixel) {
-      return const [];
-    }
+    if (target == null) return const [80.0];
+    if (target.style != CacheExtentStyle.pixel) return const [];
     final px = target.value;
     if (px <= _rampSteps.first) return const [];
     return [

@@ -79,6 +79,14 @@ void main() {
       expect(jpegEdgeSafeDecodeWidth(400, 3001), 400);
       expect(jpegEdgeSafeDecodeWidth(1200, 3002), 1200);
       expect(jpegEdgeSafeDecodeWidth(1080, 2400), 1200);
+      // Capped tall strips never exceed maxWidth even when rounding for DCT.
+      final tallCap = cappedDecodeWidth(1000, 20000, 8000000)!;
+      expect(
+        jpegEdgeSafeDecodeWidth(1000, 1000, maxWidth: tallCap),
+        lessThanOrEqualTo(tallCap),
+      );
+      expect(jpegEdgeSafeDecodeWidth(tallCap, 1000, maxWidth: tallCap), 625);
+      expect(jpegEdgeSafeDecodeWidth(tallCap, 999, maxWidth: tallCap), tallCap);
     });
   });
 }

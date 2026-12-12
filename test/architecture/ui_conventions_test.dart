@@ -66,7 +66,6 @@ const _heroFiles = <String>{
 
 const _durationCensus = <String, int>{
   'lib/app/motion/motion_tokens.dart': 21,
-  'lib/app/motion/page_transitions.dart': 1,
   'lib/app/widgets/prompt_host.dart': 1,
   'lib/app/window/desktop_window.dart': 2,
   'lib/app/navigation/keyboard_back.dart': 1,
