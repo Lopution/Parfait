@@ -234,6 +234,7 @@ void main() {
             locale: locale,
             theme: replicaTheme(
               Brightness.light,
+              fontFamily: layoutFontFamily,
               fontFamilyFallback: layoutFontFallback,
             ),
             body: Builder(

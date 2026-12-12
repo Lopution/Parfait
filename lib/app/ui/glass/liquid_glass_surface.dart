@@ -91,9 +91,18 @@ class LiquidGlassSurface extends StatefulWidget {
   static Future<ui.FragmentProgram?>? _programLoading;
   static bool _programFailed = false;
 
+  static bool? _debugMotionOverride;
+  static final Set<VoidCallback> _debugMotionListeners = {};
+
   /// Optional test hook overriding [AppRootPipelineOwner.isMotionActive].
   @visibleForTesting
-  static final ValueNotifier<bool?> debugMotionOverride = ValueNotifier(null);
+  static void setDebugMotionOverride(bool? value) {
+    if (_debugMotionOverride == value) return;
+    _debugMotionOverride = value;
+    for (final l in _debugMotionListeners.toList(growable: false)) {
+      if (_debugMotionListeners.contains(l)) l();
+    }
+  }
 
   static Future<ui.FragmentProgram?> _ensureProgram() {
     if (_cachedProgram != null || _programFailed) {
@@ -159,7 +168,7 @@ class _LiquidGlassSurfaceState extends State<LiquidGlassSurface> {
   bool _watchingMotion = false;
 
   bool get _motionNow =>
-      LiquidGlassSurface.debugMotionOverride.value ??
+      LiquidGlassSurface._debugMotionOverride ??
       AppRootPipelineOwner.isMotionActive;
 
   void _syncMotionWatch(bool active) {
@@ -170,10 +179,8 @@ class _LiquidGlassSurfaceState extends State<LiquidGlassSurface> {
         ? AppRootPipelineOwner.addMotionListener
         : AppRootPipelineOwner.removeMotionListener)(_onMotionChanged);
     active
-        ? LiquidGlassSurface.debugMotionOverride.addListener(_onMotionChanged)
-        : LiquidGlassSurface.debugMotionOverride.removeListener(
-            _onMotionChanged,
-          );
+        ? LiquidGlassSurface._debugMotionListeners.add(_onMotionChanged)
+        : LiquidGlassSurface._debugMotionListeners.remove(_onMotionChanged);
   }
 
   void _onMotionChanged() {

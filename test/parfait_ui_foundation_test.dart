@@ -760,7 +760,7 @@ void main() {
       // Switching modes / suppression / motion never remounts children,
       // ultra -> standard -> none downgrades cleanly, and standard never pops
       // sheen during motion.
-      addTearDown(() => LiquidGlassSurface.debugMotionOverride.value = null);
+      addTearDown(() => LiquidGlassSurface.setDebugMotionOverride(null));
       var mounts = 0;
       late BuildContext glassCtx;
       Widget mountedHarness(
@@ -806,11 +806,11 @@ void main() {
       await tester.pump();
       expect(_offscreen(tester)['backdrop'] ?? 0, 1);
       expect(hasGlassSheen(), isFalse);
-      LiquidGlassSurface.debugMotionOverride.value = true;
+      LiquidGlassSurface.setDebugMotionOverride(true);
       await tester.pump();
       expect(_offscreen(tester)['backdrop'] ?? 0, 0);
       expect(hasGlassSheen(), isFalse);
-      LiquidGlassSurface.debugMotionOverride.value = false;
+      LiquidGlassSurface.setDebugMotionOverride(false);
       await tester.pump();
       expect(_offscreen(tester)['backdrop'] ?? 0, 1);
       await tester.pumpWidget(mountedHarness(GlassMaterialMode.ultra));
@@ -909,7 +909,7 @@ void main() {
   );
 
   test(
-    'DesktopTranslucencyPolicy guards focus loss, reduceTransparency, and OS support',
+    'DesktopTranslucencyPolicy guards focus loss, reduceTransparency, OS support, and Windows maximize corners',
     () {
       DesktopTranslucencyPolicy resolve(
         TargetPlatform platform, {

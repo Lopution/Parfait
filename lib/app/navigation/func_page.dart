@@ -1383,9 +1383,7 @@ class _IosBackGestureController<T> extends _IosRouteGestureController {
         );
       }
     } else {
-      if (isCurrent) {
-        navigator.pop();
-      }
+      if (isCurrent) navigator.pop();
       if (controller.isAnimating) {
         if (dropDuration == Duration.zero) {
           controller.value = 0.0;
@@ -1400,11 +1398,8 @@ class _IosBackGestureController<T> extends _IosRouteGestureController {
     }
 
     if (controller.isAnimating) {
-      _statusListener = (AnimationStatus status) {
-        if (status == AnimationStatus.completed ||
-            status == AnimationStatus.dismissed) {
-          complete();
-        }
+      _statusListener = (status) {
+        if (status.isCompleted || status.isDismissed) complete();
       };
       controller.addStatusListener(_statusListener!);
     } else {
@@ -1436,9 +1431,7 @@ bool underSharedElement(Route<dynamic> route) {
 /// first raster pass into the Hero flight.
 class _Primed extends Curve {
   const _Primed(this.curve);
-
   final Curve curve;
-
   static const _faintest = 1 / 255;
 
   @override

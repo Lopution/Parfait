@@ -290,6 +290,7 @@ void main() {
         await tester.pumpWidget(
           MaterialApp(
             theme: theme,
+            themeAnimationDuration: Duration.zero,
             home: Center(
               child: ParfaitBannerCard(
                 message: 'Saved',

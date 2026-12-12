@@ -135,18 +135,10 @@ class _ParfaitSliderState extends State<ParfaitSlider>
   double _denormalize(double normalized) {
     final span = _span;
     if (span <= 0) return widget.min;
-    final divisions = widget.divisions;
-    if (divisions != null && divisions > 0) {
-      final stepIndex = (normalized.clamp(0.0, 1.0) * divisions).round();
-      return (widget.min + stepIndex * (span / divisions)).clamp(
-        widget.min,
-        widget.max,
-      );
-    }
-    return (widget.min + normalized.clamp(0.0, 1.0) * span).clamp(
-      widget.min,
-      widget.max,
-    );
+    final t = normalized.clamp(0.0, 1.0);
+    final d = widget.divisions;
+    final delta = d != null && d > 0 ? (t * d).round() * (span / d) : t * span;
+    return (widget.min + delta).clamp(widget.min, widget.max);
   }
 
   double get _step => _discrete ? _span / widget.divisions! : _span * 0.05;
@@ -207,7 +199,7 @@ class _ParfaitSliderState extends State<ParfaitSlider>
   String _semanticValue(double target, {required bool current}) {
     final formatted = _formatNumber(target);
     final label = widget.label;
-    if (label == null) return formatted;
+    if (label == null || label.isEmpty) return formatted;
     if (current) return label;
     final replaced = label.replaceFirst(_formatNumber(widget.value), formatted);
     if (replaced != label) return replaced;
@@ -339,20 +331,18 @@ class _ParfaitSliderState extends State<ParfaitSlider>
 
     final inc = _denormalize(_normalize(widget.value + _step));
     final dec = _denormalize(_normalize(widget.value - _step));
+    final canInc = enabled && inc != widget.value;
+    final canDec = enabled && dec != widget.value;
     final pad = _horizontalPad;
 
     return Semantics(
       slider: true,
       enabled: enabled,
       value: _semanticValue(widget.value, current: true),
-      increasedValue: inc == widget.value
-          ? null
-          : _semanticValue(inc, current: false),
-      decreasedValue: dec == widget.value
-          ? null
-          : _semanticValue(dec, current: false),
-      onIncrease: enabled ? () => _stepBy(1) : null,
-      onDecrease: enabled ? () => _stepBy(-1) : null,
+      increasedValue: canInc ? _semanticValue(inc, current: false) : null,
+      decreasedValue: canDec ? _semanticValue(dec, current: false) : null,
+      onIncrease: canInc ? () => _stepBy(1) : null,
+      onDecrease: canDec ? () => _stepBy(-1) : null,
       child: Focus(
         focusNode: _effectiveFocusNode,
         autofocus: widget.autofocus,

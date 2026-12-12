@@ -611,8 +611,14 @@ void main() {
           ),
         );
 
+        FocusManager.instance.highlightStrategy =
+            FocusHighlightStrategy.alwaysTraditional;
+        addTearDown(
+          () => FocusManager.instance.highlightStrategy =
+              FocusHighlightStrategy.automatic,
+        );
         final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
-        await mouse.addPointer(location: Offset.zero);
+        await mouse.addPointer(location: const Offset(500, 500));
         addTearDown(mouse.removePointer);
         await mouse.moveTo(tester.getCenter(find.byKey(const Key('tap-box'))));
         await tester.pumpAndSettle();
@@ -647,99 +653,102 @@ void main() {
       'ParfaitTextField counter/semantics, ParfaitSegmented arrow nav & ParfaitSlider focus/semantics',
       (tester) async {
         final semantics = tester.ensureSemantics();
-        addTearDown(semantics.dispose);
-        final ctrl = TextEditingController();
-        addTearDown(ctrl.dispose);
-        var segment = 'a';
-        var sliderVal = 0.5;
+        try {
+          final ctrl = TextEditingController();
+          addTearDown(ctrl.dispose);
+          var segment = 'a';
+          var sliderVal = 0.5;
 
-        await tester.pumpWidget(
-          localizedApp(
-            theme: replicaTheme(Brightness.light),
-            body: StatefulBuilder(
-              builder: (_, setState) => Column(
-                children: [
-                  ParfaitTextField(
-                    controller: ctrl,
-                    labelText: 'Bio',
-                    errorText: 'Too short',
-                    maxLength: 20,
-                  ),
-                  ParfaitSegmented<String>(
-                    options: const [
-                      ParfaitSegmentOption(value: 'a', label: 'A'),
-                      ParfaitSegmentOption(value: 'b', label: 'B'),
-                      ParfaitSegmentOption(value: 'c', label: 'C'),
-                    ],
-                    selected: segment,
-                    onSelected: (v) => setState(() => segment = v),
-                  ),
-                  ParfaitSlider(
-                    value: sliderVal,
-                    label: '0.50',
-                    onChanged: (v) => setState(() => sliderVal = v),
-                  ),
-                ],
+          await tester.pumpWidget(
+            localizedApp(
+              theme: replicaTheme(Brightness.light),
+              body: StatefulBuilder(
+                builder: (_, setState) => Column(
+                  children: [
+                    ParfaitTextField(
+                      controller: ctrl,
+                      labelText: 'Bio',
+                      errorText: 'Too short',
+                      maxLength: 20,
+                    ),
+                    ParfaitSegmented<String>(
+                      options: const [
+                        ParfaitSegmentOption(value: 'a', label: 'A'),
+                        ParfaitSegmentOption(value: 'b', label: 'B'),
+                        ParfaitSegmentOption(value: 'c', label: 'C'),
+                      ],
+                      selected: segment,
+                      onSelected: (v) => setState(() => segment = v),
+                    ),
+                    ParfaitSlider(
+                      value: sliderVal,
+                      label: '0.50',
+                      onChanged: (v) => setState(() => sliderVal = v),
+                    ),
+                  ],
+                ),
               ),
             ),
-          ),
-        );
+          );
 
-        // ParfaitTextField: preserves counterText: '', renders outer counter & a11y.
-        final tf = tester.widget<TextField>(find.byType(TextField));
-        expect(tf.decoration?.counterText, '');
-        expect(find.text('0 / 20'), findsOneWidget);
-        await tester.enterText(find.byType(TextField), 'hello');
-        await tester.pump();
-        expect(find.text('5 / 20'), findsOneWidget);
-        final fieldNode = tester.getSemantics(find.byType(TextField));
-        expect(fieldNode.label, contains('Bio'));
-        expect(fieldNode.validationResult, SemanticsValidationResult.invalid);
+          // ParfaitTextField: preserves counterText: '', renders outer counter & a11y.
+          final tf = tester.widget<TextField>(find.byType(TextField));
+          expect(tf.decoration?.counterText, '');
+          expect(find.text('0 / 20'), findsOneWidget);
+          await tester.enterText(find.byType(TextField), 'hello');
+          await tester.pump();
+          expect(find.text('5 / 20'), findsOneWidget);
+          final fieldNode = tester.getSemantics(find.byType(TextField));
+          expect(fieldNode.label, contains('Bio'));
+          expect(fieldNode.validationResult, SemanticsValidationResult.invalid);
 
-        // ParfaitSegmented: selected stays enabled, >= 48dp target, arrow nav works.
-        final segTappables = find.descendant(
-          of: find.byType(ParfaitSegmented<String>),
-          matching: find.byType(ParfaitTappable),
-        );
-        expect(
-          tester.widget<ParfaitTappable>(segTappables.first).onTap,
-          isNotNull,
-        );
-        expect(
-          tester.getSize(segTappables.first).height,
-          greaterThanOrEqualTo(48),
-        );
-        final segData = tester
-            .getSemantics(segTappables.first)
-            .getSemanticsData();
-        expect(segData.flagsCollection.isSelected, Tristate.isTrue);
-        expect(segData.flagsCollection.isEnabled, Tristate.isTrue);
-        Focus.of(tester.element(find.text('A'))).requestFocus();
-        await tester.pump();
-        await tester.sendKeyEvent(LogicalKeyboardKey.arrowRight);
-        await tester.pump();
-        expect(segment, 'b');
+          // ParfaitSegmented: selected stays enabled, >= 48dp target, arrow nav works.
+          final segTappables = find.descendant(
+            of: find.byType(ParfaitSegmented<String>),
+            matching: find.byType(ParfaitTappable),
+          );
+          expect(
+            tester.widget<ParfaitTappable>(segTappables.first).onTap,
+            isNotNull,
+          );
+          expect(
+            tester.getSize(segTappables.first).height,
+            greaterThanOrEqualTo(48),
+          );
+          final segData = tester
+              .getSemantics(segTappables.first)
+              .getSemanticsData();
+          expect(segData.flagsCollection.isSelected, Tristate.isTrue);
+          expect(segData.flagsCollection.isEnabled, Tristate.isTrue);
+          Focus.of(tester.element(find.text('A'))).requestFocus();
+          await tester.pump();
+          await tester.sendKeyEvent(LogicalKeyboardKey.arrowRight);
+          await tester.pump();
+          expect(segment, 'b');
 
-        // ParfaitSlider: focusable by default with distinct semantic values & stepping.
-        final sliderNode = tester.getSemantics(find.byType(ParfaitSlider));
-        expect(sliderNode.value, '0.50');
-        expect(sliderNode.increasedValue, isNotEmpty);
-        expect(sliderNode.decreasedValue, isNotEmpty);
-        expect(sliderNode.increasedValue, isNot(sliderNode.value));
-        expect(sliderNode.decreasedValue, isNot(sliderNode.value));
-        expect(sliderNode.increasedValue, isNot(sliderNode.decreasedValue));
-        Focus.of(
-          tester.element(
-            find.descendant(
-              of: find.byType(ParfaitSlider),
-              matching: find.byType(LayoutBuilder),
+          // ParfaitSlider: focusable by default with distinct semantic values & stepping.
+          final sliderNode = tester.getSemantics(find.byType(ParfaitSlider));
+          expect(sliderNode.value, '0.50');
+          expect(sliderNode.increasedValue, isNotEmpty);
+          expect(sliderNode.decreasedValue, isNotEmpty);
+          expect(sliderNode.increasedValue, isNot(sliderNode.value));
+          expect(sliderNode.decreasedValue, isNot(sliderNode.value));
+          expect(sliderNode.increasedValue, isNot(sliderNode.decreasedValue));
+          Focus.of(
+            tester.element(
+              find.descendant(
+                of: find.byType(ParfaitSlider),
+                matching: find.byType(LayoutBuilder),
+              ),
             ),
-          ),
-        ).requestFocus();
-        await tester.pump();
-        await tester.sendKeyEvent(LogicalKeyboardKey.arrowRight);
-        await tester.pump();
-        expect(sliderVal, greaterThan(0.5));
+          ).requestFocus();
+          await tester.pump();
+          await tester.sendKeyEvent(LogicalKeyboardKey.arrowRight);
+          await tester.pump();
+          expect(sliderVal, greaterThan(0.5));
+        } finally {
+          semantics.dispose();
+        }
       },
     );
   });

@@ -62,6 +62,7 @@ ThemeData replicaTheme(
   ColorScheme? systemColors,
   Color? systemAccent,
   bool pureBlack = false,
+  String? fontFamily,
   List<String>? fontFamilyFallback,
   Locale? locale,
   TargetPlatform? platform,
@@ -91,6 +92,7 @@ ThemeData replicaTheme(
         colorStyle: appearance.colorStyle,
         systemAccentSeed: effectiveSystemSeed,
         locale: locale,
+        fontFamily: fontFamily,
         fontFamilyFallback: effectiveFallback,
       );
   final colors = resolvedParfait.colors;

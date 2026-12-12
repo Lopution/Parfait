@@ -28,19 +28,20 @@ class ParfaitTypography {
     required Color textSecondary,
     required TargetPlatform platform,
     Locale? locale,
+    String? fontFamily,
     List<String>? fontFamilyFallback,
   }) {
     final fallback =
         fontFamilyFallback ??
         platformFontFamilyFallback(platform, locale: locale);
-    final family = switch (platform) {
-      TargetPlatform.windows => 'Segoe UI',
-      TargetPlatform.iOS => 'CupertinoSystemText',
-      TargetPlatform.macOS => '.AppleSystemUIFont',
-      TargetPlatform.android ||
-      TargetPlatform.fuchsia ||
-      TargetPlatform.linux => null,
-    };
+    final family =
+        fontFamily ??
+        switch (platform) {
+          TargetPlatform.windows => 'Segoe UI',
+          TargetPlatform.iOS => 'CupertinoSystemText',
+          TargetPlatform.macOS => '.AppleSystemUIFont',
+          _ => null,
+        };
 
     TextStyle style(
       double size,

@@ -34,6 +34,7 @@ class ParfaitThemeData {
     ThemeColorStyle colorStyle = ThemeColorStyle.vivid,
     Color? systemAccentSeed,
     Locale? locale,
+    String? fontFamily,
     List<String>? fontFamilyFallback,
   }) {
     final resolvedPlatform = platform ?? PlatformCaps.system().targetPlatform;
@@ -50,6 +51,7 @@ class ParfaitThemeData {
       textSecondary: colors.textSecondary,
       platform: resolvedPlatform,
       locale: locale,
+      fontFamily: fontFamily,
       fontFamilyFallback: fontFamilyFallback,
     );
     return ParfaitThemeData(
@@ -226,6 +228,7 @@ ParfaitThemeData parfaitThemeForCustomSurface({
   required Color foreground,
   required Color secondary,
 }) {
+  final baseBody = base.typography.bodyMedium;
   final resolved = ParfaitThemeData.resolve(
     brightness: brightness,
     platform: base.platform,
@@ -234,7 +237,8 @@ ParfaitThemeData parfaitThemeForCustomSurface({
     customAccentArgb: base.customAccentArgb,
     colorStyle: base.colorStyle,
     systemAccentSeed: base.systemAccentSeed,
-    fontFamilyFallback: base.typography.bodyMedium.fontFamilyFallback,
+    fontFamily: baseBody.fontFamily,
+    fontFamilyFallback: baseBody.fontFamilyFallback,
   );
   final c = resolved.colors;
   return resolved.copyWith(
@@ -242,7 +246,8 @@ ParfaitThemeData parfaitThemeForCustomSurface({
       textPrimary: foreground,
       textSecondary: secondary,
       platform: base.platform,
-      fontFamilyFallback: base.typography.bodyMedium.fontFamilyFallback,
+      fontFamily: baseBody.fontFamily,
+      fontFamilyFallback: baseBody.fontFamilyFallback,
     ),
     colors: ParfaitColorTokens(
       brightness: brightness,

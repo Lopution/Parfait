@@ -171,6 +171,7 @@ Future<void> smokeScene(
         brightness: brightness,
         textScale: textScale ?? profile.textScale,
         device: device ?? smokeDevice(profile),
+        fontFamily: layoutFontFamily,
         fontFamilyFallback: layoutFontFallback,
       );
       var rest = await settleReview(tester, settle: !timeout);
