@@ -10,13 +10,14 @@ import '../../l10n/context.dart';
 import '../layout/app_breakpoints.dart';
 import '../layout/form_factor.dart';
 import '../layout/input_modality.dart';
-import '../theme/func_semantic_tokens.dart';
 import '../ui/overlays/parfait_menu.dart';
 import '../ui/overlays/parfait_sheet.dart';
 import '../ui/primitives/parfait_surface.dart';
 import '../ui/theme/parfait_theme_data.dart';
 import '../ui/theme/surface_scope.dart';
 import '../ui/tokens/parfait_elevation.dart';
+import '../ui/tokens/parfait_shape.dart';
+import '../ui/tokens/parfait_spacing.dart';
 import '../widgets/app_date_picker.dart';
 import '../widgets/prompt_host.dart';
 import '../window/desktop_command_bar_scope.dart'
@@ -242,8 +243,8 @@ Future<T?> showAppAdaptiveDialog<T>({
   double maxWidth = 520,
   double maxHeightFactor = 0.85,
   EdgeInsets insetPadding = const EdgeInsets.symmetric(
-    horizontal: FuncSpacing.xl,
-    vertical: FuncSpacing.xl,
+    horizontal: ParfaitSpacing.xl,
+    vertical: ParfaitSpacing.xl,
   ),
   Color? backgroundColor,
   bool isScrollControlled = true,
@@ -304,7 +305,7 @@ Future<T?> showAppAdaptiveDialog<T>({
               child: _floatingOverlaySurface(
                 routeContext,
                 color: surfaceColor,
-                borderRadius: FuncShape.dialog,
+                borderRadius: ParfaitShape.dialog,
                 shadows: shadows,
                 child: builder(routeContext),
               ),
@@ -391,7 +392,7 @@ Future<T?> showAppAdaptivePopover<T>({
       builder: (routeContext) => _floatingOverlaySurface(
         routeContext,
         color: surfaceColor,
-        borderRadius: FuncShape.panel,
+        borderRadius: ParfaitShape.menu,
         shadows: shadows,
         child: builder(routeContext),
       ),
@@ -476,7 +477,7 @@ Future<T?> showAppAdaptiveSideSheet<T>({
                 routeContext,
                 color: surfaceColor,
                 borderRadius: BorderRadiusDirectional.horizontal(
-                  start: FuncShape.sheet.topLeft,
+                  start: ParfaitShape.sheetDocked.topLeft,
                 ),
                 shadows: shadows,
                 removeTop: false,

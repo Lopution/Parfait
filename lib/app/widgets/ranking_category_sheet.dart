@@ -14,7 +14,6 @@ import '../haptics/app_haptics.dart';
 import '../motion/app_overlays.dart';
 import '../motion/spring_size.dart';
 import '../motion/state_fade.dart';
-import '../theme/func_semantic_tokens.dart';
 import 'fit_label.dart';
 import 'settings/persist_settings.dart';
 import '../icons/app_icons.dart';
@@ -145,12 +144,12 @@ class _RankingCategorySheetState<M extends RankingCategory>
       // The end meets the grid's edge: a tonal button's edge is its
       // container, a text button's is its label, inset by the padding.
       padding: EdgeInsetsDirectional.fromSTEB(
-        FuncSpacing.xl,
-        wide ? FuncSpacing.md : FuncSpacing.lg,
+        ParfaitSpacing.xl,
+        wide ? ParfaitSpacing.md : ParfaitSpacing.lg,
         showHeaderClose
-            ? FuncSpacing.sm
-            : (_editing ? FuncSpacing.xl : FuncSpacing.md),
-        FuncSpacing.xs,
+            ? ParfaitSpacing.sm
+            : (_editing ? ParfaitSpacing.xl : ParfaitSpacing.md),
+        ParfaitSpacing.xs,
       ),
       child: Row(
         children: [
@@ -174,7 +173,7 @@ class _RankingCategorySheetState<M extends RankingCategory>
               child: Text(l10n.rankingEdit),
             ),
           if (showHeaderClose) ...[
-            const SizedBox(width: FuncSpacing.xs),
+            const SizedBox(width: ParfaitSpacing.xs),
             ParfaitButton.iconCircle(
               tooltip:
                   (context.maybeL10n?.closeButtonTooltip ??
@@ -214,7 +213,7 @@ class _RankingCategorySheetState<M extends RankingCategory>
               child: _SheetBottomScrollFade(
                 child: SingleChildScrollView(
                   primary: !(_editing && !wide),
-                  padding: const EdgeInsets.only(bottom: FuncSpacing.lg),
+                  padding: const EdgeInsets.only(bottom: ParfaitSpacing.lg),
                   child: SafeArea(
                     top: false,
                     bottom: !_editing,
@@ -236,13 +235,13 @@ class _RankingCategorySheetState<M extends RankingCategory>
                   child: pointer
                       ? Padding(
                           padding: const EdgeInsets.symmetric(
-                            horizontal: FuncSpacing.xl,
-                            vertical: FuncSpacing.sm,
+                            horizontal: ParfaitSpacing.xl,
+                            vertical: ParfaitSpacing.sm,
                           ),
                           child: OverflowBar(
                             alignment: MainAxisAlignment.end,
-                            spacing: FuncSpacing.sm,
-                            overflowSpacing: FuncSpacing.sm,
+                            spacing: ParfaitSpacing.sm,
+                            overflowSpacing: ParfaitSpacing.sm,
                             overflowAlignment: OverflowBarAlignment.end,
                             children: [
                               restoreButton,
@@ -255,8 +254,8 @@ class _RankingCategorySheetState<M extends RankingCategory>
                         )
                       : Padding(
                           padding: const EdgeInsets.symmetric(
-                            horizontal: FuncSpacing.md,
-                            vertical: FuncSpacing.xs,
+                            horizontal: ParfaitSpacing.md,
+                            vertical: ParfaitSpacing.xs,
                           ),
                           child: Align(
                             alignment: AlignmentDirectional.centerStart,
@@ -280,8 +279,8 @@ class _RankingCategorySheetState<M extends RankingCategory>
       children: [
         ParfaitRow(
           contentPadding: const EdgeInsets.symmetric(
-            horizontal: FuncSpacing.xl,
-            vertical: FuncSpacing.md,
+            horizontal: ParfaitSpacing.xl,
+            vertical: ParfaitSpacing.md,
           ),
           leading: Icon(page.switchIcon),
           title: Text(page.switchLabel),
@@ -290,8 +289,8 @@ class _RankingCategorySheetState<M extends RankingCategory>
         ),
         ParfaitRow(
           contentPadding: const EdgeInsets.symmetric(
-            horizontal: FuncSpacing.xl,
-            vertical: FuncSpacing.md,
+            horizontal: ParfaitSpacing.xl,
+            vertical: ParfaitSpacing.md,
           ),
           leading: const Icon(AppIcons.calendar),
           title: Text(l10n.rankingPickDate),
@@ -325,10 +324,10 @@ class _RankingCategorySheetState<M extends RankingCategory>
       children: [
         Padding(
           padding: const EdgeInsets.fromLTRB(
-            FuncSpacing.xl,
+            ParfaitSpacing.xl,
             0,
-            FuncSpacing.xl,
-            FuncSpacing.md,
+            ParfaitSpacing.xl,
+            ParfaitSpacing.md,
           ),
           child: Text(
             l10n.rankingDragHint,
@@ -358,7 +357,9 @@ class _RankingCategorySheetState<M extends RankingCategory>
           // Fades in as the last hidden category leaves.
           StateFade.onMount(
             child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: FuncSpacing.xl),
+              padding: const EdgeInsets.symmetric(
+                horizontal: ParfaitSpacing.xl,
+              ),
               child: Text(
                 l10n.rankingHiddenEmpty,
                 style: parfait.typography.bodyMedium.copyWith(
@@ -393,7 +394,7 @@ class _SheetBottomScrollFade extends StatefulWidget {
 
   final Widget child;
 
-  static const _fadeHeight = FuncSpacing.lg;
+  static const _fadeHeight = ParfaitSpacing.lg;
   static const _edgeSlop = 0.5;
 
   @override
@@ -437,10 +438,10 @@ Widget _sectionLabel(BuildContext context, String text) {
   final parfait = ParfaitTheme.of(context);
   return Padding(
     padding: const EdgeInsets.fromLTRB(
-      FuncSpacing.xl,
-      FuncSpacing.lg,
-      FuncSpacing.xl,
-      FuncSpacing.sm,
+      ParfaitSpacing.xl,
+      ParfaitSpacing.lg,
+      ParfaitSpacing.xl,
+      ParfaitSpacing.sm,
     ),
     child: Text(
       text,
@@ -464,7 +465,7 @@ class _CategoryGrid<M extends RankingCategory> extends StatelessWidget {
   });
 
   static const _minTileWidth = 96.0;
-  static const _spacing = FuncSpacing.sm;
+  static const _spacing = ParfaitSpacing.sm;
 
   final List<M> modes;
   final List<M> labelsToFit;
@@ -474,7 +475,7 @@ class _CategoryGrid<M extends RankingCategory> extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: FuncSpacing.xl),
+      padding: const EdgeInsets.symmetric(horizontal: ParfaitSpacing.xl),
       child: LayoutBuilder(
         builder: (context, constraints) {
           final width = constraints.maxWidth;
@@ -542,8 +543,8 @@ class _CategoryTile extends StatelessWidget {
   });
 
   static const _padding = EdgeInsets.symmetric(
-    horizontal: FuncSpacing.xs,
-    vertical: FuncSpacing.sm,
+    horizontal: ParfaitSpacing.xs,
+    vertical: ParfaitSpacing.sm,
   );
   static const _iconSize = 16.0;
   static const _shownIconSize = 14.0;
@@ -563,8 +564,8 @@ class _CategoryTile extends StatelessWidget {
 
   static double _iconsWidth(int iconCount) => switch (iconCount) {
     <= 0 => 0.0,
-    1 => _iconSize + FuncSpacing.xs,
-    _ => iconCount * (_shownIconSize + FuncSpacing.xs),
+    1 => _iconSize + ParfaitSpacing.xs,
+    _ => iconCount * (_shownIconSize + ParfaitSpacing.xs),
   };
 
   /// Width floor under [_minSingleLineScale] so a wide modal only slightly
@@ -573,7 +574,8 @@ class _CategoryTile extends StatelessWidget {
     double oneLineFloor, {
     required int iconCount,
   }) {
-    final fixed = _padding.horizontal + FuncSpacing.xs + _iconsWidth(iconCount);
+    final fixed =
+        _padding.horizontal + ParfaitSpacing.xs + _iconsWidth(iconCount);
     if (oneLineFloor <= fixed) return oneLineFloor;
     return (oneLineFloor - fixed) * _minSingleLineScale + fixed;
   }
@@ -634,7 +636,7 @@ class _CategoryTile extends StatelessWidget {
     return widest.ceilToDouble() +
         _iconsWidth(iconCount) +
         _padding.horizontal +
-        FuncSpacing.xs;
+        ParfaitSpacing.xs;
   }
 
   /// The height every tile takes: the tallest label wrapped at [tileWidth]
@@ -672,7 +674,7 @@ class _CategoryTile extends StatelessWidget {
     painter.dispose();
     return math.max(
       _minHeight,
-      tallest.ceilToDouble() + _padding.vertical + FuncSpacing.xxs,
+      tallest.ceilToDouble() + _padding.vertical + ParfaitSpacing.xxs,
     );
   }
 
@@ -704,14 +706,14 @@ class _CategoryTile extends StatelessWidget {
         color: selected
             ? colors.accentSoft
             : SurfaceScope.resolveSurface(context, level: SurfaceLevel.inset),
-        borderRadius: FuncShape.control,
+        borderRadius: ParfaitShape.control,
         borderSide: selected
             ? BorderSide.none
             : BorderSide(color: colors.neutralHairline),
         clipContent: true,
         child: ParfaitTappable(
           onTap: onTap,
-          borderRadius: FuncShape.control,
+          borderRadius: ParfaitShape.control,
           child: Padding(
             padding: _padding,
             // The icon runs inline, so a wrapped name keeps it beside its
@@ -725,7 +727,7 @@ class _CategoryTile extends StatelessWidget {
                         alignment: PlaceholderAlignment.middle,
                         child: Padding(
                           padding: const EdgeInsetsDirectional.only(
-                            end: FuncSpacing.xs,
+                            end: ParfaitSpacing.xs,
                           ),
                           child: Icon(icon, size: _iconSize, color: foreground),
                         ),
@@ -790,8 +792,8 @@ class _ShownTile<M extends RankingCategory> extends StatelessWidget {
     );
     final grip = Padding(
       padding: const EdgeInsets.symmetric(
-        horizontal: FuncSpacing.xxs,
-        vertical: FuncSpacing.xs,
+        horizontal: ParfaitSpacing.xxs,
+        vertical: ParfaitSpacing.xs,
       ),
       child: Icon(
         UiIcons.dragHandle,
@@ -805,7 +807,7 @@ class _ShownTile<M extends RankingCategory> extends StatelessWidget {
       onDragEnd: (_) => onDragEnd(),
       feedback: ParfaitSurface(
         level: SurfaceLevel.floating,
-        borderRadius: FuncShape.control,
+        borderRadius: ParfaitShape.control,
         shadows: parfait.isDark
             ? ParfaitElevation.floatingDark
             : ParfaitElevation.floatingLight,
@@ -844,16 +846,18 @@ class _ShownTile<M extends RankingCategory> extends StatelessWidget {
             context,
             level: SurfaceLevel.inset,
           ),
-          borderRadius: FuncShape.control,
+          borderRadius: ParfaitShape.control,
           borderSide: BorderSide(color: colors.neutralHairline),
           clipContent: true,
-          padding: const EdgeInsets.symmetric(horizontal: FuncSpacing.xxs),
+          padding: const EdgeInsets.symmetric(horizontal: ParfaitSpacing.xxs),
           child: Row(
             children: [
               handle,
               Expanded(
                 child: Padding(
-                  padding: const EdgeInsets.symmetric(vertical: FuncSpacing.sm),
+                  padding: const EdgeInsets.symmetric(
+                    vertical: ParfaitSpacing.sm,
+                  ),
                   child: Text(
                     label,
                     textAlign: TextAlign.center,
@@ -865,7 +869,7 @@ class _ShownTile<M extends RankingCategory> extends StatelessWidget {
               if (onHide != null)
                 ParfaitTappable(
                   semanticLabel: l10n.rankingHideCategory,
-                  borderRadius: FuncShape.pill,
+                  borderRadius: ParfaitShape.pill,
                   onTap: onHide,
                   child: SizedBox(
                     width: 32,

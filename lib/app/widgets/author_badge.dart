@@ -1,8 +1,9 @@
 import 'package:flutter/widgets.dart';
 
 import '../../l10n/context.dart';
-import '../theme/func_semantic_tokens.dart';
 import '../ui/theme/parfait_theme_data.dart';
+import '../ui/tokens/parfait_shape.dart';
+import '../ui/tokens/parfait_spacing.dart';
 
 /// "Author" beside a name in a work's comments: the work's creator is
 /// talking. Accent-tinted like a tag, so it reads as a marker, not a button.
@@ -10,7 +11,7 @@ class AuthorBadge extends StatelessWidget {
   const AuthorBadge({super.key});
 
   /// Badge geometry rather than page spacing, so it stays off the
-  /// [FuncSpacing] ladder.
+  /// [ParfaitSpacing] ladder.
   static const double _inset = 6;
 
   @override
@@ -20,12 +21,12 @@ class AuthorBadge extends StatelessWidget {
     return DecoratedBox(
       decoration: BoxDecoration(
         color: theme.colors.brandTint,
-        borderRadius: FuncShape.badge,
+        borderRadius: ParfaitShape.badge,
       ),
       child: Padding(
         padding: const EdgeInsets.symmetric(
           horizontal: _inset,
-          vertical: FuncSpacing.xxs,
+          vertical: ParfaitSpacing.xxs,
         ),
         child: Text(
           context.l10n.commentAuthorBadge,

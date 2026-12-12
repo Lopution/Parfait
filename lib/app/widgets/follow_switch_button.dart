@@ -409,10 +409,10 @@ class _FollowActionsSheet extends ConsumerWidget {
         constraints: BoxConstraints(maxWidth: contentMaxWidth),
         child: Padding(
           padding: const EdgeInsets.fromLTRB(
-            ParfaitSpacing.xl,
+            ParfaitSpacing.lgPlus,
             ParfaitSpacing.lg,
-            ParfaitSpacing.xl,
-            ParfaitSpacing.xl,
+            ParfaitSpacing.lgPlus,
+            ParfaitSpacing.lgPlus,
           ),
           child: SafeArea(
             top: false,

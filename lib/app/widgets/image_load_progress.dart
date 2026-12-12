@@ -5,8 +5,8 @@ import 'package:flutter/widgets.dart';
 
 import '../../l10n/context.dart';
 import '../motion/motion_tokens.dart';
-import '../theme/func_tokens.dart';
 import '../ui/controls/parfait_spinner.dart';
+import '../ui/theme/parfait_theme_data.dart';
 
 /// Download state of one image, published through `PixivImage.progress`.
 @immutable
@@ -126,11 +126,12 @@ class _ProgressDisc extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final fraction = this.fraction;
+    final colors = ParfaitTheme.colorsOf(context);
     return SizedBox.square(
       dimension: ImageLoadProgressOverlay._discSize,
       child: DecoratedBox(
-        decoration: const BoxDecoration(
-          color: FuncTokens.imageControl,
+        decoration: BoxDecoration(
+          color: colors.imageControl,
           shape: BoxShape.circle,
         ),
         child: Padding(
@@ -141,7 +142,7 @@ class _ProgressDisc extends StatelessWidget {
                 ImageLoadProgressOverlay._discPadding * 2,
             value: fraction,
             strokeWidth: ImageLoadProgressOverlay._strokeWidth,
-            color: FuncTokens.onImageControl,
+            color: colors.onImageControl,
             semanticsLabel: context.l10n.imageLoading,
             // Tens, not single percents: each new value is a semantics
             // update, and on Android each update makes an accessibility

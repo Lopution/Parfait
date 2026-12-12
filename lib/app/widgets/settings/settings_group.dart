@@ -51,7 +51,7 @@ class SettingsGroup extends StatelessWidget {
               ParfaitSpacing.lg,
               0,
               ParfaitSpacing.lg,
-              ParfaitSpacing.xl,
+              ParfaitSpacing.lgPlus,
             ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,

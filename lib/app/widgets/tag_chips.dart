@@ -3,7 +3,6 @@ import 'package:flutter/widgets.dart';
 import '../layout/input_modality.dart';
 import '../motion/motion_tokens.dart';
 import '../motion/press_scale.dart';
-import '../theme/func_semantic_tokens.dart';
 import '../ui/theme/parfait_theme_data.dart';
 import '../ui/tokens/parfait_spacing.dart';
 import 'feed/feed_text_warmup.dart';
@@ -18,8 +17,8 @@ const _pillHeight = 32.0;
 /// 8); horizontally neighbouring chips touch, so the gap between two tags
 /// is half one chip's target and half the other's — no dead zone.
 const _hitMargin = EdgeInsets.symmetric(
-  vertical: FuncSpacing.sm,
-  horizontal: FuncSpacing.xs,
+  vertical: ParfaitSpacing.sm,
+  horizontal: ParfaitSpacing.xs,
 );
 
 /// Shared tag chip: one presentation for every tag surface (illust detail,
@@ -138,8 +137,8 @@ class _TagChipState extends State<TagChip> {
         constraints: const BoxConstraints(minHeight: _pillHeight),
         child: Padding(
           padding: const EdgeInsets.symmetric(
-            horizontal: FuncSpacing.md,
-            vertical: FuncSpacing.xs,
+            horizontal: ParfaitSpacing.md,
+            vertical: ParfaitSpacing.xs,
           ),
           // One line: a tag too long for the row loses its end, the
           // translation first, without word-break pre-truncation when space
@@ -208,7 +207,7 @@ class _TagChipState extends State<TagChip> {
           children: [
             chip,
             PositionedDirectional(
-              top: _hitMargin.top - FuncSpacing.xs,
+              top: _hitMargin.top - ParfaitSpacing.xs,
               end: 0,
               child: IgnorePointer(
                 child: Icon(

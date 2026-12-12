@@ -1,8 +1,11 @@
 import 'package:flutter/widgets.dart';
 
 import '../../ui/theme/parfait_theme_data.dart';
+import '../../ui/tokens/parfait_shape.dart';
+import '../../ui/tokens/parfait_spacing.dart';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import '../../theme/func_semantic_tokens.dart';
+
 import '../../icons/app_icons.dart';
 
 /// Session-local set of muted works the user has revealed by tapping the
@@ -51,7 +54,7 @@ class MutedCover extends StatelessWidget {
         Positioned.fill(
           child: DecoratedBox(
             decoration: BoxDecoration(
-              borderRadius: FuncShape.card,
+              borderRadius: ParfaitShape.artwork,
               color: colors.surfaces.inset.withValues(alpha: 0.55),
             ),
             child: Center(
@@ -59,10 +62,10 @@ class MutedCover extends StatelessWidget {
                 mainAxisSize: MainAxisSize.min,
                 children: [
                   Icon(AppIcons.eyeOff, color: colors.textSecondary, size: 30),
-                  const SizedBox(height: FuncSpacing.xs),
+                  const SizedBox(height: ParfaitSpacing.xs),
                   Padding(
                     padding: const EdgeInsets.symmetric(
-                      horizontal: FuncSpacing.md,
+                      horizontal: ParfaitSpacing.md,
                     ),
                     child: Text(
                       reasonLabel,

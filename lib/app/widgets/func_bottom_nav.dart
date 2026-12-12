@@ -14,10 +14,10 @@ import '../icons/app_icons.dart';
 import '../layout/app_breakpoints.dart';
 import '../navigation/frozen_while_hidden.dart';
 import '../navigation/home_shell_metrics.dart';
-import '../theme/func_semantic_tokens.dart';
 import '../ui/theme/parfait_theme_data.dart';
 import '../ui/tokens/parfait_elevation.dart';
 import '../ui/tokens/parfait_shape.dart';
+import '../ui/tokens/parfait_spacing.dart';
 import 'fit_label.dart';
 import 'func_bottom_nav_surface.dart';
 import 'prompt_anchor.dart';
@@ -121,7 +121,7 @@ class FuncBottomNav extends StatelessWidget {
   final bool inert;
 
   static const double _height = 62;
-  static const double _floatBottomMargin = FuncSpacing.sm;
+  static const double _floatBottomMargin = ParfaitSpacing.sm;
 
   /// Rendered height the bottom bar occupies at rest: bar height plus the
   /// bottom floating margin (when floating) and bottom safe-area inset.
@@ -174,7 +174,7 @@ class FuncBottomNav extends StatelessWidget {
             final measureStyle = ambient.merge(navLabelStyle);
             final innerWidth = math.max(
               0.0,
-              constraints.maxWidth - 2 * FuncSpacing.xs,
+              constraints.maxWidth - 2 * ParfaitSpacing.xs,
             );
             final itemWidth = innerWidth / destinations.length;
             LabelFit fitIn(double slotWidth) => LabelFit.group(
@@ -234,7 +234,7 @@ class FuncBottomNav extends StatelessWidget {
               final track = SizedBox(
                 height: _height,
                 child: Padding(
-                  padding: const EdgeInsets.all(FuncSpacing.xs),
+                  padding: const EdgeInsets.all(ParfaitSpacing.xs),
                   child: Row(
                     mainAxisSize: MainAxisSize.min,
                     mainAxisAlignment: MainAxisAlignment.center,
@@ -301,9 +301,9 @@ class FuncBottomNav extends StatelessWidget {
         top: false,
         child: Padding(
           padding: const EdgeInsets.fromLTRB(
-            FuncSpacing.lg,
+            ParfaitSpacing.lg,
             0,
-            FuncSpacing.lg,
+            ParfaitSpacing.lg,
             _floatBottomMargin,
           ),
           child: body,

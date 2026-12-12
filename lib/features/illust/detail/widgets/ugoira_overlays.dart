@@ -4,7 +4,6 @@ import '../../../../app/icons/app_icons.dart';
 import '../../../../app/icons/ui_icons.dart';
 import '../../../../app/theme/func_semantic_tokens.dart';
 import '../../../../app/theme/func_tokens.dart';
-import '../../../../app/ui/theme/material_host_adapter.dart';
 import '../../../../app/ui/ui.dart';
 import '../../../../app/widgets/errors/error_details.dart';
 import '../../../../core/errors/error_category.dart';

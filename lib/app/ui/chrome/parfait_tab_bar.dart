@@ -547,7 +547,7 @@ class _ParfaitTabBarState extends State<ParfaitTabBar> {
                   axis: Axis.horizontal,
                   fadeStart: _fadeStart,
                   fadeEnd: _fadeEnd,
-                  fadeExtent: ParfaitSpacing.xxxl,
+                  fadeExtent: ParfaitSpacing.xxl,
                   color: widget.fadeColor,
                   child: SingleChildScrollView(
                     controller: _scrollController,

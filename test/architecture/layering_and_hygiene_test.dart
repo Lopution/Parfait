@@ -80,7 +80,7 @@ const _grandfatheredFileLineCaps = <String, int>{
   'lib/app/navigation/func_page.dart': 1443,
   'lib/app/pixiv_image.dart': 1281,
   'lib/app/widgets/bookmark_switch_button.dart': 888,
-  'lib/app/widgets/comment_composer.dart': 872,
+  'lib/app/widgets/comment_composer.dart': 871,
   'lib/app/widgets/feed/illust_card.dart': 858,
   'lib/app/widgets/home_branch_stack.dart': 877,
   'lib/app/widgets/ranking_category_sheet.dart': 906,

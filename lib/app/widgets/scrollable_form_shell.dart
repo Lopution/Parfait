@@ -1,5 +1,7 @@
 import 'dart:math' as math;
+
 import '../../app/ui/chrome/parfait_scaffold.dart';
+
 import 'dart:ui' as ui;
 
 import 'package:flutter/widgets.dart';
@@ -7,11 +9,11 @@ import 'package:flutter/widgets.dart';
 import '../layout/app_breakpoints.dart';
 import '../layout/content_widths.dart';
 import '../ui/theme/parfait_theme_data.dart';
+import '../ui/tokens/parfait_spacing.dart';
 import '../window/desktop_command_bar_scope.dart' show DesktopCommandBarScope;
 import 'ambient_wash.dart';
 import 'app_top_bar.dart' show EmbeddedHeaderScope;
 import 'replica_scaffold.dart';
-import '../theme/func_semantic_tokens.dart';
 
 /// Shared shell for form/onboarding-style pages: a scrollable,
 /// width-capped column whose primary action stays reachable at any
@@ -170,7 +172,7 @@ class ScrollableFormShell extends StatelessWidget {
   /// The viewport less the vertical padding: the floor that lets
   /// spaceBetween pin the action slot to the bottom.
   static double _minColumnHeight(double height) =>
-      (height - 2 * FuncSpacing.xl).clamp(0.0, double.infinity);
+      (height - 2 * ParfaitSpacing.xl).clamp(0.0, double.infinity);
 
   Widget _stacked(BoxConstraints constraints, {required double bottomSafe}) {
     final horizontal = _horizontalPadding(constraints.maxWidth);
@@ -178,9 +180,9 @@ class ScrollableFormShell extends StatelessWidget {
     return SingleChildScrollView(
       padding: EdgeInsets.fromLTRB(
         horizontal,
-        FuncSpacing.xl,
+        ParfaitSpacing.xl,
         horizontal,
-        FuncSpacing.xl + bottomSafe,
+        ParfaitSpacing.xl + bottomSafe,
       ),
       child: Center(
         child: ConstrainedBox(
@@ -198,9 +200,9 @@ class ScrollableFormShell extends StatelessWidget {
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
                     header,
-                    const SizedBox(height: FuncSpacing.xl),
+                    const SizedBox(height: ParfaitSpacing.xl),
                     content,
-                    _actionColumn(gap: FuncSpacing.xl, centered: true),
+                    _actionColumn(gap: ParfaitSpacing.xl, centered: true),
                   ],
                 )
               : Column(
@@ -211,9 +213,9 @@ class ScrollableFormShell extends StatelessWidget {
                       mainAxisSize: MainAxisSize.min,
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
-                        const SizedBox(height: FuncSpacing.xxxl),
+                        const SizedBox(height: ParfaitSpacing.xxxl),
                         header,
-                        const SizedBox(height: FuncSpacing.xxxl),
+                        const SizedBox(height: ParfaitSpacing.xxxl),
                         content,
                       ],
                     ),
@@ -233,9 +235,9 @@ class ScrollableFormShell extends StatelessWidget {
     final horizontal = _horizontalPadding(half);
     final padding = EdgeInsets.fromLTRB(
       horizontal,
-      FuncSpacing.xl,
+      ParfaitSpacing.xl,
       horizontal,
-      FuncSpacing.xl + bottomSafe,
+      ParfaitSpacing.xl + bottomSafe,
     );
     return Row(
       children: [
@@ -266,7 +268,10 @@ class ScrollableFormShell extends StatelessWidget {
     );
   }
 
-  Widget _actionColumn({double gap = FuncSpacing.xxxl, bool centered = false}) {
+  Widget _actionColumn({
+    double gap = ParfaitSpacing.xxxl,
+    bool centered = false,
+  }) {
     final capWidth = centered
         ? primaryActionMaxWidth ??
               (primaryAction is! Row ? _centeredSingleActionMaxWidth : null)
@@ -287,10 +292,10 @@ class ScrollableFormShell extends StatelessWidget {
         SizedBox(height: gap),
         resolvedPrimaryAction,
         if (secondary != null) ...[
-          const SizedBox(height: FuncSpacing.sm),
+          const SizedBox(height: ParfaitSpacing.sm),
           secondary!,
         ],
-        const SizedBox(height: FuncSpacing.xl),
+        const SizedBox(height: ParfaitSpacing.xl),
       ],
     );
   }
@@ -313,10 +318,13 @@ class _BrandGlow extends StatelessWidget {
   /// The stacked header starts under the top padding; the glow centres a
   /// little into it, whatever the page height.
   static const _stackedHeadCenter =
-      FuncSpacing.xl + FuncSpacing.xxxl + FuncSpacing.xxxl + FuncSpacing.lg;
+      ParfaitSpacing.xl +
+      ParfaitSpacing.xxxl +
+      ParfaitSpacing.xxxl +
+      ParfaitSpacing.lg;
 
   /// The fade in from the top edge: the stacked header's top padding.
-  static const _topFade = FuncSpacing.xl + FuncSpacing.xxxl;
+  static const _topFade = ParfaitSpacing.xl + ParfaitSpacing.xxxl;
 
   @override
   Widget build(BuildContext context) {

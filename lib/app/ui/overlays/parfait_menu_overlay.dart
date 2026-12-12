@@ -396,7 +396,7 @@ class _ParfaitMenuSurfaceState<T> extends State<_ParfaitMenuSurface<T>> {
               ),
               maxHeight: math.max(
                 140.0,
-                viewport.height - safe.vertical - ParfaitSpacing.xl,
+                viewport.height - safe.vertical - ParfaitSpacing.lgPlus,
               ),
             ),
             child: DecoratedBox(

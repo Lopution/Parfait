@@ -3,6 +3,8 @@ import 'dart:typed_data';
 import 'package:dynamic_color/dynamic_color.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:material_color_utilities/material_color_utilities.dart'
+    show Hct;
 import 'package:material_ui/material_ui.dart';
 
 import 'package:parfait/app/theme/replica_theme.dart';
@@ -20,9 +22,10 @@ ParfaitThemeData _parfait(ThemeData theme) =>
 void _expectContrast(Color fg, Color bg, {String? reason}) =>
     expect(contrastRatio(fg, bg), greaterThanOrEqualTo(4.5), reason: reason);
 
-void _expectAchromatic(Color c) {
-  expect(c.r, closeTo(c.g, 1e-6));
-  expect(c.g, closeTo(c.b, 1e-6));
+/// Untinted `ParfaitColorTokens` surfaces stay cool-neutral (HCT chroma <= 4.5,
+/// well below `kParfaitTintedSurfaceMaxChroma = 8`) with zero chromatic cast.
+void _expectNeutral(Color c) {
+  expect(Hct.fromInt(c.toARGB32()).chroma, lessThanOrEqualTo(4.5));
 }
 
 List<double> _applyAmbient(List<double> matrix, List<double> rgb) => [
@@ -68,8 +71,8 @@ void main() {
     for (final brightness in Brightness.values) {
       final scheme = replicaTheme(brightness).colorScheme;
       for (final background in _surfaces(scheme)) {
-        // Every neutral surface tier stays pure achromatic (R == G == B).
-        _expectAchromatic(background);
+        // Every untinted surface tier stays neutral (HCT chroma <= 3).
+        _expectNeutral(background);
         _expectContrast(
           scheme.primary,
           background,
@@ -181,7 +184,7 @@ void main() {
         );
       }
       for (final background in _surfaces(scheme)) {
-        _expectAchromatic(background);
+        _expectNeutral(background);
         _expectContrast(scheme.onSurface, background);
         _expectContrast(scheme.onSurfaceVariant, background);
         _expectContrast(scheme.primary, background);

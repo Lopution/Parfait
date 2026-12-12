@@ -1,6 +1,6 @@
 import 'package:flutter/widgets.dart';
 
-import '../../theme/func_semantic_tokens.dart';
+import '../../ui/tokens/parfait_spacing.dart';
 import 'settings_anchor.dart';
 
 /// Non-row content inside a [SettingsGroup]: text fields, choice chips,
@@ -19,8 +19,8 @@ class SettingsGroupContent extends StatelessWidget {
       setting,
       Padding(
         padding: const EdgeInsets.symmetric(
-          horizontal: FuncSpacing.lg,
-          vertical: FuncSpacing.sm,
+          horizontal: ParfaitSpacing.lg,
+          vertical: ParfaitSpacing.sm,
         ),
         child: child,
       ),

@@ -39,7 +39,6 @@ import 'novel_reader_series_nav.dart';
 import 'novel_reader_shortcuts.dart';
 import 'novel_reader_theme.dart';
 import '../../app/theme/func_semantic_tokens.dart';
-import '../../app/ui/theme/material_host_adapter.dart';
 import '../../app/ui/ui.dart';
 import '../../app/widgets/app_choice_chip.dart';
 import '../../app/icons/app_icons.dart';

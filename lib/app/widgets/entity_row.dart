@@ -6,8 +6,6 @@ import '../ui/ui.dart';
 
 import '../format/content_locale.dart';
 import '../layout/card_columns.dart';
-import '../theme/func_semantic_tokens.dart';
-import '../theme/func_tokens.dart';
 import 'feed/feed_text_warmup.dart';
 import 'middle_click_region.dart';
 import '../icons/ui_icons.dart';
@@ -42,7 +40,7 @@ class EntityRow extends StatelessWidget {
     this.onMiddleClick,
     this.selected = false,
     this.semanticLabel,
-    this.padding = const EdgeInsets.all(FuncSpacing.md),
+    this.padding = const EdgeInsets.all(ParfaitSpacing.md),
   }) : assert(
          progress == null || (progress >= 0 && progress <= 1),
          'progress is a 0..1 fraction; null means "no record"',
@@ -174,13 +172,13 @@ class EntityRow extends StatelessWidget {
     // and title. One card keeps the stacked full-bleed row.
     final spread = CardCellScope.columnsOf(context) > 1;
     final hasSurface = selected || spread;
-    final radius = spread ? FuncShape.card : FuncShape.control;
+    final radius = spread ? ParfaitShape.card : ParfaitShape.control;
     final resolvedPadding = padding.resolve(Directionality.of(context));
     final effectivePadding = spread
         ? EdgeInsets.fromLTRB(
-            math.min(resolvedPadding.left, FuncSpacing.md),
+            math.min(resolvedPadding.left, ParfaitSpacing.md),
             resolvedPadding.top,
-            math.min(resolvedPadding.right, FuncSpacing.md),
+            math.min(resolvedPadding.right, ParfaitSpacing.md),
             resolvedPadding.bottom,
           )
         : resolvedPadding;
@@ -234,7 +232,8 @@ class EntityRow extends StatelessWidget {
             children: [
               if (subtitleText != null) Expanded(child: subtitleText),
               if (metaText != null || footnoteText != null) ...[
-                if (subtitleText != null) const SizedBox(width: FuncSpacing.md),
+                if (subtitleText != null)
+                  const SizedBox(width: ParfaitSpacing.md),
                 Expanded(
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.end,
@@ -276,7 +275,7 @@ class EntityRow extends StatelessWidget {
               // text). Only [trailing] keeps its own node so embedded
               // actions stay reachable.
               ExcludeSemantics(child: leadingSlot),
-              const SizedBox(width: FuncSpacing.md),
+              const SizedBox(width: ParfaitSpacing.md),
               Expanded(
                 child: ExcludeSemantics(
                   child: Column(
@@ -286,30 +285,30 @@ class EntityRow extends StatelessWidget {
                     children: [
                       if (overlineText != null) ...[
                         overlineText,
-                        const SizedBox(height: FuncSpacing.xxs),
+                        const SizedBox(height: ParfaitSpacing.xxs),
                       ],
                       titleLineWidget,
                       if (spread) ...[
                         if (facts != null) ...[
-                          const SizedBox(height: FuncSpacing.xs),
+                          const SizedBox(height: ParfaitSpacing.xs),
                           facts,
                         ],
                       ] else ...[
                         if (subtitleText != null) ...[
-                          const SizedBox(height: FuncSpacing.xs),
+                          const SizedBox(height: ParfaitSpacing.xs),
                           subtitleText,
                         ],
                         if (metaText != null) ...[
-                          const SizedBox(height: FuncSpacing.xs),
+                          const SizedBox(height: ParfaitSpacing.xs),
                           metaText,
                         ],
                         if (footnoteText != null) ...[
-                          const SizedBox(height: FuncSpacing.xs),
+                          const SizedBox(height: ParfaitSpacing.xs),
                           footnoteText,
                         ],
                       ],
                       if (progress != null) ...[
-                        const SizedBox(height: FuncSpacing.xs),
+                        const SizedBox(height: ParfaitSpacing.xs),
                         ParfaitProgressBar(value: progress),
                       ],
                     ],
@@ -317,11 +316,11 @@ class EntityRow extends StatelessWidget {
                 ),
               ),
               if (trailing != null) ...[
-                const SizedBox(width: FuncSpacing.sm),
+                const SizedBox(width: ParfaitSpacing.sm),
                 trailing!,
               ],
               if (selected) ...[
-                const SizedBox(width: FuncSpacing.sm),
+                const SizedBox(width: ParfaitSpacing.sm),
                 Icon(UiIcons.checkCircle, color: colors.accentText),
               ],
             ],
@@ -332,8 +331,8 @@ class EntityRow extends StatelessWidget {
     if (spread) {
       rowBody = Padding(
         padding: const EdgeInsets.symmetric(
-          horizontal: FuncSpacing.sm,
-          vertical: FuncSpacing.xs,
+          horizontal: ParfaitSpacing.sm,
+          vertical: ParfaitSpacing.xs,
         ),
         child: rowBody,
       );
@@ -361,7 +360,7 @@ class EntityRow extends StatelessWidget {
       textBaseline: TextBaseline.alphabetic,
       children: [
         leading,
-        const SizedBox(width: FuncSpacing.xs),
+        const SizedBox(width: ParfaitSpacing.xs),
         Expanded(child: text),
       ],
     );
@@ -437,7 +436,7 @@ class EntityBadge extends StatelessWidget {
   static const double iconSize = 14;
 
   /// Badge geometry rather than page spacing, so it stays off the
-  /// [FuncSpacing] ladder.
+  /// [ParfaitSpacing] ladder.
   static const double _inset = 6;
 
   final IconData? icon;
@@ -451,13 +450,15 @@ class EntityBadge extends StatelessWidget {
   Widget build(BuildContext context) {
     final icon = this.icon;
     final label = this.label;
-    final style = ParfaitTheme.of(context).typography.labelSmall
-        .copyWith(color: FuncTokens.onImageControl, fontWeight: FontWeight.w600)
+    final theme = ParfaitTheme.of(context);
+    final colors = theme.colors;
+    final style = theme.typography.labelSmall
+        .copyWith(color: colors.onImageControl, fontWeight: FontWeight.w600)
         .tabular;
     final badge = DecoratedBox(
-      decoration: const BoxDecoration(
-        color: FuncTokens.imageControl,
-        borderRadius: FuncShape.badge,
+      decoration: BoxDecoration(
+        color: colors.imageControl,
+        borderRadius: ParfaitShape.badge,
       ),
       child: ConstrainedBox(
         constraints: const BoxConstraints(minHeight: height),
@@ -467,9 +468,9 @@ class EntityBadge extends StatelessWidget {
             mainAxisSize: MainAxisSize.min,
             children: [
               if (icon != null)
-                Icon(icon, size: iconSize, color: FuncTokens.onImageControl),
+                Icon(icon, size: iconSize, color: colors.onImageControl),
               if (icon != null && label != null)
-                const SizedBox(width: FuncSpacing.xxs),
+                const SizedBox(width: ParfaitSpacing.xxs),
               if (label != null) Text(label, style: style, softWrap: false),
             ],
           ),

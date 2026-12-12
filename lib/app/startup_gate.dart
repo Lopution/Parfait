@@ -10,6 +10,8 @@ import 'ui/glass/liquid_glass_surface.dart';
 import 'ui/theme/parfait_theme_data.dart';
 import 'ui/tokens/parfait_elevation.dart';
 import 'ui/tokens/parfait_shape.dart';
+import 'ui/tokens/parfait_spacing.dart';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
@@ -23,7 +25,6 @@ import '../l10n/context.dart';
 import 'layout/content_widths.dart';
 import 'ui/controls/parfait_spinner.dart';
 import 'widgets/errors/error_details.dart';
-import 'theme/func_semantic_tokens.dart';
 import 'icons/ui_icons.dart';
 
 /// Cold-start router driven by real settings and account state.
@@ -309,11 +310,11 @@ class _PipelineWarmupState extends State<PipelineWarmup> {
                               color: highlight.a > 0
                                   ? highlight
                                   : const Color(0x14000000),
-                              borderRadius: FuncShape.card,
+                              borderRadius: ParfaitShape.artwork,
                               boxShadow: ParfaitElevation.floatingDark,
                             ),
                             child: ClipRSuperellipse(
-                              borderRadius: FuncShape.card,
+                              borderRadius: ParfaitShape.artwork,
                               child: Image.memory(
                                 _pixel,
                                 width: 8,
@@ -447,14 +448,14 @@ class _StartupError extends StatelessWidget {
         child: ConstrainedBox(
           constraints: const BoxConstraints(maxWidth: ContentWidths.form),
           child: Padding(
-            padding: const EdgeInsets.all(FuncSpacing.xl),
+            padding: const EdgeInsets.all(ParfaitSpacing.xl),
             child: Column(
               mainAxisSize: MainAxisSize.min,
               children: [
                 const Icon(UiIcons.errorOutline, size: 48),
-                const SizedBox(height: FuncSpacing.lg),
+                const SizedBox(height: ParfaitSpacing.lg),
                 Text(text('accountReadFailed')),
-                const SizedBox(height: FuncSpacing.sm),
+                const SizedBox(height: ParfaitSpacing.sm),
                 Text(
                   errorCategoryText(context, categorizeError(error)),
                   style: ParfaitTheme.of(context).typography.bodySmall,
@@ -462,7 +463,7 @@ class _StartupError extends StatelessWidget {
                 ),
                 FailureReport(action: text('accountReadFailed'), error: error),
                 CopyDiagnosticsButton(error: error),
-                const SizedBox(height: FuncSpacing.lg),
+                const SizedBox(height: ParfaitSpacing.lg),
                 // Retry is the page's primary action — same weight as
                 // FeedError's retry, not a low-emphasis text button.
                 Consumer(

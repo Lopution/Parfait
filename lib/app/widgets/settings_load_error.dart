@@ -1,12 +1,12 @@
 import 'package:flutter/widgets.dart';
 
 import '../ui/controls/parfait_button.dart';
+import '../ui/tokens/parfait_spacing.dart';
 
 import '../../core/errors/error_category.dart';
 import '../../l10n/lookup.dart';
 import '../../l10n/context.dart';
 import 'errors/error_details.dart';
-import '../theme/func_semantic_tokens.dart';
 import '../icons/app_icons.dart';
 
 /// Shared "settings could not be read" body with a working retry.
@@ -36,20 +36,20 @@ class SettingsLoadError extends StatelessWidget {
     String text(String key) => l10nLookup(context.l10n, key);
     return Center(
       child: SingleChildScrollView(
-        padding: const EdgeInsets.all(FuncSpacing.xl),
+        padding: const EdgeInsets.all(ParfaitSpacing.xl),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
             const Icon(AppIcons.settings, size: 48),
-            const SizedBox(height: FuncSpacing.md),
+            const SizedBox(height: ParfaitSpacing.md),
             Text(text(messageKey), key: const Key('settings-load-error')),
-            const SizedBox(height: FuncSpacing.sm),
+            const SizedBox(height: ParfaitSpacing.sm),
             Text(
               errorCategoryText(context, categorizeError(error)),
               textAlign: TextAlign.center,
             ),
             FailureReport(action: text(messageKey), error: error),
-            const SizedBox(height: FuncSpacing.md),
+            const SizedBox(height: ParfaitSpacing.md),
             ParfaitButton.primary(
               key: const Key('settings-load-retry'),
               onPressed: onRetry,
