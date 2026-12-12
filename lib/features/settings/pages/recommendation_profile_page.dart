@@ -8,7 +8,6 @@ import '../../../app/icons/app_icons.dart';
 import '../../../app/icons/ui_icons.dart';
 import '../../../app/motion/removal.dart';
 import '../../../app/navigation/route_facade.dart';
-import '../../../app/theme/func_semantic_tokens.dart';
 import '../../../app/ui/ui.dart';
 import '../../../app/widgets/app_menu_button.dart';
 import '../../../app/widgets/app_snack_bar.dart';
@@ -349,8 +348,8 @@ class _RecommendationProfilePageState
             child: settingsNarrowBody(
               ListView(
                 padding: const EdgeInsets.only(
-                  top: FuncSpacing.sm,
-                  bottom: FuncSpacing.xl,
+                  top: ParfaitSpacing.sm,
+                  bottom: ParfaitSpacing.xl,
                 ),
                 children: [
                   SettingsGroup(
@@ -395,10 +394,10 @@ class _RecommendationProfilePageState
                   if (!snapshot.isSignedIn)
                     Padding(
                       padding: const EdgeInsets.fromLTRB(
-                        FuncSpacing.lg,
-                        FuncSpacing.xs,
-                        FuncSpacing.lg,
-                        FuncSpacing.md,
+                        ParfaitSpacing.lg,
+                        ParfaitSpacing.xs,
+                        ParfaitSpacing.lg,
+                        ParfaitSpacing.md,
                       ),
                       child: Text(
                         l10n.recommendationSignedOutHint,
@@ -417,11 +416,11 @@ class _RecommendationProfilePageState
                       if (tags.isNotEmpty)
                         Padding(
                           padding: const EdgeInsets.symmetric(
-                            horizontal: FuncSpacing.md,
-                            vertical: FuncSpacing.sm,
+                            horizontal: ParfaitSpacing.md,
+                            vertical: ParfaitSpacing.sm,
                           ),
                           child: Wrap(
-                            spacing: FuncSpacing.sm,
+                            spacing: ParfaitSpacing.sm,
                             children: [
                               for (final tag in tags)
                                 _buildTagChip(

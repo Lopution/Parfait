@@ -1,11 +1,8 @@
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import '../../app/ui/controls/parfait_button.dart';
-import '../../app/ui/theme/parfait_theme_data.dart';
-
 import '../../app/pixiv_image.dart';
-import '../../app/theme/func_semantic_tokens.dart';
+import '../../app/ui/ui.dart';
 import '../../core/illust/illust_detail_controller.dart';
 import '../../core/novel/novel_entity.dart';
 import '../../core/settings/app_settings.dart';
@@ -120,7 +117,7 @@ class NovelIllustration extends ConsumerWidget {
         mainAxisSize: MainAxisSize.min,
         children: [
           Icon(AppIcons.illustOff, color: faint),
-          const SizedBox(height: FuncSpacing.sm),
+          const SizedBox(height: ParfaitSpacing.sm),
           Text(
             text,
             textAlign: TextAlign.center,

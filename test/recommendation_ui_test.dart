@@ -4,7 +4,6 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:parfait/app/icons/ui_icons.dart';
 import 'package:parfait/app/ui/ui.dart';
 import 'package:parfait/app/widgets/card_actions/illust_card_actions.dart';
-import 'package:parfait/app/widgets/danger_filled_button.dart';
 import 'package:parfait/app/widgets/settings/settings_action_tile.dart';
 import 'package:parfait/core/auth/account_store.dart';
 import 'package:parfait/core/illust/recommended_feed_controller.dart';
@@ -360,7 +359,7 @@ void main() {
       await tester.tap(find.text('清空推荐数据'));
       await tester.pumpAndSettle();
       expect(find.text('清空本地推荐数据？'), findsOneWidget);
-      await tester.tap(find.widgetWithText(DangerFilledButton, '确定'));
+      await tester.tap(find.widgetWithText(ParfaitButton, '确定'));
       await tester.pumpAndSettle();
       expect(find.text('已清空本地推荐数据'), findsOneWidget);
       expect(

@@ -4,7 +4,6 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_inappwebview/flutter_inappwebview.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import '../../app/theme/func_semantic_tokens.dart';
 import '../../app/ui/ui.dart';
 import '../../app/widgets/feed/feed_states.dart';
 import '../../app/widgets/edge_icon_buttons.dart';
@@ -259,9 +258,9 @@ class _SpotlightChallengeViewState
     children: [
       const FeedLoading(),
       Positioned(
-        left: FuncSpacing.lg,
-        right: FuncSpacing.lg,
-        bottom: FuncSpacing.xl,
+        left: ParfaitSpacing.lg,
+        right: ParfaitSpacing.lg,
+        bottom: ParfaitSpacing.xl,
         child: SafeArea(
           top: false,
           child: Text(
@@ -290,10 +289,10 @@ class _SpotlightChallengeViewState
           child: Padding(
             // The last label, not its padding, ends on the margin.
             padding: const EdgeInsetsDirectional.fromSTEB(
-              FuncSpacing.lg,
-              FuncSpacing.sm,
-              FuncSpacing.lg - EdgeIconButtons.glyphInset,
-              FuncSpacing.sm,
+              ParfaitSpacing.lg,
+              ParfaitSpacing.sm,
+              ParfaitSpacing.lg - EdgeIconButtons.glyphInset,
+              ParfaitSpacing.sm,
             ),
             child: LayoutBuilder(
               builder: (context, constraints) {
@@ -344,7 +343,7 @@ class _SpotlightChallengeViewState
     return SafeArea(
       child: Center(
         child: SingleChildScrollView(
-          padding: const EdgeInsets.all(FuncSpacing.xl),
+          padding: const EdgeInsets.all(ParfaitSpacing.xl),
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
@@ -353,9 +352,9 @@ class _SpotlightChallengeViewState
                 size: 48,
                 color: ParfaitTheme.of(context).colors.textSecondary,
               ),
-              const SizedBox(height: FuncSpacing.md),
+              const SizedBox(height: ParfaitSpacing.md),
               Text(l10n.spotlightChallengeFailed, textAlign: TextAlign.center),
-              const SizedBox(height: FuncSpacing.md),
+              const SizedBox(height: ParfaitSpacing.md),
               StateActionButton(label: l10n.retry, onPressed: _retry),
               ParfaitButton.quiet(
                 icon: AppIcons.externalLink,
@@ -374,7 +373,7 @@ class _SpotlightChallengeViewState
     return SafeArea(
       child: Center(
         child: SingleChildScrollView(
-          padding: const EdgeInsets.all(FuncSpacing.xl),
+          padding: const EdgeInsets.all(ParfaitSpacing.xl),
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
@@ -383,12 +382,12 @@ class _SpotlightChallengeViewState
                 size: 48,
                 color: ParfaitTheme.of(context).colors.textSecondary,
               ),
-              const SizedBox(height: FuncSpacing.md),
+              const SizedBox(height: ParfaitSpacing.md),
               Text(
                 l10n.spotlightExternalBrowserHint,
                 textAlign: TextAlign.center,
               ),
-              const SizedBox(height: FuncSpacing.lg),
+              const SizedBox(height: ParfaitSpacing.lg),
               ParfaitButton.primary(
                 icon: AppIcons.externalLink,
                 onPressed: _openInBrowser,

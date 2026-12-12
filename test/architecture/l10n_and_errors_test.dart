@@ -23,18 +23,16 @@ const _dataDateFormats = <String>{
 };
 
 const _primaryOwners = <String>{
-  'lib/app/theme/func_tokens.dart',
-  'lib/app/theme/replica_theme.dart',
+  'lib/app/ui/tokens/parfait_palette.dart',
+  'lib/app/ui/tokens/parfait_color_engine.dart',
   'lib/app/ui/theme/material_host_adapter.dart',
+  'lib/features/settings/pages/theme_settings_page.dart',
 };
 
 final _dateFormat = RegExp(r'\bDateFormat\b');
 final _dateInterpolation = RegExp(r'\$\{[^}]*\.(?:year|month|day)\}');
 final _numberFormat = RegExp(r'\bNumberFormat\b');
-final _brandPrimary = RegExp(
-  r'\bFuncTokens\.(primary|lightAccent|darkAccent|'
-  r'(light|dark)(On)?PrimaryContainer|(light|dark)InversePrimary)\b',
-);
+final _brandPrimary = RegExp(r'\bParfaitPaletteSeeds\.\w+\b');
 final _labelMeasure = RegExp(r'\bLabelFit\.(group|measureLabel)\(');
 final _identifier = RegExp(r'^[A-Za-z_]\w*$');
 final _clause = RegExp(r'^(?:for|if)\s*\(');
@@ -285,8 +283,8 @@ void main() {
       violations,
       isEmpty,
       reason:
-          'THEME-04 read Theme.of(context).colorScheme.primary so system '
-          'colors apply:\n${violations.join('\n')}',
+          'THEME-04 read ParfaitTheme.colorsOf(context).accent* so user and '
+          'system palettes apply:\n${violations.join('\n')}',
     );
   });
 

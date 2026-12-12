@@ -9,7 +9,6 @@ import '../../../app/motion/app_overlays.dart';
 import '../../../app/motion/removal.dart';
 import '../../../app/navigation/route_facade.dart';
 import '../../../app/person_avatar.dart';
-import '../../../app/theme/func_semantic_tokens.dart';
 import '../../../app/ui/ui.dart';
 import '../../../app/widgets/app_snack_bar.dart';
 import '../../../app/widgets/confirm_dialog.dart';
@@ -123,8 +122,8 @@ class _AccountSettingsPageState extends ConsumerState<AccountSettingsPage> {
                   controller: _removals,
                   child: ListView(
                     padding: const EdgeInsets.only(
-                      top: FuncSpacing.sm,
-                      bottom: FuncSpacing.xl,
+                      top: ParfaitSpacing.sm,
+                      bottom: ParfaitSpacing.xl,
                     ),
                     children: [
                       SettingsGroup(

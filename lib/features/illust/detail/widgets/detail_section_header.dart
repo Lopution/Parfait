@@ -1,6 +1,5 @@
 import 'package:flutter/widgets.dart';
 
-import '../../../../app/theme/func_semantic_tokens.dart';
 import '../../../../app/ui/ui.dart';
 import '../../../../app/widgets/edge_icon_buttons.dart';
 
@@ -30,10 +29,10 @@ class DetailSectionHeader extends StatelessWidget {
       // The action's label or glyph, not its target, ends on the margin
       // (LAYOUT-15): a text button and an icon button both pad 12dp.
       padding: const EdgeInsetsDirectional.fromSTEB(
-        FuncSpacing.lg,
-        FuncSpacing.lg,
-        FuncSpacing.lg - EdgeIconButtons.glyphInset,
-        FuncSpacing.xs,
+        ParfaitSpacing.lg,
+        ParfaitSpacing.lg,
+        ParfaitSpacing.lg - EdgeIconButtons.glyphInset,
+        ParfaitSpacing.xs,
       ),
       child: ConstrainedBox(
         // The row keeps the action's height with or without one, so a

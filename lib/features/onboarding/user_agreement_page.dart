@@ -4,7 +4,6 @@ import '../../app/layout/content_widths.dart';
 import '../../app/ui/ui.dart';
 import '../../app/widgets/replica_scaffold.dart';
 import '../../l10n/context.dart';
-import '../../app/theme/func_semantic_tokens.dart';
 
 /// The agreement is intentionally an in-app document rather than an inert
 /// label. It states the practical boundaries of this unofficial client and
@@ -33,17 +32,17 @@ class UserAgreementPage extends StatelessWidget {
           child: ParfaitSelectionArea(
             child: ListView(
               padding: const EdgeInsets.fromLTRB(
-                FuncSpacing.xl,
-                FuncSpacing.lg,
-                FuncSpacing.xl,
-                FuncSpacing.xxl,
+                ParfaitSpacing.xl,
+                ParfaitSpacing.lg,
+                ParfaitSpacing.xl,
+                ParfaitSpacing.xxl,
               ),
               children: [
                 Text(
                   l10n.agreementIntro,
                   style: ParfaitTheme.of(context).typography.bodyLarge,
                 ),
-                const SizedBox(height: FuncSpacing.xl),
+                const SizedBox(height: ParfaitSpacing.xl),
                 for (final (title, body) in [
                   (l10n.agreementServiceTitle, l10n.agreementServiceBody),
                   (
@@ -81,7 +80,7 @@ class _AgreementSection extends StatelessWidget {
   Widget build(BuildContext context) {
     final typography = ParfaitTheme.of(context).typography;
     return Padding(
-      padding: const EdgeInsets.only(bottom: FuncSpacing.lg),
+      padding: const EdgeInsets.only(bottom: ParfaitSpacing.lg),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -89,7 +88,7 @@ class _AgreementSection extends StatelessWidget {
             title,
             style: typography.titleMedium.copyWith(fontWeight: FontWeight.w600),
           ),
-          const SizedBox(height: FuncSpacing.sm),
+          const SizedBox(height: ParfaitSpacing.sm),
           Text(body, style: typography.bodyMedium),
         ],
       ),

@@ -4,9 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../app/layout/content_widths.dart';
 import '../../app/motion/removal.dart';
 import '../../app/motion/state_fade.dart';
-import '../../app/theme/func_semantic_tokens.dart';
-import '../../app/ui/chrome/parfait_scaffold.dart';
-import '../../app/ui/controls/parfait_spinner.dart';
+import '../../app/ui/ui.dart';
 import '../../app/widgets/app_top_bar.dart';
 import '../../core/settings/app_settings.dart';
 import '../../core/settings/settings_controller.dart';
@@ -50,8 +48,8 @@ class SettingsPageScaffold extends StatelessWidget {
         body ??
         ListView(
           padding: const EdgeInsets.only(
-            top: FuncSpacing.sm,
-            bottom: FuncSpacing.xl,
+            top: ParfaitSpacing.sm,
+            bottom: ParfaitSpacing.xl,
           ),
           children: children!,
         );

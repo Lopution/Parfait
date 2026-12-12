@@ -4,7 +4,6 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../app/icons/ui_icons.dart';
-import '../../../app/theme/func_semantic_tokens.dart';
 import '../../../app/theme/replica_theme.dart';
 import '../../../app/theme/system_colors.dart';
 import '../../../app/ui/ui.dart';
@@ -80,8 +79,8 @@ class ThemeSettingsPage extends ConsumerWidget {
       );
       return SingleChildScrollView(
         padding: const EdgeInsets.only(
-          top: FuncSpacing.sm,
-          bottom: FuncSpacing.xl,
+          top: ParfaitSpacing.sm,
+          bottom: ParfaitSpacing.xl,
         ),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,

@@ -45,7 +45,7 @@ reviewed: 2026-12-04
 - **Rule:** Dialogs and bottom sheets open through `showAppDialog` /
   `showAppBottomSheet` (`PopupRoute` hosting a 2-detent floating-to-docked
   `RoundedSuperellipseBorder` `ParfaitSheet` with
-  `FuncShape.sheetFloating` corners, horizontal/bottom viewport insets,
+  `ParfaitShape.sheetFloating` corners, horizontal/bottom viewport insets,
   `PromptCover`, and a release-to-dismiss barrier);
   adaptive overlays (`showAppAdaptiveDialog`, `showAppAdaptiveSideSheet`,
   `showAppAdaptivePopover`) decouple wide containers (`useWideOverlay`) from
@@ -223,7 +223,7 @@ reviewed: 2026-12-04
   `Ctrl/Cmd+V` and the desktop paste button on `ReverseImageSearchPage`,
   surfacing `reverseImagePasteEmpty` when no image is present.
   `DesktopFileDropTarget` listens to `EventChannel('parfait/file_drop/events')`
-  only while its route `isCurrent`, paints a `FuncShape.panel` highlight overlay
+  only while its route `isCurrent`, paints a `ParfaitShape.group` highlight overlay
   during drag hover, and forwards dropped files to `ReverseImageSearchPage` and
   `LocalNovelsPage`.
 - **Why:** Passing full image bytes across the platform channel and transcoding

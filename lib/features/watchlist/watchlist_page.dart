@@ -29,7 +29,6 @@ import '../../core/watchlist/watchlist_feed_controller.dart';
 import '../../core/watchlist/watchlist_models.dart';
 import '../../core/watchlist/watchlist_store.dart';
 import '../../l10n/context.dart';
-import '../../app/theme/func_semantic_tokens.dart';
 import '../../app/widgets/feed/load_more_listener.dart';
 import '../../app/icons/app_icons.dart';
 import '../../app/icons/ui_icons.dart';
@@ -225,13 +224,13 @@ class _WatchlistEntryTile extends ConsumerWidget {
     return EntityRow(
       // The menu button's glyph ends on the margin (LAYOUT-15).
       padding: const EdgeInsetsDirectional.fromSTEB(
-        FuncSpacing.lg,
-        FuncSpacing.sm,
-        FuncSpacing.lg - EdgeIconButtons.glyphInset,
-        FuncSpacing.sm,
+        ParfaitSpacing.lg,
+        ParfaitSpacing.sm,
+        ParfaitSpacing.lg - EdgeIconButtons.glyphInset,
+        ParfaitSpacing.sm,
       ),
       leading: ClipRSuperellipse(
-        borderRadius: FuncShape.cover,
+        borderRadius: ParfaitShape.cover,
         child: SizedBox.fromSize(
           size: _coverSize,
           child: Stack(

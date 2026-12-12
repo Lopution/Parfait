@@ -140,7 +140,7 @@ class NovelPageSkeleton extends StatelessWidget {
                     widthFactor: i == count - 1 ? _lastLineWidth : 1,
                     child: SkeletonBone(
                       height: style.fontSize,
-                      borderRadius: FuncShape.badge,
+                      borderRadius: ParfaitShape.badge,
                     ),
                   ),
                 ),

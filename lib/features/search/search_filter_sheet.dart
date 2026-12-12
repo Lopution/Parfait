@@ -12,7 +12,6 @@ import '../../app/motion/reveal.dart';
 import 'search_bookmark_filter_section.dart';
 import 'search_text.dart';
 import '../../l10n/context.dart';
-import '../../app/theme/func_semantic_tokens.dart';
 import '../../app/ui/ui.dart';
 import '../../app/widgets/app_choice_chip.dart';
 import '../../app/widgets/fit_label.dart';
@@ -209,10 +208,10 @@ class _SearchFilterSheetState extends ConsumerState<_SearchFilterSheet> {
     );
     final header = Padding(
       padding: EdgeInsets.fromLTRB(
-        FuncSpacing.xl,
-        wide ? FuncSpacing.md : FuncSpacing.lg,
-        wide ? FuncSpacing.sm : FuncSpacing.md,
-        FuncSpacing.xs,
+        ParfaitSpacing.xl,
+        wide ? ParfaitSpacing.md : ParfaitSpacing.lg,
+        wide ? ParfaitSpacing.sm : ParfaitSpacing.md,
+        ParfaitSpacing.xs,
       ),
       child: Row(
         children: [
@@ -239,10 +238,10 @@ class _SearchFilterSheetState extends ConsumerState<_SearchFilterSheet> {
       key: _groupsKey,
       child: Padding(
         padding: const EdgeInsets.fromLTRB(
-          FuncSpacing.xl,
-          FuncSpacing.xs,
-          FuncSpacing.xl,
-          FuncSpacing.xl,
+          ParfaitSpacing.xl,
+          ParfaitSpacing.xs,
+          ParfaitSpacing.xl,
+          ParfaitSpacing.xl,
         ),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
@@ -264,10 +263,10 @@ class _SearchFilterSheetState extends ConsumerState<_SearchFilterSheet> {
         top: false,
         child: Padding(
           padding: EdgeInsets.symmetric(
-            horizontal: FuncSpacing.xl,
+            horizontal: ParfaitSpacing.xl,
             vertical: usePointerOverlay(context)
-                ? FuncSpacing.sm
-                : FuncSpacing.md,
+                ? ParfaitSpacing.sm
+                : ParfaitSpacing.md,
           ),
           child: _ActionBar(
             apply: ParfaitButton.primary(
@@ -345,7 +344,7 @@ class _SearchFilterSheetState extends ConsumerState<_SearchFilterSheet> {
       onSelected: (value) =>
           setState(() => _filters = _filters.copyShared(target: value)),
     ),
-    const SizedBox(height: FuncSpacing.md),
+    const SizedBox(height: ParfaitSpacing.md),
     _FilterGroup<SearchSort>(
       title: context.l10n.searchSort,
       // Gendered popularity sorts are illust-only — the novel sheet does
@@ -363,7 +362,7 @@ class _SearchFilterSheetState extends ConsumerState<_SearchFilterSheet> {
     Reveal(
       child: _filters.normalizedSort.isPopular && !_isPremium
           ? Padding(
-              padding: const EdgeInsets.only(top: FuncSpacing.xs),
+              padding: const EdgeInsets.only(top: ParfaitSpacing.xs),
               child: Text(
                 context.l10n.searchPopularPreviewHint,
                 style: ParfaitTheme.of(context).typography.bodySmall.copyWith(
@@ -379,8 +378,8 @@ class _SearchFilterSheetState extends ConsumerState<_SearchFilterSheet> {
   List<Widget> _timeGroup(BuildContext context) => [
     _SectionTitle(context.l10n.searchDuration),
     Wrap(
-      spacing: FuncSpacing.sm,
-      runSpacing: FuncSpacing.xs,
+      spacing: ParfaitSpacing.sm,
+      runSpacing: ParfaitSpacing.xs,
       children: [
         AppChoiceChip(
           label: Text(context.l10n.searchAllTime),
@@ -415,7 +414,7 @@ class _SearchFilterSheetState extends ConsumerState<_SearchFilterSheet> {
           ),
       ],
     ),
-    const SizedBox(height: FuncSpacing.xs),
+    const SizedBox(height: ParfaitSpacing.xs),
     SearchDateFilterTile(
       label: context.l10n.searchStartDate,
       value: _dateText(context, _filters.startDate),
@@ -447,7 +446,7 @@ class _SearchFilterSheetState extends ConsumerState<_SearchFilterSheet> {
           setState(() => _filters = _filters.copyShared(aiFilter: value)),
     ),
     if (_illust case final illust?) ...[
-      const SizedBox(height: FuncSpacing.md),
+      const SizedBox(height: ParfaitSpacing.md),
       _FilterGroup<SearchRatioPattern?>(
         title: context.l10n.searchRatioSection,
         values: const [null, ...SearchRatioPattern.values],
@@ -458,7 +457,7 @@ class _SearchFilterSheetState extends ConsumerState<_SearchFilterSheet> {
         onSelected: (value) =>
             setState(() => _filters = illust.copyWith(ratio: value)),
       ),
-      const SizedBox(height: FuncSpacing.md),
+      const SizedBox(height: ParfaitSpacing.md),
       _FilterGroup<SearchContentType>(
         title: context.l10n.searchContentSection,
         values: SearchContentType.values,
@@ -469,7 +468,7 @@ class _SearchFilterSheetState extends ConsumerState<_SearchFilterSheet> {
       ),
     ],
     if (_novel case final novel?) ...[
-      const SizedBox(height: FuncSpacing.sm),
+      const SizedBox(height: ParfaitSpacing.sm),
       Wrap(
         children: [
           AppChoiceChip(
@@ -513,7 +512,7 @@ class _SearchFilterSheetState extends ConsumerState<_SearchFilterSheet> {
       ),
     ),
     if (_illust case final illust?) ...[
-      const SizedBox(height: FuncSpacing.md),
+      const SizedBox(height: ParfaitSpacing.md),
       _SectionTitle(context.l10n.searchResolutionSection),
       _BoundRow(
         label: context.l10n.searchWidth,
@@ -529,7 +528,7 @@ class _SearchFilterSheetState extends ConsumerState<_SearchFilterSheet> {
           () => _filters = illust.copyWith(widthMax: _boundOf(value)),
         ),
       ),
-      const SizedBox(height: FuncSpacing.sm),
+      const SizedBox(height: ParfaitSpacing.sm),
       _BoundRow(
         label: context.l10n.searchHeight,
         minController: _heightMin,
@@ -546,7 +545,7 @@ class _SearchFilterSheetState extends ConsumerState<_SearchFilterSheet> {
       ),
     ],
     if (_novel case final novel?) ...[
-      const SizedBox(height: FuncSpacing.md),
+      const SizedBox(height: ParfaitSpacing.md),
       _SectionTitle(context.l10n.searchTextLength),
       _BoundRow(
         label: context.l10n.searchChars,
@@ -586,7 +585,7 @@ class _ActionBar extends StatelessWidget {
   final String setDefaultLabel;
 
   /// M3 common buttons' horizontal padding, both sides.
-  static const _buttonPadding = FuncSpacing.xl * 2;
+  static const _buttonPadding = ParfaitSpacing.xl * 2;
 
   @override
   Widget build(BuildContext context) {
@@ -594,8 +593,8 @@ class _ActionBar extends StatelessWidget {
     if (usePointerOverlay(context)) {
       return OverflowBar(
         alignment: MainAxisAlignment.end,
-        spacing: FuncSpacing.sm,
-        overflowSpacing: FuncSpacing.sm,
+        spacing: ParfaitSpacing.sm,
+        overflowSpacing: ParfaitSpacing.sm,
         overflowAlignment: OverflowBarAlignment.end,
         children: [?setDefault, apply],
       );
@@ -603,7 +602,7 @@ class _ActionBar extends StatelessWidget {
     if (setDefault == null) return apply;
     return LayoutBuilder(
       builder: (context, constraints) {
-        final half = (constraints.maxWidth - FuncSpacing.md) / 2;
+        final half = (constraints.maxWidth - ParfaitSpacing.md) / 2;
         final label = LabelFit.measureLabel(
           setDefaultLabel,
           LabelFit.paintedStyle(
@@ -618,7 +617,7 @@ class _ActionBar extends StatelessWidget {
           return Row(
             children: [
               Expanded(child: setDefault),
-              const SizedBox(width: FuncSpacing.md),
+              const SizedBox(width: ParfaitSpacing.md),
               Expanded(child: apply),
             ],
           );
@@ -627,7 +626,7 @@ class _ActionBar extends StatelessWidget {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             setDefault,
-            const SizedBox(height: FuncSpacing.sm),
+            const SizedBox(height: ParfaitSpacing.sm),
             apply,
           ],
         );
@@ -645,7 +644,7 @@ class _BottomScrollFade extends StatefulWidget {
   final ScrollController controller;
   final Widget child;
 
-  static const _fadeHeight = FuncSpacing.lg + FuncSpacing.xs;
+  static const _fadeHeight = ParfaitSpacing.lg + ParfaitSpacing.xs;
   static const _edgeSlop = 0.5;
 
   @override
@@ -725,8 +724,8 @@ class _BottomScrollFadeState extends State<_BottomScrollFade> {
 }
 
 /// Groups of related filters stand apart by space alone, past the
-/// [FuncSpacing.md] between the sections inside a group: no rules.
-const _groupGap = SizedBox(height: FuncSpacing.lg);
+/// [ParfaitSpacing.md] between the sections inside a group: no rules.
+const _groupGap = SizedBox(height: ParfaitSpacing.lg);
 
 class _SectionTitle extends StatelessWidget {
   const _SectionTitle(this.text);
@@ -735,7 +734,7 @@ class _SectionTitle extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Padding(
-    padding: const EdgeInsets.only(bottom: FuncSpacing.sm),
+    padding: const EdgeInsets.only(bottom: ParfaitSpacing.sm),
     child: Text(text, style: ParfaitTheme.of(context).typography.titleSmall),
   );
 }
@@ -762,8 +761,8 @@ class _FilterGroup<T> extends StatelessWidget {
       children: [
         _SectionTitle(title),
         Wrap(
-          spacing: FuncSpacing.sm,
-          runSpacing: FuncSpacing.xs,
+          spacing: ParfaitSpacing.sm,
+          runSpacing: ParfaitSpacing.xs,
           children: [
             for (final value in values)
               AppChoiceChip(
@@ -850,7 +849,7 @@ class _BoundRow extends StatelessWidget {
             onChanged: onMinChanged,
           ),
         ),
-        const SizedBox(width: FuncSpacing.md),
+        const SizedBox(width: ParfaitSpacing.md),
         Expanded(
           child: _NumberField(
             controller: maxController,
@@ -870,7 +869,7 @@ class _BoundRow extends StatelessWidget {
           child: errorText == null
               ? null
               : Padding(
-                  padding: const EdgeInsets.only(top: FuncSpacing.xs),
+                  padding: const EdgeInsets.only(top: ParfaitSpacing.xs),
                   child: Semantics(
                     liveRegion: true,
                     child: Text(

@@ -1,10 +1,6 @@
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import '../../app/ui/chrome/parfait_scaffold.dart';
-import '../../app/ui/controls/parfait_button.dart';
-import '../../app/ui/theme/parfait_theme_data.dart';
-
 import '../../app/navigation/route_facade.dart';
 import '../../app/pull_to_refresh.dart';
 import '../../app/widgets/app_top_bar.dart';
@@ -12,16 +8,13 @@ import '../../app/widgets/feed/feed_states.dart';
 import '../../core/bookmark/bookmark_models.dart';
 import '../../core/bookmark/bookmark_tags_controller.dart';
 import '../../l10n/context.dart';
-import '../../app/theme/func_semantic_tokens.dart';
-import '../../app/ui/chrome/parfait_tab_bar.dart';
+import '../../app/ui/ui.dart';
 import '../../app/layout/content_widths.dart';
-import '../../app/ui/controls/parfait_spinner.dart';
 import '../../app/widgets/feed/load_more_listener.dart';
 import '../../app/widgets/page_header.dart';
 import '../../app/widgets/smooth_wheel_scroll.dart';
 import '../../app/widgets/tab_swipe_switcher.dart';
 import '../../app/icons/app_icons.dart';
-import '../../app/ui/containers/parfait_row.dart';
 
 /// The signed-in user's bookmark tag collection (`/v1/user/bookmark-tags/`)
 /// of one [kind] in two tabs, public and private. Tapping a tag opens the
@@ -220,7 +213,7 @@ class _TagList extends ConsumerWidget {
             if (tagIndex >= tags.length) {
               if (state.loadingMore) {
                 return const Padding(
-                  padding: EdgeInsets.all(FuncSpacing.lg),
+                  padding: EdgeInsets.all(ParfaitSpacing.lg),
                   child: Center(
                     child: ParfaitSpinner(size: 24, strokeWidth: 2),
                   ),
@@ -239,7 +232,7 @@ class _TagList extends ConsumerWidget {
               }
               if (!state.hasMore) {
                 return Padding(
-                  padding: const EdgeInsets.all(FuncSpacing.lg),
+                  padding: const EdgeInsets.all(ParfaitSpacing.lg),
                   child: Center(
                     child: Text(
                       l10n.bookmarkTagsEnd,

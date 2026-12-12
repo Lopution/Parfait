@@ -13,7 +13,6 @@ import '../../../app/clipboard.dart';
 import '../../../app/icons/app_icons.dart';
 import '../../../app/icons/ui_icons.dart';
 import '../../../app/motion/reveal.dart';
-import '../../../app/theme/func_semantic_tokens.dart';
 import '../../../app/ui/ui.dart';
 import '../../../app/widgets/app_snack_bar.dart';
 import '../../../app/widgets/confirm_dialog.dart';
@@ -418,7 +417,7 @@ class _AboutUpdateSectionState extends ConsumerState<_AboutUpdateSection> {
                     mainAxisSize: MainAxisSize.min,
                     children: [
                       const ParfaitSpinner(size: 14, strokeWidth: 2),
-                      const SizedBox(width: FuncSpacing.xs),
+                      const SizedBox(width: ParfaitSpacing.xs),
                       Text(context.l10n.aboutCheckUpdate),
                     ],
                   )
@@ -463,13 +462,13 @@ class _AboutUpdateSectionState extends ConsumerState<_AboutUpdateSection> {
                       color: applyBg,
                       borderRadius: ParfaitShape.control,
                       padding: const EdgeInsets.symmetric(
-                        horizontal: FuncSpacing.md,
-                        vertical: FuncSpacing.sm,
+                        horizontal: ParfaitSpacing.md,
+                        vertical: ParfaitSpacing.sm,
                       ),
                       child: Row(
                         children: [
                           Icon(applyIcon, size: 16, color: applyFg),
-                          const SizedBox(width: FuncSpacing.sm),
+                          const SizedBox(width: ParfaitSpacing.sm),
                           Expanded(
                             child: Text(
                               applyText,
@@ -489,7 +488,7 @@ class _AboutUpdateSectionState extends ConsumerState<_AboutUpdateSection> {
                       color: colors.accentSoft,
                       borderRadius: ParfaitShape.control,
                       borderSide: BorderSide(color: colors.accentSoftBorder),
-                      padding: const EdgeInsets.all(FuncSpacing.md),
+                      padding: const EdgeInsets.all(ParfaitSpacing.md),
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.stretch,
                         children: [
@@ -500,7 +499,7 @@ class _AboutUpdateSectionState extends ConsumerState<_AboutUpdateSection> {
                                 size: 16,
                                 color: colors.accentGraphic,
                               ),
-                              const SizedBox(width: FuncSpacing.xs),
+                              const SizedBox(width: ParfaitSpacing.xs),
                               Expanded(
                                 child: Text(
                                   'v${release.manifest.version}',
@@ -524,7 +523,7 @@ class _AboutUpdateSectionState extends ConsumerState<_AboutUpdateSection> {
                                 ),
                             ],
                           ),
-                          const SizedBox(height: FuncSpacing.sm),
+                          const SizedBox(height: ParfaitSpacing.sm),
                           ParfaitButton.primary(
                             expand: true,
                             onPressed: () => _confirmAndApply(context, release),
@@ -603,10 +602,10 @@ class _AboutUpdateSectionState extends ConsumerState<_AboutUpdateSection> {
         ? null
         : Padding(
             padding: const EdgeInsets.fromLTRB(
-              FuncSpacing.lg,
+              ParfaitSpacing.lg,
               0,
-              FuncSpacing.lg,
-              FuncSpacing.md,
+              ParfaitSpacing.lg,
+              ParfaitSpacing.md,
             ),
             child: child,
           ),
@@ -661,7 +660,9 @@ class _ExternalLinkText extends StatelessWidget {
           WidgetSpan(
             alignment: PlaceholderAlignment.middle,
             child: Padding(
-              padding: const EdgeInsetsDirectional.only(start: FuncSpacing.xs),
+              padding: const EdgeInsetsDirectional.only(
+                start: ParfaitSpacing.xs,
+              ),
               child: Icon(
                 AppIcons.externalLink,
                 size: style.fontSize,

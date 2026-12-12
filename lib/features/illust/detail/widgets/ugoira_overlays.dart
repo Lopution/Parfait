@@ -2,8 +2,6 @@ import 'package:flutter/widgets.dart';
 
 import '../../../../app/icons/app_icons.dart';
 import '../../../../app/icons/ui_icons.dart';
-import '../../../../app/theme/func_semantic_tokens.dart';
-import '../../../../app/theme/func_tokens.dart';
 import '../../../../app/ui/ui.dart';
 import '../../../../app/widgets/errors/error_details.dart';
 import '../../../../core/errors/error_category.dart';
@@ -21,7 +19,7 @@ class UgoiraPlayOverlay extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return const Center(
-      child: Icon(AppIcons.playCircle, size: 70, color: FuncTokens.white),
+      child: Icon(AppIcons.playCircle, size: 70, color: Color(0xFFFFFFFF)),
     );
   }
 }
@@ -43,7 +41,7 @@ class UgoiraErrorOverlay extends StatelessWidget {
       color: const Color(0x99000000),
       child: Center(
         child: Padding(
-          padding: const EdgeInsets.all(FuncSpacing.lg),
+          padding: const EdgeInsets.all(ParfaitSpacing.lg),
           // The scrim is dark regardless of the app theme, so the overlay
           // pins a dark scheme — otherwise the retry button would take
           // light-surface colors and disappear.
@@ -55,21 +53,25 @@ class UgoiraErrorOverlay extends StatelessWidget {
                 children: [
                   Text(
                     failure.message,
-                    style: TextStyle(color: FuncTokens.white),
+                    style: TextStyle(
+                      color: ParfaitTheme.colorsOf(context).onImageControl,
+                    ),
                   ),
                   if (error != null) ...[
-                    const SizedBox(height: FuncSpacing.sm),
+                    const SizedBox(height: ParfaitSpacing.sm),
                     if (failure.categorized)
                       Text(
                         errorCategoryText(context, categorizeError(error)),
                         style: TextStyle(
                           fontSize: 12,
-                          color: FuncTokens.white.withAlpha(204),
+                          color: ParfaitTheme.colorsOf(
+                            context,
+                          ).onImageControl.withAlpha(204),
                         ),
                       ),
                     FailureReport(action: failure.message, error: error),
                   ],
-                  const SizedBox(height: FuncSpacing.sm),
+                  const SizedBox(height: ParfaitSpacing.sm),
                   ParfaitButton.quiet(
                     onPressed: onRetry,
                     child: Text(context.l10n.retry),
@@ -119,8 +121,8 @@ class UgoiraExportButton extends StatelessWidget {
               message: tooltip,
               child: Padding(
                 padding: const EdgeInsetsDirectional.only(
-                  start: FuncSpacing.md,
-                  end: FuncSpacing.xs,
+                  start: ParfaitSpacing.md,
+                  end: ParfaitSpacing.xs,
                 ),
                 child: ParfaitSpinner(
                   size: 20,

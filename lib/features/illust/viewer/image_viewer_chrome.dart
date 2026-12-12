@@ -59,7 +59,8 @@ class _PageScrubberState extends State<_PageScrubber> {
 
   @override
   Widget build(BuildContext context) {
-    const color = FuncTokens.white;
+    final colors = ParfaitTheme.colorsOf(context);
+    final color = colors.onImageControl;
     final previewPage = widget.dragging ? widget.value : _hoverPage;
     final thumbnail = previewPage == null
         ? null
@@ -103,23 +104,23 @@ class _PageScrubberState extends State<_PageScrubber> {
                   child: IgnorePointer(
                     child: Padding(
                       padding: const EdgeInsets.symmetric(
-                        horizontal: FuncSpacing.sm,
+                        horizontal: ParfaitSpacing.sm,
                       ),
                       child: Align(
                         alignment: Alignment(horizontalFraction * 2 - 1, 1),
                         child: DecoratedBox(
-                          decoration: const BoxDecoration(
-                            color: FuncTokens.imageControl,
-                            borderRadius: FuncShape.control,
+                          decoration: BoxDecoration(
+                            color: colors.imageControl,
+                            borderRadius: ParfaitShape.control,
                           ),
                           child: Padding(
-                            padding: const EdgeInsets.all(FuncSpacing.xs),
+                            padding: const EdgeInsets.all(ParfaitSpacing.xs),
                             child: Column(
                               mainAxisSize: MainAxisSize.min,
                               children: [
                                 if (thumbnail != null)
                                   ClipRSuperellipse(
-                                    borderRadius: FuncShape.badge,
+                                    borderRadius: ParfaitShape.badge,
                                     child: SizedBox.square(
                                       dimension: _PageScrubber.thumbnailExtent,
                                       child: PixivImage.avatar(
@@ -131,14 +132,14 @@ class _PageScrubberState extends State<_PageScrubber> {
                                   ),
                                 Padding(
                                   padding: const EdgeInsets.symmetric(
-                                    horizontal: FuncSpacing.xs,
-                                    vertical: FuncSpacing.xxs,
+                                    horizontal: ParfaitSpacing.xs,
+                                    vertical: ParfaitSpacing.xxs,
                                   ),
                                   child: Text(
                                     widget.pageLabel(previewPage),
-                                    style: const TextStyle(
+                                    style: TextStyle(
                                       color: color,
-                                      fontFeatures: [
+                                      fontFeatures: const [
                                         FontFeature.tabularFigures(),
                                       ],
                                     ),
@@ -196,7 +197,7 @@ class _ViewerInfoPanel extends StatelessWidget {
         '${entity.width} × ${entity.height}',
     ];
 
-    Widget pad(Widget child, [double h = FuncSpacing.md]) => Padding(
+    Widget pad(Widget child, [double h = ParfaitSpacing.md]) => Padding(
       padding: EdgeInsets.symmetric(horizontal: h),
       child: child,
     );
@@ -212,17 +213,17 @@ class _ViewerInfoPanel extends StatelessWidget {
           final showCaptionDivider =
               DesktopChromeMetrics.maybeOf(context)?.showCustomButtons ?? false;
           final infoList = ListView(
-            padding: const EdgeInsets.symmetric(vertical: FuncSpacing.md),
+            padding: const EdgeInsets.symmetric(vertical: ParfaitSpacing.md),
             children: [
               pad(Text(entity.title, style: typography.titleMedium)),
-              const SizedBox(height: FuncSpacing.sm),
+              const SizedBox(height: ParfaitSpacing.sm),
               pad(
                 ParfaitTappable(
-                  borderRadius: FuncShape.control,
+                  borderRadius: ParfaitShape.control,
                   onTap: entity.user.id > 0 ? onOpenAuthor : null,
                   child: Padding(
                     padding: const EdgeInsets.symmetric(
-                      vertical: FuncSpacing.xs,
+                      vertical: ParfaitSpacing.xs,
                     ),
                     child: Row(
                       children: [
@@ -232,7 +233,7 @@ class _ViewerInfoPanel extends StatelessWidget {
                             radius: 16,
                           ),
                         ),
-                        const SizedBox(width: FuncSpacing.sm),
+                        const SizedBox(width: ParfaitSpacing.sm),
                         Expanded(
                           child: Text(
                             entity.user.name,
@@ -248,7 +249,7 @@ class _ViewerInfoPanel extends StatelessWidget {
                   ),
                 ),
               ),
-              const SizedBox(height: FuncSpacing.xs),
+              const SizedBox(height: ParfaitSpacing.xs),
               pad(
                 Text(
                   metaParts.join(' · '),
@@ -258,7 +259,7 @@ class _ViewerInfoPanel extends StatelessWidget {
                 ),
               ),
               if (entity.tags.isNotEmpty) ...[
-                const SizedBox(height: FuncSpacing.md),
+                const SizedBox(height: ParfaitSpacing.md),
                 pad(
                   TagChips(
                     children: [
@@ -270,11 +271,11 @@ class _ViewerInfoPanel extends StatelessWidget {
                         ),
                     ],
                   ),
-                  FuncSpacing.md - FuncSpacing.xs,
+                  ParfaitSpacing.md - ParfaitSpacing.xs,
                 ),
               ],
               if (plainCaption.isNotEmpty) ...[
-                const SizedBox(height: FuncSpacing.md),
+                const SizedBox(height: ParfaitSpacing.md),
                 pad(Text(plainCaption, style: typography.bodySmall)),
               ],
             ],
@@ -296,10 +297,10 @@ class _ViewerInfoPanel extends StatelessWidget {
                       ParfaitDivider(color: colors.neutralHairline),
                     Padding(
                       padding: const EdgeInsetsDirectional.fromSTEB(
-                        FuncSpacing.md,
-                        FuncSpacing.sm,
-                        FuncSpacing.xs,
-                        FuncSpacing.xs,
+                        ParfaitSpacing.md,
+                        ParfaitSpacing.sm,
+                        ParfaitSpacing.xs,
+                        ParfaitSpacing.xs,
                       ),
                       child: Row(
                         children: [
@@ -487,7 +488,7 @@ class _ChromeEdgeBarState extends State<_ChromeEdgeBar>
               ),
               // The stage is always black, whatever the theme.
               child: ArtworkControls(
-                glyph: FuncTokens.onImageControl,
+                glyph: ParfaitTheme.colorsOf(context).onImageControl,
                 halo: const Color(0xFF000000),
                 child: widget.child,
               ),
@@ -520,8 +521,8 @@ class _ViewerPageNavButton extends StatelessWidget {
     final isStart = alignment == AlignmentDirectional.centerStart;
     return Positioned.directional(
       textDirection: Directionality.of(context),
-      start: isStart ? FuncSpacing.md : null,
-      end: isStart ? null : FuncSpacing.md,
+      start: isStart ? ParfaitSpacing.md : null,
+      end: isStart ? null : ParfaitSpacing.md,
       top: 0,
       bottom: 0,
       child: Center(
@@ -539,7 +540,9 @@ class _ViewerPageNavButton extends StatelessWidget {
                   borderRadius: ParfaitShape.pill,
                   clipContent: true,
                   child: ParfaitButton.iconCircle(
-                    foregroundColor: FuncTokens.white,
+                    foregroundColor: ParfaitTheme.colorsOf(
+                      context,
+                    ).onImageControl,
                     tooltip: tooltip,
                     onPressed: onPressed,
                     icon: icon,
@@ -567,8 +570,8 @@ class _PageJumpGrid extends StatefulWidget {
 
   static const double _cellExtent = 96;
   static const int _minColumns = 3;
-  static const double _spacing = FuncSpacing.sm;
-  static const double _padding = FuncSpacing.lg;
+  static const double _spacing = ParfaitSpacing.sm;
+  static const double _padding = ParfaitSpacing.lg;
 
   /// The grid scrolls past this share of the screen height.
   static const double _maxHeightFactor = 0.6;
@@ -655,7 +658,7 @@ class _PageThumbnail extends StatelessWidget {
   });
 
   static const double _outline = 2;
-  static const double _badgeInset = FuncSpacing.xs;
+  static const double _badgeInset = ParfaitSpacing.xs;
 
   final int page;
   final int count;
@@ -678,7 +681,7 @@ class _PageThumbnail extends StatelessWidget {
       onTap: onTap,
       excludeSemantics: true,
       child: ClipRSuperellipse(
-        borderRadius: FuncShape.control,
+        borderRadius: ParfaitShape.artwork,
         child: Stack(
           fit: StackFit.expand,
           children: [
@@ -690,7 +693,7 @@ class _PageThumbnail extends StatelessWidget {
             ),
             ParfaitTappable(
               semanticButton: false,
-              borderRadius: FuncShape.control,
+              borderRadius: ParfaitShape.artwork,
               onTap: onTap,
               child: const SizedBox.expand(),
             ),
@@ -698,7 +701,7 @@ class _PageThumbnail extends StatelessWidget {
               IgnorePointer(
                 child: DecoratedBox(
                   decoration: BoxDecoration(
-                    borderRadius: FuncShape.control,
+                    borderRadius: ParfaitShape.artwork,
                     border: Border.all(color: primary, width: _outline),
                   ),
                 ),

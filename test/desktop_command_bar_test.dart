@@ -20,7 +20,6 @@ import 'package:parfait/app/navigation/forward_history.dart';
 import 'package:parfait/app/navigation/keyboard_back.dart';
 import 'package:parfait/app/ui/ui.dart';
 import 'package:parfait/app/navigation/route_extras.dart' show IllustRouteExtra;
-import 'package:parfait/app/theme/func_semantic_tokens.dart' show FuncSpacing;
 import 'package:parfait/app/widgets/app_top_bar.dart';
 import 'package:parfait/app/widgets/display_actions.dart';
 import 'package:parfait/app/widgets/feed/feed_grid.dart' show IllustFeedGrid;
@@ -839,7 +838,7 @@ void main() {
   testWidgets(
     'desktop ShellRail adapts selection per OS, feed grid keeps top breathing room, and SwipePaging ignores mouse drag',
     (tester) async {
-      expect(IllustFeedGrid.defaultPadding.top, FuncSpacing.md);
+      expect(IllustFeedGrid.defaultPadding.top, ParfaitSpacing.md);
 
       // Desktop SwipePagingRecognizer rejects mouse drags while keeping touch.
       debugDefaultTargetPlatformOverride = TargetPlatform.windows;

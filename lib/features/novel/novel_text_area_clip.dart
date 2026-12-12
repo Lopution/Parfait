@@ -5,7 +5,7 @@ import 'package:flutter/rendering.dart'
     show ClipRectLayer, LayerHandle, PipelineOwner, RenderProxyBox;
 import 'package:flutter/widgets.dart';
 
-import '../../app/theme/func_semantic_tokens.dart';
+import '../../app/ui/ui.dart';
 
 /// Paints [child] only between the page's top and bottom safe margins, fading
 /// lines smoothly across [fadeHeight] once scrolling begins so glyphs never
@@ -25,8 +25,8 @@ class NovelTextAreaClip extends SingleChildRenderObjectWidget {
     this.controller,
   });
 
-  static const double topSafe = FuncSpacing.xs;
-  static const double fadeHeight = FuncSpacing.lg;
+  static const double topSafe = ParfaitSpacing.xs;
+  static const double fadeHeight = ParfaitSpacing.lg;
 
   final double bottomInset;
   final Color fadeColor;

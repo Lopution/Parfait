@@ -2,9 +2,7 @@ import 'package:flutter/widgets.dart';
 
 import '../../app/format/app_format.dart';
 import '../../app/motion/app_overlays.dart';
-import '../../app/theme/func_semantic_tokens.dart';
-import '../../app/ui/controls/parfait_button.dart';
-import '../../app/ui/theme/parfait_theme_data.dart';
+import '../../app/ui/ui.dart';
 import '../../app/widgets/edge_icon_buttons.dart';
 import '../../core/illust/ranking_repository.dart';
 import '../../l10n/context.dart';
@@ -59,8 +57,8 @@ class RankingDateBar extends StatelessWidget {
       child: Padding(
         // The button's label, not its padding, ends on the margin.
         padding: const EdgeInsetsDirectional.only(
-          start: FuncSpacing.lg,
-          end: FuncSpacing.lg - EdgeIconButtons.glyphInset,
+          start: ParfaitSpacing.lg,
+          end: ParfaitSpacing.lg - EdgeIconButtons.glyphInset,
         ),
         child: Row(
           children: [

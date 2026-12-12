@@ -1,7 +1,5 @@
 import 'package:flutter/widgets.dart';
 
-import '../../../app/ui/controls/parfait_button.dart';
-
 import '../../../app/widgets/feed/feed_grid.dart';
 import '../../../app/widgets/feed/feed_states.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -14,8 +12,7 @@ import '../../../core/errors/error_category.dart';
 import '../../../core/paging/paged_feed_controller.dart';
 import '../../../core/illust/related_illust_controller.dart';
 import '../../../l10n/context.dart';
-import '../../../app/theme/func_semantic_tokens.dart';
-import '../../../app/ui/controls/parfait_spinner.dart';
+import '../../../app/ui/ui.dart';
 import 'on_demand_sliver.dart';
 import 'widgets/detail_section_header.dart';
 
@@ -30,11 +27,11 @@ export '../../../core/illust/related_illust_repository.dart';
 /// The first page is requested on demand ([OnDemandSliver]): only once the
 /// section is on screen on the page the user is looking at. A work whose
 /// related list already exists renders it straight away.
-const _gridMainAxisSpacing = FuncSpacing.sm;
+const _gridMainAxisSpacing = ParfaitSpacing.sm;
 
 /// The grid keeps the detail page's 16dp margin (LAYOUT-14), so its cards
 /// line up with the text, the comments and the author's works above.
-const _gridPadding = EdgeInsets.symmetric(horizontal: FuncSpacing.lg);
+const _gridPadding = EdgeInsets.symmetric(horizontal: ParfaitSpacing.lg);
 
 class RelatedIllustsSlivers extends ConsumerStatefulWidget {
   const RelatedIllustsSlivers({super.key, required this.illustId});
@@ -61,7 +58,7 @@ class _RelatedIllustsSliversState extends ConsumerState<RelatedIllustsSlivers> {
   }
 
   static Widget _indicatorBox(Widget? indicator) => Padding(
-    padding: const EdgeInsets.symmetric(vertical: FuncSpacing.xxl),
+    padding: const EdgeInsets.symmetric(vertical: ParfaitSpacing.xxl),
     child: Center(child: SizedBox(width: 22, height: 22, child: indicator)),
   );
 
@@ -108,10 +105,10 @@ class _RelatedIllustsSliversState extends ConsumerState<RelatedIllustsSlivers> {
             DetailSectionHeader(title: context.l10n.relatedWorks),
             Padding(
               padding: const EdgeInsetsDirectional.fromSTEB(
-                FuncSpacing.lg,
+                ParfaitSpacing.lg,
                 0,
-                FuncSpacing.xs,
-                FuncSpacing.lg,
+                ParfaitSpacing.xs,
+                ParfaitSpacing.lg,
               ),
               child: _errorRow(context, error, controller.refresh),
             ),
@@ -178,17 +175,17 @@ class _RelatedIllustsSliversState extends ConsumerState<RelatedIllustsSlivers> {
         else
           Padding(
             padding: const EdgeInsetsDirectional.fromSTEB(
-              FuncSpacing.lg,
+              ParfaitSpacing.lg,
               0,
-              FuncSpacing.xs,
-              FuncSpacing.lg,
+              ParfaitSpacing.xs,
+              ParfaitSpacing.lg,
             ),
             child: state.showLoadMoreError
                 ? _errorRow(context, state.loadMoreError, onLoadMore)
                 : Row(
                     children: [
                       Expanded(child: Text(l10n.feedAllHidden)),
-                      const SizedBox(width: FuncSpacing.md),
+                      const SizedBox(width: ParfaitSpacing.md),
                       ParfaitButton.quiet(
                         onPressed: onLoadMore,
                         child: Text(l10n.feedContinueLoading),
@@ -225,7 +222,7 @@ class _RelatedIllustsSliversState extends ConsumerState<RelatedIllustsSlivers> {
                     ],
                   ),
           ),
-          const SizedBox(width: FuncSpacing.md),
+          const SizedBox(width: ParfaitSpacing.md),
           ParfaitButton.quiet(
             onPressed: onRetry,
             child: Text(context.l10n.retry),
@@ -267,7 +264,7 @@ class _LoadMoreFooter extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     if (state.loadMorePhase == FeedPhase.loading) {
       return const Padding(
-        padding: EdgeInsets.symmetric(vertical: FuncSpacing.lg),
+        padding: EdgeInsets.symmetric(vertical: ParfaitSpacing.lg),
         child: Center(child: ParfaitSpinner(size: 20, strokeWidth: 2.5)),
       );
     }
@@ -276,7 +273,7 @@ class _LoadMoreFooter extends ConsumerWidget {
         error: state.loadMoreError,
         onRetry: onLoadMore,
         child: Padding(
-          padding: const EdgeInsets.symmetric(vertical: FuncSpacing.sm),
+          padding: const EdgeInsets.symmetric(vertical: ParfaitSpacing.sm),
           child: Center(
             child: ParfaitButton.quiet(
               onPressed: onLoadMore,
@@ -286,6 +283,6 @@ class _LoadMoreFooter extends ConsumerWidget {
         ),
       );
     }
-    return const SizedBox(height: FuncSpacing.sm);
+    return const SizedBox(height: ParfaitSpacing.sm);
   }
 }

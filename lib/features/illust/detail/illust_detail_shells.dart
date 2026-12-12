@@ -12,8 +12,6 @@ import '../../../app/layout/window_layout_spec.dart';
 import '../../../app/motion/hero_transition.dart';
 import '../../../app/motion/motion_tokens.dart';
 import '../../../app/pixiv_image.dart';
-import '../../../app/theme/func_semantic_tokens.dart';
-import '../../../app/theme/func_tokens.dart';
 import '../../../app/ui/ui.dart';
 import '../../../app/widgets/ambient_wash.dart';
 import '../../../app/widgets/app_top_bar.dart';
@@ -148,7 +146,7 @@ class IllustDetailTwoPaneShell extends StatelessWidget {
                     center: Alignment.center,
                     radius: 1.05,
                     colors: [
-                      FuncTokens.transparent,
+                      const Color(0x00000000),
                       isDark
                           ? const Color(0x47000000)
                           : const Color(0x0A000000),
@@ -160,10 +158,10 @@ class IllustDetailTwoPaneShell extends StatelessWidget {
               ColoredBox(color: colors.surfaces.pageGrouped),
             Padding(
               padding: EdgeInsetsDirectional.fromSTEB(
-                FuncSpacing.lg + startSafe,
-                FuncSpacing.lg + safePadding.top,
-                FuncSpacing.lg + (isTabletop ? endSafe : 0),
-                FuncSpacing.lg + (isTabletop ? 0 : safePadding.bottom),
+                ParfaitSpacing.lg + startSafe,
+                ParfaitSpacing.lg + safePadding.top,
+                ParfaitSpacing.lg + (isTabletop ? endSafe : 0),
+                ParfaitSpacing.lg + (isTabletop ? 0 : safePadding.bottom),
               ),
               child: DetailImagePager(
                 entity: entity,
@@ -182,8 +180,8 @@ class IllustDetailTwoPaneShell extends StatelessWidget {
             ),
             if (!downloadMode)
               PositionedDirectional(
-                top: FuncSpacing.md + safePadding.top,
-                start: FuncSpacing.md + startSafe,
+                top: ParfaitSpacing.md + safePadding.top,
+                start: ParfaitSpacing.md + startSafe,
                 child: HeroChrome(
                   child: ArtworkControls.pill(
                     context: context,
@@ -202,7 +200,9 @@ class IllustDetailTwoPaneShell extends StatelessWidget {
                               ? UiIcons.close
                               : UiIcons.arrowBack,
                           iconSize: 20,
-                          foregroundColor: isDark ? FuncTokens.white : null,
+                          foregroundColor: isDark
+                              ? const Color(0xFFFFFFFF)
+                              : null,
                         );
                       },
                     ),
@@ -464,7 +464,7 @@ PreferredSizeWidget buildIllustDetailInspectorAppBar(
   final l10n = context.l10n;
   return AppTopBar(
     automaticallyImplyLeading: false,
-    titleSpacing: FuncSpacing.lg,
+    titleSpacing: ParfaitSpacing.lg,
     backgroundColor: ParfaitTheme.colorsOf(context).surfaces.inset,
     title: SelectionContainer.disabled(
       child: Text(
@@ -551,7 +551,7 @@ List<Widget> buildIllustDetailImageSlivers({
             child: Padding(
               padding: index == shownPages - 1
                   ? EdgeInsets.zero
-                  : const EdgeInsets.only(bottom: FuncSpacing.sm),
+                  : const EdgeInsets.only(bottom: ParfaitSpacing.sm),
               child: KeyedSubtree(
                 key: scroll.keyForPage(index),
                 child: SelectionContainer.disabled(
@@ -644,8 +644,8 @@ List<Widget> buildIllustDetailMetaSlivers(
   SliverToBoxAdapter(
     child: SizedBox(
       height: twoPane || embeddedInspector
-          ? FuncSpacing.xl
-          : DetailActionBar.restingExtent(context) + FuncSpacing.md,
+          ? ParfaitSpacing.xl
+          : DetailActionBar.restingExtent(context) + ParfaitSpacing.md,
     ),
   ),
 ];

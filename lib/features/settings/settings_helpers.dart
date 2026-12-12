@@ -8,7 +8,6 @@ import 'package:go_router/go_router.dart';
 import '../../app/layout/content_widths.dart';
 import '../../app/motion/motion_tokens.dart';
 import '../../app/navigation/func_page.dart';
-import '../../app/theme/func_semantic_tokens.dart';
 import '../../app/ui/ui.dart';
 import '../../app/widgets/app_top_bar.dart';
 import '../../app/widgets/confirm_dialog.dart';
@@ -60,7 +59,7 @@ class _SettingsNarrowBody extends StatelessWidget {
     if (embedded) {
       body = ScrollEdgeFade(
         axis: Axis.vertical,
-        fadeExtent: FuncSpacing.lg,
+        fadeExtent: ParfaitSpacing.lg,
         child: body,
       );
     }

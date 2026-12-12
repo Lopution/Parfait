@@ -5,7 +5,6 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../app/clipboard.dart';
 import '../../app/layout/content_widths.dart';
-import '../../app/theme/func_semantic_tokens.dart';
 import '../../app/ui/ui.dart';
 import '../../app/widgets/edge_icon_buttons.dart';
 import '../../app/widgets/errors/error_details.dart';
@@ -46,7 +45,7 @@ class ProfileAboutTab extends ConsumerWidget {
     // Rows ending in icon buttons pad themselves (LAYOUT-15); the rest sit
     // in the page margin.
     Widget inMargin(Widget child) => Padding(
-      padding: const EdgeInsets.symmetric(horizontal: FuncSpacing.lg),
+      padding: const EdgeInsets.symmetric(horizontal: ParfaitSpacing.lg),
       child: child,
     );
     final entries = <Widget>[
@@ -72,7 +71,7 @@ class ProfileAboutTab extends ConsumerWidget {
         ),
       inMargin(
         const Padding(
-          padding: EdgeInsets.symmetric(vertical: FuncSpacing.sm),
+          padding: EdgeInsets.symmetric(vertical: ParfaitSpacing.sm),
           child: ParfaitDivider(),
         ),
       ),
@@ -82,7 +81,7 @@ class ProfileAboutTab extends ConsumerWidget {
           style: const TextStyle(fontWeight: FontWeight.bold),
         ),
       ),
-      const SizedBox(height: FuncSpacing.sm),
+      const SizedBox(height: ParfaitSpacing.sm),
       for (final statistic in statistics)
         inMargin(ProfileStatistic(statistic: statistic)),
     ];
@@ -93,8 +92,8 @@ class ProfileAboutTab extends ConsumerWidget {
           key: PageStorageKey('profile-about-${user.id}'),
           restorationId: 'profile-about-${user.id}',
           padding: EdgeInsets.only(
-            top: FuncSpacing.md,
-            bottom: FuncSpacing.xxl + MediaQuery.paddingOf(context).bottom,
+            top: ParfaitSpacing.md,
+            bottom: ParfaitSpacing.xxl + MediaQuery.paddingOf(context).bottom,
           ),
           children: entries,
         ),
@@ -106,8 +105,8 @@ class ProfileAboutTab extends ConsumerWidget {
 /// The margin of an About row that ends in icon buttons: the last glyph,
 /// not its target, ends on the page margin (LAYOUT-15).
 const _buttonRowMargin = EdgeInsetsDirectional.only(
-  start: FuncSpacing.lg,
-  end: FuncSpacing.lg - EdgeIconButtons.glyphInset,
+  start: ParfaitSpacing.lg,
+  end: ParfaitSpacing.lg - EdgeIconButtons.glyphInset,
 );
 
 class _ProfileAboutTextEntry extends StatelessWidget {
@@ -119,14 +118,14 @@ class _ProfileAboutTextEntry extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Padding(
     padding: const EdgeInsets.symmetric(
-      horizontal: FuncSpacing.lg,
-      vertical: FuncSpacing.sm,
+      horizontal: ParfaitSpacing.lg,
+      vertical: ParfaitSpacing.sm,
     ),
     child: Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Text(label, style: const TextStyle(fontWeight: FontWeight.bold)),
-        const SizedBox(height: FuncSpacing.xs),
+        const SizedBox(height: ParfaitSpacing.xs),
         Text(value),
       ],
     ),
@@ -149,7 +148,7 @@ class _ProfileIntroductionState extends ConsumerState<_ProfileIntroduction>
     with InlineTranslation {
   @override
   Widget build(BuildContext context) => Padding(
-    padding: const EdgeInsets.symmetric(vertical: FuncSpacing.sm),
+    padding: const EdgeInsets.symmetric(vertical: ParfaitSpacing.sm),
     child: Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -173,7 +172,7 @@ class _ProfileIntroductionState extends ConsumerState<_ProfileIntroduction>
           ),
         ),
         Padding(
-          padding: const EdgeInsets.symmetric(horizontal: FuncSpacing.lg),
+          padding: const EdgeInsets.symmetric(horizontal: ParfaitSpacing.lg),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
@@ -210,13 +209,13 @@ class _ProfileSocialLinkRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Padding(
     padding: _buttonRowMargin.add(
-      const EdgeInsets.symmetric(vertical: FuncSpacing.sm),
+      const EdgeInsets.symmetric(vertical: ParfaitSpacing.sm),
     ),
     child: Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Text(label, style: const TextStyle(fontWeight: FontWeight.bold)),
-        const SizedBox(height: FuncSpacing.xs),
+        const SizedBox(height: ParfaitSpacing.xs),
         Row(
           children: [
             Expanded(child: Text(value)),

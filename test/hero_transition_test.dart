@@ -8,7 +8,7 @@ import 'package:parfait/app/motion/hero_transition.dart';
 import 'package:parfait/app/navigation/func_page.dart';
 import 'package:parfait/app/navigation/route_extras.dart';
 import 'package:parfait/app/pixiv_image.dart';
-import 'package:parfait/app/theme/func_semantic_tokens.dart';
+import 'package:parfait/app/ui/ui.dart';
 import 'package:parfait/app/ui/theme/material_host_adapter.dart';
 import 'package:parfait/app/widgets/app_top_bar.dart';
 import 'package:parfait/core/entity/illust_store.dart';
@@ -231,7 +231,7 @@ void main() {
         MaterialApp(
           theme: replicaTheme(Brightness.light),
           home: const IllustHeroCardFrame(
-            borderRadius: FuncShape.cover,
+            borderRadius: ParfaitShape.cover,
             child: ColoredBox(color: Colors.red),
           ),
         ),
@@ -240,7 +240,7 @@ void main() {
       final clip = tester.widget<ClipRSuperellipse>(
         find.byType(ClipRSuperellipse),
       );
-      expect(clip.borderRadius, FuncShape.cover);
+      expect(clip.borderRadius, ParfaitShape.cover);
     },
   );
 

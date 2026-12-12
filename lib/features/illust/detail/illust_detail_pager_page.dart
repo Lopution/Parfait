@@ -27,7 +27,6 @@ import '../../../app/motion/still_work.dart';
 import '../../../app/motion/swipe_paging.dart';
 import '../../../app/pixiv_image.dart';
 import '../../../app/scroll_behavior.dart';
-import '../../../app/theme/func_semantic_tokens.dart';
 import '../../../app/widgets/feed/illust_pager_source.dart';
 import '../../../app/widgets/feed/feed_text_warmup.dart';
 import '../../../core/entity/illust_store.dart';
@@ -585,7 +584,7 @@ class _PagerEdgeNavButton extends StatelessWidget {
     return Positioned.directional(
       textDirection: Directionality.of(context),
       start: isStart ? 0 : null,
-      end: isStart ? null : FuncSpacing.lg,
+      end: isStart ? null : ParfaitSpacing.lg,
       top: 56.0 + 48,
       bottom: 88,
       width: 52,

@@ -9,8 +9,6 @@ import '../tokens/parfait_palette.dart';
 import 'parfait_theme_data.dart';
 import 'surface_scope.dart';
 
-export 'parfait_theme_data.dart' show parfaitThemeForCustomSurface;
-
 /// Bridges [ParfaitThemeData] into Material's [ThemeData.extensions] so bare
 /// `MaterialApp(theme: replicaTheme(...))` widget tests resolve the exact
 /// ambient [ParfaitThemeData] without needing an explicit ancestor.

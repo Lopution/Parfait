@@ -1,6 +1,5 @@
 import 'package:flutter/widgets.dart';
 
-import '../../app/theme/func_semantic_tokens.dart';
 import '../../app/ui/ui.dart';
 import '../../app/icons/ui_icons.dart';
 
@@ -29,8 +28,8 @@ class SearchSectionHeader extends StatelessWidget {
       constraints: const BoxConstraints(minHeight: ParfaitSpacing.touchMin),
       child: Padding(
         padding: EdgeInsetsDirectional.only(
-          start: FuncSpacing.lg,
-          end: trailing != null ? FuncSpacing.xs : FuncSpacing.lg,
+          start: ParfaitSpacing.lg,
+          end: trailing != null ? ParfaitSpacing.xs : ParfaitSpacing.lg,
         ),
         child: Row(
           children: [
@@ -58,7 +57,7 @@ class SearchSectionHeader extends StatelessWidget {
       ),
     );
     return Padding(
-      padding: const EdgeInsets.only(top: FuncSpacing.sm),
+      padding: const EdgeInsets.only(top: ParfaitSpacing.sm),
       child: onTap == null
           ? Semantics(header: true, child: row)
           : MergeSemantics(

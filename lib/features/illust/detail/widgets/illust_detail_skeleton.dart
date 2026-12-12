@@ -5,7 +5,6 @@ import '../../../../app/layout/content_widths.dart';
 import '../../../../app/layout/two_pane.dart';
 import '../../../../app/layout/window_layout_spec.dart';
 import '../../../../app/navigation/home_shell_metrics.dart';
-import '../../../../app/theme/func_semantic_tokens.dart';
 import '../../../../app/ui/ui.dart';
 import '../../../../app/widgets/skeleton/func_skeleton.dart';
 import '../../../../l10n/context.dart';
@@ -48,12 +47,12 @@ class IllustDetailSkeleton extends StatelessWidget {
               secondaryMaxWidth: metrics.secondaryMaxWidth,
               primary: Padding(
                 padding: EdgeInsetsDirectional.fromSTEB(
-                  FuncSpacing.lg + startSafe,
-                  FuncSpacing.lg + safePadding.top,
-                  FuncSpacing.lg + (isTabletop ? endSafe : 0),
-                  FuncSpacing.lg + (isTabletop ? 0 : safePadding.bottom),
+                  ParfaitSpacing.lg + startSafe,
+                  ParfaitSpacing.lg + safePadding.top,
+                  ParfaitSpacing.lg + (isTabletop ? endSafe : 0),
+                  ParfaitSpacing.lg + (isTabletop ? 0 : safePadding.bottom),
                 ),
-                child: const _ImageBone(borderRadius: FuncShape.card),
+                child: const _ImageBone(borderRadius: ParfaitShape.artwork),
               ),
               secondary: DecoratedBox(
                 decoration: BoxDecoration(
@@ -69,25 +68,25 @@ class IllustDetailSkeleton extends StatelessWidget {
                   children: [
                     Padding(
                       padding: EdgeInsetsDirectional.fromSTEB(
-                        FuncSpacing.lg + (isTabletop ? startSafe : 0),
-                        (isTabletop ? 0 : safePadding.top) + FuncSpacing.md,
-                        FuncSpacing.lg + endSafe,
-                        FuncSpacing.sm,
+                        ParfaitSpacing.lg + (isTabletop ? startSafe : 0),
+                        (isTabletop ? 0 : safePadding.top) + ParfaitSpacing.md,
+                        ParfaitSpacing.lg + endSafe,
+                        ParfaitSpacing.sm,
                       ),
                       child: const Column(
                         mainAxisSize: MainAxisSize.min,
                         crossAxisAlignment: CrossAxisAlignment.stretch,
                         children: [
                           _AuthorCardBone(),
-                          SizedBox(height: FuncSpacing.sm),
+                          SizedBox(height: ParfaitSpacing.sm),
                           SizedBox(
                             height: ParfaitSpacing.touchMin,
                             child: Row(
                               children: [
                                 SkeletonBone.circle(diameter: 28),
-                                SizedBox(width: FuncSpacing.md),
+                                SizedBox(width: ParfaitSpacing.md),
                                 SkeletonBone.circle(diameter: 28),
-                                SizedBox(width: FuncSpacing.md),
+                                SizedBox(width: ParfaitSpacing.md),
                                 SkeletonBone.circle(diameter: 28),
                               ],
                             ),
@@ -135,7 +134,7 @@ class IllustDetailSkeleton extends StatelessWidget {
 }
 
 /// The artwork placeholder: full-bleed on narrow screens and framed at
-/// [FuncShape.card] inside the padded two-pane stage.
+/// [ParfaitShape.artwork] inside the padded two-pane stage.
 class _ImageBone extends StatelessWidget {
   const _ImageBone({this.borderRadius = BorderRadius.zero});
 
@@ -163,16 +162,16 @@ class _AuthorCardBone extends StatelessWidget {
       decoration: ShapeDecoration(
         color: parfait.isDark ? colors.surfaces.inset : colors.surfaces.group,
         shape: RoundedSuperellipseBorder(
-          borderRadius: FuncShape.panel,
+          borderRadius: ParfaitShape.card,
           side: BorderSide(color: colors.neutralHairline),
         ),
       ),
       child: Padding(
-        padding: const EdgeInsets.all(FuncSpacing.md),
+        padding: const EdgeInsets.all(ParfaitSpacing.md),
         child: Row(
           children: [
             const SkeletonBone.circle(diameter: 40),
-            const SizedBox(width: FuncSpacing.lg + FuncSpacing.xs),
+            const SizedBox(width: ParfaitSpacing.lg + ParfaitSpacing.xs),
             Expanded(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
@@ -192,11 +191,11 @@ class _AuthorCardBone extends StatelessWidget {
                 ],
               ),
             ),
-            const SizedBox(width: FuncSpacing.sm),
+            const SizedBox(width: ParfaitSpacing.sm),
             const SkeletonBone(
               width: 96,
               height: 36,
-              borderRadius: FuncShape.pill,
+              borderRadius: ParfaitShape.pill,
             ),
           ],
         ),
@@ -206,7 +205,7 @@ class _AuthorCardBone extends StatelessWidget {
 }
 
 /// The info block's bones in [InfoBlock]'s order: title → (narrow author
-/// panel) → stats → tags section, inside the same `FuncSpacing.lg` padding.
+/// panel) → stats → tags section, inside the same `ParfaitSpacing.lg` padding.
 class _MetaBones extends StatelessWidget {
   const _MetaBones({required this.wide});
 
@@ -217,10 +216,10 @@ class _MetaBones extends StatelessWidget {
     final typography = ParfaitTheme.of(context).typography;
     return Padding(
       padding: EdgeInsets.fromLTRB(
-        FuncSpacing.lg,
-        wide ? FuncSpacing.md : FuncSpacing.sm,
-        FuncSpacing.lg,
-        FuncSpacing.lg,
+        ParfaitSpacing.lg,
+        wide ? ParfaitSpacing.md : ParfaitSpacing.sm,
+        ParfaitSpacing.lg,
+        ParfaitSpacing.lg,
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -230,27 +229,39 @@ class _MetaBones extends StatelessWidget {
             child: SkeletonBone.text(style: typography.workTitle),
           ),
           if (!wide) ...[
-            const SizedBox(height: FuncSpacing.sm),
+            const SizedBox(height: ParfaitSpacing.sm),
             const _AuthorCardBone(),
           ],
-          SizedBox(height: wide ? FuncSpacing.sm : FuncSpacing.md),
+          SizedBox(height: wide ? ParfaitSpacing.sm : ParfaitSpacing.md),
           FractionallySizedBox(
             widthFactor: 0.56,
             child: SkeletonBone.text(style: typography.bodySmall),
           ),
-          const SizedBox(height: FuncSpacing.lg),
+          const SizedBox(height: ParfaitSpacing.lg),
           FractionallySizedBox(
             widthFactor: 0.24,
             child: SkeletonBone.text(style: typography.titleSmall),
           ),
-          const SizedBox(height: FuncSpacing.sm),
+          const SizedBox(height: ParfaitSpacing.sm),
           const Row(
             children: [
-              SkeletonBone(width: 56, height: 32, borderRadius: FuncShape.pill),
-              SizedBox(width: FuncSpacing.sm),
-              SkeletonBone(width: 72, height: 32, borderRadius: FuncShape.pill),
-              SizedBox(width: FuncSpacing.sm),
-              SkeletonBone(width: 48, height: 32, borderRadius: FuncShape.pill),
+              SkeletonBone(
+                width: 56,
+                height: 32,
+                borderRadius: ParfaitShape.pill,
+              ),
+              SizedBox(width: ParfaitSpacing.sm),
+              SkeletonBone(
+                width: 72,
+                height: 32,
+                borderRadius: ParfaitShape.pill,
+              ),
+              SizedBox(width: ParfaitSpacing.sm),
+              SkeletonBone(
+                width: 48,
+                height: 32,
+                borderRadius: ParfaitShape.pill,
+              ),
             ],
           ),
         ],

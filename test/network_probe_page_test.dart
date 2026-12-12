@@ -2,7 +2,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-import 'package:parfait/app/theme/func_tokens.dart';
+import 'package:parfait/app/ui/ui.dart';
 import 'package:parfait/core/network/compat/network_contracts.dart'
     hide NetworkMode;
 import 'package:parfait/core/network/compat/network_probe.dart';
@@ -70,9 +70,12 @@ void main() {
     // Counts row: one badge per observed conclusion plus its count, and the
     // failed-probe tally.
     expect(find.text('可访问'), findsOneWidget);
+    final okText = find.text('可访问');
     expect(
-      tester.widget<Text>(find.text('可访问')).style?.color,
-      FuncTokens.white,
+      tester.widget<Text>(okText).style?.color,
+      ParfaitTheme.colorsOf(
+        tester.element(okText),
+      ).networkProbeSuccess.foreground,
     );
     expect(find.text(' ×2'), findsOneWidget);
     // The worst conclusion appears twice: the counts row and the worst row.

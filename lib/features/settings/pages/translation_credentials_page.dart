@@ -6,7 +6,6 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../app/icons/app_icons.dart';
 import '../../../app/icons/ui_icons.dart';
 import '../../../app/motion/reveal.dart';
-import '../../../app/theme/func_semantic_tokens.dart';
 import '../../../app/ui/ui.dart';
 import '../../../app/widgets/confirm_dialog.dart';
 import '../../../app/widgets/settings/settings_action_tile.dart';
@@ -277,7 +276,7 @@ class _TranslationCredentialsPageState
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                const SizedBox(height: FuncSpacing.sm),
+                const SizedBox(height: ParfaitSpacing.sm),
                 ..._fields(),
                 Reveal(
                   child: switch (_status) {
@@ -293,8 +292,8 @@ class _TranslationCredentialsPageState
                   child: ParfaitButton.primary(
                     onPressed: _busy ? null : _save,
                     padding: const EdgeInsets.symmetric(
-                      horizontal: FuncSpacing.lg,
-                      vertical: FuncSpacing.md,
+                      horizontal: ParfaitSpacing.lg,
+                      vertical: ParfaitSpacing.md,
                     ),
                     minSize: const Size(0, 44),
                     icon: _busy && !_clearing ? null : AppIcons.save,
@@ -303,7 +302,7 @@ class _TranslationCredentialsPageState
                       children: [
                         if (_busy && !_clearing) ...[
                           const _BusyIndicator(),
-                          const SizedBox(width: FuncSpacing.sm),
+                          const SizedBox(width: ParfaitSpacing.sm),
                         ],
                         Flexible(
                           child: Text(
@@ -380,7 +379,7 @@ class _TranslationCredentialsPageState
     String? helper,
   }) {
     return Padding(
-      padding: const EdgeInsets.only(bottom: FuncSpacing.md),
+      padding: const EdgeInsets.only(bottom: ParfaitSpacing.md),
       child: ParfaitTextField(
         controller: controller,
         obscureText: obscure,
@@ -406,7 +405,7 @@ class _StatusLine extends StatelessWidget {
   Widget build(BuildContext context) {
     final colors = ParfaitTheme.of(context).colors;
     return Padding(
-      padding: const EdgeInsets.only(bottom: FuncSpacing.md),
+      padding: const EdgeInsets.only(bottom: ParfaitSpacing.md),
       child: Row(
         children: [
           Icon(
@@ -414,7 +413,7 @@ class _StatusLine extends StatelessWidget {
             size: 18,
             color: isError ? colors.danger : colors.accentGraphic,
           ),
-          const SizedBox(width: FuncSpacing.sm),
+          const SizedBox(width: ParfaitSpacing.sm),
           Expanded(
             child: Text(text, style: TextStyle(color: colors.textSecondary)),
           ),

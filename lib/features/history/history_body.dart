@@ -6,7 +6,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../app/icons/app_icons.dart';
 import '../../app/icons/ui_icons.dart';
 import '../../app/motion/removal.dart';
-import '../../app/theme/func_semantic_tokens.dart';
+import '../../app/ui/ui.dart';
 import '../../app/widgets/feed/feed_grid.dart';
 import '../../app/widgets/feed/feed_states.dart';
 import '../../app/widgets/feed/illust_card.dart';
@@ -121,8 +121,8 @@ class HistoryBody extends ConsumerWidget {
           slivers: [
             IllustFeedGrid(
               padding: const EdgeInsets.symmetric(
-                horizontal: FuncSpacing.lg - FuncSpacing.xxs,
-                vertical: FuncSpacing.sm,
+                horizontal: ParfaitSpacing.lg - ParfaitSpacing.xxs,
+                vertical: ParfaitSpacing.sm,
               ),
               mainAxisSpacing: IllustFeedGrid.defaultMainAxisSpacing,
               itemCount: entries.length,

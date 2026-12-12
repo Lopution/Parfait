@@ -13,7 +13,6 @@ import '../../../app/layout/input_modality.dart';
 import '../../../app/motion/removal.dart';
 import '../../../app/motion/state_icon_switcher.dart';
 import '../../../app/navigation/route_facade.dart';
-import '../../../app/theme/func_semantic_tokens.dart';
 import '../../../app/ui/ui.dart';
 import '../../../app/widgets/app_menu_button.dart';
 import '../../../app/widgets/app_top_bar.dart';
@@ -288,17 +287,17 @@ class _DownloadTasksPageState extends ConsumerState<DownloadTasksPage>
     ];
     final paperSurface = settingsPageSurface(context);
     final cardSurface = ParfaitTheme.of(context).colors.surfaces.group;
-    final groupedPad = FuncSpacing.sm + FuncSpacing.xs;
+    final groupedPad = ParfaitSpacing.sm + ParfaitSpacing.xs;
     final bottomSafe = MediaQuery.paddingOf(context).bottom;
     final listPadding = entries.isEmpty
         ? EdgeInsets.zero
         : EdgeInsets.fromLTRB(
-            FuncSpacing.lg,
+            ParfaitSpacing.lg,
             entries.first is _GroupedEntry
                 ? groupedPad - _groupGap
-                : FuncSpacing.sm,
-            FuncSpacing.lg,
-            (entries.last is _GroupedEntry ? groupedPad : FuncSpacing.sm) +
+                : ParfaitSpacing.sm,
+            ParfaitSpacing.lg,
+            (entries.last is _GroupedEntry ? groupedPad : ParfaitSpacing.sm) +
                 bottomSafe,
           );
     return PopScope(
@@ -385,7 +384,7 @@ class _DownloadTasksPageState extends ConsumerState<DownloadTasksPage>
                                   e is _GroupedEntry ? e.groupId : null,
                               ],
                               color: cardSurface,
-                              borderRadius: FuncShape.panel,
+                              borderRadius: ParfaitShape.group,
                               leadingGap: _groupGap,
                               findChildIndexCallback: (key) =>
                                   _indexOfKey(entries, key),
@@ -437,7 +436,7 @@ class _DownloadTasksPageState extends ConsumerState<DownloadTasksPage>
         dense: true,
       ),
       _TaskEntry(:final task) => Padding(
-        padding: EdgeInsets.only(top: afterSurface ? FuncSpacing.xs : 0),
+        padding: EdgeInsets.only(top: afterSurface ? ParfaitSpacing.xs : 0),
         child: _taskRow(task, orderedTaskIds: orderedTaskIds),
       ),
     },
@@ -464,7 +463,7 @@ class _DownloadTasksPageState extends ConsumerState<DownloadTasksPage>
 String _taskRowKey(String taskId) => 'download-task-$taskId';
 
 /// Space above each group's surface: two groups sit this far apart.
-const _groupGap = FuncSpacing.sm;
+const _groupGap = ParfaitSpacing.sm;
 
 int? _indexOfKey(List<_DownloadEntry> entries, Key key) {
   if (key is! ValueKey<String>) return null;

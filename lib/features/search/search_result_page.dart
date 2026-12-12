@@ -9,7 +9,6 @@ import '../../app/layout/deferred_cache_scroll_view.dart';
 import '../../app/motion/motion_tokens.dart';
 import '../../app/navigation/route_search_facade.dart';
 import '../../app/pull_to_refresh.dart';
-import '../../app/theme/func_semantic_tokens.dart';
 import '../../app/ui/ui.dart';
 import '../../app/widgets/app_top_bar.dart';
 import '../../app/widgets/feed/desktop_gallery_controls.dart';
@@ -331,7 +330,9 @@ class _SearchResultPageState extends ConsumerState<SearchResultPage>
     return DesktopCommandActionsAnchor(
       action: hideWideSearchControls && filterButton != null
           ? Padding(
-              padding: const EdgeInsets.symmetric(horizontal: FuncSpacing.xxs),
+              padding: const EdgeInsets.symmetric(
+                horizontal: ParfaitSpacing.xxs,
+              ),
               child: filterButton,
             )
           : null,
@@ -353,8 +354,8 @@ class _SearchResultPageState extends ConsumerState<SearchResultPage>
                     children: [
                       Padding(
                         padding: EdgeInsetsDirectional.only(
-                          start: impliesDismissal ? 0 : FuncSpacing.lg,
-                          end: FuncSpacing.md,
+                          start: impliesDismissal ? 0 : ParfaitSpacing.lg,
+                          end: ParfaitSpacing.md,
                         ),
                         child: SizedBox(
                           width: PageHeader.searchFieldWidth(context),
@@ -369,12 +370,12 @@ class _SearchResultPageState extends ConsumerState<SearchResultPage>
               if (hasCommandBar)
                 DesktopGalleryControls(visible: showGalleryControls),
               if (hideWideSearchControls && showGalleryControls)
-                const SizedBox(width: FuncSpacing.sm),
+                const SizedBox(width: ParfaitSpacing.sm),
               if (!hideWideSearchControls)
                 if (filterButton != null)
                   Padding(
                     padding: EdgeInsetsDirectional.only(
-                      end: wide ? FuncSpacing.xs : 0,
+                      end: wide ? ParfaitSpacing.xs : 0,
                     ),
                     child: filterButton,
                   )
@@ -547,7 +548,7 @@ class _WorkSearchFeed extends ConsumerWidget {
           .items;
       if (entities.isEmpty) return _EmptySearchResult(query: query);
       sliver = SliverPadding(
-        padding: const EdgeInsets.only(top: FuncSpacing.sm),
+        padding: const EdgeInsets.only(top: ParfaitSpacing.sm),
         sliver: SliverCardList(
           itemCount: entities.length,
           firstId: entities.first.id,
@@ -666,14 +667,14 @@ class _FilterSummaryBar extends StatelessWidget {
         child: SingleChildScrollView(
           scrollDirection: Axis.horizontal,
           padding: const EdgeInsets.symmetric(
-            horizontal: FuncSpacing.lg,
-            vertical: FuncSpacing.xs,
+            horizontal: ParfaitSpacing.lg,
+            vertical: ParfaitSpacing.xs,
           ),
           child: Row(
             children: [
               for (final label in labels) ...[
                 ParfaitChip(label: Text(label), onTap: onEdit),
-                const SizedBox(width: FuncSpacing.sm),
+                const SizedBox(width: ParfaitSpacing.sm),
               ],
               ParfaitChip(
                 avatar: const Icon(AppIcons.filterOff, size: 16),

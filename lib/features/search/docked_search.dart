@@ -6,7 +6,6 @@ import 'package:flutter/widgets.dart';
 
 import '../../app/motion/app_overlays.dart';
 import '../../app/navigation/docked_search_contract.dart';
-import '../../app/theme/func_semantic_tokens.dart';
 import '../../app/ui/ui.dart';
 import '../../app/widgets/page_header.dart';
 import '../../core/search/search_models.dart';
@@ -138,7 +137,7 @@ Rect _rectFor(Rect trigger, Size area) {
     left = trigger.right - width;
   }
   left = left.clamp(_edge, math.max(_edge, area.width - width - _edge));
-  final top = math.max(FuncSpacing.xs, trigger.bottom + _gap);
+  final top = math.max(ParfaitSpacing.xs, trigger.bottom + _gap);
   final height = math.max(0.0, area.height - top - _edge);
   return Rect.fromLTWH(left, top, width, height);
 }
@@ -183,7 +182,7 @@ class _DockedSearchPanelState extends State<DockedSearchPanel> {
     final theme = ParfaitTheme.of(context);
     return ParfaitSurface(
       level: SurfaceLevel.floating,
-      borderRadius: FuncShape.panel,
+      borderRadius: ParfaitShape.menu,
       borderSide: BorderSide(color: theme.colors.neutralHairline),
       shadows: theme.isDark
           ? ParfaitElevation.floatingDark
@@ -210,10 +209,10 @@ class _DockedSearchPanelState extends State<DockedSearchPanel> {
             children: [
               Padding(
                 padding: const EdgeInsetsDirectional.fromSTEB(
-                  FuncSpacing.md,
-                  FuncSpacing.md,
-                  FuncSpacing.sm,
-                  FuncSpacing.sm,
+                  ParfaitSpacing.md,
+                  ParfaitSpacing.md,
+                  ParfaitSpacing.sm,
+                  ParfaitSpacing.sm,
                 ),
                 child: Row(
                   children: [
