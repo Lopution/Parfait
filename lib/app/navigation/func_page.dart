@@ -259,15 +259,20 @@ class _FuncPageRoute<T> extends PageRoute<T> {
           reverseCurve: Curves.easeInOutCubic,
         );
 
-  /// Layer opacity for [_sharedElementStage]: `1.0` (zero `OpacityLayer`)
-  /// whenever the opaque backdrop lets the foreground cover veil handle the
-  /// fade. Subscribes directly to [controller] + [_canvasBackdropFactor] so
-  /// each 120Hz frame notifies listeners once rather than twice.
+  /// Layer opacity for [_sharedElementStage]: `1.0` when the foreground veil
+  /// fades content, `1/255` strictly on takeoff frame 0 (`t == 0`), and `0`
+  /// across `t ∈ (0, 0.3]` (zero full-screen `OpacityLayer` during flight).
   late final Animation<double> _contentLayerOpacity = _CombinedAnimation(
     controller!,
     _canvasBackdropFactor,
     _contentFade,
-    () => _veilAlpha() > 0.0 ? 1.0 : _contentFade.value.clamp(0.0, 1.0),
+    () => _veilAlpha() > 0.0
+        ? 1.0
+        : _backdrop &&
+              controller!.status == AnimationStatus.forward &&
+              controller!.value == 0.0
+        ? _Primed._faintest
+        : _contentFade.value.clamp(0.0, 1.0),
   );
 
   double _veilAlpha() {

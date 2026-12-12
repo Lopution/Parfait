@@ -175,7 +175,9 @@ ShapeDecoration navLensDecoration(
   final t = lift.clamp(0.0, 1.0);
   final alpha = opacity.clamp(0.0, 1.0);
 
-  final restingFill = colors.surfaces.inset;
+  final restingFill = dark
+      ? colors.elevatedSurfaces.floating
+      : colors.surfaces.inset;
   final liftedFill = dark
       ? Color.alphaBlend(
           const Color.from(alpha: 0.14, red: 1, green: 1, blue: 1),
@@ -257,12 +259,7 @@ class FuncBottomNavDock extends StatefulWidget {
   /// (or null on cancel). Returns true when the host took over settling and
   /// switching so the dock does not snap back or replay a full branch switch.
   final bool Function(int? targetIndex)? onLensScrubEnd;
-  final Widget Function(
-    int index,
-    bool highlighted,
-    double lensFocus,
-    VoidCallback onSemanticTap,
-  )
+  final Widget Function(int index, bool highlighted, VoidCallback onSemanticTap)
   itemBuilder;
 
   @override
@@ -616,7 +613,7 @@ class _FuncBottomNavDockState extends State<FuncBottomNavDock>
                         width: slotWidth * scaleX,
                         height: trackHeight * scaleY,
                       );
-                      final activeColor = theme.colors.accentGraphic;
+                      final activeColor = theme.colors.accentText;
                       // When the lens is settled on the active tab, paint the
                       // active tab's tint directly and disable DockLensComposite
                       // so normal home scrolling pays 0 ClipPath/ColorFilter
@@ -670,7 +667,6 @@ class _FuncBottomNavDockState extends State<FuncBottomNavDock>
                             child: widget.itemBuilder(
                               i,
                               i == widget.selectedIndex,
-                              0.0,
                               () => widget.onSelected(i),
                             ),
                           ),

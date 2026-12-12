@@ -1192,7 +1192,7 @@ void main() {
               count: 5,
               selectedIndex: selected,
               onSelected: (i) => selected = i,
-              itemBuilder: (i, _, _, _) => Center(child: Text('$i')),
+              itemBuilder: (i, _, _) => Center(child: Text('$i')),
             ),
           ),
         ),

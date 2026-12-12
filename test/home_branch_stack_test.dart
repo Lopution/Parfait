@@ -41,6 +41,7 @@ import 'helpers/view_size.dart';
 import 'helpers/pixiv_router.dart';
 import 'helpers/platform_channels.dart';
 import 'helpers/prompt_host.dart';
+
 import 'package:parfait/app/icons/ui_icons.dart';
 
 /// A split-screen phone height: the "me" dashboard at the root of the
@@ -821,7 +822,7 @@ void main() {
                     count: 3,
                     selectedIndex: 0,
                     onSelected: (i) => selected = i,
-                    itemBuilder: (i, _, _, _) => Center(child: Text('T$i')),
+                    itemBuilder: (i, _, _) => Center(child: Text('T$i')),
                   ),
                 );
               },
