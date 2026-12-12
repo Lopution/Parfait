@@ -757,8 +757,12 @@ void main() {
         if (checkClip) expect(counts['saveLayerClip'] ?? 0, 0);
       }
 
-      // Switching modes / suppression never remounts the child subtree.
+      // Switching modes / suppression / motion never remounts children,
+      // ultra -> standard -> none downgrades cleanly, and standard never pops
+      // sheen during motion.
+      addTearDown(() => LiquidGlassSurface.setDebugMotionOverride(null));
       var mounts = 0;
+      late BuildContext glassCtx;
       Widget mountedHarness(
         GlassMaterialMode mode, {
         bool suppressed = false,
@@ -769,21 +773,70 @@ void main() {
           child: LiquidGlassHost(
             child: LiquidGlassSuppressionScope(
               suppressed: suppressed,
-              child: LiquidGlassSurface(
-                borderRadius: ParfaitShape.pill,
-                child: _MountCounter(
-                  () => mounts++,
-                  const SizedBox(width: 240, height: 56),
-                ),
+              child: Builder(
+                builder: (c) {
+                  glassCtx = c;
+                  return LiquidGlassSurface(
+                    borderRadius: ParfaitShape.pill,
+                    child: _MountCounter(
+                      () => mounts++,
+                      const SizedBox(width: 240, height: 56),
+                    ),
+                  );
+                },
               ),
             ),
           ),
         ),
       );
+      bool hasGlassSheen() => tester
+          .widgetList<DecoratedBox>(
+            find.descendant(
+              of: find.byType(LiquidGlassSurface),
+              matching: find.byType(DecoratedBox),
+            ),
+          )
+          .any(
+            (b) =>
+                b.decoration is ShapeDecoration &&
+                (b.decoration as ShapeDecoration).gradient != null,
+          );
       await tester.pumpWidget(mountedHarness(GlassMaterialMode.none));
+      await tester.pumpWidget(mountedHarness(GlassMaterialMode.standard));
+      await tester.pump();
+      expect(_offscreen(tester)['backdrop'] ?? 0, 1);
+      expect(hasGlassSheen(), isFalse);
+      LiquidGlassSurface.setDebugMotionOverride(true);
+      await tester.pump();
+      expect(_offscreen(tester)['backdrop'] ?? 0, 0);
+      expect(hasGlassSheen(), isFalse);
+      LiquidGlassSurface.setDebugMotionOverride(false);
+      await tester.pump();
+      expect(_offscreen(tester)['backdrop'] ?? 0, 1);
       await tester.pumpWidget(mountedHarness(GlassMaterialMode.ultra));
+      expect(
+        LiquidGlassSurface.resolveEffectiveMode(
+          glassCtx,
+          shaderFilterSupportedOverride: true,
+        ),
+        GlassMaterialMode.ultra,
+      );
+      expect(
+        LiquidGlassSurface.resolveEffectiveMode(
+          glassCtx,
+          shaderFilterSupportedOverride: false,
+        ),
+        GlassMaterialMode.standard,
+      );
       await tester.pumpWidget(
         mountedHarness(GlassMaterialMode.ultra, suppressed: true),
+      );
+      expect(
+        LiquidGlassSurface.resolveEffectiveMode(
+          glassCtx,
+          shaderFilterSupportedOverride: true,
+        ),
+        GlassMaterialMode.none,
       );
       expect(mounts, 1);
     },
@@ -861,18 +914,14 @@ void main() {
       DesktopTranslucencyPolicy resolve(
         TargetPlatform platform, {
         bool active = true,
-        bool max = false,
         bool reduce = false,
       }) => DesktopTranslucencyPolicy.resolve(
         platform: platform,
         isActive: active,
-        isMaximized: max,
         reduceTransparency: reduce,
       );
 
-      final macActive = resolve(TargetPlatform.macOS);
-      expect(macActive.useNativeTranslucency, isTrue);
-      expect(macActive.useRoundedWindowCorners, isFalse);
+      expect(resolve(TargetPlatform.macOS).useNativeTranslucency, isTrue);
       expect(
         resolve(TargetPlatform.macOS, active: false).useNativeTranslucency,
         isFalse,
@@ -882,11 +931,6 @@ void main() {
         isFalse,
       );
       expect(resolve(TargetPlatform.linux).useNativeTranslucency, isFalse);
-      expect(resolve(TargetPlatform.windows).useRoundedWindowCorners, isTrue);
-      expect(
-        resolve(TargetPlatform.windows, max: true).useRoundedWindowCorners,
-        isFalse,
-      );
     },
   );
 

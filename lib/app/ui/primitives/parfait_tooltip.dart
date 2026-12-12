@@ -1,7 +1,9 @@
+import 'package:flutter/gestures.dart' show kLongPressTimeout;
 import 'package:flutter/widgets.dart';
 
 import '../../motion/motion_tokens.dart';
 import '../theme/parfait_theme_data.dart';
+import '../theme/surface_scope.dart';
 import '../tokens/parfait_elevation.dart';
 import '../tokens/parfait_shape.dart';
 import '../tokens/parfait_spacing.dart';
@@ -22,10 +24,48 @@ class ParfaitTooltip extends StatelessWidget {
     this.preferBelow = true,
   });
 
+  /// Non-motion hover dwell before showing the tooltip; stays active under
+  /// `reduceMotion` while fade motion collapses to [Duration.zero].
+  static const Duration hoverDwell = kLongPressTimeout;
+
   final String message;
   final Widget child;
   final bool excludeFromSemantics;
   final bool preferBelow;
+
+  Widget _buildBubble(BuildContext context, Animation<double> animation) {
+    final theme = ParfaitTheme.of(context);
+    final colors = theme.colors;
+    return FadeTransition(
+      opacity: animation,
+      child: IgnorePointer(
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 260),
+          child: ParfaitSurface(
+            color: SurfaceScope.resolveSurface(
+              context,
+              level: SurfaceLevel.floating,
+            ),
+            borderRadius: ParfaitShape.chip,
+            borderSide: BorderSide(color: colors.specularBorder),
+            shadows: theme.isDark
+                ? ParfaitElevation.floatingDark
+                : ParfaitElevation.groupLight,
+            padding: const EdgeInsets.symmetric(
+              horizontal: ParfaitSpacing.md,
+              vertical: ParfaitSpacing.sm,
+            ),
+            child: Text(
+              message,
+              style: theme.typography.labelMedium.copyWith(
+                color: colors.textPrimary,
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -37,22 +77,16 @@ class ParfaitTooltip extends StatelessWidget {
       );
     }
 
-    final hoverDelay = MotionTokens.resolve(
-      context,
-      MotionTokens.sharedElement,
-    );
     final animDuration = MotionTokens.resolve(context, MotionTokens.stateFade);
     return RawTooltip(
       semanticsTooltip: excludeFromSemantics ? null : message,
-      hoverDelay: hoverDelay,
+      hoverDelay: hoverDwell,
       animationStyle: animDuration == Duration.zero
           ? AnimationStyle.noAnimation
           : AnimationStyle(
               curve: Curves.easeOutCubic,
               duration: animDuration,
-              reverseDuration: Duration(
-                milliseconds: animDuration.inMilliseconds ~/ 2,
-              ),
+              reverseDuration: animDuration ~/ 2,
             ),
       positionDelegate: (pos) => positionDependentBox(
         size: pos.overlaySize,
@@ -62,36 +96,7 @@ class ParfaitTooltip extends StatelessWidget {
         preferBelow: preferBelow,
         margin: ParfaitSpacing.md,
       ),
-      tooltipBuilder: (overlayContext, animation) {
-        final theme = ParfaitTheme.of(overlayContext);
-        final colors = theme.colors;
-        return FadeTransition(
-          opacity: animation,
-          child: IgnorePointer(
-            child: ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 260),
-              child: ParfaitSurface(
-                color: colors.surfaces.floating,
-                borderRadius: ParfaitShape.chip,
-                borderSide: BorderSide(color: colors.specularBorder),
-                shadows: theme.isDark
-                    ? ParfaitElevation.floatingDark
-                    : ParfaitElevation.groupLight,
-                padding: const EdgeInsets.symmetric(
-                  horizontal: ParfaitSpacing.md,
-                  vertical: ParfaitSpacing.sm,
-                ),
-                child: Text(
-                  message,
-                  style: theme.typography.labelMedium.copyWith(
-                    color: colors.textPrimary,
-                  ),
-                ),
-              ),
-            ),
-          ),
-        );
-      },
+      tooltipBuilder: _buildBubble,
       child: child,
     );
   }

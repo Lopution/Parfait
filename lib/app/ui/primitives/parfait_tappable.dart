@@ -4,6 +4,8 @@ import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 
 import '../../motion/motion_tokens.dart';
+import '../theme/parfait_theme_data.dart';
+import '../tokens/parfait_color_engine.dart';
 import '../tokens/parfait_shape.dart';
 
 /// Unified non-Material interactive hit target with hover, focus, press
@@ -22,12 +24,14 @@ class ParfaitTappable extends StatefulWidget {
     this.onTap,
     this.onLongPress,
     this.onSecondaryTapDown,
+    this.focusNode,
     this.borderRadius = ParfaitShape.control,
     this.highlightColor,
     this.hoverColor,
     this.focusRingColor,
     this.scaleOnPress = false,
     this.minSize,
+    this.minHitSize,
     this.semanticLabel,
     this.onTapHint,
     this.semanticButton = true,
@@ -40,12 +44,18 @@ class ParfaitTappable extends StatefulWidget {
   final VoidCallback? onTap;
   final VoidCallback? onLongPress;
   final GestureTapDownCallback? onSecondaryTapDown;
+  final FocusNode? focusNode;
   final BorderRadiusGeometry borderRadius;
   final Color? highlightColor;
   final Color? hoverColor;
   final Color? focusRingColor;
   final bool scaleOnPress;
   final Size? minSize;
+
+  /// Optional outer hit-test minimum size (e.g. 48dp touch target) applied
+  /// outside the foreground hover/press/focus overlay and press scale so
+  /// visual feedback stays strictly on the inner pill.
+  final Size? minHitSize;
   final String? semanticLabel;
   final String? onTapHint;
   final bool semanticButton;
@@ -80,6 +90,9 @@ class _ParfaitTappableState extends State<ParfaitTappable>
   };
 
   Duration _fadeDuration = Duration.zero;
+  bool _pressFeedback = true;
+  bool _motionEnabled = true;
+  ParfaitColorTokens? _themeColors;
   AnimationController? _fadeController;
   Color _fromColor = _transparent;
   Color _toColor = _transparent;
@@ -104,18 +117,30 @@ class _ParfaitTappableState extends State<ParfaitTappable>
     return BorderSide.lerp(_fromBorder, _toBorder, t);
   }
 
+  bool get _scalesOnPress =>
+      widget.scaleOnPress && _pressFeedback && _motionEnabled;
+
   Color _targetOverlayColor() {
     if (!widget._interactive) return _transparent;
-    if (_pressed) return widget.highlightColor ?? const Color(0x16000000);
-    if (_hovered) return widget.hoverColor ?? const Color(0x0B000000);
-    return _transparent;
+    final hover =
+        widget.hoverColor ??
+        _themeColors?.hoverOverlay ??
+        const Color(0x0B000000);
+    if (_pressed) {
+      return _scalesOnPress
+          ? widget.highlightColor ?? (_hovered ? hover : _transparent)
+          : widget.highlightColor ??
+                _themeColors?.pressOverlay ??
+                const Color(0x16000000);
+    }
+    return _hovered ? hover : _transparent;
   }
 
   BorderSide _targetBorderSide() {
-    if (widget._interactive && _focused && widget.focusRingColor != null) {
-      return BorderSide(color: widget.focusRingColor!, width: 1.5);
-    }
-    return BorderSide.none;
+    final ring = widget.focusRingColor ?? _themeColors?.focusRing;
+    return widget._interactive && _focused && ring != null
+        ? BorderSide(color: ring, width: 1.5)
+        : BorderSide.none;
   }
 
   void _syncVisualTargets({required bool animate}) {
@@ -146,6 +171,13 @@ class _ParfaitTappableState extends State<ParfaitTappable>
     super.didChangeDependencies();
     _deactivated = false;
     _fadeDuration = MotionTokens.resolve(context, MotionTokens.stateFade);
+    _pressFeedback = MotionScope.pressFeedbackOf(context);
+    _motionEnabled = MotionTokens.enabled(context);
+    _themeColors = ParfaitTheme.maybeOf(
+      context,
+      aspect: ParfaitThemeAspect.colors,
+    )?.colors;
+    _syncVisualTargets(animate: false);
   }
 
   @override
@@ -172,7 +204,8 @@ class _ParfaitTappableState extends State<ParfaitTappable>
     if (widget._interactive != oldWidget._interactive ||
         widget.highlightColor != oldWidget.highlightColor ||
         widget.hoverColor != oldWidget.hoverColor ||
-        widget.focusRingColor != oldWidget.focusRingColor) {
+        widget.focusRingColor != oldWidget.focusRingColor ||
+        widget.scaleOnPress != oldWidget.scaleOnPress) {
       _syncVisualTargets(animate: true);
     }
   }
@@ -183,28 +216,23 @@ class _ParfaitTappableState extends State<ParfaitTappable>
     super.dispose();
   }
 
-  void _setPressed(bool value) {
-    if (_pressed == value) return;
-    _pressed = value;
+  void _syncState(VoidCallback update) {
+    update();
     if (!mounted || _deactivated) return;
     _syncVisualTargets(animate: true);
     setState(() {});
+  }
+
+  void _setPressed(bool value) {
+    if (_pressed != value) _syncState(() => _pressed = value);
   }
 
   void _setHovered(bool value) {
-    if (_hovered == value) return;
-    _hovered = value;
-    if (!mounted || _deactivated) return;
-    _syncVisualTargets(animate: true);
-    setState(() {});
+    if (_hovered != value) _syncState(() => _hovered = value);
   }
 
   void _setFocused(bool value) {
-    if (_focused == value) return;
-    _focused = value;
-    if (!mounted || _deactivated) return;
-    _syncVisualTargets(animate: true);
-    setState(() {});
+    if (_focused != value) _syncState(() => _focused = value);
   }
 
   void _activate() {
@@ -231,6 +259,7 @@ class _ParfaitTappableState extends State<ParfaitTappable>
     }
 
     content = DecoratedBox(
+      position: DecorationPosition.foreground,
       decoration: hasOverlay
           ? ShapeDecoration(
               color: overlayColor,
@@ -249,10 +278,22 @@ class _ParfaitTappableState extends State<ParfaitTappable>
         MotionSpring.spatialFast,
       );
       content = AnimatedScale(
-        scale: interactive && _pressed ? MotionTokens.pillPressScale : 1.0,
+        scale: interactive && _pressed && _scalesOnPress
+            ? MotionTokens.pillPressScale
+            : 1.0,
         duration: duration,
         curve: curve,
         child: content,
+      );
+    }
+
+    if (widget.minHitSize case final hitSize?) {
+      content = ConstrainedBox(
+        constraints: BoxConstraints(
+          minWidth: hitSize.width,
+          minHeight: hitSize.height,
+        ),
+        child: Center(widthFactor: 1, heightFactor: 1, child: content),
       );
     }
 
@@ -280,6 +321,7 @@ class _ParfaitTappableState extends State<ParfaitTappable>
       ),
     );
     return FocusableActionDetector(
+      focusNode: widget.focusNode,
       enabled: interactive,
       mouseCursor: interactive ? SystemMouseCursors.click : MouseCursor.defer,
       onShowHoverHighlight: _setHovered,

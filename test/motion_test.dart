@@ -24,6 +24,7 @@ import 'package:parfait/app/ui/theme/material_host_adapter.dart';
 import 'package:parfait/app/ui/controls/parfait_spinner.dart';
 import 'package:parfait/app/ui/controls/parfait_slider.dart';
 import 'package:parfait/app/ui/controls/parfait_switch.dart';
+import 'package:parfait/app/ui/primitives/parfait_surface.dart';
 import 'package:parfait/app/widgets/func_bottom_nav_surface.dart';
 import 'package:parfait/app/widgets/skeleton/func_skeleton.dart';
 import 'package:parfait/app/widgets/smooth_wheel_scroll.dart';
@@ -1138,7 +1139,7 @@ void main() {
       // Bubble stays compact pill-sized and visible across horizontal drag.
       final bubble = find.descendant(
         of: find.byType(CompositedTransformFollower),
-        matching: find.byType(DecoratedBox),
+        matching: find.byType(ParfaitSurface),
       );
       expect(bubble, findsOneWidget);
       expect(tester.getSize(bubble).width, lessThan(120));
@@ -1192,7 +1193,7 @@ void main() {
               count: 5,
               selectedIndex: selected,
               onSelected: (i) => selected = i,
-              itemBuilder: (i, _, _, _) => Center(child: Text('$i')),
+              itemBuilder: (i, _, _) => Center(child: Text('$i')),
             ),
           ),
         ),

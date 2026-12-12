@@ -1,3 +1,4 @@
+import 'dart:async' show unawaited;
 import 'dart:math' as math;
 
 import 'package:flutter/gestures.dart' show PointerDeviceKind;
@@ -8,6 +9,7 @@ import 'package:flutter/widgets.dart';
 import '../../haptics/app_haptics.dart';
 import '../../icons/ui_icons.dart';
 import '../../layout/form_factor.dart';
+import '../primitives/parfait_surface.dart';
 import '../theme/parfait_theme_data.dart';
 import '../theme/surface_scope.dart';
 import '../tokens/parfait_elevation.dart';
@@ -196,12 +198,16 @@ class _ParfaitMenuSurfaceState<T> extends State<_ParfaitMenuSurface<T>> {
     (_) => GlobalKey(),
   );
   int? _highlightedIndex;
+  bool _keyboardHighlight = false;
   bool _closing = false;
   bool _scrolledDuringTouch = false;
 
   bool get _isScrollable =>
       _scrollController.hasClients &&
       _scrollController.position.maxScrollExtent > 0.5;
+
+  static bool _isTouch(PointerEvent e) =>
+      e.kind == PointerDeviceKind.touch || e.kind == PointerDeviceKind.stylus;
 
   @override
   void initState() {
@@ -277,12 +283,34 @@ class _ParfaitMenuSurfaceState<T> extends State<_ParfaitMenuSurface<T>> {
     return null;
   }
 
-  void _setHighlight(int? next, {bool haptic = false}) {
-    if (_highlightedIndex == next) return;
+  void _setHighlight(
+    int? next, {
+    bool haptic = false,
+    bool fromKeyboard = false,
+  }) {
+    final prev = _highlightedIndex;
+    if (prev == next && _keyboardHighlight == fromKeyboard) return;
     if (haptic && next != null) {
       AppHaptics.select();
     }
-    setState(() => _highlightedIndex = next);
+    setState(() {
+      _highlightedIndex = next;
+      _keyboardHighlight = fromKeyboard;
+    });
+    if (fromKeyboard && next != null) {
+      final rowCtx = _rowKeys[next].currentContext;
+      if (rowCtx != null) {
+        unawaited(
+          Scrollable.ensureVisible(
+            rowCtx,
+            alignmentPolicy: prev != null && next < prev
+                ? ScrollPositionAlignmentPolicy.keepVisibleAtStart
+                : ScrollPositionAlignmentPolicy.keepVisibleAtEnd,
+            duration: Duration.zero,
+          ),
+        );
+      }
+    }
   }
 
   void _handleSlideMove(Offset globalPosition) {
@@ -305,13 +333,17 @@ class _ParfaitMenuSurfaceState<T> extends State<_ParfaitMenuSurface<T>> {
     if (enabledIndices.isEmpty) return;
     final current = _highlightedIndex;
     if (current == null) {
-      _setHighlight(delta > 0 ? enabledIndices.first : enabledIndices.last);
+      _setHighlight(
+        delta > 0 ? enabledIndices.first : enabledIndices.last,
+        fromKeyboard: true,
+      );
       return;
     }
     final pos = enabledIndices.indexOf(current);
     final nextPos = (pos + delta) % enabledIndices.length;
     _setHighlight(
       enabledIndices[nextPos < 0 ? nextPos + enabledIndices.length : nextPos],
+      fromKeyboard: true,
     );
   }
 
@@ -319,38 +351,31 @@ class _ParfaitMenuSurfaceState<T> extends State<_ParfaitMenuSurface<T>> {
     if (event is! KeyDownEvent && event is! KeyRepeatEvent) {
       return KeyEventResult.ignored;
     }
-    final key = event.logicalKey;
-    if (key == LogicalKeyboardKey.escape) {
-      _dismiss();
-      return KeyEventResult.handled;
+    switch (event.logicalKey) {
+      case LogicalKeyboardKey.escape:
+        _dismiss();
+      case LogicalKeyboardKey.arrowDown:
+        _moveHighlight(1);
+      case LogicalKeyboardKey.arrowUp:
+        _moveHighlight(-1);
+      case LogicalKeyboardKey.home:
+        final first = widget.items.indexWhere((item) => item.enabled);
+        if (first >= 0) _setHighlight(first, fromKeyboard: true);
+      case LogicalKeyboardKey.end:
+        final last = widget.items.lastIndexWhere((item) => item.enabled);
+        if (last >= 0) _setHighlight(last, fromKeyboard: true);
+      case LogicalKeyboardKey.enter ||
+          LogicalKeyboardKey.numpadEnter ||
+          LogicalKeyboardKey.space:
+        if (_highlightedIndex case final idx?) {
+          _selectIndex(idx);
+        } else {
+          return KeyEventResult.ignored;
+        }
+      default:
+        return KeyEventResult.ignored;
     }
-    if (key == LogicalKeyboardKey.arrowDown) {
-      _moveHighlight(1);
-      return KeyEventResult.handled;
-    }
-    if (key == LogicalKeyboardKey.arrowUp) {
-      _moveHighlight(-1);
-      return KeyEventResult.handled;
-    }
-    if (key == LogicalKeyboardKey.home) {
-      final first = widget.items.indexWhere((item) => item.enabled);
-      if (first >= 0) _setHighlight(first);
-      return KeyEventResult.handled;
-    }
-    if (key == LogicalKeyboardKey.end) {
-      final last = widget.items.lastIndexWhere((item) => item.enabled);
-      if (last >= 0) _setHighlight(last);
-      return KeyEventResult.handled;
-    }
-    if (key == LogicalKeyboardKey.enter ||
-        key == LogicalKeyboardKey.numpadEnter ||
-        key == LogicalKeyboardKey.space) {
-      if (_highlightedIndex case final idx?) {
-        _selectIndex(idx);
-        return KeyEventResult.handled;
-      }
-    }
-    return KeyEventResult.ignored;
+    return KeyEventResult.handled;
   }
 
   @override
@@ -369,10 +394,25 @@ class _ParfaitMenuSurfaceState<T> extends State<_ParfaitMenuSurface<T>> {
       ParfaitMenuEdge.end => !rtl,
     };
 
-    final openAbove =
-        widget.anchorRect.bottom +
-            math.min(widget.items.length * rowMinHeight + 16.0, 260.0) >
-        viewport.height - safe.bottom - ParfaitSpacing.sm;
+    final textScaler = MediaQuery.textScalerOf(context);
+    final labelStyle = theme.typography.labelLarge;
+    final estimatedRowHeight = math.max(
+      rowMinHeight,
+      textScaler.scale(labelStyle.fontSize ?? 13.5) *
+              (labelStyle.height ?? 1.25) +
+          ParfaitSpacing.sm,
+    );
+    final estimatedHeight = math.min(
+      widget.items.length * estimatedRowHeight + ParfaitSpacing.lg,
+      math.max(260.0, textScaler.scale(260.0)),
+    );
+    final spaceBelow =
+        viewport.height -
+        safe.bottom -
+        ParfaitSpacing.sm -
+        widget.anchorRect.bottom;
+    final spaceAbove = widget.anchorRect.top - safe.top - ParfaitSpacing.sm;
+    final openAbove = estimatedHeight > spaceBelow && spaceAbove > spaceBelow;
 
     final originAlignment = Alignment(
       alignRight ? 1.0 : -1.0,
@@ -380,6 +420,7 @@ class _ParfaitMenuSurfaceState<T> extends State<_ParfaitMenuSurface<T>> {
     );
 
     final menuCard = SurfaceScope(
+      level: SurfaceLevel.floating,
       elevated: true,
       child: Builder(
         builder: (elevatedContext) {
@@ -399,66 +440,48 @@ class _ParfaitMenuSurfaceState<T> extends State<_ParfaitMenuSurface<T>> {
                 viewport.height - safe.vertical - ParfaitSpacing.lgPlus,
               ),
             ),
-            child: DecoratedBox(
+            child: ParfaitSurface(
               key: _cardKey,
-              decoration: BoxDecoration(
-                borderRadius: ParfaitShape.menu,
-                boxShadow: isDark
-                    ? ParfaitElevation.floatingDark
-                    : ParfaitElevation.floatingLight,
-              ),
-              child: DecoratedBox(
-                decoration: ShapeDecoration(
-                  color: bg,
-                  shape: ParfaitShape.superellipse(ParfaitShape.menu),
+              color: bg,
+              borderRadius: ParfaitShape.menu,
+              borderSide: BorderSide(color: colors.specularBorder),
+              shadows: isDark
+                  ? ParfaitElevation.floatingDark
+                  : ParfaitElevation.floatingLight,
+              clipContent: true,
+              child: DefaultTextStyle(
+                style: theme.typography.labelLarge.copyWith(
+                  color: colors.textPrimary,
                 ),
-                child: DecoratedBox(
-                  position: DecorationPosition.foreground,
-                  decoration: ShapeDecoration(
-                    shape: ParfaitShape.superellipse(
-                      ParfaitShape.menu,
-                      side: BorderSide(color: colors.specularBorder),
-                    ),
-                  ),
-                  child: ClipRSuperellipse(
-                    borderRadius: ParfaitShape.menu,
-                    child: DefaultTextStyle(
-                      style: theme.typography.labelLarge.copyWith(
-                        color: colors.textPrimary,
-                      ),
-                      child: NotificationListener<ScrollNotification>(
-                        onNotification: (notification) {
-                          if (notification is ScrollStartNotification ||
-                              notification is OverscrollNotification ||
-                              (notification is ScrollUpdateNotification &&
-                                  (notification.scrollDelta ?? 0).abs() >
-                                      0.5)) {
-                            _scrolledDuringTouch = true;
-                            _setHighlight(null);
-                          }
-                          return false;
-                        },
-                        child: SingleChildScrollView(
-                          controller: _scrollController,
-                          primary: false,
-                          padding: const EdgeInsets.all(ParfaitSpacing.xs),
-                          child: IntrinsicWidth(
-                            child: Column(
-                              mainAxisSize: MainAxisSize.min,
-                              crossAxisAlignment: CrossAxisAlignment.stretch,
-                              children: [
-                                for (var i = 0; i < widget.items.length; i++)
-                                  _buildRow(
-                                    context,
-                                    index: i,
-                                    item: widget.items[i],
-                                    rowMinHeight: rowMinHeight,
-                                    theme: theme,
-                                  ),
-                              ],
+                child: NotificationListener<ScrollNotification>(
+                  onNotification: (notification) {
+                    if (notification is ScrollStartNotification ||
+                        notification is OverscrollNotification ||
+                        (notification is ScrollUpdateNotification &&
+                            (notification.scrollDelta ?? 0).abs() > 0.5)) {
+                      _scrolledDuringTouch = true;
+                      _setHighlight(null);
+                    }
+                    return false;
+                  },
+                  child: SingleChildScrollView(
+                    controller: _scrollController,
+                    primary: false,
+                    padding: const EdgeInsets.all(ParfaitSpacing.xs),
+                    child: IntrinsicWidth(
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          for (var i = 0; i < widget.items.length; i++)
+                            _buildRow(
+                              context,
+                              index: i,
+                              item: widget.items[i],
+                              rowMinHeight: rowMinHeight,
+                              theme: theme,
                             ),
-                          ),
-                        ),
+                        ],
                       ),
                     ),
                   ),
@@ -499,26 +522,17 @@ class _ParfaitMenuSurfaceState<T> extends State<_ParfaitMenuSurface<T>> {
             child: Listener(
               behavior: HitTestBehavior.translucent,
               onPointerDown: (e) {
-                if (e.kind == PointerDeviceKind.touch ||
-                    e.kind == PointerDeviceKind.stylus) {
-                  _scrolledDuringTouch = false;
-                }
+                if (_isTouch(e)) _scrolledDuringTouch = false;
               },
               onPointerMove: (e) {
-                if (!_scrolledDuringTouch &&
-                    !_isScrollable &&
-                    (e.kind == PointerDeviceKind.touch ||
-                        e.kind == PointerDeviceKind.stylus)) {
+                if (!_scrolledDuringTouch && !_isScrollable && _isTouch(e)) {
                   _handleSlideMove(e.position);
                 }
               },
               onPointerUp: (e) {
                 final scrolled = _scrolledDuringTouch || _isScrollable;
                 _scrolledDuringTouch = false;
-                if (!scrolled &&
-                    (e.kind == PointerDeviceKind.touch ||
-                        e.kind == PointerDeviceKind.stylus) &&
-                    _highlightedIndex != null) {
+                if (!scrolled && _isTouch(e) && _highlightedIndex != null) {
                   _handleSlideUp(e.position);
                 }
               },
@@ -528,21 +542,21 @@ class _ParfaitMenuSurfaceState<T> extends State<_ParfaitMenuSurface<T>> {
               },
               child: widget.reduceMotion
                   ? menuCard
-                  : FadeTransition(
-                      opacity: widget.animation.drive(
+                  : ScaleTransition(
+                      scale: widget.animation.drive(
                         Tween<double>(
-                          begin: 0.0,
+                          begin: 0.86,
                           end: 1.0,
-                        ).chain(CurveTween(curve: const Interval(0.0, 0.72))),
+                        ).chain(CurveTween(curve: widget.enterCurve)),
                       ),
-                      child: ScaleTransition(
-                        scale: widget.animation.drive(
+                      alignment: originAlignment,
+                      child: FadeTransition(
+                        opacity: widget.animation.drive(
                           Tween<double>(
-                            begin: 0.86,
+                            begin: 0.0,
                             end: 1.0,
-                          ).chain(CurveTween(curve: widget.enterCurve)),
+                          ).chain(CurveTween(curve: const Interval(0.0, 0.72))),
                         ),
-                        alignment: originAlignment,
                         child: RepaintBoundary(child: menuCard),
                       ),
                     ),
@@ -571,11 +585,16 @@ class _ParfaitMenuSurfaceState<T> extends State<_ParfaitMenuSurface<T>> {
         ? colors.textTertiary
         : dangerColor ??
               (isChecked ? colors.accentGraphic : colors.textSecondary);
-    final rowBg = highlighted
+    final rowBg = highlighted && isChecked
+        ? Color.alphaBlend(colors.hoverOverlay, colors.accentSoft)
+        : highlighted
         ? colors.hoverOverlay
         : isChecked
         ? colors.accentSoft
         : const Color(0x00000000);
+    final focusBorder = highlighted && _keyboardHighlight
+        ? BorderSide(color: colors.focusRing, width: 1.5)
+        : BorderSide.none;
 
     return ParfaitMenuRow(
       key: _rowKeys[index],
@@ -603,7 +622,10 @@ class _ParfaitMenuSurfaceState<T> extends State<_ParfaitMenuSurface<T>> {
             child: DecoratedBox(
               decoration: ShapeDecoration(
                 color: rowBg,
-                shape: ParfaitShape.superellipse(ParfaitShape.chip),
+                shape: ParfaitShape.superellipse(
+                  ParfaitShape.chip,
+                  side: focusBorder,
+                ),
               ),
               child: ConstrainedBox(
                 constraints: BoxConstraints(minHeight: rowMinHeight),

@@ -2,7 +2,9 @@ import 'package:flutter/widgets.dart';
 
 import 'motion_tokens.dart';
 
-/// Spring scale + fade transition shared by modal dialogs.
+/// Spring slide + fade transition shared by modal dialogs.
+/// Pure translation keeps the OpacityLayer's pixel size constant across frames
+/// (ScaleTransition inside FadeTransition misses Impeller's render-target pool).
 Widget buildDialogSpringTransition(
   BuildContext context,
   Animation<double> animation,
@@ -17,9 +19,12 @@ Widget buildDialogSpringTransition(
       : enter;
   return FadeTransition(
     opacity: animation.drive(CurveTween(curve: MotionTokens.stateFadeCurve)),
-    child: ScaleTransition(
-      scale: animation.drive(
-        Tween<double>(begin: 0.90, end: 1.0).chain(CurveTween(curve: curve)),
+    child: SlideTransition(
+      position: animation.drive(
+        Tween<Offset>(
+          begin: const Offset(0, 0.04),
+          end: Offset.zero,
+        ).chain(CurveTween(curve: curve)),
       ),
       child: child,
     ),

@@ -135,22 +135,16 @@ class FuncBottomNav extends StatelessWidget {
     floating: BottomBarStyleScope.floatingOf(context),
   );
 
-  /// Room for a label inside its destination.
   static double _labelSlot(double itemWidth) =>
-      math.max(0.0, itemWidth - 2 * _labelInset);
+      math.max(0.0, itemWidth - 2 * FuncBottomNavItem.labelInset);
 
-  static const double _labelInset = 6.0;
-
-  /// A side-by-side destination's padding either side of its icon and
-  /// label, and the gap between the two.
-  static const double _rowInset = 16.0;
-  static const double _rowGap = 8.0;
-  static const double _iconSize = 22.0;
-
-  /// Room for a side-by-side label: its share of the bar less the icon,
-  /// the gap and the padding, so the centred group never outgrows the bar.
-  static double _rowLabelSlot(double itemWidth) =>
-      math.max(0.0, itemWidth - _iconSize - _rowGap - 2 * _rowInset);
+  static double _rowLabelSlot(double itemWidth) => math.max(
+    0.0,
+    itemWidth -
+        FuncBottomNavItem.iconSize -
+        FuncBottomNavItem.rowGap -
+        2 * FuncBottomNavItem.rowInset,
+  );
 
   @override
   Widget build(BuildContext context) {
@@ -203,7 +197,6 @@ class FuncBottomNav extends StatelessWidget {
             Widget item(
               int i, {
               required bool highlighted,
-              double lensFocus = 0,
               VoidCallback? onSemanticTap,
             }) => MergeSemantics(
               child: Semantics(
@@ -214,17 +207,9 @@ class FuncBottomNav extends StatelessWidget {
                   icon: destinations[i].icon,
                   selectedIcon: destinations[i].selectedIcon,
                   label: destinations[i].label,
-                  index: i,
-                  count: destinations.length,
                   selected: highlighted,
-                  lensFocus: lensFocus,
                   ambientStyle: ambient,
                   labelFit: fit,
-                  barHeight: _height,
-                  iconSize: _iconSize,
-                  labelInset: _labelInset,
-                  rowInset: _rowInset,
-                  rowGap: _rowGap,
                   rowLabelWidth: sideBySide ? labelSlot : null,
                   onTap: () => onSelected(i),
                 ),
@@ -276,13 +261,11 @@ class FuncBottomNav extends StatelessWidget {
                     onSelected: onSelected,
                     onLensScrub: onLensScrub,
                     onLensScrubEnd: onLensScrubEnd,
-                    itemBuilder: (i, highlighted, lensFocus, onSemanticTap) =>
-                        item(
-                          i,
-                          highlighted: highlighted,
-                          lensFocus: lensFocus,
-                          onSemanticTap: onSemanticTap,
-                        ),
+                    itemBuilder: (i, highlighted, onSemanticTap) => item(
+                      i,
+                      highlighted: highlighted,
+                      onSemanticTap: onSemanticTap,
+                    ),
                   );
             return floating
                 ? LiftableBar(

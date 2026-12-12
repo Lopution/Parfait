@@ -98,7 +98,6 @@ class ShellRail extends StatelessWidget {
     final chrome = DesktopChromeMetrics.maybeOf(context);
     return ParfaitDesktopSidebarSurface(
       isWindowActive: chrome?.isActive ?? true,
-      isWindowMaximized: chrome?.isMaximized ?? false,
       child: ClipRect(
         child: SafeArea(
           left: !rtl,
@@ -431,7 +430,6 @@ class ShellRail extends StatelessWidget {
       selected: selected,
       selectedSemantics: selectedSemantics,
       onTap: onTap,
-      panelForm: form,
       shape: _itemShape,
       child: SizedBox(
         height: form == FormFactor.pc ? 36 : _rowHeight,
@@ -733,7 +731,6 @@ class _RailEntry extends StatelessWidget {
     required this.onTap,
     required this.shape,
     required this.child,
-    this.panelForm,
   });
 
   final bool selected;
@@ -741,7 +738,6 @@ class _RailEntry extends StatelessWidget {
   final VoidCallback onTap;
   final OutlinedBorder shape;
   final Widget child;
-  final FormFactor? panelForm;
 
   @override
   Widget build(BuildContext context) {

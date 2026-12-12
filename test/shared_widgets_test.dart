@@ -1,13 +1,20 @@
+import 'dart:async' show unawaited;
+import 'dart:ui' show PointerDeviceKind, SemanticsValidationResult, Tristate;
+
+import 'package:flutter/services.dart' show LogicalKeyboardKey;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'package:parfait/app/icons/ui_icons.dart';
+import 'package:parfait/app/motion/app_overlays.dart';
+import 'package:parfait/app/motion/motion_tokens.dart';
 import 'package:parfait/app/ui/theme/material_host_adapter.dart';
 import 'package:parfait/app/ui/ui.dart';
 import 'package:parfait/app/widgets/app_snack_bar.dart';
 import 'package:parfait/app/widgets/app_top_bar.dart';
+import 'package:parfait/app/widgets/artwork_controls.dart';
 import 'package:parfait/app/widgets/author_row.dart';
 import 'package:parfait/app/widgets/feed/feed_states.dart';
 import 'package:parfait/app/widgets/person_card.dart';
@@ -16,6 +23,7 @@ import 'package:parfait/core/network/api_error.dart';
 import 'package:parfait/core/network/network_restore_signal.dart';
 import 'package:parfait/core/paging/paged_feed_controller.dart';
 import 'package:parfait/features/login/login_webview_error_card.dart';
+
 import 'helpers/fake_account.dart';
 import 'helpers/localized_app.dart';
 import 'helpers/prompt_host.dart';
@@ -440,5 +448,350 @@ void main() {
       expect((opened, followed), (1, 1));
       semantics.dispose();
     });
+  });
+
+  group('M2 UI controls, scoped InheritedTheme & accessibility', () {
+    testWidgets(
+      'scoped dark InheritedTheme propagates to ParfaitTooltip, ParfaitDialog, ParfaitMenu & ArtworkControls',
+      (tester) async {
+        late BuildContext scopedCtx;
+        await tester.pumpWidget(
+          MotionScope(
+            reduce: true,
+            child: localizedApp(
+              theme: replicaTheme(Brightness.light),
+              home: Builder(
+                builder: (rootCtx) => ParfaitThemeScope.dark(
+                  context: rootCtx,
+                  child: Builder(
+                    builder: (innerCtx) {
+                      scopedCtx = innerCtx;
+                      return Column(
+                        children: [
+                          const ParfaitTooltip(
+                            message: 'Dark tip',
+                            child: Text('Anchor'),
+                          ),
+                          ArtworkControls(
+                            glyph: const Color(0xFFFFFFFF),
+                            child: ParfaitButton.iconCircle(
+                              icon: UiIcons.arrowBack,
+                              tooltip: 'Back',
+                              onPressed: () {},
+                            ),
+                          ),
+                        ],
+                      );
+                    },
+                  ),
+                ),
+              ),
+            ),
+          ),
+        );
+        final darkColors = ParfaitTheme.colorsOf(scopedCtx);
+        // ParfaitTooltip keeps non-zero hoverDwell under reduceMotion and
+        // captures dark ParfaitTheme in its overlay bubble.
+        final rawTip = tester.widget<RawTooltip>(find.byType(RawTooltip).first);
+        expect(rawTip.hoverDelay, ParfaitTooltip.hoverDwell);
+        tester
+            .state<RawTooltipState>(find.byType(RawTooltip).first)
+            .ensureTooltipVisible();
+        await tester.pumpAndSettle();
+        final tipSurface = tester.widget<ParfaitSurface>(
+          find
+              .ancestor(
+                of: find.text('Dark tip'),
+                matching: find.byType(ParfaitSurface),
+              )
+              .first,
+        );
+        expect(tipSurface.color, darkColors.surfaces.floating);
+        RawTooltip.dismissAllToolTips();
+        await tester.pumpAndSettle();
+
+        // ArtworkControls marker drives iconCircle glyph color when omitted.
+        expect(
+          tester.widget<Icon>(find.byIcon(UiIcons.arrowBack)).color,
+          const Color(0xFFFFFFFF),
+        );
+
+        // showAppDialog / ParfaitDialog & showParfaitMenu stay dark inside light host.
+        unawaited(
+          showAppDialog<void>(
+            context: scopedCtx,
+            builder: (_) => const ParfaitDialog(title: Text('Dark dialog')),
+          ),
+        );
+        await tester.pumpAndSettle();
+        final dlgSurface = tester.widget<ParfaitSurface>(
+          find
+              .descendant(
+                of: find.byType(ParfaitDialog),
+                matching: find.byType(ParfaitSurface),
+              )
+              .first,
+        );
+        expect(dlgSurface.color, darkColors.elevatedSurfaces.floating);
+        Navigator.of(scopedCtx, rootNavigator: true).pop();
+        await tester.pumpAndSettle();
+
+        unawaited(
+          showParfaitMenu<int>(
+            context: scopedCtx,
+            anchorRect: const Rect.fromLTWH(20, 20, 40, 40),
+            items: const [ParfaitMenuItem(value: 1, label: 'Dark item')],
+          ),
+        );
+        await tester.pumpAndSettle();
+        final menuSurface = tester.widget<ParfaitSurface>(
+          find
+              .ancestor(
+                of: find.text('Dark item'),
+                matching: find.byType(ParfaitSurface),
+              )
+              .first,
+        );
+        expect(menuSurface.color, darkColors.elevatedSurfaces.floating);
+        Navigator.of(scopedCtx, rootNavigator: true).pop();
+        await tester.pumpAndSettle();
+
+        // Light ParfaitDialog restores 1dp neutralHairline border.
+        final lightTheme = replicaTheme(Brightness.light);
+        final lightColors = lightTheme
+            .extension<ParfaitThemeExtension>()!
+            .data
+            .colors;
+        await tester.pumpWidget(
+          localizedApp(
+            theme: lightTheme,
+            body: const ParfaitDialog(title: Text('Light dialog')),
+          ),
+        );
+        final lightDlg = tester.widget<ParfaitSurface>(
+          find
+              .descendant(
+                of: find.byType(ParfaitDialog),
+                matching: find.byType(ParfaitSurface),
+              )
+              .first,
+        );
+        expect(lightDlg.borderSide.color, lightColors.neutralHairline);
+      },
+    );
+
+    testWidgets(
+      'ParfaitTappable defaults dark foreground overlays and compact ParfaitButton keeps 48dp hit target',
+      (tester) async {
+        final darkTheme = replicaTheme(Brightness.dark);
+        final darkColors = darkTheme
+            .extension<ParfaitThemeExtension>()!
+            .data
+            .colors;
+        var compactTaps = 0;
+        await tester.pumpWidget(
+          localizedApp(
+            theme: darkTheme,
+            body: Column(
+              children: [
+                ParfaitTappable(
+                  onTap: () {},
+                  child: const SizedBox(
+                    key: Key('tap-box'),
+                    width: 60,
+                    height: 32,
+                  ),
+                ),
+                ParfaitButton.primary(
+                  compact: true,
+                  onPressed: () => compactTaps++,
+                  child: const Text('Go'),
+                ),
+              ],
+            ),
+          ),
+        );
+
+        FocusManager.instance.highlightStrategy =
+            FocusHighlightStrategy.alwaysTraditional;
+        addTearDown(
+          () => FocusManager.instance.highlightStrategy =
+              FocusHighlightStrategy.automatic,
+        );
+        final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
+        await mouse.addPointer(location: const Offset(500, 500));
+        addTearDown(mouse.removePointer);
+        await mouse.moveTo(tester.getCenter(find.byKey(const Key('tap-box'))));
+        await tester.pumpAndSettle();
+        final overlayBox = tester.widget<DecoratedBox>(
+          find
+              .descendant(
+                of: find.byType(ParfaitTappable).first,
+                matching: find.byType(DecoratedBox),
+              )
+              .first,
+        );
+        expect(overlayBox.position, DecorationPosition.foreground);
+        expect(
+          (overlayBox.decoration as ShapeDecoration).color,
+          darkColors.hoverOverlay,
+        );
+
+        final compactBtn = find.byType(ParfaitButton);
+        final pillSurface = find.descendant(
+          of: compactBtn,
+          matching: find.byType(ParfaitSurface),
+        );
+        expect(tester.getSize(compactBtn).height, greaterThanOrEqualTo(48));
+        expect(tester.getSize(pillSurface).height, closeTo(36, 1));
+        await tester.tapAt(tester.getTopLeft(compactBtn) + const Offset(12, 2));
+        await tester.pump();
+        expect(compactTaps, 1);
+      },
+    );
+
+    testWidgets(
+      'ParfaitTextField counter/semantics, ParfaitSegmented arrow nav & ParfaitSlider focus/semantics',
+      (tester) async {
+        final semantics = tester.ensureSemantics();
+        try {
+          final ctrl = TextEditingController();
+          addTearDown(ctrl.dispose);
+          var segment = 'a';
+          var sliderVal = 0.5;
+          var sliderEnabled = true;
+          late StateSetter rebuild;
+          final lightTheme = replicaTheme(Brightness.light);
+          final lightColors = lightTheme
+              .extension<ParfaitThemeExtension>()!
+              .data
+              .colors;
+
+          await tester.pumpWidget(
+            localizedApp(
+              theme: lightTheme,
+              body: StatefulBuilder(
+                builder: (_, setState) {
+                  rebuild = setState;
+                  return Column(
+                    children: [
+                      ParfaitTextField(
+                        controller: ctrl,
+                        labelText: 'Bio',
+                        errorText: 'Too short',
+                        maxLength: 20,
+                      ),
+                      ParfaitSegmented<String>(
+                        options: const [
+                          ParfaitSegmentOption(value: 'a', label: 'A'),
+                          ParfaitSegmentOption(value: 'b', label: 'B'),
+                          ParfaitSegmentOption(value: 'c', label: 'C'),
+                        ],
+                        selected: segment,
+                        onSelected: (v) => setState(() => segment = v),
+                      ),
+                      ParfaitChip(
+                        label: const Text('Tag'),
+                        selected: true,
+                        onDeleted: () {},
+                      ),
+                      ParfaitSlider(
+                        value: sliderVal,
+                        label: '0.50',
+                        onChanged: sliderEnabled
+                            ? (v) => setState(() => sliderVal = v)
+                            : null,
+                      ),
+                    ],
+                  );
+                },
+              ),
+            ),
+          );
+
+          // ParfaitTextField: preserves counterText: '', renders outer counter & a11y.
+          final tf = tester.widget<TextField>(find.byType(TextField));
+          expect(tf.decoration?.counterText, '');
+          expect(find.text('0 / 20'), findsOneWidget);
+          await tester.enterText(find.byType(TextField), 'hello');
+          await tester.pump();
+          expect(find.text('5 / 20'), findsOneWidget);
+          final fieldNode = tester.getSemantics(find.byType(TextField));
+          expect(fieldNode.label, contains('Bio'));
+          expect(fieldNode.validationResult, SemanticsValidationResult.invalid);
+
+          // ParfaitSegmented: selected stays enabled, >= 48dp target, arrow nav works.
+          final segTappables = find.descendant(
+            of: find.byType(ParfaitSegmented<String>),
+            matching: find.byType(ParfaitTappable),
+          );
+          expect(
+            tester.widget<ParfaitTappable>(segTappables.first).onTap,
+            isNotNull,
+          );
+          expect(
+            tester.getSize(segTappables.first).height,
+            greaterThanOrEqualTo(48),
+          );
+          final segData = tester
+              .getSemantics(segTappables.first)
+              .getSemanticsData();
+          expect(segData.flagsCollection.isSelected, Tristate.isTrue);
+          expect(segData.flagsCollection.isEnabled, Tristate.isTrue);
+          Focus.of(tester.element(find.text('A'))).requestFocus();
+          await tester.pump();
+          await tester.sendKeyEvent(LogicalKeyboardKey.arrowRight);
+          await tester.pump();
+          expect(segment, 'b');
+          expect(Focus.of(tester.element(find.text('B'))).hasFocus, isTrue);
+
+          // Delete-only ParfaitChip keeps active accentText foreground.
+          expect(
+            DefaultTextStyle.of(tester.element(find.text('Tag'))).style.color,
+            lightColors.accentText,
+          );
+          expect(
+            tester.widget<Icon>(find.byIcon(UiIcons.close)).color,
+            lightColors.accentText,
+          );
+
+          // ParfaitSlider: focusable by default with distinct semantic values & stepping.
+          final sliderNode = tester.getSemantics(find.byType(ParfaitSlider));
+          expect(sliderNode.value, '0.50');
+          expect(sliderNode.increasedValue, isNotEmpty);
+          expect(sliderNode.decreasedValue, isNotEmpty);
+          expect(sliderNode.increasedValue, isNot(sliderNode.value));
+          expect(sliderNode.decreasedValue, isNot(sliderNode.value));
+          expect(sliderNode.increasedValue, isNot(sliderNode.decreasedValue));
+          Focus.of(
+            tester.element(
+              find.descendant(
+                of: find.byType(ParfaitSlider),
+                matching: find.byType(LayoutBuilder),
+              ),
+            ),
+          ).requestFocus();
+          await tester.pump();
+          await tester.sendKeyEvent(LogicalKeyboardKey.arrowRight);
+          await tester.pump();
+          expect(sliderVal, greaterThan(0.5));
+
+          // Disabling an actively dragged ParfaitSlider(label: ...) hides bubble safely.
+          final drag = await tester.startGesture(
+            tester.getCenter(find.byType(ParfaitSlider)),
+          );
+          await drag.moveBy(const Offset(20, 0));
+          await tester.pump();
+          expect(find.text('0.50'), findsOneWidget);
+          rebuild(() => sliderEnabled = false);
+          await tester.pumpAndSettle();
+          expect(find.text('0.50'), findsNothing);
+          await drag.up();
+          await tester.pumpAndSettle();
+        } finally {
+          semantics.dispose();
+        }
+      },
+    );
   });
 }

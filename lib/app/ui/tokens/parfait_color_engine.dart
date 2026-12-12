@@ -324,17 +324,27 @@ abstract final class ParfaitColorEngine {
       isMono: isMono,
     );
 
+    final allSurfaces = [
+      baseSurfaces.pageGallery,
+      baseSurfaces.pageGrouped,
+      baseSurfaces.group,
+      baseSurfaces.inset,
+      baseSurfaces.insetDeep,
+      baseSurfaces.floating,
+      if (dark) ...[
+        elevatedSurfaces.group,
+        elevatedSurfaces.inset,
+        elevatedSurfaces.insetDeep,
+        elevatedSurfaces.floating,
+      ],
+    ];
+
     final accentGraphic = _solveAgainstSurfaces(
       hue: rawHct.hue,
       chroma: isMono ? 0.0 : math.max(targetChroma, 44.0),
       initialTone: isMono ? (dark ? 88.0 : 22.0) : (dark ? 76.0 : 54.0),
       dark: dark,
-      backgrounds: [
-        baseSurfaces.pageGallery,
-        baseSurfaces.pageGrouped,
-        baseSurfaces.group,
-        elevatedSurfaces.group,
-      ],
+      backgrounds: allSurfaces,
       minRatio: 3.1,
     );
 
@@ -343,12 +353,7 @@ abstract final class ParfaitColorEngine {
       chroma: targetChroma,
       initialTone: isMono ? (dark ? 92.0 : 16.0) : (dark ? 80.0 : 44.0),
       dark: dark,
-      backgrounds: [
-        baseSurfaces.pageGallery,
-        baseSurfaces.pageGrouped,
-        baseSurfaces.group,
-        elevatedSurfaces.group,
-      ],
+      backgrounds: allSurfaces,
       minRatio: 4.6,
     );
 
@@ -358,7 +363,7 @@ abstract final class ParfaitColorEngine {
     final textSecondary = dark
         ? const Color(0xFFA2A8B4)
         : const Color(0xFF5A606E);
-    final textTertiary = textPrimary.withValues(alpha: dark ? 0.38 : 0.36);
+    final textTertiary = textPrimary.withValues(alpha: dark ? 0.58 : 0.62);
 
     final danger = dark ? const Color(0xFFFF7A7A) : const Color(0xFFCF2E3B);
     final onDanger = dark ? const Color(0xFF3E050A) : const Color(0xFFFFFFFF);

@@ -11,8 +11,8 @@ import 'fit_label.dart';
 import 'func_bottom_nav_surface.dart';
 
 /// Tells [FuncBottomNavItem] in dock mode whether the sliding lens is settled
-/// at rest, so the selected item can paint [ParfaitColorTokens.accentGraphic]
-/// directly without keeping [DockLensComposite]'s composited layers alive.
+/// at rest, so the selected item can paint its active icon/label tint directly
+/// without keeping [DockLensComposite]'s composited layers alive.
 class DockDirectTintScope extends InheritedWidget {
   const DockDirectTintScope({
     super.key,
@@ -34,47 +34,32 @@ class DockDirectTintScope extends InheritedWidget {
 }
 
 /// One destination cell inside `FuncBottomNav`: crisp filled/outlined icon and
-/// label tinted in `colorScheme.primary` when active, magnifying subtly when
-/// the lifted sliding lens passes directly over it.
+/// label tinted in active accent tokens when selected.
 class FuncBottomNavItem extends StatefulWidget {
   const FuncBottomNavItem({
     super.key,
     required this.icon,
     this.selectedIcon,
     required this.label,
-    required this.index,
-    required this.count,
     required this.selected,
     required this.ambientStyle,
     required this.labelFit,
-    required this.barHeight,
-    required this.iconSize,
-    required this.labelInset,
-    required this.rowInset,
-    required this.rowGap,
     required this.onTap,
-    this.lensFocus = 0,
     this.rowLabelWidth,
   });
+
+  static const double iconSize = 22.0;
+  static const double labelInset = 6.0;
+  static const double rowInset = 16.0;
+  static const double rowGap = 8.0;
 
   final IconData icon;
   final IconData? selectedIcon;
   final String label;
-  final int index;
-  final int count;
   final bool selected;
   final TextStyle ambientStyle;
   final LabelFit labelFit;
-  final double barHeight;
-  final double iconSize;
-  final double labelInset;
-  final double rowInset;
-  final double rowGap;
   final VoidCallback onTap;
-
-  /// `0..1` live magnification while the lifted sliding lens passes over this
-  /// cell during touch/drag interaction.
-  final double lensFocus;
   final double? rowLabelWidth;
 
   @override
@@ -157,18 +142,22 @@ class _FuncBottomNavItemState extends State<FuncBottomNavItem>
           : widget.icon;
       final directActive = widget.selected && DockDirectTintScope.of(context);
       final dockIconColor = directActive ? selectedIcon : idleIcon;
-      final dockLabelStyle = directActive
-          ? idleLabel.copyWith(color: selectedIcon)
-          : idleLabel;
+      final dockLabelStyle = directActive ? selectedLabel : idleLabel;
       return SizedBox.expand(
         child: Center(
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              Icon(resolvedIcon, size: widget.iconSize, color: dockIconColor),
+              Icon(
+                resolvedIcon,
+                size: FuncBottomNavItem.iconSize,
+                color: dockIconColor,
+              ),
               const SizedBox(height: ParfaitSpacing.xs / 2),
               Padding(
-                padding: EdgeInsets.symmetric(horizontal: widget.labelInset),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: FuncBottomNavItem.labelInset,
+                ),
                 child: FitLabel(
                   widget.label,
                   fit: widget.labelFit,
@@ -192,7 +181,7 @@ class _FuncBottomNavItemState extends State<FuncBottomNavItem>
             : widget.icon;
         final icon = Icon(
           resolvedIcon,
-          size: widget.iconSize,
+          size: FuncBottomNavItem.iconSize,
           color: Color.lerp(idleIcon, selectedIcon, t),
         );
         final label = FitLabel(
@@ -201,15 +190,15 @@ class _FuncBottomNavItemState extends State<FuncBottomNavItem>
           style: TextStyle.lerp(idleLabel, selectedLabel, t)!,
         );
         final rowChild = Padding(
-          padding: EdgeInsets.symmetric(
-            horizontal: widget.rowInset,
+          padding: const EdgeInsets.symmetric(
+            horizontal: FuncBottomNavItem.rowInset,
             vertical: ParfaitSpacing.sm,
           ),
           child: Row(
             mainAxisSize: MainAxisSize.min,
             children: [
               icon,
-              SizedBox(width: widget.rowGap),
+              const SizedBox(width: FuncBottomNavItem.rowGap),
               ConstrainedBox(
                 constraints: BoxConstraints(maxWidth: rowLabelWidth),
                 child: label,
