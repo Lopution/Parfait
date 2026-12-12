@@ -219,7 +219,8 @@ class _ImageViewerPageState extends ConsumerState<ImageViewerPage>
   bool _initialPrefetched = false;
 
   void _maybePrefetchInitial() {
-    if (_initialPrefetched || !mounted) return;
+    if (_initialPrefetched || !mounted || _pageCount == 0) return;
+    if (widget.prefetchUrlForPage == null) return;
     if (_observedAnimation?.status == AnimationStatus.forward) return;
     _initialPrefetched = true;
     WidgetsBinding.instance.addPostFrameCallback(
@@ -276,7 +277,10 @@ class _ImageViewerPageState extends ConsumerState<ImageViewerPage>
     super.didUpdateWidget(oldWidget);
     // The pages arrived: the pager was never built, so it opens on the
     // page asked for instead of the one initState clamped to.
-    if (_pagesOf(oldWidget) > 0 || _pageCount == 0) return;
+    if (_pagesOf(oldWidget) > 0 || _pageCount == 0) {
+      if (oldWidget.prefetchUrlForPage == null) _maybePrefetchInitial();
+      return;
+    }
     _targetZoomMatrices.clear();
     _transformationFor(_activePage).removeListener(_onTransformed);
     _activePage = widget.initialPage.clamp(0, _pageCount - 1);
@@ -286,9 +290,7 @@ class _ImageViewerPageState extends ConsumerState<ImageViewerPage>
       ..dispose();
     _pageController = PageController(initialPage: _activePage)
       ..addListener(_onPageChanged);
-    WidgetsBinding.instance.addPostFrameCallback(
-      (_) => _prefetchNeighbours(_activePage),
-    );
+    _maybePrefetchInitial();
   }
 
   /// The download manager publishes task changes on a stream rather than

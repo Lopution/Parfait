@@ -515,7 +515,11 @@ class ParfaitCardContextMenu extends ConsumerWidget {
             constraints: BoxConstraints(maxHeight: menuMaxHeight),
             child: SlideTransition(
               position: menuSlideAnim,
-              child: ScaleTransition(scale: cardScaleAnim, child: menuCard),
+              child: ScaleTransition(
+                scale: cardScaleAnim,
+                alignment: Alignment.topLeft,
+                child: menuCard,
+              ),
             ),
           ),
         ),

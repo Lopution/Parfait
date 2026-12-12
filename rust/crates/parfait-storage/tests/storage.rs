@@ -1483,12 +1483,19 @@ fn storage_is_closed_stays_false_until_active_query_drops_and_bounds_wal() {
     });
 
     entered.wait();
+    let closer_started = Arc::new(Barrier::new(2));
+    let closer_started_t = Arc::clone(&closer_started);
     let db_closer = Arc::clone(&db);
     let closer = std::thread::spawn(move || {
+        closer_started_t.wait();
         db_closer.close();
     });
-    // Give closer thread a brief window to block on the mutex.
-    std::thread::sleep(std::time::Duration::from_millis(20));
+    // Wait until the closer thread is running and about to block on the mutex.
+    closer_started.wait();
+    for _ in 0..8 {
+        std::thread::yield_now();
+    }
+    std::thread::sleep(std::time::Duration::from_millis(10));
     assert!(
         !db.is_closed(),
         "is_closed() must stay false while with_conn holds the connection"

@@ -778,10 +778,7 @@ class _PanoramaFrameState extends State<_PanoramaFrame> {
 
   @override
   Widget build(BuildContext context) {
-    // Only wide landscapes can trip panoramaHeight (width / aspectRatio < 168dp).
-    // Skipping LayoutBuilder on normal/portrait works removes a synchronous
-    // layout callback from every detail-page open frame.
-    if (widget.aspectRatio <= 1.6) return widget.builder(null);
+    if (widget.aspectRatio <= 0) return widget.builder(null);
     return LayoutBuilder(
       builder: (context, constraints) {
         final contentSize = HomeShellChrome.contentSizeOf(context);

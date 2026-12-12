@@ -308,10 +308,9 @@ class _RenderBoneShape extends RenderBox {
   Animation<double>? _sweep;
   set sweep(Animation<double>? value) {
     if (value == _sweep) return;
-    if (attached) _sweep?.removeListener(_onSweepTick);
+    if (attached) _sweep?.removeListener(markNeedsPaint);
     _sweep = value;
-    _lastStep = -1;
-    if (attached) _sweep?.addListener(_onSweepTick);
+    if (attached) _sweep?.addListener(markNeedsPaint);
     markNeedsPaint();
   }
 
@@ -323,28 +322,20 @@ class _RenderBoneShape extends RenderBox {
   }
 
   _RenderSkeletonRoot? _cachedRoot;
-  int _lastStep = -1;
   Rect? _cachedBounds;
   BorderRadius? _cachedRadius;
   RSuperellipse? _cachedRse;
-
-  void _onSweepTick() {
-    final step = ((_sweep?.value ?? 0) * 45).floor();
-    if (step == _lastStep) return;
-    _lastStep = step;
-    markNeedsPaint();
-  }
 
   @override
   void attach(PipelineOwner owner) {
     super.attach(owner);
     _cachedRoot = _findRoot();
-    _sweep?.addListener(_onSweepTick);
+    _sweep?.addListener(markNeedsPaint);
   }
 
   @override
   void detach() {
-    _sweep?.removeListener(_onSweepTick);
+    _sweep?.removeListener(markNeedsPaint);
     _cachedRoot = null;
     super.detach();
   }

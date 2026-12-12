@@ -48,13 +48,9 @@ Future<void> _untilQuiet(
   var lastFrame = binding.currentSystemFrameTimeStamp;
   var quiet = Duration.zero;
   var waited = Duration.zero;
-  final hardCap = maxWait * 3;
-  var elapsed = Duration.zero;
   while (quiet < quietFor &&
-      elapsed < hardCap &&
       (waited < maxWait || AppRootPipelineOwner.isMotionActive)) {
     await Future<void>.delayed(poll);
-    elapsed += poll;
     if (AppRootPipelineOwner.isMotionActive) {
       quiet = Duration.zero;
       continue;

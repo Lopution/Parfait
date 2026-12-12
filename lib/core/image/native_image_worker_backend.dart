@@ -17,53 +17,38 @@ import 'image_worker.dart';
 /// `Arc<ParfaitNetworkPolicy>` (`NET-12`) — zero Dart worker isolate, zero
 /// `SendPort` protocol, and zero duplicate policy/resolver/pool state.
 class NativeImageWorkerBackend implements ImageWorkerBackend {
-  NativeImageWorkerBackend._(
-    this._policyReader,
-    this._activePolicy,
-    this._config,
-    this._cacheDir,
-    this.demand,
-    this._pipeline,
-    this._requireLiveTransport,
-  ) : _lastPolicyRevision = _activePolicy.revision.value {
+  /// Creates and attaches a live [NativeImageWorkerBackend] sharing the
+  /// underlying `Arc<ParfaitNetworkPolicy>` from [policyReader].
+  NativeImageWorkerBackend.start({
+    required NetworkAccessPolicy Function() policyReader,
+    required ImageWorkerConfig config,
+    required String cacheDir,
+    required this.demand,
+    bool requireLiveTransport = true,
+  }) : _policyReader = policyReader,
+       _activePolicy = policyReader(),
+       _config = config,
+       _cacheDir = cacheDir,
+       _requireLiveTransport = requireLiveTransport {
+    _lastPolicyRevision = _activePolicy.revision.value;
+    _pipeline = native.ParfaitImagePipelineBridge.create(
+      policy: _activePolicy.nativeHandle,
+      config: _config.toNativeConfigJson(_cacheDir),
+    );
     _attachProgressStream();
     if (_config.deferredCacheScan) _asyncOp('wait_cache_ready');
     demand.onMaybeUnwanted = _onMaybeUnwanted;
   }
 
-  /// Creates and attaches a live [NativeImageWorkerBackend] sharing the
-  /// underlying `Arc<ParfaitNetworkPolicy>` from [policyReader].
-  static NativeImageWorkerBackend start({
-    required NetworkAccessPolicy Function() policyReader,
-    required ImageWorkerConfig config,
-    required String cacheDir,
-    required ImageDemand demand,
-    bool requireLiveTransport = true,
-  }) {
-    final policy = policyReader();
-    return NativeImageWorkerBackend._(
-      policyReader,
-      policy,
-      config,
-      cacheDir,
-      demand,
-      native.ParfaitImagePipelineBridge.create(
-        policy: policy.nativeHandle,
-        config: config.toNativeConfigJson(cacheDir),
-      ),
-      requireLiveTransport,
-    );
-  }
-
   final NetworkAccessPolicy Function() _policyReader;
   NetworkAccessPolicy _activePolicy;
-  int _lastPolicyRevision;
+  late int _lastPolicyRevision;
   ImageWorkerConfig _config;
   final String _cacheDir;
   final ImageDemand demand;
   final bool _requireLiveTransport;
 
-  native.NativeImagePipeline _pipeline;
+  late native.NativeImagePipeline _pipeline;
   StreamSubscription<native.ImageProgressDto>? _progressSub;
 
   final _pending = <int, _PendingFetch>{};
@@ -166,7 +151,7 @@ class NativeImageWorkerBackend implements ImageWorkerBackend {
         isCancelled: entry.cancel.isCompleted,
         whenCancel: entry.cancel.future,
       );
-      if (!outcome.fromCache) unawaited(_scheduleSideEffectDrain(pipeline));
+      unawaited(_scheduleSideEffectDrain(pipeline));
       _finish(
         id,
         (pending) => pending.completer.complete(
@@ -436,11 +421,12 @@ class NativeImageWorkerBackend implements ImageWorkerBackend {
       for (var current = target; ; current = _pipeline) {
         _drainQueued = false;
         try {
-          final res = await native.ParfaitImagePipelineBridge.controlAsync(
-            current,
-            'drain_side_effects',
+          _applySideEffects(
+            await native.ParfaitImagePipelineBridge.controlAsync(
+              current,
+              'drain_side_effects',
+            ),
           );
-          if (_dead == null) _applySideEffects(res);
         } on Object catch (error) {
           _reportControlError('drain_side_effects', error);
         }

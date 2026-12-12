@@ -176,10 +176,16 @@ class _DebouncedIdentityStore<V> {
       final raw = await preferences.getString(key);
       final decoded = raw == null || raw.isEmpty ? null : jsonDecode(raw);
       if (decoded is! Map) return {};
-      return {
-        for (final MapEntry(key: id, :value) in decoded.entries)
-          if (id is String) id: ?decode(value),
-      };
+      final entries = <String, V>{};
+      for (final MapEntry(key: id, :value) in decoded.entries) {
+        if (id is! String) continue;
+        try {
+          if (decode(value) case final parsed?) entries[id] = parsed;
+        } on Object catch (error) {
+          log('$label entry skipped: $error');
+        }
+      }
+      return entries;
     } on Object catch (error) {
       log('$label not read: $error');
       return {};

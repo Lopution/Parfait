@@ -60,7 +60,7 @@ class _TabSwipeSwitcherState extends State<TabSwipeSwitcher>
 
   @override
   void didChangeTickerMode(bool enabled) {
-    if (!enabled) _holdTab(false);
+    _holdTab(enabled && _tc.indexIsChanging);
   }
 
   @override

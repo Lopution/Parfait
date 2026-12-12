@@ -122,8 +122,7 @@ class FeedTextWarmup {
 
   void _setMotionWait(bool on) {
     if (_waitingMotion == on) return;
-    _waitingMotion = on;
-    on
+    (_waitingMotion = on)
         ? AppRootPipelineOwner.addMotionListener(_onMotionSettled)
         : AppRootPipelineOwner.removeMotionListener(_onMotionSettled);
   }

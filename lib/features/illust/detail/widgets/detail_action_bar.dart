@@ -54,7 +54,7 @@ class _DetailActionBarState extends State<DetailActionBar> {
   late final _hidden = ValueNotifier<bool>(widget.visibility.value == 0);
   late Animation<Offset> _slide = widget.visibility.drive(_slideTween);
   static final _slideTween = Tween<Offset>(
-    begin: const Offset(0, 1.35),
+    begin: const Offset(0, 1.0),
     end: Offset.zero,
   );
   double _restingExtent = 0;

@@ -52,16 +52,18 @@ class _StateFadeState extends State<StateFade>
 
   void _setMotionWatch(bool active) {
     if (_watchingMotion == active) return;
-    _watchingMotion = active;
-    active
+    (_watchingMotion = active)
         ? AppRootPipelineOwner.addMotionListener(_onMotionChanged)
         : AppRootPipelineOwner.removeMotionListener(_onMotionChanged);
   }
 
-  void _onMotionChanged() {
-    if (!AppRootPipelineOwner.isMotionActive || !mounted) return;
+  void _snap() {
     _setMotionWatch(false);
     _opacity.value = 1;
+  }
+
+  void _onMotionChanged() {
+    if (AppRootPipelineOwner.isMotionActive && mounted) _snap();
   }
 
   @override
@@ -99,21 +101,13 @@ class _StateFadeState extends State<StateFade>
   /// first paint.
   void _fadeIn() {
     final token = ++_fadeToken;
-    if (_fadeCurve() == null) {
-      _setMotionWatch(false);
-      _opacity.value = 1;
-      return;
-    }
+    if (_fadeCurve() == null) return _snap();
     _opacity.value = _firstPaint;
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted || token != _fadeToken) return;
       // Reduced motion or a transition may have begun since.
       final fade = _fadeCurve();
-      if (fade == null) {
-        _setMotionWatch(false);
-        _opacity.value = 1;
-        return;
-      }
+      if (fade == null) return _snap();
       final (duration, curve) = fade;
       _setMotionWatch(true);
       _opacity

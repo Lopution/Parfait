@@ -27,7 +27,7 @@ final class AppRootPipelineOwner extends PipelineOwner {
 
   /// True while any scroll, fling, swipe, tab switch, or route transition
   /// holds motion (and for one [kSemanticsPushInterval] settle window after).
-  static bool get isMotionActive => _owner?._motionActive ?? false;
+  static bool get isMotionActive => _owner?.motionActive ?? false;
 
   /// Subscribes [listener] to [isMotionActive] transitions.
   static void addMotionListener(VoidCallback listener) =>
@@ -40,7 +40,7 @@ final class AppRootPipelineOwner extends PipelineOwner {
   /// Holds semantics pushes and marks active motion until the returned
   /// release runs; releasing twice is harmless. Without this owner (tests),
   /// nothing is held and the release asks for no frame.
-  static VoidCallback holdSemantics() => _owner?._hold() ?? _noRelease;
+  static VoidCallback holdSemantics() => _owner?.hold() ?? _noRelease;
 
   static void _noRelease() {}
 
@@ -48,6 +48,7 @@ final class AppRootPipelineOwner extends PipelineOwner {
   Timer? _pendingPush;
 
   int _holds = 0;
+  bool _disposed = false;
   bool _motionActive = false;
   bool _motionNotifyScheduled = false;
   final Set<VoidCallback> _motionListeners = {};
@@ -63,43 +64,51 @@ final class AppRootPipelineOwner extends PipelineOwner {
   /// Tells a settle's pending checks apart from a later settle's.
   int _settleRun = 0;
 
+  bool get motionActive => _motionActive;
+
   bool get _held => !_holdExpired && (_holds > 0 || _settling);
 
-  VoidCallback _hold() {
+  VoidCallback hold() {
+    if (_disposed) return _noRelease;
     _setMotion(true);
     if (_holds++ == 0 && !_settling) _beginEpisode();
     var released = false;
     return () {
-      if (released) return;
+      if (released || _disposed) return;
       released = true;
       if (--_holds == 0) _settle();
     };
   }
 
-  void _setMotion(bool active) {
-    if (_motionActive == active) return;
-    _motionActive = active;
-    void notify() {
-      for (final listener in _motionListeners.toList(growable: false)) {
-        if (_motionListeners.contains(listener)) listener();
-      }
+  void _notifyMotion() {
+    if (_disposed) return;
+    for (final l in _motionListeners.toList(growable: false)) {
+      if (_motionListeners.contains(l)) l();
     }
+  }
 
-    if (SchedulerBinding.instance.schedulerPhase !=
-        SchedulerPhase.persistentCallbacks) {
-      return notify();
+  void _setMotion(bool active) {
+    if (_disposed || _motionActive == active) return;
+    _motionActive = active;
+    final scheduler = SchedulerBinding.instance;
+    if (scheduler.schedulerPhase != SchedulerPhase.persistentCallbacks) {
+      return _notifyMotion();
     }
     if (_motionNotifyScheduled) return;
     _motionNotifyScheduled = true;
-    SchedulerBinding.instance.addPostFrameCallback((_) {
+    scheduler.addPostFrameCallback((_) {
       _motionNotifyScheduled = false;
-      notify();
+      _notifyMotion();
     });
   }
 
   @override
   void dispose() {
+    _disposed = true;
+    _holds = 0;
+    _motionActive = false;
     _pendingPush?.cancel();
+    _pendingPush = null;
     _endEpisode();
     _motionListeners.clear();
     super.dispose();
@@ -111,6 +120,10 @@ final class AppRootPipelineOwner extends PipelineOwner {
     _holdLimit = Timer(kSemanticsHoldLimit, _expire);
   }
 
+  void _requestUpdate() {
+    if (semanticsOwner != null) SchedulerBinding.instance.ensureVisualUpdate();
+  }
+
   void _expire() {
     _holdLimit = null;
     _setMotion(false);
@@ -119,16 +132,13 @@ final class AppRootPipelineOwner extends PipelineOwner {
     } else {
       _holdExpired = true;
     }
-    if (semanticsOwner != null) SchedulerBinding.instance.ensureVisualUpdate();
+    _requestUpdate();
   }
 
   void _settle() {
     if (_holdExpired) {
       _endEpisode();
-      if (semanticsOwner != null) {
-        SchedulerBinding.instance.ensureVisualUpdate();
-      }
-      return;
+      return _requestUpdate();
     }
     _settling = true;
     final run = ++_settleRun;
@@ -136,11 +146,8 @@ final class AppRootPipelineOwner extends PipelineOwner {
     _settleTimer = Timer(kSemanticsPushInterval, () {
       _settleTimer = null;
       if (_holds == 0) _setMotion(false);
-      if (semanticsOwner == null) {
-        if (run == _settleRun && _holds == 0) _endEpisode();
-      } else {
-        _pushWhenStill(run);
-      }
+      if (semanticsOwner != null) return _pushWhenStill(run);
+      if (run == _settleRun && _holds == 0) _endEpisode();
     });
   }
 

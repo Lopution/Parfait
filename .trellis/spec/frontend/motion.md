@@ -126,7 +126,7 @@ reviewed: 2026-12-06
 ### MOTION-13 Semantics reach the platform at most every 250 ms
 - **Rule:** The root pipeline owner throttles semantics flushes to `kSemanticsPushInterval` (250 ms) and publishes `motionActive` while active motion holds are live; scrolls (`ScrollSemanticsHold`), swipes, tab switches, and route transitions hold pushes up to `kSemanticsHoldLimit` (15 s) and release their hold cleanly on unmount.
 - **Why:** Under permanent accessibility services (e.g. GKD/Scene), a 2 s cap expired mid-scroll and pushed semantics every 100 ms (3–8.6 ms/frame on Android UI); holding for continuous gestures and spacing steady flushes to 250 ms eliminates mid-scroll semantics jank while preserving final-state sync and leak protection.
-- **Check:** `test/semantics_push_throttle_test.dart` "a scrolling feed pushes semantics at most once per interval and the last state arrives once it stops" "a list unmounted mid-fling releases its hold"
+- **Check:** `test/semantics_push_throttle_test.dart` "a scrolling feed pushes semantics at most once per interval and the last state arrives once it stops" "a list unmounted mid-fling releases its hold" "tab switch hold tracks ticker mute/resume and owner dispose clears active holds"
 - **Code:** `lib/core/platform/app_root_pipeline_owner.dart`, `lib/app/scroll_behavior.dart`, `lib/app/motion/page_transitions.dart`, `lib/app/widgets/home_branch_stack.dart`
 
 ### MOTION-12 Slow first channel calls are warmed up

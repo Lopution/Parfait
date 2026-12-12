@@ -141,7 +141,7 @@ impl ParfaitNetworkPolicy {
     pub fn set_extra_roots_der(&self, roots: Vec<Vec<u8>>) {
         let mut st = self.lock_state();
         st.extra_roots_der = roots;
-        st.pool_epoch = st.pool_epoch.wrapping_add(1);
+        st.forget_routes();
     }
 
     #[cfg(feature = "test-roots")]
@@ -149,7 +149,7 @@ impl ParfaitNetworkPolicy {
         let mut st = self.lock_state();
         st.test_tls_port_override = port;
         st.extra_roots_der = roots;
-        st.pool_epoch = st.pool_epoch.wrapping_add(1);
+        st.forget_routes();
     }
 
     pub fn resolver(&self) -> &Arc<dyn SecureResolver> {
@@ -979,6 +979,7 @@ impl ParfaitNetworkPolicy {
                 use_memory = false;
             }
 
+            let mut stale_retries = 0u8;
             loop {
                 let route = self
                     .select_route(
@@ -1034,6 +1035,17 @@ impl ParfaitNetworkPolicy {
                             }
                         }
                         return Ok((value, route));
+                    }
+                    Err(PolicyError::StaleRevision)
+                        if stale_retries < 2
+                            && !cancel.as_ref().is_some_and(CancellationToken::is_cancelled) =>
+                    {
+                        stale_retries += 1;
+                        attempted_keys.clear();
+                        attempted_kinds.clear();
+                        memo = HostResolveMemo::default();
+                        use_memory = true;
+                        continue;
                     }
                     Err(err) => {
                         let elapsed_ms = started.elapsed().as_millis() as u64;
@@ -1266,11 +1278,16 @@ impl ParfaitNetworkPolicy {
         }
 
         // All raced legs failed: record failures and propagate terminal or last real error.
+        let mut saw_stale = false;
         let mut terminal_err: Option<PolicyError> = None;
         let mut last_err: Option<PolicyError> = None;
         {
             let mut st = self.lock_state();
             for (route, err, latency_ms) in failures {
+                if matches!(err, PolicyError::StaleRevision) {
+                    saw_stale = true;
+                    continue;
+                }
                 let failure = err.failure_kind();
                 st.record_failure(
                     canonical_host,
@@ -1287,6 +1304,12 @@ impl ParfaitNetworkPolicy {
                     last_err = Some(err);
                 }
             }
+        }
+        if saw_stale && terminal_err.is_none() {
+            attempted_keys.clear();
+            attempted_kinds.clear();
+            *memo = HostResolveMemo::default();
+            return Ok(None);
         }
         if let Some(err) = terminal_err {
             return Err(err);
