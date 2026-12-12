@@ -7,7 +7,6 @@ import '../../../app/format/app_format.dart';
 import '../../../app/navigation/route_facade.dart';
 import '../../../app/person_avatar.dart';
 import '../../../app/pixiv_image.dart';
-import '../../../app/theme/func_semantic_tokens.dart';
 import '../../../app/widgets/author_badge.dart';
 import '../../../app/widgets/comment_text.dart';
 import '../../../app/widgets/edge_icon_buttons.dart';
@@ -331,7 +330,7 @@ class _PreviewTile extends StatelessWidget {
   @override
   Widget build(BuildContext context) => ParfaitTappable(
     onTap: onTap,
-    borderRadius: FuncShape.control,
+    borderRadius: ParfaitShape.control,
     child: Padding(
       padding: const EdgeInsets.symmetric(vertical: ParfaitSpacing.sm),
       child: _content(context),

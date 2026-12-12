@@ -11,7 +11,6 @@ import '../../app/motion/hero_transition.dart';
 import '../../app/motion/motion_tokens.dart';
 import '../../app/navigation/route_facade.dart';
 import '../../app/pixiv_image.dart';
-import '../../app/theme/func_semantic_tokens.dart';
 import '../../app/ui/ui.dart';
 import '../../app/widgets/entity_row.dart' show EntityBadge;
 import '../../app/widgets/feed/illust_pager_source.dart'
@@ -589,7 +588,7 @@ class _RecentCover extends StatelessWidget {
         : ParfaitElevation.floatingLight;
     Widget buildCard(double liftFraction, Widget? child) => ParfaitSurface(
       color: theme.colors.surfaces.inset,
-      borderRadius: FuncShape.card,
+      borderRadius: ParfaitShape.artwork,
       clipContent: true,
       shadows: liftFraction <= 0.01
           ? const []

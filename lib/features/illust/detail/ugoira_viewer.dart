@@ -12,7 +12,6 @@ import '../../../app/clipboard.dart';
 import '../../../app/navigation/route_animation.dart';
 import '../../../app/pixiv_image.dart';
 import '../../../app/motion/hero_transition.dart';
-import '../../../app/theme/func_tokens.dart';
 import '../../../app/widgets/display_actions.dart';
 import '../../../app/widgets/feed/feed_states.dart';
 import '../../../core/entity/illust_entity.dart';
@@ -28,7 +27,6 @@ import '../../../core/ugoira/ugoira_scheduler.dart';
 import '../../../core/ugoira/ugoira_zip.dart';
 import '../../../app/widgets/app_snack_bar.dart';
 import '../../../l10n/context.dart';
-import '../../../app/theme/func_semantic_tokens.dart';
 import '../../../app/ui/ui.dart';
 import '../../../app/icons/app_icons.dart';
 import '../../../app/icons/ui_icons.dart';
@@ -304,15 +302,17 @@ class _UgoiraViewerState extends ConsumerState<UgoiraViewer>
                         start: 7,
                         bottom: 7,
                         child: DecoratedBox(
-                          decoration: const ShapeDecoration(
-                            shape: RoundedSuperellipseBorder(
-                              borderRadius: FuncShape.control,
+                          decoration: ShapeDecoration(
+                            shape: const RoundedSuperellipseBorder(
+                              borderRadius: ParfaitShape.control,
                             ),
-                            color: FuncTokens.imageControl,
+                            color: ParfaitTheme.colorsOf(context).imageControl,
                           ),
-                          child: const Icon(
+                          child: Icon(
                             AppIcons.ugoira,
-                            color: FuncTokens.white,
+                            color: ParfaitTheme.colorsOf(
+                              context,
+                            ).onImageControl,
                             size: 30,
                           ),
                         ),
@@ -455,7 +455,10 @@ class _UgoiraViewerState extends ConsumerState<UgoiraViewer>
       flightShuttleBuilder: widget.flightShuttleBuilder,
       child: IllustHeroFlightChild(
         popChild: popChild,
-        child: ClipRSuperellipse(borderRadius: FuncShape.card, child: image),
+        child: ClipRSuperellipse(
+          borderRadius: ParfaitShape.artwork,
+          child: image,
+        ),
       ),
     );
   }

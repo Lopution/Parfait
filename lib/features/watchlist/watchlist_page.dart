@@ -29,7 +29,6 @@ import '../../core/watchlist/watchlist_feed_controller.dart';
 import '../../core/watchlist/watchlist_models.dart';
 import '../../core/watchlist/watchlist_store.dart';
 import '../../l10n/context.dart';
-import '../../app/theme/func_semantic_tokens.dart';
 import '../../app/widgets/feed/load_more_listener.dart';
 import '../../app/icons/app_icons.dart';
 import '../../app/icons/ui_icons.dart';
@@ -231,7 +230,7 @@ class _WatchlistEntryTile extends ConsumerWidget {
         ParfaitSpacing.sm,
       ),
       leading: ClipRSuperellipse(
-        borderRadius: FuncShape.cover,
+        borderRadius: ParfaitShape.cover,
         child: SizedBox.fromSize(
           size: _coverSize,
           child: Stack(

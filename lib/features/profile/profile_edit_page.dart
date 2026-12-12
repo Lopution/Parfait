@@ -26,7 +26,6 @@ import '../../core/user/user_store.dart';
 import '../../app/widgets/errors/error_details.dart';
 import '../../l10n/context.dart';
 import '../../l10n/lookup.dart';
-import '../../app/theme/func_semantic_tokens.dart';
 import '../../app/icons/app_icons.dart';
 import '../../app/icons/ui_icons.dart';
 
@@ -566,11 +565,11 @@ class _ImageField extends StatelessWidget {
                   aspectRatio: 3.2,
                   child: _tappable(
                     label: l10n.profileChangeBackground,
-                    borderRadius: FuncShape.cover,
+                    borderRadius: ParfaitShape.cover,
                     badgeInset: ParfaitSpacing.sm,
                     child: ClipRSuperellipse(
                       key: const ValueKey('profile-edit-background-preview'),
-                      borderRadius: FuncShape.cover,
+                      borderRadius: ParfaitShape.cover,
                       child: _backgroundPreview(context),
                     ),
                   ),

@@ -47,7 +47,6 @@ import '../../l10n/context.dart';
 import 'novel_layout.dart';
 import 'novel_reader.dart';
 import 'novel_reader_stage.dart';
-import '../../app/theme/func_semantic_tokens.dart';
 import '../../app/icons/app_icons.dart';
 import '../../app/icons/ui_icons.dart';
 
@@ -649,7 +648,7 @@ class _SeriesLink extends StatelessWidget {
         key: const Key('novel-info-series'),
         onTap: onTap,
         semanticButton: false,
-        borderRadius: FuncShape.control,
+        borderRadius: ParfaitShape.control,
         child: ConstrainedBox(
           constraints: const BoxConstraints(minHeight: ParfaitSpacing.touchMin),
           child: Row(

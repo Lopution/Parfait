@@ -5,8 +5,6 @@ import '../../../../app/ui/ui.dart';
 import '../../../../app/motion/motion_tokens.dart';
 import '../../../../app/motion/reveal.dart';
 import '../../../../app/navigation/route_animation.dart';
-import '../../../../app/theme/func_semantic_tokens.dart';
-import '../../../../app/theme/func_tokens.dart';
 import '../../../../l10n/context.dart';
 import '../../../../app/icons/ui_icons.dart';
 
@@ -188,14 +186,16 @@ class _CollapsePill extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final theme = ParfaitTheme.of(context);
+    final colors = theme.colors;
     return ParfaitTappable(
       key: const Key('illust-collapse-pages-floating'),
       onTap: onPressed,
       borderRadius: ParfaitShape.pill,
       child: DecoratedBox(
-        decoration: const ShapeDecoration(
-          color: FuncTokens.imageControl,
-          shape: StadiumBorder(),
+        decoration: ShapeDecoration(
+          color: colors.imageControl,
+          shape: const StadiumBorder(),
         ),
         child: ConstrainedBox(
           constraints: const BoxConstraints(minHeight: 32),
@@ -204,16 +204,17 @@ class _CollapsePill extends StatelessWidget {
             child: Row(
               mainAxisSize: MainAxisSize.min,
               children: [
-                const Icon(
+                Icon(
                   UiIcons.expandLess,
                   size: 18,
-                  color: FuncTokens.onImageControl,
+                  color: colors.onImageControl,
                 ),
                 const SizedBox(width: ParfaitSpacing.xs),
                 Text(
                   context.l10n.detailCollapsePages,
-                  style: ParfaitTheme.of(context).typography.labelMedium
-                      .copyWith(color: FuncTokens.onImageControl),
+                  style: theme.typography.labelMedium.copyWith(
+                    color: colors.onImageControl,
+                  ),
                 ),
               ],
             ),
@@ -236,10 +237,12 @@ class PageCountPill extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final theme = ParfaitTheme.of(context);
+    final colors = theme.colors;
     return DecoratedBox(
-      decoration: const BoxDecoration(
-        color: FuncTokens.imageControl,
-        borderRadius: FuncShape.pill,
+      decoration: BoxDecoration(
+        color: colors.imageControl,
+        borderRadius: ParfaitShape.pill,
       ),
       child: Padding(
         padding: const EdgeInsets.symmetric(
@@ -250,8 +253,8 @@ class PageCountPill extends StatelessWidget {
           '${page + 1} / $count',
           // Tabular figures keep the pill width stable while the page
           // digits change during a scroll.
-          style: ParfaitTheme.of(context).typography.labelMedium.copyWith(
-            color: FuncTokens.onImageControl,
+          style: theme.typography.labelMedium.copyWith(
+            color: colors.onImageControl,
             fontFeatures: const [FontFeature.tabularFigures()],
           ),
         ),

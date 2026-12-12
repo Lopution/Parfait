@@ -3,7 +3,6 @@ import 'package:flutter/widgets.dart';
 import '../../app/layout/app_breakpoints.dart';
 import '../../app/layout/content_widths.dart';
 import '../../app/navigation/home_shell_metrics.dart';
-import '../../app/theme/func_semantic_tokens.dart';
 import '../../app/ui/ui.dart';
 import '../../app/widgets/app_top_bar.dart';
 import '../../app/widgets/edge_icon_buttons.dart';
@@ -185,7 +184,7 @@ class ProfileSkeleton extends StatelessWidget {
                                         const SkeletonBone(
                                           width: 116,
                                           height: 42,
-                                          borderRadius: FuncShape.pill,
+                                          borderRadius: ParfaitShape.pill,
                                         ),
                                         const SizedBox(
                                           width: ParfaitSpacing.xs,

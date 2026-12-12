@@ -16,7 +16,6 @@ import '../../../../core/series/series_recent_open_store.dart';
 import '../../../../core/series/series_store.dart';
 import '../../../../l10n/context.dart';
 import '../../../../l10n/app_localizations.dart';
-import '../../../../app/theme/func_semantic_tokens.dart';
 import '../../../../app/widgets/edge_icon_buttons.dart';
 import '../../../../app/icons/ui_icons.dart';
 
@@ -114,11 +113,11 @@ class _SeriesCardView extends ConsumerWidget {
       ),
       child: ParfaitSurface(
         color: parfait.isDark ? colors.surfaces.inset : colors.surfaces.group,
-        borderRadius: FuncShape.panel,
+        borderRadius: ParfaitShape.card,
         borderSide: BorderSide(color: colors.neutralHairline),
         clipContent: true,
         child: ParfaitTappable(
-          borderRadius: FuncShape.panel,
+          borderRadius: ParfaitShape.card,
           onTap: () => openIllustSeries(buildContext, detail.id),
           child: Padding(
             padding: const EdgeInsetsDirectional.fromSTEB(
@@ -131,7 +130,7 @@ class _SeriesCardView extends ConsumerWidget {
               children: [
                 if (cover != null)
                   ClipRSuperellipse(
-                    borderRadius: FuncShape.cover,
+                    borderRadius: ParfaitShape.cover,
                     child: PixivImage(
                       url: cover,
                       width: 56,

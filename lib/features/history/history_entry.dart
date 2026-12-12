@@ -12,7 +12,6 @@ import '../../app/motion/press_scale.dart';
 import '../../app/navigation/home_shell_metrics.dart';
 import '../../app/navigation/route_facade.dart';
 import '../../app/pixiv_image.dart';
-import '../../app/theme/func_semantic_tokens.dart';
 import '../../app/ui/ui.dart';
 import '../../app/widgets/entity_row.dart';
 import '../../app/widgets/feed/illust_card.dart';
@@ -195,7 +194,7 @@ class _IllustHistoryEntry extends StatelessWidget {
       lastViewedAt: record.lastViewedAt,
       child: PressScale(
         child: ParfaitTappable(
-          borderRadius: FuncShape.card,
+          borderRadius: ParfaitShape.artwork,
           onTap: () =>
               openIllust(context, record.contentId, heroScope: _heroScope),
           child: _SnapshotEntry(record: record, icon: AppIcons.illust),
@@ -242,7 +241,7 @@ class _NovelHistoryEntry extends StatelessWidget {
                     AspectRatio(
                       aspectRatio: 1,
                       child: ClipRSuperellipse(
-                        borderRadius: FuncShape.card,
+                        borderRadius: ParfaitShape.artwork,
                         child: coverUrl == null
                             ? ColoredBox(
                                 color: pColors.surfaces.inset,
@@ -374,7 +373,7 @@ class _SnapshotCover extends StatelessWidget {
     return AspectRatio(
       aspectRatio: 1,
       child: ClipRSuperellipse(
-        borderRadius: FuncShape.card,
+        borderRadius: ParfaitShape.artwork,
         child: record.snapshot.coverUrl == null
             ? ColoredBox(
                 color: ParfaitTheme.colorsOf(context).surfaces.inset,

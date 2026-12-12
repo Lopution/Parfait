@@ -6,7 +6,6 @@ import 'package:flutter/widgets.dart';
 
 import '../../app/motion/app_overlays.dart';
 import '../../app/navigation/docked_search_contract.dart';
-import '../../app/theme/func_semantic_tokens.dart';
 import '../../app/ui/ui.dart';
 import '../../app/widgets/page_header.dart';
 import '../../core/search/search_models.dart';
@@ -183,7 +182,7 @@ class _DockedSearchPanelState extends State<DockedSearchPanel> {
     final theme = ParfaitTheme.of(context);
     return ParfaitSurface(
       level: SurfaceLevel.floating,
-      borderRadius: FuncShape.panel,
+      borderRadius: ParfaitShape.menu,
       borderSide: BorderSide(color: theme.colors.neutralHairline),
       shadows: theme.isDark
           ? ParfaitElevation.floatingDark

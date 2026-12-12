@@ -6,7 +6,6 @@ import '../../app/icons/app_icons.dart';
 import '../../app/layout/content_widths.dart';
 import '../../app/motion/hero_transition.dart' show LiftableBar;
 import '../../app/person_avatar.dart';
-import '../../app/theme/func_semantic_tokens.dart';
 import '../../app/ui/ui.dart';
 import '../../app/widgets/app_menu_button.dart';
 import '../../app/widgets/app_top_bar.dart';
@@ -317,7 +316,7 @@ class _WideProfileInlineStats extends StatelessWidget {
                 onTap: stat.onTap,
                 child: ExcludeSemantics(
                   child: ParfaitTappable(
-                    borderRadius: FuncShape.control,
+                    borderRadius: ParfaitShape.control,
                     onTap: stat.onTap,
                     semanticButton: false,
                     child: ConstrainedBox(

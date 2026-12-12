@@ -6,7 +6,6 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../app/icons/app_icons.dart';
 import '../../app/layout/card_columns.dart';
 import '../../app/navigation/route_facade.dart';
-import '../../app/theme/func_semantic_tokens.dart';
 import '../../app/ui/ui.dart';
 import '../../app/widgets/app_menu_button.dart';
 import '../../app/widgets/author_row.dart';
@@ -145,7 +144,7 @@ class _RestrictedRow extends StatelessWidget {
       ),
       // The novel row's cover, without a cover to show.
       leading: ClipRSuperellipse(
-        borderRadius: FuncShape.cover,
+        borderRadius: ParfaitShape.cover,
         child: SizedBox(
           width: 68,
           height: 88,

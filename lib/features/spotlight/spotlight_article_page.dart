@@ -30,7 +30,6 @@ import '../../core/spotlight/spotlight_repository.dart';
 import '../../core/spotlight/spotlight_store.dart';
 import '../../l10n/context.dart';
 import 'spotlight_challenge_view.dart';
-import '../../app/theme/func_semantic_tokens.dart';
 import '../../app/icons/app_icons.dart';
 
 /// In-app pixivision article reader: renders the parsed [SpotlightBlock]s —
@@ -324,7 +323,7 @@ class _SpotlightBlockViewState extends State<_SpotlightBlockView> {
         child: _ArticleImage(
           url: cover ? widget.coverUrl ?? url : url,
           maxHeight: cover ? widget.coverMaxHeight : null,
-          borderRadius: FuncShape.card,
+          borderRadius: ParfaitShape.artwork,
         ),
       ),
       final SpotlightIllustCard card => _SpotlightIllustCardView(card: card),
@@ -514,7 +513,7 @@ class _SpotlightIllustCardView extends StatelessWidget {
             ),
           const SizedBox(height: ParfaitSpacing.sm),
           ParfaitTappable(
-            borderRadius: FuncShape.badge,
+            borderRadius: ParfaitShape.badge,
             onTap: () => openIllust(context, card.illustId),
             child: Padding(
               padding: const EdgeInsets.symmetric(vertical: ParfaitSpacing.xxs),
@@ -565,7 +564,7 @@ class _WorkImage extends StatelessWidget {
           maxHeight: constraints.maxWidth * _maxHeightFactor,
         ),
         child: ClipRSuperellipse(
-          borderRadius: FuncShape.card,
+          borderRadius: ParfaitShape.artwork,
           child: Stack(
             children: [
               _ArticleImage(url: url),

@@ -115,7 +115,7 @@ class _TaskHeader extends StatelessWidget {
       child: Row(
         children: [
           ClipRSuperellipse(
-            borderRadius: FuncShape.cover,
+            borderRadius: ParfaitShape.cover,
             child: SizedBox.square(
               dimension: 44,
               child: input == null

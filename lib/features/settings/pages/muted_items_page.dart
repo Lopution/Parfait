@@ -9,7 +9,6 @@ import '../../../app/motion/removal.dart';
 import '../../../app/navigation/route_facade.dart';
 import '../../../app/person_avatar.dart';
 import '../../../app/pixiv_image.dart';
-import '../../../app/theme/func_semantic_tokens.dart';
 import '../../../app/ui/ui.dart';
 import '../../../app/widgets/errors/error_details.dart';
 import '../../../app/widgets/feed/muted_cover.dart';
@@ -254,7 +253,7 @@ class _MutedThumbnail extends StatelessWidget {
     final colors = ParfaitTheme.of(context).colors;
     final url = this.url;
     return ClipRSuperellipse(
-      borderRadius: FuncShape.cover,
+      borderRadius: ParfaitShape.cover,
       child: SizedBox.square(
         dimension: _size,
         child: url == null

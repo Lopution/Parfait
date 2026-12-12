@@ -13,8 +13,6 @@ import '../../app/navigation/route_facade.dart';
 import '../../app/navigation/route_search_facade.dart';
 import '../../app/pixiv_image.dart';
 import '../../app/pull_to_refresh.dart';
-import '../../app/theme/func_semantic_tokens.dart';
-import '../../app/theme/func_tokens.dart';
 import '../../app/ui/ui.dart';
 import '../../app/window/desktop_command_bar_scope.dart';
 import '../../app/widgets/app_top_bar.dart';
@@ -428,7 +426,7 @@ class _SpotlightStripSkeleton extends StatelessWidget {
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
                     ClipRSuperellipse(
-                      borderRadius: FuncShape.card,
+                      borderRadius: ParfaitShape.artwork,
                       child: const AspectRatio(
                         aspectRatio: SpotlightArticleCard.imageAspectRatio,
                         child: SkeletonBone(borderRadius: BorderRadius.zero),
@@ -574,7 +572,7 @@ class _TrendingGridSkeleton extends StatelessWidget {
                         SkeletonBone(
                           width: tile,
                           height: tile,
-                          borderRadius: FuncShape.card,
+                          borderRadius: ParfaitShape.artwork,
                         ),
                       ],
                     ],
@@ -618,7 +616,9 @@ class _TrendingTagTile extends ConsumerWidget {
       overflow: TextOverflow.ellipsis,
       textAlign: representative == null ? TextAlign.center : TextAlign.start,
       style: theme.typography.labelMedium.copyWith(
-        color: representative == null ? colors.textPrimary : FuncTokens.white,
+        color: representative == null
+            ? colors.textPrimary
+            : colors.onImageControl,
         fontWeight: FontWeight.w600,
       ),
     );
@@ -662,10 +662,10 @@ class _TrendingTagTile extends ConsumerWidget {
                 ),
           child: ParfaitSurface(
             color: colors.surfaces.inset,
-            borderRadius: FuncShape.card,
+            borderRadius: ParfaitShape.artwork,
             clipContent: true,
             child: ParfaitTappable(
-              borderRadius: FuncShape.card,
+              borderRadius: ParfaitShape.artwork,
               semanticButton: false,
               onTap: searchTag,
               onLongPress: openWork,

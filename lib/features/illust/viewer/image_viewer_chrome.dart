@@ -59,7 +59,8 @@ class _PageScrubberState extends State<_PageScrubber> {
 
   @override
   Widget build(BuildContext context) {
-    const color = FuncTokens.white;
+    final colors = ParfaitTheme.colorsOf(context);
+    final color = colors.onImageControl;
     final previewPage = widget.dragging ? widget.value : _hoverPage;
     final thumbnail = previewPage == null
         ? null
@@ -108,9 +109,9 @@ class _PageScrubberState extends State<_PageScrubber> {
                       child: Align(
                         alignment: Alignment(horizontalFraction * 2 - 1, 1),
                         child: DecoratedBox(
-                          decoration: const BoxDecoration(
-                            color: FuncTokens.imageControl,
-                            borderRadius: FuncShape.control,
+                          decoration: BoxDecoration(
+                            color: colors.imageControl,
+                            borderRadius: ParfaitShape.control,
                           ),
                           child: Padding(
                             padding: const EdgeInsets.all(ParfaitSpacing.xs),
@@ -119,7 +120,7 @@ class _PageScrubberState extends State<_PageScrubber> {
                               children: [
                                 if (thumbnail != null)
                                   ClipRSuperellipse(
-                                    borderRadius: FuncShape.badge,
+                                    borderRadius: ParfaitShape.badge,
                                     child: SizedBox.square(
                                       dimension: _PageScrubber.thumbnailExtent,
                                       child: PixivImage.avatar(
@@ -136,9 +137,9 @@ class _PageScrubberState extends State<_PageScrubber> {
                                   ),
                                   child: Text(
                                     widget.pageLabel(previewPage),
-                                    style: const TextStyle(
+                                    style: TextStyle(
                                       color: color,
-                                      fontFeatures: [
+                                      fontFeatures: const [
                                         FontFeature.tabularFigures(),
                                       ],
                                     ),
@@ -218,7 +219,7 @@ class _ViewerInfoPanel extends StatelessWidget {
               const SizedBox(height: ParfaitSpacing.sm),
               pad(
                 ParfaitTappable(
-                  borderRadius: FuncShape.control,
+                  borderRadius: ParfaitShape.control,
                   onTap: entity.user.id > 0 ? onOpenAuthor : null,
                   child: Padding(
                     padding: const EdgeInsets.symmetric(
@@ -487,7 +488,7 @@ class _ChromeEdgeBarState extends State<_ChromeEdgeBar>
               ),
               // The stage is always black, whatever the theme.
               child: ArtworkControls(
-                glyph: FuncTokens.onImageControl,
+                glyph: ParfaitTheme.colorsOf(context).onImageControl,
                 halo: const Color(0xFF000000),
                 child: widget.child,
               ),
@@ -539,7 +540,9 @@ class _ViewerPageNavButton extends StatelessWidget {
                   borderRadius: ParfaitShape.pill,
                   clipContent: true,
                   child: ParfaitButton.iconCircle(
-                    foregroundColor: FuncTokens.white,
+                    foregroundColor: ParfaitTheme.colorsOf(
+                      context,
+                    ).onImageControl,
                     tooltip: tooltip,
                     onPressed: onPressed,
                     icon: icon,
@@ -678,7 +681,7 @@ class _PageThumbnail extends StatelessWidget {
       onTap: onTap,
       excludeSemantics: true,
       child: ClipRSuperellipse(
-        borderRadius: FuncShape.control,
+        borderRadius: ParfaitShape.artwork,
         child: Stack(
           fit: StackFit.expand,
           children: [
@@ -690,7 +693,7 @@ class _PageThumbnail extends StatelessWidget {
             ),
             ParfaitTappable(
               semanticButton: false,
-              borderRadius: FuncShape.control,
+              borderRadius: ParfaitShape.artwork,
               onTap: onTap,
               child: const SizedBox.expand(),
             ),
@@ -698,7 +701,7 @@ class _PageThumbnail extends StatelessWidget {
               IgnorePointer(
                 child: DecoratedBox(
                   decoration: BoxDecoration(
-                    borderRadius: FuncShape.control,
+                    borderRadius: ParfaitShape.artwork,
                     border: Border.all(color: primary, width: _outline),
                   ),
                 ),

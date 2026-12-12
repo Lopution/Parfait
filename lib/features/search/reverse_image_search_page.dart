@@ -34,7 +34,6 @@ import '../../app/widgets/settings/persist_settings.dart';
 import '../../core/network/http_client_providers.dart';
 import '../../l10n/context.dart';
 import '../../app/motion/reveal.dart';
-import '../../app/theme/func_semantic_tokens.dart';
 import '../../app/ui/ui.dart';
 import '../../app/widgets/app_choice_chip.dart';
 import '../../app/layout/content_widths.dart';

@@ -15,7 +15,6 @@ import '../../app/pull_to_refresh.dart';
 import '../../app/ui/ui.dart';
 import '../../app/widgets/app_snack_bar.dart';
 import '../../app/widgets/app_top_bar.dart';
-import '../../app/widgets/danger_filled_button.dart';
 import '../../app/widgets/feed/feed_states.dart';
 import '../../app/widgets/func_bottom_nav.dart';
 import '../../app/widgets/master_detail_workspace.dart';
@@ -634,7 +633,7 @@ Future<void> _showOfflineQueueActions(
           onPressed: () => Navigator.pop(dialogContext),
           child: Text(l10n.cancel),
         ),
-        DangerFilledButton(
+        ParfaitButton.danger(
           onPressed: () => Navigator.pop(dialogContext, 'clear'),
           child: Text(l10n.offlineQueueClear),
         ),

@@ -95,7 +95,7 @@ const _grandfatheredFileLineCaps = <String, int>{
   'lib/features/novel/novel_reader.dart': 1224,
   'lib/features/novel/novel_reader_stage.dart': 1127,
   'lib/features/profile/profile_header_delegate.dart': 1187,
-  'lib/features/profile/user_page.dart': 1083,
+  'lib/features/profile/user_page.dart': 1082,
   'lib/features/search/search_filter_sheet.dart': 902,
   'lib/features/settings/settings_page.dart': 930,
 };
@@ -106,7 +106,7 @@ const _grandfatheredLibraryLineCaps = <String, int>{
   'lib/app/motion/hero_transition.dart': 1636,
   'lib/core/network/compat/network_policy.dart': 1992,
   'lib/features/illust/viewer/image_viewer_page.dart': 2248,
-  'lib/features/novel/novel_reader.dart': 1710,
+  'lib/features/novel/novel_reader.dart': 1708,
   'lib/features/novel/novel_reader_stage.dart': 1777,
   'lib/features/profile/user_page.dart': 1297,
 };

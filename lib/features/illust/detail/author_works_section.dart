@@ -5,7 +5,6 @@ import '../../../app/ui/ui.dart';
 
 import '../../../app/navigation/route_facade.dart';
 import '../../../app/pixiv_image.dart';
-import '../../../app/theme/func_semantic_tokens.dart';
 import '../../../app/widgets/feed/feed_states.dart';
 import '../../../app/widgets/skeleton/func_skeleton.dart';
 import '../../../core/entity/illust_entity.dart';
@@ -163,9 +162,9 @@ class _WorkTile extends StatelessWidget {
       label: work.title,
       excludeSemantics: true,
       child: ClipRSuperellipse(
-        borderRadius: FuncShape.card,
+        borderRadius: ParfaitShape.artwork,
         child: ParfaitTappable(
-          borderRadius: FuncShape.card,
+          borderRadius: ParfaitShape.artwork,
           semanticButton: false,
           onTap: () => openIllust(context, work.id, initialEntity: work),
           child: PixivImage.feed(
@@ -195,7 +194,7 @@ class _StripBones extends StatelessWidget {
       itemBuilder: (_, _) => const SkeletonBone(
         width: AuthorWorksSlivers.tileExtent,
         height: AuthorWorksSlivers.tileExtent,
-        borderRadius: FuncShape.card,
+        borderRadius: ParfaitShape.artwork,
       ),
     ),
   );

@@ -12,7 +12,6 @@ import '../../../app/layout/window_layout_spec.dart';
 import '../../../app/motion/hero_transition.dart';
 import '../../../app/motion/motion_tokens.dart';
 import '../../../app/pixiv_image.dart';
-import '../../../app/theme/func_tokens.dart';
 import '../../../app/ui/ui.dart';
 import '../../../app/widgets/ambient_wash.dart';
 import '../../../app/widgets/app_top_bar.dart';
@@ -147,7 +146,7 @@ class IllustDetailTwoPaneShell extends StatelessWidget {
                     center: Alignment.center,
                     radius: 1.05,
                     colors: [
-                      FuncTokens.transparent,
+                      const Color(0x00000000),
                       isDark
                           ? const Color(0x47000000)
                           : const Color(0x0A000000),
@@ -201,7 +200,9 @@ class IllustDetailTwoPaneShell extends StatelessWidget {
                               ? UiIcons.close
                               : UiIcons.arrowBack,
                           iconSize: 20,
-                          foregroundColor: isDark ? FuncTokens.white : null,
+                          foregroundColor: isDark
+                              ? const Color(0xFFFFFFFF)
+                              : null,
                         );
                       },
                     ),

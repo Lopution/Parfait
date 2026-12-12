@@ -36,7 +36,6 @@ import '../../../core/image/image_demand.dart';
 import '../../../core/image/image_worker_providers.dart';
 import 'image_viewer_actions.dart';
 import '../../../app/system_ui.dart';
-import '../../../app/theme/func_tokens.dart';
 import '../../../l10n/lookup.dart';
 import '../../../app/widgets/artwork_controls.dart';
 import '../../../app/widgets/entity_row.dart' show EntityBadge;
@@ -46,7 +45,6 @@ import '../../../app/widgets/errors/error_details.dart';
 import '../../../app/window/desktop_command_bar_scope.dart';
 import '../../../app/window/desktop_title_bar.dart';
 import '../../../l10n/context.dart';
-import '../../../app/theme/func_semantic_tokens.dart';
 import '../../../app/ui/ui.dart';
 import '../detail/widgets/detail_page_counter.dart' show PageCountPill;
 import '../../../app/icons/app_icons.dart';
@@ -725,7 +723,7 @@ class _ImageViewerPageState extends ConsumerState<ImageViewerPage>
                             color: darkParfait.colors.textSecondary.withValues(
                               alpha: 0.4,
                             ),
-                            borderRadius: FuncShape.pill,
+                            borderRadius: ParfaitShape.pill,
                           ),
                         ),
                       ),
@@ -908,8 +906,8 @@ class _ImageViewerPageState extends ConsumerState<ImageViewerPage>
                                           : Center(
                                               child: Text(
                                                 text('viewerNoImages'),
-                                                style: TextStyle(
-                                                  color: FuncTokens.white,
+                                                style: const TextStyle(
+                                                  color: Color(0xFFFFFFFF),
                                                 ),
                                               ),
                                             )
@@ -1206,7 +1204,7 @@ class _ImageViewerPageState extends ConsumerState<ImageViewerPage>
                     tier: widget.tier,
                     // The stage is already black — the default container
                     // tier would flash a grey box under the artwork.
-                    placeholderColor: FuncTokens.transparent,
+                    placeholderColor: const Color(0x00000000),
                     progress: _progressFor(page),
                   ),
                 ),
@@ -1247,7 +1245,7 @@ class _ImageViewerPageState extends ConsumerState<ImageViewerPage>
                 transitionKey: heroTag,
                 tierKey: widget.tierKeyForPage?.call(page),
                 tier: widget.tier,
-                placeholderColor: FuncTokens.transparent,
+                placeholderColor: const Color(0x00000000),
               ),
             ),
             child: viewer,
@@ -1279,7 +1277,7 @@ class _ImageViewerPageState extends ConsumerState<ImageViewerPage>
               context: context,
               darkSurface: true,
               child: ParfaitBackButton(
-                color: FuncTokens.white,
+                color: ParfaitTheme.colorsOf(context).onImageControl,
                 onPressed: _imperativePop,
               ),
             ),
@@ -1317,9 +1315,11 @@ class _ImageViewerPageState extends ConsumerState<ImageViewerPage>
     final entity = widget.entity;
     final l10n = context.l10n;
     final hasPages = _pageCount > 0;
+    final theme = ParfaitTheme.of(context);
+    final onImage = theme.colors.onImageControl;
     final modality =
         InputModalityScope.maybeOf(context) ??
-        defaultInputModalityFor(ParfaitTheme.of(context).platform);
+        defaultInputModalityFor(theme.platform);
     final showScrubber =
         _pageCount >= 4 ||
         (modality == InputModality.pointer && _pageCount >= 2);
@@ -1365,7 +1365,7 @@ class _ImageViewerPageState extends ConsumerState<ImageViewerPage>
                   children: [
                     ParfaitButton.iconCircle(
                       tooltip: l10n.viewerFitScreen,
-                      foregroundColor: FuncTokens.onImageControl,
+                      foregroundColor: onImage,
                       onPressed: hasPages ? _resetZoom : null,
                       icon: AppIcons.fitScreen,
                     ),
@@ -1378,7 +1378,7 @@ class _ImageViewerPageState extends ConsumerState<ImageViewerPage>
                       ),
                       ParfaitButton.iconCircle(
                         tooltip: l10n.viewerSavePage,
-                        foregroundColor: FuncTokens.onImageControl,
+                        foregroundColor: onImage,
                         onPressed:
                             !hasPages ||
                                 saveState == IllustPageSaveState.downloading ||
@@ -1401,7 +1401,7 @@ class _ImageViewerPageState extends ConsumerState<ImageViewerPage>
                       Builder(
                         builder: (c) => ParfaitButton.iconCircle(
                           tooltip: l10n.cardActionShare,
-                          foregroundColor: FuncTokens.onImageControl,
+                          foregroundColor: onImage,
                           onPressed: hasPages
                               ? () => unawaited(_share(entity, anchor: c))
                               : null,
@@ -1410,7 +1410,7 @@ class _ImageViewerPageState extends ConsumerState<ImageViewerPage>
                       ),
                       ParfaitButton.iconCircle(
                         tooltip: l10n.viewerInfo,
-                        foregroundColor: FuncTokens.onImageControl,
+                        foregroundColor: onImage,
                         onPressed: hasPages ? () => _showInfo(entity) : null,
                         icon: _wideInfoPanelOpen(context)
                             ? AppIcons.infoFilled

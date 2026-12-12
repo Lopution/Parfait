@@ -11,8 +11,6 @@ import '../../../../app/motion/hero_transition.dart';
 import '../../../../app/motion/motion_tokens.dart';
 import '../../../../app/motion/swipe_paging.dart';
 import '../../../../app/pixiv_image.dart';
-import '../../../../app/theme/func_semantic_tokens.dart';
-import '../../../../app/theme/func_tokens.dart';
 import '../../../../app/widgets/artwork_controls.dart';
 import '../../../../core/entity/illust_entity.dart';
 import '../detail_page_activity.dart';
@@ -383,7 +381,7 @@ class _DetailImagePagerState extends State<DetailImagePager>
           duration: MotionTokens.resolve(context, MotionTokens.stateFade),
           curve: MotionTokens.stateFadeCurve,
           child: ArtworkControls(
-            glyph: isDark ? FuncTokens.white : null,
+            glyph: isDark ? const Color(0xFFFFFFFF) : null,
             halo: isDark ? const Color(0xCC000000) : null,
             child: ParfaitButton.iconCircle(
               key: Key(isNext ? 'detail-pager-next' : 'detail-pager-prev'),
@@ -437,7 +435,7 @@ class _DetailFilmstrip extends StatelessWidget {
         child: ParfaitSurface(
           key: const Key('detail-stage-filmstrip'),
           color: stripBg,
-          borderRadius: FuncShape.card,
+          borderRadius: ParfaitShape.card,
           borderSide: BorderSide(color: colors.neutralHairline),
           clipContent: true,
           child: ConstrainedBox(
@@ -501,7 +499,7 @@ class _FilmstripThumb extends StatelessWidget {
           onTap: onTap,
           child: DecoratedBox(
             decoration: BoxDecoration(
-              borderRadius: FuncShape.badge,
+              borderRadius: ParfaitShape.badge,
               border: Border.all(
                 color: active ? colors.accentGraphic : colors.neutralHairline,
                 width: active ? 1.5 : 1,
@@ -510,7 +508,7 @@ class _FilmstripThumb extends StatelessWidget {
             child: Padding(
               padding: const EdgeInsets.all(ParfaitSpacing.xxs),
               child: ClipRSuperellipse(
-                borderRadius: FuncShape.coverCompact,
+                borderRadius: ParfaitShape.coverCompact,
                 child: SizedBox.square(
                   dimension: _DetailFilmstrip._thumbExtent,
                   child: DecoratedBox(

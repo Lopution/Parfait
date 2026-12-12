@@ -607,7 +607,7 @@ void main() {
     );
   });
 
-  test('spacing and radius literals use FuncSpacing/FuncShape', () {
+  test('spacing and radius literals use ParfaitSpacing/ParfaitShape', () {
     final violations = <String>[];
     for (final MapEntry(key: file, value: src) in ArchSourceCache.under(
       libNoComments,
@@ -637,7 +637,7 @@ void main() {
       isEmpty,
       reason:
           'THEME-12 spacing/radius literals must resolve to '
-          'FuncSpacing/FuncShape; file-specific exceptions go in '
+          'ParfaitSpacing/ParfaitShape; file-specific exceptions go in '
           '_spacingAllowList with a reason:\n${violations.join('\n')}',
     );
   });

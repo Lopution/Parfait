@@ -2,7 +2,6 @@ import 'package:flutter/widgets.dart';
 
 import '../../../../app/icons/app_icons.dart';
 import '../../../../app/icons/ui_icons.dart';
-import '../../../../app/theme/func_tokens.dart';
 import '../../../../app/ui/ui.dart';
 import '../../../../app/widgets/errors/error_details.dart';
 import '../../../../core/errors/error_category.dart';
@@ -20,7 +19,7 @@ class UgoiraPlayOverlay extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return const Center(
-      child: Icon(AppIcons.playCircle, size: 70, color: FuncTokens.white),
+      child: Icon(AppIcons.playCircle, size: 70, color: Color(0xFFFFFFFF)),
     );
   }
 }
@@ -54,7 +53,9 @@ class UgoiraErrorOverlay extends StatelessWidget {
                 children: [
                   Text(
                     failure.message,
-                    style: TextStyle(color: FuncTokens.white),
+                    style: TextStyle(
+                      color: ParfaitTheme.colorsOf(context).onImageControl,
+                    ),
                   ),
                   if (error != null) ...[
                     const SizedBox(height: ParfaitSpacing.sm),
@@ -63,7 +64,9 @@ class UgoiraErrorOverlay extends StatelessWidget {
                         errorCategoryText(context, categorizeError(error)),
                         style: TextStyle(
                           fontSize: 12,
-                          color: FuncTokens.white.withAlpha(204),
+                          color: ParfaitTheme.colorsOf(
+                            context,
+                          ).onImageControl.withAlpha(204),
                         ),
                       ),
                     FailureReport(action: failure.message, error: error),

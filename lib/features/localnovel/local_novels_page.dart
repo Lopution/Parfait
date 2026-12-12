@@ -27,7 +27,6 @@ import '../../core/localnovel/local_novel_repository.dart';
 import '../../core/localnovel/local_novel_store.dart';
 import '../../core/platform/saf_tree.dart';
 import '../../l10n/context.dart';
-import '../../app/theme/func_semantic_tokens.dart';
 import '../../app/icons/app_icons.dart';
 
 /// The imported-TXT library: list rows (title/size/import time), an import
@@ -229,7 +228,7 @@ class _LocalNovelTile extends ConsumerWidget {
         height: 48,
         decoration: BoxDecoration(
           color: ParfaitTheme.colorsOf(context).surfaces.inset,
-          borderRadius: FuncShape.cover,
+          borderRadius: ParfaitShape.cover,
         ),
         child: const Icon(AppIcons.localNovel),
       ),

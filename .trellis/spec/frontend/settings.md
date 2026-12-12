@@ -19,18 +19,18 @@ reviewed: 2026-12-04
 ### SET-01 Rows sit in a unified SettingsGroup card, never Divider
 - **Rule:** Settings rows go inside `SettingsGroup`, which wraps non-empty
   children inside one unified `SettingsCard` (`ParfaitSurface` backed by
-  `RoundedSuperellipseBorder` at `FuncShape.panel`: borderless group surface
+  `RoundedSuperellipseBorder` at `ParfaitShape.group`: borderless group surface
   over the light `SurfaceScope(canvas: SurfaceCanvas.grouped)` canvas,
   `SurfaceLevel.group` in dark mode, and hairline-outlined outside grouped
   canvases; `SettingsPaperScope` is retired) and separates
   adjacent active rows with an animated `1dp` inset `neutralHairline`
-  (`EdgeInsetsDirectional.only(start: FuncSpacing.lg)`), never a Material
+  (`EdgeInsetsDirectional.only(start: ParfaitSpacing.lg)`), never a Material
   `Divider` and never a hand-built group container (`BottomBarSettingsPage`'s
   reorderable list still draws one `SettingsCard` per draggable item
   `SettingsGroup.rowGap` apart). Inside a wide `MasterDetailWorkspace` left
   index pane (`MasterDetailIndexScope`), `SettingsGroup` flattens into cardless
   sidebar sections (no `SettingsCard` border/fill or inset row dividers) and
-  `SettingsTile` renders compact rounded (`FuncShape.control`) navigation rows
+  `SettingsTile` renders compact rounded (`ParfaitShape.control`) navigation rows
   with neutral/elevated selected backgrounds and accent active text/icon. A note
   on one row is that row's subtitle; a note on the whole group,
   or on content without a subtitle (a slider, a form), is the group `footer`.
@@ -128,13 +128,13 @@ reviewed: 2026-12-04
   and leaf settings routes wrapped in `SettingsAdaptiveHost` stay inside
   `MasterDetailWorkspace`: a 280dp `surfaceContainerLow` index pane (`52dp` top
   header with `1dp` `neutralHairline`, `showChevron: false` rows, and vertical
-  `ScrollEdgeFade(axis: Axis.vertical, fadeExtent: FuncSpacing.lg)` over
+  `ScrollEdgeFade(axis: Axis.vertical, fadeExtent: ParfaitSpacing.lg)` over
   `masterBody`) and a `1dp`
   `neutralHairline`-separated nested detail `Navigator` (`SettingsDetailScope`,
   `EmbeddedHeaderScope` flat aligned `52dp` headers,
   `MotionTokens.stateFadeCurve` with leaving `IgnorePointer`, and
   `settingsNarrowBody` left-aligned up to 780dp wrapped in vertical
-  `ScrollEdgeFade(axis: Axis.vertical, fadeExtent: FuncSpacing.lg)`); secondary leaf paths
+  `ScrollEdgeFade(axis: Axis.vertical, fadeExtent: ParfaitSpacing.lg)`); secondary leaf paths
   (`/settings/about/licenses`, `/settings/network/advanced`,
   `/settings/navigation/bottom-bar`, `/settings/translate/credentials`) map to
   their parent category and scroll the active rail entry into view.
@@ -157,7 +157,7 @@ reviewed: 2026-12-04
   shows an `AppIcons.settings` shortcut (`settingsTitle` tooltip) in
   `AppTopBar.actions` (omitted when `DesktopCommandBarScope` owns chrome)
   while keeping the bottom `设置` row (`SET-08`). First comes the atmospheric
-  account header (a `FuncShape.panel` card on `surfaceContainer` layered with
+  account header (a `ParfaitShape.group` card on `surfaceContainer` layered with
   an `AmbientWash` backdrop tinted from the user's cover/work image at
   `decodeWidth: 96`, containing `PersonCard` at 52dp avatar, name with neutral
   "Premium" pill, user ID, and trailing manage icon button — or one sign-in
@@ -172,7 +172,7 @@ reviewed: 2026-12-04
   order and fly via Hero (`'me-history'`, TRANS-07) when in `IllustStore`;
   `HistoryVisibility` settled-route gating plus root-to-leaf `Navigator`
   secondary-animation checks hold row order while covered and slide on
-  `MotionTokens.spatial` once uncovered (unclipped `FuncSpacing.xs` lift
+  `MotionTokens.spatial` once uncovered (unclipped `ParfaitSpacing.xs` lift
   headroom, symmetric `Curves.easeInOutCubic`, horizontal `ScrollEdgeFade`).
 - **Why:** User decision: settings filled two thirds of the page in a style of
   their own; monochrome grouped rows clarify mobile hierarchy, and holding

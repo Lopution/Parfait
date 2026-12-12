@@ -5,7 +5,6 @@ import '../../../../app/layout/content_widths.dart';
 import '../../../../app/layout/two_pane.dart';
 import '../../../../app/layout/window_layout_spec.dart';
 import '../../../../app/navigation/home_shell_metrics.dart';
-import '../../../../app/theme/func_semantic_tokens.dart';
 import '../../../../app/ui/ui.dart';
 import '../../../../app/widgets/skeleton/func_skeleton.dart';
 import '../../../../l10n/context.dart';
@@ -53,7 +52,7 @@ class IllustDetailSkeleton extends StatelessWidget {
                   ParfaitSpacing.lg + (isTabletop ? endSafe : 0),
                   ParfaitSpacing.lg + (isTabletop ? 0 : safePadding.bottom),
                 ),
-                child: const _ImageBone(borderRadius: FuncShape.card),
+                child: const _ImageBone(borderRadius: ParfaitShape.artwork),
               ),
               secondary: DecoratedBox(
                 decoration: BoxDecoration(
@@ -135,7 +134,7 @@ class IllustDetailSkeleton extends StatelessWidget {
 }
 
 /// The artwork placeholder: full-bleed on narrow screens and framed at
-/// [FuncShape.card] inside the padded two-pane stage.
+/// [ParfaitShape.artwork] inside the padded two-pane stage.
 class _ImageBone extends StatelessWidget {
   const _ImageBone({this.borderRadius = BorderRadius.zero});
 
@@ -163,7 +162,7 @@ class _AuthorCardBone extends StatelessWidget {
       decoration: ShapeDecoration(
         color: parfait.isDark ? colors.surfaces.inset : colors.surfaces.group,
         shape: RoundedSuperellipseBorder(
-          borderRadius: FuncShape.panel,
+          borderRadius: ParfaitShape.card,
           side: BorderSide(color: colors.neutralHairline),
         ),
       ),
@@ -196,7 +195,7 @@ class _AuthorCardBone extends StatelessWidget {
             const SkeletonBone(
               width: 96,
               height: 36,
-              borderRadius: FuncShape.pill,
+              borderRadius: ParfaitShape.pill,
             ),
           ],
         ),
@@ -246,11 +245,23 @@ class _MetaBones extends StatelessWidget {
           const SizedBox(height: ParfaitSpacing.sm),
           const Row(
             children: [
-              SkeletonBone(width: 56, height: 32, borderRadius: FuncShape.pill),
+              SkeletonBone(
+                width: 56,
+                height: 32,
+                borderRadius: ParfaitShape.pill,
+              ),
               SizedBox(width: ParfaitSpacing.sm),
-              SkeletonBone(width: 72, height: 32, borderRadius: FuncShape.pill),
+              SkeletonBone(
+                width: 72,
+                height: 32,
+                borderRadius: ParfaitShape.pill,
+              ),
               SizedBox(width: ParfaitSpacing.sm),
-              SkeletonBone(width: 48, height: 32, borderRadius: FuncShape.pill),
+              SkeletonBone(
+                width: 48,
+                height: 32,
+                borderRadius: ParfaitShape.pill,
+              ),
             ],
           ),
         ],

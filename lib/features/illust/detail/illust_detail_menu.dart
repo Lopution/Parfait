@@ -12,7 +12,6 @@ import '../../../app/layout/content_widths.dart';
 import '../../../app/layout/sliver_width_builder.dart';
 import '../../../app/motion/swipe_paging.dart';
 import '../../../app/navigation/route_facade.dart';
-import '../../../app/theme/func_semantic_tokens.dart';
 import '../../../app/widgets/app_menu_button.dart';
 import '../../../app/widgets/author_summary.dart';
 import '../../../app/widgets/bookmark_switch_button.dart'
@@ -374,7 +373,7 @@ class DetailInspectorActionRow extends ConsumerWidget {
         DecoratedBox(
           decoration: BoxDecoration(
             color: colors.brandTint,
-            borderRadius: FuncShape.pill,
+            borderRadius: ParfaitShape.pill,
             border: Border.all(color: colors.brandTintStroke),
           ),
           child: Padding(
@@ -401,7 +400,7 @@ class DetailInspectorActionRow extends ConsumerWidget {
         DecoratedBox(
           decoration: BoxDecoration(
             color: colors.surfaces.pageGrouped,
-            borderRadius: FuncShape.pill,
+            borderRadius: ParfaitShape.pill,
             border: Border.all(color: colors.neutralHairline),
           ),
           child: DetailDownloadButton(

@@ -15,7 +15,6 @@ import '../../core/network/compat/network_policy.dart';
 import '../../core/network/compat/network_probe.dart';
 import '../../core/network/compat/network_providers.dart';
 import '../../core/network/compat/secure_resolver.dart';
-import '../../app/theme/func_tokens.dart';
 import '../../core/network/pixiv_client_identity.dart';
 import '../../core/settings/app_settings.dart' show NetworkMode;
 import '../../core/settings/settings_controller.dart';
@@ -23,7 +22,6 @@ import '../../core/log.dart';
 import '../../l10n/context.dart';
 import '../../l10n/lookup.dart';
 import 'settings_helpers.dart';
-import '../../app/theme/func_semantic_tokens.dart';
 import '../../app/clipboard.dart';
 import '../../app/layout/content_widths.dart';
 import '../../app/icons/app_icons.dart';
@@ -558,7 +556,7 @@ class NetworkProbeHostPanel extends StatelessWidget {
                             child: Text(
                               context.l10n.networkProbeDnsDiff,
                               style: theme.typography.bodySmall.copyWith(
-                                color: FuncTokens.networkProbeDnsWarning,
+                                color: theme.colors.networkProbeDnsWarning,
                               ),
                             ),
                           ),
@@ -611,54 +609,55 @@ class _ConclusionBadge extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final (key, color) = switch (conclusion) {
+    final theme = ParfaitTheme.of(context);
+    final colors = theme.colors;
+    final (key, tone) = switch (conclusion) {
       NetworkProbeConclusion.allReachable => (
         'networkProbeConclusionAllReachable',
-        FuncTokens.networkProbeSuccess,
+        colors.networkProbeSuccess,
       ),
       NetworkProbeConclusion.dnsPolluted => (
         'networkProbeConclusionDnsPolluted',
-        FuncTokens.networkProbeWarning,
+        colors.networkProbeWarning,
       ),
       NetworkProbeConclusion.sniBlocked => (
         'networkProbeConclusionSniBlocked',
-        FuncTokens.networkProbeError,
+        colors.networkProbeError,
       ),
       NetworkProbeConclusion.echAvailable => (
         'networkProbeConclusionEchAvailable',
-        FuncTokens.networkProbeEch,
+        colors.networkProbeEch,
       ),
       NetworkProbeConclusion.noSniAvailable => (
         'networkProbeConclusionNoSniAvailable',
-        FuncTokens.networkProbeNoSni,
+        colors.networkProbeNoSni,
       ),
       NetworkProbeConclusion.ipBlackholed => (
         'networkProbeConclusionIpBlackholed',
-        FuncTokens.networkProbeError,
+        colors.networkProbeError,
       ),
       NetworkProbeConclusion.appLayer => (
         'networkProbeConclusionAppLayer',
-        FuncTokens.networkProbeWarning,
+        colors.networkProbeWarning,
       ),
       NetworkProbeConclusion.inconclusive => (
         'networkProbeConclusionInconclusive',
-        FuncTokens.networkProbeNeutral,
+        colors.networkProbeNeutral,
       ),
     };
-    final resolvedColor = color;
     return Container(
       padding: const EdgeInsets.symmetric(
         horizontal: ParfaitSpacing.sm,
         vertical: ParfaitSpacing.xs,
       ),
       decoration: BoxDecoration(
-        color: resolvedColor,
-        borderRadius: FuncShape.control,
+        color: tone.background,
+        borderRadius: ParfaitShape.chip,
       ),
       child: Text(
         _probeText(context, key),
-        style: ParfaitTheme.of(context).typography.bodySmall.copyWith(
-          color: FuncTokens.white,
+        style: theme.typography.bodySmall.copyWith(
+          color: tone.foreground,
           fontWeight: FontWeight.w600,
         ),
       ),

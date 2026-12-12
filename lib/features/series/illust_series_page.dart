@@ -8,7 +8,6 @@ import '../../app/icons/app_icons.dart';
 import '../../app/layout/card_columns.dart';
 import '../../app/navigation/route_facade.dart';
 import '../../app/pixiv_image.dart';
-import '../../app/theme/func_semantic_tokens.dart';
 import '../../app/ui/ui.dart';
 import '../../app/widgets/author_row.dart';
 import '../../app/widgets/edge_icon_buttons.dart';
@@ -123,7 +122,7 @@ class _EpisodeRow extends StatelessWidget {
       padding: episodeRowPadding,
       selected: selected,
       leading: ClipRSuperellipse(
-        borderRadius: FuncShape.cover,
+        borderRadius: ParfaitShape.cover,
         child: SizedBox.fromSize(
           size: episodeCoverSize,
           child: Stack(
@@ -203,7 +202,7 @@ class _SeriesHeader extends ConsumerWidget {
         children: [
           if (cover != null) ...[
             ClipRSuperellipse(
-              borderRadius: FuncShape.cover,
+              borderRadius: ParfaitShape.cover,
               child: PixivImage(
                 url: cover,
                 width: 88,

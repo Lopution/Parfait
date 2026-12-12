@@ -7,8 +7,6 @@ import '../../app/icons/app_icons.dart';
 import '../../app/navigation/route_facade.dart';
 import '../../app/person_avatar.dart';
 import '../../app/pixiv_image.dart';
-import '../../app/theme/func_semantic_tokens.dart';
-import '../../app/theme/func_tokens.dart';
 import '../../app/ui/ui.dart';
 import '../../app/widgets/ambient_wash.dart';
 import '../../app/widgets/edge_icon_buttons.dart';
@@ -58,8 +56,8 @@ class MeAccountHeader extends StatelessWidget {
       mainAxisSize: MainAxisSize.min,
       children: [
         PersonCard(
-          color: FuncTokens.transparent,
-          borderRadius: FuncShape.panel,
+          color: const Color(0x00000000),
+          borderRadius: ParfaitShape.group,
           onTap: value == null
               ? () => unawaited(openLogin(context))
               : () => unawaited(openMe(context)),
@@ -134,7 +132,7 @@ class MeAccountHeader extends StatelessWidget {
                   level: SurfaceLevel.inset,
                 ).withValues(alpha: 0.55),
                 shape: RoundedSuperellipseBorder(
-                  borderRadius: FuncShape.control,
+                  borderRadius: ParfaitShape.control,
                 ),
               ),
               child: Row(
@@ -186,7 +184,7 @@ class MeAccountHeader extends StatelessWidget {
       ),
       child: ParfaitSurface(
         color: cardSurface,
-        borderRadius: FuncShape.panel,
+        borderRadius: ParfaitShape.group,
         clipContent: true,
         child: washUrl == null
             ? card
@@ -327,7 +325,7 @@ class MeCompactAccountHeader extends StatelessWidget {
       ),
       child: ParfaitSurface(
         level: SurfaceLevel.group,
-        borderRadius: FuncShape.card,
+        borderRadius: ParfaitShape.card,
         borderSide: BorderSide(color: colors.neutralHairline),
         clipContent: true,
         child: Semantics(
@@ -412,7 +410,7 @@ class _PremiumBadge extends StatelessWidget {
     return DecoratedBox(
       decoration: BoxDecoration(
         color: theme.colors.surfaces.inset,
-        borderRadius: FuncShape.pill,
+        borderRadius: ParfaitShape.pill,
       ),
       child: Padding(
         padding: const EdgeInsets.symmetric(

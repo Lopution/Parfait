@@ -13,7 +13,6 @@ import '../../../app/layout/input_modality.dart';
 import '../../../app/motion/removal.dart';
 import '../../../app/motion/state_icon_switcher.dart';
 import '../../../app/navigation/route_facade.dart';
-import '../../../app/theme/func_semantic_tokens.dart';
 import '../../../app/ui/ui.dart';
 import '../../../app/widgets/app_menu_button.dart';
 import '../../../app/widgets/app_top_bar.dart';
@@ -385,7 +384,7 @@ class _DownloadTasksPageState extends ConsumerState<DownloadTasksPage>
                                   e is _GroupedEntry ? e.groupId : null,
                               ],
                               color: cardSurface,
-                              borderRadius: FuncShape.panel,
+                              borderRadius: ParfaitShape.group,
                               leadingGap: _groupGap,
                               findChildIndexCallback: (key) =>
                                   _indexOfKey(entries, key),

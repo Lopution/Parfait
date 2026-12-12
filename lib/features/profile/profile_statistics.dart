@@ -3,7 +3,6 @@ import 'dart:math' as math;
 import 'package:flutter/widgets.dart';
 
 import '../../app/format/app_format.dart';
-import '../../app/theme/func_semantic_tokens.dart';
 import '../../app/ui/ui.dart';
 import '../../app/widgets/fit_label.dart';
 
@@ -144,7 +143,7 @@ class _ProfileStatBlock extends StatelessWidget {
       onTap: stat.onTap,
       child: ExcludeSemantics(
         child: ParfaitTappable(
-          borderRadius: FuncShape.control,
+          borderRadius: ParfaitShape.control,
           onTap: stat.onTap,
           child: ConstrainedBox(
             constraints: const BoxConstraints(minHeight: 48),

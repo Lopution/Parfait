@@ -6,10 +6,9 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../app/haptics/app_haptics.dart';
 import '../../../app/icons/app_icons.dart';
 import '../../../app/icons/ui_icons.dart';
+import '../../../app/motion/motion_tokens.dart';
 import '../../../app/motion/reveal.dart';
-import '../../../app/theme/func_semantic_tokens.dart';
 import '../../../app/ui/ui.dart';
-import '../../../app/theme/func_tokens.dart';
 import '../../../app/widgets/func_bottom_nav.dart';
 import '../../../app/widgets/settings/settings_control.dart';
 import '../../../app/widgets/settings/settings_group.dart';
@@ -167,14 +166,14 @@ class _BottomBarEditorState extends ConsumerState<_BottomBarEditor> {
                   child: DecoratedBox(
                     decoration: ShapeDecoration(
                       shape: const RoundedSuperellipseBorder(
-                        borderRadius: FuncShape.panel,
+                        borderRadius: ParfaitShape.group,
                       ),
                       shadows: BoxShadow.lerpList(
                         const [],
                         isDark
-                            ? FuncTokens.darkLayerLift
-                            : FuncTokens.lightLayerLift,
-                        Curves.easeInOut.transform(animation.value),
+                            ? ParfaitElevation.darkLayerLift
+                            : ParfaitElevation.lightLayerLift,
+                        MotionTokens.spatialCurve.transform(animation.value),
                       ),
                     ),
                   ),
