@@ -509,3 +509,379 @@ async fn continued_fetch_image_range_and_client_error_do_not_deadlock_policy_sta
     policy.dispose();
     server.abort();
 }
+
+#[tokio::test]
+async fn continuation_opener_retains_net_15_range_note_and_concurrent_side_effects() {
+    use parfait_net::policy::{NetworkRoute, PolicySideEffect, RouteGroup};
+    use parfait_net::resolver::DnsSource;
+
+    let certified =
+        rcgen::generate_simple_self_signed(vec!["i.pximg.net".to_owned()]).expect("cert");
+    let cert_der = certified.cert.der().to_vec();
+    let key_der = certified.key_pair.serialize_der();
+
+    let provider = Arc::new(rustls::crypto::aws_lc_rs::default_provider());
+    let mut server_cfg = rustls::ServerConfig::builder_with_provider(provider)
+        .with_safe_default_protocol_versions()
+        .unwrap()
+        .with_no_client_auth()
+        .with_single_cert(
+            vec![CertificateDer::from(cert_der.clone())],
+            PrivateKeyDer::Pkcs8(PrivatePkcs8KeyDer::from(key_der)),
+        )
+        .unwrap();
+    server_cfg.alpn_protocols = vec![b"http/1.1".to_vec()];
+    let acceptor = TlsAcceptor::from(Arc::new(server_cfg));
+
+    let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).await.unwrap();
+    let port = listener.local_addr().unwrap().port();
+    let req_count = Arc::new(std::sync::atomic::AtomicUsize::new(0));
+    let req_count_srv = Arc::clone(&req_count);
+    let server = tokio::spawn(async move {
+        while let Ok((tcp, _)) = listener.accept().await {
+            let acceptor = acceptor.clone();
+            let req_count = Arc::clone(&req_count_srv);
+            tokio::spawn(async move {
+                let Ok(tls) = acceptor.accept(tcp).await else {
+                    return;
+                };
+                let service = service_fn(move |_req: hyper::Request<hyper::body::Incoming>| {
+                    let n = req_count.fetch_add(1, std::sync::atomic::Ordering::AcqRel);
+                    async move {
+                        if n == 0 {
+                            // Hop 1: sized 206 claiming 8 total bytes, delivering only 4 then EOF.
+                            Ok::<_, hyper::Error>(
+                                Response::builder()
+                                    .status(StatusCode::PARTIAL_CONTENT)
+                                    .header("content-range", "bytes 0-3/8")
+                                    .body(Full::new(Bytes::from_static(b"1234")))
+                                    .unwrap(),
+                            )
+                        } else {
+                            // Hop 2 (continuation): server ignores Range and replies 200 OK
+                            // (NET-15 -> note_image_route_ranges(..., false)).
+                            Ok::<_, hyper::Error>(
+                                Response::builder()
+                                    .status(StatusCode::OK)
+                                    .body(Full::new(Bytes::from_static(b"12345678")))
+                                    .unwrap(),
+                            )
+                        }
+                    }
+                });
+                let _ = ServerBuilder::new(TokioExecutor::new())
+                    .serve_connection(TokioIo::new(tls), service)
+                    .await;
+            });
+        }
+    });
+
+    struct OfflineResolver;
+    impl SecureResolver for OfflineResolver {
+        fn resolve(
+            &self,
+            _host: String,
+            _revision: NetworkRevision,
+            _cancel: Option<CancellationToken>,
+        ) -> parfait_net::resolver::BoxFuture<
+            'static,
+            Result<parfait_net::resolver::ResolvedHost, parfait_net::resolver::ResolverError>,
+        > {
+            Box::pin(async {
+                Err(parfait_net::resolver::ResolverError::Resolution(
+                    "offline".into(),
+                ))
+            })
+        }
+    }
+
+    let policy = Arc::new(ParfaitNetworkPolicy::new(
+        PolicyConfig {
+            bootstrap_no_sni_enabled: true,
+            ..PolicyConfig::default()
+        },
+        Arc::new(OfflineResolver),
+    ));
+    policy.set_test_tls_loopback(Some(port), vec![cert_der]);
+    policy.seed_fast_route("i.pximg.net", IpAddr::V4(Ipv4Addr::LOCALHOST));
+
+    let outcome = policy
+        .execute_continued_fetch_keep_side_effects(
+            PolicyHttpRequest {
+                purpose: PixivDestinationPurpose::Image,
+                method: "GET".into(),
+                url: "https://i.pximg.net/img-original/1.jpg".into(),
+                headers: Vec::new(),
+                body: Vec::new(),
+                background: false,
+                pin: None,
+                track: None,
+            },
+            ContinuedFetchConfig {
+                max_continuations: 1,
+                ..ContinuedFetchConfig::default()
+            },
+            None,
+        )
+        .await
+        .expect("hop 1 opens 206");
+
+    let mut cf_stream = match outcome {
+        PolicyContinuedOutcome::Continued { stream, .. } => stream,
+        PolicyContinuedOutcome::Plain(_) => panic!("expected Continued 206 stream"),
+    };
+
+    // Enqueue a concurrent API side effect before continuation hop 2 runs.
+    let api_route = NetworkRoute::doh_real_sni(
+        policy.revision(),
+        IpAddr::V4(Ipv4Addr::new(104, 18, 10, 118)),
+        DnsSource::Doh,
+        Some(60_000),
+    );
+    policy.remember_route(
+        "app-api.pixiv.net",
+        &api_route,
+        PixivDestinationPurpose::AppApi,
+        None,
+    );
+
+    // Read chunk 1 ("1234"), then drive continuation hop 2 (returns 200 -> NET-15 mismatch).
+    assert_eq!(
+        cf_stream.next_chunk().await.unwrap(),
+        Some(b"1234".to_vec())
+    );
+    let _ = cf_stream.next_chunk().await.unwrap_err();
+    drop(cf_stream);
+
+    // PolicyContinuationOpener::open MUST NOT drain dart_side_effects:
+    // both the NET-15 range-ignoring note AND the concurrent LearnedGroupKind survive!
+    let effects = policy.drain_side_effects();
+    assert!(
+        effects.iter().any(|e| matches!(
+            e,
+            PolicySideEffect::ImageRangeNote { candidate, served: false, .. }
+            if candidate == "origin"
+        )),
+        "expected NET-15 ImageRangeNote(served=false) to be retained, got {effects:?}"
+    );
+    assert!(
+        effects.iter().any(|e| matches!(
+            e,
+            PolicySideEffect::LearnedGroupKind {
+                group: RouteGroup::Cloudflare,
+                kind: NetworkRouteKind::DohRealSni,
+                ..
+            }
+        )),
+        "expected concurrent LearnedGroupKind to be retained, got {effects:?}"
+    );
+
+    policy.dispose();
+    server.abort();
+}
+
+#[tokio::test]
+async fn policy_image_attempt_backend_uses_single_order_call_for_net_04_exploration_and_stall_track(
+) {
+    use parfait_core::net::scores::ImageRouteSample;
+    use parfait_net::image_pipeline::{
+        ImageAttemptBackend, ImageAttemptRequest, ImageRouteTrack as HedgeTrack,
+        PolicyImageAttemptBackend,
+    };
+    use parfait_net::resolver::EchConfigResult;
+    use tokio::sync::Notify;
+
+    let certified =
+        rcgen::generate_simple_self_signed(vec!["i.pximg.net".to_owned()]).expect("cert");
+    let cert_der = certified.cert.der().to_vec();
+    let key_der = certified.key_pair.serialize_der();
+
+    let provider = Arc::new(rustls::crypto::aws_lc_rs::default_provider());
+    let mut server_cfg = rustls::ServerConfig::builder_with_provider(provider)
+        .with_safe_default_protocol_versions()
+        .unwrap()
+        .with_no_client_auth()
+        .with_single_cert(
+            vec![CertificateDer::from(cert_der.clone())],
+            PrivateKeyDer::Pkcs8(PrivatePkcs8KeyDer::from(key_der)),
+        )
+        .unwrap();
+    server_cfg.alpn_protocols = vec![b"http/1.1".to_vec()];
+    let acceptor = TlsAcceptor::from(Arc::new(server_cfg));
+
+    let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).await.unwrap();
+    let port = listener.local_addr().unwrap().port();
+    let stall_started = Arc::new(Notify::new());
+    let stall_release = Arc::new(Notify::new());
+    let stall_started_srv = Arc::clone(&stall_started);
+    let stall_release_srv = Arc::clone(&stall_release);
+    let server = tokio::spawn(async move {
+        while let Ok((tcp, _)) = listener.accept().await {
+            let acceptor = acceptor.clone();
+            let stall_started = Arc::clone(&stall_started_srv);
+            let stall_release = Arc::clone(&stall_release_srv);
+            tokio::spawn(async move {
+                let Ok(tls) = acceptor.accept(tcp).await else {
+                    return;
+                };
+                let service = service_fn(move |req: hyper::Request<hyper::body::Incoming>| {
+                    let stall_started = Arc::clone(&stall_started);
+                    let stall_release = Arc::clone(&stall_release);
+                    async move {
+                        if req.uri().path().contains("stall") {
+                            stall_started.notify_one();
+                            stall_release.notified().await;
+                        }
+                        Ok::<_, hyper::Error>(
+                            Response::builder()
+                                .status(StatusCode::OK)
+                                .body(Full::new(Bytes::from_static(b"image-ok")))
+                                .unwrap(),
+                        )
+                    }
+                });
+                let _ = ServerBuilder::new(TokioExecutor::new())
+                    .serve_connection(TokioIo::new(tls), service)
+                    .await;
+            });
+        }
+    });
+
+    // Resolver advertising an ECH front (unroutable IP so ECH would fail if picked first,
+    // while `origin` routes to loopback TLS server).
+    struct StaticEchFrontResolver {
+        front: IpAddr,
+    }
+    impl SecureResolver for StaticEchFrontResolver {
+        fn resolve(
+            &self,
+            _host: String,
+            _revision: NetworkRevision,
+            _cancel: Option<CancellationToken>,
+        ) -> parfait_net::resolver::BoxFuture<
+            'static,
+            Result<parfait_net::resolver::ResolvedHost, parfait_net::resolver::ResolverError>,
+        > {
+            Box::pin(async {
+                Err(parfait_net::resolver::ResolverError::Resolution(
+                    "offline".into(),
+                ))
+            })
+        }
+        fn supports_ech(&self) -> bool {
+            true
+        }
+        fn lookup_ech_config(
+            &self,
+            _front_host: String,
+            _revision: NetworkRevision,
+            _cancel: Option<CancellationToken>,
+        ) -> parfait_net::resolver::BoxFuture<
+            'static,
+            Result<EchConfigResult, parfait_net::resolver::ResolverError>,
+        > {
+            let front = self.front;
+            Box::pin(async move {
+                Ok(EchConfigResult {
+                    ech_config: vec![0x00, 0x04, 0xfe, 0x0d],
+                    ttl: Duration::from_secs(60),
+                    front_addresses: vec![front],
+                })
+            })
+        }
+    }
+
+    let front_ip = IpAddr::V4(Ipv4Addr::new(104, 18, 10, 118));
+    let ech_cand = format!("ech:{front_ip}");
+    let now_ms = 1_700_000_000_000i64;
+    let policy = Arc::new(ParfaitNetworkPolicy::with_clock(
+        PolicyConfig {
+            bootstrap_no_sni_enabled: true,
+            ..PolicyConfig::default()
+        },
+        Arc::new(StaticEchFrontResolver { front: front_ip }),
+        Arc::new(move || now_ms),
+    ));
+    policy.set_test_tls_loopback(Some(port), vec![cert_der]);
+    policy.seed_fast_route("i.pximg.net", IpAddr::V4(Ipv4Addr::LOCALHOST));
+    // Clear the built-in seed front so candidates are strictly `[ech_cand, "origin"]`.
+    policy.update_discovery("initial", Vec::new(), std::collections::HashMap::new());
+    // Make `ech_cand` the scored leader (cost ~1.2 < unprobed `origin` prior 2.2) while
+    // `origin` is unprobed (due for NET-04 background exploration).
+    policy.record_image_route_sample(
+        "initial",
+        ImageRouteSample::load(ech_cand.clone(), 300_000, 800_000, 100_000, now_ms),
+        Some(now_ms),
+    );
+    let _ = policy.drain_side_effects();
+
+    let backend = PolicyImageAttemptBackend::direct(Arc::clone(&policy));
+
+    // 1. Background attempt MUST call `ImageRouteScores::order()` ONCE so NET-04
+    //    exploration picks the unprobed `origin` candidate (instead of double-calling
+    //    `order()` which used to lease `origin` and then send to `ech_cand`).
+    let explore_track = HedgeTrack::new();
+    let resp = backend
+        .send(ImageAttemptRequest {
+            url: "https://i.pximg.net/img-master/explore.jpg".to_owned(),
+            track: explore_track.clone(),
+            cancel: CancellationToken::new(),
+            is_hedge: false,
+            background: true,
+        })
+        .await
+        .unwrap_or_else(|e| {
+            panic!(
+                "background exploration must hit origin directly on first order(): {e:?} (sent={:?}, diag={:?})",
+                explore_track.sent(),
+                policy.diagnostics_events()
+            )
+        });
+    assert_eq!(resp.status_code, 200);
+    assert_eq!(resp.route.as_deref(), Some("origin"));
+    assert_eq!(explore_track.sent(), vec!["origin".to_owned()]);
+    drop(resp);
+
+    // 2. While a primary request is stalled before headers arrive, `request.track.sent()`
+    //    MUST already contain the selected candidate so 2.5s headers-stall hedging works
+    //    without any `predict_first_image_candidate` pre-call.
+    // Seed `origin` clearly faster than `ech_cand` (>15% switch hysteresis) so foreground attempt dials our loopback server and stalls.
+    for _ in 0..2 {
+        policy.record_image_route_sample(
+            "initial",
+            ImageRouteSample::load("origin", 5_000, 10_000, 100_000, now_ms),
+            Some(now_ms),
+        );
+    }
+    let stall_track = HedgeTrack::new();
+    let stall_cancel = CancellationToken::new();
+    let backend_stall = backend.clone();
+    let track_for_send = stall_track.clone();
+    let cancel_for_send = stall_cancel.clone();
+    let stall_task = tokio::spawn(async move {
+        backend_stall
+            .send(ImageAttemptRequest {
+                url: "https://i.pximg.net/img-master/stall.jpg".to_owned(),
+                track: track_for_send,
+                cancel: cancel_for_send,
+                is_hedge: false,
+                background: false,
+            })
+            .await
+    });
+
+    tokio::time::timeout(Duration::from_secs(2), stall_started.notified())
+        .await
+        .expect("server received stalled request");
+    assert_eq!(
+        stall_track.sent(),
+        vec!["origin".to_owned()],
+        "selected candidate must be published into shared track BEFORE headers arrive"
+    );
+    stall_release.notify_waiters();
+    let ok_resp = stall_task.await.unwrap().expect("unblocked response");
+    assert_eq!(ok_resp.status_code, 200);
+
+    policy.dispose();
+    server.abort();
+}

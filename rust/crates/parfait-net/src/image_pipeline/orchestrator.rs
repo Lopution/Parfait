@@ -6,7 +6,7 @@ use std::collections::{HashMap, HashSet};
 use std::error::Error;
 use std::fmt;
 use std::path::PathBuf;
-use std::sync::atomic::{AtomicBool, AtomicI64, AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, RwLock};
 use std::time::Duration;
 
@@ -356,7 +356,7 @@ struct PipelineInner {
     global_progress_listener: Arc<Mutex<Option<UrlProgressListener>>>,
     next_request_id: AtomicU64,
     network_epoch: Arc<AtomicU64>,
-    last_synced_revision: AtomicI64,
+    last_synced_revision: Mutex<(i64, String)>,
     disposed: AtomicBool,
 }
 
@@ -367,7 +367,6 @@ struct PipelineRuntimeHooks {
     hedge_config: HedgeConfig,
     transport: Arc<dyn ImagePipelineTransport>,
     attempt_adapter: Arc<TransportAttemptAdapter>,
-    side_effects: Arc<Mutex<Vec<ImagePipelineSideEffect>>>,
     progress_watchers: Arc<Mutex<ProgressWatcherMap>>,
     watched_urls: Arc<Mutex<HashSet<String>>>,
     global_progress_listener: Arc<Mutex<Option<UrlProgressListener>>>,
@@ -385,6 +384,18 @@ impl ParfaitImagePipeline {
         policy: Arc<ParfaitNetworkPolicy>,
         config: ImagePipelineConfig,
     ) -> Result<Self, ImageCacheError> {
+        let cache = open_cache_from_config(&config)?;
+        Ok(Self::new_with_cache(policy, cache, config))
+    }
+
+    /// Creates a production pipeline over an existing shared [`DiskImageCache`]
+    /// (`Arc<CacheInner>`), avoiding concurrent cold-start directory scans when
+    /// rebuilding on a new policy (`M1-B2`).
+    pub fn new_with_cache(
+        policy: Arc<ParfaitNetworkPolicy>,
+        cache: DiskImageCache,
+        config: ImagePipelineConfig,
+    ) -> Self {
         let mirror = Arc::new(RwLock::new(ImageMirrorSpec::from_optional(
             config.image_mirror.as_deref(),
         )));
@@ -398,11 +409,11 @@ impl ParfaitImagePipeline {
         let origin_slot: Arc<Mutex<Option<OriginRefresh<dyn OriginRefreshBackend>>>> =
             Arc::new(Mutex::new(None));
 
-        let sink_effects = Arc::clone(&side_effects);
-        let sink_front = Arc::clone(&front_slot);
-        let sink_origin = Arc::clone(&origin_slot);
-        let side_effect_sink = Arc::new(move |effects: Vec<PolicySideEffect>| {
-            ingest_policy_effects(&effects, &sink_effects, &sink_front, &sink_origin);
+        let flusher_policy = Arc::clone(&policy);
+        let flusher_front = Arc::clone(&front_slot);
+        let flusher_origin = Arc::clone(&origin_slot);
+        let sample_flusher = Arc::new(move || {
+            flush_pipeline_image_samples(&flusher_policy, &flusher_front, &flusher_origin);
         });
 
         let transport: Arc<dyn ImagePipelineTransport> = Arc::new(
@@ -411,9 +422,9 @@ impl ParfaitImagePipeline {
                 Arc::clone(&mirror),
                 config.referer.clone(),
                 config.continued_fetch_config,
-                side_effect_sink,
+                Arc::new(|_| {}),
             )
-            .with_route_hint_sources(discovery_memory.clone(), Arc::clone(&bootstrap_flag)),
+            .with_sample_flusher(sample_flusher),
         );
 
         let front_backend = PolicyFrontDiscoveryBackend::new(
@@ -438,8 +449,9 @@ impl ParfaitImagePipeline {
         let origin_backend = origin_backend.with_extra_roots_der(config.extra_roots_der.clone());
         let origin_backend: Arc<dyn OriginRefreshBackend> = Arc::new(origin_backend);
 
-        Self::assemble(
+        Self::assemble_with_cache(
             policy,
+            cache,
             config,
             mirror,
             bootstrap_flag,
@@ -469,6 +481,28 @@ impl ParfaitImagePipeline {
         front_backend: Arc<dyn FrontDiscoveryBackend>,
         origin_backend: Arc<dyn OriginRefreshBackend>,
     ) -> Result<Self, ImageCacheError> {
+        let cache = open_cache_from_config(&config)?;
+        Ok(Self::with_backends_and_cache(
+            policy,
+            cache,
+            config,
+            mirror,
+            transport,
+            front_backend,
+            origin_backend,
+        ))
+    }
+
+    /// Like [`Self::with_backends`], reusing an existing shared [`DiskImageCache`] (`M1-B2`).
+    pub fn with_backends_and_cache(
+        policy: Arc<ParfaitNetworkPolicy>,
+        cache: DiskImageCache,
+        config: ImagePipelineConfig,
+        mirror: Arc<RwLock<ImageMirrorSpec>>,
+        transport: Arc<dyn ImagePipelineTransport>,
+        front_backend: Arc<dyn FrontDiscoveryBackend>,
+        origin_backend: Arc<dyn OriginRefreshBackend>,
+    ) -> Self {
         let bootstrap_flag = Arc::new(AtomicBool::new(config.bootstrap_no_sni_enabled));
         let discovery_memory = ImageRouteDiscoveryMemory::new();
         let origins_memory = ProvenOriginsMemory::new(config.initial_proven_origins.clone());
@@ -489,8 +523,9 @@ impl ParfaitImagePipeline {
             side_effects: Arc::clone(&side_effects),
         });
 
-        Self::assemble(
+        Self::assemble_with_cache(
             policy,
+            cache,
             config,
             mirror,
             bootstrap_flag,
@@ -506,8 +541,9 @@ impl ParfaitImagePipeline {
     }
 
     #[allow(clippy::too_many_arguments)]
-    fn assemble(
+    fn assemble_with_cache(
         policy: Arc<ParfaitNetworkPolicy>,
+        cache: DiskImageCache,
         mut config: ImagePipelineConfig,
         mirror: Arc<RwLock<ImageMirrorSpec>>,
         bootstrap_no_sni_enabled: Arc<AtomicBool>,
@@ -519,31 +555,10 @@ impl ParfaitImagePipeline {
         transport: Arc<dyn ImagePipelineTransport>,
         front_backend: Arc<dyn FrontDiscoveryBackend>,
         origin_backend: Arc<dyn OriginRefreshBackend>,
-    ) -> Result<Self, ImageCacheError> {
-        let cache = if config.deferred_cache_scan {
-            let c = DiskImageCache::open_deferred_with_options(
-                &config.cache_dir,
-                config.max_cache_bytes,
-                config.cache_clock.clone(),
-            )?;
-            if let Ok(rt) = tokio::runtime::Handle::try_current() {
-                let scan_cache = c.clone();
-                rt.spawn(async move {
-                    scan_cache.finish_scan().await;
-                });
-            }
-            c
-        } else {
-            DiskImageCache::open_with_options(
-                &config.cache_dir,
-                config.max_cache_bytes,
-                config.cache_clock.clone(),
-            )?
-        };
-
+    ) -> Self {
         // Sync initial persisted discovery & proven origins into the shared policy.
         let initial_rev = policy.revision();
-        let active_identity = initial_rev.network_identity;
+        let active_identity = initial_rev.network_identity.clone();
         if let Some(initial_disc) = config.initial_discovery.take() {
             discovery_memory.reseed(&active_identity, Some(initial_disc.clone()));
             sync_discovery_to_policy(&policy, &active_identity, &initial_disc);
@@ -569,7 +584,6 @@ impl ParfaitImagePipeline {
             hedge_config: config.hedge_config,
             transport: Arc::clone(&transport),
             attempt_adapter: Arc::new(TransportAttemptAdapter { transport }),
-            side_effects: Arc::clone(&side_effects),
             progress_watchers: Arc::clone(&progress_watchers),
             watched_urls: Arc::clone(&watched_urls),
             global_progress_listener: Arc::clone(&global_progress_listener),
@@ -627,7 +641,7 @@ impl ParfaitImagePipeline {
         *front_slot.lock().unwrap_or_else(|e| e.into_inner()) = Some(front_discovery.clone());
         *origin_slot.lock().unwrap_or_else(|e| e.into_inner()) = Some(origin_refresh.clone());
 
-        Ok(Self {
+        Self {
             inner: Arc::new(PipelineInner {
                 policy,
                 cache,
@@ -647,10 +661,10 @@ impl ParfaitImagePipeline {
                 global_progress_listener,
                 next_request_id: AtomicU64::new(1),
                 network_epoch,
-                last_synced_revision: AtomicI64::new(initial_rev.value),
+                last_synced_revision: Mutex::new((initial_rev.value, active_identity)),
                 disposed: AtomicBool::new(false),
             }),
-        })
+        }
     }
 
     /// Returns a reference to the shared process-wide [`Arc<ParfaitNetworkPolicy>`].
@@ -913,12 +927,21 @@ impl ParfaitImagePipeline {
                 .advance_network_revision(Some(new_identity))
         };
 
-        let prev_synced = self
-            .inner
-            .last_synced_revision
-            .swap(next.value, Ordering::AcqRel);
-        if next.value != prev.value || next.value != prev_synced {
+        let (value_changed, identity_changed) = {
+            let mut last = self
+                .inner
+                .last_synced_revision
+                .lock()
+                .unwrap_or_else(|e| e.into_inner());
+            let v_changed = next.value != prev.value || next.value != last.0;
+            let id_changed = next.network_identity != last.1;
+            *last = (next.value, next.network_identity.clone());
+            (v_changed, id_changed)
+        };
+        if value_changed {
             self.inner.network_epoch.fetch_add(1, Ordering::AcqRel);
+        }
+        if value_changed || identity_changed {
             self.inner
                 .front_discovery
                 .reset_for_network(&next.network_identity);
@@ -937,12 +960,21 @@ impl ParfaitImagePipeline {
     /// initial network identity (`NET-19`) externally.
     pub fn sync_network_revision(&self) -> NetworkRevision {
         let rev = self.inner.policy.revision();
-        let prev = self
-            .inner
-            .last_synced_revision
-            .swap(rev.value, Ordering::AcqRel);
-        if rev.value != prev {
+        let (value_changed, identity_changed) = {
+            let mut last = self
+                .inner
+                .last_synced_revision
+                .lock()
+                .unwrap_or_else(|e| e.into_inner());
+            let v_changed = rev.value != last.0;
+            let id_changed = rev.network_identity != last.1;
+            *last = (rev.value, rev.network_identity.clone());
+            (v_changed, id_changed)
+        };
+        if value_changed {
             self.inner.network_epoch.fetch_add(1, Ordering::AcqRel);
+        }
+        if value_changed || identity_changed {
             self.inner
                 .front_discovery
                 .reset_for_network(&rev.network_identity);
@@ -956,12 +988,12 @@ impl ParfaitImagePipeline {
     }
 
     /// Nudges background idle work (`FrontDiscovery` `NET-20` and `OriginRefresh`
-    /// `NET-21`) after flushing any pending policy route samples.
+    /// `NET-21`) after flushing any pending pipeline image route samples (`M1-B1`).
     pub fn on_idle(&self) {
         if self.inner.disposed.load(Ordering::Acquire) {
             return;
         }
-        self.flush_policy_side_effects();
+        self.flush_pipeline_image_samples();
         self.inner.front_discovery.pump_if_idle();
         self.inner.origin_refresh.trigger_if_idle();
     }
@@ -975,6 +1007,7 @@ impl ParfaitImagePipeline {
     /// fast routes, group kinds, range notes, exhausted hosts, front discovery
     /// updates, and proven origin updates).
     pub fn drain_side_effects(&self) -> Vec<ImagePipelineSideEffect> {
+        self.flush_pipeline_image_samples();
         self.flush_policy_side_effects();
         let mut guard = self
             .inner
@@ -1008,15 +1041,18 @@ impl ParfaitImagePipeline {
         self.inner.disposed.load(Ordering::Acquire)
     }
 
+    fn flush_pipeline_image_samples(&self) {
+        flush_pipeline_image_samples(
+            &self.inner.policy,
+            &self.inner.front_slot,
+            &self.inner.origin_slot,
+        );
+    }
+
     fn flush_policy_side_effects(&self) {
         let effects = self.inner.policy.drain_side_effects();
         if !effects.is_empty() {
-            ingest_policy_effects(
-                &effects,
-                &self.inner.side_effects,
-                &self.inner.front_slot,
-                &self.inner.origin_slot,
-            );
+            ingest_policy_effects(&effects, &self.inner.side_effects);
         }
     }
 }
@@ -1202,7 +1238,21 @@ async fn download_once(
 
     if opened.status_code != 200 {
         let mut body = opened.body;
-        while body.next().await.is_some() {}
+        loop {
+            tokio::select! {
+                biased;
+                () = cancel.cancelled() => {
+                    drop(body);
+                    flush_hooks_policy_effects(hooks);
+                    return Err(ImagePipelineError::Dropped);
+                }
+                item = body.next() => {
+                    if item.is_none() {
+                        break;
+                    }
+                }
+            }
+        }
         flush_hooks_policy_effects(hooks);
         return Err(ImagePipelineError::HttpStatus {
             status_code: opened.status_code,
@@ -1316,51 +1366,67 @@ fn make_progress_callback(hooks: &PipelineRuntimeHooks, url: &str) -> ProgressCa
     })
 }
 
-fn flush_hooks_policy_effects(hooks: &PipelineRuntimeHooks) {
-    let effects = hooks.policy.drain_side_effects();
-    if !effects.is_empty() {
-        ingest_policy_effects(
-            &effects,
-            &hooks.side_effects,
-            &hooks.front_slot,
-            &hooks.origin_slot,
-        );
+fn open_cache_from_config(config: &ImagePipelineConfig) -> Result<DiskImageCache, ImageCacheError> {
+    if config.deferred_cache_scan {
+        let c = DiskImageCache::open_deferred_with_options(
+            &config.cache_dir,
+            config.max_cache_bytes,
+            config.cache_clock.clone(),
+        )?;
+        if let Ok(rt) = tokio::runtime::Handle::try_current() {
+            let scan_cache = c.clone();
+            rt.spawn(async move {
+                scan_cache.finish_scan().await;
+            });
+        }
+        Ok(c)
+    } else {
+        DiskImageCache::open_with_options(
+            &config.cache_dir,
+            config.max_cache_bytes,
+            config.cache_clock.clone(),
+        )
     }
 }
 
-fn ingest_policy_effects(
-    effects: &[PolicySideEffect],
-    out: &Mutex<Vec<ImagePipelineSideEffect>>,
+fn flush_hooks_policy_effects(hooks: &PipelineRuntimeHooks) {
+    flush_pipeline_image_samples(&hooks.policy, &hooks.front_slot, &hooks.origin_slot);
+}
+
+/// Drains `PolicyState.pipeline_image_samples` (releasing `PolicyState`'s lock
+/// first!) and feeds them into `FrontDiscovery::note_sample` / `OriginRefresh::note_sample`
+/// without draining `dart_side_effects` (`M1-B1`).
+fn flush_pipeline_image_samples(
+    policy: &ParfaitNetworkPolicy,
     front_slot: &Mutex<Option<FrontDiscovery<dyn FrontDiscoveryBackend>>>,
     origin_slot: &Mutex<Option<OriginRefresh<dyn OriginRefreshBackend>>>,
 ) {
-    if effects.is_empty() {
+    let samples = policy.drain_pipeline_image_samples();
+    if samples.is_empty() {
         return;
-    }
-    {
-        let mut guard = out.lock().unwrap_or_else(|e| e.into_inner());
-        for eff in effects {
-            guard.push(ImagePipelineSideEffect::from(eff.clone()));
-        }
     }
     let front = front_slot.lock().unwrap_or_else(|e| e.into_inner()).clone();
     let origin = origin_slot
         .lock()
         .unwrap_or_else(|e| e.into_inner())
         .clone();
-    for eff in effects {
-        if let PolicySideEffect::ImageSample {
-            network_identity,
-            sample,
-        } = eff
-        {
-            if let Some(ref f) = front {
-                f.note_sample(network_identity, sample);
-            }
-            if let Some(ref o) = origin {
-                o.note_sample(network_identity, sample);
-            }
+    for (network_identity, sample) in &samples {
+        if let Some(ref f) = front {
+            f.note_sample(network_identity, sample);
         }
+        if let Some(ref o) = origin {
+            o.note_sample(network_identity, sample);
+        }
+    }
+}
+
+fn ingest_policy_effects(effects: &[PolicySideEffect], out: &Mutex<Vec<ImagePipelineSideEffect>>) {
+    if effects.is_empty() {
+        return;
+    }
+    let mut guard = out.lock().unwrap_or_else(|e| e.into_inner());
+    for eff in effects {
+        guard.push(ImagePipelineSideEffect::from(eff.clone()));
     }
 }
 

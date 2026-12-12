@@ -59,6 +59,16 @@ impl RateLimitCooldowns {
             *entry = resume_at;
         }
     }
+
+    /// Clears any active 429 read cooldown for `account_id` (e.g. on account removal).
+    pub fn clear_account(&mut self, account_id: &str) {
+        self.resume_at_ms_by_account.remove(account_id);
+    }
+
+    /// Clears all per-account 429 read cooldowns.
+    pub fn clear_all(&mut self) {
+        self.resume_at_ms_by_account.clear();
+    }
 }
 
 #[cfg(test)]
@@ -93,5 +103,17 @@ mod tests {
         // Zero/negative wait installs no cooldown.
         tracker.record_429("acc-c", Some(0), t0);
         assert_eq!(tracker.remaining_read_cooldown_ms("acc-c", t0), None);
+
+        // Clearing one account removes only that account's cooldown; clear_all empties all.
+        tracker.record_429("acc-a", Some(15_000), t0);
+        tracker.record_429("acc-b", Some(15_000), t0);
+        tracker.clear_account("acc-a");
+        assert_eq!(tracker.remaining_read_cooldown_ms("acc-a", t0), None);
+        assert_eq!(
+            tracker.remaining_read_cooldown_ms("acc-b", t0),
+            Some(15_000)
+        );
+        tracker.clear_all();
+        assert_eq!(tracker.remaining_read_cooldown_ms("acc-b", t0), None);
     }
 }

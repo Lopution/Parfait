@@ -18,9 +18,9 @@ pub use idle_guard::{
     IdleGuardedStream,
 };
 pub use ladder::{
-    ImageRoutePin, ImageRouteTrack, ParfaitNetworkPolicy, PolicyBufferedOutcome,
-    PolicyContinuationOpener, PolicyContinuedOutcome, PolicyHttpRequest, PolicyStreamOutcome,
-    ROUTE_MEMORY_TTL_MS,
+    ImageCandidateSelectedCallback, ImageRoutePin, ImageRouteTrack, ParfaitNetworkPolicy,
+    PolicyBufferedOutcome, PolicyContinuationOpener, PolicyContinuedOutcome, PolicyHttpRequest,
+    PolicyStreamOutcome, ROUTE_MEMORY_TTL_MS,
 };
 pub use state::{
     classify_resolver_error, classify_transport_error, fallback_tiers_for, image_candidate_key,

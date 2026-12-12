@@ -20,8 +20,16 @@ use tokio_util::sync::CancellationToken;
 
 use crate::connector::{ConnectorError, ParfaitConnector};
 use crate::error::{is_invalid_certificate_error, is_timeout_error, TransportError};
-use crate::gzip::{decode_buffered, ResponseEncoding, StreamingDecoder};
+use crate::gzip::{
+    decode_buffered, ResponseEncoding, StreamingDecoder, DEFAULT_MAX_STREAM_PUSH_BYTES,
+};
 use crate::tls::TlsPresentation;
+
+/// Default wire + decompressed byte cap for buffered HTTP responses (16 MiB).
+pub const DEFAULT_MAX_BUFFERED_RESPONSE_BYTES: usize = 16 * 1024 * 1024;
+
+/// Maximum DoH wire response byte cap (64 KiB, RFC 8484).
+pub const DEFAULT_DOH_MAX_RESPONSE_BYTES: usize = 64 * 1024;
 
 use crate::tls::build_tls_config;
 #[cfg(feature = "test-roots")]
@@ -143,6 +151,8 @@ pub struct StreamingResponse {
     pub head: StreamResponseHead,
     body: Incoming,
     decoder: Option<StreamingDecoder>,
+    max_total_bytes: Option<usize>,
+    wire_bytes: usize,
     saw_any_bytes: bool,
     client_cancel: CancellationToken,
     request_cancel: CancellationToken,
@@ -168,6 +178,14 @@ impl StreamingResponse {
                         if data.is_empty() {
                             continue;
                         }
+                        if let Some(limit) = self.max_total_bytes {
+                            if self.wire_bytes.saturating_add(data.len()) > limit {
+                                return Err(TransportError::Protocol(format!(
+                                    "response body exceeded {limit} byte limit"
+                                )));
+                            }
+                        }
+                        self.wire_bytes = self.wire_bytes.saturating_add(data.len());
                         self.saw_any_bytes = true;
                         let out = match self.decoder.as_mut() {
                             Some(dec) => dec.push(&data)?,
@@ -257,18 +275,31 @@ impl ParfaitTransportClient {
         self.disposed.load(Ordering::Acquire)
     }
 
-    /// Sends a request and buffers + decodes the full response body in one call (`NET-05`).
+    /// Sends a request and buffers + decodes the full response body in one call (`NET-05`),
+    /// enforcing the default 16 MiB wire and decompressed body cap.
     pub async fn request_bytes(
         &self,
         req: TransportRequest,
         request_cancel: Option<CancellationToken>,
+    ) -> Result<BufferedResponse, TransportError> {
+        self.request_bytes_with_limit(req, request_cancel, DEFAULT_MAX_BUFFERED_RESPONSE_BYTES)
+            .await
+    }
+
+    /// Sends a request and buffers + decodes the full response body with an explicit
+    /// `max_response_bytes` cap enforced on both wire frames and decompressed output.
+    pub async fn request_bytes_with_limit(
+        &self,
+        req: TransportRequest,
+        request_cancel: Option<CancellationToken>,
+        max_response_bytes: usize,
     ) -> Result<BufferedResponse, TransportError> {
         if self.is_disposed() {
             return Err(TransportError::ClientDisposed);
         }
         let req_cancel = request_cancel.unwrap_or_default();
         let is_head = req.method.eq_ignore_ascii_case("HEAD");
-        let hyper_req = build_hyper_request(req)?;
+        let (hyper_req, disable_auto_decompress) = build_hyper_request(req)?;
 
         let work = async {
             let response = self
@@ -278,19 +309,23 @@ impl ParfaitTransportClient {
                 .map_err(classify_client_error)?;
             let status = response.status().as_u16();
             let version = HttpProtocolVersion::from(response.version());
-            let encoding = if is_head || status == 204 || status == 304 {
+            let no_body = is_head || status == 204 || status == 304;
+            if !no_body
+                && parse_content_length_header(response.headers())
+                    .is_some_and(|cl| cl > max_response_bytes as u64)
+            {
+                return Err(TransportError::Protocol(format!(
+                    "response body exceeded {max_response_bytes} byte limit"
+                )));
+            }
+            let encoding = if disable_auto_decompress || no_body {
                 ResponseEncoding::Identity
             } else {
                 ResponseEncoding::from_headers(response.headers())
             };
             let headers = headers_to_vec(response.headers(), encoding.is_compressed());
-            let collected = response
-                .into_body()
-                .collect()
-                .await
-                .map_err(classify_hyper_error)?
-                .to_bytes();
-            let body = decode_buffered(encoding, &collected)?;
+            let collected = collect_body_bounded(response.into_body(), max_response_bytes).await?;
+            let body = decode_buffered(encoding, &collected, max_response_bytes)?;
             Ok(BufferedResponse {
                 status_code: status,
                 version,
@@ -317,17 +352,32 @@ impl ParfaitTransportClient {
     }
 
     /// Sends a request and resolves as soon as response headers arrive, streaming the body (`NET-05`).
+    ///
+    /// Enforces a per-`push()` decompression cap against gzip bombs without placing a total
+    /// length cap on large streaming downloads or `/img-original/` transfers.
     pub async fn request_stream(
         &self,
         req: TransportRequest,
         request_cancel: Option<CancellationToken>,
+    ) -> Result<StreamingResponse, TransportError> {
+        self.request_stream_with_limit(req, request_cancel, None)
+            .await
+    }
+
+    /// Sends a streaming request with an optional caller-supplied total response byte cap
+    /// in addition to the per-`push()` decompression bound.
+    pub async fn request_stream_with_limit(
+        &self,
+        req: TransportRequest,
+        request_cancel: Option<CancellationToken>,
+        max_total_bytes: Option<usize>,
     ) -> Result<StreamingResponse, TransportError> {
         if self.is_disposed() {
             return Err(TransportError::ClientDisposed);
         }
         let req_cancel = request_cancel.unwrap_or_default();
         let is_head = req.method.eq_ignore_ascii_case("HEAD");
-        let hyper_req = build_hyper_request(req)?;
+        let (hyper_req, disable_auto_decompress) = build_hyper_request(req)?;
 
         let send_fut = self.inner.request(hyper_req);
         let response = tokio::select! {
@@ -339,15 +389,27 @@ impl ParfaitTransportClient {
 
         let status = response.status().as_u16();
         let version = HttpProtocolVersion::from(response.version());
-        let encoding = if is_head || status == 204 || status == 304 {
+        let no_body = is_head || status == 204 || status == 304;
+        if !no_body {
+            if let Some(limit) = max_total_bytes {
+                if parse_content_length_header(response.headers())
+                    .is_some_and(|cl| cl > limit as u64)
+                {
+                    return Err(TransportError::Protocol(format!(
+                        "response body exceeded {limit} byte limit"
+                    )));
+                }
+            }
+        }
+        let encoding = if disable_auto_decompress || no_body {
             ResponseEncoding::Identity
         } else {
             ResponseEncoding::from_headers(response.headers())
         };
         let headers = headers_to_vec(response.headers(), encoding.is_compressed());
-        let decoder = encoding
-            .is_compressed()
-            .then(|| StreamingDecoder::new(encoding));
+        let decoder = encoding.is_compressed().then(|| {
+            StreamingDecoder::with_limits(encoding, DEFAULT_MAX_STREAM_PUSH_BYTES, max_total_bytes)
+        });
 
         Ok(StreamingResponse {
             head: StreamResponseHead {
@@ -357,6 +419,8 @@ impl ParfaitTransportClient {
             },
             body: response.into_body(),
             decoder,
+            max_total_bytes,
+            wire_bytes: 0,
             saw_any_bytes: false,
             client_cancel: self.cancel_token.clone(),
             request_cancel: req_cancel,
@@ -364,7 +428,72 @@ impl ParfaitTransportClient {
     }
 }
 
-fn build_hyper_request(req: TransportRequest) -> Result<Request<Full<Bytes>>, TransportError> {
+async fn collect_body_bounded(
+    mut body: Incoming,
+    max_wire_bytes: usize,
+) -> Result<Vec<u8>, TransportError> {
+    let mut out = Vec::new();
+    while let Some(frame) = body.frame().await {
+        let frame = frame.map_err(classify_hyper_error)?;
+        if let Ok(data) = frame.into_data() {
+            if data.is_empty() {
+                continue;
+            }
+            if out.len().saturating_add(data.len()) > max_wire_bytes {
+                return Err(TransportError::Protocol(format!(
+                    "response body exceeded {max_wire_bytes} byte limit"
+                )));
+            }
+            out.extend_from_slice(&data);
+        }
+    }
+    Ok(out)
+}
+
+fn parse_content_length_header(headers: &HeaderMap) -> Option<u64> {
+    headers
+        .get(CONTENT_LENGTH)?
+        .to_str()
+        .ok()?
+        .trim()
+        .parse::<u64>()
+        .ok()
+}
+
+fn accept_encoding_requests_identity_only(values: &[String]) -> bool {
+    if values.is_empty() {
+        return false;
+    }
+    let mut saw_identity = false;
+    for raw in values {
+        for part in raw.split(',') {
+            let mut segments = part.split(';');
+            let coding = segments.next().unwrap_or("").trim().to_ascii_lowercase();
+            if coding.is_empty() {
+                continue;
+            }
+            let zero_q = segments.any(|param| {
+                let mut kv = param.splitn(2, '=');
+                let key = kv.next().unwrap_or("").trim();
+                let val = kv.next().unwrap_or("").trim();
+                key.eq_ignore_ascii_case("q") && val.parse::<f32>().is_ok_and(|q| q <= 0.0)
+            });
+            if zero_q {
+                continue;
+            }
+            if coding == "identity" {
+                saw_identity = true;
+            } else {
+                return false;
+            }
+        }
+    }
+    saw_identity
+}
+
+fn build_hyper_request(
+    req: TransportRequest,
+) -> Result<(Request<Full<Bytes>>, bool), TransportError> {
     let method = Method::from_bytes(req.method.as_bytes())
         .map_err(|_| TransportError::Protocol("invalid HTTP method".to_owned()))?;
     let uri: Uri = req
@@ -373,7 +502,7 @@ fn build_hyper_request(req: TransportRequest) -> Result<Request<Full<Bytes>>, Tr
         .map_err(|_| TransportError::Protocol("invalid request URI".to_owned()))?;
 
     let mut builder = Request::builder().method(method).uri(uri);
-    let mut has_accept_encoding = false;
+    let mut accept_encoding_values = Vec::new();
     let mut has_range = false;
 
     for (raw_name, raw_value) in req.headers {
@@ -382,22 +511,25 @@ fn build_hyper_request(req: TransportRequest) -> Result<Request<Full<Bytes>>, Tr
         let value = HeaderValue::from_str(&raw_value)
             .map_err(|_| TransportError::Protocol("invalid request header value".to_owned()))?;
         if name == ACCEPT_ENCODING {
-            has_accept_encoding = true;
+            accept_encoding_values.push(raw_value);
         } else if name == RANGE {
             has_range = true;
         }
         builder = builder.header(name, value);
     }
 
+    let disable_auto_decompress = accept_encoding_requests_identity_only(&accept_encoding_values);
+
     // Request gzip automatically unless the caller opted into an explicit
     // Accept-Encoding or a byte Range request (gzip breaks byte offsets, NET-15).
-    if !has_accept_encoding && !has_range {
+    if accept_encoding_values.is_empty() && !has_range {
         builder = builder.header(ACCEPT_ENCODING, HeaderValue::from_static("gzip"));
     }
 
-    builder
+    let built = builder
         .body(Full::new(Bytes::from(req.body)))
-        .map_err(|e| TransportError::Protocol(format!("failed to build HTTP request: {e}")))
+        .map_err(|_| TransportError::Protocol("failed to build HTTP request".to_owned()))?;
+    Ok((built, disable_auto_decompress))
 }
 
 fn headers_to_vec(headers: &HeaderMap, strip_encoding_and_length: bool) -> Vec<(String, String)> {
@@ -415,33 +547,82 @@ fn headers_to_vec(headers: &HeaderMap, strip_encoding_and_length: bool) -> Vec<(
         .collect()
 }
 
+fn has_reset_io_error(mut err: &(dyn Error + 'static)) -> bool {
+    loop {
+        if let Some(io_err) = err.downcast_ref::<std::io::Error>() {
+            if matches!(
+                io_err.kind(),
+                std::io::ErrorKind::ConnectionReset
+                    | std::io::ErrorKind::ConnectionAborted
+                    | std::io::ErrorKind::BrokenPipe
+                    | std::io::ErrorKind::UnexpectedEof
+            ) {
+                return true;
+            }
+        }
+        match err.source() {
+            Some(next) => err = next,
+            None => return false,
+        }
+    }
+}
+
+fn find_hyper_error<'a>(mut err: &'a (dyn Error + 'static)) -> Option<&'a hyper::Error> {
+    loop {
+        if let Some(found) = err.downcast_ref::<hyper::Error>() {
+            return Some(found);
+        }
+        err = err.source()?;
+    }
+}
+
+/// Redacts raw `hyper_util` error strings before surfacing (`NET-13`).
 fn classify_client_error(err: hyper_util::client::legacy::Error) -> TransportError {
     if let Some(conn_err) = find_connector_error(&err) {
         return conn_err.0.clone();
     }
     if is_invalid_certificate_error(&err) {
-        return TransportError::InvalidCertificate(err.to_string());
+        return TransportError::InvalidCertificate("certificate verification failed".to_owned());
     }
     if is_timeout_error(&err) {
-        return TransportError::Timeout(err.to_string());
+        return TransportError::Timeout("request timed out".to_owned());
+    }
+    if let Some(hyper_err) = find_hyper_error(&err) {
+        return classify_hyper_error_ref(hyper_err);
+    }
+    if has_reset_io_error(&err) {
+        return TransportError::Connection("connection reset".to_owned());
     }
     if err.is_connect() {
-        return TransportError::Connection(err.to_string());
+        return TransportError::Connection("connection failed".to_owned());
     }
-    TransportError::Connection(err.to_string())
+    TransportError::Connection("HTTP transport error".to_owned())
 }
 
+/// Redacts raw `hyper` error strings before surfacing (`NET-13`).
 fn classify_hyper_error(err: hyper::Error) -> TransportError {
-    if is_invalid_certificate_error(&err) {
-        return TransportError::InvalidCertificate(err.to_string());
+    classify_hyper_error_ref(&err)
+}
+
+fn classify_hyper_error_ref(err: &hyper::Error) -> TransportError {
+    if is_invalid_certificate_error(err) {
+        return TransportError::InvalidCertificate("certificate verification failed".to_owned());
     }
-    if is_timeout_error(&err) {
-        return TransportError::Timeout(err.to_string());
+    if is_timeout_error(err) {
+        return TransportError::Timeout("request timed out".to_owned());
     }
-    if err.is_closed() || err.is_incomplete_message() || err.is_body_write_aborted() {
-        return TransportError::Connection(format!("connection reset: {err}"));
+    if err.is_closed()
+        || err.is_incomplete_message()
+        || err.is_body_write_aborted()
+        || err.is_canceled()
+        || has_reset_io_error(err)
+    {
+        return TransportError::Connection("connection reset".to_owned());
     }
-    TransportError::Connection(err.to_string())
+    if err.is_parse() {
+        return TransportError::Protocol("malformed HTTP response".to_owned());
+    }
+    TransportError::Connection("HTTP stream error".to_owned())
 }
 
 fn find_connector_error<'a>(mut err: &'a (dyn Error + 'static)) -> Option<&'a ConnectorError> {

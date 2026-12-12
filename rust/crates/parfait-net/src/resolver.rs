@@ -24,6 +24,7 @@ use tokio_util::sync::CancellationToken;
 
 use crate::client::{
     HttpVersionMode, ParfaitClientConfig, ParfaitTransportClient, TransportRequest,
+    DEFAULT_DOH_MAX_RESPONSE_BYTES,
 };
 use crate::error::TransportError;
 use crate::tls::TlsPresentation;
@@ -434,27 +435,18 @@ impl DohWireTransport for ParfaitDohTransport {
                 ],
                 body: payload,
             };
+            let cap = max_response_bytes.min(DEFAULT_DOH_MAX_RESPONSE_BYTES);
             let work = async {
-                let mut stream = client
-                    .request_stream(req, Some(cancel.clone()))
+                let resp = client
+                    .request_bytes_with_limit(req, Some(cancel.clone()), cap)
                     .await
-                    .map_err(map_transport_to_resolver_error)?;
-                let status = stream.head.status_code;
-                let mut body = Vec::new();
-                while let Some(chunk) = stream
-                    .next_chunk()
-                    .await
-                    .map_err(map_transport_to_resolver_error)?
-                {
-                    if body.len().saturating_add(chunk.len()) > max_response_bytes {
-                        cancel.cancel();
-                        return Err(ResolverError::Resolution(
-                            "DoH response too large".to_owned(),
-                        ));
-                    }
-                    body.extend_from_slice(&chunk);
-                }
-                Ok((status, body))
+                    .map_err(|err| match err {
+                        TransportError::Protocol(ref msg) if msg.contains("exceeded") => {
+                            ResolverError::Resolution("DoH response too large".to_owned())
+                        }
+                        other => map_transport_to_resolver_error(other),
+                    })?;
+                Ok((resp.status_code, resp.body))
             };
             match tokio::time::timeout(timeout, work).await {
                 Ok(res) => res,

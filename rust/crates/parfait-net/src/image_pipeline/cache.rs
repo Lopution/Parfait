@@ -13,6 +13,7 @@ use std::fmt;
 use std::fs::{self, File, OpenOptions};
 use std::io::Write;
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
@@ -126,8 +127,10 @@ struct CacheState {
     entries: LruMap<String, CacheEntry>,
     removed_during_scan: HashSet<String>,
     active_tmp_names: HashSet<String>,
+    committing_keys: HashMap<String, usize>,
     tmp_nonce: u64,
     next_generation: u64,
+    clear_epoch: u64,
     total_bytes: u64,
     scanning: bool,
     scan_state: ScanState,
@@ -138,6 +141,7 @@ struct CacheEntry {
     size: u64,
     accessed: SystemTime,
     generation: u64,
+    clear_epoch: u64,
 }
 
 impl DiskImageCache {
@@ -215,6 +219,12 @@ impl DiskImageCache {
     /// Root directory backing this cache.
     pub fn dir(&self) -> &Path {
         &self.inner.dir
+    }
+
+    /// Returns `true` when `self` and `other` share the exact same underlying
+    /// `Arc<CacheInner>` instance (used to verify shared cache rebuilds).
+    pub fn same_instance(&self, other: &Self) -> bool {
+        Arc::ptr_eq(&self.inner, &other.inner)
     }
 
     /// Configured maximum byte budget.
@@ -335,15 +345,18 @@ impl DiskImageCache {
             let state = self.inner.state.lock().unwrap();
             match state.entries.get(&key) {
                 Some(entry) => LookupBranch::Indexed(*entry),
-                None if state.scanning && !state.removed_during_scan.contains(&key) => {
-                    LookupBranch::ProbeDeferred
+                None if state.scanning
+                    && state.clear_epoch == 0
+                    && !state.removed_during_scan.contains(&key) =>
+                {
+                    LookupBranch::ProbeDeferred(state.clear_epoch)
                 }
                 None => return None,
             }
         };
 
         match initial {
-            LookupBranch::ProbeDeferred => {
+            LookupBranch::ProbeDeferred(probe_epoch) => {
                 let probe_path = path.clone();
                 let stat = tokio::task::spawn_blocking(move || match fs::metadata(&probe_path) {
                     Ok(meta) if meta.is_file() => Some((meta.len(), meta.modified().ok())),
@@ -364,7 +377,8 @@ impl DiskImageCache {
 
                 let outcome = {
                     let mut state = self.inner.state.lock().unwrap();
-                    if state.removed_during_scan.contains(&key) {
+                    if state.clear_epoch != probe_epoch || state.removed_during_scan.contains(&key)
+                    {
                         DeferredOutcome::Miss
                     } else if !state.scanning {
                         match state.entries.remove(&key) {
@@ -379,6 +393,7 @@ impl DiskImageCache {
                                         size: current.size,
                                         accessed: next_accessed,
                                         generation,
+                                        clear_epoch: current.clear_epoch,
                                     },
                                 );
                                 if touch {
@@ -396,12 +411,14 @@ impl DiskImageCache {
                         DeferredOutcome::HitNoTouch(existing.size)
                     } else {
                         let generation = state.alloc_generation();
+                        let clear_epoch = state.clear_epoch;
                         state.entries.insert_tail(
                             key,
                             CacheEntry {
                                 size: disk_size,
                                 accessed: now,
                                 generation,
+                                clear_epoch,
                             },
                         );
                         state.total_bytes = state.total_bytes.saturating_add(disk_size);
@@ -462,6 +479,7 @@ impl DiskImageCache {
                             size: current.size,
                             accessed: next_accessed,
                             generation,
+                            clear_epoch: current.clear_epoch,
                         },
                     );
                     (current.size, touch)
@@ -497,8 +515,9 @@ impl DiskImageCache {
             .duration_since(UNIX_EPOCH)
             .unwrap_or_default()
             .as_micros();
+        // Register `.tmp-*` in `active_tmp_names` BEFORE `File::create`.
         let tmp_name = {
-            let mut state = self.inner.state.lock().unwrap();
+            let mut state = self.inner.state.lock().unwrap_or_else(|e| e.into_inner());
             state.tmp_nonce += 1;
             let name = format!("{key}.tmp-{now_micros}-{}", state.tmp_nonce);
             state.active_tmp_names.insert(name.clone());
@@ -507,36 +526,67 @@ impl DiskImageCache {
         let tmp_path = self.inner.dir.join(&tmp_name);
         let final_path = self.file_path(&key);
 
-        let mut guard = ActiveTmpGuard {
+        let cancelled = Arc::new(AtomicBool::new(false));
+        let mut cancel_guard = CancelFlagGuard {
+            cancelled: Arc::clone(&cancelled),
+            armed: true,
+        };
+
+        let tmp = ManagedTmpFile {
+            file: None,
             inner: Arc::clone(&self.inner),
             tmp_name,
             tmp_path: tmp_path.clone(),
-            active: true,
-            needs_delete: false,
+            committed: false,
         };
 
         // Open temp file (recreating the cache directory on demand if the OS
         // cleared it while running). Drop `body` immediately on failure so any
         // upstream stream/socket cancels right away.
         let dir_for_open = self.inner.dir.clone();
-        let tmp_for_open = tmp_path.clone();
-        let open_res = tokio::task::spawn_blocking(move || match File::create(&tmp_for_open) {
-            Ok(file) => Ok(file),
-            Err(_) => {
-                fs::create_dir_all(&dir_for_open)?;
-                File::create(&tmp_for_open)
+        let cancel_for_open = Arc::clone(&cancelled);
+        let open_res = tokio::task::spawn_blocking(move || {
+            let mut tmp = tmp;
+            if cancel_for_open.load(Ordering::Acquire) {
+                tmp.cleanup_sync();
+                return Err(std::io::Error::new(
+                    std::io::ErrorKind::Interrupted,
+                    "store cancelled",
+                ));
+            }
+            let created = match File::create(&tmp.tmp_path) {
+                Ok(file) => Ok(file),
+                Err(_) => {
+                    fs::create_dir_all(&dir_for_open)?;
+                    File::create(&tmp.tmp_path)
+                }
+            };
+            match created {
+                Ok(file) => {
+                    tmp.file = Some(file);
+                    if cancel_for_open.load(Ordering::Acquire) {
+                        tmp.cleanup_sync();
+                        return Err(std::io::Error::new(
+                            std::io::ErrorKind::Interrupted,
+                            "store cancelled",
+                        ));
+                    }
+                    Ok(tmp)
+                }
+                Err(err) => {
+                    tmp.cleanup_sync();
+                    Err(err)
+                }
             }
         })
         .await
         .map_err(|err| ImageStoreError::Store(ImageCacheError::Io(std::io::Error::other(err))))?;
 
-        let mut file = match open_res {
-            Ok(file) => {
-                guard.needs_delete = true;
-                file
-            }
+        let mut tmp = match open_res {
+            Ok(tmp) => tmp,
             Err(err) => {
                 drop(body);
+                cancel_guard.disarm();
                 return Err(ImageStoreError::Store(ImageCacheError::Io(err)));
             }
         };
@@ -559,19 +609,34 @@ impl DiskImageCache {
                     }
                     written = written.saturating_add(len as u64);
                     if buffer.is_empty() && len >= Self::WRITE_BUFFER_BYTES {
+                        let cancel_for_write = Arc::clone(&cancelled);
                         let write_res = tokio::task::spawn_blocking(move || {
-                            let res = file.write_all(chunk.as_ref());
-                            (file, res)
+                            let mut tmp = tmp;
+                            let res = tmp
+                                .file
+                                .as_mut()
+                                .expect("open temp file")
+                                .write_all(chunk.as_ref());
+                            if res.is_err() || cancel_for_write.load(Ordering::Acquire) {
+                                tmp.cleanup_sync();
+                                return Err(res.err().unwrap_or_else(|| {
+                                    std::io::Error::new(
+                                        std::io::ErrorKind::Interrupted,
+                                        "store cancelled",
+                                    )
+                                }));
+                            }
+                            Ok(tmp)
                         })
                         .await;
                         match write_res {
-                            Ok((returned_file, Ok(()))) => file = returned_file,
-                            Ok((returned_file, Err(err))) => {
-                                cleanup_failed_write(returned_file, tmp_path, &mut guard).await;
+                            Ok(Ok(returned_tmp)) => tmp = returned_tmp,
+                            Ok(Err(err)) => {
+                                cancel_guard.disarm();
                                 return Err(ImageStoreError::Store(ImageCacheError::Io(err)));
                             }
                             Err(err) => {
-                                guard.needs_delete = true;
+                                cancel_guard.disarm();
                                 return Err(ImageStoreError::Store(ImageCacheError::Io(
                                     std::io::Error::other(err),
                                 )));
@@ -581,23 +646,38 @@ impl DiskImageCache {
                         buffer.extend_from_slice(chunk.as_ref());
                         if buffer.len() >= Self::WRITE_BUFFER_BYTES {
                             let to_write = std::mem::take(&mut buffer);
+                            let cancel_for_write = Arc::clone(&cancelled);
                             let write_res = tokio::task::spawn_blocking(move || {
-                                let res = file.write_all(&to_write);
-                                (file, to_write, res)
+                                let mut tmp = tmp;
+                                let res = tmp
+                                    .file
+                                    .as_mut()
+                                    .expect("open temp file")
+                                    .write_all(&to_write);
+                                if res.is_err() || cancel_for_write.load(Ordering::Acquire) {
+                                    tmp.cleanup_sync();
+                                    return Err(res.err().unwrap_or_else(|| {
+                                        std::io::Error::new(
+                                            std::io::ErrorKind::Interrupted,
+                                            "store cancelled",
+                                        )
+                                    }));
+                                }
+                                Ok((tmp, to_write))
                             })
                             .await;
                             match write_res {
-                                Ok((returned_file, mut returned_buf, Ok(()))) => {
-                                    file = returned_file;
+                                Ok(Ok((returned_tmp, mut returned_buf))) => {
+                                    tmp = returned_tmp;
                                     returned_buf.clear();
                                     buffer = returned_buf;
                                 }
-                                Ok((returned_file, _, Err(err))) => {
-                                    cleanup_failed_write(returned_file, tmp_path, &mut guard).await;
+                                Ok(Err(err)) => {
+                                    cancel_guard.disarm();
                                     return Err(ImageStoreError::Store(ImageCacheError::Io(err)));
                                 }
                                 Err(err) => {
-                                    guard.needs_delete = true;
+                                    cancel_guard.disarm();
                                     return Err(ImageStoreError::Store(ImageCacheError::Io(
                                         std::io::Error::other(err),
                                     )));
@@ -608,74 +688,134 @@ impl DiskImageCache {
                 }
                 Some(Err(stream_err)) => {
                     body.set(None);
-                    cleanup_failed_write(file, tmp_path, &mut guard).await;
+                    let _ = tokio::task::spawn_blocking(move || {
+                        tmp.cleanup_sync();
+                    })
+                    .await;
+                    cancel_guard.disarm();
                     return Err(ImageStoreError::Stream(stream_err));
                 }
                 None => break,
             }
         }
 
-        // Flush tail buffer, close handle, validate expected length, and rename atomically.
-        let tmp_for_commit = tmp_path.clone();
+        // Flush tail buffer, close handle, validate expected length, atomically
+        // rename AND commit `state.entries`/`total_bytes` + evictions inside the
+        // same `spawn_blocking` closure so outer Future cancellation can NEVER
+        // leave an untracked committed file or an orphaned `.tmp-*` file.
         let final_for_commit = final_path.clone();
+        let cancel_for_commit = Arc::clone(&cancelled);
         let commit_res = tokio::task::spawn_blocking(move || -> Result<(), ImageCacheError> {
-            let result = (|| -> Result<(), ImageCacheError> {
+            let mut tmp = tmp;
+            if cancel_for_commit.load(Ordering::Acquire) {
+                tmp.cleanup_sync();
+                return Err(ImageCacheError::Io(std::io::Error::new(
+                    std::io::ErrorKind::Interrupted,
+                    "store cancelled",
+                )));
+            }
+            if let Some(mut file) = tmp.file.take() {
                 if !buffer.is_empty() {
-                    file.write_all(&buffer)?;
-                }
-                file.flush()?;
-                drop(file);
-                if let Some(expected) = expected_length {
-                    if expected != written {
-                        let _ = fs::remove_file(&tmp_for_commit);
-                        return Err(ImageCacheError::Incomplete {
-                            path: tmp_for_commit.clone(),
-                            expected,
-                            received: written,
-                        });
+                    if let Err(err) = file.write_all(&buffer) {
+                        drop(file);
+                        tmp.cleanup_sync();
+                        return Err(ImageCacheError::Io(err));
                     }
                 }
-                fs::rename(&tmp_for_commit, &final_for_commit)?;
-                Ok(())
-            })();
-            if result.is_err() {
-                let _ = fs::remove_file(&tmp_for_commit);
+                if let Err(err) = file.flush() {
+                    drop(file);
+                    tmp.cleanup_sync();
+                    return Err(ImageCacheError::Io(err));
+                }
+                // Drop `File` handle BEFORE length check, rename, or remove_file.
+                drop(file);
             }
-            result
+
+            if let Some(expected) = expected_length {
+                if expected != written {
+                    let incomplete_path = tmp.tmp_path.clone();
+                    tmp.cleanup_sync();
+                    return Err(ImageCacheError::Incomplete {
+                        path: incomplete_path,
+                        expected,
+                        received: written,
+                    });
+                }
+            }
+
+            if cancel_for_commit.load(Ordering::Acquire) {
+                tmp.cleanup_sync();
+                return Err(ImageCacheError::Io(std::io::Error::new(
+                    std::io::ErrorKind::Interrupted,
+                    "store cancelled",
+                )));
+            }
+
+            // Protect `key` across the brief rename + index-commit window so a
+            // concurrent `clear()` never deletes the newly renamed final file
+            // before `state.entries` records it.
+            {
+                let mut state = tmp.inner.state.lock().unwrap_or_else(|e| e.into_inner());
+                *state.committing_keys.entry(key.clone()).or_insert(0) += 1;
+            }
+            let rename_res = fs::rename(&tmp.tmp_path, &final_for_commit);
+            let now = (tmp.inner.clock)();
+            let evicted = {
+                let mut state = tmp.inner.state.lock().unwrap_or_else(|e| e.into_inner());
+                if let Some(count) = state.committing_keys.get_mut(&key) {
+                    *count = count.saturating_sub(1);
+                    if *count == 0 {
+                        state.committing_keys.remove(&key);
+                    }
+                }
+                state.active_tmp_names.remove(&tmp.tmp_name);
+                tmp.committed = true;
+                if rename_res.is_ok() {
+                    state.removed_during_scan.remove(&key);
+                    if let Some(existing) = state.entries.remove(&key) {
+                        state.total_bytes = state.total_bytes.saturating_sub(existing.size);
+                    }
+                    let generation = state.alloc_generation();
+                    let clear_epoch = state.clear_epoch;
+                    state.entries.insert_tail(
+                        key,
+                        CacheEntry {
+                            size: written,
+                            accessed: now,
+                            generation,
+                            clear_epoch,
+                        },
+                    );
+                    state.total_bytes = state.total_bytes.saturating_add(written);
+                    if state.scanning {
+                        Vec::new()
+                    } else {
+                        collect_evictions(&mut state, &tmp.inner.dir, tmp.inner.max_bytes)
+                    }
+                } else {
+                    Vec::new()
+                }
+            };
+
+            if let Err(err) = rename_res {
+                let _ = fs::remove_file(&tmp.tmp_path);
+                return Err(ImageCacheError::Io(err));
+            }
+            for evicted_path in evicted {
+                let _ = fs::remove_file(evicted_path);
+            }
+            Ok(())
         })
         .await;
 
+        cancel_guard.disarm();
         match commit_res {
-            Ok(Ok(())) => {
-                guard.needs_delete = false;
-            }
-            Ok(Err(err)) => {
-                guard.needs_delete = false;
-                guard.release_active();
-                return Err(ImageStoreError::Store(err));
-            }
-            Err(err) => {
-                return Err(ImageStoreError::Store(ImageCacheError::Io(
-                    std::io::Error::other(err),
-                )));
-            }
+            Ok(Ok(())) => Ok(final_path),
+            Ok(Err(err)) => Err(ImageStoreError::Store(err)),
+            Err(err) => Err(ImageStoreError::Store(ImageCacheError::Io(
+                std::io::Error::other(err),
+            ))),
         }
-
-        // Index the committed file BEFORE releasing `active_tmp_names` so a
-        // concurrent `clear()` never sees a gap where `key` is neither in
-        // `state.entries` nor protected by an active `{key}.tmp-` writer.
-        let evicted = self.track_entry(key, written);
-        guard.release_active();
-        if !evicted.is_empty() {
-            let _ = tokio::task::spawn_blocking(move || {
-                for evicted_path in evicted {
-                    let _ = fs::remove_file(evicted_path);
-                }
-            })
-            .await;
-        }
-
-        Ok(final_path)
     }
 
     /// Commits an in-memory byte buffer under `url`'s key.
@@ -742,8 +882,10 @@ impl DiskImageCache {
     /// Removes every committed entry from the index and deletes committed/stale
     /// files on disk while preserving any active in-flight `.tmp` writers.
     pub async fn clear(&self) -> Result<(), ImageCacheError> {
-        let active_tmps = {
+        let (clear_epoch, active_tmps) = {
             let mut state = self.inner.state.lock().unwrap_or_else(|e| e.into_inner());
+            state.clear_epoch = state.clear_epoch.saturating_add(1);
+            let epoch = state.clear_epoch;
             let existing = state.entries.drain_in_order();
             if state.scanning {
                 for (key, _) in existing {
@@ -751,7 +893,7 @@ impl DiskImageCache {
                 }
             }
             state.total_bytes = 0;
-            state.active_tmp_names.clone()
+            (epoch, state.active_tmp_names.clone())
         };
 
         let dir = self.inner.dir.clone();
@@ -775,14 +917,13 @@ impl DiskImageCache {
                 };
                 let should_skip = {
                     let mut state = inner.state.lock().unwrap_or_else(|e| e.into_inner());
-                    let tmp_prefix = format!("{name}.tmp-");
                     let protected = active_tmps.contains(&name)
                         || state.active_tmp_names.contains(&name)
-                        || state.entries.get(&name).is_some()
+                        || state.committing_keys.contains_key(&name)
                         || state
-                            .active_tmp_names
-                            .iter()
-                            .any(|t| t.starts_with(&tmp_prefix));
+                            .entries
+                            .get(&name)
+                            .is_some_and(|e| e.clear_epoch >= clear_epoch);
                     if !protected && DiskImageCache::is_valid_key(&name) && state.scanning {
                         state.removed_during_scan.insert(name);
                     }
@@ -828,6 +969,7 @@ impl DiskImageCache {
 
         let evicted = {
             let mut state = self.inner.state.lock().unwrap();
+            let clear_epoch = state.clear_epoch;
             for (name, size, accessed) in found {
                 let generation = state.alloc_generation();
                 state.entries.insert_tail(
@@ -836,6 +978,7 @@ impl DiskImageCache {
                         size,
                         accessed,
                         generation,
+                        clear_epoch,
                     },
                 );
                 state.total_bytes = state.total_bytes.saturating_add(size);
@@ -849,30 +992,6 @@ impl DiskImageCache {
         Ok(())
     }
 
-    fn track_entry(&self, key: String, size: u64) -> Vec<PathBuf> {
-        let now = (self.inner.clock)();
-        let mut state = self.inner.state.lock().unwrap();
-        state.removed_during_scan.remove(&key);
-        if let Some(existing) = state.entries.remove(&key) {
-            state.total_bytes = state.total_bytes.saturating_sub(existing.size);
-        }
-        let generation = state.alloc_generation();
-        state.entries.insert_tail(
-            key,
-            CacheEntry {
-                size,
-                accessed: now,
-                generation,
-            },
-        );
-        state.total_bytes = state.total_bytes.saturating_add(size);
-        if state.scanning {
-            Vec::new()
-        } else {
-            collect_evictions(&mut state, &self.inner.dir, self.inner.max_bytes)
-        }
-    }
-
     fn file_path(&self, key: &str) -> PathBuf {
         self.inner.dir.join(key)
     }
@@ -880,7 +999,7 @@ impl DiskImageCache {
 
 enum LookupBranch {
     Indexed(CacheEntry),
-    ProbeDeferred,
+    ProbeDeferred(u64),
 }
 
 impl CacheState {
@@ -889,8 +1008,10 @@ impl CacheState {
             entries: LruMap::new(),
             removed_during_scan: HashSet::new(),
             active_tmp_names: HashSet::new(),
+            committing_keys: HashMap::new(),
             tmp_nonce: 0,
             next_generation: 0,
+            clear_epoch: 0,
             total_bytes: 0,
             scanning,
             scan_state,
@@ -903,114 +1024,179 @@ impl CacheState {
     }
 }
 
-struct ActiveTmpGuard {
+struct CancelFlagGuard {
+    cancelled: Arc<AtomicBool>,
+    armed: bool,
+}
+
+impl CancelFlagGuard {
+    fn disarm(&mut self) {
+        self.armed = false;
+    }
+}
+
+impl Drop for CancelFlagGuard {
+    fn drop(&mut self) {
+        if self.armed {
+            self.cancelled.store(true, Ordering::Release);
+        }
+    }
+}
+
+struct ManagedTmpFile {
+    file: Option<File>,
     inner: Arc<CacheInner>,
     tmp_name: String,
     tmp_path: PathBuf,
-    active: bool,
-    needs_delete: bool,
+    committed: bool,
 }
 
-impl ActiveTmpGuard {
-    fn release_active(&mut self) {
-        if self.active {
-            self.active = false;
-            self.inner
+impl ManagedTmpFile {
+    /// Closes the `File` handle first, deletes `.tmp-*`, and unregisters it
+    /// from `active_tmp_names`. MUST only be called on a blocking thread.
+    fn cleanup_sync(&mut self) {
+        if self.committed {
+            return;
+        }
+        self.committed = true;
+        drop(self.file.take());
+        let _ = fs::remove_file(&self.tmp_path);
+        self.inner
+            .state
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .active_tmp_names
+            .remove(&self.tmp_name);
+    }
+}
+
+impl Drop for ManagedTmpFile {
+    fn drop(&mut self) {
+        if self.committed {
+            return;
+        }
+        self.committed = true;
+        let file = self.file.take();
+        let tmp_path = std::mem::take(&mut self.tmp_path);
+        let tmp_name = std::mem::take(&mut self.tmp_name);
+        let inner = Arc::clone(&self.inner);
+        let cleanup = move || {
+            // Close the OS handle BEFORE removing the file (required on Windows).
+            drop(file);
+            let _ = fs::remove_file(&tmp_path);
+            inner
                 .state
                 .lock()
                 .unwrap_or_else(|e| e.into_inner())
                 .active_tmp_names
-                .remove(&self.tmp_name);
+                .remove(&tmp_name);
+        };
+        // Never perform blocking `fs::remove_file` directly on a Tokio async worker.
+        if let Ok(rt) = tokio::runtime::Handle::try_current() {
+            rt.spawn_blocking(cleanup);
+        } else {
+            cleanup();
         }
     }
-}
-
-impl Drop for ActiveTmpGuard {
-    fn drop(&mut self) {
-        if self.needs_delete {
-            let _ = fs::remove_file(&self.tmp_path);
-            self.needs_delete = false;
-        }
-        self.release_active();
-    }
-}
-
-async fn cleanup_failed_write(file: File, tmp_path: PathBuf, guard: &mut ActiveTmpGuard) {
-    let _ = tokio::task::spawn_blocking(move || {
-        drop(file);
-        let _ = fs::remove_file(&tmp_path);
-    })
-    .await;
-    guard.needs_delete = false;
 }
 
 fn run_deferred_scan(inner: &CacheInner) {
+    let scan_start_epoch = {
+        let state = inner.state.lock().unwrap_or_else(|e| e.into_inner());
+        state.clear_epoch
+    };
+
     let mut found = Vec::new();
-    if let Ok(read_dir) = fs::read_dir(&inner.dir) {
-        for entry in read_dir.flatten() {
-            let path = entry.path();
-            let Some(name) = entry.file_name().to_str().map(str::to_owned) else {
-                continue;
-            };
-            if name.contains(".tmp") {
-                let is_active = inner.state.lock().unwrap().active_tmp_names.contains(&name);
-                if !is_active {
-                    let _ = fs::remove_file(&path);
+    // If `clear()` already ran before this deferred scan began, there are no
+    // valid pre-clear files to index; skip discovering pre-clear entries.
+    if scan_start_epoch == 0 {
+        if let Ok(read_dir) = fs::read_dir(&inner.dir) {
+            for entry in read_dir.flatten() {
+                let epoch_now = inner
+                    .state
+                    .lock()
+                    .unwrap_or_else(|e| e.into_inner())
+                    .clear_epoch;
+                if epoch_now != scan_start_epoch {
+                    found.clear();
+                    break;
                 }
-                continue;
+                let path = entry.path();
+                let Some(name) = entry.file_name().to_str().map(str::to_owned) else {
+                    continue;
+                };
+                if name.contains(".tmp") {
+                    let is_active = inner
+                        .state
+                        .lock()
+                        .unwrap_or_else(|e| e.into_inner())
+                        .active_tmp_names
+                        .contains(&name);
+                    if !is_active {
+                        let _ = fs::remove_file(&path);
+                    }
+                    continue;
+                }
+                if !DiskImageCache::is_valid_key(&name) {
+                    continue;
+                }
+                let skip = {
+                    let state = inner.state.lock().unwrap_or_else(|e| e.into_inner());
+                    state.clear_epoch != scan_start_epoch
+                        || state.entries.contains_key(&name)
+                        || state.removed_during_scan.contains(&name)
+                };
+                if skip {
+                    continue;
+                }
+                let Ok(meta) = fs::metadata(&path) else {
+                    continue;
+                };
+                if !meta.is_file() {
+                    continue;
+                }
+                let accessed = meta.modified().unwrap_or_else(|_| (inner.clock)());
+                found.push((name, meta.len(), accessed));
             }
-            if !DiskImageCache::is_valid_key(&name) {
-                continue;
-            }
-            let skip = {
-                let state = inner.state.lock().unwrap();
-                state.entries.contains_key(&name) || state.removed_during_scan.contains(&name)
-            };
-            if skip {
-                continue;
-            }
-            let Ok(meta) = fs::metadata(&path) else {
-                continue;
-            };
-            if !meta.is_file() {
-                continue;
-            }
-            let accessed = meta.modified().unwrap_or_else(|_| (inner.clock)());
-            found.push((name, meta.len(), accessed));
         }
     }
 
     found.sort_by_key(|(_, _, accessed)| *accessed);
 
     let evicted = {
-        let mut state = inner.state.lock().unwrap();
-        let recent = state.entries.drain_in_order();
-        let recent_keys: HashSet<&str> = recent.iter().map(|(k, _)| k.as_str()).collect();
-        let mut to_insert = Vec::with_capacity(found.len());
-        for (key, size, accessed) in found {
-            if recent_keys.contains(key.as_str()) || state.removed_during_scan.contains(&key) {
-                continue;
+        let mut state = inner.state.lock().unwrap_or_else(|e| e.into_inner());
+        if scan_start_epoch == 0 && state.clear_epoch == scan_start_epoch {
+            let recent = state.entries.drain_in_order();
+            let recent_keys: HashSet<&str> = recent.iter().map(|(k, _)| k.as_str()).collect();
+            let mut to_insert = Vec::with_capacity(found.len());
+            for (key, size, accessed) in found {
+                if recent_keys.contains(key.as_str()) || state.removed_during_scan.contains(&key) {
+                    continue;
+                }
+                to_insert.push((key, size, accessed));
             }
-            to_insert.push((key, size, accessed));
-        }
-        drop(recent_keys);
+            drop(recent_keys);
 
-        for (key, size, accessed) in to_insert {
-            let generation = state.alloc_generation();
-            state.entries.insert_tail(
-                key,
-                CacheEntry {
-                    size,
-                    accessed,
-                    generation,
-                },
-            );
-            state.total_bytes = state.total_bytes.saturating_add(size);
+            let clear_epoch = state.clear_epoch;
+            for (key, size, accessed) in to_insert {
+                let generation = state.alloc_generation();
+                state.entries.insert_tail(
+                    key,
+                    CacheEntry {
+                        size,
+                        accessed,
+                        generation,
+                        clear_epoch,
+                    },
+                );
+                state.total_bytes = state.total_bytes.saturating_add(size);
+            }
+            for (key, entry) in recent {
+                state.entries.insert_tail(key, entry);
+            }
         }
-        for (key, entry) in recent {
-            state.entries.insert_tail(key, entry);
-        }
-
+        // If `clear()` advanced `clear_epoch` before or during this scan, discard
+        // pre-clear scanned entries and preserve any post-clear entries untouched.
         state.scanning = false;
         state.scan_state = ScanState::Done;
         state.removed_during_scan.clear();
