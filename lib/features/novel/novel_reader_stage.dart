@@ -38,7 +38,6 @@ import 'novel_reader_progress_pill.dart';
 import 'novel_reader_series_nav.dart';
 import 'novel_reader_shortcuts.dart';
 import 'novel_reader_theme.dart';
-import '../../app/theme/func_semantic_tokens.dart';
 import '../../app/ui/ui.dart';
 import '../../app/widgets/app_choice_chip.dart';
 import '../../app/icons/app_icons.dart';
@@ -785,11 +784,11 @@ class _NovelReaderStageState extends ConsumerState<NovelReaderStage>
           textColor: palette.foreground,
           translations: translations,
           titleBlock: widget.spec.titleBlock,
-          scrollTopPadding: 56.0 + FuncSpacing.sm,
+          scrollTopPadding: 56.0 + ParfaitSpacing.sm,
           scrollBottomPadding:
               (hasSeriesStrip ? novelSeriesBarHeight : 0.0) +
               ParfaitSpacing.touchMin +
-              FuncSpacing.lg,
+              ParfaitSpacing.lg,
           handle: _readerHandle,
           onCenterTap: _toggleChrome,
           onImageTap: switch (widget.spec.onImageTap) {
@@ -880,7 +879,7 @@ class _NovelReaderStageState extends ConsumerState<NovelReaderStage>
                   middle: ownsBack
                       ? Padding(
                           padding: const EdgeInsetsDirectional.only(
-                            start: FuncSpacing.lg,
+                            start: ParfaitSpacing.lg,
                           ),
                           child: titleText,
                         )
@@ -940,10 +939,10 @@ class _NovelReaderStageState extends ConsumerState<NovelReaderStage>
         palette.foreground ?? ParfaitTheme.colorsOf(context).textPrimary;
     return Padding(
       padding: EdgeInsets.fromLTRB(
-        FuncSpacing.md,
+        ParfaitSpacing.md,
         0,
-        FuncSpacing.md,
-        _stableInsets.bottom + FuncSpacing.sm,
+        ParfaitSpacing.md,
+        _stableInsets.bottom + ParfaitSpacing.sm,
       ),
       child: ParfaitSurface(
         color: _chromeBarColor(context, palette),
@@ -1085,10 +1084,10 @@ class _NovelReaderStageState extends ConsumerState<NovelReaderStage>
             children: [
               Padding(
                 padding: const EdgeInsets.fromLTRB(
-                  FuncSpacing.xl,
-                  FuncSpacing.lg,
-                  FuncSpacing.md,
-                  FuncSpacing.xs,
+                  ParfaitSpacing.xl,
+                  ParfaitSpacing.lg,
+                  ParfaitSpacing.md,
+                  ParfaitSpacing.xs,
                 ),
                 child: _ReaderSheetHeader(
                   title: title,

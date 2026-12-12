@@ -61,7 +61,7 @@ class _TaskHeader extends StatelessWidget {
     return Row(
       mainAxisSize: MainAxisSize.min,
       children: [
-        if (icon != null) ...[icon, const SizedBox(width: FuncSpacing.xs)],
+        if (icon != null) ...[icon, const SizedBox(width: ParfaitSpacing.xs)],
         Flexible(child: Text(_phaseLabel(context), style: style)),
       ],
     );
@@ -109,8 +109,8 @@ class _TaskHeader extends StatelessWidget {
     final colors = theme.colors;
     final inner = Padding(
       padding: const EdgeInsets.symmetric(
-        horizontal: FuncSpacing.lg,
-        vertical: FuncSpacing.sm,
+        horizontal: ParfaitSpacing.lg,
+        vertical: ParfaitSpacing.sm,
       ),
       child: Row(
         children: [
@@ -131,7 +131,7 @@ class _TaskHeader extends StatelessWidget {
                     ),
             ),
           ),
-          const SizedBox(width: FuncSpacing.md),
+          const SizedBox(width: ParfaitSpacing.md),
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -148,7 +148,7 @@ class _TaskHeader extends StatelessWidget {
               ],
             ),
           ),
-          const SizedBox(width: FuncSpacing.sm),
+          const SizedBox(width: ParfaitSpacing.sm),
           _engineSelector(context),
         ],
       ),
@@ -490,7 +490,7 @@ class _ExternalWebFallback extends StatelessWidget {
   Widget build(BuildContext context) {
     return Center(
       child: Padding(
-        padding: const EdgeInsets.all(FuncSpacing.xl),
+        padding: const EdgeInsets.all(ParfaitSpacing.xl),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
@@ -499,9 +499,9 @@ class _ExternalWebFallback extends StatelessWidget {
               size: 48,
               color: ParfaitTheme.of(context).colors.textSecondary,
             ),
-            const SizedBox(height: FuncSpacing.md),
+            const SizedBox(height: ParfaitSpacing.md),
             Text(message, textAlign: TextAlign.center),
-            const SizedBox(height: FuncSpacing.lg),
+            const SizedBox(height: ParfaitSpacing.lg),
             ParfaitButton.primary(
               onPressed: onOpen,
               icon: AppIcons.externalLink,
@@ -520,17 +520,17 @@ class _ExternalWebFallback extends StatelessWidget {
 /// log.
 Widget _webViewErrorBody(BuildContext context, String error) => Center(
   child: Padding(
-    padding: const EdgeInsets.symmetric(horizontal: FuncSpacing.xl),
+    padding: const EdgeInsets.symmetric(horizontal: ParfaitSpacing.xl),
     child: Column(
       mainAxisSize: MainAxisSize.min,
       children: [
         const Icon(UiIcons.errorOutline, size: 56),
-        const SizedBox(height: FuncSpacing.md),
+        const SizedBox(height: ParfaitSpacing.md),
         Text(
           context.l10n.searchReversePageLoadFailed,
           textAlign: TextAlign.center,
         ),
-        const SizedBox(height: FuncSpacing.sm),
+        const SizedBox(height: ParfaitSpacing.sm),
         Text(
           errorCategoryText(context, ErrorCategory.network),
           style: ParfaitTheme.of(context).typography.bodySmall,

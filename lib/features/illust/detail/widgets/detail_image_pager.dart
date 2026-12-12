@@ -347,7 +347,7 @@ class _DetailImagePagerState extends State<DetailImagePager>
               ? Column(
                   children: [
                     Expanded(child: stage),
-                    const SizedBox(height: FuncSpacing.sm),
+                    const SizedBox(height: ParfaitSpacing.sm),
                     HeroChrome(
                       child: _DetailFilmstrip(
                         entity: entity,
@@ -373,9 +373,9 @@ class _DetailImagePagerState extends State<DetailImagePager>
     final icon = isNext ? UiIcons.chevronRight : UiIcons.chevronLeft;
     final isDark = ParfaitTheme.of(context).isDark;
     return PositionedDirectional(
-      start: isNext ? null : FuncSpacing.sm,
-      end: isNext ? FuncSpacing.sm : null,
-      bottom: FuncSpacing.md,
+      start: isNext ? null : ParfaitSpacing.sm,
+      end: isNext ? ParfaitSpacing.sm : null,
+      bottom: ParfaitSpacing.md,
       child: IgnorePointer(
         ignoring: !_hovered,
         child: AnimatedOpacity(
@@ -445,21 +445,22 @@ class _DetailFilmstrip extends StatelessWidget {
               maxWidth:
                   count *
                       (_DetailFilmstrip._thumbExtent +
-                          FuncSpacing.xxs * 2 +
+                          ParfaitSpacing.xxs * 2 +
                           3) +
-                  math.max(0, count - 1) * FuncSpacing.xs +
-                  FuncSpacing.xs * 2,
+                  math.max(0, count - 1) * ParfaitSpacing.xs +
+                  ParfaitSpacing.xs * 2,
               maxHeight:
                   _DetailFilmstrip._thumbExtent +
-                  FuncSpacing.xxs * 2 +
-                  FuncSpacing.xs * 2 +
+                  ParfaitSpacing.xxs * 2 +
+                  ParfaitSpacing.xs * 2 +
                   3,
             ),
             child: ListView.separated(
               scrollDirection: Axis.horizontal,
-              padding: const EdgeInsets.all(FuncSpacing.xs),
+              padding: const EdgeInsets.all(ParfaitSpacing.xs),
               itemCount: count,
-              separatorBuilder: (_, _) => const SizedBox(width: FuncSpacing.xs),
+              separatorBuilder: (_, _) =>
+                  const SizedBox(width: ParfaitSpacing.xs),
               itemBuilder: (_, i) => _FilmstripThumb(
                 url: _thumbUrl(i),
                 active: i == currentPage,
@@ -507,7 +508,7 @@ class _FilmstripThumb extends StatelessWidget {
               ),
             ),
             child: Padding(
-              padding: const EdgeInsets.all(FuncSpacing.xxs),
+              padding: const EdgeInsets.all(ParfaitSpacing.xxs),
               child: ClipRSuperellipse(
                 borderRadius: FuncShape.coverCompact,
                 child: SizedBox.square(

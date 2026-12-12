@@ -6,7 +6,6 @@ import '../../app/icons/ui_icons.dart';
 import '../../app/layout/deferred_cache_scroll_view.dart';
 import '../../app/motion/removal.dart';
 import '../../app/pull_to_refresh.dart';
-import '../../app/theme/func_semantic_tokens.dart';
 import '../../app/ui/ui.dart';
 import '../../app/widgets/app_top_bar.dart';
 import '../../app/widgets/errors/error_details.dart';
@@ -193,10 +192,10 @@ class _WatchLaterPageState extends ConsumerState<WatchLaterPage>
                               slivers: [
                                 IllustFeedGrid(
                                   padding: EdgeInsets.fromLTRB(
-                                    FuncSpacing.lg - FuncSpacing.xxs,
-                                    FuncSpacing.sm,
-                                    FuncSpacing.lg - FuncSpacing.xxs,
-                                    FuncSpacing.sm +
+                                    ParfaitSpacing.lg - ParfaitSpacing.xxs,
+                                    ParfaitSpacing.sm,
+                                    ParfaitSpacing.lg - ParfaitSpacing.xxs,
+                                    ParfaitSpacing.sm +
                                         MediaQuery.paddingOf(context).bottom,
                                   ),
                                   mainAxisSpacing:

@@ -289,7 +289,9 @@ class NovelPage extends ConsumerWidget {
       required double topPadding,
       required double bottomPadding,
     }) {
-      const horizontalMargin = EdgeInsets.symmetric(horizontal: FuncSpacing.xl);
+      const horizontalMargin = EdgeInsets.symmetric(
+        horizontal: ParfaitSpacing.xl,
+      );
       return ListView(
         controller: controller,
         padding: EdgeInsets.only(top: topPadding, bottom: bottomPadding),
@@ -345,10 +347,10 @@ class NovelPage extends ConsumerWidget {
             ),
           ),
           if (novel.tags.isNotEmpty) ...[
-            const SizedBox(height: FuncSpacing.md),
+            const SizedBox(height: ParfaitSpacing.md),
             Padding(
               padding: const EdgeInsets.symmetric(
-                horizontal: FuncSpacing.xl - FuncSpacing.xs,
+                horizontal: ParfaitSpacing.xl - ParfaitSpacing.xs,
               ),
               child: TagChips(
                 children: [
@@ -366,7 +368,7 @@ class NovelPage extends ConsumerWidget {
               ),
             ),
           ],
-          const SizedBox(height: FuncSpacing.sm),
+          const SizedBox(height: ParfaitSpacing.sm),
           Padding(
             padding: horizontalMargin,
             child: Align(
@@ -395,8 +397,8 @@ class NovelPage extends ConsumerWidget {
       return SafeArea(
         child: buildInfoList(
           sheetContext,
-          topPadding: FuncSpacing.xl,
-          bottomPadding: FuncSpacing.xl,
+          topPadding: ParfaitSpacing.xl,
+          bottomPadding: ParfaitSpacing.xl,
         ),
       );
     }
@@ -409,7 +411,7 @@ class NovelPage extends ConsumerWidget {
         context,
         controller: controller,
         topPadding: 0,
-        bottomPadding: FuncSpacing.xl + bottomSafe,
+        bottomPadding: ParfaitSpacing.xl + bottomSafe,
       ),
     );
   }
@@ -591,21 +593,21 @@ class _NovelIntroState extends ConsumerState<_NovelIntro>
             ),
           ],
         ),
-        const SizedBox(height: FuncSpacing.sm),
+        const SizedBox(height: ParfaitSpacing.sm),
         widget.author,
         if (widget.series case final series?) ...[
-          const SizedBox(height: FuncSpacing.xs),
+          const SizedBox(height: ParfaitSpacing.xs),
           series,
-          const SizedBox(height: FuncSpacing.xs),
+          const SizedBox(height: ParfaitSpacing.xs),
         ] else
-          const SizedBox(height: FuncSpacing.md),
+          const SizedBox(height: ParfaitSpacing.md),
         _NovelFacts(novel: novel),
         ParfaitSelectionArea(
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               if (novel.caption.isNotEmpty) ...[
-                const SizedBox(height: FuncSpacing.md),
+                const SizedBox(height: ParfaitSpacing.md),
                 // Caption HTML renders through the shared parser — <br> tags
                 // become real line breaks and links stay clickable.
                 CaptionRichText(caption: novel.caption),
@@ -653,7 +655,7 @@ class _SeriesLink extends StatelessWidget {
           child: Row(
             children: [
               Icon(AppIcons.watchlist, size: 20, color: variant),
-              const SizedBox(width: FuncSpacing.sm),
+              const SizedBox(width: ParfaitSpacing.sm),
               Flexible(
                 child: Text(
                   title,
@@ -694,8 +696,8 @@ class _NovelFacts extends StatelessWidget {
     return MergeSemantics(
       key: const Key('novel-info-facts'),
       child: Wrap(
-        spacing: FuncSpacing.md,
-        runSpacing: FuncSpacing.xs,
+        spacing: ParfaitSpacing.md,
+        runSpacing: ParfaitSpacing.xs,
         crossAxisAlignment: WrapCrossAlignment.center,
         children: [
           MetaFact(

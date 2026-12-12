@@ -1020,7 +1020,7 @@ class _DownloadBadge extends StatelessWidget {
           selected: selected,
           label: label,
           child: Container(
-            padding: const EdgeInsets.all(FuncSpacing.sm),
+            padding: const EdgeInsets.all(ParfaitSpacing.sm),
             decoration: BoxDecoration(
               color: colors.surfaces.pageGallery,
               borderRadius: FuncShape.dialog,

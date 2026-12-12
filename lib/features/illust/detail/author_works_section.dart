@@ -106,8 +106,8 @@ class _StripBody extends ConsumerWidget {
     );
     Widget note(String text, {Widget? action}) => Padding(
       padding: EdgeInsetsDirectional.only(
-        start: FuncSpacing.lg,
-        end: action == null ? FuncSpacing.lg : FuncSpacing.xs,
+        start: ParfaitSpacing.lg,
+        end: action == null ? ParfaitSpacing.lg : ParfaitSpacing.xs,
       ),
       child: Row(
         children: [
@@ -138,9 +138,10 @@ class _StripBody extends ConsumerWidget {
           height: AuthorWorksSlivers.tileExtent,
           child: ListView.separated(
             scrollDirection: Axis.horizontal,
-            padding: const EdgeInsets.symmetric(horizontal: FuncSpacing.lg),
+            padding: const EdgeInsets.symmetric(horizontal: ParfaitSpacing.lg),
             itemCount: works.length,
-            separatorBuilder: (_, _) => const SizedBox(width: FuncSpacing.sm),
+            separatorBuilder: (_, _) =>
+                const SizedBox(width: ParfaitSpacing.sm),
             itemBuilder: (context, index) => _WorkTile(work: works[index]),
           ),
         ),
@@ -188,9 +189,9 @@ class _StripBones extends StatelessWidget {
     child: ListView.separated(
       scrollDirection: Axis.horizontal,
       physics: const NeverScrollableScrollPhysics(),
-      padding: const EdgeInsets.symmetric(horizontal: FuncSpacing.lg),
+      padding: const EdgeInsets.symmetric(horizontal: ParfaitSpacing.lg),
       itemCount: 4,
-      separatorBuilder: (_, _) => const SizedBox(width: FuncSpacing.sm),
+      separatorBuilder: (_, _) => const SizedBox(width: ParfaitSpacing.sm),
       itemBuilder: (_, _) => const SkeletonBone(
         width: AuthorWorksSlivers.tileExtent,
         height: AuthorWorksSlivers.tileExtent,

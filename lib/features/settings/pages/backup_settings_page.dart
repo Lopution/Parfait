@@ -3,7 +3,6 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../app/icons/app_icons.dart';
 import '../../../app/motion/app_overlays.dart';
-import '../../../app/theme/func_semantic_tokens.dart';
 import '../../../app/ui/ui.dart';
 import '../../../app/widgets/app_snack_bar.dart';
 import '../../../app/widgets/errors/error_details.dart';
@@ -275,7 +274,7 @@ class _BackupStrategyChoiceDialogState
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Text(widget.summary),
-          const SizedBox(height: FuncSpacing.sm),
+          const SizedBox(height: ParfaitSpacing.sm),
           _option(
             value: BackupImportStrategy.merge,
             title: l10n.backupMerge,

@@ -5,9 +5,6 @@ import 'package:flutter/services.dart' show HardwareKeyboard;
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import '../../app/ui/primitives/parfait_tappable.dart';
-import '../../app/ui/theme/parfait_theme_data.dart';
-
 import '../../app/format/app_format.dart';
 import '../../app/icons/app_icons.dart';
 import '../../app/layout/input_modality.dart';
@@ -16,6 +13,7 @@ import '../../app/navigation/home_shell_metrics.dart';
 import '../../app/navigation/route_facade.dart';
 import '../../app/pixiv_image.dart';
 import '../../app/theme/func_semantic_tokens.dart';
+import '../../app/ui/ui.dart';
 import '../../app/widgets/entity_row.dart';
 import '../../app/widgets/feed/illust_card.dart';
 import '../../app/widgets/selectable_tile.dart';
@@ -298,7 +296,7 @@ class _NovelHistoryEntry extends StatelessWidget {
 /// A history cell's title, under the cover.
 const _titlePadding = EdgeInsets.fromLTRB(
   IllustCard.textIndent,
-  FuncSpacing.sm,
+  ParfaitSpacing.sm,
   IllustCard.textIndent,
   0,
 );

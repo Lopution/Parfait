@@ -7,7 +7,6 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../app/format/app_format.dart';
 import '../../app/icons/app_icons.dart';
 import '../../app/icons/ui_icons.dart';
-import '../../app/theme/func_semantic_tokens.dart';
 import '../../app/ui/ui.dart';
 import '../../app/widgets/app_snack_bar.dart';
 import '../../app/widgets/confirm_dialog.dart';
@@ -281,7 +280,7 @@ class _ImageSourceSectionState extends ConsumerState<_ImageSourceSection> {
                   helperText: context.l10n.imageSourceCustomHint,
                   onChanged: (_) => setState(() => _customDirty = true),
                 ),
-                const SizedBox(height: FuncSpacing.md),
+                const SizedBox(height: ParfaitSpacing.md),
                 Align(
                   alignment: Alignment.centerRight,
                   child: Wrap(
@@ -303,7 +302,7 @@ class _ImageSourceSectionState extends ConsumerState<_ImageSourceSection> {
                                     size: 16,
                                     strokeWidth: 2,
                                   ),
-                                  const SizedBox(width: FuncSpacing.xs),
+                                  const SizedBox(width: ParfaitSpacing.xs),
                                   Text(context.l10n.imageSourceApplyAndTest),
                                 ],
                               )
@@ -500,7 +499,7 @@ class _NetworkAdvancedSettingsPageState
                       onChanged: (_) => setState(() => _dohDirty = true),
                     ),
                   ),
-                  const SizedBox(height: FuncSpacing.md),
+                  const SizedBox(height: ParfaitSpacing.md),
                   anchorSettingsRow(
                     Setting.echFrontHost,
                     ParfaitTextField(
@@ -511,7 +510,7 @@ class _NetworkAdvancedSettingsPageState
                       onChanged: (_) => setState(() => _echHostDirty = true),
                     ),
                   ),
-                  const SizedBox(height: FuncSpacing.md),
+                  const SizedBox(height: ParfaitSpacing.md),
                   ParfaitButton.primary(
                     onPressed: _dirty ? _saveAll : null,
                     child: Text(context.l10n.save),

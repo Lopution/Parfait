@@ -138,7 +138,7 @@ Rect _rectFor(Rect trigger, Size area) {
     left = trigger.right - width;
   }
   left = left.clamp(_edge, math.max(_edge, area.width - width - _edge));
-  final top = math.max(FuncSpacing.xs, trigger.bottom + _gap);
+  final top = math.max(ParfaitSpacing.xs, trigger.bottom + _gap);
   final height = math.max(0.0, area.height - top - _edge);
   return Rect.fromLTWH(left, top, width, height);
 }
@@ -210,10 +210,10 @@ class _DockedSearchPanelState extends State<DockedSearchPanel> {
             children: [
               Padding(
                 padding: const EdgeInsetsDirectional.fromSTEB(
-                  FuncSpacing.md,
-                  FuncSpacing.md,
-                  FuncSpacing.sm,
-                  FuncSpacing.sm,
+                  ParfaitSpacing.md,
+                  ParfaitSpacing.md,
+                  ParfaitSpacing.sm,
+                  ParfaitSpacing.sm,
                 ),
                 child: Row(
                   children: [

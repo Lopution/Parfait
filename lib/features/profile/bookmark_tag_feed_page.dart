@@ -12,7 +12,6 @@ import '../../l10n/context.dart';
 import 'profile_illust_feed.dart';
 import 'profile_novel_feed.dart';
 import '../../app/ui/ui.dart';
-import '../../app/theme/func_semantic_tokens.dart';
 import '../../app/icons/app_icons.dart';
 
 /// The signed-in user's bookmarks of one [kind] filtered to one tag — the
@@ -90,10 +89,10 @@ class _BookmarkTagFeedPageState extends ConsumerState<BookmarkTagFeedPage> {
           preferredSize: const Size.fromHeight(60),
           child: Padding(
             padding: const EdgeInsets.fromLTRB(
-              FuncSpacing.lg,
+              ParfaitSpacing.lg,
               0,
-              FuncSpacing.lg,
-              FuncSpacing.sm,
+              ParfaitSpacing.lg,
+              ParfaitSpacing.sm,
             ),
             child: ParfaitPageSearchBar(
               controller: _filterController,

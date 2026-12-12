@@ -1,7 +1,6 @@
 import 'package:flutter/widgets.dart';
 
 import '../../app/icons/ui_icons.dart';
-import '../../app/theme/func_semantic_tokens.dart';
 import '../../app/ui/ui.dart';
 
 /// Outlined progress pill shown in the novel reader bottom chrome bar.
@@ -35,8 +34,8 @@ class NovelReaderProgressPill extends StatelessWidget {
         onTap: onTap,
         child: Padding(
           padding: const EdgeInsets.symmetric(
-            horizontal: FuncSpacing.md,
-            vertical: FuncSpacing.xs,
+            horizontal: ParfaitSpacing.md,
+            vertical: ParfaitSpacing.xs,
           ),
           child: Row(
             mainAxisSize: MainAxisSize.min,
@@ -47,7 +46,7 @@ class NovelReaderProgressPill extends StatelessWidget {
                 maxLines: 1,
                 style: style,
               ),
-              const SizedBox(width: FuncSpacing.xs),
+              const SizedBox(width: ParfaitSpacing.xs),
               Icon(UiIcons.expandLess, size: 18, color: foreground),
             ],
           ),

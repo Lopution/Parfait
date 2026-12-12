@@ -6,7 +6,6 @@ import '../../app/icons/ui_icons.dart';
 import '../../app/layout/card_columns.dart';
 import '../../app/navigation/route_facade.dart';
 import '../../app/person_avatar.dart';
-import '../../app/theme/func_semantic_tokens.dart';
 import '../../app/ui/ui.dart';
 import '../../app/widgets/feed/feed_states.dart';
 import '../../app/widgets/follow_switch_button.dart';
@@ -102,8 +101,8 @@ class _UserPreviewTile extends StatelessWidget {
   Widget build(BuildContext context) {
     return Padding(
       padding: const EdgeInsets.symmetric(
-        horizontal: FuncSpacing.md,
-        vertical: FuncSpacing.sm,
+        horizontal: ParfaitSpacing.md,
+        vertical: ParfaitSpacing.sm,
       ),
       child: ParfaitSurface(
         level: SurfaceLevel.group,

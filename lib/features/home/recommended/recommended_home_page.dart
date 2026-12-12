@@ -4,7 +4,6 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../app/icons/app_icons.dart';
 import '../../../app/layout/card_columns.dart';
 import '../../../app/navigation/route_facade.dart';
-import '../../../app/theme/func_semantic_tokens.dart';
 import '../../../app/ui/ui.dart';
 import '../../../app/widgets/app_top_bar.dart';
 import '../../../app/widgets/author_summary.dart';
@@ -263,7 +262,7 @@ class _RecommendedFeedView extends ConsumerWidget {
         )
         .items;
     return SliverPadding(
-      padding: const EdgeInsets.only(top: FuncSpacing.sm),
+      padding: const EdgeInsets.only(top: ParfaitSpacing.sm),
       sliver: SliverCardList(
         itemCount: novels.length,
         firstId: novels.firstOrNull?.id,
@@ -285,7 +284,7 @@ class _RecommendedFeedView extends ConsumerWidget {
         )
         .items;
     return SliverPadding(
-      padding: const EdgeInsets.only(top: FuncSpacing.sm),
+      padding: const EdgeInsets.only(top: ParfaitSpacing.sm),
       sliver: SliverCardList(
         itemCount: users.length,
         firstId: users.firstOrNull?.id,

@@ -83,7 +83,7 @@ class MeAccountHeader extends StatelessWidget {
                   ring: value != null,
                 ),
               ),
-              const SizedBox(width: FuncSpacing.md),
+              const SizedBox(width: ParfaitSpacing.md),
               Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
@@ -99,12 +99,12 @@ class MeAccountHeader extends StatelessWidget {
                           ),
                         ),
                         if (value?.isPremium ?? false) ...[
-                          const SizedBox(width: FuncSpacing.sm),
+                          const SizedBox(width: ParfaitSpacing.sm),
                           const _PremiumBadge(),
                         ],
                       ],
                     ),
-                    const SizedBox(height: FuncSpacing.xxs),
+                    const SizedBox(height: ParfaitSpacing.xxs),
                     Text(
                       value == null
                           ? l10n.login
@@ -122,10 +122,10 @@ class MeAccountHeader extends StatelessWidget {
         if (value != null && detail != null)
           Padding(
             padding: const EdgeInsets.fromLTRB(
-              FuncSpacing.sm,
+              ParfaitSpacing.sm,
               0,
-              FuncSpacing.sm,
-              FuncSpacing.sm,
+              ParfaitSpacing.sm,
+              ParfaitSpacing.sm,
             ),
             child: DecoratedBox(
               decoration: ShapeDecoration(
@@ -179,10 +179,10 @@ class MeAccountHeader extends StatelessWidget {
     );
     return Padding(
       padding: const EdgeInsets.fromLTRB(
-        FuncSpacing.lg,
-        FuncSpacing.sm,
-        FuncSpacing.lg,
-        FuncSpacing.xl,
+        ParfaitSpacing.lg,
+        ParfaitSpacing.sm,
+        ParfaitSpacing.lg,
+        ParfaitSpacing.xl,
       ),
       child: ParfaitSurface(
         color: cardSurface,
@@ -269,8 +269,8 @@ class _HeaderStatCell extends StatelessWidget {
           semanticButton: false,
           child: Padding(
             padding: const EdgeInsets.symmetric(
-              horizontal: FuncSpacing.sm,
-              vertical: FuncSpacing.sm + FuncSpacing.xxs,
+              horizontal: ParfaitSpacing.sm,
+              vertical: ParfaitSpacing.sm + ParfaitSpacing.xxs,
             ),
             child: Column(
               mainAxisSize: MainAxisSize.min,
@@ -283,7 +283,7 @@ class _HeaderStatCell extends StatelessWidget {
                       .copyWith(fontWeight: FontWeight.w700)
                       .tabular,
                 ),
-                const SizedBox(height: FuncSpacing.xxs),
+                const SizedBox(height: ParfaitSpacing.xxs),
                 Text(
                   label,
                   maxLines: 1,
@@ -320,10 +320,10 @@ class MeCompactAccountHeader extends StatelessWidget {
     final url = _resolvedAvatarUrl(value, value == null ? null : detail);
     return Padding(
       padding: const EdgeInsets.fromLTRB(
-        FuncSpacing.sm + FuncSpacing.xxs,
-        FuncSpacing.sm,
-        FuncSpacing.sm + FuncSpacing.xxs,
-        FuncSpacing.xs,
+        ParfaitSpacing.sm + ParfaitSpacing.xxs,
+        ParfaitSpacing.sm,
+        ParfaitSpacing.sm + ParfaitSpacing.xxs,
+        ParfaitSpacing.xs,
       ),
       child: ParfaitSurface(
         level: SurfaceLevel.group,
@@ -338,10 +338,10 @@ class MeCompactAccountHeader extends StatelessWidget {
                 : () => unawaited(openMe(context)),
             child: Padding(
               padding: EdgeInsetsDirectional.fromSTEB(
-                FuncSpacing.md,
-                FuncSpacing.sm,
-                value == null ? FuncSpacing.md : FuncSpacing.xs,
-                FuncSpacing.sm,
+                ParfaitSpacing.md,
+                ParfaitSpacing.sm,
+                value == null ? ParfaitSpacing.md : ParfaitSpacing.xs,
+                ParfaitSpacing.sm,
               ),
               child: Row(
                 children: [
@@ -353,7 +353,7 @@ class MeCompactAccountHeader extends StatelessWidget {
                       ring: value != null,
                     ),
                   ),
-                  const SizedBox(width: FuncSpacing.sm),
+                  const SizedBox(width: ParfaitSpacing.sm),
                   Expanded(
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
@@ -416,8 +416,8 @@ class _PremiumBadge extends StatelessWidget {
       ),
       child: Padding(
         padding: const EdgeInsets.symmetric(
-          horizontal: FuncSpacing.sm,
-          vertical: FuncSpacing.xxs,
+          horizontal: ParfaitSpacing.sm,
+          vertical: ParfaitSpacing.xxs,
         ),
         child: Text(
           context.l10n.premiumBadge,

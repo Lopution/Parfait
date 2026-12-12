@@ -211,7 +211,7 @@ class _SeriesHeader extends ConsumerWidget {
                 memCacheWidth: PixivImage.decodeWidthOf(context, 88),
               ),
             ),
-            const SizedBox(width: FuncSpacing.md),
+            const SizedBox(width: ParfaitSpacing.md),
           ],
           Expanded(
             child: Column(

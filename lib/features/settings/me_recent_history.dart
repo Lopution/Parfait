@@ -51,7 +51,7 @@ class MeRecentHistory extends ConsumerStatefulWidget {
 
   static const _count = 8;
   static const _cover = 86.0;
-  static const _gap = FuncSpacing.sm;
+  static const _gap = ParfaitSpacing.sm;
 
   /// The row's own Hero scope (TRANS-07): the same work may sit on a feed
   /// still mounted in another branch.
@@ -260,11 +260,11 @@ class _MeRecentHistoryState extends ConsumerState<MeRecentHistory>
           ParfaitTappable(
             onTap: () => unawaited(openHistory(context)),
             child: Padding(
-              padding: const EdgeInsets.all(FuncSpacing.lg),
+              padding: const EdgeInsets.all(ParfaitSpacing.lg),
               child: Row(
                 children: [
                   Icon(AppIcons.history, color: theme.colors.textSecondary),
-                  const SizedBox(width: FuncSpacing.md),
+                  const SizedBox(width: ParfaitSpacing.md),
                   Expanded(
                     child: Text(
                       context.l10n.historyEmpty,
@@ -283,7 +283,9 @@ class _MeRecentHistoryState extends ConsumerState<MeRecentHistory>
     }
     final store = ref.watch(illustStoreProvider);
     return Padding(
-      padding: const EdgeInsets.only(bottom: FuncSpacing.xl - FuncSpacing.xs),
+      padding: const EdgeInsets.only(
+        bottom: ParfaitSpacing.xl - ParfaitSpacing.xs,
+      ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
@@ -292,9 +294,9 @@ class _MeRecentHistoryState extends ConsumerState<MeRecentHistory>
             // End aligns the quiet button's label with the 16dp content edge
             // (LAYOUT-15). Bottom is 0 to offset the cover row's lift headroom.
             padding: const EdgeInsetsDirectional.fromSTEB(
-              FuncSpacing.lg + FuncSpacing.lg,
+              ParfaitSpacing.lg + ParfaitSpacing.lg,
               0,
-              FuncSpacing.xs,
+              ParfaitSpacing.xs,
               0,
             ),
             child: Row(
@@ -319,7 +321,7 @@ class _MeRecentHistoryState extends ConsumerState<MeRecentHistory>
             ),
           ),
           SizedBox(
-            height: MeRecentHistory._cover + 2 * FuncSpacing.xs,
+            height: MeRecentHistory._cover + 2 * ParfaitSpacing.xs,
             child: IllustPagerScope(
               source: _pager,
               // Eight covers at most: built all at once, keyed by work, so
@@ -329,16 +331,16 @@ class _MeRecentHistoryState extends ConsumerState<MeRecentHistory>
                   final rowWidth =
                       shown.length * MeRecentHistory._cover +
                       math.max(0, shown.length - 1) * MeRecentHistory._gap +
-                      2 * FuncSpacing.lg;
+                      2 * ParfaitSpacing.lg;
                   return ScrollEdgeFade(
                     axis: Axis.horizontal,
-                    fadeExtent: FuncSpacing.lg,
+                    fadeExtent: ParfaitSpacing.lg,
                     initialAfter: rowWidth > constraints.maxWidth + 0.5,
                     child: SingleChildScrollView(
                       scrollDirection: Axis.horizontal,
                       padding: const EdgeInsets.symmetric(
-                        horizontal: FuncSpacing.lg,
-                        vertical: FuncSpacing.xs,
+                        horizontal: ParfaitSpacing.lg,
+                        vertical: ParfaitSpacing.xs,
                       ),
                       child: MeHistoryCoverRow(
                         coverSize: MeRecentHistory._cover,

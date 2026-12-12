@@ -97,10 +97,10 @@ class ProfileStatRow extends StatelessWidget {
       Directionality.of(context),
       locale: Localizations.maybeLocaleOf(context),
     );
-    var width = FuncSpacing.sm * math.max(0, stats.length - 1);
+    var width = ParfaitSpacing.sm * math.max(0, stats.length - 1);
     for (final stat in stats) {
       width +=
-          2 * FuncSpacing.xs +
+          2 * ParfaitSpacing.xs +
           math.max(
             measure(
               AppFormat.count(context, stat.value),
@@ -114,7 +114,7 @@ class ProfileStatRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Wrap(
-    spacing: FuncSpacing.sm,
+    spacing: ParfaitSpacing.sm,
     children: [for (final stat in stats) _ProfileStatBlock(stat: stat)],
   );
 }
@@ -150,8 +150,8 @@ class _ProfileStatBlock extends StatelessWidget {
             constraints: const BoxConstraints(minHeight: 48),
             child: Padding(
               padding: const EdgeInsets.symmetric(
-                horizontal: FuncSpacing.xs,
-                vertical: FuncSpacing.xxs,
+                horizontal: ParfaitSpacing.xs,
+                vertical: ParfaitSpacing.xxs,
               ),
               child: Column(
                 mainAxisSize: MainAxisSize.min,

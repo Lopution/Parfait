@@ -225,10 +225,10 @@ class _WatchlistEntryTile extends ConsumerWidget {
     return EntityRow(
       // The menu button's glyph ends on the margin (LAYOUT-15).
       padding: const EdgeInsetsDirectional.fromSTEB(
-        FuncSpacing.lg,
-        FuncSpacing.sm,
-        FuncSpacing.lg - EdgeIconButtons.glyphInset,
-        FuncSpacing.sm,
+        ParfaitSpacing.lg,
+        ParfaitSpacing.sm,
+        ParfaitSpacing.lg - EdgeIconButtons.glyphInset,
+        ParfaitSpacing.sm,
       ),
       leading: ClipRSuperellipse(
         borderRadius: FuncShape.cover,

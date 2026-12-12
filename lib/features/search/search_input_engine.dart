@@ -6,7 +6,6 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../app/haptics/app_haptics.dart';
 import '../../app/navigation/route_search_facade.dart';
-import '../../app/theme/func_semantic_tokens.dart';
 import '../../app/ui/ui.dart';
 import '../../app/widgets/app_snack_bar.dart';
 import '../../app/widgets/confirm_dialog.dart';
@@ -305,13 +304,13 @@ class SearchInputEngineState extends ConsumerState<SearchInputEngine>
       ),
       child: Padding(
         padding: const EdgeInsetsDirectional.only(
-          start: FuncSpacing.md,
-          end: FuncSpacing.xs,
+          start: ParfaitSpacing.md,
+          end: ParfaitSpacing.xs,
         ),
         child: Row(
           children: [
             Icon(AppIcons.search, color: iconColor, size: 20),
-            const SizedBox(width: FuncSpacing.sm),
+            const SizedBox(width: ParfaitSpacing.sm),
             Expanded(
               child: ParfaitTextField(
                 controller: _textController,
@@ -443,8 +442,8 @@ class _SearchInputBody extends ConsumerWidget {
     if (shortcut != null) {
       return ListView(
         padding: EdgeInsets.only(
-          top: FuncSpacing.sm,
-          bottom: FuncSpacing.sm + bottomInset,
+          top: ParfaitSpacing.sm,
+          bottom: ParfaitSpacing.sm + bottomInset,
         ),
         children: [
           ParfaitRow(
@@ -544,8 +543,8 @@ class _SearchInputBody extends ConsumerWidget {
     return wrapWithOperators(
       ListView.builder(
         padding: EdgeInsets.only(
-          top: FuncSpacing.sm,
-          bottom: FuncSpacing.sm + MediaQuery.viewInsetsOf(context).bottom,
+          top: ParfaitSpacing.sm,
+          bottom: ParfaitSpacing.sm + MediaQuery.viewInsetsOf(context).bottom,
         ),
         itemCount: suggestions.length,
         itemBuilder: (context, index) {
@@ -631,7 +630,7 @@ class _SearchStart extends ConsumerWidget {
         ),
         child: Center(
           child: Padding(
-            padding: const EdgeInsets.all(FuncSpacing.xl),
+            padding: const EdgeInsets.all(ParfaitSpacing.xl),
             child: Text(
               l10n.searchHint,
               textAlign: TextAlign.center,
@@ -648,7 +647,7 @@ class _SearchStart extends ConsumerWidget {
 
     return ListView(
       padding: EdgeInsets.only(
-        bottom: FuncSpacing.xl + MediaQuery.viewInsetsOf(context).bottom,
+        bottom: ParfaitSpacing.xl + MediaQuery.viewInsetsOf(context).bottom,
       ),
       children: [
         if (history.isNotEmpty) ...[
@@ -660,10 +659,10 @@ class _SearchStart extends ConsumerWidget {
             ),
           ),
           Padding(
-            padding: const EdgeInsets.symmetric(horizontal: FuncSpacing.lg),
+            padding: const EdgeInsets.symmetric(horizontal: ParfaitSpacing.lg),
             child: Wrap(
-              spacing: FuncSpacing.sm,
-              runSpacing: FuncSpacing.sm,
+              spacing: ParfaitSpacing.sm,
+              runSpacing: ParfaitSpacing.sm,
               children: [
                 for (final keyword in history)
                   SearchHistoryChip(
@@ -686,7 +685,7 @@ class _SearchStart extends ConsumerWidget {
         if (trending.isNotEmpty) ...[
           SearchSectionHeader(title: l10n.searchTrending),
           Padding(
-            padding: const EdgeInsets.symmetric(horizontal: FuncSpacing.md),
+            padding: const EdgeInsets.symmetric(horizontal: ParfaitSpacing.md),
             child: TagChips(
               children: [
                 for (final tag in trending.take(_trendingShown))

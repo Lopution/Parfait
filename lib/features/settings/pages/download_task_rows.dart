@@ -70,7 +70,7 @@ class _DownloadRowLayout extends StatelessWidget {
     this.detail,
     this.titleAction,
     this.actions = const [],
-    this.horizontalPadding = FuncSpacing.lg,
+    this.horizontalPadding = ParfaitSpacing.lg,
   });
 
   final String? thumbnailUrl;
@@ -103,7 +103,7 @@ class _DownloadRowLayout extends StatelessWidget {
   /// Row actions; wrapped onto a second line when the row is too narrow.
   final List<_DownloadAction> actions;
 
-  /// Horizontal row inset (`0` for flat rows, `FuncSpacing.lg` inside groups).
+  /// Horizontal row inset (`0` for flat rows, `ParfaitSpacing.lg` inside groups).
   final double horizontalPadding;
 
   /// Narrowest text column allowed beside inline actions.
@@ -125,7 +125,7 @@ class _DownloadRowLayout extends StatelessWidget {
             constraints.maxWidth -
             2 * horizontalPadding -
             thumbnailSize -
-            FuncSpacing.md -
+            ParfaitSpacing.md -
             buttons * ParfaitSpacing.touchMin;
         final wraps = actions.isNotEmpty && textWidth < _minInlineTextWidth;
         final textColumn = Column(
@@ -142,7 +142,7 @@ class _DownloadRowLayout extends StatelessWidget {
                   ),
                 ),
                 if (titleNote != null) ...[
-                  const SizedBox(width: FuncSpacing.sm),
+                  const SizedBox(width: ParfaitSpacing.sm),
                   Text(titleNote!, maxLines: 1, style: captionStyle),
                 ],
               ],
@@ -154,14 +154,14 @@ class _DownloadRowLayout extends StatelessWidget {
                 overflow: TextOverflow.ellipsis,
                 style: captionStyle,
               ),
-            const SizedBox(height: FuncSpacing.xxs),
+            const SizedBox(height: ParfaitSpacing.xxs),
             status,
             if (progress != null) ...[
-              const SizedBox(height: FuncSpacing.xs),
+              const SizedBox(height: ParfaitSpacing.xs),
               progress!,
             ],
             if (detail != null) ...[
-              const SizedBox(height: FuncSpacing.xxs),
+              const SizedBox(height: ParfaitSpacing.xxs),
               Text(detail!, style: captionStyle),
             ],
           ],
@@ -170,7 +170,7 @@ class _DownloadRowLayout extends StatelessWidget {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             DownloadRowThumbnail(url: thumbnailUrl, size: thumbnailSize),
-            const SizedBox(width: FuncSpacing.md),
+            const SizedBox(width: ParfaitSpacing.md),
             Expanded(child: textColumn),
             if (wraps && titleAction != null) titleAction!,
           ],
@@ -179,7 +179,7 @@ class _DownloadRowLayout extends StatelessWidget {
         return Padding(
           padding: EdgeInsets.symmetric(
             horizontal: horizontalPadding,
-            vertical: FuncSpacing.sm,
+            vertical: ParfaitSpacing.sm,
           ),
           child: wraps
               ? Column(
@@ -324,7 +324,7 @@ class _DownloadTaskRow extends ConsumerWidget {
         child: _DownloadRowLayout(
           thumbnailUrl: task.submission?.request.thumbnailUrl,
           thumbnailSize: dense ? 40 : 56,
-          horizontalPadding: dense ? FuncSpacing.lg : 0,
+          horizontalPadding: dense ? ParfaitSpacing.lg : 0,
           title: downloadTaskTitle(task),
           titleNote: downloadTaskPageLabel(l10n, task),
           subtitle: downloadTaskSubtitle(task),

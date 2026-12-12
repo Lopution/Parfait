@@ -8,9 +8,8 @@ import '../../../app/icons/app_icons.dart';
 import '../../../app/icons/ui_icons.dart';
 import '../../../app/motion/reveal.dart';
 import '../../../app/theme/func_semantic_tokens.dart';
+import '../../../app/ui/ui.dart';
 import '../../../app/theme/func_tokens.dart';
-import '../../../app/ui/controls/parfait_button.dart';
-import '../../../app/ui/theme/parfait_theme_data.dart';
 import '../../../app/widgets/func_bottom_nav.dart';
 import '../../../app/widgets/settings/settings_control.dart';
 import '../../../app/widgets/settings/settings_group.dart';
@@ -62,9 +61,9 @@ class _BottomBarEditorState extends ConsumerState<_BottomBarEditor> {
   /// Around a card on the bar: the group's side insets and the row gap
   /// above every card but the first.
   static EdgeInsets _rowPadding(int index) => EdgeInsets.fromLTRB(
-    FuncSpacing.lg,
+    ParfaitSpacing.lg,
     index == 0 ? 0 : SettingsGroup.rowGap,
-    FuncSpacing.lg,
+    ParfaitSpacing.lg,
     0,
   );
 
@@ -75,7 +74,7 @@ class _BottomBarEditorState extends ConsumerState<_BottomBarEditor> {
     return CustomScrollView(
       slivers: [
         SliverPadding(
-          padding: const EdgeInsets.only(top: FuncSpacing.sm),
+          padding: const EdgeInsets.only(top: ParfaitSpacing.sm),
           sliver: SliverReorderableList(
             itemCount: draft.shown.length,
             onReorderStart: (_) => AppHaptics.longPress(),
@@ -99,12 +98,12 @@ class _BottomBarEditorState extends ConsumerState<_BottomBarEditor> {
           ),
         ),
         SliverPadding(
-          padding: const EdgeInsets.only(bottom: FuncSpacing.xl),
+          padding: const EdgeInsets.only(bottom: ParfaitSpacing.xl),
           sliver: SliverToBoxAdapter(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                const SizedBox(height: FuncSpacing.xl),
+                const SizedBox(height: ParfaitSpacing.xl),
                 Reveal(
                   child: draft.hidden.isEmpty
                       ? null
@@ -132,7 +131,7 @@ class _BottomBarEditorState extends ConsumerState<_BottomBarEditor> {
                 ),
                 Padding(
                   padding: const EdgeInsets.symmetric(
-                    horizontal: FuncSpacing.md,
+                    horizontal: ParfaitSpacing.md,
                   ),
                   child: Align(
                     alignment: AlignmentDirectional.centerStart,

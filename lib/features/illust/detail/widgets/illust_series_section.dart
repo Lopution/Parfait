@@ -109,8 +109,8 @@ class _SeriesCardView extends ConsumerWidget {
     final colors = parfait.colors;
     return Padding(
       padding: const EdgeInsets.symmetric(
-        horizontal: FuncSpacing.lg,
-        vertical: FuncSpacing.sm,
+        horizontal: ParfaitSpacing.lg,
+        vertical: ParfaitSpacing.sm,
       ),
       child: ParfaitSurface(
         color: parfait.isDark ? colors.surfaces.inset : colors.surfaces.group,
@@ -122,10 +122,10 @@ class _SeriesCardView extends ConsumerWidget {
           onTap: () => openIllustSeries(buildContext, detail.id),
           child: Padding(
             padding: const EdgeInsetsDirectional.fromSTEB(
-              FuncSpacing.md,
-              FuncSpacing.md,
-              FuncSpacing.md - EdgeIconButtons.glyphInset,
-              FuncSpacing.md,
+              ParfaitSpacing.md,
+              ParfaitSpacing.md,
+              ParfaitSpacing.md - EdgeIconButtons.glyphInset,
+              ParfaitSpacing.md,
             ),
             child: Row(
               children: [
@@ -139,7 +139,7 @@ class _SeriesCardView extends ConsumerWidget {
                       memCacheWidth: PixivImage.decodeWidthOf(buildContext, 56),
                     ),
                   ),
-                if (cover != null) const SizedBox(width: FuncSpacing.md),
+                if (cover != null) const SizedBox(width: ParfaitSpacing.md),
                 Expanded(
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
@@ -152,7 +152,7 @@ class _SeriesCardView extends ConsumerWidget {
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                       ),
-                      const SizedBox(height: FuncSpacing.xxs),
+                      const SizedBox(height: ParfaitSpacing.xxs),
                       Text(
                         _episode(buildContext.l10n),
                         style: parfait.typography.bodySmall.copyWith(

@@ -213,15 +213,15 @@ class _SpotlightArticlePageState extends ConsumerState<SpotlightArticlePage> {
                 controller: controller,
                 physics: physics,
                 padding: const EdgeInsets.fromLTRB(
-                  FuncSpacing.lg,
-                  FuncSpacing.sm,
-                  FuncSpacing.lg,
-                  FuncSpacing.xxl,
+                  ParfaitSpacing.lg,
+                  ParfaitSpacing.sm,
+                  ParfaitSpacing.lg,
+                  ParfaitSpacing.xxl,
                 ),
                 children: [
                   if (body.title.isNotEmpty)
                     Padding(
-                      padding: const EdgeInsets.only(bottom: FuncSpacing.sm),
+                      padding: const EdgeInsets.only(bottom: ParfaitSpacing.sm),
                       child: Text(
                         body.title,
                         style: ParfaitTheme.of(context).typography.displayLarge,
@@ -229,7 +229,7 @@ class _SpotlightArticlePageState extends ConsumerState<SpotlightArticlePage> {
                     ),
                   if (body.description != null)
                     Padding(
-                      padding: const EdgeInsets.only(bottom: FuncSpacing.md),
+                      padding: const EdgeInsets.only(bottom: ParfaitSpacing.md),
                       child: Text(
                         body.description!,
                         style: ParfaitTheme.of(context).typography.bodySmall,
@@ -295,8 +295,8 @@ class _SpotlightBlockViewState extends State<_SpotlightBlockView> {
     return switch (widget.block) {
       SpotlightHeading(:final text, :final level) => Padding(
         padding: const EdgeInsets.only(
-          top: FuncSpacing.lg,
-          bottom: FuncSpacing.xs,
+          top: ParfaitSpacing.lg,
+          bottom: ParfaitSpacing.xs,
         ),
         child: Text(
           text,
@@ -308,7 +308,7 @@ class _SpotlightBlockViewState extends State<_SpotlightBlockView> {
         ),
       ),
       SpotlightParagraph(:final segments) => Padding(
-        padding: const EdgeInsets.symmetric(vertical: FuncSpacing.xs),
+        padding: const EdgeInsets.symmetric(vertical: ParfaitSpacing.xs),
         child: Text.rich(
           TextSpan(
             style: theme.typography.bodyMedium,
@@ -317,7 +317,7 @@ class _SpotlightBlockViewState extends State<_SpotlightBlockView> {
         ),
       ),
       SpotlightImage(:final url, :final cover) => Padding(
-        padding: const EdgeInsets.symmetric(vertical: FuncSpacing.sm),
+        padding: const EdgeInsets.symmetric(vertical: ParfaitSpacing.sm),
         // Rounded like the work images further down; pass the radius into
         // `_ArticleImage` so desktop height-capped covers clip tightly around
         // the image bounds rather than the full-width `Center`.
@@ -397,7 +397,7 @@ class _ArticleImage extends ConsumerWidget {
     );
     final host = Uri.tryParse(url)?.host ?? '';
     final thirdPartyDecodeWidth = PixivImage.decodeWidthFor(
-      ContentWidths.article - FuncSpacing.lg * 2,
+      ContentWidths.article - ParfaitSpacing.lg * 2,
       devicePixelRatio: MediaQuery.devicePixelRatioOf(context),
     );
     final image = SpringSize(
@@ -498,7 +498,7 @@ class _SpotlightIllustCardView extends StatelessWidget {
   Widget build(BuildContext context) {
     final typography = ParfaitTheme.of(context).typography;
     return Padding(
-      padding: const EdgeInsets.symmetric(vertical: FuncSpacing.md),
+      padding: const EdgeInsets.symmetric(vertical: ParfaitSpacing.md),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
@@ -512,12 +512,12 @@ class _SpotlightIllustCardView extends StatelessWidget {
                 onTap: () => openIllust(context, card.illustId),
               ),
             ),
-          const SizedBox(height: FuncSpacing.sm),
+          const SizedBox(height: ParfaitSpacing.sm),
           ParfaitTappable(
             borderRadius: FuncShape.badge,
             onTap: () => openIllust(context, card.illustId),
             child: Padding(
-              padding: const EdgeInsets.symmetric(vertical: FuncSpacing.xxs),
+              padding: const EdgeInsets.symmetric(vertical: ParfaitSpacing.xxs),
               child: Text(
                 card.title,
                 style: typography.titleSmall,

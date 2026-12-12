@@ -276,7 +276,7 @@ class _NetworkProbePageState extends ConsumerState<NetworkProbePage> {
       ),
       body: settingsNarrowBody(
         ListView(
-          padding: const EdgeInsets.all(FuncSpacing.lg),
+          padding: const EdgeInsets.all(ParfaitSpacing.lg),
           children: [
             ParfaitButton.primary(
               onPressed: _running ? null : _runAll,
@@ -286,7 +286,7 @@ class _NetworkProbePageState extends ConsumerState<NetworkProbePage> {
                 children: [
                   if (_running) ...[
                     const ParfaitSpinner(size: 18, strokeWidth: 2),
-                    const SizedBox(width: FuncSpacing.sm),
+                    const SizedBox(width: ParfaitSpacing.sm),
                   ],
                   Text(
                     _running
@@ -296,7 +296,7 @@ class _NetworkProbePageState extends ConsumerState<NetworkProbePage> {
                 ],
               ),
             ),
-            const SizedBox(height: FuncSpacing.lg),
+            const SizedBox(height: ParfaitSpacing.lg),
             if (_finished.isNotEmpty || _errors.isNotEmpty)
               NetworkProbeOverview(reports: _finished, errors: _errors),
             for (final target in _targets)
@@ -376,11 +376,11 @@ class NetworkProbeOverview extends ConsumerWidget {
         worst.conclusion == NetworkProbeConclusion.dnsPolluted &&
         !dohEnabled;
     return Padding(
-      padding: const EdgeInsets.only(bottom: FuncSpacing.md),
+      padding: const EdgeInsets.only(bottom: ParfaitSpacing.md),
       child: ParfaitSurface(
         color: SurfaceScope.resolveSurface(context, level: SurfaceLevel.group),
         borderRadius: ParfaitShape.card,
-        padding: const EdgeInsets.all(FuncSpacing.lg),
+        padding: const EdgeInsets.all(ParfaitSpacing.lg),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
@@ -388,7 +388,7 @@ class NetworkProbeOverview extends ConsumerWidget {
               context.l10n.networkProbeOverview,
               style: theme.typography.titleSmall,
             ),
-            const SizedBox(height: FuncSpacing.sm),
+            const SizedBox(height: ParfaitSpacing.sm),
             Wrap(
               spacing: 8,
               runSpacing: 6,
@@ -416,7 +416,7 @@ class NetworkProbeOverview extends ConsumerWidget {
               ],
             ),
             if (worst != null) ...[
-              const SizedBox(height: FuncSpacing.sm),
+              const SizedBox(height: ParfaitSpacing.sm),
               Row(
                 children: [
                   Flexible(
@@ -428,17 +428,17 @@ class NetworkProbeOverview extends ConsumerWidget {
                       style: theme.typography.bodySmall,
                     ),
                   ),
-                  const SizedBox(width: FuncSpacing.sm),
+                  const SizedBox(width: ParfaitSpacing.sm),
                   _ConclusionBadge(conclusion: worst.conclusion),
                 ],
               ),
-              const SizedBox(height: FuncSpacing.xs),
+              const SizedBox(height: ParfaitSpacing.xs),
               Text(
                 _probeText(context, _adviceKey(worst.conclusion)),
                 style: theme.typography.bodySmall,
               ),
               if (suggestCompat || suggestDoh) ...[
-                const SizedBox(height: FuncSpacing.sm),
+                const SizedBox(height: ParfaitSpacing.sm),
                 ParfaitButton.tonal(
                   icon: AppIcons.network,
                   onPressed: () async {
@@ -492,11 +492,11 @@ class NetworkProbeHostPanel extends StatelessWidget {
     final theme = ParfaitTheme.of(context);
     final body = report;
     return Padding(
-      padding: const EdgeInsets.only(bottom: FuncSpacing.md),
+      padding: const EdgeInsets.only(bottom: ParfaitSpacing.md),
       child: ParfaitSurface(
         color: SurfaceScope.resolveSurface(context, level: SurfaceLevel.group),
         borderRadius: ParfaitShape.card,
-        padding: const EdgeInsets.all(FuncSpacing.lg),
+        padding: const EdgeInsets.all(ParfaitSpacing.lg),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
@@ -513,7 +513,7 @@ class NetworkProbeHostPanel extends StatelessWidget {
                   const ParfaitSpinner(size: 14, strokeWidth: 2),
               ],
             ),
-            const SizedBox(height: FuncSpacing.sm),
+            const SizedBox(height: ParfaitSpacing.sm),
             if (error != null)
               Text(
                 context.l10n.labelValue(
@@ -534,7 +534,7 @@ class NetworkProbeHostPanel extends StatelessWidget {
             else ...[
               if (body.firstError != null)
                 Padding(
-                  padding: const EdgeInsets.only(bottom: FuncSpacing.xs),
+                  padding: const EdgeInsets.only(bottom: ParfaitSpacing.xs),
                   child: Text(
                     body.firstError!,
                     style: theme.typography.bodySmall.copyWith(
@@ -553,7 +553,7 @@ class NetworkProbeHostPanel extends StatelessWidget {
                         if (body.dnsDisagrees)
                           Padding(
                             padding: const EdgeInsets.only(
-                              bottom: FuncSpacing.sm,
+                              bottom: ParfaitSpacing.sm,
                             ),
                             child: Text(
                               context.l10n.networkProbeDnsDiff,
@@ -565,7 +565,7 @@ class NetworkProbeHostPanel extends StatelessWidget {
                         for (final step in body.steps)
                           Padding(
                             padding: const EdgeInsets.only(
-                              top: FuncSpacing.xxs,
+                              top: ParfaitSpacing.xxs,
                             ),
                             child: Align(
                               alignment: Alignment.centerLeft,
@@ -577,7 +577,7 @@ class NetworkProbeHostPanel extends StatelessWidget {
                               ),
                             ),
                           ),
-                        const SizedBox(height: FuncSpacing.sm),
+                        const SizedBox(height: ParfaitSpacing.sm),
                         Align(
                           alignment: Alignment.centerRight,
                           child: ParfaitButton.quiet(
@@ -648,8 +648,8 @@ class _ConclusionBadge extends StatelessWidget {
     final resolvedColor = color;
     return Container(
       padding: const EdgeInsets.symmetric(
-        horizontal: FuncSpacing.sm,
-        vertical: FuncSpacing.xs,
+        horizontal: ParfaitSpacing.sm,
+        vertical: ParfaitSpacing.xs,
       ),
       decoration: BoxDecoration(
         color: resolvedColor,

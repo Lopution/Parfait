@@ -714,8 +714,8 @@ class _ImageViewerPageState extends ConsumerState<ImageViewerPage>
                   if (!useWideOverlay(sheetContext))
                     Padding(
                       padding: const EdgeInsets.only(
-                        top: FuncSpacing.md,
-                        bottom: FuncSpacing.xs,
+                        top: ParfaitSpacing.md,
+                        bottom: ParfaitSpacing.xs,
                       ),
                       child: Center(
                         child: Container(
@@ -1267,8 +1267,8 @@ class _ImageViewerPageState extends ConsumerState<ImageViewerPage>
       bottom: false,
       child: Padding(
         padding: EdgeInsetsDirectional.only(
-          start: leadingInset > 0 ? 0 : FuncSpacing.sm,
-          end: FuncSpacing.sm,
+          start: leadingInset > 0 ? 0 : ParfaitSpacing.sm,
+          end: ParfaitSpacing.sm,
         ),
         child: Row(
           children: [
@@ -1293,7 +1293,7 @@ class _ImageViewerPageState extends ConsumerState<ImageViewerPage>
                 onTap: _openPageSheet,
                 child: Padding(
                   padding: const EdgeInsets.symmetric(
-                    horizontal: FuncSpacing.sm,
+                    horizontal: ParfaitSpacing.sm,
                   ),
                   child: Center(
                     child: ParfaitTooltip(
@@ -1347,17 +1347,19 @@ class _ImageViewerPageState extends ConsumerState<ImageViewerPage>
             ),
           Padding(
             padding: const EdgeInsets.fromLTRB(
-              FuncSpacing.sm,
+              ParfaitSpacing.sm,
               0,
-              FuncSpacing.sm,
-              FuncSpacing.sm,
+              ParfaitSpacing.sm,
+              ParfaitSpacing.sm,
             ),
             child: Align(
               alignment: AlignmentDirectional.centerEnd,
               child: ArtworkControls.pill(
                 context: context,
                 darkSurface: true,
-                padding: const EdgeInsets.symmetric(horizontal: FuncSpacing.xs),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: ParfaitSpacing.xs,
+                ),
                 child: Row(
                   mainAxisSize: MainAxisSize.min,
                   children: [

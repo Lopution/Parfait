@@ -4,7 +4,6 @@ import 'package:flutter/widgets.dart';
 
 import '../../app/layout/content_widths.dart';
 import '../../app/navigation/route_search_facade.dart';
-import '../../app/theme/func_semantic_tokens.dart';
 import '../../app/ui/ui.dart';
 import '../../app/widgets/app_top_bar.dart';
 import '../../app/window/desktop_command_bar_scope.dart';
@@ -108,10 +107,10 @@ class SearchInputPage extends StatelessWidget {
                     children: [
                       Padding(
                         padding: const EdgeInsets.fromLTRB(
-                          FuncSpacing.lg,
-                          FuncSpacing.md,
-                          FuncSpacing.lg,
-                          FuncSpacing.xs,
+                          ParfaitSpacing.lg,
+                          ParfaitSpacing.md,
+                          ParfaitSpacing.lg,
+                          ParfaitSpacing.xs,
                         ),
                         child: parts.field,
                       ),

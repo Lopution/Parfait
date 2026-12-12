@@ -9,7 +9,6 @@ import '../../app/layout/content_widths.dart';
 import '../../app/motion/removal.dart';
 import '../../app/navigation/route_facade.dart';
 import '../../app/pull_to_refresh.dart';
-import '../../app/theme/func_semantic_tokens.dart';
 import '../../app/ui/ui.dart';
 import '../../app/widgets/app_snack_bar.dart';
 import '../../app/widgets/app_top_bar.dart';
@@ -395,7 +394,7 @@ class _CommentFeedView extends ConsumerWidget {
                 // Constant breathing room only: the composer's bottom extent
                 // already reserves the IME/panel space in layout, so the
                 // list tail never needs an extra inset pad.
-                padding: const EdgeInsets.only(bottom: FuncSpacing.sm),
+                padding: const EdgeInsets.only(bottom: ParfaitSpacing.sm),
                 itemCount: comments.length + 1 + (header == null ? 0 : 1),
                 itemBuilder: (context, index) {
                   final offset = header == null ? 0 : 1;

@@ -140,8 +140,8 @@ class _RestrictedRow extends StatelessWidget {
     return EntityRow(
       key: ValueKey('novel-${entry.id}'),
       padding: const EdgeInsets.symmetric(
-        horizontal: FuncSpacing.lg,
-        vertical: FuncSpacing.md,
+        horizontal: ParfaitSpacing.lg,
+        vertical: ParfaitSpacing.md,
       ),
       // The novel row's cover, without a cover to show.
       leading: ClipRSuperellipse(
@@ -225,7 +225,7 @@ class _SeriesHeader extends ConsumerWidget {
         watchlistKey: WatchlistKey(WatchlistType.novel, series.seriesId),
         watchlistAdded: series.watchlistAdded,
         secondary: OverflowBar(
-          spacing: FuncSpacing.sm,
+          spacing: ParfaitSpacing.sm,
           children: [
             if (last != null && first != null)
               startEdgeTextButton(

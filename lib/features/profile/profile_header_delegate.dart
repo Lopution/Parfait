@@ -13,7 +13,6 @@ import '../../app/person_avatar.dart';
 import '../../app/pixiv_image.dart';
 import '../../app/motion/hero_transition.dart' show LiftableBar;
 import '../../app/system_ui.dart';
-import '../../app/theme/func_semantic_tokens.dart';
 import '../../app/ui/ui.dart';
 import '../../app/window/desktop_command_bar_scope.dart';
 import '../../core/user/follow_models.dart';
@@ -59,11 +58,11 @@ class ReplicaProfileHeaderGeometry {
 
   /// The name row — name, share and the main action — starts this far
   /// below the banner: under the avatar's lower half.
-  static const nameRowBelowBanner = avatarRadius + FuncSpacing.sm;
+  static const nameRowBelowBanner = avatarRadius + ParfaitSpacing.sm;
 
   /// The toolbar background finishes fading in as the banner's bottom edge
   /// approaches the toolbar's bottom edge over this distance.
-  static const toolbarFadeDistance = FuncSpacing.xl;
+  static const toolbarFadeDistance = ParfaitSpacing.xl;
 
   /// First-frame estimate used until the identity block reports its real
   /// height; the header stays transparent for that frame only.
@@ -81,7 +80,8 @@ class ReplicaProfileHeaderGeometry {
   double get bannerBelow => shortWindow ? 0 : bannerBelowToolbar;
 
   /// How far below the banner the name row starts.
-  double get nameRowBelow => shortWindow ? FuncSpacing.sm : nameRowBelowBanner;
+  double get nameRowBelow =>
+      shortWindow ? ParfaitSpacing.sm : nameRowBelowBanner;
 
   double get collapseRange => math.max(0, maxExtent - minExtent);
 
@@ -208,8 +208,8 @@ class ReplicaProfileHeaderDelegate extends SliverPersistentHeaderDelegate {
         // enough — no filled pink or on-artwork white variant.
         buildInline: (context) => ParfaitButton.tonal(
           padding: const EdgeInsets.symmetric(
-            horizontal: FuncSpacing.md,
-            vertical: FuncSpacing.xs,
+            horizontal: ParfaitSpacing.md,
+            vertical: ParfaitSpacing.xs,
           ),
           minSize: const Size(0, 42),
           onPressed: onEditProfile,
@@ -430,8 +430,8 @@ class ReplicaProfileHeaderDelegate extends SliverPersistentHeaderDelegate {
                     // image-overlay affordance only while real artwork still
                     // sits behind them (`overArtwork`).
                     PositionedDirectional(
-                      top: topInset + FuncSpacing.xs,
-                      end: FuncSpacing.sm,
+                      top: topInset + ParfaitSpacing.xs,
+                      end: ParfaitSpacing.sm,
                       // Each action shows once at a time: the name row's
                       // share and main action join the menu only when the
                       // row goes under the toolbar.
@@ -445,8 +445,8 @@ class ReplicaProfileHeaderDelegate extends SliverPersistentHeaderDelegate {
                     // stays mounted through the pop animation instead of
                     // being unmounted by a canPop flip (P3/P4).
                     PositionedDirectional(
-                      top: topInset + FuncSpacing.xs,
-                      start: FuncSpacing.sm,
+                      top: topInset + ParfaitSpacing.xs,
+                      start: ParfaitSpacing.sm,
                       child: _HeaderBackButton(overArtwork: overArtwork),
                     ),
                   ],
@@ -724,7 +724,7 @@ class _ExpandedIdentity extends StatelessWidget {
       builder: (context, constraints) => _build(
         context,
         theme: theme,
-        rowWidth: constraints.maxWidth - 2 * FuncSpacing.lg,
+        rowWidth: constraints.maxWidth - 2 * ParfaitSpacing.lg,
         avatar: avatar,
         avatarRadius: avatarRadius,
         share: share,
@@ -756,10 +756,10 @@ class _ExpandedIdentity extends StatelessWidget {
     }
     final taken =
         2 * ReplicaProfileHeaderGeometry.shortAvatarRadius +
-        FuncSpacing.md +
+        ParfaitSpacing.md +
         (share ? ParfaitSpacing.touchMin : 0) +
-        (main ? FuncSpacing.xs + rowWidth * mainActionMaxShare : 0) +
-        FuncSpacing.sm;
+        (main ? ParfaitSpacing.xs + rowWidth * mainActionMaxShare : 0) +
+        ParfaitSpacing.sm;
     return ProfileStatRow.widthOf(context, stats) <=
         rowWidth - taken - _minNameWidth;
   }
@@ -782,7 +782,8 @@ class _ExpandedIdentity extends StatelessWidget {
     // A large window keeps the identity in one readable block: the buttons
     // follow the name instead of being pushed to the window's far edge.
     final wide =
-        !shortWindow && rowWidth + 2 * FuncSpacing.lg >= AppBreakpoints.large;
+        !shortWindow &&
+        rowWidth + 2 * ParfaitSpacing.lg >= AppBreakpoints.large;
     final nameColumn = Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       mainAxisSize: MainAxisSize.min,
@@ -808,20 +809,20 @@ class _ExpandedIdentity extends StatelessWidget {
       ],
     );
     final nameRow = Padding(
-      padding: const EdgeInsets.symmetric(horizontal: FuncSpacing.lg),
+      padding: const EdgeInsets.symmetric(horizontal: ParfaitSpacing.lg),
       child: Align(
         alignment: AlignmentDirectional.centerStart,
         child: ConstrainedBox(
           constraints: BoxConstraints(
             maxWidth: wide
-                ? _wideIdentityWidth - 2 * FuncSpacing.lg
+                ? _wideIdentityWidth - 2 * ParfaitSpacing.lg
                 : double.infinity,
           ),
           child: Row(
             children: [
               if (shortWindow) ...[
                 avatar,
-                const SizedBox(width: FuncSpacing.md),
+                const SizedBox(width: ParfaitSpacing.md),
               ],
               if (wide)
                 Flexible(fit: FlexFit.loose, child: nameColumn)
@@ -830,7 +831,7 @@ class _ExpandedIdentity extends StatelessWidget {
               if (statsInRow)
                 Padding(
                   padding: const EdgeInsetsDirectional.only(
-                    end: FuncSpacing.sm,
+                    end: ParfaitSpacing.sm,
                   ),
                   child: ProfileStatRow(stats: stats),
                 ),
@@ -838,7 +839,7 @@ class _ExpandedIdentity extends StatelessWidget {
               if (main?.buildInline != null)
                 Padding(
                   padding: const EdgeInsetsDirectional.only(
-                    start: FuncSpacing.xs,
+                    start: ParfaitSpacing.xs,
                   ),
                   child: ConstrainedBox(
                     constraints: BoxConstraints(
@@ -861,7 +862,7 @@ class _ExpandedIdentity extends StatelessWidget {
         // the avatar's lower half.
         SizedBox(
           height: shortWindow
-              ? FuncSpacing.sm
+              ? ParfaitSpacing.sm
               : ReplicaProfileHeaderGeometry.nameRowBelowBanner,
         ),
         nameRow,
@@ -870,14 +871,14 @@ class _ExpandedIdentity extends StatelessWidget {
             // The blocks carry their own xs inset; line their text up
             // with the name.
             padding: const EdgeInsets.fromLTRB(
-              FuncSpacing.lg - FuncSpacing.xs,
-              FuncSpacing.xs,
-              FuncSpacing.lg - FuncSpacing.xs,
+              ParfaitSpacing.lg - ParfaitSpacing.xs,
+              ParfaitSpacing.xs,
+              ParfaitSpacing.lg - ParfaitSpacing.xs,
               0,
             ),
             child: ProfileStatRow(stats: stats),
           ),
-        const SizedBox(height: FuncSpacing.sm),
+        const SizedBox(height: ParfaitSpacing.sm),
       ],
     );
     if (shortWindow) return column;
@@ -887,7 +888,7 @@ class _ExpandedIdentity extends StatelessWidget {
         column,
         // 80dp avatar centred on the banner's bottom edge, left-aligned.
         PositionedDirectional(
-          start: FuncSpacing.lg,
+          start: ParfaitSpacing.lg,
           top: bannerHeight - avatarRadius,
           child: avatar,
         ),
@@ -1011,7 +1012,7 @@ class _CollapsedProfile extends StatelessWidget {
     // title stays centred on screen.
     return Row(
       children: [
-        const SizedBox(width: FuncSpacing.sm),
+        const SizedBox(width: ParfaitSpacing.sm),
         const SizedBox(width: 48, height: 48),
         Expanded(
           child: Text(
@@ -1026,7 +1027,7 @@ class _CollapsedProfile extends StatelessWidget {
           ),
         ),
         const SizedBox(width: 48, height: 48),
-        const SizedBox(width: FuncSpacing.sm),
+        const SizedBox(width: ParfaitSpacing.sm),
       ],
     );
   }

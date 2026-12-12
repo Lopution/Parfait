@@ -4,7 +4,6 @@ import 'package:flutter/widgets.dart';
 
 import '../../app/icons/app_icons.dart';
 import '../../app/icons/ui_icons.dart';
-import '../../app/theme/func_semantic_tokens.dart';
 import '../../app/ui/ui.dart';
 import '../../app/widgets/display_actions.dart';
 import '../../l10n/context.dart';
@@ -26,14 +25,14 @@ class SearchOperatorBar extends StatelessWidget {
     final l10n = context.l10n;
     return Padding(
       padding: const EdgeInsets.fromLTRB(
-        FuncSpacing.lg,
-        FuncSpacing.xs,
-        FuncSpacing.lg,
+        ParfaitSpacing.lg,
+        ParfaitSpacing.xs,
+        ParfaitSpacing.lg,
         0,
       ),
       child: Wrap(
-        spacing: FuncSpacing.sm,
-        runSpacing: FuncSpacing.xs,
+        spacing: ParfaitSpacing.sm,
+        runSpacing: ParfaitSpacing.xs,
         children: [
           ParfaitChip(
             key: const ValueKey('search-operator-or'),

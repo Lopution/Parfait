@@ -18,7 +18,6 @@ import '../../app/widgets/settings/settings_tile.dart';
 import '../../app/widgets/settings_load_error.dart';
 import '../../app/widgets/smooth_wheel_scroll.dart';
 import '../../app/ui/ui.dart';
-import '../../app/theme/func_semantic_tokens.dart';
 import '../../core/auth/account_store.dart';
 import '../../core/translation/translation_service.dart';
 import '../../core/mute/mute_store.dart';
@@ -498,10 +497,10 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
             context,
             dockTopRight: true,
             padding: const EdgeInsets.fromLTRB(
-              FuncSpacing.md,
-              FuncSpacing.sm,
-              FuncSpacing.md,
-              FuncSpacing.xs,
+              ParfaitSpacing.md,
+              ParfaitSpacing.sm,
+              ParfaitSpacing.md,
+              ParfaitSpacing.xs,
             ),
           ),
           masterBody: body,
@@ -605,7 +604,9 @@ class _SettingsIndexList extends ConsumerWidget {
       items = results.isEmpty
           ? [
               Padding(
-                padding: const EdgeInsets.symmetric(vertical: FuncSpacing.xxl),
+                padding: const EdgeInsets.symmetric(
+                  vertical: ParfaitSpacing.xxl,
+                ),
                 child: FeedEmpty(
                   icon: AppIcons.searchOff,
                   title: context.l10n.settingsSearchEmpty,
@@ -636,8 +637,8 @@ class _SettingsIndexList extends ConsumerWidget {
             // keeps maxScrollExtent stable during a fling.
             scrollCacheExtent: const ScrollCacheExtent.pixels(2000),
             padding: EdgeInsets.only(
-              top: FuncSpacing.xs,
-              bottom: FuncSpacing.xl + BottomInsetScope.of(context),
+              top: ParfaitSpacing.xs,
+              bottom: ParfaitSpacing.xl + BottomInsetScope.of(context),
             ),
             children: [?header, ...items],
           ),

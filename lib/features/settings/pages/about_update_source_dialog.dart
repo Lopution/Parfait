@@ -6,7 +6,6 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../app/icons/app_icons.dart';
 import '../../../app/motion/app_overlays.dart';
 import '../../../app/motion/reveal.dart';
-import '../../../app/theme/func_semantic_tokens.dart';
 import '../../../app/ui/ui.dart';
 import '../../../app/widgets/app_snack_bar.dart';
 import '../../../app/widgets/settings/settings_choice_tile.dart';
@@ -211,7 +210,7 @@ class _AboutUpdateSourceDialogState
               children: [
                 if (_probing) ...[
                   const ParfaitSpinner(size: 16, strokeWidth: 2),
-                  const SizedBox(width: FuncSpacing.xs),
+                  const SizedBox(width: ParfaitSpacing.xs),
                 ],
                 Text(
                   _probing
@@ -233,7 +232,7 @@ class _AboutUpdateSourceDialogState
               color: theme.colors.textSecondary,
             ),
           ),
-          const SizedBox(height: FuncSpacing.sm),
+          const SizedBox(height: ParfaitSpacing.sm),
           SettingsChoiceTile(
             contentPadding: EdgeInsets.zero,
             title: Text(l10n.aboutUpdateSourceAuto),
@@ -280,7 +279,7 @@ class _AboutUpdateSourceDialogState
           Reveal(
             child: _showCustomEditor || isCustom
                 ? Padding(
-                    padding: const EdgeInsets.only(top: FuncSpacing.sm),
+                    padding: const EdgeInsets.only(top: ParfaitSpacing.sm),
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
@@ -297,7 +296,7 @@ class _AboutUpdateSourceDialogState
                           }),
                           onSubmitted: (_) => unawaited(_saveCustom()),
                         ),
-                        const SizedBox(height: FuncSpacing.sm),
+                        const SizedBox(height: ParfaitSpacing.sm),
                         Align(
                           alignment: Alignment.centerRight,
                           child: ParfaitButton.primary(

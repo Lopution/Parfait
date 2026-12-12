@@ -4,7 +4,6 @@ import '../../app/format/app_format.dart';
 import '../../app/icons/app_icons.dart';
 import '../../app/icons/ui_icons.dart';
 import '../../app/motion/reveal.dart';
-import '../../app/theme/func_semantic_tokens.dart';
 import '../../app/ui/ui.dart';
 import '../../app/widgets/app_choice_chip.dart';
 import '../../core/search/search_bookmark_synthesis.dart';
@@ -33,8 +32,8 @@ class SearchBookmarkPresetsAndNotice extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Wrap(
-          spacing: FuncSpacing.sm,
-          runSpacing: FuncSpacing.xs,
+          spacing: ParfaitSpacing.sm,
+          runSpacing: ParfaitSpacing.xs,
           children: [
             for (final preset in kBookmarkMinPresets)
               AppChoiceChip(
@@ -49,7 +48,7 @@ class SearchBookmarkPresetsAndNotice extends StatelessWidget {
         Reveal(
           child: showLocalNotice
               ? Padding(
-                  padding: const EdgeInsets.only(top: FuncSpacing.xs),
+                  padding: const EdgeInsets.only(top: ParfaitSpacing.xs),
                   child: Text(
                     l10n.searchBookmarkLocalFilterHint,
                     style: ParfaitTheme.typographyOf(context).bodySmall
@@ -60,7 +59,7 @@ class SearchBookmarkPresetsAndNotice extends StatelessWidget {
                 )
               : null,
         ),
-        const SizedBox(height: FuncSpacing.sm),
+        const SizedBox(height: ParfaitSpacing.sm),
       ],
     );
   }

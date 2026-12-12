@@ -5,7 +5,6 @@ import '../../app/icons/app_icons.dart';
 import '../../app/motion/press_scale.dart';
 import '../../app/navigation/route_facade.dart';
 import '../../app/pixiv_image.dart';
-import '../../app/theme/func_semantic_tokens.dart';
 import '../../app/ui/ui.dart';
 import '../../app/widgets/feed/feed_grid.dart';
 import '../../app/widgets/feed/feed_states.dart';
@@ -22,10 +21,10 @@ import '../../l10n/context.dart';
 /// Grid padding and spacing shared by this feed and its first-load
 /// skeleton.
 const _gridPadding = EdgeInsets.symmetric(
-  horizontal: FuncSpacing.md,
-  vertical: FuncSpacing.sm,
+  horizontal: ParfaitSpacing.md,
+  vertical: ParfaitSpacing.sm,
 );
-const _gridMainAxisSpacing = FuncSpacing.sm;
+const _gridMainAxisSpacing = ParfaitSpacing.sm;
 
 class UserSeriesFeed extends ConsumerWidget {
   const UserSeriesFeed({super.key, required this.userId});
@@ -124,10 +123,10 @@ class _UserSeriesCardView extends StatelessWidget {
                 ),
               Padding(
                 padding: const EdgeInsets.fromLTRB(
-                  FuncSpacing.sm,
-                  FuncSpacing.xs,
-                  FuncSpacing.sm,
-                  FuncSpacing.sm,
+                  ParfaitSpacing.sm,
+                  ParfaitSpacing.xs,
+                  ParfaitSpacing.sm,
+                  ParfaitSpacing.sm,
                 ),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,

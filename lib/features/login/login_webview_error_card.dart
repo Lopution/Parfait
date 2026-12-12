@@ -1,6 +1,5 @@
 import 'package:flutter/widgets.dart';
 
-import '../../app/theme/func_semantic_tokens.dart';
 import '../../app/ui/ui.dart';
 import '../../app/widgets/errors/error_details.dart';
 import '../../l10n/context.dart';
@@ -89,11 +88,11 @@ class LoginWebViewErrorCard extends StatelessWidget {
       alignment: AlignmentDirectional.bottomStart,
       child: SafeArea(
         child: Padding(
-          padding: const EdgeInsets.all(FuncSpacing.lg),
+          padding: const EdgeInsets.all(ParfaitSpacing.lg),
           child: ParfaitSurface(
             color: colors.dangerSoft,
             borderRadius: ParfaitShape.card,
-            padding: const EdgeInsets.all(FuncSpacing.md),
+            padding: const EdgeInsets.all(ParfaitSpacing.md),
             child: DefaultTextStyle.merge(
               style: typography.bodyMedium.copyWith(color: colors.danger),
               child: Column(
@@ -108,11 +107,11 @@ class LoginWebViewErrorCard extends StatelessWidget {
                       child: CopyDiagnosticsButton(error: error!),
                     ),
                   ],
-                  const SizedBox(height: FuncSpacing.xs),
+                  const SizedBox(height: ParfaitSpacing.xs),
                   Wrap(
                     alignment: WrapAlignment.end,
-                    spacing: FuncSpacing.xs,
-                    runSpacing: FuncSpacing.xs,
+                    spacing: ParfaitSpacing.xs,
+                    runSpacing: ParfaitSpacing.xs,
                     children: [
                       if (fatal)
                         signup

@@ -321,20 +321,20 @@ class _ReverseImageSearchPageState
     return Align(
       alignment: const Alignment(0, -0.15),
       child: SingleChildScrollView(
-        padding: const EdgeInsets.all(FuncSpacing.xl),
+        padding: const EdgeInsets.all(ParfaitSpacing.xl),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
             const Icon(AppIcons.imageSearch, size: 72),
-            const SizedBox(height: FuncSpacing.lg),
+            const SizedBox(height: ParfaitSpacing.lg),
             Text(context.l10n.searchReverseIntro, textAlign: TextAlign.center),
-            const SizedBox(height: FuncSpacing.lg),
+            const SizedBox(height: ParfaitSpacing.lg),
             _engineChips(context, state),
-            const SizedBox(height: FuncSpacing.xl),
+            const SizedBox(height: ParfaitSpacing.xl),
             if (caps.isDesktop)
               Wrap(
-                spacing: FuncSpacing.md,
-                runSpacing: FuncSpacing.sm,
+                spacing: ParfaitSpacing.md,
+                runSpacing: ParfaitSpacing.sm,
                 alignment: WrapAlignment.center,
                 children: [pickButton, pasteButton],
               )
@@ -349,14 +349,14 @@ class _ReverseImageSearchPageState
   Widget _progress(BuildContext context, String label) {
     return Center(
       child: Padding(
-        padding: const EdgeInsets.all(FuncSpacing.xl),
+        padding: const EdgeInsets.all(ParfaitSpacing.xl),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
             const ParfaitSpinner(),
-            const SizedBox(height: FuncSpacing.lg),
+            const SizedBox(height: ParfaitSpacing.lg),
             Text(label),
-            const SizedBox(height: FuncSpacing.lg),
+            const SizedBox(height: ParfaitSpacing.lg),
             // Cancelling the in-flight step keeps the page open — leaving
             // is what the AppBar back button is for.
             ParfaitButton.tonal(
@@ -383,7 +383,7 @@ class _ReverseImageSearchPageState
         child: Text(context.l10n.searchReverseUse),
       ),
       child: SingleChildScrollView(
-        padding: const EdgeInsets.all(FuncSpacing.xl),
+        padding: const EdgeInsets.all(ParfaitSpacing.xl),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
@@ -394,7 +394,7 @@ class _ReverseImageSearchPageState
               child: _AdaptiveImagePreview(path: input.path),
             ),
             // Size and engine are in the header above.
-            const SizedBox(height: FuncSpacing.sm),
+            const SizedBox(height: ParfaitSpacing.sm),
             Center(
               child: ParfaitButton.quiet(
                 onPressed: _controller.pick,
@@ -570,10 +570,10 @@ class _WithBottomAction extends StatelessWidget {
         Expanded(child: child),
         Padding(
           padding: const EdgeInsets.fromLTRB(
-            FuncSpacing.xl,
-            FuncSpacing.sm,
-            FuncSpacing.xl,
-            FuncSpacing.lg,
+            ParfaitSpacing.xl,
+            ParfaitSpacing.sm,
+            ParfaitSpacing.xl,
+            ParfaitSpacing.lg,
           ),
           child: action,
         ),
@@ -601,20 +601,20 @@ class _Outcome extends StatelessWidget {
   Widget build(BuildContext context) {
     return Center(
       child: SingleChildScrollView(
-        padding: const EdgeInsets.all(FuncSpacing.xl),
+        padding: const EdgeInsets.all(ParfaitSpacing.xl),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
             Icon(icon, size: 56),
-            const SizedBox(height: FuncSpacing.lg),
+            const SizedBox(height: ParfaitSpacing.lg),
             Semantics(
               liveRegion: true,
               child: Text(message, textAlign: TextAlign.center),
             ),
-            const SizedBox(height: FuncSpacing.lg),
+            const SizedBox(height: ParfaitSpacing.lg),
             primary,
             for (final action in secondary) ...[
-              const SizedBox(height: FuncSpacing.sm),
+              const SizedBox(height: ParfaitSpacing.sm),
               action,
             ],
           ],

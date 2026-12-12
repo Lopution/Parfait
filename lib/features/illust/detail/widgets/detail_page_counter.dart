@@ -138,7 +138,7 @@ class _DetailPageCounterState extends State<DetailPageCounter>
     return Align(
       alignment: AlignmentDirectional.topEnd,
       child: Padding(
-        padding: const EdgeInsets.all(FuncSpacing.md),
+        padding: const EdgeInsets.all(ParfaitSpacing.md),
         child: IgnorePointer(
           ignoring: !_visible,
           child: ExcludeSemantics(
@@ -200,7 +200,7 @@ class _CollapsePill extends StatelessWidget {
         child: ConstrainedBox(
           constraints: const BoxConstraints(minHeight: 32),
           child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: FuncSpacing.md),
+            padding: const EdgeInsets.symmetric(horizontal: ParfaitSpacing.md),
             child: Row(
               mainAxisSize: MainAxisSize.min,
               children: [
@@ -209,7 +209,7 @@ class _CollapsePill extends StatelessWidget {
                   size: 18,
                   color: FuncTokens.onImageControl,
                 ),
-                const SizedBox(width: FuncSpacing.xs),
+                const SizedBox(width: ParfaitSpacing.xs),
                 Text(
                   context.l10n.detailCollapsePages,
                   style: ParfaitTheme.of(context).typography.labelMedium
@@ -243,8 +243,8 @@ class PageCountPill extends StatelessWidget {
       ),
       child: Padding(
         padding: const EdgeInsets.symmetric(
-          horizontal: FuncSpacing.md,
-          vertical: FuncSpacing.xs,
+          horizontal: ParfaitSpacing.md,
+          vertical: ParfaitSpacing.xs,
         ),
         child: Text(
           '${page + 1} / $count',

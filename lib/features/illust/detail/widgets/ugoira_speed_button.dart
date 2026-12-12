@@ -55,8 +55,8 @@ class UgoiraSpeedButton extends StatelessWidget {
                 ),
                 child: Padding(
                   padding: const EdgeInsets.symmetric(
-                    horizontal: FuncSpacing.sm,
-                    vertical: FuncSpacing.xs,
+                    horizontal: ParfaitSpacing.sm,
+                    vertical: ParfaitSpacing.xs,
                   ),
                   child: ExcludeSemantics(
                     child: Text(

@@ -103,7 +103,7 @@ class _PageScrubberState extends State<_PageScrubber> {
                   child: IgnorePointer(
                     child: Padding(
                       padding: const EdgeInsets.symmetric(
-                        horizontal: FuncSpacing.sm,
+                        horizontal: ParfaitSpacing.sm,
                       ),
                       child: Align(
                         alignment: Alignment(horizontalFraction * 2 - 1, 1),
@@ -113,7 +113,7 @@ class _PageScrubberState extends State<_PageScrubber> {
                             borderRadius: FuncShape.control,
                           ),
                           child: Padding(
-                            padding: const EdgeInsets.all(FuncSpacing.xs),
+                            padding: const EdgeInsets.all(ParfaitSpacing.xs),
                             child: Column(
                               mainAxisSize: MainAxisSize.min,
                               children: [
@@ -131,8 +131,8 @@ class _PageScrubberState extends State<_PageScrubber> {
                                   ),
                                 Padding(
                                   padding: const EdgeInsets.symmetric(
-                                    horizontal: FuncSpacing.xs,
-                                    vertical: FuncSpacing.xxs,
+                                    horizontal: ParfaitSpacing.xs,
+                                    vertical: ParfaitSpacing.xxs,
                                   ),
                                   child: Text(
                                     widget.pageLabel(previewPage),
@@ -196,7 +196,7 @@ class _ViewerInfoPanel extends StatelessWidget {
         '${entity.width} × ${entity.height}',
     ];
 
-    Widget pad(Widget child, [double h = FuncSpacing.md]) => Padding(
+    Widget pad(Widget child, [double h = ParfaitSpacing.md]) => Padding(
       padding: EdgeInsets.symmetric(horizontal: h),
       child: child,
     );
@@ -212,17 +212,17 @@ class _ViewerInfoPanel extends StatelessWidget {
           final showCaptionDivider =
               DesktopChromeMetrics.maybeOf(context)?.showCustomButtons ?? false;
           final infoList = ListView(
-            padding: const EdgeInsets.symmetric(vertical: FuncSpacing.md),
+            padding: const EdgeInsets.symmetric(vertical: ParfaitSpacing.md),
             children: [
               pad(Text(entity.title, style: typography.titleMedium)),
-              const SizedBox(height: FuncSpacing.sm),
+              const SizedBox(height: ParfaitSpacing.sm),
               pad(
                 ParfaitTappable(
                   borderRadius: FuncShape.control,
                   onTap: entity.user.id > 0 ? onOpenAuthor : null,
                   child: Padding(
                     padding: const EdgeInsets.symmetric(
-                      vertical: FuncSpacing.xs,
+                      vertical: ParfaitSpacing.xs,
                     ),
                     child: Row(
                       children: [
@@ -232,7 +232,7 @@ class _ViewerInfoPanel extends StatelessWidget {
                             radius: 16,
                           ),
                         ),
-                        const SizedBox(width: FuncSpacing.sm),
+                        const SizedBox(width: ParfaitSpacing.sm),
                         Expanded(
                           child: Text(
                             entity.user.name,
@@ -248,7 +248,7 @@ class _ViewerInfoPanel extends StatelessWidget {
                   ),
                 ),
               ),
-              const SizedBox(height: FuncSpacing.xs),
+              const SizedBox(height: ParfaitSpacing.xs),
               pad(
                 Text(
                   metaParts.join(' · '),
@@ -258,7 +258,7 @@ class _ViewerInfoPanel extends StatelessWidget {
                 ),
               ),
               if (entity.tags.isNotEmpty) ...[
-                const SizedBox(height: FuncSpacing.md),
+                const SizedBox(height: ParfaitSpacing.md),
                 pad(
                   TagChips(
                     children: [
@@ -270,11 +270,11 @@ class _ViewerInfoPanel extends StatelessWidget {
                         ),
                     ],
                   ),
-                  FuncSpacing.md - FuncSpacing.xs,
+                  ParfaitSpacing.md - ParfaitSpacing.xs,
                 ),
               ],
               if (plainCaption.isNotEmpty) ...[
-                const SizedBox(height: FuncSpacing.md),
+                const SizedBox(height: ParfaitSpacing.md),
                 pad(Text(plainCaption, style: typography.bodySmall)),
               ],
             ],
@@ -296,10 +296,10 @@ class _ViewerInfoPanel extends StatelessWidget {
                       ParfaitDivider(color: colors.neutralHairline),
                     Padding(
                       padding: const EdgeInsetsDirectional.fromSTEB(
-                        FuncSpacing.md,
-                        FuncSpacing.sm,
-                        FuncSpacing.xs,
-                        FuncSpacing.xs,
+                        ParfaitSpacing.md,
+                        ParfaitSpacing.sm,
+                        ParfaitSpacing.xs,
+                        ParfaitSpacing.xs,
                       ),
                       child: Row(
                         children: [
@@ -520,8 +520,8 @@ class _ViewerPageNavButton extends StatelessWidget {
     final isStart = alignment == AlignmentDirectional.centerStart;
     return Positioned.directional(
       textDirection: Directionality.of(context),
-      start: isStart ? FuncSpacing.md : null,
-      end: isStart ? null : FuncSpacing.md,
+      start: isStart ? ParfaitSpacing.md : null,
+      end: isStart ? null : ParfaitSpacing.md,
       top: 0,
       bottom: 0,
       child: Center(
@@ -567,8 +567,8 @@ class _PageJumpGrid extends StatefulWidget {
 
   static const double _cellExtent = 96;
   static const int _minColumns = 3;
-  static const double _spacing = FuncSpacing.sm;
-  static const double _padding = FuncSpacing.lg;
+  static const double _spacing = ParfaitSpacing.sm;
+  static const double _padding = ParfaitSpacing.lg;
 
   /// The grid scrolls past this share of the screen height.
   static const double _maxHeightFactor = 0.6;
@@ -655,7 +655,7 @@ class _PageThumbnail extends StatelessWidget {
   });
 
   static const double _outline = 2;
-  static const double _badgeInset = FuncSpacing.xs;
+  static const double _badgeInset = ParfaitSpacing.xs;
 
   final int page;
   final int count;

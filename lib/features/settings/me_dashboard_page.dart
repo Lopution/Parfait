@@ -12,7 +12,6 @@ import '../../app/motion/app_overlays.dart';
 import '../../app/navigation/me_workspace_facade.dart';
 import '../../app/navigation/route_facade.dart';
 import '../../app/pull_to_refresh.dart';
-import '../../app/theme/func_semantic_tokens.dart';
 import '../../app/ui/ui.dart';
 import '../../app/widgets/app_snack_bar.dart';
 import '../../app/widgets/app_top_bar.dart';
@@ -244,8 +243,8 @@ class _MeDashboardPageState extends ConsumerState<MeDashboardPage> {
     return settingsNarrowBody(
       ListView(
         padding: const EdgeInsets.only(
-          top: FuncSpacing.sm,
-          bottom: FuncSpacing.xl,
+          top: ParfaitSpacing.sm,
+          bottom: ParfaitSpacing.xl,
         ),
         children: [
           MeAccountHeader(account: state?.current, detail: detail),
@@ -322,8 +321,8 @@ class _MeDashboardPageState extends ConsumerState<MeDashboardPage> {
         ),
         masterBody: ListView(
           padding: const EdgeInsets.only(
-            top: FuncSpacing.xs,
-            bottom: FuncSpacing.xl,
+            top: ParfaitSpacing.xs,
+            bottom: ParfaitSpacing.xl,
           ),
           children: [
             _MeNavGroups(

@@ -175,7 +175,7 @@ class DetailPagesToggleButton extends StatelessWidget {
                     ? context.l10n.detailCollapsePages
                     : context.l10n.detailExpandPages(count),
               ),
-              const SizedBox(width: FuncSpacing.xs),
+              const SizedBox(width: ParfaitSpacing.xs),
               Icon(
                 expanded ? UiIcons.expandLess : UiIcons.expandMore,
                 size: 18,
@@ -224,22 +224,22 @@ class DetailInspectorHeader extends StatelessWidget {
   Widget build(BuildContext context) {
     return Padding(
       padding: const EdgeInsets.only(
-        top: FuncSpacing.md,
-        bottom: FuncSpacing.sm,
+        top: ParfaitSpacing.md,
+        bottom: ParfaitSpacing.sm,
       ),
       child: Column(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           Padding(
-            padding: const EdgeInsets.symmetric(horizontal: FuncSpacing.lg),
+            padding: const EdgeInsets.symmetric(horizontal: ParfaitSpacing.lg),
             child: DetailAuthorCard(entity: entity),
           ),
-          const SizedBox(height: FuncSpacing.sm),
+          const SizedBox(height: ParfaitSpacing.sm),
           Padding(
             padding: const EdgeInsetsDirectional.only(
-              start: FuncSpacing.lg,
-              end: FuncSpacing.xs,
+              start: ParfaitSpacing.lg,
+              end: ParfaitSpacing.xs,
             ),
             child: DetailInspectorActionRow(
               key: const ValueKey('detail-inspector-action-bar'),
@@ -282,10 +282,10 @@ class DetailEmbeddedInspectorHeader extends ConsumerWidget {
     final handle = author.account.trim();
     return Padding(
       padding: const EdgeInsetsDirectional.fromSTEB(
-        FuncSpacing.lg,
-        FuncSpacing.sm,
-        FuncSpacing.sm,
-        FuncSpacing.sm,
+        ParfaitSpacing.lg,
+        ParfaitSpacing.sm,
+        ParfaitSpacing.sm,
+        ParfaitSpacing.sm,
       ),
       child: Column(
         mainAxisSize: MainAxisSize.min,
@@ -306,15 +306,15 @@ class DetailEmbeddedInspectorHeader extends ConsumerWidget {
                       alpha: 0.45,
                     ),
                     padding: const EdgeInsets.symmetric(
-                      horizontal: FuncSpacing.xs,
-                      vertical: FuncSpacing.xxs,
+                      horizontal: ParfaitSpacing.xs,
+                      vertical: ParfaitSpacing.xxs,
                     ),
                     onTap: () => openUser(context, author.id),
                   ),
                 ),
               ),
               if (author.id != ownUserId) ...[
-                const SizedBox(width: FuncSpacing.xs),
+                const SizedBox(width: ParfaitSpacing.xs),
                 ConstrainedBox(
                   constraints: const BoxConstraints(maxWidth: 112),
                   child: FollowSwitchButton(
@@ -343,7 +343,7 @@ class DetailEmbeddedInspectorHeader extends ConsumerWidget {
                 ),
             ],
           ),
-          const SizedBox(height: FuncSpacing.xs),
+          const SizedBox(height: ParfaitSpacing.xs),
           DetailInspectorActionRow(
             key: const ValueKey('desktop-inspector-action-bar'),
             entity: entity,
@@ -379,8 +379,8 @@ class DetailInspectorActionRow extends ConsumerWidget {
           ),
           child: Padding(
             padding: const EdgeInsetsDirectional.only(
-              start: FuncSpacing.xs,
-              end: FuncSpacing.md,
+              start: ParfaitSpacing.xs,
+              end: ParfaitSpacing.md,
             ),
             child: Row(
               mainAxisSize: MainAxisSize.min,
@@ -397,7 +397,7 @@ class DetailInspectorActionRow extends ConsumerWidget {
             ),
           ),
         ),
-        const SizedBox(width: FuncSpacing.sm),
+        const SizedBox(width: ParfaitSpacing.sm),
         DecoratedBox(
           decoration: BoxDecoration(
             color: colors.surfaces.pageGrouped,

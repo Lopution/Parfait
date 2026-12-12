@@ -6,9 +6,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../app/icons/app_icons.dart';
 import '../../app/layout/content_widths.dart';
 import '../../app/layout/sliver_width_builder.dart';
-import '../../app/theme/func_semantic_tokens.dart';
-import '../../app/ui/chrome/parfait_scaffold.dart';
-import '../../app/ui/chrome/parfait_tab_bar.dart';
+import '../../app/ui/ui.dart';
 import '../../app/widgets/app_top_bar.dart';
 import '../../app/widgets/feed/feed_states.dart';
 import '../../app/widgets/feed/spotlight_article_card.dart';
@@ -124,15 +122,20 @@ class _SpotlightCategoryFeed extends ConsumerWidget {
                   final columnWidth = math.min(ContentWidths.article, width);
                   final cardWidth = math.max(
                     0.0,
-                    columnWidth - 2 * FuncSpacing.lg,
+                    columnWidth - 2 * ParfaitSpacing.lg,
                   );
                   final side = (width - cardWidth) / 2;
                   return SliverPadding(
-                    padding: EdgeInsets.fromLTRB(side, FuncSpacing.md, side, 0),
+                    padding: EdgeInsets.fromLTRB(
+                      side,
+                      ParfaitSpacing.md,
+                      side,
+                      0,
+                    ),
                     sliver: SliverList.separated(
                       itemCount: articles.length,
                       separatorBuilder: (_, _) =>
-                          const SizedBox(height: FuncSpacing.md),
+                          const SizedBox(height: ParfaitSpacing.md),
                       itemBuilder: (context, index) => SpotlightArticleCard(
                         article: articles[index],
                         imageWidth: cardWidth,

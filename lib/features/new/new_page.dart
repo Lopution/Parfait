@@ -5,7 +5,6 @@ import '../../app/icons/app_icons.dart';
 import '../../app/icons/ui_icons.dart';
 import '../../app/layout/card_columns.dart';
 import '../../app/navigation/route_facade.dart';
-import '../../app/theme/func_semantic_tokens.dart';
 import '../../app/ui/ui.dart';
 import '../../app/widgets/app_top_bar.dart';
 import '../../app/widgets/feed/desktop_gallery_controls.dart';
@@ -229,7 +228,7 @@ class _NewFeedBody extends ConsumerWidget {
         )
         .items;
     return SliverPadding(
-      padding: const EdgeInsets.only(top: FuncSpacing.sm),
+      padding: const EdgeInsets.only(top: ParfaitSpacing.sm),
       sliver: SliverCardList(
         itemCount: entities.length,
         firstId: entities.firstOrNull?.id,

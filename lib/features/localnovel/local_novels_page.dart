@@ -219,10 +219,10 @@ class _LocalNovelTile extends ConsumerWidget {
     return EntityRow(
       // The menu button's glyph ends on the margin (LAYOUT-15).
       padding: const EdgeInsetsDirectional.fromSTEB(
-        FuncSpacing.lg,
-        FuncSpacing.md,
-        FuncSpacing.lg - EdgeIconButtons.glyphInset,
-        FuncSpacing.md,
+        ParfaitSpacing.lg,
+        ParfaitSpacing.md,
+        ParfaitSpacing.lg - EdgeIconButtons.glyphInset,
+        ParfaitSpacing.md,
       ),
       leading: Container(
         width: 48,

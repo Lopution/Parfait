@@ -7,7 +7,6 @@ import 'package:package_info_plus/package_info_plus.dart';
 import '../../../app/layout/content_widths.dart';
 import '../../../app/motion/motion_tokens.dart';
 import '../../../app/navigation/func_page.dart';
-import '../../../app/theme/func_semantic_tokens.dart';
 import '../../../app/ui/ui.dart';
 import '../../../app/widgets/settings/settings_group.dart';
 import '../../../app/widgets/settings/settings_group_content.dart';
@@ -36,10 +35,10 @@ class AboutAppHeader extends StatelessWidget {
     return Padding(
       // A group's margin and its rows' inset: where the titles start.
       padding: const EdgeInsets.fromLTRB(
-        FuncSpacing.xxl,
-        FuncSpacing.sm,
-        FuncSpacing.xxl,
-        FuncSpacing.xl,
+        ParfaitSpacing.xxl,
+        ParfaitSpacing.sm,
+        ParfaitSpacing.xxl,
+        ParfaitSpacing.xl,
       ),
       child: Row(
         children: [
@@ -50,13 +49,13 @@ class AboutAppHeader extends StatelessWidget {
             height: _artworkSize,
             excludeFromSemantics: true,
           ),
-          const SizedBox(width: FuncSpacing.lg),
+          const SizedBox(width: ParfaitSpacing.lg),
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(name, style: theme.typography.titleLarge),
-                const SizedBox(height: FuncSpacing.xxs),
+                const SizedBox(height: ParfaitSpacing.xxs),
                 DefaultTextStyle.merge(
                   style: theme.typography.bodyMedium.copyWith(
                     color: theme.colors.textSecondary,
@@ -131,8 +130,8 @@ class _LicensesSettingsPageState extends State<LicensesSettingsPage> {
           final effectiveVersion = widget.applicationVersion ?? data.version;
           return ListView(
             padding: const EdgeInsets.only(
-              top: FuncSpacing.sm,
-              bottom: FuncSpacing.xl,
+              top: ParfaitSpacing.sm,
+              bottom: ParfaitSpacing.xl,
             ),
             children: [
               AboutAppHeader(

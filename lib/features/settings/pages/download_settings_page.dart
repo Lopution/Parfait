@@ -1,7 +1,6 @@
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import '../../../app/theme/func_semantic_tokens.dart';
 import '../../../app/ui/ui.dart';
 import '../../../app/widgets/app_menu_button.dart';
 import '../../../app/widgets/app_snack_bar.dart';
@@ -275,7 +274,7 @@ class _DownloadSettingsPageState extends ConsumerState<DownloadSettingsPage> {
                       onChanged: (_) => setState(() => _templateDirty = true),
                     ),
                     _variableChips(context),
-                    const SizedBox(height: FuncSpacing.sm),
+                    const SizedBox(height: ParfaitSpacing.sm),
                     Text(
                       context.l10n.labelValue(
                         context.l10n.namingPreview,
@@ -315,8 +314,8 @@ class _DownloadSettingsPageState extends ConsumerState<DownloadSettingsPage> {
     final l10n = context.l10n;
     return TextFieldTapRegion(
       child: Wrap(
-        spacing: FuncSpacing.sm,
-        runSpacing: FuncSpacing.sm,
+        spacing: ParfaitSpacing.sm,
+        runSpacing: ParfaitSpacing.sm,
         children: [
           for (final name in _variableOrder)
             ParfaitChip(

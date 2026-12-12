@@ -6,7 +6,6 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../app/clipboard.dart';
 import '../../../app/icons/app_icons.dart';
 import '../../../app/icons/ui_icons.dart';
-import '../../../app/theme/func_semantic_tokens.dart';
 import '../../../app/ui/ui.dart';
 import '../../../app/widgets/app_snack_bar.dart';
 import '../../../app/widgets/display_actions.dart';
@@ -159,7 +158,7 @@ class _DownloadDestinationPageState
                           value != (destination.customAlbumName ?? ''),
                     ),
                   ),
-                  const SizedBox(height: FuncSpacing.sm),
+                  const SizedBox(height: ParfaitSpacing.sm),
                   Align(
                     alignment: Alignment.centerRight,
                     child: ParfaitButton.primary(

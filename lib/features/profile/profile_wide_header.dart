@@ -127,7 +127,7 @@ class WideProfileBannerHeader extends StatelessWidget {
 
   /// Outer scroll offset past which the banner and Band-1 actions have scrolled
   /// offscreen so the sticky tab bar switches into its compact collapsed mode.
-  static const double collapseThreshold = bannerHeight + FuncSpacing.lg;
+  static const double collapseThreshold = bannerHeight + ParfaitSpacing.lg;
 
   final UserEntity user;
   final String? bio;
@@ -150,7 +150,7 @@ class WideProfileBannerHeader extends StatelessWidget {
               child: ProfileBannerBackground(user: user),
             ),
             Padding(
-              padding: const EdgeInsets.only(bottom: FuncSpacing.lg),
+              padding: const EdgeInsets.only(bottom: ParfaitSpacing.lg),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 mainAxisSize: MainAxisSize.min,
@@ -159,13 +159,13 @@ class WideProfileBannerHeader extends StatelessWidget {
                   // avatar's lower half and actions flush to the right margin.
                   ConstrainedBox(
                     constraints: const BoxConstraints(
-                      minHeight: _avatarDiameter / 2 + FuncSpacing.md,
+                      minHeight: _avatarDiameter / 2 + ParfaitSpacing.md,
                     ),
                     child: Padding(
                       padding: const EdgeInsetsDirectional.fromSTEB(
-                        FuncSpacing.lg + _avatarDiameter + FuncSpacing.lg,
-                        FuncSpacing.sm,
-                        FuncSpacing.lg - EdgeIconButtons.glyphInset,
+                        ParfaitSpacing.lg + _avatarDiameter + ParfaitSpacing.lg,
+                        ParfaitSpacing.sm,
+                        ParfaitSpacing.lg - EdgeIconButtons.glyphInset,
                         0,
                       ),
                       child: Row(
@@ -186,7 +186,7 @@ class WideProfileBannerHeader extends StatelessWidget {
                                   overflow: TextOverflow.ellipsis,
                                 ),
                                 if (user.account.isNotEmpty) ...[
-                                  const SizedBox(height: FuncSpacing.xxs),
+                                  const SizedBox(height: ParfaitSpacing.xxs),
                                   Text(
                                     '@${user.account}',
                                     style: theme.typography.bodyMedium.copyWith(
@@ -199,10 +199,10 @@ class WideProfileBannerHeader extends StatelessWidget {
                               ],
                             ),
                           ),
-                          const SizedBox(width: FuncSpacing.lg),
+                          const SizedBox(width: ParfaitSpacing.lg),
                           if (primaryAction != null) ...[
                             primaryAction!,
-                            const SizedBox(width: FuncSpacing.xs),
+                            const SizedBox(width: ParfaitSpacing.xs),
                           ],
                           shareButton,
                         ],
@@ -214,7 +214,7 @@ class WideProfileBannerHeader extends StatelessWidget {
                   if (stats.isNotEmpty || (bio != null && bio!.isNotEmpty))
                     Padding(
                       padding: const EdgeInsets.symmetric(
-                        horizontal: FuncSpacing.lg,
+                        horizontal: ParfaitSpacing.lg,
                       ),
                       child: Align(
                         alignment: AlignmentDirectional.topStart,
@@ -229,11 +229,13 @@ class WideProfileBannerHeader extends StatelessWidget {
                               if (stats.isNotEmpty)
                                 Padding(
                                   padding: const EdgeInsets.only(
-                                    top: FuncSpacing.xs,
+                                    top: ParfaitSpacing.xs,
                                   ),
                                   child: Transform.translate(
                                     offset: Offset(
-                                      isRtl ? FuncSpacing.xs : -FuncSpacing.xs,
+                                      isRtl
+                                          ? ParfaitSpacing.xs
+                                          : -ParfaitSpacing.xs,
                                       0,
                                     ),
                                     child: _WideProfileInlineStats(
@@ -244,7 +246,7 @@ class WideProfileBannerHeader extends StatelessWidget {
                               if (bio != null && bio!.isNotEmpty)
                                 Padding(
                                   padding: const EdgeInsets.only(
-                                    top: FuncSpacing.xs,
+                                    top: ParfaitSpacing.xs,
                                   ),
                                   child: ExpandableText(
                                     TextSpan(text: bio!),
@@ -266,7 +268,7 @@ class WideProfileBannerHeader extends StatelessWidget {
           ],
         ),
         PositionedDirectional(
-          start: FuncSpacing.lg,
+          start: ParfaitSpacing.lg,
           top: bannerHeight - _avatarDiameter / 2,
           child: KeyedSubtree(
             key: const ValueKey('profile-expanded-avatar'),
@@ -300,8 +302,8 @@ class _WideProfileInlineStats extends StatelessWidget {
     );
 
     return Wrap(
-      spacing: FuncSpacing.md,
-      runSpacing: FuncSpacing.xxs,
+      spacing: ParfaitSpacing.md,
+      runSpacing: ParfaitSpacing.xxs,
       children: [
         for (final stat in stats)
           Builder(
@@ -322,8 +324,8 @@ class _WideProfileInlineStats extends StatelessWidget {
                       constraints: const BoxConstraints(minHeight: 36),
                       child: Padding(
                         padding: const EdgeInsets.symmetric(
-                          horizontal: FuncSpacing.xs,
-                          vertical: FuncSpacing.xxs,
+                          horizontal: ParfaitSpacing.xs,
+                          vertical: ParfaitSpacing.xxs,
                         ),
                         child: Row(
                           mainAxisSize: MainAxisSize.min,
@@ -331,7 +333,7 @@ class _WideProfileInlineStats extends StatelessWidget {
                           textBaseline: TextBaseline.alphabetic,
                           children: [
                             Text(figure, style: figureStyle),
-                            const SizedBox(width: FuncSpacing.xs),
+                            const SizedBox(width: ParfaitSpacing.xs),
                             Text(stat.label, style: labelStyle),
                           ],
                         ),
@@ -415,8 +417,8 @@ class WideProfileTabsDelegate extends SliverPersistentHeaderDelegate {
                   if (collapsed && useDesktopChrome)
                     Padding(
                       padding: const EdgeInsetsDirectional.only(
-                        start: FuncSpacing.lg,
-                        end: FuncSpacing.sm,
+                        start: ParfaitSpacing.lg,
+                        end: ParfaitSpacing.sm,
                       ),
                       child: ConstrainedBox(
                         constraints: const BoxConstraints(maxWidth: 180),
@@ -427,7 +429,7 @@ class WideProfileTabsDelegate extends SliverPersistentHeaderDelegate {
                               imageUrl: user.profileImageUrl,
                               radius: 12,
                             ),
-                            const SizedBox(width: FuncSpacing.sm),
+                            const SizedBox(width: ParfaitSpacing.sm),
                             Flexible(
                               child: Text(
                                 key: const ValueKey(
@@ -448,7 +450,7 @@ class WideProfileTabsDelegate extends SliverPersistentHeaderDelegate {
                   Expanded(
                     child: Padding(
                       padding: const EdgeInsetsDirectional.only(
-                        start: FuncSpacing.xxs,
+                        start: ParfaitSpacing.xxs,
                       ),
                       child: ScrollConfiguration(
                         behavior: dragBehavior,

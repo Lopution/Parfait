@@ -253,10 +253,10 @@ class _ProfileEditPageState extends ConsumerState<ProfileEditPage> {
                     // must lift itself by viewInsets to keep save reachable.
                     child: Padding(
                       padding: EdgeInsets.fromLTRB(
-                        FuncSpacing.lg,
-                        FuncSpacing.sm,
-                        FuncSpacing.lg,
-                        FuncSpacing.lg +
+                        ParfaitSpacing.lg,
+                        ParfaitSpacing.sm,
+                        ParfaitSpacing.lg,
+                        ParfaitSpacing.lg +
                             MediaQuery.viewInsetsOf(context).bottom,
                       ),
                       child: SizedBox(
@@ -276,7 +276,7 @@ class _ProfileEditPageState extends ConsumerState<ProfileEditPage> {
                             children: [
                               if (isSubmitting) ...[
                                 const ParfaitSpinner(size: 18, strokeWidth: 2),
-                                const SizedBox(width: FuncSpacing.sm),
+                                const SizedBox(width: ParfaitSpacing.sm),
                               ],
                               Text(context.l10n.profileEditSave),
                             ],
@@ -389,7 +389,7 @@ class _ProfileEditBodyState extends ConsumerState<_ProfileEditBody> {
     final l10n = context.l10n;
     return Form(
       child: ListView(
-        padding: const EdgeInsets.all(FuncSpacing.lg),
+        padding: const EdgeInsets.all(ParfaitSpacing.lg),
         children: [
           if (!capabilities.isAvailable)
             _Notice(icon: AppIcons.info, text: l10n.profileEditUnavailable),
@@ -428,7 +428,7 @@ class _ProfileEditBodyState extends ConsumerState<_ProfileEditBody> {
                 capabilities.supports(ProfileField.displayName),
             maxLength: ProfileTextLimits.maxDisplayNameLength,
           ),
-          const SizedBox(height: FuncSpacing.sm),
+          const SizedBox(height: ParfaitSpacing.sm),
           _field(
             context,
             controller: _comment,
@@ -441,7 +441,7 @@ class _ProfileEditBodyState extends ConsumerState<_ProfileEditBody> {
             maxLines: 6,
             maxLength: ProfileTextLimits.maxCommentLength,
           ),
-          const SizedBox(height: FuncSpacing.sm),
+          const SizedBox(height: ParfaitSpacing.sm),
           _field(
             context,
             controller: _webpage,
@@ -453,7 +453,7 @@ class _ProfileEditBodyState extends ConsumerState<_ProfileEditBody> {
             keyboardType: TextInputType.url,
             maxLength: ProfileTextLimits.maxWebpageLength,
           ),
-          const SizedBox(height: FuncSpacing.sm),
+          const SizedBox(height: ParfaitSpacing.sm),
           _ImageField(
             title: context.l10n.profileEditAvatar,
             currentUrl: draft.values.avatarUrl,
@@ -466,7 +466,7 @@ class _ProfileEditBodyState extends ConsumerState<_ProfileEditBody> {
             unsupported: !capabilities.supports(ProfileField.avatar),
             onPick: () => _pickImage(ProfileField.avatar),
           ),
-          const SizedBox(height: FuncSpacing.sm),
+          const SizedBox(height: ParfaitSpacing.sm),
           _ImageField(
             title: context.l10n.profileEditBackground,
             currentUrl: draft.values.backgroundUrl,
@@ -545,7 +545,7 @@ class _ImageField extends StatelessWidget {
     return ParfaitSurface(
       level: SurfaceLevel.group,
       borderRadius: ParfaitShape.card,
-      padding: const EdgeInsets.all(FuncSpacing.md),
+      padding: const EdgeInsets.all(ParfaitSpacing.md),
       child: avatar
           ? Row(
               children: [
@@ -555,7 +555,7 @@ class _ImageField extends StatelessWidget {
                   badgeInset: 0,
                   child: _avatarPreview(context),
                 ),
-                const SizedBox(width: FuncSpacing.lg),
+                const SizedBox(width: ParfaitSpacing.lg),
                 Expanded(child: _details(context, subtitle)),
               ],
             )
@@ -567,7 +567,7 @@ class _ImageField extends StatelessWidget {
                   child: _tappable(
                     label: l10n.profileChangeBackground,
                     borderRadius: FuncShape.cover,
-                    badgeInset: FuncSpacing.sm,
+                    badgeInset: ParfaitSpacing.sm,
                     child: ClipRSuperellipse(
                       key: const ValueKey('profile-edit-background-preview'),
                       borderRadius: FuncShape.cover,
@@ -575,7 +575,7 @@ class _ImageField extends StatelessWidget {
                     ),
                   ),
                 ),
-                const SizedBox(height: FuncSpacing.md),
+                const SizedBox(height: ParfaitSpacing.md),
                 _details(context, subtitle),
               ],
             ),
@@ -636,7 +636,7 @@ class _ImageField extends StatelessWidget {
       key: const ValueKey('profile-edit-avatar-preview'),
       width: radius * 2,
       height: radius * 2,
-      padding: const EdgeInsets.all(FuncSpacing.xxs),
+      padding: const EdgeInsets.all(ParfaitSpacing.xxs),
       decoration: BoxDecoration(
         shape: BoxShape.circle,
         color: surfaces.pageGallery,
@@ -682,7 +682,7 @@ class _ImageField extends StatelessWidget {
     mainAxisSize: MainAxisSize.min,
     children: [
       Text(title, style: ParfaitTheme.of(context).typography.titleMedium),
-      const SizedBox(height: FuncSpacing.xs),
+      const SizedBox(height: ParfaitSpacing.xs),
       Text(subtitle, style: ParfaitTheme.of(context).typography.bodySmall),
     ],
   );
@@ -723,12 +723,12 @@ class _Notice extends StatelessWidget {
     return ParfaitSurface(
       level: SurfaceLevel.group,
       borderRadius: ParfaitShape.card,
-      padding: const EdgeInsets.all(FuncSpacing.md),
+      padding: const EdgeInsets.all(ParfaitSpacing.md),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Icon(icon),
-          const SizedBox(width: FuncSpacing.sm),
+          const SizedBox(width: ParfaitSpacing.sm),
           Expanded(child: Text(text)),
         ],
       ),
@@ -760,7 +760,7 @@ class _StatusBody extends StatelessWidget {
         state.status == ProfileEditStatus.submitting;
     return Center(
       child: Padding(
-        padding: const EdgeInsets.all(FuncSpacing.xl),
+        padding: const EdgeInsets.all(ParfaitSpacing.xl),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
@@ -768,7 +768,7 @@ class _StatusBody extends StatelessWidget {
               const ParfaitSpinner()
             else
               const Icon(AppIcons.info, size: 52),
-            const SizedBox(height: FuncSpacing.lg),
+            const SizedBox(height: ParfaitSpacing.lg),
             Text(
               // A spinner next to the failure headline read as "load failed"
               // while the draft was still resolving.

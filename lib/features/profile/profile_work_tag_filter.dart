@@ -9,7 +9,6 @@ import '../../app/icons/app_icons.dart';
 import '../../app/icons/ui_icons.dart';
 import '../../app/layout/content_widths.dart';
 import '../../app/motion/app_overlays.dart';
-import '../../app/theme/func_semantic_tokens.dart';
 import '../../app/ui/ui.dart';
 import '../../app/widgets/app_menu_button.dart';
 import '../../app/widgets/feed/feed_states.dart';
@@ -124,16 +123,16 @@ class ProfileWorkTagHeader extends ConsumerWidget {
 
     return Padding(
       padding: const EdgeInsets.fromLTRB(
-        FuncSpacing.lg,
-        FuncSpacing.sm,
-        FuncSpacing.lg,
+        ParfaitSpacing.lg,
+        ParfaitSpacing.sm,
+        ParfaitSpacing.lg,
         0,
       ),
       child: Align(
         alignment: AlignmentDirectional.centerStart,
         child: Wrap(
-          spacing: FuncSpacing.md,
-          runSpacing: FuncSpacing.xs,
+          spacing: ParfaitSpacing.md,
+          runSpacing: ParfaitSpacing.xs,
           crossAxisAlignment: WrapCrossAlignment.center,
           children: [
             if (totalCount != null && totalCount! > 0)
@@ -244,7 +243,7 @@ class _ProfileWorkTagPickerState extends State<_ProfileWorkTagPicker> {
           maxHeight: MediaQuery.heightOf(context) * 0.72,
         ),
         child: Padding(
-          padding: const EdgeInsets.all(FuncSpacing.lg),
+          padding: const EdgeInsets.all(ParfaitSpacing.lg),
           child: Column(
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -264,7 +263,7 @@ class _ProfileWorkTagPickerState extends State<_ProfileWorkTagPicker> {
                     ),
                 ],
               ),
-              const SizedBox(height: FuncSpacing.sm),
+              const SizedBox(height: ParfaitSpacing.sm),
               ParfaitTextField(
                 controller: _controller,
                 autofocus: true,
@@ -287,7 +286,7 @@ class _ProfileWorkTagPickerState extends State<_ProfileWorkTagPicker> {
                   if (term.isNotEmpty) Navigator.of(context).pop(term);
                 },
               ),
-              const SizedBox(height: FuncSpacing.sm),
+              const SizedBox(height: ParfaitSpacing.sm),
               Flexible(
                 child: ListView(
                   shrinkWrap: true,
