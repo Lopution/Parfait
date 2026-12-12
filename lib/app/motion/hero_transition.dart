@@ -10,9 +10,9 @@ import '../layout/app_breakpoints.dart';
 import '../navigation/func_page.dart' show FuncPage;
 import '../navigation/home_shell_metrics.dart';
 import '../navigation/route_animation.dart';
-import '../theme/func_semantic_tokens.dart';
 import '../ui/chrome/parfait_scaffold.dart';
 import '../ui/theme/parfait_theme_data.dart';
+import '../ui/tokens/parfait_shape.dart';
 import '../widgets/app_top_bar.dart';
 import 'hero_rect_clip.dart';
 import 'liftable_chrome.dart';
@@ -75,7 +75,7 @@ class IllustHeroCardFrame extends StatelessWidget {
     super.key,
     this.cropAspect,
     this.topSquare = false,
-    this.borderRadius = FuncShape.card,
+    this.borderRadius = ParfaitShape.artwork,
     required this.child,
   });
 
@@ -92,7 +92,7 @@ class IllustHeroCardFrame extends StatelessWidget {
   /// it back over the top of the detail image as the flight nears the card.
   final bool topSquare;
 
-  /// Corner radius on the card end; defaults to [FuncShape.card].
+  /// Corner radius on the card end; defaults to [ParfaitShape.artwork].
   final BorderRadius borderRadius;
 
   @override
@@ -1120,7 +1120,7 @@ double _pinnedHeaderChrome(BuildContext context, double statusInset) {
   return total > 0 ? math.max(0, total - statusInset) : 0;
 }
 
-const _illustHeroBorderRadius = FuncShape.card;
+const _illustHeroBorderRadius = ParfaitShape.artwork;
 
 /// The card end's corner radius [detailProgress] of the way to the detail
 /// end: [cardRadius] → square 0. A constant radius used to land rounded then

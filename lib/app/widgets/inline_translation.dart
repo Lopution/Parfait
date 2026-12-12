@@ -10,13 +10,13 @@ import '../../l10n/context.dart';
 import '../clipboard.dart';
 import '../motion/spring_size.dart';
 import '../motion/state_fade.dart';
-import '../theme/func_semantic_tokens.dart';
 import '../icons/app_icons.dart';
 import '../icons/ui_icons.dart';
 import '../ui/controls/parfait_button.dart';
 import '../ui/controls/parfait_selection_area.dart';
 import '../ui/primitives/parfait_divider.dart';
 import '../ui/theme/parfait_theme_data.dart';
+import '../ui/tokens/parfait_shape.dart';
 import '../ui/tokens/parfait_spacing.dart';
 import '../ui/controls/parfait_spinner.dart';
 
@@ -136,7 +136,7 @@ class TranslationPanel extends StatelessWidget {
         children: [
           if (translating)
             const Padding(
-              padding: EdgeInsets.symmetric(vertical: FuncSpacing.sm),
+              padding: EdgeInsets.symmetric(vertical: ParfaitSpacing.sm),
               child: Align(
                 alignment: AlignmentDirectional.centerStart,
                 child: ParfaitSpinner(size: 18, strokeWidth: 2),
@@ -156,11 +156,11 @@ class TranslationPanel extends StatelessWidget {
     final colors = theme.colors;
     final joined = translations.join('\n');
     return Container(
-      margin: const EdgeInsets.only(top: FuncSpacing.xs),
-      padding: const EdgeInsets.all(FuncSpacing.sm),
+      margin: const EdgeInsets.only(top: ParfaitSpacing.xs),
+      padding: const EdgeInsets.all(ParfaitSpacing.sm),
       decoration: BoxDecoration(
         color: colors.surfaces.inset,
-        borderRadius: FuncShape.control,
+        borderRadius: ParfaitShape.control,
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -226,7 +226,7 @@ class _TranslationFailure extends StatelessWidget {
   Widget build(BuildContext context) {
     final colors = ParfaitTheme.colorsOf(context);
     return Padding(
-      padding: const EdgeInsets.only(top: FuncSpacing.xs),
+      padding: const EdgeInsets.only(top: ParfaitSpacing.xs),
       child: Row(
         children: [
           translationNotSetUp(kind)
@@ -240,7 +240,7 @@ class _TranslationFailure extends StatelessWidget {
                   size: _iconSize,
                   color: colors.danger,
                 ),
-          const SizedBox(width: FuncSpacing.sm),
+          const SizedBox(width: ParfaitSpacing.sm),
           Expanded(
             child: Text(
               translationFailureText(context, kind),

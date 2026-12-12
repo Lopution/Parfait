@@ -15,7 +15,7 @@ import '../../layout/sliver_width_builder.dart';
 import '../../layout/window_layout_spec.dart';
 import '../../motion/motion_tokens.dart';
 import '../../navigation/home_shell_metrics.dart';
-import '../../theme/func_semantic_tokens.dart';
+import '../../ui/tokens/parfait_spacing.dart';
 import 'feed_item_cache.dart';
 import 'feed_selection.dart';
 import 'feed_text_warmup.dart';
@@ -167,9 +167,9 @@ class IllustFeedGrid extends ConsumerStatefulWidget {
   /// Feed defaults shared with [IllustGridSkeleton]: the skeleton reads
   /// these so a loading feed already occupies the same slots.
   static const defaultPadding = EdgeInsets.fromLTRB(
-    FuncSpacing.lg - FuncSpacing.xxs,
-    FuncSpacing.md,
-    FuncSpacing.lg - FuncSpacing.xxs,
+    ParfaitSpacing.lg - ParfaitSpacing.xxs,
+    ParfaitSpacing.md,
+    ParfaitSpacing.lg - ParfaitSpacing.xxs,
     0,
   );
   static const defaultMainAxisSpacing = 12.0;

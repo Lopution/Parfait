@@ -10,7 +10,6 @@ import '../../l10n/context.dart';
 import '../clipboard.dart';
 import '../haptics/app_haptics.dart';
 import '../motion/app_overlays.dart';
-import '../theme/func_semantic_tokens.dart';
 import 'display_actions.dart';
 import 'errors/error_details.dart';
 import 'inline_translation.dart';
@@ -21,6 +20,7 @@ import '../ui/containers/parfait_row.dart';
 import '../ui/controls/parfait_button.dart';
 import '../ui/controls/parfait_selection_area.dart';
 import '../ui/theme/parfait_theme_data.dart';
+import '../ui/tokens/parfait_spacing.dart';
 
 /// Direct tag action menu (R3), opened by a long press on a tag: search,
 /// copy, translate — always offered, a Pixiv translation may be missing or
@@ -237,7 +237,9 @@ class _TagActionsState extends ConsumerState<_TagActions>
               ),
             ),
             Padding(
-              padding: const EdgeInsets.symmetric(horizontal: FuncSpacing.lg),
+              padding: const EdgeInsets.symmetric(
+                horizontal: ParfaitSpacing.lg,
+              ),
               child: ParfaitSelectionArea(
                 child: TranslationPanel(
                   translating: translating,

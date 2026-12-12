@@ -19,14 +19,13 @@ import '../../core/comments/comment_actions.dart';
 import '../../core/comments/comment_assets.dart';
 import '../../core/settings/keyboard_heights.dart';
 import '../../l10n/context.dart';
-import '../theme/func_semantic_tokens.dart';
-import '../theme/func_tokens.dart';
 import '../icons/app_icons.dart';
 import '../icons/ui_icons.dart';
 import '../ui/controls/parfait_button.dart';
 import '../ui/controls/parfait_text_field.dart';
 import '../ui/primitives/parfait_tappable.dart';
 import '../ui/theme/parfait_theme_data.dart';
+import '../ui/tokens/parfait_elevation.dart';
 import '../ui/tokens/parfait_shape.dart';
 import '../ui/tokens/parfait_spacing.dart';
 
@@ -513,8 +512,8 @@ class CommentComposerState extends State<CommentComposer>
           color: colors.surfaces.pageGallery,
           border: Border(top: BorderSide(color: colors.neutralHairline)),
           boxShadow: parfait.isDark
-              ? FuncTokens.darkBarShadow
-              : FuncTokens.lightBarShadow,
+              ? ParfaitElevation.darkBarShadow
+              : ParfaitElevation.lightBarShadow,
         ),
         // The bottom slot below takes the bottom inset itself.
         child: SafeArea(
@@ -534,11 +533,11 @@ class CommentComposerState extends State<CommentComposer>
                     // On the page's 16dp margin; the close glyph, not its
                     // target, ends on it (LAYOUT-15).
                     padding: EdgeInsetsDirectional.fromSTEB(
-                      FuncSpacing.lg,
-                      FuncSpacing.sm,
+                      ParfaitSpacing.lg,
+                      ParfaitSpacing.sm,
                       widget.onCancelReply == null
-                          ? FuncSpacing.lg
-                          : FuncSpacing.lg - EdgeIconButtons.glyphInset,
+                          ? ParfaitSpacing.lg
+                          : ParfaitSpacing.lg - EdgeIconButtons.glyphInset,
                       0,
                     ),
                     child: Row(
@@ -571,10 +570,10 @@ class CommentComposerState extends State<CommentComposer>
                 // The field starts on the page's 16dp margin and the send
                 // glyph ends on it (LAYOUT-15).
                 padding: const EdgeInsetsDirectional.fromSTEB(
-                  FuncSpacing.lg,
-                  FuncSpacing.sm,
-                  FuncSpacing.lg - EdgeIconButtons.glyphInset,
-                  FuncSpacing.sm,
+                  ParfaitSpacing.lg,
+                  ParfaitSpacing.sm,
+                  ParfaitSpacing.lg - EdgeIconButtons.glyphInset,
+                  ParfaitSpacing.sm,
                 ),
                 child: Row(
                   crossAxisAlignment: CrossAxisAlignment.end,
@@ -713,8 +712,8 @@ class CommentComposerState extends State<CommentComposer>
         // The images, not their cells, line up with the 16dp margin; an
         // emoji sits 4dp inside its cell.
         final side = isEmoji
-            ? FuncSpacing.lg - FuncSpacing.xxs
-            : FuncSpacing.lg;
+            ? ParfaitSpacing.lg - ParfaitSpacing.xxs
+            : ParfaitSpacing.lg;
         final cellWidth =
             (constraints.maxWidth -
                 2 * side -
@@ -727,9 +726,9 @@ class CommentComposerState extends State<CommentComposer>
             // The last row clears the navigation bar the panel covers.
             padding: EdgeInsets.fromLTRB(
               side,
-              FuncSpacing.sm,
+              ParfaitSpacing.sm,
               side,
-              FuncSpacing.sm + MediaQuery.viewPaddingOf(context).bottom,
+              ParfaitSpacing.sm + MediaQuery.viewPaddingOf(context).bottom,
             ),
             keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
             gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
@@ -748,7 +747,7 @@ class CommentComposerState extends State<CommentComposer>
                   borderRadius: ParfaitShape.control,
                   onTap: () => _insertEmoji(name),
                   child: Padding(
-                    padding: const EdgeInsets.all(FuncSpacing.xxs),
+                    padding: const EdgeInsets.all(ParfaitSpacing.xxs),
                     child: ExcludeSemantics(
                       child: Image.asset(commentEmojiAsset(name)),
                     ),

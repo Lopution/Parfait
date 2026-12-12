@@ -3,10 +3,10 @@ import 'dart:async';
 import 'package:flutter/widgets.dart';
 
 import '../motion/motion_tokens.dart';
-import '../theme/func_semantic_tokens.dart';
 import '../ui/primitives/parfait_tappable.dart';
 import '../ui/theme/parfait_theme_data.dart';
 import '../ui/tokens/parfait_shape.dart';
+import '../ui/tokens/parfait_spacing.dart';
 import 'fit_label.dart';
 import 'func_bottom_nav_surface.dart';
 
@@ -166,7 +166,7 @@ class _FuncBottomNavItemState extends State<FuncBottomNavItem>
             mainAxisSize: MainAxisSize.min,
             children: [
               Icon(resolvedIcon, size: widget.iconSize, color: dockIconColor),
-              const SizedBox(height: FuncSpacing.xs / 2),
+              const SizedBox(height: ParfaitSpacing.xs / 2),
               Padding(
                 padding: EdgeInsets.symmetric(horizontal: widget.labelInset),
                 child: FitLabel(
@@ -203,7 +203,7 @@ class _FuncBottomNavItemState extends State<FuncBottomNavItem>
         final rowChild = Padding(
           padding: EdgeInsets.symmetric(
             horizontal: widget.rowInset,
-            vertical: FuncSpacing.sm,
+            vertical: ParfaitSpacing.sm,
           ),
           child: Row(
             mainAxisSize: MainAxisSize.min,
@@ -263,7 +263,7 @@ class FuncBottomNavInert extends StatelessWidget {
     final row = SizedBox(
       height: height,
       child: Padding(
-        padding: const EdgeInsets.all(FuncSpacing.xs),
+        padding: const EdgeInsets.all(ParfaitSpacing.xs),
         child: DockDirectTintScope(
           directTint: true,
           child: Row(

@@ -8,10 +8,9 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/settings/preference_keys.dart';
 import '../../core/settings/shared_preferences.dart';
 import '../ui/theme/parfait_theme_data.dart';
+import '../ui/tokens/parfait_spacing.dart';
 import '../motion/motion_tokens.dart';
 import '../navigation/home_shell_metrics.dart';
-import '../theme/func_semantic_tokens.dart';
-import '../theme/func_tokens.dart';
 import 'input_modality.dart';
 import 'window_layout_spec.dart';
 
@@ -56,7 +55,7 @@ class TwoPane extends StatefulWidget {
 }
 
 class _TwoPaneState extends State<TwoPane> {
-  static const double _dragHandleHitWidth = FuncSpacing.sm;
+  static const double _dragHandleHitWidth = ParfaitSpacing.sm;
   static const double _dividerLineWidth = 1;
   static const double _minPrimaryWidth = 280;
   static const double _minFoldSideWidth = 200;
@@ -387,7 +386,7 @@ class _TwoPaneState extends State<TwoPane> {
                         width: _dividerLineWidth,
                         color: highlight
                             ? colors.accentGraphic.withValues(alpha: 0.7)
-                            : FuncTokens.transparent,
+                            : const Color(0x00000000),
                       ),
                     ),
                   ),

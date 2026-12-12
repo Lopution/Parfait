@@ -101,9 +101,51 @@ void main() {
                 reason: '$tag dark elevated +1 lift',
               );
             }
+            for (final pair in [
+              tokens.networkProbeSuccess,
+              tokens.networkProbeWarning,
+              tokens.networkProbeError,
+              tokens.networkProbeEch,
+              tokens.networkProbeNoSni,
+              tokens.networkProbeNeutral,
+            ]) {
+              expect(
+                ParfaitColorEngine.contrastRatio(
+                  pair.foreground,
+                  pair.background,
+                ),
+                greaterThanOrEqualTo(4.5),
+                reason: '$tag probe badge contrast',
+              );
+            }
           }
         }
       }
+      // Scheme A token ladder & ui.dart exports.
+      expect(
+        ParfaitShape.coverCompact,
+        const BorderRadius.all(Radius.circular(4)),
+      );
+      expect(ParfaitShape.badge, const BorderRadius.all(Radius.circular(6)));
+      expect(ParfaitShape.cover, const BorderRadius.all(Radius.circular(6)));
+      expect(ParfaitShape.artwork, const BorderRadius.all(Radius.circular(12)));
+      expect(ParfaitSpacing.lgPlus, 20);
+      expect(ParfaitSpacing.xl, 24);
+      expect(ParfaitSpacing.xxl, 32);
+      expect(ParfaitSpacing.xxxl, 48);
+      expect(ParfaitSpacing.dialogPadding, const EdgeInsets.all(24));
+      final base = ParfaitThemeData.resolve(brightness: Brightness.light);
+      expect(base.typography.bodyMedium.tabular.fontFeatures, isNotEmpty);
+      expect(
+        parfaitThemeForCustomSurface(
+          base: base,
+          brightness: Brightness.dark,
+          background: const Color(0xFF101010),
+          foreground: const Color(0xFFEEEEEE),
+          secondary: const Color(0xFFAAAAAA),
+        ).brightness,
+        Brightness.dark,
+      );
     },
   );
 

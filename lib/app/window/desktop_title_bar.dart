@@ -175,8 +175,8 @@ class DesktopChromeMetrics extends InheritedWidget {
           : _macFallbackTrafficLightWidth;
       final lightHeight = hostMetrics.trafficLightHeight > 0
           ? hostMetrics.trafficLightHeight
-          : ParfaitSpacing.xxl;
-      final barHeight = math.max(ParfaitSpacing.xxl, lightHeight);
+          : ParfaitSpacing.xl;
+      final barHeight = math.max(ParfaitSpacing.xl, lightHeight);
       return DesktopChromeMetrics(
         titleBarHeight: barHeight,
         leadingInset: lightWidth,
@@ -188,7 +188,7 @@ class DesktopChromeMetrics extends InheritedWidget {
       );
     }
     return DesktopChromeMetrics(
-      titleBarHeight: ParfaitSpacing.xxl,
+      titleBarHeight: ParfaitSpacing.xl,
       trailingInset: _windowsControlsWidth,
       isMaximized: hostMetrics.isMaximized,
       isActive: hostMetrics.isActive,
@@ -547,7 +547,7 @@ class _FullscreenHoverOverlay extends StatelessWidget {
         onEnter: (_) => onHoverChanged(true),
         onExit: (_) => onHoverChanged(false),
         child: SizedBox(
-          height: revealed ? ParfaitSpacing.xxl : ParfaitSpacing.sm,
+          height: revealed ? ParfaitSpacing.xl : ParfaitSpacing.sm,
           child: IgnorePointer(
             ignoring: !revealed,
             child: AnimatedOpacity(
@@ -564,7 +564,7 @@ class _FullscreenHoverOverlay extends StatelessWidget {
                         : ParfaitElevation.groupLight,
                   ),
                   child: DesktopWindowCaptionButtons(
-                    height: ParfaitSpacing.xxl,
+                    height: ParfaitSpacing.xl,
                     isMaximized: true,
                     isActive: hostMetrics.isActive,
                     nativeHoveredButton: '',

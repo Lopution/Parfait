@@ -47,7 +47,6 @@ import '../../../app/window/desktop_command_bar_scope.dart';
 import '../../../app/window/desktop_title_bar.dart';
 import '../../../l10n/context.dart';
 import '../../../app/theme/func_semantic_tokens.dart';
-import '../../../app/ui/theme/material_host_adapter.dart';
 import '../../../app/ui/ui.dart';
 import '../detail/widgets/detail_page_counter.dart' show PageCountPill;
 import '../../../app/icons/app_icons.dart';

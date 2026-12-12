@@ -4,6 +4,7 @@ import 'package:flutter/widgets.dart';
 
 import '../ui/controls/parfait_button.dart';
 import '../ui/theme/parfait_theme_data.dart';
+import '../ui/tokens/parfait_spacing.dart';
 
 import '../../core/search/search_models.dart';
 import '../../l10n/context.dart';
@@ -15,7 +16,6 @@ import '../navigation/home_shell_metrics.dart';
 import '../navigation/keyboard_back.dart';
 import '../navigation/route_search_facade.dart';
 import '../pull_to_refresh.dart';
-import '../theme/func_semantic_tokens.dart';
 import '../window/desktop_command_bar_scope.dart';
 import 'func_bottom_nav.dart';
 import 'search_field_button.dart';
@@ -65,8 +65,8 @@ class HeaderSearch extends StatelessWidget {
 
   /// Off the bar's own edge, as the field's rounded end needs.
   static const EdgeInsetsGeometry _padding = EdgeInsetsDirectional.only(
-    start: FuncSpacing.sm,
-    end: FuncSpacing.lg,
+    start: ParfaitSpacing.sm,
+    end: ParfaitSpacing.lg,
   );
 
   @override

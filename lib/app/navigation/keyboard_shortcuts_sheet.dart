@@ -5,10 +5,11 @@ import 'package:flutter/widgets.dart';
 
 import '../ui/controls/parfait_button.dart';
 import '../ui/theme/parfait_theme_data.dart';
+import '../ui/tokens/parfait_shape.dart';
+import '../ui/tokens/parfait_spacing.dart';
 
 import '../../l10n/context.dart';
 import '../motion/app_overlays.dart';
-import '../theme/func_semantic_tokens.dart';
 
 bool _shortcutsSheetOpen = false;
 
@@ -98,10 +99,10 @@ class _KeyboardShortcutsDialog extends StatelessWidget {
       child: SafeArea(
         child: Padding(
           padding: const EdgeInsets.fromLTRB(
-            FuncSpacing.xl,
-            FuncSpacing.lg,
-            FuncSpacing.xl,
-            FuncSpacing.lg,
+            ParfaitSpacing.xl,
+            ParfaitSpacing.lg,
+            ParfaitSpacing.xl,
+            ParfaitSpacing.lg,
           ),
           child: Column(
             mainAxisSize: MainAxisSize.min,
@@ -124,25 +125,25 @@ class _KeyboardShortcutsDialog extends StatelessWidget {
                   ),
                 ],
               ),
-              const SizedBox(height: FuncSpacing.md),
+              const SizedBox(height: ParfaitSpacing.md),
               Flexible(
                 child: SingleChildScrollView(
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
                       for (var i = 0; i < groups.length; i++) ...[
-                        if (i > 0) const SizedBox(height: FuncSpacing.lg),
+                        if (i > 0) const SizedBox(height: ParfaitSpacing.lg),
                         Text(
                           groups[i].title,
                           style: theme.typography.labelLarge.copyWith(
                             color: theme.colors.textSecondary,
                           ),
                         ),
-                        const SizedBox(height: FuncSpacing.xs),
+                        const SizedBox(height: ParfaitSpacing.xs),
                         for (final item in groups[i].items)
                           Padding(
                             padding: const EdgeInsets.symmetric(
-                              vertical: FuncSpacing.xs,
+                              vertical: ParfaitSpacing.xs,
                             ),
                             child: Row(
                               children: [
@@ -152,7 +153,7 @@ class _KeyboardShortcutsDialog extends StatelessWidget {
                                     style: theme.typography.bodyMedium,
                                   ),
                                 ),
-                                const SizedBox(width: FuncSpacing.md),
+                                const SizedBox(width: ParfaitSpacing.md),
                                 _ShortcutKeyBadge(label: item.keys),
                               ],
                             ),
@@ -181,13 +182,13 @@ class _ShortcutKeyBadge extends StatelessWidget {
     return DecoratedBox(
       decoration: BoxDecoration(
         color: theme.colors.surfaces.floating,
-        borderRadius: FuncShape.badge,
+        borderRadius: ParfaitShape.badge,
         border: Border.all(color: theme.colors.divider),
       ),
       child: Padding(
         padding: const EdgeInsets.symmetric(
-          horizontal: FuncSpacing.sm,
-          vertical: FuncSpacing.xs,
+          horizontal: ParfaitSpacing.sm,
+          vertical: ParfaitSpacing.xs,
         ),
         child: Text(
           label,

@@ -213,3 +213,74 @@ class ParfaitTheme extends InheritedModel<ParfaitThemeAspect> {
     return false;
   }
 }
+
+/// Resolves [ParfaitThemeData] overridden with a custom reader palette
+/// (such as Novel Reader Paper/Sepia/Night).
+ParfaitThemeData parfaitThemeForCustomSurface({
+  required ParfaitThemeData base,
+  required Brightness brightness,
+  required Color background,
+  required Color foreground,
+  required Color secondary,
+}) {
+  final resolved = ParfaitThemeData.resolve(
+    brightness: brightness,
+    platform: base.platform,
+    pureBlack: base.preferPureBlackDark,
+    accentPalette: base.accentPalette,
+    customAccentArgb: base.customAccentArgb,
+    colorStyle: base.colorStyle,
+    systemAccentSeed: base.systemAccentSeed,
+    fontFamilyFallback: base.typography.bodyMedium.fontFamilyFallback,
+  );
+  final c = resolved.colors;
+  return resolved.copyWith(
+    typography: ParfaitTypography.resolve(
+      textPrimary: foreground,
+      textSecondary: secondary,
+      platform: base.platform,
+      fontFamilyFallback: base.typography.bodyMedium.fontFamilyFallback,
+    ),
+    colors: ParfaitColorTokens(
+      brightness: brightness,
+      pureBlack: c.pureBlack,
+      surfaces: ParfaitSurfaceSet(
+        pageGallery: background,
+        pageGrouped: background,
+        group: c.surfaces.group,
+        inset: c.surfaces.inset,
+        insetDeep: c.surfaces.insetDeep,
+        floating: c.surfaces.floating,
+      ),
+      elevatedSurfaces: c.elevatedSurfaces,
+      textPrimary: foreground,
+      textSecondary: secondary,
+      textTertiary: foreground.withValues(alpha: 0.36),
+      accentFill: c.accentFill,
+      onAccent: c.onAccent,
+      accentGraphic: c.accentGraphic,
+      accentText: c.accentText,
+      accentSoft: c.accentSoft,
+      accentSoftBorder: c.accentSoftBorder,
+      bookmarked: c.bookmarked,
+      success: c.success,
+      onSuccess: c.onSuccess,
+      successSoft: c.successSoft,
+      warning: c.warning,
+      onWarning: c.onWarning,
+      warningSoft: c.warningSoft,
+      danger: c.danger,
+      onDanger: c.onDanger,
+      dangerSoft: c.dangerSoft,
+      info: c.info,
+      onInfo: c.onInfo,
+      infoSoft: c.infoSoft,
+      hoverOverlay: c.hoverOverlay,
+      pressOverlay: c.pressOverlay,
+      focusRing: c.focusRing,
+      divider: foreground.withValues(alpha: 0.12),
+      specularBorder: c.specularBorder,
+      scrim: c.scrim,
+    ),
+  );
+}

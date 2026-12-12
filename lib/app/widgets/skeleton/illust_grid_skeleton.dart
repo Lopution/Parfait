@@ -1,16 +1,15 @@
 import 'dart:math' as math;
 
 import 'package:flutter/widgets.dart';
-
-import '../../ui/tokens/parfait_spacing.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/settings/settings_controller.dart';
 import '../../layout/form_factor.dart';
 import '../../layout/window_layout_spec.dart';
 import '../../navigation/home_shell_metrics.dart';
-import '../../theme/func_semantic_tokens.dart';
 import '../../ui/theme/parfait_theme_data.dart';
+import '../../ui/tokens/parfait_shape.dart';
+import '../../ui/tokens/parfait_spacing.dart';
 import '../feed/feed_grid.dart';
 import '../feed/illust_card.dart';
 import 'func_skeleton.dart';
@@ -231,7 +230,7 @@ class _SkeletonColumn extends StatelessWidget {
   }) {
     final textHeight = _lineHeight(titleStyle) + _lineHeight(authorStyle);
     return columnWidth * ratio +
-        FuncSpacing.xs +
+        ParfaitSpacing.xs +
         math.max(textHeight, footerMinHeight);
   }
 
@@ -239,7 +238,7 @@ class _SkeletonColumn extends StatelessWidget {
       (style.fontSize ?? 14) * (style.height ?? 1.2);
 }
 
-/// One skeleton card: image bone at [FuncShape.card], then the 12dp-indented
+/// One skeleton card: image bone at [ParfaitShape.artwork], then the 12dp-indented
 /// title/author line pair matching `illust_card.dart`'s text block height.
 /// The bookmark button itself is not painted, while its row height is reserved.
 class _SkeletonCard extends StatelessWidget {
@@ -266,9 +265,9 @@ class _SkeletonCard extends StatelessWidget {
         SkeletonBone(
           width: columnWidth,
           height: imageHeight,
-          borderRadius: FuncShape.card,
+          borderRadius: ParfaitShape.artwork,
         ),
-        const SizedBox(height: FuncSpacing.xs),
+        const SizedBox(height: ParfaitSpacing.xs),
         ConstrainedBox(
           constraints: BoxConstraints(minHeight: footerMinHeight),
           child: Align(

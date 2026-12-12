@@ -1,5 +1,7 @@
 import 'package:flutter/widgets.dart';
 
+export '../ui/tokens/parfait_typography.dart' show TabularFigures;
+
 /// Fixed spacing scale. Pages must pick from this ladder instead of
 /// inventing one-off paddings.
 abstract final class FuncSpacing {
@@ -42,11 +44,4 @@ abstract final class FuncShape {
     BorderRadius radius, {
     BorderSide side = BorderSide.none,
   }) => RoundedSuperellipseBorder(borderRadius: radius, side: side);
-}
-
-/// Digits of equal width, so a changing number does not shift its
-/// neighbours (counts, page numbers, progress).
-extension TabularFigures on TextStyle {
-  TextStyle get tabular =>
-      copyWith(fontFeatures: const [FontFeature.tabularFigures()]);
 }

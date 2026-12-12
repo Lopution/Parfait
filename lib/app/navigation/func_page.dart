@@ -12,8 +12,8 @@ import '../motion/hero_transition.dart'
     show HeroBarsCover, HeroLiftHole, HeroPageCover;
 import '../motion/motion_tokens.dart';
 import '../motion/page_transitions.dart';
-import '../theme/func_semantic_tokens.dart' show FuncShape;
 import '../ui/theme/parfait_theme_data.dart';
+import '../ui/tokens/parfait_shape.dart';
 import 'frozen_while_hidden.dart';
 import 'home_shell_metrics.dart';
 import 'route_animation.dart';
@@ -464,7 +464,7 @@ class _FuncPageRoute<T> extends PageRoute<T> {
                 borderRadius: hasMotionDrag
                     ? BorderRadius.lerp(
                         BorderRadius.zero,
-                        FuncShape.dialog,
+                        ParfaitShape.dialog,
                         drag.progress.clamp(0.0, 1.0),
                       )!
                     : BorderRadius.zero,

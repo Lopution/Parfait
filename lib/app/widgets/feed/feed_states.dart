@@ -16,7 +16,7 @@ import '../../ui/controls/parfait_spinner.dart';
 import '../errors/error_details.dart';
 import '../../icons/app_icons.dart';
 import '../../icons/ui_icons.dart';
-import '../../theme/func_semantic_tokens.dart';
+import '../../ui/tokens/parfait_spacing.dart';
 import '../../ui/chrome/parfait_scaffold.dart';
 import '../../ui/controls/parfait_button.dart';
 import '../../ui/primitives/parfait_status_badge.dart';
@@ -39,7 +39,7 @@ class FeedTail extends StatelessWidget {
     this.errorTitle,
     required this.retryLabel,
     this.endMessage,
-    this.padding = const EdgeInsets.all(FuncSpacing.lg),
+    this.padding = const EdgeInsets.all(ParfaitSpacing.lg),
   });
 
   final PagedFeedState feed;
@@ -58,7 +58,7 @@ class FeedTail extends StatelessWidget {
     if (feed.showLoadMoreSpinner) {
       return const Center(
         child: Padding(
-          padding: EdgeInsets.all(FuncSpacing.lg),
+          padding: EdgeInsets.all(ParfaitSpacing.lg),
           child: ParfaitSpinner(size: 20),
         ),
       );
@@ -68,7 +68,7 @@ class FeedTail extends StatelessWidget {
       final retry = onRetry;
       final tail = Center(
         child: Padding(
-          padding: const EdgeInsets.all(FuncSpacing.lg),
+          padding: const EdgeInsets.all(ParfaitSpacing.lg),
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
@@ -118,7 +118,7 @@ class FeedTail extends StatelessWidget {
         ),
       );
     }
-    return const SizedBox(height: FuncSpacing.lg);
+    return const SizedBox(height: ParfaitSpacing.lg);
   }
 }
 
@@ -140,7 +140,7 @@ class FeedLoading extends StatelessWidget {
         children: [
           ParfaitSpinner(semanticsLabel: label),
           if (label != null) ...[
-            const SizedBox(height: FuncSpacing.md),
+            const SizedBox(height: ParfaitSpacing.md),
             Text(
               label!,
               style: ParfaitTheme.of(context).typography.bodySmall.copyWith(
@@ -212,13 +212,13 @@ class FeedEmpty extends StatelessWidget {
       mainAxisSize: MainAxisSize.min,
       children: [
         _StatusIcon(icon),
-        const SizedBox(height: FuncSpacing.lg),
+        const SizedBox(height: ParfaitSpacing.lg),
         _StatusTitle(title),
         if (error != null) ...[
-          const SizedBox(height: FuncSpacing.sm),
+          const SizedBox(height: ParfaitSpacing.sm),
           ..._errorDetailWidgets(context, action: title, error: error!),
         ] else if (detail != null) ...[
-          const SizedBox(height: FuncSpacing.sm),
+          const SizedBox(height: ParfaitSpacing.sm),
           Text(
             detail!,
             style: _secondaryBodyStyle(context),
@@ -226,10 +226,10 @@ class FeedEmpty extends StatelessWidget {
           ),
         ],
         if (onRefresh != null || onAction != null) ...[
-          const SizedBox(height: FuncSpacing.md),
+          const SizedBox(height: ParfaitSpacing.md),
           Wrap(
-            spacing: FuncSpacing.md,
-            runSpacing: FuncSpacing.sm,
+            spacing: ParfaitSpacing.md,
+            runSpacing: ParfaitSpacing.sm,
             alignment: WrapAlignment.center,
             children: [
               if (onRefresh != null)
@@ -253,7 +253,7 @@ class FeedEmpty extends StatelessWidget {
     final content = StateFade.onMount(
       child: _StatusCenter(
         child: SingleChildScrollView(
-          padding: const EdgeInsets.all(FuncSpacing.xl),
+          padding: const EdgeInsets.all(ParfaitSpacing.xl),
           physics: error == null ? const _OverflowScrollPhysics() : null,
           child: column,
         ),
@@ -360,10 +360,10 @@ class FeedError extends StatelessWidget {
       mainAxisSize: MainAxisSize.min,
       children: [
         const _StatusIcon(AppIcons.cloudOff),
-        const SizedBox(height: FuncSpacing.lg),
+        const SizedBox(height: ParfaitSpacing.lg),
         _StatusTitle(title),
         if (error != null) ...[
-          const SizedBox(height: FuncSpacing.sm),
+          const SizedBox(height: ParfaitSpacing.sm),
           ..._errorDetailWidgets(
             context,
             action: title,
@@ -371,10 +371,10 @@ class FeedError extends StatelessWidget {
             category: category,
           ),
         ],
-        const SizedBox(height: FuncSpacing.md),
+        const SizedBox(height: ParfaitSpacing.md),
         Wrap(
-          spacing: FuncSpacing.sm,
-          runSpacing: FuncSpacing.sm,
+          spacing: ParfaitSpacing.sm,
+          runSpacing: ParfaitSpacing.sm,
           alignment: WrapAlignment.center,
           crossAxisAlignment: WrapCrossAlignment.center,
           children: [
@@ -402,11 +402,11 @@ class FeedError extends StatelessWidget {
         child: _StatusCenter(
           child: scrollable
               ? SingleChildScrollView(
-                  padding: const EdgeInsets.all(FuncSpacing.xl),
+                  padding: const EdgeInsets.all(ParfaitSpacing.xl),
                   child: column,
                 )
               : Padding(
-                  padding: const EdgeInsets.all(FuncSpacing.xl),
+                  padding: const EdgeInsets.all(ParfaitSpacing.xl),
                   child: column,
                 ),
         ),

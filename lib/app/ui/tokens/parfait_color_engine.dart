@@ -162,6 +162,30 @@ class ParfaitColorTokens {
     alpha: brightness == Brightness.dark ? 0.28 : 0.22,
   );
 
+  /// Translucent pill fill floating over artwork (`>= 4.5:1` under white).
+  Color get imageControl => const Color(0x8C000000);
+
+  /// High-contrast foreground glyphs over [imageControl] or dark media chrome.
+  Color get onImageControl => const Color(0xFFFFFFFF);
+
+  /// Translucent selection / download-mode wash over artwork.
+  Color get imageOverlay => const Color(0x3DFFFFFF);
+
+  /// Calibrated semantic tones for network probe diagnostics (`>= 4.5:1`).
+  Color get networkProbeDnsWarning => warning;
+  ({Color background, Color foreground}) get networkProbeSuccess =>
+      (background: success, foreground: onSuccess);
+  ({Color background, Color foreground}) get networkProbeWarning =>
+      (background: warning, foreground: onWarning);
+  ({Color background, Color foreground}) get networkProbeError =>
+      (background: danger, foreground: onDanger);
+  ({Color background, Color foreground}) get networkProbeEch =>
+      (background: info, foreground: onInfo);
+  ({Color background, Color foreground}) get networkProbeNoSni =>
+      (background: accentFill, foreground: onAccent);
+  ({Color background, Color foreground}) get networkProbeNeutral =>
+      (background: textSecondary, foreground: surfaces.pageGallery);
+
   @override
   bool operator ==(Object other) {
     if (identical(this, other)) return true;
@@ -340,7 +364,7 @@ abstract final class ParfaitColorEngine {
     final onDanger = dark ? const Color(0xFF3E050A) : const Color(0xFFFFFFFF);
     final success = dark ? const Color(0xFF5AD49A) : const Color(0xFF178754);
     final onSuccess = dark ? const Color(0xFF04301D) : const Color(0xFFFFFFFF);
-    final warning = dark ? const Color(0xFFFFBE5C) : const Color(0xFFB56200);
+    final warning = dark ? const Color(0xFFFFBE5C) : const Color(0xFFB05D00);
     final onWarning = dark ? const Color(0xFF3A1E00) : const Color(0xFFFFFFFF);
     final info = dark ? const Color(0xFF7BB3FF) : const Color(0xFF1D6CE0);
     final onInfo = dark ? const Color(0xFF062149) : const Color(0xFFFFFFFF);

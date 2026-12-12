@@ -1,7 +1,6 @@
 import 'package:flutter/widgets.dart';
 
 import '../../app/theme/func_tokens.dart';
-import '../../app/ui/theme/material_host_adapter.dart';
 import '../../app/ui/theme/parfait_theme_data.dart';
 import '../../core/novel/reader_settings.dart';
 

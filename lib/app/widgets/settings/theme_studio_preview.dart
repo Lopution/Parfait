@@ -311,7 +311,7 @@ class _MiniGalleryPane extends StatelessWidget {
       child: Padding(
         padding: const EdgeInsets.fromLTRB(
           ParfaitSpacing.sm,
-          ParfaitSpacing.xxl + ParfaitSpacing.xs,
+          ParfaitSpacing.xl + ParfaitSpacing.xs,
           ParfaitSpacing.sm,
           ParfaitSpacing.touchMin,
         ),
@@ -400,7 +400,7 @@ class _MiniSettingsPane extends StatelessWidget {
       child: Padding(
         padding: const EdgeInsets.fromLTRB(
           ParfaitSpacing.sm,
-          ParfaitSpacing.xxl + ParfaitSpacing.sm,
+          ParfaitSpacing.xxl,
           ParfaitSpacing.sm,
           ParfaitSpacing.touchMin,
         ),

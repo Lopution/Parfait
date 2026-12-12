@@ -31,6 +31,7 @@ export 'primitives/parfait_surface.dart';
 export 'primitives/parfait_tappable.dart';
 export 'primitives/parfait_tooltip.dart';
 export 'theme/glass_scope.dart';
+export 'theme/material_host_adapter.dart' show ParfaitThemeScope;
 export 'theme/parfait_theme_data.dart';
 export 'theme/surface_scope.dart';
 export 'tokens/parfait_color_engine.dart';

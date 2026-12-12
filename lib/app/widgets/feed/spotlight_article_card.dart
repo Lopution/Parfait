@@ -5,10 +5,10 @@ import '../../format/app_format.dart';
 import '../../icons/app_icons.dart';
 import '../../navigation/route_facade.dart';
 import '../../pixiv_image.dart';
-import '../../theme/func_semantic_tokens.dart';
 import '../../ui/primitives/parfait_tappable.dart';
 import '../../ui/theme/parfait_theme_data.dart';
 import '../../ui/tokens/parfait_shape.dart';
+import '../../ui/tokens/parfait_spacing.dart';
 import 'illust_card.dart';
 
 /// One pixivision article, shaped like a work card: a 16:9 image clipped
@@ -36,7 +36,7 @@ class SpotlightArticleCard extends StatelessWidget {
     final publishDate = article.publishDate;
     return ParfaitTappable(
       scaleOnPress: true,
-      borderRadius: ParfaitShape.card,
+      borderRadius: ParfaitShape.artwork,
       hoverColor: colors.hoverOverlay,
       highlightColor: const Color(0x00000000),
       focusRingColor: colors.focusRing,
@@ -50,7 +50,7 @@ class SpotlightArticleCard extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           ClipRSuperellipse(
-            borderRadius: FuncShape.card,
+            borderRadius: ParfaitShape.artwork,
             child: AspectRatio(
               aspectRatio: imageAspectRatio,
               child: thumbnailUrl == null
@@ -71,9 +71,9 @@ class SpotlightArticleCard extends StatelessWidget {
           Padding(
             padding: const EdgeInsets.fromLTRB(
               IllustCard.textIndent,
-              FuncSpacing.xs,
+              ParfaitSpacing.xs,
               IllustCard.textIndent,
-              FuncSpacing.sm,
+              ParfaitSpacing.sm,
             ),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -85,7 +85,7 @@ class SpotlightArticleCard extends StatelessWidget {
                   overflow: TextOverflow.ellipsis,
                 ),
                 if (publishDate != null) ...[
-                  const SizedBox(height: FuncSpacing.xs),
+                  const SizedBox(height: ParfaitSpacing.xs),
                   Text(
                     AppFormat.date(context, publishDate),
                     style: theme.typography.bodySmall.copyWith(

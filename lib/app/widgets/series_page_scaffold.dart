@@ -12,7 +12,6 @@ import '../../core/watchlist/watchlist_store.dart';
 import '../../l10n/context.dart';
 import '../icons/ui_icons.dart';
 import '../layout/content_widths.dart';
-import '../theme/func_semantic_tokens.dart';
 import '../ui/ui.dart';
 import '../window/desktop_command_bar_scope.dart';
 import 'app_top_bar.dart';
@@ -227,19 +226,19 @@ class _SeriesHeaderFrameState extends ConsumerState<SeriesHeaderFrame> {
             constraints: const BoxConstraints(maxWidth: ContentWidths.article),
             child: Padding(
               padding: const EdgeInsets.fromLTRB(
-                FuncSpacing.lg,
-                FuncSpacing.sm,
-                FuncSpacing.lg,
-                FuncSpacing.md,
+                ParfaitSpacing.lg,
+                ParfaitSpacing.sm,
+                ParfaitSpacing.lg,
+                ParfaitSpacing.md,
               ),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   widget.topContent,
-                  const SizedBox(height: FuncSpacing.md),
+                  const SizedBox(height: ParfaitSpacing.md),
                   widget.actions,
                   if (widget.caption.isNotEmpty) ...[
-                    const SizedBox(height: FuncSpacing.sm),
+                    const SizedBox(height: ParfaitSpacing.sm),
                     ExpandableText(
                       TextSpan(text: widget.caption),
                       maxLines: 3,
@@ -252,7 +251,7 @@ class _SeriesHeaderFrameState extends ConsumerState<SeriesHeaderFrame> {
           ),
         ),
         Padding(
-          padding: const EdgeInsets.symmetric(horizontal: FuncSpacing.lg),
+          padding: const EdgeInsets.symmetric(horizontal: ParfaitSpacing.lg),
           child: ParfaitDivider(color: ParfaitTheme.colorsOf(context).divider),
         ),
       ],
@@ -312,8 +311,8 @@ class SeriesPrimaryActions extends StatelessWidget {
         // Side by side while both fit whole; a narrow screen or large text
         // stacks them, primary first, rather than cutting a label.
         OverflowBar(
-          spacing: FuncSpacing.sm,
-          overflowSpacing: FuncSpacing.sm,
+          spacing: ParfaitSpacing.sm,
+          overflowSpacing: ParfaitSpacing.sm,
           children: [
             ?primary,
             WatchlistToggle(

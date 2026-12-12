@@ -2,14 +2,14 @@ import 'package:flutter/foundation.dart' show listEquals;
 import 'package:material_ui/material_ui.dart';
 
 import '../../../core/settings/theme_appearance_settings.dart';
-import '../../theme/func_tokens.dart';
 import '../../theme/replica_theme.dart';
 import '../../theme/system_colors.dart';
 import '../chrome/parfait_scaffold.dart';
-import '../tokens/parfait_color_engine.dart';
-import '../tokens/parfait_typography.dart';
+import '../tokens/parfait_palette.dart';
 import 'parfait_theme_data.dart';
 import 'surface_scope.dart';
+
+export 'parfait_theme_data.dart' show parfaitThemeForCustomSurface;
 
 /// Bridges [ParfaitThemeData] into Material's [ThemeData.extensions] so bare
 /// `MaterialApp(theme: replicaTheme(...))` widget tests resolve the exact
@@ -97,7 +97,6 @@ ThemeData replicaTheme(
         fontFamilyFallback: effectiveFallback,
       );
   final colors = resolvedParfait.colors;
-  T pick<T>(T darkValue, T lightValue) => dark ? darkValue : lightValue;
   final (
     background,
     containerLowest,
@@ -105,89 +104,61 @@ ThemeData replicaTheme(
     container,
     containerHigh,
     containerHighest,
-  ) = appearance.colorStyle == ThemeColorStyle.tinted
+  ) = dark
       ? (
           colors.surfaces.pageGallery,
+          oled
+              ? colors.surfaces.pageGallery
+              : Color.lerp(
+                  colors.surfaces.pageGallery,
+                  const Color(0xFF000000),
+                  0.35,
+                )!,
           colors.surfaces.group,
-          colors.surfaces.pageGrouped,
           colors.surfaces.inset,
           colors.surfaces.floating,
           colors.surfaces.insetDeep,
         )
-      : oled
-      ? (
-          FuncTokens.darkPureBlackBackground,
-          FuncTokens.darkPureBlackContainerLowest,
-          FuncTokens.darkPureBlackContainerLow,
-          FuncTokens.darkPureBlackContainer,
-          FuncTokens.darkPureBlackContainerHigh,
-          FuncTokens.darkPureBlackContainerHighest,
-        )
-      : pick(
-          (
-            FuncTokens.darkBackground,
-            FuncTokens.darkContainerLowest,
-            FuncTokens.darkContainerLow,
-            FuncTokens.darkContainer,
-            FuncTokens.darkContainerHigh,
-            FuncTokens.darkContainerHighest,
-          ),
-          (
-            FuncTokens.lightBackground,
-            FuncTokens.lightContainerLowest,
-            FuncTokens.lightContainerLow,
-            FuncTokens.lightContainer,
-            FuncTokens.lightContainerHigh,
-            FuncTokens.lightContainerHighest,
-          ),
+      : (
+          colors.surfaces.pageGallery,
+          colors.surfaces.group,
+          colors.surfaces.pageGrouped,
+          colors.surfaces.inset,
+          colors.surfaces.insetDeep,
+          Color.lerp(colors.surfaces.insetDeep, const Color(0xFF000000), 0.04)!,
         );
 
-  final inverseSurface = pick(
-    FuncTokens.darkInverseSurface,
-    FuncTokens.lightInverseSurface,
-  );
-  final text = pick(FuncTokens.darkText, FuncTokens.lightText);
-  final subdued = pick(FuncTokens.darkSubdued, FuncTokens.lightSubdued);
-  final textSecondary = pick(
-    FuncTokens.darkTextSecondary,
-    FuncTokens.lightTextSecondary,
-  );
+  final inverseSurface = colors.textPrimary;
+  final onInverseSurface = colors.surfaces.pageGallery;
+  final text = colors.textPrimary;
+  final subdued = colors.textTertiary;
+  final textSecondary = colors.textSecondary;
 
-  final accent = replicaAccentFor(
-    brightness,
-    systemAccent: effectiveSystemSeed,
-    pureBlack: pureBlack,
-    appearance: appearance,
+  final accent = ensureReadableAccent(
+    colors.accentText,
+    containerHighest,
+    goLighter: dark,
   );
   final onBrand = customAppearance
       ? colors.onAccent
-      : (systemColors?.onPrimary ??
-            (effectiveSystemSeed != null ? colors.onAccent : FuncTokens.white));
-  final inversePrimary = customAppearance || effectiveSystemSeed != null
-      ? ensureReadableAccent(
-          systemColors?.inversePrimary ?? colors.accentGraphic,
-          inverseSurface,
-          goLighter: !dark,
-        )
-      : pick(FuncTokens.darkInversePrimary, FuncTokens.lightInversePrimary);
+      : (systemColors?.onPrimary ?? colors.onAccent);
+  final inversePrimary = ensureReadableAccent(
+    systemColors?.inversePrimary ?? colors.accentGraphic,
+    inverseSurface,
+    goLighter: !dark,
+  );
 
   final seeded = ColorScheme.fromSeed(
     seedColor: customAppearance
         ? colors.accentGraphic
-        : (effectiveSystemSeed ?? FuncTokens.primary),
+        : (effectiveSystemSeed ?? ParfaitPaletteSeeds.sakura),
     brightness: brightness,
   );
   final colorScheme = seeded.copyWith(
     primary: accent,
-    primaryContainer:
-        systemColors?.primaryContainer ??
-        pick(FuncTokens.darkPrimaryContainer, FuncTokens.lightPrimaryContainer),
+    primaryContainer: systemColors?.primaryContainer ?? seeded.primaryContainer,
     onPrimaryContainer:
-        systemColors?.onPrimaryContainer ??
-        pick(
-          FuncTokens.darkOnPrimaryContainer,
-          FuncTokens.lightOnPrimaryContainer,
-        ),
+        systemColors?.onPrimaryContainer ?? seeded.onPrimaryContainer,
     inversePrimary: inversePrimary,
     surfaceTint: systemColors?.surfaceTint ?? seeded.surfaceTint,
     secondary: textSecondary,
@@ -204,15 +175,12 @@ ThemeData replicaTheme(
     onSurface: text,
     onSurfaceVariant: textSecondary,
     inverseSurface: inverseSurface,
-    onInverseSurface: pick(
-      FuncTokens.darkOnInverseSurface,
-      FuncTokens.lightOnInverseSurface,
-    ),
+    onInverseSurface: onInverseSurface,
     outline: subdued,
     outlineVariant: subdued,
-    error: pick(FuncTokens.darkError, FuncTokens.lightError),
-    onError: pick(FuncTokens.darkOnError, FuncTokens.white),
-    shadow: pick(FuncTokens.darkShadow, FuncTokens.lightShadow),
+    error: colors.danger,
+    onError: colors.onDanger,
+    shadow: const Color(0xFF000000),
   );
 
   final baseText = baseTheme.textTheme.apply(
@@ -256,7 +224,7 @@ ThemeData replicaTheme(
     brightness: brightness,
     platform: resolvedPlatform,
     splashFactory: NoSplash.splashFactory,
-    splashColor: FuncTokens.transparent,
+    splashColor: const Color(0x00000000),
     highlightColor: colors.pressOverlay,
     hoverColor: colors.hoverOverlay,
     focusColor: colors.pressOverlay,
@@ -465,77 +433,6 @@ class ParfaitThemeScope extends StatelessWidget {
     }
     return scoped;
   }
-}
-
-/// Resolves [ParfaitThemeData] overridden with a custom reader palette
-/// (such as Novel Reader Paper/Sepia/Night).
-ParfaitThemeData parfaitThemeForCustomSurface({
-  required ParfaitThemeData base,
-  required Brightness brightness,
-  required Color background,
-  required Color foreground,
-  required Color secondary,
-}) {
-  final resolved = ParfaitThemeData.resolve(
-    brightness: brightness,
-    platform: base.platform,
-    pureBlack: base.preferPureBlackDark,
-    accentPalette: base.accentPalette,
-    customAccentArgb: base.customAccentArgb,
-    colorStyle: base.colorStyle,
-    systemAccentSeed: base.systemAccentSeed,
-    fontFamilyFallback: base.typography.bodyMedium.fontFamilyFallback,
-  );
-  final c = resolved.colors;
-  return resolved.copyWith(
-    typography: ParfaitTypography.resolve(
-      textPrimary: foreground,
-      textSecondary: secondary,
-      platform: base.platform,
-      fontFamilyFallback: base.typography.bodyMedium.fontFamilyFallback,
-    ),
-    colors: ParfaitColorTokens(
-      brightness: brightness,
-      pureBlack: c.pureBlack,
-      surfaces: ParfaitSurfaceSet(
-        pageGallery: background,
-        pageGrouped: background,
-        group: c.surfaces.group,
-        inset: c.surfaces.inset,
-        insetDeep: c.surfaces.insetDeep,
-        floating: c.surfaces.floating,
-      ),
-      elevatedSurfaces: c.elevatedSurfaces,
-      textPrimary: foreground,
-      textSecondary: secondary,
-      textTertiary: foreground.withValues(alpha: 0.36),
-      accentFill: c.accentFill,
-      onAccent: c.onAccent,
-      accentGraphic: c.accentGraphic,
-      accentText: c.accentText,
-      accentSoft: c.accentSoft,
-      accentSoftBorder: c.accentSoftBorder,
-      bookmarked: c.bookmarked,
-      success: c.success,
-      onSuccess: c.onSuccess,
-      successSoft: c.successSoft,
-      warning: c.warning,
-      onWarning: c.onWarning,
-      warningSoft: c.warningSoft,
-      danger: c.danger,
-      onDanger: c.onDanger,
-      dangerSoft: c.dangerSoft,
-      info: c.info,
-      onInfo: c.onInfo,
-      infoSoft: c.infoSoft,
-      hoverOverlay: c.hoverOverlay,
-      pressOverlay: c.pressOverlay,
-      focusRing: c.focusRing,
-      divider: foreground.withValues(alpha: 0.12),
-      specularBorder: c.specularBorder,
-      scrim: c.scrim,
-    ),
-  );
 }
 
 class _ThemeCacheSlot {

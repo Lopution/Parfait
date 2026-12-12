@@ -12,7 +12,6 @@ import '../../l10n/context.dart';
 import '../icons/app_icons.dart';
 import '../icons/ui_icons.dart';
 import '../motion/motion_tokens.dart';
-import '../theme/func_tokens.dart';
 import '../ui/ui.dart';
 
 /// Height of [DesktopWorkspaceTabStrip] when 2 or more tabs are open.
@@ -428,7 +427,7 @@ class _WorkspaceTabPillState extends State<_WorkspaceTabPill> {
         ? colors.surfaces.floating
         : _hovered
         ? colors.surfaces.inset
-        : FuncTokens.transparent;
+        : const Color(0x00000000);
     final fg = widget.active ? colors.textPrimary : colors.textSecondary;
     return MouseRegion(
       cursor: SystemMouseCursors.click,

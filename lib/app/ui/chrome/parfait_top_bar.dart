@@ -562,7 +562,7 @@ class _ParfaitTopBarState extends State<ParfaitTopBar> {
               ),
             ),
           ),
-          const SizedBox(width: ParfaitSpacing.xl),
+          const SizedBox(width: ParfaitSpacing.lgPlus),
           Expanded(child: widget.bottom!),
         ],
       );
@@ -590,7 +590,7 @@ class _ParfaitTopBarState extends State<ParfaitTopBar> {
     final startGap = leading != null
         ? (widget.titleSpacing ?? ParfaitSpacing.xs)
         : embedded
-        ? (widget.titleSpacing ?? ParfaitSpacing.xl)
+        ? (widget.titleSpacing ?? ParfaitSpacing.lgPlus)
         : (widget.titleSpacing ?? ParfaitSpacing.lg);
     final endPadding = endInset > 0
         ? endInset
