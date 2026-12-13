@@ -1,4 +1,5 @@
 import 'dart:async';
+
 import 'package:parfait/app/ui/ui.dart';
 
 import 'package:easy_refresh/easy_refresh.dart';
@@ -28,6 +29,7 @@ import 'helpers/platform_channels.dart';
 import 'helpers/profile_world.dart';
 import 'helpers/prompt_host.dart';
 import 'helpers/recording_outbound_url_opener.dart';
+import 'helpers/view_size.dart';
 
 class _MeasuredProfileHeader extends StatefulWidget {
   const _MeasuredProfileHeader({required this.delegateFor});
@@ -457,6 +459,59 @@ void main() {
     await tapKey('profile-link-copy-pawoo');
     expect(clipboardWrites, contains('https://pawoo.test/sample'));
   });
+
+  testWidgets(
+    'profile header and pinned tabs render cleanly at 2.0x text scale',
+    (tester) async {
+      final user = sampleUser(42).copyWith(
+        totalFollowUsers: 120,
+        totalMyPixivUsers: 12,
+        totalIllusts: 4,
+        totalManga: 2,
+        totalNovels: 1,
+        hasDetail: true,
+      );
+      for (final size in const [Size(390, 844), Size(1024, 768)]) {
+        setViewSize(tester, size);
+        final container = await makeProfileWorld(
+          users: UserApi(
+            detail: user,
+            works: [illustJson(1, width: 300, height: 400)],
+          ),
+        );
+        await tester.pumpWidget(
+          localizedApp(
+            container: container,
+            builder: (context, child) => MediaQuery(
+              data: MediaQuery.of(
+                context,
+              ).copyWith(textScaler: const TextScaler.linear(2.0)),
+              child: promptHostBuilder(context, child),
+            ),
+            home: const UserPage(userId: 42),
+          ),
+        );
+        await tester.pumpAndSettle();
+        expect(tester.takeException(), isNull, reason: '$size');
+        expect(
+          tester.getSize(find.byKey(const ValueKey('profile-tabs'))).height,
+          greaterThan(56),
+          reason: '$size',
+        );
+        if (size.width >= 840) {
+          expect(
+            tester
+                .getSize(
+                  find.byKey(const ValueKey('profile-stat-following-header')),
+                )
+                .height,
+            greaterThanOrEqualTo(ParfaitSpacing.touchMin),
+          );
+        }
+        await tester.pumpWidget(const SizedBox());
+      }
+    },
+  );
 }
 
 Map<String, dynamic> _detailJson() => {

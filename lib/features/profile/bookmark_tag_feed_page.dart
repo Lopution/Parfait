@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -52,7 +54,18 @@ class _BookmarkTagFeedPageState extends ConsumerState<BookmarkTagFeedPage> {
         (async) => async.value?.usableCurrent?.userId,
       ),
     );
+    final bodyStyle = ParfaitTheme.typographyOf(context).bodyLarge;
+    final bottomHeight = math.max(
+      60.0,
+      (MediaQuery.textScalerOf(context).scale(bodyStyle.fontSize ?? 15.5) *
+                  (bodyStyle.height ?? 1.45) +
+              ParfaitSpacing.xl +
+              ParfaitSpacing.sm)
+          .ceilToDouble(),
+    );
     return ParfaitScaffold(
+      // Keep the bookmark grid stable when the filter IME opens (LAYOUT-10).
+      resizeToAvoidBottomInset: false,
       appBar: AppTopBar(
         title: Builder(
           builder: (titleContext) {
@@ -86,7 +99,7 @@ class _BookmarkTagFeedPageState extends ConsumerState<BookmarkTagFeedPage> {
           },
         ),
         bottom: PreferredSize(
-          preferredSize: const Size.fromHeight(60),
+          preferredSize: Size.fromHeight(bottomHeight),
           child: Padding(
             padding: const EdgeInsets.fromLTRB(
               ParfaitSpacing.lg,

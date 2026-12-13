@@ -6,6 +6,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 
 import 'package:parfait/core/novel/reader_settings.dart';
+import 'package:parfait/core/settings/preference_keys.dart';
 import 'package:parfait/core/watchlist/watchlist_models.dart';
 import 'package:parfait/app/widgets/watchlist_toggle.dart';
 import 'package:parfait/features/watchlist/watchlist_page.dart';
@@ -247,6 +248,53 @@ void main() {
       await tester.tapText('Novel');
       await tester.tapText('No Latest Novel');
       expect(find.text('novel series 33'), findsOneWidget);
+    },
+  );
+
+  testWidgets(
+    'novel menu refresh blocks re-entrant opens and never bleeds across slot reuse',
+    (tester) async {
+      final prefs = GatedPreferences(
+        keys: {PreferenceKeys.novelSeriesLastRead},
+      );
+      final fixture = WatchlistFixture()
+        ..novelSeries = [
+          _series(21, 'Novel A', 7, 'author-a', 900),
+          _series(22, 'Novel B', 8, 'author-b', 910),
+        ];
+      final (container, _) = await makeWatchlistWorld(
+        fixture: fixture,
+        preferences: prefs,
+      );
+      await _pumpWatchlist(tester, container);
+      await tester.tapText('Novel');
+
+      await container
+          .read(novelSeriesLastReadStoreProvider)
+          .write(testerAccount.id, 21, 905);
+
+      final gate = Completer<void>();
+      prefs.readGate = gate.future;
+      final readsBefore = prefs.reads;
+      await tester.tap(find.byIcon(UiIcons.more).first);
+      await tester.pump();
+      await tester.tap(find.byIcon(UiIcons.more).first);
+      await tester.pump();
+      expect(prefs.reads, readsBefore + 1);
+      expect(find.text('Continue reading'), findsNothing);
+
+      prefs.readGate = null;
+      gate.complete();
+      await tester.pumpAndSettle();
+      expect(find.text('Continue reading'), findsOneWidget);
+
+      // Remove Novel A so slot 0 is reused by Novel B (which has no last-read).
+      await tester.tapText('Unfollow series');
+      expect(find.text('Novel A'), findsNothing);
+      expect(find.text('Novel B'), findsOneWidget);
+
+      await tester.tapAndSettle(find.byIcon(UiIcons.more).first);
+      expect(find.text('Continue reading'), findsNothing);
     },
   );
 }

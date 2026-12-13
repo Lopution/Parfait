@@ -3899,6 +3899,17 @@ class AppLocalizationsRu extends AppLocalizations {
   String get themeCustomColorHexLabel => 'Цвет HEX';
 
   @override
+  String get themeCustomColorHexInvalid =>
+      'Введите 6-значный HEX-код, напр. #E05288';
+
+  @override
+  String get themeCustomColorContrastLow => 'Низк.';
+
+  @override
+  String get themeCustomColorMonochromeNotice =>
+      'Активен монохромный стиль; смените стиль для применения оттенка';
+
+  @override
   String get themeCustomColorReset => 'Сброс';
 
   @override

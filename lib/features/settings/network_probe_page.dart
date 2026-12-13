@@ -566,7 +566,7 @@ class NetworkProbeHostPanel extends StatelessWidget {
                               top: ParfaitSpacing.xxs,
                             ),
                             child: Align(
-                              alignment: Alignment.centerLeft,
+                              alignment: AlignmentDirectional.centerStart,
                               child: Text(
                                 _probeStepLine(context, step),
                                 style: theme.typography.bodySmall.copyWith(
@@ -577,7 +577,7 @@ class NetworkProbeHostPanel extends StatelessWidget {
                           ),
                         const SizedBox(height: ParfaitSpacing.sm),
                         Align(
-                          alignment: Alignment.centerRight,
+                          alignment: AlignmentDirectional.centerEnd,
                           child: ParfaitButton.quiet(
                             compact: true,
                             onPressed: () => copyToClipboard(

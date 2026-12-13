@@ -416,6 +416,7 @@ class _HistoryPageState extends ConsumerState<HistoryPage>
       context,
       title: context.l10n.historyDelete,
       content: context.l10n.historyDeleteHint,
+      confirmLabel: context.l10n.historyDelete,
       destructive: true,
     );
     if (!confirmed || !mounted) return;
@@ -489,6 +490,7 @@ class _HistoryPageState extends ConsumerState<HistoryPage>
       context,
       title: context.l10n.historyDeleteAll,
       content: context.l10n.historyDeleteHint,
+      confirmLabel: context.l10n.historyDeleteAll,
       destructive: true,
     );
     if (!confirmed || !context.mounted) return;

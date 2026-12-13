@@ -38,7 +38,7 @@ class ProfileSkeleton extends StatelessWidget {
 
   Widget _wideStatBones(ParfaitTypography typography) {
     return ConstrainedBox(
-      constraints: const BoxConstraints(minHeight: 36),
+      constraints: const BoxConstraints(minHeight: ParfaitSpacing.touchMin),
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
@@ -255,9 +255,12 @@ class ProfileSkeleton extends StatelessWidget {
                     child: SizedBox(
                       key: const ValueKey('profile-skeleton-tabs'),
                       width: double.infinity,
-                      height: useDesktopChrome
-                          ? kDesktopPageHeaderHeight
-                          : _toolbarHeight,
+                      height: profileTabBarHeight(
+                        context,
+                        base: useDesktopChrome
+                            ? kDesktopPageHeaderHeight
+                            : _toolbarHeight,
+                      ),
                     ),
                   ),
                   Expanded(
@@ -400,9 +403,12 @@ class ProfileSkeleton extends StatelessWidget {
                           color: colors.surfaces.pageGallery,
                           border: Border(bottom: BorderSide(color: hairline)),
                         ),
-                        child: const SizedBox(
-                          key: ValueKey('profile-skeleton-tabs'),
-                          height: _toolbarHeight,
+                        child: SizedBox(
+                          key: const ValueKey('profile-skeleton-tabs'),
+                          height: profileTabBarHeight(
+                            context,
+                            base: _toolbarHeight,
+                          ),
                         ),
                       ),
                       // Unbounded here, so the grid paints three cards per

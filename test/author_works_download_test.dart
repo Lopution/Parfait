@@ -239,9 +239,9 @@ void main() {
 
       // A double tap submits once and closes only the dialog. The caption
       // write holds the first submission while the second tap lands.
-      await tester.tap(find.text('确定'));
+      await tester.tap(find.text('下载'));
       await tester.pump();
-      await tester.tap(find.text('确定'), warnIfMissed: false);
+      await tester.tap(find.text('下载'), warnIfMissed: false);
       await tester.pump();
       sinks.gate.complete();
       await tester.pumpAndSettle();
@@ -261,7 +261,7 @@ void main() {
       tester,
     ) async {
       await pumpDialog(tester, [_work(1)]);
-      await tester.tap(find.text('确定'));
+      await tester.tap(find.text('下载'));
       await tester.pump();
       // A share opens a page over the dialog while the submission runs.
       unawaited(
@@ -305,7 +305,7 @@ void main() {
       expect(find.text('重试'), findsOneWidget);
 
       await tester.tapText('重试');
-      expect(find.text('确定'), findsOneWidget);
+      expect(find.text('下载'), findsOneWidget);
     });
 
     testWidgets(
@@ -314,15 +314,15 @@ void main() {
         final manager = await pumpDialog(tester, [_work(10, type: 'ugoira')]);
 
         expect(find.textContaining('动图'), findsWidgets);
-        // Ugoira-only author requires opting in before Confirm enables.
+        // Ugoira-only author requires opting in before Download enables.
         expect(
           tester
-              .widget<ParfaitButton>(find.widgetWithText(ParfaitButton, '确定'))
+              .widget<ParfaitButton>(find.widgetWithText(ParfaitButton, '下载'))
               .onPressed,
           isNull,
         );
         await tester.tapAndSettle(find.textContaining('同时下载动图'));
-        await tester.tap(find.text('确定'));
+        await tester.tap(find.text('下载'));
         await tester.pump();
         sinks.gate.complete();
         await tester.pumpAndSettle();

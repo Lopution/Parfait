@@ -245,7 +245,7 @@ class _TranslationCredentialsPageState
           _statusIsError = false;
         });
       }
-    } on TranslationCredentialsStoreException {
+    } on Object {
       // The delete failed — keep the entered values so the user can
       // retry or copy them out instead of losing input; untouched fields
       // show what storage still holds.

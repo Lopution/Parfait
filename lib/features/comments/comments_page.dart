@@ -244,6 +244,7 @@ class _CommentThreadPageState extends ConsumerState<_CommentThreadPage> {
       context,
       title: context.l10n.commentDelete,
       content: context.l10n.commentDeleteConfirm,
+      confirmLabel: context.l10n.commentDelete,
       destructive: true,
     );
     if (!mounted || !confirmed) return;
@@ -348,6 +349,7 @@ class _CommentFeedView extends ConsumerWidget {
       error: (error, _) => _withHeader(
         FeedError(
           title: context.l10n.commentLoadFailed,
+          error: error,
           retryLabel: context.l10n.retry,
           onRetry: () => ref.invalidate(commentFeedProvider(query)),
         ),

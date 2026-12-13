@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/widgets.dart';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+
 import '../../app/ui/ui.dart';
 import '../../app/widgets/errors/error_details.dart';
 import '../../app/widgets/settings/settings_control.dart';
@@ -211,6 +212,7 @@ class _AuthorWorksDownloadDialogState
                 if (ugoiraCount > 0) ...[
                   const SizedBox(height: ParfaitSpacing.sm),
                   SettingsControl(
+                    contentPadding: EdgeInsets.zero,
                     title: Text(l10n.downloadAuthorIncludeUgoira(ugoiraCount)),
                     value: _includeUgoira,
                     onChanged: _submitting
@@ -221,6 +223,7 @@ class _AuthorWorksDownloadDialogState
                 if (showArtistSubfolder) ...[
                   const SizedBox(height: ParfaitSpacing.sm),
                   SettingsControl(
+                    contentPadding: EdgeInsets.zero,
                     title: Text(l10n.downloadAuthorSubfolderToggle),
                     value: _artistSubfolder,
                     onChanged: _submitting
@@ -244,7 +247,7 @@ class _AuthorWorksDownloadDialogState
                 _submitting || (_result!.works.isEmpty && !_includeUgoira)
                 ? null
                 : _confirm,
-            child: Text(l10n.confirm),
+            child: Text(l10n.cardActionDownload),
           ),
         ],
       ),

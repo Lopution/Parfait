@@ -20,6 +20,7 @@ class SettingsGroup extends StatelessWidget {
     this.title,
     this.footer,
     this.setting,
+    this.horizontalPadding,
     required this.children,
   });
 
@@ -29,6 +30,7 @@ class SettingsGroup extends StatelessWidget {
 
   final Widget? title;
   final Widget? footer;
+  final double? horizontalPadding;
   final List<Widget> children;
 
   @override
@@ -39,9 +41,11 @@ class SettingsGroup extends StatelessWidget {
     final title = this.title;
     final footer = this.footer;
     final setting = this.setting;
-    final padH = inMasterIndex
-        ? ParfaitSpacing.sm + ParfaitSpacing.xxs
-        : ParfaitSpacing.lg;
+    final padH =
+        horizontalPadding ??
+        (inMasterIndex
+            ? ParfaitSpacing.sm + ParfaitSpacing.xxs
+            : ParfaitSpacing.lg);
     final textPadH = inMasterIndex ? ParfaitSpacing.md : ParfaitSpacing.lg;
     final group = Padding(
       padding: EdgeInsets.fromLTRB(

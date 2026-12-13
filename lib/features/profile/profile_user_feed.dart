@@ -1,19 +1,18 @@
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import '../../app/format/content_locale.dart';
 import '../../app/icons/ui_icons.dart';
 import '../../app/layout/card_columns.dart';
 import '../../app/navigation/route_facade.dart';
-import '../../app/person_avatar.dart';
 import '../../app/ui/ui.dart';
+import '../../app/widgets/author_summary.dart';
 import '../../app/widgets/feed/feed_states.dart';
 import '../../app/widgets/follow_switch_button.dart';
+import '../../app/widgets/person_card.dart';
 import '../../app/widgets/skeleton/list_skeletons.dart';
 import '../../core/entity/stored_entities.dart';
 import '../../core/profile/profile_feed_controller.dart';
 import '../../core/profile/profile_models.dart';
-import '../../core/user/user_entity.dart';
 import '../../core/user/user_store.dart';
 import '../../l10n/context.dart';
 
@@ -74,8 +73,40 @@ class ProfileUserFeed extends ConsumerWidget {
               SliverCardList(
                 itemCount: users.length,
                 items: users,
-                itemBuilder: (context, index) =>
-                    _UserPreviewTile(user: users[index]),
+                itemBuilder: (context, index) {
+                  final user = users[index];
+                  return Padding(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: ParfaitSpacing.md,
+                      vertical: ParfaitSpacing.sm,
+                    ),
+                    child: LayoutBuilder(
+                      builder: (context, constraints) => PersonCard(
+                        onTap: () => openUser(context, user.id),
+                        tapHint: l10n.openAuthorProfile,
+                        trailing: ConstrainedBox(
+                          constraints: BoxConstraints(
+                            maxWidth: constraints.maxWidth * 0.5,
+                          ),
+                          child: FollowSwitchButton(
+                            userId: user.id,
+                            userName: user.name,
+                            userAccount: user.account,
+                            compact: true,
+                          ),
+                        ),
+                        child: AuthorSummary(
+                          name: user.name,
+                          account: user.account.isEmpty
+                              ? null
+                              : '@${user.account}',
+                          imageUrl: user.profileImageUrl,
+                          avatarRadius: 26,
+                        ),
+                      ),
+                    ),
+                  );
+                },
               ),
           ],
           tail: users.isEmpty
@@ -88,65 +119,6 @@ class ProfileUserFeed extends ConsumerWidget {
                 ),
         );
       },
-    );
-  }
-}
-
-class _UserPreviewTile extends StatelessWidget {
-  const _UserPreviewTile({required this.user});
-
-  final UserEntity user;
-
-  @override
-  Widget build(BuildContext context) {
-    return Padding(
-      padding: const EdgeInsets.symmetric(
-        horizontal: ParfaitSpacing.md,
-        vertical: ParfaitSpacing.sm,
-      ),
-      child: ParfaitSurface(
-        level: SurfaceLevel.group,
-        borderRadius: ParfaitShape.card,
-        clipContent: true,
-        child: LayoutBuilder(
-          builder: (context, constraints) => ParfaitRow(
-            onTap: () => openUser(context, user.id),
-            leading: _ProfileAvatar(user: user, radius: 26),
-            title: Text(
-              user.name,
-              locale: contentLocale(context, user.name),
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-            ),
-            subtitle: user.account.isEmpty ? null : Text('@${user.account}'),
-            trailing: ConstrainedBox(
-              constraints: BoxConstraints(maxWidth: constraints.maxWidth * 0.5),
-              child: FollowSwitchButton(
-                userId: user.id,
-                userName: user.name,
-                userAccount: user.account,
-                compact: true,
-              ),
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-class _ProfileAvatar extends StatelessWidget {
-  const _ProfileAvatar({required this.user, required this.radius});
-
-  final UserEntity user;
-  final double radius;
-
-  @override
-  Widget build(BuildContext context) {
-    return PersonAvatar(
-      imageUrl: user.profileImageUrl,
-      radius: radius,
-      ring: true,
     );
   }
 }

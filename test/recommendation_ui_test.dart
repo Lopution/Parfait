@@ -359,7 +359,7 @@ void main() {
       await tester.tap(find.text('清空推荐数据'));
       await tester.pumpAndSettle();
       expect(find.text('清空本地推荐数据？'), findsOneWidget);
-      await tester.tap(find.widgetWithText(ParfaitButton, '确定'));
+      await tester.tap(find.widgetWithText(ParfaitButton, '清空推荐数据'));
       await tester.pumpAndSettle();
       expect(find.text('已清空本地推荐数据'), findsOneWidget);
       expect(

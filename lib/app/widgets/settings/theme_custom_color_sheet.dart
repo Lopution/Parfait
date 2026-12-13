@@ -1,11 +1,9 @@
-import 'dart:async';
-
-import 'package:flutter/services.dart'
-    show FilteringTextInputFormatter, LengthLimitingTextInputFormatter;
+import 'package:flutter/services.dart' show LengthLimitingTextInputFormatter;
 import 'package:flutter/widgets.dart';
 
 import '../../../core/settings/theme_appearance_settings.dart';
 import '../../../l10n/context.dart';
+import '../../format/app_format.dart';
 import '../../haptics/app_haptics.dart';
 import '../../icons/ui_icons.dart';
 import '../../motion/app_overlays.dart';
@@ -36,8 +34,9 @@ Future<CustomAccentPickResult?> showCustomAccentColorSheet(
   required Color initialColor,
   required ThemeColorStyle colorStyle,
   required bool pureBlackDarkMode,
-}) => showAppBottomSheet<CustomAccentPickResult>(
+}) => showAppAdaptiveDialog<CustomAccentPickResult>(
   context: context,
+  maxWidth: 440,
   isScrollControlled: true,
   useSafeArea: true,
   showDragHandle: true,
@@ -78,12 +77,13 @@ String _toHex(Color c) {
   return '#${(r + g + b).toUpperCase()}';
 }
 
+final _hexPattern = RegExp(r'^#?[0-9a-fA-F]{6}$');
+
 Color? _parseHex(String raw) {
-  final clean = raw.trim().replaceFirst('#', '');
-  if (clean.length != 6) return null;
-  final parsed = int.tryParse(clean, radix: 16);
-  if (parsed == null) return null;
-  return Color(0xFF000000 | parsed);
+  final trimmed = raw.trim();
+  if (!_hexPattern.hasMatch(trimmed)) return null;
+  final clean = trimmed.startsWith('#') ? trimmed.substring(1) : trimmed;
+  return Color(0xFF000000 | int.parse(clean, radix: 16));
 }
 
 class _CustomAccentColorSheet extends StatefulWidget {
@@ -111,6 +111,7 @@ class _CustomAccentColorSheetState extends State<_CustomAccentColorSheet> {
   );
   _PickerTab _tab = _PickerTab.grid;
   bool _syncingHex = false;
+  bool _hexInvalid = false;
 
   @override
   void dispose() {
@@ -120,13 +121,13 @@ class _CustomAccentColorSheetState extends State<_CustomAccentColorSheet> {
   }
 
   void _setDraft(Color next, {bool updateHex = true}) {
-    if (_draft.value == next) return;
-    _draft.value = next;
+    if (_draft.value != next) _draft.value = next;
     if (updateHex) {
       _syncingHex = true;
       _hexController.text = _toHex(next);
       _syncingHex = false;
     }
+    if (_hexInvalid) setState(() => _hexInvalid = false);
   }
 
   void _onHexChanged(String text) {
@@ -134,6 +135,8 @@ class _CustomAccentColorSheetState extends State<_CustomAccentColorSheet> {
     final parsed = _parseHex(text);
     if (parsed != null) {
       _setDraft(parsed, updateHex: false);
+    } else if (!_hexInvalid) {
+      setState(() => _hexInvalid = true);
     }
   }
 
@@ -142,11 +145,14 @@ class _CustomAccentColorSheetState extends State<_CustomAccentColorSheet> {
     final l10n = context.l10n;
     final theme = ParfaitTheme.of(context);
     final colors = theme.colors;
+    final topPad = useWideOverlay(context)
+        ? ParfaitSpacing.lg
+        : ParfaitSpacing.sm;
 
     return SingleChildScrollView(
-      padding: const EdgeInsets.fromLTRB(
+      padding: EdgeInsets.fromLTRB(
         ParfaitSpacing.lg,
-        ParfaitSpacing.sm,
+        topPad,
         ParfaitSpacing.lg,
         ParfaitSpacing.lg,
       ),
@@ -174,35 +180,37 @@ class _CustomAccentColorSheetState extends State<_CustomAccentColorSheet> {
           // driven exclusively by local `_draft` ValueNotifier (zero root rebuilds).
           ValueListenableBuilder<Color>(
             valueListenable: _draft,
-            builder: (context, seed, _) => Row(
-              children: [
-                Expanded(
-                  child: _DualBrightnessPreview(
-                    label: l10n.light,
-                    tokens: ParfaitColorEngine.resolve(
-                      brightness: Brightness.light,
-                      accentPalette: AccentPalette.custom,
-                      customAccentArgb: seed.toARGB32(),
-                      colorStyle: widget.colorStyle,
-                    ),
+            builder: (context, seed, _) {
+              Widget card(Brightness b, String label) => Expanded(
+                child: _DualBrightnessPreview(
+                  label: label,
+                  tokens: ParfaitColorEngine.resolve(
+                    brightness: b,
+                    pureBlack: b == Brightness.dark && widget.pureBlackDarkMode,
+                    accentPalette: AccentPalette.custom,
+                    customAccentArgb: seed.toARGB32(),
+                    colorStyle: widget.colorStyle,
                   ),
                 ),
-                const SizedBox(width: ParfaitSpacing.sm),
-                Expanded(
-                  child: _DualBrightnessPreview(
-                    label: l10n.dark,
-                    tokens: ParfaitColorEngine.resolve(
-                      brightness: Brightness.dark,
-                      pureBlack: widget.pureBlackDarkMode,
-                      accentPalette: AccentPalette.custom,
-                      customAccentArgb: seed.toARGB32(),
-                      colorStyle: widget.colorStyle,
-                    ),
-                  ),
-                ),
-              ],
-            ),
+              );
+              return Row(
+                children: [
+                  card(Brightness.light, l10n.light),
+                  const SizedBox(width: ParfaitSpacing.sm),
+                  card(Brightness.dark, l10n.dark),
+                ],
+              );
+            },
           ),
+          if (widget.colorStyle == ThemeColorStyle.monochrome) ...[
+            const SizedBox(height: ParfaitSpacing.xs),
+            Text(
+              l10n.themeCustomColorMonochromeNotice,
+              style: theme.typography.bodySmall.copyWith(
+                color: colors.textSecondary,
+              ),
+            ),
+          ],
           const SizedBox(height: ParfaitSpacing.md),
           ParfaitSegmented<_PickerTab>(
             selected: _tab,
@@ -267,10 +275,10 @@ class _CustomAccentColorSheetState extends State<_CustomAccentColorSheet> {
                   dense: true,
                   hintText: '#E05288',
                   labelText: l10n.themeCustomColorHexLabel,
-                  inputFormatters: [
-                    LengthLimitingTextInputFormatter(7),
-                    FilteringTextInputFormatter.allow(RegExp(r'[#0-9a-fA-F]')),
-                  ],
+                  errorText: _hexInvalid
+                      ? l10n.themeCustomColorHexInvalid
+                      : null,
+                  inputFormatters: [LengthLimitingTextInputFormatter(7)],
                   onChanged: _onHexChanged,
                 ),
               ),
@@ -298,9 +306,11 @@ class _CustomAccentColorSheetState extends State<_CustomAccentColorSheet> {
                   const SizedBox(width: ParfaitSpacing.sm),
                   ParfaitButton.primary(
                     key: const ValueKey('custom-accent-confirm'),
-                    onPressed: () => Navigator.of(
-                      context,
-                    ).pop(CustomAccentPicked(_draft.value.toARGB32())),
+                    onPressed: _hexInvalid
+                        ? null
+                        : () => Navigator.of(
+                            context,
+                          ).pop(CustomAccentPicked(_draft.value.toARGB32())),
                     child: Text(l10n.confirm),
                   ),
                 ],
@@ -322,25 +332,35 @@ class _DualBrightnessPreview extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final typography = ParfaitTheme.of(context).typography;
+    final ratio = ParfaitColorEngine.contrastRatio(
+      tokens.onAccent,
+      tokens.accentFill,
+    );
+    final grade = ratio >= 7.0
+        ? 'AAA'
+        : ratio >= 4.5
+        ? 'AA'
+        : context.l10n.themeCustomColorContrastLow;
+    final contrastText = '$grade ${AppFormat.decimal(context, ratio)}:1';
     return ParfaitSurface(
       color: tokens.surfaces.pageGrouped,
       borderRadius: ParfaitShape.control,
       borderSide: BorderSide(color: tokens.divider),
       padding: const EdgeInsets.all(ParfaitSpacing.sm),
       child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         mainAxisSize: MainAxisSize.min,
         children: [
-          Row(
+          Wrap(
+            alignment: WrapAlignment.spaceBetween,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            spacing: ParfaitSpacing.xs,
+            runSpacing: ParfaitSpacing.xxs,
             children: [
-              Expanded(
-                child: Text(
-                  label,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: typography.labelSmall.copyWith(
-                    color: tokens.textSecondary,
-                  ),
+              Text(
+                label,
+                style: typography.labelSmall.copyWith(
+                  color: tokens.textSecondary,
                 ),
               ),
               DecoratedBox(
@@ -354,11 +374,13 @@ class _DualBrightnessPreview extends StatelessWidget {
                     vertical: ParfaitSpacing.xxs,
                   ),
                   child: Text(
-                    'AA',
-                    style: typography.labelSmall.copyWith(
-                      color: tokens.onAccent,
-                      fontWeight: FontWeight.w700,
-                    ),
+                    contrastText,
+                    style: typography.labelSmall
+                        .copyWith(
+                          color: tokens.onAccent,
+                          fontWeight: FontWeight.w700,
+                        )
+                        .tabular,
                   ),
                 ),
               ),
@@ -412,8 +434,8 @@ class _SwatchGrid extends StatelessWidget {
   Widget build(BuildContext context) {
     final ring = ParfaitTheme.colorsOf(context).focusRing;
     return Wrap(
-      spacing: ParfaitSpacing.sm,
-      runSpacing: ParfaitSpacing.sm,
+      spacing: ParfaitSpacing.xs,
+      runSpacing: ParfaitSpacing.xs,
       children: [
         for (final color in _curatedSwatches)
           ParfaitTappable(
@@ -423,6 +445,7 @@ class _SwatchGrid extends StatelessWidget {
             semanticLabel: _toHex(color),
             borderRadius: ParfaitShape.pill,
             focusRingColor: ring,
+            minHitSize: const Size.square(ParfaitSpacing.touchMin),
             child: DecoratedBox(
               decoration: ShapeDecoration(
                 color: color,
@@ -495,8 +518,8 @@ class _SpectrumPad extends StatelessWidget {
         ),
         const SizedBox(height: ParfaitSpacing.sm),
         ParfaitSlider(
-          value: hsv.value,
-          min: 0.2,
+          value: hsv.value.clamp(0.0, 1.0),
+          min: 0.0,
           max: 1.0,
           onChanged: (v) => onChanged(hsv.withValue(v).toColor()),
         ),
@@ -519,19 +542,14 @@ class _SpectrumPainter extends CustomPainter {
   @override
   void paint(Canvas canvas, Size size) {
     final rect = Offset.zero & size;
-    const hueStops = <Color>[
-      Color(0xFFFF0000),
-      Color(0xFFFFFF00),
-      Color(0xFF00FF00),
-      Color(0xFF00FFFF),
-      Color(0xFF0000FF),
-      Color(0xFFFF00FF),
-      Color(0xFFFF0000),
+    final hueStops = [
+      for (var h = 0; h <= 360; h += 60)
+        HSVColor.fromAHSV(1, h % 360.0, 1, value).toColor(),
     ];
+    final grayAtValue = HSVColor.fromAHSV(1, 0, 0, value).toColor();
     canvas.drawRect(
       rect,
-      Paint()
-        ..shader = const LinearGradient(colors: hueStops).createShader(rect),
+      Paint()..shader = LinearGradient(colors: hueStops).createShader(rect),
     );
     canvas.drawRect(
       rect,
@@ -539,22 +557,26 @@ class _SpectrumPainter extends CustomPainter {
         ..shader = LinearGradient(
           begin: Alignment.topCenter,
           end: Alignment.bottomCenter,
-          colors: [
-            const Color(0x00FFFFFF),
-            HSVColor.fromAHSV(1, 0, 0, value).toColor(),
-          ],
+          colors: [grayAtValue.withValues(alpha: 0), grayAtValue],
         ).createShader(rect),
     );
-    final cx = (hue / 360.0).clamp(0.0, 1.0) * size.width;
-    final cy = (1.0 - saturation).clamp(0.0, 1.0) * size.height;
-    canvas.drawCircle(
-      Offset(cx, cy),
-      8,
-      Paint()
-        ..color = const Color(0xFFFFFFFF)
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = 2.5,
+    final center = Offset(
+      (hue / 360.0).clamp(0.0, 1.0) * size.width,
+      (1.0 - saturation).clamp(0.0, 1.0) * size.height,
     );
+    for (final (radius, color, width) in const [
+      (9.0, Color(0xCC000000), 2.5),
+      (7.5, Color(0xFFFFFFFF), 2.2),
+    ]) {
+      canvas.drawCircle(
+        center,
+        radius,
+        Paint()
+          ..color = color
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = width,
+      );
+    }
   }
 
   @override
@@ -577,16 +599,18 @@ class _HsvSliders extends StatelessWidget {
     Widget row(
       String tag,
       double value,
-      double min,
       double max,
       ValueChanged<double> onSlide,
     ) => Row(
       children: [
-        SizedBox(width: 22, child: Text(tag, style: style)),
+        ConstrainedBox(
+          constraints: const BoxConstraints(minWidth: 28),
+          child: Text(tag, style: style),
+        ),
         Expanded(
           child: ParfaitSlider(
-            value: value,
-            min: min,
+            value: value.clamp(0.0, max),
+            min: 0.0,
             max: max,
             onChanged: onSlide,
           ),
@@ -600,24 +624,16 @@ class _HsvSliders extends StatelessWidget {
         row(
           'H',
           hsv.hue,
-          0,
           360,
           (v) => onChanged(hsv.withHue(v % 360).toColor()),
         ),
         row(
           'S',
           hsv.saturation,
-          0,
           1,
           (v) => onChanged(hsv.withSaturation(v).toColor()),
         ),
-        row(
-          'V',
-          hsv.value,
-          0.15,
-          1,
-          (v) => onChanged(hsv.withValue(v).toColor()),
-        ),
+        row('V', hsv.value, 1, (v) => onChanged(hsv.withValue(v).toColor())),
       ],
     );
   }

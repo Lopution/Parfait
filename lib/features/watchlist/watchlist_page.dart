@@ -5,12 +5,12 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../app/format/app_format.dart';
 import '../../app/layout/content_widths.dart';
-import '../../app/motion/app_overlays.dart';
 import '../../app/motion/removal.dart';
 import '../../app/navigation/route_facade.dart';
 import '../../app/pull_to_refresh.dart';
 import '../../app/pixiv_image.dart';
 import '../../app/ui/ui.dart';
+import '../../app/widgets/app_menu_button.dart';
 import '../../app/widgets/app_top_bar.dart';
 import '../../app/widgets/edge_icon_buttons.dart';
 import '../../app/widgets/entity_row.dart';
@@ -122,6 +122,11 @@ class _WatchlistFeedBodyState extends ConsumerState<_WatchlistFeedBody> {
                   builder: (context, controller, physics) => ListView.builder(
                     controller: controller,
                     physics: physics,
+                    padding: EdgeInsets.only(
+                      bottom:
+                          MediaQuery.paddingOf(context).bottom +
+                          BottomInsetScope.of(context),
+                    ),
                     itemCount: feed.entries.length + 1,
                     itemBuilder: (context, index) {
                       if (index == feed.entries.length) {
@@ -194,7 +199,7 @@ final _watchlistSeenProvider = FutureProvider.autoDispose
       return ref.read(watchlistReadCursorProvider).read(accountId, key);
     });
 
-class _WatchlistEntryTile extends ConsumerWidget {
+class _WatchlistEntryTile extends ConsumerStatefulWidget {
   const _WatchlistEntryTile({required this.entry, required this.removals});
 
   final WatchlistSeriesEntry entry;
@@ -206,7 +211,22 @@ class _WatchlistEntryTile extends ConsumerWidget {
   static const double _badgeInset = 4;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<_WatchlistEntryTile> createState() =>
+      _WatchlistEntryTileState();
+}
+
+class _WatchlistEntryTileState extends ConsumerState<_WatchlistEntryTile> {
+  bool _openingMenu = false;
+
+  WatchlistSeriesEntry get entry => widget.entry;
+  RemovalController get removals => widget.removals;
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = context.l10n;
+    final accountId = ref.watch(
+      accountStoreProvider.select((async) => async.value?.usableCurrent?.id),
+    );
     final seenAsync = ref.watch(_watchlistSeenProvider(entry.key));
     final latest = entry.latestContentId;
     final hasNew =
@@ -219,6 +239,17 @@ class _WatchlistEntryTile extends ConsumerWidget {
       entry.lastPublishedContentDatetime ?? '',
     );
     final count = entry.publishedContentCount;
+    final recent = entry.type == WatchlistType.manga && accountId != null
+        ? ref.watch(
+            seriesRecentOpenStoreProvider.select(
+              (store) =>
+                  store[SeriesRecentOpenStore.keyFor(accountId, entry.id)],
+            ),
+          )
+        : null;
+    final lastNovelId = entry.type == WatchlistType.novel
+        ? ref.watch(novelSeriesLastReadProvider(entry.id)).value
+        : null;
     // A large portrait cover, as on a bookshelf: the series is recognised
     // by its cover first, its title second.
     return EntityRow(
@@ -232,24 +263,27 @@ class _WatchlistEntryTile extends ConsumerWidget {
       leading: ClipRSuperellipse(
         borderRadius: ParfaitShape.cover,
         child: SizedBox.fromSize(
-          size: _coverSize,
+          size: _WatchlistEntryTile._coverSize,
           child: Stack(
             fit: StackFit.expand,
             children: [
               if (entry.coverUrl != null)
-                PixivImage.feed(entry.coverUrl!, layoutWidth: _coverSize.width)
+                PixivImage.feed(
+                  entry.coverUrl!,
+                  layoutWidth: _WatchlistEntryTile._coverSize.width,
+                )
               else
                 ColoredBox(
                   color: ParfaitTheme.of(context).colors.surfaces.inset,
                 ),
               if (count != null)
                 PositionedDirectional(
-                  start: _badgeInset,
-                  bottom: _badgeInset,
+                  start: _WatchlistEntryTile._badgeInset,
+                  bottom: _WatchlistEntryTile._badgeInset,
                   child: EntityBadge(
                     icon: AppIcons.series,
                     label: AppFormat.count(context, count),
-                    semanticsLabel: context.l10n.seriesWorksCount(count),
+                    semanticsLabel: l10n.seriesWorksCount(count),
                   ),
                 ),
             ],
@@ -260,21 +294,53 @@ class _WatchlistEntryTile extends ConsumerWidget {
       titleStyle: ParfaitTheme.of(context).typography.titleMedium,
       subtitle: entry.userName,
       meta: published == null ? null : AppFormat.date(context, published),
-      badge: hasNew
-          ? EntityBadge(label: context.l10n.watchlistNewContent)
-          : null,
+      badge: hasNew ? EntityBadge(label: l10n.watchlistNewContent) : null,
       semanticLabel: [
         entry.title,
         entry.userName,
-        if (count != null) context.l10n.seriesWorksCount(count),
+        if (count != null) l10n.seriesWorksCount(count),
       ].join(', '),
-      onTap: () => unawaited(_viewLatest(context, ref)),
-      trailing: Builder(
-        builder: (buttonContext) => ParfaitButton.iconCircle(
-          icon: UiIcons.more,
-          tooltip: buttonContext.l10n.showMenuTooltip,
-          onPressed: () => _openActions(buttonContext, ref),
-        ),
+      onTap: () => unawaited(_viewLatest(context)),
+      trailing: AppMenuButton<void Function(BuildContext)>(
+        onSelected: (anchorContext, action) => action(anchorContext),
+        anchorBuilder: entry.type == WatchlistType.novel
+            ? (buttonContext, open) => ParfaitButton.iconCircle(
+                icon: UiIcons.more,
+                tooltip: buttonContext.l10n.showMenuTooltip,
+                onPressed: () => unawaited(_openNovelMenu(open)),
+              )
+            : null,
+        entries: [
+          AppMenuEntry(
+            value: (ctx) => unawaited(
+              entry.type == WatchlistType.novel
+                  ? openNovelSeries(ctx, entry.id)
+                  : openIllustSeries(ctx, entry.id),
+            ),
+            icon: AppIcons.series,
+            label: l10n.watchlistOpenContents,
+          ),
+          if (recent != null)
+            AppMenuEntry(
+              value: (ctx) => unawaited(openIllust(ctx, recent.illustId)),
+              icon: AppIcons.history,
+              label: recent.contentOrder != null
+                  ? l10n.seriesContinueEpisode(recent.contentOrder!)
+                  : l10n.seriesContinue,
+            ),
+          if (lastNovelId != null)
+            AppMenuEntry(
+              value: (ctx) => unawaited(openNovel(ctx, lastNovelId)),
+              icon: AppIcons.history,
+              label: l10n.seriesContinue,
+            ),
+          AppMenuEntry(
+            value: _removeEntry,
+            icon: UiIcons.removeCircle,
+            label: l10n.watchlistRemove,
+            destructive: true,
+          ),
+        ],
       ),
     );
   }
@@ -282,7 +348,7 @@ class _WatchlistEntryTile extends ConsumerWidget {
   /// Primary action — "view updates": open the newest tracked content and
   /// advance the read cursor. The cursor is an update marker only — it
   /// never backs a "continue reading" affordance.
-  Future<void> _viewLatest(BuildContext context, WidgetRef ref) async {
+  Future<void> _viewLatest(BuildContext context) async {
     final latest = entry.latestContentId;
     final accountId = ref.read(accountStoreProvider).value?.usableCurrent?.id;
     if (accountId != null && latest != null) {
@@ -309,114 +375,76 @@ class _WatchlistEntryTile extends ConsumerWidget {
     }
   }
 
-  Future<void> _openActions(BuildContext context, WidgetRef ref) async {
-    final accountId = ref.read(accountStoreProvider).value?.usableCurrent?.id;
-    // 「继续」 opens the work this account opened last in the series: a
-    // manga series remembers it for the session, with its episode number,
-    // a novel series across restarts, by its novel alone.
-    final recent = entry.type == WatchlistType.manga && accountId != null
-        ? ref.read(seriesRecentOpenStoreProvider)[SeriesRecentOpenStore.keyFor(
-            accountId,
-            entry.id,
-          )]
-        : null;
-    final lastNovelId = entry.type == WatchlistType.novel && accountId != null
-        ? await ref
-              .read(novelSeriesLastReadStoreProvider)
-              .read(accountId, entry.id)
-              .catchError((Object error, _) {
-                log('novel series last read not read: $error');
-                return null;
-              })
-        : null;
-    if (!context.mounted) return;
-    await showAppAdaptivePopover<void>(
-      context: context,
-      anchorContext: context,
-      builder: (sheetContext) {
-        return SafeArea(
-          top: false,
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              ParfaitRow(
-                leading: const Icon(AppIcons.series),
-                title: Text(sheetContext.l10n.watchlistOpenContents),
-                onTap: () {
-                  Navigator.of(sheetContext).pop();
-                  unawaited(
-                    entry.type == WatchlistType.novel
-                        ? openNovelSeries(context, entry.id)
-                        : openIllustSeries(context, entry.id),
-                  );
-                },
-              ),
-              if (recent != null)
-                ParfaitRow(
-                  leading: const Icon(AppIcons.history),
-                  title: Text(
-                    recent.contentOrder != null
-                        ? sheetContext.l10n.seriesContinueEpisode(
-                            recent.contentOrder!,
-                          )
-                        : sheetContext.l10n.seriesContinue,
-                  ),
-                  onTap: () {
-                    Navigator.of(sheetContext).pop();
-                    unawaited(openIllust(context, recent.illustId));
-                  },
-                ),
-              if (lastNovelId != null)
-                ParfaitRow(
-                  leading: const Icon(AppIcons.history),
-                  title: Text(sheetContext.l10n.seriesContinue),
-                  onTap: () {
-                    Navigator.of(sheetContext).pop();
-                    unawaited(openNovel(context, lastNovelId));
-                  },
-                ),
-              ParfaitRow(
-                leading: const Icon(UiIcons.removeCircle),
-                title: Text(sheetContext.l10n.watchlistRemove),
-                onTap: () {
-                  final reportFailure = deferErrorSnackBar(
-                    context,
-                    action: context.l10n.watchlistRemove,
-                  );
-                  Navigator.of(sheetContext).pop();
-                  // The container outlives the tile — read once before the
-                  // exit animation and network call run.
-                  final container = ProviderScope.containerOf(
-                    context,
-                    listen: false,
-                  );
-                  unawaited(() async {
-                    await removals.playExit([entry.key]);
-                    await container
-                        .read(watchlistActionsProvider)
-                        .toggle(entry.key);
-                    final storeEntry = container.read(
-                      watchlistStoreProvider,
-                    )[entry.key];
-                    if (storeEntry?.error case final error?) {
-                      removals.restore([entry.key]);
-                      reportFailure(error);
-                      return;
-                    }
-                    if (storeEntry?.shown == true) {
-                      removals.restore([entry.key]);
-                      return;
-                    }
-                    container
-                        .read(watchlistFeedProvider(entry.type).notifier)
-                        .removeEntry(entry.key);
-                  }());
-                },
-              ),
-            ],
-          ),
-        );
-      },
+  Future<void> _openNovelMenu(VoidCallback open) async {
+    if (_openingMenu) return;
+    _openingMenu = true;
+    var deferredOpen = false;
+    try {
+      final seriesId = entry.id;
+      final accountId = ref.read(accountStoreProvider).value?.usableCurrent?.id;
+      if (accountId == null) {
+        open();
+        return;
+      }
+      final prev = ref.read(novelSeriesLastReadProvider(seriesId)).value;
+      int? fresh;
+      try {
+        fresh = await ref.refresh(novelSeriesLastReadProvider(seriesId).future);
+      } on Object catch (error) {
+        if (!mounted || widget.entry.id != seriesId) return;
+        log('novel series last read not read: $error');
+        fresh = prev;
+      }
+      if (!mounted ||
+          widget.entry.id != seriesId ||
+          ref.read(accountStoreProvider).value?.usableCurrent?.id !=
+              accountId) {
+        return;
+      }
+      if (fresh != prev) {
+        deferredOpen = true;
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          _openingMenu = false;
+          if (!mounted ||
+              widget.entry.id != seriesId ||
+              ref.read(accountStoreProvider).value?.usableCurrent?.id !=
+                  accountId) {
+            return;
+          }
+          open();
+        });
+        return;
+      }
+      open();
+    } finally {
+      if (!deferredOpen) _openingMenu = false;
+    }
+  }
+
+  void _removeEntry(BuildContext context) {
+    final reportFailure = deferErrorSnackBar(
+      context,
+      action: context.l10n.watchlistRemove,
     );
+    // The container outlives the tile — read once before the exit animation
+    // and network call run.
+    final container = ProviderScope.containerOf(context, listen: false);
+    unawaited(() async {
+      await removals.playExit([entry.key]);
+      await container.read(watchlistActionsProvider).toggle(entry.key);
+      final storeEntry = container.read(watchlistStoreProvider)[entry.key];
+      if (storeEntry?.error case final error?) {
+        removals.restore([entry.key]);
+        reportFailure(error);
+        return;
+      }
+      if (storeEntry?.shown == true) {
+        removals.restore([entry.key]);
+        return;
+      }
+      container
+          .read(watchlistFeedProvider(entry.type).notifier)
+          .removeEntry(entry.key);
+    }());
   }
 }

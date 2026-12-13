@@ -1,5 +1,7 @@
 import 'dart:async';
+
 import 'package:parfait/app/icons/ui_icons.dart';
+
 import 'dart:convert';
 import 'dart:io';
 
@@ -31,6 +33,7 @@ import 'helpers/image_headers.dart';
 import 'helpers/reverse_image_world.dart' show FakeReverseImagePlatform;
 import 'helpers/view_size.dart';
 import 'helpers/waits.dart';
+
 import 'package:parfait/app/icons/app_icons.dart';
 
 ProfileImageSelection _imageSelection(
@@ -371,6 +374,14 @@ void main() {
           .widgetList<ParfaitTextField>(find.byType(ParfaitTextField))
           .map((field) => field.controller!.text),
       ['old name', 'old bio', 'https://example.com'],
+    );
+    final saveSurface = find.descendant(
+      of: find.widgetWithText(ParfaitButton, 'Save profile'),
+      matching: find.byType(ParfaitSurface),
+    );
+    expect(
+      tester.getSize(saveSurface).width,
+      closeTo(tester.getSize(find.byType(ParfaitTextField).first).width, 1),
     );
 
     // The image cards are taller than the old list tiles — the background

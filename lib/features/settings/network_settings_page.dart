@@ -282,7 +282,7 @@ class _ImageSourceSectionState extends ConsumerState<_ImageSourceSection> {
                 ),
                 const SizedBox(height: ParfaitSpacing.md),
                 Align(
-                  alignment: Alignment.centerRight,
+                  alignment: AlignmentDirectional.centerEnd,
                   child: Wrap(
                     spacing: 8,
                     runSpacing: 8,

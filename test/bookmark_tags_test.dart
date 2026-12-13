@@ -15,11 +15,15 @@ import 'helpers/api_responses.dart';
 import 'helpers/fake_account.dart';
 import 'helpers/illust_fixtures.dart';
 import 'helpers/profile_world.dart';
+
+import 'package:parfait/app/ui/ui.dart';
+import 'package:parfait/app/widgets/app_top_bar.dart';
 import 'package:parfait/core/entity/illust_store.dart';
 import 'package:parfait/core/paging/feed_snapshot_store.dart';
 import 'package:parfait/core/profile/profile_feed_controller.dart';
 import 'package:parfait/core/profile/profile_models.dart';
 import 'package:parfait/features/profile/bookmark_tag_feed_page.dart';
+
 import 'helpers/memory_feed_snapshot_store.dart';
 import 'helpers/localized_app.dart';
 
@@ -447,6 +451,39 @@ void main() {
             .feedKey;
 
         expect(snapshotKey(null), isNot(snapshotKey('null')));
+      },
+    );
+
+    testWidgets(
+      'expands search bar preferred height at 2.0x and keeps resizeToAvoidBottomInset false',
+      (tester) async {
+        final container = await _makeContainer(_users());
+        await tester.pumpWidget(
+          localizedApp(
+            container: container,
+            builder: (context, child) => MediaQuery(
+              data: MediaQuery.of(
+                context,
+              ).copyWith(textScaler: const TextScaler.linear(2.0)),
+              child: child!,
+            ),
+            home: const BookmarkTagFeedPage(
+              tag: 'draw',
+              restrict: BookmarkRestrict.public,
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        expect(tester.takeException(), isNull);
+        expect(
+          tester
+              .widget<ParfaitScaffold>(find.byType(ParfaitScaffold))
+              .resizeToAvoidBottomInset,
+          isFalse,
+        );
+        final bar = tester.widget<AppTopBar>(find.byType(AppTopBar));
+        expect(bar.bottom!.preferredSize.height, greaterThan(60));
       },
     );
   });

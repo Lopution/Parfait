@@ -165,11 +165,10 @@ AppTopBar historySearchTopBar(
   final l10n = context.l10n;
   return AppTopBar(
     automaticallyImplyLeading: false,
-    leading: ParfaitButton.iconCircle(
+    leading: ParfaitBackButton(
       key: const ValueKey('history-search-back'),
-      tooltip: context.l10n.backButtonTooltip,
+      tooltip: l10n.backButtonTooltip,
       onPressed: onExit,
-      icon: UiIcons.arrowBack,
     ),
     titleSpacing: 0,
     title: ParfaitTextField(

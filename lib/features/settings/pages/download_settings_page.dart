@@ -24,42 +24,23 @@ import '../settings_page_scaffold.dart';
 /// Template variables in the order the chips list them: the work, its
 /// pages, the file, dates, then the series. Covers
 /// [NamingRule.supportedVariables].
-const List<String> _variableOrder = [
-  'artist',
-  'title',
-  'id',
-  'author_id',
-  'page',
-  'page1',
-  'pages',
-  'ext',
-  'w',
-  'h',
-  'date',
-  'created',
-  'series',
-  'series_order',
-  'chapters',
+List<(String, String)> _templateVariables(AppLocalizations l10n) => [
+  ('artist', l10n.namingVarArtist),
+  ('title', l10n.namingVarTitle),
+  ('id', l10n.namingVarId),
+  ('author_id', l10n.namingVarAuthorId),
+  ('page', l10n.namingVarPage),
+  ('page1', l10n.namingVarPage1),
+  ('pages', l10n.namingVarPages),
+  ('ext', l10n.namingVarExt),
+  ('w', l10n.namingVarW),
+  ('h', l10n.namingVarH),
+  ('date', l10n.namingVarDate),
+  ('created', l10n.namingVarCreated),
+  ('series', l10n.namingVarSeries),
+  ('series_order', l10n.namingVarSeriesOrder),
+  ('chapters', l10n.namingVarChapters),
 ];
-
-String _variableLabel(AppLocalizations l10n, String name) => switch (name) {
-  'artist' => l10n.namingVarArtist,
-  'title' => l10n.namingVarTitle,
-  'id' => l10n.namingVarId,
-  'author_id' => l10n.namingVarAuthorId,
-  'page' => l10n.namingVarPage,
-  'page1' => l10n.namingVarPage1,
-  'pages' => l10n.namingVarPages,
-  'ext' => l10n.namingVarExt,
-  'w' => l10n.namingVarW,
-  'h' => l10n.namingVarH,
-  'date' => l10n.namingVarDate,
-  'created' => l10n.namingVarCreated,
-  'series' => l10n.namingVarSeries,
-  'series_order' => l10n.namingVarSeriesOrder,
-  'chapters' => l10n.namingVarChapters,
-  _ => throw ArgumentError.value(name, 'name', 'not a template variable'),
-};
 
 class DownloadSettingsPage extends ConsumerStatefulWidget {
   const DownloadSettingsPage({super.key});
@@ -76,6 +57,8 @@ class _DownloadSettingsPageState extends ConsumerState<DownloadSettingsPage> {
   late final FocusNode _templateFocusNode;
   int? _draftMaxDownloads;
   bool _templateDirty = false;
+  bool _templateSubmitted = false;
+  bool _savingTemplate = false;
 
   @override
   void initState() {
@@ -250,79 +233,77 @@ class _DownloadSettingsPageState extends ConsumerState<DownloadSettingsPage> {
               ),
             if (namingRule.preset == NamingPreset.custom)
               // The template, its helpers and its save are one row.
-              SettingsGroupContent(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    ParfaitTextField(
-                      controller: _templateController,
-                      focusNode: _templateFocusNode,
-                      labelText: context.l10n.namingTemplate,
-                      hintText: context.l10n.namingTemplateHint(
-                        '{artist}',
-                        '{title}',
-                        '{id}',
-                        '{page}',
-                        '{ext}',
-                      ),
-                      hintMaxLines: 2,
-                      errorText:
-                          !NamingRule.isValidTemplate(_templateController.text)
-                          ? context.l10n.namingTemplateInvalid
-                          : null,
-                      maxLength: _templateMaxLength,
-                      onChanged: (_) => setState(() => _templateDirty = true),
-                    ),
-                    _variableChips(context),
-                    const SizedBox(height: ParfaitSpacing.sm),
-                    Text(
-                      context.l10n.labelValue(
-                        context.l10n.namingPreview,
-                        _previewName(
-                          context,
-                          NamingRule(
-                            preset: NamingPreset.custom,
-                            template: _templateController.text,
-                          ),
-                          padPageNumbers: settings.downloadPadPageNumbers,
-                        ),
-                      ),
-                      style: ParfaitTheme.of(context).typography.bodySmall,
-                    ),
-                    Align(
-                      alignment: Alignment.centerRight,
-                      child: ParfaitButton.primary(
-                        onPressed:
-                            NamingRule.isValidTemplate(_templateController.text)
-                            ? _saveTemplate
-                            : null,
-                        child: Text(context.l10n.save),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
+              _buildCustomTemplate(context, settings.downloadPadPageNumbers),
           ],
         ),
       ];
     },
   );
 
+  Widget _buildCustomTemplate(BuildContext context, bool padPageNumbers) {
+    final l10n = context.l10n;
+    final text = _templateController.text;
+    final valid = NamingRule.isValidTemplate(text);
+    return SettingsGroupContent(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          ParfaitTextField(
+            controller: _templateController,
+            focusNode: _templateFocusNode,
+            labelText: l10n.namingTemplate,
+            hintText: l10n.namingTemplateHint(
+              '{artist}',
+              '{title}',
+              '{id}',
+              '{page}',
+              '{ext}',
+            ),
+            hintMaxLines: 2,
+            errorText: (_templateDirty || _templateSubmitted) && !valid
+                ? l10n.namingTemplateInvalid
+                : null,
+            maxLength: _templateMaxLength,
+            onChanged: (_) => setState(() => _templateDirty = true),
+          ),
+          const SizedBox(height: ParfaitSpacing.sm),
+          _variableChips(context),
+          const SizedBox(height: ParfaitSpacing.sm),
+          Text(
+            l10n.labelValue(
+              l10n.namingPreview,
+              _previewName(
+                context,
+                NamingRule(preset: NamingPreset.custom, template: text),
+                padPageNumbers: padPageNumbers,
+              ),
+            ),
+            style: ParfaitTheme.of(context).typography.bodySmall,
+          ),
+          const SizedBox(height: ParfaitSpacing.sm),
+          Align(
+            alignment: AlignmentDirectional.centerEnd,
+            child: ParfaitButton.primary(
+              onPressed: !_savingTemplate && valid ? _saveTemplate : null,
+              child: Text(l10n.save),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
   /// One chip per variable, labelled with what it inserts. The region
   /// counts as part of the field, so a tap keeps the cursor where it was.
   Widget _variableChips(BuildContext context) {
-    final l10n = context.l10n;
     return TextFieldTapRegion(
       child: Wrap(
         spacing: ParfaitSpacing.sm,
         runSpacing: ParfaitSpacing.sm,
         children: [
-          for (final name in _variableOrder)
+          for (final (name, label) in _templateVariables(context.l10n))
             ParfaitChip(
-              label: Text(
-                _variableLabel(l10n, name),
-                semanticsLabel: '${_variableLabel(l10n, name)}, {$name}',
-              ),
+              label: Text(label, semanticsLabel: '$label, {$name}'),
               onTap: () => _insertVariable(name),
             ),
         ],
@@ -389,33 +370,49 @@ class _DownloadSettingsPageState extends ConsumerState<DownloadSettingsPage> {
           .read(settingsProvider.notifier)
           .patch((s) => s.copyWith(namingRule: NamingRule(preset: next))),
     );
-    if (saved && mounted && next != NamingPreset.custom && _templateDirty) {
-      setState(() => _templateDirty = false);
+    if (saved &&
+        mounted &&
+        next != NamingPreset.custom &&
+        (_templateDirty || _templateSubmitted)) {
+      setState(() {
+        _templateDirty = false;
+        _templateSubmitted = false;
+      });
     }
   }
 
   Future<void> _saveTemplate() async {
+    if (_savingTemplate) return;
     final template = _templateController.text.trim();
-    if (!NamingRule.isValidTemplate(template)) return;
-    final saved = await persistSettings(
-      context,
-      () => ref
-          .read(settingsProvider.notifier)
-          .patch(
-            (s) => s.copyWith(
-              namingRule: NamingRule(
-                preset: NamingPreset.custom,
-                template: template,
+    if (!NamingRule.isValidTemplate(template)) {
+      setState(() => _templateSubmitted = true);
+      return;
+    }
+    setState(() => _savingTemplate = true);
+    try {
+      final saved = await persistSettings(
+        context,
+        () => ref
+            .read(settingsProvider.notifier)
+            .patch(
+              (s) => s.copyWith(
+                namingRule: NamingRule(
+                  preset: NamingPreset.custom,
+                  template: template,
+                ),
               ),
             ),
-          ),
-    );
-    if (saved && mounted) {
-      // Edited during the write: a newer draft.
-      setState(
-        () => _templateDirty = _templateController.text.trim() != template,
       );
-      showAppSnackBar(context, context.l10n.saved);
+      if (saved && mounted) {
+        // Edited during the write: a newer draft.
+        setState(() {
+          _templateDirty = _templateController.text.trim() != template;
+          _templateSubmitted = false;
+        });
+        showAppSnackBar(context, context.l10n.saved);
+      }
+    } finally {
+      if (mounted) setState(() => _savingTemplate = false);
     }
   }
 

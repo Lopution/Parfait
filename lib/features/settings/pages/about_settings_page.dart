@@ -619,6 +619,7 @@ class _AboutUpdateSectionState extends ConsumerState<_AboutUpdateSection> {
       context,
       title: context.l10n.aboutUpdateConfirmTitle,
       content: context.l10n.aboutUpdateConfirmDetail,
+      confirmLabel: context.l10n.aboutUpdateDownload,
     );
     if (!confirmed || !mounted) return;
     setState(() {

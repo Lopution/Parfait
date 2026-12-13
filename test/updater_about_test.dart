@@ -94,7 +94,12 @@ void main() {
 
       await tester.tapButton('检查更新');
       await tester.tapButton('下载并安装');
-      await tester.tapButton('确定');
+      await tester.tapAndSettle(
+        find.descendant(
+          of: find.byType(ParfaitDialog),
+          matching: _btn('下载并安装'),
+        ),
+      );
 
       expect(find.text(shown), findsOneWidget);
       expect(find.text(hidden), findsNothing);
@@ -110,7 +115,12 @@ void main() {
       );
       await pumpAbout(tester, service: service);
       await tester.tapButton('下载并安装');
-      await tester.tap(_btn('确定'));
+      await tester.tap(
+        find.descendant(
+          of: find.byType(ParfaitDialog),
+          matching: _btn('下载并安装'),
+        ),
+      );
       await tester.pump();
       await tester.pump();
       expect(find.text('正在下载并验证…'), findsOneWidget);

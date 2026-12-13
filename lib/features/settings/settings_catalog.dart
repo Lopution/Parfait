@@ -110,6 +110,7 @@ enum Setting implements SettingsEntry {
       'themePaletteEmerald',
       'themePaletteIris',
       'themePaletteMonochrome',
+      'themePaletteCustom',
     ],
   ),
   colorStyle(

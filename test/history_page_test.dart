@@ -132,7 +132,7 @@ void main() {
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 300));
     expect(find.text('删除后将不可恢复'), findsOneWidget);
-    await tester.tap(find.widgetWithText(ParfaitButton, '确定'));
+    await tester.tap(find.widgetWithText(ParfaitButton, '删除历史记录'));
     await tester.pump();
     // The tiles leave first; the delete commits once their exit lands.
     expect(find.text('work 1'), findsOneWidget);
@@ -273,7 +273,7 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.widgetWithText(ParfaitMenuRow, '删除全部历史记录'));
     await tester.pumpAndSettle();
-    await tester.tap(find.widgetWithText(ParfaitButton, '确定'));
+    await tester.tap(find.widgetWithText(ParfaitButton, '删除全部历史记录'));
     await settleHistory(tester, container.read(historyRepositoryProvider));
     await tester.pumpAndSettle();
 

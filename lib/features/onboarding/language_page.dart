@@ -60,6 +60,7 @@ class LanguagePage extends ConsumerWidget {
     }
 
     return ScrollableFormShell(
+      brandGlow: true,
       // Wrapping centered title — long translations take a second line
       // instead of shrinking to an unreadable size.
       header: Text(
@@ -68,6 +69,7 @@ class LanguagePage extends ConsumerWidget {
         style: ParfaitTheme.of(context).typography.displayLarge,
       ),
       content: SettingsGroup(
+        horizontalPadding: 0,
         children: [
           for (final (name, tag) in _items)
             SettingsChoiceTile(
@@ -79,15 +81,11 @@ class LanguagePage extends ConsumerWidget {
             ),
         ],
       ),
-      // Inset like the group's cards, so the two share their edges.
-      primaryAction: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: ParfaitSpacing.lg),
-        child: ParfaitButton.primary(
-          large: true,
-          expand: true,
-          onPressed: next,
-          child: Text(text('next'), textAlign: TextAlign.center),
-        ),
+      primaryAction: ParfaitButton.primary(
+        large: true,
+        expand: true,
+        onPressed: next,
+        child: Text(text('next'), textAlign: TextAlign.center),
       ),
     );
   }

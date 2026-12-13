@@ -3913,6 +3913,17 @@ class AppLocalizationsEn extends AppLocalizations {
   String get themeCustomColorHexLabel => 'HEX Color';
 
   @override
+  String get themeCustomColorHexInvalid =>
+      'Enter a 6-digit hex color, e.g. #E05288';
+
+  @override
+  String get themeCustomColorContrastLow => 'Low';
+
+  @override
+  String get themeCustomColorMonochromeNotice =>
+      'Monochrome style is active; switch color style to apply this hue';
+
+  @override
   String get themeCustomColorReset => 'Reset';
 
   @override
